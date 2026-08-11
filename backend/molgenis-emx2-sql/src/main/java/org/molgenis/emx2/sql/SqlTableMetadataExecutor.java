@@ -26,6 +26,8 @@ final class SqlTableMetadataExecutor {
 
   static void executeCreateTable(DSLContext jooq, SqlTableMetadata table) {
 
+    table.validateInheritance();
+
     // create the table
     Table jooqTable = table.getJooqTable();
     jooq.execute("CREATE TABLE {0}()", jooqTable);
@@ -58,9 +60,10 @@ final class SqlTableMetadataExecutor {
         "ALTER TABLE {0} OWNER TO {1}",
         jooqTable, name(getRolePrefix(table) + Privileges.MANAGER.toString()));
 
-    // create columns from primary key of superclass
-    if (table.getInheritName() != null) {
-      executeSetInherit(jooq, table, table.requireInheritedTable());
+    // create columns from primary key of superclass (supports multiple parents / diamond)
+    List<TableMetadata> parents = table.requireInheritedTables();
+    for (TableMetadata parent : parents) {
+      executeSetInherit(jooq, table, parent);
     }
 
     // then create columns
@@ -89,8 +92,8 @@ final class SqlTableMetadataExecutor {
     // add search column
     executeEnableSearch(jooq, table);
 
-    // add meta columns (only superclass table)
-    if (table.getInheritName() == null) {
+    // add meta columns (only root table — no parents)
+    if (parents.isEmpty()) {
       executeAddMetaColumns(table);
     }
 
@@ -144,21 +147,25 @@ final class SqlTableMetadataExecutor {
           "Extend failed: Cannot make table '"
               + table.getTableName()
               + "' extend table '"
-              + table.getInheritName()
+              + other.getTableName()
               + "' because table primary key is null");
     }
 
-    // remove meta, we use super class meta
-    executeRemoveMetaColumns(table);
+    // only the primary (first) parent donates the shared root's PK columns and meta columns;
+    // additional parents (diamond) only get a foreign key to their shared root PK
+    boolean isPrimaryParent = isPrimaryParent(table, other);
 
-    TableMetadata copyTm = new TableMetadata(table.getSchema(), table);
-    copyTm.setInheritName(other.getTableName());
-    // create primary key fields based on parent
-    for (Field pkey : other.getPrimaryKeyFields()) {
-      jooq.alterTable(table.getJooqTable()).addColumn(pkey).execute();
+    if (isPrimaryParent) {
+      // remove meta, we use super class meta
+      executeRemoveMetaColumns(table);
+
+      // create primary key fields based on parent
+      for (Field pkey : other.getPrimaryKeyFields()) {
+        jooq.alterTable(table.getJooqTable()).addColumn(pkey).execute();
+      }
     }
-    createOrReplaceKey(jooq, copyTm, 1, other.getPrimaryKeyFields());
-    // create foreign key to parent
+
+    // create foreign key to this parent — runs for every parent
     jooq.alterTable(table.getJooqTable())
         .add(
             constraint("fkey_" + table.getTableName() + "_extends_" + other.getTableName())
@@ -167,14 +174,30 @@ final class SqlTableMetadataExecutor {
                 .onUpdateCascade()
                 .onDeleteCascade())
         .execute();
-    // add column to superclass table
-    if (other.getLocalColumn(MG_TABLECLASS) == null) {
-      other.add(column(MG_TABLECLASS).setReadonly(true).setPosition(10005));
+
+    if (isPrimaryParent) {
+      createOrReplaceKey(jooq, table, 1, other.getKeyFields(1));
+    }
+
+    // the discriminator column lives only on the single shared root, never on an intermediate or
+    // leaf table — otherwise a diamond would end up with a discriminator on each branch
+    TableMetadata root = other.getRootTable();
+    if (root.getLocalColumn(MG_TABLECLASS) == null) {
+      root.add(column(MG_TABLECLASS).setReadonly(true).setPosition(10005));
 
       // should not be user editable, we add trigger
-      createMgTableClassCannotUpdateCheck((SqlTableMetadata) other, jooq);
+      createMgTableClassCannotUpdateCheck((SqlTableMetadata) root, jooq);
     }
-    createOrReplaceKey(jooq, table, 1, other.getKeyFields(1));
+  }
+
+  private static boolean isPrimaryParent(TableMetadata table, TableMetadata other) {
+    List<TableMetadata> resolvedParents = table.getInheritedTables();
+    if (resolvedParents.isEmpty()) {
+      return true;
+    }
+    TableMetadata firstParent = resolvedParents.get(0);
+    return firstParent.getSchemaName().equals(other.getSchemaName())
+        && firstParent.getTableName().equals(other.getTableName());
   }
 
   static void createMgTableClassCannotUpdateCheck(SqlTableMetadata table, DSLContext jooq) {
@@ -439,6 +462,7 @@ final class SqlTableMetadataExecutor {
 
   static void checkNoColumnWithSameNameExistsInSubclass(
       String columnName, TableMetadata tm, DSLContext jooq) {
+    // nb: key=1 columns are copied between subclasses so excluded from the collision check.
     String recursiveQuerySql =
 """
 WITH RECURSIVE inherited_columns AS (
@@ -465,13 +489,13 @@ SELECT
   b.import_schema,
   b.table_inherits
   FROM "MOLGENIS".column_metadata a, "MOLGENIS".table_metadata b,  inherited_columns c
-  WHERE b.table_inherits=c.table_name
+  WHERE c.table_name = ANY(b.table_inherits)
   AND (b.import_schema IS NULL AND b.table_schema = c.table_schema OR b.import_schema = c.table_schema)
   AND a.table_schema = b.table_schema
   AND a.table_name=b.table_name
 )
 SELECT table_schema, table_name, column_name, key FROM inherited_columns WHERE key <> 1 AND column_name={2} AND (table_name <> {0} OR table_schema <> {1});
-"""; // nb does not apply to key=1 columns, these are copied between subclasses
+""";
 
     Result<Record> result =
         jooq.fetch(recursiveQuerySql, tm.getTableName(), tm.getSchemaName(), columnName);

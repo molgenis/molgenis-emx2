@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.StringWriter;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -16,8 +17,10 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.io.emx2.Emx2;
 import org.molgenis.emx2.io.readers.CsvTableReader;
+import org.molgenis.emx2.io.readers.CsvTableWriter;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 public class TestExtends {
@@ -225,6 +228,36 @@ public class TestExtends {
             .contains(
                 "Table 'TestExtendsFreshMsg.Employee' cannot inherit table 'Contact': not found or permission denied. If the table lives in another schema, provide refSchema."),
         exception.getMessage());
+  }
+
+  @Test
+  void multipleParentsSurviveCsvExportAndImport() throws IOException {
+    Schema original = database.dropCreateSchema("TestExtendsMultiA");
+    original.migrate(
+        Emx2.fromRowList(
+            CsvTableReader.read(
+                new StringReader(
+                    """
+                    tableName,tableExtends,columnName,key
+                    animal,,,
+                    animal,,name,1
+                    swimmer,animal,,
+                    swimmer,,depth,
+                    runner,animal,,
+                    runner,,speed,
+                    amphibian,"swimmer,runner",,
+                    amphibian,,habitat,"""))));
+
+    StringWriter csv = new StringWriter();
+    CsvTableWriter.write(
+        Emx2.toRowList(original.getMetadata()), Emx2.getHeaders(original.getMetadata()), csv, ',');
+    Schema copy = database.dropCreateSchema("TestExtendsMultiB");
+    copy.migrate(Emx2.fromRowList(CsvTableReader.read(new StringReader(csv.toString()))));
+
+    TableMetadata amphibian = copy.getTable("amphibian").getMetadata();
+    assertEquals(List.of("swimmer", "runner"), amphibian.getInheritNames());
+    assertTrue(
+        amphibian.getColumnNames().containsAll(List.of("name", "depth", "speed", "habitat")));
   }
 
   private Schema createParentSchema(String parentName) {

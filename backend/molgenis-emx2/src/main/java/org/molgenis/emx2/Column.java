@@ -725,11 +725,9 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
 
   public boolean isInherited() {
     TableMetadata table = getTable();
-    if (table == null) {
-      return false;
-    }
-    TableMetadata inheritedTable = table.getInheritedTable();
-    return inheritedTable != null && inheritedTable.getColumn(getName()) != null;
+    return table != null
+        && table.getInheritedTables().stream()
+            .anyMatch(parent -> parent.getColumn(getName()) != null);
   }
 
   public boolean isRefArray() {
