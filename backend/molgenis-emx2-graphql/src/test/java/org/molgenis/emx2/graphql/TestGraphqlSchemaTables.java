@@ -13,6 +13,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.molgenis.emx2.ColumnDisplay;
+import org.molgenis.emx2.ColumnRole;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
@@ -34,6 +36,11 @@ class TestGraphqlSchemaTables {
   private static final String LINK_TABLE = "Link";
   private static final String LINK_REF_COLUMN = "note";
   private static final String LINK_LABEL_COLUMN = "label";
+  private static final String ROLE_TABLE = "Described";
+  private static final String ROLE_TITLE_COLUMN = "headline";
+  private static final String ROLE_REF_COLUMN = "target";
+  private static final String ROLE_DISPLAY_QUERY =
+      "{_schema{tables{name,columns{name,role,display}}}}";
   private static final String TABLES_QUERY =
       "{_schema{tables{name,inheritName,inheritSchemaName,inheritId,rowLabelTemplate,columns{name,inherited}}}}";
 
@@ -45,7 +52,8 @@ class TestGraphqlSchemaTables {
     database.dropSchemaIfExists(CHILD_SCHEMA);
     database.dropSchemaIfExists(PARENT_SCHEMA);
     Schema parent = database.createSchema(PARENT_SCHEMA);
-    parent.create(table(PARENT_TABLE).add(column(PARENT_COLUMN).setPkey()));
+    parent.create(
+        table(PARENT_TABLE).add(column(PARENT_COLUMN).setPkey().setRole(ColumnRole.TITLE)));
     Schema child = database.createSchema(CHILD_SCHEMA);
     child.create(
         table(CHILD_TABLE)
@@ -62,6 +70,15 @@ class TestGraphqlSchemaTables {
                     .setRequired(true)
                     .setKey(1))
             .add(column(LINK_LABEL_COLUMN).setRequired(true).setKey(1)));
+    child.create(
+        table(ROLE_TABLE)
+            .add(column("id").setPkey())
+            .add(column(ROLE_TITLE_COLUMN).setRole(ColumnRole.SUBTITLE))
+            .add(
+                column(ROLE_REF_COLUMN)
+                    .setType(org.molgenis.emx2.ColumnType.REF_ARRAY)
+                    .setRefTable(NON_INHERITING_TABLE)
+                    .setDisplay(ColumnDisplay.CARDS)));
     graphql = new GraphqlExecutor(child);
   }
 
@@ -143,6 +160,53 @@ class TestGraphqlSchemaTables {
         "${" + LINK_REF_COLUMN + "." + NON_INHERITING_COLUMN + "} ${" + LINK_LABEL_COLUMN + "}",
         link.get("rowLabelTemplate").asText(),
         link.toString());
+  }
+
+  @Test
+  void schemaExposesRoleAndDisplayAndKeepsThemThroughChange() throws IOException {
+    JsonNode described = tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE);
+    assertEquals("SUBTITLE", columnField(described, ROLE_TITLE_COLUMN, "role"));
+    assertEquals("CARDS", columnField(described, ROLE_REF_COLUMN, "display"));
+    assertEquals("", columnField(described, "id", "role"));
+    assertEquals("", columnField(described, ROLE_TITLE_COLUMN, "display"));
+    assertEquals(
+        "TITLE",
+        columnField(tableByName(execute(ROLE_DISPLAY_QUERY), CHILD_TABLE), PARENT_COLUMN, "role"));
+
+    execute(
+        """
+        mutation{change(tables:[{name:"%s",columns:[
+          {name:"id",key:1},
+          {name:"%s",role:"title"},
+          {name:"%s",columnType:"REF_ARRAY",refTableName:"%s",display:"links"}
+        ]}]){message}}"""
+            .formatted(ROLE_TABLE, ROLE_TITLE_COLUMN, ROLE_REF_COLUMN, NON_INHERITING_TABLE));
+
+    described = tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE);
+    assertEquals("TITLE", columnField(described, ROLE_TITLE_COLUMN, "role"));
+    assertEquals("LINKS", columnField(described, ROLE_REF_COLUMN, "display"));
+
+    execute(
+        """
+        mutation{change(tables:[{name:"%s",columns:[
+          {name:"id",key:1},
+          {name:"%s",role:""},
+          {name:"%s",columnType:"REF_ARRAY",refTableName:"%s",display:" "}
+        ]}]){message}}"""
+            .formatted(ROLE_TABLE, ROLE_TITLE_COLUMN, ROLE_REF_COLUMN, NON_INHERITING_TABLE));
+
+    described = tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE);
+    assertEquals("", columnField(described, ROLE_TITLE_COLUMN, "role"));
+    assertEquals("", columnField(described, ROLE_REF_COLUMN, "display"));
+  }
+
+  private static String columnField(JsonNode table, String columnName, String field) {
+    for (JsonNode column : table.path(GraphqlConstants.COLUMNS)) {
+      if (columnName.equals(column.path(GraphqlConstants.NAME).asText())) {
+        return column.path(field).asText();
+      }
+    }
+    return fail("column '" + columnName + "' not found in table " + table);
   }
 
   private static boolean isInherited(JsonNode table, String columnName) {

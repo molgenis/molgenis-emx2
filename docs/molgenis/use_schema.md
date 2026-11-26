@@ -225,6 +225,38 @@ Text value that describes the column, or when columnName is empty, the table.
 ### form label
 
 Optional string value that defines a label to shown when the field is used within the context of a form.
+
+### role
+
+Optional. Says what a column is when the rows of its table are listed or shown as a record. Write it in any case; the sheet export writes it in lowercase.
+
+| role          | meaning                                  |
+|---------------|------------------------------------------|
+| `title`       | the title of the row                     |
+| `subtitle`    | the line under the title                 |
+| `description` | the description of the row               |
+| `logo`        | the logo or image of the row             |
+| `detail`      | a field shown in the detail of the row   |
+| `internal`    | a field kept out of the row's display    |
+
+When more than one column of a table has the role `title`, the first by position is the title.
+
+A column role is not a permission role. It has nothing to do with the roles of schema members.
+
+### display
+
+Optional. Says which layout shows the list of rows behind a `ref`, `ref_array` or `refback` column. Write it in any case; the sheet export writes it in lowercase.
+
+| display   | layout                          |
+|-----------|---------------------------------|
+| `table`   | a table of the rows             |
+| `cards`   | a card for each row             |
+| `list`    | a list of the rows              |
+| `links`   | a link for each row             |
+| `bullets` | a bulleted list of the row names |
+
+An unknown `role` or `display` value is an error that names the table and the column.
+
 ## Cross-references
 
 You can define cross-references from one table to another by using the types listed in the [relationship types](#relationships) section. In postgresql, these cross-references translate, and array of foreign key with triggers protecting foreign key constraints respectively. When using cross-references, the name of the reference table (_refTable_) is required.

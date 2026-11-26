@@ -60,6 +60,9 @@ public final class MetadataUtils {
       field(name("column_name"), VARCHAR.nullable(false));
   private static final Field<String> COLUMN_FORM_LABEL =
       field(name("form_label"), VARCHAR.nullable(true));
+  private static final Field<String> COLUMN_ROLE = field(name("role"), VARCHAR.nullable(true));
+  private static final Field<String> COLUMN_DISPLAY =
+      field(name("display"), VARCHAR.nullable(true));
   private static final Field<JSON> COLUMN_LABEL = field(name("label"), JSON.nullable(false));
   private static final Field<Integer> COLUMN_KEY = field(name("key"), INTEGER.nullable(true));
   private static final Field<Integer> COLUMN_POSITION = field(name("position"), INTEGER);
@@ -251,7 +254,9 @@ public final class MetadataUtils {
                         COLUMN_SEMANTICS,
                         COLUMN_ALLOWED_VALUES,
                         COLUMN_VISIBLE,
-                        COLUMN_FORM_LABEL)
+                        COLUMN_FORM_LABEL,
+                        COLUMN_ROLE,
+                        COLUMN_DISPLAY)
                     .constraints(
                         primaryKey(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME),
                         foreignKey(TABLE_SCHEMA, TABLE_NAME)
@@ -568,7 +573,9 @@ public final class MetadataUtils {
             COLUMN_DEFAULT,
             COLUMN_PROFILES,
             COLUMN_VISIBLE,
-            COLUMN_ALLOWED_VALUES)
+            COLUMN_ALLOWED_VALUES,
+            COLUMN_ROLE,
+            COLUMN_DISPLAY)
         .values(
             column.getTable().getSchema().getName(),
             column.getTable().getTableName(),
@@ -594,7 +601,9 @@ public final class MetadataUtils {
             column.getDefaultValue(),
             column.getProfiles(),
             column.getVisible(),
-            column.getAllowedValues())
+            column.getAllowedValues(),
+            Objects.toString(column.getRole(), null),
+            Objects.toString(column.getDisplay(), null))
         .onConflict(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME)
         .doUpdate()
         .set(COLUMN_LABEL, column.getLabels())
@@ -619,6 +628,8 @@ public final class MetadataUtils {
         .set(COLUMN_VISIBLE, column.getVisible())
         .set(COLUMN_DEFAULT, column.getDefaultValue())
         .set(COLUMN_ALLOWED_VALUES, column.getAllowedValues())
+        .set(COLUMN_ROLE, Objects.toString(column.getRole(), null))
+        .set(COLUMN_DISPLAY, Objects.toString(column.getDisplay(), null))
         .execute();
   }
 
@@ -661,6 +672,8 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
+    c.setRole(ColumnRole.parse(col.get(COLUMN_ROLE, String.class), null, c.getName()));
+    c.setDisplay(ColumnDisplay.parse(col.get(COLUMN_DISPLAY, String.class), null, c.getName()));
     return c;
   }
 

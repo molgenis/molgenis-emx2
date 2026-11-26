@@ -47,6 +47,8 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   private Semantic[] semantics = null; // absolute IRI or prefixed name
   private String[] profiles = null; // comma-separated strings
   private String[] allowedValues = null; // permitted values of ENUM/ENUM_ARRAY, in order
+  private ColumnRole role = null;
+  private ColumnDisplay display = null;
 
   private Boolean readonly = false;
   private String defaultValue = null;
@@ -164,6 +166,8 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     profiles = column.profiles;
     visible = column.visible;
     allowedValues = column.allowedValues;
+    role = column.role;
+    display = column.display;
   }
 
   public TableMetadata getTable() {
@@ -194,6 +198,24 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
 
   public Column setFormLabel(String formLabel) {
     this.formLabel = formLabel;
+    return this;
+  }
+
+  public ColumnRole getRole() {
+    return role;
+  }
+
+  public Column setRole(ColumnRole role) {
+    this.role = role;
+    return this;
+  }
+
+  public ColumnDisplay getDisplay() {
+    return display;
+  }
+
+  public Column setDisplay(ColumnDisplay display) {
+    this.display = display;
     return this;
   }
 
