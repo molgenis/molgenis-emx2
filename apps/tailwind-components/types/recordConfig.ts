@@ -1,14 +1,11 @@
 import type { RowLabel } from "../app/utils/displayUtils";
 import type {
   ColumnDisplay,
-  ColumnRole,
   IColumn,
   IRow,
 } from "../../metadata-utils/src/types";
 
 export interface ColumnConfig {
-  role?: ColumnRole;
-  display?: ColumnDisplay;
   route?: string;
 }
 
@@ -17,7 +14,6 @@ export interface TableConfig {
 }
 
 export interface ListSeed {
-  columns: IColumn[];
   rows: IRow[];
   count: number;
 }
@@ -28,6 +24,7 @@ export interface RecordList {
   tableId: string;
   filter: Record<string, unknown>;
   pageSize: number;
+  columns?: IColumn[];
   seed?: ListSeed;
   rowLabel?: RowLabel;
   linkTo?: (row: IRow) => string;

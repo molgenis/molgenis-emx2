@@ -7,9 +7,7 @@ import type {
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
 import RecordPage from "../../../../app/pages/display/record/[schemaId]/[...path].vue";
-import { tableConfigs } from "../../../../app/demoTableConfigs";
 import { deriveRecordQuery } from "../../../../app/utils/deriveRecordQuery";
-import { enhanceMetadata } from "../../../../app/utils/enhanceMetadata";
 
 const fetchGraphqlMock = vi.fn();
 const fetchMetadataMock = vi.fn();
@@ -44,6 +42,7 @@ const collections: ITableMetaData = {
       refTableId: "Subpopulations",
       refSchemaId: "demo",
       refBackId: "resource",
+      display: "TABLE",
     },
   ],
 };
@@ -63,7 +62,7 @@ const subpopulations: ITableMetaData = {
       refSchemaId: "demo",
       key: 1,
     },
-    { id: "name", label: "Name", columnType: "STRING", key: 1 },
+    { id: "name", label: "Name", columnType: "STRING", key: 1, role: "TITLE" },
   ],
 };
 
@@ -107,7 +106,7 @@ describe("record page", () => {
 
     expect(fetchGraphqlMock).toHaveBeenCalledWith(
       "demo",
-      deriveRecordQuery(enhanceMetadata(schema, tableConfigs), "Collections"),
+      deriveRecordQuery(schema, "Collections"),
       { filter: { id: { equals: "c1" } } }
     );
     expect(wrapper.text()).toContain("Cohort one");
@@ -202,6 +201,7 @@ describe("record page", () => {
           refTableId: "Organisations",
           refSchemaId: "other",
           refLabelDefault: "${name}",
+          display: "CARDS",
         },
       ],
     };

@@ -499,6 +499,7 @@ watch(
                 <DisplayRecord
                   v-if="tableMetadata"
                   :columns="optionColumns"
+                  :table-columns="tableMetadata.columns"
                   :row="(option as recordValue)"
                   :show-table-of-contents="false"
                   layout="PLAIN"

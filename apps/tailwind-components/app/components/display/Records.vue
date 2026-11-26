@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
-import type { IRow } from "../../../../metadata-utils/src/types";
+import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
 import type { ListSeed } from "../../../types/recordConfig";
 import type { ColumnDisplay } from "../../../../metadata-utils/src/types";
 import {
@@ -30,6 +30,7 @@ const props = withDefaults(
     pageSize?: number;
     linkTo?: (row: IRow) => string;
     showEmpty?: boolean;
+    columns?: IColumn[];
     seed?: ListSeed;
     rowLabel?: RowLabel;
   }>(),
@@ -92,12 +93,12 @@ const { data, error } = useAsyncData(
   asyncDataKey,
   async () => {
     latestRequestId++;
-    if (props.seed && currentPage.value === 1) {
-      return props.seed;
-    }
     const columns =
-      props.seed?.columns ??
+      props.columns ??
       (await fetchTableMetadata(props.schemaId, props.tableId)).columns;
+    if (props.seed && currentPage.value === 1) {
+      return { columns, ...props.seed };
+    }
     const paginated = layoutMeta.value.paginated;
     const limit = paginated ? props.pageSize : layoutMeta.value.batchSize;
     const offset = paginated ? (currentPage.value - 1) * props.pageSize : 0;

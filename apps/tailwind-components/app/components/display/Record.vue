@@ -8,6 +8,7 @@ import {
   type IColumn,
   type IRow,
   type ISchemaMetaData,
+  type ITableMetaData,
   type LegendHeading,
   type LegendSection,
 } from "../../../../metadata-utils/src/types";
@@ -35,6 +36,7 @@ import DisplayRecordSection from "./RecordSection.vue";
 const props = withDefaults(
   defineProps<{
     columns: IColumn[];
+    tableColumns?: IColumn[];
     row: IRow;
     showTableOfContents?: boolean;
     layout?: RecordLayout;
@@ -66,17 +68,21 @@ function listCount(column: IColumn): number | undefined {
     : undefined;
 }
 
+function listTable(column: IColumn): ITableMetaData | undefined {
+  return column.refSchemaId === props.schema?.id
+    ? props.schema?.tables.find(
+        (candidate) => candidate.id === column.refTableId
+      )
+    : undefined;
+}
+
 function listSeed(column: IColumn): ListSeed | undefined {
   const rows = props.row[column.id];
   const count = listCount(column);
-  const table = props.schema?.tables.find(
-    (candidate) => candidate.id === column.refTableId
-  );
-  return table &&
-    column.refSchemaId === props.schema?.id &&
+  return listTable(column) &&
     count !== undefined &&
     isColumnValueObjectArray(rows)
-    ? { columns: table.columns, rows, count }
+    ? { rows, count }
     : undefined;
 }
 
@@ -94,6 +100,7 @@ const lists = computed(() => {
         tableId: column.refTableId,
         filter: nestedFilter(column),
         pageSize: NESTED_LIST_LIMIT,
+        columns: listTable(column)?.columns,
         seed: listSeed(column),
         rowLabel: rowLabel(column),
         linkTo: listLink(column),
@@ -122,7 +129,7 @@ function listLink(column: IColumn): ((row: IRow) => string) | undefined {
 function nestedFilter(column: IColumn): Record<string, unknown> {
   if (column.columnType === "REFBACK" && column.refBackId) {
     const key = Object.fromEntries(
-      props.columns
+      (props.tableColumns ?? props.columns)
         .filter((candidate) => candidate.key === 1)
         .map((candidate) => [candidate.id, props.row[candidate.id]])
     );

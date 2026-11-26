@@ -5,8 +5,6 @@ import type {
   ISchemaMetaData,
   ITableMetaData,
 } from "../../../../metadata-utils/src/types";
-import type { TableConfig } from "../../../types/recordConfig";
-import { enhanceMetadata } from "../../../app/utils/enhanceMetadata";
 import {
   deriveRecordQuery,
   NESTED_LIST_LIMIT,
@@ -81,11 +79,23 @@ const schema: ISchemaMetaData = {
   ],
 };
 
-function query(configs: Record<string, TableConfig> = {}) {
-  return deriveRecordQuery(enhanceMetadata(schema, configs), "Pet").replace(
-    /\s+/g,
-    " "
-  );
+function withColumns(
+  patches: Record<string, Record<string, Partial<IColumn>>>
+): ISchemaMetaData {
+  return {
+    ...schema,
+    tables: schema.tables.map((candidate) => ({
+      ...candidate,
+      columns: candidate.columns.map((candidateColumn) => ({
+        ...candidateColumn,
+        ...patches[candidate.id]?.[candidateColumn.id],
+      })),
+    })),
+  };
+}
+
+function query(patches: Parameters<typeof withColumns>[0] = {}) {
+  return deriveRecordQuery(withColumns(patches), "Pet").replace(/\s+/g, " ");
 }
 
 describe("deriveRecordQuery", () => {
@@ -122,7 +132,7 @@ describe("deriveRecordQuery", () => {
   });
 
   test("selects limit and a sibling _agg count for a configured refback", () => {
-    const text = query({ Pet: { columns: { toys: { display: "LIST" } } } });
+    const text = query({ Pet: { toys: { display: "LIST" } } });
     expect(text).toContain(
       `toys(limit: ${NESTED_LIST_LIMIT}) { name pet { name } color notes } toys_agg { count }`
     );
@@ -130,13 +140,11 @@ describe("deriveRecordQuery", () => {
 
   test("selects the columns the roles of a listed table make visible, besides the keys", () => {
     const text = query({
-      Pet: { columns: { toys: { display: "LIST" } } },
+      Pet: { toys: { display: "LIST" } },
       Toy: {
-        columns: {
-          pet: { role: "TITLE" },
-          color: { role: "DETAIL" },
-          notes: { role: "INTERNAL" },
-        },
+        pet: { role: "TITLE" },
+        color: { role: "DETAIL" },
+        notes: { role: "INTERNAL" },
       },
     });
     expect(text).toContain(
@@ -145,35 +153,19 @@ describe("deriveRecordQuery", () => {
   });
 
   test("selects a displayed ref into another schema from its refLabel paths alone, without needing its table", () => {
-    expect(
-      query({ Pet: { columns: { sponsor: { display: "LIST" } } } })
-    ).toContain("sponsor { name country { code } }");
+    expect(query({ Pet: { sponsor: { display: "LIST" } } })).toContain(
+      "sponsor { name country { code } }"
+    );
   });
 
   test("selects the fields the refLabel of a displayed list reads, besides the keys", () => {
-    const labelled: ISchemaMetaData = {
-      ...schema,
-      tables: schema.tables.map((candidate) =>
-        candidate.id === "Pet"
-          ? {
-              ...candidate,
-              columns: candidate.columns.map((petColumn) =>
-                petColumn.id === "toys"
-                  ? {
-                      ...petColumn,
-                      display: "LIST" as const,
-                      refLabelDefault: "${name} ${color}",
-                    }
-                  : petColumn
-              ),
-            }
-          : candidate
-      ),
-    };
-    const enhanced = enhanceMetadata(labelled, {
-      Toy: { columns: { notes: { role: "TITLE" } } },
+    const text = query({
+      Pet: {
+        toys: { display: "LIST", refLabelDefault: "${name} ${color}" },
+      },
+      Toy: { notes: { role: "TITLE" } },
     });
-    expect(deriveRecordQuery(enhanced, "Pet")).toMatch(
+    expect(text).toMatch(
       new RegExp(`toys\\(limit: ${NESTED_LIST_LIMIT}\\) \\{[^}]*\\bcolor\\b`)
     );
   });

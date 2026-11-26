@@ -193,6 +193,26 @@ describe("DisplayRecord nested lists", () => {
     );
   });
 
+  it("filters the nested list on the table's key columns when the shown columns hide the key", async () => {
+    mount(DisplayRecord, {
+      props: {
+        columns: [speciesColumn, { ...petsColumn, display: "LIST" }],
+        tableColumns: [nameColumn, speciesColumn, petsColumn],
+        row,
+        showTableOfContents: false,
+      },
+    });
+    await flushPromises();
+
+    expect(fetchTableDataMock).toHaveBeenCalledWith(
+      "test-schema",
+      "Pet",
+      expect.objectContaining({
+        filter: { owner: { equals: [{ name: "Alice" }] } },
+      })
+    );
+  });
+
   it("filters a REF_ARRAY list by the key columns of its ref values, not by file or null role columns beside them", async () => {
     const friendsColumn: IColumn = {
       id: "friends",

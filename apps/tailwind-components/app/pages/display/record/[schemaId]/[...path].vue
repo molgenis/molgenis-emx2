@@ -10,7 +10,6 @@ import Button from "../../../../components/Button.vue";
 import Message from "../../../../components/Message.vue";
 import { deriveRecordQuery } from "../../../../utils/deriveRecordQuery";
 import { resolveRecordPath } from "../../../../utils/recordPath";
-import { enhanceMetadata } from "../../../../utils/enhanceMetadata";
 import { tableConfigs } from "../../../../demoTableConfigs";
 
 const route = useRoute();
@@ -21,7 +20,7 @@ const segments = [route.params.path ?? []].flat();
 const { data, error } = await useAsyncData(
   `record-${schemaId}-${segments.join("/")}`,
   async () => {
-    const schema = enhanceMetadata(await fetchMetadata(schemaId), tableConfigs);
+    const schema = await fetchMetadata(schemaId);
     const path = resolveRecordPath(schema, tableConfigs, basePath, segments);
     const table = schema.tables.find(
       (candidate) => candidate.id === path.tableId

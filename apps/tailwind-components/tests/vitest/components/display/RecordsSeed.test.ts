@@ -42,7 +42,8 @@ describe("Records.vue seeded from a parent query", () => {
         schemaId: "test-schema",
         tableId: "pet",
         pageSize: 3,
-        seed: { columns, rows: rows(0, 3), count: 6 },
+        columns,
+        seed: { rows: rows(0, 3), count: 6 },
       },
     });
   }

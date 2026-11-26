@@ -209,6 +209,7 @@ const recordColumns = computed<IColumn[]>(() =>
 
     <DisplayRecord
       :columns="recordColumns"
+      :tableColumns="recordTable.columns"
       :row="recordRow"
       :titleTemplate="recordTable.rowLabelTemplate"
       :showTableOfContents="true"
