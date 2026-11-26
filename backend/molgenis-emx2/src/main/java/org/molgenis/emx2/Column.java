@@ -805,8 +805,14 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     if (getLabels().get("en") != null && !"".equals(getLabels().get("en").trim())) {
       return getLabels().get("en");
     } else {
-      return getName();
+      return capitalize(getName());
     }
+  }
+
+  static String capitalize(String name) {
+    return name.isEmpty()
+        ? name
+        : name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
   }
 
   public boolean hasDefaultValue() {

@@ -36,4 +36,13 @@ public class TestTableColumnLabels {
     cm.setLabel("", "en");
     assertEquals(cm.getLabel(), "Foo");
   }
+
+  @Test
+  void labellessNameIsServedWithCapitalFirstLetter() {
+    assertEquals("Foo bar", new TableMetadata("foo bar").getLabel());
+    assertEquals("Int type", new Column("int type").getLabel());
+    Column cm = new Column("int type").setLabel("int type", "en");
+    assertEquals("int type", cm.getLabel());
+    assertEquals("int type", new TableMetadata("foo").setLabel("int type", "en").getLabel());
+  }
 }
