@@ -105,7 +105,14 @@ export function hasDisplay(columnType?: string): boolean {
   return ["REF", "REF_ARRAY", "REFBACK"].includes(columnType ?? "");
 }
 
+export function hasRole(columnType?: string): boolean {
+  return !["HEADING", "SECTION"].includes(columnType ?? "");
+}
+
 function cleanValues(column: EditorColumn): void {
+  if (!hasRole(column.columnType)) {
+    delete column.role;
+  }
   if (!hasDisplay(column.columnType)) {
     delete column.display;
   }

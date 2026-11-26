@@ -22,10 +22,17 @@
   </span>
   <span v-if="column.refLabel"> refLabel='{{ column.refLabel }}' </span>
   <span v-if="column.computed"> computed="{{ column.computed }}"</span>
+  <span v-if="column.role"> role={{ column.role }}</span>
+  <span v-if="hasDisplay(column.columnType) && column.display">
+    display={{ column.display }}
+  </span>
 </template>
 
 <script>
+import { hasDisplay } from "../tableModel";
+
 export default {
+  methods: { hasDisplay },
   props: {
     column: Object,
   },

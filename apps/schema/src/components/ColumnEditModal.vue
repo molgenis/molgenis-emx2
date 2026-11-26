@@ -110,7 +110,7 @@
                   description="When checked, deleting a row in the referenced table will also delete all rows in this table that refer to it. When unchecked, deleting a row in the referenced table will be blocked if there are rows in this table that refer to it."
                 />
               </div>
-              <div class="col-4">
+              <div class="col-4" v-if="hasRole(column.columnType)">
                 <InputSelect
                   id="column_role"
                   v-model="column.role"
@@ -353,7 +353,7 @@ import {
 import columnTypes from "../columnTypes.js";
 import { addTableIdsLabelsDescription } from "../utils";
 import { COLUMN_DISPLAYS, COLUMN_ROLES } from "metadata-utils";
-import { findRootTable, hasDisplay } from "../tableModel";
+import { findRootTable, hasDisplay, hasRole } from "../tableModel";
 
 const AUTO_ID = "AUTO_ID";
 
@@ -557,6 +557,7 @@ export default {
       this.column.required = this.requiredSelect;
     },
     hasDisplay,
+    hasRole,
     refLinkCandidates() {
       return this.table.columns
         .filter(

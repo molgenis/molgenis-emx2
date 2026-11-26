@@ -269,3 +269,18 @@ test("a column changed away from the ref types does not save its display", async
     [undefined, undefined, "CARDS", "LIST", "TABLE"]
   );
 });
+
+test("a column changed to a heading or section does not save its role", async () => {
+  const { toSaveTables } = await import(moduleUrl);
+  const [table] = toSaveTables(
+    saveColumns([
+      { name: "a", table: "T", columnType: "HEADING", role: "TITLE" },
+      { name: "b", table: "T", columnType: "SECTION", role: "DETAIL" },
+      { name: "c", table: "T", columnType: "STRING", role: "TITLE" },
+    ])
+  );
+  assert.deepStrictEqual(
+    table.columns.map((c) => c.role),
+    [undefined, undefined, "TITLE"]
+  );
+});
