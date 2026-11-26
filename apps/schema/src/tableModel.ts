@@ -101,7 +101,14 @@ function removeComputedFields(table: EditorTable): EditorTable {
   return table;
 }
 
+export function hasDisplay(columnType?: string): boolean {
+  return ["REF", "REF_ARRAY", "REFBACK"].includes(columnType ?? "");
+}
+
 function cleanValues(column: EditorColumn): void {
+  if (!hasDisplay(column.columnType)) {
+    delete column.display;
+  }
   if (!["ENUM", "ENUM_ARRAY"].includes(column.columnType ?? "")) {
     delete column.allowedValues;
   } else if (column.allowedValues) {

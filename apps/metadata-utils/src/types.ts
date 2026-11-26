@@ -55,14 +55,23 @@ export type CellValueType =
   | "ENUM_ARRAY";
 
 export type ColumnType = CellValueType | HeadingType;
-export type ColumnRole =
-  | "TITLE"
-  | "SUBTITLE"
-  | "DESCRIPTION"
-  | "LOGO"
-  | "DETAIL"
-  | "INTERNAL";
-export type ColumnDisplay = "TABLE" | "CARDS" | "LIST" | "LINKS" | "BULLETS";
+export const COLUMN_ROLES = [
+  "TITLE",
+  "SUBTITLE",
+  "DESCRIPTION",
+  "LOGO",
+  "DETAIL",
+  "INTERNAL",
+] as const;
+export const COLUMN_DISPLAYS = [
+  "TABLE",
+  "CARDS",
+  "LIST",
+  "LINKS",
+  "BULLETS",
+] as const;
+export type ColumnRole = (typeof COLUMN_ROLES)[number];
+export type ColumnDisplay = (typeof COLUMN_DISPLAYS)[number];
 export interface IColumn {
   columnType: ColumnType;
   id: columnId;

@@ -252,3 +252,20 @@ test("a column changed away from enum does not save its allowed values", async (
   assert.ok(!("allowedValues" in table.columns[0]));
   assert.ok(!("allowedValues" in table.columns[1]));
 });
+
+test("a column changed away from the ref types does not save its display", async () => {
+  const { toSaveTables } = await import(moduleUrl);
+  const [table] = toSaveTables(
+    saveColumns([
+      { name: "a", table: "T", columnType: "STRING", display: "CARDS" },
+      { name: "b", table: "T", columnType: "ONTOLOGY", display: "LIST" },
+      { name: "c", table: "T", columnType: "REF", display: "CARDS" },
+      { name: "d", table: "T", columnType: "REF_ARRAY", display: "LIST" },
+      { name: "e", table: "T", columnType: "REFBACK", display: "TABLE" },
+    ])
+  );
+  assert.deepStrictEqual(
+    table.columns.map((c) => c.display),
+    [undefined, undefined, "CARDS", "LIST", "TABLE"]
+  );
+});

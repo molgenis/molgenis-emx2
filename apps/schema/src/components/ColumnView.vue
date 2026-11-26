@@ -51,6 +51,8 @@
     </td>
     <td class="bg-white">
       <ColumnDefinition :column="column" />
+      <span v-if="column.role"> role={{ column.role }}</span>
+      <span v-if="column.display"> display={{ column.display }}</span>
     </td>
     <td class="bg-white">
       <table v-if="column.labels" class="table-borderless">

@@ -11,6 +11,8 @@ export {
   getTableMetaData,
 } from "./tableQuery";
 
+export { COLUMN_ROLES, COLUMN_DISPLAYS } from "./types";
+
 export type {
   IColumn,
   ISetting,

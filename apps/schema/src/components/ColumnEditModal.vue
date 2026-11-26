@@ -110,6 +110,24 @@
                   description="When checked, deleting a row in the referenced table will also delete all rows in this table that refer to it. When unchecked, deleting a row in the referenced table will be blocked if there are rows in this table that refer to it."
                 />
               </div>
+              <div class="col-4">
+                <InputSelect
+                  id="column_role"
+                  v-model="column.role"
+                  :options="COLUMN_ROLES"
+                  label="role"
+                  description="What this column is when rows of its table are listed"
+                />
+              </div>
+              <div class="col-4" v-if="hasDisplay(column.columnType)">
+                <InputSelect
+                  id="column_display"
+                  v-model="column.display"
+                  :options="COLUMN_DISPLAYS"
+                  label="display"
+                  description="How the list of rows behind this column is laid out"
+                />
+              </div>
               <div class="col-4" v-if="showValuesInput">
                 <ArrayInput
                   id="column_values"
@@ -334,7 +352,8 @@ import {
 } from "molgenis-components";
 import columnTypes from "../columnTypes.js";
 import { addTableIdsLabelsDescription } from "../utils";
-import { findRootTable } from "../tableModel";
+import { COLUMN_DISPLAYS, COLUMN_ROLES } from "metadata-utils";
+import { findRootTable, hasDisplay } from "../tableModel";
 
 const AUTO_ID = "AUTO_ID";
 
@@ -411,6 +430,8 @@ export default {
       rowErrors: {} as Record<string, string>,
       columnTypes,
       AUTO_ID,
+      COLUMN_ROLES,
+      COLUMN_DISPLAYS,
     };
   },
   computed: {
@@ -535,6 +556,7 @@ export default {
     setRequired() {
       this.column.required = this.requiredSelect;
     },
+    hasDisplay,
     refLinkCandidates() {
       return this.table.columns
         .filter(
