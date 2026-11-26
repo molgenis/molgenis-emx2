@@ -69,6 +69,20 @@ public final class Emx2 {
 
       // load table metadata, this is when columnName is empty
       if (row.getString(COLUMN_NAME) == null) {
+        for (String header : List.of(COLUMN_ROLE, COLUMN_DISPLAY)) {
+          if (row.notEmpty(header)) {
+            throw new MolgenisException(
+                "Error on line "
+                    + lineNo
+                    + ": table '"
+                    + tableName
+                    + "' sets '"
+                    + header
+                    + "' on its table row; '"
+                    + header
+                    + "' belongs on a column row");
+          }
+        }
         schema.getTableMetadata(tableName).setInheritName(row.getString(TABLE_EXTENDS));
         schema.getTableMetadata(tableName).setImportSchema(row.getString(REF_SCHEMA));
         schema.getTableMetadata(tableName).setSemantics(row.getStringArray(SEMANTICS, false));

@@ -2,6 +2,7 @@ package org.molgenis.emx2.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.molgenis.emx2.Column.column;
@@ -13,6 +14,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.molgenis.emx2.ColumnDisplay;
 import org.molgenis.emx2.ColumnRole;
 import org.molgenis.emx2.Database;
@@ -198,6 +201,71 @@ class TestGraphqlSchemaTables {
     described = tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE);
     assertEquals("", columnField(described, ROLE_TITLE_COLUMN, "role"));
     assertEquals("", columnField(described, ROLE_REF_COLUMN, "display"));
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "STRING|role:\"headline\"|Unknown role 'headline'",
+        "STRING|display:\"grid\"|Unknown display 'grid'",
+        "STRING|display:\"cards\"|display",
+        "ONTOLOGY|refTableName:\"Note\",display:\"cards\"|display",
+        "SELECT|refTableName:\"Note\",display:\"cards\"|display",
+        "HEADING|role:\"title\"|role"
+      })
+  void invalidRoleOrDisplayIsRefusedNamingTableAndColumnThroughChangeTables(
+      String type, String field, String reason) throws IOException {
+    String column = "bad" + type;
+    String mutation =
+        """
+        mutation{change(tables:[{name:"%s",columns:[
+          {name:"%s",columnType:"%s",%s}
+        ]}]){message}}"""
+            .formatted(ROLE_TABLE, column, type, field);
+
+    MolgenisException e = assertThrows(MolgenisException.class, () -> execute(mutation));
+
+    assertTrue(e.getMessage().contains(reason), e.getMessage());
+    assertTrue(e.getMessage().contains(ROLE_TABLE), e.getMessage());
+    assertTrue(e.getMessage().contains(column), e.getMessage());
+    assertFalse(execute(ROLE_DISPLAY_QUERY).toString().contains(column));
+  }
+
+  @Test
+  void displayOnStringIsRefusedNamingTableAndColumnThroughChangeColumns() throws IOException {
+    String mutation =
+        """
+        mutation{change(columns:[{table:"%s",name:"badColumns",columnType:"STRING",display:"cards"}]){message}}"""
+            .formatted(ROLE_TABLE);
+
+    MolgenisException e = assertThrows(MolgenisException.class, () -> execute(mutation));
+
+    assertTrue(e.getMessage().contains(ROLE_TABLE), e.getMessage());
+    assertTrue(e.getMessage().contains("badColumns"), e.getMessage());
+    assertFalse(execute(ROLE_DISPLAY_QUERY).toString().contains("badColumns"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"alterString,STRING,display", "alterHeading,HEADING,role"})
+  void invalidRoleOrDisplayOnAnExistingColumnIsRefusedAndLeavesItUnchanged(
+      String column, String type, String field) throws IOException {
+    execute(
+        """
+        mutation{change(tables:[{name:"%s",columns:[{name:"%s",columnType:"%s"}]}]){message}}"""
+            .formatted(ROLE_TABLE, column, type));
+    String value = "display".equals(field) ? "cards" : "title";
+    String alter =
+        """
+        mutation{change(columns:[{table:"%s",name:"%s",oldName:"%s",columnType:"%s",%s:"%s"}]){message}}"""
+            .formatted(ROLE_TABLE, column, column, type, field, value);
+
+    MolgenisException e = assertThrows(MolgenisException.class, () -> execute(alter));
+
+    assertTrue(e.getMessage().contains(ROLE_TABLE), e.getMessage());
+    assertTrue(e.getMessage().contains(column), e.getMessage());
+    assertEquals(
+        "", columnField(tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE), column, field));
   }
 
   private static String columnField(JsonNode table, String columnName, String field) {

@@ -402,6 +402,20 @@ public final class SqlColumnExecutor {
     c.setAllowedValues(trimmed);
   }
 
+  static void validateRoleAndDisplay(Column c) {
+    ColumnType type = c.getColumnType();
+    String problem = null;
+    if (c.getDisplay() != null && type != REF && type != REF_ARRAY && type != REFBACK) {
+      problem = "display can only be set on REF, REF_ARRAY or REFBACK, not on " + type;
+    } else if (c.getRole() != null && c.isHeading()) {
+      problem = "role cannot be set on a " + type + " column";
+    }
+    if (problem != null) {
+      throw new MolgenisException(
+          "Column " + c.getTableName() + "." + c.getName() + " is invalid: " + problem);
+    }
+  }
+
   static void validateColumn(Column c) {
     try {
       if (c.getName() == null) {
