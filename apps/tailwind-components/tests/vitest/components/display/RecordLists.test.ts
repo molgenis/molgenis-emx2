@@ -197,7 +197,64 @@ describe("DisplayRecord nested lists", () => {
     mount(DisplayRecord, {
       props: {
         columns: [speciesColumn, { ...petsColumn, display: "LIST" }],
-        tableColumns: [nameColumn, speciesColumn, petsColumn],
+        tableId: "Owner",
+        schema: {
+          id: "test-schema",
+          label: "test",
+          tables: [
+            {
+              id: "Owner",
+              name: "Owner",
+              label: "Owner",
+              schemaId: "test-schema",
+              tableType: "DATA",
+              columns: [nameColumn, speciesColumn, petsColumn],
+            },
+          ],
+        },
+        row,
+        showTableOfContents: false,
+      },
+    });
+    await flushPromises();
+
+    expect(fetchTableDataMock).toHaveBeenCalledWith(
+      "test-schema",
+      "Pet",
+      expect.objectContaining({
+        filter: { owner: { equals: [{ name: "Alice" }] } },
+      })
+    );
+  });
+
+  it("finds the record's key in the table named by tableId, not in another table that shares its shown columns", async () => {
+    const table = (id: string, columns: IColumn[]) => ({
+      id,
+      name: id,
+      label: id,
+      schemaId: "test-schema",
+      tableType: "DATA" as const,
+      columns,
+    });
+    mount(DisplayRecord, {
+      props: {
+        columns: [
+          { ...nameColumn, key: undefined },
+          { ...petsColumn, display: "LIST" },
+        ],
+        tableId: "Owner",
+        schema: {
+          id: "test-schema",
+          label: "test",
+          tables: [
+            table("Tag", [
+              { id: "code", label: "Code", columnType: "STRING", key: 1 },
+              { ...nameColumn, key: undefined },
+              petsColumn,
+            ]),
+            table("Owner", [nameColumn, speciesColumn, petsColumn]),
+          ],
+        },
         row,
         showTableOfContents: false,
       },

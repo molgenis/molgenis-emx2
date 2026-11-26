@@ -26,11 +26,12 @@ import fetchTableData from "../../composables/fetchTableData";
 
 import type { IQueryMetaData } from "../../../../metadata-utils/src/IQueryMetaData";
 import { visibleColumns } from "../../utils/visibleColumns";
-import { fetchTableMetadata } from "#imports";
+import { fetchMetadata, fetchTableMetadata } from "#imports";
 import type { ITableDataResponse } from "../../composables/fetchTableData";
 import type { IInputProps } from "../../../types/types";
 import type {
   IColumn,
+  ISchemaMetaData,
   ITableMetaData,
   columnValueObject,
   recordValue,
@@ -67,6 +68,7 @@ const emit = defineEmits([
 
 const modelValue = defineModel<columnValueObject[] | columnValueObject>();
 const tableMetadata = ref<ITableMetaData>();
+const schemaMetadata = ref<ISchemaMetaData>();
 const optionMap: Ref<recordValue> = ref({});
 const selectionMap: Ref<recordValue> = ref({});
 const optionsToDisplay = computed(() => {
@@ -99,6 +101,7 @@ async function prepareModel() {
     props.refSchemaId,
     props.refTableId
   );
+  schemaMetadata.value = await fetchMetadata(props.refSchemaId);
 
   const filters =
     Array.isArray(modelValue.value) && modelValue.value.length > 0
@@ -499,7 +502,8 @@ watch(
                 <DisplayRecord
                   v-if="tableMetadata"
                   :columns="optionColumns"
-                  :table-columns="tableMetadata.columns"
+                  :schema="schemaMetadata"
+                  :table-id="refTableId"
                   :row="(option as recordValue)"
                   :show-table-of-contents="false"
                   layout="PLAIN"

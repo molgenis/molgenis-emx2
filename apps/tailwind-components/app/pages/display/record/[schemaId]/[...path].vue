@@ -69,6 +69,7 @@ const intro = computed(() => {
     :row="data.row"
     :config="tableConfigs[data.tableId]"
     :schema="data.schema"
+    :tableId="data.tableId"
     :recordPath="data.crumbs[data.crumbs.length - 1]?.url"
   >
     <template #header>

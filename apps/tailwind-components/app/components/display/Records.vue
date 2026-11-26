@@ -97,7 +97,7 @@ const { data, error } = useAsyncData(
       props.columns ??
       (await fetchTableMetadata(props.schemaId, props.tableId)).columns;
     if (props.seed && currentPage.value === 1) {
-      return { columns, ...props.seed };
+      return { ...props.seed, columns };
     }
     const paginated = layoutMeta.value.paginated;
     const limit = paginated ? props.pageSize : layoutMeta.value.batchSize;

@@ -14,6 +14,7 @@ import CellDetailModal from "../../../../../tailwind-components/app/components/t
 import fetchRowData, {
   RowNotFoundError,
 } from "../../../../../tailwind-components/app/composables/fetchRowData";
+import fetchMetadata from "../../../../../tailwind-components/app/composables/fetchMetadata";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
 import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
@@ -67,9 +68,16 @@ async function fetchUrlRow(): Promise<IRow> {
 async function fetchRecordData() {
   const urlTable = await fetchTableMetadata(schemaId, tableId);
   const urlRow = await fetchUrlRow();
+  const recordSchema = await fetchMetadata(schemaId);
 
   function fallbackToUrlTable() {
-    return { urlTable, urlRow, recordTable: urlTable, recordRow: urlRow };
+    return {
+      urlTable,
+      urlRow,
+      recordTable: urlTable,
+      recordRow: urlRow,
+      recordSchema,
+    };
   }
 
   const parsed = parseMgTableclass(urlRow.mg_tableclass);
@@ -87,7 +95,13 @@ async function fetchRecordData() {
       parsed.tableId,
       entityKeysObject
     );
-    return { urlTable, urlRow, recordTable, recordRow };
+    return {
+      urlTable,
+      urlRow,
+      recordTable,
+      recordRow,
+      recordSchema: await fetchMetadata(parsed.schemaId),
+    };
   } catch (error) {
     console.error(
       `Could not load "${parsed.tableId}" for this row, showing "${tableId}" instead.`,
@@ -127,6 +141,7 @@ const urlTable = computed(() => recordData.value!.urlTable);
 const urlRow = computed(() => recordData.value!.urlRow);
 const recordTable = computed(() => recordData.value!.recordTable);
 const recordRow = computed(() => recordData.value!.recordRow);
+const recordSchema = computed(() => recordData.value!.recordSchema);
 
 const showEditModal = ref(false);
 const showDeleteModal = ref(false);
@@ -209,7 +224,8 @@ const recordColumns = computed<IColumn[]>(() =>
 
     <DisplayRecord
       :columns="recordColumns"
-      :tableColumns="recordTable.columns"
+      :schema="recordSchema"
+      :tableId="recordTable.id"
       :row="recordRow"
       :titleTemplate="recordTable.rowLabelTemplate"
       :showTableOfContents="true"

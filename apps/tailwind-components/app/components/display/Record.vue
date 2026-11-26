@@ -36,8 +36,8 @@ import DisplayRecordSection from "./RecordSection.vue";
 const props = withDefaults(
   defineProps<{
     columns: IColumn[];
-    tableColumns?: IColumn[];
     row: IRow;
+    tableId?: string;
     showTableOfContents?: boolean;
     layout?: RecordLayout;
     titleTemplate?: string;
@@ -67,6 +67,12 @@ function listCount(column: IColumn): number | undefined {
     ? aggregate.count
     : undefined;
 }
+
+const tableColumns = computed<IColumn[]>(
+  () =>
+    props.schema?.tables.find((table) => table.id === props.tableId)?.columns ??
+    props.columns
+);
 
 function listTable(column: IColumn): ITableMetaData | undefined {
   return column.refSchemaId === props.schema?.id
@@ -117,9 +123,7 @@ function rowLabel(column: IColumn): RowLabel | undefined {
 
 function listLink(column: IColumn): ((row: IRow) => string) | undefined {
   const route = props.config?.columns?.[column.id]?.route;
-  const target = props.schema?.tables.find(
-    (candidate) => candidate.id === column.refTableId
-  );
+  const target = listTable(column);
   const recordPath = props.recordPath;
   return route && target && recordPath
     ? (row) => nestedRecordLink(recordPath, column, route, target, row)
@@ -129,7 +133,7 @@ function listLink(column: IColumn): ((row: IRow) => string) | undefined {
 function nestedFilter(column: IColumn): Record<string, unknown> {
   if (column.columnType === "REFBACK" && column.refBackId) {
     const key = Object.fromEntries(
-      (props.tableColumns ?? props.columns)
+      tableColumns.value
         .filter((candidate) => candidate.key === 1)
         .map((candidate) => [candidate.id, props.row[candidate.id]])
     );
@@ -145,14 +149,8 @@ function nestedFilter(column: IColumn): Record<string, unknown> {
 }
 
 function refKey(column: IColumn, value: columnValue): columnValue {
-  const target = props.schema?.tables.find(
-    (candidate) => candidate.id === column.refTableId
-  );
-  if (
-    !target ||
-    column.refSchemaId !== props.schema?.id ||
-    !isColumnValueObject(value)
-  ) {
+  const target = listTable(column);
+  if (!target || !isColumnValueObject(value)) {
     return value;
   }
   const keyIds = target.columns
@@ -261,7 +259,7 @@ function goToSection(id: string): void {
 }
 
 const title = computed(() =>
-  recordTitle(props.columns, props.row, props.titleTemplate)
+  recordTitle(tableColumns.value, props.row, props.titleTemplate)
 );
 </script>
 
