@@ -241,6 +241,8 @@ Optional. Says what a column is when the rows of its table are listed or shown a
 
 When more than one column of a table has the role `title`, the first by position is the title.
 
+Once any column of a table has a role, a row of that table in a nested list shows only the columns that have a role. A table that sets only `title` loses the default description and detail columns, so set `description` and `detail` too. A column with the role `internal` is never shown.
+
 A column role is not a permission role. It has nothing to do with the roles of schema members.
 
 ### display

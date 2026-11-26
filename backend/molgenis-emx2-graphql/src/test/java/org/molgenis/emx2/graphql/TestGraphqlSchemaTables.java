@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.REF;
+import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.graphql.GraphqlExecutor.convertExecutionResultToJson;
 
@@ -68,7 +70,7 @@ class TestGraphqlSchemaTables {
         table(LINK_TABLE)
             .add(
                 column(LINK_REF_COLUMN)
-                    .setType(org.molgenis.emx2.ColumnType.REF)
+                    .setType(REF)
                     .setRefTable(NON_INHERITING_TABLE)
                     .setRequired(true)
                     .setKey(1))
@@ -79,7 +81,7 @@ class TestGraphqlSchemaTables {
             .add(column(ROLE_TITLE_COLUMN).setRole(ColumnRole.SUBTITLE))
             .add(
                 column(ROLE_REF_COLUMN)
-                    .setType(org.molgenis.emx2.ColumnType.REF_ARRAY)
+                    .setType(REF_ARRAY)
                     .setRefTable(NON_INHERITING_TABLE)
                     .setDisplay(ColumnDisplay.CARDS)));
     graphql = new GraphqlExecutor(child);

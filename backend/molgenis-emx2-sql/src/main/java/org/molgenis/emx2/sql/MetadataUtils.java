@@ -672,8 +672,12 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
-    c.setRole(ColumnRole.parse(col.get(COLUMN_ROLE, String.class), null, c.getName()));
-    c.setDisplay(ColumnDisplay.parse(col.get(COLUMN_DISPLAY, String.class), null, c.getName()));
+    c.setRole(
+        ColumnRole.parse(
+            col.get(COLUMN_ROLE, String.class), col.get(TABLE_NAME, String.class), c.getName()));
+    c.setDisplay(
+        ColumnDisplay.parse(
+            col.get(COLUMN_DISPLAY, String.class), col.get(TABLE_NAME, String.class), c.getName()));
     return c;
   }
 

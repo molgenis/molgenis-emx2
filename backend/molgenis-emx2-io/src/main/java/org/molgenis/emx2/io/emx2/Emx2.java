@@ -428,10 +428,10 @@ public final class Emx2 {
           row.set(SEMANTICS, column.getSemantics());
         }
         if (column.getRole() != null) {
-          row.setString(COLUMN_ROLE, column.getRole().toString().toLowerCase());
+          row.setString(COLUMN_ROLE, column.getRole().toString().toLowerCase(Locale.ROOT));
         }
         if (column.getDisplay() != null) {
-          row.setString(COLUMN_DISPLAY, column.getDisplay().toString().toLowerCase());
+          row.setString(COLUMN_DISPLAY, column.getDisplay().toString().toLowerCase(Locale.ROOT));
         }
         if (column.getAllowedValues() != null) {
           row.set(ALLOWED_VALUES, column.getAllowedValues());
