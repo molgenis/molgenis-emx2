@@ -228,7 +228,7 @@ Optional string value that defines a label to shown when the field is used withi
 
 ### role
 
-Optional. Says what a column is when the rows of its table are listed or shown as a record. Write it in any case; the sheet export writes it in lowercase.
+Optional. Says what a column is when the rows of its table are listed in a nested list. Write it in any case; the sheet export writes it in lowercase.
 
 | role          | meaning                                  |
 |---------------|------------------------------------------|
@@ -241,7 +241,7 @@ Optional. Says what a column is when the rows of its table are listed or shown a
 
 When more than one column of a table has the role `title`, the first by position is the title.
 
-Once any column of a table has a role, a row of that table in a nested list shows only the columns that have a role. A table that sets only `title` loses the default description and detail columns, so set `description` and `detail` too. A column with the role `internal` is never shown.
+Once any column of a table has a role, a row of that table in a nested list shows only the columns that have a role. A table that sets only `title` loses the default description and detail columns, so set `description` and `detail` too. A column with the role `internal` is never shown in a list row.
 
 A column role is not a permission role. It has nothing to do with the roles of schema members.
 
