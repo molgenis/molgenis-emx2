@@ -20,4 +20,20 @@ class SqlTableMetadataTest {
         assertThrows(MolgenisException.class, () -> table.dropColumn("non-existent"));
     assertEquals("Drop column non-existent failed: column does not exist", exception.getMessage());
   }
+
+  @Test
+  void givenDisplayOnStringColumn_whenCreatingTable_thenThrowNamingTableAndColumn() {
+    Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(SCHEMA_NAME);
+
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () ->
+                schema.create(
+                    TableMetadata.table("displayTable")
+                        .add(Column.column("shown").setDisplay(ColumnDisplay.CARDS))));
+
+    assertTrue(exception.getMessage().contains("displayTable.shown"), exception.getMessage());
+    assertNull(schema.getTable("displayTable"));
+  }
 }

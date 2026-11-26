@@ -214,7 +214,8 @@ class TestGraphqlSchemaTables {
         "STRING|display:\"cards\"|display",
         "ONTOLOGY|refTableName:\"Note\",display:\"cards\"|display",
         "SELECT|refTableName:\"Note\",display:\"cards\"|display",
-        "HEADING|role:\"title\"|role"
+        "HEADING|role:\"title\"|role",
+        "SECTION|role:\"title\"|role"
       })
   void invalidRoleOrDisplayIsRefusedNamingTableAndColumnThroughChangeTables(
       String type, String field, String reason) throws IOException {
@@ -234,12 +235,14 @@ class TestGraphqlSchemaTables {
     assertFalse(execute(ROLE_DISPLAY_QUERY).toString().contains(column));
   }
 
-  @Test
-  void displayOnStringIsRefusedNamingTableAndColumnThroughChangeColumns() throws IOException {
+  @ParameterizedTest
+  @CsvSource({"display,cards", "role,headline"})
+  void invalidRoleOrDisplayIsRefusedNamingTableAndColumnThroughChangeColumns(
+      String field, String value) throws IOException {
     String mutation =
         """
-        mutation{change(columns:[{table:"%s",name:"badColumns",columnType:"STRING",display:"cards"}]){message}}"""
-            .formatted(ROLE_TABLE);
+        mutation{change(columns:[{table:"%s",name:"badColumns",columnType:"STRING",%s:"%s"}]){message}}"""
+            .formatted(ROLE_TABLE, field, value);
 
     MolgenisException e = assertThrows(MolgenisException.class, () -> execute(mutation));
 
