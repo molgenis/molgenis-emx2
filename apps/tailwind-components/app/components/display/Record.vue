@@ -5,6 +5,7 @@ import {
   isColumnValueObjectArray,
   isFileValue,
   type columnValue,
+  type columnValueObject,
   type IColumn,
   type IRow,
   type ISchemaMetaData,
@@ -55,8 +56,14 @@ defineEmits<{
   (e: "valueClick", payload: cellPayload): void;
 }>();
 
+const ownTable = computed(() =>
+  props.schema?.tables.find((table) => table.id === props.tableId)
+);
+
 const visibleColumns = computed(() =>
-  props.columns.filter((column) => !(column.display && listCount(column) === 0))
+  props.columns.filter(
+    (column) => !(ownTable.value && column.display && listCount(column) === 0)
+  )
 );
 
 function listCount(column: IColumn): number | undefined {
@@ -67,12 +74,6 @@ function listCount(column: IColumn): number | undefined {
     ? aggregate.count
     : undefined;
 }
-
-const tableColumns = computed<IColumn[]>(
-  () =>
-    props.schema?.tables.find((table) => table.id === props.tableId)?.columns ??
-    props.columns
-);
 
 function listTable(column: IColumn): ITableMetaData | undefined {
   return column.refSchemaId === props.schema?.id
@@ -98,13 +99,17 @@ const sections = computed(() =>
 
 const lists = computed(() => {
   const resolved: Record<string, RecordList> = {};
+  const table = ownTable.value;
+  if (!table) {
+    return resolved;
+  }
   for (const column of visibleColumns.value) {
     if (column.display && column.refTableId && column.refSchemaId) {
       resolved[column.id] = {
         layout: column.display,
         schemaId: column.refSchemaId,
         tableId: column.refTableId,
-        filter: nestedFilter(column),
+        filter: nestedFilter(column, table),
         pageSize: NESTED_LIST_LIMIT,
         columns: listTable(column)?.columns,
         seed: listSeed(column),
@@ -130,14 +135,12 @@ function listLink(column: IColumn): ((row: IRow) => string) | undefined {
     : undefined;
 }
 
-function nestedFilter(column: IColumn): Record<string, unknown> {
+function nestedFilter(
+  column: IColumn,
+  table: ITableMetaData
+): Record<string, unknown> {
   if (column.columnType === "REFBACK" && column.refBackId) {
-    const key = Object.fromEntries(
-      tableColumns.value
-        .filter((candidate) => candidate.key === 1)
-        .map((candidate) => [candidate.id, props.row[candidate.id]])
-    );
-    return { [column.refBackId]: { equals: [key] } };
+    return { [column.refBackId]: { equals: [keyOf(props.row, table)] } };
   }
   const value = props.row[column.id];
   const values: columnValue[] = Array.isArray(value)
@@ -145,19 +148,31 @@ function nestedFilter(column: IColumn): Record<string, unknown> {
     : value == null
     ? []
     : [value];
-  return { _or: values.map((item) => equalsFilter(refKey(column, item))) };
+  const target = listTable(column);
+  return {
+    _or: values.map((item) =>
+      equalsFilter(
+        target && isColumnValueObject(item) ? keyOf(item, target) : item
+      )
+    ),
+  };
 }
 
-function refKey(column: IColumn, value: columnValue): columnValue {
-  const target = listTable(column);
-  if (!target || !isColumnValueObject(value)) {
-    return value;
-  }
-  const keyIds = target.columns
-    .filter((candidate) => candidate.key === 1)
-    .map((candidate) => candidate.id);
+function keyOf(
+  value: columnValueObject,
+  table: ITableMetaData
+): Record<string, columnValue> {
   return Object.fromEntries(
-    Object.entries(value).filter(([id]) => keyIds.includes(id))
+    table.columns
+      .filter((candidate) => candidate.key === 1 && candidate.id in value)
+      .map((candidate) => {
+        const part = value[candidate.id];
+        const target = listTable(candidate);
+        return [
+          candidate.id,
+          target && isColumnValueObject(part) ? keyOf(part, target) : part,
+        ];
+      })
   );
 }
 
@@ -259,7 +274,11 @@ function goToSection(id: string): void {
 }
 
 const title = computed(() =>
-  recordTitle(tableColumns.value, props.row, props.titleTemplate)
+  recordTitle(
+    ownTable.value?.columns ?? props.columns,
+    props.row,
+    props.titleTemplate
+  )
 );
 </script>
 

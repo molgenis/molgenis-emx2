@@ -59,6 +59,7 @@ describe("a row in a nested list", () => {
           visits_agg: { count: 1 },
         },
         schema,
+        tableId: "Pet",
         recordPath: "/display/record/demo/Pet/rex",
         showTableOfContents: false,
         config: {

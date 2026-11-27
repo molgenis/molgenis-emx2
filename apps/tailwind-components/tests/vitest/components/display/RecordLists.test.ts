@@ -1,7 +1,12 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearNuxtData } from "#app";
-import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
+import type {
+  IColumn,
+  IRow,
+  ISchemaMetaData,
+  ITableMetaData,
+} from "../../../../../metadata-utils/src/types";
 import DisplayRecord from "../../../../app/components/display/Record.vue";
 import DisplayRecords from "../../../../app/components/display/Records.vue";
 import RecordsTable from "../../../../app/components/display/records/Table.vue";
@@ -65,6 +70,33 @@ const layouts = {
   BULLETS: RecordsBullets,
 } as const;
 
+const petTable: ITableMetaData = {
+  id: "Pet",
+  name: "Pet",
+  label: "Pet",
+  schemaId: "test-schema",
+  tableType: "DATA",
+  columns: petColumns,
+};
+
+function schemaOf(...tables: ITableMetaData[]): ISchemaMetaData {
+  return {
+    id: "test-schema",
+    label: "test",
+    tables: [
+      {
+        id: "Owner",
+        name: "Owner",
+        label: "Owner",
+        schemaId: "test-schema",
+        tableType: "DATA",
+        columns: [nameColumn, speciesColumn, petsColumn],
+      },
+      ...tables,
+    ],
+  };
+}
+
 function mountRecord(
   columns: IColumn[],
   recordRow: IRow,
@@ -76,6 +108,8 @@ function mountRecord(
         column.id === "pets" && layout ? { ...column, display: layout } : column
       ),
       row: recordRow,
+      tableId: "Owner",
+      schema: schemaOf(),
       showTableOfContents: false,
     },
   });
@@ -142,20 +176,8 @@ describe("DisplayRecord nested lists", () => {
           })),
           pets_agg: { count: 25 },
         },
-        schema: {
-          id: "test-schema",
-          label: "test",
-          tables: [
-            {
-              id: "Pet",
-              name: "Pet",
-              label: "Pet",
-              schemaId: "test-schema",
-              tableType: "DATA",
-              columns: petColumns,
-            },
-          ],
-        },
+        tableId: "Owner",
+        schema: schemaOf(petTable),
         showTableOfContents: false,
       },
     });
@@ -270,6 +292,74 @@ describe("DisplayRecord nested lists", () => {
     );
   });
 
+  it("trims a REF inside the record's composite key to its target's key columns", async () => {
+    const table = (id: string, columns: IColumn[]) => ({
+      id,
+      name: id,
+      label: id,
+      schemaId: "test-schema",
+      tableType: "DATA" as const,
+      columns,
+    });
+    const resourceColumn: IColumn = {
+      id: "resource",
+      label: "Resource",
+      columnType: "REF",
+      key: 1,
+      refTableId: "Resource",
+      refSchemaId: "test-schema",
+    };
+    mount(DisplayRecord, {
+      props: {
+        columns: [{ ...petsColumn, display: "LIST" }],
+        tableId: "Owner",
+        schema: {
+          id: "test-schema",
+          label: "test",
+          tables: [
+            table("Resource", [
+              { id: "id", label: "Id", columnType: "STRING", key: 1 },
+              { id: "description", label: "D", columnType: "STRING" },
+            ]),
+            table("Owner", [resourceColumn, nameColumn, petsColumn]),
+          ],
+        },
+        row: {
+          resource: { id: "r1", description: "long text" },
+          name: "Alice",
+          pets: [{ name: "Bird 0" }],
+          pets_agg: { count: 2 },
+        },
+        showTableOfContents: false,
+      },
+    });
+    await flushPromises();
+
+    expect(fetchTableDataMock).toHaveBeenCalledWith(
+      "test-schema",
+      "Pet",
+      expect.objectContaining({
+        filter: {
+          owner: { equals: [{ resource: { id: "r1" }, name: "Alice" }] },
+        },
+      })
+    );
+  });
+
+  it("renders a display column as a plain value, and fetches no list, without a schema and tableId", async () => {
+    const wrapper = mount(DisplayRecord, {
+      props: {
+        columns: [nameColumn, { ...petsColumn, display: "LIST" }],
+        row,
+        showTableOfContents: false,
+      },
+    });
+    await flushPromises();
+
+    expect(fetchTableDataMock).not.toHaveBeenCalled();
+    expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
+  });
+
   it("filters a REF_ARRAY list by the key columns of its ref values, not by file or null role columns beside them", async () => {
     const friendsColumn: IColumn = {
       id: "friends",
@@ -292,20 +382,8 @@ describe("DisplayRecord nested lists", () => {
             },
           ],
         },
-        schema: {
-          id: "test-schema",
-          label: "test",
-          tables: [
-            {
-              id: "Pet",
-              name: "Pet",
-              label: "Pet",
-              schemaId: "test-schema",
-              tableType: "DATA",
-              columns: petColumns,
-            },
-          ],
-        },
+        tableId: "Owner",
+        schema: schemaOf(petTable),
         showTableOfContents: false,
       },
     });
@@ -337,6 +415,8 @@ describe("DisplayRecord nested lists", () => {
           friends: [{ name: "Bird 0" }, { name: "Bird 1" }],
           friends_agg: { count: 2 },
         },
+        tableId: "Owner",
+        schema: schemaOf(),
         showTableOfContents: false,
       },
     });
@@ -394,20 +474,15 @@ describe("DisplayRecord nested lists", () => {
             visits: [{ ward: "A", bed: "1", nick: "Tweety" }],
             visits_agg: { count: 1 },
           },
-          schema: {
-            id: "test-schema",
-            label: "test",
-            tables: [
-              {
-                id: "Visit",
-                name: "Visit",
-                label: "Visit",
-                schemaId: "test-schema",
-                tableType: "DATA",
-                columns,
-              },
-            ],
-          },
+          tableId: "Owner",
+          schema: schemaOf({
+            id: "Visit",
+            name: "Visit",
+            label: "Visit",
+            schemaId: "test-schema",
+            tableType: "DATA",
+            columns,
+          }),
           showTableOfContents: false,
         },
       });
