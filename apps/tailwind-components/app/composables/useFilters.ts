@@ -453,6 +453,21 @@ export function useFilters(
     });
   }
 
+  async function fetchMissingCounts(ids: string[]) {
+    const missing = ids.filter((id) => {
+      const colType = resolveColumn(id)?.columnType ?? null;
+      return colType && isCountableType(colType) && !baseCounts.value.has(id);
+    });
+    await Promise.all(
+      missing.map(async (id) => {
+        await fetchColumnCounts(id, true);
+        const hasActiveFilters =
+          filterStates.value.size > 0 || (searchValue.value ?? "").length > 0;
+        if (hasActiveFilters) await fetchColumnCounts(id, false);
+      })
+    );
+  }
+
   async function initializeCountsForColumns(cols: IColumn[]) {
     if (cols.length === 0 || baseCounts.value.size > 0) return;
     if (!userHasCustomized.value && visibleFilterIds.value.length === 0) {
@@ -537,6 +552,7 @@ export function useFilters(
       removeFilter(columnId);
     } else if (visibleFilterIds.value.length < MAX_VISIBLE_FILTERS) {
       visibleFilterIds.value = [...visibleFilterIds.value, columnId];
+      fetchMissingCounts([columnId]);
     }
   }
 
@@ -545,6 +561,7 @@ export function useFilters(
     userHasCustomized.value = false;
     visibleFilterIds.value = [...defaultFilterIds.value];
     pruneVisibleByBaseCount();
+    fetchMissingCounts(visibleFilterIds.value);
     if (urlSync) {
       const currentQuery = { ...route.query };
       delete currentQuery[MG_FILTERS_PARAM];
