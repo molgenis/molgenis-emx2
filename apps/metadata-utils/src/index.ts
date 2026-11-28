@@ -26,6 +26,7 @@ export {
   isArrayLikeDetail,
   isEmpty,
   isFileType,
+  isReferenceType,
   isRefbackType,
   isSingleOntologyType,
   isSingleRefType,

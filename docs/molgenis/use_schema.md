@@ -247,7 +247,7 @@ A column role is not a permission role. It has nothing to do with the roles of s
 
 ### display
 
-Optional. Says which layout shows the list of rows behind a `ref`, `ref_array` or `refback` column. Write it in any case; the sheet export writes it in lowercase.
+Optional. Says which layout shows the list of rows behind a `ref`, `ref_array`, `refback`, `select`, `radio`, `multiselect` or `checkbox` column. An `ontology` column takes no display. Write it in any case; the sheet export writes it in lowercase.
 
 | display   | layout                          |
 |-----------|---------------------------------|

@@ -1,3 +1,4 @@
+import { isReferenceType } from "metadata-utils";
 import type { IColumn } from "metadata-utils";
 
 export interface EditorColumn extends Omit<Partial<IColumn>, "table"> {
@@ -102,7 +103,7 @@ function removeComputedFields(table: EditorTable): EditorTable {
 }
 
 export function hasDisplay(columnType?: string): boolean {
-  return ["REF", "REF_ARRAY", "REFBACK"].includes(columnType ?? "");
+  return isReferenceType(columnType ?? "");
 }
 
 export function hasRole(columnType?: string): boolean {

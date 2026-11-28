@@ -405,8 +405,9 @@ public final class SqlColumnExecutor {
   static void validateRoleAndDisplay(Column c) {
     ColumnType type = c.getColumnType();
     String problem = null;
-    if (c.getDisplay() != null && type != REF && type != REF_ARRAY && type != REFBACK) {
-      problem = "display can only be set on REF, REF_ARRAY or REFBACK, not on " + type;
+    if (c.getDisplay() != null
+        && (!type.isReference() || type == ONTOLOGY || type == ONTOLOGY_ARRAY)) {
+      problem = "display can only be set on a reference column, not on " + type;
     } else if (c.getRole() != null && c.isHeading()) {
       problem = "role cannot be set on a " + type + " column";
     }

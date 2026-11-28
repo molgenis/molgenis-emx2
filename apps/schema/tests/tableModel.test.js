@@ -262,11 +262,27 @@ test("a column changed away from the ref types does not save its display", async
       { name: "c", table: "T", columnType: "REF", display: "CARDS" },
       { name: "d", table: "T", columnType: "REF_ARRAY", display: "LIST" },
       { name: "e", table: "T", columnType: "REFBACK", display: "TABLE" },
+      { name: "f", table: "T", columnType: "SELECT", display: "LINKS" },
+      { name: "g", table: "T", columnType: "RADIO", display: "LINKS" },
+      { name: "h", table: "T", columnType: "MULTISELECT", display: "BULLETS" },
+      { name: "i", table: "T", columnType: "CHECKBOX", display: "BULLETS" },
+      { name: "j", table: "T", columnType: "ONTOLOGY_ARRAY", display: "LIST" },
     ])
   );
   assert.deepStrictEqual(
     table.columns.map((c) => c.display),
-    [undefined, undefined, "CARDS", "LIST", "TABLE"]
+    [
+      undefined,
+      undefined,
+      "CARDS",
+      "LIST",
+      "TABLE",
+      "LINKS",
+      "LINKS",
+      "BULLETS",
+      "BULLETS",
+      undefined,
+    ]
   );
 });
 

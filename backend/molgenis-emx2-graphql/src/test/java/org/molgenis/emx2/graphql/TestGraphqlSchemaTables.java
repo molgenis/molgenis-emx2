@@ -213,7 +213,6 @@ class TestGraphqlSchemaTables {
         "STRING|display:\"grid\"|Unknown display 'grid'",
         "STRING|display:\"cards\"|display",
         "ONTOLOGY|refTableName:\"Note\",display:\"cards\"|display",
-        "SELECT|refTableName:\"Note\",display:\"cards\"|display",
         "HEADING|role:\"title\"|role",
         "SECTION|role:\"title\"|role"
       })
