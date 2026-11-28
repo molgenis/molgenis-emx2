@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.StreamSupport;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.graphql.GraphqlConstants;
 import org.molgenis.emx2.io.ImportTableTask;
@@ -41,6 +42,7 @@ import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.io.readers.CsvTableWriter;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.io.tablestore.TableStoreForCsvInMemory;
+import org.molgenis.emx2.io.tablestore.processor.HeaderMapper;
 import org.molgenis.emx2.sql.row.resolvers.ResolveComputedValue;
 import org.molgenis.emx2.tasks.Task;
 
@@ -155,7 +157,12 @@ public final class CsvApi {
         String id = TaskApi.submit(task, parentTaskId);
         ctx.result(new TaskReference(id, table.getSchema()).toString());
       } else {
-        int count = table.save(getRowList(ctx));
+        HeaderMapper headerMapper = new HeaderMapper(table.getMetadata());
+        List<Row> rows =
+            StreamSupport.stream(getRowList(ctx).spliterator(), false)
+                .map(headerMapper::map)
+                .toList();
+        int count = table.save(rows);
         ctx.status(200);
         ctx.contentType(ACCEPT_CSV);
         ctx.result("{ \"message\": \"imported number of rows: \" + " + count + " }");

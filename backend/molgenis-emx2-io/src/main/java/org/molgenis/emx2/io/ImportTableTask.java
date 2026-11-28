@@ -3,6 +3,7 @@ package org.molgenis.emx2.io;
 import java.util.*;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.io.tablestore.TableStore;
+import org.molgenis.emx2.io.tablestore.processor.HeaderMapper;
 import org.molgenis.emx2.io.tablestore.processor.ImportRowProcessor;
 import org.molgenis.emx2.io.tablestore.processor.ValidatePkeyProcessor;
 import org.molgenis.emx2.tasks.Task;
@@ -33,14 +34,20 @@ public class ImportTableTask extends Task {
     this.setDescription(
         "Table %s: Counting rows & checking that all key columns are unique"
             .formatted(table.getName()));
-    source.processTable(table.getName(), new ValidatePkeyProcessor(table.getMetadata(), this));
+    source.processTable(
+        table.getName(),
+        new HeaderMapper(table.getMetadata())
+            .wrap(new ValidatePkeyProcessor(table.getMetadata(), this)));
 
     // execute the actual loading, we can use index to find the size
     this.setTotal(this.getProgress());
     this.setDescription("Importing rows into %s".formatted(table.getName()));
 
     try {
-      source.processTable(table.getName(), new ImportRowProcessor(table, this, updateMode));
+      source.processTable(
+          table.getName(),
+          new HeaderMapper(table.getMetadata())
+              .wrap(new ImportRowProcessor(table, this, updateMode)));
     } catch (Exception e) {
       this.setError("Import table (%s) failed: %s".formatted(table.getName(), e.getMessage()));
       throw e;
