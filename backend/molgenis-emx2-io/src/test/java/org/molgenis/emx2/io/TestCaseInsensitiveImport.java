@@ -2,6 +2,8 @@ package org.molgenis.emx2.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -70,6 +72,69 @@ class TestCaseInsensitiveImport {
     assertNull(rows.get("x1").getString(NOTE));
     assertEquals("p1", rows.get("x2").getString(PARENT));
     assertEquals("second", rows.get("x2").getString(NOTE));
+  }
+
+  @Test
+  void twoHeadersFoldingToOneColumn_failInStrictAndLenientMode() {
+    Table table =
+        schema.create(
+            TableMetadata.table(
+                "twoheaders",
+                Column.column("id", ColumnType.STRING).setPkey(),
+                Column.column("age", ColumnType.INT)));
+    for (boolean strict : List.of(true, false)) {
+      TableStoreForCsvInMemory store = new TableStoreForCsvInMemory();
+      store.setCsvString("twoheaders", "id,AGE,Age\n1,5,6\n");
+      MolgenisException e =
+          assertThrows(MolgenisException.class, new ImportTableTask(store, table, strict)::run);
+      assertTrue(e.getMessage().contains("'AGE'"), e.getMessage());
+      assertTrue(e.getMessage().contains("'Age'"), e.getMessage());
+      assertTrue(e.getMessage().contains("'age'"), e.getMessage());
+    }
+  }
+
+  @Test
+  void oneHeaderFoldingToTwoAcceptedNames_failsNamingBoth() {
+    Table table =
+        schema.create(
+            TableMetadata.table(
+                "twonames",
+                Column.column("id", ColumnType.STRING).setPkey(),
+                Column.column("scan", ColumnType.FILE),
+                Column.column("Scan_filename", ColumnType.STRING)));
+    TableStoreForCsvInMemory store = new TableStoreForCsvInMemory();
+    store.setCsvString("twonames", "id,SCAN_FILENAME\n1,x\n");
+
+    MolgenisException e =
+        assertThrows(MolgenisException.class, new ImportTableTask(store, table, false)::run);
+
+    assertTrue(e.getMessage().contains("'SCAN_FILENAME'"), e.getMessage());
+    assertTrue(e.getMessage().contains("scan_filename"), e.getMessage());
+    assertTrue(e.getMessage().contains("Scan_filename"), e.getMessage());
+  }
+
+  @Test
+  void headerWithExactMatch_winsAndCaseVariantStaysUnknown() {
+    Table table =
+        schema.create(
+            TableMetadata.table(
+                "exactwins",
+                Column.column("id", ColumnType.STRING).setPkey(),
+                Column.column("age", ColumnType.INT)));
+    TableStoreForCsvInMemory store = new TableStoreForCsvInMemory();
+    store.setCsvString("exactwins", "id,AGE,age\n1,5,6\n");
+
+    ImportTableTask task = new ImportTableTask(store, table, false);
+    task.run();
+
+    assertEquals(6, table.retrieveRows().getFirst().getInteger("age"));
+    assertTrue(
+        task.getSubTasks().stream()
+            .anyMatch(
+                subTask ->
+                    subTask.getDescription() != null
+                        && subTask.getDescription().contains("unknown columns [AGE]")),
+        "AGE is reported as an unknown column");
   }
 
   private static Map<String, Row> rowsById() {
