@@ -123,6 +123,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
                 List<TableMetadata> tableList = new ArrayList<>();
                 tableList.addAll(List.of(tables));
                 validateTableIdentifierIsUnique(sm, table);
+                SqlTableMetadata.validateColumnIdentifiersAreUnique(table);
                 SqlTableMetadata result = null;
                 if (TableType.ONTOLOGIES.equals(table.getTableType())) {
                   result =
@@ -145,7 +146,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
   static void validateTableIdentifierIsUnique(SqlSchemaMetadata sm, TableMetadata table) {
     for (TableMetadata existingTable : sm.getTables()) {
       if (!existingTable.getTableName().equals(table.getTableName())
-          && existingTable.getIdentifier().equals(table.getIdentifier())) {
+          && existingTable.getIdentifier().equalsIgnoreCase(table.getIdentifier())) {
         throw new MolgenisException(
             String.format(
                 "Cannot create/alter because name resolves to same identifier: '%s' has same identifier as '%s' (both resolve to identifier '%s')",
