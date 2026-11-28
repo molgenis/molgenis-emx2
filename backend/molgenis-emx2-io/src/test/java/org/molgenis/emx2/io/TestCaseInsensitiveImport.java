@@ -14,7 +14,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.io.tablestore.TableStoreForCsvFilesDirectory;
 import org.molgenis.emx2.io.tablestore.TableStoreForCsvInMemory;
+import org.molgenis.emx2.io.tablestore.TableStoreForCsvInZipFile;
 import org.molgenis.emx2.io.tablestore.TableStoreForXlsxFile;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -24,6 +26,8 @@ class TestCaseInsensitiveImport {
   private static final String PARENT = "parent";
   private static final String CHILD = "child";
   private static final String NOTE = "note";
+  private static final String MEASUREMENT = "measurement";
+  private static final String MEASURE_FILE = "MEASURE MENT";
   private static Schema schema;
 
   @BeforeAll
@@ -38,6 +42,11 @@ class TestCaseInsensitiveImport {
             Column.column(PARENT, ColumnType.REF).setRefTable(PARENT),
             Column.column(NOTE, ColumnType.STRING)));
     schema.getTable(PARENT).save(List.of(Row.row("id", "p1")));
+    schema.create(
+        TableMetadata.table(
+            MEASUREMENT,
+            Column.column("id", ColumnType.STRING).setPkey(),
+            Column.column("value", ColumnType.STRING)));
   }
 
   @Test
@@ -135,6 +144,59 @@ class TestCaseInsensitiveImport {
                     subTask.getDescription() != null
                         && subTask.getDescription().contains("unknown columns [AGE]")),
         "AGE is reported as an unknown column");
+  }
+
+  @Test
+  void zipWithUppercaseSpacedFileName_importsTable() throws IOException {
+    Path zip = Files.createTempDirectory(SCHEMA_NAME).resolve("upper.zip");
+    new TableStoreForCsvInZipFile(zip)
+        .writeTable(
+            MEASURE_FILE, List.of("id", "value"), List.of(Row.row("id", "z1", "value", "v")));
+
+    new ImportDataTask(schema, new TableStoreForCsvInZipFile(zip), false).run();
+
+    assertEquals("v", measurementsById().get("z1").getString("value"));
+  }
+
+  @Test
+  void directoryWithUppercaseSpacedFileName_importsTable() throws IOException {
+    Path directory = Files.createTempDirectory(SCHEMA_NAME);
+    Files.writeString(directory.resolve(MEASURE_FILE + ".csv"), "id,value\nd1,v\n");
+    Files.writeString(directory.resolve("MOLGENIS.csv"), "tableName\n");
+    TableStoreForCsvFilesDirectory store = new TableStoreForCsvFilesDirectory(directory);
+
+    assertTrue(store.containsTable("molgenis"));
+    new ImportDataTask(schema, store, false).run();
+
+    assertEquals("v", measurementsById().get("d1").getString("value"));
+  }
+
+  @Test
+  void directoryWithTwoFilesMatchingOneName_fails() throws IOException {
+    Path directory = Files.createTempDirectory(SCHEMA_NAME);
+    Files.writeString(directory.resolve("ab.csv"), "id\n1\n");
+    Files.writeString(directory.resolve("A B.csv"), "id\n2\n");
+    TableStoreForCsvFilesDirectory store = new TableStoreForCsvFilesDirectory(directory);
+
+    assertThrows(MolgenisException.class, () -> store.containsTable("ab"));
+    assertThrows(MolgenisException.class, () -> store.readTable("ab"));
+  }
+
+  @Test
+  void xlsxWithUppercaseSpacedSheetName_importsTable() throws IOException {
+    Path xlsx = Files.createTempDirectory(SCHEMA_NAME).resolve("sheet.xlsx");
+    new TableStoreForXlsxFile(xlsx)
+        .writeTable(
+            MEASURE_FILE, List.of("id", "value"), List.of(Row.row("id", "s1", "value", "v")));
+
+    new ImportDataTask(schema, new TableStoreForXlsxFile(xlsx), false).run();
+
+    assertEquals("v", measurementsById().get("s1").getString("value"));
+  }
+
+  private static Map<String, Row> measurementsById() {
+    return schema.getTable(MEASUREMENT).retrieveRows().stream()
+        .collect(Collectors.toMap(r -> r.getString("id"), r -> r));
   }
 
   private static Map<String, Row> rowsById() {
