@@ -82,4 +82,13 @@ class TestCaseOnlyIdentifierClash {
 
     assertThrows(MolgenisException.class, () -> schema.migrate(model));
   }
+
+  @Test
+  void oneTableCreateOfSubclassWithColumnDifferingOnlyInCaseFromInherited_isRefused() {
+    schema.create(table("inheritParent", column("id").setPkey(), column("age")));
+
+    assertThrows(
+        MolgenisException.class,
+        () -> schema.create(table("inheritChild", column("Age")).setInheritName("inheritParent")));
+  }
 }

@@ -123,7 +123,6 @@ public class SqlSchemaMetadata extends SchemaMetadata {
                 List<TableMetadata> tableList = new ArrayList<>();
                 tableList.addAll(List.of(tables));
                 validateTableIdentifierIsUnique(sm, table);
-                SqlTableMetadata.validateColumnIdentifiersAreUnique(table);
                 SqlTableMetadata result = null;
                 if (TableType.ONTOLOGIES.equals(table.getTableType())) {
                   result =
@@ -134,6 +133,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
                 } else {
                   result = new SqlTableMetadata(sm, table);
                 }
+                SqlTableMetadata.validateColumnIdentifiersAreUnique(result);
                 sm.tables.put(table.getTableName(), result);
                 executeCreateTable(((SqlDatabase) database).getJooq(), result);
               }
