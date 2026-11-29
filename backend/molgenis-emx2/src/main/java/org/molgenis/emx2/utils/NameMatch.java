@@ -2,7 +2,7 @@ package org.molgenis.emx2.utils;
 
 import java.util.Locale;
 
-public class NameMatch {
+public final class NameMatch {
 
   private NameMatch() {}
 
