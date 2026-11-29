@@ -190,7 +190,7 @@ class TestCaseInsensitiveImport {
   @Test
   void directoryWithUppercaseSpacedFileName_importsTable() throws IOException {
     Path directory = Files.createTempDirectory(SCHEMA_NAME);
-    Files.writeString(directory.resolve(MEASURE_FILE + ".csv"), "id,value\nd1,v\n");
+    Files.writeString(directory.resolve(MEASURE_FILE + ".CSV"), "id,value\nd1,v\n");
     Files.writeString(directory.resolve("MOLGENIS.csv"), "tableName\n");
     TableStoreForCsvFilesDirectory store = new TableStoreForCsvFilesDirectory(directory);
 

@@ -99,11 +99,7 @@ public class TableStoreForCsvFilesDirectory implements TableAndFileStore {
               .filter(Files::isRegularFile)
               .filter(
                   file -> {
-                    String fileName = file.getFileName().toString();
-                    return fileName.endsWith(CSV_EXTENSION)
-                        && NameMatch.sameName(
-                            fileName.substring(0, fileName.length() - CSV_EXTENSION.length()),
-                            name);
+                    return NameMatch.sameName(file.getFileName().toString(), name + CSV_EXTENSION);
                   })
               .toList();
       if (matches.size() > 1) {
