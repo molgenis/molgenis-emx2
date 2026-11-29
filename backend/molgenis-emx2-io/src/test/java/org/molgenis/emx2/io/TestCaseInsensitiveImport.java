@@ -1,6 +1,7 @@
 package org.molgenis.emx2.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,6 +20,7 @@ import org.molgenis.emx2.io.tablestore.TableStoreForCsvInMemory;
 import org.molgenis.emx2.io.tablestore.TableStoreForCsvInZipFile;
 import org.molgenis.emx2.io.tablestore.TableStoreForXlsxFile;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
+import org.molgenis.emx2.tasks.TaskStatus;
 
 class TestCaseInsensitiveImport {
 
@@ -26,6 +28,7 @@ class TestCaseInsensitiveImport {
   private static final String PARENT = "parent";
   private static final String CHILD = "child";
   private static final String NOTE = "note";
+  private static final String EXACT_CLASH = "exactclash";
   private static final String MEASUREMENT = "measurement";
   private static final String MEASURE_FILE = "MEASURE MENT";
   private static Schema schema;
@@ -99,6 +102,7 @@ class TestCaseInsensitiveImport {
       assertTrue(e.getMessage().contains("'AGE'"), e.getMessage());
       assertTrue(e.getMessage().contains("'Age'"), e.getMessage());
       assertTrue(e.getMessage().contains("'age'"), e.getMessage());
+      assertTrue(e.getMessage().contains("twoheaders"), e.getMessage());
     }
   }
 
@@ -120,30 +124,55 @@ class TestCaseInsensitiveImport {
     assertTrue(e.getMessage().contains("'SCAN_FILENAME'"), e.getMessage());
     assertTrue(e.getMessage().contains("scan_filename"), e.getMessage());
     assertTrue(e.getMessage().contains("Scan_filename"), e.getMessage());
+    assertTrue(e.getMessage().contains("twonames"), e.getMessage());
   }
 
   @Test
-  void headerWithExactMatch_winsAndCaseVariantStaysUnknown() {
-    Table table =
-        schema.create(
-            TableMetadata.table(
-                "exactwins",
-                Column.column("id", ColumnType.STRING).setPkey(),
-                Column.column("age", ColumnType.INT)));
+  void exactHeaderAndItsCaseVariant_failNamingBothAndTheTable() {
+    Table table = createExactClashTable();
     TableStoreForCsvInMemory store = new TableStoreForCsvInMemory();
-    store.setCsvString("exactwins", "id,AGE,age\n1,5,6\n");
-
+    store.setCsvString(EXACT_CLASH, "id,AGE,age\n1,5,6\n");
     ImportTableTask task = new ImportTableTask(store, table, false);
-    task.run();
 
-    assertEquals(6, table.retrieveRows().getFirst().getInteger("age"));
-    assertTrue(
-        task.getSubTasks().stream()
-            .anyMatch(
-                subTask ->
-                    subTask.getDescription() != null
-                        && subTask.getDescription().contains("unknown columns [AGE]")),
-        "AGE is reported as an unknown column");
+    MolgenisException e = assertThrows(MolgenisException.class, task::run);
+
+    assertTrue(e.getMessage().contains("'AGE'"), e.getMessage());
+    assertTrue(e.getMessage().contains("'age'"), e.getMessage());
+    assertTrue(e.getMessage().contains(EXACT_CLASH), e.getMessage());
+    assertEquals(0, table.retrieveRows().size());
+    assertNotEquals(TaskStatus.RUNNING, task.getStatus());
+  }
+
+  @Test
+  void xlsxWithExactAgeEmptyInFirstRowAndFilledLater_failsBeforeWritingAnyRow() throws IOException {
+    Table table = createExactClashTable();
+    Path xlsx = Files.createTempDirectory(SCHEMA_NAME).resolve("clash.xlsx");
+    new TableStoreForXlsxFile(xlsx)
+        .writeTable(
+            EXACT_CLASH,
+            List.of("id", "AGE", "age"),
+            List.of(Row.row("id", "a1", "AGE", 5), Row.row("id", "a2", "AGE", 6, "age", 7)));
+
+    MolgenisException e =
+        assertThrows(
+            MolgenisException.class,
+            new ImportTableTask(new TableStoreForXlsxFile(xlsx), table, false)::run);
+
+    assertTrue(e.getMessage().contains("'AGE'"), e.getMessage());
+    assertTrue(e.getMessage().contains("'age'"), e.getMessage());
+    assertEquals(0, table.retrieveRows().size());
+  }
+
+  private static Table createExactClashTable() {
+    Table existing = schema.getTable(EXACT_CLASH);
+    if (existing != null) {
+      return existing;
+    }
+    return schema.create(
+        TableMetadata.table(
+            EXACT_CLASH,
+            Column.column("id", ColumnType.STRING).setPkey(),
+            Column.column("age", ColumnType.INT)));
   }
 
   @Test

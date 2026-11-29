@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
@@ -17,11 +16,13 @@ import org.molgenis.emx2.TableMetadata;
 
 public class HeaderMapper {
 
+  private final String tableName;
   private final Set<String> accepted;
   private final Map<String, String> mapped = new HashMap<>();
   private final Map<String, String> claimedBy = new HashMap<>();
 
   public HeaderMapper(TableMetadata metadata) {
+    this.tableName = metadata.getTableName();
     this.accepted = Set.copyOf(acceptedNames(metadata));
   }
 
@@ -50,52 +51,40 @@ public class HeaderMapper {
   }
 
   public Row map(Row row) {
-    resolveUnseen(row.getColumnNames());
     Row result = new Row();
-    row.getValueMap().forEach((name, value) -> result.getValueMap().put(mapped.get(name), value));
+    row.getValueMap()
+        .forEach(
+            (name, value) ->
+                result.getValueMap().put(mapped.computeIfAbsent(name, this::resolve), value));
     return result;
   }
 
-  private void resolveUnseen(Set<String> headers) {
-    List<String> unseen = headers.stream().filter(h -> !mapped.containsKey(h)).toList();
-    for (String header : unseen) {
-      if (accepted.contains(header)) {
-        mapped.put(header, header);
-        claimedBy.put(header, header);
-      }
+  private String resolve(String header) {
+    String target = accepted.contains(header) ? header : uniqueCaseMatch(header);
+    if (!accepted.contains(target)) {
+      return header;
     }
-    for (String header : unseen) {
-      if (!mapped.containsKey(header)) {
-        mapped.put(header, resolveByCase(header));
-      }
+    String claimant = claimedBy.putIfAbsent(target, header);
+    if (claimant != null && !claimant.equals(header)) {
+      throw new MolgenisException(
+          "Import of table '%s' failed: column headers '%s' and '%s' both match column '%s'"
+              .formatted(tableName, claimant, header, target));
     }
+    return target;
   }
 
-  private String resolveByCase(String header) {
+  private String uniqueCaseMatch(String header) {
     String folded = header.toLowerCase(Locale.ROOT);
     List<String> candidates =
         accepted.stream()
             .filter(name -> name.toLowerCase(Locale.ROOT).equals(folded))
             .sorted()
             .toList();
-    if (candidates.isEmpty()) {
-      return header;
-    }
     if (candidates.size() > 1) {
       throw new MolgenisException(
-          "Column header '%s' matches more than one column by case: %s"
-              .formatted(header, candidates.stream().collect(Collectors.joining(", "))));
+          "Import of table '%s' failed: column header '%s' matches more than one column: %s"
+              .formatted(tableName, header, String.join(", ", candidates)));
     }
-    String target = candidates.get(0);
-    String claimant = claimedBy.putIfAbsent(target, header);
-    if (claimant == null) {
-      return target;
-    }
-    if (claimant.equals(target)) {
-      return header;
-    }
-    throw new MolgenisException(
-        "Column headers '%s' and '%s' both match column '%s' by case"
-            .formatted(claimant, header, target));
+    return candidates.isEmpty() ? header : candidates.get(0);
   }
 }
