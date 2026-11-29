@@ -1,6 +1,7 @@
 package org.molgenis.emx2.sql;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.TableMetadata.table;
 
@@ -22,7 +23,11 @@ class TestCaseOnlyIdentifierClash {
   void addColumnDifferingOnlyInCase_isRefused() {
     Table table = schema.create(table("addColumn", column("id").setPkey(), column("patientID")));
 
-    assertThrows(MolgenisException.class, () -> table.getMetadata().add(column("patientId")));
+    MolgenisException columnError =
+        assertThrows(MolgenisException.class, () -> table.getMetadata().add(column("patientId")));
+    assertTrue(columnError.getMessage().contains("differ only in case"), columnError.getMessage());
+    assertTrue(columnError.getMessage().contains("'patientId'"), columnError.getMessage());
+    assertTrue(columnError.getMessage().contains("'patientID'"), columnError.getMessage());
   }
 
   @Test
@@ -62,8 +67,13 @@ class TestCaseOnlyIdentifierClash {
   void createTableDifferingOnlyInCase_isRefused() {
     schema.create(table("patientID", column("id").setPkey()));
 
-    assertThrows(
-        MolgenisException.class, () -> schema.create(table("patientId", column("id").setPkey())));
+    MolgenisException tableError =
+        assertThrows(
+            MolgenisException.class,
+            () -> schema.create(table("patientId", column("id").setPkey())));
+    assertTrue(tableError.getMessage().contains("differ only in case"), tableError.getMessage());
+    assertTrue(tableError.getMessage().contains("'patientId'"), tableError.getMessage());
+    assertTrue(tableError.getMessage().contains("'patientID'"), tableError.getMessage());
   }
 
   @Test

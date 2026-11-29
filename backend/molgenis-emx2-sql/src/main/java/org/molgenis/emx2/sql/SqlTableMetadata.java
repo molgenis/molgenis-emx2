@@ -109,8 +109,11 @@ class SqlTableMetadata extends TableMetadata {
           && existingColumn.getIdentifier().equalsIgnoreCase(column.getIdentifier())) {
         throw new MolgenisException(
             String.format(
-                "Cannot create/alter column because name resolves to same identifier: '%s' has same identifier as '%s' (both resolve to identifier '%s')",
-                column.getName(), existingColumn.getName(), column.getIdentifier()));
+                "Cannot create/alter column: identifiers of '%s' ('%s') and '%s' ('%s') are the same or differ only in case",
+                column.getName(),
+                column.getIdentifier(),
+                existingColumn.getName(),
+                existingColumn.getIdentifier()));
       }
     }
   }

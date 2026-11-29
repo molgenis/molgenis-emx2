@@ -149,8 +149,11 @@ public class SqlSchemaMetadata extends SchemaMetadata {
           && existingTable.getIdentifier().equalsIgnoreCase(table.getIdentifier())) {
         throw new MolgenisException(
             String.format(
-                "Cannot create/alter because name resolves to same identifier: '%s' has same identifier as '%s' (both resolve to identifier '%s')",
-                table.getTableName(), existingTable.getTableName(), table.getIdentifier()));
+                "Cannot create/alter table: identifiers of '%s' ('%s') and '%s' ('%s') are the same or differ only in case",
+                table.getTableName(),
+                table.getIdentifier(),
+                existingTable.getTableName(),
+                existingTable.getIdentifier()));
       }
     }
   }
