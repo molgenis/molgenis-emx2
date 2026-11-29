@@ -5,8 +5,6 @@ import java.io.Writer;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.temporal.ChronoField;
 import java.util.*;
 import java.util.function.Consumer;
 import org.molgenis.emx2.MolgenisException;
@@ -15,12 +13,6 @@ import org.molgenis.emx2.utils.TypeUtils;
 import org.simpleflatmapper.csv.CsvWriter;
 
 public final class CsvTableWriter {
-
-  private static final DateTimeFormatter DATETIME_FORMAT =
-      new DateTimeFormatterBuilder()
-          .appendPattern("uuuu-MM-dd'T'HH:mm:ss")
-          .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
-          .toFormatter();
 
   private CsvTableWriter() {
     // hide constructor
@@ -76,7 +68,7 @@ public final class CsvTableWriter {
 
   private static Object dateTimeAsText(Object value) {
     if (value instanceof Timestamp || value instanceof LocalDateTime) {
-      return DATETIME_FORMAT.format(TypeUtils.toDateTime(value));
+      return DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(TypeUtils.toDateTime(value));
     }
     return value;
   }
