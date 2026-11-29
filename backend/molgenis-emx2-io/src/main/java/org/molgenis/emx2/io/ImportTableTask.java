@@ -30,20 +30,17 @@ public class ImportTableTask extends Task {
   public void run() {
     this.start();
 
-    // validate uniqueness of the keys in the set
-    this.setDescription(
-        "Table %s: Counting rows & checking that all key columns are unique"
-            .formatted(table.getName()));
-    source.processTable(
-        table.getName(),
-        new HeaderMapper(table.getMetadata())
-            .wrap(new ValidatePkeyProcessor(table.getMetadata(), this)));
-
-    // execute the actual loading, we can use index to find the size
-    this.setTotal(this.getProgress());
-    this.setDescription("Importing rows into %s".formatted(table.getName()));
-
     try {
+      this.setDescription(
+          "Table %s: Counting rows & checking that all key columns are unique"
+              .formatted(table.getName()));
+      source.processTable(
+          table.getName(),
+          new HeaderMapper(table.getMetadata())
+              .wrap(new ValidatePkeyProcessor(table.getMetadata(), this)));
+
+      this.setTotal(this.getProgress());
+      this.setDescription("Importing rows into %s".formatted(table.getName()));
       source.processTable(
           table.getName(),
           new HeaderMapper(table.getMetadata())
