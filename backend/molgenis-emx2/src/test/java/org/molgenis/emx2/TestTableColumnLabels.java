@@ -45,4 +45,9 @@ public class TestTableColumnLabels {
     assertEquals("int type", cm.getLabel());
     assertEquals("int type", new TableMetadata("foo").setLabel("int type", "en").getLabel());
   }
+
+  @Test
+  void labelOfNamelessColumnIsNull() {
+    assertNull(new Column("foo").setName(null).getLabel());
+  }
 }
