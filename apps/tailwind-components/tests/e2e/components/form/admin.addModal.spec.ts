@@ -11,7 +11,7 @@ test.use({ storageState: "playwright/.auth/user.json" });
 test("should show the add modal", async ({ page }) => {
   await page.goto(`${route}form/AddModal.story?schema=pet+store&table=Pet`);
   await expect(page.getByText("Demo data controls")).toBeVisible();
-  await page.getByRole("button", { name: "Add Pet" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("link", { name: "_top" })).toBeVisible();
   await expect(page.getByRole("link", { name: "details" })).toBeVisible();
   await expect(
@@ -31,7 +31,7 @@ test("should show the add modal", async ({ page }) => {
 test("should validate form before saving", async ({ page }) => {
   await page.goto(`${route}form/AddModal.story?schema=pet+store&table=Pet`);
   await expect(page.getByText("Demo data controls")).toBeVisible();
-  await page.getByRole("button", { name: "Add Pet" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(
     page.getByRole("textbox", { name: "name Required" })
   ).toBeEmpty();
@@ -43,7 +43,7 @@ test("should validate form before saving", async ({ page }) => {
 test("should prefill default values", async ({ page }) => {
   await page.goto(`${route}form/AddModal.story?schema=pet+store&table=Order`);
   await expect(page.getByText("Demo data controls")).toBeVisible();
-  await page.getByRole("button", { name: "Add Order" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "status" })).toHaveValue(
     "hallo"
   );
@@ -54,7 +54,7 @@ test("should re-evaluate required refs after clearing them", async ({
 }) => {
   await page.goto(`${route}form/AddModal.story?schema=pet+store&table=Pet`);
   await expect(page.getByText("Demo data controls")).toBeVisible();
-  await page.getByRole("button", { name: "Add Pet" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByText("cat", { exact: true }).click();
   await page.getByRole("button", { name: "Clear" }).click();
   await expect(page.getByText("errorcategory is required")).toBeVisible();
@@ -63,7 +63,7 @@ test("should re-evaluate required refs after clearing them", async ({
 test("should show auto id after saving", async ({ page }) => {
   await page.goto(`${route}form/AddModal.story?schema=pet+store&table=Order`);
   await expect(page.getByText("Demo data controls")).toBeVisible();
-  await page.getByRole("button", { name: "Add Order" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect

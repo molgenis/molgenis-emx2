@@ -7,7 +7,7 @@ const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
 
 test("it should be able to fill out all input types", async ({ page }) => {
   await page.goto(route + "form/AddModal.story?schema=type+test&table=Types");
-  await page.getByRole("button", { name: "Add Types" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
 
   // File and Multiselect tests are not working yet
 
