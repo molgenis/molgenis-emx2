@@ -35,14 +35,14 @@ definePageMeta({
 });
 
 const currentPage = computed(() => {
-  const queryPageNumber = Number(route.query?.page);
+  const queryPageNumber = Number(route.query?.mg_page);
   return !isNaN(queryPageNumber) && typeof queryPageNumber === "number"
     ? Math.round(queryPageNumber)
     : 1;
 });
 
 const currentPageSize = computed(() => {
-  const queryPageSizeNumber = Number(route.query?.pagesize);
+  const queryPageSizeNumber = Number(route.query?.mg_pagesize);
   if (!constants.PAGE_SIZE_OPTIONS.includes(queryPageSizeNumber)) {
     return constants.PAGE_SIZE_DEFAULT;
   }
@@ -51,9 +51,9 @@ const currentPageSize = computed(() => {
     : constants.PAGE_SIZE_DEFAULT;
 });
 
-const orderbyColumn = computed(() => route.query.orderby as string);
+const orderbyColumn = computed(() => route.query.mg_orderby as string);
 const orderbyDirection = computed(() =>
-  route.query.order ? (route.query.order as sortDirection) : "ASC"
+  route.query.mg_order ? (route.query.mg_order as sortDirection) : "ASC"
 );
 
 const search = computed(() => route.query.search as string);
@@ -67,8 +67,8 @@ function settingsFromRoute(): ITableSettings {
       direction: orderbyDirection.value,
     },
     search: search.value || "",
-    orderedVisibleColumnsIds: route.query.columns
-      ? (route.query.columns as string).split(",")
+    orderedVisibleColumnsIds: route.query.mg_columns
+      ? (route.query.mg_columns as string).split(",")
       : undefined,
   };
 }
@@ -90,17 +90,18 @@ const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 function handleSettingsUpdate() {
   const query = {
     ...route.query,
-    orderby: tableSettings.value.orderby.column,
-    order: !tableSettings.value.orderby.column
+    mg_orderby: tableSettings.value.orderby.column,
+    mg_order: !tableSettings.value.orderby.column
       ? undefined
       : tableSettings.value.orderby.direction,
     search:
       tableSettings.value.search === ""
         ? undefined
         : tableSettings.value.search,
-    page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
-    columns: tableSettings.value.orderedVisibleColumnsIds?.join(","),
-    pagesize:
+    mg_page:
+      tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
+    mg_columns: tableSettings.value.orderedVisibleColumnsIds?.join(","),
+    mg_pagesize:
       tableSettings.value.pageSize === constants.PAGE_SIZE_DEFAULT
         ? undefined
         : tableSettings.value.pageSize,
