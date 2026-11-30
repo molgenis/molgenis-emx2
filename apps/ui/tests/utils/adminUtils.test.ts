@@ -1,23 +1,231 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import type { TablePermission } from "../../../tailwind-components/types/types";
+import type {
+  BackendCustomRole,
+  BackendUser,
+} from "../../app/interfaces/interfaces";
+import {
+  isValidPassword,
+  mapBackendCustomRolesToFrontEnd,
+  mapBackendUserToUser,
+  paginateRows,
+  sortRows,
+} from "../../app/util/adminUtils";
+
+const patientTablePermission: TablePermission = {
+  table: "Patient",
+  select: true,
+  insert: true,
+  update: true,
+  delete: false,
+  isRowLevel: true,
+};
+
+const doctorTablePermission: TablePermission = {
+  table: "Doctor",
+  select: true,
+  insert: false,
+  update: false,
+  delete: false,
+  isRowLevel: false,
+};
 
 describe("adminUtils", () => {
   describe("sortRows", () => {
-    it("should work", () => {});
+    const rows = [
+      { name: "Doctor", city: "Groningen" },
+      { name: "Hospital", city: "Amsterdam" },
+      { name: "Patient", city: "Utrecht" },
+    ];
+
+    it("sorts rows ascending on the given column", () => {
+      const result = sortRows(rows, "city", "ASC");
+      expect(result.map((row) => row.city)).toEqual([
+        "Amsterdam",
+        "Groningen",
+        "Utrecht",
+      ]);
+    });
+
+    it("sorts rows descending on the given column", () => {
+      const result = sortRows(rows, "city", "DESC");
+      expect(result.map((row) => row.city)).toEqual([
+        "Utrecht",
+        "Groningen",
+        "Amsterdam",
+      ]);
+    });
+
+    it("does not mutate the input rows", () => {
+      const original = [...rows];
+      sortRows(rows, "city", "DESC");
+      expect(rows).toEqual(original);
+    });
+
+    it("keeps the order when the column does not exist", () => {
+      const result = sortRows(rows, "unknown", "ASC");
+      expect(result).toEqual(rows);
+    });
+
+    it("returns an empty array for no rows", () => {
+      expect(sortRows([], "city", "ASC")).toEqual([]);
+    });
   });
 
   describe("paginateRows", () => {
-    it("should work", () => {});
+    const rows = ["a", "b", "c", "d", "e"];
+
+    it("returns the first page", () => {
+      expect(paginateRows(rows, 1, 2)).toEqual(["a", "b"]);
+    });
+
+    it("returns a middle page", () => {
+      expect(paginateRows(rows, 2, 2)).toEqual(["c", "d"]);
+    });
+
+    it("returns a partial last page", () => {
+      expect(paginateRows(rows, 3, 2)).toEqual(["e"]);
+    });
+
+    it("returns an empty array for a page beyond the rows", () => {
+      expect(paginateRows(rows, 4, 2)).toEqual([]);
+    });
+
+    it("returns all rows when the page size exceeds the row count", () => {
+      expect(paginateRows(rows, 1, 10)).toEqual(rows);
+    });
   });
 
   describe("mapBackendCustomRolesToFrontEnd", () => {
-    it("should work", () => {});
+    it("maps backend roles to frontend roles and permissions", () => {
+      const backendRoles: BackendCustomRole[] = [
+        {
+          schemaId: "hospital",
+          role: "nurse",
+          users: ["nurse@example.com"],
+          permissions: [patientTablePermission, doctorTablePermission],
+        },
+      ];
+
+      const result = mapBackendCustomRolesToFrontEnd(backendRoles);
+
+      expect(result.customRoles).toEqual([
+        {
+          schemaId: "hospital",
+          role: "nurse",
+          users: ["nurse@example.com"],
+          tables: ["Patient", "Doctor"],
+          _rowId: { schemaId: "hospital", role: "nurse" },
+          _rowIdString: "hospital-nurse",
+        },
+      ]);
+      expect(result.permissions).toEqual({
+        "hospital-nurse": [patientTablePermission, doctorTablePermission],
+      });
+    });
+
+    it("keys permissions per schema and role", () => {
+      const backendRoles: BackendCustomRole[] = [
+        {
+          schemaId: "hospital",
+          role: "nurse",
+          users: [],
+          permissions: [patientTablePermission],
+        },
+        {
+          schemaId: "clinic",
+          role: "nurse",
+          users: [],
+          permissions: [doctorTablePermission],
+        },
+      ];
+
+      const result = mapBackendCustomRolesToFrontEnd(backendRoles);
+
+      expect(result.customRoles).toHaveLength(2);
+      expect(result.permissions).toEqual({
+        "hospital-nurse": [patientTablePermission],
+        "clinic-nurse": [doctorTablePermission],
+      });
+    });
+
+    it("handles roles without permissions", () => {
+      const backendRoles = [
+        { schemaId: "hospital", role: "visitor", users: [] },
+      ] as unknown as BackendCustomRole[];
+
+      const result = mapBackendCustomRolesToFrontEnd(backendRoles);
+
+      expect(result.customRoles[0]?.tables).toEqual([]);
+      expect(result.permissions).toEqual({ "hospital-visitor": [] });
+    });
   });
 
   describe("isValidPassword", () => {
-    it("should work", () => {});
+    it("accepts matching passwords of at least 8 characters", () => {
+      expect(isValidPassword("password", "password")).toBe(true);
+    });
+
+    it("rejects passwords shorter than 8 characters", () => {
+      expect(isValidPassword("passwor", "passwor")).toBe(false);
+    });
+
+    it("rejects passwords that do not match", () => {
+      expect(isValidPassword("password1", "password2")).toBe(false);
+    });
+
+    it("rejects empty passwords", () => {
+      expect(isValidPassword("", "")).toBe(false);
+    });
   });
 
   describe("mapBackendUserToUser", () => {
-    it("should work", () => {});
+    it("maps a backend user to a frontend user", () => {
+      const backendUsers: BackendUser[] = [
+        {
+          email: "doctor@example.com",
+          enabled: true,
+          settings: [{ key: "access-tokens", value: "token1,token2" }],
+          roles: [
+            { schemaId: "hospital", role: "Viewer" },
+            { schemaId: "clinic", role: "Editor" },
+          ],
+        },
+      ];
+
+      expect(mapBackendUserToUser(backendUsers)).toEqual([
+        {
+          email: "doctor@example.com",
+          enabled: true,
+          roles: ["hospital (Viewer)", "clinic (Editor)"],
+          tokens: ["token1", "token2"],
+          _rowId: { email: "doctor@example.com" },
+          _rowIdString: "doctor@example.com",
+        },
+      ]);
+    });
+
+    it("returns no roles when the user has none", () => {
+      const backendUsers: BackendUser[] = [
+        { email: "patient@example.com", enabled: false, settings: [] },
+      ];
+
+      const [user] = mapBackendUserToUser(backendUsers);
+
+      expect(user?.roles).toEqual([]);
+      expect(user?.enabled).toBe(false);
+    });
+
+    it("returns no tokens when the user has no access-tokens setting", () => {
+      const backendUsers: BackendUser[] = [
+        {
+          email: "patient@example.com",
+          enabled: true,
+          settings: [{ key: "theme", value: "dark" }],
+        },
+      ];
+
+      expect(mapBackendUserToUser(backendUsers)[0]?.tokens).toEqual([]);
+    });
   });
 });
