@@ -20,8 +20,10 @@ import EditableButton from "./button/EditableButton.vue";
 
 import EditModal from "../form/EditModal.vue";
 
-import { updateCMSfield } from "../../utils/cms";
+import { updateCMSfield, randomId } from "../../utils/cms";
 import { deleteBlock, deleteComponent } from "../../utils/cms/delete";
+import { addComponent } from "../../utils/cms/add.ts";
+import { fullReorder } from "../../utils/cms/order.ts";
 import {
   moveComponentUp,
   moveBlockUp,
@@ -195,6 +197,25 @@ function onEdited() {
   emit("updatePage");
 }
 
+async function onAdd() {
+  const newComponent = props.component.id.split("-")[0] as string;
+  const newId = newComponent + "-" + randomId();
+  await addComponent(
+    componentMetadata.value?.schemaId as string,
+    newId,
+    props.parent,
+    props.order + 1,
+    newComponent
+  );
+
+  await fullReorder(
+    componentMetadata.value?.schemaId as string,
+    props.parent,
+    "Block"
+  );
+  emit("updatePage");
+}
+
 function asSingularName(value: string | undefined): string | undefined {
   if (value && value !== "" && value.toLowerCase().endsWith("s")) {
     return value.slice(0, value.length - 1).toLowerCase();
@@ -266,6 +287,7 @@ function inlineSave() {
     @delete="onDelete"
     @move="handleMoveEvent"
     @updateText="updateText"
+    @add="onAdd"
   />
   <EditableParagraph
     v-else-if="mg_tableclass.endsWith('.Paragraphs')"
@@ -275,6 +297,7 @@ function inlineSave() {
     @delete="onDelete"
     @move="handleMoveEvent"
     @updateText="updateText"
+    @add="onAdd"
   />
   <EditableImage
     v-else-if="mg_tableclass.endsWith('.Images')"
