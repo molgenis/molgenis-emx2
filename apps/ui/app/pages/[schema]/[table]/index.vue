@@ -153,7 +153,6 @@ onMounted(scrollSelectedIntoView);
 
 watch(() => tableId, scrollSelectedIntoView);
 
-const { isAdmin, session } = await useSession(schemaId);
 const { session } = await useSession(schemaId);
 const { canView, canInsert, canUpdate, canDelete, isRowLevel, userRoles } =
   useTablePermission(session, schemaId, tableId, tableMetadata.tableType);
