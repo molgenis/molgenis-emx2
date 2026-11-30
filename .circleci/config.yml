@@ -493,7 +493,7 @@ jobs:
   # Only local links and anchors: external sites fail too often for reasons outside this repo.
   test-docs:
     docker:
-    - image: molgenis/ci-build:1.6.4
+    - image: molgenis/ci-build:1.7.0
     working_directory: ~/repo
     resource_class: small
 
