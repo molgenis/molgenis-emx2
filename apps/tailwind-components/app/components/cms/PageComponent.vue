@@ -22,7 +22,7 @@ import EditModal from "../form/EditModal.vue";
 
 import { updateCMSfield, randomId } from "../../utils/cms";
 import { deleteBlock, deleteComponent } from "../../utils/cms/delete";
-import { addComponent } from "../../utils/cms/add.ts";
+import { addComponent, addBlock } from "../../utils/cms/add.ts";
 import { fullReorder } from "../../utils/cms/order.ts";
 import {
   moveComponentUp,
@@ -197,22 +197,28 @@ function onEdited() {
   emit("updatePage");
 }
 
-async function onAdd() {
+async function onAdd(type: "Block" | "Component") {
+  const schemaId = componentMetadata.value?.schemaId as string;
   const newComponent = props.component.id.split("-")[0] as string;
   const newId = newComponent + "-" + randomId();
-  await addComponent(
-    componentMetadata.value?.schemaId as string,
-    newId,
-    props.parent,
-    props.order + 1,
-    newComponent
-  );
-
-  await fullReorder(
-    componentMetadata.value?.schemaId as string,
-    props.parent,
-    "Block"
-  );
+  if (type === "Block") {
+    await addBlock(
+      schemaId,
+      newId,
+      props.parent,
+      props.order + 1,
+      newComponent
+    );
+  } else {
+    await addComponent(
+      schemaId,
+      newId,
+      props.parent,
+      props.order + 1,
+      newComponent
+    );
+    await fullReorder(schemaId, props.parent, "Block");
+  }
   emit("updatePage");
 }
 
@@ -273,6 +279,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Sections')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd('Block')"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
