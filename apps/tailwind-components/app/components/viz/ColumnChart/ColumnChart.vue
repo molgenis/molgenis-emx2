@@ -3,19 +3,24 @@ import { ref, computed, useTemplateRef, onMounted, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
 
 import {
+  group,
   select,
   selectAll,
   scaleBand,
+  scaleOrdinal,
   axisBottom,
   max,
   min,
   scaleLinear,
   axisLeft,
 } from "d3";
+
 const d3 = {
+  group,
   select,
   selectAll,
   scaleBand,
+  scaleOrdinal,
   axisBottom,
   max,
   min,
@@ -24,33 +29,41 @@ const d3 = {
 };
 
 import ChartTitle from "../ChartTitle.vue";
+import ChartLegend from "../ChartLegend/ChartLegend.vue";
 
-import type {
-  DatasetRow,
-  ColumnCharts,
-  ColorPalette,
-  NumericAxisTickData,
-  CategoricalAxisTickData,
-} from "../../../../types/viz";
 import {
   breakXAxisLabels,
   generateAxisTickData,
   newNumericAxisGenerator,
   newCategoricalAxisGenerator,
+  selectMouseOverElements,
 } from "../../../utils/viz";
+import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
 
-const props = withDefaults(defineProps<ColumnCharts>(), {
-  width: 300,
-  height: 300,
-  marginTop: 10,
-  marginRight: 10,
-  marginBottom: 70,
-  marginLeft: 45,
-  columnColor: "#014f9e",
-  columnColorOnHover: "#53a9ff",
-  hoverEventsAreEnabled: true,
-  clickEventsAreEnabled: false,
-  animationsAreEnabled: true,
+import type { IStatisticalCharts, IChartData } from "../../../../types/cms.ts";
+
+import type {
+  NumericAxisTickData,
+  CategoricalAxisTickData,
+  LegendMarkerType,
+} from "../../../../types/viz";
+
+import { vizDelay, vizDurations } from "../../../utils/cms/constants.ts";
+
+const props = withDefaults(defineProps<IStatisticalCharts>(), {
+  chartWidth: 300,
+  chartHeight: 300,
+  yAxisMinValue: 0,
+  topMargin: 35,
+  rightMargin: 10,
+  bottomMargin: 70,
+  leftMargin: 45,
+  fillColor: "#014f9e",
+  hoverFillColor: "#53a9ff",
+  enableHoverEvents: true,
+  enableClickEvents: false,
+  enableAnimations: true,
+  showValuesOnLegendHoverEvent: false,
 });
 
 const emits = defineEmits(["column-clicked"]);
@@ -62,139 +75,224 @@ const parentElem = computed<HTMLElement>(() => {
 
 const svg = ref(); // receives d3.select
 const chartArea = ref(); // receives d3.select
+const chartColumns = ref(); // receives d3.select
+const chartLabels = ref(); // receives d3.select
+const legendData = ref<Record<string, string>>({});
+
+const isGroupedColumnChart = computed<boolean>(() => {
+  return props.chartType?.name === "Grouped column chart";
+});
+
+const groupedChartLegendPosition = computed<string>(() => {
+  return props.legendPosition?.name as string;
+});
 
 const width = ref<number>(0);
-
 const height = computed<number>(() => {
-  return props.height - props.marginTop - internalBottomMargin.value;
+  return props.chartHeight - props.topMargin - internalBottomMargin.value;
+});
+
+const legendIcon = computed<LegendMarkerType>(() => {
+  const type = props.legendMarkerType?.name || "circle";
+  return type as LegendMarkerType;
 });
 
 const internalLeftMargin = computed<number>(() => {
-  return props.yAxisLabel ? props.marginLeft : 25;
+  return props.yAxisTitle ? props.leftMargin : 25;
 });
 
 const internalBottomMargin = computed<number>(() => {
-  return props.xAxisLabel || props.breakXAxisLabelsAt ? props.marginBottom : 25;
+  return props.xAxisTitle || props.breakXAxisTickLabelsAt
+    ? props.bottomMargin
+    : 25;
+});
+
+const internalChartData = computed<Record<string, IChartData[]> | undefined>(
+  () => {
+    if (props.chartType?.name === "Grouped column chart" && props.chartData) {
+      const data = d3.group(
+        props.chartData,
+        (row: IChartData) => row.primaryGroupValue
+      );
+      return data as unknown as Record<string, IChartData[]>;
+    }
+  }
+);
+
+const hasNegativeValues = computed<boolean>(() => {
+  const yValues = props.chartData?.map((row: IChartData) =>
+    parseInt(row.yValue)
+  ) as number[];
+  return Math.min(...yValues) < 0;
 });
 
 const yAxisData = computed<NumericAxisTickData>(() => {
-  const ticks: NumericAxisTickData = {
-    ...generateAxisTickData(props.data, props.yvar),
-  };
-
-  if (props.ymax) {
-    ticks.limit = props.ymax;
-  }
-
-  if (props.yTickValues) {
-    ticks.ticks = props.yTickValues;
-  }
-
-  return ticks;
+  return generateAxisTickData(
+    props.chartData as IChartData[],
+    "yValue",
+    props.yAxisMinValue,
+    props.yAxisMaxValue
+  );
 });
 
 const xAxisData = computed<CategoricalAxisTickData>(() => {
-  const data = { count: 0, domains: [] as string[] };
-  if (props.data) {
-    const values = props.data.map((row: DatasetRow) => row[props.xvar]);
+  const data = {
+    count: 0,
+    domains: [],
+    palette: [],
+  } as CategoricalAxisTickData;
+  if (props.chartData) {
+    const values = props.chartData.map((row: IChartData) => row.xValue);
+    const valueColors = props.chartData.map((row: IChartData) => [
+      row.xValue,
+      row.fillColor || undefined,
+    ]);
     data.count = values.length;
     data.domains = values;
+    data.palette = Object.fromEntries(valueColors);
   }
   return data;
 });
 
+const xSubAxisData = computed<string[] | undefined>(() => {
+  if (isGroupedColumnChart.value) {
+    const uniquePrimaryGroupValues = new Set(
+      props.chartData?.map((row: IChartData) => {
+        return row.primaryGroupValue as string;
+      })
+    );
+    return [...uniquePrimaryGroupValues].sort();
+  }
+});
+
 const xScale = computed(() => {
+  const rangeEnd = isGroupedColumnChart.value
+    ? (xSubScale.value?.bandwidth() as number)
+    : width.value;
   return newCategoricalAxisGenerator({
     domains: xAxisData.value.domains,
-    rangeEnd: width.value,
+    rangeEnd: rangeEnd,
   });
+});
+
+const xSubScale = computed(() => {
+  if (isGroupedColumnChart.value && xSubAxisData.value) {
+    return newCategoricalAxisGenerator({
+      domains: xSubAxisData.value,
+      rangeEnd: width.value,
+      paddingInner: 0.15,
+      paddingOuter: 0.15,
+    });
+  }
 });
 
 const yScale = computed(() => {
   return newNumericAxisGenerator({
     domainLimit: yAxisData.value.limit,
+    domainMin: yAxisData.value.min,
     rangeStart: height.value,
   });
 });
 
-const colorPalette = computed<ColorPalette>(() => {
-  const mappings = xAxisData.value.domains.map((value: string) => {
-    const color = props.colorPalette
-      ? props.colorPalette[value]
-      : props.columnColor;
-    return [value, color];
+const colorPalette = computed(() => {
+  const domains = [...new Set(xAxisData.value.domains)].sort();
+  const palette = ColorPaletteGenerator({
+    data: props.chartData as IChartData[],
+    axisDomains: domains,
+    isGroupedChart: isGroupedColumnChart.value,
+    colorPalette: props.colorPalette,
+    fillColor: props.fillColor,
+    fallbackColor: "#ccc",
   });
-  return Object.fromEntries(mappings);
+
+  if (palette.legendData) {
+    legendData.value = palette.legendData;
+  }
+
+  return palette.generator;
 });
 
 function renderChartAxes() {
   if (chartArea.value) {
-    const xAxis = d3.axisBottom(xScale.value);
+    let xAxis = d3.axisBottom(xScale.value);
+    if (isGroupedColumnChart.value && xSubScale.value) {
+      xAxis = d3.axisBottom(xSubScale.value);
+    }
+
     const yAxis = d3.axisLeft(yScale.value).tickValues(yAxisData.value.ticks);
     const chartAxisGroup = chartArea.value.select("g.axes");
+
     chartAxisGroup.select(".x-axis").call(xAxis);
     chartAxisGroup.select(".y-axis").call(yAxis);
   }
 
-  if (props.breakXAxisLabelsAt) {
-    breakXAxisLabels(svg.value, props.breakXAxisLabelsAt);
+  if (props.breakXAxisTickLabelsAt) {
+    breakXAxisLabels(svg.value, props.breakXAxisTickLabelsAt);
   }
 }
 
-function onMouseOver(event: Event) {
-  const rect = event.target as HTMLElement;
-  const text = rect.nextSibling as HTMLElement;
-  rect.style.fill = props.columnColorOnHover;
-  text.style.opacity = "1";
+function onMouseOver(row: IChartData) {
+  let { rect, text } = selectMouseOverElements({
+    svgChartArea: chartArea.value,
+    row: row,
+    isGroupedChart: isGroupedColumnChart.value,
+    enableAnimations: props.enableAnimations,
+  });
+
+  rect.attr("fill", props.hoverFillColor);
+  text.attr("opacity", 1);
 }
 
-function onMouseOut(event: Event, row: DatasetRow) {
-  const rect = event.target as HTMLElement;
-  const text = rect.nextSibling as HTMLElement;
-  rect.style.fill = colorPalette.value[row[props.xvar]] as string;
-  text.style.opacity = "0";
+function onMouseOut(row: IChartData) {
+  let { rect, text } = selectMouseOverElements({
+    svgChartArea: chartArea.value,
+    row: row,
+    isGroupedChart: isGroupedColumnChart.value,
+    enableAnimations: props.enableAnimations,
+  });
+
+  rect.attr("fill", () => colorPalette.value(row.xValue));
+  text.attr("opacity", 0);
 }
 
 function renderColumns() {
   const chartColumnArea = chartArea.value.select("g.columns");
-  const columns = chartColumnArea.selectAll("rect").data(props.data);
+  chartColumns.value = chartColumnArea.selectAll("rect").data(props.chartData);
+  chartLabels.value = chartColumnArea.selectAll("text").data(props.chartData);
 
-  if (props.animationsAreEnabled) {
-    columns
+  let rectElem = chartColumns.value;
+  if (props.enableAnimations) {
+    rectElem = chartColumns.value
       .attr("y", yScale.value(0))
       .attr("height", 0)
       .transition()
-      .delay(300)
-      .duration(500)
-      .attr("y", (row: DatasetRow) => {
-        return yScale.value(Math.max(0, row[props.yvar]));
-      })
-      .attr("height", (row: DatasetRow) => {
-        return Math.abs(yScale.value(row[props.yvar]) - yScale.value(0));
-      });
-  } else {
-    columns
-      .attr("y", (row: DatasetRow) => {
-        return yScale.value(Math.max(0, row[props.yvar]));
-      })
-      .attr("height", (row: DatasetRow) => {
-        return Math.abs(yScale.value(row[props.yvar]) - yScale.value(0));
-      });
+      .delay(vizDelay)
+      .duration(vizDurations.withAnimations);
   }
 
-  if (props.hoverEventsAreEnabled) {
-    columns
+  rectElem
+    .attr("y", (row: IChartData) => {
+      const yValue = parseFloat(row.yValue);
+      const yScaleValue = Math.max(0, yValue);
+      return yScale.value(yScaleValue);
+    })
+    .attr("height", (row: IChartData) => {
+      const yValue = parseFloat(row.yValue);
+      const yScaleValue = yScale.value(yValue) - yScale.value(0);
+      return Math.abs(yScaleValue);
+    });
+
+  if (props.enableHoverEvents) {
+    chartColumns.value
       .style("cursor", "pointer")
-      .on("mouseover", onMouseOver)
-      .on("mouseout", (event: Event, row: DatasetRow) =>
-        onMouseOut(event, row)
-      );
+      .on("mouseover", (_: Event, row: IChartData) => onMouseOver(row))
+      .on("mouseout", (_: Event, row: IChartData) => onMouseOut(row));
   }
 
-  if (props.clickEventsAreEnabled) {
-    columns
+  if (props.enableClickEvents) {
+    chartColumns.value
       .style("cursor", "pointer")
-      .on("click", (_: Event, row: DatasetRow) => {
+      .on("click", (_: Event, row: IChartData) => {
         emits("column-clicked", row);
       });
   }
@@ -205,12 +303,53 @@ function renderChart() {
   chartArea.value = svg.value.select("g.chart-area");
 
   width.value =
-    (parentElem.value?.offsetWidth || props.width) -
+    (parentElem.value?.offsetWidth || props.chartWidth) -
     internalLeftMargin.value -
-    props.marginRight;
+    props.rightMargin;
 
   renderChartAxes();
   renderColumns();
+}
+
+function onLegendMouseOver(event: string) {
+  const delay = props.enableAnimations
+    ? vizDurations.withAnimations
+    : vizDurations.withoutAnimations;
+
+  const columns = chartColumns.value
+    .transition()
+    .delay(vizDelay)
+    .duration(delay);
+
+  columns.attr("opacity", (row: IChartData) => {
+    return row.xValue !== event ? 0.125 : 1;
+  });
+
+  if (props.showValuesOnLegendHoverEvent) {
+    const text = chartLabels.value.transition().delay(vizDelay).duration(delay);
+    text.attr("opacity", (row: IChartData) => {
+      return row.xValue === event && row.yValue && parseInt(row.yValue) !== 0
+        ? 1
+        : 0;
+    });
+  }
+}
+
+function onLegendMouseOut() {
+  const delay = props.enableAnimations
+    ? vizDurations.withAnimations
+    : vizDurations.withoutAnimations;
+
+  const columns = chartColumns.value
+    .transition()
+    .delay(vizDelay)
+    .duration(delay);
+  columns.attr("opacity", 1);
+
+  if (props.showValuesOnLegendHoverEvent) {
+    const text = chartLabels.value.transition().delay(vizDelay).duration(delay);
+    text.attr("opacity", 0);
+  }
 }
 
 onMounted(() => {
@@ -219,7 +358,7 @@ onMounted(() => {
 });
 
 watch(
-  () => [props.data],
+  () => [props],
   () => {
     renderChart();
   },
@@ -228,63 +367,150 @@ watch(
 </script>
 
 <template>
-  <div ref="container" class="grid gap-2.5 w-full chart_layout_default">
+  <div
+    ref="container"
+    class="grid gap-1 w-full"
+    :class="{
+      chart_layout_default: !isGroupedColumnChart,
+      chart_layout_with_legend_top:
+        isGroupedColumnChart && groupedChartLegendPosition === 'top',
+      chart_layout_with_legend_bottom:
+        isGroupedColumnChart && groupedChartLegendPosition === 'bottom',
+    }"
+  >
     <ChartTitle
-      :title="title"
-      :description="description"
+      :id="`${id}-context`"
+      :title="(chartTitle as string)"
+      :description="chartDescription"
       style="grid-area: context"
+    >
+    </ChartTitle>
+    <ChartLegend
+      v-if="isGroupedColumnChart && legendIsEnabled"
+      :legend-id="`${id}-legend`"
+      :data="(legendData as Record<string,any>)"
+      :markerType="legendIcon"
+      :enableClicks="false"
+      :enableHovering="enableHoverEvents"
+      @legend-item-mouseover="enableHoverEvents && onLegendMouseOver($event)"
+      @legend-item-mouseout="enableHoverEvents && onLegendMouseOut()"
+      style="grid-area: legend"
     />
     <div style="grid-area: chart">
+      <slot name="additionalChartInfo"></slot>
       <svg
         :id="id"
         :width="width"
-        :height="props.height"
+        :height="props.chartHeight"
         preserve-aspect-ratio="xMinYMin"
-        :viewBox="`0 0 ${width + internalLeftMargin} ${props.height}`"
+        :viewBox="`0 0 ${width + internalLeftMargin} ${props.chartHeight}`"
       >
         <g
           class="chart-area"
-          :transform="`translate(${internalLeftMargin}, ${marginTop})`"
+          :transform="`translate(${internalLeftMargin * 1.3}, ${topMargin})`"
         >
           <g class="columns">
             <g
-              v-for="row in data"
+              v-if="isGroupedColumnChart && xSubScale && internalChartData"
+              v-for="row in internalChartData"
+              :transform="`translate(${xSubScale(row[0] as unknown as string)}, 0)`"
               class="rect-group"
-              :key="row[xvar]"
-              :data-x="row[xvar]"
-              :data-y="row[yvar]"
+            >
+              <g class="rect-subgroup">
+                <rect
+                  v-for="nestedRow in (row[1] as unknown as IChartData[])"
+                  :key="nestedRow.id"
+                  :data-x="nestedRow.xValue"
+                  :data-y="nestedRow.yValue"
+                  :data-group="nestedRow.primaryGroupValue"
+                  class="column"
+                  :x="xScale(nestedRow.xValue as string)"
+                  :width="xScale.bandwidth()"
+                  :fill="(colorPalette(nestedRow.xValue) as string)"
+                  :stroke="strokeColor ? strokeColor : undefined"
+                  :stroke-width="strokeColor ? '1' : undefined"
+                  :opacity="1"
+                />
+              </g>
+              <g class="text-subgroup">
+                <text
+                  v-for="nestedRow in (row[1] as unknown as IChartData[])"
+                  :key="nestedRow.id"
+                  :data-x="nestedRow.xValue"
+                  :data-y="nestedRow.yValue"
+                  :data-group="nestedRow.primaryGroupValue"
+                  class="fill-chart-text text-body-base"
+                  text-anchor="middle"
+                  :opacity="0"
+                  :x="xScale(nestedRow.xValue)"
+                  :y="yScale(parseInt(nestedRow.yValue))"
+                  :dx="xScale.bandwidth() / 2"
+                  :dy="parseInt(nestedRow.yValue) < 0 ? '1.15em' : '-0.35em'"
+                >
+                  {{ nestedRow.yLabel || nestedRow.yValue }}
+                </text>
+              </g>
+            </g>
+            <g
+              v-else
+              v-for="row in chartData"
+              class="rect-group"
+              :key="row.xValue"
+              :data-x="row.xValue"
+              :data-y="row.yValue"
             >
               <rect
                 class="column"
-                :fill="colorPalette[row[xvar]]"
+                :data-x="row.xValue"
+                :data-y="row.yValue"
+                :x="xScale(row.xValue)"
                 :width="xScale.bandwidth()"
-                :x="xScale(row[xvar])"
-                :stroke="columnBorderColor ? columnBorderColor : undefined"
-                :stroke-width="columnBorderColor ? '1' : undefined"
+                :fill="(colorPalette(row.xValue) as string)"
+                :stroke="strokeColor ? strokeColor : undefined"
+                :stroke-width="strokeColor ? '1' : undefined"
               />
+
               <text
                 class="fill-chart-text text-body-base"
                 text-anchor="middle"
+                :data-x="row.xValue"
+                :data-y="row.yValue"
                 :opacity="0"
-                :x="xScale(row[xvar])"
-                :y="yScale(row[yvar])"
+                :x="xScale(row.xValue)"
+                :y="yScale(parseInt(row.yValue))"
                 :dx="xScale.bandwidth() / 2"
-                dy="-0.35em"
+                :dy="parseInt(row.yValue) < 0 ? '1.15em' : '-0.35em'"
               >
-                {{ row[yvar] }}
+                {{ row.yLabel || row.yValue }}
               </text>
             </g>
           </g>
           <g
             class="axes [&_text]:fill-chart-text [&_text]:text-body-sm [&_line]:stroke-chart-paths [&_path]:stroke-chart-paths"
           >
-            <g class="x-axis" :transform="`translate(0,${height})`"></g>
+            <g class="x-axis-zero" v-if="hasNegativeValues">
+              <line
+                class="domain"
+                stroke="black"
+                :x1="0"
+                :x2="width"
+                :y1="yScale(0)"
+                :y2="yScale(0)"
+              ></line>
+            </g>
+            <g
+              class="x-axis"
+              :transform="`translate(0,${height})`"
+              :class="{
+                '[&_path]:hidden [&_line]:hidden': hasNegativeValues,
+              }"
+            ></g>
             <g class="y-axis"></g>
           </g>
         </g>
         <g class="titles">
           <text
-            v-if="xAxisLabel"
+            v-if="xAxisTitle"
             class="fill-chart-text text-body-base"
             :x="width / 2"
             :y="
@@ -294,17 +520,17 @@ watch(
             "
             dy="0.5em"
           >
-            {{ xAxisLabel }}
+            {{ xAxisTitle }}
           </text>
           <text
-            v-if="yAxisLabel"
+            v-if="yAxisTitle"
             class="fill-chart-text -rotate-90 text-body-base"
             text-anchor="middle"
             :x="-height * 0.55"
             :y="internalLeftMargin / 2"
             dy="-0.8em"
           >
-            {{ yAxisLabel }}
+            {{ yAxisTitle }}
           </text>
         </g>
       </svg>

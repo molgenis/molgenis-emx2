@@ -9,8 +9,14 @@ trigger:
 pr:
 - master
 
+pool:
+  vmImage: ubuntu-24.04
+
 resources:
   containers:
+  - container: build
+    image: molgenis/ci-build:1.7.0
+    options: --user 0:0
   - container: postgres
     image: postgres:15-alpine
     env:
@@ -18,35 +24,32 @@ resources:
     ports:
     - 5432:5432
 
+container: build
+
 services:
   postgres: postgres
 
 steps:
+# Nyx derives the version from git tags at gradle configuration time, and the default checkout is
+# shallow and tagless.
+- checkout: self
+  fetchDepth: 0
+  fetchTags: true
 - script: |
-    git fetch --all --tags
-- script: |
-    sudo add-apt-repository ppa:deadsnakes/ppa && sudo apt-get update &&  sudo apt-get install postgresql-client python3.10 python3.10-venv -y
-  displayName: postgresql client python3
-- script: |
-    psql -h localhost -p 5432 -U postgres < .circleci/initdb.sql
+    until pg_isready -h postgres -U postgres; do sleep 1; done
+    psql -h postgres -U postgres < .circleci/initdb.sql
   displayName: initialize database
   env:
     PGPASSWORD: postgres
 - script: |
-    sudo update-alternatives --display java
-  displayName: list available java versions (for debug purposes)
-- script: |
-    export JAVA_HOME=/usr/lib/jvm/temurin-21-jdk-amd64/
     ./gradlew -version
     ./gradlew test jacocoMergedReport -x :apps:test
   # sonarqube -Dsonar.login=$(SONAR_TOKEN) -Dsonar.organization=molgenis -Dsonar.host.url=https://sonarcloud.io -Dorg.ajoberstar.grgit.auth.username=$(GITHUB_TOKEN) -Dorg.ajoberstar.grgit.auth.password
-  displayName: run test, ensure we are using java 21 JAVA_HOME
+  displayName: run tests
 
   env:
     MOLGENIS_POSTGRES_USER: molgenis
     MOLGENIS_POSTGRES_PASS: molgenis
-    MOLGENIS_POSTGRES_URI: jdbc:postgresql://localhost/molgenis
-    JVM_OPTS: -Xmx3200m
-    NODE_OPTIONS: "--max-old-space-size=4096"
+    MOLGENIS_POSTGRES_URI: jdbc:postgresql://postgres/molgenis
     GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2"
     CI: true

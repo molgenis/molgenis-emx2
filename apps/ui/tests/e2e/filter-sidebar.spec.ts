@@ -20,7 +20,7 @@ test.describe("filter sidebar", () => {
     await page.goto(`${route}catalogue-demo/Resources`);
     await page.waitForTimeout(5000);
 
-    const filterSectionHeadings = page.locator("h3");
+    const filterSectionHeadings = page.locator("#filter-sidebar-content h3");
     const sectionCount = await filterSectionHeadings.count();
     expect(sectionCount).toBeGreaterThanOrEqual(1);
 
@@ -202,20 +202,16 @@ test.describe("filter sidebar", () => {
     });
     await expect(breadcrumbHeading).toBeVisible();
 
-    // Prove nested filter is functional: locate text input within the new section
-    // and type a value to verify URL changes
+    // Prove nested filter is functional: type into the new section's text filter
+    // and verify URL changes
     const sidebarSection = page.locator("h3", {
       hasText: /internal identifiers\s*→\s*identifier/i,
     });
     await expect(sidebarSection).toBeVisible();
 
-    // Find the filter container for this section and locate the search input
-    // Start from the h3 and go to the next sibling or parent container
-    const searchInputs = page.locator('input[type="search"]');
-    const inputCountBefore = await searchInputs.count();
-
-    // Type into the last search input (most likely the newly created filter)
-    const lastInput = searchInputs.last();
+    const lastInput = page
+      .getByPlaceholder(/^Search internal identifiers/i)
+      .first();
     await lastInput.fill("test");
     // Wait for debounce to flush and URL to update (auto-retrying assertion)
     // The filter value appears as internalIdentifiers.identifier.*=test in the URL
@@ -308,10 +304,9 @@ test.describe("filter sidebar", () => {
     });
     await expect(breadcrumbHeading).toBeVisible();
 
-    // Prove nested filter is functional: type a value into the search input
+    // Prove nested filter is functional: type a value into the text filter
     // and verify URL changes
-    const searchInputs = page.locator('input[type="search"]');
-    const lastInput = searchInputs.last();
+    const lastInput = page.getByPlaceholder(/^Search ref type/i).first();
     await lastInput.fill("testvalue");
 
     // Wait for debounce to flush and URL to update (auto-retrying assertion)
@@ -616,11 +611,12 @@ test("countable filter sections with zero base count are hidden initially", asyn
   const url = page.url();
   expect(url).not.toContain("mg_filters=");
 
-  const filterHeadings = page.locator("h3");
+  const filterHeadings = page.locator("#filter-sidebar-content h3");
   const headingTexts = await filterHeadings.allTextContents();
 
-  const filtersHeading = page.getByRole("heading", { level: 2 }).filter({
-    hasText: "Filters",
+  const filtersHeading = page.getByRole("heading", {
+    name: "Filters",
+    level: 2,
   });
   await expect(filtersHeading).toBeVisible();
 
@@ -630,13 +626,14 @@ test("countable filter sections with zero base count are hidden initially", asyn
 
   const hrICoreVisible = await hrICoreSection.isVisible().catch(() => false);
 
-  expect(hrICoreVisible).toBe(
-    false,
+  expect(
+    hrICoreVisible,
     'Empty "hricore" section should be hidden'
-  );
+  ).toBeFalsy();
 
   const countriesSection = filterHeadings.filter({ hasText: /countries/i });
-  await expect(countriesSection).toBeVisible(
+  await expect(
+    countriesSection,
     "Non-empty 'countries' section should be visible"
-  );
+  ).toBeVisible();
 });

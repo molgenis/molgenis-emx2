@@ -2,12 +2,16 @@ import type {
   columnValue,
   IColumn,
   IRefColumn,
-  IRow,
 } from "../../metadata-utils/src/types";
 
 export type Resp<T> = {
   data: Record<string, T[]>;
 };
+export interface MgError {
+  message: string;
+  statusCode: number;
+  data: { errors: { message: string }[] };
+}
 
 export interface Schema {
   id: string;
@@ -67,19 +71,39 @@ export interface ITreeNodeState extends ITreeNode {
 
 export type SelectionState = "selected" | "intermediate" | "unselected";
 
+export interface IOntologyTreeItem {
+  name: string;
+  label?: string;
+  definition?: string;
+  order?: number;
+  code?: string;
+  ontologyTermURI?: string;
+  parent?: IOntologyTreeItem;
+  children?: IOntologyTreeItem[];
+}
+
+export interface IOntologyTerm {
+  name: string;
+  label?: string;
+  definition?: string;
+  order?: number;
+  parent?: { name: string } | null;
+}
+
 export type ButtonType =
   | "primary"
   | "secondary"
   | "tertiary"
   | "text"
   | "outline"
-  | "disabled"
   | "filterWell"
   | "inline";
 
 export type ButtonSize = "tiny" | "small" | "medium" | "large";
 
 export type ButtonIconPosition = "left" | "right";
+
+export type ThemeMode = "light" | "dark";
 
 export type INotificationType =
   | "light"
@@ -97,7 +121,7 @@ export interface ITableSettings {
     column: string;
     direction: sortDirection;
   };
-  orderedColumnsIds: string[];
+  orderedVisibleColumnsIds?: string[];
   search?: string;
 }
 
@@ -146,9 +170,19 @@ export type schemaId = string;
 export interface ISession {
   email: string;
   admin: boolean;
-  roles: Record<schemaId, string[]>;
-  schemas?: string[];
+  roles?: Record<schemaId, string[]>;
+  tablePermissions?: Record<schemaId, ITablePermission[]>;
+  schemas?: Schema[];
   token?: string;
+}
+export interface ITablePermission {
+  name: string;
+  id: string;
+  canView: boolean;
+  canInsert: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
+  isRowLevel: boolean;
 }
 
 export interface RefPayload {
@@ -181,9 +215,21 @@ export interface Crumb {
   url: string;
   label: string;
 }
+/**
+ * - spaLink: route inside the ui app, navigated client-side
+ * - internalPageLink: page on this server outside the ui app, prefixed with the app base path
+ * - externalLink: absolute URL, used as is
+ */
+export const LINK_TYPES = [
+  "spaLink",
+  "internalPageLink",
+  "externalLink",
+] as const;
+export type LinkType = (typeof LINK_TYPES)[number];
+
 export interface Link {
-  link: string;
-  isSpaLink?: boolean;
+  location: string;
+  linkType?: LinkType;
 }
 export interface MenuItem extends Link {
   label: string;
@@ -198,4 +244,17 @@ export interface Settings {
 }
 export interface SystemSettings extends Settings {
   isOidcEnabled: boolean;
+}
+
+export interface SchemaPermission {
+  name: string;
+  permissions: TablePermission[];
+}
+
+export interface TablePermission {
+  table: string;
+  isRowLevel: boolean;
+  insert: boolean;
+  update: boolean;
+  delete: boolean;
 }

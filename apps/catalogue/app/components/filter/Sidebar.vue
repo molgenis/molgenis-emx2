@@ -32,7 +32,7 @@ function handleFilerUpdate(filter: IFilter) {
 
 <template>
   <div
-    class="mt-7.5 rounded-t-3px rounded-b-50px"
+    class="mt-7.5 rounded-t-base rounded-b-alt"
     :class="{ 'bg-sidebar-gradient': !mobileDisplay }"
   >
     <h2
@@ -75,6 +75,7 @@ function handleFilerUpdate(filter: IFilter) {
           :filter="filter.config.filter || {}"
           :mobileDisplay="mobileDisplay"
           :filterLabel="filter.config.label"
+          :options="(filter as IOntologyFilter).options"
           :model-value="(filter as IOntologyFilter).conditions "
           @update:model-value="(value: IFilterCondition[]) => {(filter as IOntologyFilter).conditions = value; handleFilerUpdate(filter)}"
         />

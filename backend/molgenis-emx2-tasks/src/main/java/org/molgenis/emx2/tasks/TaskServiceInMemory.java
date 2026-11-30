@@ -1,6 +1,7 @@
 package org.molgenis.emx2.tasks;
 
 import static org.molgenis.emx2.tasks.TaskStatus.RUNNING;
+import static org.molgenis.emx2.tasks.TaskStatus.WAITING;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -11,7 +12,7 @@ import org.slf4j.LoggerFactory;
 public class TaskServiceInMemory implements TaskService {
   Logger logger = LoggerFactory.getLogger(TaskServiceInMemory.class.getSimpleName());
   private final ExecutorService executorService;
-  private final Map<String, Task> tasks = new LinkedHashMap<>();
+  private final Map<String, Task> tasks = new ConcurrentHashMap<>();
 
   public TaskServiceInMemory() {
     executorService = Executors.newSingleThreadExecutor();
@@ -41,6 +42,23 @@ public class TaskServiceInMemory implements TaskService {
       executorService.submit(task);
     }
     return task.getId();
+  }
+
+  @Override
+  public Task cancel(String taskId) {
+    Task task = tasks.get(taskId);
+    if (task == null) {
+      throw new MolgenisException("Task with id '" + taskId + "' not found");
+    }
+    if (!RUNNING.equals(task.getStatus()) && !WAITING.equals(task.getStatus())) {
+      throw new MolgenisException("Cannot cancel task with status: " + task.getStatus());
+    }
+
+    task.setStatus(TaskStatus.CANCELLED);
+    task.stop();
+
+    logger.info("Cancelled task " + taskId);
+    return task;
   }
 
   @Override
@@ -86,7 +104,9 @@ public class TaskServiceInMemory implements TaskService {
 
   @Override
   public void removeTask(String id) {
-    if (id == null) return;
+    if (id == null) {
+      return;
+    }
     id = id.replaceAll("[\n|\r|\t]", "_"); // sanitize
 
     Task task = getTask(id);
@@ -95,7 +115,7 @@ public class TaskServiceInMemory implements TaskService {
       logger.info("skipped delete task " + id + "because not found");
       throw new MolgenisException("Task with id '" + id + "' not found");
     }
-    if (task.getStatus().equals(TaskStatus.RUNNING)) {
+    if (task.getStatus().equals(RUNNING)) {
       logger.info("skipped delete task " + id + "because still running");
       throw new MolgenisException("Cannot yet cancel running tasks");
     }

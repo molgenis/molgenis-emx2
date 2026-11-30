@@ -22,10 +22,12 @@ import { buildGraphQLFilter } from "../utils/buildGqlFilter";
 import { formatFilterValue } from "../utils/formatFilterValue";
 import {
   computeDefaultFilters,
+  enumValueOptions,
   isCountableType,
+  isEnumColumnType,
   isExcludedColumn,
 } from "../utils/filterUtils";
-import { BOOL_LABELS } from "../utils/filterUtils";
+import { BOOL_LABELS, isBoolColumnType } from "../utils/filterUtils";
 import {
   serializeFiltersToUrl,
   parseFiltersFromUrl,
@@ -92,6 +94,7 @@ function buildNestedMeta(labelParts: string[], col: IColumn): NestedColumnMeta {
     columnType: col.columnType,
     refTableId: col.refTableId ?? null,
     refSchemaId: col.refSchemaId ?? null,
+    allowedValues: col.allowedValues,
   };
 }
 
@@ -233,6 +236,7 @@ export function useFilters(
       refTableId: nested.refTableId ?? undefined,
       refSchemaId: nested.refSchemaId ?? undefined,
       refLabel: nested.refLabel ?? undefined,
+      allowedValues: nested.allowedValues,
     } as IColumn;
   }
 
@@ -283,7 +287,7 @@ export function useFilters(
             signal: controller.signal,
           });
         } catch (e: any) {
-          if (e?.name !== "AbortError") fetchFailed = true;
+          if (!controller.signal.aborted) fetchFailed = true;
           throw e;
         }
       };
@@ -338,16 +342,16 @@ export function useFilters(
         }
       }
     } catch (err: any) {
-      if (err?.name !== "AbortError") {
+      if (!controller.signal.aborted) {
         console.error(`fetchColumnCounts failed for ${columnId}:`, err);
         countErrors.value = new Set(countErrors.value).add(columnId);
       }
     } finally {
-      const newLoading = new Set(loadingSet.value);
-      newLoading.delete(columnId);
-      loadingSet.value = newLoading;
       if (abortControllers.get(columnId) === controller) {
         abortControllers.delete(columnId);
+        const newLoading = new Set(loadingSet.value);
+        newLoading.delete(columnId);
+        loadingSet.value = newLoading;
       }
     }
   }
@@ -397,7 +401,12 @@ export function useFilters(
     if (!countedOptionsCache.has(columnId))
       countedOptionsCache.set(
         columnId,
-        computed(() => countsMap.value.get(columnId) ?? [])
+        computed(() => {
+          const column = resolveColumn(columnId);
+          return column && isEnumColumnType(column.columnType)
+            ? enumValueOptions(column.allowedValues)
+            : countsMap.value.get(columnId) ?? [];
+        })
       );
     return countedOptionsCache.get(columnId)!;
   }
@@ -442,6 +451,21 @@ export function useFilters(
       );
       return totalCount > 0;
     });
+  }
+
+  async function fetchMissingCounts(ids: string[]) {
+    const missing = ids.filter((id) => {
+      const colType = resolveColumn(id)?.columnType ?? null;
+      return colType && isCountableType(colType) && !baseCounts.value.has(id);
+    });
+    await Promise.all(
+      missing.map(async (id) => {
+        await fetchColumnCounts(id, true);
+        const hasActiveFilters =
+          filterStates.value.size > 0 || (searchValue.value ?? "").length > 0;
+        if (hasActiveFilters) await fetchColumnCounts(id, false);
+      })
+    );
   }
 
   async function initializeCountsForColumns(cols: IColumn[]) {
@@ -528,6 +552,7 @@ export function useFilters(
       removeFilter(columnId);
     } else if (visibleFilterIds.value.length < MAX_VISIBLE_FILTERS) {
       visibleFilterIds.value = [...visibleFilterIds.value, columnId];
+      fetchMissingCounts([columnId]);
     }
   }
 
@@ -536,6 +561,7 @@ export function useFilters(
     userHasCustomized.value = false;
     visibleFilterIds.value = [...defaultFilterIds.value];
     pruneVisibleByBaseCount();
+    fetchMissingCounts(visibleFilterIds.value);
     if (urlSync) {
       const currentQuery = { ...route.query };
       delete currentQuery[MG_FILTERS_PARAM];
@@ -805,7 +831,7 @@ export function buildLabelMap(
   column: IColumn,
   counted: CountedOption[] | undefined | null
 ): Record<string, string> {
-  if (column.columnType === "BOOL") {
+  if (isBoolColumnType(column.columnType)) {
     return { ...BOOL_LABELS };
   }
 

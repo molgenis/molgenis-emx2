@@ -63,8 +63,8 @@ watch(
 );
 
 const roundedClass = props.slideInRight
-  ? "rounded-l-theme right-0"
-  : "rounded-r-theme";
+  ? "rounded-l-alt right-0"
+  : "rounded-r-alt";
 
 const fullScreenClass = computed(() =>
   props.fullScreen ? "w-[95vw]" : "lg:w-[33vw] md:w-[50vw] w-[95vw]"
@@ -127,13 +127,13 @@ const bgClass = computed(() => {
                 'pb-12': !['success', 'error'].includes(type),
               }"
             >
-              <slot></slot>
+              <slot :hide="hide"></slot>
             </div>
           </div>
 
           <div v-if="includeFooter" class="absolute inset-x-0 bottom-0">
             <div
-              :class="`flex items-center ${buttonAlignmentClass} px-6 bg-modal-footer h-19`"
+              :class="`flex items-center ${buttonAlignmentClass} px-6 bg-modal-footer h-modal-footer`"
             >
               <slot name="footer" :hide="hide"></slot>
             </div>

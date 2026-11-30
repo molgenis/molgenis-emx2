@@ -9,7 +9,9 @@ import type { CountedOption } from "../../utils/fetchCounts";
 import type { IFilterValue } from "../../../types/filters";
 import {
   isCountableType,
+  isEnumColumnType,
   isRangeType,
+  nonEmptyRanges,
   treeSelectionToFilterValue,
 } from "../../utils/filterUtils";
 import FilterTree from "./Tree.vue";
@@ -29,25 +31,26 @@ const emit = defineEmits<{
   "update:modelValue": [value: IFilterValue | undefined];
 }>();
 
-const isCountable = computed(() => isCountableType(props.column.columnType));
+const showsTree = computed(
+  () =>
+    isCountableType(props.column.columnType) ||
+    isEnumColumnType(props.column.columnType)
+);
 const isRange = computed(() => isRangeType(props.column.columnType));
 const rangeInputType = computed(
   () => props.column.columnType.replace(/_ARRAY$/, "") as CellValueType
 );
 
-const rangeValue = computed<[columnValue, columnValue]>(() => {
-  if (!props.modelValue || props.modelValue.operator !== "between")
-    return [null, null];
-  return props.modelValue.value;
-});
+const rangeValue = computed<[columnValue, columnValue][]>(() =>
+  props.modelValue?.operator === "between" ? props.modelValue.value : []
+);
 
-function onRangeChange(val: [columnValue, columnValue]) {
-  const [min, max] = val;
-  if (min === null && max === null) {
-    emit("update:modelValue", undefined);
-  } else {
-    emit("update:modelValue", { operator: "between", value: [min, max] });
-  }
+function onRangeChange(ranges: [columnValue, columnValue][]) {
+  const filled = nonEmptyRanges(ranges);
+  emit(
+    "update:modelValue",
+    filled.length > 0 ? { operator: "between", value: filled } : undefined
+  );
 }
 
 function onTreeChange(val: IFilterValue | string[] | undefined) {
@@ -65,7 +68,7 @@ function onTreeChange(val: IFilterValue | string[] | undefined) {
 <template>
   <div>
     <FilterTree
-      v-if="isCountable"
+      v-if="showsTree"
       :column="column"
       :options="options"
       :model-value="modelValue"

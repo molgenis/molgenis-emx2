@@ -1,37 +1,32 @@
 package org.molgenis.emx2.rdf.generators;
 
+import static org.molgenis.emx2.Constants.FILE_FILENAME;
+import static org.molgenis.emx2.Constants.FILE_MIMETYPE;
 import static org.molgenis.emx2.Constants.MG_TABLECLASS;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
-import static org.molgenis.emx2.rdf.RdfUtils.formatBaseURL;
-import static org.molgenis.emx2.rdf.RdfUtils.getCustomRdf;
+import static org.molgenis.emx2.rdf.RdfUtils.*;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
+import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Model;
-import org.eclipse.rdf4j.model.Namespace;
 import org.eclipse.rdf4j.model.util.Values;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
-import org.molgenis.emx2.Column;
-import org.molgenis.emx2.Query;
-import org.molgenis.emx2.Row;
-import org.molgenis.emx2.Schema;
-import org.molgenis.emx2.Table;
+import org.molgenis.emx2.*;
 import org.molgenis.emx2.rdf.BasicIRI;
 import org.molgenis.emx2.rdf.ColumnTypeRdfMapper;
 import org.molgenis.emx2.rdf.PrimaryKey;
 import org.molgenis.emx2.rdf.RdfMapData;
 import org.molgenis.emx2.rdf.writers.RdfWriter;
-import org.molgenis.emx2.sql.SqlTypeUtils;
 
 /** A superclass for any class that contains logic of representing data in RDF. */
 public abstract class RdfGenerator {
+
   private final RdfWriter writer;
   private final String baseURL;
 
@@ -48,7 +43,8 @@ public abstract class RdfGenerator {
     return baseURL;
   }
 
-  protected List<Row> getRows(final Table table, final PrimaryKey primaryKey) {
+  protected void processRows(
+      final Consumer<Row> consumer, final Table table, @Nullable final PrimaryKey primaryKey) {
     Query query = table.query();
 
     if (primaryKey != null) {
@@ -60,20 +56,23 @@ public abstract class RdfGenerator {
       query.where(f("mg_tableclass", EQUALS, tableName));
     }
 
-    List<Row> rows = query.retrieveRows();
-    SqlTypeUtils.applyComputed(table.getMetadata().getColumns(), rows);
-    return rows;
+    query.streamRows(consumer);
   }
 
-  /**
-   * Retrieve selected {@link Table} from {@link Schema} including any recursively inherited tables
-   * up to the root table (as long as these tables are still part of the same scheme as the {@code
-   * tableFilter}).
-   */
-  protected Set<Table> tablesToDescribe(Schema schema, Table tableFilter) {
+  protected Set<Table> ancestors(Table table) {
+    Set<Table> result = new HashSet<>();
+    Table parent = table.getInheritedTable();
+    while (parent != null) {
+      result.add(parent);
+      parent = parent.getInheritedTable();
+    }
+    return result;
+  }
+
+  protected Set<Table> descendantsAndSelf(Table table) {
     Set<Table> tablesToDescribe = new HashSet<>();
-    for (Table currentTable : schema.getTablesSorted()) {
-      processInheritedTable(tableFilter, tablesToDescribe, currentTable);
+    for (Table currentTable : table.getSchema().getTablesSorted()) {
+      processInheritedTable(table, tablesToDescribe, currentTable);
     }
     return tablesToDescribe;
   }
@@ -95,8 +94,59 @@ public abstract class RdfGenerator {
     return false;
   }
 
-  protected void generatePrefixes(Collection<Namespace> namespaces) {
-    namespaces.forEach(getWriter()::processNamespace);
+  protected void generatePrefixes(Schema schema) {
+    getWriter().processNamespace(getSchemaNamespace(getBaseURL(), schema.getMetadata()));
+    schema
+        .getMetadata()
+        .getSemanticPrefixes()
+        .getAllNamespaces()
+        .forEach(getWriter()::processNamespace);
+  }
+
+  protected void generatePrefixes(Collection<Schema> schemas) {
+    Set<String> processedPrefixes = new HashSet<>();
+    Set<String> processedNames = new HashSet<>();
+
+    // if any Schema uses default namespaces, ensure these take priority!
+    schemas.stream()
+        .filter(schema -> schema.getMetadata().getSemanticPrefixes().isDefaultNamespaces())
+        .findFirst()
+        .ifPresent(
+            schema ->
+                schema
+                    .getMetadata()
+                    .getSemanticPrefixes()
+                    .getAllNamespaces()
+                    .forEach(
+                        namespace -> {
+                          processedPrefixes.add(namespace.getPrefix());
+                          processedNames.add(namespace.getName());
+                          getWriter().processNamespace(namespace);
+                        }));
+
+    // Add namespaces specific for each schema.
+    schemas.stream()
+        .map(schema -> getSchemaNamespace(getBaseURL(), schema.getMetadata()))
+        .forEach(
+            namespace -> {
+              processedPrefixes.add(namespace.getPrefix());
+              processedNames.add(namespace.getName());
+              getWriter().processNamespace(namespace);
+            });
+
+    // Add custom namespaces.
+    schemas.stream()
+        .flatMap(schema -> schema.getMetadata().getSemanticPrefixes().getAllNamespaces().stream())
+        .filter(
+            namespace ->
+                !processedPrefixes.contains(namespace.getPrefix())
+                    && !processedNames.contains(namespace.getName()))
+        .forEach(
+            namespaces -> {
+              processedPrefixes.add(namespaces.getPrefix());
+              processedNames.add(namespaces.getName());
+              getWriter().processNamespace(namespaces);
+            });
   }
 
   protected void generateCustomRdf(Schema schema) {
@@ -116,7 +166,7 @@ public abstract class RdfGenerator {
    */
   protected void generateFileTriples(IRI fileIri, Row row, Column column) {
     getWriter().processTriple(fileIri, RDF.TYPE, BasicIRI.SIO_FILE);
-    Literal fileName = Values.literal(row.getString(column.getName() + "_filename"));
+    Literal fileName = Values.literal(row.getString(column.getName() + FILE_FILENAME));
     getWriter().processTriple(fileIri, RDFS.LABEL, fileName);
     getWriter().processTriple(fileIri, DCTERMS.TITLE, fileName);
     getWriter()
@@ -125,7 +175,7 @@ public abstract class RdfGenerator {
             DCTERMS.FORMAT,
             Values.iri(
                 "http://www.iana.org/assignments/media-types/"
-                    + row.getString(column.getName() + "_mimetype")));
+                    + row.getString(column.getName() + FILE_MIMETYPE)));
   }
 
   protected void describeRoot() {

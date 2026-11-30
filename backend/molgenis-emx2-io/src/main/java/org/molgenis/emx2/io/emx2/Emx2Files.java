@@ -1,5 +1,7 @@
 package org.molgenis.emx2.io.emx2;
 
+import static org.molgenis.emx2.Constants.FILE_CONTENTS;
+import static org.molgenis.emx2.Constants.FILE_EXTENSION;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.SelectColumn.s;
 
@@ -10,7 +12,7 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.io.tablestore.TableAndFileStore;
 
-public class Emx2Files {
+public final class Emx2Files {
 
   private Emx2Files() {
     // prevent
@@ -22,7 +24,7 @@ public class Emx2Files {
         // query the identifiers of this, and then retrieve (slow, but scalable) and write
         List<Row> rows = table.select(s(c.getName())).retrieveRows();
         for (Row r : rows) {
-          if (r.notNull(c.getName())) {
+          if (r.notEmpty(c.getName())) {
 
             // get the files one by one
             List<Row> fileRows =
@@ -44,8 +46,8 @@ public class Emx2Files {
                   "_files/"
                       + f.getString(c.getName())
                       + "."
-                      + f.getString(c.getName() + "_extension"),
-                  f.getBinary(c.getName() + "_contents"));
+                      + f.getString(c.getName() + FILE_EXTENSION),
+                  f.getBinary(c.getName() + FILE_CONTENTS));
             }
           }
         }

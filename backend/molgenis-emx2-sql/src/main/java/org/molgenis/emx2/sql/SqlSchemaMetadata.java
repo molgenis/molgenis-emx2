@@ -27,7 +27,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
   protected SqlSchemaMetadata(Database db, SqlSchemaMetadata copy) {
     this.name = copy.getName();
     this.description = copy.getDescription();
-    this.database = db;
+    this.schemaMetadataProvider = db;
     this.sync(copy);
   }
 
@@ -40,7 +40,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
           this.tables.keySet().stream()
               .filter(t -> !from.tables.containsKey(t))
               .collect(Collectors.toSet());
-      remove.forEach(t -> this.tables.remove(t));
+      remove.forEach(this.tables::remove);
 
       // sync tables metadata
       from.tables
@@ -76,7 +76,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
 
   public void reload() {
     if (logger.isInfoEnabled()) {
-      logger.info("loading schema '{}' as user {}", getName(), getDatabase().getActiveUser());
+      logger.info("loading schema '{}' as user {}", getName(), getDatabase().getActiveUsername());
     }
     long start = System.currentTimeMillis();
     MetadataUtils.loadSchemaMetadata(getDatabase().getJooq(), this);
@@ -156,16 +156,12 @@ public class SqlSchemaMetadata extends SchemaMetadata {
 
   @Override
   public void drop(String tableName) {
-    getDatabase()
-        .tx(
-            database -> {
-              sync(dropTransaction(tableName, database));
-            });
+    getDatabase().tx(database -> sync(dropTransaction(tableName, database)));
     getDatabase().getListener().schemaChanged(getName());
   }
 
   private SqlSchemaMetadata dropTransaction(String tableName, Database database) {
-    SqlSchemaMetadata sm = (SqlSchemaMetadata) database.getSchema(getName()).getMetadata();
+    SqlSchemaMetadata sm = (SqlSchemaMetadata) database.getSchemaMetadata(getName());
     sm.getTableMetadata(tableName).drop();
     sm.tables.remove(tableName);
     return sm;
@@ -188,7 +184,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
     } else {
       throw new MolgenisException(
           "Permission denied for user "
-              + getDatabase().getActiveUser()
+              + getDatabase().getActiveUsername()
               + " to change setting on schema "
               + getName()
               + ". You need at least MANAGER permission for schema settings");
@@ -218,9 +214,8 @@ public class SqlSchemaMetadata extends SchemaMetadata {
   private static void toggleChangeLogIfNeeded(
       SqlDatabase db, SqlSchemaMetadata schema, String settingsValue) {
     boolean currentValue =
-        TRUE.equals(
-            TypeUtils.toBool(schema.getSettings().containsKey(Constants.IS_CHANGELOG_ENABLED)));
-    boolean newValue = Boolean.parseBoolean(settingsValue);
+        TRUE.equals(TypeUtils.toBool(schema.getSettings().get(Constants.IS_CHANGELOG_ENABLED)));
+    boolean newValue = TRUE.equals(TypeUtils.toBool(settingsValue));
     if (currentValue != newValue) {
       if (newValue) {
         ChangeLogExecutor.enableChangeLog(db, schema);
@@ -230,42 +225,22 @@ public class SqlSchemaMetadata extends SchemaMetadata {
     }
   }
 
-  @Override
-  public Map<String, String> getSettings() {
-    return super.getSettings();
-  }
-
   protected DSLContext getJooq() {
     return getDatabase().getJooq();
   }
 
-  @Override
   public SqlDatabase getDatabase() {
-    return (SqlDatabase) super.getDatabase();
+    return (SqlDatabase) super.getSchemaMetadataProvider();
   }
 
-  public List<String> getInheritedRolesForUser(String username) {
-    if (username == null) return new ArrayList<>();
-    User user = getDatabase().getUser(username);
-    if (user.isAdmin()) {
-      // admin has all roles
-      return getDatabase().getRoleManager().getRoleNames(getName());
-    }
-    List<String> result = new ArrayList<>();
-    // need elevated privileges, so clear user and run as root
-    getDatabase()
-        .getJooqAsAdmin(
-            adminJooq ->
-                result.addAll(
-                    SqlSchemaMetadataExecutor.getInheritedRoleForUser(
-                        adminJooq, getName(), username.trim())));
-    return result;
+  public List<String> getInheritedRolesForUser(Username username) {
+    return getDatabase().getRoleManager().getInheritedRoleNamesForUser(getName(), username);
   }
 
   public List<String> getInheritedRolesForActiveUser() {
     // add cache because this function is called often
     if (rolesCache == null) {
-      rolesCache = getInheritedRolesForUser(getDatabase().getActiveUser());
+      rolesCache = getInheritedRolesForUser(getDatabase().getActiveUsername());
     }
     return rolesCache;
   }
@@ -288,12 +263,16 @@ public class SqlSchemaMetadata extends SchemaMetadata {
     return List.copyOf(getPermissionsByTableForActiveUser().values());
   }
 
-  public String getRoleForUser(String user) {
+  public String getRoleForUser(Username username) {
     SqlRoleManager roleManager = getDatabase().getRoleManager();
-    if (user == null) user = ANONYMOUS;
-    user = user.trim();
+    if (username == null) {
+      username = ANONYMOUS;
+    }
+
     for (Member m : roleManager.getMembers(getName())) {
-      if (roleManager.isSystemRole(m.getRole()) && m.getUser().equals(user)) return m.getRole();
+      if (roleManager.isSystemRole(m.getRole()) && m.getUsername().equals(username)) {
+        return m.getRole();
+      }
     }
     return null;
   }

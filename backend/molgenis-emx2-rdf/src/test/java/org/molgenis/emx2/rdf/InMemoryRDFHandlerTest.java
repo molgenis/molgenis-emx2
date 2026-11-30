@@ -1,11 +1,23 @@
 package org.molgenis.emx2.rdf;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import org.eclipse.rdf4j.model.IRI;
+import org.eclipse.rdf4j.model.Namespace;
+import org.eclipse.rdf4j.model.Resource;
+import org.eclipse.rdf4j.model.Value;
+import org.eclipse.rdf4j.model.util.Values;
+import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.junit.jupiter.api.Test;
 
 class InMemoryRDFHandlerTest {
   // See text behind "#" for inline explanations
-  private final String rdfInput =
+  private static final String RDF_INPUT =
 """
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
@@ -30,7 +42,7 @@ class InMemoryRDFHandlerTest {
   dcterms:format <http://www.iana.org/assignments/media-types/image/jpeg> .
 """;
 
-  private final String rdfFixed =
+  private static final String RDF_FIXED =
 """
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
@@ -53,25 +65,25 @@ class InMemoryRDFHandlerTest {
 
   // As there is no extra data is present for "a11ac033b28f42dd9760547d622e5eea", dynamic part of
   // the object will be replaced with "identicalFileIRI" instead.
-  private final String rdfNoFileLabelInput =
+  private static final String RDF_NO_FILE_LABEL_INPUT =
 """
 <http://localhost:8080/pet%20store/api/rdf/User/username=bofke>
   <http://localhost:8080/pet%20store/api/rdf/User/column/picture> <http://localhost:8080/pet%20store/api/file/User/picture/a11ac033b28f42dd9760547d622e5eea> .
 """;
 
-  private final String rdfNoFileLabelFixed =
+  private static final String RDF_NO_FILE_LABEL_FIXED =
 """
 <http://localhost:8080/pet%20store/api/rdf/User/username=bofke>
   <http://localhost:8080/pet%20store/api/rdf/User/column/picture> <http://localhost:8080/pet%20store/api/file/User/picture/identicalFileIRI> .
 """;
 
-  private final String rdfBNode =
+  private static final String RDF_BNODE =
 """
 [] a <http://xmlns.com/foaf/0.1/Person> .
 [] a <http://xmlns.com/foaf/0.1/Organization> .
 """;
 
-  private final String rdfBNodeFixed =
+  private static final String RDF_BNODE_FIXED =
 """
 _:0 a <http://xmlns.com/foaf/0.1/Person> .
 _:1 a <http://xmlns.com/foaf/0.1/Organization> .
@@ -80,33 +92,71 @@ _:1 a <http://xmlns.com/foaf/0.1/Organization> .
   @Test
   void testRdfComparisonFixes() throws IOException {
     InMemoryRDFHandler handlerFixedString = new InMemoryRDFHandler(false);
-    RdfParser.parseString(handlerFixedString, rdfFixed);
+    RdfParser.parseString(handlerFixedString, RDF_FIXED);
 
     InMemoryRDFHandler handlerWithFix = new InMemoryRDFHandler(true);
-    RdfParser.parseString(handlerWithFix, rdfInput);
+    RdfParser.parseString(handlerWithFix, RDF_INPUT);
 
-    CustomAssertions.equals(handlerFixedString, handlerWithFix);
+    CustomAssertions.assertRdfEquals(handlerFixedString, handlerWithFix);
   }
 
   @Test
   void testRdfComparisonFixesWithNoFileLabel() throws IOException {
     InMemoryRDFHandler handlerFixedString = new InMemoryRDFHandler(false);
-    RdfParser.parseString(handlerFixedString, rdfNoFileLabelFixed);
+    RdfParser.parseString(handlerFixedString, RDF_NO_FILE_LABEL_FIXED);
 
     InMemoryRDFHandler handlerWithFix = new InMemoryRDFHandler(true);
-    RdfParser.parseString(handlerWithFix, rdfNoFileLabelInput);
+    RdfParser.parseString(handlerWithFix, RDF_NO_FILE_LABEL_INPUT);
 
-    CustomAssertions.equals(handlerFixedString, handlerWithFix);
+    CustomAssertions.assertRdfEquals(handlerFixedString, handlerWithFix);
   }
 
   @Test
   void testRdfComparisonFixesBlankNode() throws IOException {
     InMemoryRDFHandler handlerFixedString = new InMemoryRDFHandler(false);
-    RdfParser.parseString(handlerFixedString, rdfBNodeFixed);
+    RdfParser.parseString(handlerFixedString, RDF_BNODE_FIXED);
 
     InMemoryRDFHandler handlerWithFix = new InMemoryRDFHandler(true);
-    RdfParser.parseString(handlerWithFix, rdfBNode);
+    RdfParser.parseString(handlerWithFix, RDF_BNODE);
 
-    CustomAssertions.equals(handlerFixedString, handlerWithFix);
+    CustomAssertions.assertRdfEquals(handlerFixedString, handlerWithFix);
+  }
+
+  @Test
+  void testResourcesUnmodifiable() throws IOException {
+    InMemoryRDFHandler handler = new InMemoryRDFHandler(false);
+    RdfParser.parseString(handler, RDF_FIXED);
+
+    Resource subject = Values.iri("http://localhost:8080/pet%20store/api/rdf/User/username=bofke");
+    Map<Resource, Map<IRI, Set<Value>>> resources = handler.getResources();
+    Map<IRI, Set<Value>> predicatesMap = resources.get(subject);
+    Set<Value> objects = predicatesMap.get(RDFS.LABEL);
+
+    IRI testSubject = Values.iri("http://example.com/new");
+    Value testObject = Values.literal("new");
+    Set<Value> testObjects = Set.of(testObject);
+
+    assertAll(
+        () ->
+            assertThrows(
+                UnsupportedOperationException.class,
+                () -> resources.put(testSubject, new HashMap<>())),
+        () ->
+            assertThrows(
+                UnsupportedOperationException.class,
+                () -> predicatesMap.put(RDFS.COMMENT, testObjects)),
+        () -> assertThrows(UnsupportedOperationException.class, () -> objects.add(testObject)));
+  }
+
+  @Test
+  void testNamespacesUnmodifiable() throws IOException {
+    InMemoryRDFHandler handler = new InMemoryRDFHandler(false);
+    RdfParser.parseString(handler, RDF_FIXED);
+
+    Set<Namespace> namespaces = handler.getNamespaces();
+
+    Namespace testNamespace = Values.namespace("ex", "http://example.com/");
+
+    assertThrows(UnsupportedOperationException.class, () -> namespaces.add(testNamespace));
   }
 }

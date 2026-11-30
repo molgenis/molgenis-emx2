@@ -1,7 +1,7 @@
 # docker file for the ci
 # to build and publish (n.b. on apple silicon you need to set --platform)
-# docker buildx build -t molgenis/ci-build:1.2.2 --platform linux/amd64 .
-# docker push molgenis/ci-build:1.2.2
+# docker buildx build -t molgenis/ci-build:1.7.0 --platform linux/amd64 .
+# docker push molgenis/ci-build:1.7.0
 
 FROM gradle:jdk21-noble
 RUN useradd -m molgenis
@@ -9,8 +9,9 @@ RUN useradd -m molgenis
 RUN apt-get update && apt-get install vim python3 python3-venv python3-pip python3-setuptools python3-setuptools-whl -y
 RUN python3 -m pip config set global.break-system-packages true
 RUN python3 --version
+RUN python3 -m pip install sarif-tools==3.0.5 # used for generating PMD HTML report
 
-ENV NODE_VERSION=22.17.0
+ENV NODE_VERSION=24.22.3
 RUN apt install -y curl
 USER molgenis 
 RUN curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.5/install.sh | bash

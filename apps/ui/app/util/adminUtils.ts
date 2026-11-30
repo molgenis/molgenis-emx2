@@ -1,9 +1,16 @@
 import { $fetch } from "ofetch";
-import type { ISetting } from "../../../metadata-utils/src/types";
+import type {
+  BackendUser,
+  Role,
+  SchemaInfo,
+  UpdateUser,
+  User,
+} from "../interfaces/interfaces";
+
 const GRAPHQL = "/graphql";
 const API_GRAPHQL = "/api/graphql";
 
-export async function deleteUser(user: IUser) {
+export async function deleteUser(user: User) {
   return $fetch(API_GRAPHQL, {
     method: "post",
     body: {
@@ -15,35 +22,19 @@ export async function deleteUser(user: IUser) {
   });
 }
 
-export async function updateUser(user: IUser) {
-  const updateUser = createUpdateUser(user);
+export async function updateUser(user: UpdateUser) {
   return $fetch(API_GRAPHQL, {
     method: "post",
     body: {
       query: `mutation updateUser($updateUser:InputUpdateUser) {updateUser(updateUser:$updateUser){status, message}}`,
-      variables: { updateUser },
+      variables: { updateUser: user },
     },
   }).catch((error) => {
     handleError("Error updating user: ", error.value);
   });
 }
 
-function createUpdateUser(user: IUser) {
-  let updateUser: IUpdateUser = {
-    email: user.email,
-    enabled: user.enabled,
-    revokedRoles: user.revokedRoles || [],
-  };
-  if (user.password) {
-    updateUser.password = user.password;
-  }
-  if (user.roles) {
-    updateUser.roles = user.roles;
-  }
-  return updateUser;
-}
-
-export function createUser(newUserName: string, newPassword: string) {
+export async function createUser(newUserName: string, newPassword: string) {
   if (!newUserName || !newPassword) return;
 
   return $fetch(API_GRAPHQL, {
@@ -52,11 +43,11 @@ export function createUser(newUserName: string, newPassword: string) {
       query: `mutation{changePassword(email: "${newUserName}", password: "${newPassword}"){status,message}}`,
     },
   }).catch((error) => {
-    handleError("Error creating/updating user: ", error.value);
+    handleError("Error creating/updating user: ", error);
   });
 }
 
-export async function getRoles(schemas: ISchemaInfo[]): Promise<string[]> {
+export async function getRoles(schemas: SchemaInfo[]): Promise<string[]> {
   if (!schemas.length || !schemas[0]) return [];
 
   const gqlUrl = "../../" + schemas[0].id + GRAPHQL;
@@ -79,8 +70,8 @@ export async function getRoles(schemas: ISchemaInfo[]): Promise<string[]> {
     });
 }
 
-export function getSchemas() {
-  return $fetch<{ data: { _schemas: ISchemaInfo[] } }>(API_GRAPHQL, {
+export async function getSchemas() {
+  return $fetch<{ data: { _schemas: SchemaInfo[] } }>(API_GRAPHQL, {
     method: "post",
     body: {
       query: "{_schemas{id,label}}",
@@ -95,31 +86,59 @@ export function getSchemas() {
     });
 }
 
-export async function getUsers() {
-  return $fetch<IAdminResponse>(API_GRAPHQL, {
+export async function getUsers(): Promise<{
+  newUsers: User[];
+  newRolesByUser: Record<string, Role[]>;
+}> {
+  const query = `
+  { _admin 
+    { users
+      { email,
+        settings {key, value}, 
+        enabled, 
+        roles { schemaId, role } 
+      } 
+    } 
+  }`;
+  return $fetch<AdminResponse>(API_GRAPHQL, {
     method: "post",
     body: {
-      query: `{ _admin { users { email, settings, {key, value}, enabled, roles { schemaId, role } } userCount } }`,
+      query,
+      variables: {},
     },
   })
     .then((response) => {
-      const users = buildUsers(response?.data._admin.users || []);
-      const userCount = response?.data._admin.userCount ?? 0;
-      return { newUsers: users, newUserCount: userCount };
+      const loadedUsers = response?.data._admin.users || [];
+      const newUsers = mapBackendUserToUser(loadedUsers);
+      const newRolesByUser = loadedUsers.reduce((acc, user) => {
+        acc[user.email] = user.roles || [];
+        return acc;
+      }, {} as Record<string, Role[]>);
+
+      return { newUsers, newRolesByUser };
     })
     .catch((error) => {
       handleError("Error loading users: ", error.value);
-      return { newUsers: [], newUserCount: 0 };
+      return { newUsers: [], newRolesByUser: {} };
     });
 }
 
-function buildUsers(dataUsers: IUser[]) {
+function mapBackendUserToUser(dataUsers: BackendUser[]): User[] {
   return dataUsers.map((user) => {
-    return { ...user, tokens: getTokens(user) };
+    return {
+      email: user.email,
+      enabled: user.enabled,
+      roles: (user.roles ?? []).map(
+        (role) => `${role.schemaId} (${role.role})`
+      ),
+      tokens: getTokens(user),
+      _rowId: { email: user.email },
+      _rowIdString: user.email,
+    };
   });
 }
 
-function getTokens(user: IUser) {
+function getTokens(user: BackendUser) {
   if (user.settings.length) {
     const tokens = user.settings.find((setting) => {
       return setting.key === "access-tokens";
@@ -140,40 +159,10 @@ export function isValidPassword(password1: string, password2: string) {
   return password1.length > 7 && password1 === password2;
 }
 
-export interface IUser {
-  //TODO split into communication and internal interface
-  email: string;
-  settings: ISetting[];
-  enabled: boolean;
-  tokens?: string[];
-  roles?: IRole[];
-  revokedRoles?: IRole[];
-  password?: string;
-}
-
-interface IAdminResponse {
+interface AdminResponse {
   data: {
     _admin: {
-      users: IUser[];
-      userCount: number;
+      users: BackendUser[];
     };
   };
-}
-
-export interface ISchemaInfo {
-  id: string;
-  label: string;
-}
-
-export interface IRole {
-  schemaId: string;
-  role: string;
-}
-
-interface IUpdateUser {
-  email: string;
-  enabled: boolean;
-  password?: string;
-  roles?: IRole[];
-  revokedRoles: IRole[];
 }

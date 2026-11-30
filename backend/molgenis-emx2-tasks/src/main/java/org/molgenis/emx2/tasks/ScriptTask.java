@@ -1,6 +1,11 @@
 package org.molgenis.emx2.tasks;
 
 import static org.apache.commons.text.StringEscapeUtils.escapeXSI;
+import static org.molgenis.emx2.Constants.FILE_CONTENTS;
+import static org.molgenis.emx2.Constants.FILE_EXTENSION;
+import static org.molgenis.emx2.Constants.FILE_FILENAME;
+import static org.molgenis.emx2.Constants.FILE_MIMETYPE;
+import static org.molgenis.emx2.Constants.FILE_SIZE;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.io.*;
@@ -23,25 +28,25 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ScriptTask extends Task {
-  private static Logger logger = LoggerFactory.getLogger(ScriptTask.class);
-  private String name;
+  private static final Logger logger = LoggerFactory.getLogger(ScriptTask.class);
+  private final String name;
   private ScriptType type;
   private String script;
   private String outputFileExtension;
   private String parameters;
   private String token;
   private String dependencies;
-  private HashMap<String, Object> extraFile;
+  private Map<String, Object> extraFile;
   private Process process;
   private byte[] output;
   private URL serverUrl;
 
   private static final String EXTRA_FILE = "extraFile";
-  private static final String EXTRA_FILE_FILENAME = EXTRA_FILE + "_filename";
-  private static final String EXTRA_FILE_CONTENTS = EXTRA_FILE + "_contents";
-  private static final String EXTRA_FILE_EXTENSION = EXTRA_FILE + "_extension";
-  private static final String EXTRA_FILE_MIMETYPE = EXTRA_FILE + "_mimetype";
-  private static final String EXTRA_FILE_SIZE = EXTRA_FILE + "_size";
+  private static final String EXTRA_FILE_FILENAME = EXTRA_FILE + FILE_FILENAME;
+  private static final String EXTRA_FILE_CONTENTS = EXTRA_FILE + FILE_CONTENTS;
+  private static final String EXTRA_FILE_EXTENSION = EXTRA_FILE + FILE_EXTENSION;
+  private static final String EXTRA_FILE_MIMETYPE = EXTRA_FILE + FILE_MIMETYPE;
+  private static final String EXTRA_FILE_SIZE = EXTRA_FILE + FILE_SIZE;
 
   public ScriptTask(String name) {
     super("Executing script '" + name + "'");
@@ -127,16 +132,17 @@ public class ScriptTask extends Task {
           this.addSubTask("Script complete with error").setError(error);
         }
         process.waitFor();
+        // get any output file if exists
+        if (Files.exists(tempOutputFile) && Files.size(tempOutputFile) > 0) {
+          this.handleOutput(tempOutputFile.toFile());
+          this.output = Files.readAllBytes(tempOutputFile);
+        }
+        if (!TaskStatus.CANCELLED.equals(getStatus())) {
+          this.complete();
+        }
         // Check for errors
         if (process.exitValue() > 0) {
           this.setError("Script failed. Exit value: " + process.exitValue());
-        } else {
-          // get any output file if exists
-          if (Files.exists(tempOutputFile) && Files.size(tempOutputFile) > 0) {
-            this.handleOutput(tempOutputFile.toFile());
-            this.output = Files.readAllBytes(tempOutputFile);
-          }
-          this.complete();
         }
       } finally {
         if (tempDir != null) {
@@ -148,8 +154,10 @@ public class ScriptTask extends Task {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     } catch (Exception e) {
-      this.setError("Script failed: " + e.getMessage());
-      throw new MolgenisException("Script execution failed", e);
+      if (!TaskStatus.CANCELLED.equals(getStatus())) {
+        this.setError("Script failed: " + e.getMessage());
+        throw new MolgenisException("Script execution failed", e);
+      }
     } finally {
       if (getStatus() == TaskStatus.ERROR) {
         this.sendFailureMail();
@@ -178,11 +186,12 @@ public class ScriptTask extends Task {
       byte[] extraFileContent = (byte[]) this.extraFile.get(EXTRA_FILE_CONTENTS);
       Object extraFileExtension = this.extraFile.get(EXTRA_FILE_EXTENSION);
       Path extraFilePath = tempDir.resolve(extraFileName);
+      checkForZipSlip(tempDir, extraFilePath.toFile());
 
       try (FileOutputStream fos = new FileOutputStream(extraFilePath.toFile())) {
         fos.write(extraFileContent);
       }
-      if (extraFileExtension != null && extraFileExtension.toString().equalsIgnoreCase("zip")) {
+      if (extraFileExtension != null && "zip".equalsIgnoreCase(extraFileExtension.toString())) {
         try (ZipInputStream zis = new ZipInputStream(new FileInputStream(extraFilePath.toFile()))) {
           byte[] buffer = new byte[1024];
           ZipEntry entry;
@@ -322,9 +331,11 @@ public class ScriptTask extends Task {
   public void stop() {
     if (this.process != null && this.process.isAlive()) {
       this.process.destroy();
-      this.logger.warn("stopping script " + name);
+      logger.warn("stopping script %s".formatted(name));
+      this.setStatus(TaskStatus.CANCELLED);
+    } else {
+      logger.warn("script %s is not running".formatted(name));
     }
-    this.setError("process has been stopped");
   }
 
   @JsonIgnore

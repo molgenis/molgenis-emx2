@@ -1,11 +1,13 @@
 package org.molgenis.emx2.graphql;
 
+import static java.util.stream.Collectors.*;
 import static org.molgenis.emx2.Constants.*;
 import static org.molgenis.emx2.Constants.KEY;
 import static org.molgenis.emx2.graphql.GraphqlApiMutationResult.Status.FAILED;
 import static org.molgenis.emx2.graphql.GraphqlApiMutationResult.Status.SUCCESS;
 import static org.molgenis.emx2.graphql.GraphqlApiMutationResult.typeForMutationResult;
 import static org.molgenis.emx2.graphql.GraphqlConstants.*;
+import static org.molgenis.emx2.graphql.GraphqlConstants.ROLES;
 import static org.molgenis.emx2.graphql.GraphqlSchemaFieldFactory.*;
 
 import graphql.Scalars;
@@ -14,7 +16,7 @@ import java.util.*;
 import org.jetbrains.annotations.NotNull;
 import org.molgenis.emx2.*;
 
-public class GraphqlAdminFieldFactory {
+public final class GraphqlAdminFieldFactory {
   private GraphqlAdminFieldFactory() {
     // hide constructor
   }
@@ -52,6 +54,31 @@ public class GraphqlAdminFieldFactory {
                   .build())
           .build();
 
+  private static final GraphQLOutputType customRoleType =
+      GraphQLObjectType.newObject()
+          .name("_AdminCustomRoleType")
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(SCHEMA_ID)
+                  .type(Scalars.GraphQLString)
+                  .build())
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(ROLE)
+                  .type(Scalars.GraphQLString)
+                  .build())
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(PERMISSIONS)
+                  .type(GraphQLList.list(outputPermissionType))
+                  .build())
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(USERS)
+                  .type(GraphQLList.list(Scalars.GraphQLString))
+                  .build())
+          .build();
+
   // retrieve user list, user count
   public static GraphQLFieldDefinition queryAdminField(Database db) {
     String userCount = "userCount";
@@ -71,6 +98,11 @@ public class GraphqlAdminFieldFactory {
                     .name(userCount)
                     .type(Scalars.GraphQLInt)
                     .build())
+            .field(
+                GraphQLFieldDefinition.newFieldDefinition()
+                    .name(CUSTOM_ROLES)
+                    .type(GraphQLList.list(customRoleType))
+                    .build())
             .build();
 
     return GraphQLFieldDefinition.newFieldDefinition()
@@ -81,11 +113,14 @@ public class GraphqlAdminFieldFactory {
               // check for parameters
               for (SelectedField selectedField :
                   dataFetchingEnvironment.getSelectionSet().getImmediateFields()) {
-                if (selectedField.getName().equals(USERS)) {
+                if (USERS.equals(selectedField.getName())) {
                   result.put(USERS, getUsers(selectedField, db));
                 }
                 if (selectedField.getName().equals(userCount)) {
                   result.put(userCount, db.countUsers());
+                }
+                if (CUSTOM_ROLES.equals(selectedField.getName())) {
+                  result.put(CUSTOM_ROLES, getCustomRoles(db));
                 }
               }
               return result;
@@ -94,15 +129,43 @@ public class GraphqlAdminFieldFactory {
         .build();
   }
 
+  private static List<Map<String, Object>> getCustomRoles(Database db) {
+    Map<String, List<String>> usersPerRole =
+        db.loadUserRoles().stream()
+            .collect(
+                groupingBy(
+                    Member::getRole, mapping(member -> member.getUsername().value(), toList())));
+    List<Map<String, Object>> result = new ArrayList<>();
+    for (String schemaName : db.getSchemaNames()) {
+      for (Role role : db.getSchema(schemaName).getRoleInfos()) {
+        if (role.isSystemRole()) {
+          continue;
+        }
+        Map<String, Object> customRole = new LinkedHashMap<>();
+        customRole.put(SCHEMA_ID, schemaName);
+        customRole.put(ROLE, role.name());
+        customRole.put(PERMISSIONS, permissionsToList(role));
+        customRole.put(USERS, usersPerRole.getOrDefault(schemaName + "/" + role.name(), List.of()));
+        result.add(customRole);
+      }
+    }
+    return result;
+  }
+
   private static Object getUsers(SelectedField selectedField, Database db) {
     Map<String, Object> args = selectedField.getArguments();
-    int limit = args.containsKey(LIMIT) ? (int) args.get(LIMIT) : 100;
+    int limit = args.containsKey(LIMIT) ? (int) args.get(LIMIT) : 0;
     int offset = args.containsKey(OFFSET) ? (int) args.get(OFFSET) : 0;
-    String email = args.containsKey(EMAIL) ? (String) args.get(EMAIL) : null;
-    List<Member> members = db.loadUserRoles();
+    Username username = null;
 
+    String email = (String) args.get(EMAIL);
     if (email != null) {
-      return List.of(toGraphqlUser(db.getUser(email), members));
+      username = new Username(email);
+    }
+
+    List<Member> members = db.loadUserRoles();
+    if (username != null) {
+      return List.of(toGraphqlUser(db.getUser(username), members));
     } else {
       return db.getUsers(limit, offset).stream().map(user -> toGraphqlUser(user, members)).toList();
     }
@@ -116,8 +179,13 @@ public class GraphqlAdminFieldFactory {
         .dataFetcher(
             dataFetchingEnvironment -> {
               String email = dataFetchingEnvironment.getArgument(EMAIL);
-              database.removeUser(email);
-              return new GraphqlApiMutationResult(SUCCESS, "User %s removed", email);
+              if (email == null || email.isBlank()) {
+                return new GraphqlApiMutationResult(FAILED, "No email provided");
+              }
+
+              Username username = new Username(email);
+              database.removeUser(username);
+              return new GraphqlApiMutationResult(SUCCESS, "User %s removed", username.value());
             })
         .build();
   }
@@ -131,17 +199,22 @@ public class GraphqlAdminFieldFactory {
         .dataFetcher(
             dataFetchingEnvironment -> {
               String email = dataFetchingEnvironment.getArgument(EMAIL);
+              if (email == null || email.isBlank()) {
+                return new GraphqlApiMutationResult(FAILED, "No email provided");
+              }
+
+              Username username = new Username(email);
               boolean enabled = dataFetchingEnvironment.getArgument(ENABLED);
-              database.setEnabledUser(email, enabled);
+              database.setEnabledUser(username, enabled);
               return new GraphqlApiMutationResult(
-                  SUCCESS, "User %s %s ", email, enabled ? "Enabled" : "Disabled");
+                  SUCCESS, "User %s %s ", username, enabled ? "Enabled" : "Disabled");
             })
         .build();
   }
 
   private static Map<String, Object> toGraphqlUser(User user, List<Member> members) {
     Map<String, Object> result = new LinkedHashMap<>();
-    result.put(EMAIL, user.getUsername());
+    result.put(EMAIL, user.getUsername().value());
     result.put(ENABLED, user.getEnabled());
     result.put(ADMIN, user.isAdmin());
     result.put(SETTINGS, mapSettingsToGraphql(user.getSettings()));
@@ -153,7 +226,7 @@ public class GraphqlAdminFieldFactory {
 
   private static List<Map<String, String>> getRoles(User user, List<Member> members) {
     return members.stream()
-        .filter(member -> member.getUser().equals(user.getUsername()))
+        .filter(member -> member.getUsername().equals(user.getUsername()))
         .map(GraphqlAdminFieldFactory::getUserRoleMap)
         .toList();
   }
@@ -187,10 +260,17 @@ public class GraphqlAdminFieldFactory {
   @NotNull
   private static GraphqlApiMutationResult executeUpdateUser(
       Database database, DataFetchingEnvironment dataFetchingEnvironment) {
-    LinkedHashMap<String, Object> updatedUser = dataFetchingEnvironment.getArgument(UPDATE_USER);
-    String userName = (String) updatedUser.get(EMAIL);
-    if (userName == null) {
+    Map<String, Object> updatedUser = dataFetchingEnvironment.getArgument(UPDATE_USER);
+    String email = (String) updatedUser.get(EMAIL);
+    if (email == null || email.isBlank()) {
       return new GraphqlApiMutationResult(FAILED, "No user provided");
+    }
+
+    Username userName = new Username(email);
+    if (updatedUser.get(PASSWORD) != null && userName.equals(database.getActiveUsername())) {
+      return new GraphqlApiMutationResult(
+          FAILED,
+          "User not updated: use changePassword with your current password to change your own password");
     }
     database.tx(
         db -> {

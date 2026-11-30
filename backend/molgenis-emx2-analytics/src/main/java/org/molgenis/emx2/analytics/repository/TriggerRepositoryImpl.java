@@ -25,7 +25,7 @@ public class TriggerRepositoryImpl implements TriggerRepository {
 
   public TriggerRepositoryImpl(Database database) {
     this.database = database;
-    String currentUser = database.getActiveUser();
+    Username currentUser = database.getActiveUsername();
     this.database.tx(
         db -> {
           try {
@@ -87,7 +87,7 @@ public class TriggerRepositoryImpl implements TriggerRepository {
     List<Trigger> triggers = new ArrayList<>();
     this.database.tx(
         db -> {
-          String currentUser = database.getActiveUser();
+          Username currentUser = database.getActiveUsername();
 
           if (!schema.getInheritedRolesForActiveUser().contains(Privileges.VIEWER.toString())) {
             throw new MolgenisException(
@@ -157,7 +157,6 @@ public class TriggerRepositoryImpl implements TriggerRepository {
       throw new MolgenisException("failed to delete trigger");
     }
   }
-  ;
 
   @Override
   public boolean updateTrigger(Trigger trigger) {

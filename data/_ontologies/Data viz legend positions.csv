@@ -1,0 +1,3 @@
+name,definition
+top,"A vertical position that indicates a chart legend should be placed before (i.e., above) a chart."
+bottom,"A vertical position that indicates a chart legend should be placed after (i.e., below) a chart."

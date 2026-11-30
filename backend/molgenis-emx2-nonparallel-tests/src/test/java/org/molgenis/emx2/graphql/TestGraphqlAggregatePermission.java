@@ -2,10 +2,10 @@ package org.molgenis.emx2.graphql;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.molgenis.emx2.Constants.ANONYMOUS;
 import static org.molgenis.emx2.Privileges.AGGREGATOR;
 import static org.molgenis.emx2.datamodels.DataModels.Profile.PET_STORE;
 import static org.molgenis.emx2.graphql.GraphqlExecutor.convertExecutionResultToJson;
+import static org.molgenis.emx2.sql.SqlDatabase.ANONYMOUS;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,27 +15,28 @@ import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 import org.molgenis.emx2.tasks.TaskService;
 import org.molgenis.emx2.tasks.TaskServiceInMemory;
 
 public class TestGraphqlAggregatePermission {
+
+  private static final Username AGGREGATE_TEST_USER = new Username("AGGREGATE_TEST_USER");
+
   private static GraphqlExecutor grapql;
-  private static Database database;
   private static final String schemaName = TestGraphqlAggregatePermission.class.getSimpleName();
-  private static Schema schema;
-  private static TaskService taskService;
 
   @BeforeAll
   public static void setup() {
-    database = TestDatabaseFactory.getTestDatabase();
+    Database database = TestDatabaseFactory.getTestDatabase();
     database.dropSchemaIfExists(schemaName);
     PET_STORE.getImportTask(database, schemaName, "", true).run();
-    schema = database.getSchema(schemaName);
+    Schema schema = database.getSchema(schemaName);
     schema.removeMember(ANONYMOUS);
-    schema.addMember("AGGREGATE_TEST_USER", AGGREGATOR.toString());
-    database.setActiveUser("AGGREGATE_TEST_USER");
-    taskService = new TaskServiceInMemory();
+    schema.addMember(AGGREGATE_TEST_USER, AGGREGATOR.toString());
+    database.setActiveUser(AGGREGATE_TEST_USER);
+    TaskService taskService = new TaskServiceInMemory();
     grapql = new GraphqlExecutor(database.getSchema(schemaName), taskService);
   }
 
@@ -55,13 +56,9 @@ public class TestGraphqlAggregatePermission {
   }
 
   @Test
-  public void aggregateShouldHaveGroupByGraphql() {
-    assertDoesNotThrow(() -> execute("{Pet_groupBy{count,tags{name}}}"));
-  }
-
-  @Test
-  public void aggregateShouldNotHaveGroupByOtherTable() {
-    assertThrows(MolgenisException.class, () -> execute("{Pet_groupBy{count,category{name}}"));
+  public void aggregateShouldNotHaveGroupByGraphql() {
+    assertThrows(MolgenisException.class, () -> execute("{Pet_groupBy{count,tags{name}}}"));
+    assertThrows(MolgenisException.class, () -> execute("{Pet_groupBy{sum{weight},tags{name}}}"));
   }
 
   private JsonNode execute(String query) throws IOException {

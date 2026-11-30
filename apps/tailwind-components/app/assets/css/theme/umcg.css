@@ -23,6 +23,11 @@
     #e3eff8 133.81%
   );
 
+  --background-color-bulk-gradient: linear-gradient(
+    #ffffff 100%,
+    rgba(255, 255, 255, 0) 100%
+  );
+
   --opacity-background-gradient: 0;
 
   --background-color-button-primary: var(--color-orange-500);
@@ -56,6 +61,7 @@
   --text-color-button-disabled: var(--color-gray-600);
   --text-color-button-disabled-hover: var(--color-gray-600);
   --text-color-menu: var(--color-umcg-dark-blue);
+  --text-color-menu-dynamic: var(--color-umcg-dark-blue);
   --text-color-sub-menu: var(--color-umcg-dark-blue);
   --text-color-sub-menu-hover: var(--color-umcg-dark-blue);
   --text-color-breadcrumb-arrow: var(--color-umcg-mid-blue);
@@ -88,7 +94,7 @@
   --text-color-pagination-input: var(--color-umcg-dark-blue);
   --text-color-pagination-hover: var(--color-white);
   --text-color-link: var(--color-umcg-mid-blue);
-  --text-color-link-inverted: var(--color-blue-500);
+  --text-color-link-inverted: var(--color-umcg-mid-blue);
   --text-color-table-row: var(--color-gray-900);
 
   --border-color-button-primary: var(--color-orange-500);
@@ -99,24 +105,17 @@
   --border-color-button-tertiary-hover: var(--color-umcg-dark-blue);
   --border-color-button-outline: var(--color-umcg-dark-blue);
   --border-color-button-outline-hover: var(--color-umcg-dark-blue);
-  --border-color-button-disabled: var(--color-gray.100);
-  --border-color-button-disabled-hover: var(--color-gray.100);
+  --border-color-button-disabled: var(--color-gray-100);
+  --border-color-button-disabled-hover: var(--color-gray-100);
   --border-color-menu-active: var(--color-orange-500);
   --border-color-search-button: #cccccc;
   --border-color-search-input: #cccccc;
-  --border-color-search-input-mobile: var(--color-gray.100);
+  --border-color-search-input-mobile: var(--color-gray-100);
   --border-color-pagination: var(--color-umcg-dark-blue);
   --border-color-checkbox: #cccccc;
   --border-color-footer: var(--background-color-footer);
 
-  --border-radius-3px: 3px;
-  --border-radius-50px: 50px;
-  --border-radius-input: 28px;
-  --border-radius-textarea-input: 20px;
-  --border-radius-search-input: 3px;
-  --border-radius-search-button: 0px 3px 3px 0px;
-  --border-radius-pagination: 3px;
-  --border-radius-landing: 3px;
+  --border-radius-alt: var(--radius-alt);
 
   --border-width-theme: 0px;
 

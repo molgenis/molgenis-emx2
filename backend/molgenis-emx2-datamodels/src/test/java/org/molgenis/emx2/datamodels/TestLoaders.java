@@ -51,9 +51,9 @@ public class TestLoaders {
       database.dropSchemaIfExists(PORTAL_TEST);
       database.dropSchemaIfExists(COHORT_STAGING);
       database.dropSchemaIfExists(NETWORK_STAGING);
+      database.dropSchemaIfExists(RWE_STAGING);
       database.dropSchemaIfExists(DATA_CATALOGUE);
       database.dropSchemaIfExists(DATA_CATALOGUE_AGGREGATES);
-      database.dropSchemaIfExists(RWE_STAGING);
       database.dropSchemaIfExists(DIRECTORY_TEST);
       database.dropSchemaIfExists(DIRECTORY_STAGING);
       database.dropSchemaIfExists(FAIR_GENOMES);
@@ -93,7 +93,7 @@ public class TestLoaders {
           .getImportTask(database, DIRECTORY_STAGING, "test", false)
           .run();
       directoryStaging = database.getSchema(DIRECTORY_STAGING);
-      DataModels.Regular.UI_DASHBOARD.getImportTask(database, DASHBOARD_TEST, "test", true).run();
+      DataModels.Profile.UI_DASHBOARD.getImportTask(database, DASHBOARD_TEST, "test", true).run();
       dashboard = database.getSchema(DASHBOARD_TEST);
       DataModels.Profile.PATIENT_REGISTRY
           .getImportTask(database, PATIENT_REGISTRY, "test", true)
