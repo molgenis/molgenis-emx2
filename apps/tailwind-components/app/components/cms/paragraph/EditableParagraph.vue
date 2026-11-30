@@ -15,7 +15,7 @@ const props = withDefaults(
     isEditable: false,
   }
 );
-const emit = defineEmits(["edit", "delete", "move", "updateText", "add"]);
+const emit = defineEmits(["add", "edit", "delete", "move", "updateText"]);
 const showMenu = ref<boolean>(false);
 const displayTextOnly = ref<boolean>(false);
 const localText = ref<string>(props.text ?? "");
@@ -62,10 +62,10 @@ function onInput($event: Event) {
         name="Paragraph"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"
-        @add="$emit('add')"
       />
     </template>
     <Paragraph

@@ -65,15 +65,17 @@ const emit = defineEmits(["edit", "delete", "move", "add"]);
         label="delete"
         @click="$emit('delete')"
       />
-      <div class="border-l border-dashed h-5"></div>
-      <Button
-        icon-only
-        size="tiny"
-        icon="AddCircle"
-        type="inline"
-        :label="`new ${name?.toLowerCase()}`"
-        @click="$emit('add')"
-      />
+      <template v-if="!hideAddComponentBtn">
+        <div class="border-l border-dashed h-5"></div>
+        <Button
+          icon-only
+          size="tiny"
+          icon="AddCircle"
+          type="inline"
+          :label="`new ${name?.toLowerCase()}`"
+          @click="$emit('add')"
+        />
+      </template>
     </div>
   </div>
 </template>

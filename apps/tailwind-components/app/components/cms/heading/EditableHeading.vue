@@ -38,10 +38,10 @@ const showMenu = ref<boolean>(false);
         name="Heading"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"
-        @add="$emit('add')"
       />
     </template>
     <div>

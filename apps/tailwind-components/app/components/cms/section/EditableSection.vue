@@ -43,6 +43,7 @@ const showMenu = ref<boolean>(false);
           @edit="$emit('edit')"
           @delete="$emit('delete')"
           @move="$emit('move', $event)"
+          :hideAddComponentBtn="true"
         />
       </template>
       <div
