@@ -8,7 +8,7 @@ const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
 test.describe(
   "Listbox component",
   {
-    tag: "@tw-components @tw-forms @tw-listbox",
+    tag: "@tw-components @tw-forms @tw-listbox @crossbrowser",
   },
   () => {
     test.beforeEach(async ({ page }) => {

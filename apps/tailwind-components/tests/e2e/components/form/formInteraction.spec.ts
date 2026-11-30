@@ -8,7 +8,7 @@ const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
 test.describe(
   "Form Interaction",
   {
-    tag: "@tw-components @tw-forms",
+    tag: "@tw-components @tw-forms @crossbrowser",
   },
   () => {
     test.beforeEach(async ({ page }) => {

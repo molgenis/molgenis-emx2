@@ -5,7 +5,7 @@ const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
   : "/apps/ui/";
 
-test.describe("entity details page", () => {
+test.describe("entity details page", { tag: "@crossbrowser" }, () => {
   test("it should be possible to view row details", async ({ page }) => {
     await page.goto(`${route}pet%20store/Pet`);
     const cellLocator = await page.getByRole("cell", { name: /^.*spike.*/i });

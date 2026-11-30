@@ -1,6 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 import type { ConfigOptions } from "@nuxt/test-utils/playwright";
 
+// The test-e2e-firefox CI job sets E2E_BROWSER=firefox; everything else runs in Chromium.
+const browser = process.env.E2E_BROWSER === "firefox" ? "firefox" : "chromium";
+const device =
+  browser === "firefox"
+    ? devices["Desktop Firefox"]
+    : devices["Desktop Chrome"];
+
 const reporter = setReporter();
 
 function setReporter() {
@@ -46,17 +53,18 @@ export default defineConfig<ConfigOptions>({
   projects: [
     {
       name: "auth.setup",
+      use: { ...device },
       testMatch: /auth\.setup\.ts/, // <-- only runs this file
     },
     {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      name: browser,
+      use: { ...device },
       testIgnore: "typetest/types/create.spec.ts",
     },
     {
       name: "with-auth",
       use: {
-        ...devices["Desktop Chrome"],
+        ...device,
         storageState: "playwright/.auth/user.json",
       },
       testIgnore: "tests/e2e/re-authtest.spec.ts",

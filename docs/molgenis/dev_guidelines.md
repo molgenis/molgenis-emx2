@@ -159,6 +159,8 @@ End-to-end / Integration tests are run by Playwright and use `.spec.ts`.
 
 CI runs the Playwright suites in the `test-e2e` job of [`.circleci/config.yml`](https://github.com/molgenis/molgenis-emx2/blob/master/.circleci/config.yml). To see what a suite runs against, check `webServer` and `baseURL` in its `playwright.config.ts`. Only the catalogue suite ([`apps/catalogue/playwright.config.ts`](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/playwright.config.ts)) starts the real SSR server, so use it for changes on the SSR path.
 
+The `test-e2e-firefox` job runs the same suites in Firefox, but only the tests tagged `@crossbrowser`. Tag a test with `{ tag: "@crossbrowser" }` when it covers behaviour that can differ between browsers, such as navigation and the back button, keyboard handling, or form inputs. Keep the subset small, because every tagged test adds to PR build time. To run the subset locally, use `E2E_BROWSER=firefox npx playwright test --grep @crossbrowser`.
+
 For a test that simulates how visitors really arrive, see [page-renders-for-visitor-from-other-site.spec.ts](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/tests/page-renders-for-visitor-from-other-site.spec.ts).
 
 ## For java development

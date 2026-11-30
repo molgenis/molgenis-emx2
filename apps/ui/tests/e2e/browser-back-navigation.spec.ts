@@ -15,7 +15,7 @@ async function expectSameDocument(page: Page) {
   expect(await page.evaluate(() => (window as any).__sameDocument)).toBe(true);
 }
 
-test.describe("browser back button", () => {
+test.describe("browser back button", { tag: "@crossbrowser" }, () => {
   test("goes back from a table to the schema page without reloading", async ({
     page,
   }) => {

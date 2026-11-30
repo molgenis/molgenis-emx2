@@ -1,5 +1,12 @@
 import { defineConfig, devices, PlaywrightTestConfig } from "@playwright/test";
 
+// The test-e2e-firefox CI job sets E2E_BROWSER=firefox; everything else runs in Chromium.
+const browser = process.env.E2E_BROWSER === "firefox" ? "firefox" : "chromium";
+const device =
+  browser === "firefox"
+    ? devices["Desktop Firefox"]
+    : devices["Desktop Chrome"];
+
 export default defineConfig<PlaywrightTestConfig>({
   testDir: "./tests",
   fullyParallel: true,
@@ -19,14 +26,14 @@ export default defineConfig<PlaywrightTestConfig>({
 
   projects: [
     {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      name: browser,
+      use: { ...device },
       testIgnore: "*/admin!*.spec.ts",
     },
     {
-      name: "chromium",
+      name: browser,
       use: {
-        ...devices["Desktop Chrome"],
+        ...device,
         storageState: "e2e/.auth/user.json",
       },
       testMatch: "*/admin!*.spec.ts",

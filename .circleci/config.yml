@@ -264,7 +264,18 @@ jobs:
     - post_steps
 
 
+  # Runs every Playwright suite in one browser. The workflow runs it twice: the full suites in
+  # chromium (test-e2e) and the @crossbrowser smoke subset in firefox (test-e2e-firefox).
   test-e2e:
+    parameters:
+      browser:
+        type: enum
+        enum: [ "chromium", "firefox" ]
+        default: chromium
+      playwright_args:
+        description: Extra arguments for every `playwright test` run, e.g. --grep @crossbrowser.
+        type: string
+        default: ""
     docker:
     - image: cimg/openjdk:21.0.12-browsers
     - image: postgres:15-alpine
@@ -281,6 +292,11 @@ jobs:
       - run:
           name: Enable pnpm
           command: sudo corepack enable
+
+      # Every playwright.config.ts picks its device and project names from E2E_BROWSER.
+      - run:
+          name: Select playwright browser
+          command: echo 'export E2E_BROWSER=<< parameters.browser >>' >> "$BASH_ENV"
 
       # This job restores its own gradle cache below, into the GRADLE_USER_HOME set above.
       - pre_steps
@@ -341,13 +357,13 @@ jobs:
             echo "Last logs:"
             tail -200 application.log
 
-      # Only chromium: every playwright.config.ts uses devices["Desktop Chrome"], and no config sets channel.
+      # Only the browser this job runs: the configs use devices["Desktop Chrome"] or ["Desktop Firefox"], and no config sets channel.
       # Installed from e2e/, which pins @playwright/test 1.62.0; the browser cache is shared with the apps suites.
       - run:
           name: Install e2e deps and playwright browser
           command: |
             pnpm install
-            npx playwright install --with-deps chromium
+            npx playwright install --with-deps << parameters.browser >>
           working_directory: e2e
           no_output_timeout: 5m
 
@@ -388,7 +404,7 @@ jobs:
           name: Test tailwind components
           command: |
             export E2E_BASE_URL=http://localhost:8080/apps/tailwind-components/#/
-            pnpm --filter tailwind-components run e2e
+            pnpm --filter tailwind-components run e2e << parameters.playwright_args >>
           working_directory: apps
 
       - store_test_results:
@@ -404,7 +420,7 @@ jobs:
           name: Directory e2e tests
           command: |
             export E2E_BASE_URL=http://localhost:8080/
-            pnpm --filter directory run e2e
+            pnpm --filter directory run e2e << parameters.playwright_args >>
           working_directory: apps
 
       - store_test_results:
@@ -417,7 +433,7 @@ jobs:
           name: UI tests
           command: |
             export E2E_BASE_URL=http://localhost:8080/apps/ui/
-            pnpm --filter ui run e2e
+            pnpm --filter ui run e2e << parameters.playwright_args >>
           working_directory: apps
 
       - store_test_results:
@@ -430,7 +446,7 @@ jobs:
           name: Run non ssr e2e tests
           command: |
             export $( cat ~/repo/build/ci.properties | xargs )
-            npx playwright test tests
+            npx playwright test tests << parameters.playwright_args >>
           working_directory: e2e
 
       - store_test_results:
@@ -443,7 +459,7 @@ jobs:
           name: Catalogue ssr tests
           command: |
             export NUXT_PUBLIC_API_BASE=http://localhost:8080/
-            pnpm --filter catalogue run e2e
+            pnpm --filter catalogue run e2e << parameters.playwright_args >>
           working_directory: apps
 
       - store_test_results:
@@ -826,6 +842,11 @@ workflows:
     - test-data
     - test-backend
     - test-e2e
+    # Not in release.requires yet: make it required once it has been stable for a while.
+    - test-e2e:
+        name: test-e2e-firefox
+        browser: firefox
+        playwright_args: --grep @crossbrowser
     - test-apps
     - test-docs
     - pr-preview:
