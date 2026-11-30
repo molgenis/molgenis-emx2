@@ -7,7 +7,7 @@ import { TOGGLEABLE_THEMES, useActiveUiTheme } from "./useUiTheme";
  * The header can render more than one theme switch (one per screen size), so
  * the user's choice lives in shared state and every switch stays in sync.
  */
-export function useTheme() {
+export function useColorMode() {
   const uiTheme = useActiveUiTheme();
   // the cookie only holds an explicit user choice, without one we fall back to
   // the (per schema) ui theme, computed so it follows route changes
@@ -18,7 +18,7 @@ export function useTheme() {
   });
 
   const chosenTheme = useState<ThemeMode | null>(
-    "theme",
+    "colorMode",
     () => themeCookie.value ?? null
   );
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import BaseIcon from "./BaseIcon.vue";
-import { useTheme } from "../composables/useTheme";
+import { useColorMode } from "../composables/useColorMode";
 
 withDefaults(
   defineProps<{
@@ -12,7 +12,7 @@ withDefaults(
   }
 );
 
-const { activeTheme, toggleTheme } = useTheme();
+const { activeTheme, toggleTheme } = useColorMode();
 
 const compactLabel = computed(() =>
   activeTheme.value === "light" ? "Switch to dark mode" : "Switch to light mode"

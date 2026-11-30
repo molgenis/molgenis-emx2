@@ -1,5 +1,5 @@
 import { test, expect, request as apiRequest } from "@playwright/test";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import playwrightConfig from "../../../../playwright.config";
 import {
   createSchemaFromTemplate,
@@ -23,7 +23,20 @@ const MEDIUM = { width: 1024, height: 768 };
 
 let api: APIRequestContext;
 let createdSchema = false;
-let skipReason: string | undefined;
+
+// a click before hydration is lost, so click until the menu opens instead of
+// waiting for the network to go idle
+async function openMenu(button: Locator, menu: Locator) {
+  await expect(async () => {
+    if (!(await menu.isVisible())) {
+      await button.click();
+    }
+    await expect(menu).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
+}
+
+const mainMenu = (page: Page) =>
+  page.getByRole("navigation", { name: "Main menu" });
 
 test.beforeAll(async () => {
   api = await apiRequest.newContext({
@@ -43,13 +56,12 @@ test.beforeAll(async () => {
     GRAPHQL,
     `{ _settings(keys: ["tw-mobile-menu"]) { key value } }`
   );
-  if (
-    !_settings.some(
+  expect(
+    _settings.some(
       (setting: { key: string }) => setting.key === "tw-mobile-menu"
-    )
-  ) {
-    skipReason = `'${SCHEMA}' schema predates the tw-mobile-menu setting, recreate it`;
-  }
+    ),
+    `'${SCHEMA}' schema predates the tw-mobile-menu setting, recreate it`
+  ).toBe(true);
 });
 
 test.afterAll(async () => {
@@ -59,17 +71,11 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-test.beforeEach(() => {
-  test.skip(!!skipReason, skipReason);
-});
-
 test.describe("small screen", () => {
   test.use({ viewport: SMALL });
 
   test.beforeEach(async ({ page }) => {
     await page.goto(`${route}${SCHEMA_PATH}`);
-    // the hamburger menu only opens once the page is hydrated
-    await page.waitForLoadState("networkidle");
   });
 
   test("shows the hamburger, an icon-only account button and the tw-mobile-menu row", async ({
@@ -96,12 +102,14 @@ test.describe("small screen", () => {
   test("the hamburger menu shows the full menu with submenus", async ({
     page,
   }) => {
-    await page
-      .getByTestId("header-small")
-      .getByRole("button", { name: "Open menu" })
-      .click();
+    const menu = mainMenu(page);
+    await openMenu(
+      page
+        .getByTestId("header-small")
+        .getByRole("button", { name: "Open menu" }),
+      menu
+    );
 
-    const menu = page.getByRole("navigation", { name: "Main menu" });
     await expect(menu.getByText("Link types")).toBeVisible();
     await expect(menu.getByRole("link", { name: "Types table" })).toBeVisible();
     await expect(menu.getByRole("link", { name: "Help" })).toBeVisible();
@@ -111,13 +119,14 @@ test.describe("small screen", () => {
     page,
   }) => {
     await page.goto(`${route}${SCHEMA_PATH}/Types`);
-    await page.waitForLoadState("networkidle");
 
-    await page
-      .getByTestId("header-small")
-      .getByRole("button", { name: "Open menu" })
-      .click();
-    const menu = page.getByRole("navigation", { name: "Main menu" });
+    const menu = mainMenu(page);
+    await openMenu(
+      page
+        .getByTestId("header-small")
+        .getByRole("button", { name: "Open menu" }),
+      menu
+    );
     await menu.getByRole("link", { name: "Tables", exact: true }).click();
 
     await expect(page).toHaveURL(/\/type%20test$/);
@@ -130,8 +139,6 @@ test.describe("medium screen", () => {
 
   test.beforeEach(async ({ page }) => {
     await page.goto(`${route}${SCHEMA_PATH}`);
-    // the 'More' button only opens once the page is hydrated
-    await page.waitForLoadState("networkidle");
   });
 
   test("shows four menu items and puts the rest under 'More'", async ({
@@ -150,8 +157,9 @@ test.describe("medium screen", () => {
     ).toBeVisible();
     await expect(header.getByRole("link", { name: "Help" })).toHaveCount(0);
 
-    await header.getByRole("button", { name: "More" }).click();
-
-    await expect(page.getByRole("link", { name: "Help" })).toBeVisible();
+    await openMenu(
+      header.getByRole("button", { name: "More" }),
+      page.getByRole("link", { name: "Help" })
+    );
   });
 });

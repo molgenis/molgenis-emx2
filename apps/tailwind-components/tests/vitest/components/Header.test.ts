@@ -29,14 +29,14 @@ describe("Header", () => {
 
   it("only renders the small screen menu row when it is given", async () => {
     const withoutRow = await mountSuspended(Header);
-    expect(
-      withoutRow.find('[data-testid="header-small"]').text()
-    ).not.toContain("Shortcuts");
+    expect(withoutRow.find('[data-testid="header-small-row"]').exists()).toBe(
+      false
+    );
 
     const withRow = await mountSuspended(Header, {
       slots: { "nav-mobile-row": () => h("nav", "Shortcuts") },
     });
-    expect(withRow.find('[data-testid="header-small"]').text()).toContain(
+    expect(withRow.find('[data-testid="header-small-row"]').text()).toBe(
       "Shortcuts"
     );
   });

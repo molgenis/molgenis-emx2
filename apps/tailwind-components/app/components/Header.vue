@@ -84,7 +84,11 @@ const props = withDefaults(
           </div>
         </div>
 
-        <div v-if="$slots['nav-mobile-row']" class="pt-4">
+        <div
+          v-if="$slots['nav-mobile-row']"
+          class="pt-4"
+          data-testid="header-small-row"
+        >
           <slot name="nav-mobile-row"></slot>
         </div>
       </div>
