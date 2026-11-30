@@ -86,6 +86,11 @@ test.describe("filter sidebar", () => {
     const value = await searchInput.inputValue();
     expect(value).toBe("test");
 
+    await expect(page).toHaveURL(/mg_search=test/);
+    expect(page.url()).not.toMatch(/[?&]search=/);
+    await page.reload();
+    await expect(searchInput).toHaveValue("test");
+
     await searchInput.clear();
     const clearedValue = await searchInput.inputValue();
     expect(clearedValue).toBe("");

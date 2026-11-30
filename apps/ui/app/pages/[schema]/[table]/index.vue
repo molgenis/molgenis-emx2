@@ -56,7 +56,7 @@ const orderbyDirection = computed(() =>
   route.query.mg_order ? (route.query.mg_order as sortDirection) : "ASC"
 );
 
-const search = computed(() => route.query.search as string);
+const search = computed(() => route.query.mg_search as string);
 
 function settingsFromRoute(): ITableSettings {
   return {
@@ -94,7 +94,7 @@ function handleSettingsUpdate() {
     mg_order: !tableSettings.value.orderby.column
       ? undefined
       : tableSettings.value.orderby.direction,
-    search:
+    mg_search:
       tableSettings.value.search === ""
         ? undefined
         : tableSettings.value.search,
