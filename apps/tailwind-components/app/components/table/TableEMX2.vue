@@ -350,22 +350,22 @@ const defaultSortedColumns = computed<IColumn[]>(() =>
   sortColumns([...columns.value])
 );
 
+// hidden columns are placed after their predecessor in the default order, so they keep their place when shown again
 const sortedColumns = computed<IColumn[]>(() => {
-  const backEndSortedColumns = [...defaultSortedColumns.value];
+  const defaultColumns = defaultSortedColumns.value;
   const visibleIds = settings.value.orderedVisibleColumnsIds;
+  if (!visibleIds?.length) return defaultColumns;
 
-  if (visibleIds?.length) {
-    // mark hidden columns, so the column selection reflects the current table
-    return backEndSortedColumns
-      .sort((a, b) => visibleIds.indexOf(a.id) - visibleIds.indexOf(b.id))
-      .map((column) =>
-        visibleIds.includes(column.id)
-          ? column
-          : { ...column, visible: "false" }
-      );
-  }
-
-  return backEndSortedColumns;
+  const result = visibleIds
+    .map((id) => defaultColumns.find((column) => column.id === id))
+    .filter((column): column is IColumn => !!column);
+  defaultColumns.forEach((column, index) => {
+    if (visibleIds.includes(column.id)) return;
+    const previousId = defaultColumns[index - 1]?.id;
+    const insertAt = result.findIndex((col) => col.id === previousId) + 1;
+    result.splice(insertAt, 0, { ...column, visible: "false" });
+  });
+  return result;
 });
 
 const sortedVisibleColumns = computed<IColumn[]>(() => {

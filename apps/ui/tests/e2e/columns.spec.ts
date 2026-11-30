@@ -52,3 +52,92 @@ test("Can change order of columns", async ({ page }) => {
     "orders",
   ]);
 });
+
+test("Hidden column keeps its place in a custom order when shown again", async ({
+  page,
+}) => {
+  await page.goto(`${route}pet%20store/Pet`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page
+    .locator('label:has-text("name")')
+    .dragTo(page.locator('label:has-text("tags")'));
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.locator('label:has-text("status")').click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.locator('label:has-text("status")').click();
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("columnheader")).toHaveText([
+    "",
+    "Draft",
+    "category",
+    "photoUrls",
+    "status",
+    "tags",
+    "name",
+    "weight",
+    "orders",
+  ]);
+});
+
+test("Custom order is kept when hiding a column after a reload", async ({
+  page,
+}) => {
+  await page.goto(`${route}pet%20store/Pet`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page
+    .locator('label:has-text("name")')
+    .dragTo(page.locator('label:has-text("tags")'));
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/columns=category/);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.locator('label:has-text("photoUrls")').click();
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("columnheader")).toHaveText([
+    "",
+    "Draft",
+    "category",
+    "status",
+    "tags",
+    "name",
+    "weight",
+    "orders",
+  ]);
+});
+
+test("Reset to default shows hidden columns in default order", async ({
+  page,
+}) => {
+  await page.goto(`${route}pet%20store/Pet`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page
+    .locator('label:has-text("name")')
+    .dragTo(page.locator('label:has-text("tags")'));
+  await page.locator('label:has-text("weight")').click();
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("button", { name: "Reset to default" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("columnheader")).toHaveText([
+    "",
+    "Draft",
+    "name",
+    "category",
+    "photoUrls",
+    "status",
+    "tags",
+    "weight",
+    "orders",
+  ]);
+});

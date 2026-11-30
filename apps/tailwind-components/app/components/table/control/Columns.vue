@@ -139,11 +139,9 @@ function handleCancel() {
 }
 
 function handleSave() {
-  if (selectedSortMethod.value === "Custom") {
-    columnsInColumnsSelectModal.value = indexColumns(
-      columnsInColumnsSelectModal.value
-    );
-  }
+  columnsInColumnsSelectModal.value = indexColumns(
+    columnsInColumnsSelectModal.value
+  );
 
   const updated = props.columns.map((column: IColumn) => {
     const columnConfig = columnsInColumnsSelectModal.value.find(
@@ -177,7 +175,7 @@ function columnToColumnConfig(column: IColumn): IColumnConfig {
 function resetToDefault() {
   columnsInColumnsSelectModal.value = indexColumns(
     sortColumns(props.columns.map(columnToColumnConfig))
-  );
+  ).map((column) => ({ ...column, visible: true }));
   selectedSortMethod.value = "Default";
 }
 
