@@ -371,11 +371,16 @@ watch(
     ref="container"
     class="grid gap-1 w-full"
     :class="{
-      chart_layout_default: !isGroupedColumnChart,
+      chart_layout_default:
+        !isGroupedColumnChart || (isGroupedColumnChart && !legendIsEnabled),
       chart_layout_with_legend_top:
-        isGroupedColumnChart && groupedChartLegendPosition === 'top',
+        isGroupedColumnChart &&
+        legendIsEnabled &&
+        groupedChartLegendPosition === 'top',
       chart_layout_with_legend_bottom:
-        isGroupedColumnChart && groupedChartLegendPosition === 'bottom',
+        isGroupedColumnChart &&
+        legendIsEnabled &&
+        groupedChartLegendPosition === 'bottom',
     }"
   >
     <ChartTitle

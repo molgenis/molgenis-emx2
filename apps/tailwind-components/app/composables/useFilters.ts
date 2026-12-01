@@ -27,7 +27,7 @@ import {
   isEnumColumnType,
   isExcludedColumn,
 } from "../utils/filterUtils";
-import { BOOL_LABELS } from "../utils/filterUtils";
+import { BOOL_LABELS, isBoolColumnType } from "../utils/filterUtils";
 import {
   serializeFiltersToUrl,
   parseFiltersFromUrl,
@@ -287,7 +287,7 @@ export function useFilters(
             signal: controller.signal,
           });
         } catch (e: any) {
-          if (e?.name !== "AbortError") fetchFailed = true;
+          if (!controller.signal.aborted) fetchFailed = true;
           throw e;
         }
       };
@@ -342,16 +342,16 @@ export function useFilters(
         }
       }
     } catch (err: any) {
-      if (err?.name !== "AbortError") {
+      if (!controller.signal.aborted) {
         console.error(`fetchColumnCounts failed for ${columnId}:`, err);
         countErrors.value = new Set(countErrors.value).add(columnId);
       }
     } finally {
-      const newLoading = new Set(loadingSet.value);
-      newLoading.delete(columnId);
-      loadingSet.value = newLoading;
       if (abortControllers.get(columnId) === controller) {
         abortControllers.delete(columnId);
+        const newLoading = new Set(loadingSet.value);
+        newLoading.delete(columnId);
+        loadingSet.value = newLoading;
       }
     }
   }
@@ -453,6 +453,21 @@ export function useFilters(
     });
   }
 
+  async function fetchMissingCounts(ids: string[]) {
+    const missing = ids.filter((id) => {
+      const colType = resolveColumn(id)?.columnType ?? null;
+      return colType && isCountableType(colType) && !baseCounts.value.has(id);
+    });
+    await Promise.all(
+      missing.map(async (id) => {
+        await fetchColumnCounts(id, true);
+        const hasActiveFilters =
+          filterStates.value.size > 0 || (searchValue.value ?? "").length > 0;
+        if (hasActiveFilters) await fetchColumnCounts(id, false);
+      })
+    );
+  }
+
   async function initializeCountsForColumns(cols: IColumn[]) {
     if (cols.length === 0 || baseCounts.value.size > 0) return;
     if (!userHasCustomized.value && visibleFilterIds.value.length === 0) {
@@ -537,6 +552,7 @@ export function useFilters(
       removeFilter(columnId);
     } else if (visibleFilterIds.value.length < MAX_VISIBLE_FILTERS) {
       visibleFilterIds.value = [...visibleFilterIds.value, columnId];
+      fetchMissingCounts([columnId]);
     }
   }
 
@@ -545,6 +561,7 @@ export function useFilters(
     userHasCustomized.value = false;
     visibleFilterIds.value = [...defaultFilterIds.value];
     pruneVisibleByBaseCount();
+    fetchMissingCounts(visibleFilterIds.value);
     if (urlSync) {
       const currentQuery = { ...route.query };
       delete currentQuery[MG_FILTERS_PARAM];
@@ -814,7 +831,7 @@ export function buildLabelMap(
   column: IColumn,
   counted: CountedOption[] | undefined | null
 ): Record<string, string> {
-  if (column.columnType === "BOOL") {
+  if (isBoolColumnType(column.columnType)) {
     return { ...BOOL_LABELS };
   }
 
