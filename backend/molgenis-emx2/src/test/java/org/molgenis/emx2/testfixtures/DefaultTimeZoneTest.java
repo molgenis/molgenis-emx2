@@ -3,7 +3,6 @@ package org.molgenis.emx2.testfixtures;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.ZoneId;
-
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.DefaultTimeZone;
