@@ -70,6 +70,11 @@ final class OmopCdmTransform {
               "tableName", name,
               "profiles", PROFILE,
               "description", text(table, "tableDescription")));
+      for (Row field : fields) {
+        if (name.equals(field.getString("cdmTableName"))) {
+          out.add(columnRow(field));
+        }
+      }
       if (!tablesWithKey.contains(name)) {
         out.add(
             row(
@@ -87,11 +92,6 @@ final class OmopCdmTransform {
                 "${mg_autoid}",
                 "profiles",
                 PROFILE));
-      }
-      for (Row field : fields) {
-        if (name.equals(field.getString("cdmTableName"))) {
-          out.add(columnRow(field));
-        }
       }
     }
     StringWriter writer = new StringWriter();
