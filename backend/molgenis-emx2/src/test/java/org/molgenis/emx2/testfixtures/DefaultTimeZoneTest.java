@@ -40,7 +40,7 @@ class DefaultTimeZoneTest {
   }
 
   @DefaultTimeZone(INHERITED_ZONE)
-  abstract static class AnnotatedSuperclass {}
+  static class AnnotatedSuperclass {}
 
   @Nested
   class NestedInheritingAnnotation extends AnnotatedSuperclass {
