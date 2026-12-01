@@ -157,11 +157,18 @@ const settings = ref<ITableSettings>({
 
 const selectedRows = ref<Map<string, Record<string, columnValue>>>(new Map());
 
-const sortedVisibleColumns = computed<IColumn[] | undefined>(() =>
-  settings.value.orderedColumns
-    ?.filter((ordered) => ordered.visible)
-    .map(({ id }) => columns.find((column) => column.id === id))
-    .filter((column): column is IColumn => !!column)
+const columnsInOrder = computed<IColumn[]>(() =>
+  (settings.value.orderedColumns ?? []).flatMap(({ id, visible }) =>
+    columns
+      .filter((column) => column.id === id)
+      .map((column) => (visible ? column : { ...column, visible: "false" }))
+  )
+);
+
+const sortedVisibleColumns = computed<IColumn[] | undefined>(
+  () =>
+    settings.value.orderedColumns &&
+    columnsInOrder.value.filter((column) => column.visible !== "false")
 );
 
 const filterColumns = columns.filter((column) =>
@@ -511,7 +518,7 @@ const permissionOptions = [
             Add Patient
           </Button>
           <TableControlColumns
-            :columns="columns"
+            :columns="columnsInOrder"
             @update:column-order="handleColumnOrderUpdate"
           />
         </div>
