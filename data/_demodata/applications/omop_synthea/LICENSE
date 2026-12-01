@@ -5,7 +5,10 @@ The CSV files in this folder come from the Synthea27Nj_5.4 dataset of OHDSI Euno
 File names are lowercase so the demo loads through the classpath table store. Headers and
 values are unchanged. The concept rows 0, 8507 and 8532 are added to concept.csv from the
 OHDSI EunomiaDatasets GiBleed_5.5 CONCEPT.csv. The race concept rows 8515, 8516 and 8527
-come from the OHDSI omock data-raw/default/concept.csv. concept_relationship.csv keeps only the
+come from the OHDSI omock data-raw/default/concept.csv. The type, CDM and provider specialty
+concept rows 32869, 38000175, 38000267, 38000280, 38003566, 44814724, 44818517, 756265 and
+38004446 are read off their OHDSI Athena pages (https://athena.ohdsi.org).
+concept_relationship.csv keeps only the
 'Panel contains' rows that the measurement and observation data use.
 
 Attribution: OHDSI, EunomiaDatasets. Licence: Apache License 2.0, text below.
