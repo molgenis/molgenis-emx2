@@ -148,7 +148,7 @@ public class TestSettings {
             () ->
                 database.tx(
                     db -> {
-                      db.setActiveUser("admin");
+                      db.setActiveUser(SqlDatabase.ADMIN_USER);
                       db.setSetting(DatabaseSetting.TIMEZONE.getKey(), "Europe/Amsterdm");
                     }));
     assertTrue(exception.getMessage().contains("Invalid value for setting 'timezone'"));
