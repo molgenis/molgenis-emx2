@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { ICmsComponentWidths } from "../../../types/CmsComponents";
-withDefaults(defineProps<{ width?: ICmsComponentWidths }>(), {
+import type { ICmsWidths } from "../../../types/CmsComponents";
+withDefaults(defineProps<{ width?: ICmsWidths }>(), {
   width: "full",
 });
 </script>
