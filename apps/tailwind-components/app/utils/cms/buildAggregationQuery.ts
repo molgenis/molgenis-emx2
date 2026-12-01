@@ -1,12 +1,15 @@
-interface IAggregationQueryProps {
-  url?: string;
+interface IBuildAggregationQueryProps {
   table: string;
   column?: string;
-  filter?: string;
   method: string;
 }
 
-interface IAggregationQueryReturn {
+interface IAggregationQueryResultProps extends IBuildAggregationQueryProps {
+  filter?: string;
+  url: string;
+}
+
+interface IBuildAggregationQueryReturn {
   query: string;
   gqlTableName: string;
   gqlBodyIsNested: boolean;
@@ -16,9 +19,9 @@ export function buildAggregationQuery({
   table,
   column,
   method = "count",
-}: IAggregationQueryProps): IAggregationQueryReturn {
+}: IBuildAggregationQueryProps): IBuildAggregationQueryReturn {
   const gqlTable = `${table}_agg`;
-  const output: IAggregationQueryReturn = {
+  const output: IBuildAggregationQueryReturn = {
     query: "",
     gqlTableName: gqlTable,
     gqlBodyIsNested: false,
@@ -50,7 +53,7 @@ export async function getAggregationQueryResult({
   column,
   filter,
   method = "count",
-}: IAggregationQueryProps): Promise<string> {
+}: IAggregationQueryResultProps): Promise<string> {
   const queryInfo = buildAggregationQuery({
     table: table,
     column: column,
@@ -62,13 +65,13 @@ export async function getAggregationQueryResult({
   try {
     const queryFilter = filter ? JSON.parse(filter) : {};
 
-    const response: Record<string, any> = await $fetch(url as string, {
+    const response = await $fetch(url, {
       method: "POST",
       body: {
         query: queryInfo.query,
         variables: { filter: queryFilter },
       },
-    });
+    }) as unknown as Record<string,any>;
 
     if (response?.errors) {
       throw new Error(response.errors[0].message || response.errors);
