@@ -42,7 +42,7 @@
 
         <TableControlColumns
           :columns="sortedColumns"
-          @update:column-order="handleColumnOrderUpdate"
+          @update:columnOrder="handleColumnOrderUpdate"
         />
 
         <Download

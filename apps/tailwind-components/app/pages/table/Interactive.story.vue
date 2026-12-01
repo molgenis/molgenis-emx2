@@ -519,7 +519,7 @@ const permissionOptions = [
           </Button>
           <TableControlColumns
             :columns="columnsInOrder"
-            @update:column-order="handleColumnOrderUpdate"
+            @update:columnOrder="handleColumnOrderUpdate"
           />
         </div>
       </template>

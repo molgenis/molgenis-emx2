@@ -34,7 +34,7 @@
         id="column-sorting-select"
         label="Sort by"
         class="mb-5"
-        v-model="selectedSortMethod"
+        :modelValue="selectedSortMethod"
         :options="sortMethods"
         @change="handleSortMethodChanged"
       />
@@ -99,7 +99,13 @@ import InputCheckboxIcon from "../../input/CheckboxIcon.vue";
 import Button from "../../Button.vue";
 import { UseSortable } from "@vueuse/integrations/useSortable/component";
 
-const SORTING_METHODS = ["Default", "Ascending", "Descending", "Custom"];
+const SORTING_METHODS = [
+  "Default",
+  "Ascending",
+  "Descending",
+  "Custom",
+] as const;
+type SortMethod = (typeof SORTING_METHODS)[number];
 
 const props = defineProps<{
   columns: IColumn[];
@@ -112,8 +118,8 @@ const emits = defineEmits<{
 
 const showModal = ref(false);
 const columnsInColumnsSelectModal = ref<IColumnConfig[]>([]);
-const sortMethods = ref<string[]>(SORTING_METHODS);
-const selectedSortMethod = ref<string>("Default");
+const sortMethods = ref<SortMethod[]>([...SORTING_METHODS]);
+const selectedSortMethod = ref<SortMethod>("Default");
 
 watch(() => props.columns, initializeColumns, { immediate: true });
 
@@ -122,7 +128,11 @@ function initializeColumns() {
   selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
 }
 
-function sortMethodOf(columns: IColumnConfig[]): string {
+function isSortMethod(value: unknown): value is SortMethod {
+  return SORTING_METHODS.includes(value as SortMethod);
+}
+
+function sortMethodOf(columns: IColumnConfig[]): SortMethod {
   const ids = (list: IColumnConfig[]) => list.map((column) => column.id).join();
   return (
     SORTING_METHODS.find(
@@ -132,7 +142,7 @@ function sortMethodOf(columns: IColumnConfig[]): string {
 }
 
 function orderColumns(
-  method: string,
+  method: SortMethod,
   columns: IColumnConfig[]
 ): IColumnConfig[] {
   switch (method) {
@@ -142,7 +152,7 @@ function orderColumns(
       return [...columns].sort((a, b) => a.label.localeCompare(b.label));
     case "Descending":
       return orderColumns("Ascending", columns).reverse();
-    default:
+    case "Custom":
       return columns;
   }
 }
@@ -186,6 +196,7 @@ function resetToDefault() {
 
 function handleSortMethodChanged(event: Event) {
   const method = (event.target as HTMLSelectElement).value;
+  if (!isSortMethod(method)) return;
   selectedSortMethod.value = method;
   columnsInColumnsSelectModal.value = orderColumns(
     method,
