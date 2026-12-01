@@ -149,7 +149,7 @@ export async function AddDataHighlight(schema: string, id: string) {
       {
         id: id,
         highlightLabel: "Label",
-        highlightValue: "0",
+        highlightValue: 0,
       },
     ],
   };
