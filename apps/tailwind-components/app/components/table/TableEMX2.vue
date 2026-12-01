@@ -42,7 +42,7 @@
 
         <TableControlColumns
           :columns="sortedColumns"
-          @update:columns="handleColumnsUpdate"
+          @update:column-order="handleColumnOrderUpdate"
         />
 
         <Download
@@ -206,7 +206,11 @@ import type {
   ITableMetaData,
   TableRow,
 } from "../../../../metadata-utils/src/types";
-import type { cellPayload, ITableSettings } from "../../../types/types";
+import type {
+  cellPayload,
+  IColumnOrderItem,
+  ITableSettings,
+} from "../../../types/types";
 import { sortColumns } from "../../utils/sortColumns";
 
 import fetchTableData, {
@@ -350,17 +354,19 @@ const defaultSortedColumns = computed<IColumn[]>(() =>
   sortColumns([...columns.value])
 );
 
-// hidden columns are placed after their predecessor in the default order, so they keep their place when shown again
+// columns missing from the saved order (e.g. in an older link) are hidden and placed after their predecessor in the default order
 const sortedColumns = computed<IColumn[]>(() => {
   const defaultColumns = defaultSortedColumns.value;
-  const visibleIds = settings.value.orderedVisibleColumnsIds;
-  if (!visibleIds?.length) return defaultColumns;
+  const orderedColumns = settings.value.orderedColumns;
+  if (!orderedColumns?.length) return defaultColumns;
 
-  const result = visibleIds
-    .map((id) => defaultColumns.find((column) => column.id === id))
-    .filter((column): column is IColumn => !!column);
+  const result = orderedColumns.flatMap(({ id, visible }) =>
+    defaultColumns
+      .filter((column) => column.id === id)
+      .map((column) => (visible ? column : { ...column, visible: "false" }))
+  );
   defaultColumns.forEach((column, index) => {
-    if (visibleIds.includes(column.id)) return;
+    if (orderedColumns.some((ordered) => ordered.id === column.id)) return;
     const previousId = defaultColumns[index - 1]?.id;
     const insertAt = result.findIndex((col) => col.id === previousId) + 1;
     result.splice(insertAt, 0, { ...column, visible: "false" });
@@ -369,13 +375,12 @@ const sortedColumns = computed<IColumn[]>(() => {
 });
 
 const sortedVisibleColumns = computed<IColumn[]>(() => {
-  if (!settings.value.orderedVisibleColumnsIds) {
-    return sortedColumns.value;
-  } else {
-    return sortedColumns.value.filter(
-      (col) => settings.value.orderedVisibleColumnsIds?.indexOf(col.id) !== -1
-    );
-  }
+  const orderedColumns = settings.value.orderedColumns;
+  if (!orderedColumns) return sortedColumns.value;
+  const visibleIds = orderedColumns
+    .filter((column) => column.visible)
+    .map((column) => column.id);
+  return sortedColumns.value.filter((col) => visibleIds.includes(col.id));
 });
 
 const filters: UseFilters | null = props.enableFilters
@@ -477,8 +482,8 @@ const hasRightsToModifySelectedRows = computed(
       .every((row) => rowMatchesUserRole(row, props.userRoles))
 );
 
-function handleColumnsUpdate(newColumns: IColumn[]) {
-  settings.value.orderedVisibleColumnsIds = newColumns.map((col) => col.id);
+function handleColumnOrderUpdate(columnOrder: IColumnOrderItem[]) {
+  settings.value.orderedColumns = columnOrder;
 }
 
 function handleToggleRowSelection(row: TableRow) {

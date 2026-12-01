@@ -89,6 +89,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { IColumnOrderItem } from "../../../../types/types";
 import { sortColumns } from "../../../utils/sortColumns";
 import BaseIcon from "../../BaseIcon.vue";
 import Modal from "../../Modal.vue";
@@ -106,7 +107,7 @@ const props = defineProps<{
 }>();
 
 const emits = defineEmits<{
-  (event: "update:columns", columns: IColumn[]): void;
+  (event: "update:columnOrder", columnOrder: IColumnOrderItem[]): void;
 }>();
 
 const showModal = ref(false);
@@ -156,12 +157,13 @@ function handleCancel() {
 }
 
 function handleSave() {
-  const visibleColumns = columnsInColumnsSelectModal.value
-    .filter((config) => config.visible)
-    .flatMap((config) =>
-      props.columns.filter((column) => column.id === config.id)
-    );
-  emits("update:columns", visibleColumns);
+  emits(
+    "update:columnOrder",
+    columnsInColumnsSelectModal.value.map(({ id, visible }) => ({
+      id,
+      visible,
+    }))
+  );
   showModal.value = false;
 }
 

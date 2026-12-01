@@ -198,3 +198,27 @@ test("Sort by shows the current column order after a reload", async ({
   await page.getByRole("button", { name: "Columns" }).click();
   await expect(sortBy).toHaveValue("Custom");
 });
+
+test("Hidden columns keep their place in Ascending order", async ({ page }) => {
+  await page.goto(`${route}pet%20store/Pet`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.locator("#column-sorting-select").selectOption("Ascending");
+  await page.locator('label:has-text("orders")').click();
+  await page.locator('label:has-text("status")').click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/columns=category[^&]*-orders/);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await expect(page.locator("#column-sorting-select")).toHaveValue("Ascending");
+  await expect(page.getByRole("dialog").locator("label")).toHaveText([
+    "category",
+    "name",
+    "orders",
+    "photoUrls",
+    "status",
+    "tags",
+    "weight",
+  ]);
+});
