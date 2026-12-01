@@ -187,14 +187,10 @@ function resetToDefault() {
 function handleSortMethodChanged(event: Event) {
   const method = (event.target as HTMLSelectElement).value;
   selectedSortMethod.value = method;
-  if (method === "Default") {
-    resetToDefault();
-  } else {
-    columnsInColumnsSelectModal.value = orderColumns(
-      method,
-      columnsInColumnsSelectModal.value
-    );
-  }
+  columnsInColumnsSelectModal.value = orderColumns(
+    method,
+    columnsInColumnsSelectModal.value
+  );
 }
 
 interface IColumnConfig {

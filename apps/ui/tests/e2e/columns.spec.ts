@@ -222,3 +222,24 @@ test("Hidden columns keep their place in Ascending order", async ({ page }) => {
     "weight",
   ]);
 });
+
+test("Choosing Default order keeps hidden columns hidden", async ({ page }) => {
+  await page.goto(`${route}pet%20store/Pet`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.locator("#column-sorting-select").selectOption("Ascending");
+  await page.locator('label:has-text("weight")').click();
+  await page.locator("#column-sorting-select").selectOption("Default");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("columnheader")).toHaveText([
+    "",
+    "Draft",
+    "name",
+    "category",
+    "photoUrls",
+    "status",
+    "tags",
+    "orders",
+  ]);
+});
