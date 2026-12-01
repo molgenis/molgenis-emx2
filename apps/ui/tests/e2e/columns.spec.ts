@@ -172,3 +172,29 @@ test("Sort by Ascending orders columns by label and Cancel discards changes", as
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("columnheader")).toHaveText(ascending);
 });
+
+test("Sort by shows the current column order after a reload", async ({
+  page,
+}) => {
+  const sortBy = page.locator("#column-sorting-select");
+  await page.goto(`${route}pet%20store/Pet`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await sortBy.selectOption("Descending");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/columns=weight/);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await expect(sortBy).toHaveValue("Descending");
+  const descendingUrl = page.url();
+  await page
+    .locator('label:has-text("name")')
+    .dragTo(page.locator('label:has-text("tags")'));
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).not.toHaveURL(descendingUrl);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await expect(sortBy).toHaveValue("Custom");
+});

@@ -118,6 +118,16 @@ watch(() => props.columns, initializeColumns, { immediate: true });
 
 function initializeColumns() {
   columnsInColumnsSelectModal.value = props.columns.map(columnToColumnConfig);
+  selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
+}
+
+function sortMethodOf(columns: IColumnConfig[]): string {
+  const ids = (list: IColumnConfig[]) => list.map((column) => column.id).join();
+  return (
+    SORTING_METHODS.find(
+      (method) => ids(orderColumns(method, columns)) === ids(columns)
+    ) ?? "Custom"
+  );
 }
 
 function orderColumns(
