@@ -6,9 +6,7 @@ For server-wide API calls, it is located at `<server>/api/rdf` where `<server>` 
 Additionally, each database has an API available at `<server>/<database>/api/rdf`.
 For instance, if your MOLGENIS runs at `https://emx2.test.molgenis.org` and it has a database called `example`, the RDF API location for this database is `https://emx2.test.molgenis.org/example/api/rdf`.
 
-> [!NOTE]
-> The RDF API uses the server timezone to generate datetimes with timezones.
-> This behaviour might change in the future.
+?> As datetimes are stored without a timezone, the RDF API uses the server timezone to determine a datetime with timezone.
 
 ## Configuration
 
@@ -77,11 +75,9 @@ dcat,http://www.w3.org/ns/dcat#
 dcterms,http://purl.org/dc/terms/
 ```
 
-> [!WARNING]
-> The following prefixes are **not** allowed: `http` & `https`
+!> The following prefixes are **not** allowed: `http` & `https`
 
-> [!WARNING]
-> When the default is overridden, make sure to either include previously used namespaces or adjust every semantic field that uses a prefix that is not supported anymore.
+!> When the default is overridden, make sure to either include previously used namespaces or adjust every semantic field that uses a prefix that is not supported anymore.
 
 Conflicts in namespaces will not break the RDF output but might result in unexpected behaviour. Examples include:
 * If 2 different namespaces use the same prefix, only one of them will use that prefix while the other simply returns full IRIs in the API output.
