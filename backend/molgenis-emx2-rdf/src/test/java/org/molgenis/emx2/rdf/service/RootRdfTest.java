@@ -11,6 +11,7 @@ class RootRdfTest extends RdfServiceTestRunner {
   @Test
   void testRootRdfWithoutSchemas() {
     InMemoryRDFHandler handler = assertDoesNotThrow(() -> parseRootRdf(List.of()));
-    assertFalse(handler.getResources().isEmpty(), "Triples describing root should still be generated");
+    assertFalse(
+        handler.getResources().isEmpty(), "Triples describing root should still be generated");
   }
 }
