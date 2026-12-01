@@ -141,3 +141,34 @@ test("Reset to default shows hidden columns in default order", async ({
     "orders",
   ]);
 });
+
+test("Sort by Ascending orders columns by label and Cancel discards changes", async ({
+  page,
+}) => {
+  const ascending = [
+    "",
+    "Draft",
+    "category",
+    "name",
+    "orders",
+    "photoUrls",
+    "status",
+    "tags",
+    "weight",
+  ];
+  await page.goto(`${route}pet%20store/Pet`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.locator("#column-sorting-select").selectOption("Ascending");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("columnheader")).toHaveText(ascending);
+
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.locator("#column-sorting-select").selectOption("Descending");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("columnheader")).toHaveText(ascending);
+
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("columnheader")).toHaveText(ascending);
+});

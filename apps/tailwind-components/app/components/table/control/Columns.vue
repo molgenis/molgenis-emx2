@@ -120,11 +120,20 @@ function initializeColumns() {
   columnsInColumnsSelectModal.value = props.columns.map(columnToColumnConfig);
 }
 
-function indexColumns(columns: IColumnConfig[]) {
-  return columns.map((column, index) => {
-    column.position = index;
-    return column;
-  });
+function orderColumns(
+  method: string,
+  columns: IColumnConfig[]
+): IColumnConfig[] {
+  switch (method) {
+    case "Default":
+      return sortColumns([...columns]);
+    case "Ascending":
+      return [...columns].sort((a, b) => a.label.localeCompare(b.label));
+    case "Descending":
+      return orderColumns("Ascending", columns).reverse();
+    default:
+      return columns;
+  }
 }
 
 function startOrderEvent() {
@@ -132,34 +141,17 @@ function startOrderEvent() {
 }
 
 function handleCancel() {
-  columnsInColumnsSelectModal.value = sortColumns(
-    indexColumns(props.columns.map(columnToColumnConfig))
-  );
+  initializeColumns();
   showModal.value = false;
 }
 
 function handleSave() {
-  columnsInColumnsSelectModal.value = indexColumns(
-    columnsInColumnsSelectModal.value
-  );
-
-  const updated = props.columns.map((column: IColumn) => {
-    const columnConfig = columnsInColumnsSelectModal.value.find(
-      (col) => col.id === column.id
+  const visibleColumns = columnsInColumnsSelectModal.value
+    .filter((config) => config.visible)
+    .flatMap((config) =>
+      props.columns.filter((column) => column.id === config.id)
     );
-    if (columnConfig) {
-      const newColumn = { ...column };
-      newColumn.position = columnConfig.position;
-      newColumn.visible = columnConfig.visible ? "true" : "false";
-      return newColumn;
-    } else {
-      return column;
-    }
-  });
-
-  updated.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-  const visibleSortedColumns = updated.filter((col) => col.visible !== "false");
-  emits("update:columns", visibleSortedColumns);
+  emits("update:columns", visibleColumns);
   showModal.value = false;
 }
 
@@ -173,33 +165,23 @@ function columnToColumnConfig(column: IColumn): IColumnConfig {
 }
 
 function resetToDefault() {
-  columnsInColumnsSelectModal.value = indexColumns(
-    sortColumns(props.columns.map(columnToColumnConfig))
+  columnsInColumnsSelectModal.value = orderColumns(
+    "Default",
+    columnsInColumnsSelectModal.value
   ).map((column) => ({ ...column, visible: true }));
   selectedSortMethod.value = "Default";
 }
 
 function handleSortMethodChanged(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  selectedSortMethod.value = target.value;
-  switch (target.value) {
-    case "Ascending":
-      columnsInColumnsSelectModal.value = indexColumns(
-        columnsInColumnsSelectModal.value.sort((a, b) =>
-          a.label.localeCompare(b.label)
-        )
-      );
-      break;
-    case "Descending":
-      columnsInColumnsSelectModal.value = indexColumns(
-        columnsInColumnsSelectModal.value
-          .sort((a, b) => a.label.localeCompare(b.label))
-          .reverse()
-      );
-      break;
-    case "Default":
-      resetToDefault();
-      break;
+  const method = (event.target as HTMLSelectElement).value;
+  selectedSortMethod.value = method;
+  if (method === "Default") {
+    resetToDefault();
+  } else {
+    columnsInColumnsSelectModal.value = orderColumns(
+      method,
+      columnsInColumnsSelectModal.value
+    );
   }
 }
 
