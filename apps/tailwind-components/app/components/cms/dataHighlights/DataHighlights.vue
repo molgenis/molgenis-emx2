@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { computedAsync } from "@vueuse/core";
-import { useLazyFetch } from "#app";
 import DynamicComponentWidth from "../DynamicComponentWidth.vue";
-import { buildAggregationQuery } from "../../../utils/cms/buildAggregationQuery.ts";
+import { getAggregationQueryResult } from "../../../utils/cms/buildAggregationQuery.ts";
 import type { IDataHighlights } from "../../../../types/cms";
 import type { ICmsComponentWidths } from "../../../../types/CmsComponents";
 
@@ -17,46 +16,17 @@ const url = computed<string>(() => {
     : "/graphql";
 });
 
-const internalHighlightValue = computedAsync(async () => {
+const internalHighlightValue = computedAsync<string | number>(async () => {
   if (props.retrieveValueFromTable) {
-    const aggMethod = props.highlightValueAggregationType?.name as string;
-
-    const queryInfo = buildAggregationQuery({
+    return await getAggregationQueryResult({
+      url: url.value,
       table: props.highlightValueTable as string,
       column: props.highlightValueColumn,
-      method: aggMethod,
+      filter: props.highlightValueFilter,
+      method: props.highlightValueAggregationType?.name as string,
     });
-
-    let filter = {};
-    try {
-      if (props.highlightValueFilter) {
-        filter = JSON.parse(props.highlightValueFilter);
-      }
-
-      const { data } = useLazyFetch(url.value, {
-        method: "POST",
-        body: {
-          query: queryInfo.query,
-          variables: { filter: filter },
-        },
-      });
-
-      if (data.value) {
-        const result = data.value as Record<string, any>;
-        const tableData = result.data[queryInfo.gqlTableName];
-        let value = tableData[aggMethod];
-        if (queryInfo.gqlBodyIsNested) {
-          value = parseFloat(value[props.highlightValueColumn as string]);
-          value = Math.ceil(value / 0.01) * 0.01;
-        }
-        return value;
-      }
-    } catch (error) {
-      return "N/A";
-    }
-  } else {
-    return props.highlightValue;
   }
+  return props.highlightValue;
 });
 </script>
 
@@ -66,7 +36,7 @@ const internalHighlightValue = computedAsync(async () => {
     :width="(highlightWidth?.name as ICmsComponentWidths)"
   >
     <data
-      :value="highlightValue"
+      :value="internalHighlightValue"
       class="block py-2.5 px-5 text-title font-display items-center border border-theme rounded-base"
     >
       <span class="block text-heading-lg truncate">{{ highlightLabel }}</span>
