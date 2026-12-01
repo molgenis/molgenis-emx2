@@ -47,7 +47,7 @@ export interface IContainerMetadata {
 }
 
 export type ICmsJsFetchPriority = "high" | "low" | "auto";
-export type ICmsComponentWidths = "small" | "medium" | "large" | "full";
+export type ICmsWidths = "small" | "medium" | "large" | "full";
 
 export interface FetchGraphqlBody {
   status?: string;
