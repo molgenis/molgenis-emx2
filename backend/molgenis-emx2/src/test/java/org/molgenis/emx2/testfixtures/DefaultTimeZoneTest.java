@@ -1,12 +1,12 @@
-package org.molgenis.emx2;
+package org.molgenis.emx2.testfixtures;
 
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.ZoneId;
-import java.util.TimeZone;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.molgenis.emx2.DefaultTimeZone;
 
 @DefaultTimeZone(DefaultTimeZoneTest.OUTER_ZONE)
 class DefaultTimeZoneTest {
