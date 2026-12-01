@@ -13,13 +13,22 @@ const visible = defineModel<boolean>("visible", {
 });
 
 const emit = defineEmits(["deleteUser"]);
+
+function onDeleteConfirm() {
+  emit("deleteUser", props.users);
+  visible.value = false;
+}
+
+function onCancel() {
+  visible.value = false;
+}
 </script>
 
 <template>
   <Modal v-model:visible="visible" :title="`Delete user(s)`">
-    <div class="overflow-y-auto">
+    <div class="overflow-y-auto text-sm text-title-contrast">
       <div class="p-5">
-        <div v-if="props.users.length" class="mb-4 text-sm text-title-contrast">
+        <div v-if="props.users.length" class="mb-4">
           <p>Are you sure you want to delete the user(s)</p>
           <div v-for="user in props.users" :key="user.email">
             <strong>
@@ -44,24 +53,15 @@ const emit = defineEmits(["deleteUser"]);
         </div>
       </div>
     </div>
+
     <template #footer>
-      <div class="m-1">
-        <div class="flex gap-1">
-          <Button
-            icon="trash"
-            size="small"
-            :disabled="!props.users.length"
-            @click="
-              emit('deleteUser', props.users);
-              visible = false;
-            "
-          >
-            Delete
-          </Button>
-          <Button icon="cross" size="small" @click="visible = false">
-            Cancel
-          </Button>
-        </div>
+      <div class="flex justify-between items-center">
+        <menu class="flex items-center justify-end h-modal-footer">
+          <div class="flex gap-4">
+            <Button type="secondary" @click="onCancel">Cancel</Button>
+            <Button type="primary" @click="onDeleteConfirm">Delete</Button>
+          </div>
+        </menu>
       </div>
     </template>
   </Modal>

@@ -18,11 +18,20 @@ const visible = defineModel<boolean>("visible", {
 const emit = defineEmits<{
   deleteRoles: [roles: CustomRole[]];
 }>();
+
+function onDeleteConfirm() {
+  emit("deleteRoles", props.roles);
+  visible.value = false;
+}
+
+function onCancel() {
+  visible.value = false;
+}
 </script>
 
 <template>
   <Modal v-model:visible="visible" :title="`Delete role(s)`">
-    <div class="overflow-y-auto">
+    <div class="overflow-y-auto text-sm text-title-contrast">
       <FormError
         v-if="props.errorMessage"
         id="delete-roles-error"
@@ -46,23 +55,13 @@ const emit = defineEmits<{
         This action cannot be undone.
       </div>
     </div>
+
     <template #footer>
       <div class="flex justify-between items-center">
         <menu class="flex items-center justify-end h-modal-footer">
           <div class="flex gap-4">
-            <Button
-              type="secondary"
-              :disabled="props.deletingInProgress"
-              @click="visible = false"
-            >
-              Cancel
-            </Button>
-            <Button
-              id="confirm-delete-roles"
-              type="primary"
-              :disabled="!props.roles.length || props.deletingInProgress"
-              @click="emit('deleteRoles', props.roles)"
-            >
+            <Button type="secondary" @click="onCancel">Cancel</Button>
+            <Button type="primary" @click="onDeleteConfirm">
               Delete
               <BaseIcon
                 v-if="props.deletingInProgress"

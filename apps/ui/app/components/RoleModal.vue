@@ -346,27 +346,7 @@ type Right = (typeof PERMISSIONS)[number];
 </script>
 
 <template>
-  <Modal v-model:visible="visible" max-width="max-w-9/10">
-    <template #header>
-      <header
-        class="py-5 px-8 min-h-[4.75rem] flex-none border-b border-divider flex justify-between"
-      >
-        <h2
-          id="modal-title"
-          class="uppercase text-heading-4xl font-display text-title-contrast"
-        >
-          {{ title }}
-        </h2>
-        <button
-          @click="visible = false"
-          aria-label="Close modal"
-          class="top-4 right-4 p-1 absolute"
-        >
-          <BaseIcon class="text-button-input-toggle" name="cross" />
-        </button>
-      </header>
-    </template>
-
+  <Modal v-model:visible="visible" :title="title" max-width="max-w-9/10">
     <div class="h-full overflow-y-auto p-12.5 bp-0">
       <FormError
         v-if="errorMessage"
@@ -401,7 +381,7 @@ type Right = (typeof PERMISSIONS)[number];
       />
 
       <div class="pb-8 flex flex-col gap-2">
-        <span class="text-title-contrast font-bold">Permissions</span>
+        <label class="text-title-contrast font-bold">Permissions</label>
         <p v-if="!schemaId">No schema selected</p>
         <p v-else-if="loadingTables" class="text-title-contrast">
           Loading tables...
@@ -497,7 +477,7 @@ type Right = (typeof PERMISSIONS)[number];
         class="gap-3"
       >
         <BaseIcon name="info" class="min-h-6 min-w-6 self-start" />
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-2 text-title-contrast">
           <p>
             {{
               overwrittenRoles.length === 1
