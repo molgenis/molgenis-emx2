@@ -110,7 +110,7 @@ abstract class RdfServiceTestRunner {
     try (OutputStream outputStream = new ByteArrayOutputStream()) {
       try (RdfRootService rdfService =
           new RdfRootService(BASE_URL, RDFFormat.TURTLE, outputStream)) {
-        rdfService.getGenerator().generate(schemas);
+        rdfService.getGenerator().generate(database, schemas);
       }
       parseString(handler, outputStream.toString());
     }
