@@ -36,6 +36,7 @@ const showMenu = ref<boolean>(true);
       @delete="$emit('delete')"
       @move="$emit('move', $event)"
       class="right-2 top-2 !left-auto"
+      :hideAddComponentBtn="true"
     />
     <Header
       v-bind="props"
