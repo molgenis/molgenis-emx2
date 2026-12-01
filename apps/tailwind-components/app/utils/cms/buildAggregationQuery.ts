@@ -65,13 +65,13 @@ export async function getAggregationQueryResult({
   try {
     const queryFilter = filter ? JSON.parse(filter) : {};
 
-    const response = await $fetch(url, {
+    const response = (await $fetch(url, {
       method: "POST",
       body: {
         query: queryInfo.query,
         variables: { filter: queryFilter },
       },
-    }) as unknown as Record<string,any>;
+    })) as unknown as Record<string, any>;
 
     if (response?.errors) {
       throw new Error(response.errors[0].message || response.errors);
