@@ -131,7 +131,8 @@ const yAxisData = computed<NumericAxisTickData>(() => {
     props.chartData as IChartData[],
     "yValue",
     props.yAxisMinValue,
-    props.yAxisMaxValue
+    props.yAxisMaxValue,
+    props.numberOfYAxisTicks
   );
 });
 
