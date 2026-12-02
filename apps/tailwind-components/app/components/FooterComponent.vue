@@ -22,18 +22,6 @@ import BaseIcon from "./BaseIcon.vue";
               <BaseIcon name="ExternalLink" :width="16" />
             </a>
           </li>
-          <li>
-            <a
-              class="flex items-center hover:underline"
-              href="http://molgenis.org"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <BaseIcon name="CaretRight" :width="16" />
-              <span>MOLGENIS.org</span>
-              <BaseIcon name="ExternalLink" :width="16" />
-            </a>
-          </li>
           <li class="flex items-center">
             <BaseIcon name="CaretRight" :width="16" />
             <span>Need help?</span>

@@ -24,7 +24,7 @@ const props = withDefaults(
     isEditable: false,
   }
 );
-const emit = defineEmits(["edit", "delete", "move", "updatePage"]);
+const emit = defineEmits(["add", "edit", "delete", "move", "updatePage"]);
 const showMenu = ref<boolean>(false);
 const showAddLinkModal = ref<boolean>(false);
 const showAddFileModal = ref<boolean>(false);
@@ -141,6 +141,7 @@ async function addNewLink() {
             name="File list"
             :id="`${id}-toolbar`"
             :aria-controls="id"
+            @add="$emit('add')"
             @edit="$emit('edit')"
             @delete="$emit('delete')"
             @move="$emit('move', $event)"
