@@ -4,11 +4,16 @@ import type {
   BackendCustomRole,
   BackendUser,
 } from "../../app/interfaces/interfaces";
+import { FetchError } from "ofetch";
 import {
+  adminErrorMessage,
+  isSystemRole,
   isValidPassword,
   mapBackendCustomRolesToFrontEnd,
   mapBackendUserToUser,
   paginateRows,
+  passwordError,
+  repeatPasswordError,
   sortRows,
 } from "../../app/util/adminUtils";
 
@@ -176,6 +181,74 @@ describe("adminUtils", () => {
 
     it("rejects empty passwords", () => {
       expect(isValidPassword("", "")).toBe(false);
+    });
+  });
+
+  describe("passwordError", () => {
+    it("is empty while no password is entered", () => {
+      expect(passwordError("")).toBe("");
+    });
+
+    it("reports a password shorter than 8 characters", () => {
+      expect(passwordError("passwor")).toBe(
+        "Password must be at least 8 characters"
+      );
+    });
+
+    it("accepts a password of 8 characters", () => {
+      expect(passwordError("password")).toBe("");
+    });
+  });
+
+  describe("repeatPasswordError", () => {
+    it("is empty while the repeat is not entered", () => {
+      expect(repeatPasswordError("password", "")).toBe("");
+    });
+
+    it("reports a repeat that does not match", () => {
+      expect(repeatPasswordError("password", "passwor")).toBe(
+        "Passwords do not match"
+      );
+    });
+
+    it("accepts a matching repeat", () => {
+      expect(repeatPasswordError("password", "password")).toBe("");
+    });
+  });
+
+  describe("isSystemRole", () => {
+    it("recognises system roles", () => {
+      expect(isSystemRole("Viewer")).toBe(true);
+      expect(isSystemRole("Member")).toBe(true);
+    });
+
+    it("treats other roles as custom", () => {
+      expect(isSystemRole("Cardiologist")).toBe(false);
+    });
+  });
+
+  describe("adminErrorMessage", () => {
+    it("uses the message of a failed mutation", () => {
+      expect(
+        adminErrorMessage(new Error("Role 'Surgeon' doesn't exist"), "fallback")
+      ).toBe("Role 'Surgeon' doesn't exist");
+    });
+
+    it("uses the graphql error of a failed request", () => {
+      const error = new FetchError("[POST] /api/graphql: 400");
+      Object.assign(error, {
+        response: { _data: { errors: [{ message: "Schema 'x' unknown" }] } },
+      });
+      expect(adminErrorMessage(error, "fallback")).toBe("Schema 'x' unknown");
+    });
+
+    it("falls back for a request without graphql errors", () => {
+      expect(
+        adminErrorMessage(
+          new FetchError("[POST] /api/graphql: 500"),
+          "fallback"
+        )
+      ).toBe("fallback");
     });
   });
 

@@ -16,7 +16,7 @@ import { errorToMessage } from "../../../tailwind-components/app/utils/errorToMe
 import type { TablePermission } from "../../../tailwind-components/types/types.ts";
 import useAdminSettings from "../composables/useAdminSettings.ts";
 import type { CustomRole, RoleModalMode } from "../interfaces/interfaces.ts";
-import { getRootTableNames } from "../util/adminUtils";
+import { getRootTableNames, isSystemRole } from "../util/adminUtils";
 
 const PERMISSIONS = ["select", "insert", "update", "delete"] as const;
 const PERMISSION_LABELS: Record<Right, string> = {
@@ -25,17 +25,6 @@ const PERMISSION_LABELS: Record<Right, string> = {
   update: "Update",
   delete: "Delete",
 };
-const SYSTEM_ROLE_NAMES = [
-  "Exists",
-  "Range",
-  "Aggregator",
-  "Count",
-  "Viewer",
-  "Editor",
-  "Manager",
-  "Owner",
-  "Member",
-] as const;
 const RLS_ROLE_PREFIX = "RLS_";
 
 const props = withDefaults(
@@ -96,7 +85,7 @@ const roleNameError = computed(() => {
   if (!name) {
     return "";
   }
-  if (SYSTEM_ROLE_NAMES.some((role) => role === name)) {
+  if (isSystemRole(name)) {
     return `'${name}' is a system role name`;
   }
   if (name.startsWith(RLS_ROLE_PREFIX)) {
