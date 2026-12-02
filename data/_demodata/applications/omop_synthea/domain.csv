@@ -1,1 +1,15 @@
 domain_id,domain_name,domain_concept_id
+Gender,Gender,2
+Race,Race,3
+Ethnicity,Ethnicity,4
+Metadata,Metadata,7
+Visit,Visit,8
+Procedure,Procedure,10
+Drug,Drug,13
+Unit,Unit,16
+Device,Device,17
+Condition,Condition,19
+Measurement,Measurement,21
+Observation,Observation,27
+Type Concept,Type Concept,58
+Provider,Provider Specialty,33

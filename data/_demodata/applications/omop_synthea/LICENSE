@@ -11,6 +11,10 @@ concept rows 32869, 38000175, 38000267, 38000280, 38003566, 44814724, 44818517, 
 concept_relationship.csv keeps only the
 'Panel contains' rows that the measurement and observation data use.
 
+The domain, vocabulary, concept_class and relationship rows, and the 83 Metadata concept rows
+they point at, are added from OHDSI Tutorial-ETL (https://github.com/OHDSI/Tutorial-ETL),
+data/vocabulary, commit 9c86305483, Apache License 2.0. Dates are written as yyyy-mm-dd.
+
 Attribution: OHDSI, EunomiaDatasets. Licence: Apache License 2.0, text below.
 
 Concept names for SNOMED CT, LOINC and RxNorm are kept as Eunomia ships them. They stay under

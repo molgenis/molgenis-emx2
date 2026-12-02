@@ -2,6 +2,8 @@ package org.molgenis.emx2.datamodels;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -34,17 +36,19 @@ import org.molgenis.emx2.sql.TestDatabaseFactory;
 class OmopUploadDownloadTest {
 
   private static final String SCHEMA = OmopUploadDownloadTest.class.getSimpleName();
+  private static final String REUPLOAD_SCHEMA = SCHEMA + "Reupload";
   private static final String DEMO_DIR = "../../data/_demodata/applications/omop_synthea/";
   private static final String MG_DRAFT = "mg_draft";
   private static final String PERSON = "person";
 
   private static Schema schema;
   private static Path downloadZip;
+  private static Path uploadZip;
 
   @BeforeAll
   static void uploadThenDownload() throws IOException {
     Path dir = Files.createTempDirectory(SCHEMA);
-    Path uploadZip = dir.resolve("upload.zip");
+    uploadZip = dir.resolve("upload.zip");
     try (OutputStream out = Files.newOutputStream(uploadZip);
         ZipOutputStream zip = new ZipOutputStream(out)) {
       for (File csv : demoCsvs()) {
@@ -75,6 +79,54 @@ class OmopUploadDownloadTest {
     }
     assertEquals(28, schema.getTable(PERSON).retrieveRows().size());
     assertFalse(tablesWithData == 0);
+  }
+
+  @Test
+  void uploadingTheSameZipAgainKeepsKeyedRowCountsAndDoublesTheIdTables() {
+    Database database = TestDatabaseFactory.getTestDatabase();
+    database.dropSchemaIfExists(REUPLOAD_SCHEMA);
+    DataModels.Profile.OMOP_CDM
+        .getImportTask(database, REUPLOAD_SCHEMA, "omop reupload test", false)
+        .run();
+    Schema own = database.getSchema(REUPLOAD_SCHEMA);
+    MolgenisIO.fromZipFile(uploadZip, own, false);
+    Map<String, Integer> before = rowCounts(own);
+
+    MolgenisIO.fromZipFile(uploadZip, own, false);
+
+    Map<String, Integer> expected = new LinkedHashMap<>(before);
+    for (String table : own.getTableNames()) {
+      if (own.getTable(table).getMetadata().getColumn(OmopCdmTransform.ID) != null) {
+        expected.put(table, 2 * before.get(table));
+      }
+    }
+    assertEquals(1, before.get("cdm_source"));
+    assertEquals(expected, rowCounts(own));
+  }
+
+  @Test
+  void twoDeathRowsForOnePersonRefuseTheUploadAndNameTableAndPerson() throws IOException {
+    Path zipPath = Files.createTempDirectory(SCHEMA).resolve("duplicate.zip");
+    List<String> lines = Files.readAllLines(Path.of(DEMO_DIR + "death.csv"));
+    try (OutputStream out = Files.newOutputStream(zipPath);
+        ZipOutputStream zip = new ZipOutputStream(out)) {
+      zip.putNextEntry(new ZipEntry("DEATH.csv"));
+      String csv = String.join("\n", lines.get(0), lines.get(1), lines.get(1)) + "\n";
+      zip.write(csv.getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    String person = lines.get(1).split(",")[0];
+    MolgenisException e =
+        assertThrows(MolgenisException.class, () -> MolgenisIO.fromZipFile(zipPath, schema, false));
+    assertTrue(e.getMessage().contains("death") && e.getMessage().contains(person), e.getMessage());
+  }
+
+  private static Map<String, Integer> rowCounts(Schema target) {
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    for (String table : target.getTableNames()) {
+      counts.put(table, target.getTable(table).retrieveRows().size());
+    }
+    return counts;
   }
 
   @Test

@@ -10,6 +10,7 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.molgenis.emx2.ColumnType;
@@ -49,8 +50,18 @@ final class OmopCdmTransform {
           "description",
           "formLabel");
 
-  static final Set<String> TARGETS_EUNOMIA_SHIPS_EMPTY =
-      Set.of("domain", "vocabulary", "concept_class", "relationship");
+  static final Map<String, List<String>> NATURAL_KEYS =
+      Map.of(
+          "death", List.of("person_id"),
+          "concept_relationship", List.of("concept_id_1", "concept_id_2", "relationship_id"),
+          "concept_ancestor", List.of("ancestor_concept_id", "descendant_concept_id"),
+          "concept_synonym", List.of("concept_id", "concept_synonym_name", "language_concept_id"),
+          "drug_strength", List.of("drug_concept_id", "ingredient_concept_id"),
+          "source_to_concept_map",
+              List.of("source_vocabulary_id", "target_concept_id", "source_code", "valid_end_date"),
+          "cohort",
+              List.of("cohort_definition_id", "subject_id", "cohort_start_date", "cohort_end_date"),
+          "cohort_definition", List.of("cohort_definition_id"));
 
   private static final Pattern VARCHAR = Pattern.compile("varchar\\((\\d+)\\)");
 
@@ -65,6 +76,7 @@ final class OmopCdmTransform {
         tablesWithKey.add(field.getString("cdmTableName"));
       }
     }
+    requireNaturalKeyColumns(fields);
     List<Row> out = new ArrayList<>();
     for (Row table : tables) {
       String name = table.getString("cdmTableName");
@@ -73,7 +85,7 @@ final class OmopCdmTransform {
               "tableName", name,
               "profiles", PROFILE,
               "description", text(table, "tableDescription")));
-      if (!tablesWithKey.contains(name)) {
+      if (!tablesWithKey.contains(name) && !NATURAL_KEYS.containsKey(name)) {
         out.add(
             row(
                 "tableName",
@@ -102,6 +114,22 @@ final class OmopCdmTransform {
     return writer.toString();
   }
 
+  private static void requireNaturalKeyColumns(List<Row> fields) {
+    Set<String> present = new HashSet<>();
+    for (Row field : fields) {
+      present.add(field.getString("cdmTableName") + "." + columnName(field));
+    }
+    NATURAL_KEYS.forEach(
+        (table, columns) -> {
+          for (String column : columns) {
+            if (!present.contains(table + "." + column)) {
+              throw new MolgenisException(
+                  "natural key column not in the OMOP field csv: " + table + "." + column);
+            }
+          }
+        });
+  }
+
   static List<Row> read(String resource) throws IOException {
     try (Reader reader =
         new InputStreamReader(
@@ -123,7 +151,7 @@ final class OmopCdmTransform {
     if (emx2Type(field) == ColumnType.REF) {
       column.set("refTable", refTable(field));
     }
-    if (isYes(field, "isPrimaryKey")) {
+    if (isKey(field)) {
       column.set("key", 1);
     }
     if (isYes(field, "isRequired")) {
@@ -137,9 +165,7 @@ final class OmopCdmTransform {
   }
 
   static ColumnType emx2Type(Row field) {
-    return isYes(field, "isForeignKey") && !TARGETS_EUNOMIA_SHIPS_EMPTY.contains(refTable(field))
-        ? ColumnType.REF
-        : columnType(field);
+    return isYes(field, "isForeignKey") ? ColumnType.REF : columnType(field);
   }
 
   static String refTable(Row field) {
@@ -187,6 +213,13 @@ final class OmopCdmTransform {
     }
     value = value.replace("\r\n", "\n").replace('\r', '\n').strip();
     return value.isEmpty() || value.equals("NA") ? null : value;
+  }
+
+  static boolean isKey(Row field) {
+    return isYes(field, "isPrimaryKey")
+        || NATURAL_KEYS
+            .getOrDefault(field.getString("cdmTableName"), List.of())
+            .contains(columnName(field));
   }
 
   static boolean isYes(Row row, String key) {
