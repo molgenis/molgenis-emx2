@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-import { onNuxtReady, useRuntimeConfig } from "#app";
+import { useSchema } from "#imports";
+import { onNuxtReady } from "#app";
 import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, reactive, ref, watch } from "vue";
 import type { ICart, ICartItem } from "../../interfaces/types";
@@ -35,9 +36,7 @@ export const useCartStore = defineStore("cart", () => {
     cartItemsOfType(cartItems.value, "variable")
   );
 
-  const CART_STORAGE_KEY = `emx2-catalogue-cart:${
-    useRuntimeConfig().public.schema
-  }`;
+  const CART_STORAGE_KEY = `emx2-catalogue-cart:${useSchema()}`;
 
   // load after hydration: reading localStorage during setup would make the
   // first client render differ from the server render

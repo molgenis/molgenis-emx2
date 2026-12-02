@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useSchema } from "#imports";
 import subpopulationGql from "../gql/subpopulation";
 import dateUtils from "../utils/dateUtils";
 import type { ISubpopulations } from "../../interfaces/catalogue";
 import type { Resp } from "../../../tailwind-components/types/types";
-import { useRoute, useFetch, showError, useRuntimeConfig } from "#app";
+import { useRoute, useFetch, showError } from "#app";
 import { removeChildIfParentSelected } from "#imports";
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import { computed } from "vue";
@@ -11,8 +12,7 @@ import CatalogueItemList from "./CatalogueItemList.vue";
 import ContentBlockModal from "../../../tailwind-components/app/components/content/ContentBlockModal.vue";
 
 const route = useRoute();
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useSchema();
 
 const { id } = defineProps<{
   id: string;

@@ -1,6 +1,8 @@
 import { defineNuxtConfig } from "nuxt/config";
 import { apiBase } from "../dev-env.js";
 
+const isSpa = process.env.NUXT_PUBLIC_IS_SSR === "false";
+
 export default defineNuxtConfig({
   extends: ["../tailwind-components"],
   devtools: { enabled: true },
@@ -20,8 +22,7 @@ export default defineNuxtConfig({
       emx2Theme: "molgenis",
       emx2Logo: "",
       siteTitle: "MOLGENIS",
-      analyticsKey: "",
-      analyticsProvider: "",
+      ...(isSpa ? {} : { analyticsKey: "", analyticsProvider: "" }),
       analyticsDomain: "",
       cohortOnly: false,
       schema: "catalogue-demo",
@@ -34,7 +35,10 @@ export default defineNuxtConfig({
       exclude: [/\bmetadata-utils\b/],
     },
   },
+  vite: { define: { __IS_SPA__: JSON.stringify(isSpa) } },
+  router: { options: { hashMode: false } },
   nitro: {
+    output: { dir: isSpa ? ".output" : ".output-ssr" },
     prerender: {
       ignore: ["/_tailwind/"],
     },
@@ -43,6 +47,7 @@ export default defineNuxtConfig({
     storesDirs: ["./app/stores/**"],
   },
   app: {
+    cdnURL: isSpa ? "/apps/catalogue/" : "",
     head: {
       htmlAttrs: {
         "data-theme": "",

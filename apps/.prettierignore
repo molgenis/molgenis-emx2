@@ -2,6 +2,7 @@ build
 coverage
 .nuxt
 .output
+.output-ssr
 .gradle
 .turbo
 .vscode

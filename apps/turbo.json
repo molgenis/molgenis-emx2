@@ -18,6 +18,7 @@
         "!build",
         "!.nuxt",
         "!.output",
+        "!.output-ssr",
         "!.turbo",
         "!tests/**",
         "!test/**",
@@ -31,6 +32,7 @@
         "showCase/**",
         "gen-docs/**",
         ".output/**",
+        ".output-ssr/**",
         ".nuxt/tsconfig*.json"
       ],
       "cache": true

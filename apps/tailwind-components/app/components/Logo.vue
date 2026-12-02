@@ -4,7 +4,7 @@ import { shallowRef } from "vue";
 import { useRoute } from "vue-router";
 import { toLogoPath } from "../utils/logoPath";
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     link?: string;
     image?: string;
@@ -19,7 +19,8 @@ withDefaults(
 const config = useRuntimeConfig();
 const route = useRoute();
 const logoFileName =
-  (route.query.logo as string) || (config.public.emx2Logo as string);
+  (route.query.logo as string) ||
+  (props.image ? "" : (config.public.emx2Logo as string));
 
 // load the svg data from the public folder
 const svg = shallowRef();

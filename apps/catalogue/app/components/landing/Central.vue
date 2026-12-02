@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useRuntimeConfig, useFetch } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useFetch } from "#app";
 import LayoutsLandingPage from "../layouts/LandingPage.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import LandingPrimary from "../layouts/LandingPage.vue";
@@ -7,8 +8,8 @@ import LandingSecondary from "../landing/Secondary.vue";
 import LandingCardPrimary from "../landing/CardPrimary.vue";
 import LandingCardSecondary from "../landing/CardSecondary.vue";
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const settings = useCatalogueSettings();
+const schema = useSchema();
 
 const { data } = await useFetch(`/${schema}/graphql`, {
   method: "POST",
@@ -56,7 +57,7 @@ function percentageLongitudinal(
     />
     <LandingPrimary>
       <LandingCardPrimary
-        v-if="!config.public.cohortOnly"
+        v-if="!settings.cohortOnly"
         image="hub"
         title="Catalogues"
         description="Browse selected resources per network, topic, study or organisation."
@@ -71,7 +72,7 @@ function percentageLongitudinal(
         :link="`/all`"
       />
       <LandingCardPrimary
-        v-if="!config.public.cohortOnly"
+        v-if="!settings.cohortOnly"
         image="checklist"
         title="Variables"
         description="A listing of all collected, harmonised and standard variables."

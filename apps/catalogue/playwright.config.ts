@@ -3,7 +3,7 @@ import type { ConfigOptions } from "@nuxt/test-utils/playwright";
 
 export default defineConfig<ConfigOptions>({
   webServer: {
-    command: "node .output/server/index.mjs",
+    command: "node .output-ssr/server/index.mjs",
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,

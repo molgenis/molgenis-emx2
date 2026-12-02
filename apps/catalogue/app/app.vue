@@ -1,14 +1,21 @@
 <script setup lang="ts">
-import { useRuntimeConfig, useCookie, useHead } from "#app";
-import { useGtag, useCartStore, useTheme } from "#imports";
+import { useCookie, useHead } from "#app";
+import {
+  useGtag,
+  useCartStore,
+  useTheme,
+  useCatalogueSettings,
+} from "#imports";
+import { gtagIdToLoad, hasAnalyticsConsent } from "./utils/gtag";
+import { sanitizeHtmlText } from "../../tailwind-components/app/utils/cms/sanitizeHtmlText";
 import { computed, ref, type Ref } from "vue";
 import BottomModal from "../app/components/BottomModal.vue";
 import Button from "../../tailwind-components/app/components/Button.vue";
 import BackgroundGradient from "../../tailwind-components/app/components/BackgroundGradient.vue";
 import type { analyticsService } from "../interfaces/types";
 
-const config = useRuntimeConfig();
-const theme = await useTheme();
+const theme = useTheme();
+const settings = useCatalogueSettings();
 const { initialize } = useGtag();
 
 useCartStore();
@@ -18,13 +25,13 @@ const SITE_IMPROVE: analyticsService = "site-improve";
 const PIWIK_PRO: analyticsService = "piwik-pro";
 
 const scriptMap: Record<analyticsService, string> = {
-  [GOOGLE_ANALYTICS]: `https://www.googletagmanager.com/gtag/js?id=${config.public.analyticsKey}`,
-  [SITE_IMPROVE]: `https://siteimproveanalytics.com/js/siteanalyze_${config.public.analyticsKey}.js`,
-  [PIWIK_PRO]: `https://${config.public.analyticsDomain}/${config.public.analyticsKey}.js`,
+  [GOOGLE_ANALYTICS]: `https://www.googletagmanager.com/gtag/js?id=${settings.analyticsKey}`,
+  [SITE_IMPROVE]: `https://siteimproveanalytics.com/js/siteanalyze_${settings.analyticsKey}.js`,
+  [PIWIK_PRO]: `https://${settings.analyticsDomain}/${settings.analyticsKey}.js`,
 };
 
 const analyticsService: Ref<analyticsService | undefined> = computed(() => {
-  const profiderFromConfig = config.public.analyticsProvider;
+  const profiderFromConfig = settings.analyticsProvider;
   if (Object.keys(scriptMap).includes(profiderFromConfig)) {
     return profiderFromConfig as analyticsService;
   } else {
@@ -37,7 +44,7 @@ const isAnalyticsAllowedCookie = useCookie("mg_allow_analytics", {
 });
 
 const showCookieWall = ref(
-  !!(config.public.analyticsKey && isAnalyticsAllowedCookie.value === undefined)
+  !!(settings.analyticsKey && isAnalyticsAllowedCookie.value === undefined)
 );
 
 function setAnalyticsCookie(value: boolean) {
@@ -48,35 +55,33 @@ function setAnalyticsCookie(value: boolean) {
   }
 }
 
-if (
-  import.meta.client &&
-  config.public.analyticsKey &&
-  isAnalyticsAllowedCookie.value &&
-  analyticsService.value === GOOGLE_ANALYTICS
-) {
-  initialize(config.public.analyticsKey);
+const gtagId = gtagIdToLoad(
+  settings.analyticsKey,
+  settings.analyticsProvider,
+  isAnalyticsAllowedCookie.value
+);
+if (import.meta.client && gtagId) {
+  initialize(gtagId);
 }
 
-const faviconHref = config.public.emx2Theme
-  ? `/_nuxt-styles/img/${config.public.emx2Theme}.ico`
-  : "/_nuxt-styles/img/molgenis.ico";
+const faviconHref = `/_nuxt-styles/img/${settings.theme}.ico`;
 useHead({
   htmlAttrs: { "data-theme": theme },
   link: [{ rel: "icon", href: faviconHref }],
   titleTemplate: (titleChunk) => {
-    if (titleChunk && config.public.siteTitle) {
-      return `${titleChunk} | ${config.public.siteTitle}`;
+    if (titleChunk && settings.siteTitle) {
+      return `${titleChunk} | ${settings.siteTitle}`;
     } else if (titleChunk) {
       return titleChunk;
-    } else if (config.public.siteTitle) {
-      return config.public.siteTitle;
+    } else if (settings.siteTitle) {
+      return settings.siteTitle;
     } else {
       return "Catalogue";
     }
   },
   script:
-    config.public.analyticsKey &&
-    isAnalyticsAllowedCookie.value &&
+    settings.analyticsKey &&
+    hasAnalyticsConsent(isAnalyticsAllowedCookie.value) &&
     analyticsService.value &&
     scriptMap[analyticsService.value]
       ? [
@@ -110,17 +115,24 @@ useHead({
             <h2 class="mb-5 uppercase text-heading-4xl font-display">
               Cookies 🍪🍪🍪
             </h2>
-            <div class="mb-5 prose max-w-none">
-              We use cookies and similar technologies to enhance your browsing
-              experience, analyze website traffic, and personalize content. By
-              clicking "Accept," you consent to the use of cookies.
-            </div>
-            <div class="mb-5 prose max-w-none">
-              We value your privacy and are committed to protecting your
-              personal information. Our use of cookies is solely for improving
-              your experience on our website and ensuring its functionality. We
-              do not sell or share your data with third parties.
-            </div>
+            <div
+              v-if="settings.analyticsCookieWallContent"
+              class="mb-5 prose max-w-none"
+              v-html="sanitizeHtmlText(settings.analyticsCookieWallContent)"
+            />
+            <template v-else>
+              <div class="mb-5 prose max-w-none">
+                We use cookies and similar technologies to enhance your browsing
+                experience, analyze website traffic, and personalize content. By
+                clicking "Accept," you consent to the use of cookies.
+              </div>
+              <div class="mb-5 prose max-w-none">
+                We value your privacy and are committed to protecting your
+                personal information. Our use of cookies is solely for improving
+                your experience on our website and ensuring its functionality.
+                We do not sell or share your data with third parties.
+              </div>
+            </template>
             <div class="flex gap-2">
               <Button @click="setAnalyticsCookie(true)" type="secondary"
                 >Accept</Button

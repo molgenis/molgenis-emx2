@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSchema } from "#imports";
 import variableQuery from "../../../../../gql/variable";
 import type {
   IVariables,
@@ -7,7 +8,7 @@ import type {
 import { buildFilterFromKeysObject } from "metadata-utils";
 import { useRoute } from "#app/composables/router";
 import { moduleToString } from "#imports";
-import { useFetch, useHead, useRuntimeConfig } from "#app";
+import { useFetch, useHead } from "#app";
 import HarmonisationListPerVariable from "../../../../../components/harmonisation/HarmonisationListPerVariable.vue";
 import HarmonisationGridPerVariable from "../../../../../components/harmonisation/HarmonisationGridPerVariable.vue";
 import HarmonisationVariableDetails from "../../../../../components/harmonisation/VariableDetails.vue";
@@ -26,8 +27,7 @@ import {
 import { computed, reactive } from "vue";
 import type { Crumb } from "../../../../../../../tailwind-components/types/types";
 const route = useRoute();
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useSchema();
 
 const query = moduleToString(variableQuery);
 const scoped = route.params.catalogue !== "all";

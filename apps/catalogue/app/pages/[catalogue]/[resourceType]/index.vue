@@ -1,12 +1,6 @@
 <script setup lang="ts">
-import {
-  useRoute,
-  useRouter,
-  useRuntimeConfig,
-  useHead,
-  useFetch,
-  navigateTo,
-} from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useRoute, useRouter, useHead, useFetch, navigateTo } from "#app";
 import type {
   IFilter,
   IFilterCondition,
@@ -40,8 +34,8 @@ import { computed, ref } from "vue";
 import { logError } from "../../../utils/errorLogger";
 import type { Crumb } from "../../../../../tailwind-components/types/types";
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const settings = useCatalogueSettings();
+const schema = useSchema();
 
 const route = useRoute();
 const router = useRouter();
@@ -372,7 +366,7 @@ function onActiveTabChange(tabName: activeTabType) {
 
 const cohortOnly = computed(() => {
   const routeSetting = route.query["cohort-only"] as string;
-  return routeSetting === "true" || config.public.cohortOnly;
+  return routeSetting === "true" || settings.cohortOnly;
 });
 
 const crumbs: Crumb[] = [

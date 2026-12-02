@@ -4,6 +4,7 @@ node_modules
 .nitro
 .cache
 .output
+.output-ssr
 .env
 dist
 test-results

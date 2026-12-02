@@ -105,6 +105,7 @@ tasks.register("cleanApps", Delete) {
         delete file("${project.projectDir}/.turbo")
         delete file("${project.projectDir}/.nuxt")
         delete file("${project.projectDir}/.output")
+        delete file("${project.projectDir}/.output-ssr")
 
 
         // delete only known workspace folders' generated things; no global fileTree over repo
@@ -116,6 +117,7 @@ tasks.register("cleanApps", Delete) {
                 delete new File(dir, "build")
                 delete new File(dir, ".nuxt")
                 delete new File(dir, ".output")
+                delete new File(dir, ".output-ssr")
                 buildOutputDirsForApp(dirName).each { delete file(it) }
                 buildOutputFolders.each { folderName ->
                     delete new File(dir, folderName)
