@@ -29,7 +29,8 @@ const KEYS = [
 export async function loadCatalogueSettings(
   schema: string,
   env: CatalogueEnv,
-  isSpa: boolean
+  isSpa: boolean,
+  onError: (error: unknown) => Promise<void> = async () => {}
 ): Promise<CatalogueSettings> {
   try {
     const response = await $fetch<{
@@ -43,6 +44,7 @@ export async function loadCatalogueSettings(
     return mergeSettings(response.data._settings, env, isSpa);
   } catch (error) {
     console.error("Could not load the catalogue settings", error);
+    await onError(error);
     return mergeSettings([], env, isSpa);
   }
 }
