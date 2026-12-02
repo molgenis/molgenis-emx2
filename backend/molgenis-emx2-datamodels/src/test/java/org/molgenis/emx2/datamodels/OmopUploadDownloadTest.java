@@ -149,7 +149,7 @@ class OmopUploadDownloadTest {
     }
     for (Map.Entry<String, List<String>> table : headers.entrySet()) {
       if (schema.getTable(table.getKey()).getMetadata().getColumn(OmopCdmTransform.ID) != null) {
-        table.getValue().add(OmopCdmTransform.ID);
+        table.getValue().add(0, OmopCdmTransform.ID);
       }
     }
     return headers;

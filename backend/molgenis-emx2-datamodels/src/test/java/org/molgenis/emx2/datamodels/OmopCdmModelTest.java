@@ -95,7 +95,13 @@ class OmopCdmModelTest {
       Column column = schema.getTable(tableName).getMetadata().getColumn(columnName);
       String where = tableName + "." + columnName;
       assertNotNull(column, where + " is missing; " + REGENERATE);
-      assertEquals(OmopCdmTransform.columnType(field), column.getColumnType(), where);
+      assertEquals(OmopCdmTransform.emx2Type(field), column.getColumnType(), where);
+      assertEquals(
+          OmopCdmTransform.emx2Type(field) == ColumnType.REF
+              ? OmopCdmTransform.refTable(field)
+              : null,
+          column.getRefTableName(),
+          where);
       assertEquals(OmopCdmTransform.isYes(field, "isRequired"), column.isRequired(), where);
       assertEquals(OmopCdmTransform.isYes(field, "isPrimaryKey") ? 1 : 0, column.getKey(), where);
       assertEquals(OmopCdmTransform.description(field), column.getDescriptions().get("en"), where);
@@ -121,5 +127,20 @@ class OmopCdmModelTest {
       }
     }
     assertFalse(tablesWithKey.isEmpty());
+
+    TableMetadata concept = schema.getTable("concept").getMetadata();
+    assertEquals(ColumnType.STRING, concept.getColumn("domain_id").getColumnType());
+    assertEquals(ColumnType.STRING, concept.getColumn("vocabulary_id").getColumnType());
+    assertEquals(ColumnType.STRING, concept.getColumn("concept_class_id").getColumnType());
+    assertEquals(
+        ColumnType.STRING,
+        schema
+            .getTable("concept_relationship")
+            .getMetadata()
+            .getColumn("relationship_id")
+            .getColumnType());
+    Column gender = schema.getTable("person").getMetadata().getColumn("gender_concept_id");
+    assertEquals(ColumnType.REF, gender.getColumnType());
+    assertEquals("concept", gender.getRefTableName());
   }
 }

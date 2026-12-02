@@ -49,6 +49,9 @@ final class OmopCdmTransform {
           "description",
           "formLabel");
 
+  static final Set<String> TARGETS_EUNOMIA_SHIPS_EMPTY =
+      Set.of("domain", "vocabulary", "concept_class", "relationship");
+
   private static final Pattern VARCHAR = Pattern.compile("varchar\\((\\d+)\\)");
 
   private OmopCdmTransform() {}
@@ -70,11 +73,6 @@ final class OmopCdmTransform {
               "tableName", name,
               "profiles", PROFILE,
               "description", text(table, "tableDescription")));
-      for (Row field : fields) {
-        if (name.equals(field.getString("cdmTableName"))) {
-          out.add(columnRow(field));
-        }
-      }
       if (!tablesWithKey.contains(name)) {
         out.add(
             row(
@@ -92,6 +90,11 @@ final class OmopCdmTransform {
                 "${mg_autoid}",
                 "profiles",
                 PROFILE));
+      }
+      for (Row field : fields) {
+        if (name.equals(field.getString("cdmTableName"))) {
+          out.add(columnRow(field));
+        }
       }
     }
     StringWriter writer = new StringWriter();
@@ -114,9 +117,12 @@ final class OmopCdmTransform {
         row(
             "tableName", field.getString("cdmTableName"),
             "columnName", columnName(field),
-            "columnType", columnType(field).name().toLowerCase(),
+            "columnType", emx2Type(field).name().toLowerCase(),
             "profiles", PROFILE,
             "description", description(field));
+    if (emx2Type(field) == ColumnType.REF) {
+      column.set("refTable", refTable(field));
+    }
     if (isYes(field, "isPrimaryKey")) {
       column.set("key", 1);
     }
@@ -128,6 +134,16 @@ final class OmopCdmTransform {
 
   static String columnName(Row field) {
     return field.getString("cdmFieldName").replace("\"", "").toLowerCase();
+  }
+
+  static ColumnType emx2Type(Row field) {
+    return isYes(field, "isForeignKey") && !TARGETS_EUNOMIA_SHIPS_EMPTY.contains(refTable(field))
+        ? ColumnType.REF
+        : columnType(field);
+  }
+
+  static String refTable(Row field) {
+    return field.getString("fkTableName").toLowerCase();
   }
 
   static ColumnType columnType(Row field) {
@@ -160,9 +176,6 @@ final class OmopCdmTransform {
       if (value != null) {
         parts.add(value);
       }
-    }
-    if (isYes(field, "isForeignKey")) {
-      parts.add("Foreign key to the " + field.getString("fkTableName").toLowerCase() + " table.");
     }
     return parts.isEmpty() ? null : String.join("\n\n", parts);
   }
