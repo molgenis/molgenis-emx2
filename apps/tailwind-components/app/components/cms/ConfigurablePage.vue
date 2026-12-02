@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
 
 import PageComponent from "./PageComponent.vue";
 import Paragraph from "./paragraph/Paragraph.vue";
 import AddComponentPalette from "./AddComponentPalette.vue";
 import ComponentDropZone from "./ComponentDropZone.vue";
+import PageToolbar from "./gallery/PageToolbar.vue";
 
 import type { IConfigurablePages } from "../../../types/cms";
 import type { ITableMetaData } from "../../../../metadata-utils/src";
@@ -16,15 +17,29 @@ const props = withDefaults(
     isEditable: boolean;
     metadata: ITableMetaData[];
     schema: string;
+    route: Record<string, any>;
   }>(),
   {
     isEditable: false,
   }
 );
+
 const emit = defineEmits(["updatePage"]);
+
 const handleDragEvent = (value: IDraggingInfo) => {
   draggingInfo.value = value;
 };
+
+const currentlySaving = computed(() => activeSaves.value.size > 0);
+const activeSaves = ref<Set<string>>(new Set());
+const handleSavingStatus = (value: { state: boolean; component: string }) => {
+  if (value.state) {
+    activeSaves.value.add(value.component);
+  } else {
+    activeSaves.value.delete(value.component);
+  }
+};
+
 const draggingInfo = ref<IDraggingInfo>({
   dragging: false,
   action: "create",
@@ -37,22 +52,25 @@ const sidebarCollapsed = ref(false);
 
 <template>
   <div
+    class="relative"
     :class="{
       flex: isEditable,
       'gap-7.5': isEditable,
     }"
   >
-    <Sidebar
-      id="configurable-page-sidebar"
+    <div
       v-if="isEditable"
-      :collapsed="sidebarCollapsed"
-      :active-filter-count="0"
-      @update:collapsed="sidebarCollapsed = $event"
+      class="sticky top-0 pt-2.5 h-screen overflow-y-scroll bg-sidebar-gradient"
     >
-      <div class="sticky top-0">
+      <Sidebar
+        id="configurable-page-sidebar"
+        :collapsed="sidebarCollapsed"
+        :active-filter-count="0"
+        @update:collapsed="sidebarCollapsed = $event"
+      >
         <AddComponentPalette @dragging="handleDragEvent" />
-      </div>
-    </Sidebar>
+      </Sidebar>
+    </div>
     <div id="configurable-page-main" class="flex-1 min-w-0">
       <template
         v-for="orderedBlock in content.blockOrder"
@@ -83,6 +101,7 @@ const sidebarCollapsed = ref(false);
           :metadata="metadata"
           @updatePage="$emit('updatePage')"
           @dragging="handleDragEvent"
+          @savingStatus="handleSavingStatus"
         />
 
         <PageComponent
@@ -143,6 +162,7 @@ const sidebarCollapsed = ref(false);
                 :metadata="metadata"
                 @updatePage="$emit('updatePage')"
                 @dragging="handleDragEvent"
+                @savingStatus="handleSavingStatus"
               />
               <ComponentDropZone
                 v-if="isEditable && !(orderedBlock.block.columns > 1)"
@@ -198,6 +218,12 @@ const sidebarCollapsed = ref(false);
         @updatePage="$emit('updatePage')"
       />
     </div>
+    <PageToolbar
+      pageType="cms.Configurable pages"
+      :route="route"
+      :schema="schema"
+      :saving="currentlySaving"
+    />
   </div>
 </template>
 

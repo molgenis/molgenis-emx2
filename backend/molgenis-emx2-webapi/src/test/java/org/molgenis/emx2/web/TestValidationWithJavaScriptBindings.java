@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
-import static org.molgenis.emx2.graphql.GraphqlConstants.ADMIN;
+import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -18,7 +18,6 @@ public class TestValidationWithJavaScriptBindings {
   private static final String schemaName =
       TestValidationWithJavaScriptBindings.class.getSimpleName();
   private static Schema schema;
-  private static Table table1;
   private static Table table2;
 
   @BeforeAll
@@ -26,7 +25,7 @@ public class TestValidationWithJavaScriptBindings {
     database = TestDatabaseFactory.getTestDatabase();
     schema = database.dropCreateSchema(schemaName);
 
-    database.setBindings(JavaScriptBindings.getBindingsForUser(ADMIN));
+    database.setBindings(JavaScriptBindings.getBindingsForUser(ADMIN_USER));
 
     // validation script that checks if the age inserted in the Test2 table is present in the Test1
     String validationScript =
@@ -52,7 +51,7 @@ public class TestValidationWithJavaScriptBindings {
         """
             .formatted(schemaName);
 
-    table1 =
+    Table table1 =
         schema.create(
             table(
                 "Test1",

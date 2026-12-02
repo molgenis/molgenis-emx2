@@ -42,10 +42,16 @@ subprojects {
 
     compileJava.dependsOn 'spotlessApply'
 
+    tasks.withType(Pmd).configureEach {
+        if (source.empty) { classpath = files() } // skip empty source sets for better performance
+        reports.sarif.required = true // used by CI to generate a single html report
+    }
+
     tasks.register('format') {
         dependsOn spotlessApply
         dependsOn pmdMain
         dependsOn pmdTest
+        dependsOn pmdTestFixtures
     }
 
     /* default dependencies for all projects*/

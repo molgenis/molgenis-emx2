@@ -8,7 +8,7 @@ import org.molgenis.emx2.*;
 import org.molgenis.emx2.io.tablestore.TableStore;
 
 /** outputs into MOLGENIS_MEMBERS */
-public class Emx2Members {
+public final class Emx2Members {
   public static final String MEMBERS_TABLE = "molgenis_members";
   public static final String USER = "user";
   public static final String ROLE = "role";
@@ -24,7 +24,7 @@ public class Emx2Members {
 
     List<Row> members = new ArrayList<>();
     for (Member m : schema.getMembers()) {
-      members.add(row(USER, m.getUser(), ROLE, m.getRole()));
+      members.add(row(USER, m.getUsername().value(), ROLE, m.getRole()));
     }
     if (!members.isEmpty()) {
       store.writeTable(MEMBERS_TABLE, List.of(USER, ROLE), members);
@@ -41,7 +41,7 @@ public class Emx2Members {
     if (store.containsTable(MEMBERS_TABLE)) {
       for (Row row : store.readTable(MEMBERS_TABLE)) {
         count++;
-        schema.addMember(row.getString(USER), row.getString(ROLE));
+        schema.addMember(new Username(row.getString(USER)), row.getString(ROLE));
       }
     }
     return count;

@@ -35,7 +35,7 @@ public class RunMolgenisEmx2 {
       (Boolean)
           EnvironmentProperty.getParameter(Constants.MOLGENIS_INCLUDE_TYPE_TEST_DEMO, false, BOOL);
   public static final boolean INCLUDE_CMS =
-      (Boolean) EnvironmentProperty.getParameter(Constants.MOLGENIS_INCLUDE_CMS, false, BOOL);
+      (Boolean) EnvironmentProperty.getParameter(Constants.MOLGENIS_INCLUDE_CMS, true, BOOL);
   public static final boolean INCLUDE_PATIENT_REGISTRY_DEMO =
       (Boolean)
           EnvironmentProperty.getParameter(
@@ -75,7 +75,7 @@ public class RunMolgenisEmx2 {
 
     logger.info(
         "with "
-            + org.molgenis.emx2.Constants.MOLGENIS_HTTP_PORT
+            + Constants.MOLGENIS_HTTP_PORT
             + "="
             + port
             + " (change either via java properties or via ENV variables)");
@@ -91,10 +91,10 @@ public class RunMolgenisEmx2 {
           if (!EXCLUDE_PETSTORE_DEMO && db.getSchema(PET_STORE) == null) {
             DataModels.Profile.PET_STORE.getImportTask(db, PET_STORE, "", true).run();
             Schema schema = db.getSchema(PET_STORE);
-            schema.getDatabase().setUserPassword("customer", "customer");
-            schema.getDatabase().setUserPassword("shopmanager", "shopmanager");
-            schema.getDatabase().setUserPassword("shopowner", "shopowner");
-            schema.getDatabase().setUserPassword("shopviewer", "shopviewer");
+            schema.getDatabase().setUserPassword(new Username("customer"), "customer");
+            schema.getDatabase().setUserPassword(new Username("shopmanager"), "shopmanager");
+            schema.getDatabase().setUserPassword(new Username("shopowner"), "shopowner");
+            schema.getDatabase().setUserPassword(new Username("shopviewer"), "shopviewer");
           }
 
           if (INCLUDE_TYPE_TEST_DEMO && db.getSchema("type test") == null) {

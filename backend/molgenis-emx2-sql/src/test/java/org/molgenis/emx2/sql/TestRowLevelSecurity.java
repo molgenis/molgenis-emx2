@@ -24,21 +24,23 @@ class TestRowLevelSecurity {
   private static final String SCHEMA = TestRowLevelSecurity.class.getSimpleName();
   private static final String ARTICLES = "Articles";
 
-  private static final String USER_TEAM_A = "rls_user_team_a";
-  private static final String USER_TEAM_B = "rls_user_team_b";
-  private static final String USER_VIEWER = "rls_user_viewer";
-  private static final String USER_NO_ACCESS = "rls_user_noaccess";
-  private static final String USER_COUNT = "rls_user_count";
-  private static final String USER_EXISTS = "rls_user_exists";
+  private static final Username USER_TEAM_A = new Username("rls_user_team_a");
+  private static final Username USER_TEAM_B = new Username("rls_user_team_b");
+  private static final Username USER_VIEWER = new Username("rls_user_viewer");
+  private static final Username USER_NO_ACCESS = new Username("rls_user_noaccess");
+  private static final Username USER_COUNT = new Username("rls_user_count");
+  private static final Username USER_EXISTS = new Username("rls_user_exists");
 
   @BeforeAll
   static void setUp() {
     database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
 
-    for (String user :
+    for (Username user :
         List.of(USER_TEAM_A, USER_TEAM_B, USER_VIEWER, USER_NO_ACCESS, USER_COUNT, USER_EXISTS)) {
-      if (!database.hasUser(user)) database.addUser(user);
+      if (!database.hasUser(user)) {
+        database.addUser(user);
+      }
     }
 
     Schema schema = database.dropCreateSchema(SCHEMA);
@@ -175,8 +177,10 @@ class TestRowLevelSecurity {
   @Test
   void mgRolesRejectsNonExistentRoleForManager() {
     database.becomeAdmin();
-    String managerUser = "rls_user_manager_mgroles";
-    if (!database.hasUser(managerUser)) database.addUser(managerUser);
+    Username managerUser = new Username("rls_user_manager_mgroles");
+    if (!database.hasUser(managerUser)) {
+      database.addUser(managerUser);
+    }
     database.getSchema(SCHEMA).addMember(managerUser, Privileges.MANAGER.toString());
 
     database.setActiveUser(managerUser);
@@ -208,8 +212,10 @@ class TestRowLevelSecurity {
   @Test
   void mgRolesAcceptsExistingRole() {
     database.becomeAdmin();
-    String managerUser = "rls_user_manager_assigns";
-    if (!database.hasUser(managerUser)) database.addUser(managerUser);
+    Username managerUser = new Username("rls_user_manager_assigns");
+    if (!database.hasUser(managerUser)) {
+      database.addUser(managerUser);
+    }
     database.getSchema(SCHEMA).addMember(managerUser, Privileges.MANAGER.toString());
 
     database.setActiveUser(managerUser);
@@ -351,8 +357,10 @@ class TestRowLevelSecurity {
   @Test
   void mgRolesEmptyArrayIsAllowedLikeNull() {
     database.becomeAdmin();
-    String editorUser = "rls_user_editor_mgroles";
-    if (!database.hasUser(editorUser)) database.addUser(editorUser);
+    Username editorUser = new Username("rls_user_editor_mgroles");
+    if (!database.hasUser(editorUser)) {
+      database.addUser(editorUser);
+    }
     database.getSchema(SCHEMA).addMember(editorUser, Privileges.EDITOR.toString());
 
     database.setActiveUser(editorUser);
@@ -437,8 +445,10 @@ class TestRowLevelSecurity {
   @Test
   void mgRolesIsNotDefaultedForUsersWithUnrestrictedAccess() {
     database.becomeAdmin();
-    String editorUser = "rls_user_editor_default";
-    if (!database.hasUser(editorUser)) database.addUser(editorUser);
+    Username editorUser = new Username("rls_user_editor_default");
+    if (!database.hasUser(editorUser)) {
+      database.addUser(editorUser);
+    }
     database.getSchema(SCHEMA).addMember(editorUser, Privileges.EDITOR.toString());
 
     database.setActiveUser(editorUser);
@@ -685,8 +695,10 @@ class TestRowLevelSecurity {
     database.becomeAdmin();
     Schema schema = database.getSchema(SCHEMA);
     String table = "WriteOnlyTable";
-    String user = "rls_user_write_only";
-    if (!database.hasUser(user)) database.addUser(user);
+    Username user = new Username("rls_user_write_only");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
 
     schema.create(table(table).add(column("id").setPkey()).add(column("title")));
     schema.createRole("WriteOnlyRole");
@@ -791,10 +803,12 @@ class TestRowLevelSecurity {
     database.becomeAdmin();
     Schema schema = database.getSchema(SCHEMA);
     String table = "MixedAccessTable";
-    String rlsUser = "rls_user_mixed_rls";
-    String plainUser = "rls_user_mixed_plain";
-    for (String u : List.of(rlsUser, plainUser)) {
-      if (!database.hasUser(u)) database.addUser(u);
+    Username rlsUser = new Username("rls_user_mixed_rls");
+    Username plainUser = new Username("rls_user_mixed_plain");
+    for (Username u : List.of(rlsUser, plainUser)) {
+      if (!database.hasUser(u)) {
+        database.addUser(u);
+      }
     }
 
     schema.create(table(table).add(column("id").setPkey()).add(column("title")));
@@ -854,8 +868,10 @@ class TestRowLevelSecurity {
     Schema schema = database.getSchema(SCHEMA);
     String table = "FlipOnTable";
     String role = "FlipOnRole";
-    String user = "rls_user_flip_on";
-    if (!database.hasUser(user)) database.addUser(user);
+    Username user = new Username("rls_user_flip_on");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
 
     schema.create(table(table).add(column("id").setPkey()).add(column("title")));
     schema.createRole(role);
@@ -911,8 +927,10 @@ class TestRowLevelSecurity {
     Schema schema = database.getSchema(SCHEMA);
     String table = "FlipOffTable";
     String role = "FlipOffRole";
-    String user = "rls_user_flip_off";
-    if (!database.hasUser(user)) database.addUser(user);
+    Username user = new Username("rls_user_flip_off");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
 
     schema.create(table(table).add(column("id").setPkey()).add(column("title")));
     schema.createRole(role);
@@ -979,8 +997,10 @@ class TestRowLevelSecurity {
     Schema schema = database.getSchema(SCHEMA);
     String table = "KeepModeTable";
     String role = "KeepModeRole";
-    String user = "rls_user_keep_mode";
-    if (!database.hasUser(user)) database.addUser(user);
+    Username user = new Username("rls_user_keep_mode");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
 
     schema.create(table(table).add(column("id").setPkey()).add(column("title")));
     schema.createRole(role);
@@ -1035,8 +1055,10 @@ class TestRowLevelSecurity {
   void tablePermissionsReportsIsRowLevelTrueForUserWithViewerAndRlsRole() {
     database.becomeAdmin();
     Schema schema = database.getSchema(SCHEMA);
-    String user = "rls_user_viewer_and_rls";
-    if (!database.hasUser(user)) database.addUser(user);
+    Username user = new Username("rls_user_viewer_and_rls");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
     schema.addMember(user, "TeamA");
     schema.addMember(user, Privileges.VIEWER.toString());
 
@@ -1154,11 +1176,13 @@ class TestRowLevelSecurity {
     String child = "InheritChild";
     String roleA = "InheritTeamA";
     String roleB = "InheritTeamB";
-    String userA = "rls_inherit_a";
-    String userB = "rls_inherit_b";
+    Username userA = new Username("rls_inherit_a");
+    Username userB = new Username("rls_inherit_b");
     Schema schema = database.dropCreateSchema("TestRlsInheritSubclass");
-    for (String u : List.of(userA, userB)) {
-      if (!database.hasUser(u)) database.addUser(u);
+    for (Username u : List.of(userA, userB)) {
+      if (!database.hasUser(u)) {
+        database.addUser(u);
+      }
     }
 
     schema.create(table(root).add(column("id").setPkey()).add(column("title")));
@@ -1261,9 +1285,11 @@ class TestRowLevelSecurity {
     String root = "RootParent";
     String child = "RootChild";
     String roleC = "InheritTeamC";
-    String userC = "rls_inherit_c";
+    Username userC = new Username("rls_inherit_c");
     Schema schema = database.dropCreateSchema("TestRlsInheritRoot");
-    if (!database.hasUser(userC)) database.addUser(userC);
+    if (!database.hasUser(userC)) {
+      database.addUser(userC);
+    }
 
     schema.create(table(root).add(column("id").setPkey()).add(column("title")));
     schema.create(table(child).setInheritName(root).add(column("childField")));
@@ -1310,9 +1336,11 @@ class TestRowLevelSecurity {
     String mid = "Mid";
     String leaf = "Leaf";
     String roleD = "InheritTeamD";
-    String userD = "rls_inherit_d";
+    Username userD = new Username("rls_inherit_d");
     Schema schema = database.dropCreateSchema("TestRlsInheritMulti");
-    if (!database.hasUser(userD)) database.addUser(userD);
+    if (!database.hasUser(userD)) {
+      database.addUser(userD);
+    }
 
     schema.create(table(grand).add(column("id").setPkey()).add(column("title")));
     schema.create(table(mid).setInheritName(grand).add(column("midField")));
@@ -1411,9 +1439,11 @@ class TestRowLevelSecurity {
     String root = "RevokeParent";
     String child = "RevokeChild";
     String roleE = "InheritTeamE";
-    String userE = "rls_inherit_e";
+    Username userE = new Username("rls_inherit_e");
     Schema schema = database.dropCreateSchema("TestRlsInheritRevoke");
-    if (!database.hasUser(userE)) database.addUser(userE);
+    if (!database.hasUser(userE)) {
+      database.addUser(userE);
+    }
 
     schema.create(table(root).add(column("id").setPkey()).add(column("title")));
     schema.create(table(child).setInheritName(root).add(column("childField")));

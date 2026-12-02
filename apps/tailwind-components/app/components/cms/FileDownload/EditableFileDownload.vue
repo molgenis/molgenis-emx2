@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type { IFileLists } from "../../../../types/cms";
+import useForm from "../../../composables/useForm.ts";
 import { UploadFile, AddLink } from "../../../utils/cms/add";
 import { randomId } from "../../../utils/cms";
+
 import ComponentActions from "../ComponentActions.vue";
 import FileDownload from "./FileDownload.vue";
 import Button from "../../Button.vue";
-import { useForm } from "#imports";
 import {
   actionsToolbarShowDelay,
   actionsToolbarHideDelay,
-} from "../../../utils/cms";
+} from "../../../utils/cms/constants.ts";
+
+import type { IFileLists } from "../../../../types/cms";
 import type {
   ColumnType,
   ITableMetaData,
@@ -22,7 +24,7 @@ const props = withDefaults(
     isEditable: false,
   }
 );
-const emit = defineEmits(["edit", "delete", "move", "updatePage"]);
+const emit = defineEmits(["add", "edit", "delete", "move", "updatePage"]);
 const showMenu = ref<boolean>(false);
 const showAddLinkModal = ref<boolean>(false);
 const showAddFileModal = ref<boolean>(false);
@@ -139,6 +141,7 @@ async function addNewLink() {
             name="File list"
             :id="`${id}-toolbar`"
             :aria-controls="id"
+            @add="$emit('add')"
             @edit="$emit('edit')"
             @delete="$emit('delete')"
             @move="$emit('move', $event)"
@@ -226,6 +229,5 @@ async function addNewLink() {
       </template>
     </Modal>
   </div>
-
   <FileDownload v-else v-bind="props" />
 </template>

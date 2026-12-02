@@ -13,23 +13,22 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Objects;
-import org.molgenis.emx2.Constants;
-import org.molgenis.emx2.Database;
-import org.molgenis.emx2.MolgenisException;
-import org.molgenis.emx2.User;
+import org.molgenis.emx2.*;
 import org.molgenis.emx2.utils.RandomString;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class JWTgenerator {
+public final class JWTgenerator {
   // 32 bytes / 256 bit, the minimum for HS256
   public static final int SHARED_SECRET_LENGTH = 32;
   private static final Logger logger = LoggerFactory.getLogger(JWTgenerator.class);
 
-  private static byte[] sharedSecret;
   private static MACSigner signer;
   private static JWSVerifier verifier;
+
+  private JWTgenerator() {
+    // no instances
+  }
 
   /** Generates a shared secret strong enough to sign tokens with (see {@link #init}). */
   public static String generateSharedSecret() {
@@ -38,8 +37,8 @@ public class JWTgenerator {
 
   private static void init(Database database) {
     try {
-      Objects.requireNonNull(database);
-      sharedSecret = database.resolveJwtSharedSecret().getBytes();
+      requireNonNull(database);
+      byte[] sharedSecret = database.resolveJwtSharedSecret().getBytes();
       // check enough bytes
       if (sharedSecret.length < SHARED_SECRET_LENGTH) {
         throw new MolgenisException(
@@ -56,7 +55,7 @@ public class JWTgenerator {
   }
 
   /*Token should either have id */
-  public static String createNamedTokenForUser(Database db, String user, String tokenId) {
+  public static String createNamedTokenForUser(Database db, Username user, String tokenId) {
     Calendar c = Calendar.getInstance();
     c.setTime(new Date());
     // no enddate for these tokens (100 years), but lets put a century so code checking date does
@@ -70,22 +69,22 @@ public class JWTgenerator {
   }
 
   /* Temporary token has an expiration time */
-  public static String createTemporaryToken(Database db, String user) {
+  public static String createTemporaryToken(Database db, Username user) {
     return createNamedTokenForUser(
         // half our in future, is 30 * 60 * 1000 milliseconds
         db, user, "temporary", Date.from(Instant.now().plus(30, ChronoUnit.MINUTES)));
   }
 
   public static String createTemporaryToken(Database db) {
-    return createTemporaryToken(db, db.getActiveUser());
+    return createTemporaryToken(db, db.getActiveUsername());
   }
 
   private static String createNamedTokenForUser(
-      Database db, String user, String tokenId, Date expirationTime) {
+      Database db, Username user, String tokenId, Date expirationTime) {
     requireNonNull(user);
     requireNonNull(tokenId);
     requireNonNull(expirationTime);
-    if (!db.getActiveUser().equals(ADMIN_USER) && !db.getActiveUser().equals(user)) {
+    if (!ADMIN_USER.equals(db.getActiveUsername()) && !db.getActiveUsername().equals(user)) {
       throw new MolgenisException("Cannot create token for other users unless admin");
     }
     try {
@@ -95,7 +94,7 @@ public class JWTgenerator {
       // Prepare JWT with claims set
       JWTClaimsSet claimsSet =
           new JWTClaimsSet.Builder()
-              .subject(user)
+              .subject(user.value())
               .jwtID(tokenId)
               .issueTime(new Date())
               .expirationTime(expirationTime)
@@ -115,7 +114,7 @@ public class JWTgenerator {
   }
 
   // parse token
-  public static String getUserFromToken(Database database, String token) {
+  public static Username getUserFromToken(Database database, String token) {
     if (signer == null) {
       init(database);
     }
@@ -155,7 +154,7 @@ public class JWTgenerator {
       throw new MolgenisException("Invalid token or token expired");
     }
 
-    final User user = database.getUser(userName);
+    final User user = database.getUser(new Username(userName));
     if (user == null) {
       throw new MolgenisException("Invalid token or token expired");
     }

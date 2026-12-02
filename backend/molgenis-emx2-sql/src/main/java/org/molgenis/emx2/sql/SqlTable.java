@@ -4,7 +4,6 @@ import static org.jooq.impl.DSL.*;
 import static org.molgenis.emx2.ColumnType.AUTO_ID;
 import static org.molgenis.emx2.Constants.*;
 import static org.molgenis.emx2.MutationType.*;
-import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 import static org.molgenis.emx2.sql.SqlTypeUtils.getTypedValue;
 
 import java.time.LocalDateTime;
@@ -113,12 +112,12 @@ public class SqlTable implements Table {
           database
               .getSchema(rootTableMetadata.getSchemaName())
               .getTable(rootTableMetadata.getTableName());
-      String mg_table = t.getMgTableClass(t.getMetadata());
+      String mgTable = t.getMgTableClass(t.getMetadata());
       // cascading delete will take care of subclass deletes
       database
           .getJooqWithExtendedTimeout()
           .deleteFrom(rootTable.getJooqTable())
-          .where(field(MG_TABLECLASS).equal(mg_table))
+          .where(field(MG_TABLECLASS).equal(mgTable))
           .execute();
     }
     // else in normal table simply call delete
@@ -126,7 +125,7 @@ public class SqlTable implements Table {
       // truncate would be faster, but then we need add code to remove and re-add foreign keys
       database.getJooqWithExtendedTimeout().deleteFrom(t.getJooqTable()).execute();
     }
-    logger.info(database.getActiveUser() + " truncated table " + tableName);
+    logger.info("{} truncated table {}", database.getActiveUsername(), tableName);
   }
 
   private static String getMgTableClass(TableMetadata table) {
@@ -149,11 +148,12 @@ public class SqlTable implements Table {
     String tableClass = getMgTableClass(table.getMetadata());
 
     // validate
-    if (table.getMetadata().getPrimaryKeys().isEmpty())
+    if (table.getMetadata().getPrimaryKeys().isEmpty()) {
       throw new MolgenisException(
           "Transaction failed: Table "
               + table.getName()
               + " cannot process row insert/update/delete requests because no primary key is defined");
+    }
 
     db.tx(
         db2 -> {
@@ -245,7 +245,7 @@ public class SqlTable implements Table {
         });
 
     log(
-        db.getActiveUser(),
+        db.getActiveUsername().value(),
         table.getJooqTable().getName(),
         start,
         count,
@@ -291,6 +291,9 @@ public class SqlTable implements Table {
     } else if (SAVE.equals(transactionType) || INSERT.equals(transactionType)) {
       List<Column> insertColumns = getInsertColumns(table, columnsProvided);
       List<Row> rows = subclassRows.get(subclassName);
+      if (SAVE.equals(transactionType)) {
+        copyKeptFiles(table, rows);
+      }
       SqlRowProcessor rowProcessor = new SqlRowProcessor(schema.getDatabase(), insertColumns);
       rowProcessor.validateAndCompute(rows);
       count.set(
@@ -304,6 +307,27 @@ public class SqlTable implements Table {
     }
     // clear the list
     subclassRows.get(subclassName).clear();
+  }
+
+  private static void copyKeptFiles(SqlTable table, List<Row> rows) {
+    List<Row> flagged = rows.stream().filter(row -> !row.getKeptFiles().isEmpty()).toList();
+    if (flagged.isEmpty()) {
+      return;
+    }
+
+    List<Column> primaryKeyColumns = table.getMetadata().getPrimaryKeyColumns();
+    for (UpdatePair pair :
+        pair(flagged, table.getRowsByRowKey(flagged, false), primaryKeyColumns)) {
+      if (pair.existing() == null) {
+        continue;
+      }
+
+      for (String file : pair.row().getKeptFiles()) {
+        for (String suffix : FILE_COLUMN_SUFFIXES) {
+          pair.row().set(file + suffix, pair.existing().getValueMap().get(file + suffix));
+        }
+      }
+    }
   }
 
   private static boolean containsBinaryField(List<Column> updateColumns) {
@@ -452,7 +476,7 @@ public class SqlTable implements Table {
 
     MgDefaults mgDefaults = inherit ? null : MgDefaults.of(this);
 
-    InsertValuesStepN<org.jooq.Record> step = createInsertStep(columns);
+    InsertValuesStepN<Record> step = createInsertStep(columns);
     addRowsToInsertStep(step, rows, columns, mgDefaults);
     if (updateOnConflict) {
       addUpdateOnConflictClause(step, rows, columns, mgDefaults);
@@ -476,16 +500,14 @@ public class SqlTable implements Table {
     }
   }
 
-  private InsertValuesStepN<org.jooq.Record> createInsertStep(List<Column> columns) {
+  private InsertValuesStepN<Record> createInsertStep(List<Column> columns) {
     List<Field> insertFields = columns.stream().map(Column::getJooqField).toList();
     return getJooq().insertInto(getJooqTable(), insertFields.toArray(new Field[0]));
   }
 
+  @SuppressWarnings("PMD.UnusedReturnValue") // jOOQ step is changed in place
   private void addRowsToInsertStep(
-      InsertValuesStepN<org.jooq.Record> step,
-      List<Row> rows,
-      List<Column> columns,
-      MgDefaults mgDefaults) {
+      InsertValuesStepN<Record> step, List<Row> rows, List<Column> columns, MgDefaults mgDefaults) {
     for (Row row : rows) {
       Map<String, Object> values = getSelectedRowValues(columns, row);
       if (mgDefaults != null) {
@@ -495,12 +517,10 @@ public class SqlTable implements Table {
     }
   }
 
+  @SuppressWarnings("PMD.UnusedReturnValue") // jOOQ step is changed in place
   private void addUpdateOnConflictClause(
-      InsertValuesStepN<org.jooq.Record> step,
-      List<Row> rows,
-      List<Column> columns,
-      MgDefaults mgDefaults) {
-    InsertOnDuplicateSetStep<org.jooq.Record> onConflict =
+      InsertValuesStepN<Record> step, List<Row> rows, List<Column> columns, MgDefaults mgDefaults) {
+    InsertOnDuplicateSetStep<Record> onConflict =
         step.onConflict(getMetadata().getPrimaryKeyFields().toArray(new Field[0])).doUpdate();
 
     for (Column column : getColumnsToOverwriteOnConflict(columns)) {
@@ -511,8 +531,9 @@ public class SqlTable implements Table {
     }
   }
 
+  @SuppressWarnings("PMD.UnusedReturnValue") // jOOQ step is changed in place
   private static void setMgValuesOnConflict(
-      InsertOnDuplicateSetStep<org.jooq.Record> onConflict,
+      InsertOnDuplicateSetStep<Record> onConflict,
       List<Row> rows,
       List<Column> columns,
       MgDefaults mgDefaults) {
@@ -530,7 +551,7 @@ public class SqlTable implements Table {
         field(name(MG_UPDATEDBY)),
         insertedColumnNames.contains(MG_UPDATEDBY)
             ? getExcludedField(MG_UPDATEDBY)
-            : mgDefaults.user());
+            : mgDefaults.user().value());
     onConflict.set(
         field(name(MG_UPDATEDON)),
         insertedColumnNames.contains(MG_UPDATEDON)
@@ -538,15 +559,15 @@ public class SqlTable implements Table {
             : mgDefaults.now());
   }
 
-  private record MgDefaults(String user, LocalDateTime now, boolean mayOverride) {
+  private record MgDefaults(Username user, LocalDateTime now, boolean mayOverride) {
     static MgDefaults of(SqlTable table) {
       return new MgDefaults(getActiveUser(table), LocalDateTime.now(), mayOverrideMgValues(table));
     }
 
     void applyToInsert(Map<String, Object> values) {
-      putMgValue(values, MG_INSERTEDBY, mayOverride, user);
+      putMgValue(values, MG_INSERTEDBY, mayOverride, user.value());
       putMgValue(values, MG_INSERTEDON, mayOverride, now);
-      putMgValue(values, MG_UPDATEDBY, mayOverride, user);
+      putMgValue(values, MG_UPDATEDBY, mayOverride, user.value());
       putMgValue(values, MG_UPDATEDON, mayOverride, now);
     }
   }
@@ -572,12 +593,8 @@ public class SqlTable implements Table {
     }
   }
 
-  private static String getActiveUser(SqlTable table) {
-    String user = table.getSchema().getDatabase().getActiveUser();
-    if (user == null) {
-      user = ADMIN_USER;
-    }
-    return user;
+  private static Username getActiveUser(SqlTable table) {
+    return table.getSchema().getDatabase().getActiveUsername();
   }
 
   private int updateBatch(SqlTable table, List<Row> rows, List<Column> updateColumns) {
@@ -589,18 +606,20 @@ public class SqlTable implements Table {
     }
 
     List<Column> columns = getLocalStoredColumns(table, updateColumns);
-    if (columns.size() == 0) return count;
+    if (columns.isEmpty()) {
+      return count;
+    }
     List<Column> pkeyFields = table.getMetadata().getPrimaryKeyColumns();
 
     // create batch of updates
     List<UpdateConditionStep> list = new ArrayList();
     LocalDateTime now = LocalDateTime.now();
-    String activeUser = getActiveUser(table);
+    Username activeUser = getActiveUser(table);
     boolean mayOverrideMgValues = mayOverrideMgValues(table);
     for (Row row : rows) {
       Map<String, Object> values = getSelectedRowValues(columns, row);
       if (!inherit) {
-        putMgValue(values, MG_UPDATEDBY, mayOverrideMgValues, activeUser);
+        putMgValue(values, MG_UPDATEDBY, mayOverrideMgValues, activeUser.value());
         putMgValue(values, MG_UPDATEDON, mayOverrideMgValues, now);
         if (mayOverrideMgValues) {
           // insert metadata is only updated when supplied, never cleared
@@ -637,13 +656,12 @@ public class SqlTable implements Table {
   }
 
   private static List<Column> getLocalStoredColumns(SqlTable table, List<Column> updateColumns) {
-    List<String> updateColumnNames = updateColumns.stream().map(c -> c.getName()).toList();
+    List<String> updateColumnNames = updateColumns.stream().map(Column::getName).toList();
     List<Column> storedColumns =
         table.getMetadata().getStoredColumns().stream()
             .filter(c -> updateColumnNames.contains(c.getName()))
             .toList();
-    List<Column> expandedColumns = table.getMetadata().getExpandedColumns(storedColumns);
-    return expandedColumns;
+    return table.getMetadata().getExpandedColumns(storedColumns);
   }
 
   private Map<String, Object> getSelectedRowValues(List<Column> selection, Row row) {
@@ -732,7 +750,7 @@ public class SqlTable implements Table {
       throw new SqlMolgenisException("Delete into table " + getName() + " failed", e);
     }
 
-    log(db.getActiveUser(), getName(), start, nrDeleted, "deleted");
+    log(db.getActiveUsername().value(), getName(), start, nrDeleted, "deleted");
     return nrDeleted.get();
   }
 
@@ -751,11 +769,13 @@ public class SqlTable implements Table {
     return groupBy().select(columns);
   }
 
+  @Override
   public Query where(Filter... filters) {
     return query().where(filters);
   }
 
   // @Override
+  @Override
   public Query search(String terms) {
     return query().search(terms);
   }
@@ -853,9 +873,7 @@ public class SqlTable implements Table {
                           r.get(ref.getColumnName(), ref.getPrimitiveType()), ref.getJooqField())));
         }
       }
-    } else if (key.isRefback()) {
-      // do nothing
-    } else {
+    } else if (!key.isRefback()) { // refbacks are skipped
       columnCondition.add(
           key.getJooqField()
               .eq(cast(r.get(key.getName(), key.getColumnType()), key.getJooqField())));
@@ -895,7 +913,7 @@ public class SqlTable implements Table {
     return getMetadata().getIdentifier();
   }
 
-  protected org.jooq.Table<org.jooq.Record> getJooqTable() {
+  protected org.jooq.Table<Record> getJooqTable() {
     return table(name(metadata.getSchema().getName(), metadata.getTableName()));
   }
 
@@ -914,7 +932,9 @@ public class SqlTable implements Table {
 
   private static void log(
       String user, String table, long start, AtomicInteger count, String message) {
-    if (user == null) user = "molgenis";
+    if (user == null) {
+      user = "molgenis";
+    }
     if (logger.isInfoEnabled()) {
       logger.info(
           "{} {} {} rows into table {} in {}ms",
@@ -922,7 +942,7 @@ public class SqlTable implements Table {
           message,
           count.get(),
           table,
-          (System.currentTimeMillis() - start));
+          System.currentTimeMillis() - start);
     }
   }
 }

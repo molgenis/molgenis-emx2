@@ -6,7 +6,7 @@ import type { IStatisticalCharts } from "../../../../types/cms.ts";
 import {
   actionsToolbarShowDelay,
   actionsToolbarHideDelay,
-} from "../../../utils/cms";
+} from "../../../utils/cms/constants.ts";
 
 const props = withDefaults(
   defineProps<IStatisticalCharts & { isEditable?: boolean }>(),
@@ -15,7 +15,7 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits(["edit", "delete", "move"]);
+const emit = defineEmits(["add", "edit", "delete", "move"]);
 const showMenu = ref<boolean>(false);
 </script>
 
@@ -33,6 +33,7 @@ const showMenu = ref<boolean>(false);
         name="ColumnCharts"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"
@@ -51,7 +52,7 @@ const showMenu = ref<boolean>(false);
           <a
             :href="`../../StatisticalChartData?displayedInChart.id=${id}`"
             target="_blank"
-            class="text-title-contrast flex justify-start items-center gap-1 underline mt-3 -mb-3"
+            class="text-title-contrast flex justify-start items-center gap-1 underline -mb-2.5"
           >
             <span>edit chart data</span>
             <BaseIcon name="ExternalLink" :width="16" />

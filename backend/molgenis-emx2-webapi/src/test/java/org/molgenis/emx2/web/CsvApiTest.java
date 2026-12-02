@@ -4,11 +4,12 @@ import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.STRING;
-import static org.molgenis.emx2.Constants.ANONYMOUS;
 import static org.molgenis.emx2.Constants.IS_CHANGELOG_ENABLED;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.datamodels.DataModels.Profile.PET_STORE;
+import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
+import static org.molgenis.emx2.sql.SqlDatabase.ANONYMOUS;
 import static org.molgenis.emx2.web.Constants.ACCEPT_CSV;
 import static org.molgenis.emx2.web.Constants.ACCEPT_ZIP;
 
@@ -28,16 +29,19 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Privileges;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Username;
 
 class CsvApiTest extends ApiTestBase {
 
   private static final String SCHEMA_NAME = CsvApiTest.class.getSimpleName();
 
+  private static final String NON_EXISTING_SCHEMA = "nonexisting";
+
   public static final String TABLE_NAME_WITH_SPACES = "table with spaces";
 
-  public static final String PET_SHOP_OWNER = "pet_shop_owner";
-  public static final String PET_SHOP_VIEWER = "shopviewer";
-  public static final String PET_SHOP_MANAGER = "shopmanager";
+  public static final Username PET_SHOP_OWNER = new Username("pet_shop_owner");
+  public static final Username PET_SHOP_VIEWER = new Username("shopviewer");
+  public static final Username PET_SHOP_MANAGER = new Username("shopmanager");
 
   @BeforeAll
   static void setupSchema() {
@@ -46,7 +50,7 @@ class CsvApiTest extends ApiTestBase {
     Schema schema = database.getSchema(SCHEMA_NAME);
     schema.create(table(TABLE_NAME_WITH_SPACES, column("name", STRING).setKey(1)));
 
-    login("admin", "admin");
+    login(ADMIN_USER, "admin");
   }
 
   @Test
@@ -145,9 +149,9 @@ class CsvApiTest extends ApiTestBase {
     Schema memberSchema = database.dropCreateSchema(schemaName);
 
     // grant a user permission
-    database.setUserPassword(PET_SHOP_OWNER, PET_SHOP_OWNER);
-    database.setUserPassword(PET_SHOP_VIEWER, PET_SHOP_VIEWER);
-    database.setUserPassword(PET_SHOP_MANAGER, PET_SHOP_MANAGER);
+    database.setUserPassword(PET_SHOP_OWNER, PET_SHOP_OWNER.value());
+    database.setUserPassword(PET_SHOP_VIEWER, PET_SHOP_VIEWER.value());
+    database.setUserPassword(PET_SHOP_MANAGER, PET_SHOP_MANAGER.value());
 
     memberSchema.addMember(PET_SHOP_MANAGER, Privileges.MANAGER.toString());
     memberSchema.addMember(PET_SHOP_VIEWER, Privileges.VIEWER.toString());
@@ -312,24 +316,6 @@ class CsvApiTest extends ApiTestBase {
   }
 
   @Test
-  void givenNoSession_whenDownloadingChangelog_thenUnauthorized() {
-    Response response =
-        given().accept(ACCEPT_CSV).when().get("/" + SCHEMA_NAME + "/api/csv/changelog");
-
-    assertEquals(400, response.getStatusCode());
-    assertEquals(
-        """
-        {
-          "errors" : [
-            {
-              "message" : "Unauthorized to get schema changelog"
-            }
-          ]
-        }""",
-        response.body().asString());
-  }
-
-  @Test
   void shouldFilterTable() {
     String result =
         given()
@@ -352,6 +338,34 @@ class CsvApiTest extends ApiTestBase {
             .asString();
     assertTrue(result.contains("jerry"));
     assertFalse(result.contains("spike"));
+  }
+
+  @Test
+  void givenColumns_whenDownloadingTable_thenOnlyThoseColumns() {
+    String result =
+        given()
+            .sessionId(sessionId)
+            .queryParam("columns", "weight,name")
+            .queryParam("filter", "{\"name\":{\"equals\":\"pooky\"}}")
+            .accept(ACCEPT_CSV)
+            .when()
+            .get("/" + SCHEMA_NAME + "/api/csv/Pet")
+            .asString();
+    assertEquals("weight,name", result.lines().findFirst().orElseThrow());
+    assertEquals("9.4,pooky", result.lines().skip(1).findFirst().orElseThrow());
+  }
+
+  @Test
+  void givenUnknownColumn_whenDownloadingTable_thenBadRequest() {
+    Response response =
+        given()
+            .sessionId(sessionId)
+            .queryParam("columns", "colour")
+            .accept(ACCEPT_CSV)
+            .when()
+            .get("/" + SCHEMA_NAME + "/api/csv/Pet");
+    assertEquals(400, response.getStatusCode());
+    assertTrue(response.asString().contains("colour"));
   }
 
   @Test
@@ -570,10 +584,9 @@ class CsvApiTest extends ApiTestBase {
   private File createTempFile(byte[] zipContents, String extension) throws IOException {
     File tempFile = File.createTempFile("some", extension);
     tempFile.deleteOnExit();
-    OutputStream os = new FileOutputStream(tempFile);
-    os.write(zipContents);
-    os.flush();
-    os.close();
+    try (OutputStream os = new FileOutputStream(tempFile)) {
+      os.write(zipContents);
+    }
     return tempFile;
   }
 
@@ -603,5 +616,79 @@ class CsvApiTest extends ApiTestBase {
     acceptFileUpload(addUpdateTableFile, schemaName, "molgenis", false);
     String actual = getContentAsString(schemaName + "/api/csv");
     assertEquals(header + expected, actual);
+  }
+
+  @Test
+  void getMetadataForUnknownSchema_isRejected() {
+    Response response = given().when().get("/" + NON_EXISTING_SCHEMA + "/api/csv");
+    assertUnknownSchema(response);
+  }
+
+  @Test
+  void mergeMetadataForUnknownSchema_isRejected() {
+    Response response =
+        given().body("tableName\nPet\n").when().post("/" + NON_EXISTING_SCHEMA + "/api/csv");
+    assertUnknownSchema(response);
+  }
+
+  @Test
+  void discardMetadataForUnknownSchema_isRejected() {
+    Response response =
+        given().body("tableName\nPet\n").when().delete("/" + NON_EXISTING_SCHEMA + "/api/csv");
+    assertUnknownSchema(response);
+  }
+
+  @Test
+  void getSettingsForUnknownSchema_isRejected() {
+    Response response = given().when().get("/" + NON_EXISTING_SCHEMA + "/api/csv/settings");
+    assertUnknownSchema(response);
+  }
+
+  @Test
+  void getChangelogForUnknownSchema_isRejected() {
+    Response response = given().when().get("/" + NON_EXISTING_SCHEMA + "/api/csv/changelog");
+
+    assertEquals(400, response.getStatusCode());
+    assertEquals(
+        """
+        {
+          "errors" : [
+            {
+              "message" : "Schema 'nonexisting' unknown. Might you need to sign in or ask permission?"
+            }
+          ]
+        }""",
+        response.getBody().asString());
+  }
+
+  @Test
+  void getMembersForUnknownSchema_isRejected() {
+    Response response = given().when().get("/" + NON_EXISTING_SCHEMA + "/api/csv/members");
+
+    assertEquals(400, response.getStatusCode());
+    assertEquals(
+        """
+        {
+          "errors" : [
+            {
+              "message" : "Unauthorized to get schema members"
+            }
+          ]
+        }""",
+        response.getBody().asString());
+  }
+
+  private static void assertUnknownSchema(Response response) {
+    assertEquals(400, response.getStatusCode());
+    assertEquals(
+        """
+        {
+          "errors" : [
+            {
+              "message" : "Schema nonexisting unknown"
+            }
+          ]
+        }""",
+        response.getBody().asString());
   }
 }

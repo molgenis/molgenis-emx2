@@ -4,6 +4,8 @@ import static org.molgenis.emx2.rdf.ColumnTypeRdfMapper.retrieveValues;
 import static org.molgenis.emx2.rdf.IriGenerator.*;
 
 import java.util.List;
+import java.util.Set;
+import javax.annotation.Nullable;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Value;
 import org.eclipse.rdf4j.model.util.Values;
@@ -27,7 +29,7 @@ public class SemanticRdfGenerator extends RdfRowsGenerator {
     generatePrefixes(schema);
     generateCustomRdf(schema);
     describeRoot();
-    tables.forEach(i -> processRows(rdfMapData, i, null));
+    tables.forEach(t -> processRows(rdfMapData, t));
   }
 
   @Override
@@ -35,12 +37,24 @@ public class SemanticRdfGenerator extends RdfRowsGenerator {
     generate(table, (PrimaryKey) null);
   }
 
+  @Override
+  public void generate(Table table, @Nullable PrimaryKey primaryKey) {
+    Set<Table> tables = descendantsAndSelf(table);
+    RdfMapData rdfMapData = new RdfMapData(getBaseURL(), new OntologyIriMapper(tables));
+
+    generatePrefixes(table.getSchema());
+    generateCustomRdf(table.getSchema());
+    tables.forEach(t -> processRows(rdfMapData, t, primaryKey));
+  }
+
   /**
    * Does nothing as in semantic mode the column IRIs are non-existing, therefore there is nothing
    * to describe.
    */
   @Override
-  public void generate(Table table, Column column) {}
+  public void generate(Table table, Column column) {
+    // no-op
+  }
 
   @Override
   protected void ontologyRowToRdf(RdfMapData rdfMapData, Table table, Row row) {
@@ -60,7 +74,9 @@ public class SemanticRdfGenerator extends RdfRowsGenerator {
 
   @Override
   protected void dataRowToRdf(RdfMapData rdfMapData, Table table, Row row) {
-    if (row.isDraft()) return;
+    if (row.isDraft()) {
+      return;
+    }
 
     final IRI subject = rowIRI(getBaseURL(), table, row);
     processDataRowTable(table, subject);

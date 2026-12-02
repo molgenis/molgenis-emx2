@@ -38,16 +38,16 @@ class TestGraphqlSchemaFields {
   @BeforeAll
   static void setup() {
     database = TestDatabaseFactory.getTestDatabase();
-    final String shopviewer = "shopviewer";
-    final String shopmanager = "shopmanager";
-    final String shopowner = "shopowner";
-    final String customer = "customer";
+    final Username shopviewer = new Username("shopviewer");
+    final Username shopmanager = new Username("shopmanager");
+    final Username shopowner = new Username("shopowner");
+    final Username customer = new Username("customer");
 
     // initialize users
-    database.setUserPassword(shopmanager, shopmanager);
-    database.setUserPassword(shopviewer, shopviewer);
-    database.setUserPassword(shopowner, shopowner);
-    database.setUserPassword(customer, customer);
+    database.setUserPassword(shopmanager, shopmanager.value());
+    database.setUserPassword(shopviewer, shopviewer.value());
+    database.setUserPassword(shopowner, shopowner.value());
+    database.setUserPassword(customer, customer.value());
 
     database.dropSchemaIfExists(schemaName);
     DataModels.getImportTask(database, schemaName, "", PET_STORE.name(), true).run();
@@ -174,7 +174,7 @@ class TestGraphqlSchemaFields {
   @Test
   void testSession() throws IOException {
     try {
-      database.setActiveUser("shopmanager");
+      database.setActiveUser(new Username("shopmanager"));
       graphqlExecutor = new GraphqlExecutor(database.getSchema(schemaName), taskService);
       graphqlExecutor = new GraphqlExecutor(database.getSchema(schemaName), taskService);
       assertTrue(execute("{_session{email,roles}}").toString().contains("Manager"));
@@ -540,7 +540,7 @@ class TestGraphqlSchemaFields {
 
     // orderId=1 has one pet
     assertEquals(1, result.at("/Pet_groupBy/1/count").intValue());
-    assert (result.at("/Pet_groupBy/1/orders/orderId").textValue().contains("ORDER:"));
+    assert result.at("/Pet_groupBy/1/orders/orderId").textValue().contains("ORDER:");
 
     // apply nested filter
     result =
@@ -1042,7 +1042,7 @@ class TestGraphqlSchemaFields {
         execute("mutation {truncate(tables: \"Order\"){message}}").at("/truncate/message").asText();
     assertTrue(message.contains("Truncated"));
     List<Row> result2 = schema.getTable("Order").retrieveRows();
-    assertTrue(result.size() > 0 && result2.size() == 0);
+    assertTrue(!result.isEmpty() && result2.isEmpty());
 
     // restore
     database.dropSchemaIfExists(schemaName);
@@ -1066,9 +1066,10 @@ class TestGraphqlSchemaFields {
               .get(0)
               .get("status")
               .asText();
-      if (pollCount++ > 5) {
+      if (pollCount > 5) {
         throw new MolgenisException("failed: polling took too long, result is: " + status);
       }
+      pollCount++;
       Thread.sleep(1000);
     }
 

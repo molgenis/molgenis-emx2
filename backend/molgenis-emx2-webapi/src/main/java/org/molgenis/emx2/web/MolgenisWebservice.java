@@ -19,12 +19,14 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
 import java.util.*;
+import org.eclipse.jetty.http.HttpCookie;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.json.JsonUtil;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.URIUtils;
 import org.molgenis.emx2.web.controllers.MetricsController;
 import org.molgenis.emx2.web.controllers.OIDCController;
+import org.molgenis.emx2.web.matomo.MatomoTrackingService;
 import org.molgenis.emx2.web.util.SchemaMenu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,11 +63,13 @@ public class MolgenisWebservice {
                   new JavalinJackson()
                       .updateMapper(mapper -> mapper.registerModule(JsonUtil.getJooqJsonModule())));
               config.jetty.modifyServletContextHandler(
-                  context ->
-                      context.setMaxFormContentSize(
-                          Math.toIntExact(MAX_REQUEST_SIZE)) // Jetty limit
-                  );
+                  context -> {
+                    context.setMaxFormContentSize(Math.toIntExact(MAX_REQUEST_SIZE)); // Jetty limit
+                    // keep the session cookie off cross-site posts (CSRF)
+                    context.getSessionHandler().setSameSite(HttpCookie.SameSite.LAX);
+                  });
             });
+
     hostUrlFromEnvironment = setServiceUrl();
   }
 
@@ -80,12 +84,16 @@ public class MolgenisWebservice {
       }
     }
 
+    addMatomoHandlerIfEnabled();
+
     if (MetricsController.METRICS_ENABLED) {
       logger.info("Enabling metrics endpoint /{}", MetricsController.METRICS_PATH);
       JvmMetrics.builder().register();
       MetricsController metricsController = new MetricsController();
       app.get("/" + MetricsController.METRICS_PATH, metricsController::handleRequest);
     }
+
+    app.before(CsrfFilter::check);
 
     MessageApi.create(app);
 
@@ -115,7 +123,7 @@ public class MolgenisWebservice {
         });
 
     // documentation operations
-    app.get("/api/openapi", ctx -> ctx.result(MolgenisWebservice.listSchemas(ctx)));
+    app.get("/api/openapi", ctx -> ctx.result(listSchemas(ctx)));
     // docs per schema
     app.get("/{schema}/api/openapi", OpenApiUiFactory::getOpenApiUserInterface);
     app.get("/{schema}/api/openapi.yaml", MolgenisWebservice::openApiYaml);
@@ -130,6 +138,7 @@ public class MolgenisWebservice {
     JsonApi.create(app);
     FileApi.create(app);
     JsonYamlApi.create(app);
+    JsonRowsApi.create(app);
     TaskApi.create(app);
     GraphqlApi.createGraphqlService(app);
     RDFApi.create(app);
@@ -173,9 +182,7 @@ public class MolgenisWebservice {
     String serviceUrlParameter = null;
     try {
       serviceUrlParameter =
-          (String)
-              EnvironmentProperty.getParameter(
-                  org.molgenis.emx2.Constants.MOLGENIS_SERVICE_URL, null, ColumnType.STRING);
+          (String) EnvironmentProperty.getParameter(MOLGENIS_SERVICE_URL, null, ColumnType.STRING);
 
       if (serviceUrlParameter == null || serviceUrlParameter.isBlank()) {
         return false;
@@ -205,6 +212,14 @@ public class MolgenisWebservice {
     return app.port();
   }
 
+  private void addMatomoHandlerIfEnabled() {
+    String matomoUrl =
+        (String) EnvironmentProperty.getParameter(MATOMO_URL_ENV, null, ColumnType.STRING);
+    if (matomoUrl != null) {
+      app.before(MatomoTrackingService.fromEnvironment(hostUrl.toString())::track);
+    }
+  }
+
   private static void handleLoginCallback(Context ctx) {
     oidcController.handleLoginCallback(ctx);
   }
@@ -220,7 +235,7 @@ public class MolgenisWebservice {
       if (schema == null) {
         throw new MolgenisException("Cannot redirectSchemaToFirstMenuItem, schema is null");
       }
-      String currentUser = new MolgenisSessionHandler(ctx.req()).getCurrentUser();
+      Username currentUser = new MolgenisSessionHandler(ctx.req()).getCurrentUser();
       String role = schema.getRoleForActiveUser();
 
       SchemaMenu schemaMenu = SchemaMenu.fromSchema(schema);
@@ -230,7 +245,7 @@ public class MolgenisWebservice {
       }
 
       SchemaMenu menuForRole;
-      if (ANONYMOUS.equals(currentUser)) {
+      if (ANONYMOUS_USER.equals(currentUser)) {
         menuForRole = schemaMenu.menuForAnonymousAndRole(role);
       } else {
         menuForRole = schemaMenu.menuForRole(role);
@@ -239,7 +254,7 @@ public class MolgenisWebservice {
       if (menuForRole.isEmpty()) {
         logger.warn("No menu available for current user");
         boolean userHasAnyRole =
-            schema.getMembers().stream().anyMatch(m -> m.getUser().equals(currentUser));
+            schema.getMembers().stream().anyMatch(m -> m.getUsername().equals(currentUser));
         if (userHasAnyRole) {
           ctx.redirect("/" + encodePathSegment(ctx.pathParam(SCHEMA)) + "/tables");
         } else {
@@ -283,16 +298,18 @@ public class MolgenisWebservice {
     return result.toString();
   }
 
-  private static String openApiYaml(Context ctx) throws IOException {
+  private static void openApiYaml(Context ctx) throws IOException {
     Schema schema = getSchema(ctx);
     if (schema == null) {
       throw new MolgenisException("Schema is null");
     }
     OpenAPI api = OpenApiYamlGenerator.createOpenApi(schema.getMetadata());
     ctx.status(200);
-    return Yaml.mapper()
-        .configure(SerializationFeature.WRITE_ENUMS_USING_TO_STRING, true)
-        .writeValueAsString(api);
+    ctx.contentType(ACCEPT_YAML);
+    ctx.result(
+        Yaml.mapper()
+            .configure(SerializationFeature.WRITE_ENUMS_USING_TO_STRING, true)
+            .writeValueAsString(api));
   }
 
   /**

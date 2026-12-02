@@ -58,18 +58,32 @@ const orderbyDirection = computed(() =>
 
 const search = computed(() => route.query.search as string);
 
-const tableSettings = ref<ITableSettings>({
-  page: currentPage.value,
-  pageSize: currentPageSize.value,
-  orderby: {
-    column: orderbyColumn.value,
-    direction: orderbyDirection.value,
-  },
-  search: search.value || "",
-  orderedColumnsIds: route.query.columns
-    ? (route.query.columns as string).split(",")
-    : [],
-});
+function settingsFromRoute(): ITableSettings {
+  return {
+    page: currentPage.value,
+    pageSize: currentPageSize.value,
+    orderby: {
+      column: orderbyColumn.value,
+      direction: orderbyDirection.value,
+    },
+    search: search.value || "",
+    orderedVisibleColumnsIds: route.query.columns
+      ? (route.query.columns as string).split(",")
+      : undefined,
+  };
+}
+
+const tableSettings = ref<ITableSettings>(settingsFromRoute());
+
+watch(
+  () => route.query,
+  () => {
+    const routeSettings = settingsFromRoute();
+    if (JSON.stringify(routeSettings) !== JSON.stringify(tableSettings.value)) {
+      tableSettings.value = routeSettings;
+    }
+  }
+);
 
 const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 
@@ -85,9 +99,7 @@ function handleSettingsUpdate() {
         ? undefined
         : tableSettings.value.search,
     page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
-    columns: tableSettings.value.orderedColumnsIds.length
-      ? tableSettings.value.orderedColumnsIds.join(",")
-      : undefined,
+    columns: tableSettings.value.orderedVisibleColumnsIds?.join(","),
     pagesize:
       tableSettings.value.pageSize === constants.PAGE_SIZE_DEFAULT
         ? undefined

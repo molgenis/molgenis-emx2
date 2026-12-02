@@ -9,13 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.Constants.*;
-import static org.molgenis.emx2.Constants.ANONYMOUS;
+import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.datamodels.DataModels.Profile.PET_STORE;
 import static org.molgenis.emx2.sql.SqlDatabase.*;
+import static org.molgenis.emx2.sql.SqlDatabase.ANONYMOUS;
 import static org.molgenis.emx2.web.Constants.*;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -54,9 +55,9 @@ class WebApiSmokeTests extends ApiTestBase {
   private static final String ADMIN_PASS =
       (String) EnvironmentProperty.getParameter(MOLGENIS_ADMIN_PW, ADMIN_PW_DEFAULT, STRING);
 
-  public static final String PET_SHOP_OWNER = "pet_shop_owner";
-  public static final String PET_SHOP_VIEWER = "shopviewer";
-  public static final String PET_SHOP_MANAGER = "shopmanager";
+  public static final Username PET_SHOP_OWNER = new Username("pet_shop_owner");
+  public static final Username PET_SHOP_VIEWER = new Username("shopviewer");
+  public static final Username PET_SHOP_MANAGER = new Username("shopmanager");
 
   public static final String SYSTEM_PREFIX = "/" + SYSTEM_SCHEMA;
   public static final String TABLE_WITH_SPACES = "table with spaces";
@@ -77,9 +78,9 @@ class WebApiSmokeTests extends ApiTestBase {
     schema = database.getSchema(PET_STORE_SCHEMA);
 
     // grant a user permission
-    database.setUserPassword(PET_SHOP_OWNER, PET_SHOP_OWNER);
-    database.setUserPassword(PET_SHOP_VIEWER, PET_SHOP_VIEWER);
-    database.setUserPassword(PET_SHOP_MANAGER, PET_SHOP_MANAGER);
+    database.setUserPassword(PET_SHOP_OWNER, PET_SHOP_OWNER.value());
+    database.setUserPassword(PET_SHOP_VIEWER, PET_SHOP_VIEWER.value());
+    database.setUserPassword(PET_SHOP_MANAGER, PET_SHOP_MANAGER.value());
     schema.addMember(PET_SHOP_MANAGER, Privileges.MANAGER.toString());
     schema.addMember(PET_SHOP_VIEWER, Privileges.VIEWER.toString());
     schema.addMember(PET_SHOP_OWNER, Privileges.OWNER.toString());
@@ -126,58 +127,58 @@ class WebApiSmokeTests extends ApiTestBase {
     given().sessionId(sessionId).body(createUserQuery).post("/api/graphql").asString();
 
     int threadCount = 10;
-    ExecutorService executor = Executors.newFixedThreadPool(threadCount);
     CountDownLatch readyLatch = new CountDownLatch(threadCount);
     CountDownLatch startLatch = new CountDownLatch(1);
     CountDownLatch doneLatch = new CountDownLatch(threadCount);
 
-    ConcurrentLinkedQueue<Throwable> failures = new ConcurrentLinkedQueue<>();
+    Queue<Throwable> failures = new ConcurrentLinkedQueue<>();
 
-    for (int i = 0; i < threadCount; i++) {
-      executor.submit(
-          () -> {
-            try {
-              readyLatch.countDown();
-              startLatch.await();
-
-              String signinResult =
-                  given().sessionId(sessionId).body(signinQuery).post("/api/graphql").asString();
-
+    try (ExecutorService executor = Executors.newFixedThreadPool(threadCount)) {
+      for (int i = 0; i < threadCount; i++) {
+        executor.submit(
+            () -> {
               try {
-                assertTrue(
-                    signinResult.contains("Signed in"),
-                    "Login failed in thread: " + Thread.currentThread().getName());
-              } catch (AssertionError e) {
-                logger.warn("[Thread {}] {}", Thread.currentThread().getName(), e.getMessage());
+                readyLatch.countDown();
+                startLatch.await();
+
+                String signinResult =
+                    given().sessionId(sessionId).body(signinQuery).post("/api/graphql").asString();
+
+                try {
+                  assertTrue(
+                      signinResult.contains("Signed in"),
+                      "Login failed in thread: " + Thread.currentThread().getName());
+                } catch (AssertionError e) {
+                  logger.warn("[Thread {}] {}", Thread.currentThread().getName(), e.getMessage());
+                }
+
+                String sessionResult =
+                    given().sessionId(sessionId).body(sessionQuery).post("/api/graphql").asString();
+
+                assertFalse(
+                    sessionResult.contains(ADMIN_USER.value()),
+                    "ADMIN_USER present in thread: " + Thread.currentThread().getName());
+
+                try {
+                  assertTrue(
+                      sessionResult.contains(testUser),
+                      "Session check failed in thread: " + Thread.currentThread().getName());
+                } catch (AssertionError e) {
+                  logger.warn("[Thread {}] {}", Thread.currentThread().getName(), e.getMessage());
+                }
+
+              } catch (Exception | AssertionError t) {
+                failures.add(t); // only assertFalse failure or unexpected errors will be added
+              } finally {
+                doneLatch.countDown();
               }
+            });
+      }
 
-              String sessionResult =
-                  given().sessionId(sessionId).body(sessionQuery).post("/api/graphql").asString();
-
-              assertFalse(
-                  sessionResult.contains(ADMIN_USER),
-                  "ADMIN_USER present in thread: " + Thread.currentThread().getName());
-
-              try {
-                assertTrue(
-                    sessionResult.contains(testUser),
-                    "Session check failed in thread: " + Thread.currentThread().getName());
-              } catch (AssertionError e) {
-                logger.warn("[Thread {}] {}", Thread.currentThread().getName(), e.getMessage());
-              }
-
-            } catch (Throwable t) {
-              failures.add(t); // only assertFalse failure or unexpected errors will be added
-            } finally {
-              doneLatch.countDown();
-            }
-          });
+      readyLatch.await();
+      startLatch.countDown();
+      doneLatch.await();
     }
-
-    readyLatch.await();
-    startLatch.countDown();
-    doneLatch.await();
-    executor.shutdown();
 
     if (!failures.isEmpty()) {
       for (Throwable t : failures) {
@@ -378,8 +379,7 @@ class WebApiSmokeTests extends ApiTestBase {
   void testExcelApi() throws IOException, InterruptedException {
 
     // download json schema
-    String schemaCSV =
-        given().sessionId(sessionId).accept(ACCEPT_CSV).when().get("/pet store/api/csv").asString();
+    given().sessionId(sessionId).accept(ACCEPT_CSV).when().get("/pet store/api/csv").asString();
 
     // create a new schema for excel
     database.dropCreateSchema("pet store excel");
@@ -408,9 +408,10 @@ class WebApiSmokeTests extends ApiTestBase {
     // (previously we checked on 'complete' but then it also fired if subtask was complete)
     while (poll.body().asString().contains("UNKNOWN")
         || poll.body().asString().contains("RUNNING")) {
-      if (count++ > 100) {
+      if (count > 100) {
         throw new MolgenisException("failed: polling took too long");
       }
+      count++;
       poll = given().sessionId(sessionId).when().get(url);
       Thread.sleep(500);
     }
@@ -445,10 +446,9 @@ class WebApiSmokeTests extends ApiTestBase {
   private File createTempFile(byte[] zipContents, String extension) throws IOException {
     File tempFile = File.createTempFile("some", extension);
     tempFile.deleteOnExit();
-    OutputStream os = new FileOutputStream(tempFile);
-    os.write(zipContents);
-    os.flush();
-    os.close();
+    try (OutputStream os = new FileOutputStream(tempFile)) {
+      os.write(zipContents);
+    }
     return tempFile;
   }
 
@@ -483,7 +483,7 @@ class WebApiSmokeTests extends ApiTestBase {
             .filter(sessionFilter)
             .body(
                 "{\"query\":\"mutation{signin(email:\\\""
-                    + database.getAdminUserName()
+                    + database.getAdminUserName().value()
                     + "\\\",password:\\\""
                     + ADMIN_PASS
                     + "\\\"){message}}\"}")
@@ -499,7 +499,7 @@ class WebApiSmokeTests extends ApiTestBase {
             .when()
             .post(path)
             .asString();
-    assertTrue(result.contains(database.getAdminUserName()));
+    assertTrue(result.contains(database.getAdminUserName().value()));
 
     // if admin then should  be able to see users
     result =
@@ -586,7 +586,7 @@ class WebApiSmokeTests extends ApiTestBase {
         given()
             .body(
                 "{\"query\":\"mutation{signin(email:\\\""
-                    + database.getAdminUserName()
+                    + database.getAdminUserName().value()
                     + "\\\",password:\\\""
                     + ADMIN_PASS
                     + "\\\"){message}}\"}")
@@ -1070,9 +1070,10 @@ class WebApiSmokeTests extends ApiTestBase {
     int count = 0;
     // poll while running
     while (!result.contains("ERROR") && !"COMPLETED".equals(status) && !"ERROR".equals(status)) {
-      if (count++ > 10) {
+      if (count > 10) {
         throw new MolgenisException("failed: polling took too long, result is: " + result);
       }
+      count++;
       Thread.sleep(1000);
       result = given().header(MOLGENIS_TOKEN[0], token).when().get(taskUrl).getBody().asString();
       status = new ObjectMapper().readTree(result).at("/status").textValue();
@@ -1083,7 +1084,7 @@ class WebApiSmokeTests extends ApiTestBase {
 
     String outputURL = "/api/tasks/" + taskId + "/output";
     result = given().header(MOLGENIS_TOKEN[0], token).when().get(outputURL).getBody().asString();
-    if (result.equals("Readme")) {
+    if ("Readme".equals(result)) {
       System.out.println("testScriptExcution error: " + result);
     }
     assertEquals("Readme", result);
@@ -1110,9 +1111,10 @@ class WebApiSmokeTests extends ApiTestBase {
     // poll while running
     // (previously we checked on 'complete' but then it also fired if subtask was complete)
     while (!result.contains("ERROR") && !"COMPLETED".equals(status) && !"ERROR".equals(status)) {
-      if (count++ > 10) {
+      if (count > 10) {
         throw new MolgenisException("failed: polling took too long, result is: " + result);
       }
+      count++;
       Thread.sleep(1000);
       result = given().header(MOLGENIS_TOKEN[0], token).when().get(taskUrl).getBody().asString();
       status = new ObjectMapper().readTree(result).at("/status").textValue();
@@ -1335,14 +1337,15 @@ class WebApiSmokeTests extends ApiTestBase {
     String status = "WAITING";
     int count = 0;
     while (!result.contains("ERROR") && !"COMPLETED".equals(status) && !"ERROR".equals(status)) {
-      if (count++ > 30) {
+      if (count > 30) {
         throw new MolgenisException("failed: polling took too long, result is: " + result);
       }
+      count++;
       Thread.sleep(1000);
       result = given().sessionId(sessionId).get(url).asString();
       status = new ObjectMapper().readTree(result).at("/status").textValue();
     }
-    return !status.equals("ERROR");
+    return !"ERROR".equals(status);
   }
 
   private static String getToken(String email, String password) throws JsonProcessingException {
@@ -1523,7 +1526,7 @@ class WebApiSmokeTests extends ApiTestBase {
     // should run every 5 secs, lets give it some time to complete at least 1 job
     while ((firstJob == null || !"COMPLETED".equals(firstJob.getString("status"))) && count < 60) {
       List<Row> jobList = jobs.where(f).orderBy("submitDate", Order.ASC).retrieveRows();
-      if (jobList.size() > 0) {
+      if (!jobList.isEmpty()) {
         firstJob = jobList.get(0);
       }
       count++; // timing could make this test flakey

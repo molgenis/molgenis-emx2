@@ -6,7 +6,7 @@ import ComponentActions from "../ComponentActions.vue";
 import {
   actionsToolbarShowDelay,
   actionsToolbarHideDelay,
-} from "../../../utils/cms";
+} from "../../../utils/cms/constants.ts";
 
 import type { INavigationCards } from "../../../../types/cms";
 
@@ -14,7 +14,7 @@ withDefaults(defineProps<INavigationCards & { isEditable?: boolean }>(), {
   isEditable: false,
 });
 
-const emit = defineEmits(["edit", "delete", "move"]);
+const emit = defineEmits(["add", "edit", "delete", "move"]);
 const showMenu = ref<boolean>(false);
 </script>
 
@@ -32,27 +32,13 @@ const showMenu = ref<boolean>(false);
         name="NavigationCard"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"
       />
     </template>
-    <NavigationCard
-      :id="id"
-      :title="title"
-      :description="description"
-      :url="url"
-      :urlLabel="urlLabel"
-      :urlIsExternal="urlIsExternal"
-    />
+    <NavigationCard v-bind="$props" />
   </VMenu>
-  <NavigationCard
-    v-else
-    :id="id"
-    :title="title"
-    :description="description"
-    :url="url"
-    :urlLabel="urlLabel"
-    :urlIsExternal="urlIsExternal"
-  />
+  <NavigationCard v-else v-bind="$props" />
 </template>

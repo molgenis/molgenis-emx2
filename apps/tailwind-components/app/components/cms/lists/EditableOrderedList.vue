@@ -6,7 +6,7 @@ import ComponentActions from "../ComponentActions.vue";
 import {
   actionsToolbarShowDelay,
   actionsToolbarHideDelay,
-} from "../../../utils/cms";
+} from "../../../utils/cms/constants.ts";
 
 const props = withDefaults(
   defineProps<IOrderedLists & { isEditable?: boolean }>(),
@@ -15,7 +15,14 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits(["edit", "delete", "move"]);
+const emit = defineEmits([
+  "add",
+  "edit",
+  "delete",
+  "move",
+  "updateOrderedItems",
+  "inlineSave",
+]);
 const showMenu = ref<boolean>(false);
 </script>
 
@@ -33,12 +40,21 @@ const showMenu = ref<boolean>(false);
         name="OrderedLists"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"
       />
     </template>
-    <OrderedList :id="id" :orderedItems="orderedItems" />
+    <OrderedList
+      :id="id"
+      :orderedItems="orderedItems"
+      :isEditable="isEditable"
+      @updateOrderedItems="
+        $emit('updateOrderedItems', { key: $event.key, text: $event.text })
+      "
+      @inlineSave="$emit('inlineSave')"
+    />
   </VMenu>
   <OrderedList v-else :id="id" :orderedItems="orderedItems" />
 </template>

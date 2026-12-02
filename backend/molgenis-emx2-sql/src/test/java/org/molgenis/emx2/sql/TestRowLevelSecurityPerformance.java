@@ -23,16 +23,18 @@ class TestRowLevelSecurityPerformance {
   private static final int WARMUP_RUNS = 2;
   private static final int MEASURED_RUNS = 5;
 
-  private static final String USER_TEAM = "rls_perf_user_team";
-  private static final String USER_VIEWER = "rls_perf_user_viewer";
+  private static final Username USER_TEAM = new Username("rls_perf_user_team");
+  private static final Username USER_VIEWER = new Username("rls_perf_user_viewer");
 
   @BeforeAll
   static void setUp() {
     database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
 
-    for (String user : List.of(USER_TEAM, USER_VIEWER)) {
-      if (!database.hasUser(user)) database.addUser(user);
+    for (Username user : List.of(USER_TEAM, USER_VIEWER)) {
+      if (!database.hasUser(user)) {
+        database.addUser(user);
+      }
     }
 
     Schema schema = database.dropCreateSchema(SCHEMA);
@@ -100,7 +102,7 @@ class TestRowLevelSecurityPerformance {
     return time(label, () -> schema.getTable(ARTICLES).retrieveRows().size());
   }
 
-  private long timeAsUser(String label, String user) {
+  private long timeAsUser(String label, Username user) {
     long[] holder = new long[1];
     database.setActiveUser(user);
     try {
@@ -115,7 +117,9 @@ class TestRowLevelSecurityPerformance {
   }
 
   private long time(String label, Supplier<Integer> query) {
-    for (int i = 0; i < WARMUP_RUNS; i++) query.get();
+    for (int i = 0; i < WARMUP_RUNS; i++) {
+      query.get();
+    }
     long[] samples = new long[MEASURED_RUNS];
     int rowsSeen = 0;
     for (int i = 0; i < MEASURED_RUNS; i++) {

@@ -4,9 +4,11 @@ import static org.molgenis.emx2.web.SecurityConfigFactory.OIDC_CLIENT_NAME;
 
 import io.javalin.http.Context;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Username;
 import org.molgenis.emx2.web.ApplicationCachePerUser;
 import org.molgenis.emx2.web.MolgenisSessionHandler;
 import org.molgenis.emx2.web.SecurityConfigFactory;
@@ -90,14 +92,15 @@ public class OIDCController {
       return;
     }
 
-    String user = oidcProfile.get().getAttribute("email").toString();
-    if (user == null || user.isEmpty()) {
+    Object email = oidcProfile.get().getAttribute("email");
+    if (email == null || email.toString().isBlank()) {
       logger.error("OIDC sign in failed, email claim is empty");
       ctx.status(500);
       ctx.redirect("/");
       return;
     }
 
+    Username user = new Username(email.toString());
     Database database = ApplicationCachePerUser.getInstance().getDatabaseForUser(ctx);
     if (!database.hasUser(user)) {
       logger.info("Add new OIDC user({}) to database", user);
@@ -109,7 +112,7 @@ public class OIDCController {
     ctx.status(302);
 
     if (requestedUrlList.isPresent()) {
-      ArrayList<String> requestedUrl = (ArrayList<String>) requestedUrlList.get();
+      List<String> requestedUrl = (ArrayList<String>) requestedUrlList.get();
       String location = (requestedUrl.size() == 1) ? requestedUrl.get(0) : "/";
       logger.info("redirect using OIDC requested URL: {}", location);
       ctx.redirect(location);

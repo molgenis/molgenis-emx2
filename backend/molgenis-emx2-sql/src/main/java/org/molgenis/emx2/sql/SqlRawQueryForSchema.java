@@ -27,7 +27,7 @@ public class SqlRawQueryForSchema {
   }
 
   public List<Row> executeSql(String sql, Map<String, ?> parameters) {
-    if (sql == null || sql.trim().equals("")) {
+    if (sql == null || "".equals(sql.trim())) {
       return List.of();
     }
     List<Row> result = new ArrayList<>();
@@ -53,12 +53,12 @@ public class SqlRawQueryForSchema {
           DSLContext jooq = ((SqlDatabase) db).getJooq();
           jooq.execute("SET search_path TO {0}", name(schema.getName()));
           try {
-            logger.info(schema.getDatabase().getActiveUser() + " tries to execute" + finalSql);
+            logger.info(schema.getDatabase().getActiveUsername() + " tries to execute" + finalSql);
             Result<Record> fetch = jooq.fetch(finalSql, bindings.toArray());
-            for (org.jooq.Record r : fetch) {
+            for (Record r : fetch) {
               result.add(new SqlRow(r));
             }
-            logger.info(schema.getDatabase().getActiveUser() + " completed" + finalSql);
+            logger.info(schema.getDatabase().getActiveUsername() + " completed" + finalSql);
           } catch (SQLException sqle) {
             throw new SqlMolgenisException("query failed", sqle);
           }

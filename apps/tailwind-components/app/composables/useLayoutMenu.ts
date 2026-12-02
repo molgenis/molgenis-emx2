@@ -1,86 +1,92 @@
 import { computed, type Ref } from "vue";
 import { useMenu } from "../composables/useMenu";
 import type { ISession, MenuItem } from "../../types/types";
+import { resolveLinkType } from "../utils/typeUtils";
 
 const DEFAULT_MAIN_MENU: MenuItem[] = [
-  { label: "Databases", link: "/", isSpaLink: true },
-  { label: "API", link: "apps/graphql-playground", isSpaLink: false },
+  { label: "Databases", location: "/" },
+  {
+    label: "API",
+    location: "apps/graphql-playground",
+    linkType: "internalPageLink",
+  },
   {
     label: "Components (for developers)",
-    link: "apps/tailwind-components",
-    isSpaLink: false,
+    location: "apps/tailwind-components",
+    linkType: "internalPageLink",
   },
-  { label: "Help", link: "apps/docs", isSpaLink: false },
-  { label: "Classic UI", link: "apps/central/", isSpaLink: false },
-  { label: "Admin", link: "/admin", isSpaLink: true, role: "Admin" },
+  { label: "Help", location: "apps/docs", linkType: "internalPageLink" },
+  {
+    label: "Classic UI",
+    location: "apps/central/",
+    linkType: "internalPageLink",
+  },
+  { label: "Admin", location: "/admin", role: "Admin" },
 ];
 
 export async function useLayoutMenu(
   schema: Ref<string>,
   session: Ref<ISession | null>
 ) {
-  const isAdmin = computed(() => session.value?.admin);
-  const menu = await useMenu();
+  const { menu, mobileMenu } = await useMenu();
 
   const defaultSchemaMenu = computed<MenuItem[]>(() => [
-    { label: "Tables", link: `/${schema.value}`, isSpaLink: true },
+    { label: "Tables", location: `/${schema.value}` },
     {
       label: "Schema",
-      link: `${schema.value}/schema`,
-      isSpaLink: false,
+      location: `${schema.value}/schema`,
+      linkType: "internalPageLink",
       role: "Viewer",
     },
     {
       label: "SHACL",
-      link: `shacl`,
-      isSpaLink: true,
+      location: `${schema.value}/shacl`,
       role: "Viewer",
     },
     {
       label: "Up/Download",
-      link: `${schema.value}/updownload`,
-      isSpaLink: false,
+      location: `${schema.value}/updownload`,
+      linkType: "internalPageLink",
       role: "Viewer",
     },
     {
       label: "Reports",
-      link: `${schema.value}/reports`,
-      isSpaLink: false,
+      location: `${schema.value}/reports`,
+      linkType: "internalPageLink",
       role: "Viewer",
     },
     {
       label: "Jobs & Scripts",
-      link: `${schema.value}/tasks`,
-      isSpaLink: false,
+      location: `${schema.value}/tasks`,
+      linkType: "internalPageLink",
       role: "Manager",
     },
     {
       label: "Settings",
-      link: `${schema.value}/settings`,
-      isSpaLink: false,
+      location: `${schema.value}/settings`,
+      linkType: "internalPageLink",
       role: "Manager",
     },
     {
       label: "GraphQL",
-      link: `${schema.value}/graphql-playground`,
-      isSpaLink: false,
+      location: `${schema.value}/graphql-playground`,
+      linkType: "internalPageLink",
     },
     {
       label: "Analytics",
-      link: `analytics`,
-      isSpaLink: true,
+      location: `${schema.value}/analytics`,
       role: "Manager",
     },
     {
       label: "Pages",
-      link: `cms/pages`,
-      isSpaLink: true,
+      location: `apps/ui/cms/pages`,
+      linkType: "internalPageLink",
       role: "Manager",
     },
     {
       label: "Help",
-      link: `${schema.value}/docs`,
-      isSpaLink: false,
+      location: `${schema.value}/docs`,
+      linkType: "internalPageLink",
     },
   ]);
 
@@ -92,48 +98,63 @@ export async function useLayoutMenu(
     return menu.value.map((item) => {
       return {
         label: item.label,
-        link: item.link,
-        isSpaLink: typeof item.isSpaLink === "boolean" ? item.isSpaLink : false,
+        location: item.location,
+        linkType: resolveLinkType(item),
         role: item.role,
         submenu: item.submenu,
       };
     });
   });
 
-  const userMenuItems = computed(() => {
-    if (isAdmin.value === true) {
-      return menuItems.value;
-    }
+  const userMenuItems = computed(() =>
+    filterMenuForUser(menuItems.value, session.value)
+  );
 
-    const isVisibleToUser = (item: MenuItem): boolean => {
-      if (item.role) {
-        if (session.value?.roles && Array.isArray(session.value.roles)) {
-          return session.value.roles.includes(item.role);
-        } else {
-          return item.role === "Admin" && isAdmin.value === true;
-        }
-      }
-      return true;
-    };
-
-    const removeInvisibleSubmenus = (items: MenuItem[]): MenuItem[] => {
-      return items
-        .filter(isVisibleToUser)
-        .map((item) => {
-          if (item.submenu && item.submenu.length > 0) {
-            return { ...item, submenu: removeInvisibleSubmenus(item.submenu) };
-          }
-          return item;
-        })
-        .filter((item) => !item.submenu || item.submenu.length > 0);
-    };
-
-    const visibleMenuItems = menuItems.value.filter(isVisibleToUser);
-    return removeInvisibleSubmenus(visibleMenuItems);
-  });
+  const mobileMenuItems = computed(() =>
+    filterMenuForUser(
+      mobileMenu.value.map((item) => ({
+        ...item,
+        linkType: resolveLinkType(item),
+      })),
+      session.value
+    )
+  );
 
   return {
     menuItems,
     userMenuItems,
+    mobileMenuItems,
   };
+}
+
+export function filterMenuForUser(
+  items: MenuItem[],
+  session: ISession | null
+): MenuItem[] {
+  const isAdmin = session?.admin === true;
+  if (isAdmin) {
+    return items;
+  }
+
+  const isVisibleToUser = (item: MenuItem): boolean => {
+    if (!item.role) {
+      return true;
+    }
+    if (session?.roles && Array.isArray(session.roles)) {
+      return session.roles.includes(item.role);
+    }
+    return false;
+  };
+
+  const removeInvisibleItems = (menu: MenuItem[]): MenuItem[] =>
+    menu
+      .filter(isVisibleToUser)
+      .map((item) =>
+        item.submenu && item.submenu.length > 0
+          ? { ...item, submenu: removeInvisibleItems(item.submenu) }
+          : item
+      )
+      .filter((item) => !item.submenu || item.submenu.length > 0);
+
+  return removeInvisibleItems(items);
 }

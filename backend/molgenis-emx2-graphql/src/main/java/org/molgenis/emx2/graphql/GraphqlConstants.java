@@ -1,6 +1,6 @@
 package org.molgenis.emx2.graphql;
 
-public class GraphqlConstants {
+public final class GraphqlConstants {
   public static final String ID = "id";
   public static final String PARAMETERS = "parameters";
   public static final String INPUT = "Input";
@@ -16,6 +16,7 @@ public class GraphqlConstants {
   public static final String FILTER_ARGUMENT = "filter";
   public static final String KEY = "key";
   public static final String PASSWORD = "password";
+  public static final String OLD_PASSWORD = "oldPassword";
   public static final String ENABLED = "enabled";
   public static final String ADMIN = "admin";
   public static final String EMAIL = "email";

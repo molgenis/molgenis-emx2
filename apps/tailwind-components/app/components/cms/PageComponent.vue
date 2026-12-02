@@ -4,7 +4,6 @@ import { hideAllPoppers } from "floating-vue";
 import { useDebounceFn } from "@vueuse/core";
 
 import Paragraph from "./paragraph/Paragraph.vue";
-import Heading from "./heading/Heading.vue";
 
 import EditableHeader from "./header/EditableHeader.vue";
 import EditableSection from "./section/EditableSection.vue";
@@ -21,15 +20,17 @@ import EditableButton from "./button/EditableButton.vue";
 
 import EditModal from "../form/EditModal.vue";
 
+import { updateCMSfield, randomId } from "../../utils/cms";
+import { deleteBlock, deleteComponent } from "../../utils/cms/delete";
+import { addComponent, addBlock } from "../../utils/cms/add.ts";
+import { fullReorder } from "../../utils/cms/order.ts";
 import {
-  deleteBlock,
-  deleteComponent,
   moveComponentUp,
   moveBlockUp,
   moveComponentDown,
   moveBlockDown,
-  updateCMSfield,
-} from "../../utils/cms";
+} from "../../utils/cms/move";
+
 import type { IFile } from "../../../types/cms";
 import type { IPageComponent } from "../../../types/CmsComponents";
 import type { ITableMetaData } from "../../../../metadata-utils/src";
@@ -52,7 +53,7 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits(["updatePage", "dragging"]);
+const emit = defineEmits(["updatePage", "dragging", "savingStatus"]);
 
 const componentDisplayName = computed<string>(() => {
   return asSingularName(componentMetadata.value?.name as string) as string;
@@ -60,6 +61,11 @@ const componentDisplayName = computed<string>(() => {
 const showEditModal = ref<boolean>(false);
 const showDeleteModal = ref<boolean>(false);
 const currentlyDeleting = ref<boolean>(false);
+const sourceItems =
+  props.component?.orderedItems || props.component?.unorderedItems || [];
+const cachedListItems = ref<string[]>([...sourceItems]);
+
+const currentlySaving = ref<boolean>(false);
 const editingIsEnabled = computed<boolean>(() => {
   return props.isEditable && componentMetadata.value !== undefined;
 });
@@ -132,7 +138,7 @@ async function handleMoveEvent(action: "up" | "down" | "grab" | "release") {
     emit("dragging", {
       dragging: action === "grab",
       componentType: props.componentType,
-      componentName: props.mg_tableclass.split(".")[1],
+      componentName: schemaTableName.value,
       action: "move",
       moveOrderId: props.orderId,
       parentId: props.parent,
@@ -191,6 +197,31 @@ function onEdited() {
   emit("updatePage");
 }
 
+async function onAdd(type: "Block" | "Component") {
+  const schemaId = componentMetadata.value?.schemaId as string;
+  const newComponent = props.component.id.split("-")[0] as string;
+  const newId = newComponent + "-" + randomId();
+  if (type === "Block") {
+    await addBlock(
+      schemaId,
+      newId,
+      props.parent,
+      props.order + 1,
+      newComponent
+    );
+  } else {
+    await addComponent(
+      schemaId,
+      newId,
+      props.parent,
+      props.order + 1,
+      newComponent
+    );
+    await fullReorder(schemaId, props.parent, "Block");
+  }
+  emit("updatePage");
+}
+
 function asSingularName(value: string | undefined): string | undefined {
   if (value && value !== "" && value.toLowerCase().endsWith("s")) {
     return value.slice(0, value.length - 1).toLowerCase();
@@ -198,17 +229,37 @@ function asSingularName(value: string | undefined): string | undefined {
   return value;
 }
 
-const debouncedUpdateText = useDebounceFn((text: string) => {
-  updateCMSfield(
-    componentMetadata.value?.schemaId || "",
-    schemaTableName.value as "Paragraphs" | "Headings",
-    props.component.id,
-    text
-  );
-}, 1000);
+const debouncedUpdateText = useDebounceFn(
+  async (text: string | string[], field: string) => {
+    // regular expression used to capitalize first letter of each word and remove the spaces
+    await updateCMSfield(
+      componentMetadata.value?.schemaId || "",
+      schemaTableName.value?.replace(/\s+(.)/g, (_, char) =>
+        char.toUpperCase()
+      ),
+      props.component.id,
+      text,
+      field
+    );
+    emit("updatePage");
+    emit("savingStatus", { state: false, component: props.component.id });
+  },
+  1000
+);
 
-function updateText(text: string) {
-  debouncedUpdateText(text);
+function updateText(text: string | string[], field: string = "text") {
+  emit("savingStatus", { state: true, component: props.component.id });
+  debouncedUpdateText(text, field);
+}
+
+function updateListItems(item: { key: number; text: string }, field: string) {
+  emit("savingStatus", { state: true, component: props.component.id });
+  cachedListItems.value[item.key] = item.text;
+  updateText(cachedListItems.value, field);
+}
+
+function inlineSave() {
+  debouncedUpdateText.flush();
 }
 </script>
 
@@ -221,11 +272,14 @@ function updateText(text: string) {
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
+    @updateTitle="updateText($event, 'title')"
+    @updateSubtitle="updateText($event, 'subtitle')"
   />
   <EditableSection
     v-else-if="mg_tableclass.endsWith('.Sections')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd('Block')"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -236,6 +290,7 @@ function updateText(text: string) {
     v-else-if="mg_tableclass.endsWith('.Headings')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -245,6 +300,7 @@ function updateText(text: string) {
     v-else-if="mg_tableclass.endsWith('.Paragraphs')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -254,6 +310,7 @@ function updateText(text: string) {
     v-else-if="mg_tableclass.endsWith('.Images')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -263,6 +320,7 @@ function updateText(text: string) {
     v-bind="component"
     :isEditable="editingIsEnabled"
     :schema="componentMetadata?.schemaId || ''"
+    @add="onAdd"
     @edit="showEditModal = true"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -272,6 +330,7 @@ function updateText(text: string) {
     v-else-if="mg_tableclass.endsWith('.Files')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="showEditModal = true"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -280,6 +339,7 @@ function updateText(text: string) {
     v-else-if="mg_tableclass.endsWith('.Navigation cards')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -288,25 +348,34 @@ function updateText(text: string) {
     v-else-if="mg_tableclass.endsWith('.Ordered lists')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
+    @updateOrderedItems="updateListItems($event, 'orderedItems')"
+    @inlineSave="inlineSave"
   />
   <EditableUnorderedList
     v-else-if="mg_tableclass.endsWith('.Unordered lists')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
+    @updateUnorderedItems="updateListItems($event, 'unorderedItems')"
+    @inlineSave="inlineSave"
   />
   <EditableColumnChart
     v-else-if="
       mg_tableclass.endsWith('.Statistical charts') &&
-      component.chartType?.name === 'Column chart'
+      ['Column chart', 'Grouped column chart'].includes(
+        component.chartType?.name
+      )
     "
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -315,6 +384,7 @@ function updateText(text: string) {
     v-else-if="mg_tableclass.endsWith('.Buttons')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -333,18 +403,10 @@ function updateText(text: string) {
     :metadata="componentMetadata"
     :formValues="(formComponentData as Record<string,any>)"
     :isInsert="false"
+    :title="`Edit ${componentDisplayName}`"
     @update:updated="onEdited"
     v-model:visible="showEditModal"
-  >
-    <template #header>
-      <Heading
-        id="component-form-edit-heading"
-        :level="2"
-        class="font-display mb-5"
-        :text="`Edit ${componentDisplayName}`"
-      />
-    </template>
-  </EditModal>
+  />
   <Modal
     v-model:visible="showDeleteModal"
     :title="`Delete ${componentDisplayName}?`"

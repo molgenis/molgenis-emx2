@@ -23,15 +23,10 @@ class CustomRdfTest extends RdfServiceTestRunner {
   void testCustomRdfSetting() throws IOException {
     final String schemaName = SCHEMA_NAME_PREFIX + "CustomRdfEdit";
 
-    final Set<Namespace> defaultNamespaces =
-        new HashSet<>() {
-          {
-            add(
-                new SimpleNamespace(
-                    "RefLinkTest_CustomRdfEdit", BASE_URL + "/RefLinkTest_CustomRdfEdit/api/rdf/"));
-            addAll(DEFAULT_NAMESPACES);
-          }
-        };
+    final Set<Namespace> defaultNamespaces = new HashSet<>(DEFAULT_NAMESPACES);
+    defaultNamespaces.add(
+        new SimpleNamespace(
+            "RefLinkTest_CustomRdfEdit", BASE_URL + "/RefLinkTest_CustomRdfEdit/api/rdf/"));
 
     final String customRdf =
         """
@@ -43,7 +38,7 @@ class CustomRdfTest extends RdfServiceTestRunner {
     // Test default behaviour.
     assertFalse(schema.hasSetting(SETTING_CUSTOM_RDF));
     InMemoryRDFHandler handlerBefore = parseSchemaRdf(schema);
-    assertFalse(handlerBefore.resources.containsKey(Values.iri("https://molgenis.org/")));
+    assertFalse(handlerBefore.getResources().containsKey(Values.iri("https://molgenis.org/")));
 
     // Change setting
     schema.getMetadata().setSetting(SETTING_CUSTOM_RDF, customRdf);
@@ -51,10 +46,10 @@ class CustomRdfTest extends RdfServiceTestRunner {
     // Test behaviour after changing setting.
     InMemoryRDFHandler handlerAfter = parseSchemaRdf(schema);
     assertEquals(
-        defaultNamespaces, handlerAfter.namespaces); // example prefix should NOT be present
+        defaultNamespaces, handlerAfter.getNamespaces()); // example prefix should NOT be present
     assertTrue(
         handlerAfter
-            .resources
+            .getResources()
             .get(Values.iri("https://molgenis.org/"))
             .get(Values.iri("http://example.com/test"))
             .contains(Values.literal("Molgenis")));

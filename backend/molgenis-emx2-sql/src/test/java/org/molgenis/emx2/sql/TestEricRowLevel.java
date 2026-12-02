@@ -27,7 +27,7 @@ class TestEricRowLevel {
   private static final String COLLECTIONS = "Collections";
   private static final int EXPECTED_COUNTRY_COUNT = 35;
   private static final String TEST_COUNTRY = "DE";
-  private static final String TEST_USER = "eric_rls_test_user_de";
+  private static final Username TEST_USER = new Username("eric_rls_test_user_de");
 
   @BeforeAll
   static void setUp() {
@@ -35,7 +35,9 @@ class TestEricRowLevel {
     database.becomeAdmin();
     schema = database.getSchema(SCHEMA);
     assumeTrue(schema != null, "ERIC schema not present in database — skipping TestEricRowLevel");
-    if (!database.hasUser(TEST_USER)) database.addUser(TEST_USER);
+    if (!database.hasUser(TEST_USER)) {
+      database.addUser(TEST_USER);
+    }
   }
 
   @Test
@@ -80,7 +82,7 @@ class TestEricRowLevel {
     assertTrue(
         deRole.permissions().stream()
             .filter(p -> BIOBANKS.equals(p.table()))
-            .anyMatch(p -> p.hasRowLevel()),
+            .anyMatch(TablePermission::hasRowLevel),
         TEST_COUNTRY + " grant on Biobanks should be row-level");
   }
 
