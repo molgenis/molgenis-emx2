@@ -14,13 +14,16 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 
 public final class ServeStaticFile {
 
-  private record AppsPath(boolean isFile, boolean isUi, String mimeType, String path) {
+  private static final Set<String> SPA_APPS = Set.of("ui", "catalogue");
+
+  private record AppsPath(boolean isFile, String spaApp, String mimeType, String path) {
 
     public static AppsPath fromContext(Context ctx) {
       // Dissect the path, so we can check for the folder to serve from
@@ -34,7 +37,9 @@ public final class ServeStaticFile {
       }
 
       boolean isFile = parts.getLast().contains(".");
-      boolean isUi = !isFile && parts.size() > 1 && Objects.equals(parts.get(1), "ui");
+      boolean isAsset = isFile && parts.stream().anyMatch(part -> part.startsWith("_nuxt"));
+      String spaApp =
+          !isAsset && parts.size() > 1 && SPA_APPS.contains(parts.get(1)) ? parts.get(1) : null;
 
       // check if the path starts with apps, if not, remove the first bit <schema>
       if (!Objects.equals(parts.getFirst(), "apps")) {
@@ -43,7 +48,7 @@ public final class ServeStaticFile {
       String path = String.join("/", parts);
       String mimeType = URLConnection.guessContentTypeFromName(path);
 
-      return new AppsPath(isFile, isUi, mimeType, path);
+      return new AppsPath(isFile, spaApp, mimeType, path);
     }
   }
 
@@ -142,8 +147,8 @@ public final class ServeStaticFile {
     String path = appsPath.path;
     String fallbackFileBase = path + "/index.html";
 
-    if (appsPath.isUi) {
-      fallbackFileBase = "apps/ui/index.html";
+    if (appsPath.spaApp != null) {
+      fallbackFileBase = "apps/" + appsPath.spaApp + "/index.html";
     }
 
     Path internalAppsDirectory = Paths.get(INTERNAL_APP_FOLDER);
