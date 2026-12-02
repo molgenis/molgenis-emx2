@@ -134,7 +134,9 @@ class Publisher:
 
     async def _withdraw_rows(self, staging_table: Table, state: PublishingState):
         """
-        TODO
+        Sets the 'withdrawn' attribute to True for rows which have been deleted
+        from the staging area. Identifies deleted rows in other tables which
+        link to these rows and prevents deletion from those. 
         """
         data_to_withdraw = []
         deleted_ids = state.deleted_ids[staging_table.type]
