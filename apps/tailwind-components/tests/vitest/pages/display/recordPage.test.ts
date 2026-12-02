@@ -116,6 +116,13 @@ describe("record page", () => {
     ]);
   });
 
+  it("says there is no record when the query finds no match and returns null for the table", async () => {
+    fetchGraphqlMock.mockResolvedValue({ Collections: null });
+    const wrapper = await mountAt("Collections/missing");
+
+    expect(wrapper.text()).toContain("No record at Collections/missing.");
+  });
+
   it("shows a Collections record's website and a contact button linking to its contact email, above the sections", async () => {
     fetchGraphqlMock.mockResolvedValue({
       Collections: [
@@ -169,6 +176,10 @@ describe("record page", () => {
   });
 
   it("links a row in a nested list to the parent path, the column's route and the row key", async () => {
+    fetchTableDataMock.mockResolvedValue({
+      rows: [{ resource: { id: "c1" }, name: "pop1" }],
+      count: 1,
+    });
     fetchGraphqlMock.mockResolvedValue({
       Collections: [
         {

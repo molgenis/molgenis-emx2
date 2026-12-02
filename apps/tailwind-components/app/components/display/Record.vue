@@ -2,7 +2,6 @@
 import { computed, ref } from "vue";
 import {
   isColumnValueObject,
-  isColumnValueObjectArray,
   isFileValue,
   type columnValue,
   type columnValueObject,
@@ -14,11 +13,7 @@ import {
   type LegendSection,
 } from "../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../types/types";
-import type {
-  ListSeed,
-  TableConfig,
-  RecordList,
-} from "../../../types/recordConfig";
+import type { TableConfig, RecordList } from "../../../types/recordConfig";
 import type {
   RecordHeading,
   RecordLayout,
@@ -62,7 +57,9 @@ const ownTable = computed(() =>
 
 const visibleColumns = computed(() =>
   props.columns.filter(
-    (column) => !(ownTable.value && column.display && listCount(column) === 0)
+    (column) =>
+      column.role !== "INTERNAL" &&
+      !(ownTable.value && column.display && listCount(column) === 0)
   )
 );
 
@@ -80,16 +77,6 @@ function listTable(column: IColumn): ITableMetaData | undefined {
     ? props.schema?.tables.find(
         (candidate) => candidate.id === column.refTableId
       )
-    : undefined;
-}
-
-function listSeed(column: IColumn): ListSeed | undefined {
-  const rows = props.row[column.id];
-  const count = listCount(column);
-  return listTable(column) &&
-    count !== undefined &&
-    isColumnValueObjectArray(rows)
-    ? { rows, count }
     : undefined;
 }
 
@@ -112,7 +99,6 @@ const lists = computed(() => {
         filter: nestedFilter(column, table),
         pageSize: NESTED_LIST_LIMIT,
         columns: listTable(column)?.columns,
-        seed: listSeed(column),
         rowLabel: rowLabel(column),
         linkTo: listLink(column),
       };

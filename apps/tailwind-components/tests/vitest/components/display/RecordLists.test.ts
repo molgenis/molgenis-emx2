@@ -14,7 +14,6 @@ import RecordsCards from "../../../../app/components/display/records/Cards.vue";
 import RecordsList from "../../../../app/components/display/records/List.vue";
 import RecordsLinks from "../../../../app/components/display/records/Links.vue";
 import RecordsBullets from "../../../../app/components/display/records/Bullets.vue";
-import Pagination from "../../../../app/components/Pagination.vue";
 import { NESTED_LIST_LIMIT } from "../../../../app/utils/deriveRecordQuery";
 import type { ColumnDisplay } from "../../../../../metadata-utils/src/types";
 
@@ -165,16 +164,26 @@ describe("DisplayRecord nested lists", () => {
     expect(definitions[2]?.text()).toContain("human");
   });
 
-  it("seeds the list from the record's own rows and count, and pages past them by the query's limit", async () => {
-    const wrapper = mount(DisplayRecord, {
+  it("filters a REF_ARRAY list by every ref value of the record, past the page size", async () => {
+    const friendsColumn: IColumn = {
+      id: "friends",
+      label: "Friends",
+      columnType: "REF_ARRAY",
+      refTableId: "Pet",
+      refSchemaId: "test-schema",
+      display: "LIST",
+    };
+    const names = Array.from(
+      { length: NESTED_LIST_LIMIT + 5 },
+      (_, index) => `Bird ${index}`
+    );
+    mount(DisplayRecord, {
       props: {
-        columns: [nameColumn, { ...petsColumn, display: "LIST" }],
+        columns: [nameColumn, friendsColumn],
         row: {
           name: "Alice",
-          pets: Array.from({ length: NESTED_LIST_LIMIT }, (_, index) => ({
-            name: `Seeded ${index}`,
-          })),
-          pets_agg: { count: 25 },
+          friends: names.map((name) => ({ name })),
+          friends_agg: { count: names.length },
         },
         tableId: "Owner",
         schema: schemaOf(petTable),
@@ -183,23 +192,27 @@ describe("DisplayRecord nested lists", () => {
     });
     await flushPromises();
 
-    expect(wrapper.text()).toContain("Seeded 0");
-    expect(wrapper.text()).toContain(`1 - ${NESTED_LIST_LIMIT} of 25`);
-    expect(fetchTableMetadataMock).not.toHaveBeenCalled();
-    expect(fetchTableDataMock).not.toHaveBeenCalled();
-
-    wrapper.findComponent(Pagination).vm.$emit("update", 2);
-    await flushPromises();
-
-    expect(fetchTableDataMock).toHaveBeenCalledTimes(1);
     expect(fetchTableDataMock).toHaveBeenCalledWith(
       "test-schema",
       "Pet",
       expect.objectContaining({
-        limit: NESTED_LIST_LIMIT,
-        offset: NESTED_LIST_LIMIT,
+        filter: { _or: names.map((name) => ({ name: { equals: name } })) },
       })
     );
+  });
+
+  it("hides a column with the INTERNAL role from the record, label and value", async () => {
+    const wrapper = mountRecord(
+      [nameColumn, { ...speciesColumn, role: "INTERNAL" }, petsColumn],
+      row
+    );
+    await flushPromises();
+
+    expect(wrapper.findAll("dt").map((term) => term.text())).toEqual([
+      "Name",
+      "Pets",
+    ]);
+    expect(wrapper.text()).not.toContain("human");
   });
 
   it("filters the nested list to the rows that point back at this record", async () => {
@@ -488,6 +501,13 @@ describe("DisplayRecord nested lists", () => {
       });
     }
 
+    beforeEach(() => {
+      fetchTableDataMock.mockResolvedValue({
+        rows: [{ ward: "A", bed: "1", nick: "Tweety" }],
+        count: 1,
+      });
+    });
+
     it("is the column's refLabel when the table has no TITLE role, composite key included", async () => {
       const wrapper = mountVisits(visitColumns);
       await flushPromises();
@@ -533,6 +553,23 @@ describe("DisplayRecord nested lists", () => {
     expect(wrapper.find("h4").exists()).toBe(false);
     expect(fetchTableDataMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["an empty array", []],
+    ["null, as the backend returns an empty selected list", null],
+  ])(
+    "drops a configured list with no _agg count whose fetched value is %s",
+    async (_, empty) => {
+      const wrapper = mountRecord([nameColumn, petsColumn], {
+        name: "Alice",
+        pets: empty,
+      });
+      await flushPromises();
+
+      expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
+      expect(fetchTableDataMock).not.toHaveBeenCalled();
+    }
+  );
 
   it("drops a zero-count list before grouping, so a section holding only it disappears", async () => {
     const wrapper = mountRecord([petsColumn], {

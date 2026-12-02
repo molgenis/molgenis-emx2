@@ -37,7 +37,7 @@ const { data, error } = await useAsyncData(
       tableId: path.tableId,
       schema,
       columns: table.columns,
-      row: response[path.tableId][0] ?? null,
+      row: response[path.tableId]?.[0] ?? null,
       crumbs: path.crumbs,
     };
   }

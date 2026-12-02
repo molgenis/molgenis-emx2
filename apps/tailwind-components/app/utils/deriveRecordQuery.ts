@@ -3,12 +3,10 @@ import type {
   ISchemaMetaData,
   ITableMetaData,
 } from "../../../metadata-utils/src/types";
-import { resolveDisplay } from "./displayUtils";
 
 export const NESTED_LIST_LIMIT = 10;
 
 const FILE_FRAGMENT = "{ id, size, filename, extension, url }";
-const PAGED_TYPES = ["REF_ARRAY", "REFBACK"];
 
 export function deriveRecordQuery(
   schema: ISchemaMetaData,
@@ -41,33 +39,18 @@ function rootSelection(schema: ISchemaMetaData, column: IColumn): string {
   if (!column.display || !column.refTableId || isForeign(schema, column)) {
     return columnSelection(schema, column);
   }
-  const target = findTable(schema, column.refTableId);
-  const shown = resolveDisplay(selectableColumns(target.columns));
-  const shownIds = new Set(
-    [
-      shown.titleColumn,
-      shown.subtitleColumn,
-      shown.descriptionColumn,
-      shown.logoColumn,
-      ...shown.detailColumns,
-    ].flatMap((shownColumn) => (shownColumn ? [shownColumn.id] : []))
-  );
-  const fields = selectableColumns(target.columns)
-    .filter(
-      (candidate) =>
-        (candidate.key === 1 || shownIds.has(candidate.id)) &&
-        !PAGED_TYPES.includes(candidate.columnType)
-    )
+  const keyFields = selectableColumns(
+    findTable(schema, column.refTableId).columns
+  )
+    .filter((candidate) => candidate.key === 1)
     .map((candidate) => columnSelection(schema, candidate))
     .join(" ");
-  const paths = labelPaths(column);
-  const labelFields = paths.length
-    ? pathSelection(schema, target.id, paths)
-    : "";
-  const paged = PAGED_TYPES.includes(column.columnType);
-  return `${column.id}${
-    paged ? `(limit: ${NESTED_LIST_LIMIT})` : ""
-  } { ${fields} ${labelFields} }${paged ? ` ${column.id}_agg { count }` : ""}`;
+  const limit = column.columnType === "REFBACK" ? "(limit: 1)" : "";
+  const count =
+    column.columnType === "REFBACK" || column.columnType === "REF_ARRAY"
+      ? ` ${column.id}_agg { count }`
+      : "";
+  return `${column.id}${limit} { ${keyFields} }${count}`;
 }
 
 function columnSelection(schema: ISchemaMetaData, column: IColumn): string {

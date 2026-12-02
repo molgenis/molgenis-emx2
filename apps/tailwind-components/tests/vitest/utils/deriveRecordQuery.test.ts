@@ -5,10 +5,7 @@ import type {
   ISchemaMetaData,
   ITableMetaData,
 } from "../../../../metadata-utils/src/types";
-import {
-  deriveRecordQuery,
-  NESTED_LIST_LIMIT,
-} from "../../../app/utils/deriveRecordQuery";
+import { deriveRecordQuery } from "../../../app/utils/deriveRecordQuery";
 
 function column(
   id: string,
@@ -131,42 +128,27 @@ describe("deriveRecordQuery", () => {
     expect(query()).toContain("sponsor { name country { code } }");
   });
 
-  test("selects limit and a sibling _agg count for a configured refback", () => {
+  test("selects one row and a count for a configured refback, so an empty one is null and a present one renders", () => {
     const text = query({ Pet: { toys: { display: "LIST" } } });
-    expect(text).toContain(
-      `toys(limit: ${NESTED_LIST_LIMIT}) { name pet { name } color notes } toys_agg { count }`
-    );
+    expect(text).toContain("toys(limit: 1) { name } toys_agg { count }");
   });
 
-  test("selects the columns the roles of a listed table make visible, besides the keys", () => {
+  test("selects all key fields of a configured ref array, without a limit, and a count", () => {
+    const text = query({ Pet: { friends: { display: "LIST" } } });
+    expect(text).toContain("friends { name } friends_agg { count }");
+    expect(text).not.toContain("limit: 10");
+  });
+
+  test("selects no field of a listed table beyond its keys", () => {
     const text = query({
-      Pet: { toys: { display: "LIST" } },
-      Toy: {
-        pet: { role: "TITLE" },
-        color: { role: "DETAIL" },
-        notes: { role: "INTERNAL" },
-      },
+      Pet: { friends: { display: "LIST", refLabelDefault: "${name} ${age}" } },
     });
-    expect(text).toContain(
-      `toys(limit: ${NESTED_LIST_LIMIT}) { name pet { name } color } toys_agg { count }`
-    );
+    expect(text).toContain("friends { name } friends_agg");
   });
 
   test("selects a displayed ref into another schema from its refLabel paths alone, without needing its table", () => {
     expect(query({ Pet: { sponsor: { display: "LIST" } } })).toContain(
       "sponsor { name country { code } }"
-    );
-  });
-
-  test("selects the fields the refLabel of a displayed list reads, besides the keys", () => {
-    const text = query({
-      Pet: {
-        toys: { display: "LIST", refLabelDefault: "${name} ${color}" },
-      },
-      Toy: { notes: { role: "TITLE" } },
-    });
-    expect(text).toMatch(
-      new RegExp(`toys\\(limit: ${NESTED_LIST_LIMIT}\\) \\{[^}]*\\bcolor\\b`)
     );
   });
 
