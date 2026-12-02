@@ -75,7 +75,6 @@ describe("a row in a nested list", () => {
         row: {
           name: "rex",
           visits: [{ pet: { name: "rex" }, date: "2020-01-02", ward: "A,1" }],
-          visits_agg: { count: 1 },
         },
         schema,
         tableId: "Pet",

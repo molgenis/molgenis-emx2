@@ -46,11 +46,7 @@ function rootSelection(schema: ISchemaMetaData, column: IColumn): string {
     .map((candidate) => columnSelection(schema, candidate))
     .join(" ");
   const limit = column.columnType === "REFBACK" ? "(limit: 1)" : "";
-  const count =
-    column.columnType === "REFBACK" || column.columnType === "REF_ARRAY"
-      ? ` ${column.id}_agg { count }`
-      : "";
-  return `${column.id}${limit} { ${keyFields} }${count}`;
+  return `${column.id}${limit} { ${keyFields} }`;
 }
 
 function columnSelection(schema: ISchemaMetaData, column: IColumn): string {

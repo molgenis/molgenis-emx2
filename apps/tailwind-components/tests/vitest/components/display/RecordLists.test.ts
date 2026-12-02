@@ -58,7 +58,6 @@ const row: IRow = {
   name: "Alice",
   species: "human",
   pets: [{ name: "Bird 0" }, { name: "Bird 1" }],
-  pets_agg: { count: 2 },
 };
 
 const layouts = {
@@ -183,7 +182,6 @@ describe("DisplayRecord nested lists", () => {
         row: {
           name: "Alice",
           friends: names.map((name) => ({ name })),
-          friends_agg: { count: names.length },
         },
         tableId: "Owner",
         schema: schemaOf(petTable),
@@ -341,7 +339,6 @@ describe("DisplayRecord nested lists", () => {
           resource: { id: "r1", description: "long text" },
           name: "Alice",
           pets: [{ name: "Bird 0" }],
-          pets_agg: { count: 2 },
         },
         showTableOfContents: false,
       },
@@ -426,7 +423,6 @@ describe("DisplayRecord nested lists", () => {
         row: {
           name: "Alice",
           friends: [{ name: "Bird 0" }, { name: "Bird 1" }],
-          friends_agg: { count: 2 },
         },
         tableId: "Owner",
         schema: schemaOf(),
@@ -485,7 +481,6 @@ describe("DisplayRecord nested lists", () => {
           row: {
             name: "Alice",
             visits: [{ ward: "A", bed: "1", nick: "Tweety" }],
-            visits_agg: { count: 1 },
           },
           tableId: "Owner",
           schema: schemaOf({
@@ -532,7 +527,6 @@ describe("DisplayRecord nested lists", () => {
   it("renders a section whose only field is a list without the list label", async () => {
     const wrapper = mountRecord([petsColumn], {
       pets: row.pets,
-      pets_agg: row.pets_agg,
     });
     await flushPromises();
 
@@ -542,39 +536,27 @@ describe("DisplayRecord nested lists", () => {
     expect(section.findComponent(RecordsList).text()).toContain("Bird 0");
   });
 
-  it("drops a configured list whose count is zero: no list, no label", async () => {
-    const wrapper = mountRecord([nameColumn, speciesColumn, petsColumn], {
-      ...row,
-      pets_agg: { count: 0 },
-    });
-    await flushPromises();
-
-    expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
-    expect(wrapper.find("h4").exists()).toBe(false);
-    expect(fetchTableDataMock).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["an empty array", []],
     ["null, as the backend returns an empty selected list", null],
   ])(
-    "drops a configured list with no _agg count whose fetched value is %s",
+    "drops a configured list whose fetched value is %s: no list, no label",
     async (_, empty) => {
-      const wrapper = mountRecord([nameColumn, petsColumn], {
-        name: "Alice",
+      const wrapper = mountRecord([nameColumn, speciesColumn, petsColumn], {
+        ...row,
         pets: empty,
       });
       await flushPromises();
 
       expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
+      expect(wrapper.find("h4").exists()).toBe(false);
       expect(fetchTableDataMock).not.toHaveBeenCalled();
     }
   );
 
-  it("drops a zero-count list before grouping, so a section holding only it disappears", async () => {
+  it("drops an empty list before grouping, so a section holding only it disappears", async () => {
     const wrapper = mountRecord([petsColumn], {
-      pets: row.pets,
-      pets_agg: { count: 0 },
+      pets: [],
     });
     await flushPromises();
 

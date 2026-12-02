@@ -128,14 +128,15 @@ describe("deriveRecordQuery", () => {
     expect(query()).toContain("sponsor { name country { code } }");
   });
 
-  test("selects one row and a count for a configured refback, so an empty one is null and a present one renders", () => {
+  test("selects one key row of a configured refback, as the record needs only to know it is not empty", () => {
     const text = query({ Pet: { toys: { display: "LIST" } } });
-    expect(text).toContain("toys(limit: 1) { name } toys_agg { count }");
+    expect(text).toContain("toys(limit: 1) { name }");
+    expect(text).not.toContain("_agg");
   });
 
-  test("selects all key fields of a configured ref array, without a limit, and a count", () => {
+  test("selects all key fields of a configured ref array, without a limit", () => {
     const text = query({ Pet: { friends: { display: "LIST" } } });
-    expect(text).toContain("friends { name } friends_agg { count }");
+    expect(text).toContain("friends { name }");
     expect(text).not.toContain("limit: 10");
   });
 
@@ -143,7 +144,8 @@ describe("deriveRecordQuery", () => {
     const text = query({
       Pet: { friends: { display: "LIST", refLabelDefault: "${name} ${age}" } },
     });
-    expect(text).toContain("friends { name } friends_agg");
+    expect(text).toContain("friends { name }");
+    expect(text).not.toContain("age");
   });
 
   test("selects a displayed ref into another schema from its refLabel paths alone, without needing its table", () => {

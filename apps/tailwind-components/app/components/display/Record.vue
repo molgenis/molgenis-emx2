@@ -2,7 +2,6 @@
 import { computed, ref } from "vue";
 import {
   isColumnValueObject,
-  isFileValue,
   type columnValue,
   type columnValueObject,
   type IColumn,
@@ -56,21 +55,8 @@ const ownTable = computed(() =>
 );
 
 const visibleColumns = computed(() =>
-  props.columns.filter(
-    (column) =>
-      column.role !== "INTERNAL" &&
-      !(ownTable.value && column.display && listCount(column) === 0)
-  )
+  props.columns.filter((column) => column.role !== "INTERNAL")
 );
-
-function listCount(column: IColumn): number | undefined {
-  const aggregate = props.row[`${column.id}_agg`];
-  return isColumnValueObject(aggregate) &&
-    !isFileValue(aggregate) &&
-    typeof aggregate.count === "number"
-    ? aggregate.count
-    : undefined;
-}
 
 function listTable(column: IColumn): ITableMetaData | undefined {
   return column.refSchemaId === props.schema?.id

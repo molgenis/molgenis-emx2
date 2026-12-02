@@ -185,7 +185,6 @@ describe("record page", () => {
         {
           id: "c1",
           subpopulations: [{ resource: { id: "c1" }, name: "pop1" }],
-          subpopulations_agg: { count: 1 },
         },
       ],
     });
@@ -233,7 +232,6 @@ describe("record page", () => {
         {
           id: "c1",
           organisationsInvolved: [{ name: "UMCG" }],
-          organisationsInvolved_agg: { count: 1 },
         },
       ],
     });
