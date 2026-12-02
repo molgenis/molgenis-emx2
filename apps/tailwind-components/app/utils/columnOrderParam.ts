@@ -1,3 +1,4 @@
+/** Keeps the column order, including hidden columns, in the URL. */
 import type { IColumnOrderItem } from "../../types/types";
 
 const HIDDEN_PREFIX = "-";

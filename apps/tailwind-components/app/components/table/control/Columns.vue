@@ -35,7 +35,7 @@
         label="Sort by"
         class="mb-5"
         :modelValue="selectedSortMethod"
-        :options="sortMethods"
+        :options="SORT_METHODS"
         @change="handleSortMethodChanged"
       />
 
@@ -99,13 +99,13 @@ import InputCheckboxIcon from "../../input/CheckboxIcon.vue";
 import Button from "../../Button.vue";
 import { UseSortable } from "@vueuse/integrations/useSortable/component";
 
-const SORTING_METHODS = [
+type SortMethod = "Default" | "Ascending" | "Descending" | "Custom";
+const SORT_METHODS: SortMethod[] = [
   "Default",
   "Ascending",
   "Descending",
   "Custom",
-] as const;
-type SortMethod = (typeof SORTING_METHODS)[number];
+];
 
 const props = defineProps<{
   columns: IColumn[];
@@ -119,7 +119,6 @@ const emits = defineEmits<{
 
 const showModal = ref(false);
 const columnsInColumnsSelectModal = ref<IColumnConfig[]>([]);
-const sortMethods = ref<SortMethod[]>([...SORTING_METHODS]);
 const selectedSortMethod = ref<SortMethod>("Default");
 
 watch(() => [props.columns, props.columnOrder], initializeColumns, {
@@ -141,14 +140,14 @@ function initializeColumns() {
   selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
 }
 
-function isSortMethod(value: unknown): value is SortMethod {
-  return SORTING_METHODS.includes(value as SortMethod);
+function isSortMethod(value: string): value is SortMethod {
+  return SORT_METHODS.includes(value as SortMethod);
 }
 
 function sortMethodOf(columns: IColumnConfig[]): SortMethod {
   const ids = (list: IColumnConfig[]) => list.map((column) => column.id).join();
   return (
-    SORTING_METHODS.find(
+    SORT_METHODS.find(
       (method) => ids(orderColumns(method, columns)) === ids(columns)
     ) ?? "Custom"
   );
@@ -200,7 +199,9 @@ function resetToDefault() {
 
 function handleSortMethodChanged(event: Event) {
   const method = (event.target as HTMLSelectElement).value;
-  if (!isSortMethod(method)) return;
+  if (!isSortMethod(method)) {
+    return;
+  }
   selectedSortMethod.value = method;
   columnsInColumnsSelectModal.value = orderColumns(
     method,
