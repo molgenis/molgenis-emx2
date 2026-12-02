@@ -1,1 +1,46 @@
 concept_class_id,concept_class_name,concept_class_concept_id
+Qualifier Value,Qualifier Value,44819021
+Race,Race,44819030
+Record Artifact,Record Artifact,44818999
+Relationship,OMOP Relationship,44819274
+Social Context,Social Context,44819022
+Substance,Substance,44819050
+Undefined,Undefined,44819044
+Unit,Unit,44819072
+Visit Type,Visit Type,44819039
+Vocabulary,OMOP Vocabulary,44819279
+Lab Test,Laboratory Class,45754678
+Clinical Observation,Clinical Class,45754679
+Survey,Surveys,45754681
+Quant Clinical Drug,Quantified Clinical Drug,45754862
+Quant Branded Drug,Quantified Branded Drug,45754863
+Type Concept,Type Concept,581453
+Branded Drug,Semantic Branded Drug,44819063
+Branded Drug Comp,Semantic Branded Drug Component,44819004
+Branded Drug Form,Semantic Branded Drug Form,44819041
+Branded Pack,Brand Name Pack,44818982
+Canonical Unit,Canonical Unit,44819282
+Clinical Drug,Semantic Clinical Drug,44819028
+Clinical Drug Comp,Semantic Clinical Drug Component,44819064
+Clinical Finding,Clinical Finding,44818997
+Concept Class,OMOP Concept Class,44819247
+Context-dependent,Situation with explicit context,44819051
+Death Type,Death Type,44819000
+Domain,Domain,44819025
+Drug Type,Drug Type,44819252
+Ethnicity,Ethnicity,44819035
+Gender,Gender,44819086
+Ingredient,Ingredient,44818981
+Location,Environment or Geographical Location,44819011
+Morph Abnormality,Morphologic Abnormality,44819008
+Obs Period Type,Observation Period Type,44819062
+Observable Entity,Observable Entity,44819029
+Observation Type,Observation Type,44819076
+Organism,Organism,44819043
+Physical Object,Physical Object,44819009
+Procedure,Procedure,44819080
+Procedure Type,Procedure Type,44819272
+CDM,CDM,32522
+Visit,OMOP Visit,44819023
+Physician Specialty,OMOP Physician Specialty,32576
+Multiple Ingredients,Multiple Ingredients,33001

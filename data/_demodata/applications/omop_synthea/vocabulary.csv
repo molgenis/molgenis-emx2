@@ -1,2 +1,23 @@
 vocabulary_id,vocabulary_name,vocabulary_reference,vocabulary_version,vocabulary_concept_id
 None,Vocabulary Shard derived from v5.0 09-APR-22,Vocabulary Shard,v5.0 09-APR-22*,0
+Visit Type,OMOP Visit Type,OMOP generated,,44819150
+Drug Type,OMOP Drug Exposure Type,OMOP generated,,44819126
+Procedure Type,OMOP Procedure Occurrence Type,OMOP generated,,44819128
+LOINC,Logical Observation Identifiers Names and Codes (Regenstrief Institute),http://loinc.org/downloads/loinc,LOINC 2.77,44819102
+Observation Type,OMOP Observation Type,OMOP generated,,44819129
+Condition Type,OMOP Condition Occurrence Type,OMOP generated,,44819127
+Obs Period Type,OMOP Observation Period Type,OMOP generated,,44819149
+Ethnicity,OMOP Ethnicity,OMOP generated,,44819134
+Race,Race and Ethnicity Code Set (USBC),http://www.cdc.gov/nchs/data/dvs/Race_Ethnicity_CodeSet.pdf,Version 1.0,44819109
+Visit,OMOP Visit,OMOP generated,Visit 20211216,44819119
+Gender,OMOP Gender,OMOP generated,,44819108
+Medicare Specialty,Medicare provider/supplier specialty codes (CMS),http://www.cms.gov/Medicare/Provider-Enrollment-and-Certification/MedicareProviderSupEnroll/Taxonomy.html,2018-06-26 Specialty,44819138
+Relationship,OMOP Relationship,OMOP generated,,44819235
+Domain,OMOP Domain,OMOP generated,,44819147
+RxNorm,RxNorm (NLM),http://www.nlm.nih.gov/research/umls/rxnorm/docs/rxnormfiles.html,RxNorm 20240506,44819104
+CDM,OMOP Common DataModel,https://github.com/OHDSI/CommonDataModel,CDM v6.0.0,32485
+Vocabulary,OMOP Vocabulary,OMOP generated,,44819232
+Type Concept,OMOP Type Concept,OMOP generated,Type Concept 20221030,32808
+Concept Class,OMOP Concept Class,OMOP generated,,44819233
+UCUM,Unified Code for Units of Measure (Regenstrief Institute),http://aurora.regenstrief.org/~ucum/ucum.html#section-Alphabetic-Index,Version 1.8.2,44819107
+SNOMED,Systematic Nomenclature of Medicine - Clinical Terms (IHTSDO),http://www.nlm.nih.gov/research/umls/licensedcontent/umlsknowledgesources.html,2024-02-01 SNOMED CT International Edition; 2024-03-01 SNOMED CT US Edition; 2024-04-10 SNOMED CT UK Edition,44819097

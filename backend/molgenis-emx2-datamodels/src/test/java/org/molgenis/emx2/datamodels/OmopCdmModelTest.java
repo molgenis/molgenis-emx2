@@ -73,6 +73,13 @@ class OmopCdmModelTest {
         e.getMessage());
   }
 
+  private static List<String> keyColumns(Schema schema, String table) {
+    return schema.getTable(table).getMetadata().getColumns().stream()
+        .filter(c -> c.getKey() == 1)
+        .map(Column::getName)
+        .toList();
+  }
+
   private static Row fieldOfType(String type) {
     return Row.row("cdmTableName", "person", "cdmFieldName", "person_id", "cdmDatatype", type);
   }
@@ -103,12 +110,26 @@ class OmopCdmModelTest {
           column.getRefTableName(),
           where);
       assertEquals(OmopCdmTransform.isYes(field, "isRequired"), column.isRequired(), where);
-      assertEquals(OmopCdmTransform.isYes(field, "isPrimaryKey") ? 1 : 0, column.getKey(), where);
+      assertEquals(OmopCdmTransform.isKey(field) ? 1 : 0, column.getKey(), where);
       assertEquals(OmopCdmTransform.description(field), column.getDescriptions().get("en"), where);
-      if (OmopCdmTransform.isYes(field, "isPrimaryKey")) {
+      if (OmopCdmTransform.isKey(field)) {
         tablesWithKey.add(tableName);
       }
     }
+
+    assertEquals(
+        List.of("person_id"), keyColumns(schema, "death"), "death must be keyed on person_id");
+    assertEquals(
+        Set.of("concept_id_1", "concept_id_2", "relationship_id"),
+        Set.copyOf(keyColumns(schema, "concept_relationship")));
+    assertEquals(3, keyColumns(schema, "concept_relationship").size());
+    Set<String> tablesWithId = new HashSet<>();
+    for (String name : schema.getTableNames()) {
+      if (schema.getTable(name).getMetadata().getColumn(OmopCdmTransform.ID) != null) {
+        tablesWithId.add(name);
+      }
+    }
+    assertEquals(Set.of("cdm_source", "fact_relationship", "episode_event"), tablesWithId);
 
     for (Row table : tables) {
       String tableName = table.getString("cdmTableName");
@@ -129,16 +150,16 @@ class OmopCdmModelTest {
     assertFalse(tablesWithKey.isEmpty());
 
     TableMetadata concept = schema.getTable("concept").getMetadata();
-    assertEquals(ColumnType.STRING, concept.getColumn("domain_id").getColumnType());
-    assertEquals(ColumnType.STRING, concept.getColumn("vocabulary_id").getColumnType());
-    assertEquals(ColumnType.STRING, concept.getColumn("concept_class_id").getColumnType());
-    assertEquals(
-        ColumnType.STRING,
-        schema
-            .getTable("concept_relationship")
-            .getMetadata()
-            .getColumn("relationship_id")
-            .getColumnType());
+    for (String column : List.of("domain_id", "vocabulary_id", "concept_class_id")) {
+      assertEquals(ColumnType.REF, concept.getColumn(column).getColumnType(), column);
+    }
+    assertEquals("domain", concept.getColumn("domain_id").getRefTableName());
+    assertEquals("vocabulary", concept.getColumn("vocabulary_id").getRefTableName());
+    assertEquals("concept_class", concept.getColumn("concept_class_id").getRefTableName());
+    Column relationshipId =
+        schema.getTable("concept_relationship").getMetadata().getColumn("relationship_id");
+    assertEquals(ColumnType.REF, relationshipId.getColumnType());
+    assertEquals("relationship", relationshipId.getRefTableName());
     Column gender = schema.getTable("person").getMetadata().getColumn("gender_concept_id");
     assertEquals(ColumnType.REF, gender.getColumnType());
     assertEquals("concept", gender.getRefTableName());
