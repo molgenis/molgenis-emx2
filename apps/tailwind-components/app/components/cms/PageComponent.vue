@@ -394,6 +394,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Data highlights')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
