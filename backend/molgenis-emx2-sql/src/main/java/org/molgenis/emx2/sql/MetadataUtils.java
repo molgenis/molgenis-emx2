@@ -60,7 +60,6 @@ public final class MetadataUtils {
       field(name("column_name"), VARCHAR.nullable(false));
   private static final Field<String> COLUMN_FORM_LABEL =
       field(name("form_label"), VARCHAR.nullable(true));
-  private static final Field<String> COLUMN_ROLE = field(name("role"), VARCHAR.nullable(true));
   private static final Field<String> COLUMN_DISPLAY =
       field(name("display"), VARCHAR.nullable(true));
   private static final Field<JSON> COLUMN_LABEL = field(name("label"), JSON.nullable(false));
@@ -255,7 +254,6 @@ public final class MetadataUtils {
                         COLUMN_ALLOWED_VALUES,
                         COLUMN_VISIBLE,
                         COLUMN_FORM_LABEL,
-                        COLUMN_ROLE,
                         COLUMN_DISPLAY)
                     .constraints(
                         primaryKey(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME),
@@ -574,7 +572,6 @@ public final class MetadataUtils {
             COLUMN_PROFILES,
             COLUMN_VISIBLE,
             COLUMN_ALLOWED_VALUES,
-            COLUMN_ROLE,
             COLUMN_DISPLAY)
         .values(
             column.getTable().getSchema().getName(),
@@ -602,7 +599,6 @@ public final class MetadataUtils {
             column.getProfiles(),
             column.getVisible(),
             column.getAllowedValues(),
-            Objects.toString(column.getRole(), null),
             Objects.toString(column.getDisplay(), null))
         .onConflict(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME)
         .doUpdate()
@@ -628,7 +624,6 @@ public final class MetadataUtils {
         .set(COLUMN_VISIBLE, column.getVisible())
         .set(COLUMN_DEFAULT, column.getDefaultValue())
         .set(COLUMN_ALLOWED_VALUES, column.getAllowedValues())
-        .set(COLUMN_ROLE, Objects.toString(column.getRole(), null))
         .set(COLUMN_DISPLAY, Objects.toString(column.getDisplay(), null))
         .execute();
   }
@@ -672,9 +667,6 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
-    c.setRole(
-        ColumnRole.parse(
-            col.get(COLUMN_ROLE, String.class), col.get(TABLE_NAME, String.class), c.getName()));
     c.setDisplay(
         ColumnDisplay.parse(
             col.get(COLUMN_DISPLAY, String.class), col.get(TABLE_NAME, String.class), c.getName()));

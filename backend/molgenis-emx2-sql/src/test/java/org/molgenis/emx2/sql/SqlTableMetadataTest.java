@@ -64,6 +64,33 @@ class SqlTableMetadataTest {
     assertTrue(exception.getMessage().contains("ontologyDisplay.term"), exception.getMessage());
   }
 
+  @Test
+  void givenRowPartDisplay_whenCreatingTable_thenAcceptedOnAnyColumnType() {
+    Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(SCHEMA_NAME);
+    schema.create(TableMetadata.table("target").add(Column.column("id").setPkey()));
+    schema.create(TableMetadata.table("terms").setTableType(TableType.ONTOLOGIES));
+
+    Table table =
+        schema.create(
+            TableMetadata.table("rowParts")
+                .add(Column.column("id").setPkey())
+                .add(Column.column("text").setDisplay(ColumnDisplay.HIDDEN))
+                .add(Column.column("count", ColumnType.INT).setDisplay(ColumnDisplay.TITLE))
+                .add(
+                    Column.column("term", ColumnType.ONTOLOGY)
+                        .setRefTable("terms")
+                        .setDisplay(ColumnDisplay.DETAIL))
+                .add(
+                    Column.column("link", ColumnType.REF)
+                        .setRefTable("target")
+                        .setDisplay(ColumnDisplay.HIDDEN)));
+
+    assertEquals(ColumnDisplay.HIDDEN, table.getMetadata().getColumn("text").getDisplay());
+    assertEquals(ColumnDisplay.TITLE, table.getMetadata().getColumn("count").getDisplay());
+    assertEquals(ColumnDisplay.DETAIL, table.getMetadata().getColumn("term").getDisplay());
+    assertEquals(ColumnDisplay.HIDDEN, table.getMetadata().getColumn("link").getDisplay());
+  }
+
   private static Column flavour(String name, ColumnType type) {
     return Column.column(name, type).setRefTable("target").setDisplay(ColumnDisplay.LINKS);
   }

@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.ColumnDisplay;
-import org.molgenis.emx2.ColumnRole;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Semantic;
@@ -51,7 +50,6 @@ public class Column {
   private String[] semantics = null;
   private String[] profiles = null;
   private String[] allowedValues = null;
-  private String role;
   private String display;
 
   private boolean inherited = false;
@@ -127,7 +125,6 @@ public class Column {
             ? null
             : stream(column.getSemantics()).map(Semantic::toString).toArray(String[]::new);
     this.allowedValues = column.getAllowedValues();
-    this.role = Objects.toString(column.getRole(), null);
     this.display = Objects.toString(column.getDisplay(), null);
     this.visible = column.getVisible();
     this.computed = column.getComputed();
@@ -176,7 +173,6 @@ public class Column {
     if (tableName == null && tm != null) {
       tableName = tm.getTableName();
     }
-    c.setRole(ColumnRole.parse(role, tableName, name));
     c.setDisplay(ColumnDisplay.parse(display, tableName, name));
 
     // ignore inherited
@@ -471,14 +467,6 @@ public class Column {
     this.heading = heading;
   }
 
-  public String getRole() {
-    return role;
-  }
-
-  public void setRole(String role) {
-    this.role = role;
-  }
-
   public String getDisplay() {
     return display;
   }
@@ -510,7 +498,6 @@ public class Column {
         && Objects.equals(description, column.description)
         && Objects.equals(labels, column.labels)
         && Objects.equals(formLabel, column.formLabel)
-        && Objects.equals(role, column.role)
         && Objects.equals(display, column.display)
         && Objects.equals(oldName, column.oldName)
         && Objects.equals(key, column.key)
@@ -551,7 +538,6 @@ public class Column {
         description,
         labels,
         formLabel,
-        role,
         display,
         drop,
         oldName,
@@ -608,9 +594,7 @@ public class Column {
         + '\''
         + ", labels="
         + labels
-        + ", role='"
-        + role
-        + "', display='"
+        + ", display='"
         + display
         + "', formLabel='"
         + formLabel

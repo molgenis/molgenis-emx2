@@ -245,7 +245,7 @@ public final class Migrations {
           }
 
           if (version < 39) {
-            executeMigrationFile(tdb, "migration38.sql", "add column_metadata.role and display");
+            executeMigrationFile(tdb, "migration38.sql", "add column_metadata.display");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION

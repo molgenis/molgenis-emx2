@@ -18,8 +18,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.ColumnDisplay;
-import org.molgenis.emx2.ColumnRole;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
@@ -41,11 +41,10 @@ class TestGraphqlSchemaTables {
   private static final String LINK_TABLE = "Link";
   private static final String LINK_REF_COLUMN = "note";
   private static final String LINK_LABEL_COLUMN = "label";
-  private static final String ROLE_TABLE = "Described";
-  private static final String ROLE_TITLE_COLUMN = "headline";
-  private static final String ROLE_REF_COLUMN = "target";
-  private static final String ROLE_DISPLAY_QUERY =
-      "{_schema{tables{name,columns{name,role,display}}}}";
+  private static final String DISPLAY_TABLE = "Described";
+  private static final String DISPLAY_TITLE_COLUMN = "headline";
+  private static final String DISPLAY_REF_COLUMN = "target";
+  private static final String DISPLAY_QUERY = "{_schema{tables{name,columns{name,display}}}}";
   private static final String TABLES_QUERY =
       "{_schema{tables{name,inheritName,inheritSchemaName,inheritId,rowLabelTemplate,columns{name,inherited}}}}";
 
@@ -58,7 +57,7 @@ class TestGraphqlSchemaTables {
     database.dropSchemaIfExists(PARENT_SCHEMA);
     Schema parent = database.createSchema(PARENT_SCHEMA);
     parent.create(
-        table(PARENT_TABLE).add(column(PARENT_COLUMN).setPkey().setRole(ColumnRole.TITLE)));
+        table(PARENT_TABLE).add(column(PARENT_COLUMN).setPkey().setDisplay(ColumnDisplay.TITLE)));
     Schema child = database.createSchema(CHILD_SCHEMA);
     child.create(
         table(CHILD_TABLE)
@@ -76,11 +75,11 @@ class TestGraphqlSchemaTables {
                     .setKey(1))
             .add(column(LINK_LABEL_COLUMN).setRequired(true).setKey(1)));
     child.create(
-        table(ROLE_TABLE)
+        table(DISPLAY_TABLE)
             .add(column("id").setPkey())
-            .add(column(ROLE_TITLE_COLUMN).setRole(ColumnRole.SUBTITLE))
+            .add(column(DISPLAY_TITLE_COLUMN).setDisplay(ColumnDisplay.SUBTITLE))
             .add(
-                column(ROLE_REF_COLUMN)
+                column(DISPLAY_REF_COLUMN)
                     .setType(REF_ARRAY)
                     .setRefTable(NON_INHERITING_TABLE)
                     .setDisplay(ColumnDisplay.CARDS)));
@@ -168,55 +167,55 @@ class TestGraphqlSchemaTables {
   }
 
   @Test
-  void schemaExposesRoleAndDisplayAndKeepsThemThroughChange() throws IOException {
-    JsonNode described = tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE);
-    assertEquals("SUBTITLE", columnField(described, ROLE_TITLE_COLUMN, "role"));
-    assertEquals("CARDS", columnField(described, ROLE_REF_COLUMN, "display"));
-    assertEquals("", columnField(described, "id", "role"));
-    assertEquals("", columnField(described, ROLE_TITLE_COLUMN, "display"));
+  void schemaExposesDisplayAndKeepsItThroughChange() throws IOException {
+    JsonNode described = tableByName(execute(DISPLAY_QUERY), DISPLAY_TABLE);
+    assertEquals("SUBTITLE", columnField(described, DISPLAY_TITLE_COLUMN, "display"));
+    assertEquals("CARDS", columnField(described, DISPLAY_REF_COLUMN, "display"));
+    assertEquals("", columnField(described, "id", "display"));
     assertEquals(
         "TITLE",
-        columnField(tableByName(execute(ROLE_DISPLAY_QUERY), CHILD_TABLE), PARENT_COLUMN, "role"));
+        columnField(tableByName(execute(DISPLAY_QUERY), CHILD_TABLE), PARENT_COLUMN, "display"));
 
     execute(
         """
         mutation{change(tables:[{name:"%s",columns:[
           {name:"id",key:1},
-          {name:"%s",role:"title"},
+          {name:"%s",display:"title"},
           {name:"%s",columnType:"REF_ARRAY",refTableName:"%s",display:"links"}
         ]}]){message}}"""
-            .formatted(ROLE_TABLE, ROLE_TITLE_COLUMN, ROLE_REF_COLUMN, NON_INHERITING_TABLE));
+            .formatted(
+                DISPLAY_TABLE, DISPLAY_TITLE_COLUMN, DISPLAY_REF_COLUMN, NON_INHERITING_TABLE));
 
-    described = tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE);
-    assertEquals("TITLE", columnField(described, ROLE_TITLE_COLUMN, "role"));
-    assertEquals("LINKS", columnField(described, ROLE_REF_COLUMN, "display"));
+    described = tableByName(execute(DISPLAY_QUERY), DISPLAY_TABLE);
+    assertEquals("TITLE", columnField(described, DISPLAY_TITLE_COLUMN, "display"));
+    assertEquals("LINKS", columnField(described, DISPLAY_REF_COLUMN, "display"));
 
     execute(
         """
         mutation{change(tables:[{name:"%s",columns:[
           {name:"id",key:1},
-          {name:"%s",role:""},
+          {name:"%s",display:""},
           {name:"%s",columnType:"REF_ARRAY",refTableName:"%s",display:" "}
         ]}]){message}}"""
-            .formatted(ROLE_TABLE, ROLE_TITLE_COLUMN, ROLE_REF_COLUMN, NON_INHERITING_TABLE));
+            .formatted(
+                DISPLAY_TABLE, DISPLAY_TITLE_COLUMN, DISPLAY_REF_COLUMN, NON_INHERITING_TABLE));
 
-    described = tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE);
-    assertEquals("", columnField(described, ROLE_TITLE_COLUMN, "role"));
-    assertEquals("", columnField(described, ROLE_REF_COLUMN, "display"));
+    described = tableByName(execute(DISPLAY_QUERY), DISPLAY_TABLE);
+    assertEquals("", columnField(described, DISPLAY_TITLE_COLUMN, "display"));
+    assertEquals("", columnField(described, DISPLAY_REF_COLUMN, "display"));
   }
 
   @ParameterizedTest
   @CsvSource(
       delimiter = '|',
       value = {
-        "STRING|role:\"headline\"|Unknown role 'headline'",
         "STRING|display:\"grid\"|Unknown display 'grid'",
         "STRING|display:\"cards\"|display",
         "ONTOLOGY|refTableName:\"Note\",display:\"cards\"|display",
-        "HEADING|role:\"title\"|role",
-        "SECTION|role:\"title\"|role"
+        "HEADING|display:\"title\"|display",
+        "SECTION|display:\"title\"|display"
       })
-  void invalidRoleOrDisplayIsRefusedNamingTableAndColumnThroughChangeTables(
+  void invalidDisplayIsRefusedNamingTableAndColumnThroughChangeTables(
       String type, String field, String reason) throws IOException {
     String column = "bad" + type;
     String mutation =
@@ -224,52 +223,51 @@ class TestGraphqlSchemaTables {
         mutation{change(tables:[{name:"%s",columns:[
           {name:"%s",columnType:"%s",%s}
         ]}]){message}}"""
-            .formatted(ROLE_TABLE, column, type, field);
+            .formatted(DISPLAY_TABLE, column, type, field);
 
     MolgenisException e = assertThrows(MolgenisException.class, () -> execute(mutation));
 
     assertTrue(e.getMessage().contains(reason), e.getMessage());
-    assertTrue(e.getMessage().contains(ROLE_TABLE), e.getMessage());
+    assertTrue(e.getMessage().contains(DISPLAY_TABLE), e.getMessage());
     assertTrue(e.getMessage().contains(column), e.getMessage());
-    assertFalse(execute(ROLE_DISPLAY_QUERY).toString().contains(column));
+    assertFalse(execute(DISPLAY_QUERY).toString().contains(column));
   }
 
   @ParameterizedTest
-  @CsvSource({"display,cards", "role,headline"})
-  void invalidRoleOrDisplayIsRefusedNamingTableAndColumnThroughChangeColumns(
-      String field, String value) throws IOException {
+  @ValueSource(strings = {"cards", "grid"})
+  void invalidDisplayIsRefusedNamingTableAndColumnThroughChangeColumns(String value)
+      throws IOException {
     String mutation =
         """
-        mutation{change(columns:[{table:"%s",name:"badColumns",columnType:"STRING",%s:"%s"}]){message}}"""
-            .formatted(ROLE_TABLE, field, value);
+        mutation{change(columns:[{table:"%s",name:"badColumns",columnType:"STRING",display:"%s"}]){message}}"""
+            .formatted(DISPLAY_TABLE, value);
 
     MolgenisException e = assertThrows(MolgenisException.class, () -> execute(mutation));
 
-    assertTrue(e.getMessage().contains(ROLE_TABLE), e.getMessage());
+    assertTrue(e.getMessage().contains(DISPLAY_TABLE), e.getMessage());
     assertTrue(e.getMessage().contains("badColumns"), e.getMessage());
-    assertFalse(execute(ROLE_DISPLAY_QUERY).toString().contains("badColumns"));
+    assertFalse(execute(DISPLAY_QUERY).toString().contains("badColumns"));
   }
 
   @ParameterizedTest
-  @CsvSource({"alterString,STRING,display", "alterHeading,HEADING,role"})
-  void invalidRoleOrDisplayOnAnExistingColumnIsRefusedAndLeavesItUnchanged(
-      String column, String type, String field) throws IOException {
+  @CsvSource({"alterString,STRING,cards", "alterHeading,HEADING,title"})
+  void invalidDisplayOnAnExistingColumnIsRefusedAndLeavesItUnchanged(
+      String column, String type, String value) throws IOException {
     execute(
         """
         mutation{change(tables:[{name:"%s",columns:[{name:"%s",columnType:"%s"}]}]){message}}"""
-            .formatted(ROLE_TABLE, column, type));
-    String value = "display".equals(field) ? "cards" : "title";
+            .formatted(DISPLAY_TABLE, column, type));
     String alter =
         """
-        mutation{change(columns:[{table:"%s",name:"%s",oldName:"%s",columnType:"%s",%s:"%s"}]){message}}"""
-            .formatted(ROLE_TABLE, column, column, type, field, value);
+        mutation{change(columns:[{table:"%s",name:"%s",oldName:"%s",columnType:"%s",display:"%s"}]){message}}"""
+            .formatted(DISPLAY_TABLE, column, column, type, value);
 
     MolgenisException e = assertThrows(MolgenisException.class, () -> execute(alter));
 
-    assertTrue(e.getMessage().contains(ROLE_TABLE), e.getMessage());
+    assertTrue(e.getMessage().contains(DISPLAY_TABLE), e.getMessage());
     assertTrue(e.getMessage().contains(column), e.getMessage());
     assertEquals(
-        "", columnField(tableByName(execute(ROLE_DISPLAY_QUERY), ROLE_TABLE), column, field));
+        "", columnField(tableByName(execute(DISPLAY_QUERY), DISPLAY_TABLE), column, "display"));
   }
 
   private static String columnField(JsonNode table, String columnName, String field) {

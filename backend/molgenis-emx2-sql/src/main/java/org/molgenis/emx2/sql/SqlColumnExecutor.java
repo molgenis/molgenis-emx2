@@ -402,14 +402,16 @@ public final class SqlColumnExecutor {
     c.setAllowedValues(trimmed);
   }
 
-  static void validateRoleAndDisplay(Column c) {
+  static void validateDisplay(Column c) {
     ColumnType type = c.getColumnType();
     String problem = null;
-    if (c.getDisplay() != null
-        && (!type.isReference() || type == ONTOLOGY || type == ONTOLOGY_ARRAY)) {
-      problem = "display can only be set on a reference column, not on " + type;
-    } else if (c.getRole() != null && c.isHeading()) {
-      problem = "role cannot be set on a " + type + " column";
+    ColumnDisplay display = c.getDisplay();
+    if (display != null && display.isLayout()) {
+      if (!type.isReference() || type == ONTOLOGY || type == ONTOLOGY_ARRAY) {
+        problem = "display " + display + " can only be set on a reference column, not on " + type;
+      }
+    } else if (display != null && c.isHeading()) {
+      problem = "display " + display + " cannot be set on a " + type + " column";
     }
     if (problem != null) {
       throw new MolgenisException(

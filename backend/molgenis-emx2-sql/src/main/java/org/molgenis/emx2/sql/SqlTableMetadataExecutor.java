@@ -65,7 +65,7 @@ final class SqlTableMetadataExecutor {
 
     // then create columns
     for (Column column : table.getNonInheritedColumns()) {
-      validateRoleAndDisplay(column);
+      validateDisplay(column);
       if (!column.isHeading()) {
         validateColumn(column);
         if (!column.isInherited()) {
