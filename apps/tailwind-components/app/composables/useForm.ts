@@ -235,7 +235,7 @@ export default function useForm(
         }),
       };
 
-      console.log('hallo nog een keer');
+      console.log("hallo nog een keer");
 
       sections.value.push(section);
     }
