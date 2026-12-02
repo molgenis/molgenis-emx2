@@ -226,38 +226,45 @@ Text value that describes the column, or when columnName is empty, the table.
 
 Optional string value that defines a label to shown when the field is used within the context of a form.
 
-### role
-
-Optional. Says what a column is when the rows of its table are listed in a nested list. Write it in any case; the sheet export writes it in lowercase.
-
-| role          | meaning                                  |
-|---------------|------------------------------------------|
-| `title`       | the title of the row                     |
-| `subtitle`    | the line under the title                 |
-| `description` | the description of the row               |
-| `logo`        | the logo or image of the row             |
-| `detail`      | a field shown in the detail of the row   |
-| `internal`    | a field kept out of the row's display    |
-
-When more than one column of a table has the role `title`, the first by position is the title.
-
-Once any column of a table has a role, a row of that table in a nested list shows only the columns that have a role. A table that sets only `title` loses the default description and detail columns, so set `description` and `detail` too. A column with the role `internal` is never shown in a list row.
-
-A column role is not a permission role. It has nothing to do with the roles of schema members.
-
 ### display
 
-Optional. Says which layout shows the list of rows behind a `ref`, `ref_array`, `refback`, `select`, `radio`, `multiselect` or `checkbox` column. An `ontology` column takes no display. Write it in any case; the sheet export writes it in lowercase.
+Optional. Says how a column shows when MOLGENIS displays a record. It does not change the
+edit form. The value is case-insensitive. The sheet export writes it in lowercase.
 
-| display   | layout                          |
-|-----------|---------------------------------|
-| `table`   | a table of the rows             |
-| `cards`   | a card for each row             |
-| `list`    | a list of the rows              |
-| `links`   | a link for each row             |
+A column takes one display value. The value is one of two kinds.
+
+**The part of a row.** These values apply when the rows of a table appear in a list, for
+example as cards on the page of another record.
+
+| display       | the column shows as                    |
+|---------------|----------------------------------------|
+| `title`       | the title of the row                   |
+| `subtitle`    | the line under the title               |
+| `description` | the description of the row             |
+| `logo`        | the logo or image of the row           |
+| `detail`      | a field in the detail of the row       |
+| `hidden`      | nothing, on the record page or in a list |
+
+When more than one column has the display `title`, the first by position is the title.
+
+When any column of a table has one of these values, a row of that table in a list shows only
+those columns. A table that sets only `title` loses the default description and detail
+columns, so set `description` and `detail` too.
+
+**The layout of a nested list.** These values apply to a `ref`, `ref_array`, `refback`,
+`select`, `radio`, `multiselect` or `checkbox` column. On the record page, the rows behind
+the column show as a section in that layout. An `ontology` column takes none of them.
+
+| display   | layout                           |
+|-----------|----------------------------------|
+| `table`   | a table of the rows              |
+| `cards`   | a card for each row              |
+| `list`    | a list of the rows               |
+| `links`   | a link for each row              |
 | `bullets` | a bulleted list of the row names |
 
-An unknown `role` or `display` value is an error that names the table and the column.
+An unknown value, or a layout value on a column that is not a reference, is an error that
+names the table and the column.
 
 ## Cross-references
 
