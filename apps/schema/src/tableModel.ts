@@ -1,5 +1,9 @@
-import { isReferenceType } from "metadata-utils";
-import type { IColumn } from "metadata-utils";
+import {
+  COLUMN_DISPLAYS,
+  COLUMN_ROW_DISPLAYS,
+  isReferenceType,
+} from "metadata-utils";
+import type { ColumnDisplay, IColumn } from "metadata-utils";
 
 export interface EditorColumn extends Omit<Partial<IColumn>, "table"> {
   table: string;
@@ -102,19 +106,20 @@ function removeComputedFields(table: EditorTable): EditorTable {
   return table;
 }
 
-export function hasDisplay(columnType?: string): boolean {
-  return isReferenceType(columnType ?? "");
-}
-
-export function hasRole(columnType?: string): boolean {
-  return !["HEADING", "SECTION"].includes(columnType ?? "");
+export function displayOptions(columnType?: string): readonly ColumnDisplay[] {
+  if (["HEADING", "SECTION"].includes(columnType ?? "")) {
+    return [];
+  }
+  return isReferenceType(columnType ?? "")
+    ? COLUMN_DISPLAYS
+    : COLUMN_ROW_DISPLAYS;
 }
 
 function cleanValues(column: EditorColumn): void {
-  if (!hasRole(column.columnType)) {
-    delete column.role;
-  }
-  if (!hasDisplay(column.columnType)) {
+  if (
+    column.display &&
+    !displayOptions(column.columnType).includes(column.display)
+  ) {
     delete column.display;
   }
   if (!["ENUM", "ENUM_ARRAY"].includes(column.columnType ?? "")) {

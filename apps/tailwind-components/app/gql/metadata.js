@@ -31,7 +31,6 @@ export default gql`
           required
           readonly
           semantics
-          role
           display
           description
           defaultValue

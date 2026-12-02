@@ -21,7 +21,7 @@ vi.mock("../../../../app/composables/fetchTableMetadata", () => ({
 const visitColumns: IColumn[] = [
   { id: "pet", label: "Pet", columnType: "REF", refTableId: "Pet", key: 1 },
   { id: "date", label: "Date", columnType: "DATE", key: 1 },
-  { id: "ward", label: "Ward", columnType: "STRING", key: 1, role: "TITLE" },
+  { id: "ward", label: "Ward", columnType: "STRING", key: 1, display: "TITLE" },
 ];
 
 const petColumns: IColumn[] = [

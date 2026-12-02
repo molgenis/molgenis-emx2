@@ -49,14 +49,6 @@ test("schema editor query selects the allowed values of a column", () => {
   );
 });
 
-test("schema editor query selects the role of a column", () => {
-  const paths = selectedFieldPaths(utilsSource);
-  assert.ok(
-    paths.includes("_schema.tables.columns.role"),
-    `expected _schema.tables.columns.role in ${JSON.stringify(paths)}`
-  );
-});
-
 test("schema editor query selects the display of a column", () => {
   const paths = selectedFieldPaths(utilsSource);
   assert.ok(

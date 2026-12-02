@@ -1,8 +1,9 @@
 import type {
-  ColumnRole,
+  ColumnRowDisplay,
   IColumn,
   IRow,
 } from "../../../metadata-utils/src/types";
+import { isListDisplay } from "../../../metadata-utils/src/types";
 
 export interface ResolvedDisplay {
   titleColumn?: IColumn;
@@ -30,16 +31,18 @@ export function resolveDisplay(
     label: rowLabel.label,
     columnType: "STRING",
   };
-  const columns = allColumns.filter((column) => column.role !== "INTERNAL");
-  if (columns.some((column) => column.role)) {
-    const withRole = (role: ColumnRole) =>
-      columns.find((column) => column.role === role);
+  const columns = allColumns.filter((column) => column.display !== "HIDDEN");
+  if (
+    columns.some((column) => column.display && !isListDisplay(column.display))
+  ) {
+    const withDisplay = (display: ColumnRowDisplay) =>
+      columns.find((column) => column.display === display);
     return {
-      titleColumn: withRole("TITLE") ?? labelColumn,
-      subtitleColumn: withRole("SUBTITLE"),
-      descriptionColumn: withRole("DESCRIPTION"),
-      logoColumn: withRole("LOGO"),
-      detailColumns: columns.filter((column) => column.role === "DETAIL"),
+      titleColumn: withDisplay("TITLE") ?? labelColumn,
+      subtitleColumn: withDisplay("SUBTITLE"),
+      descriptionColumn: withDisplay("DESCRIPTION"),
+      logoColumn: withDisplay("LOGO"),
+      detailColumns: columns.filter((column) => column.display === "DETAIL"),
     };
   }
   const titleColumn = labelColumn ?? defaultTitleColumn(columns);

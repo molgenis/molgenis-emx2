@@ -1,6 +1,6 @@
 import type { RowLabel } from "../app/utils/displayUtils";
 import type {
-  ColumnDisplay,
+  ColumnListDisplay,
   IColumn,
   IRow,
 } from "../../metadata-utils/src/types";
@@ -14,7 +14,7 @@ export interface TableConfig {
 }
 
 export interface RecordList {
-  layout: ColumnDisplay;
+  layout: ColumnListDisplay;
   schemaId: string;
   tableId: string;
   filter: Record<string, unknown>;

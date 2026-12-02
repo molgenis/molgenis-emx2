@@ -253,7 +253,7 @@ test("a column changed away from enum does not save its allowed values", async (
   assert.ok(!("allowedValues" in table.columns[1]));
 });
 
-test("a column changed away from the ref types does not save its display", async () => {
+test("a column keeps only the displays its type allows", async () => {
   const { toSaveTables } = await import(moduleUrl);
   const [table] = toSaveTables(
     saveColumns([
@@ -267,6 +267,10 @@ test("a column changed away from the ref types does not save its display", async
       { name: "h", table: "T", columnType: "MULTISELECT", display: "BULLETS" },
       { name: "i", table: "T", columnType: "CHECKBOX", display: "BULLETS" },
       { name: "j", table: "T", columnType: "ONTOLOGY_ARRAY", display: "LIST" },
+      { name: "k", table: "T", columnType: "STRING", display: "TITLE" },
+      { name: "l", table: "T", columnType: "REF", display: "HIDDEN" },
+      { name: "m", table: "T", columnType: "HEADING", display: "TITLE" },
+      { name: "n", table: "T", columnType: "SECTION", display: "DETAIL" },
     ])
   );
   assert.deepStrictEqual(
@@ -282,21 +286,10 @@ test("a column changed away from the ref types does not save its display", async
       "BULLETS",
       "BULLETS",
       undefined,
+      "TITLE",
+      "HIDDEN",
+      undefined,
+      undefined,
     ]
-  );
-});
-
-test("a column changed to a heading or section does not save its role", async () => {
-  const { toSaveTables } = await import(moduleUrl);
-  const [table] = toSaveTables(
-    saveColumns([
-      { name: "a", table: "T", columnType: "HEADING", role: "TITLE" },
-      { name: "b", table: "T", columnType: "SECTION", role: "DETAIL" },
-      { name: "c", table: "T", columnType: "STRING", role: "TITLE" },
-    ])
-  );
-  assert.deepStrictEqual(
-    table.columns.map((c) => c.role),
-    [undefined, undefined, "TITLE"]
   );
 });

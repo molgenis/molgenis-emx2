@@ -199,9 +199,9 @@ describe("DisplayRecord nested lists", () => {
     );
   });
 
-  it("hides a column with the INTERNAL role from the record, label and value", async () => {
+  it("hides a column with the HIDDEN display from the record, label and value", async () => {
     const wrapper = mountRecord(
-      [nameColumn, { ...speciesColumn, role: "INTERNAL" }, petsColumn],
+      [nameColumn, { ...speciesColumn, display: "HIDDEN" }, petsColumn],
       row
     );
     await flushPromises();
@@ -370,7 +370,7 @@ describe("DisplayRecord nested lists", () => {
     expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
   });
 
-  it("filters a REF_ARRAY list by the key columns of its ref values, not by file or null role columns beside them", async () => {
+  it("filters a REF_ARRAY list by the key columns of its ref values, not by file or null display columns beside them", async () => {
     const friendsColumn: IColumn = {
       id: "friends",
       label: "Friends",
@@ -503,17 +503,17 @@ describe("DisplayRecord nested lists", () => {
       });
     });
 
-    it("is the column's refLabel when the table has no TITLE role, composite key included", async () => {
+    it("is the column's refLabel when the table has no TITLE display, composite key included", async () => {
       const wrapper = mountVisits(visitColumns);
       await flushPromises();
 
       expect(wrapper.findComponent(RecordsList).find("h2").text()).toBe("A/1");
     });
 
-    it("is the TITLE role column when the table has one, not the refLabel", async () => {
+    it("is the TITLE display column when the table has one, not the refLabel", async () => {
       const wrapper = mountVisits(
         visitColumns.map((column) =>
-          column.id === "nick" ? { ...column, role: "TITLE" } : column
+          column.id === "nick" ? { ...column, display: "TITLE" } : column
         )
       );
       await flushPromises();

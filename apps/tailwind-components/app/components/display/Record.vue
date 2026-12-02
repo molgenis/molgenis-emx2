@@ -19,6 +19,7 @@ import type {
   RecordSection,
   RecordSectionGroup,
 } from "../../../types/record";
+import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
 import { NESTED_LIST_LIMIT } from "../../utils/deriveRecordQuery";
 import { recordTitle } from "../../utils/recordTitle";
@@ -55,7 +56,7 @@ const ownTable = computed(() =>
 );
 
 const visibleColumns = computed(() =>
-  props.columns.filter((column) => column.role !== "INTERNAL")
+  props.columns.filter((column) => column.display !== "HIDDEN")
 );
 
 function listTable(column: IColumn): ITableMetaData | undefined {
@@ -77,7 +78,11 @@ const lists = computed(() => {
     return resolved;
   }
   for (const column of visibleColumns.value) {
-    if (column.display && column.refTableId && column.refSchemaId) {
+    if (
+      isListDisplay(column.display) &&
+      column.refTableId &&
+      column.refSchemaId
+    ) {
       resolved[column.id] = {
         layout: column.display,
         schemaId: column.refSchemaId,

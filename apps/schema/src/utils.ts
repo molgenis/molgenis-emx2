@@ -64,7 +64,6 @@ export const schemaQuery = gql`
           formLabel
           cascadeDelete
           allowedValues
-          role
           display
         }
       }

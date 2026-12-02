@@ -62,7 +62,13 @@ const subpopulations: ITableMetaData = {
       refSchemaId: "demo",
       key: 1,
     },
-    { id: "name", label: "Name", columnType: "STRING", key: 1, role: "TITLE" },
+    {
+      id: "name",
+      label: "Name",
+      columnType: "STRING",
+      key: 1,
+      display: "TITLE",
+    },
   ],
 };
 

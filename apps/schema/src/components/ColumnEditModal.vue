@@ -110,22 +110,16 @@
                   description="When checked, deleting a row in the referenced table will also delete all rows in this table that refer to it. When unchecked, deleting a row in the referenced table will be blocked if there are rows in this table that refer to it."
                 />
               </div>
-              <div class="col-4" v-if="hasRole(column.columnType)">
-                <InputSelect
-                  id="column_role"
-                  v-model="column.role"
-                  :options="COLUMN_ROLES"
-                  label="role"
-                  description="What this column is when rows of its table are listed"
-                />
-              </div>
-              <div class="col-4" v-if="hasDisplay(column.columnType)">
+              <div
+                class="col-4"
+                v-if="displayOptions(column.columnType).length"
+              >
                 <InputSelect
                   id="column_display"
                   v-model="column.display"
-                  :options="COLUMN_DISPLAYS"
+                  :options="displayOptions(column.columnType)"
                   label="display"
-                  description="How the list of rows behind this column is laid out"
+                  description="What this column is when rows of its table are listed, or how the list of rows behind it is laid out"
                 />
               </div>
               <div class="col-4" v-if="showValuesInput">
@@ -352,8 +346,7 @@ import {
 } from "molgenis-components";
 import columnTypes from "../columnTypes.js";
 import { addTableIdsLabelsDescription } from "../utils";
-import { COLUMN_DISPLAYS, COLUMN_ROLES } from "metadata-utils";
-import { findRootTable, hasDisplay, hasRole } from "../tableModel";
+import { findRootTable, displayOptions } from "../tableModel";
 
 const AUTO_ID = "AUTO_ID";
 
@@ -430,8 +423,6 @@ export default {
       rowErrors: {} as Record<string, string>,
       columnTypes,
       AUTO_ID,
-      COLUMN_ROLES,
-      COLUMN_DISPLAYS,
     };
   },
   computed: {
@@ -556,8 +547,7 @@ export default {
     setRequired() {
       this.column.required = this.requiredSelect;
     },
-    hasDisplay,
-    hasRole,
+    displayOptions,
     refLinkCandidates() {
       return this.table.columns
         .filter(

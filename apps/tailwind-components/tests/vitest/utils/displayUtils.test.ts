@@ -42,21 +42,21 @@ describe("resolveDisplay", () => {
     expect(result.descriptionColumn).toEqual(bioColumn);
   });
 
-  test("roles place each column in its slot, and DETAIL columns keep column order", () => {
+  test("displays place each column in its slot, and DETAIL columns keep column order", () => {
     const columns: IColumn[] = [
       column({ id: "acronym", key: 1, position: 1 }),
-      column({ id: "name", role: "TITLE", position: 2 }),
-      column({ id: "tagline", role: "SUBTITLE", position: 3 }),
+      column({ id: "name", display: "TITLE", position: 2 }),
+      column({ id: "tagline", display: "SUBTITLE", position: 3 }),
       column({
         id: "about",
         columnType: "TEXT",
-        role: "DESCRIPTION",
+        display: "DESCRIPTION",
         position: 4,
       }),
-      column({ id: "logo", columnType: "FILE", role: "LOGO", position: 5 }),
-      column({ id: "b", role: "DETAIL", position: 6 }),
-      column({ id: "a", role: "DETAIL", position: 7 }),
-      column({ id: "unroled", position: 8 }),
+      column({ id: "logo", columnType: "FILE", display: "LOGO", position: 5 }),
+      column({ id: "b", display: "DETAIL", position: 6 }),
+      column({ id: "a", display: "DETAIL", position: 7 }),
+      column({ id: "undisplayed", position: 8 }),
     ];
 
     const result = resolveDisplay(columns);
@@ -68,10 +68,12 @@ describe("resolveDisplay", () => {
     expect(result.detailColumns.map((c) => c.id)).toEqual(["b", "a"]);
   });
 
-  test("a SUBTITLE role fills the subtitle slot, and a TITLE does not", () => {
-    const titleOnly = resolveDisplay([column({ id: "name", role: "TITLE" })]);
+  test("a SUBTITLE display fills the subtitle slot, and a TITLE does not", () => {
+    const titleOnly = resolveDisplay([
+      column({ id: "name", display: "TITLE" }),
+    ]);
     const subtitleOnly = resolveDisplay([
-      column({ id: "tagline", role: "SUBTITLE" }),
+      column({ id: "tagline", display: "SUBTITLE" }),
     ]);
 
     expect(titleOnly.subtitleColumn).toBeUndefined();
@@ -79,10 +81,10 @@ describe("resolveDisplay", () => {
     expect(subtitleOnly.titleColumn).toBeUndefined();
   });
 
-  test("once any column has a role, the structural defaults no longer apply", () => {
+  test("once any column has a display, the structural defaults no longer apply", () => {
     const columns: IColumn[] = [
       column({ id: "id", key: 1, position: 1 }),
-      column({ id: "name", role: "TITLE", position: 2 }),
+      column({ id: "name", display: "TITLE", position: 2 }),
       column({ id: "bio", columnType: "TEXT", position: 3 }),
       column({ id: "email", position: 4 }),
     ];
@@ -94,21 +96,33 @@ describe("resolveDisplay", () => {
     expect(result.detailColumns).toEqual([]);
   });
 
-  test("an INTERNAL column is in no slot, with roles or without", () => {
-    const withoutRoles = resolveDisplay([
-      column({ id: "id", key: 1, role: "INTERNAL", position: 1 }),
-      column({ id: "bio", columnType: "TEXT", role: "INTERNAL", position: 2 }),
-      column({ id: "email", role: "INTERNAL", position: 3 }),
+  test("a nested-list layout is not a slot, so the structural defaults still apply", () => {
+    const bioColumn = column({ id: "bio", columnType: "TEXT", position: 2 });
+    const result = resolveDisplay([
+      column({ id: "id", key: 1, position: 1 }),
+      bioColumn,
+      column({ id: "pets", display: "CARDS", position: 3 }),
+    ]);
+
+    expect(result.titleColumn?.id).toEqual("id");
+    expect(result.descriptionColumn).toEqual(bioColumn);
+  });
+
+  test("a HIDDEN column is in no slot, with displays or without", () => {
+    const withoutDisplays = resolveDisplay([
+      column({ id: "id", key: 1, display: "HIDDEN", position: 1 }),
+      column({ id: "bio", columnType: "TEXT", display: "HIDDEN", position: 2 }),
+      column({ id: "email", display: "HIDDEN", position: 3 }),
       column({ id: "phone", position: 4 }),
     ]);
     const withRoles = resolveDisplay([
-      column({ id: "name", role: "TITLE", position: 1 }),
-      column({ id: "secret", role: "INTERNAL", position: 2 }),
+      column({ id: "name", display: "TITLE", position: 1 }),
+      column({ id: "secret", display: "HIDDEN", position: 2 }),
     ]);
 
-    expect(withoutRoles.titleColumn).toBeUndefined();
-    expect(withoutRoles.descriptionColumn).toBeUndefined();
-    expect(withoutRoles.detailColumns.map((c) => c.id)).toEqual(["phone"]);
+    expect(withoutDisplays.titleColumn).toBeUndefined();
+    expect(withoutDisplays.descriptionColumn).toBeUndefined();
+    expect(withoutDisplays.detailColumns.map((c) => c.id)).toEqual(["phone"]);
     expect(withRoles.detailColumns).toEqual([]);
   });
 

@@ -2,7 +2,7 @@
 import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
 import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
-import type { ColumnDisplay } from "../../../../metadata-utils/src/types";
+import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
 import {
   LABEL_COLUMN_ID,
   resolveDisplay,
@@ -24,7 +24,7 @@ const props = withDefaults(
   defineProps<{
     schemaId: string;
     tableId: string;
-    layout?: ColumnDisplay;
+    layout?: ColumnListDisplay;
     filter?: Record<string, unknown>;
     pageSize?: number;
     linkTo?: (row: IRow) => string;

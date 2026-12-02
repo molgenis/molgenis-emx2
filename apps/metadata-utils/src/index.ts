@@ -11,9 +11,17 @@ export {
   getTableMetaData,
 } from "./tableQuery";
 
-export { COLUMN_ROLES, COLUMN_DISPLAYS } from "./types";
+export {
+  COLUMN_ROW_DISPLAYS,
+  COLUMN_LIST_DISPLAYS,
+  COLUMN_DISPLAYS,
+  isListDisplay,
+} from "./types";
 
 export type {
+  ColumnDisplay,
+  ColumnListDisplay,
+  ColumnRowDisplay,
   IColumn,
   ISetting,
   ISchemaMetaData,

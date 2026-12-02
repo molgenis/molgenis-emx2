@@ -148,17 +148,17 @@ describe("Records.vue", () => {
       expect(wrapper.findComponent(RecordsLinks).exists()).toBe(false);
     });
 
-    it("takes title and detail columns from the roles of the fetched columns", async () => {
+    it("takes title and detail columns from the displays of the fetched columns", async () => {
       fetchTableMetadataMock.mockResolvedValue({
         id: "pet",
         columns: [
-          { ...nameColumn, role: "TITLE" },
-          { ...ageColumn, role: "DETAIL" },
+          { ...nameColumn, display: "TITLE" },
+          { ...ageColumn, display: "DETAIL" },
           {
             id: "secret",
             label: "Secret",
             columnType: "STRING",
-            role: "INTERNAL",
+            display: "HIDDEN",
           },
         ],
       });
@@ -210,8 +210,8 @@ describe("Records.vue", () => {
       fetchTableMetadataMock.mockResolvedValue({
         id: "pet",
         columns: [
-          { ...nameColumn, role: "TITLE" },
-          { ...refColumn, role: "DETAIL" },
+          { ...nameColumn, display: "TITLE" },
+          { ...refColumn, display: "DETAIL" },
         ],
       });
       fetchTableDataMock.mockResolvedValue({
