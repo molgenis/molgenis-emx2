@@ -41,7 +41,8 @@
         </Button>
 
         <TableControlColumns
-          :columns="sortedColumns"
+          :columns="defaultSortedColumns"
+          :columnOrder="columnOrder"
           @update:columnOrder="handleColumnOrderUpdate"
         />
 
@@ -355,33 +356,32 @@ const defaultSortedColumns = computed<IColumn[]>(() =>
 );
 
 // columns missing from the saved order (e.g. in an older link) are hidden and placed after their predecessor in the default order
-const sortedColumns = computed<IColumn[]>(() => {
+const columnOrder = computed<IColumnOrderItem[]>(() => {
   const defaultColumns = defaultSortedColumns.value;
-  const orderedColumns = settings.value.orderedColumns;
-  if (!orderedColumns?.length) return defaultColumns;
-
-  const result = orderedColumns.flatMap(({ id, visible }) =>
-    defaultColumns
-      .filter((column) => column.id === id)
-      .map((column) => (visible ? column : { ...column, visible: "false" }))
+  const result = (settings.value.orderedColumns ?? []).filter(({ id }) =>
+    defaultColumns.some((column) => column.id === id)
   );
+  if (!result.length) {
+    return defaultColumns.map(({ id }) => ({ id, visible: true }));
+  }
   defaultColumns.forEach((column, index) => {
-    if (orderedColumns.some((ordered) => ordered.id === column.id)) return;
+    if (result.some((item) => item.id === column.id)) {
+      return;
+    }
     const previousId = defaultColumns[index - 1]?.id;
-    const insertAt = result.findIndex((col) => col.id === previousId) + 1;
-    result.splice(insertAt, 0, { ...column, visible: "false" });
+    const insertAt = result.findIndex((item) => item.id === previousId) + 1;
+    result.splice(insertAt, 0, { id: column.id, visible: false });
   });
   return result;
 });
 
-const sortedVisibleColumns = computed<IColumn[]>(() => {
-  const orderedColumns = settings.value.orderedColumns;
-  if (!orderedColumns) return sortedColumns.value;
-  const visibleIds = orderedColumns
-    .filter((column) => column.visible)
-    .map((column) => column.id);
-  return sortedColumns.value.filter((col) => visibleIds.includes(col.id));
-});
+const sortedVisibleColumns = computed<IColumn[]>(() =>
+  columnOrder.value
+    .filter(({ visible }) => visible)
+    .flatMap(({ id }) =>
+      defaultSortedColumns.value.filter((column) => column.id === id)
+    )
+);
 
 const filters: UseFilters | null = props.enableFilters
   ? useFilters(columns, {
@@ -482,8 +482,8 @@ const hasRightsToModifySelectedRows = computed(
       .every((row) => rowMatchesUserRole(row, props.userRoles))
 );
 
-function handleColumnOrderUpdate(columnOrder: IColumnOrderItem[]) {
-  settings.value.orderedColumns = columnOrder;
+function handleColumnOrderUpdate(newOrder: IColumnOrderItem[]) {
+  settings.value.orderedColumns = newOrder;
 }
 
 function handleToggleRowSelection(row: TableRow) {

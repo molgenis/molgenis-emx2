@@ -109,6 +109,7 @@ type SortMethod = (typeof SORTING_METHODS)[number];
 
 const props = defineProps<{
   columns: IColumn[];
+  columnOrder: IColumnOrderItem[];
   tableId?: string;
 }>();
 
@@ -121,10 +122,22 @@ const columnsInColumnsSelectModal = ref<IColumnConfig[]>([]);
 const sortMethods = ref<SortMethod[]>([...SORTING_METHODS]);
 const selectedSortMethod = ref<SortMethod>("Default");
 
-watch(() => props.columns, initializeColumns, { immediate: true });
+watch(() => [props.columns, props.columnOrder], initializeColumns, {
+  immediate: true,
+});
 
 function initializeColumns() {
-  columnsInColumnsSelectModal.value = props.columns.map(columnToColumnConfig);
+  columnsInColumnsSelectModal.value = props.columnOrder.flatMap(
+    ({ id, visible }) =>
+      props.columns
+        .filter((column) => column.id === id)
+        .map((column) => ({
+          id,
+          label: column.label || column.id,
+          position: column.position ?? 0,
+          visible,
+        }))
+  );
   selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
 }
 
@@ -175,15 +188,6 @@ function handleSave() {
     }))
   );
   showModal.value = false;
-}
-
-function columnToColumnConfig(column: IColumn): IColumnConfig {
-  return {
-    id: column.id,
-    label: column.label || column.id,
-    position: column.position ?? 0,
-    visible: column.visible === "false" ? false : true,
-  };
 }
 
 function resetToDefault() {
