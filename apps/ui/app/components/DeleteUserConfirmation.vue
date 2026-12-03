@@ -5,7 +5,9 @@ import type { User } from "../interfaces/interfaces.ts";
 
 const props = defineProps<{
   users: User[];
+  errorMessage?: string;
   systemUsers: User[];
+  deletingInProgress?: boolean;
 }>();
 
 const visible = defineModel<boolean>("visible", {
@@ -16,7 +18,6 @@ const emit = defineEmits(["deleteUser"]);
 
 function onDeleteConfirm() {
   emit("deleteUser", props.users);
-  visible.value = false;
 }
 
 function onCancel() {
@@ -27,6 +28,13 @@ function onCancel() {
 <template>
   <Modal v-model:visible="visible" :title="`Delete user(s)`">
     <div class="overflow-y-auto text-sm text-title-contrast">
+      <FormError
+        v-if="props.errorMessage"
+        id="delete-roles-error"
+        :message="props.errorMessage"
+        :showPrevNextButtons="false"
+        class="mx-4 mt-4"
+      />
       <div class="p-5">
         <div v-if="props.users.length" class="mb-4">
           <p>Are you sure you want to delete the user(s)</p>
@@ -59,7 +67,14 @@ function onCancel() {
         <menu class="flex items-center justify-end h-modal-footer">
           <div class="flex gap-4">
             <Button type="secondary" @click="onCancel">Cancel</Button>
-            <Button type="primary" @click="onDeleteConfirm">Delete</Button>
+            <Button type="primary" @click="onDeleteConfirm">
+              Delete
+              <BaseIcon
+                v-if="props.deletingInProgress"
+                class="inline animate-spin"
+                name="ProgressActivity"
+              />
+            </Button>
           </div>
         </menu>
       </div>

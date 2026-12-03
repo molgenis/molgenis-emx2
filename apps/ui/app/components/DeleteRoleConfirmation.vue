@@ -21,7 +21,6 @@ const emit = defineEmits<{
 
 function onDeleteConfirm() {
   emit("deleteRoles", props.roles);
-  visible.value = false;
 }
 
 function onCancel() {
@@ -36,7 +35,7 @@ function onCancel() {
         v-if="props.errorMessage"
         id="delete-roles-error"
         :message="props.errorMessage"
-        :show-prev-next-buttons="false"
+        :showPrevNextButtons="false"
         class="mx-4 mt-4"
       />
       <div class="p-5">
