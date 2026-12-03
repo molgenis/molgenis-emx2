@@ -7,11 +7,13 @@ values are unchanged. The concept rows 0, 8507 and 8532 are added to concept.csv
 OHDSI EunomiaDatasets GiBleed_5.5 CONCEPT.csv. The race concept rows 8515, 8516 and 8527
 come from the OHDSI omock data-raw/default/concept.csv. The type, CDM and provider specialty
 concept rows 32869, 38000175, 38000267, 38000280, 38003566, 44814724, 44818517, 756265 and
-38004446 are read off their OHDSI Athena pages (https://athena.ohdsi.org).
+38004446 are read off their OHDSI Athena pages (https://athena.ohdsi.org). On 2026-12-03, 38000280,
+756265 and 38004446 equalled OHDSI Tutorial-ETL, and the other six were checked field by field
+against their Athena pages.
 concept_relationship.csv keeps only the
 'Panel contains' rows that the measurement and observation data use.
 
-The domain, vocabulary, concept_class and relationship rows, and the 83 Metadata concept rows
+The domain, vocabulary, concept_class and relationship rows, and the 82 Metadata concept rows
 they point at, are added from OHDSI Tutorial-ETL (https://github.com/OHDSI/Tutorial-ETL),
 data/vocabulary, commit 9c86305483, Apache License 2.0. Dates are written as yyyy-mm-dd.
 

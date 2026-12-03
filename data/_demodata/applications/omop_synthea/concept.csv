@@ -2374,7 +2374,6 @@ concept_id,concept_name,domain_id,vocabulary_id,concept_class_id,standard_concep
 45754681,Surveys,Metadata,Concept Class,Concept Class,"",4,1970-01-01,2099-12-31,
 44819044,Undefined,Metadata,Concept Class,Concept Class,"",OMOP generated,1970-01-01,2099-12-31,
 44819274,OMOP Relationship,Metadata,Concept Class,Concept Class,"",OMOP generated,1970-01-01,2099-12-31,
-44819096,OMOP Standardized Vocabularies,Metadata,Vocabulary,Vocabulary,"",OMOP generated,1970-01-01,2099-12-31,
 44819134,OMOP Ethnicity,Metadata,Vocabulary,Vocabulary,"",OMOP generated,1970-01-01,2099-12-31,
 21,Measurement,Metadata,Domain,Domain,"",OMOP generated,1970-01-01,2099-12-31,
 45754862,Quantified Clinical Drug,Metadata,Concept Class,Concept Class,"",OMOP generated,1970-01-01,2099-12-31,
