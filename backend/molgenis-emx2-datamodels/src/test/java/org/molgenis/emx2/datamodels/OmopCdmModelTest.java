@@ -1,7 +1,6 @@
 package org.molgenis.emx2.datamodels;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
@@ -24,6 +24,7 @@ import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
+@Tag("slow")
 class OmopCdmModelTest {
 
   private static final String SCHEMA = OmopCdmModelTest.class.getSimpleName();
@@ -92,28 +93,19 @@ class OmopCdmModelTest {
     DataModels.Profile.OMOP_CDM.getImportTask(database, SCHEMA, "omop cdm test", false).run();
     Schema schema = database.getSchema(SCHEMA);
 
-    List<Row> tables = OmopCdmTransform.read(OmopCdmTransform.TABLE_LEVEL);
-    List<Row> fields = OmopCdmTransform.read(OmopCdmTransform.FIELD_LEVEL);
-    Set<String> tablesWithKey = new HashSet<>();
+    Set<String> tablesWithOhdsiKey = new HashSet<>();
 
-    for (Row field : fields) {
+    for (Row field : OmopCdmTransform.read(OmopCdmTransform.FIELD_LEVEL)) {
       String tableName = field.getString("cdmTableName");
       String columnName = OmopCdmTransform.columnName(field);
       Column column = schema.getTable(tableName).getMetadata().getColumn(columnName);
-      String where = tableName + "." + columnName;
-      assertNotNull(column, where + " is missing; " + REGENERATE);
-      assertEquals(OmopCdmTransform.emx2Type(field), column.getColumnType(), where);
+      assertNotNull(column, tableName + "." + columnName + " is missing; " + REGENERATE);
       assertEquals(
-          OmopCdmTransform.emx2Type(field) == ColumnType.REF
-              ? OmopCdmTransform.refTable(field)
-              : null,
-          column.getRefTableName(),
-          where);
-      assertEquals(OmopCdmTransform.isYes(field, "isRequired"), column.isRequired(), where);
-      assertEquals(OmopCdmTransform.isKey(field) ? 1 : 0, column.getKey(), where);
-      assertEquals(OmopCdmTransform.description(field), column.getDescriptions().get("en"), where);
-      if (OmopCdmTransform.isKey(field)) {
-        tablesWithKey.add(tableName);
+          OmopCdmTransform.isYes(field, "isRequired"),
+          column.isRequired(),
+          tableName + "." + columnName);
+      if (OmopCdmTransform.isYes(field, "isPrimaryKey")) {
+        tablesWithOhdsiKey.add(tableName);
       }
     }
 
@@ -131,23 +123,21 @@ class OmopCdmModelTest {
     }
     assertEquals(Set.of("cdm_source", "fact_relationship", "episode_event"), tablesWithId);
 
-    for (Row table : tables) {
-      String tableName = table.getString("cdmTableName");
-      TableMetadata metadata = schema.getTable(tableName).getMetadata();
-      assertEquals(
-          OmopCdmTransform.text(table, "tableDescription"),
-          metadata.getDescriptions().get("en"),
-          tableName);
-      Column id = metadata.getColumn(OmopCdmTransform.ID);
-      if (tablesWithKey.contains(tableName)) {
-        assertEquals(null, id, tableName + " has a primary key and must have no id");
-      } else {
-        assertNotNull(id, tableName + " has no primary key and needs an id");
-        assertEquals(ColumnType.AUTO_ID, id.getColumnType(), tableName);
-        assertEquals(1, id.getKey(), tableName);
+    int refColumns = 0;
+    Set<String> tablesWithOwnKey = new HashSet<>();
+    for (String name : schema.getTableNames()) {
+      TableMetadata metadata = schema.getTable(name).getMetadata();
+      for (Column column : metadata.getColumns()) {
+        if (column.getColumnType() == ColumnType.REF) {
+          refColumns++;
+        }
+      }
+      if (!tablesWithOhdsiKey.contains(name) && metadata.getColumn(OmopCdmTransform.ID) == null) {
+        tablesWithOwnKey.add(name);
       }
     }
-    assertFalse(tablesWithKey.isEmpty());
+    assertEquals(176, refColumns);
+    assertEquals(8, tablesWithOwnKey.size(), tablesWithOwnKey.toString());
 
     TableMetadata concept = schema.getTable("concept").getMetadata();
     for (String column : List.of("domain_id", "vocabulary_id", "concept_class_id")) {

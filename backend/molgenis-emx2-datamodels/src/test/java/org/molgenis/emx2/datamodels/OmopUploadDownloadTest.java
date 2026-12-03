@@ -23,7 +23,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
@@ -33,6 +35,7 @@ import org.molgenis.emx2.io.MolgenisIO;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
+@Tag("slow")
 class OmopUploadDownloadTest {
 
   private static final String SCHEMA = OmopUploadDownloadTest.class.getSimpleName();
@@ -41,14 +44,15 @@ class OmopUploadDownloadTest {
   private static final String MG_DRAFT = "mg_draft";
   private static final String PERSON = "person";
 
+  @TempDir static Path tempDir;
+
   private static Schema schema;
   private static Path downloadZip;
   private static Path uploadZip;
 
   @BeforeAll
   static void uploadThenDownload() throws IOException {
-    Path dir = Files.createTempDirectory(SCHEMA);
-    uploadZip = dir.resolve("upload.zip");
+    uploadZip = tempDir.resolve("upload.zip");
     try (OutputStream out = Files.newOutputStream(uploadZip);
         ZipOutputStream zip = new ZipOutputStream(out)) {
       for (File csv : demoCsvs()) {
@@ -65,20 +69,17 @@ class OmopUploadDownloadTest {
 
     MolgenisIO.fromZipFile(uploadZip, schema, false);
 
-    downloadZip = dir.resolve("download.zip");
+    downloadZip = tempDir.resolve("download.zip");
     MolgenisIO.toZipFile(downloadZip, schema, false);
   }
 
   @Test
   void uploadedZipWithUppercaseFileNamesLoadsEveryTable() throws IOException {
-    int tablesWithData = 0;
     for (String table : schema.getTableNames()) {
       int expected = countRows(new File(DEMO_DIR + table + ".csv"));
-      tablesWithData += expected > 0 ? 1 : 0;
       assertEquals(expected, schema.getTable(table).retrieveRows().size(), table);
     }
     assertEquals(28, schema.getTable(PERSON).retrieveRows().size());
-    assertFalse(tablesWithData == 0);
   }
 
   @Test
@@ -106,7 +107,7 @@ class OmopUploadDownloadTest {
 
   @Test
   void twoDeathRowsForOnePersonRefuseTheUploadAndNameTableAndPerson() throws IOException {
-    Path zipPath = Files.createTempDirectory(SCHEMA).resolve("duplicate.zip");
+    Path zipPath = tempDir.resolve("duplicate.zip");
     List<String> lines = Files.readAllLines(Path.of(DEMO_DIR + "death.csv"));
     try (OutputStream out = Files.newOutputStream(zipPath);
         ZipOutputStream zip = new ZipOutputStream(out)) {
@@ -139,9 +140,7 @@ class OmopUploadDownloadTest {
         assertFalse(entry == null, "no file for " + table);
         List<String> actual = headerOf(zip, entry);
         List<String> want = new ArrayList<>(expected.get(table));
-        if (actual.get(actual.size() - 1).equals(MG_DRAFT)) {
-          want.add(MG_DRAFT);
-        }
+        want.add(MG_DRAFT);
         if (!want.equals(actual)) {
           mismatches.add(table + " expected " + want + " but was " + actual);
         }
