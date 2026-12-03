@@ -523,7 +523,7 @@ watch(
             <g
               class="x-axis"
               :transform="`translate(0,${
-                hasNegativeValues ? height + 8 : height
+                hasNegativeValues ? height + 16 : height
               })`"
               :class="{
                 '[&_path]:hidden [&_line]:hidden': hasNegativeValues,
