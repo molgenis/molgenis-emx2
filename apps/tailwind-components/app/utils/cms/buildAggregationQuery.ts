@@ -1,3 +1,5 @@
+import { asRoundedString } from "../viz/asRoundedString";
+
 interface IBuildAggregationQueryProps {
   table: string;
   column?: string;
@@ -83,10 +85,7 @@ export async function getAggregationQueryResult({
       const result = tableData[method];
 
       if (queryInfo.gqlBodyIsNested) {
-        const resultAsFloat = parseFloat(result[column as string]);
-        queryResult = new Intl.NumberFormat("en-GB", {
-          maximumFractionDigits: 2,
-        }).format(resultAsFloat);
+        queryResult = asRoundedString(result[column as string]);
       } else {
         queryResult = result;
       }
