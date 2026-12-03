@@ -458,7 +458,7 @@ type Right = (typeof PERMISSIONS)[number];
           </Table>
           <p class="text-title-contrast">
             Row level limits the permissions to the rows assigned to this role.
-            It adds an mg_roles column to the table.
+            It adds a mg_roles column to the table.
           </p>
         </template>
       </div>
