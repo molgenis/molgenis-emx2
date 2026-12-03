@@ -196,6 +196,4 @@ bbmri-eric:ID:EXT_IBG:collection:RareDisease-1,IBG,Izmir Biomedicine and Genome 
 bbmri-eric:ID:EXT_IBG:collection:HematologicalDisease-1,IBG,Izmir Biomedicine and Genome Center,,,example@example.org,,True,Izmir Biomedicine and Genome Center,https://ror.org/04n6j6456,https://www.ibg.edu.tr
 bbmri-eric:ID:EXT_76823,ISCIII,Instituto de Salud Carlos III,,,example@example.org,,True,Instituto de Salud Carlos III,https://ror.org/00ca2c886,https://www.isciii.es
 bbmri-eric:ID:EXT_76823:collection:MainCollection,ISCIII,Instituto de Salud Carlos III,,,example@example.org,,True,Instituto de Salud Carlos III,https://ror.org/00ca2c886,https://www.isciii.es
-QRISK3,SRDC,Software Research and Development Consulting
-,,,example@example.org,,True,Software Research and Development Consulting
-,https://ror.org/01vbm2c42,http://www.srdc.com.tr/
+QRISK3,SRDC,Software Research and Development Consulting,,,example@example.org,,True,Software Research and Development Consulting,https://ror.org/01vbm2c42,http://www.srdc.com.tr/
