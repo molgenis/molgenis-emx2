@@ -22,7 +22,9 @@ class OmopSyntheaDemoTest {
     Database database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
     database.dropSchemaIfExists(SCHEMA);
-    DataModels.Profile.OMOP_CDM.getImportTask(database, SCHEMA, "omop synthea test", true).run();
+    DataModels.Profile.OMOP_CDM_V5_4
+        .getImportTask(database, SCHEMA, "omop synthea test", true)
+        .run();
     Schema schema = database.getSchema(SCHEMA);
 
     assertEquals(28, schema.getTable("person").retrieveRows().size());
