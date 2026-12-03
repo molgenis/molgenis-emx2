@@ -38,7 +38,7 @@ import {
   newCategoricalAxisGenerator,
   selectMouseOverElements,
 } from "../../../utils/viz";
-import { roundValue } from "../../../utils/viz/roundValue.ts";
+import { asRoundedString } from "../../../utils/viz/asRoundedString.ts";
 import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
 
 import type { IStatisticalCharts, IChartData } from "../../../../types/cms.ts";
@@ -112,7 +112,7 @@ const internalBottomMargin = computed<number>(() => {
 
 const internalChartData = computed<IChartData[]>(() => {
   return props.chartData?.map((row) => {
-    row.yValue = roundValue(row.yValue);
+    row.yValue = asRoundedString(row.yValue);
     return row;
   }) as IChartData[];
 });
