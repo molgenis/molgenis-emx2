@@ -615,7 +615,10 @@ export default function useForm(
   );
 
   const currentSection = computed(() => {
-    const activeSections = sections.value.filter((s) => unref(s.isActive));
+    // a hidden section can stay active: its fields unmount without reporting they left the view
+    const activeSections = visibleSectionList.value.filter((s) =>
+      unref(s.isActive)
+    );
     if (activeSections.length < 1) {
       return visibleSectionList.value[0]?.id || null;
     } else {

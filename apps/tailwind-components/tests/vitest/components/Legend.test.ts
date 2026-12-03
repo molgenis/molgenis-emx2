@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, test } from "vitest";
+import { computed } from "vue";
 import Legend from "../../../app/components/Legend.vue";
 
 describe("Legend", () => {
@@ -93,6 +94,100 @@ describe("Legend", () => {
     const links = wrapper.findAll("a");
     expect(links.map((link) => link.text())).toEqual(["Care"]);
     expect(links[0]!.attributes("aria-current")).toBe("true");
+  });
+
+  test("hides a section whose visibility is a ref", () => {
+    const wrapper = mount(Legend, {
+      props: {
+        sections: [
+          {
+            id: "hidden",
+            label: "Hidden",
+            type: "SECTION" as const,
+            isVisible: computed(() => false),
+            headers: [],
+          },
+          {
+            id: "care",
+            label: "Care",
+            type: "SECTION" as const,
+            isVisible: computed(() => true),
+            headers: [],
+          },
+        ],
+      },
+    });
+
+    const links = wrapper.findAll("a");
+    expect(links.map((link) => link.text())).toEqual(["Care"]);
+    expect(links[0]!.attributes("aria-current")).toBe("true");
+  });
+
+  test("falls back to the first visible section when isActive is a ref that is false", () => {
+    const wrapper = mount(Legend, {
+      props: {
+        sections: [
+          {
+            id: "about",
+            label: "About",
+            type: "SECTION" as const,
+            isActive: computed(() => false),
+            headers: [
+              {
+                id: "intro",
+                label: "Intro",
+                type: "HEADING" as const,
+                isActive: computed(() => false),
+              },
+            ],
+          },
+          {
+            id: "care",
+            label: "Care",
+            type: "SECTION" as const,
+            isActive: computed(() => false),
+            headers: [],
+          },
+        ],
+      },
+    });
+
+    expect(
+      wrapper.findAll("a").map((link) => link.attributes("aria-current"))
+    ).toEqual(["true", "false", "false"]);
+  });
+
+  test("hides a heading whose visibility is a ref", () => {
+    const wrapper = mount(Legend, {
+      props: {
+        sections: [
+          {
+            id: "about",
+            label: "About",
+            type: "SECTION" as const,
+            headers: [
+              {
+                id: "hidden",
+                label: "Hidden heading",
+                type: "HEADING" as const,
+                isVisible: computed(() => false),
+              },
+              {
+                id: "shown",
+                label: "Shown heading",
+                type: "HEADING" as const,
+                isVisible: computed(() => true),
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(wrapper.findAll("a").map((link) => link.text())).toEqual([
+      "About",
+      "Shown heading",
+    ]);
   });
 
   test("renders a sub-entry that says nothing about its visibility", () => {

@@ -661,6 +661,69 @@ describe("useForm", () => {
     expect(nextSection.value?.id).toEqual("hidden");
   });
 
+  test("a section that becomes hidden while active is no longer the current section", () => {
+    const formValues = ref<Record<string, columnValue>>({ trigger: "yes" });
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Table1",
+      name: "Table1",
+      schemaId: "Issue7113",
+      label: "Table1",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "first",
+          label: "First",
+          section: "first",
+        },
+        {
+          columnType: "STRING",
+          id: "trigger",
+          label: "trigger",
+          section: "first",
+        },
+        {
+          columnType: "SECTION",
+          id: "hidden",
+          label: "Hidden",
+          section: "hidden",
+        },
+        {
+          columnType: "STRING",
+          id: "conditional",
+          label: "conditional",
+          visible: "trigger",
+          section: "hidden",
+        },
+        { columnType: "SECTION", id: "last", label: "Last", section: "last" },
+        {
+          columnType: "STRING",
+          id: "lastField",
+          label: "last field",
+          section: "last",
+        },
+      ],
+    });
+    const { currentSection, previousSection, nextSection, onViewColumn } =
+      useForm(tableMetadata, formValues);
+
+    // the field scrolls into view; when it is hidden it unmounts, and the
+    // intersection observer is disconnected without reporting that it left
+    onViewColumn({
+      columnType: "STRING",
+      id: "conditional",
+      label: "conditional",
+      section: "hidden",
+    });
+    expect(currentSection.value).toEqual("hidden");
+
+    formValues.value["trigger"] = "";
+
+    expect(currentSection.value).toEqual("first");
+    expect(previousSection.value).toEqual(null);
+    expect(nextSection.value?.id).toEqual("last");
+  });
+
   describe("validateKeyColumns", () => {
     const meta: Ref<ITableMetaData> = ref({
       id: "table id",
