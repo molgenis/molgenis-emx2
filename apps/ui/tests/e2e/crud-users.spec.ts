@@ -31,7 +31,7 @@ test("user crud", async ({ page }) => {
   await page.locator('[id="New user password"]').fill("testtest");
   await page.locator('[id="New user password second time"]').click();
   await page.locator('[id="New user password second time"]').fill("testtest");
-  await page.getByRole("button", { name: "Add user" }).click();
+  await page.getByRole("button", { name: "Add user" }, { exact: true }).click();
 
   // Edit user - add role, disable
   await page
