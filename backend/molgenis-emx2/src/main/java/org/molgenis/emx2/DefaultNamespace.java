@@ -36,7 +36,7 @@ public enum DefaultNamespace {
   QB("qb", "http://purl.org/linked-data/cube#"),
   RDF("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#"),
   RDFS("rdfs", "http://www.w3.org/2000/01/rdf-schema#"),
-  SCHEMA("schema", "http://schema.org/"),
+  SCHEMA("schema", "https://schema.org/"),
   SIO("sio", "http://semanticscience.org/resource/"),
   SKOS("skos", "http://www.w3.org/2004/02/skos/core#"),
   SNOMEDCT("snomedct", "http://purl.bioontology.org/ontology/SNOMEDCT/"),

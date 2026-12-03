@@ -58,7 +58,7 @@ By default, the following prefixed names are available:
 | qb            | http://purl.org/linked-data/cube#              |
 | rdf           | http://www.w3.org/1999/02/22-rdf-syntax-ns#    |
 | rdfs          | http://www.w3.org/2000/01/rdf-schema#          |
-| schema        | http://schema.org/                             |
+| schema        | https://schema.org/                            |
 | sio           | http://semanticscience.org/resource/           |
 | skos          | http://www.w3.org/2004/02/skos/core#           |
 | snomedct      | http://purl.bioontology.org/ontology/SNOMEDCT/ |
