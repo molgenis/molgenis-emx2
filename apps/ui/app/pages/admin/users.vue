@@ -6,9 +6,9 @@ import type {
   TableRow,
 } from "../../../../metadata-utils/src/types.ts";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
-import ContentBlock from "../../../../tailwind-components/app/components/content/ContentBlock.vue";
 import CellDetailModal from "../../../../tailwind-components/app/components/table/cellDetail/CellDetailModal.vue";
 import TableInteractive from "../../../../tailwind-components/app/components/table/TableInteractive.vue";
+import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
 import type {
   cellPayload,
   ITableSettings,
@@ -20,7 +20,6 @@ import TokenManagement from "../../components/TokenManagement.vue";
 import useAdminSettings from "../../composables/useAdminSettings.ts";
 import type { User } from "../../interfaces/interfaces.ts";
 import { paginateRows, sortRows } from "../../util/adminUtils";
-import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
 
 /**
  * Todo:

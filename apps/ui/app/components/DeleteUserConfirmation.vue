@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import BaseIcon from "../../../tailwind-components/app/components/BaseIcon.vue";
 import Button from "../../../tailwind-components/app/components/Button.vue";
+import FormError from "../../../tailwind-components/app/components/form/Error.vue";
 import Modal from "../../../tailwind-components/app/components/Modal.vue";
 import type { User } from "../interfaces/interfaces.ts";
 
