@@ -17,9 +17,23 @@ data/vocabulary, commit 9c86305483, Apache License 2.0. Dates are written as yyy
 
 Attribution: OHDSI, EunomiaDatasets. Licence: Apache License 2.0, text below.
 
-Concept names for SNOMED CT, LOINC and RxNorm are kept as Eunomia ships them. They stay under
-their own licences: SNOMED CT (SNOMED International), LOINC (Regenstrief Institute) and RxNorm
-(US National Library of Medicine). The Apache License 2.0 below does not cover them.
+The demo keeps the SNOMED CT, LOINC, RxNorm and UCUM codes and names as Eunomia ships them.
+They stay under their own licences, and the Apache License 2.0 below does not cover them.
+
+SNOMED CT: SNOMED International (https://www.snomed.org) owns SNOMED Clinical Terms. The SNOMED
+CT Affiliate License Agreement governs the use of SNOMED CT content.
+
+LOINC: This material contains content from LOINC (http://loinc.org). LOINC is copyright ©
+Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC)
+Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is
+a registered United States trademark of Regenstrief Institute, Inc.
+
+RxNorm: the US National Library of Medicine produces RxNorm and distributes it through the UMLS
+(https://www.nlm.nih.gov/research/umls/rxnorm/).
+
+UCUM: Copyright 1999-2024 Regenstrief Institute, Inc. All rights reserved. Licensed under the
+UCUM License, Version 1.1 (https://unitsofmeasure.org/license). UCUM is provided on an "AS IS"
+BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND; see the License for its terms.
 
 ----------------------------------------------------------------
 
