@@ -14,7 +14,7 @@ withDefaults(defineProps<INavigationCards & { isEditable?: boolean }>(), {
   isEditable: false,
 });
 
-const emit = defineEmits(["edit", "delete", "move"]);
+const emit = defineEmits(["add", "edit", "delete", "move"]);
 const showMenu = ref<boolean>(false);
 </script>
 
@@ -32,6 +32,7 @@ const showMenu = ref<boolean>(false);
         name="NavigationCard"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"

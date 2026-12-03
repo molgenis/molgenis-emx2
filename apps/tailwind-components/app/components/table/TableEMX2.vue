@@ -291,6 +291,15 @@ const settings = defineModel<ITableSettings>("settings", {
 
 const { showRolesForTable } = await useSession(props.schemaId);
 
+const fetchSettingsKey = computed(() =>
+  JSON.stringify({
+    page: settings.value.page,
+    pageSize: settings.value.pageSize,
+    orderby: settings.value.orderby,
+    search: settings.value.search,
+  })
+);
+
 const { data, refresh } = useAsyncData(
   `tableEMX2-${props.schemaId}-${props.tableId}`,
   async () => {
@@ -323,7 +332,8 @@ const { data, refresh } = useAsyncData(
       rows,
       count: tableData.count,
     };
-  }
+  },
+  { watch: [fetchSettingsKey] }
 );
 
 const columns = computed<IColumn[]>(
@@ -527,7 +537,6 @@ function handleRowAction(payload: { action: string }) {
 function handleSearchRequest(search: string) {
   settings.value.search = search;
   settings.value.page = 1;
-  refresh();
 }
 
 function handleCellClicked(payload: cellPayload) {
@@ -572,6 +581,5 @@ async function afterRowDeleted() {
 function handleUpdateSettings(newSettings: ITableSettings) {
   settings.value = newSettings;
   searchValue.value = newSettings.search || "";
-  refresh();
 }
 </script>
