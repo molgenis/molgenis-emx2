@@ -51,6 +51,8 @@ defineEmits<{
   (e: "valueClick", payload: cellPayload): void;
 }>();
 
+const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
+
 const ownTable = computed(() =>
   props.schema?.tables.find((table) => table.id === props.tableId)
 );
@@ -249,13 +251,17 @@ function goToSection(id: string): void {
   document.getElementById(targetId)?.scrollIntoView();
 }
 
-const title = computed(() =>
-  recordTitle(
-    ownTable.value?.columns ?? props.columns,
-    props.row,
-    props.titleTemplate
-  )
-);
+const title = computed(() => {
+  const columns = ownTable.value?.columns ?? props.columns;
+  const keyTitle = recordTitle(columns, props.row);
+  if (!props.titleTemplate) {
+    return keyTitle;
+  }
+  const fromTemplate = recordTitle(columns, props.row, props.titleTemplate);
+  return fromTemplate && fromTemplate.length < MAX_TITLE_FROM_TEMPLATE_LENGTH
+    ? fromTemplate
+    : keyTitle;
+});
 </script>
 
 <template>
