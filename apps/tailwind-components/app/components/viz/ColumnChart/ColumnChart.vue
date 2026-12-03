@@ -103,7 +103,9 @@ const internalLeftMargin = computed<number>(() => {
 });
 
 const internalBottomMargin = computed<number>(() => {
-  return props.xAxisTitle || props.breakXAxisTickLabelsAt
+  return props.xAxisTitle ||
+    props.breakXAxisTickLabelsAt ||
+    hasNegativeValues.value
     ? props.bottomMargin
     : 25;
 });
@@ -520,7 +522,9 @@ watch(
             </g>
             <g
               class="x-axis"
-              :transform="`translate(0,${height})`"
+              :transform="`translate(0,${
+                hasNegativeValues ? height + 8 : height
+              })`"
               :class="{
                 '[&_path]:hidden [&_line]:hidden': hasNegativeValues,
               }"
