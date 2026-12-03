@@ -1,6 +1,6 @@
 ---
 name: OMOP CDM
-description: "OHDSI OMOP Common Data Model v5.4.2"
+description: "OHDSI OMOP Common Data Model v5.4.2. Upload the vocabulary tables (concept, domain, vocabulary, concept_class, relationship) with or before the clinical tables."
 
 profileTags: OMOP
 
