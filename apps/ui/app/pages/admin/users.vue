@@ -6,9 +6,9 @@ import type {
   TableRow,
 } from "../../../../metadata-utils/src/types.ts";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
-import ContentBlock from "../../../../tailwind-components/app/components/content/ContentBlock.vue";
 import CellDetailModal from "../../../../tailwind-components/app/components/table/cellDetail/CellDetailModal.vue";
 import TableInteractive from "../../../../tailwind-components/app/components/table/TableInteractive.vue";
+import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
 import type {
   cellPayload,
   ITableSettings,
@@ -96,6 +96,8 @@ const showNewUserModal = ref(false);
 const showTokenModal = ref(false);
 const showDeleteUserModal = ref(false);
 const selectedUser = ref<User | null>(null);
+const deleteUsersErrorMessage = ref<string>();
+const deletingUsers = ref(false);
 
 const selectedRows = ref<Map<string, User>>(new Map());
 const usersForDeletion = ref<User[]>([]);
@@ -209,6 +211,23 @@ function filterUsers(search: string, users: User[]): User[] {
   }
 }
 
+function onDeleteUser(usersToDelete: User[]) {
+  try {
+    adminSettings.removeUsers(usersToDelete);
+    usersToDelete.forEach((user) =>
+      selectedRows.value.delete(user._rowIdString)
+    );
+    showDeleteUserModal.value = false;
+  } catch (error) {
+    deleteUsersErrorMessage.value = errorToMessage(
+      error,
+      "Error deleting user(s)"
+    );
+  } finally {
+    deletingUsers.value = false;
+  }
+}
+
 function rowToUser(row: TableRow): User {
   return row as User;
 }
@@ -290,7 +309,9 @@ function rowToUser(row: TableRow): User {
     v-model:visible="showDeleteUserModal"
     :users="usersForDeletion"
     :systemUsers="skippedSystemUsers"
-    @deleteUser="adminSettings.removeUsers(usersForDeletion)"
+    :errorMessage="deleteUsersErrorMessage"
+    :deletingInProgress="deletingUsers"
+    @deleteUser="onDeleteUser"
   />
 
   <TokenManagement
