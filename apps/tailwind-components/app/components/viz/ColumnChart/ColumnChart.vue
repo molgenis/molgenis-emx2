@@ -13,7 +13,6 @@ import {
   min,
   scaleLinear,
   axisLeft,
-  schemeBlues,
 } from "d3";
 
 const d3 = {
@@ -27,7 +26,6 @@ const d3 = {
   min,
   scaleLinear,
   axisLeft,
-  schemeBlues,
 };
 
 import ChartTitle from "../ChartTitle.vue";
@@ -40,12 +38,10 @@ import {
   newCategoricalAxisGenerator,
   selectMouseOverElements,
 } from "../../../utils/viz";
+import { asRoundedString } from "../../../utils/viz/asRoundedString.ts";
+import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
 
-import type {
-  IStatisticalCharts,
-  IChartData,
-  IChartPalette,
-} from "../../../../types/cms.ts";
+import type { IStatisticalCharts, IChartData } from "../../../../types/cms.ts";
 
 import type {
   NumericAxisTickData,
@@ -82,6 +78,7 @@ const svg = ref(); // receives d3.select
 const chartArea = ref(); // receives d3.select
 const chartColumns = ref(); // receives d3.select
 const chartLabels = ref(); // receives d3.select
+const legendData = ref<Record<string, string>>({});
 
 const isGroupedColumnChart = computed<boolean>(() => {
   return props.chartType?.name === "Grouped column chart";
@@ -106,16 +103,28 @@ const internalLeftMargin = computed<number>(() => {
 });
 
 const internalBottomMargin = computed<number>(() => {
-  return props.xAxisTitle || props.breakXAxisTickLabelsAt
+  return props.xAxisTitle ||
+    props.breakXAxisTickLabelsAt ||
+    hasNegativeValues.value
     ? props.bottomMargin
     : 25;
 });
 
-const internalChartData = computed<Record<string, IChartData[]> | undefined>(
+const internalChartData = computed<IChartData[]>(() => {
+  return props.chartData?.map((row) => {
+    row.yValue = asRoundedString(row.yValue);
+    return row;
+  }) as IChartData[];
+});
+
+const groupedChartData = computed<Record<string, IChartData[]> | undefined>(
   () => {
-    if (props.chartType?.name === "Grouped column chart" && props.chartData) {
+    if (
+      props.chartType?.name === "Grouped column chart" &&
+      internalChartData.value
+    ) {
       const data = d3.group(
-        props.chartData,
+        internalChartData.value,
         (row: IChartData) => row.primaryGroupValue
       );
       return data as unknown as Record<string, IChartData[]>;
@@ -124,7 +133,7 @@ const internalChartData = computed<Record<string, IChartData[]> | undefined>(
 );
 
 const hasNegativeValues = computed<boolean>(() => {
-  const yValues = props.chartData?.map((row: IChartData) =>
+  const yValues = internalChartData.value.map((row: IChartData) =>
     parseInt(row.yValue)
   ) as number[];
   return Math.min(...yValues) < 0;
@@ -132,7 +141,7 @@ const hasNegativeValues = computed<boolean>(() => {
 
 const yAxisData = computed<NumericAxisTickData>(() => {
   return generateAxisTickData(
-    props.chartData as IChartData[],
+    internalChartData.value,
     "yValue",
     props.yAxisMinValue,
     props.yAxisMaxValue
@@ -145,9 +154,9 @@ const xAxisData = computed<CategoricalAxisTickData>(() => {
     domains: [],
     palette: [],
   } as CategoricalAxisTickData;
-  if (props.chartData) {
-    const values = props.chartData.map((row: IChartData) => row.xValue);
-    const valueColors = props.chartData.map((row: IChartData) => [
+  if (internalChartData.value) {
+    const values = internalChartData.value.map((row: IChartData) => row.xValue);
+    const valueColors = internalChartData.value.map((row: IChartData) => [
       row.xValue,
       row.fillColor || undefined,
     ]);
@@ -161,7 +170,7 @@ const xAxisData = computed<CategoricalAxisTickData>(() => {
 const xSubAxisData = computed<string[] | undefined>(() => {
   if (isGroupedColumnChart.value) {
     const uniquePrimaryGroupValues = new Set(
-      props.chartData?.map((row: IChartData) => {
+      internalChartData.value.map((row: IChartData) => {
         return row.primaryGroupValue as string;
       })
     );
@@ -199,49 +208,22 @@ const yScale = computed(() => {
 });
 
 const colorPalette = computed(() => {
-  let domains: string[] = [...new Set(xAxisData.value.domains)].sort();
-  let colors: string[];
+  const domains = [...new Set(xAxisData.value.domains)].sort();
+  const palette = ColorPaletteGenerator({
+    data: internalChartData.value,
+    axisDomains: domains,
+    isGroupedChart: isGroupedColumnChart.value,
+    colorPalette: props.colorPalette,
+    fillColor: props.fillColor,
+    fallbackColor: "#ccc",
+  });
 
-  if (isGroupedColumnChart.value && props.colorPalette) {
-    const paletteSorted = props.colorPalette.sort(
-      (current: IChartPalette, next: IChartPalette) => {
-        return current.value.localeCompare(next.value);
-      }
-    );
-    domains = paletteSorted.map((row: IChartPalette) => row.value);
-    colors = paletteSorted.map((row: IChartPalette) => row.color);
-
-    legendData.value = Object.fromEntries(
-      paletteSorted.map((item) => [item.value, item.color])
-    );
-  } else if (isGroupedColumnChart.value && !props.colorPalette) {
-    const length = domains.length === 2 ? 3 : domains.length;
-    colors = d3.schemeBlues[length as number] as string[];
-
-    legendData.value = Object.fromEntries(
-      domains.map((item, index) => {
-        return [item, colors[index] || "#ccc"];
-      })
-    );
-  } else if (props.chartData?.find((row) => row.fillColor)) {
-    const newColorData = (props.chartData as IChartData[]).map(
-      (row: IChartData) => {
-        return {
-          xValue: row.xValue,
-          fillColor: row.fillColor || props.fillColor,
-        };
-      }
-    );
-
-    domains = newColorData.map((row) => row.xValue);
-    colors = newColorData.map((row) => row.fillColor);
-  } else {
-    colors = Array(domains.length).fill(props.fillColor);
+  if (palette.legendData) {
+    legendData.value = palette.legendData;
   }
-  return d3.scaleOrdinal().domain(domains).range(colors).unknown("#ccc");
-});
 
-const legendData = ref<Record<string, any>>({});
+  return palette.generator;
+});
 
 function renderChartAxes() {
   if (chartArea.value) {
@@ -288,8 +270,12 @@ function onMouseOut(row: IChartData) {
 
 function renderColumns() {
   const chartColumnArea = chartArea.value.select("g.columns");
-  chartColumns.value = chartColumnArea.selectAll("rect").data(props.chartData);
-  chartLabels.value = chartColumnArea.selectAll("text").data(props.chartData);
+  chartColumns.value = chartColumnArea
+    .selectAll("rect")
+    .data(internalChartData.value);
+  chartLabels.value = chartColumnArea
+    .selectAll("text")
+    .data(internalChartData.value);
 
   let rectElem = chartColumns.value;
   if (props.enableAnimations) {
@@ -353,7 +339,7 @@ function onLegendMouseOver(event: string) {
     .duration(delay);
 
   columns.attr("opacity", (row: IChartData) => {
-    return row.xValue !== event ? 0.2 : 1;
+    return row.xValue !== event ? 0.125 : 1;
   });
 
   if (props.showValuesOnLegendHoverEvent) {
@@ -402,11 +388,16 @@ watch(
     ref="container"
     class="grid gap-1 w-full"
     :class="{
-      chart_layout_default: !isGroupedColumnChart,
+      chart_layout_default:
+        !isGroupedColumnChart || (isGroupedColumnChart && !legendIsEnabled),
       chart_layout_with_legend_top:
-        isGroupedColumnChart && groupedChartLegendPosition === 'top',
+        isGroupedColumnChart &&
+        legendIsEnabled &&
+        groupedChartLegendPosition === 'top',
       chart_layout_with_legend_bottom:
-        isGroupedColumnChart && groupedChartLegendPosition === 'bottom',
+        isGroupedColumnChart &&
+        legendIsEnabled &&
+        groupedChartLegendPosition === 'bottom',
     }"
   >
     <ChartTitle
@@ -442,8 +433,8 @@ watch(
         >
           <g class="columns">
             <g
-              v-if="isGroupedColumnChart && xSubScale && internalChartData"
-              v-for="row in internalChartData"
+              v-if="isGroupedColumnChart && xSubScale && groupedChartData"
+              v-for="row in groupedChartData"
               :transform="`translate(${xSubScale(row[0] as unknown as string)}, 0)`"
               class="rect-group"
             >
@@ -474,9 +465,9 @@ watch(
                   text-anchor="middle"
                   :opacity="0"
                   :x="xScale(nestedRow.xValue)"
-                  :y="yScale(parseInt(nestedRow.yValue))"
+                  :y="yScale(parseFloat(nestedRow.yValue))"
                   :dx="xScale.bandwidth() / 2"
-                  :dy="parseInt(nestedRow.yValue) < 0 ? '1.15em' : '-0.35em'"
+                  :dy="parseFloat(nestedRow.yValue) < 0 ? '18px' : '-5px'"
                 >
                   {{ nestedRow.yLabel || nestedRow.yValue }}
                 </text>
@@ -484,7 +475,7 @@ watch(
             </g>
             <g
               v-else
-              v-for="row in chartData"
+              v-for="row in internalChartData"
               class="rect-group"
               :key="row.xValue"
               :data-x="row.xValue"
@@ -508,9 +499,9 @@ watch(
                 :data-y="row.yValue"
                 :opacity="0"
                 :x="xScale(row.xValue)"
-                :y="yScale(parseInt(row.yValue))"
+                :y="yScale(parseFloat(row.yValue))"
                 :dx="xScale.bandwidth() / 2"
-                :dy="parseInt(row.yValue) < 0 ? '1.15em' : '-0.35em'"
+                :dy="parseFloat(row.yValue) < 0 ? '18px' : '-5px'"
               >
                 {{ row.yLabel || row.yValue }}
               </text>
@@ -531,7 +522,9 @@ watch(
             </g>
             <g
               class="x-axis"
-              :transform="`translate(0,${height})`"
+              :transform="`translate(0,${
+                hasNegativeValues ? height + 16 : height
+              })`"
               :class="{
                 '[&_path]:hidden [&_line]:hidden': hasNegativeValues,
               }"
