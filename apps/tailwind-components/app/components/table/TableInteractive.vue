@@ -11,7 +11,6 @@ import type { UseFilters } from "../../../types/filters.ts";
 import type { cellPayload, ITableSettings } from "../../../types/types.ts";
 import { useColumnResize } from "../../composables/useColumnResize";
 import { FILTER_DEBOUNCE } from "../../composables/useFilters";
-import constants from "../../utils/constants";
 import { getCountMessage } from "../../utils/getCountMessage";
 import ActiveFilters from "../filter/ActiveFilters.vue";
 import FilterSidebarContent from "../filter/SidebarContent.vue";
@@ -82,9 +81,6 @@ const countMessage = computed(() =>
 );
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(props.rowCount / props.settings.pageSize))
-);
-const showPageSizeSelector = computed(
-  () => props.rowCount > Math.min(...constants.PAGE_SIZE_OPTIONS)
 );
 
 onMounted(async () => {
@@ -376,14 +372,13 @@ interface Permissions {
       </div>
 
       <Pagination
-        v-if="totalPages > 1 || showPageSizeSelector"
         class="pt-0 pb-[30px]"
         :currentPage="settings.page"
         :totalPages="totalPages"
         :jumpToEdge="true"
         :pageSize="settings.pageSize"
         :showPageSelector="totalPages > 1"
-        :showPageSizeSelector="showPageSizeSelector"
+        :showPageSizeSelector="true"
         @update="handlePagingRequest($event)"
         @update:pageSize="handlePageSizeChange($event)"
       />
