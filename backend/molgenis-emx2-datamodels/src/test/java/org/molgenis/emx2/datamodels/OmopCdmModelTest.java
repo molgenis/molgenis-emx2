@@ -90,7 +90,7 @@ class OmopCdmModelTest {
     Database database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
     database.dropSchemaIfExists(SCHEMA);
-    DataModels.Profile.OMOP_CDM.getImportTask(database, SCHEMA, "omop cdm test", false).run();
+    DataModels.Profile.OMOP_CDM_V5_4.getImportTask(database, SCHEMA, "omop cdm test", false).run();
     Schema schema = database.getSchema(SCHEMA);
 
     Set<String> tablesWithOhdsiKey = new HashSet<>();

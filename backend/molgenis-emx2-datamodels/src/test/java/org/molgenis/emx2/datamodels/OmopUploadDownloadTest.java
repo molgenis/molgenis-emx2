@@ -64,7 +64,9 @@ class OmopUploadDownloadTest {
     Database database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
     database.dropSchemaIfExists(SCHEMA);
-    DataModels.Profile.OMOP_CDM.getImportTask(database, SCHEMA, "omop upload test", false).run();
+    DataModels.Profile.OMOP_CDM_V5_4
+        .getImportTask(database, SCHEMA, "omop upload test", false)
+        .run();
     schema = database.getSchema(SCHEMA);
 
     MolgenisIO.fromZipFile(uploadZip, schema, false);
@@ -86,7 +88,7 @@ class OmopUploadDownloadTest {
   void uploadingTheSameZipAgainKeepsKeyedRowCountsAndDoublesTheIdTables() {
     Database database = TestDatabaseFactory.getTestDatabase();
     database.dropSchemaIfExists(REUPLOAD_SCHEMA);
-    DataModels.Profile.OMOP_CDM
+    DataModels.Profile.OMOP_CDM_V5_4
         .getImportTask(database, REUPLOAD_SCHEMA, "omop reupload test", false)
         .run();
     Schema own = database.getSchema(REUPLOAD_SCHEMA);
