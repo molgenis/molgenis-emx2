@@ -3,7 +3,7 @@ import type {
   IColumn,
   IRow,
 } from "../../../metadata-utils/src/types";
-import { isListDisplay } from "../../../metadata-utils/src/types";
+import { isFileValue, isListDisplay } from "../../../metadata-utils/src/types";
 
 export interface ResolvedDisplay {
   titleColumn?: IColumn;
@@ -97,18 +97,28 @@ function isEmptyValue(value: unknown): boolean {
   );
 }
 
-export function titleSlots(
+export interface RowHeading {
+  title?: IColumn;
+  subtitle?: IColumn;
+  logoUrl?: string;
+}
+
+export function rowHeading(
   row: IRow,
   titleColumn?: IColumn,
-  subtitleColumn?: IColumn
-): { title?: IColumn; subtitle?: IColumn } {
+  subtitleColumn?: IColumn,
+  logoColumn?: IColumn
+): RowHeading {
   const hasTitle = titleColumn && !isEmptyValue(row[titleColumn.id]);
   const hasSubtitle = subtitleColumn && !isEmptyValue(row[subtitleColumn.id]);
+  const logo = logoColumn ? row[logoColumn.id] : undefined;
+  const logoUrl = isFileValue(logo) ? logo.url : undefined;
   if (hasTitle) {
     return {
       title: titleColumn,
       subtitle: hasSubtitle ? subtitleColumn : undefined,
+      logoUrl,
     };
   }
-  return { title: hasSubtitle ? subtitleColumn : titleColumn };
+  return { title: hasSubtitle ? subtitleColumn : titleColumn, logoUrl };
 }

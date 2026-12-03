@@ -120,11 +120,10 @@ function nestedFilter(
     return { [column.refBackId]: { equals: [keyOf(props.row, table)] } };
   }
   const value = props.row[column.id];
-  const values: columnValue[] = Array.isArray(value)
-    ? value
-    : value == null
-    ? []
-    : [value];
+  if (value == null) {
+    return { _or: [] };
+  }
+  const values: columnValue[] = Array.isArray(value) ? value : [value];
   const target = listTable(column);
   return {
     _or: values.map((item) =>
