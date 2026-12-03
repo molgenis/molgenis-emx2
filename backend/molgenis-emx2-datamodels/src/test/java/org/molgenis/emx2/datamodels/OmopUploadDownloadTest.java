@@ -231,7 +231,7 @@ class OmopUploadDownloadTest {
   private static int countRows(File csv) throws IOException {
     int count = 0;
     if (csv.exists()) {
-      for (var ignored : CsvTableReader.read(csv)) {
+      for (Row ignored : CsvTableReader.read(csv)) {
         count++;
       }
     }
