@@ -166,7 +166,7 @@ interface FeatureFlags {
   showStickyHeader?: boolean;
   showDraftColumn?: boolean;
   showRolesColumn?: boolean;
-  hideViewDetails?: boolean;
+  showViewDetails?: boolean;
 }
 
 interface Permissions {
@@ -188,7 +188,7 @@ interface Permissions {
       :canUpdate="permissions.canUpdate"
       :canDelete="permissions.canDelete"
       :canModifySelection="permissions.canModifySelection"
-      :hideViewDetails="features.hideViewDetails"
+      :showViewDetails="features.showViewDetails"
       @rowAction="handleRowAction"
     />
 
