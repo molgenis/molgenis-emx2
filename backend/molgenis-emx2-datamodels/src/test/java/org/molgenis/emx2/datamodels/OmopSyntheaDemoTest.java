@@ -7,6 +7,7 @@ import java.io.IOException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
@@ -32,7 +33,7 @@ class OmopSyntheaDemoTest {
       File csv = new File(DEMO_DIR + table + ".csv");
       int expected = 0;
       if (csv.exists()) {
-        for (var ignored : CsvTableReader.read(csv)) {
+        for (Row ignored : CsvTableReader.read(csv)) {
           expected++;
         }
       }

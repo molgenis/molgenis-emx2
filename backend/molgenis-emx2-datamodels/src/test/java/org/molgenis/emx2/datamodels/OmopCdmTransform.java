@@ -212,7 +212,7 @@ final class OmopCdmTransform {
       return null;
     }
     value = value.replace("\r\n", "\n").replace('\r', '\n').strip();
-    return value.isEmpty() || value.equals("NA") ? null : value;
+    return value.isEmpty() || "NA".equals(value) ? null : value;
   }
 
   static boolean isKey(Row field) {
