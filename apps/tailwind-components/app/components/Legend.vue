@@ -2,7 +2,7 @@
   <nav class="bg-form-legend px-12 py-18 mb-18" aria-label="Section navigation">
     <slot name="title" />
     <ul class="list-none">
-      <li v-for="(section, index) in sections" :key="section.id">
+      <li v-for="(section, index) in visibleSections" :key="section.id">
         <LegendHeader
           :id="section.id"
           :label="section.label"
@@ -38,8 +38,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits(["goToSection"]);
 
+const visibleSections = computed(() =>
+  props.sections.filter((section) => section.isVisible !== false)
+);
+
 const noSectionsActive = computed(() => {
-  return !props.sections.some(
+  return !visibleSections.value.some(
     (section) =>
       section.isActive || section.headers.some((header) => header.isActive)
   );

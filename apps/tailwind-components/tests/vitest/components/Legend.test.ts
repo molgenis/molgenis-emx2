@@ -74,6 +74,27 @@ describe("Legend", () => {
     expect(withoutErrors!.attributes("aria-describedby")).toBeUndefined();
   });
 
+  test("hides a section that is not visible and falls back to the first visible one", () => {
+    const wrapper = mount(Legend, {
+      props: {
+        sections: [
+          {
+            id: "hidden",
+            label: "Hidden",
+            type: "SECTION" as const,
+            isVisible: false,
+            headers: [],
+          },
+          { id: "care", label: "Care", type: "SECTION" as const, headers: [] },
+        ],
+      },
+    });
+
+    const links = wrapper.findAll("a");
+    expect(links.map((link) => link.text())).toEqual(["Care"]);
+    expect(links[0]!.attributes("aria-current")).toBe("true");
+  });
+
   test("renders a sub-entry that says nothing about its visibility", () => {
     const wrapper = mount(Legend, {
       props: {

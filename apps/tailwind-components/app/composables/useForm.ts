@@ -201,6 +201,8 @@ export default function useForm(
   const currentErrorField = ref<IColumn | undefined>(undefined);
 
   const sections: Ref<LegendSection[]> = ref([]);
+  // visibility of SECTION and HEADING columns: their own expression and at least one visible field
+  const groupVisibilityMap: Record<columnId, ComputedRef<boolean>> = {};
 
   // first pass to get sections
   metadata.value.columns.forEach((column) => {
@@ -211,15 +213,24 @@ export default function useForm(
           !col.id.startsWith("mg_") &&
           col.id !== column.id
       );
+      // headings have no value, so they do not make a section visible
+      const fieldColumns = columns.filter(
+        (col) => col.columnType !== "HEADING"
+      );
+
+      const isVisible = computed(
+        () =>
+          visibilityMap[column.id]?.value === true &&
+          fieldColumns.some((col) => visibilityMap[col.id]?.value === true)
+      );
+      groupVisibilityMap[column.id] = isVisible;
 
       const section: LegendSection = {
         id: column.id,
         label: column.label,
         type: "SECTION",
         headers: [],
-        isVisible: computed(() =>
-          columns.some((col) => visibilityMap[col.id]?.value === true)
-        ),
+        isVisible,
         isActive: computed(
           () =>
             section.headers.some((header) => unref(header.isActive)) ||
@@ -253,13 +264,18 @@ export default function useForm(
             !col.id.startsWith("mg_")
         );
 
+        const isVisible = computed(
+          () =>
+            visibilityMap[column.id]?.value === true &&
+            headingColumns.some((col) => visibilityMap[col.id]?.value === true)
+        );
+        groupVisibilityMap[column.id] = isVisible;
+
         section.headers.push({
           id: column.id,
           label: column.label,
           type: "HEADING",
-          isVisible: computed(() =>
-            headingColumns.some((col) => visibilityMap[col.id]?.value === true)
-          ),
+          isVisible,
           isActive: computed(() =>
             headingColumns.some((col) => visibleColumnIds.value.has(col.id))
           ),
@@ -298,7 +314,8 @@ export default function useForm(
       (column: IColumn) =>
         visibilityMap[column.id]?.value === true &&
         requiredMap[column.id]?.value === true &&
-        column.columnType !== "AUTO_ID"
+        // sections and headings hold no value, so they can never be filled
+        !["AUTO_ID", "SECTION", "HEADING"].includes(column.columnType)
     );
   });
 
@@ -549,7 +566,11 @@ export default function useForm(
     return (
       metadata.value?.columns
         .filter((column) => !column.id.startsWith("mg_"))
-        .filter((column) => visibilityMap[column.id]?.value === true)
+        .filter(
+          (column) =>
+            (groupVisibilityMap[column.id] ?? visibilityMap[column.id])
+              ?.value === true
+        )
         // .filter((column) => currentSection.value === column.section)
         // only show AUTO_ID columns when they have a value
         .filter(
@@ -587,17 +608,23 @@ export default function useForm(
     return Object.fromEntries(visibleErrors);
   });
 
+  const visibleSectionList = computed(() =>
+    sections.value.filter(
+      (s) => s.type === "SECTION" && unref(s.isVisible) !== false
+    )
+  );
+
   const currentSection = computed(() => {
     const activeSections = sections.value.filter((s) => unref(s.isActive));
     if (activeSections.length < 1) {
-      return sections.value[0]?.id || null;
+      return visibleSectionList.value[0]?.id || null;
     } else {
       return activeSections[0]?.id || null;
     }
   });
 
   const nextSection = computed(() => {
-    const sectionList = sections.value.filter((s) => s.type === "SECTION");
+    const sectionList = visibleSectionList.value;
     const currentIndex = sectionList.findIndex(
       (s) => s.id === currentSection.value
     );
@@ -608,7 +635,7 @@ export default function useForm(
   });
 
   const previousSection = computed(() => {
-    const sectionList = sections.value.filter((s) => s.type === "SECTION");
+    const sectionList = visibleSectionList.value;
     const currentIndex = sectionList.findIndex(
       (s) => s.id === currentSection.value
     );
