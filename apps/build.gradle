@@ -24,7 +24,7 @@ node {
 
 // we want the javascript build/lint/format to fire on changes in the project folders
 // excluding build and node_modules folders
-def excludeFolders = ["node_modules",".gradle","build",".turbo",".vscode", ".nuxt", ".output"]
+def excludeFolders = ["node_modules",".gradle","build",".turbo",".vscode", ".nuxt", ".output", ".output-ssr"]
 
 ext.listProjectFolders = { List<String> excludeNames = excludeFolders ->
     def base = project.projectDir
