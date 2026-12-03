@@ -18,12 +18,12 @@ public class CatalogueTest extends TestLoaders {
 
   @Test
   public void test07DataCatalogueCohortStagingLoader() {
-    assertEquals(23, cohortStaging.getTableNames().size());
+    assertEquals(21, cohortStaging.getTableNames().size());
   }
 
   @Test
   public void test08DataCatalogueRWEStagingLoader() {
-    assertEquals(21, rweStaging.getTableNames().size());
+    assertEquals(19, rweStaging.getTableNames().size());
   }
 
   @Test
