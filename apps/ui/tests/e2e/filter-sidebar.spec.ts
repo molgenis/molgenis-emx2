@@ -86,6 +86,11 @@ test.describe("filter sidebar", () => {
     const value = await searchInput.inputValue();
     expect(value).toBe("test");
 
+    await expect(page).toHaveURL(/mg_search=test/);
+    expect(page.url()).not.toMatch(/[?&]search=/);
+    await page.reload();
+    await expect(searchInput).toHaveValue("test");
+
     await searchInput.clear();
     const clearedValue = await searchInput.inputValue();
     expect(clearedValue).toBe("");
@@ -109,6 +114,27 @@ test.describe("filter sidebar", () => {
 
     await firstLabel.click();
     await page.waitForTimeout(500);
+  });
+
+  test("sorting does not filter on a column named like a sort parameter", async ({
+    page,
+  }) => {
+    await page.goto(`${route}catalogue-demo/VariableValues`);
+    const rows = page
+      .locator("div.overflow-x-auto table")
+      .last()
+      .locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+
+    await page
+      .getByRole("columnheader", { name: "table" })
+      .getByText("table")
+      .click();
+
+    await expect(page).toHaveURL(/order=ASC/);
+    await page.waitForLoadState("networkidle");
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByText(/NaN/)).toHaveCount(0);
   });
 
   test("nested REF filter expands and allows selecting leaf columns (catalogue-demo)", async ({
@@ -402,7 +428,7 @@ test.describe("filter sidebar", () => {
   test("pagination OF count decreases but stays visible when filter leaves >pageSize results", async ({
     page,
   }) => {
-    await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
+    await page.goto(`${route}catalogue-demo/Resources?mg_pagesize=10`);
     await page.waitForTimeout(8000);
 
     // Wait for main heading to appear, indicating page has loaded
@@ -476,7 +502,7 @@ test.describe("filter sidebar", () => {
   test("filtering by a low-count country leaves ≤pageSize results: pagination collapses to a single page", async ({
     page,
   }) => {
-    await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
+    await page.goto(`${route}catalogue-demo/Resources?mg_pagesize=10`);
     await page.waitForTimeout(8000);
 
     // Wait for main heading to appear, indicating page has loaded
