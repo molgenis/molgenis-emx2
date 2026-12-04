@@ -34,8 +34,8 @@
         id="column-sorting-select"
         label="Sort by"
         class="mb-5"
-        v-model="selectedSortMethod"
-        :options="sortMethods"
+        :modelValue="selectedSortMethod"
+        :options="SORT_METHODS"
         @change="handleSortMethodChanged"
       />
 
@@ -89,6 +89,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { IColumnOrderItem } from "../../../../types/types";
 import { sortColumns } from "../../../utils/sortColumns";
 import BaseIcon from "../../BaseIcon.vue";
 import Modal from "../../Modal.vue";
@@ -98,33 +99,74 @@ import InputCheckboxIcon from "../../input/CheckboxIcon.vue";
 import Button from "../../Button.vue";
 import { UseSortable } from "@vueuse/integrations/useSortable/component";
 
-const SORTING_METHODS = ["Default", "Ascending", "Descending", "Custom"];
+type SortMethod = "Default" | "Ascending" | "Descending" | "Custom";
+const SORT_METHODS: SortMethod[] = [
+  "Default",
+  "Ascending",
+  "Descending",
+  "Custom",
+];
 
 const props = defineProps<{
   columns: IColumn[];
+  columnOrder: IColumnOrderItem[];
   tableId?: string;
 }>();
 
 const emits = defineEmits<{
-  (event: "update:columns", columns: IColumn[]): void;
+  (event: "update:columnOrder", columnOrder: IColumnOrderItem[]): void;
 }>();
 
 const showModal = ref(false);
 const columnsInColumnsSelectModal = ref<IColumnConfig[]>([]);
-const sortMethods = ref<string[]>(SORTING_METHODS);
-const selectedSortMethod = ref<string>("Default");
+const selectedSortMethod = ref<SortMethod>("Default");
 
-watch(() => props.columns, initializeColumns, { immediate: true });
+watch(() => [props.columns, props.columnOrder], initializeColumns, {
+  immediate: true,
+});
 
 function initializeColumns() {
-  columnsInColumnsSelectModal.value = props.columns.map(columnToColumnConfig);
+  columnsInColumnsSelectModal.value = props.columnOrder.flatMap(
+    ({ id, visible }) =>
+      props.columns
+        .filter((column) => column.id === id)
+        .map((column) => ({
+          id,
+          label: column.label || column.id,
+          position: column.position ?? 0,
+          visible,
+        }))
+  );
+  selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
 }
 
-function indexColumns(columns: IColumnConfig[]) {
-  return columns.map((column, index) => {
-    column.position = index;
-    return column;
-  });
+function isSortMethod(value: string): value is SortMethod {
+  return SORT_METHODS.includes(value as SortMethod);
+}
+
+function sortMethodOf(columns: IColumnConfig[]): SortMethod {
+  const ids = (list: IColumnConfig[]) => list.map((column) => column.id).join();
+  return (
+    SORT_METHODS.find(
+      (method) => ids(orderColumns(method, columns)) === ids(columns)
+    ) ?? "Custom"
+  );
+}
+
+function orderColumns(
+  method: SortMethod,
+  columns: IColumnConfig[]
+): IColumnConfig[] {
+  switch (method) {
+    case "Default":
+      return sortColumns([...columns]);
+    case "Ascending":
+      return [...columns].sort((a, b) => a.label.localeCompare(b.label));
+    case "Descending":
+      return orderColumns("Ascending", columns).reverse();
+    case "Custom":
+      return columns;
+  }
 }
 
 function startOrderEvent() {
@@ -132,77 +174,39 @@ function startOrderEvent() {
 }
 
 function handleCancel() {
-  columnsInColumnsSelectModal.value = sortColumns(
-    indexColumns(props.columns.map(columnToColumnConfig))
-  );
+  initializeColumns();
   showModal.value = false;
 }
 
 function handleSave() {
-  if (selectedSortMethod.value === "Custom") {
-    columnsInColumnsSelectModal.value = indexColumns(
-      columnsInColumnsSelectModal.value
-    );
-  }
-
-  const updated = props.columns.map((column: IColumn) => {
-    const columnConfig = columnsInColumnsSelectModal.value.find(
-      (col) => col.id === column.id
-    );
-    if (columnConfig) {
-      const newColumn = { ...column };
-      newColumn.position = columnConfig.position;
-      newColumn.visible = columnConfig.visible ? "true" : "false";
-      return newColumn;
-    } else {
-      return column;
-    }
-  });
-
-  updated.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-  const visibleSortedColumns = updated.filter((col) => col.visible !== "false");
-  emits("update:columns", visibleSortedColumns);
+  emits(
+    "update:columnOrder",
+    columnsInColumnsSelectModal.value.map(({ id, visible }) => ({
+      id,
+      visible,
+    }))
+  );
   showModal.value = false;
 }
 
-function columnToColumnConfig(column: IColumn): IColumnConfig {
-  return {
-    id: column.id,
-    label: column.label || column.id,
-    position: column.position ?? 0,
-    visible: column.visible === "false" ? false : true,
-  };
-}
-
 function resetToDefault() {
-  columnsInColumnsSelectModal.value = indexColumns(
-    sortColumns(props.columns.map(columnToColumnConfig))
-  );
+  columnsInColumnsSelectModal.value = orderColumns(
+    "Default",
+    columnsInColumnsSelectModal.value
+  ).map((column) => ({ ...column, visible: true }));
   selectedSortMethod.value = "Default";
 }
 
 function handleSortMethodChanged(event: Event) {
-  const target = event.target as HTMLSelectElement;
-  selectedSortMethod.value = target.value;
-  switch (target.value) {
-    case "Ascending":
-      columnsInColumnsSelectModal.value = indexColumns(
-        columnsInColumnsSelectModal.value.sort((a, b) =>
-          a.label.localeCompare(b.label)
-        )
-      );
-      break;
-    case "Descending":
-      columnsInColumnsSelectModal.value = indexColumns(
-        columnsInColumnsSelectModal.value
-          .sort((a, b) => a.label.localeCompare(b.label))
-          .reverse()
-      );
-      break;
-    case "Default":
-      resetToDefault();
-      break;
+  const method = (event.target as HTMLSelectElement).value;
+  if (!isSortMethod(method)) {
+    return;
   }
+  selectedSortMethod.value = method;
+  columnsInColumnsSelectModal.value = orderColumns(
+    method,
+    columnsInColumnsSelectModal.value
+  );
 }
 
 interface IColumnConfig {

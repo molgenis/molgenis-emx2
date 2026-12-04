@@ -121,8 +121,13 @@ export interface ITableSettings {
     column: string;
     direction: sortDirection;
   };
-  orderedVisibleColumnsIds?: string[];
+  orderedColumns?: IColumnOrderItem[];
   search?: string;
+}
+
+export interface IColumnOrderItem {
+  id: string;
+  visible: boolean;
 }
 
 export interface ISectionField {
