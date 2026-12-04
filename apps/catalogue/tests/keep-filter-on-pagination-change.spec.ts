@@ -18,10 +18,18 @@ test("filter should remain active after page (pagination) change ", async ({
   await goto("/all/collections", {
     waitUntil: "hydration",
   });
-  await expect(page.getByText("97 collections")).toBeVisible();
+  const main = page.getByRole("main");
+  const count = async () =>
+    Number((await main.textContent())?.match(/(\d+) collections/)?.[1]);
+
+  await expect(main).toContainText(/\d+ collections/);
+  const unfiltered = await count();
   await page.getByPlaceholder("Type to search..").click();
   await page.getByPlaceholder("Type to search..").fill("life");
-  await expect(page.getByRole("main")).toContainText("18 collections");
+  await expect.poll(count).toBeLessThan(unfiltered);
+  const filtered = await count();
+  expect(filtered).toBeGreaterThan(10);
   await page.locator("a").filter({ hasText: "Go to page 2" }).click();
-  await expect(page.getByRole("main")).toContainText("18 collections");
+  await expect(main).toContainText("Search in collections: life");
+  await expect.poll(count).toBe(filtered);
 });
