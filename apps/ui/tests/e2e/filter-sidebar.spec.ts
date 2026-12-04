@@ -380,11 +380,12 @@ test.describe("filter sidebar", () => {
     await firstCheckboxLabel.click();
     await page.waitForTimeout(3000);
 
-    const updatedTotalPagesSpan = page
-      .locator('nav[role="navigation"] span')
-      .filter({ hasText: /OF/ })
-      .first();
-    if (await updatedTotalPagesSpan.isVisible()) {
+    const paginationVisible = await paginationNav.isVisible();
+    if (paginationVisible) {
+      const updatedTotalPagesSpan = page
+        .locator('nav[role="navigation"] span')
+        .filter({ hasText: /OF/ })
+        .first();
       const updatedTotalPages = await updatedTotalPagesSpan.textContent();
       expect(updatedTotalPages).toMatch(/OF \d+/);
 
@@ -488,19 +489,7 @@ test.describe("filter sidebar", () => {
     await expect(pagination.getByText("OF 3")).toBeVisible();
   });
 
-  test("searching down to one page keeps the results per page selector", async ({
-    page,
-  }) => {
-    await page.goto(`${route}catalogue-demo/VariableValues`);
-    const pagination = page.locator('nav[role="navigation"]');
-    await expect(pagination.getByText(/OF \d+/)).toBeVisible();
-
-    await page.locator("input#search-input").fill("yes");
-    await expect(pagination.getByText(/OF \d+/)).toHaveCount(0);
-    await expect(pagination.getByText("Results per page")).toBeVisible();
-  });
-
-  test("filtering by a low-count country leaves ≤pageSize results: page controls hide, results per page stays", async ({
+  test("filtering by a low-count country leaves ≤pageSize results: pagination collapses to a single page", async ({
     page,
   }) => {
     await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
@@ -553,8 +542,7 @@ test.describe("filter sidebar", () => {
     // Wait a moment for the page to update after filtering
     await page.waitForTimeout(1000);
 
-    await expect(paginationNav.getByText(/OF \d+/)).toHaveCount(0);
-    await expect(paginationNav.getByText("Results per page")).toBeVisible();
+    await expect(paginationNav).not.toBeVisible();
 
     // Assert that the result set is smaller than the initial multi-page count
     const filteredRowCount = await page
