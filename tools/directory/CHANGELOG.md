@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 1.6.3
+
+- Fix handling of deleted rows linked to withdrawn Collections, Biobanks or Networks
+
 ## Version 1.6.2
 
 - Update dependencies
