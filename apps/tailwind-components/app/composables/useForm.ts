@@ -214,7 +214,7 @@ export default function useForm(
 
       const section: LegendSection = {
         id: column.id,
-        label: column.label,
+        label: column.formLabel ?? column.label,
         type: "SECTION",
         headers: [],
         isVisible: computed(() =>
@@ -255,7 +255,7 @@ export default function useForm(
 
         section.headers.push({
           id: column.id,
-          label: column.label,
+          label: column.formLabel ?? column.label,
           type: "HEADING",
           isVisible: computed(() =>
             headingColumns.some((col) => visibilityMap[col.id]?.value === true)
