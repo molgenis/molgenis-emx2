@@ -18,6 +18,9 @@ public class DCATPostProcessor implements PostProcessor {
             new CoalesceFieldPostProcessor("Catalogues", "id", false, "acronym", "name"),
             new CoalesceFieldPostProcessor("Organisations", "id", false, "organisation name"),
 
+            // Replace dateTime with datetime to match with our catalogue enum
+            new ReplaceColumnValuePostProcessor("Variables", "format", "dateTime", "datetime"),
+
             // Set type of collections to a hardcoded value
             new ResolveStaticFieldPostProcessor(
                 "Collections", "type", "http://semanticscience.org/resource/SIO_001067"),
