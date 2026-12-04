@@ -34,7 +34,7 @@ test.afterAll(async () => {
 test.describe("period input type", () => {
   test("it should be possible to create a period", async ({ page }) => {
     await page.goto(`${route}${SCHEMA_PATH}/Types`);
-    await page.getByRole("button", { name: "Add Types" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("textbox", { name: "period type" }).click();
     await page.getByRole("textbox", { name: "period type" }).fill("test");
     await page.getByRole("textbox", { name: "period type" }).press("Tab");
@@ -56,7 +56,7 @@ test.describe("array input types", () => {
     page,
   }) => {
     await page.goto(`${route}${SCHEMA_PATH}/Types`);
-    await page.getByRole("button", { name: "Add Types" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.locator(`[id="${arrayField}-input_0"]`).click();
     await page.locator(`[id="${arrayField}-input_0"]`).click();
     await page.locator(`[id="${arrayField}-input_0"]`).fill("string1");
@@ -89,7 +89,7 @@ test.describe("Insert type record with only required fields", () => {
     page,
   }) => {
     await page.goto(`${route}${SCHEMA_PATH}/Types`);
-    await page.getByRole("button", { name: "Add Types" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("textbox", { name: "string type Required" }).click();
     await page
       .getByRole("textbox", { name: "string type Required" })

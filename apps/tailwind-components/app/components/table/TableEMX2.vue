@@ -37,7 +37,7 @@
           icon="add-circle"
           @click="onAddRowClicked"
         >
-          Add {{ tableId }}
+          Add
         </Button>
 
         <TableControlColumns
