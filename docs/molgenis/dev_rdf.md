@@ -6,6 +6,7 @@ For server-wide API calls, it is located at `<server>/api/rdf` where `<server>` 
 Additionally, each database has an API available at `<server>/<database>/api/rdf`.
 For instance, if your MOLGENIS runs at `https://emx2.test.molgenis.org` and it has a database called `example`, the RDF API location for this database is `https://emx2.test.molgenis.org/example/api/rdf`.
 
+?> As datetimes are stored without a timezone, the RDF API uses the server timezone to determine a datetime with timezone.
 
 ## Configuration
 
