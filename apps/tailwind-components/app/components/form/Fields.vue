@@ -59,7 +59,7 @@ function onIntersectionObserver(entries: IntersectionObserverEntry[]) {
         "
         v-if="column.id != 'mg_top_of_form'"
       >
-        {{ column.label }}
+        {{ column.formLabel ?? column.label }}
       </h2>
     </div>
     <FormField

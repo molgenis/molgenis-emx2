@@ -347,6 +347,61 @@ describe("useForm", () => {
     });
   });
 
+  test("sections and headings use formLabel when set, else label", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "t",
+      name: "t",
+      schemaId: "s",
+      label: "t",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "GeneralSection",
+          label: "GeneralSection",
+          formLabel: "General",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "HEADING",
+          id: "Variant1Header",
+          label: "Variant1Header",
+          formLabel: "Variant1",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "STRING",
+          id: "col1",
+          label: "column 1",
+          heading: "Variant1Header",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "HEADING",
+          id: "plainHeader",
+          label: "Plain header",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "STRING",
+          id: "col2",
+          label: "column 2",
+          heading: "plainHeader",
+          section: "GeneralSection",
+        },
+      ],
+    });
+
+    const { sections } = useForm(tableMetadata, formValues);
+
+    expect(sections.value[0]?.label).toEqual("General");
+    expect(sections.value[0]?.headers.map((h) => h.label)).toEqual([
+      "Variant1",
+      "Plain header",
+    ]);
+  });
+
   test("headings should be shown if at least one field is shown", () => {
     const formValues = ref<Record<string, columnValue>>({});
     const tableMetadata: Ref<ITableMetaData> = ref({

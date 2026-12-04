@@ -209,9 +209,7 @@ test.describe("filter sidebar", () => {
     });
     await expect(sidebarSection).toBeVisible();
 
-    const lastInput = page
-      .getByPlaceholder(/^Search internal identifiers/i)
-      .first();
+    const lastInput = page.getByPlaceholder(/^Search publications/i).first();
     await lastInput.fill("test");
     // Wait for debounce to flush and URL to update (auto-retrying assertion)
     // The filter value appears as publications.title.*=test in the URL
