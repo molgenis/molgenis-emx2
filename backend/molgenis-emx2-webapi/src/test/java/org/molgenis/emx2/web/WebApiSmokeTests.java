@@ -756,6 +756,26 @@ class WebApiSmokeTests extends ApiTestBase {
   }
 
   @Test
+  void testRdfApiRequestMethods() {
+    final String url = "http://localhost:" + port + "/pet store/api/rdf";
+
+    for (String method : List.of("GET", "HEAD")) {
+      given().when().request(method, url).then().statusCode(200);
+    }
+
+    given().when().options(url).then().statusCode(204).header("Allow", "GET, HEAD, OPTIONS");
+
+    for (String method : List.of("POST", "PUT", "PATCH", "DELETE")) {
+      given()
+          .when()
+          .request(method, url)
+          .then()
+          .statusCode(405)
+          .header("Allow", "GET, HEAD, OPTIONS");
+    }
+  }
+
+  @Test
   void testRdfApiRequest() {
     final String urlPrefix = "http://localhost:" + port;
 
