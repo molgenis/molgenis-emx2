@@ -2,10 +2,12 @@ import {
   computed,
   isRef,
   ref,
+  toValue,
   unref,
   watch,
   type ComputedRef,
   type MaybeRef,
+  type MaybeRefOrGetter,
   type Ref,
 } from "vue";
 import { toFormData } from "../../../metadata-utils/src/toFormData";
@@ -25,7 +27,9 @@ import { useSession } from "./useSession";
 
 export default function useForm(
   tableMetadata: MaybeRef<ITableMetaData>,
-  formValuesRef: MaybeRef<Record<columnId, columnValue>>
+  formValuesRef: MaybeRef<Record<columnId, columnValue>>,
+  // values set by the caller; their columns are not rendered (see Fields.vue)
+  constantValues?: MaybeRefOrGetter<IRow | undefined>
 ): UseForm {
   const metadata = ref(unref(tableMetadata));
   if (isRef(tableMetadata)) {
@@ -200,8 +204,21 @@ export default function useForm(
   const lastScrollTo = ref<columnId>();
   const currentErrorField = ref<IColumn | undefined>(undefined);
 
+  // fields shown in the form, also used to decide whether their section or heading is shown
+  const isFieldVisible = (column: IColumn) =>
+    visibilityMap[column.id]?.value === true &&
+    // only show AUTO_ID columns when they have a value
+    (column.columnType !== "AUTO_ID" ||
+      formValues.value[column.id] !== undefined);
+
+  // Fields.vue does not render columns that have a constant value
+  const isFieldRendered = (column: IColumn) =>
+    isFieldVisible(column) &&
+    !Object.keys(toValue(constantValues) || {}).includes(column.id);
+
   const sections: Ref<LegendSection[]> = ref([]);
-  // visibility of SECTION and HEADING columns: their own expression and at least one visible field
+  // SECTION and HEADING columns are shown when at least one of their fields is rendered;
+  // their own visible expression is not used
   const groupVisibilityMap: Record<columnId, ComputedRef<boolean>> = {};
 
   // first pass to get sections
@@ -218,11 +235,7 @@ export default function useForm(
         (col) => col.columnType !== "HEADING"
       );
 
-      const isVisible = computed(
-        () =>
-          visibilityMap[column.id]?.value === true &&
-          fieldColumns.some((col) => visibilityMap[col.id]?.value === true)
-      );
+      const isVisible = computed(() => fieldColumns.some(isFieldRendered));
       groupVisibilityMap[column.id] = isVisible;
 
       const section: LegendSection = {
@@ -264,11 +277,7 @@ export default function useForm(
             !col.id.startsWith("mg_")
         );
 
-        const isVisible = computed(
-          () =>
-            visibilityMap[column.id]?.value === true &&
-            headingColumns.some((col) => visibilityMap[col.id]?.value === true)
-        );
+        const isVisible = computed(() => headingColumns.some(isFieldRendered));
         groupVisibilityMap[column.id] = isVisible;
 
         section.headers.push({
@@ -563,22 +572,13 @@ export default function useForm(
   };
 
   const visibleColumns = computed(() => {
-    return (
-      metadata.value?.columns
-        .filter((column) => !column.id.startsWith("mg_"))
-        .filter(
-          (column) =>
-            (groupVisibilityMap[column.id] ?? visibilityMap[column.id])
-              ?.value === true
-        )
-        // .filter((column) => currentSection.value === column.section)
-        // only show AUTO_ID columns when they have a value
-        .filter(
-          (column) =>
-            column.columnType !== "AUTO_ID" ||
-            formValues.value[column.id] !== undefined
-        )
-    );
+    return metadata.value?.columns
+      .filter((column) => !column.id.startsWith("mg_"))
+      .filter((column) =>
+        groupVisibilityMap[column.id]
+          ? groupVisibilityMap[column.id]?.value === true
+          : isFieldVisible(column)
+      );
   });
 
   const visibleColumnSectionsIds = computed(() => {
