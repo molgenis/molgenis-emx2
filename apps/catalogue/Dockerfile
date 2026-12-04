@@ -11,7 +11,7 @@ FROM node:24.22.3-alpine
 WORKDIR /
 
 ## Copy the files need from the contaxt into to image
-COPY ./.output /.output
+COPY ./.output-ssr /.output
 
 # Expose $PORT on container.
 # We use a varibale here as the port is something that can differ on the environment.

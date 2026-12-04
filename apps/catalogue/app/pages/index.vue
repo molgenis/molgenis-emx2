@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useHead, useRuntimeConfig, navigateTo, useFetch } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useHead, navigateTo, useFetch } from "#app";
 import { definePageMeta } from "#imports";
 import { computed } from "vue";
 import type {
@@ -20,7 +21,7 @@ definePageMeta({
     function (to) {
       const target = landingPageRedirect(
         to.query,
-        useRuntimeConfig().public.cohortOnly
+        useCatalogueSettings().cohortOnly
       );
       if (target) {
         return navigateTo(target, {
@@ -31,8 +32,7 @@ definePageMeta({
   ],
 });
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useSchema();
 
 const variablesFilter = {
   resource: {
@@ -84,9 +84,7 @@ interface Resp<T, U> {
   };
 }
 
-const graphqlURL = computed(
-  () => `/${useRuntimeConfig().public.schema}/graphql`
-);
+const graphqlURL = computed(() => `/${useSchema()}/graphql`);
 const { data } = await useFetch<Resp<ICatalogues, ICatalogues_agg>>(
   graphqlURL.value,
   {

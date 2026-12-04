@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useRuntimeConfig, useRoute, useFetch, useHead } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useRoute, useFetch, useHead } from "#app";
 import { moduleToString } from "../../../../../../../tailwind-components/app/utils/moduleToString";
 import { computed, reactive } from "vue";
 import type { ISubpopulations } from "../../../../../../interfaces/catalogue";
@@ -16,9 +17,9 @@ import ContentBlock from "../../../../../../../tailwind-components/app/component
 import ValueOntology from "../../../../../../../tailwind-components/app/components/value/Ontology.vue";
 import CatalogueItemList from "../../../../../components/CatalogueItemList.vue";
 import type { Crumb } from "../../../../../../../tailwind-components/types/types";
-const config = useRuntimeConfig();
+const settings = useCatalogueSettings();
 const route = useRoute();
-const schema = config.public.schema as string;
+const schema = useSchema();
 const query = moduleToString(subpopulationGql);
 
 interface ISubpopulationQueryResponse {
@@ -53,7 +54,7 @@ useHead({
 
 const cohortOnly = computed(() => {
   const routeSetting = route.query["cohort-only"] as string;
-  return routeSetting === "true" || config.public.cohortOnly;
+  return routeSetting === "true" || settings.cohortOnly;
 });
 
 const pageCrumbs: Crumb[] = [

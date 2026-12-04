@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRuntimeConfig } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
 import HamburgerMenu from "../HamburgerMenu.vue";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
 import Logo from "../../../../tailwind-components/app/components/Logo.vue";
@@ -10,24 +10,24 @@ const props = defineProps<{
   logoSrc?: string;
 }>();
 
-const config = useRuntimeConfig();
-const siteTitle = config.public.siteTitle;
+const settings = useCatalogueSettings();
+const siteTitle = settings.siteTitle;
 
 const menu = [
   { label: "Home", link: `/` },
-  config.public.cohortOnly
+  settings.cohortOnly
     ? { label: "Cohorts", link: `/all/cohorts` }
     : {
         label: "All collections",
         link: `/all/collections`,
       },
-  config.public.cohortOnly
+  settings.cohortOnly
     ? undefined
     : {
         label: "All variables",
         link: `/all/variables`,
       },
-  config.public.cohortOnly
+  settings.cohortOnly
     ? undefined
     : {
         label: "All networks",
@@ -35,7 +35,7 @@ const menu = [
       },
   {
     label: "Add data",
-    link: "/" + config.public.schema + "/pages/#/data-manager-portal",
+    link: "/" + useSchema() + "/pages/#/data-manager-portal",
   },
   {
     label: "Manuals",
@@ -45,10 +45,10 @@ const menu = [
   // { label: "Statistical Methods", link: "#" },
   // { label: "Tables", link: "#" },
   // { label: "Manuals", link: "#" },
-  config.public.cohortOnly
+  settings.cohortOnly
     ? { label: "Introduction", link: `/all/introduction` }
     : undefined,
-  config.public.cohortOnly
+  settings.cohortOnly
     ? { label: "About", link: `/all/about` }
     : {
         label: "About",

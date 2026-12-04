@@ -1,6 +1,7 @@
+import { useSchema } from "#imports";
 import { defu } from "defu";
 import type { DocumentNode } from "graphql";
-import { logError, useRuntimeConfig, useFetch } from "#imports";
+import { logError, useFetch } from "#imports";
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import { type Ref, isRef } from "vue";
 import type { UseFetchOptions } from "#app";
@@ -30,8 +31,7 @@ export function useGqlFetch<T, E>(
       : options.variables;
     body.variables = variablesValue;
   }
-  const config = useRuntimeConfig();
-  const schema = options.schemaId ?? (config.public.schema as string);
+  const schema = options.schemaId ?? useSchema();
   const url = `/${schema}/graphql`;
   const defaults: UseFetchOptions<T> = {
     method: "POST",

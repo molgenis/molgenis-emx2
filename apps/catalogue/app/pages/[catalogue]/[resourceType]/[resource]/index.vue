@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useFetch, useHead, useRoute, useRuntimeConfig } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useFetch, useHead, useRoute } from "#app";
 import {
   logError,
   moduleToString,
@@ -54,9 +55,9 @@ import dateUtils from "../../../../utils/dateUtils";
 import { resourceIdPath } from "../../../../utils/urlHelpers";
 import { getKey } from "../../../../utils/variableUtils";
 
-const config = useRuntimeConfig();
+const settings = useCatalogueSettings();
 const route = useRoute();
-const schema = config.public.schema;
+const schema = useSchema();
 const cartStore = useCartStore();
 
 const variables = { id: route.params.resource };
@@ -662,7 +663,7 @@ const messageFilter = `{"filter": {"id":{"equals":"${route.params.resource}"}}}`
 
 const cohortOnly = computed(() => {
   const routeSetting = route.query["cohort-only"] as string;
-  return routeSetting === "true" || config.public.cohortOnly;
+  return routeSetting === "true" || settings.cohortOnly;
 });
 
 const crumbs: Crumb[] = [];

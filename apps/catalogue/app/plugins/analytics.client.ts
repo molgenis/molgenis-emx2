@@ -1,4 +1,5 @@
-import { defineNuxtPlugin, useCookie } from "#imports";
+import { hasAnalyticsConsent } from "../utils/gtag";
+import { defineNuxtPlugin, useCookie, useSchema } from "#imports";
 import { setupAnalytics } from "../../../emx2-analytics/src/lib/analytics";
 import {
   isProviderId,
@@ -7,7 +8,7 @@ import {
 
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.hook("page:loading:end", () => {
-    const schema = nuxtApp.$config.public.schema as string;
+    const schema = useSchema();
     const analyticsKey = nuxtApp.$config.public.analyticsKey;
     const analyticsProvider = nuxtApp.$config.public.analyticsProvider;
     const isAnalyticsAllowedCookie = useCookie("mg_allow_analytics");
@@ -15,7 +16,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       schema &&
       analyticsKey &&
       analyticsProvider &&
-      isAnalyticsAllowedCookie.value === "true" &&
+      hasAnalyticsConsent(isAnalyticsAllowedCookie.value) &&
       isProviderId(analyticsProvider)
     ) {
       console.log("Setup Analytics for: " + schema);

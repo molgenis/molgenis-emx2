@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useRoute, useRuntimeConfig } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useRoute } from "#app";
 import { useCartStore } from "#imports";
 import { computed, ref } from "vue";
 import type { UIResource } from "../../../interfaces/types";
@@ -11,7 +12,7 @@ import CartHeaderButton from "../../components/cart/HeaderButton.vue";
 import CartModal from "../../components/cart/Modal.vue";
 
 const route = useRoute();
-const config = useRuntimeConfig();
+const settings = useCatalogueSettings();
 const cartStore = useCartStore();
 
 const props = defineProps<{
@@ -29,7 +30,7 @@ const logoAlt = computed(
 
 const cohortOnly = computed(() => {
   const routeSetting = route.query["cohort-only"] as string;
-  return routeSetting === "true" || config.public.cohortOnly;
+  return routeSetting === "true" || settings.cohortOnly;
 });
 
 const catalogueRouteParam = route.params.catalogue as string;
@@ -96,7 +97,7 @@ if (!cohortOnly.value) {
   });
   menu.push({
     label: "Add data",
-    link: "/" + config.public.schema + "/pages/#/data-manager-portal",
+    link: "/" + useSchema() + "/pages/#/data-manager-portal",
   });
   menu.push({
     label: "Manuals",

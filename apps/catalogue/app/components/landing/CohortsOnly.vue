@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { useRuntimeConfig, useFetch } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useFetch } from "#app";
 import type { ISetting } from "../../../../metadata-utils/src/types";
 import LayoutsLandingPage from "../layouts/LandingPage.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import LandingCardPrimary from "../landing/CardPrimary.vue";
 import LandingCardSecondary from "../landing/CardSecondary.vue";
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const settings = useCatalogueSettings();
+const schema = useSchema();
 
 const { data, pending, error, refresh } = await useFetch(`/${schema}/graphql`, {
   method: "POST",
@@ -113,7 +114,7 @@ function getSettingValue(settingKey: string, settings: ISetting[]) {
         :link="`/cohorts/`"
       />
       <LandingCardPrimary
-        v-if="!config.public.cohortOnly"
+        v-if="!settings.cohortOnly"
         image="image-diagram"
         title="Networks"
         :description="
@@ -130,7 +131,7 @@ function getSettingValue(settingKey: string, settings: ISetting[]) {
         :link="`/networks/`"
       />
       <LandingCardPrimary
-        v-if="!config.public.cohortOnly"
+        v-if="!settings.cohortOnly"
         image="image-diagram-2"
         title="Variables"
         :description="

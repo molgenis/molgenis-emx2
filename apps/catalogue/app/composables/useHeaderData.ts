@@ -1,4 +1,5 @@
-import { useRoute, useRuntimeConfig } from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useRoute } from "#app";
 import { logError } from "#imports";
 import type { UIResource } from "../../interfaces/types";
 
@@ -12,13 +13,12 @@ interface IHeaderQuery {
   Variables_agg: { count: number };
   Collections_agg: { count: number };
   Networks_agg: { count: number };
-  _settings: { key: "CATALOGUE_LOGO_SRC"; value: string }[];
 }
 
 export async function useHeaderData() {
   const route = useRoute();
-  const config = useRuntimeConfig();
-  const schema = config.public.schema as string;
+  const settingsLogo = useCatalogueSettings().logo;
+  const schema = useSchema();
   const scoped = route.params.catalogue && route.params.catalogue !== "all";
   const catalogueRouteParam = route.params.catalogue;
 
@@ -43,12 +43,6 @@ export async function useHeaderData() {
               }
               Networks_agg(filter:$networkFilter) {
                   count
-              }
-              _settings (keys: [
-                "CATALOGUE_LOGO_SRC"
-              ]){
-                key
-                value
               }
             }`,
         variables: {
@@ -128,15 +122,7 @@ export async function useHeaderData() {
   const variableCount = data.Variables_agg.count || 0;
   const collectionCount = data.Collections_agg.count || 0;
   const networkCount = data.Networks_agg.count || 0;
-  const logoSrc =
-    catalogue?.logo?.url ??
-    (
-      data._settings.find(
-        (setting) => setting.key === "CATALOGUE_LOGO_SRC"
-      ) || {
-        value: "",
-      }
-    ).value;
+  const logoSrc = catalogue?.logo?.url ?? settingsLogo;
 
   return {
     catalogue,

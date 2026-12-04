@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { useSchema, useCatalogueSettings } from "#imports";
 import dateUtils from "../../../../../utils/dateUtils";
 import collectionEventGql from "../../../../../gql/collectionEvent";
 import type {
   IDefinitionListItem,
   IMgError,
 } from "../../../../../../interfaces/types";
-import { useRuntimeConfig, useRoute, useFetch, useHead } from "#app";
+import { useRoute, useFetch, useHead } from "#app";
 import { logError } from "#imports";
 import { moduleToString } from "../../../../../../../tailwind-components/app/utils/moduleToString";
 import { computed, reactive } from "vue";
@@ -20,8 +21,8 @@ import ValueOntology from "../../../../../../../tailwind-components/app/componen
 import CatalogueItemList from "../../../../../components/CatalogueItemList.vue";
 import type { Crumb } from "../../../../../../../tailwind-components/types/types";
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const settings = useCatalogueSettings();
+const schema = useSchema();
 const route = useRoute();
 
 const query = moduleToString(collectionEventGql);
@@ -51,7 +52,7 @@ let tocItems = reactive([{ label: "Details", id: "details" }]);
 
 const cohortOnly = computed(() => {
   const routeSetting = route.query["cohort-only"] as string;
-  return routeSetting === "true" || config.public.cohortOnly;
+  return routeSetting === "true" || settings.cohortOnly;
 });
 
 const pageCrumbs: Crumb[] = [

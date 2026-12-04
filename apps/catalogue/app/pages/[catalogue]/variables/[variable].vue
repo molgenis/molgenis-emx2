@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useSchema } from "#imports";
 import variableQuery from "../../../gql/variable";
 import { buildFilterFromKeysObject } from "metadata-utils";
-import { useRoute, useFetch, useHead, useRuntimeConfig } from "#app";
+import { useRoute, useFetch, useHead } from "#app";
 import { moduleToString } from "../../../../../tailwind-components/app/utils/moduleToString";
 import { useQueryParams } from "../../../composables/useQueryParams";
 import { calcIndividualVariableHarmonisationStatus } from "../../../utils/harmonisation";
@@ -22,8 +23,7 @@ import type {
 } from "../../../../interfaces/catalogue";
 
 const route = useRoute();
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useSchema();
 
 const query = moduleToString(variableQuery);
 const scoped = route.params.catalogue !== "all";

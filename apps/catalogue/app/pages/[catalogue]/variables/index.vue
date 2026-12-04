@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSchema } from "#imports";
 import type {
   IFilter,
   IMgError,
@@ -16,7 +17,6 @@ import {
   useHead,
   navigateTo,
   useAsyncData,
-  useRuntimeConfig,
   createError,
 } from "#app";
 import { moduleToString } from "../../../../../tailwind-components/app/utils/moduleToString";
@@ -44,8 +44,7 @@ import {
   toPathQueryConditions,
 } from "../../../utils/filterUtils";
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useSchema();
 
 const route = useRoute();
 const router = useRouter();

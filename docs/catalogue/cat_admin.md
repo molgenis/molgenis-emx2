@@ -204,6 +204,44 @@ Currently supported versions:
 
 None, not used if the store is disabled
 
+## Set up a private catalogue
+
+Every schema with the catalogue data model has a catalogue at `/<schema>/catalogue`. The MOLGENIS
+server serves it, so a user who has signed in sees the data their role allows. Use it when the
+schema has no anonymous viewer. The separate catalogue server shows only what anonymous users can
+see.
+
+An anonymous user who opens a schema they cannot view goes to the sign-in page. After they sign in,
+they return to the page they asked for.
+
+1. Give each user the Viewer role, or a higher role, on the catalogue schema.
+2. Give the same users the Viewer role on `CatalogueOntologies`. The filters read their terms from
+   that schema. Without the role, the filters stay empty.
+3. Add the catalogue to the schema menu. In the schema's settings, add this item to the `menu`
+   setting:
+
+	```json
+	{ "label": "Catalogue", "href": "catalogue", "role": "Viewer", "submenu": [] }
+	```
+
+4. To open the catalogue from the server's root URL, set the database setting `LANDING_PAGE` to
+   `/<schema>/catalogue`.
+
+The private catalogue reads these schema settings. An empty value counts as no value.
+
+| key | value | default |
+|-----|-------|---------|
+| `CATALOGUE_THEME` | the theme name | `molgenis` |
+| `CATALOGUE_LOGO_SRC` | the logo URL | the MOLGENIS logo |
+| `CATALOGUE_SITE_TITLE` | the site title | `MOLGENIS` |
+| `CATALOGUE_COHORT_ONLY` | `true` to show cohorts only | `false` |
+| `ANALYTICS_ID` | a Google Analytics measurement id | no analytics |
+| `ANALYTICS_COOKIE_WALL_CONTENT` | the cookie wall text, as text or HTML | the standard text |
+
+The catalogue server also reads the first four settings. There, a setting beats the matching
+environment variable. The catalogue server ignores `ANALYTICS_ID` and keeps the environment
+variables under [Analytics](#analytics).
+
 ## Theme Configuration
 
 You can configure the application theme either **at deploy time** or **at runtime**.

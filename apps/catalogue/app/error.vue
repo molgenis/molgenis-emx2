@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRuntimeConfig, useHead, useRouter } from "nuxt/app";
 import { useTheme } from "./composables/useTheme";
+import { useCatalogueSettings } from "./composables/useCatalogueSettings";
 import Logo from "../../tailwind-components/app/components/Logo.vue";
 import BackgroundGradient from "../../tailwind-components/app/components/BackgroundGradient.vue";
 import Button from "../../tailwind-components/app/components/Button.vue";
@@ -9,19 +10,18 @@ defineProps(["error"]);
 
 const config = useRuntimeConfig();
 const router = useRouter();
-const theme = await useTheme();
+const theme = useTheme();
+const settings = useCatalogueSettings();
 
-const faviconHref = config.public.emx2Theme
-  ? `/_nuxt-styles/img/${config.public.emx2Theme}.ico`
-  : "/_nuxt-styles/img/molgenis.ico";
+const faviconHref = `/_nuxt-styles/img/${settings.theme}.ico`;
 
 useHead({
   htmlAttrs: { "data-theme": theme },
   link: [{ rel: "icon", href: faviconHref }],
   titleTemplate: (titleChunk) => {
     return titleChunk
-      ? `${titleChunk} | ${config.public.siteTitle}`
-      : `${config.public.siteTitle}`;
+      ? `${titleChunk} | ${settings.siteTitle}`
+      : `${settings.siteTitle}`;
   },
 });
 </script>

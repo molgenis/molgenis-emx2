@@ -7,6 +7,8 @@ import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 class ServeStaticFileTest {
@@ -95,6 +97,46 @@ class ServeStaticFileTest {
     System.out.println(htmlOutput);
 
     assertTrue(htmlOutput.contains("<p>UI file mapping works.</p>"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/schema/catalogue/x/variables", "/schema/catalogue/x/variables/a.b"})
+  void testServeCatalogue_DeepPathServesIndexHtml(String requestPath) {
+    Context ctx = mock(Context.class);
+    when(ctx.status(anyInt())).thenReturn(ctx);
+    when(ctx.path()).thenReturn(requestPath);
+
+    ServeStaticFile.serve(ctx);
+
+    ArgumentCaptor<byte[]> captor = ArgumentCaptor.forClass(byte[].class);
+    verify(ctx).result(captor.capture());
+    assertTrue(
+        new String(captor.getValue(), StandardCharsets.UTF_8)
+            .contains("<p>Catalogue file mapping works.</p>"));
+  }
+
+  @Test
+  void testServeCatalogue_AssetServedAsFile() {
+    Context ctx = mock(Context.class);
+    when(ctx.status(anyInt())).thenReturn(ctx);
+    when(ctx.path()).thenReturn("/apps/catalogue/_nuxt/app.js");
+
+    ServeStaticFile.serve(ctx);
+
+    ArgumentCaptor<byte[]> captor = ArgumentCaptor.forClass(byte[].class);
+    verify(ctx).result(captor.capture());
+    assertTrue(new String(captor.getValue(), StandardCharsets.UTF_8).contains("console.log(1)"));
+  }
+
+  @Test
+  void testServeCatalogue_MissingAssetIsNotIndexHtml() {
+    Context ctx = mock(Context.class);
+    when(ctx.status(anyInt())).thenReturn(ctx);
+    when(ctx.path()).thenReturn("/apps/catalogue/_nuxt/missing.js");
+
+    ServeStaticFile.serve(ctx);
+
+    verify(ctx).status(404);
   }
 
   @Test

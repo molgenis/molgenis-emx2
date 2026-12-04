@@ -1,11 +1,6 @@
 <script setup lang="ts">
-import {
-  useRoute,
-  useRuntimeConfig,
-  useHead,
-  useFetch,
-  createError,
-} from "#app";
+import { useSchema, useCatalogueSettings } from "#imports";
+import { useRoute, useHead, useFetch, createError } from "#app";
 import { computed } from "vue";
 import type { ISetting } from "../../../../metadata-utils/src/types";
 import LayoutsLandingPage from "../../components/layouts/LandingPage.vue";
@@ -17,8 +12,8 @@ import PageHeader from "../../../../tailwind-components/app/components/PageHeade
 import ShowMore from "../../../../tailwind-components/app/components/ShowMore.vue";
 
 const route = useRoute();
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const catalogueSettings = useCatalogueSettings();
+const schema = useSchema();
 
 const catalogueRouteParam = route.params.catalogue;
 
@@ -27,7 +22,7 @@ const catalogue = scoped ? route.params.catalogue : undefined;
 
 const cohortOnly = computed(() => {
   const routeSetting = route.query["cohort-only"] as string;
-  return routeSetting == "true" || config.public.cohortOnly;
+  return routeSetting == "true" || catalogueSettings.cohortOnly;
 });
 
 const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
