@@ -136,7 +136,7 @@ class Publisher:
         """
         Sets the 'withdrawn' attribute to True for rows which have been deleted
         from the staging area. Identifies deleted rows in other tables which
-        link to these rows and prevents deletion from those. 
+        link to these rows and prevents deletion of those. 
         """
         data_to_withdraw = []
         deleted_ids = state.deleted_ids[staging_table.type]
