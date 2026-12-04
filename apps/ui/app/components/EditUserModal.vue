@@ -17,9 +17,9 @@ import {
   getSchemaRoleNames,
   isSystemRole,
   isValidPassword,
-  adminErrorMessage,
-  passwordError,
-  repeatPasswordError,
+  getAdminErrorMessage,
+  getPasswordError,
+  getRepeatPasswordError,
   updateUser,
 } from "../util/adminUtils";
 import PasswordField from "./PasswordField.vue";
@@ -54,7 +54,9 @@ const canToggleEnabled = computed(
 );
 
 const schemaIds = computed(() =>
-  adminSettings.schemas.map((schema) => schema.id)
+  adminSettings.schemas
+    .map((schema) => schema.id)
+    .sort((a, b) => a.localeCompare(b))
 );
 
 const sortedAssignedRoles = computed(() =>
@@ -65,14 +67,16 @@ const sortedAssignedRoles = computed(() =>
 );
 
 const availableRoleNames = computed(() =>
-  schemaRoleNames.value.filter(
-    (roleName) =>
-      !assignedRoles.value.some(
-        (assigned) =>
-          assigned.schemaId === newRoleSchemaId.value &&
-          assigned.role === roleName
-      )
-  )
+  schemaRoleNames.value
+    .filter(
+      (roleName) =>
+        !assignedRoles.value.some(
+          (assigned) =>
+            assigned.schemaId === newRoleSchemaId.value &&
+            assigned.role === roleName
+        )
+    )
+    .sort((a, b) => a.localeCompare(b))
 );
 
 const replacedRole = computed(() => {
@@ -95,9 +99,9 @@ const revokedRoles = computed(() =>
   originalRoles.filter((role) => !includesRole(assignedRoles.value, role))
 );
 
-const passwordErrorMessage = computed(() => passwordError(password.value));
+const passwordErrorMessage = computed(() => getPasswordError(password.value));
 const repeatPasswordErrorMessage = computed(() =>
-  repeatPasswordError(password.value, password2.value)
+  getRepeatPasswordError(password.value, password2.value)
 );
 const isPasswordChangeValid = computed(
   () =>
@@ -133,7 +137,7 @@ async function loadSchemaRoles(schemaId: string | null) {
     }
   } catch (error) {
     if (newRoleSchemaId.value === schemaId) {
-      errorMessage.value = adminErrorMessage(
+      errorMessage.value = getAdminErrorMessage(
         error,
         `Error loading the roles of schema '${schemaId}'`
       );
@@ -197,7 +201,7 @@ async function save() {
     await adminSettings.reloadAdminData();
     visible.value = false;
   } catch (error) {
-    errorMessage.value = adminErrorMessage(error, "Error saving user");
+    errorMessage.value = getAdminErrorMessage(error, "Error saving user");
   } finally {
     saving.value = false;
   }

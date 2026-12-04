@@ -8,9 +8,9 @@ import Modal from "../../../tailwind-components/app/components/Modal.vue";
 import useAdminSettings from "../composables/useAdminSettings.ts";
 import {
   isValidPassword,
-  adminErrorMessage,
-  passwordError,
-  repeatPasswordError,
+  getAdminErrorMessage,
+  getPasswordError,
+  getRepeatPasswordError,
 } from "../util/adminUtils";
 import PasswordField from "./PasswordField.vue";
 
@@ -33,9 +33,9 @@ const usernameError = computed(() =>
     ? `User '${trimmedUsername.value}' already exists`
     : ""
 );
-const passwordErrorMessage = computed(() => passwordError(password.value));
+const passwordErrorMessage = computed(() => getPasswordError(password.value));
 const repeatPasswordErrorMessage = computed(() =>
-  repeatPasswordError(password.value, password2.value)
+  getRepeatPasswordError(password.value, password2.value)
 );
 
 const canSave = computed(
@@ -56,7 +56,7 @@ async function save() {
     await adminSettings.addUser(trimmedUsername.value, password.value);
     visible.value = false;
   } catch (error) {
-    errorMessage.value = adminErrorMessage(error, "Error creating user");
+    errorMessage.value = getAdminErrorMessage(error, "Error creating user");
   } finally {
     saving.value = false;
   }

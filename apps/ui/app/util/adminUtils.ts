@@ -16,6 +16,20 @@ import type {
 const GRAPHQL = "/graphql";
 const API_GRAPHQL = "/api/graphql";
 
+export const MIN_PASSWORD_LENGTH = 8;
+
+export const SYSTEM_ROLE_NAMES = [
+  "Exists",
+  "Range",
+  "Aggregator",
+  "Count",
+  "Viewer",
+  "Editor",
+  "Manager",
+  "Owner",
+  "Member",
+] as const;
+
 export async function deleteUser(user: User) {
   return $fetch(API_GRAPHQL, {
     method: "post",
@@ -62,22 +76,10 @@ function assertMutationSucceeded(
   }
 }
 
-export function adminErrorMessage(error: unknown, fallbackMessage: string) {
+export function getAdminErrorMessage(error: unknown, fallbackMessage: string) {
   const isPlainError = error instanceof Error && !(error instanceof FetchError);
   return errorToMessage(error, isPlainError ? error.message : fallbackMessage);
 }
-
-export const SYSTEM_ROLE_NAMES = [
-  "Exists",
-  "Range",
-  "Aggregator",
-  "Count",
-  "Viewer",
-  "Editor",
-  "Manager",
-  "Owner",
-  "Member",
-] as const;
 
 export function isSystemRole(role: string): boolean {
   return SYSTEM_ROLE_NAMES.some((systemRole) => systemRole === role);
@@ -181,19 +183,20 @@ function handleError(message: string, error: any) {
   //see nuxt catalogue on how to handle errors
 }
 
-export const MIN_PASSWORD_LENGTH = 8;
-
 export function isValidPassword(password1: string, password2: string) {
   return password1.length >= MIN_PASSWORD_LENGTH && password1 === password2;
 }
 
-export function passwordError(password: string): string {
+export function getPasswordError(password: string): string {
   return password && password.length < MIN_PASSWORD_LENGTH
     ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
     : "";
 }
 
-export function repeatPasswordError(password: string, repeat: string): string {
+export function getRepeatPasswordError(
+  password: string,
+  repeat: string
+): string {
   return repeat && password !== repeat ? "Passwords do not match" : "";
 }
 

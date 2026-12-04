@@ -6,14 +6,14 @@ import type {
 } from "../../app/interfaces/interfaces";
 import { FetchError } from "ofetch";
 import {
-  adminErrorMessage,
+  getAdminErrorMessage,
   isSystemRole,
   isValidPassword,
   mapBackendCustomRolesToFrontEnd,
   mapBackendUserToUser,
   paginateRows,
-  passwordError,
-  repeatPasswordError,
+  getPasswordError,
+  getRepeatPasswordError,
   sortRows,
 } from "../../app/util/adminUtils";
 
@@ -184,35 +184,35 @@ describe("adminUtils", () => {
     });
   });
 
-  describe("passwordError", () => {
+  describe("getPasswordError", () => {
     it("is empty while no password is entered", () => {
-      expect(passwordError("")).toBe("");
+      expect(getPasswordError("")).toBe("");
     });
 
     it("reports a password shorter than 8 characters", () => {
-      expect(passwordError("passwor")).toBe(
+      expect(getPasswordError("passwor")).toBe(
         "Password must be at least 8 characters"
       );
     });
 
     it("accepts a password of 8 characters", () => {
-      expect(passwordError("password")).toBe("");
+      expect(getPasswordError("password")).toBe("");
     });
   });
 
-  describe("repeatPasswordError", () => {
+  describe("getRepeatPasswordError", () => {
     it("is empty while the repeat is not entered", () => {
-      expect(repeatPasswordError("password", "")).toBe("");
+      expect(getRepeatPasswordError("password", "")).toBe("");
     });
 
     it("reports a repeat that does not match", () => {
-      expect(repeatPasswordError("password", "passwor")).toBe(
+      expect(getRepeatPasswordError("password", "passwor")).toBe(
         "Passwords do not match"
       );
     });
 
     it("accepts a matching repeat", () => {
-      expect(repeatPasswordError("password", "password")).toBe("");
+      expect(getRepeatPasswordError("password", "password")).toBe("");
     });
   });
 
@@ -227,10 +227,13 @@ describe("adminUtils", () => {
     });
   });
 
-  describe("adminErrorMessage", () => {
+  describe("getAdminErrorMessage", () => {
     it("uses the message of a failed mutation", () => {
       expect(
-        adminErrorMessage(new Error("Role 'Surgeon' doesn't exist"), "fallback")
+        getAdminErrorMessage(
+          new Error("Role 'Surgeon' doesn't exist"),
+          "fallback"
+        )
       ).toBe("Role 'Surgeon' doesn't exist");
     });
 
@@ -239,12 +242,14 @@ describe("adminUtils", () => {
       Object.assign(error, {
         response: { _data: { errors: [{ message: "Schema 'x' unknown" }] } },
       });
-      expect(adminErrorMessage(error, "fallback")).toBe("Schema 'x' unknown");
+      expect(getAdminErrorMessage(error, "fallback")).toBe(
+        "Schema 'x' unknown"
+      );
     });
 
     it("falls back for a request without graphql errors", () => {
       expect(
-        adminErrorMessage(
+        getAdminErrorMessage(
           new FetchError("[POST] /api/graphql: 500"),
           "fallback"
         )
