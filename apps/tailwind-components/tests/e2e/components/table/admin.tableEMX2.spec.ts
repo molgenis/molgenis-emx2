@@ -49,11 +49,11 @@ test("the row should be removed from the table after deletion (compact toolbar)"
   await expect(page.getByLabel("Schema:")).toHaveValue(SCHEMA);
   await page.getByRole("checkbox", { name: "Can insert:" }).check();
   await expect(
-    page.getByRole("button", { name: "Add Category" })
+    page.getByRole("button", { name: "Add", exact: true })
   ).toBeVisible();
 
   // create row to delete
-  await page.getByRole("button", { name: "Add Category" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("textbox", { name: "name Required" }).click();
   await page.getByRole("textbox", { name: "name Required" }).fill("deltest");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -96,7 +96,9 @@ test("the row should be copied and added to the table after copying (wide toolba
   await expect(page.getByText("TableEMX2").first()).toBeVisible();
   await expect(page.getByLabel("Schema:")).toHaveValue(SCHEMA);
   await page.getByRole("checkbox", { name: "Can insert:" }).check();
-  await expect(page.getByRole("button", { name: "Add Pet" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add", exact: true })
+  ).toBeVisible();
 
   // copy Pooky
   await page.getByRole("cell", { name: "pooky" }).hover();
