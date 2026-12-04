@@ -108,13 +108,13 @@ Statistical charts,,x axis max value,int,,,,,,,"(() => {
         return false;
     }
 })();",,,,"sio:SIO_000452, sio:SIO_001114","The maximum value that will displayed on the x-axis. Only applies to charts with a numeric x-axis. By setting this value, you may also need to define axis ticks.",pages
-Statistical charts,,x axis ticks,int_array,,,,,,,"(() => {
+Statistical charts,,number of x axis ticks,int,,,,,,,"(() => {
     if ([""Bar chart"", ""Grouped bar chart""].includes(chartType?.name)) {
      return true;
     } else {
         return false;
     }
-})();",,,,sio:SIO_000452,An array of custom breakpoints to use in place of the auto-generated ones,pages
+})();","if (numberOfXAxisTicks !== null && numberOfXAxisTicks < 2) ""Number of ticks cannot be less than 2""",,,sio:SIO_000452,The number of ticks to display on along the x-axis. Set the max value for further  customisation of ticks,pages
 Statistical charts,,break x axis tick labels at,string,,,,,,,,,,,"sio:SIO_000452, sio:SIO_000513",A character to split x-axis tick labels to create new lines,pages
 Statistical charts,,Y Axis Configuration,heading,,,,,,,,,,,sio:SIO_000453,,pages
 Statistical charts,,y axis title,string,,,,,,,,,,,"sio:SIO_000453, sio:SIO_000179",The title of the y-axis,pages
@@ -132,7 +132,13 @@ Statistical charts,,y axis max value,int,,,,,,,"(() => {
         return false;
     }
 })();",,,,"sio:SIO_000453, sio:SIO_001114","The maximum value that will displayed on the y-axis. Only applies to charts with a numeric y-axis. By setting this value, you may also need to define axis ticks.",pages
-Statistical charts,,y axis ticks,int_array,,,,,,,,,,,sio:SIO_000453,An array of custom breakpoints to use in place of the auto-generated ones,pages
+Statistical charts,,number of y axis ticks,int,,,,,,,"(() => {
+    if ([""Column chart"", ""Grouped column chart""].includes(chartType?.name)) {
+     return true;
+    } else {
+        return false;
+    }
+})();","if (numberOfYAxisTicks !== null && numberOfYAxisTicks < 2) ""Number of ticks cannot be less than 2""",,,sio:SIO_000453,The number of ticks to display on along the y-axis. Set the max value for further  customisation of ticks,pages
 Statistical charts,,break y axis tick labels at,string,,,,,,,"(() => {
     if ([""Bar chart"", ""Grouped bar chart""].includes(chartType?.name)) {
      return true;

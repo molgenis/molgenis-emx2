@@ -69,8 +69,10 @@ export function generateAxisTickData(
   data: IChartData[],
   key: string,
   minValue?: number,
-  maxValue?: number
+  maxValue?: number,
+  numberOfTicks?: number
 ): NumericAxisTickData {
+  console.log("ticks:", numberOfTicks);
   const values: number[] = [
     ...data.map((row: Record<string, any>) => row[key] as number),
   ];
@@ -79,7 +81,7 @@ export function generateAxisTickData(
   if (min > 0) {
     min = 0;
   }
-  const ticks = d3.scaleLinear().domain([min, max]).nice().ticks();
+  const ticks = d3.scaleLinear().domain([min, max]).nice().ticks(numberOfTicks);
   const limit = Math.max(...ticks);
   return { limit: limit, ticks: ticks, max: max, min: min };
 }

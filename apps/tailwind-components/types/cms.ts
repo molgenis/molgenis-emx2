@@ -145,12 +145,12 @@ export interface ICharts extends IMgTableClass {
   xAxisTitle?: string;
   xAxisMinValue?: number;
   xAxisMaxValue?: number;
-  xAxisTicks?: number[];
+  numberOfXAxisTicks?: number;
   breakXAxisTickLabelsAt?: string;
   yAxisTitle?: string;
   yAxisMinValue?: number;
   yAxisMaxValue?: number;
-  yAxisTicks?: number[];
+  numberOfYAxisTicks?: number;
   breakYAxisTickLabelsAt?: string;
 }
 
@@ -232,6 +232,7 @@ export interface IComponents extends IMgTableClass {
   highlightValueColumn?: string;
   highlightValueFilter?: string;
   highlightValueAggregationType?: IOntologyNode;
+  showFilesWithTag?: string;
   fileIsAnExternalLink?: boolean;
   file?: IFile;
   linkToExternalFile?: string;
@@ -254,7 +255,6 @@ export interface IComponents extends IMgTableClass {
   buttonType?: string;
   buttonSize?: string;
   buttonIsCentered?: boolean;
-  showFilesWithTag?: string;
   unorderedItems?: string[];
   chartType: IOntologyNode;
   chartTitle: string;
@@ -286,12 +286,12 @@ export interface IComponents extends IMgTableClass {
   xAxisTitle?: string;
   xAxisMinValue?: number;
   xAxisMaxValue?: number;
-  xAxisTicks?: number[];
+  numberOfXAxisTicks?: number;
   breakXAxisTickLabelsAt?: string;
   yAxisTitle?: string;
   yAxisMinValue?: number;
   yAxisMaxValue?: number;
-  yAxisTicks?: number[];
+  numberOfYAxisTicks?: number;
   breakYAxisTickLabelsAt?: string;
   title?: string;
   description?: string;
@@ -631,12 +631,12 @@ export interface IStatisticalCharts extends IMgTableClass {
   xAxisTitle?: string;
   xAxisMinValue?: number;
   xAxisMaxValue?: number;
-  xAxisTicks?: number[];
+  numberOfXAxisTicks?: number;
   breakXAxisTickLabelsAt?: string;
   yAxisTitle?: string;
   yAxisMinValue?: number;
   yAxisMaxValue?: number;
-  yAxisTicks?: number[];
+  numberOfYAxisTicks?: number;
   breakYAxisTickLabelsAt?: string;
   legendIsEnabled?: boolean;
   legendPosition?: IOntologyNode;

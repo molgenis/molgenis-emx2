@@ -56,9 +56,9 @@ test.describe("ColumnChart", { tag: "@tw-components @tw-viz" }, () => {
     const yAxisTickLabels = await page
       .locator("#column-chart-demo-1 g.axes g.y-axis g.tick text")
       .all();
-    expect(yAxisTicks.length).toEqual(9);
-    expect(yAxisTickLines.length).toEqual(9);
-    expect(yAxisTickLabels.length).toEqual(9);
+    expect(yAxisTicks.length).toEqual(5);
+    expect(yAxisTickLines.length).toEqual(5);
+    expect(yAxisTickLabels.length).toEqual(5);
 
     const xAxisTicks = await page
       .locator("#column-chart-demo-1 g.axes g.x-axis g.tick")

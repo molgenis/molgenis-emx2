@@ -144,7 +144,8 @@ const yAxisData = computed<NumericAxisTickData>(() => {
     internalChartData.value,
     "yValue",
     props.yAxisMinValue,
-    props.yAxisMaxValue
+    props.yAxisMaxValue,
+    props.numberOfYAxisTicks
   );
 });
 

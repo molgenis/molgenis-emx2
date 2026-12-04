@@ -214,12 +214,12 @@ export const getContainersQuery = `query getContainers($filter:ContainersFilter)
                         xAxisTitle
                         xAxisMinValue
                         xAxisMaxValue
-                        xAxisTicks
+                        numberOfXAxisTicks
                         breakXAxisTickLabelsAt
                         yAxisTitle
                         yAxisMinValue
                         yAxisMaxValue
-                        yAxisTicks
+                        numberOfYAxisTicks
                         breakYAxisTickLabelsAt
                         
                     }
