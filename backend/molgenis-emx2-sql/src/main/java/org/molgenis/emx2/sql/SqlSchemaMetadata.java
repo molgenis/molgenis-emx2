@@ -133,6 +133,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
                 } else {
                   result = new SqlTableMetadata(sm, table);
                 }
+                SqlTableMetadata.validateColumnIdentifiersAreUnique(result);
                 sm.tables.put(table.getTableName(), result);
                 executeCreateTable(((SqlDatabase) database).getJooq(), result);
               }
@@ -145,11 +146,14 @@ public class SqlSchemaMetadata extends SchemaMetadata {
   static void validateTableIdentifierIsUnique(SqlSchemaMetadata sm, TableMetadata table) {
     for (TableMetadata existingTable : sm.getTables()) {
       if (!existingTable.getTableName().equals(table.getTableName())
-          && existingTable.getIdentifier().equals(table.getIdentifier())) {
+          && existingTable.getIdentifier().equalsIgnoreCase(table.getIdentifier())) {
         throw new MolgenisException(
             String.format(
-                "Cannot create/alter because name resolves to same identifier: '%s' has same identifier as '%s' (both resolve to identifier '%s')",
-                table.getTableName(), existingTable.getTableName(), table.getIdentifier()));
+                "Cannot create/alter table: identifiers of '%s' ('%s') and '%s' ('%s') are the same or differ only in case",
+                table.getTableName(),
+                table.getIdentifier(),
+                existingTable.getTableName(),
+                existingTable.getIdentifier()));
       }
     }
   }
