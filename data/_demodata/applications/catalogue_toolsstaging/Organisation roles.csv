@@ -1,0 +1,4 @@
+resource,id,organisation,organisation not in ROR,department,email,role,is lead organisation,organisation name,organisation pid,organisation website
+QRISK3,SRDC,Software Research and Development Consulting
+,,,example@example.org,,True,Software Research and Development Consulting
+,https://ror.org/01vbm2c42,http://www.srdc.com.tr/
