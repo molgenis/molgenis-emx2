@@ -225,6 +225,47 @@ Text value that describes the column, or when columnName is empty, the table.
 ### form label
 
 Optional string value that defines a label to shown when the field is used within the context of a form.
+
+### display
+
+Optional. Says how a column shows when MOLGENIS displays a record. It does not change the
+edit form. The value is case-insensitive. The sheet export writes it in lowercase.
+
+A column takes one display value. The value is one of two kinds.
+
+**The part of a row.** These values apply when the rows of a table appear in a list, for
+example as cards on the page of another record.
+
+| display       | the column shows as                    |
+|---------------|----------------------------------------|
+| `title`       | the title of the row                   |
+| `subtitle`    | the line under the title               |
+| `description` | the description of the row             |
+| `logo`        | the logo or image of the row           |
+| `detail`      | a field in the detail of the row       |
+| `hidden`      | nothing, on the record page or in a list |
+
+When more than one column has the display `title`, the first by position is the title.
+
+When any column of a table has one of these values, a row of that table in a list shows only
+those columns. A table that sets only `title` loses the default description and detail
+columns, so set `description` and `detail` too.
+
+**The layout of a nested list.** These values apply to a `ref`, `ref_array`, `refback`,
+`select`, `radio`, `multiselect` or `checkbox` column. On the record page, the rows behind
+the column show as a section in that layout. An `ontology` column takes none of them.
+
+| display   | layout                           |
+|-----------|----------------------------------|
+| `table`   | a table of the rows              |
+| `cards`   | a card for each row              |
+| `list`    | a list of the rows               |
+| `links`   | a link for each row              |
+| `bullets` | a bulleted list of the row names |
+
+An unknown value, or a layout value on a column that is not a reference, is an error that
+names the table and the column.
+
 ## Cross-references
 
 You can define cross-references from one table to another by using the types listed in the [relationship types](#relationships) section. In postgresql, these cross-references translate, and array of foreign key with triggers protecting foreign key constraints respectively. When using cross-references, the name of the reference table (_refTable_) is required.

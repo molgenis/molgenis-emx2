@@ -31,6 +31,7 @@ export default gql`
           required
           readonly
           semantics
+          display
           description
           defaultValue
           position

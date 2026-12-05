@@ -10,7 +10,6 @@ import Button from "../../../../components/Button.vue";
 import Message from "../../../../components/Message.vue";
 import { deriveRecordQuery } from "../../../../utils/deriveRecordQuery";
 import { resolveRecordPath } from "../../../../utils/recordPath";
-import { enhanceMetadata } from "../../../../utils/enhanceMetadata";
 import { tableConfigs } from "../../../../demoTableConfigs";
 
 const route = useRoute();
@@ -21,7 +20,7 @@ const segments = [route.params.path ?? []].flat();
 const { data, error } = await useAsyncData(
   `record-${schemaId}-${segments.join("/")}`,
   async () => {
-    const schema = enhanceMetadata(await fetchMetadata(schemaId), tableConfigs);
+    const schema = await fetchMetadata(schemaId);
     const path = resolveRecordPath(schema, tableConfigs, basePath, segments);
     const table = schema.tables.find(
       (candidate) => candidate.id === path.tableId
@@ -38,7 +37,7 @@ const { data, error } = await useAsyncData(
       tableId: path.tableId,
       schema,
       columns: table.columns,
-      row: response[path.tableId][0] ?? null,
+      row: response[path.tableId]?.[0] ?? null,
       crumbs: path.crumbs,
     };
   }
@@ -70,6 +69,7 @@ const intro = computed(() => {
     :row="data.row"
     :config="tableConfigs[data.tableId]"
     :schema="data.schema"
+    :tableId="data.tableId"
     :recordPath="data.crumbs[data.crumbs.length - 1]?.url"
   >
     <template #header>

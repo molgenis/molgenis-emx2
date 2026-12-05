@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.molgenis.emx2.ColumnDisplay;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Semantic;
@@ -49,6 +50,7 @@ public class Column {
   private String[] semantics = null;
   private String[] profiles = null;
   private String[] allowedValues = null;
+  private String display;
 
   private boolean inherited = false;
 
@@ -123,6 +125,7 @@ public class Column {
             ? null
             : stream(column.getSemantics()).map(Semantic::toString).toArray(String[]::new);
     this.allowedValues = column.getAllowedValues();
+    this.display = Objects.toString(column.getDisplay(), null);
     this.visible = column.getVisible();
     this.computed = column.getComputed();
     this.profiles = column.getProfiles();
@@ -166,6 +169,11 @@ public class Column {
     c.setReadonly(readonly);
     c.setProfiles(profiles);
     c.setFormLabel(formLabel);
+    String tableName = table;
+    if (tableName == null && tm != null) {
+      tableName = tm.getTableName();
+    }
+    c.setDisplay(ColumnDisplay.parse(display, tableName, name));
 
     // ignore inherited
     return c;
@@ -459,6 +467,14 @@ public class Column {
     this.heading = heading;
   }
 
+  public String getDisplay() {
+    return display;
+  }
+
+  public void setDisplay(String display) {
+    this.display = display;
+  }
+
   public String getFormLabel() {
     return formLabel;
   }
@@ -482,6 +498,7 @@ public class Column {
         && Objects.equals(description, column.description)
         && Objects.equals(labels, column.labels)
         && Objects.equals(formLabel, column.formLabel)
+        && Objects.equals(display, column.display)
         && Objects.equals(oldName, column.oldName)
         && Objects.equals(key, column.key)
         && Objects.equals(required, column.required)
@@ -521,6 +538,7 @@ public class Column {
         description,
         labels,
         formLabel,
+        display,
         drop,
         oldName,
         key,
@@ -576,7 +594,9 @@ public class Column {
         + '\''
         + ", labels="
         + labels
-        + ", formLabel='"
+        + ", display='"
+        + display
+        + "', formLabel='"
         + formLabel
         + '\''
         + ", drop="

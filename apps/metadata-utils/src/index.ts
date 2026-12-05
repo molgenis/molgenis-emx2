@@ -11,7 +11,17 @@ export {
   getTableMetaData,
 } from "./tableQuery";
 
+export {
+  COLUMN_ROW_DISPLAYS,
+  COLUMN_LIST_DISPLAYS,
+  COLUMN_DISPLAYS,
+  isListDisplay,
+} from "./types";
+
 export type {
+  ColumnDisplay,
+  ColumnListDisplay,
+  ColumnRowDisplay,
   IColumn,
   ISetting,
   ISchemaMetaData,
@@ -24,6 +34,7 @@ export {
   isArrayLikeDetail,
   isEmpty,
   isFileType,
+  isReferenceType,
   isRefbackType,
   isSingleOntologyType,
   isSingleRefType,

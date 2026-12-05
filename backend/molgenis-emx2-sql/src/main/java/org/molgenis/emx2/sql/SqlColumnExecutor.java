@@ -402,6 +402,23 @@ public final class SqlColumnExecutor {
     c.setAllowedValues(trimmed);
   }
 
+  static void validateDisplay(Column c) {
+    ColumnType type = c.getColumnType();
+    String problem = null;
+    ColumnDisplay display = c.getDisplay();
+    if (display != null && display.isLayout()) {
+      if (!type.isReference() || type == ONTOLOGY || type == ONTOLOGY_ARRAY) {
+        problem = "display " + display + " can only be set on a reference column, not on " + type;
+      }
+    } else if (display != null && c.isHeading()) {
+      problem = "display " + display + " cannot be set on a " + type + " column";
+    }
+    if (problem != null) {
+      throw new MolgenisException(
+          "Column " + c.getTableName() + "." + c.getName() + " is invalid: " + problem);
+    }
+  }
+
   static void validateColumn(Column c) {
     try {
       if (c.getName() == null) {
