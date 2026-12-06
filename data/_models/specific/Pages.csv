@@ -114,7 +114,7 @@ Statistical charts,,number of x axis ticks,int,,,,,,,"(() => {
     } else {
         return false;
     }
-})();","if (numberOfXAxisTicks !== null && numberOfXAxisTicks < 2) ""Number of ticks cannot be less than 2""",,,sio:SIO_000452,The number of ticks to display on along the x-axis. Set the max value for further  customisation of ticks,pages
+})();","if (numberOfXAxisTicks !== null && numberOfXAxisTicks < 2) ""Number of ticks cannot be less than 2""",,,sio:SIO_000452,The number of ticks to display along the x-axis. Set the max value for further  customisation of ticks,pages
 Statistical charts,,break x axis tick labels at,string,,,,,,,,,,,"sio:SIO_000452, sio:SIO_000513",A character to split x-axis tick labels to create new lines,pages
 Statistical charts,,Y Axis Configuration,heading,,,,,,,,,,,sio:SIO_000453,,pages
 Statistical charts,,y axis title,string,,,,,,,,,,,"sio:SIO_000453, sio:SIO_000179",The title of the y-axis,pages
@@ -138,7 +138,7 @@ Statistical charts,,number of y axis ticks,int,,,,,,,"(() => {
     } else {
         return false;
     }
-})();","if (numberOfYAxisTicks !== null && numberOfYAxisTicks < 2) ""Number of ticks cannot be less than 2""",,,sio:SIO_000453,The number of ticks to display on along the y-axis. Set the max value for further  customisation of ticks,pages
+})();","if (numberOfYAxisTicks !== null && numberOfYAxisTicks < 2) ""Number of ticks cannot be less than 2""",,,sio:SIO_000453,The number of ticks to display along the y-axis. Set the max value for further  customisation of ticks,pages
 Statistical charts,,break y axis tick labels at,string,,,,,,,"(() => {
     if ([""Bar chart"", ""Grouped bar chart""].includes(chartType?.name)) {
      return true;
