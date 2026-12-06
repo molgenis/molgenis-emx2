@@ -50,6 +50,40 @@ describe("groupRecordSections", () => {
     ]);
   });
 
+  test("gives a list-display column its own block titled by its label", () => {
+    const columns = [
+      column("details", "HEADING", "Details"),
+      column("name", "STRING"),
+      {
+        ...column("subpopulations", "REF_ARRAY", "Subpopulations"),
+        display: "TABLE" as const,
+      },
+      column("size", "INT"),
+      column("contents", "HEADING", "Contents"),
+      column("areas", "STRING"),
+    ];
+    const rowData: IRow = {
+      name: "event 1",
+      subpopulations: [{ name: "adults" }],
+      size: 3,
+      areas: "blood",
+    };
+
+    const headings = groupRecordSections(columns, rowData)[0]?.headings.map(
+      (heading) => ({
+        label: heading.label,
+        fields: heading.fields.map((field) => field.id),
+      })
+    );
+
+    expect(headings).toEqual([
+      { label: "Details", fields: ["name"] },
+      { label: "Subpopulations", fields: ["subpopulations"] },
+      { label: "", fields: ["size"] },
+      { label: "Contents", fields: ["areas"] },
+    ]);
+  });
+
   test("carries each field's label, metadata and value", () => {
     const nameColumn = column("name", "STRING", "Name");
     const sections = groupRecordSections(

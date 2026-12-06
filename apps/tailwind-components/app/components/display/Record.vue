@@ -211,13 +211,13 @@ const legendGroups = computed<LegendSection[]>(() => {
         legendSection(
           section.id,
           section.label,
-          section.headings.map(legendHeading)
+          section.headings.filter((heading) => heading.label).map(legendHeading)
         ),
       ];
     }
-    return section.headings.map((heading) =>
-      legendSection(heading.id, heading.label)
-    );
+    return section.headings
+      .filter((heading) => heading.label)
+      .map((heading) => legendSection(heading.id, heading.label));
   });
 });
 

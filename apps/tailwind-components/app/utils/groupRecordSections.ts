@@ -1,7 +1,8 @@
-import type {
-  columnValue,
-  IColumn,
-  IRow,
+import {
+  isListDisplay,
+  type columnValue,
+  type IColumn,
+  type IRow,
 } from "../../../metadata-utils/src/types";
 import type { RecordHeading, RecordSectionGroup } from "../../types/record";
 
@@ -36,7 +37,15 @@ export function groupRecordSections(
       metadata: column,
       value: row[column.id],
     };
-    if (heading) {
+    if (isListDisplay(column.display)) {
+      section.headings.push({
+        id: column.id,
+        label: column.label,
+        fields: [field],
+      });
+      heading = { id: `${column.id}-after`, label: "", fields: [] };
+      section.headings.push(heading);
+    } else if (heading) {
       heading.fields.push(field);
     } else {
       section.fields.push(field);

@@ -2,12 +2,10 @@ package org.molgenis.emx2.datamodels;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnDisplay;
-import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.datamodels.profiles.SchemaFromProfile;
@@ -64,7 +62,7 @@ class DataCatalogueColumnDisplayTest {
           new Declared("Documentation", "name", ColumnDisplay.TITLE, NONE));
 
   @Test
-  void dataCatalogueModelDeclaresDisplaysAndHeadings() {
+  void dataCatalogueModelDeclaresDisplays() {
     SchemaMetadata schema = new SchemaFromProfile("_profiles/DataCatalogue.yaml").create();
 
     for (Declared d : DECLARED) {
@@ -80,25 +78,6 @@ class DataCatalogueColumnDisplayTest {
             .filter(c -> c.getDisplay() != null)
             .count();
     assertEquals(DECLARED.size(), columnsWithDisplay, "columns with a display");
-
-    List<Column> events = schema.getTableMetadata("Collection events").getColumns();
-    assertEquals(
-        List.of("details", "subpopulations section", "contents"),
-        events.stream()
-            .filter(c -> c.getColumnType() == ColumnType.HEADING)
-            .map(Column::getName)
-            .toList());
-    assertEquals(
-        List.of("Details", "Subpopulations", "Contents"),
-        events.stream()
-            .filter(c -> c.getColumnType() == ColumnType.HEADING)
-            .map(Column::getLabel)
-            .toList());
-    assertEquals(
-        List.of(List.of("subpopulations")),
-        columnsBetweenHeadings(events).stream()
-            .filter(block -> block.contains("subpopulations"))
-            .toList());
   }
 
   private static void assertDeclared(SchemaMetadata schema, String table, Declared d, String how) {
@@ -106,21 +85,5 @@ class DataCatalogueColumnDisplayTest {
     Column column = tableMetadata.getColumn(d.column());
     String where = d.column() + " " + how + " " + table;
     assertEquals(d.display(), column.getDisplay(), "display of " + where);
-  }
-
-  private static List<List<String>> columnsBetweenHeadings(List<Column> columns) {
-    List<List<String>> blocks = new ArrayList<>();
-    List<String> current = null;
-    for (Column c : columns) {
-      if (c.getColumnType() == ColumnType.HEADING) {
-        if (current != null) {
-          blocks.add(current);
-        }
-        current = new ArrayList<>();
-      } else if (current != null) {
-        current.add(c.getName());
-      }
-    }
-    return blocks;
   }
 }

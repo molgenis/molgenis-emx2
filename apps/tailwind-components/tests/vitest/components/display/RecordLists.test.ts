@@ -129,7 +129,7 @@ describe("DisplayRecord nested lists", () => {
   });
 
   it.each(Object.entries(layouts))(
-    "renders a %s list among fields as a field: its label a dt, the list in the matching dd",
+    "renders a %s list in its own block, titled with the column label",
     async (layout, component) => {
       const wrapper = mountRecord(
         [nameColumn, speciesColumn, petsColumn],
@@ -138,29 +138,30 @@ describe("DisplayRecord nested lists", () => {
       );
       await flushPromises();
 
-      const section = wrapper.get("section");
-      const terms = section.findAll("dt").map((term) => term.text());
-      expect(terms).toEqual(["Name", "Species", "Pets"]);
-      const definition = section.findAll("dd")[2];
-      const list = definition?.findComponent(component);
+      const terms = wrapper.findAll("dt").map((term) => term.text());
+      expect(terms).toEqual(["Name", "Species"]);
+      const block = wrapper
+        .findAll("section")
+        .find((section) =>
+          section.findAll("h3").some((title) => title.text() === "Pets")
+        );
+      const list = block?.findComponent(component);
       expect(list?.exists()).toBe(true);
       expect(list?.text()).toContain("Bird 0");
-      expect(section.find("h4").exists()).toBe(false);
     }
   );
 
-  it("renders a list at its field's position among the fields, in one definition list", async () => {
+  it("keeps the column order: fields, the list block, then the fields after it", async () => {
     const wrapper = mountRecord([nameColumn, petsColumn, speciesColumn], row);
     await flushPromises();
 
-    const section = wrapper.get("section");
-    expect(section.findAll("dl")).toHaveLength(1);
-    const terms = section.findAll("dt").map((term) => term.text());
-    const definitions = section.findAll("dd");
-    expect(terms).toEqual(["Name", "Pets", "Species"]);
-    expect(definitions[0]?.text()).toContain("Alice");
-    expect(definitions[1]?.text()).toContain("Bird 0");
-    expect(definitions[2]?.text()).toContain("human");
+    const blocks = wrapper.findAll("section");
+    expect(blocks).toHaveLength(3);
+    expect(blocks[0]?.text()).toContain("Alice");
+    expect(blocks[1]?.get("h3").text()).toBe("Pets");
+    expect(blocks[1]?.text()).toContain("Bird 0");
+    expect(blocks[2]?.text()).toContain("human");
+    expect(blocks[2]?.find("h3").exists()).toBe(false);
   });
 
   it("filters a REF_ARRAY list by every ref value of the record, past the page size", async () => {
@@ -206,10 +207,9 @@ describe("DisplayRecord nested lists", () => {
     );
     await flushPromises();
 
-    expect(wrapper.findAll("dt").map((term) => term.text())).toEqual([
-      "Name",
-      "Pets",
-    ]);
+    expect(wrapper.text()).toContain("Alice");
+    expect(wrapper.get("h3").text()).toBe("Pets");
+    expect(wrapper.text()).not.toContain("Species");
     expect(wrapper.text()).not.toContain("human");
   });
 
