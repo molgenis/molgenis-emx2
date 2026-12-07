@@ -1,8 +1,8 @@
 <script setup>
 import ContentBlock from "../../../../tailwind-components/app/components/content/ContentBlock.vue";
-import ButtonGroup from "../../../../tailwind-components/app/components/ButtonGroup.vue";
+import ButtonGroup from "../ButtonGroup.vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
-import DisplayList from "../../../../tailwind-components/app/components/DisplayList.vue";
+import DisplayList from "../../../../tailwind-components/app/components/display/List.vue";
 import DisplayListItem from "../../../../tailwind-components/app/components/display/ListItem.vue";
 defineProps({
   title: {
