@@ -3,7 +3,7 @@ import ContentBlock from "../../../../tailwind-components/app/components/content
 import ButtonGroup from "../../../../tailwind-components/app/components/ButtonGroup.vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
 import DisplayList from "../../../../tailwind-components/app/components/DisplayList.vue";
-import DisplayListItem from "../../../../tailwind-components/app/components/DisplayListItem.vue";
+import DisplayListItem from "../../../../tailwind-components/app/components/display/ListItem.vue";
 defineProps({
   title: {
     type: String,
