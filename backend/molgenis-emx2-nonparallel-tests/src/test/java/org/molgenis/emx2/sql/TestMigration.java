@@ -142,4 +142,27 @@ public class TestMigration {
 
     assertEquals(1, jooq.fetch(indexQuery).size());
   }
+
+  @Test
+  void migration39ResetsChangelogGrantsToMemberInsertAndManagerSelect() {
+    Schema schema = database.dropCreateSchema("TestMigration39");
+    schema.getMetadata().setSetting(Constants.IS_CHANGELOG_ENABLED, Boolean.TRUE.toString());
+    DSLContext jooq = ((SqlDatabase) database).getJooq();
+    jooq.execute(
+        "REVOKE INSERT ON \"TestMigration39\".mg_changelog FROM \"MG_ROLE_TestMigration39/Member\"");
+    jooq.execute(
+        "GRANT SELECT ON \"TestMigration39\".mg_changelog TO \"MG_ROLE_TestMigration39/Member\"");
+    jooq.execute(
+        "GRANT INSERT ON \"TestMigration39\".mg_changelog TO \"MG_ROLE_TestMigration39/Viewer\", \"MG_ROLE_TestMigration39/Editor\"");
+
+    executeMigrationFile(database, "migration39.sql", "reset mg_changelog grants");
+
+    assertEquals(
+        List.of("MG_ROLE_TestMigration39/Manager SELECT", "MG_ROLE_TestMigration39/Member INSERT"),
+        jooq.fetch(
+                "SELECT grantee || ' ' || privilege_type FROM information_schema.role_table_grants"
+                    + " WHERE table_schema = 'TestMigration39' AND table_name = 'mg_changelog'"
+                    + " AND grantee LIKE 'MG_ROLE_%' ORDER BY 1")
+            .getValues(0, String.class));
+  }
 }
