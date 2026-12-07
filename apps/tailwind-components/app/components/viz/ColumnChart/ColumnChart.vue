@@ -137,9 +137,11 @@ const hasNegativeValues = computed<boolean>(() => {
 
 const yAxisData = computed<NumericAxisTickData>(() => {
   return generateAxisTickData({
-    data: props.yAxisTicks as number[] || internalChartData.value as IChartData[],
+    data:
+      (props.yAxisTicks as number[]) ||
+      (internalChartData.value as IChartData[]),
     minValue: props.yAxisMinValue,
-    maxValue: props.yAxisMaxValue
+    maxValue: props.yAxisMaxValue,
   });
 });
 
