@@ -49,10 +49,12 @@ test("shows and highlights a row after it is added or updated", async ({
   await deleteTestPet(page);
   // signing in reloads the page without query params, so set the page size after
   await page.goto(`${route}pet%20store/Pet?pagesize=10`);
-  await expect(page.getByRole("button", { name: "Add Pet" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add", exact: true })
+  ).toBeVisible();
 
   // add the row from page 1
-  await page.getByRole("button", { name: "Add Pet" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("textbox", { name: "name Required" }).fill(PET_NAME);
   await page
     .locator('[id="pet store-Pet-category-form-field-input-radio-group"]')
