@@ -13,8 +13,7 @@ const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
 test.describe("ColumnChart", { tag: "@tw-components @tw-viz" }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${route}viz/ColumnChart.story`);
-    const title = await page.getByRole("heading", { name: "VizColumnChart" });
-    await title.waitFor();
+    await page.locator("#column-chart-demo-1").waitFor();
   });
 
   test("columns and labels are rendered:", async ({ page }) => {
@@ -77,6 +76,36 @@ test.describe("ColumnChart", { tag: "@tw-components @tw-viz" }, () => {
     expect(await axes.getAttribute("class")).toBe(
       "axes [&_text]:fill-chart-text [&_text]:text-body-sm [&_line]:stroke-chart-paths [&_path]:stroke-chart-paths"
     );
+  });
+
+  test("charts with negative values return axis at yScale(0)", async ({
+    page,
+  }) => {
+    await page.locator("#column-chart-demo-2").waitFor();
+    const line = await page.locator(
+      "#column-chart-demo-2 g.axes .x-axis-zero line"
+    );
+    expect(await line.getAttribute("x1")).toBeDefined();
+    expect(await line.getAttribute("x2")).toBeDefined();
+    expect(await line.getAttribute("y1")).toBeDefined();
+    expect(await line.getAttribute("y2")).toBeDefined();
+  });
+
+  test("custom ticks render correct number of svg elements", async ({
+    page,
+  }) => {
+    const yAxisTicks = await page
+      .locator("#column-chart-demo-3 g.axes g.y-axis g.tick")
+      .all();
+    const yAxisTickLines = await page
+      .locator("#column-chart-demo-3 g.axes g.y-axis g.tick line")
+      .all();
+    const yAxisTickLabels = await page
+      .locator("#column-chart-demo-3 g.axes g.y-axis g.tick text")
+      .all();
+    expect(yAxisTicks.length).toEqual(5);
+    expect(yAxisTickLines.length).toEqual(5);
+    expect(yAxisTickLabels.length).toEqual(5);
   });
 
   test("hovering on column reveals data point", async ({ page }) => {
