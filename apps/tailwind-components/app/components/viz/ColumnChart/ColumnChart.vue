@@ -9,8 +9,6 @@ import {
   scaleBand,
   scaleOrdinal,
   axisBottom,
-  max,
-  min,
   scaleLinear,
   axisLeft,
 } from "d3";
@@ -22,8 +20,6 @@ const d3 = {
   scaleBand,
   scaleOrdinal,
   axisBottom,
-  max,
-  min,
   scaleLinear,
   axisLeft,
 };
@@ -140,12 +136,11 @@ const hasNegativeValues = computed<boolean>(() => {
 });
 
 const yAxisData = computed<NumericAxisTickData>(() => {
-  return generateAxisTickData(
-    internalChartData.value,
-    "yValue",
-    props.yAxisMinValue,
-    props.yAxisMaxValue
-  );
+  return generateAxisTickData({
+    data: props.yAxisTicks as number[] || internalChartData.value as IChartData[],
+    minValue: props.yAxisMinValue,
+    maxValue: props.yAxisMaxValue
+  });
 });
 
 const xAxisData = computed<CategoricalAxisTickData>(() => {
