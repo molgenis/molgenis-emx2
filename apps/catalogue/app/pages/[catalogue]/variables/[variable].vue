@@ -169,7 +169,7 @@ useHead({
               },
               {
                 label: 'Format',
-                content: variable?.format,
+                content: variable?.format ?? undefined,
               },
               {
                 label: 'Repeated for',
