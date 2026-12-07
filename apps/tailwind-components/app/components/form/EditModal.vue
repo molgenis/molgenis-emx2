@@ -74,7 +74,7 @@ watch(
   visible,
   (newValue, oldValue) => {
     if (newValue && !oldValue) {
-      form = useForm(props.metadata, formValues);
+      form = useForm(props.metadata, formValues, () => props.constantValues);
     }
 
     if (!newValue && oldValue) {
