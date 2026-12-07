@@ -24,7 +24,6 @@ class TestChangelogPermissions {
   @BeforeAll
   static void beforeAll() {
     database = TestDatabaseFactory.getTestDatabase();
-    database.becomeAdmin();
     if (!database.hasUser(NURSE)) {
       database.addUser(NURSE);
     }
@@ -77,7 +76,7 @@ class TestChangelogPermissions {
     List<Change> changes = database.getSchema(SCHEMA_NAME).getChanges(10);
     assertEquals(3, changes.size());
     assertEquals(
-        List.of("MG_USER_" + NURSE.value()),
+        List.of(Constants.MG_USER_PREFIX + NURSE.value()),
         changes.stream().map(Change::userId).distinct().toList());
   }
 }

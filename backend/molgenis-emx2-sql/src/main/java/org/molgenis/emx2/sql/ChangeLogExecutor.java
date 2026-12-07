@@ -58,8 +58,8 @@ public final class ChangeLogExecutor {
     final String member = getRolePrefix(schemaName) + MEMBER;
     final String manager = getRolePrefix(schemaName) + MANAGER;
 
-    db.getJooq().execute("GRANT INSERT ON {0} TO {1}", changelogTable, name(member));
-    db.getJooq().execute("GRANT SELECT ON {0} TO {1}", changelogTable, name(manager));
+    db.getJooq().grant(privilege("INSERT")).on(changelogTable).to(role(name(member))).execute();
+    db.getJooq().grant(privilege("SELECT")).on(changelogTable).to(role(name(manager))).execute();
 
     // Setup trigger for each table in schema
     for (TableMetadata table : schema.getTables()) {
