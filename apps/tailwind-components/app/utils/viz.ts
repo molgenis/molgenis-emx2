@@ -81,7 +81,7 @@ export function generateAxisTickData({
   let ticks: number[] = [0];
   let hasCustomTicks = false;
 
-  if (data && typeof data[0] === "object") {
+  if (typeof data[0] === "object") {
     values = (data as IChartData[])
       .filter((row: IChartData) => row.yValue !== null)
       .map((row: IChartData) => parseFloat(row.yValue));
