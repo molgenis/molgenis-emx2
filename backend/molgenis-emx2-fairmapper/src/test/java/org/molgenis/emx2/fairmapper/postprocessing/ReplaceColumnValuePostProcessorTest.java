@@ -70,6 +70,24 @@ class ReplaceColumnValuePostProcessorTest {
     assertEquals(List.of(new Row("id", "col-1", "format", "dateTime")), rows("Collections"));
   }
 
+  @Test
+  void shouldReplaceWithValueOfOtherType() {
+    store("Variables", new Row("name", "age", "decimals", "two"));
+
+    new ReplaceColumnValuePostProcessor("Variables", "decimals", "two", 2).process(tableStore);
+
+    assertEquals(List.of(new Row("name", "age", "decimals", 2)), rows("Variables"));
+  }
+
+  @Test
+  void shouldNotMatchValueOfOtherType() {
+    store("Variables", new Row("name", "age", "decimals", "2"));
+
+    new ReplaceColumnValuePostProcessor("Variables", "decimals", 2, 1).process(tableStore);
+
+    assertEquals(List.of(new Row("name", "age", "decimals", "2")), rows("Variables"));
+  }
+
   private void store(String tableName, Row... rows) {
     Set<String> columnNames = new LinkedHashSet<>();
     for (Row row : rows) {
