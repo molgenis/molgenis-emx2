@@ -18,7 +18,7 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits(["edit", "delete", "move", "updateText"]);
+const emit = defineEmits(["add", "edit", "delete", "move", "updateText"]);
 const showMenu = ref<boolean>(false);
 </script>
 
@@ -38,6 +38,7 @@ const showMenu = ref<boolean>(false);
         name="Heading"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"
