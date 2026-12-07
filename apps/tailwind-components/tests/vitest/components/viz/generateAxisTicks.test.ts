@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { generateAxisTickData } from "../../../../app/utils/viz";
-import {
-  recruitmentDataExample,
-  recruitmentTargetExample,
-  recruitmentByGender,
-} from "../../../../app/utils/viz/data";
+import { recruitmentDataExample } from "../../../../app/utils/viz/data";
 
 describe("viz:generate axis ticks:", () => {
   test("default use returns nice ticks", () => {
