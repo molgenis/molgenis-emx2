@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import variableQuery from "../../../gql/variable";
 import { buildFilterFromKeysObject } from "metadata-utils";
-import { useRoute, useFetch, useHead, useRuntimeConfig } from "#app";
+import {
+  createError,
+  useRoute,
+  useFetch,
+  useHead,
+  useRuntimeConfig,
+} from "#app";
 import { moduleToString } from "../../../../../tailwind-components/app/utils/moduleToString";
 import { useQueryParams } from "../../../composables/useQueryParams";
 import { calcIndividualVariableHarmonisationStatus } from "../../../utils/harmonisation";
@@ -43,10 +49,32 @@ const resourceFilter = scoped
     }
   : {};
 
-const { data } = await useFetch(`/${schema}/graphql`, {
+const { data, error } = await useFetch(`/${schema}/graphql`, {
   method: "POST",
   body: { query, variables: { variableFilter, resourceFilter } },
 });
+
+if (error.value) {
+  const errorBody = error.value.data as
+    | { errors?: { message: string }[] }
+    | undefined;
+  throw createError({
+    status: error.value.statusCode || 500,
+    message:
+      errorBody?.errors?.[0]?.message ||
+      error.value.message ||
+      "An error occurred while fetching the variable.",
+    fatal: true,
+  });
+}
+
+if (!data.value?.data?.Variables?.length) {
+  throw createError({
+    status: 404,
+    message: `Variable "${route.params.variable}" not found.`,
+    fatal: true,
+  });
+}
 
 const variable = computed(() => data.value.data.Variables[0]);
 const resources = computed(() => data.value.data.Resources as { id: string }[]);
@@ -141,7 +169,7 @@ useHead({
               },
               {
                 label: 'Format',
-                content: variable?.format?.name,
+                content: variable?.format,
               },
               {
                 label: 'Repeated for',
