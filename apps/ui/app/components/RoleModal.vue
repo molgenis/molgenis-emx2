@@ -67,7 +67,9 @@ const errorMessage = ref("");
 const saving = ref(false);
 
 const schemaIds = computed(() =>
-  adminSettings.schemas.map((schema) => schema.id)
+  adminSettings.schemas
+    .map((schema) => schema.id)
+    .sort((a, b) => a.localeCompare(b))
 );
 
 const trimmedRoleName = computed(() => roleName.value.trim());
