@@ -65,13 +65,22 @@ export function breakXAxisLabels(svg: any, breakXAxisLabelsAt: string) {
  *
  * @returns an object containing the limit (i.e., max value) and ticks
  */
-export function generateAxisTickData(
-  data: IChartData[],
-  key: string,
-  minValue?: number,
-  maxValue?: number,
-  numberOfTicks?: number
-): NumericAxisTickData {
+
+interface IGeneratorAxisTickDataProps {
+  data: IChartData[];
+  key: string;
+  minValue?: number;
+  maxValue?: number;
+  numberOfTicks?: number;
+}
+
+export function generateAxisTickData({
+  data,
+  key,
+  minValue,
+  maxValue,
+  numberOfTicks,
+}: IGeneratorAxisTickDataProps): NumericAxisTickData {
   const values: number[] = [
     ...data.map((row: Record<string, any>) => row[key] as number),
   ];
@@ -80,13 +89,11 @@ export function generateAxisTickData(
   if (min > 0) {
     min = 0;
   }
-  const tickGenerator = d3.scaleLinear().domain([min, max]);
-  let ticks: number[];
-  if (numberOfTicks) {
-    ticks = tickGenerator.ticks(numberOfTicks);
-  } else {
-    ticks = tickGenerator.nice().ticks();
-  }
+  const ticks = d3
+    .scaleLinear()
+    .domain([min, max])
+    .nice(numberOfTicks)
+    .ticks(numberOfTicks);
   const limit = Math.max(...ticks);
   return { limit: limit, ticks: ticks, max: max, min: min };
 }

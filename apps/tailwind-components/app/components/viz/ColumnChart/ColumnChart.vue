@@ -13,6 +13,7 @@ import {
   min,
   scaleLinear,
   axisLeft,
+  rollups,
 } from "d3";
 
 const d3 = {
@@ -26,6 +27,7 @@ const d3 = {
   min,
   scaleLinear,
   axisLeft,
+  rollups,
 };
 
 import ChartTitle from "../ChartTitle.vue";
@@ -132,21 +134,27 @@ const groupedChartData = computed<Record<string, IChartData[]> | undefined>(
   }
 );
 
-const hasNegativeValues = computed<boolean>(() => {
-  const yValues = internalChartData.value.map((row: IChartData) =>
-    parseInt(row.yValue)
-  ) as number[];
-  return Math.min(...yValues) < 0;
+const yRange = computed<number[]>(() => {
+  const values = internalChartData.value.map((row) => parseFloat(row.yValue));
+  const max = d3.max(values) as number;
+  const min = d3.min(values) as number;
+  return [min, max];
 });
 
+const hasNegativeValues = computed<boolean>(() => {
+  return yRange.value ? (yRange.value[0] as number) < 0 : false;
+});
+
+console.log(yRange.value);
+
 const yAxisData = computed<NumericAxisTickData>(() => {
-  return generateAxisTickData(
-    internalChartData.value,
-    "yValue",
-    props.yAxisMinValue,
-    props.yAxisMaxValue,
-    props.numberOfYAxisTicks
-  );
+  return generateAxisTickData({
+    data: internalChartData.value,
+    key: "yValue",
+    minValue: props.yAxisMinValue || yRange.value[0],
+    maxValue: props.yAxisMaxValue || yRange.value[1],
+    numberOfTicks: props.numberOfYAxisTicks,
+  });
 });
 
 const xAxisData = computed<CategoricalAxisTickData>(() => {
