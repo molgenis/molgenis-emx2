@@ -241,6 +241,7 @@ export const useSession = async (schemaId?: string) => {
     tablePermissionsForSession,
 
     getTablePermissionForSession,
+    loadSchemaPermissions,
     reload,
     hasSessionTimeout,
     reAuthenticate,

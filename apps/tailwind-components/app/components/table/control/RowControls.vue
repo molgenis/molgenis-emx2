@@ -10,6 +10,7 @@ const props = defineProps<{
   canUpdate: boolean;
   canDelete: boolean;
   canModifySelection: boolean;
+  showViewDetails?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -97,6 +98,7 @@ const singleRowSelected = computed(() => props.numberOfSelectedRows === 1);
         @click="emit('rowAction', { action: 'edit-selection' })"
       />
       <Button
+        v-if="showViewDetails"
         :icon-only="true"
         icon="info"
         type="inline"

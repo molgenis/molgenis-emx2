@@ -1,4 +1,13 @@
 <template>
+  <Message
+    v-if="data?.errorMessage"
+    :id="`table-emx2-${schemaId}-${tableId}-error`"
+    invalid
+    class="mb-4"
+  >
+    {{ data.errorMessage }}
+  </Message>
+
   <TableInteractive
     v-if="tableMetadata"
     :features="{
@@ -226,6 +235,7 @@ import { useAsyncData } from "nuxt/app";
 import { useSession } from "../../composables/useSession";
 import constants from "../../utils/constants";
 import Button from "../Button.vue";
+import Message from "../Message.vue";
 import EditModalHeader from "../form/EditModalHeader.vue";
 import CellDetailModal from "./cellDetail/CellDetailModal.vue";
 import TableControlColumns from "./control/Columns.vue";
@@ -307,6 +317,7 @@ const { data, refresh } = useAsyncData(
       props.schemaId,
       props.tableId
     );
+    let errorMessage = "";
     const tableData: ITableDataResponse = await fetchTableData(
       props.schemaId,
       props.tableId,
@@ -321,7 +332,8 @@ const { data, refresh } = useAsyncData(
         searchTerms: settings.value.search,
         filter: effectiveFilter.value,
       }
-    ).catch(() => {
+    ).catch((error) => {
+      errorMessage = error.message;
       return { rows: [], count: 0 };
     });
 
@@ -331,6 +343,7 @@ const { data, refresh } = useAsyncData(
       tableMetadata,
       rows,
       count: tableData.count,
+      errorMessage,
     };
   },
   { watch: [fetchSettingsKey] }
