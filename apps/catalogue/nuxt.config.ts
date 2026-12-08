@@ -4,6 +4,7 @@ import { apiBase } from "../dev-env.js";
 export default defineNuxtConfig({
   extends: ["../tailwind-components"],
   devtools: { enabled: true },
+  ssr: false,
   modules: [
     "@nuxt/test-utils/module",
     "nuxt-gtag",
