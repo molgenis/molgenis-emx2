@@ -29,6 +29,7 @@ export interface UpdateUser {
   email: string;
   enabled?: boolean;
   password?: string;
+  oldPassword?: string;
   roles?: Role[];
   revokedRoles: Role[];
 }

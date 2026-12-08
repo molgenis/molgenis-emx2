@@ -6,6 +6,17 @@
   >
     <div class="overflow-y-auto">
       <div class="p-5">
+        <div v-if="currentPasswordFieldVisible">
+          <label class="text-title-contrast font-bold">Current password</label>
+          <InputString
+            id="Current password"
+            v-model="currentPassword"
+            :valid="changePasswordFormValid()"
+            type="password"
+            class="mb-2"
+          />
+        </div>
+
         <label class="text-title-contrast font-bold">New password</label>
         <InputString
           id="New password"
@@ -15,11 +26,12 @@
           type="password"
           class="mb-2"
         />
+
         <label class="text-title-contrast font-bold">Repeat new password</label>
         <InputString
           id="New password second time"
           v-model="password2"
-          :valid="password === password2 && password2 !== ''"
+          :valid="changePasswordFormValid()"
           :hasError="password !== password2"
           type="password"
         />
@@ -92,6 +104,9 @@
         <div v-if="password.length < 8 && password.length > 0">
           Password must be at least 8 characters
         </div>
+        <div v-if="currentPasswordFieldVisible && currentPassword === ''">
+          Current password is required to change password
+        </div>
         <div class="flex gap-1">
           <Button
             icon="Plus"
@@ -122,6 +137,8 @@ import TableRow from "../../../tailwind-components/app/components/TableRow.vue";
 import InputRadioGroup from "../../../tailwind-components/app/components/input/RadioGroup.vue";
 import InputSelect from "../../../tailwind-components/app/components/input/Select.vue";
 import InputString from "../../../tailwind-components/app/components/input/String.vue";
+import { useSession } from "../../../tailwind-components/app/composables/useSession";
+
 import type {
   Role,
   SchemaInfo,
@@ -132,6 +149,8 @@ import { isValidPassword, updateUser } from "../util/adminUtils";
 import useAdminSettings from "../composables/useAdminSettings.ts";
 
 const adminSettings = await useAdminSettings();
+
+const { session } = await useSession();
 
 const props = defineProps<{
   user: User;
@@ -156,6 +175,12 @@ const canToggleEnabled = computed(
 );
 const isEnabled = ref<boolean>(props.user.enabled);
 const revokedRoles = ref<Record<string, Role>>({});
+
+const currentPasswordFieldVisible = computed(
+  () => session.value?.email === userName.value
+);
+
+const currentPassword = ref<string>("");
 const password = ref<string>("");
 const password2 = ref<string>("");
 
@@ -181,6 +206,17 @@ function addRole() {
   }
 }
 
+function changePasswordFormValid(): boolean {
+  let currentPasswordValid =
+    !currentPasswordFieldVisible.value || currentPassword.value !== "";
+
+  return (
+    password.value === password2.value &&
+    password2.value !== "" &&
+    currentPasswordValid
+  );
+}
+
 function removeRole(role: Role) {
   revokedRoles.value[role.schemaId] = role;
   delete userRolesBySchema.value[role.schemaId];
@@ -196,7 +232,8 @@ function getRoles(email: string): Record<string, Role> {
 
 function isValidUser(): boolean {
   return password.value
-    ? isValidPassword(password.value, password2.value)
+    ? isValidPassword(password.value, password2.value) &&
+        changePasswordFormValid()
     : true;
 }
 
@@ -212,8 +249,9 @@ async function saveUser() {
     delete editedUser.enabled;
   }
 
-  if (password.value) {
+  if (changePasswordFormValid()) {
     editedUser.password = password.value;
+    // editedUser.oldPassword = currentPassword.value;
   }
 
   await updateUser(editedUser);

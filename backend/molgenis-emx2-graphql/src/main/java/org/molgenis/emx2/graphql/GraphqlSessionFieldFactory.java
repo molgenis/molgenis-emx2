@@ -235,6 +235,7 @@ public class GraphqlSessionFieldFactory {
     if (database.isAdmin()) {
       builder.argument(GraphQLArgument.newArgument().name(EMAIL).type(Scalars.GraphQLString));
     }
+
     return builder
         .argument(GraphQLArgument.newArgument().name(OLD_PASSWORD).type(Scalars.GraphQLString))
         .argument(GraphQLArgument.newArgument().name(PASSWORD).type(Scalars.GraphQLString))
