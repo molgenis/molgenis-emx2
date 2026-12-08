@@ -332,8 +332,20 @@ function filterOptionsBySearch(
     .filter((node): node is CountedOption => node !== null);
 }
 
+function isSelectedOrHasSelectedDescendant(
+  option: CountedOption,
+  selected: string[]
+): boolean {
+  return (
+    selected.includes(option.name) ||
+    (option.children ?? []).some((child) =>
+      isSelectedOrHasSelectedDescendant(child, selected)
+    )
+  );
+}
+
 function displayCount(option: CountedOption, selected: string[]): number {
-  if (selected.includes(option.name)) return option.count;
+  if (isSelectedOrHasSelectedDescendant(option, selected)) return option.count;
   return Math.max(0, option.count - (option.overlap ?? 0));
 }
 

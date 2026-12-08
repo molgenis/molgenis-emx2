@@ -711,6 +711,30 @@ describe("FilterTree — delta display counts", () => {
     expect(wrapper.text()).not.toContain("Age Group (10)");
   });
 
+  it("partly selected parent shows its total count, not the delta", () => {
+    const col = ontologyColumn();
+    const options: CountedOption[] = [
+      {
+        name: "colors",
+        label: "Colors",
+        count: 7,
+        overlap: 5,
+        children: [
+          { name: "red", label: "Red", count: 4, overlap: 2 },
+          { name: "green", label: "Green", count: 3, overlap: 3 },
+          { name: "blue", label: "Blue", count: 2, overlap: 2 },
+        ],
+      },
+    ];
+    const modelValue: IFilterValue = {
+      operator: "equals",
+      value: ["green", "blue"],
+    };
+    const wrapper = mountTree(col, options, modelValue);
+    expect(wrapper.text()).toContain("Colors (7)");
+    expect(wrapper.text()).toContain("Red (2)");
+  });
+
   it("selected Adolescent count stays stable when Adult is added to selection", async () => {
     const col = ontologyColumn();
     const options: CountedOption[] = [
