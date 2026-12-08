@@ -20,9 +20,7 @@ export default gql`
       unit {
         name
       }
-      format {
-        name
-      }
+      format
       resource {
         id
       }
