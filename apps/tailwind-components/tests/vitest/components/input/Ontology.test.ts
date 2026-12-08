@@ -149,6 +149,36 @@ describe("OntologyInput", () => {
     document.body.innerHTML = "";
   });
 
+  it("should render term labels and text buttons in colors readable on a form", async () => {
+    mockFetch.mockResolvedValueOnce({
+      totalCount: { count: 3 },
+      rootCount: { count: 2 },
+      ontologyPaths: [{ name: "Parent1", label: "Parent 1" }],
+    });
+    mockFetch.mockResolvedValueOnce({
+      allTerms: [
+        { name: "Parent1", parent: null, label: "Parent 1" },
+        { name: "Child1", parent: { name: "Parent1" }, label: "Child 1" },
+        { name: "Parent2", parent: null, label: "Parent 2" },
+      ],
+    });
+
+    const wrapper = mount(OntologyInput, {
+      props: { ...defaultProps, modelValue: ["Parent1"] },
+    });
+    await flushPromises();
+
+    const labels = wrapper.findAll("span.text-body-sm.leading-normal");
+    expect(labels.length).toBe(3);
+    labels.forEach((label) => {
+      expect(label.classes()).toContain("text-title-contrast");
+      expect(label.classes()).not.toContain("text-title");
+    });
+    const clearClasses = findButtonByText(wrapper, "Clear")?.classes();
+    expect(clearClasses).toContain("text-input");
+    expect(clearClasses).not.toContain("text-button-text");
+  });
+
   describe("Small Ontology (< selectCutOff)", () => {
     it("should render all terms and auto-expand parents", async () => {
       mockFetch.mockResolvedValueOnce({

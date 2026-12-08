@@ -21,6 +21,8 @@ const props = withDefaults(
     iconOnly?: boolean;
     tooltip?: string;
     href?: string;
+    /* use a readable text color on light surfaces such as forms, only applies to type "text" */
+    inverted?: boolean;
   }>(),
   {
     type: "primary",
@@ -29,6 +31,7 @@ const props = withDefaults(
     iconPosition: "left",
     disabled: false,
     iconOnly: false,
+    inverted: false,
   }
 );
 
@@ -45,7 +48,7 @@ const COLOR_MAPPING: Record<ButtonType, string> = {
     "tracking-widest uppercase rounded-alt font-display bg-button-secondary text-button-secondary border-button-secondary hover:bg-button-secondary-hover hover:text-button-secondary-hover hover:border-button-secondary-hover",
   tertiary:
     "tracking-widest uppercase rounded-alt font-display bg-button-tertiary text-button-tertiary border-button-tertiary hover:bg-button-tertiary-hover hover:text-button-tertiary-hover hover:border-button-tertiary-hover",
-  text: "group px-2 flex items-center text-button-text hover:bg-hover hover:text-link-hover cursor-pointer disabled:cursor-not-allowed disabled:text-button-text-disabled disabled:hover:bg-transparent border-none h-auto",
+  text: "group px-2 flex items-center hover:bg-hover hover:text-link-hover cursor-pointer disabled:cursor-not-allowed disabled:text-button-text-disabled disabled:hover:bg-transparent border-none h-auto",
   outline:
     "tracking-widest uppercase rounded-alt font-display bg-button-outline text-button-outline border-button-outline hover:bg-button-outline-hover hover:text-button-outline-hover hover:border-button-outline-hover",
   filterWell:
@@ -54,7 +57,12 @@ const COLOR_MAPPING: Record<ButtonType, string> = {
     "tracking-widest bg-none text-button-inline border-none hover:text-button-secondary rounded-full hover:bg-button-inline-hover disabled:text-button-inline-disabled disabled:border-0 disabled:hover:bg-transparent disabled:hover:text-button-inline-disabled",
 };
 
-const TEXT_STYLING = "text-button-text hover:bg-hover hover:text-link-hover";
+const TEXT_STYLING = "hover:bg-hover hover:text-link-hover";
+
+const textColorClass = computed(() => {
+  if (props.type !== "text") return "";
+  return props.inverted ? "text-input" : "text-button-text";
+});
 
 const SIZE_MAPPING = {
   tiny: "h-button-tiny p-2 text-heading-sm gap-2",
@@ -121,6 +129,7 @@ const disabledClasses = computed(() => {
     class="flex items-center justify-center border group-[.button-bar]:rounded-none group-[.button-bar]:first:rounded-l-alt group-[.button-bar]:last:rounded-r-alt duration-default ease-in-out"
     :class="[
       COLOR_MAPPING[props.type],
+      textColorClass,
       sizeClasses,
       iconPositionClass,
       'transition-colors',
@@ -129,9 +138,9 @@ const disabledClasses = computed(() => {
   >
     <BaseIcon v-if="icon" :name="icon" :width="iconSize" />
     <span
-      :class="`${type === 'text' && !disabled ? TEXT_STYLING : ''} ${
-        iconOnly ? 'sr-only' : ''
-      }`"
+      :class="`${
+        type === 'text' && !disabled ? `${textColorClass} ${TEXT_STYLING}` : ''
+      } ${iconOnly ? 'sr-only' : ''}`"
     >
       {{ label }}
       <slot />

@@ -309,9 +309,7 @@ onUnmounted(() => {
 <template>
   <ul
     :class="[
-      inverted
-        ? 'text-search-filter-group-title-inverted'
-        : 'text-search-filter-group-title',
+      inverted ? 'text-title-contrast' : 'text-search-filter-group-title',
     ]"
   >
     <li
@@ -325,8 +323,7 @@ onUnmounted(() => {
           @click.stop="toggleExpand(node)"
           class="-left-[15px] top-0 rounded-full hover:cursor-pointer h-6 w-6 flex items-center justify-center absolute z-20"
           :class="{
-            'text-search-filter-group-toggle-inverted hover:bg-search-filter-group-toggle-inverted':
-              inverted,
+            'text-title-contrast': inverted,
             'text-button-tree-node-toggle hover:bg-button-tree-node-toggle hover:text-button-tree-node-toggle-hover':
               !inverted,
           }"
