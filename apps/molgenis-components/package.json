@@ -53,7 +53,7 @@
     "@vitejs/plugin-vue": "5.2.4",
     "@vue/test-utils": "2.4.6",
     "prettier": "2.8.8",
-    "vite": "8.2.4",
+    "vite": "8.4.1",
     "vitest": "4.1.11",
     "vue-router": "4.4.3",
     "vue-scrollto": "2.20.0",

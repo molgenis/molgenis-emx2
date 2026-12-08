@@ -31,7 +31,7 @@ export default function useForm(
   // values set by the caller; their columns are not rendered (see Fields.vue)
   constantValues?: MaybeRefOrGetter<IRow | undefined>
 ): UseForm {
-  const metadata = ref(unref(tableMetadata));
+  const metadata: Ref<ITableMetaData> = ref(unref(tableMetadata));
   if (isRef(tableMetadata)) {
     watch(tableMetadata, (val) => (metadata.value = val), {
       immediate: true,
@@ -258,6 +258,10 @@ export default function useForm(
           }, 0);
         }),
       };
+
+      if (section.id === "mg_top_of_form") {
+        section.label = metadata.value.id;
+      }
 
       sections.value.push(section);
     }
