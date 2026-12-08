@@ -71,7 +71,7 @@ async function save() {
         id="new-user-modal-error"
         class="mb-8"
         :message="errorMessage"
-        :show-prev-next-buttons="false"
+        :showPrevNextButtons="false"
       />
 
       <Field

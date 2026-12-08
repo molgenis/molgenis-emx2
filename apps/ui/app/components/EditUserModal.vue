@@ -220,7 +220,7 @@ async function save() {
         id="user-modal-error"
         class="mb-8"
         :message="errorMessage"
-        :show-prev-next-buttons="false"
+        :showPrevNextButtons="false"
       />
 
       <Field
