@@ -6,7 +6,6 @@ import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.Row;
-import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
 
@@ -16,50 +15,48 @@ import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
  */
 public class ReplaceColumnValuePostProcessor implements PostProcessor {
 
-  private final String table;
-  private final String column;
+  private final TableMetadata table;
+  private final Column column;
   private final ColumnType columnType;
   private final Object oldValue;
   private final Object newValue;
 
   public ReplaceColumnValuePostProcessor(
-      SchemaMetadata schema, String table, String column, Object oldValue, Object newValue) {
+      TableMetadata table, Column column, Object oldValue, Object newValue) {
+    if (!column.equals(table.getColumn(column.getName()))) {
+      throw new MolgenisException(
+          "Column " + column.getName() + " does not belong to table " + table.getTableName());
+    }
+
     this.table = table;
     this.column = column;
-    this.columnType = valueType(schema);
+    this.columnType = valueType();
     this.oldValue = oldValue;
     this.newValue = newValue;
   }
 
   @Override
   public void process(InMemoryTableStore tableStore) {
-    for (Row row : tableStore.readTable(table)) {
-      if (oldValue.equals(row.get(column, columnType))) {
-        row.set(column, newValue);
+    for (Row row : tableStore.readTable(table.getTableName())) {
+      if (oldValue.equals(row.get(column.getName(), columnType))) {
+        row.set(column.getName(), newValue);
       }
     }
   }
 
-  private ColumnType valueType(SchemaMetadata schema) {
-    TableMetadata tableMetadata = schema.getTableMetadata(table);
-    if (tableMetadata == null) {
-      throw new MolgenisException(
-          "Table " + table + " does not exist in schema " + schema.getName());
+  private ColumnType valueType() {
+    if (!column.isReference()) {
+      return column.getColumnType();
     }
 
-    Column metadata = tableMetadata.getColumn(column);
-    if (metadata == null) {
-      throw new MolgenisException("Column " + column + " does not exist in table " + table);
-    }
-
-    if (!metadata.isReference()) {
-      return metadata.getColumnType();
-    }
-
-    List<Reference> references = metadata.getReferences();
+    List<Reference> references = column.getReferences();
     if (references.size() != 1) {
       throw new MolgenisException(
-          "Cannot replace values of column " + column + " in table " + table + ": composite key");
+          "Cannot replace values of column "
+              + column.getName()
+              + " in table "
+              + table.getTableName()
+              + ": composite key");
     }
     return references.getFirst().getPrimitiveType();
   }

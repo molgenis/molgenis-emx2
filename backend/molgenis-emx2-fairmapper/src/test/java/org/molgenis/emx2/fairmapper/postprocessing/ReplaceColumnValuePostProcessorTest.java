@@ -34,6 +34,8 @@ class ReplaceColumnValuePostProcessorTest {
                       Column.column("id").setType(ColumnType.STRING).setPkey(),
                       Column.column("format").setType(ColumnType.STRING)));
 
+  private static final TableMetadata VARIABLES = SCHEMA.getTableMetadata("Variables");
+
   private InMemoryTableStore tableStore;
 
   @BeforeEach
@@ -84,7 +86,8 @@ class ReplaceColumnValuePostProcessorTest {
   void shouldMatchValueAsColumnType() {
     store("Variables", new Row("name", "age", "decimals", "2"));
 
-    new ReplaceColumnValuePostProcessor(SCHEMA, "Variables", "decimals", 2, 1).process(tableStore);
+    new ReplaceColumnValuePostProcessor(VARIABLES, VARIABLES.getColumn("decimals"), 2, 1)
+        .process(tableStore);
 
     assertEquals(List.of(new Row("name", "age", "decimals", 1)), rows("Variables"));
   }
@@ -93,29 +96,23 @@ class ReplaceColumnValuePostProcessorTest {
   void shouldNotMatchValueOfOtherType() {
     store("Variables", new Row("name", "age", "decimals", "2"));
 
-    new ReplaceColumnValuePostProcessor(SCHEMA, "Variables", "decimals", "2", 1)
+    new ReplaceColumnValuePostProcessor(VARIABLES, VARIABLES.getColumn("decimals"), "2", 1)
         .process(tableStore);
 
     assertEquals(List.of(new Row("name", "age", "decimals", "2")), rows("Variables"));
   }
 
   @Test
-  void shouldFailOnUnknownColumn() {
+  void shouldFailOnColumnOfOtherTable() {
+    Column collectionsFormat = SCHEMA.getTableMetadata("Collections").getColumn("format");
     assertThrows(
         MolgenisException.class,
-        () -> new ReplaceColumnValuePostProcessor(SCHEMA, "Variables", "unknown", "a", "b"));
-  }
-
-  @Test
-  void shouldFailOnUnknownTable() {
-    assertThrows(
-        MolgenisException.class,
-        () -> new ReplaceColumnValuePostProcessor(SCHEMA, "Unknown", "format", "a", "b"));
+        () -> new ReplaceColumnValuePostProcessor(VARIABLES, collectionsFormat, "a", "b"));
   }
 
   private ReplaceColumnValuePostProcessor formatProcessor() {
     return new ReplaceColumnValuePostProcessor(
-        SCHEMA, "Variables", "format", "dateTime", "datetime");
+        VARIABLES, VARIABLES.getColumn("format"), "dateTime", "datetime");
   }
 
   private void store(String tableName, Row... rows) {
