@@ -77,9 +77,19 @@ const treeSelection = computed(() =>
   filterValueToTreeSelection(props.modelValue)
 );
 
+const optionsShowingTotal = computed(() => {
+  const names = new Set<string>();
+  collectSelectedOrWithSelectedDescendant(
+    props.options,
+    treeSelection.value,
+    names
+  );
+  return names;
+});
+
 const treeNodes = computed<ITreeNode[]>(() =>
   visibleOptions.value.map((opt) =>
-    countedOptionToTreeNode(opt, treeSelection.value, showsCounts.value)
+    countedOptionToTreeNode(opt, optionsShowingTotal.value, showsCounts.value)
   )
 );
 
@@ -361,35 +371,43 @@ function filterOptionsBySearch(
     .filter((node): node is CountedOption => node !== null);
 }
 
-function isSelectedOrHasSelectedDescendant(
-  option: CountedOption,
-  selected: string[]
+function collectSelectedOrWithSelectedDescendant(
+  options: CountedOption[],
+  selected: string[],
+  result: Set<string>
 ): boolean {
-  return (
-    selected.includes(option.name) ||
-    (option.children ?? []).some((child) =>
-      isSelectedOrHasSelectedDescendant(child, selected)
-    )
-  );
+  let anySelected = false;
+  for (const option of options) {
+    const hasSelectedDescendant = collectSelectedOrWithSelectedDescendant(
+      option.children ?? [],
+      selected,
+      result
+    );
+    if (hasSelectedDescendant || selected.includes(option.name)) {
+      result.add(option.name);
+      anySelected = true;
+    }
+  }
+  return anySelected;
 }
 
-function displayCount(option: CountedOption, selected: string[]): number {
-  if (isSelectedOrHasSelectedDescendant(option, selected)) return option.count;
+function displayCount(option: CountedOption, showsTotal: Set<string>): number {
+  if (showsTotal.has(option.name)) return option.count;
   return Math.max(0, option.count - (option.overlap ?? 0));
 }
 
 function countedOptionToTreeNode(
   option: CountedOption,
-  selected: string[],
+  showsTotal: Set<string>,
   withCount: boolean
 ): ITreeNode {
   const text = option.label || option.name;
   return {
     ...option,
-    label: withCount ? `${text} (${displayCount(option, selected)})` : text,
+    label: withCount ? `${text} (${displayCount(option, showsTotal)})` : text,
     children:
       option.children?.map((child) =>
-        countedOptionToTreeNode(child, selected, withCount)
+        countedOptionToTreeNode(child, showsTotal, withCount)
       ) ?? [],
   };
 }
