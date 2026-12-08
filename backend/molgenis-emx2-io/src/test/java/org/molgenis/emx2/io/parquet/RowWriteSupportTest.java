@@ -115,7 +115,6 @@ class RowWriteSupportTest {
     LocalDate date = LocalDate.of(2026, Month.NOVEMBER, 30);
     int epochDay = Math.toIntExact(date.toEpochDay());
 
-
     LocalDateTime dateTime = LocalDateTime.of(2026, Month.NOVEMBER, 23, 6, 30, 15, 123_456_000);
     long millis = 1_795_415_415_123L;
 
