@@ -31,13 +31,13 @@ test("user crud", async ({ page }) => {
   await page.locator('[id="New user password"]').fill("testtest");
   await page.locator('[id="New user password second time"]').click();
   await page.locator('[id="New user password second time"]').fill("testtest");
-  await page.getByRole("button", { name: "Add user" }).click();
+  await page.getByRole("button", { name: "Add user" }, { exact: true }).click();
 
   // Edit user - add role, disable
   await page
     .getByRole("searchbox", { name: "Search users" })
     .fill(E2E_TEST_USER);
-  await page.getByRole("cell", { name: E2E_TEST_USER }).hover();
+  await page.getByRole("cell", { name: E2E_TEST_USER, exact: true }).hover();
   await page
     .getByRole("button", { name: `Edit user: ${E2E_TEST_USER}` })
     .click();
@@ -52,7 +52,7 @@ test("user crud", async ({ page }) => {
   await page
     .getByRole("searchbox", { name: "Search users" })
     .fill(E2E_TEST_USER);
-  await page.getByRole("cell", { name: E2E_TEST_USER }).hover();
+  await page.getByRole("cell", { name: E2E_TEST_USER, exact: true }).hover();
   await page
     .getByRole("button", { name: `Edit user: ${E2E_TEST_USER}` })
     .click();
@@ -66,7 +66,7 @@ test("user crud", async ({ page }) => {
   await page
     .getByRole("searchbox", { name: "Search users" })
     .fill(E2E_TEST_USER);
-  await page.getByRole("cell", { name: E2E_TEST_USER }).hover();
+  await page.getByRole("cell", { name: E2E_TEST_USER, exact: true }).hover();
   await page
     .getByRole("button", { name: `Delete user: ${E2E_TEST_USER}` })
     .click();

@@ -1,51 +1,60 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useRouter } from "#imports";
 import NavigationMenuLink from "../../../app/components/NavigationMenuLink.vue";
 import type { MenuItem } from "../../../types/types";
 
-const NuxtLinkStub = {
-  props: ["to"],
-  template: '<a data-spa :href="to"><slot /></a>',
-};
-
-async function render(item: Omit<MenuItem, "label">) {
+async function renderAndClick(item: Omit<MenuItem, "label">) {
+  const push = vi.spyOn(useRouter(), "push").mockResolvedValue(undefined);
   const wrapper = await mountSuspended(NavigationMenuLink, {
     props: { item: { label: "Link", ...item }, linkClass: "" },
-    global: { stubs: { NuxtLink: NuxtLinkStub } },
   });
   const anchor = wrapper.find("a");
+  // runs after the link's own click handler, stops the test DOM from loading the page
+  anchor.element.addEventListener("click", (event) => event.preventDefault());
+  await anchor.trigger("click");
   return {
     href: anchor.attributes("href"),
-    isSpa: anchor.attributes("data-spa") !== undefined,
+    routerNavigations: push.mock.calls.map(([to]) => to),
   };
 }
 
 describe("NavigationMenuLink", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("renders spaLink as a client-side route without base path", async () => {
     expect(
-      await render({ location: "/pet store/Pet", linkType: "spaLink" })
-    ).toEqual({ href: "/pet store/Pet", isSpa: true });
+      await renderAndClick({ location: "/pet store/Pet", linkType: "spaLink" })
+    ).toEqual({
+      href: "/pet store/Pet",
+      routerNavigations: ["/pet store/Pet"],
+    });
   });
 
   it("prefixes internalPageLink with the server root", async () => {
     expect(
-      await render({
+      await renderAndClick({
         location: "pet store/schema",
         linkType: "internalPageLink",
       })
-    ).toEqual({ href: "/pet store/schema", isSpa: false });
+    ).toEqual({ href: "/pet store/schema", routerNavigations: [] });
     expect(
-      await render({ location: "/apps/central/", linkType: "internalPageLink" })
-    ).toEqual({ href: "/apps/central/", isSpa: false });
+      await renderAndClick({
+        location: "/apps/central/",
+        linkType: "internalPageLink",
+      })
+    ).toEqual({ href: "/apps/central/", routerNavigations: [] });
   });
 
   it("uses externalLink as is", async () => {
     expect(
-      await render({
+      await renderAndClick({
         location: "https://www.google.com",
         linkType: "externalLink",
       })
-    ).toEqual({ href: "https://www.google.com", isSpa: false });
+    ).toEqual({ href: "https://www.google.com", routerNavigations: [] });
   });
 
   it.each([
@@ -66,9 +75,9 @@ describe("NavigationMenuLink", () => {
   });
 
   it("treats a link without linkType as spaLink", async () => {
-    expect(await render({ location: "/pet store/Pet" })).toEqual({
+    expect(await renderAndClick({ location: "/pet store/Pet" })).toEqual({
       href: "/pet store/Pet",
-      isSpa: true,
+      routerNavigations: ["/pet store/Pet"],
     });
   });
 });
