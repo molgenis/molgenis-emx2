@@ -386,10 +386,14 @@ async function fetchOntologyParentCountsFromServer(
 
   await Promise.all(
     parentNodes.map(async (parentNode) => {
-      const parentFilter: IGraphQLFilter = { ...crossFilter };
-      setNestedValue(parentFilter, segments, {
+      const parentTermFilter: IGraphQLFilter = {};
+      setNestedValue(parentTermFilter, segments, {
         _match_any_including_children: [parentNode.name],
       });
+      const parentFilter: IGraphQLFilter =
+        Object.keys(crossFilter).length > 0
+          ? { _and: [crossFilter, parentTermFilter] }
+          : parentTermFilter;
       const aggQuery = `{
             ${tableId}_agg(filter: {${serializeFilterForQuery(parentFilter)}}) {
               count

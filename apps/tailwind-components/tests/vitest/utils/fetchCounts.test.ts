@@ -1087,6 +1087,61 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
     );
     expect(overlapAggQueries.length).toBeGreaterThan(0);
   });
+
+  it("keeps the column's own selection in the parent overlap agg query", async () => {
+    const groupByRows = [
+      {
+        count: 2,
+        disease: {
+          name: "child1",
+          label: "Child 1",
+          parent: { name: "parent1" },
+        },
+      },
+    ];
+    const ancestorTerms = [
+      { name: "parent1", label: "Parent 1", parent: null },
+      { name: "child1", label: "Child 1", parent: { name: "parent1" } },
+      { name: "child2", label: "Child 2", parent: { name: "parent1" } },
+    ];
+    const aggQueries: string[] = [];
+    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
+      if (query.includes("_match_any_including_parents")) {
+        return Promise.resolve({ OntologyTable: ancestorTerms });
+      }
+      if (query.includes("_groupBy")) {
+        return Promise.resolve({ Patient_groupBy: groupByRows });
+      }
+      if (query.includes("_agg")) {
+        aggQueries.push(query);
+        return Promise.resolve({ Patient_agg: { count: 2 } });
+      }
+      return Promise.resolve({});
+    });
+    const crossFilterIncludeAll = { disease: { equals: [{ name: "child1" }] } };
+
+    await fetchCounts(
+      "mySchema",
+      "Patient",
+      "disease",
+      "ONTOLOGY_ARRAY",
+      {},
+      fetcher,
+      "OntologyTable",
+      null,
+      undefined,
+      crossFilterIncludeAll
+    );
+
+    expect(aggQueries).toContainEqual(
+      expect.stringContaining(
+        '_and: [{disease: {equals: [{name: "child1"}]}}, {disease: {_match_any_including_children: ["parent1"]}}]'
+      )
+    );
+    expect(crossFilterIncludeAll).toEqual({
+      disease: { equals: [{ name: "child1" }] },
+    });
+  });
 });
 
 describe("fetchCounts - BOOL and BOOL_ARRAY via three aliased _agg counts", () => {
