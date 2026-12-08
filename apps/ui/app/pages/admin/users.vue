@@ -106,10 +106,6 @@ const skippedSystemUsers = ref<User[]>([]);
 const tableSettings = ref<ITableSettings>(DEFAULT_TABLE_SETTINGS);
 const adminSettings = await useAdminSettings();
 
-const userNames = computed<string[]>(() => {
-  return adminSettings.users.map((user: User) => user.email);
-});
-
 const matchingUsers = computed<User[]>(() => {
   const search = tableSettings.value.search?.toLowerCase() || "";
   const filteredUsers = filterUsers(search, adminSettings.users);
@@ -300,20 +296,12 @@ function rowToUser(row: TableRow): User {
     v-model:showModal="showCellDetailSideModal"
   />
 
-  <NewUserModal
-    v-if="showNewUserModal"
-    v-model:visible="showNewUserModal"
-    :usernames="userNames"
-    @addUser="adminSettings.addUser"
-  />
+  <NewUserModal v-if="showNewUserModal" v-model:visible="showNewUserModal" />
 
   <EditUserModal
     v-if="selectedUser && showEditUserModal"
     v-model:visible="showEditUserModal"
-    :schemas="adminSettings.schemas"
-    :roles="adminSettings.roles"
     :user="selectedUser"
-    @userUpdated="adminSettings.reloadAdminData"
   />
 
   <DeleteUserConfirmation
