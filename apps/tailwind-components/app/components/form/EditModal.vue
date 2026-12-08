@@ -49,6 +49,7 @@ const emit = defineEmits([
   "update:updated",
   "update:cancelled",
   "update:addedFormValues",
+  "update:savedAndClosed",
 ]);
 
 const visible = defineModel<boolean>("visible", {
@@ -133,7 +134,7 @@ function handleError(err: unknown, defaultMessage: string) {
   }
 }
 
-async function onSave(draft: boolean) {
+async function onSave(draft: boolean): Promise<boolean> {
   saveErrorMessage.value = "";
   formMessage.value = "";
   saving.value = true;
@@ -149,13 +150,24 @@ async function onSave(draft: boolean) {
       } else {
         await update(draft);
       }
+      return true;
     } catch (err) {
       handleError(err, "Error saving data");
+      return false;
     } finally {
       saving.value = false;
     }
   } else {
     saving.value = false;
+    return false;
+  }
+}
+
+async function onSaveAndClose() {
+  const saved = await onSave(false);
+  if (saved) {
+    visible.value = false;
+    emit("update:savedAndClosed", formMessage.value);
   }
 }
 
@@ -338,6 +350,15 @@ async function updateAutoIds() {
             </Button>
             <Button type="primary" :disabled="saving" @click="onSave(false)">
               Save
+              <BaseIcon
+                v-if="saving"
+                class="inline animate-spin"
+                name="ProgressActivity"
+              />
+            </Button>
+
+            <Button type="primary" :disabled="saving" @click="onSaveAndClose">
+              Save and close
               <BaseIcon
                 v-if="saving"
                 class="inline animate-spin"

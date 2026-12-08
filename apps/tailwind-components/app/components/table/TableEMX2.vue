@@ -7,6 +7,14 @@
   >
     {{ data.errorMessage }}
   </Message>
+  <Message
+    v-if="successMessage"
+    :id="`table-emx2-${schemaId}-${tableId}-success`"
+    valid
+    class="mb-4"
+  >
+    {{ successMessage }}
+  </Message>
 
   <TableInteractive
     v-if="tableMetadata"
@@ -173,6 +181,7 @@
     :isInsert="isCopy"
     v-model:visible="showEditModal"
     @update:cancelled="afterClose"
+    @update:savedAndClosed="afterSaveAndClose"
   >
     <template #header-controls="{ formValues }">
       <EditModalHeader
@@ -194,6 +203,7 @@
     :isInsert="true"
     v-model:visible="showAddModal"
     @update:cancelled="afterClose"
+    @update:savedAndClosed="afterSaveAndClose"
   >
     <template #header-controls="{ formValues }">
       <EditModalHeader
@@ -482,6 +492,13 @@ watch(
   { deep: true }
 );
 
+const successMessage = ref<string>("");
+
+async function afterSaveAndClose(message: string) {
+  successMessage.value = message;
+  await refresh();
+}
+
 const hasRightsToModifySelectedRows = computed(
   () =>
     !props.isRowLevel ||
@@ -559,6 +576,7 @@ function handleCellClicked(payload: cellPayload) {
 
 function onShowDeleteModal(row: TableRow) {
   rowDataForModal.value = row;
+  successMessage.value = "";
   showDeleteModal.value = true;
 }
 
@@ -575,10 +593,12 @@ function onShowEditModal(row: TableRow, isCopyMode = false) {
   }
   rowDataForModal.value = clone;
   isCopy.value = isCopyMode;
+  successMessage.value = "";
   showEditModal.value = true;
 }
 
 function onAddRowClicked() {
+  successMessage.value = "";
   showAddModal.value = true;
 }
 
