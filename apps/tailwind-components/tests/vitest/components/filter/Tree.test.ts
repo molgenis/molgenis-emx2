@@ -735,6 +735,35 @@ describe("FilterTree — delta display counts", () => {
     expect(wrapper.text()).toContain("Red (2)");
   });
 
+  it("partly selected parent keeps its total count while searching for an unselected child", async () => {
+    const col = ontologyColumn();
+    const options: CountedOption[] = [
+      {
+        name: "colors",
+        label: "Colors",
+        count: 7,
+        overlap: 5,
+        children: [
+          { name: "red", label: "Red", count: 4, overlap: 2 },
+          { name: "green", label: "Green", count: 3, overlap: 3 },
+          { name: "blue", label: "Blue", count: 2, overlap: 2 },
+        ],
+      },
+      ...makeOptions(15),
+    ];
+    const modelValue: IFilterValue = {
+      operator: "equals",
+      value: ["green", "blue"],
+    };
+    const wrapper = mountTree(col, options, modelValue);
+    const searchInput = wrapper
+      .findAllComponents(InputSearch)
+      .find((w) => w.props("id")?.startsWith("filter-search-"));
+    await searchInput!.vm.$emit("update:modelValue", "red");
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("Colors (7)");
+  });
+
   it("selected Adolescent count stays stable when Adult is added to selection", async () => {
     const col = ontologyColumn();
     const options: CountedOption[] = [
