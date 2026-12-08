@@ -1,4 +1,13 @@
 <template>
+  <Message
+    v-if="data?.errorMessage"
+    :id="`table-emx2-${schemaId}-${tableId}-error`"
+    invalid
+    class="mb-4"
+  >
+    {{ data.errorMessage }}
+  </Message>
+
   <TableInteractive
     v-if="tableMetadata"
     :features="{
@@ -37,7 +46,7 @@
           icon="add-circle"
           @click="onAddRowClicked"
         >
-          Add {{ tableId }}
+          Add
         </Button>
 
         <TableControlColumns
@@ -226,6 +235,7 @@ import { useAsyncData } from "nuxt/app";
 import { useSession } from "../../composables/useSession";
 import constants from "../../utils/constants";
 import Button from "../Button.vue";
+import Message from "../Message.vue";
 import EditModalHeader from "../form/EditModalHeader.vue";
 import CellDetailModal from "./cellDetail/CellDetailModal.vue";
 import TableControlColumns from "./control/Columns.vue";
@@ -291,6 +301,15 @@ const settings = defineModel<ITableSettings>("settings", {
 
 const { showRolesForTable } = await useSession(props.schemaId);
 
+const fetchSettingsKey = computed(() =>
+  JSON.stringify({
+    page: settings.value.page,
+    pageSize: settings.value.pageSize,
+    orderby: settings.value.orderby,
+    search: settings.value.search,
+  })
+);
+
 const { data, refresh } = useAsyncData(
   `tableEMX2-${props.schemaId}-${props.tableId}`,
   async () => {
@@ -298,6 +317,7 @@ const { data, refresh } = useAsyncData(
       props.schemaId,
       props.tableId
     );
+    let errorMessage = "";
     const tableData: ITableDataResponse = await fetchTableData(
       props.schemaId,
       props.tableId,
@@ -312,7 +332,8 @@ const { data, refresh } = useAsyncData(
         searchTerms: settings.value.search,
         filter: effectiveFilter.value,
       }
-    ).catch(() => {
+    ).catch((error) => {
+      errorMessage = error.message;
       return { rows: [], count: 0 };
     });
 
@@ -322,8 +343,10 @@ const { data, refresh } = useAsyncData(
       tableMetadata,
       rows,
       count: tableData.count,
+      errorMessage,
     };
-  }
+  },
+  { watch: [fetchSettingsKey] }
 );
 
 const columns = computed<IColumn[]>(
@@ -527,7 +550,6 @@ function handleRowAction(payload: { action: string }) {
 function handleSearchRequest(search: string) {
   settings.value.search = search;
   settings.value.page = 1;
-  refresh();
 }
 
 function handleCellClicked(payload: cellPayload) {
@@ -572,6 +594,5 @@ async function afterRowDeleted() {
 function handleUpdateSettings(newSettings: ITableSettings) {
   settings.value = newSettings;
   searchValue.value = newSettings.search || "";
-  refresh();
 }
 </script>

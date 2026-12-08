@@ -55,6 +55,62 @@ describe("useForm", () => {
     ],
   });
 
+  test("should not add _top section when there are no sections in the table metadata", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Pet",
+      name: "pets",
+      schemaId: "pet store",
+      label: "Pets",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "mg_top_of_form",
+          label: "_top",
+          section: "mg_top_of_form",
+        },
+        {
+          columnType: "HEADING",
+          id: "details",
+          label: "details",
+          section: "mg_top_of_form",
+          heading: "details",
+        },
+        {
+          columnType: "STRING",
+          id: "name",
+          key: 1,
+          label: "name",
+          section: "mg_top_of_form",
+          heading: "details",
+        },
+      ],
+    });
+
+    const { sections } = useForm(tableMetadata, formValues);
+    expect(sections.value).toEqual([
+      {
+        errorCount: 0,
+        id: "mg_top_of_form",
+        label: "Pet",
+        type: "SECTION",
+        isActive: false,
+        isVisible: true,
+        headers: [
+          {
+            errorCount: 0,
+            id: "details",
+            isActive: false,
+            isVisible: true,
+            label: "details",
+            type: "HEADING",
+          },
+        ],
+      },
+    ]);
+  });
+
   test("should return a list of required fields", () => {
     const formValues = ref<Record<string, columnValue>>({});
     const { requiredFields } = useForm(tableMetadata, formValues);
@@ -196,6 +252,47 @@ describe("useForm", () => {
     expect(lastScrollTo.value).equals(
       "vi test table metadata-vi test table metadata-col4-form-field"
     );
+  });
+
+  test("a section or heading marked required is not counted as a required field", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const metadata: Ref<ITableMetaData> = ref({
+      id: "Table1",
+      name: "Table1",
+      schemaId: "Issue7113",
+      label: "Table1",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "variant1",
+          label: "Variant 1",
+          section: "variant1",
+          required: "true",
+        },
+        {
+          columnType: "HEADING",
+          id: "variant1Header",
+          label: "Genetics variant1",
+          section: "variant1",
+          required: "true",
+        },
+        {
+          columnType: "STRING",
+          id: "gene1",
+          label: "gene",
+          section: "variant1",
+          heading: "variant1Header",
+          required: "true",
+        },
+      ],
+    });
+    const { requiredFields, requiredMessage } = useForm(metadata, formValues);
+
+    expect(requiredFields.value.map((column) => column.id)).toEqual(["gene1"]);
+
+    formValues.value["gene1"] = "BRCA1";
+    expect(requiredMessage.value).toBe("All required fields are filled");
   });
 
   test("setting a value on required field should update the message", () => {
@@ -342,9 +439,64 @@ describe("useForm", () => {
       id: "mg_top_of_form",
       isActive: false,
       isVisible: true,
-      label: "_top",
+      label: "vi test table metadata",
       type: "SECTION",
     });
+  });
+
+  test("sections and headings use formLabel when set, else label", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "t",
+      name: "t",
+      schemaId: "s",
+      label: "t",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "GeneralSection",
+          label: "GeneralSection",
+          formLabel: "General",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "HEADING",
+          id: "Variant1Header",
+          label: "Variant1Header",
+          formLabel: "Variant1",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "STRING",
+          id: "col1",
+          label: "column 1",
+          heading: "Variant1Header",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "HEADING",
+          id: "plainHeader",
+          label: "Plain header",
+          section: "GeneralSection",
+        },
+        {
+          columnType: "STRING",
+          id: "col2",
+          label: "column 2",
+          heading: "plainHeader",
+          section: "GeneralSection",
+        },
+      ],
+    });
+
+    const { sections } = useForm(tableMetadata, formValues);
+
+    expect(sections.value[0]?.label).toEqual("General");
+    expect(sections.value[0]?.headers.map((h) => h.label)).toEqual([
+      "Variant1",
+      "Plain header",
+    ]);
   });
 
   test("headings should be shown if at least one field is shown", () => {
@@ -414,6 +566,178 @@ describe("useForm", () => {
     formValues.value["col1"] = true;
 
     expect(sections.value[0].headers[1].isVisible).toBe(true);
+  });
+
+  test("a section is only shown when at least one of its fields is shown", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Table1",
+      name: "Table1",
+      schemaId: "Issue7113",
+      label: "Table1",
+      tableType: "DATA",
+      columns: [
+        { columnType: "SECTION", id: "main", label: "Main", section: "main" },
+        {
+          columnType: "STRING",
+          id: "trigger",
+          label: "trigger",
+          section: "main",
+        },
+        {
+          columnType: "SECTION",
+          id: "variant2",
+          label: "Variant2",
+          section: "variant2",
+        },
+        {
+          columnType: "HEADING",
+          id: "v2heading",
+          label: "Variant2 heading",
+          section: "variant2",
+        },
+        {
+          columnType: "STRING",
+          id: "v2field",
+          label: "v2 field",
+          visible: "trigger",
+          section: "variant2",
+          heading: "v2heading",
+        },
+      ],
+    });
+
+    const { sections, visibleColumns } = useForm(tableMetadata, formValues);
+    const visibleIds = () => visibleColumns.value.map((c) => c.id);
+
+    expect(sections.value[1].isVisible).toBe(false);
+    expect(sections.value[1].headers[0].isVisible).toBe(false);
+    expect(visibleIds()).toEqual(["main", "trigger"]);
+
+    formValues.value["trigger"] = "yes";
+
+    expect(sections.value[1].isVisible).toBe(true);
+    expect(visibleIds()).toEqual([
+      "main",
+      "trigger",
+      "variant2",
+      "v2heading",
+      "v2field",
+    ]);
+  });
+
+  test("a section or heading follows its fields and ignores its own visible expression", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Table1",
+      name: "Table1",
+      schemaId: "Issue7113",
+      label: "Table1",
+      tableType: "DATA",
+      columns: [
+        { columnType: "SECTION", id: "main", label: "Main", section: "main" },
+        {
+          columnType: "STRING",
+          id: "trigger",
+          label: "trigger",
+          section: "main",
+        },
+        {
+          columnType: "HEADING",
+          id: "mainHeading",
+          label: "Main heading",
+          visible: "trigger === 'never'",
+          section: "main",
+          heading: "mainHeading",
+        },
+        {
+          columnType: "STRING",
+          id: "headingField",
+          label: "heading field",
+          section: "main",
+          heading: "mainHeading",
+        },
+        {
+          columnType: "SECTION",
+          id: "variant2",
+          label: "Variant2",
+          visible: "trigger === 'never'",
+          section: "variant2",
+        },
+        {
+          columnType: "STRING",
+          id: "v2field",
+          label: "v2 field",
+          section: "variant2",
+        },
+      ],
+    });
+
+    const { sections, visibleColumns, nextSection } = useForm(
+      tableMetadata,
+      formValues
+    );
+
+    expect(sections.value[0].headers[0].isVisible).toBe(true);
+    expect(sections.value[1].isVisible).toBe(true);
+    expect(nextSection.value?.id).toBe("variant2");
+    expect(visibleColumns.value.map((c) => c.id)).toEqual([
+      "main",
+      "trigger",
+      "mainHeading",
+      "headingField",
+      "variant2",
+      "v2field",
+    ]);
+  });
+
+  test("a section whose only field has a constant value is hidden", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Patient",
+      name: "Patient",
+      schemaId: "Issue7113",
+      label: "Patient",
+      tableType: "DATA",
+      columns: [
+        { columnType: "SECTION", id: "main", label: "Main", section: "main" },
+        { columnType: "STRING", id: "name", label: "name", section: "main" },
+        {
+          columnType: "SECTION",
+          id: "care",
+          label: "Care",
+          section: "care",
+        },
+        {
+          columnType: "HEADING",
+          id: "careHeading",
+          label: "Care heading",
+          section: "care",
+          heading: "careHeading",
+        },
+        {
+          columnType: "REF",
+          id: "doctor",
+          label: "doctor",
+          section: "care",
+          heading: "careHeading",
+        },
+      ],
+    });
+
+    const { sections, visibleColumns } = useForm(
+      tableMetadata,
+      formValues,
+      () => ({ doctor: { name: "Dr. Who" } })
+    );
+
+    expect(sections.value[1].isVisible).toBe(false);
+    expect(sections.value[1].headers[0].isVisible).toBe(false);
+    expect(visibleColumns.value.map((c) => c.id)).toEqual([
+      "main",
+      "name",
+      "doctor",
+    ]);
   });
 
   test("section prev, current and next section", () => {
@@ -490,6 +814,139 @@ describe("useForm", () => {
     expect(previousSection.value).toEqual(null);
     expect(currentSection.value).toEqual("main");
     expect(nextSection.value?.id).toEqual("next");
+  });
+
+  test("previous and next section skip hidden sections", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Table1",
+      name: "Table1",
+      schemaId: "Issue7113",
+      label: "Table1",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "first",
+          label: "First",
+          section: "first",
+        },
+        {
+          columnType: "STRING",
+          id: "trigger",
+          label: "trigger",
+          section: "first",
+        },
+        {
+          columnType: "SECTION",
+          id: "hidden",
+          label: "Hidden",
+          section: "hidden",
+        },
+        {
+          columnType: "STRING",
+          id: "conditional",
+          label: "conditional",
+          visible: "trigger",
+          section: "hidden",
+        },
+        { columnType: "SECTION", id: "last", label: "Last", section: "last" },
+        {
+          columnType: "STRING",
+          id: "lastField",
+          label: "last field",
+          section: "last",
+        },
+      ],
+    });
+    const {
+      currentSection,
+      previousSection,
+      nextSection,
+      onViewColumn,
+      onLeaveViewColumn,
+    } = useForm(tableMetadata, formValues);
+
+    expect(currentSection.value).toEqual("first");
+    expect(nextSection.value?.id).toEqual("last");
+
+    const lastField = {
+      columnType: "STRING",
+      id: "lastField",
+      label: "last field",
+      section: "last",
+    } as const;
+    onViewColumn(lastField);
+    expect(previousSection.value?.id).toEqual("first");
+
+    formValues.value["trigger"] = "yes";
+    expect(previousSection.value?.id).toEqual("hidden");
+
+    onLeaveViewColumn(lastField);
+    expect(nextSection.value?.id).toEqual("hidden");
+  });
+
+  test("a section that becomes hidden while active is no longer the current section", () => {
+    const formValues = ref<Record<string, columnValue>>({ trigger: "yes" });
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Table1",
+      name: "Table1",
+      schemaId: "Issue7113",
+      label: "Table1",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "first",
+          label: "First",
+          section: "first",
+        },
+        {
+          columnType: "STRING",
+          id: "trigger",
+          label: "trigger",
+          section: "first",
+        },
+        {
+          columnType: "SECTION",
+          id: "hidden",
+          label: "Hidden",
+          section: "hidden",
+        },
+        {
+          columnType: "STRING",
+          id: "conditional",
+          label: "conditional",
+          visible: "trigger",
+          section: "hidden",
+        },
+        { columnType: "SECTION", id: "last", label: "Last", section: "last" },
+        {
+          columnType: "STRING",
+          id: "lastField",
+          label: "last field",
+          section: "last",
+        },
+      ],
+    });
+    const { currentSection, previousSection, nextSection, onViewColumn } =
+      useForm(tableMetadata, formValues);
+
+    // the field scrolls into view; when it is hidden it unmounts, and the
+    // intersection observer is disconnected without reporting that it left
+    onViewColumn({
+      columnType: "STRING",
+      id: "conditional",
+      label: "conditional",
+      section: "hidden",
+    });
+    expect(currentSection.value).toEqual("hidden");
+
+    formValues.value["trigger"] = "";
+
+    expect(currentSection.value).toEqual("first");
+    expect(previousSection.value).toEqual(null);
+    expect(nextSection.value?.id).toEqual("last");
   });
 
   describe("validateKeyColumns", () => {

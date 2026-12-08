@@ -944,17 +944,13 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
 
   @Override
   public void revokeRoles(Username username, List<Map<String, String>> members) {
-    try {
-      members.forEach(
-          member -> {
-            String prefixedRole = MG_ROLE_PREFIX + member.get("schemaId") + "/" + member.get(ROLE);
-            jooq.execute(
-                "REVOKE {0} FROM {1}", name(prefixedRole), name(MG_USER_PREFIX + username.value()));
-          });
-      listener.onSchemaChange();
-    } catch (DataAccessException dae) {
-      throw new SqlMolgenisException("Removal of role failed", dae);
-    }
+    SqlRoleManager roleManager = getRoleManager();
+    members.forEach(
+        member ->
+            roleManager.removeMembers(
+                existingSchemaName(member.get("schemaId")),
+                List.of(new Member(username, member.get(ROLE)))));
+    listener.onSchemaChange();
   }
 
   public SqlRoleManager getRoleManager() {
@@ -963,31 +959,19 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
 
   @Override
   public void updateRoles(Username username, List<Map<String, String>> members) {
-    try {
-      members.forEach(
-          member -> {
-            String schemaId = member.get("schemaId");
-            String role = member.get(ROLE);
-            String prefixedRole = MG_ROLE_PREFIX + schemaId + "/" + role;
-            String prefixedName = MG_USER_PREFIX + username.value();
+    SqlRoleManager roleManager = getRoleManager();
+    members.forEach(
+        member ->
+            roleManager.addMember(
+                existingSchemaName(member.get("schemaId")),
+                new Member(username, member.get(ROLE))));
+    listener.onSchemaChange();
+  }
 
-            List<Member> existingUserRoles =
-                this.getSchema(schemaId).getMembers().stream()
-                    .filter(mem -> mem.getUsername().equals(username))
-                    .toList();
-
-            if (existingUserRoles.iterator().hasNext()) {
-              existingUserRoles.forEach(
-                  existingRole -> {
-                    String oldRole = MG_ROLE_PREFIX + schemaId + "/" + existingRole.getRole();
-                    jooq.execute("REVOKE {0} FROM {1}", name(oldRole), name(prefixedName));
-                  });
-            }
-            jooq.execute("GRANT {0} TO {1}", name(prefixedRole), name(prefixedName));
-          });
-      listener.onSchemaChange();
-    } catch (DataAccessException dae) {
-      throw new SqlMolgenisException("Updating of role failed", dae);
+  private String existingSchemaName(String schemaName) {
+    if (schemaName == null || !getSchemaNames().contains(schemaName)) {
+      throw new MolgenisException("Schema '" + schemaName + "' does not exist");
     }
+    return schemaName;
   }
 }
