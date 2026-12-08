@@ -19,7 +19,8 @@ public class DCATPostProcessor implements PostProcessor {
             new CoalesceFieldPostProcessor("Organisations", "id", false, "organisation name"),
 
             // Replace dateTime with datetime to match with our catalogue enum
-            new ReplaceColumnValuePostProcessor("Variables", "format", "dateTime", "datetime"),
+            new ReplaceColumnValuePostProcessor(
+                schema, "Variables", "format", "dateTime", "datetime"),
 
             // Set type of collections to a hardcoded value
             new ResolveStaticFieldPostProcessor(

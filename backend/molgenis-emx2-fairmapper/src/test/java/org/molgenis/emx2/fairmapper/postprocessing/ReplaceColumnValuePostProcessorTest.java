@@ -1,5 +1,6 @@
 package org.molgenis.emx2.fairmapper.postprocessing;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.molgenis.emx2.datamodels.util.CompareTools.assertEquals;
 
 import java.util.LinkedHashSet;
@@ -8,13 +9,30 @@ import java.util.Set;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.molgenis.emx2.Column;
+import org.molgenis.emx2.ColumnType;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
+import org.molgenis.emx2.SchemaMetadata;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
 
 class ReplaceColumnValuePostProcessorTest {
 
-  private final ReplaceColumnValuePostProcessor processor =
-      new ReplaceColumnValuePostProcessor("Variables", "format", "dateTime", "datetime");
+  private static final SchemaMetadata SCHEMA =
+      new SchemaMetadata(ReplaceColumnValuePostProcessorTest.class.getSimpleName())
+          .create(
+              new TableMetadata("Formats")
+                  .add(Column.column("name").setType(ColumnType.STRING).setPkey()),
+              new TableMetadata("Variables")
+                  .add(
+                      Column.column("name").setType(ColumnType.STRING).setPkey(),
+                      Column.column("format").setType(ColumnType.ONTOLOGY).setRefTable("Formats"),
+                      Column.column("decimals").setType(ColumnType.INT)),
+              new TableMetadata("Collections")
+                  .add(
+                      Column.column("id").setType(ColumnType.STRING).setPkey(),
+                      Column.column("format").setType(ColumnType.STRING)));
 
   private InMemoryTableStore tableStore;
 
@@ -27,7 +45,7 @@ class ReplaceColumnValuePostProcessorTest {
   void shouldReplaceMatchingValue() {
     store("Variables", new Row("name", "birthDate", "format", "dateTime"));
 
-    processor.process(tableStore);
+    formatProcessor().process(tableStore);
 
     assertEquals(List.of(new Row("name", "birthDate", "format", "datetime")), rows("Variables"));
   }
@@ -41,7 +59,7 @@ class ReplaceColumnValuePostProcessorTest {
         new Row("name", "visit", "format", "DateTime"),
         new Row("name", "comment", "format", null));
 
-    processor.process(tableStore);
+    formatProcessor().process(tableStore);
 
     assertEquals(
         List.of(
@@ -53,39 +71,51 @@ class ReplaceColumnValuePostProcessorTest {
   }
 
   @Test
-  void shouldLeaveOtherColumnsUntouched() {
-    store("Variables", new Row("name", "dateTime", "format", "string"));
-
-    processor.process(tableStore);
-
-    assertEquals(List.of(new Row("name", "dateTime", "format", "string")), rows("Variables"));
-  }
-
-  @Test
   void shouldLeaveOtherTablesUntouched() {
+    store("Variables");
     store("Collections", new Row("id", "col-1", "format", "dateTime"));
 
-    processor.process(tableStore);
+    formatProcessor().process(tableStore);
 
     assertEquals(List.of(new Row("id", "col-1", "format", "dateTime")), rows("Collections"));
   }
 
   @Test
-  void shouldReplaceWithValueOfOtherType() {
-    store("Variables", new Row("name", "age", "decimals", "two"));
+  void shouldMatchValueAsColumnType() {
+    store("Variables", new Row("name", "age", "decimals", "2"));
 
-    new ReplaceColumnValuePostProcessor("Variables", "decimals", "two", 2).process(tableStore);
+    new ReplaceColumnValuePostProcessor(SCHEMA, "Variables", "decimals", 2, 1).process(tableStore);
 
-    assertEquals(List.of(new Row("name", "age", "decimals", 2)), rows("Variables"));
+    assertEquals(List.of(new Row("name", "age", "decimals", 1)), rows("Variables"));
   }
 
   @Test
   void shouldNotMatchValueOfOtherType() {
     store("Variables", new Row("name", "age", "decimals", "2"));
 
-    new ReplaceColumnValuePostProcessor("Variables", "decimals", 2, 1).process(tableStore);
+    new ReplaceColumnValuePostProcessor(SCHEMA, "Variables", "decimals", "2", 1)
+        .process(tableStore);
 
     assertEquals(List.of(new Row("name", "age", "decimals", "2")), rows("Variables"));
+  }
+
+  @Test
+  void shouldFailOnUnknownColumn() {
+    assertThrows(
+        MolgenisException.class,
+        () -> new ReplaceColumnValuePostProcessor(SCHEMA, "Variables", "unknown", "a", "b"));
+  }
+
+  @Test
+  void shouldFailOnUnknownTable() {
+    assertThrows(
+        MolgenisException.class,
+        () -> new ReplaceColumnValuePostProcessor(SCHEMA, "Unknown", "format", "a", "b"));
+  }
+
+  private ReplaceColumnValuePostProcessor formatProcessor() {
+    return new ReplaceColumnValuePostProcessor(
+        SCHEMA, "Variables", "format", "dateTime", "datetime");
   }
 
   private void store(String tableName, Row... rows) {
