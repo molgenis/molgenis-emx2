@@ -384,6 +384,16 @@ const { data, refresh } = useAsyncData(
   { watch: [fetchSettingsKey] }
 );
 
+watch(data, () => {
+  const lastPage = Math.max(
+    1,
+    Math.ceil((data.value?.count ?? 0) / settings.value.pageSize)
+  );
+  if (settings.value.page > lastPage) {
+    settings.value.page = lastPage;
+  }
+});
+
 const columns = computed<IColumn[]>(
   () =>
     tableMetadata.value?.columns.filter(
