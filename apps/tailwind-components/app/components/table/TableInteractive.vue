@@ -219,6 +219,7 @@ interface FeatureFlags {
   showRolesColumn?: boolean;
   /** the "more" menu has items (from the more-actions slot) on wide toolbars too */
   hasMoreActions?: boolean;
+  showViewDetails?: boolean;
 }
 
 interface Permissions {
@@ -291,6 +292,7 @@ interface Permissions {
           :canUpdate="permissions.canUpdate"
           :canDelete="permissions.canDelete"
           :canModifySelection="permissions.canModifySelection"
+          :showViewDetails="features.showViewDetails"
           @rowAction="handleRowAction"
         />
 
@@ -374,6 +376,7 @@ interface Permissions {
                     @click="runMenuAction(hide, 'edit-selection')"
                   />
                   <ActionMenuItem
+                    v-if="features.showViewDetails"
                     icon="info"
                     label="View details"
                     :disabled="numberOfSelectedRows !== 1"
@@ -445,7 +448,7 @@ interface Permissions {
 
       <div
         ref="tableContainer"
-        class="relative overflow-auto overflow-y-hidden rounded-t-base rounded-b-alt border border-theme border-color-theme"
+        class="relative overflow-auto overflow-y-hidden rounded-t-base rounded-b-base border border-theme border-color-theme"
       >
         <div
           v-if="guideX !== null"

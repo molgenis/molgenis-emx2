@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 test("should show the edit modal", async ({ page }) => {
   await expect(page.getByText("Edit Pet")).toBeVisible();
   await page.getByRole("button", { name: "Edit Pet" }).click();
-  await expect(page.getByRole("link", { name: "_top" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pet" })).toBeVisible();
   await expect(
     page.getByRole("link").filter({ hasText: "details" })
   ).toBeVisible();

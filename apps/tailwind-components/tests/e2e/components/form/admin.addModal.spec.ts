@@ -12,7 +12,7 @@ test("should show the add modal", async ({ page }) => {
   await page.goto(`${route}form/AddModal.story?schema=pet+store&table=Pet`);
   await expect(page.getByText("Demo data controls")).toBeVisible();
   await page.getByRole("button", { name: "Add Pet" }).click();
-  await expect(page.getByRole("link", { name: "_top" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "details" })).toBeVisible();
   await expect(
     page.getByRole("link").filter({ hasText: "Heading2" })
