@@ -1,6 +1,8 @@
 package org.molgenis.emx2.fairmapper.postprocessing;
 
 import java.util.List;
+import java.util.Objects;
+
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
@@ -23,13 +25,14 @@ public class ReplaceColumnValuePostProcessor implements PostProcessor {
 
   public ReplaceColumnValuePostProcessor(
       TableMetadata table, Column column, Object oldValue, Object newValue) {
+    this.table = Objects.requireNonNull(table);
+    this.column = Objects.requireNonNull(column);
+
     if (!column.equals(table.getColumn(column.getName()))) {
       throw new MolgenisException(
           "Column " + column.getName() + " does not belong to table " + table.getTableName());
     }
 
-    this.table = table;
-    this.column = column;
     this.columnType = valueType();
     this.oldValue = oldValue;
     this.newValue = newValue;
