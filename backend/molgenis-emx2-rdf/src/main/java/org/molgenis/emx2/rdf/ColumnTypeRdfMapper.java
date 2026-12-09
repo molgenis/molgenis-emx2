@@ -181,7 +181,7 @@ public abstract class ColumnTypeRdfMapper {
       @Override
       Set<Value> retrieveValues(RdfMapData rdfMapData, Row row, Column column) {
         return basicRetrieval(
-            row.getDateArray(column.getName()), (i) -> literal(i.toString(), getCoreDatatype()));
+            row.getDateArray(column.getName()), i -> literal(i.toString(), getCoreDatatype()));
       }
     },
     DATETIME(CoreDatatype.XSD.DATETIME) {
@@ -189,10 +189,13 @@ public abstract class ColumnTypeRdfMapper {
       Set<Value> retrieveValues(RdfMapData rdfMapData, Row row, Column column) {
         return basicRetrieval(
             row.getDateTimeArray(column.getName()),
-            (i) ->
-                literal(
-                    dateTimeFormatter.format(((LocalDateTime) i).atZone(ZoneId.systemDefault())),
-                    getCoreDatatype()));
+            i -> literal(formatDateTime(rdfMapData, (LocalDateTime) i), getCoreDatatype()));
+      }
+
+      private String formatDateTime(RdfMapData rdfMapData, LocalDateTime dateTime) {
+        return rdfMapData.getConfig().hasTimezones()
+            ? dateTimeZoneFormatter.format(dateTime.atZone(ZoneId.systemDefault()))
+            : dateTimeFormatter.format(dateTime);
       }
     },
     DURATION(CoreDatatype.XSD.DURATION) {
@@ -324,6 +327,8 @@ public abstract class ColumnTypeRdfMapper {
     };
 
     private static final DateTimeFormatter dateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+    private static final DateTimeFormatter dateTimeZoneFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
     private final CoreDatatype.XSD coreDatatype;

@@ -107,11 +107,11 @@ qb:dataSet PetStore:User;
 <span style="color:#94E3FE">&lt;http://localhost:8080/pet%20store/api/rdf/User/column/pets&gt;</span> <span style="color:#B1DD8C">&lt;http://localhost:8080/pet%20store/api/rdf/Pet?name=the+very+hungry+caterpillar&gt;,
 &lt;http://localhost:8080/pet%20store/api/rdf/Pet?name=spike&gt;, &lt;http://localhost:8080/pet%20store/api/rdf/Pet?name=fire+ant&gt;,
 &lt;http://localhost:8080/pet%20store/api/rdf/Pet?name=pooky&gt;</span>;
-fdp-o:metadataIssued "2025-02-20T13:46:29+01:00"^^xsd:dateTime;
-dcterms:issued "2025-02-20T13:46:29+01:00"^^xsd:dateTime;
-&lt;http://localhost:8080/pet%20store/api/rdf/User/column/mg_insertedOn&gt; "2025-02-20T13:46:29+01:00"^^xsd:dateTime;
-fdp-o:metadataModified "2025-02-20T13:46:29+01:00"^^xsd:dateTime;
-&lt;http://localhost:8080/pet%20store/api/rdf/User/column/mg_updatedOn&gt; "2025-02-20T13:46:29+01:00"^^xsd:dateTime .
+fdp-o:metadataIssued "2025-02-20T13:46:29"^^xsd:dateTime;
+dcterms:issued "2025-02-20T13:46:29"^^xsd:dateTime;
+&lt;http://localhost:8080/pet%20store/api/rdf/User/column/mg_insertedOn&gt; "2025-02-20T13:46:29"^^xsd:dateTime;
+fdp-o:metadataModified "2025-02-20T13:46:29"^^xsd:dateTime;
+&lt;http://localhost:8080/pet%20store/api/rdf/User/column/mg_updatedOn&gt; "2025-02-20T13:46:29"^^xsd:dateTime .
 </pre>
 
 ### References to an ontology table
@@ -146,6 +146,6 @@ rdfs:label "fire ant";
 &lt;http://example.com/petstore#hasTags&gt; <span style="color:#94E3FE">&lt;http://localhost:8080/pet%20store/api/rdf/Tag?name=purple&gt;,
 &lt;https://dbpedia.org/page/Red&gt;, &lt;https://dbpedia.org/page/Green&gt;</span>;
 &lt;http://localhost:8080/pet%20store/api/rdf/Pet/column/weight&gt; 1.0E-2;
-&lt;http://localhost:8080/pet%20store/api/rdf/Pet/column/mg_insertedOn&gt; "2025-03-18T12:04:55+01:00"^^xsd:dateTime;
-&lt;http://localhost:8080/pet%20store/api/rdf/Pet/column/mg_updatedOn&gt; "2025-03-18T12:04:55+01:00"^^xsd:dateTime .
+&lt;http://localhost:8080/pet%20store/api/rdf/Pet/column/mg_insertedOn&gt; "2025-03-18T12:04:55"^^xsd:dateTime;
+&lt;http://localhost:8080/pet%20store/api/rdf/Pet/column/mg_updatedOn&gt; "2025-03-18T12:04:55"^^xsd:dateTime .
 </pre>

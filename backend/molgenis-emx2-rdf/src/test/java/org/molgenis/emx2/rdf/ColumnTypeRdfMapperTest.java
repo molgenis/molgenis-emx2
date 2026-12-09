@@ -15,6 +15,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.rdf.config.RdfConfig;
+import org.molgenis.emx2.rdf.config.RdfConfigReader;
 import org.molgenis.emx2.rdf.mappers.OntologyIriMapper;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -231,8 +233,12 @@ class ColumnTypeRdfMapperTest {
     testRows = allColumnTypes.getTable(TEST_TABLE).retrieveRows(Query.Option.EXCLUDE_MG_COLUMNS);
 
     // Prepares RdfMapData
-    rdfMapData =
-        new RdfMapData(BASE_URL, new OntologyIriMapper(allColumnTypes.getTable(ONT_TABLE)));
+    rdfMapData = createRdfMapData(RdfConfig.getDefaults());
+  }
+
+  private static RdfMapData createRdfMapData(RdfConfig config) {
+    return new RdfMapData(config,
+        BASE_URL, new OntologyIriMapper(allColumnTypes.getTable(ONT_TABLE)));
   }
 
   @AfterAll
@@ -246,6 +252,10 @@ class ColumnTypeRdfMapperTest {
   }
 
   private Set<Value> retrieveValues(String columnName, int row) {
+    return retrieveValues(rdfMapData, columnName, row);
+  }
+
+  private Set<Value> retrieveValues(RdfMapData rdfMapData, String columnName, int row) {
     return ColumnTypeRdfMapper.retrieveValues(
         rdfMapData,
         testRows.get(row),
@@ -498,13 +508,13 @@ class ColumnTypeRdfMapperTest {
                 retrieveValues(ColumnType.DATE_ARRAY.name())),
         () ->
             assertEquals(
-                Set.of(Values.literal("3000-01-01T12:30:00+01:00", CoreDatatype.XSD.DATETIME)),
+                Set.of(Values.literal("3000-01-01T12:30:00", CoreDatatype.XSD.DATETIME)),
                 retrieveValues(ColumnType.DATETIME.name())),
         () ->
             assertEquals(
                 Set.of(
-                    Values.literal("3001-01-01T12:30:00+01:00", CoreDatatype.XSD.DATETIME),
-                    Values.literal("3002-07-01T12:30:00+02:00", CoreDatatype.XSD.DATETIME)),
+                    Values.literal("3001-01-01T12:30:00", CoreDatatype.XSD.DATETIME),
+                    Values.literal("3002-07-01T12:30:00", CoreDatatype.XSD.DATETIME)),
                 retrieveValues(ColumnType.DATETIME_ARRAY.name())),
         () ->
             assertEquals(
