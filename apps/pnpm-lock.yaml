@@ -136,6 +136,9 @@ importers:
       autoprefixer:
         specifier: 10.4.19
         version: 10.4.19(postcss@8.5.27)
+      cross-env:
+        specifier: 7.0.3
+        version: 7.0.3
       graphql-tag:
         specifier: 2.12.6
         version: 2.12.6(graphql@16.12.0)

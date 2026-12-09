@@ -24,7 +24,7 @@ const logoFileName =
 // load the svg data from the public folder
 const svg = shallowRef();
 if (logoFileName) {
-  svg.value = toLogoPath(logoFileName);
+  svg.value = toLogoPath(logoFileName, config.app.cdnURL);
 }
 </script>
 

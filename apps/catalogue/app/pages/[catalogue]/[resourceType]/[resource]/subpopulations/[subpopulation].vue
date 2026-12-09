@@ -16,9 +16,10 @@ import ContentBlock from "../../../../../../../tailwind-components/app/component
 import ValueOntology from "../../../../../../../tailwind-components/app/components/value/Ontology.vue";
 import CatalogueItemList from "../../../../../components/CatalogueItemList.vue";
 import type { Crumb } from "../../../../../../../tailwind-components/types/types";
+import { useCatalogueSchema } from "../../../../../composables/useCatalogueSchema";
 const config = useRuntimeConfig();
 const route = useRoute();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 const query = moduleToString(subpopulationGql);
 
 interface ISubpopulationQueryResponse {

@@ -1,6 +1,7 @@
-import { useRoute, useRuntimeConfig } from "#app";
+import { useRoute } from "#app";
 import { logError } from "#imports";
 import type { UIResource } from "../../interfaces/types";
+import { useCatalogueSchema } from "./useCatalogueSchema";
 
 interface Resp<T> {
   data: T;
@@ -17,8 +18,7 @@ interface IHeaderQuery {
 
 export async function useHeaderData() {
   const route = useRoute();
-  const config = useRuntimeConfig();
-  const schema = config.public.schema as string;
+  const schema = useCatalogueSchema();
   const scoped = route.params.catalogue && route.params.catalogue !== "all";
   const catalogueRouteParam = route.params.catalogue;
 

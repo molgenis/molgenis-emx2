@@ -3,15 +3,15 @@ import variableQuery from "../gql/variable";
 import type { KeyObject } from "../../../metadata-utils/src/types";
 import type { IVariables } from "../../interfaces/catalogue";
 import type { Resp } from "../../../tailwind-components/types/types";
-import { useRoute, useFetch, showError, useRuntimeConfig } from "#app";
+import { useRoute, useFetch, showError } from "#app";
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import { computed } from "vue";
 import { buildFilterFromKeysObject } from "../../../metadata-utils/src";
 import ContentBlockModal from "../../../tailwind-components/app/components/content/ContentBlockModal.vue";
 import CatalogueItemList from "./CatalogueItemList.vue";
+import { useCatalogueSchema } from "../composables/useCatalogueSchema";
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const query = moduleToString(variableQuery);
 

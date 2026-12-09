@@ -14,13 +14,23 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import javax.annotation.Nullable;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 
 public final class ServeStaticFile {
 
-  private record AppsPath(boolean isFile, boolean isUi, String mimeType, String path) {
+  /**
+   * Apps that route on the full url path, such as /apps/ui/pet%20store/Order. A path without a file
+   * gets the app's index.html, so the app's router can show the page. That includes a path with a
+   * dot, such as a catalogue variable named bmi.v1.
+   */
+  private static final Set<String> PATH_ROUTED_APPS = Set.of("ui", "catalogue");
+
+  private record AppsPath(
+      boolean isFile, @Nullable String pathRoutedApp, String mimeType, String path) {
 
     public static AppsPath fromContext(Context ctx) {
       // Dissect the path, so we can check for the folder to serve from
@@ -34,7 +44,8 @@ public final class ServeStaticFile {
       }
 
       boolean isFile = parts.getLast().contains(".");
-      boolean isUi = !isFile && parts.size() > 1 && Objects.equals(parts.get(1), "ui");
+      String pathRoutedApp =
+          parts.size() > 1 && PATH_ROUTED_APPS.contains(parts.get(1)) ? parts.get(1) : null;
 
       // check if the path starts with apps, if not, remove the first bit <schema>
       if (!Objects.equals(parts.getFirst(), "apps")) {
@@ -43,7 +54,7 @@ public final class ServeStaticFile {
       String path = String.join("/", parts);
       String mimeType = URLConnection.guessContentTypeFromName(path);
 
-      return new AppsPath(isFile, isUi, mimeType, path);
+      return new AppsPath(isFile, pathRoutedApp, mimeType, path);
     }
   }
 
@@ -142,8 +153,8 @@ public final class ServeStaticFile {
     String path = appsPath.path;
     String fallbackFileBase = path + "/index.html";
 
-    if (appsPath.isUi) {
-      fallbackFileBase = "apps/ui/index.html";
+    if (appsPath.pathRoutedApp != null) {
+      fallbackFileBase = "apps/" + appsPath.pathRoutedApp + "/index.html";
     }
 
     Path internalAppsDirectory = Paths.get(INTERNAL_APP_FOLDER);
@@ -183,7 +194,11 @@ public final class ServeStaticFile {
     Path requestedExternalFilePath =
         externalAppsDirectory.resolve(path).toAbsolutePath().normalize();
     String externalFallbackFile =
-        externalAppsDirectory.resolve(path + "/index.html").toAbsolutePath().normalize().toString();
+        externalAppsDirectory
+            .resolve(fallbackFileBase.replace("apps/", ""))
+            .toAbsolutePath()
+            .normalize()
+            .toString();
 
     if (!requestedExternalFilePath.startsWith(externalAppsDirectory)) {
       // Suspected path traversal: reject the request

@@ -1,7 +1,5 @@
 /* will produce a fat jar containing all html/js dist in public_html/apps*/
 
-import groovy.json.JsonSlurper
-
 plugins {
     id "java"
     alias(libs.plugins.nodeGradle.node)
@@ -24,7 +22,7 @@ node {
 
 // we want the javascript build/lint/format to fire on changes in the project folders
 // excluding build and node_modules folders
-def excludeFolders = ["node_modules",".gradle","build",".turbo",".vscode", ".nuxt", ".output"]
+def excludeFolders = ["node_modules",".gradle","build",".turbo",".vscode", ".nuxt", ".nuxt-spa", ".output", ".output-spa"]
 
 ext.listProjectFolders = { List<String> excludeNames = excludeFolders ->
     def base = project.projectDir
@@ -43,7 +41,7 @@ def buildOutputFolders = ["dist", "showCase", "gen-docs"]
 
 def buildOutputDirsForApp = { String appName ->
     if (file("${appName}/nuxt.config.ts").exists()) {
-        return ["${appName}/.output"]
+        return ["${appName}/.output", "${appName}/.output-spa"]
     }
     return ["dist", "showCase", "gen-docs", ".output"].collect { "${appName}/${it}" }
 }
@@ -115,6 +113,7 @@ tasks.register("cleanApps", Delete) {
                 delete new File(dir, "node_modules") // optional
                 delete new File(dir, "build")
                 delete new File(dir, ".nuxt")
+                delete new File(dir, ".nuxt-spa")
                 delete new File(dir, ".output")
                 buildOutputDirsForApp(dirName).each { delete file(it) }
                 buildOutputFolders.each { folderName ->
@@ -138,14 +137,26 @@ abstract class AppOutputLocator {
         return entries != null && entries.length > 0
     }
 
+    // The folder with the static build of each Nuxt app that the jar serves. The catalogue's
+    // server rendered build runs in its own container, its static build is packaged here.
+    // A Nuxt app that is not listed runs as its own server, so the jar does not ship it.
+    static final Map<String, String> PACKAGED_NUXT_OUTPUT_DIRS = [
+            "ui"                 : ".output/public",
+            "tailwind-components": ".output/public",
+            "catalogue"          : ".output-spa/public",
+    ]
+
+    static boolean isNuxtApp(File appsDirectory, String appName) {
+        return new File(new File(appsDirectory, appName), "nuxt.config.ts").exists()
+    }
+
     static File packagedOutputDirForApp(File appsDirectory, String appName) {
         File appDir = new File(appsDirectory, appName)
-        if (new File(appDir, "nuxt.config.ts").exists()) {
-            // An SSR app serves its own client bundle, so the jar must not ship a second copy.
+        if (isNuxtApp(appsDirectory, appName)) {
             if (!expectsPackagedOutput(appsDirectory, appName)) {
                 return null
             }
-            File nuxtPublicDir = new File(appDir, ".output/public")
+            File nuxtPublicDir = new File(appDir, PACKAGED_NUXT_OUTPUT_DIRS[appName])
             return holdsBuildOutput(nuxtPublicDir) ? nuxtPublicDir : null
         }
         File showCaseDir = new File(appDir, "showCase")
@@ -157,12 +168,7 @@ abstract class AppOutputLocator {
     }
 
     static boolean expectsPackagedOutput(File appsDirectory, String appName) {
-        File appDir = new File(appsDirectory, appName)
-        if (!new File(appDir, "nuxt.config.ts").exists()) {
-            return true
-        }
-        def buildScript = new JsonSlurper().parse(new File(appDir, "package.json")).scripts?.build ?: ""
-        return buildScript.contains("nuxt generate")
+        return !isNuxtApp(appsDirectory, appName) || PACKAGED_NUXT_OUTPUT_DIRS.containsKey(appName)
     }
 }
 

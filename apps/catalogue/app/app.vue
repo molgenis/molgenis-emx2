@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import { useRuntimeConfig, useCookie, useHead } from "#app";
+import { useRuntimeConfig, useCookie, useHead, useState } from "#app";
 import { useGtag, useCartStore, useTheme } from "#imports";
 import { computed, ref, type Ref } from "vue";
 import BottomModal from "../app/components/BottomModal.vue";
 import Button from "../../tailwind-components/app/components/Button.vue";
 import BackgroundGradient from "../../tailwind-components/app/components/BackgroundGradient.vue";
+import { withCdnURL } from "../../tailwind-components/app/utils/withCdnURL";
+import SignInForm from "./components/SignInForm.vue";
+import { SIGN_IN_REQUIRED_STATE } from "./utils/signIn";
 import type { analyticsService } from "../interfaces/types";
 
 const config = useRuntimeConfig();
-const theme = await useTheme();
+const isSignInRequired = useState<boolean>(SIGN_IN_REQUIRED_STATE);
+const theme = isSignInRequired.value
+  ? config.public.emx2Theme || "molgenis"
+  : await useTheme();
 const { initialize } = useGtag();
 
-useCartStore();
+if (!isSignInRequired.value) {
+  useCartStore();
+}
 
 const GOOGLE_ANALYTICS: analyticsService = "google-analytics";
 const SITE_IMPROVE: analyticsService = "site-improve";
@@ -57,9 +65,12 @@ if (
   initialize(config.public.analyticsKey);
 }
 
-const faviconHref = config.public.emx2Theme
-  ? `/_nuxt-styles/img/${config.public.emx2Theme}.ico`
-  : "/_nuxt-styles/img/molgenis.ico";
+const faviconHref = withCdnURL(
+  config.public.emx2Theme
+    ? `/_nuxt-styles/img/${config.public.emx2Theme}.ico`
+    : "/_nuxt-styles/img/molgenis.ico",
+  config.app.cdnURL
+);
 useHead({
   htmlAttrs: { "data-theme": theme },
   link: [{ rel: "icon", href: faviconHref }],
@@ -131,7 +142,8 @@ useHead({
             </div>
           </section>
         </BottomModal>
-        <slot>
+        <SignInForm v-if="isSignInRequired" />
+        <slot v-else>
           <NuxtPage />
         </slot>
       </main>

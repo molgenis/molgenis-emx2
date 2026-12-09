@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import variableQuery from "../../../gql/variable";
 import { buildFilterFromKeysObject } from "metadata-utils";
-import {
-  createError,
-  useRoute,
-  useFetch,
-  useHead,
-  useRuntimeConfig,
-} from "#app";
+import { createError, useRoute, useFetch, useHead } from "#app";
 import { moduleToString } from "../../../../../tailwind-components/app/utils/moduleToString";
 import { useQueryParams } from "../../../composables/useQueryParams";
 import { calcIndividualVariableHarmonisationStatus } from "../../../utils/harmonisation";
@@ -26,10 +20,10 @@ import type {
   IVariables,
   IVariableMappings,
 } from "../../../../interfaces/catalogue";
+import { useCatalogueSchema } from "../../../composables/useCatalogueSchema";
 
 const route = useRoute();
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const query = moduleToString(variableQuery);
 const scoped = route.params.catalogue !== "all";

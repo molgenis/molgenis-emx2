@@ -13,6 +13,7 @@ import Button from "../../../tailwind-components/app/components/Button.vue";
 import ContentBlockCatalogues from "../components/content/ContentBlockCatalogues.vue";
 import ContentBlock from "../../../tailwind-components/app/components/content/ContentBlock.vue";
 import { landingPageRedirect } from "../utils/landingPageRedirect";
+import { useCatalogueSchema } from "../composables/useCatalogueSchema";
 
 //add redirect middleware for cohortOnly to skip this page
 definePageMeta({
@@ -31,8 +32,7 @@ definePageMeta({
   ],
 });
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const variablesFilter = {
   resource: {
@@ -84,9 +84,7 @@ interface Resp<T, U> {
   };
 }
 
-const graphqlURL = computed(
-  () => `/${useRuntimeConfig().public.schema}/graphql`
-);
+const graphqlURL = computed(() => `/${schema}/graphql`);
 const { data } = await useFetch<Resp<ICatalogues, ICatalogues_agg>>(
   graphqlURL.value,
   {

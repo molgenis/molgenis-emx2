@@ -2,13 +2,14 @@
 import { useRoute, useRuntimeConfig } from "#app";
 import { useCartStore } from "#imports";
 import { computed, ref } from "vue";
-import type { UIResource } from "../../../interfaces/types";
+import type { INavigationItem, UIResource } from "../../../interfaces/types";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
 import Logo from "../../../../tailwind-components/app/components/Logo.vue";
 import MainNavigation from "../../components/MainNavigation.vue";
 import HamburgerMenu from "../../components/HamburgerMenu.vue";
 import CartHeaderButton from "../../components/cart/HeaderButton.vue";
 import CartModal from "../../components/cart/Modal.vue";
+import { useCatalogueSchema } from "../../composables/useCatalogueSchema";
 
 const route = useRoute();
 const config = useRuntimeConfig();
@@ -34,7 +35,7 @@ const cohortOnly = computed(() => {
 
 const catalogueRouteParam = route.params.catalogue as string;
 
-const menu: { label: string; link: string }[] = [];
+const menu: INavigationItem[] = [];
 
 const showCartModal = ref<boolean>(false);
 
@@ -96,11 +97,13 @@ if (!cohortOnly.value) {
   });
   menu.push({
     label: "Add data",
-    link: "/" + config.public.schema + "/pages/#/data-manager-portal",
+    link: "/" + useCatalogueSchema() + "/pages/#/data-manager-portal",
+    external: true,
   });
   menu.push({
     label: "Manuals",
     link: "/apps/docs/#/catalogue/",
+    external: true,
   });
 }
 </script>
@@ -131,10 +134,10 @@ if (!cohortOnly.value) {
         <div class="relative flex items-center h-12.5 justify-between mb-4">
           <HamburgerMenu :navigation="menu" />
           <div class="absolute -translate-x-1/2 left-1/2">
-            <a
-              :href="`/${catalogueRouteParam}`"
+            <NuxtLink
+              :to="`/${catalogueRouteParam}`"
               class="flex items-center text-center gap-1 tracking-widest transition-colors font-display text-heading-xl hover:underline text-menu"
-              >{{ logoTitle }}</a
+              >{{ logoTitle }}</NuxtLink
             >
           </div>
           <div class="flex gap-3">

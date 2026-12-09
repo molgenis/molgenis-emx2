@@ -39,9 +39,10 @@ import {
 import { computed, ref } from "vue";
 import { logError } from "../../../utils/errorLogger";
 import type { Crumb } from "../../../../../tailwind-components/types/types";
+import { useCatalogueSchema } from "../../../composables/useCatalogueSchema";
 
 const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const route = useRoute();
 const router = useRouter();

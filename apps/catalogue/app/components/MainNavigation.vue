@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import BaseIcon from "../../../tailwind-components/app/components/BaseIcon.vue";
+import type { INavigationItem } from "../../interfaces/types";
 
 const ariaId = useId();
 interface PropType {
   maximumButtonShown?: number;
   invert?: boolean;
-  navigation: {
-    label: string;
-    link: string;
-    highlight?: boolean;
-  }[];
+  navigation: INavigationItem[];
   showMoreButton?: boolean;
 }
 
@@ -27,14 +24,15 @@ const active = "underline";
 
 <template>
   <nav class="flex items-center justify-between gap-6 xl:justify-center">
-    <a
+    <NuxtLink
       v-for="button in mainButtons"
-      :href="button.link"
+      :to="button.link"
+      :external="button.external"
       class="flex items-center gap-1 tracking-widest transition-colors border border-b-0 border-transparent font-display text-heading-xl hover:underline"
       :class="invert ? 'text-menu-dynamic' : 'text-menu'"
     >
       {{ button.label }}
-    </a>
+    </NuxtLink>
 
     <VMenu
       :aria-id="ariaId"
@@ -55,12 +53,13 @@ const active = "underline";
           class="flex flex-col gap-1.5 bg-white text-body-base rounded-base rounded-tr-none shadow-xl p-6"
         >
           <li v-for="button in subButtons">
-            <a
-              :href="button.link"
+            <NuxtLink
+              :to="button.link"
+              :external="button.external"
               class="font-bold transition-colors text-sub-menu hover:text-sub-menu-hover hover:underline"
             >
               {{ button.label }}
-            </a>
+            </NuxtLink>
           </li>
         </ol>
       </template>

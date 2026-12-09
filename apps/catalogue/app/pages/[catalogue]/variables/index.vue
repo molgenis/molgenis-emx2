@@ -43,9 +43,10 @@ import {
   mergeWithPageDefaults,
   toPathQueryConditions,
 } from "../../../utils/filterUtils";
+import { useCatalogueSchema } from "../../../composables/useCatalogueSchema";
 
 const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const route = useRoute();
 const router = useRouter();

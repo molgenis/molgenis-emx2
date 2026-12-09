@@ -98,6 +98,39 @@ class ServeStaticFileTest {
   }
 
   @Test
+  void testServeCatalogue_IndexHtmlForRouteOnSchemaPath() {
+    String served = serveAndCapture("/catalogue-demo/catalogue/all/collections");
+
+    assertTrue(served.contains("<p>Catalogue file mapping works.</p>"));
+  }
+
+  @Test
+  void testServeCatalogue_IndexHtmlForRouteWithDot() {
+    String served = serveAndCapture("/catalogue-demo/catalogue/all/variables/bmi.v1");
+
+    assertTrue(served.contains("<p>Catalogue file mapping works.</p>"));
+  }
+
+  @Test
+  void testServeCatalogue_AssetIsServedAsFile() {
+    String served = serveAndCapture("/apps/catalogue/_nuxt/entry.js");
+
+    assertTrue(served.contains("catalogue entry"));
+  }
+
+  private static String serveAndCapture(String path) {
+    Context ctx = mock(Context.class);
+    when(ctx.status(anyInt())).thenReturn(ctx);
+    when(ctx.path()).thenReturn(path);
+
+    ServeStaticFile.serve(ctx);
+
+    ArgumentCaptor<byte[]> captor = ArgumentCaptor.forClass(byte[].class);
+    verify(ctx).result(captor.capture());
+    return new String(captor.getValue(), StandardCharsets.UTF_8);
+  }
+
+  @Test
   void testServeExternal_AutoServeIndexHtml() {
     Context ctx = mock(Context.class);
     when(ctx.status(anyInt())).thenReturn(ctx);

@@ -5,9 +5,10 @@ import LayoutsLandingPage from "../layouts/LandingPage.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import LandingCardPrimary from "../landing/CardPrimary.vue";
 import LandingCardSecondary from "../landing/CardSecondary.vue";
+import { useCatalogueSchema } from "../../composables/useCatalogueSchema";
 
 const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const { data, pending, error, refresh } = await useFetch(`/${schema}/graphql`, {
   method: "POST",

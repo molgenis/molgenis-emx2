@@ -1,7 +1,7 @@
-import { useRuntimeConfig } from "#app";
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import type { DocumentNode } from "graphql";
 import type { GqlResp } from "../../interfaces/types";
+import { useCatalogueSchema } from "./useCatalogueSchema";
 
 export function fetchGql<T>(
   query: string | DocumentNode,
@@ -17,8 +17,7 @@ export function fetchGql<T>(
     body.variables = variables;
   }
 
-  const config = useRuntimeConfig();
-  const schema = schemaId ? schemaId : config.public.schema;
+  const schema = schemaId ? schemaId : useCatalogueSchema();
   return $fetch(`/${schema}/graphql`, {
     method: "POST",
     body,

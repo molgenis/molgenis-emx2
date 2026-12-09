@@ -1,25 +1,24 @@
-<script setup>
+<script setup lang="ts">
 import SideModal from "../../../tailwind-components/app/components/SideModal.vue";
+import type { INavigationItem } from "../../interfaces/types";
 
-defineProps({
-  navigation: {
-    type: Array,
-    required: true,
-  },
-});
+defineProps<{
+  navigation: INavigationItem[];
+}>();
 </script>
 
 <template>
   <SideModal :slideInRight="false" :fullScreen="true" type="light">
     <nav class="flex flex-col gap-4 px-6 pb-24 pt-19">
-      <a
+      <NuxtLink
         v-for="menuItem in navigation"
-        :href="menuItem.link"
+        :to="menuItem.link"
+        :external="menuItem.external"
         class="font-display text-heading-4xl"
         :class="menuItem?.highlight === true ? 'text-link' : 'text-sub-menu'"
       >
         {{ menuItem.label }}
-      </a>
+      </NuxtLink>
     </nav>
 
     <template #button>

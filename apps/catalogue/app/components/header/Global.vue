@@ -5,6 +5,7 @@ import Container from "../../../../tailwind-components/app/components/Container.
 import Logo from "../../../../tailwind-components/app/components/Logo.vue";
 import LogoMobile from "../../../../tailwind-components/app/components/LogoMobile.vue";
 import MainNavigation from "../../components/MainNavigation.vue";
+import { useCatalogueSchema } from "../../composables/useCatalogueSchema";
 
 const props = defineProps<{
   logoSrc?: string;
@@ -35,11 +36,13 @@ const menu = [
       },
   {
     label: "Add data",
-    link: "/" + config.public.schema + "/pages/#/data-manager-portal",
+    link: "/" + useCatalogueSchema() + "/pages/#/data-manager-portal",
+    external: true,
   },
   {
     label: "Manuals",
     link: "/apps/docs/#/catalogue/",
+    external: true,
   },
 
   // { label: "Statistical Methods", link: "#" },

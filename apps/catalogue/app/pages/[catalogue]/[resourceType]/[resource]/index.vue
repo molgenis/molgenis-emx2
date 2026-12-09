@@ -53,10 +53,11 @@ import variablesQuery from "../../../../gql/variables";
 import dateUtils from "../../../../utils/dateUtils";
 import { resourceIdPath } from "../../../../utils/urlHelpers";
 import { getKey } from "../../../../utils/variableUtils";
+import { useCatalogueSchema } from "../../../../composables/useCatalogueSchema";
 
 const config = useRuntimeConfig();
 const route = useRoute();
-const schema = config.public.schema;
+const schema = useCatalogueSchema();
 const cartStore = useCartStore();
 
 const variables = { id: route.params.resource };

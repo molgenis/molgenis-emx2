@@ -5,12 +5,11 @@ const CATALOGUE_STORE_IS_ENABLED = "CATALOGUE_STORE_IS_ENABLED";
 const CATALOGUE_STORE_URL = "CATALOGUE_STORE_URL";
 const CATALOGUE_STORE_VERSION = "CATALOGUE_STORE_VERSION";
 
-export async function getCatalogueStoreConfig() {
-  const response = await fetchSettings([
-    CATALOGUE_STORE_IS_ENABLED,
-    CATALOGUE_STORE_URL,
-    CATALOGUE_STORE_VERSION,
-  ]);
+export async function getCatalogueStoreConfig(schemaId: string) {
+  const response = await fetchSettings(
+    [CATALOGUE_STORE_IS_ENABLED, CATALOGUE_STORE_URL, CATALOGUE_STORE_VERSION],
+    schemaId
+  );
 
   const settings = response.data._settings;
   const isEnabledSetting = findSetting(CATALOGUE_STORE_IS_ENABLED, settings);

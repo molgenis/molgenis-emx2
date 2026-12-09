@@ -384,3 +384,11 @@ export type ICartItem = { id: string; label: string } & (
 );
 
 export type ICart = Map<string, ICartItem>;
+
+export interface INavigationItem {
+  label: string;
+  link: string;
+  highlight?: boolean;
+  /** The link goes to another app, such as the docs, so it is not a route in the catalogue. */
+  external?: boolean;
+}

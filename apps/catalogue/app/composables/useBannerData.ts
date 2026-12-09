@@ -1,8 +1,8 @@
-import { useFetch, useRuntimeConfig } from "#app";
+import { useFetch } from "#app";
+import { useCatalogueSchema } from "./useCatalogueSchema";
 
 export async function useBannerData() {
-  const config = useRuntimeConfig();
-  const schema = config.public.schema;
+  const schema = useCatalogueSchema();
   const CATALOGUE_BANNER_HTML = "CATALOGUE_BANNER_HTML";
 
   return useFetch(`/${schema}/graphql`, {

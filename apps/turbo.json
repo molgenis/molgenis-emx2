@@ -17,7 +17,9 @@
         "!.gradle",
         "!build",
         "!.nuxt",
+        "!.nuxt-spa",
         "!.output",
+        "!.output-spa",
         "!.turbo",
         "!tests/**",
         "!test/**",
@@ -31,6 +33,7 @@
         "showCase/**",
         "gen-docs/**",
         ".output/**",
+        ".output-spa/**",
         ".nuxt/tsconfig*.json"
       ],
       "cache": true

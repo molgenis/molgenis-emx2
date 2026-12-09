@@ -100,7 +100,7 @@ pnpm dev
 
 #### Server-side rendered applications (catalogue)
 
-Most apps are single-page applications (SPAs): `pnpm build` creates a static `dist/` folder that Gradle bundles into the EMX2 jar. The `catalogue` app is different: it is a [Nuxt](https://nuxt.com) app with server-side rendering (SSR). Its build output is a Node.js server, not a static folder, so it is **not** included in the jar. This means the catalogue is not available on `http://localhost:8080` when you run `./gradlew run`.
+Most apps are single-page applications (SPAs): `pnpm build` creates a static `dist/` folder that Gradle bundles into the EMX2 jar. The `catalogue` app is different: it is a [Nuxt](https://nuxt.com) app with server-side rendering (SSR). Its build output is a Node.js server, not a static folder, so the SSR catalogue is **not** included in the jar. This means it is not available on `http://localhost:8080` when you run `./gradlew run`. A static build of the catalogue is in the jar, see [The catalogue as a single-page application in the jar](#the-catalogue-as-a-single-page-application-in-the-jar).
 
 To develop the catalogue app, run it separately and point it at your backend:
 
@@ -115,13 +115,26 @@ NUXT_PUBLIC_API_BASE=http://localhost:8080 pnpm dev
 
 In production the catalogue runs as its own container (`molgenis/ssr-catalogue`, see `docker-compose.yml`) next to the backend. See [apps/catalogue/README.md](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/README.md) for more details.
 
+#### The catalogue as a single-page application in the jar
+
+`pnpm build` in `apps/catalogue` builds the same source a second time, as a static single-page application: `CATALOGUE_SPA=true nuxt build --preset static`. This build writes to `.output-spa`, and Gradle packages it into the jar as `apps/catalogue`. The backend serves it at `/<schema>/catalogue/` for any schema, so it does not need its own container.
+
+The SPA differs from the SSR catalogue in these ways:
+
+- It reads the schema from the URL instead of `NUXT_PUBLIC_SCHEMA`. Use `useCatalogueSchema()` to get the schema, never `config.public.schema`.
+- Its base URL is only known in the browser, so the `spaBaseURL` plugin sets it before the router starts. The backend serves the app's `index.html` for any path in the app, such as `/<schema>/catalogue/all/collections`, the same as for the `ui` app.
+- It asks visitors to sign in before it loads any schema data. This is not what protects the data: set the schema permissions so that anonymous users cannot view it.
+- Its requests go from the browser straight to the backend, so they never pass through the Nitro server routes.
+
+On a server that runs the SSR catalogue behind a reverse proxy, the proxy decides which catalogue a visitor gets. The [sample nginx config](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/sample-nginx.conf) sends `/<schema>/catalogue` to the backend, for the SPA, and every other page to the SSR catalogue. Remove that location block to serve only the SSR catalogue.
+
 #### How requests reach the backend
 
 A request can reach the backend through several paths. The request headers do not always come from the caller itself:
 
 | Caller | Path | Request headers come from |
 |---|---|---|
-| Browser | browser → reverse proxy ([example](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/sample-nginx.conf)) → backend | the browser |
+| Browser, also the catalogue SPA | browser → reverse proxy ([example](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/sample-nginx.conf)) → backend | the browser |
 | Catalogue SSR | Nuxt server → [Nitro routes](https://github.com/molgenis/molgenis-emx2/tree/master/apps/tailwind-components/server/routes) → backend | the visitor's page request for `useFetch` with a relative URL, none for `$fetch` (see Nuxt: [Passing headers and cookies](https://github.com/nuxt/nuxt/blob/main/docs/1.getting-started/12.data-fetching.md#passing-headers-and-cookies)) |
 | Vite dev server | browser → [Vite proxy](https://github.com/molgenis/molgenis-emx2/blob/master/apps/dev-proxy.config.js) → backend | the browser |
 | pyclient, scripts, curl | client → backend | the client |

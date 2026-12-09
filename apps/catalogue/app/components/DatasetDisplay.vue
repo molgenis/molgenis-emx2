@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { useFetch, useRuntimeConfig } from "#app";
+import { useFetch } from "#app";
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import { computed } from "vue";
 import type { IDefinitionListItem } from "../../interfaces/types";
 import datasetGql from "../gql/datasetDetails";
 import ContentBlockModal from "../../../tailwind-components/app/components/content/ContentBlockModal.vue";
 import CatalogueItemList from "./CatalogueItemList.vue";
+import { useCatalogueSchema } from "../composables/useCatalogueSchema";
 
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const { name, resourceId } = defineProps<{
   name: string;

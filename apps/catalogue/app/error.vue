@@ -1,19 +1,27 @@
 <script setup lang="ts">
-import { useRuntimeConfig, useHead, useRouter } from "nuxt/app";
+import { useRuntimeConfig, useHead, useRouter, useState } from "nuxt/app";
 import { useTheme } from "./composables/useTheme";
 import Logo from "../../tailwind-components/app/components/Logo.vue";
 import BackgroundGradient from "../../tailwind-components/app/components/BackgroundGradient.vue";
+import { withCdnURL } from "../../tailwind-components/app/utils/withCdnURL";
 import Button from "../../tailwind-components/app/components/Button.vue";
+import { SIGN_IN_REQUIRED_STATE } from "./utils/signIn";
 
 defineProps(["error"]);
 
 const config = useRuntimeConfig();
 const router = useRouter();
-const theme = await useTheme();
+const isSignInRequired = useState<boolean>(SIGN_IN_REQUIRED_STATE);
+const theme = isSignInRequired.value
+  ? config.public.emx2Theme || "molgenis"
+  : await useTheme();
 
-const faviconHref = config.public.emx2Theme
-  ? `/_nuxt-styles/img/${config.public.emx2Theme}.ico`
-  : "/_nuxt-styles/img/molgenis.ico";
+const faviconHref = withCdnURL(
+  config.public.emx2Theme
+    ? `/_nuxt-styles/img/${config.public.emx2Theme}.ico`
+    : "/_nuxt-styles/img/molgenis.ico",
+  config.app.cdnURL
+);
 
 useHead({
   htmlAttrs: { "data-theme": theme },

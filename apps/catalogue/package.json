@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "lint": "nuxi typecheck",
-    "build": "nuxt build",
+    "build": "nuxt build && pnpm run build:spa",
+    "build:spa": "cross-env CATALOGUE_SPA=true nuxt build --preset static",
     "test": "vitest",
     "test-ci": "vitest run",
     "e2e": "playwright test",
@@ -24,6 +25,7 @@
     "@vitejs/plugin-vue": "5.2.4",
     "@vue/test-utils": "2.4.6",
     "autoprefixer": "10.4.19",
+    "cross-env": "7.0.3",
     "graphql-tag": "2.12.6",
     "happy-dom": "20.9.0",
     "if-env": "^1.0.4",

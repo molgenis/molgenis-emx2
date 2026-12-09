@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useRuntimeConfig } from "nuxt/app";
 import fetchMetadata from "../composables/fetchMetadata";
 import { computed } from "vue";
 import LayoutsLandingPage from "../components/layouts/LandingPage.vue";
@@ -9,10 +8,9 @@ import TableHead from "../../../tailwind-components/app/components/TableHead.vue
 import TableRow from "../../../tailwind-components/app/components/TableRow.vue";
 import TableCell from "../../../tailwind-components/app/components/TableCell.vue";
 import ContentBlock from "../../../tailwind-components/app/components/content/ContentBlock.vue";
+import { useCatalogueSchema } from "../composables/useCatalogueSchema";
 
-const config = useRuntimeConfig();
-
-const schemaId = config.public.schema as string;
+const schemaId = useCatalogueSchema();
 const metadata = await fetchMetadata(schemaId);
 
 const tables = computed(() =>

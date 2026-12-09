@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { onNuxtReady, useRuntimeConfig } from "#app";
+import { onNuxtReady } from "#app";
 import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, reactive, ref, watch } from "vue";
 import type { ICart, ICartItem } from "../../interfaces/types";
@@ -9,8 +9,10 @@ import {
 } from "./util/negotiatorClient";
 import { getCatalogueStoreConfig } from "./util/catalogueStoreConfig";
 import { cartItemsOfType } from "../utils/cartItem";
+import { useCatalogueSchema } from "../composables/useCatalogueSchema";
 
 export const useCartStore = defineStore("cart", () => {
+  const schema = useCatalogueSchema();
   const cart = reactive<ICart>(new Map());
   const isEnabled = ref<boolean>(false);
   const catalogueStoreUrl = ref<string>("");
@@ -19,7 +21,7 @@ export const useCartStore = defineStore("cart", () => {
   setCatalogueStoreVariables();
 
   async function setCatalogueStoreVariables() {
-    const { enabled, url, version } = await getCatalogueStoreConfig();
+    const { enabled, url, version } = await getCatalogueStoreConfig(schema);
     isEnabled.value = enabled;
     catalogueStoreUrl.value = url;
     catalogueStoreVersion.value = version;
@@ -35,9 +37,7 @@ export const useCartStore = defineStore("cart", () => {
     cartItemsOfType(cartItems.value, "variable")
   );
 
-  const CART_STORAGE_KEY = `emx2-catalogue-cart:${
-    useRuntimeConfig().public.schema
-  }`;
+  const CART_STORAGE_KEY = `emx2-catalogue-cart:${schema}`;
 
   // load after hydration: reading localStorage during setup would make the
   // first client render differ from the server render

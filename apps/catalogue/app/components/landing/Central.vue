@@ -6,9 +6,10 @@ import LandingPrimary from "../layouts/LandingPage.vue";
 import LandingSecondary from "../landing/Secondary.vue";
 import LandingCardPrimary from "../landing/CardPrimary.vue";
 import LandingCardSecondary from "../landing/CardSecondary.vue";
+import { useCatalogueSchema } from "../../composables/useCatalogueSchema";
 
 const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const { data } = await useFetch(`/${schema}/graphql`, {
   method: "POST",

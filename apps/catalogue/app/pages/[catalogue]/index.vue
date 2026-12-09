@@ -15,10 +15,11 @@ import LandingCardPrimary from "../../components/landing/CardPrimary.vue";
 import LandingCardSecondary from "../../components/landing/CardSecondary.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import ShowMore from "../../../../tailwind-components/app/components/ShowMore.vue";
+import { useCatalogueSchema } from "../../composables/useCatalogueSchema";
 
 const route = useRoute();
 const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const catalogueRouteParam = route.params.catalogue;
 

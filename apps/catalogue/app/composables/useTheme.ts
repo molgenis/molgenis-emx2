@@ -1,4 +1,5 @@
 import { useRuntimeConfig, useRoute, useAsyncData, useState } from "#app";
+import { useCatalogueSchema } from "./useCatalogueSchema";
 
 export async function useTheme() {
   const config = useRuntimeConfig();
@@ -9,7 +10,7 @@ export async function useTheme() {
   const { data } = await useAsyncData(
     "theme",
     () =>
-      $fetch(`/${config.public.schema}/graphql`, {
+      $fetch(`/${useCatalogueSchema()}/graphql`, {
         method: "POST",
         body: {
           query: `{_settings (keys: ["CATALOGUE_THEME"]){ key, value }}`,

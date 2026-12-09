@@ -7,7 +7,7 @@ import type {
 import { buildFilterFromKeysObject } from "metadata-utils";
 import { useRoute } from "#app/composables/router";
 import { moduleToString } from "#imports";
-import { createError, useFetch, useHead, useRuntimeConfig } from "#app";
+import { createError, useFetch, useHead } from "#app";
 import HarmonisationListPerVariable from "../../../../../components/harmonisation/HarmonisationListPerVariable.vue";
 import HarmonisationGridPerVariable from "../../../../../components/harmonisation/HarmonisationGridPerVariable.vue";
 import HarmonisationVariableDetails from "../../../../../components/harmonisation/VariableDetails.vue";
@@ -25,9 +25,9 @@ import {
 } from "#imports";
 import { computed, reactive } from "vue";
 import type { Crumb } from "../../../../../../../tailwind-components/types/types";
+import { useCatalogueSchema } from "../../../../../composables/useCatalogueSchema";
 const route = useRoute();
-const config = useRuntimeConfig();
-const schema = config.public.schema as string;
+const schema = useCatalogueSchema();
 
 const query = moduleToString(variableQuery);
 const scoped = route.params.catalogue !== "all";

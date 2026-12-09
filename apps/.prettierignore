@@ -1,7 +1,9 @@
 build
 coverage
 .nuxt
+.nuxt-spa
 .output
+.output-spa
 .gradle
 .turbo
 .vscode

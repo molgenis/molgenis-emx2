@@ -1,9 +1,10 @@
 import { defu } from "defu";
 import type { DocumentNode } from "graphql";
-import { logError, useRuntimeConfig, useFetch } from "#imports";
+import { logError, useFetch } from "#imports";
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import { type Ref, isRef } from "vue";
 import type { KeysOf, UseFetchOptions } from "#app";
+import { useCatalogueSchema } from "./useCatalogueSchema";
 
 type PostFetchOptions<T> = UseFetchOptions<
   T,
@@ -39,8 +40,7 @@ export function useGqlFetch<T, E>(
       : options.variables;
     body.variables = variablesValue;
   }
-  const config = useRuntimeConfig();
-  const schema = options.schemaId ?? (config.public.schema as string);
+  const schema = options.schemaId ?? useCatalogueSchema();
   const url = `/${schema}/graphql`;
   const defaults: PostFetchOptions<T> = {
     method: "POST",

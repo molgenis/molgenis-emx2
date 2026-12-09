@@ -4,10 +4,11 @@ import {
   isProviderId,
   type Provider,
 } from "../../../emx2-analytics/src/types/Provider";
+import { useCatalogueSchema } from "../composables/useCatalogueSchema";
 
 export default defineNuxtPlugin((nuxtApp) => {
+  const schema = useCatalogueSchema();
   nuxtApp.hook("page:loading:end", () => {
-    const schema = nuxtApp.$config.public.schema as string;
     const analyticsKey = nuxtApp.$config.public.analyticsKey;
     const analyticsProvider = nuxtApp.$config.public.analyticsProvider;
     const isAnalyticsAllowedCookie = useCookie("mg_allow_analytics");
