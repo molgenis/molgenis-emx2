@@ -1,4 +1,5 @@
-import { $fetch } from "ofetch";
+import { $fetch, FetchError } from "ofetch";
+import { errorToMessage } from "../../../tailwind-components/app/utils/errorToMessage";
 import type { TablePermission } from "../../../tailwind-components/types/types";
 import type {
   BackendCustomRole,
@@ -15,6 +16,20 @@ import type {
 const GRAPHQL = "/graphql";
 const API_GRAPHQL = "/api/graphql";
 
+export const MIN_PASSWORD_LENGTH = 8;
+
+export const SYSTEM_ROLE_NAMES = [
+  "Exists",
+  "Range",
+  "Aggregator",
+  "Count",
+  "Viewer",
+  "Editor",
+  "Manager",
+  "Owner",
+  "Member",
+] as const;
+
 export async function deleteUser(user: User) {
   return $fetch(API_GRAPHQL, {
     method: "post",
@@ -28,51 +43,56 @@ export async function deleteUser(user: User) {
 }
 
 export async function updateUser(user: UpdateUser) {
-  return $fetch(API_GRAPHQL, {
+  const response = await $fetch<MutationResponse<"updateUser">>(API_GRAPHQL, {
     method: "post",
     body: {
       query: `mutation updateUser($updateUser:InputUpdateUser) {updateUser(updateUser:$updateUser){status, message}}`,
       variables: { updateUser: user },
     },
-  }).catch((error) => {
-    handleError("Error updating user: ", error.value);
   });
+  assertMutationSucceeded(response.data?.updateUser, "Error saving user");
 }
 
-export async function createUser(newUserName: string, newPassword: string) {
-  if (!newUserName || !newPassword) return;
-
-  return $fetch(API_GRAPHQL, {
-    method: "post",
-    body: {
-      query: `mutation{changePassword(email: "${newUserName}", password: "${newPassword}"){status,message}}`,
-    },
-  }).catch((error) => {
-    handleError("Error creating/updating user: ", error);
-  });
+export async function createUser(email: string, password: string) {
+  const response = await $fetch<MutationResponse<"changePassword">>(
+    API_GRAPHQL,
+    {
+      method: "post",
+      body: {
+        query: `mutation createUser($email:String,$password:String){changePassword(email:$email,password:$password){status,message}}`,
+        variables: { email, password },
+      },
+    }
+  );
+  assertMutationSucceeded(response.data?.changePassword, "Error creating user");
 }
 
-export async function getRoles(schemas: SchemaInfo[]): Promise<string[]> {
-  if (!schemas.length || !schemas[0]) return [];
+function assertMutationSucceeded(
+  result: MutationResult | undefined,
+  fallbackMessage: string
+) {
+  if (result?.status !== "SUCCESS") {
+    throw new Error(result?.message || fallbackMessage);
+  }
+}
 
-  const gqlUrl = "../../" + schemas[0].id + GRAPHQL;
-  return $fetch<{
+export function getAdminErrorMessage(error: unknown, fallbackMessage: string) {
+  const isPlainError = error instanceof Error && !(error instanceof FetchError);
+  return errorToMessage(error, isPlainError ? error.message : fallbackMessage);
+}
+
+export function isSystemRole(role: string): boolean {
+  return SYSTEM_ROLE_NAMES.some((systemRole) => systemRole === role);
+}
+
+export async function getSchemaRoleNames(schemaId: string): Promise<string[]> {
+  const response = await $fetch<{
     data: { _schema: { roles: { name: string }[] } };
-  }>(gqlUrl, {
+  }>(schemaGraphqlUrl(schemaId), {
     method: "post",
     body: { query: "{_schema{roles{name}}}" },
-  })
-    .then((response) => {
-      return (
-        response.data._schema.roles.map(
-          (role: { name: string }) => role.name
-        ) || []
-      );
-    })
-    .catch((error) => {
-      handleError("Error getting roles: ", error);
-      return [];
-    });
+  });
+  return response.data._schema.roles.map((role) => role.name);
 }
 
 export async function getSchemas() {
@@ -164,7 +184,20 @@ function handleError(message: string, error: any) {
 }
 
 export function isValidPassword(password1: string, password2: string) {
-  return password1.length > 7 && password1 === password2;
+  return password1.length >= MIN_PASSWORD_LENGTH && password1 === password2;
+}
+
+export function getPasswordError(password: string): string {
+  return password && password.length < MIN_PASSWORD_LENGTH
+    ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
+    : "";
+}
+
+export function getRepeatPasswordError(
+  password: string,
+  repeat: string
+): string {
+  return repeat && password !== repeat ? "Passwords do not match" : "";
 }
 
 export async function loadCustomRoles(): Promise<{
@@ -336,6 +369,15 @@ export function paginateRows<T>(
   const startIndex = (page - 1) * pageSize;
   return rows.slice(startIndex, startIndex + pageSize);
 }
+
+interface MutationResult {
+  status: string;
+  message: string;
+}
+
+type MutationResponse<Name extends string> = {
+  data?: Record<Name, MutationResult | undefined>;
+};
 
 interface AdminResponse {
   data: {

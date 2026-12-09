@@ -13,14 +13,12 @@ import {
   createUser,
   deleteCustomRoles,
   deleteUser,
-  getRoles,
   getSchemas,
   getUsers,
   loadCustomRoles,
   updateCustomRole,
 } from "../util/adminUtils";
 
-const roles = ref<string[]>([]);
 const rolesByUser = ref<Record<string, Role[]>>({});
 const schemas = ref<SchemaInfo[]>([]);
 const totalUserPages = ref(0);
@@ -42,8 +40,6 @@ export default async function useAdminSettings() {
     rolesByUser.value = newRolesByUser;
 
     schemas.value = await getSchemas();
-    // TODO get the correct roles, this does not retrieve the all custom roles for each schema
-    roles.value = await getRoles(schemas.value);
     loaded.value = true;
   }
 
@@ -101,7 +97,6 @@ export default async function useAdminSettings() {
   }
 
   return reactive({
-    roles,
     rolesByUser,
     schemas,
     users,
