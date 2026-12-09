@@ -76,6 +76,10 @@ const hasChildren = computed(
     props.parentNode.children?.some((node) => node.children?.length) || false
 );
 
+const hasNeutralStroke = computed(
+  () => !props.invalid && !props.valid && !props.disabled
+);
+
 const hiddenNodesCount = computed(
   () =>
     props.parentNode.children?.filter((child) => child.visible === false)
@@ -309,7 +313,9 @@ onUnmounted(() => {
 <template>
   <ul
     :class="[
-      inverted ? 'text-title-contrast' : 'text-search-filter-group-title',
+      inverted
+        ? 'surface-content text-title-contrast'
+        : 'text-search-filter-group-title',
     ]"
   >
     <li
@@ -379,7 +385,7 @@ onUnmounted(() => {
             :checked="node.selected === 'selected'"
             class="min-w-[20px] shrink-0"
             :class="{
-              '[&>rect]:stroke-gray-400': inverted,
+              '[&>rect]:stroke-gray-400': inverted && hasNeutralStroke,
             }"
             :invalid="invalid"
             :valid="valid"
@@ -391,7 +397,7 @@ onUnmounted(() => {
             :checked="node.selected === 'selected'"
             class="min-w-[20px] shrink-0 mr-[6px] mt-[2px]"
             :class="{
-              '[&>rect]:stroke-gray-400': inverted,
+              '[&>rect]:stroke-gray-400': inverted && hasNeutralStroke,
             }"
             :invalid="invalid"
             :valid="valid"
