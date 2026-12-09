@@ -2,7 +2,6 @@ package org.molgenis.emx2.fairmapper.postprocessing;
 
 import java.util.List;
 import java.util.Objects;
-
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
