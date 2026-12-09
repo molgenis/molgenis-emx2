@@ -4,14 +4,19 @@ import Button from "../../Button.vue";
 import { Dropdown as VDropdown } from "floating-vue";
 import Checkbox from "../../input/Checkbox.vue";
 
-const props = defineProps<{
-  numberOfSelectedRows: number;
-  allRowsSelected: boolean;
-  canUpdate: boolean;
-  canDelete: boolean;
-  canModifySelection: boolean;
-  showViewDetails?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    numberOfSelectedRows: number;
+    allRowsSelected: boolean;
+    canUpdate: boolean;
+    canDelete: boolean;
+    canModifySelection: boolean;
+    showViewDetails?: boolean;
+  }>(),
+  {
+    showViewDetails: true,
+  }
+);
 
 const emit = defineEmits<{
   (e: "rowAction", payload: { action: string }): void;
