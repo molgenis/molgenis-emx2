@@ -1,15 +1,18 @@
+-- Only 'Manager' and up may read the changelog. Migrations 10, 21 and 35 granted SELECT on all
+-- tables in a schema to 'Aggregator', 'Exists' and 'Member', which included mg_changelog.
 DO $migrate$
 DECLARE
     changelog RECORD;
 BEGIN
     FOR changelog IN
-        SELECT n.nspname AS schema_name, 'MG_ROLE_' || n.nspname || '/Member' AS member_role
-        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        SELECT n.nspname AS schema_name, r.rolname AS role_name
+        FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            CROSS JOIN unnest(ARRAY['Member', 'Exists', 'Range', 'Aggregator', 'Count', 'Viewer', 'Editor']) AS system_role
+            JOIN pg_roles r ON r.rolname = 'MG_ROLE_' || n.nspname || '/' || system_role
         WHERE c.relname = 'mg_changelog' AND c.relkind = 'r'
     LOOP
-        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = changelog.member_role) THEN
-            EXECUTE format('GRANT INSERT ON %I.mg_changelog TO %I', changelog.schema_name, changelog.member_role);
-        END IF;
+        EXECUTE format('REVOKE SELECT ON %I.mg_changelog FROM %I', changelog.schema_name, changelog.role_name);
     END LOOP;
 END
 $migrate$;

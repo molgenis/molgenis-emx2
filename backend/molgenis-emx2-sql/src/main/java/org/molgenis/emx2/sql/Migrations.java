@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 
 public final class Migrations {
   // version the current software needs to work
-  private static final int SOFTWARE_DATABASE_VERSION = 39;
+  private static final int SOFTWARE_DATABASE_VERSION = 40;
   public static final int MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS = 180;
   private static Logger logger = LoggerFactory.getLogger(Migrations.class);
 
@@ -246,7 +246,12 @@ public final class Migrations {
 
           if (version < 39) {
             executeMigrationFile(
-                tdb, "migration38.sql", "grant insert on mg_changelog to Member role");
+                tdb, "migration38.sql", "only Manager and up can read mg_changelog");
+          }
+
+          if (version < 40) {
+            executeMigrationFile(
+                tdb, "migration39.sql", "grant insert on mg_changelog to Member role");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION
