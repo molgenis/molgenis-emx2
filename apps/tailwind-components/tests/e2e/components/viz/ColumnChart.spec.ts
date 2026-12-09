@@ -85,10 +85,16 @@ test.describe("ColumnChart", { tag: "@tw-components @tw-viz" }, () => {
     const line = await page.locator(
       "#column-chart-demo-2 g.axes .x-axis-zero line"
     );
-    expect(await line.getAttribute("x1")).toBeDefined();
-    expect(await line.getAttribute("x2")).toBeDefined();
-    expect(await line.getAttribute("y1")).toBeDefined();
-    expect(await line.getAttribute("y2")).toBeDefined();
+
+    const x1 = (await line.getAttribute("x1")) as string;
+    const x2 = (await line.getAttribute("x2")) as string;
+    const y1 = (await line.getAttribute("y1")) as string;
+    const y2 = (await line.getAttribute("y2")) as string;
+
+    expect(parseInt(x1)).toEqual(0);
+    expect(parseInt(x2)).toBeGreaterThan(0);
+    expect(parseInt(y1)).toBeGreaterThan(0);
+    expect(parseInt(y2)).toBeGreaterThan(0);
   });
 
   test("custom ticks render correct number of svg elements", async ({
