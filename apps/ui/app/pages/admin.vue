@@ -49,7 +49,7 @@ const activeSection = computed(
 <template>
   <Container>
     <PageHeader title="Admin Tools" />
-    <nav aria-label="Admin sections" class="mb-3 px-5 lg:px-0">
+    <nav aria-label="Admin sections" class="mb-3">
       <ButtonBar>
         <NuxtLink
           v-for="section in ADMIN_SECTIONS"

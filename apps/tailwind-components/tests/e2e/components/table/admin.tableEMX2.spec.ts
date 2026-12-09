@@ -73,8 +73,9 @@ test("the row should be removed from the table after deletion (compact toolbar)"
     page.getByRole("cell", { name: "deltest", exact: true })
   ).toBeVisible();
   await page
-    .locator(".w-5.h-5.hover\\:cursor-pointer.accent-theme.block")
-    .first()
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: "deltest", exact: true }) })
+    .getByRole("checkbox")
     .click();
   await page.getByRole("button", { name: "Close search" }).click();
   await page.getByRole("button", { name: "More actions" }).click();
@@ -99,6 +100,18 @@ test("the row should be copied and added to the table after copying (wide toolba
   await expect(
     page.getByRole("button", { name: "Add", exact: true })
   ).toBeVisible();
+
+  // the collapsed filter sidebar can be expanded again from its rail
+  const filters = page.locator("#filter-sidebar-content");
+  const sidebar = filters.locator("..");
+  await expect(filters).toBeVisible();
+  await sidebar.getByRole("button", { name: "Hide filters" }).click();
+  await expect(filters).toBeHidden();
+  // the story has no page gutter, so only the right edge of the rail shows
+  await sidebar
+    .getByRole("button", { name: "Show filters" })
+    .click({ position: { x: 35, y: 20 } });
+  await expect(filters).toBeVisible();
 
   // copy Pooky
   await page.getByRole("cell", { name: "pooky" }).hover();

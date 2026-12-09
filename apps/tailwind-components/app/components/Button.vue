@@ -2,7 +2,8 @@
 //todo: refactor each button shape/flavor in separate easy to understand components so we get rid of weird mappings.
 //similar to polymorphism in the inputs.
 
-import { computed, watchEffect } from "vue";
+import { useElementSize } from "@vueuse/core";
+import { computed, useTemplateRef, watchEffect } from "vue";
 import type {
   ButtonIconPosition,
   ButtonSize,
@@ -116,10 +117,17 @@ const iconSize = computed(() => {
   return ICON_SIZE_MAPPING[props.size];
 });
 
+// sr-only shrinks the hidden label to 1px; only observed for responsiveLabel
+const labelElement = useTemplateRef<HTMLElement>("labelSpan");
+const { width: labelWidth } = useElementSize(
+  computed(() => (props.responsiveLabel ? labelElement.value : null))
+);
+const isLabelHidden = computed(() =>
+  props.responsiveLabel ? labelWidth.value <= 1 : props.iconOnly
+);
+
 const tooltipText = computed(() => {
-  return props.tooltip || props.iconOnly || props.responsiveLabel
-    ? props.label
-    : "";
+  return props.tooltip || isLabelHidden.value ? props.label : "";
 });
 
 const tag = computed(() => (props.href ? "a" : "button"));
@@ -151,6 +159,7 @@ const disabledClasses = computed(() => {
   >
     <BaseIcon v-if="icon" :name="icon" :width="iconSize" />
     <span
+      ref="labelSpan"
       :class="`${type === 'text' && !disabled ? TEXT_STYLING : ''} ${
         iconOnly ? 'sr-only' : ''
       } ${responsiveLabel ? 'sr-only @6xl:not-sr-only whitespace-nowrap' : ''}`"
