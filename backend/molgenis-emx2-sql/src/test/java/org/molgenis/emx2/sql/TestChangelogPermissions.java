@@ -1,11 +1,14 @@
 package org.molgenis.emx2.sql;
 
+import static java.util.stream.Collectors.counting;
+import static java.util.stream.Collectors.groupingBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,10 +74,13 @@ class TestChangelogPermissions {
         .getTable("Patient")
         .insert(new Row().set("id", "p1").set("name", "Ann").set("hospital", "UMCG"));
     schema.getTable("Patient").update(new Row().set("id", "p1").set("name", "Anne"));
+    schema.getTable("Patient").delete(new Row().set("id", "p1"));
 
     database.becomeAdmin();
     List<Change> changes = database.getSchema(SCHEMA_NAME).getChanges(10);
-    assertEquals(3, changes.size());
+    assertEquals(
+        Map.of('I', 2L, 'U', 1L, 'D', 1L),
+        changes.stream().collect(groupingBy(Change::operation, counting())));
     assertEquals(
         List.of(Constants.MG_USER_PREFIX + NURSE.value()),
         changes.stream().map(Change::userId).distinct().toList());
