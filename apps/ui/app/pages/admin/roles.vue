@@ -37,6 +37,7 @@ const DEFAULT_TABLE_SETTINGS: ITableSettings = {
 const ROLES_TABLE_FEATURES = {
   showSearch: true,
   showStickyHeader: true,
+  showViewDetails: false,
 } as const;
 
 const ROLES_TABLE_PERMISSIONS = {

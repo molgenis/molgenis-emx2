@@ -16,7 +16,7 @@ const props = withDefaults(
     /** "menu" renders the controls as items of a surrounding <ul> menu */
     variant?: "toolbar" | "menu";
   }>(),
-  { variant: "toolbar" }
+  { showViewDetails: true, variant: "toolbar" }
 );
 
 const emit = defineEmits<{
