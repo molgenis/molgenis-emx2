@@ -26,15 +26,14 @@ public class ReplaceColumnValuePostProcessor implements PostProcessor {
       TableMetadata table, Column column, Object oldValue, Object newValue) {
     this.table = Objects.requireNonNull(table);
     this.column = Objects.requireNonNull(column);
+    this.oldValue = Objects.requireNonNull(oldValue);
+    this.newValue = Objects.requireNonNull(newValue);
 
     if (!column.equals(table.getColumn(column.getName()))) {
       throw new MolgenisException(
           "Column " + column.getName() + " does not belong to table " + table.getTableName());
     }
-
     this.columnType = valueType();
-    this.oldValue = oldValue;
-    this.newValue = newValue;
   }
 
   @Override
