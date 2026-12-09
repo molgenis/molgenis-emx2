@@ -2,16 +2,12 @@
 import { useEventListener } from "@vueuse/core";
 import { computed, useTemplateRef, ref, onMounted, watch } from "vue";
 
-import ChartTitle from "../ChartTitle.vue";
-import ChartLegend from "../ChartLegend/ChartLegend.vue";
-
 import {
   select,
   selectAll,
   scaleOrdinal,
   pie,
   arc,
-  schemeBlues,
   sort,
   interpolate,
 } from "d3";
@@ -21,15 +17,25 @@ const d3 = {
   scaleOrdinal,
   pie,
   arc,
-  schemeBlues,
   sort,
   interpolate,
 };
 
-import { setChartLegendLayoutCss } from "../../../utils/viz";
-import type { PieCharts, ColorPalette } from "../../../../types/viz";
+import ChartTitle from "../ChartTitle.vue";
+import ChartLegend from "../ChartLegend/ChartLegend.vue";
+
+import { asRoundedString } from "../../../utils/viz/asRoundedString.ts";
+import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
+import type { IStatisticalCharts, IChartData } from "../../../../types/cms.ts";
 
 type PieDataEntry = [name: string, d: number];
+
+interface IInternalPieChartData {
+  data: Record<string, number>;
+  keyLabels: Record<string, string>;
+  valueLabels: Record<string, string>;
+}
+
 interface ArcItemData {
   startAngle: number;
   endAngle: number;
@@ -37,20 +43,17 @@ interface ArcItemData {
   outerRadius: number;
 }
 
-const props = withDefaults(defineProps<PieCharts>(), {
-  width: 250,
-  height: 250,
-  margins: 25,
-  showValues: true,
-  showLabels: true,
-  showValuesAsPercentages: true,
-  asDonutChart: false,
-  hoverEventsAreEnabled: true,
-  clickEventsAreEnabled: false,
+const props = withDefaults(defineProps<IStatisticalCharts>(), {
+  pieChartMargins: 25,
+  pieChartAsDonutChart: true,
+  showPieChartLabels: true,
+  showPieChartValues: true,
+  chartWidth: 300,
+  chartHeight: 300,
   legendIsEnabled: true,
-  legendIsStacked: false,
-  legendPosition: "top",
-  legendHoverEventsAreEnabled: false,
+  legendIsHorizontal: true,
+  showValuesOnLegendHoverEvent: true,
+  enableHoverEvents: true,
 });
 
 const emits = defineEmits(["slice-clicked"]);
@@ -62,28 +65,46 @@ const parentElem = computed<HTMLElement>(() => {
 
 const svg = ref(); // defined by d3.select
 const chartArea = ref(); // defined by d3.select
+const width = ref<number>(props.chartWidth);
+const height = computed<number>(
+  () => props.chartHeight - props.pieChartMargins
+);
 
-const width = ref<number>(0);
-const height = computed<number>(() => {
-  return props.height - props.margins;
+const generatorData = ref(); // defined by pie(...)
+const legendData = ref<Record<string, string>>({});
+
+const internalChartData = computed<IInternalPieChartData>(() => {
+  const data = (props.chartData as IChartData[]).map((row) => {
+    row.yValue = asRoundedString(row.yValue);
+    return row;
+  });
+
+  const pieData = data.map((row) => [row.xValue, parseFloat(row.yValue)]);
+  const keyLabels = data.map((row) => [row.xValue, row.xLabel || row.xValue]);
+  const valueLabels = data.map((row) => [row.xValue, row.yLabel || row.yValue]);
+  const output = {
+    data: Object.fromEntries(pieData),
+    keyLabels: Object.fromEntries(keyLabels),
+    valueLabels: Object.fromEntries(valueLabels),
+  };
+
+  return output as IInternalPieChartData;
 });
-
-const chartData = ref();
 
 const arcGenerator = computed(() => {
   const arc = d3.arc().outerRadius(radius.value * 0.7);
-  return props.asDonutChart
+  return props.pieChartAsDonutChart
     ? arc.innerRadius(radius.value * 0.375)
     : arc.innerRadius(0);
 });
 
 const labelGenerator = computed(() => {
-  const r = props.asDonutChart ? radius.value - 1 : radius.value * 0.8;
+  const r = props.pieChartAsDonutChart ? radius.value - 1 : radius.value * 0.8;
   return d3.arc().innerRadius(r).outerRadius(r);
 });
 
 const radius = computed<number>(() => {
-  return Math.min(width.value, props.height) / 2 - props.margins;
+  return Math.min(width.value, props.chartHeight) / 2 - props.pieChartMargins;
 });
 
 function createChartGenerator() {
@@ -93,7 +114,7 @@ function createChartGenerator() {
     .value((d) => {
       return d[1];
     });
-  return props.asDonutChart ? p.padAngle(1 / radius.value) : p;
+  return props.pieChartAsDonutChart ? p.padAngle(1 / radius.value) : p;
 }
 
 function setLabelPosition(value: ArcItemData) {
@@ -101,6 +122,14 @@ function setLabelPosition(value: ArcItemData) {
   const angle = value.startAngle + (value.endAngle - value.startAngle) / 2;
   position[0] = radius.value * 0.99 * (angle < Math.PI ? 1 : -1);
   return position;
+}
+
+function setSegmentLabel(value: string) {
+  return internalChartData.value.keyLabels[value];
+}
+
+function setSegmentValue(value: string) {
+  return internalChartData.value.valueLabels[value];
 }
 
 function setTextAnchor(value: Record<string, any>): string {
@@ -111,10 +140,6 @@ function setTextAnchor(value: Record<string, any>): string {
 function setOffsetX(value: Record<string, any>): string {
   const angle = value.startAngle + (value.endAngle - value.startAngle) / 2;
   return angle < Math.PI ? "0.25em" : "-0.25em";
-}
-
-function setLabelText(value: string): string {
-  return props.showValuesAsPercentages ? `${value}%` : value;
 }
 
 function onMouseOver(value: string) {
@@ -133,35 +158,35 @@ function onClick(value: Record<string, any>) {
   emits("slice-clicked", data);
 }
 
-const colorPalette = computed<ColorPalette>(() => {
-  if (!props.colorPalette) {
-    const autoColorPalette: Record<string, string> = {};
-    const domain = Object.keys(props.data);
-    const length = domain.length === 2 ? 3 : Object.keys(props.data).length;
+const colorPalette = computed(() => {
+  const domains = [...Object.keys(internalChartData.value.data)];
+  const palette = ColorPaletteGenerator({
+    data: props.chartData as IChartData[],
+    axisDomains: domains,
+    colorPalette: props.colorPalette,
+    fillColor: props.fillColor,
+    isGroupedChart: true,
+  });
 
-    const palette = d3.scaleOrdinal(d3.schemeBlues[length]);
-    Object.keys(props.data)
-      .sort()
-      .forEach((key: string, index: number) => {
-        autoColorPalette[key] = palette(index as unknown as string);
-      });
-    return autoColorPalette;
+  if (palette.legendData) {
+    legendData.value = palette.legendData;
   }
-  return props.colorPalette;
+
+  return palette.generator;
 });
 
 function addSliceEvents() {
   const slices = chartArea.value
     .selectAll("path.pie-segments")
-    .data(chartData.value);
+    .data(internalChartData.value.data);
 
-  if (props.clickEventsAreEnabled) {
+  if (props.enableClickEvents) {
     slices.on("click", (_: Event, value: Record<string, any>) =>
       onClick(value)
     );
   }
 
-  if (props.hoverEventsAreEnabled) {
+  if (props.enableHoverEvents) {
     slices
       .on("mouseover", (_: Event, value: Record<string, any>) => {
         onMouseOver(value.data[0]);
@@ -184,11 +209,11 @@ function calculatePolylinePoints(value: ArcItemData): string {
 function renderChart() {
   svg.value = d3.select(`#${props.id}`);
   chartArea.value = svg.value.select("g.chart-area");
-  width.value = (parentElem.value?.offsetWidth || props.width) - props.margins;
+  width.value =
+    (parentElem.value?.offsetWidth || props.chartWidth) - props.pieChartMargins;
 
   const pieChart = createChartGenerator();
-  chartData.value = pieChart(Object.entries(props.data));
-
+  generatorData.value = pieChart(Object.entries(internalChartData.value.data));
   addSliceEvents();
 }
 
@@ -198,7 +223,7 @@ onMounted(() => {
 });
 
 watch(
-  () => [props.data],
+  () => [props],
   () => renderChart(),
   { deep: true }
 );
@@ -208,27 +233,31 @@ watch(
   <div
     ref="container"
     class="grid gap-2.5 w-full"
-    :class="
-      setChartLegendLayoutCss(props.legendIsEnabled, props.legendPosition)
-    "
+    :class="{
+      chart_layout_default: !legendIsEnabled,
+      chart_layout_with_legend_top:
+        legendIsEnabled &&
+        (legendPosition?.name === 'top' || legendPosition === undefined),
+      chart_layout_with_legend_bottom:
+        legendIsEnabled && legendPosition?.name === 'bottom',
+    }"
   >
     <ChartTitle
       :id="`${id}-context`"
-      :title="title"
-      :description="description"
+      :title="chartTitle"
+      :description="chartDescription"
       style="grid-area: context"
     />
     <ChartLegend
       v-if="legendIsEnabled"
-      :legend-id="id"
-      :data="colorPalette"
-      :stack-legend="legendIsStacked"
-      :enable-hovering="legendHoverEventsAreEnabled"
+      :legend-id="`${id}-legend`"
+      :data="legendData"
+      :enable-hovering="enableHoverEvents"
       @legend-item-mouseover="(value:string) => onMouseOver(value)"
       @legend-item-mouseout="(value:string) => onMouseOut(value)"
       class="mb-2.5"
       :class="{
-        'm-auto': legendIsEnabled && legendPosition === 'bottom',
+        'm-auto': legendIsEnabled && legendPosition?.name === 'bottom',
       }"
       style="grid-area: legend"
     />
@@ -245,52 +274,51 @@ watch(
           :transform="`translate(${width / 2}, ${height / 2})`"
         >
           <g
-            v-for="row in chartData"
+            v-for="row in generatorData"
             class="pie-group"
             :data-group="row.data[0]"
             :data-value="row.data[1]"
           >
             <path
               :d="(arcGenerator(row) as string)"
-              :fill="colorPalette[row.data[0]]"
+              :fill="colorPalette(row.data[0])"
               class="pie-segments"
               :class="{
                 'stroke-chart-paths': !strokeColor,
                 'cursor-pointer duration-300 ease-in-out':
-                  clickEventsAreEnabled || hoverEventsAreEnabled,
+                  enableClickEvents || enableHoverEvents,
               }"
               :stroke="strokeColor ? strokeColor : undefined"
             />
             <polyline
-              v-if="showLabels || showValues"
+              v-if="showPieChartValues || showPieChartLabels"
               fill="none"
               :class="{
                 'stroke-chart-paths': !strokeColor,
-                'cursor-pointer':
-                  clickEventsAreEnabled || hoverEventsAreEnabled,
+                'cursor-pointer': enableClickEvents || enableHoverEvents,
               }"
               :stroke="strokeColor ? strokeColor : undefined"
               :points="calculatePolylinePoints(row)"
             />
             <text
-              v-if="showLabels && showValues"
+              v-if="showPieChartValues && showPieChartLabels"
               class="fill-chart-text"
               :y="setLabelPosition(row)[1]"
               :text-anchor="setTextAnchor(row)"
             >
               <tspan :x="setLabelPosition(row)[0]" :dx="setOffsetX(row)" dy="0">
-                {{ row.data[0] }}
+                {{ setSegmentLabel(row.data[0]) }}
               </tspan>
               <tspan
                 :x="setLabelPosition(row)[0]"
                 :dx="setOffsetX(row)"
                 dy="1.1em"
               >
-                {{ setLabelText(row.data[1]) }}
+                {{ setSegmentValue(row.data[0]) }}
               </tspan>
             </text>
             <text
-              v-else-if="showLabels || showValues"
+              v-else-if="showPieChartLabels || showPieChartValues"
               class="fill-chart-text"
               :x="setLabelPosition(row)[0]"
               :y="setLabelPosition(row)[1]"
@@ -299,9 +327,9 @@ watch(
               :text-anchor="setTextAnchor(row)"
             >
               {{
-                showLabels && !showValues
-                  ? row.data[0]
-                  : setLabelText(row.data[1])
+                showPieChartValues && !showPieChartLabels
+                  ? setSegmentLabel(row.data[0])
+                  : setSegmentValue(row.data[0])
               }}
             </text>
           </g>
