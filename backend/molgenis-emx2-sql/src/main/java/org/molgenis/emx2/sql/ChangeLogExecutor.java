@@ -5,9 +5,8 @@ import static org.jooq.impl.SQLDataType.CHAR;
 import static org.jooq.impl.SQLDataType.JSON;
 import static org.jooq.impl.SQLDataType.TIMESTAMP;
 import static org.jooq.impl.SQLDataType.VARCHAR;
-import static org.molgenis.emx2.Privileges.EDITOR;
 import static org.molgenis.emx2.Privileges.MANAGER;
-import static org.molgenis.emx2.Privileges.VIEWER;
+import static org.molgenis.emx2.Privileges.MEMBER;
 import static org.molgenis.emx2.sql.SqlSchemaMetadataExecutor.getRolePrefix;
 
 import java.sql.Timestamp;
@@ -56,15 +55,11 @@ public final class ChangeLogExecutor {
 
     // Grant rights to all to insert into change log, only admin and owner can read
     final String schemaName = schema.getName();
-    final String member = getRolePrefix(schemaName) + VIEWER;
-    final String editor = getRolePrefix(schemaName) + EDITOR;
+    final String member = getRolePrefix(schemaName) + MEMBER;
     final String manager = getRolePrefix(schemaName) + MANAGER;
 
-    db.getJooq()
-        .execute(
-            "GRANT INSERT ON {0} TO {1}, {2}, {3}",
-            changelogTable, name(editor), name(manager), name(member));
-    db.getJooq().execute("GRANT SELECT ON {0} TO {1}", changelogTable, name(manager));
+    db.getJooq().grant(privilege("INSERT")).on(changelogTable).to(role(name(member))).execute();
+    db.getJooq().grant(privilege("SELECT")).on(changelogTable).to(role(name(manager))).execute();
 
     // Setup trigger for each table in schema
     for (TableMetadata table : schema.getTables()) {
