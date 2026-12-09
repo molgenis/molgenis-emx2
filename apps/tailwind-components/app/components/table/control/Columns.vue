@@ -35,8 +35,8 @@
         label="Sort by"
         class="mb-5"
         :modelValue="selectedSortMethod"
-        :options="SORT_METHODS"
-        @change="handleSortMethodChanged"
+        :options="[...SORT_METHODS]"
+        @update:modelValue="handleSortMethodChanged"
       />
 
       <UseSortable
@@ -99,13 +99,8 @@ import InputCheckboxIcon from "../../input/CheckboxIcon.vue";
 import Button from "../../Button.vue";
 import { UseSortable } from "@vueuse/integrations/useSortable/component";
 
-type SortMethod = "Default" | "Ascending" | "Descending" | "Custom";
-const SORT_METHODS: SortMethod[] = [
-  "Default",
-  "Ascending",
-  "Descending",
-  "Custom",
-];
+const SORT_METHODS = ["Default", "Ascending", "Descending", "Custom"] as const;
+type SortMethod = (typeof SORT_METHODS)[number];
 
 const props = defineProps<{
   columns: IColumn[];
@@ -140,8 +135,8 @@ function initializeColumns() {
   selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
 }
 
-function isSortMethod(value: string): value is SortMethod {
-  return SORT_METHODS.includes(value as SortMethod);
+function isSortMethod(value: unknown): value is SortMethod {
+  return SORT_METHODS.some((method) => method === value);
 }
 
 function sortMethodOf(columns: IColumnConfig[]): SortMethod {
@@ -197,14 +192,13 @@ function resetToDefault() {
   selectedSortMethod.value = "Default";
 }
 
-function handleSortMethodChanged(event: Event) {
-  const method = (event.target as HTMLSelectElement).value;
-  if (!isSortMethod(method)) {
+function handleSortMethodChanged(value: unknown) {
+  if (!isSortMethod(value)) {
     return;
   }
-  selectedSortMethod.value = method;
+  selectedSortMethod.value = value;
   columnsInColumnsSelectModal.value = orderColumns(
-    method,
+    value,
     columnsInColumnsSelectModal.value
   );
 }
