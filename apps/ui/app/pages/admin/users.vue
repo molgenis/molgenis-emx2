@@ -9,6 +9,7 @@ import Button from "../../../../tailwind-components/app/components/Button.vue";
 import CellDetailModal from "../../../../tailwind-components/app/components/table/cellDetail/CellDetailModal.vue";
 import TableInteractive from "../../../../tailwind-components/app/components/table/TableInteractive.vue";
 import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
+import { useSession } from "../../../../tailwind-components/app/composables/useSession";
 import type {
   cellPayload,
   ITableSettings,
@@ -45,6 +46,7 @@ const DEFAULT_TABLE_SETTINGS: ITableSettings = {
 const tableFeatures = {
   showSearch: true,
   showStickyHeader: true,
+  showViewDetails: false,
 };
 
 const tablePermissions = {
@@ -99,6 +101,8 @@ const selectedUser = ref<User | null>(null);
 const deleteUsersErrorMessage = ref<string>();
 const deletingUsers = ref(false);
 
+const { session } = await useSession();
+
 const selectedRows = ref<Map<string, User>>(new Map());
 const usersForDeletion = ref<User[]>([]);
 const skippedSystemUsers = ref<User[]>([]);
@@ -107,8 +111,21 @@ const tableSettings = ref<ITableSettings>(DEFAULT_TABLE_SETTINGS);
 const adminSettings = await useAdminSettings();
 
 const matchingUsers = computed<User[]>(() => {
-  const search = tableSettings.value.search?.toLowerCase() || "";
-  const filteredUsers = filterUsers(search, adminSettings.users);
+  const notLoggedIn = (user: User) => user.email !== session.value?.email;
+  const matchesSearch = (user: User) => {
+    const search = tableSettings.value.search?.toLowerCase() || "";
+    return !search
+      ? user
+      : user.email?.toLowerCase().includes(search) ||
+          user.roles?.some((role: string) =>
+            role.toLowerCase().includes(search)
+          );
+  };
+
+  const filteredUsers = adminSettings.users
+    .filter(notLoggedIn)
+    .filter(matchesSearch);
+
   return sortRows(
     filteredUsers,
     tableSettings.value.orderby?.column || "email",

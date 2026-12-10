@@ -149,6 +149,69 @@ describe("OntologyInput", () => {
     document.body.innerHTML = "";
   });
 
+  it("should render term labels and text buttons in colors readable on a form", async () => {
+    mockFetch.mockResolvedValueOnce({
+      totalCount: { count: 3 },
+      rootCount: { count: 2 },
+      ontologyPaths: [{ name: "Parent1", label: "Parent 1" }],
+    });
+    mockFetch.mockResolvedValueOnce({
+      allTerms: [
+        { name: "Parent1", parent: null, label: "Parent 1" },
+        { name: "Child1", parent: { name: "Parent1" }, label: "Child 1" },
+        { name: "Parent2", parent: null, label: "Parent 2" },
+      ],
+    });
+
+    const wrapper = mount(OntologyInput, {
+      props: { ...defaultProps, modelValue: ["Parent1"] },
+    });
+    await flushPromises();
+
+    const labels = wrapper.findAll("span.text-body-sm.leading-normal");
+    expect(labels.length).toBe(3);
+    labels.forEach((label) => {
+      expect(label.classes()).toContain("text-title-contrast");
+      expect(label.classes()).not.toContain("text-title");
+    });
+    expect(wrapper.find("fieldset > ul").classes()).toContain(
+      "surface-content"
+    );
+    expect(findButtonByText(wrapper, "Clear")?.classes()).toContain(
+      "surface-content"
+    );
+  });
+
+  it.each([
+    ["neutral", {}, true],
+    ["invalid", { invalid: true }, false],
+    ["valid", { valid: true }, false],
+    ["disabled", { disabled: true }, false],
+  ])(
+    "should only override the checkbox outline color in the neutral state (%s)",
+    async (_state, stateProps, expectOverride) => {
+      mockFetch.mockResolvedValueOnce({
+        totalCount: { count: 1 },
+        rootCount: { count: 1 },
+        ontologyPaths: [],
+      });
+      mockFetch.mockResolvedValueOnce({
+        allTerms: [{ name: "Term1", parent: null, label: "Term 1" }],
+      });
+
+      const wrapper = mount(OntologyInput, {
+        props: { ...defaultProps, ...stateProps },
+      });
+      await flushPromises();
+
+      const checkboxIcon = wrapper.find("fieldset svg");
+      expect(checkboxIcon.exists()).toBe(true);
+      expect(checkboxIcon.classes().includes("[&>rect]:stroke-gray-400")).toBe(
+        expectOverride
+      );
+    }
+  );
+
   describe("Small Ontology (< selectCutOff)", () => {
     it("should render all terms and auto-expand parents", async () => {
       mockFetch.mockResolvedValueOnce({
