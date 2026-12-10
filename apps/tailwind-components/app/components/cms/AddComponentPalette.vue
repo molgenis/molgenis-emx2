@@ -119,6 +119,14 @@ const handleDragEvent = (event: DragEvent) => {
               @dragging="handleDragEvent"
             />
           </li>
+          <li>
+            <DraggableComponent
+              icon="PieChart"
+              componentName="PieCharts"
+              componentLabel="Pie chart"
+              @dragging="handleDragEvent"
+            />
+          </li>
         </ul>
       </Accordion>
     </div>
