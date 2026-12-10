@@ -37,9 +37,11 @@ class Transform:
         return profile
 
     def delete_data_model_file(self):
-        """Delete molgenis.csv
+        """Delete molgenis.csv and molgenis_settings.csv
         """
         os.remove(self.path + 'molgenis.csv')
+        if not self.profile == 'DataCatalogueFlat':
+            os.remove(self.path + 'molgenis_settings.csv')
 
     def update_data_model_file(self):
         """Get data model from profile and copy molgenis.csv to appropriate folder
@@ -48,47 +50,30 @@ class Transform:
         path_to_write = self.path
         get_data_model(profile_path, path_to_write, self.profile)
 
+    def get_settings(self):
+        """Get the rights settings form the repository
+        """
+        # TODO: check molgenis_settings on servers
+        if self.profile in ['CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE']:
+            settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_cohortstaging',
+                                                  'molgenis.csv')
+        elif self.profile == 'RWEStaging':
+            settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_rwestaging',
+                                                                                 'molgenis.csv')
+        elif self.profile == 'NetworksStaging':
+            settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_networkstaging',
+                                                  'molgenis.csv')
+
+        if self.profile in ['CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE', 'RWEStaging',
+                            'NetworksStaging']:
+            shutil.copy(settings_path, self.path + 'molgenis_settings.csv')
+
     def transform_data(self):
         """Make changes per table
         """
         # change table names
-        for table_name in ['Subcohorts', 'Quantitative information', 'Subcohort counts', 'Linked resources']:
-            self.rename_tables(table_name)
+        if 'Organisations' + '.csv' in os.listdir(self.path):
+            os.rename(self.path + 'Organisations.csv', self.path + 'Organisation roles.csv')
 
-
-        # transformations per table
-        if 'DataCatalogueFlat' in self.profile:
-
-        if any(item in ['NetworksStaging','DataCatalogueFlat'] for item in self.profile):
-            self.catalogues()
-        if any(item in ['DataCatalogueFlat','CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE',
-                        'RWEStaging'] for item in self.profile):
-            self.collections()
-        if any(item in ['DataCatalogueFlat', 'CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'RWEStaging',
-                        'NetworksStaging'] for item in self.profile):
-            self.datasets()
-            self.variables()
-            self.variable_values()
-        if any(item in ['DataCatalogueFlat', 'CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging',
-                        'RWEStaging'] for item in self.profile):
-            self.variable_mappings()
-            self.dataset_mappings()
-
-    def collections(self):
-        """ Transform Collections
-        """
-        df_collections = pd.read_csv(self.path + 'Collections.csv', dtype='object', keep_default_na=False)
-        df_collections = df_collections.rename(columns = {'datasets.resource': 'tables.resource',
-                                                          'datasets.name': 'tables.name',
-                                                          'mappings to common data models.source dataset': 'mappings to common data models.source table',
-                                                          'mappings to common data models.target dataset': 'mappings to common data models.target table'})
-        df_collections.to_csv(self.path + 'Collections.csv', index=False)
-
-
-
-    def rename_tables(self, table_name):
-        """ Rename tables
-        """
-        if table_name + '.csv' in os.listdir(self.path):
-            if table_name == 'Organisations':
-                os.rename(self.path + 'Organisations.csv', self.path + 'Organisation roles.csv')
+        # Organisation roles.other organisation > Organisation roles.organisation not in ROR
+        # get Agent entries into Organisations table

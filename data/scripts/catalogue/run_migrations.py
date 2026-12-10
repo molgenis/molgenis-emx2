@@ -86,6 +86,7 @@ for schema in source.get_schemas():
         # update data model file
         update.delete_data_model_file()
         update.update_data_model_file()
+        update.get_settings()
         update.transform_data()
         zip_handling.zip_data()
 
