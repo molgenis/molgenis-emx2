@@ -71,9 +71,14 @@ class Transform:
     def transform_data(self):
         """Make changes per table
         """
-        # change table names
+        # change table name
         if 'Organisations' + '.csv' in os.listdir(self.path):
             os.rename(self.path + 'Organisations.csv', self.path + 'Organisation roles.csv')
 
-        # Organisation roles.other organisation > Organisation roles.organisation not in ROR
-        # get Agent entries into Organisations table
+        df_organisation_roles = pd.read_csv(self.path + 'Organisations roles.csv', dtype='object', keep_default_na=False)
+        df_organisation_roles.rename(columns={'other organisations': 'organisation not in ROR'}, inplace=True)
+        df_agents = pd.read_csv(self.path + 'Agents.csv', dtype='object', keep_default_na=False)
+        if not len(df_agents) == 0:
+            df_organisation_roles = pd.concat([df_agents, df_organisation_roles], ignore_index=True)
+            df_organisation_roles.fillna('', inplace=True)
+        df_organisation_roles.to_csv(self.path + 'Organisation roles.csv', index=None)
