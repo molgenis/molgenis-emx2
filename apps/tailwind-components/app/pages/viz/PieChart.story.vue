@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { ref } from "vue";
 
-import PieChart from "../../components/viz/PieChart/PieChart.vue";
+import PieChart from "../../components/cms/pieChart/PieChart.vue";
 import ComponentOutput from "../../components/story/ComponentOutput.vue";
 
 import type { IChartData } from "../../../types/cms.ts";
