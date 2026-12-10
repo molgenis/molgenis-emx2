@@ -2,11 +2,13 @@
 import { ref } from "vue";
 import PieChart from "./PieChart.vue";
 import ComponentActions from "../ComponentActions.vue";
-import type { IStatisticalCharts } from "../../../../types/cms.ts";
+
 import {
   actionsToolbarShowDelay,
   actionsToolbarHideDelay,
 } from "../../../utils/cms/constants.ts";
+
+import type { IStatisticalCharts } from "../../../../types/cms.ts";
 
 const props = withDefaults(
   defineProps<IStatisticalCharts & { isEditable?: boolean }>(),
@@ -39,13 +41,13 @@ const showMenu = ref<boolean>(false);
         @move="$emit('move', $event)"
       />
     </template>
-    <p v-if="!chartData" class="text-title-contrast">
+    <p v-if="!chartData" class="text-title">
       No data available to build the chart. Go to
       <a href="../../StatisticalChartData" class="underline">
         Chart data table
       </a>
-      to add data. Labels must be placed in the <em>xValue</em> column and
-      values go in the <em>yValue</em> column.
+      to add data. Place labels in the <em>xValue</em> column and values go in
+      the <em>yValue</em> column.
     </p>
     <div v-else class="group relative">
       <PieChart v-bind="props">
