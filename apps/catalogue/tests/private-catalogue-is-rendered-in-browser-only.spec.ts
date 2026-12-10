@@ -33,3 +33,13 @@ test("catalogue page is rendered on the server by default", async ({
   const html = (await response?.text()) ?? "";
   expect(html).toContain('data-ssr="true"');
 });
+
+test("catalogue landing page has no account menu by default", async ({
+  page,
+  goto,
+}) => {
+  await goto("/", { waitUntil: "hydration" });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Signin" })).toHaveCount(0);
+});
