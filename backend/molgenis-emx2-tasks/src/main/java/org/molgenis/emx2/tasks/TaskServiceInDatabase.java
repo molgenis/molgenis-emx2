@@ -128,6 +128,12 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
         });
   }
 
+  private static Column cronUserColumn() {
+    return column("cronUser")
+        .setDescription(
+            "User whose rights a cron run gets. Without it, a cron run gets no MOLGENIS_TOKEN.");
+  }
+
   private ScriptTask retrieveTaskFromDatabase(Schema systemSchema, String scriptName) {
     Table table = systemSchema.getTable("Scripts");
     List<Row> rows = table.where(f("name", EQUALS, scriptName)).retrieveRows();
@@ -233,6 +239,9 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
                       .setDescription(
                           "Upload a file required for running the script. A ZIP file will be automatically extracted."));
             }
+            if (!scriptsMetadata.getColumnNames().contains("cronUser")) {
+              scriptsMetadata.add(cronUserColumn());
+            }
           } else {
             Table scripTypes =
                 schema.create(table("ScriptTypes").setTableType(TableType.ONTOLOGIES));
@@ -265,6 +274,7 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
                         column("failureAddress")
                             .setType(ColumnType.EMAIL)
                             .setDescription("Email address to be notified when a job fails"),
+                        cronUserColumn(),
                         column("cron")
                             .setDescription(
                                 "If you want to run this script regularly you can add a cron expression. Cron expression. A cron expression is a string comprised of 6 or 7 fields separated by white space. These fields are: Seconds, Minutes, Hours, Day of month, Month, Day of week, and optionally Year. Use * for any and ? for ignore.Note you cannot set 'day of week' and 'day of month' at same time (use ? for one of them). An example input is 0 0 12 * * ? for a job that fires at noon every day. See http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/tutorial-lesson-06.html")));
@@ -327,14 +337,6 @@ f.close()
             jobStatus.insert(
                 Arrays.stream(TaskStatus.values()).map(value -> row("name", value)).toList());
           } // else, migrations in the future
-
-          TableMetadata scriptsMetadata = schema.getTable("Scripts").getMetadata();
-          if (!scriptsMetadata.getColumnNames().contains("cronUser")) {
-            scriptsMetadata.add(
-                column("cronUser")
-                    .setDescription(
-                        "User whose rights a cron run gets. Without it, a cron run gets no MOLGENIS_TOKEN."));
-          }
 
           // check that there are no 'waiting' or 'running' tasks from before server restarted
           Table jobsTable = schema.getTable("Jobs");
