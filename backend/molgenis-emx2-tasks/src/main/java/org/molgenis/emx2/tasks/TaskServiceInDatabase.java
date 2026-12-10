@@ -313,7 +313,8 @@ import os;
 import sys
 # you can get parameters via sys.argv[1]
 print('Hello, world!')
-print("MOLGENIS_TOKEN="+os.environ['MOLGENIS_TOKEN']);
+print("MOLGENIS_URL="+os.environ.get('MOLGENIS_URL', ''))
+print("MOLGENIS_TOKEN is " + ("set" if 'MOLGENIS_TOKEN' in os.environ else "not set"))
 if len(sys.argv) >= 2:
     print("sys.argv[1]="+sys.argv[1]);
 OUTPUT_FILE=os.environ['OUTPUT_FILE'];
