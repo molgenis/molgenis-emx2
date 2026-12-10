@@ -634,6 +634,7 @@ function toStringArray(value: string | string[]): string[] {
           icon="Search"
           type="text"
           size="tiny"
+          class="surface-content"
           @click.stop="toggleSearch"
         >
           {{ showSearch ? "Hide" : "Show" }} search
@@ -762,6 +763,7 @@ function toStringArray(value: string | string[]): string[] {
             ref="tree"
             :parentNode="rootNode"
             :isRoot="true"
+            :inverted="true"
             :valid="valid"
             :invalid="invalid"
             :disabled="disabled"
@@ -797,7 +799,7 @@ function toStringArray(value: string | string[]): string[] {
     type="text"
     size="tiny"
     iconPosition="right"
-    class="mr-2 underline cursor-pointer"
+    class="surface-content mr-2 underline cursor-pointer"
     :class="{ 'ml-4': hasChildren && !displayAsSelect }"
   >
     Clear
