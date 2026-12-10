@@ -117,6 +117,16 @@ function assignedRole(page: Page, role: string) {
 }
 
 test("user crud", async ({ page }) => {
+  await expect(
+    page.getByRole("cell", { name: "anonymous", exact: true }),
+    "Expected anonymous user to be listed"
+  ).toBeVisible();
+
+  await expect(
+    page.getByRole("cell", { name: "admin", exact: true }),
+    "the signed-in user should not be listed"
+  ).toHaveCount(0);
+
   await page.getByRole("button", { name: "Create user" }).click();
   await page.locator("#new-user-modal-username-input").fill(E2E_TEST_USER);
   await page.locator("#new-user-modal-password-input").fill("short");
