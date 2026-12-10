@@ -45,6 +45,7 @@ const DEFAULT_TABLE_SETTINGS: ITableSettings = {
 const tableFeatures = {
   showSearch: true,
   showStickyHeader: true,
+  showViewDetails: false,
 };
 
 const tablePermissions = {
