@@ -250,11 +250,11 @@ watch(
     />
     <ChartLegend
       v-if="legendIsEnabled"
-      :legend-id="`${id}-legend`"
+      :legendId="`${id}-legend`"
       :data="legendData"
-      :enable-hovering="enableHoverEvents"
-      @legend-item-mouseover="(value:string) => onMouseOver(value)"
-      @legend-item-mouseout="(value:string) => onMouseOut(value)"
+      :enableHovering="enableHoverEvents"
+      @legendItemMouseover="(value:string) => onMouseOver(value)"
+      @legendItemMouseout="(value:string) => onMouseOut(value)"
       class="mb-2.5"
       :class="{
         'm-auto': legendIsEnabled && legendPosition?.name === 'bottom',
