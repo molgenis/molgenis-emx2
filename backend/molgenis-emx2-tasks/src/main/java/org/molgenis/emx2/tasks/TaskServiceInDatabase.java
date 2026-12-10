@@ -110,7 +110,7 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
   }
 
   private void issueToken(ScriptTask scriptTask) {
-    if (scriptTask.getSubmitUser() == null) {
+    if (scriptTask.getSubmitUser() == null || scriptTask.getStatus() == TaskStatus.ERROR) {
       return;
     }
     Username user = new Username(scriptTask.getSubmitUser());

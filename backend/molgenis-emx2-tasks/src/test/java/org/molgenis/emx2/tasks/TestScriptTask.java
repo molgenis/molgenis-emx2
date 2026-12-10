@@ -3,6 +3,7 @@ package org.molgenis.emx2.tasks;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.molgenis.emx2.Constants.ANONYMOUS_USER;
 import static org.molgenis.emx2.Constants.SYSTEM_SCHEMA;
+import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.tasks.ScriptType.BASH;
 import static org.molgenis.emx2.tasks.ScriptType.PYTHON;
 import static org.molgenis.emx2.tasks.TaskStatus.COMPLETED;
@@ -255,8 +256,47 @@ print('unreachable')
     assertFalse(task.toString().contains("Script started"));
   }
 
+  @Test
+  void cronRunChecksWhoNamedTheCronUser() throws InterruptedException {
+    String schemaName = TestScriptTask.class.getSimpleName() + "_cron";
+    SqlDatabase database = new SqlDatabase(true);
+    database.becomeAdmin();
+    database.dropCreateSchema(schemaName);
+    TaskServiceInDatabase taskService = new TaskServiceInDatabase(schemaName, null);
+    if (!database.hasUser(SUBMIT_USER)) {
+      database.addUser(SUBMIT_USER);
+    }
+    database.getSchema(schemaName).addMember(SUBMIT_USER, "Editor");
+    database.setActiveUser(SUBMIT_USER);
+    database
+        .getSchema(schemaName)
+        .getTable("Scripts")
+        .insert(
+            row("name", "namesAdmin", "type", "bash", "script", "echo ran", "cronUser", "admin"),
+            row(
+                "name",
+                "namesSelf",
+                "type",
+                "bash",
+                "script",
+                "echo ran",
+                "cronUser",
+                SUBMIT_USER.value()));
+    database.becomeAdmin();
+
+    Task namesAdmin = runToEnd(taskService, taskService.getScript("namesAdmin").asCronRun());
+    assertEquals(ERROR, namesAdmin.getStatus());
+    assertFalse(namesAdmin.toString().contains("Script started"));
+    assertEquals(
+        COMPLETED,
+        runToEnd(taskService, taskService.getScript("namesSelf").asCronRun()).getStatus());
+  }
+
   private static Task runToEnd(Task task) throws InterruptedException {
-    TaskServiceInDatabase taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, null);
+    return runToEnd(new TaskServiceInDatabase(SYSTEM_SCHEMA, null), task);
+  }
+
+  private static Task runToEnd(TaskService taskService, Task task) throws InterruptedException {
     Task submitted = taskService.getTask(taskService.submit(task));
     while (submitted.getStatus() != COMPLETED && submitted.getStatus() != ERROR) {
       Thread.sleep(100);
