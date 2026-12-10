@@ -30,7 +30,7 @@ const showMenu = ref<boolean>(false);
   >
     <template #popper>
       <ComponentActions
-        name="ColumnCharts"
+        name="PieCharts"
         :id="`${id}-toolbar`"
         :aria-controls="id"
         @add="$emit('add')"
@@ -44,7 +44,8 @@ const showMenu = ref<boolean>(false);
       <a href="../../StatisticalChartData" class="underline">
         Chart data table
       </a>
-      to add data.
+      to add data. Labels must be placed in the <em>xValue</em> column and
+      values go in the <em>yValue</em> column.
     </p>
     <div v-else class="group relative">
       <PieChart v-bind="props">
