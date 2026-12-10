@@ -16,7 +16,6 @@ export default defineNuxtConfig({
     configPath: "../tailwind-components/tailwind.config.js",
   },
   runtimeConfig: {
-    privateCatalogue: false,
     public: {
       emx2Theme: "molgenis",
       emx2Logo: "",
@@ -25,6 +24,7 @@ export default defineNuxtConfig({
       analyticsProvider: "",
       analyticsDomain: "",
       cohortOnly: false,
+      privateCatalogue: false,
       schema: "catalogue-demo",
       apiBase: apiBase("https://emx2.dev.molgenis.org/"),
     },

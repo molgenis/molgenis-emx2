@@ -5,6 +5,8 @@ import Container from "../../../../tailwind-components/app/components/Container.
 import Logo from "../../../../tailwind-components/app/components/Logo.vue";
 import LogoMobile from "../../../../tailwind-components/app/components/LogoMobile.vue";
 import MainNavigation from "../../components/MainNavigation.vue";
+import HeaderButton from "../../../../tailwind-components/app/components/HeaderButton.vue";
+import PrivateAccountMenu from "./PrivateAccountMenu.vue";
 
 const props = defineProps<{
   logoSrc?: string;
@@ -67,8 +69,9 @@ const menu = [
            <SearchBar />
         </div>-->
 
-        <!-- <HeaderButton label="Favorites" icon="star" />
-        <HeaderButton label="Account" icon="user" /> -->
+        <!-- <HeaderButton label="Favorites" icon="star" /> -->
+        <PrivateAccountMenu v-if="config.public.privateCatalogue" />
+        <HeaderButton v-else label="Account" icon="user" />
       </div>
 
       <div class="pt-5 xl:hidden">
@@ -80,8 +83,12 @@ const menu = [
           </div>
 
           <div class="flex gap-3">
-            <!-- <HeaderButton label="Favorites" icon="star" />
-            <HeaderButton label="Account" icon="user" /> -->
+            <!-- <HeaderButton label="Favorites" icon="star" /> -->
+            <PrivateAccountMenu
+              v-if="config.public.privateCatalogue"
+              iconOnly
+            />
+            <HeaderButton v-else label="Account" icon="user" />
           </div>
         </div>
 

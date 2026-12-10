@@ -25,7 +25,7 @@ export async function useTheme() {
     }
   );
 
-  theme.value = data.value;
+  theme.value = data.value ?? config.public.emx2Theme ?? "molgenis";
 
   return (route.query.theme as string) ?? theme.value;
 }

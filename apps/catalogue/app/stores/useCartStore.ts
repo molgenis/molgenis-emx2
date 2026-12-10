@@ -16,7 +16,9 @@ export const useCartStore = defineStore("cart", () => {
   const catalogueStoreUrl = ref<string>("");
   const catalogueStoreVersion = ref<string>("");
 
-  setCatalogueStoreVariables();
+  setCatalogueStoreVariables().catch((error) => {
+    console.error("Catalogue store settings could not be loaded", error);
+  });
 
   async function setCatalogueStoreVariables() {
     const { enabled, url, version } = await getCatalogueStoreConfig();

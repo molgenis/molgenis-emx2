@@ -14,7 +14,7 @@ export default defineConfig<ConfigOptions>({
       url: "http://127.0.0.1:3001",
       reuseExistingServer: !process.env.CI,
       timeout: 120 * 1000,
-      env: { PORT: "3001", NUXT_PRIVATE_CATALOGUE: "true" },
+      env: { PORT: "3001", NUXT_PUBLIC_PRIVATE_CATALOGUE: "true" },
     },
   ],
   testDir: "./tests",

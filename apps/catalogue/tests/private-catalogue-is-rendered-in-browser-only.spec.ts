@@ -19,7 +19,10 @@ test("private catalogue page is rendered in the browser only", async ({
   const html = (await response?.text()) ?? "";
   expect(html).toContain('data-ssr="false"');
   expect(html).not.toContain("IPEC");
-  await expect(page.getByRole("main")).toContainText("IPEC");
+  await expect(page).toHaveURL(/\/welcome\?redirectTo=(%2F|\/)IPEC$/);
+  await expect(
+    page.getByRole("heading", { name: "Welcome", level: 1 })
+  ).toBeVisible();
 });
 
 test("catalogue page is rendered on the server by default", async ({
