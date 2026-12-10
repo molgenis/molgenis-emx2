@@ -143,45 +143,45 @@ Statistical charts,,break y axis tick labels at,string,,,,,,,"(() => {
 Statistical charts,,Pie chart configuration,heading,,,,,,,"chartType?.name === ""Pie chart""",,,,,,pages
 Statistical charts,,pie chart margins,int,,,,,,,"chartType?.name === ""Pie chart""","(function () {
   if (pieChartMargins !== null && pieChartMargins < 0) {
-  return """"Margin cannot be less than 0""""
+    return ""Margin cannot be less than 0"";
   }
   if (pieChartMargins !== null && pieChartMargins > 50) {
-  return """"Margin cannot be more than 50""""
+    return ""Margin cannot be more than 50"";
   }
 })();",,25,,Change the margins of the pie chart. Horizontal and vertical margins are equal,pages
 Statistical charts,,pie chart as donut chart,bool,,,,,,,"chartType?.name === ""Pie chart""",,,TRUE,,"If true (default), the pie chart will be rendered as a donut chart",pages
-Statistical charts,,show pie chart labels,bool,,,,,,,"chartType?.name === ""Pie chart""",,,TRUE,,"If true (default), the labels of each slice will be displayed",pages
+Statistical charts,,show pie chart labels,bool,,,,,,,"chartType?.name === ""Pie chart""",,,FALSE,,"If true (default), the labels of each slice will be displayed",pages
 Statistical charts,,show pie chart values,bool,,,,,,,"chartType?.name === ""Pie chart""",,,TRUE,,"If true (default), the values of each slice will be displayed",pages
 Charts,,Legend,heading,,,,,,,"(() => {
-    if ([""Grouped bar chart"", ""Grouped column chart""].includes(chartType?.name)) {
+    if ([""Grouped bar chart"", ""Grouped column chart"", ""Pie chart""].includes(chartType?.name)) {
      return true;
     } else {
         return false;
     }
 })();",,,,sio:SIO_000468,,pages
 Charts,,legend is enabled,bool,,,,,,,"(() => {
-    if ([""Grouped bar chart"", ""Grouped column chart""].includes(chartType?.name)) {
+    if ([""Grouped bar chart"", ""Grouped column chart"", ""Pie chart""].includes(chartType?.name)) {
      return true;
     } else {
         return false;
     }
 })();",,,TRUE,sio:SIO_000468,"If true, a legend will be displayed",pages
 Charts,,legend position,ontology,,,,Data viz legend positions,,,"(() => {
-    if ([""Grouped bar chart"", ""Grouped column chart""].includes(chartType?.name) && legendIsEnabled) {
+    if ([""Grouped bar chart"", ""Grouped column chart"", ""Pie chart""].includes(chartType?.name) && legendIsEnabled) {
      return true;
     } else {
         return false;
     }
 })();",,,"={name:""top""}","sio:SIO_000468,sio:SIO_000056",The position of the legend in relation to the chart,pages
 Charts,,legend is horizontal,bool,,,,,,,"(() => {
-    if ([""Grouped bar chart"", ""Grouped column chart""].includes(chartType?.name) && legendIsEnabled) {
+    if ([""Grouped bar chart"", ""Grouped column chart"", ""Pie chart""].includes(chartType?.name) && legendIsEnabled) {
      return true;
     } else {
         return false;
     }
 })();",,,TRUE,sio:SIO_000468,"If true (default), the legend will be horizontally aligned. If false, the legend items will be aligned vertically",pages
 Charts,,legend marker type,ontology,,,,Data viz legend markers,,,"(() => {
-    if ([""Grouped bar chart"", ""Grouped column chart""].includes(chartType?.name) && legendIsEnabled) {
+    if ([""Grouped bar chart"", ""Grouped column chart"", ""Pie chart""].includes(chartType?.name) && legendIsEnabled) {
      return true;
     } else {
         return false;
