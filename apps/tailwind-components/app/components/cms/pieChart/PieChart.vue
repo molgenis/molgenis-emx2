@@ -79,9 +79,10 @@ const internalChartData = computed<IInternalPieChartData>(() => {
     return row;
   });
 
-  const pieData = data.map((row) => [row.xValue, parseFloat(row.yValue)]);
+  const pieData = data.map((row) => [row.xValue, row.yValue]);
   const keyLabels = data.map((row) => [row.xValue, row.xLabel || row.xValue]);
   const valueLabels = data.map((row) => [row.xValue, row.yLabel || row.yValue]);
+
   const output = {
     data: Object.fromEntries(pieData),
     keyLabels: Object.fromEntries(keyLabels),
@@ -168,10 +169,7 @@ const colorPalette = computed(() => {
     isGroupedChart: true,
   });
 
-  if (palette.legendData) {
-    legendData.value = palette.legendData;
-  }
-
+  legendData.value = palette.legendData as Record<string, string>;
   return palette.generator;
 });
 
@@ -249,7 +247,7 @@ watch(
       style="grid-area: context"
     />
     <ChartLegend
-      v-if="legendIsEnabled"
+      v-if="legendIsEnabled && legendData"
       :legendId="`${id}-legend`"
       :data="legendData"
       :enableHovering="enableHoverEvents"
@@ -329,8 +327,8 @@ watch(
             >
               {{
                 showPieChartValues && !showPieChartLabels
-                  ? setSegmentLabel(row.data[0])
-                  : setSegmentValue(row.data[0])
+                  ? setSegmentValue(row.data[0])
+                  : setSegmentLabel(row.data[0])
               }}
             </text>
           </g>
