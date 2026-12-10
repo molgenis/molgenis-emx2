@@ -23,8 +23,11 @@ export function useLayoutHead(route: RouteLocationNormalizedLoaded) {
       "data-theme": activeTheme,
     },
     link: [
-      { rel: "icon", href: () => faviconForTheme(activeTheme()) },
-      { rel: "apple-touch-icon", href: () => faviconForTheme(activeTheme()) },
+      {
+        key: "favicon",
+        rel: "icon",
+        href: () => faviconForTheme(activeTheme()),
+      },
     ],
     titleTemplate: (titleChunk: string | undefined): string | null => {
       if (titleChunk && config.public.siteTitle) {
