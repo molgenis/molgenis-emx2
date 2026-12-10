@@ -45,9 +45,9 @@ function onSignedIn() {
 </script>
 
 <template>
-  <Container class="flex flex-col items-center">
+  <Container class="flex flex-col items-center w-full">
     <PageHeader title="Sign in" />
-    <ContentBlock class="w-6/12" title="">
+    <ContentBlock class="w-full lg:w-6/12" title="">
       <SignInForm @signedIn="onSignedIn" />
     </ContentBlock>
   </Container>
