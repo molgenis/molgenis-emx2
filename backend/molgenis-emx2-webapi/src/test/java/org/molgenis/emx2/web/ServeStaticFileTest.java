@@ -79,6 +79,17 @@ class ServeStaticFileTest {
   }
 
   @Test
+  void testServeAppAsset_FaviconServedAsIcon() {
+    Context ctx = mock(Context.class);
+    when(ctx.status(anyInt())).thenReturn(ctx);
+    when(ctx.path()).thenReturn("/apps/test-app/test-assets/favicon.ico");
+
+    ServeStaticFile.serve(ctx);
+
+    verify(ctx).header("Content-Type", "image/x-icon");
+  }
+
+  @Test
   void testServeUI_AutoServeIndexHtml() {
     Context ctx = mock(Context.class);
     when(ctx.status(anyInt())).thenReturn(ctx);

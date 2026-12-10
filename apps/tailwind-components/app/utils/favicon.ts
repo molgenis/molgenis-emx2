@@ -1,6 +1,6 @@
 const faviconUrls = import.meta.glob<string>("../assets/img/*.ico", {
   eager: true,
-  query: "?url",
+  query: "?url&no-inline",
   import: "default",
 });
 
