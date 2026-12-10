@@ -153,12 +153,12 @@ def build_data(staging, model):
         reason = draft_reason(assignment, model, table, answers)
         row["mg_draft"] = bool(reason)
         if reason:
-            report.append({"kind": "draft", "table": table, "participant": row["participant"], "reason": reason, "rows": ""})
+            report.append({"kind": "draft", "table": table, "key": row["participant"], "reason": reason, "rows": ""})
         rows.setdefault(table, []).append(row)
 
     rows.update(fixed_tables(staging, users, user_country))
     for table in sorted(rows):
-        report.append({"kind": "count", "table": table, "participant": "", "reason": "", "rows": len(rows[table])})
+        report.append({"kind": "count", "table": table, "key": "", "reason": "", "rows": len(rows[table])})
     return Data(rows, report)
 
 
@@ -205,7 +205,7 @@ def fixed_tables(staging, users, user_country):
     }
 
 
-REPORT_HEADER = ("kind", "table", "participant", "reason", "rows")
+REPORT_HEADER = ("kind", "table", "key", "reason", "rows")
 
 
 def cell_text(value):

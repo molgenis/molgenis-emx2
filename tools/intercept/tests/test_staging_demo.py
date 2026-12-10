@@ -1,15 +1,13 @@
 import csv
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from intercept.data import build_data
+from intercept.model import CHOICES, RULES, build_model
 
-from intercept.data import build_data  # noqa: E402
-from intercept.model import CHOICES, RULES, build_model  # noqa: E402
+ROOT = Path(__file__).resolve().parents[3]
 
 DEMO = ROOT / "data" / "_demodata" / "applications" / "intercept_staging"
 MODEL = ROOT / "data" / "_models" / "specific" / "InterceptStaging.csv"

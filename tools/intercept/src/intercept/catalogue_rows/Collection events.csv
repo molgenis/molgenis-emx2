@@ -1,0 +1,4 @@
+resource,name,description
+INTERCEPT registry,PROBAND baseline,Baseline questionnaire answered by the proband
+INTERCEPT registry,FDR baseline,Baseline questionnaire answered by a first-degree relative
+INTERCEPT registry,RELATIVE baseline,Baseline questionnaire answered by a relative

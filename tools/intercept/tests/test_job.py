@@ -1,0 +1,152 @@
+import csv
+import io
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import unquote
+
+import pytest
+
+from intercept import job
+from intercept.data import build_data as real_build_data
+from intercept.model import ConversionError
+
+DEMO = Path(__file__).resolve().parents[3] / "data" / "_demodata" / "applications" / "intercept_staging"
+URL = "http://emx2.test"
+TOKEN = "t0ken"
+CATALOGUE_FILES = {
+    "Collections.csv", "Networks.csv", "Collection events.csv", "Tables.csv", "Variables.csv", "Variable values.csv"
+}
+
+
+class Server:
+    def __init__(self, target_model=None, target_tables=None, fail=None):
+        self.calls = []
+        self.target_model = target_model or "tableName\n"
+        self.target_tables = target_tables or {}
+        self.fail = fail or {}
+
+    def __call__(self, method, url, headers=None, files=None, timeout=None):
+        self.calls.append(SimpleNamespace(method=method, url=url, headers=headers or {}, files=files))
+        for part, status in self.fail.items():
+            if part in f"{method} {url}":
+                return SimpleNamespace(status_code=status, text="refused")
+        schema, _, rest = url.removeprefix(URL + "/").partition("/api/")
+        if method == "POST":
+            return SimpleNamespace(status_code=200, text="")
+        if schema == "intercept_staging":
+            return SimpleNamespace(status_code=200, text=(DEMO / f"{unquote(rest.removeprefix('csv/'))}.csv").read_text())
+        if rest == "csv":
+            return SimpleNamespace(status_code=200, text=self.target_model)
+        return SimpleNamespace(status_code=200, text=self.target_tables[unquote(rest.removeprefix("csv/"))])
+
+    def posts(self):
+        return [c for c in self.calls if c.method == "POST"]
+
+    def uploaded(self):
+        (post,) = self.posts()
+        name, content = post.files["file"][:2]
+        assert name.endswith(".zip")
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            return {n: archive.read(n).decode("utf-8") for n in archive.namelist()}
+
+
+@pytest.fixture(autouse=True)
+def environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("MOLGENIS_URL", URL)
+    monkeypatch.setenv("MOLGENIS_TOKEN", TOKEN)
+    monkeypatch.setenv("OUTPUT_FILE", str(tmp_path / "report.csv"))
+    return tmp_path / "report.csv"
+
+
+def report_rows(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def run_target(server, **kwargs):
+    job.run(source="intercept_staging", target="intercept", send=server, **kwargs)
+
+
+def test_the_target_run_posts_one_zip_of_the_model_and_one_csv_per_table(environment):
+    server = Server()
+    run_target(server)
+    assert [p.url for p in server.posts()] == [f"{URL}/intercept/api/zip"]
+    names = set(server.uploaded())
+    assert names >= {"molgenis.csv", "Participants.csv", "Samples.csv", "Relatives.csv", "Roles.csv", "Clinical centers.csv"}
+    assert {"Q_DEMO_PROBAND.csv", "Q_DEMO_RELATIVE.csv"} <= names
+    assert not names & CATALOGUE_FILES
+    assert {c.headers.get("x-molgenis-token") for c in server.calls} == {TOKEN}
+    assert not [c for c in server.calls if "tenant" in c.url or "questionnaire_roles" in c.url]
+    assert report_rows(environment)[0].keys() == {"kind": 0, "table": 0, "key": 0, "reason": 0, "rows": 0}.keys()
+
+
+def test_the_catalogue_run_posts_only_catalogue_tables_to_the_catalogue_schema():
+    server = Server()
+    job.run(source="intercept_staging", catalogue="catalogue", send=server)
+    assert [p.url for p in server.posts()] == [f"{URL}/catalogue/api/zip"]
+    assert set(server.uploaded()) == CATALOGUE_FILES
+    assert not [c for c in server.calls if "/intercept/" in c.url]
+
+
+def test_a_run_without_a_token_sends_none(monkeypatch):
+    monkeypatch.delenv("MOLGENIS_TOKEN")
+    server = Server()
+    run_target(server)
+    assert all("x-molgenis-token" not in c.headers for c in server.calls)
+
+
+def lose_an_answer(staging, model):
+    data = real_build_data(staging, model)
+    row = next(r for r in data.rows["Q_DEMO_PROBAND"] if r["GARDEN_TYPE"])
+    row["GARDEN_TYPE"] = ""
+    return data
+
+
+def test_a_lost_answer_stops_the_run_before_the_upload(monkeypatch):
+    monkeypatch.setattr(job, "build_data", lose_an_answer)
+    server = Server()
+    with pytest.raises(ConversionError, match="lost"):
+        run_target(server)
+    assert server.posts() == []
+
+
+@pytest.mark.parametrize(
+    "refused, status, uploads",
+    [
+        ("GET http://emx2.test/intercept_staging/api/csv/users", 401, 0),
+        ("GET http://emx2.test/intercept/api/csv", 403, 0),
+        ("POST", 401, 1),
+    ],
+)
+def test_an_http_error_on_a_read_or_on_the_upload_raises(refused, status, uploads):
+    server = Server(fail={refused: status})
+    with pytest.raises(ConversionError, match=str(status)):
+        run_target(server)
+    assert len(server.posts()) == uploads
+
+
+def test_a_target_row_that_left_staging_is_listed_and_does_not_fail(environment):
+    server = Server(
+        target_model="tableName\nParticipants\n",
+        target_tables={"Participants": "username\nGONE\nXB_P_S001\n"},
+    )
+    run_target(server)
+    extra = [r for r in report_rows(environment) if r["kind"] == "extra"]
+    assert [(r["table"], r["key"]) for r in extra] == [("Participants", "GONE")]
+    assert len(server.posts()) == 1
+
+
+@pytest.mark.parametrize("schemas", [{}, {"target": "a", "catalogue": "b"}])
+def test_a_run_names_exactly_one_of_target_and_catalogue(schemas):
+    server = Server()
+    with pytest.raises(ConversionError, match="exactly one"):
+        job.run(source="intercept_staging", send=server, **schemas)
+    assert server.calls == []
+
+
+@pytest.mark.parametrize("name", ["MOLGENIS_URL", "OUTPUT_FILE"])
+def test_a_missing_environment_variable_is_named(monkeypatch, name):
+    monkeypatch.delenv(name)
+    with pytest.raises(ConversionError, match=name):
+        run_target(Server())

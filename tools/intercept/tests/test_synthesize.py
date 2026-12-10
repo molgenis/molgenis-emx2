@@ -1,10 +1,7 @@
 import shutil
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from intercept.synthesize import PARTICIPANT_TABLES, synthesize  # noqa: E402
+from intercept.synthesize import PARTICIPANT_TABLES, synthesize
 
 DEMO = Path(__file__).resolve().parents[3] / "data" / "_demodata" / "applications" / "intercept_staging"
 DEMO_PARAMETERS = dict(
