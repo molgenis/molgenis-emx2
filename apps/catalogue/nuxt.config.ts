@@ -16,6 +16,8 @@ export default defineNuxtConfig({
     configPath: "../tailwind-components/tailwind.config.js",
   },
   runtimeConfig: {
+    privateSchemas: "",
+    privateCatalogues: "",
     public: {
       emx2Theme: "molgenis",
       emx2Logo: "",
