@@ -2,6 +2,7 @@ package org.molgenis.emx2.tasks;
 
 import static org.jooq.impl.DSL.name;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.Constants.ANONYMOUS_USER;
 import static org.molgenis.emx2.Constants.FILE_CONTENTS;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.or;
@@ -46,6 +47,9 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
 
   @Override
   public String submit(Task task) {
+    if (task instanceof ScriptTask scriptTask) {
+      issueToken(scriptTask);
+    }
     // we insert task to database
     save(task);
 
@@ -102,7 +106,26 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
   public ScriptTask getScript(String scriptName) {
     SqlSchema systemSchema = database.getSchema(this.systemSchemaName);
     ScriptTask scriptTask = retrieveTaskFromDatabase(systemSchema, scriptName);
-    return scriptTask.setServerUrl(hostUrl).token(JWTgenerator.createTemporaryToken(database));
+    return scriptTask.setServerUrl(hostUrl);
+  }
+
+  private void issueToken(ScriptTask scriptTask) {
+    if (scriptTask.getSubmitUser() == null) {
+      return;
+    }
+    Username user = new Username(scriptTask.getSubmitUser());
+    if (ANONYMOUS_USER.equals(user)) {
+      return;
+    }
+    database.tx(
+        db -> {
+          db.becomeAdmin();
+          if (db.hasUser(user)) {
+            scriptTask.token(JWTgenerator.createTemporaryToken(db, user));
+          } else {
+            scriptTask.setError("Cannot run script as user '" + user + "': user does not exist");
+          }
+        });
   }
 
   private ScriptTask retrieveTaskFromDatabase(Schema systemSchema, String scriptName) {
@@ -304,6 +327,14 @@ f.close()
             jobStatus.insert(
                 Arrays.stream(TaskStatus.values()).map(value -> row("name", value)).toList());
           } // else, migrations in the future
+
+          TableMetadata scriptsMetadata = schema.getTable("Scripts").getMetadata();
+          if (!scriptsMetadata.getColumnNames().contains("cronUser")) {
+            scriptsMetadata.add(
+                column("cronUser")
+                    .setDescription(
+                        "User whose rights a cron run gets. Without it, a cron run gets no MOLGENIS_TOKEN."));
+          }
 
           // check that there are no 'waiting' or 'running' tasks from before server restarted
           Table jobsTable = schema.getTable("Jobs");

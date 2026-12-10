@@ -103,6 +103,9 @@ public class ScriptTask extends Task {
         if (token != null) {
           builder.environment().put("MOLGENIS_TOKEN", token); // token for security use
         }
+        if (serverUrl != null) {
+          builder.environment().put("MOLGENIS_URL", serverUrl.toString());
+        }
         builder
             .environment()
             .put(
