@@ -47,15 +47,10 @@ pnpm preview
 
 ### Private catalogues
 
-Pages of a private catalogue are not rendered on the server. The server only
-sends the app, and the browser fetches the data from the backend. The page is
-sent with `Cache-Control: private, no-store`. Set at server start:
-
-- `NUXT_PRIVATE_SCHEMAS`: comma separated schemas. When the schema of this
-  server (`NUXT_PUBLIC_SCHEMA`) is listed, every page is private.
-- `NUXT_PRIVATE_CATALOGUES`: comma separated catalogues. A page is private when
-  the first segment of its path is listed, for example `ATHLETE` makes
-  `/ATHLETE/...` private.
+Start the server with `NUXT_PRIVATE_CATALOGUE=true` for a catalogue with private
+data. Its pages are then not rendered on the server: the server only sends the
+app, and the browser fetches the data from the backend. Pages are sent with
+`Cache-Control: private, no-store`.
 
 This only changes where pages are rendered. Access to the data is still decided
 by the schema permissions in the backend, and the backend (or the reverse proxy)

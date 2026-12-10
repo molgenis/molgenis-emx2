@@ -1,21 +1,19 @@
 import { expect, test } from "@nuxt/test-utils/playwright";
 
-test.beforeEach(async ({ context, baseURL }) => {
-  await context.addCookies([
-    {
-      name: "mg_allow_analytics",
-      value: "false",
-      domain: new URL(baseURL as string).hostname,
-      path: "/",
-    },
-  ]);
-});
+const privateCatalogueURL =
+  process.env.E2E_PRIVATE_CATALOGUE_URL || "http://localhost:3001/";
 
 test("private catalogue page is rendered in the browser only", async ({
   page,
-  goto,
 }) => {
-  const response = await goto("/IPEC", { waitUntil: "hydration" });
+  await page.context().addCookies([
+    {
+      name: "mg_allow_analytics",
+      value: "false",
+      url: privateCatalogueURL,
+    },
+  ]);
+  const response = await page.goto(new URL("IPEC", privateCatalogueURL).href);
   expect(response?.status()).toBe(200);
   expect(response?.headers()["cache-control"]).toBe("private, no-store");
   const html = (await response?.text()) ?? "";
@@ -24,7 +22,9 @@ test("private catalogue page is rendered in the browser only", async ({
   await expect(page.getByRole("main")).toContainText("IPEC");
 });
 
-test("public catalogue page is rendered on the server", async ({ goto }) => {
+test("catalogue page is rendered on the server by default", async ({
+  goto,
+}) => {
   const response = await goto("/all", { waitUntil: "hydration" });
   expect(response?.headers()["cache-control"]).not.toBe("private, no-store");
   const html = (await response?.text()) ?? "";
