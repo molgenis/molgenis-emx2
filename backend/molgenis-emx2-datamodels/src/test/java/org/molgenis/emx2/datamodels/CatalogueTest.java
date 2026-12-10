@@ -9,7 +9,7 @@ public class CatalogueTest extends TestLoaders {
 
   @Test
   void test06DataCatalogueLoader() throws Exception {
-    assertEquals(32, dataCatalogue.getTableNames().size());
+    assertEquals(33, dataCatalogue.getTableNames().size());
 
     // check compliance - when compliant, add: DCAT_AP_SHACL_FILES and HEALTH_RI_V2_SHACL_FILES
     adheresToShacl(dataCatalogue, "ejp-rd-vp");
