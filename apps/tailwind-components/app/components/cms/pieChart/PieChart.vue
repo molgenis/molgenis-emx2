@@ -21,8 +21,8 @@ const d3 = {
   interpolate,
 };
 
-import ChartTitle from "../ChartTitle.vue";
-import ChartLegend from "../ChartLegend/ChartLegend.vue";
+import ChartTitle from "../../viz/ChartTitle.vue";
+import ChartLegend from "../../viz/ChartLegend/ChartLegend.vue";
 
 import { asRoundedString } from "../../../utils/viz/asRoundedString.ts";
 import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
@@ -262,6 +262,7 @@ watch(
       style="grid-area: legend"
     />
     <div style="grid-area: chart">
+      <slot name="additionalChartInfo"></slot>
       <svg
         :id="id"
         :width="width"
