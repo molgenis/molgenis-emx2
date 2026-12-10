@@ -1,0 +1,109 @@
+tableName,tableType,columnName,columnType,key,required,readonly,refTable,refBack,refLabel,validation,visible,label,description,profiles
+clinical_center,,,,,,,,,,,,Clinical center,,InterceptStaging
+questionnaire_assignment,,,,,,,,,,,,Questionnaire assignment,,InterceptStaging
+questionnaire_question,,,,,,,,,,,,Questionnaire question,,InterceptStaging
+questionnaire_response,,,,,,,,,,,,Questionnaire response,,InterceptStaging
+questionnaire_response_session,,,,,,,,,,,,Questionnaire response session,,InterceptStaging
+questionnaire_translation,,,,,,,,,,,,Questionnaire translation,"Translations for questionnaire groups, questions, and response options.",InterceptStaging
+sample,,,,,,,,,,,,Sample,,InterceptStaging
+users,,,,,,,,,,,,Users,,InterceptStaging
+questionnaire,,,,,,,,,,,,Questionnaire,,InterceptStaging
+questionnaire_resp_option_qst,,,,,,,,,,,,Questionnaire resp option qst,Source table: questionnaire_response_option_question.,InterceptStaging
+roles,,,,,,,,,,,,Roles,,InterceptStaging
+users_relatives,,,,,,,,,,,,Users relatives,,InterceptStaging
+questionnaire_groups,,,,,,,,,,,,Questionnaire groups,,InterceptStaging
+questionnaire_roles,,,,,,,,,,,,Questionnaire roles,,InterceptStaging
+users_roles,,,,,,,,,,,,Users roles,,InterceptStaging
+questionnaire_response_option,,,,,,,,,,,,Questionnaire response option,,InterceptStaging
+tenant,,,,,,,,,,,,Tenant,,InterceptStaging
+clinical_center,,id,,1,true,true,,,,,,Id,,InterceptStaging
+clinical_center,,tenant_id,ref,,true,,tenant,,${code},,,Tenant id,,InterceptStaging
+clinical_center,,code,,,true,,,,,,,Code,,InterceptStaging
+questionnaire,,id,,1,true,true,,,,,,Id,Unique identifier for the questionnaire,InterceptStaging
+questionnaire,,code,,,false,,,,,,,Code,Unique code of the questionnaire,InterceptStaging
+questionnaire,,status,,,false,,,,,,,Status,"Status of the questionnaire (e.g., active, inactive)",InterceptStaging
+questionnaire,,frequency,int,,false,,,,,,,Frequency,Frequency of the questionnaire (in days),InterceptStaging
+questionnaire,,expiry,int,,false,,,,,,,Expiry,Expiry of the questionnaire (in days),InterceptStaging
+questionnaire_assignment,,id,,1,true,true,,,,,,Id,Unique identifier for the questionnaire assignment,InterceptStaging
+questionnaire_assignment,,user_id,ref,,false,,users,,${username},,,User id,Identifier of the user assigned to the questionnaire,InterceptStaging
+questionnaire_assignment,,questionnaire_id,ref,,false,,questionnaire,,${code},,,Questionnaire id,Identifier of the associated questionnaire,InterceptStaging
+questionnaire_assignment,,status,,,false,,,,,,,Status,"Status of the questionnaire assignment (e.g., pending, completed)",InterceptStaging
+questionnaire_assignment,,availability_date,date,,false,,,,,,,Availability date,Date when the questionnaire becomes available,InterceptStaging
+questionnaire_assignment,,due_date,date,,false,,,,,,,Due date,Due date for completing the questionnaire,InterceptStaging
+questionnaire_assignment,,creation_date,datetime,,false,,,,,,,Creation date,The record creation date,InterceptStaging
+questionnaire_assignment,,update_date,datetime,,false,,,,,,,Update date,The record update date,InterceptStaging
+questionnaire_assignment,,ordering,int,,false,,,,,,,Ordering,,InterceptStaging
+questionnaire_groups,,id,,1,true,true,,,,,,Id,Unique identifier for the group,InterceptStaging
+questionnaire_groups,,questionnaire_id,ref,,false,,questionnaire,,${code},,,Questionnaire id,Identifier of the associated questionnaire,InterceptStaging
+questionnaire_groups,,code,,,false,,,,,,,Code,Unique code of the group,InterceptStaging
+questionnaire_groups,,ordering,int,,false,,,,,,,Ordering,Ordering of the group,InterceptStaging
+questionnaire_question,,id,,1,true,true,,,,,,Id,Unique identifier for the question,InterceptStaging
+questionnaire_question,,group_id,ref,,false,,questionnaire_groups,,${code},,,Group id,Identifier of the associated group,InterceptStaging
+questionnaire_question,,code,,,false,,,,,,,Code,Unique code of the question,InterceptStaging
+questionnaire_question,,type,,,false,,,,,,,Type,Type of the question,InterceptStaging
+questionnaire_question,,required,bool,,false,,,,,,,Required,Indicates if the question is required,InterceptStaging
+questionnaire_question,,rule,text,,false,,,,,,,Rule,Rule associated with the question in JSONB format,InterceptStaging
+questionnaire_question,,condition,,,false,,,,,,,Condition,Condition associated with the question,InterceptStaging
+questionnaire_question,,ordering,int,,false,,,,,,,Ordering,Ordering of the question within the group,InterceptStaging
+questionnaire_resp_option_qst,,id,,1,true,true,,,,,,Id,Unique identifier for the response option question,InterceptStaging
+questionnaire_resp_option_qst,,question_id,ref,,false,,questionnaire_question,,${code},,,Question id,Identifier of the associated question,InterceptStaging
+questionnaire_resp_option_qst,,response_option_id,ref,,false,,questionnaire_response_option,,${code},,,Response option id,Identifier of the associated response option,InterceptStaging
+questionnaire_resp_option_qst,,ordering,int,,false,,,,,,,Ordering,Ordering of the response option question,InterceptStaging
+questionnaire_response,,id,,1,true,true,,,,,,Id,Unique identifier for the response,InterceptStaging
+questionnaire_response,,response_session_id,ref,,false,,questionnaire_response_session,,${id},,,Response session id,Identifier of the associated response session,InterceptStaging
+questionnaire_response,,question_id,ref,,false,,questionnaire_question,,${code},,,Question id,Identifier of the associated question,InterceptStaging
+questionnaire_response,,response_option_id,ref,,false,,questionnaire_response_option,,${code},,,Response option id,Identifier of the associated response option,InterceptStaging
+questionnaire_response,,value,,,false,,,,,,,Value,Value of the response (if applicable),InterceptStaging
+questionnaire_response,,creation_date,datetime,,false,,,,,,,Creation date,The record creation date,InterceptStaging
+questionnaire_response,,update_date,datetime,,false,,,,,,,Update date,The record update date,InterceptStaging
+questionnaire_response_option,,id,,1,true,true,,,,,,Id,Unique identifier for the response option,InterceptStaging
+questionnaire_response_option,,code,,,false,,,,,,,Code,Unique code of the response option,InterceptStaging
+questionnaire_response_option,,type,,,false,,,,,,,Type,Type of the response option,InterceptStaging
+questionnaire_response_session,,id,,1,true,true,,,,,,Id,Unique identifier for the response session,InterceptStaging
+questionnaire_response_session,,questionnaire_assignment_id,ref,,false,,questionnaire_assignment,,${id},,,Questionnaire assignment id,Identifier of the associated questionnaire assignment,InterceptStaging
+questionnaire_response_session,,insert_by_user_id,ref,,false,,users,,${username},,,Insert by user id,Identifier of the user who created the response session,InterceptStaging
+questionnaire_response_session,,current_group_id,ref,,false,,questionnaire_groups,,${code},,,Current group id,Identifier of the current group in the response session,InterceptStaging
+questionnaire_response_session,,start_date,date,,false,,,,,,,Start date,Start date of the response session,InterceptStaging
+questionnaire_response_session,,end_date,date,,false,,,,,,,End date,End date of the response session,InterceptStaging
+questionnaire_response_session,,creation_date,datetime,,false,,,,,,,Creation date,The record creation date,InterceptStaging
+questionnaire_response_session,,update_date,datetime,,false,,,,,,,Update date,The record update date,InterceptStaging
+questionnaire_roles,,questionnaire_id,ref,1,true,true,questionnaire,,${code},,,Questionnaire id,Identifier of the associated questionnaire,InterceptStaging
+questionnaire_roles,,role_id,ref,1,true,true,roles,,${name},,,Role id,Identifier of the associated role,InterceptStaging
+questionnaire_translation,,id,,1,true,true,,,,,,Id,Deterministic translation row identifier.,InterceptStaging
+questionnaire_translation,,entity_type,,,true,,,,,,,Entity type,"One of questionnaire, group, question, response_option.",InterceptStaging
+questionnaire_translation,,entity_code,,,true,,,,,,,Entity code,Code from the questionnaire data model.,InterceptStaging
+questionnaire_translation,,language,,,true,,,,,,,Language,ISO language code from the source JSON filename.,InterceptStaging
+questionnaire_translation,,field,,,true,,,,,,,Field,"Translated field name, for example title or description.",InterceptStaging
+questionnaire_translation,,text,text,,true,,,,,,,Text,Translated text.,InterceptStaging
+roles,,id,,1,true,true,,,,,,Id,,InterceptStaging
+roles,,name,,,false,,,,,,,Name,,InterceptStaging
+sample,,id,,1,true,true,,,,,,Id,,InterceptStaging
+sample,,user_id,ref,,true,,users,,${username},,,User id,,InterceptStaging
+sample,,code,,,false,,,,,,,Code,,InterceptStaging
+sample,,ordering,int,,true,,,,,,,Ordering,,InterceptStaging
+sample,,status,,,false,,,,,,,Status,,InterceptStaging
+sample,,registration_date,date,,false,,,,,,,Registration date,,InterceptStaging
+sample,,creation_date,datetime,,true,,,,,,,Creation date,,InterceptStaging
+sample,,update_date,datetime,,false,,,,,,,Update date,,InterceptStaging
+tenant,,id,,1,true,true,,,,,,Id,,InterceptStaging
+tenant,,code,,,true,,,,,,,Code,,InterceptStaging
+users,,id,,1,true,true,,,,,,Id,,InterceptStaging
+users,,status,int,,false,,,,,,,Status,,InterceptStaging
+users,,username,,,false,,,,,,,Username,,InterceptStaging
+users,,creation_date,datetime,,false,,,,,,,Creation date,,InterceptStaging
+users,,deactivation_date,datetime,,false,,,,,,,Deactivation date,,InterceptStaging
+users,,last_login_date,datetime,,false,,,,,,,Last login date,,InterceptStaging
+users,,center_id,ref,,false,,clinical_center,,${code},,,Center id,Indicates the clinic center for a user,InterceptStaging
+users,,preferred_language,,,false,,,,,,,Preferred language,Indicates the preferred language for a user,InterceptStaging
+users,,samples,refback,,,,sample,user_id,,,,Samples,Reverse reference to sample.user_id.,InterceptStaging
+users,,relatives,refback,,,,users_relatives,proband_id,,,,Relatives,Reverse reference to users_relatives.proband_id.,InterceptStaging
+users,,related_users,refback,,,,users_relatives,relative_id,,,,Related users,Reverse reference to users_relatives.relative_id.,InterceptStaging
+users,,role_assignments,refback,,,,users_roles,user_id,,,,Role assignments,Reverse reference to users_roles.user_id.,InterceptStaging
+users_relatives,,id,,1,true,true,,,,,,Id,Unique identifier for the relative record,InterceptStaging
+users_relatives,,proband_id,ref,,true,,users,,${username},,,Proband id,"Unique identifier for the proband (the user to whom the relative is related, could be a PROBAND or a FDR)",InterceptStaging
+users_relatives,,relative_id,ref,,true,,users,,${username},,,Relative id,Unique identifier for the relative (the user who is a relative of the proband),InterceptStaging
+users_relatives,,kinship,,,true,,,,,,,Kinship,Type of kinship between the proband and the relative,InterceptStaging
+users_relatives,,creation_date,datetime,,false,,,,,,,Creation date,,InterceptStaging
+users_relatives,,update_date,datetime,,false,,,,,,,Update date,,InterceptStaging
+users_roles,,user_id,ref,1,true,true,users,,${username},,,User id,,InterceptStaging
+users_roles,,roles_id,ref,1,true,true,roles,,${name},,,Roles id,,InterceptStaging

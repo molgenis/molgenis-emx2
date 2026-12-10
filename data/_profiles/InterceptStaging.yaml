@@ -1,0 +1,6 @@
+---
+name: INTERCEPT staging
+description: INTERCEPT staging tables of the pseudonymised questionnaire export, with invented demo data
+profileTags: InterceptStaging
+
+demoData: _demodata/applications/intercept_staging
