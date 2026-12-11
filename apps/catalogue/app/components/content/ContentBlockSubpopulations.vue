@@ -5,7 +5,7 @@ import TableCell from "../../../../tailwind-components/app/components/TableCell.
 import TableHead from "../../../../tailwind-components/app/components/TableHead.vue";
 import TableHeadRow from "../../../../tailwind-components/app/components/TableHeadRow.vue";
 import TableRow from "../../../../tailwind-components/app/components/TableRow.vue";
-import IconButton from "../../../../tailwind-components/app/components/IconButton.vue";
+import IconButton from "../../../../tailwind-components/app/components/button/IconButton.vue";
 defineProps({
   title: {
     type: String,
