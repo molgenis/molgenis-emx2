@@ -10,8 +10,8 @@ import type {
 
 import type { IChartData } from "../../types/cms";
 
-import { select, scaleBand, scaleLinear } from "d3";
-const d3 = { select, scaleLinear, scaleBand };
+import { select, scaleBand, scaleLinear, min, max } from "d3";
+const d3 = { select, scaleLinear, scaleBand, min, max };
 
 /**
  * @name setChartLegendLayoutCss
@@ -65,21 +65,42 @@ export function breakXAxisLabels(svg: any, breakXAxisLabelsAt: string) {
  *
  * @returns an object containing the limit (i.e., max value) and ticks
  */
-export function generateAxisTickData(
-  data: IChartData[],
-  key: string,
-  minValue?: number,
-  maxValue?: number
-): NumericAxisTickData {
-  const values: number[] = [
-    ...data.map((row: Record<string, any>) => row[key] as number),
-  ];
-  const max: number = maxValue || Math.max(...values);
-  let min: number = minValue || Math.min(...values);
+
+interface IGenerateAxisTickData {
+  data: IChartData[] | number[];
+  minValue?: number;
+  maxValue?: number;
+}
+
+export function generateAxisTickData({
+  data,
+  minValue,
+  maxValue,
+}: IGenerateAxisTickData): NumericAxisTickData {
+  let values: number[] = [0];
+  let ticks: number[] = [0];
+  let hasCustomTicks = false;
+
+  if (typeof data[0] === "object") {
+    values = (data as IChartData[])
+      .filter((row: IChartData) => row.yValue !== null)
+      .map((row: IChartData) => parseFloat(row.yValue));
+  } else {
+    values = data as number[];
+    ticks = data as number[];
+    hasCustomTicks = true;
+  }
+
+  const max = maxValue || (d3.max(values) as number);
+  let min = minValue || (d3.min(values) as number);
   if (min > 0) {
     min = 0;
   }
-  const ticks = d3.scaleLinear().domain([min, max]).nice().ticks();
+
+  if (!hasCustomTicks) {
+    ticks = d3.scaleLinear().domain([min, max]).nice().ticks();
+  }
+
   const limit = Math.max(...ticks);
   return { limit: limit, ticks: ticks, max: max, min: min };
 }

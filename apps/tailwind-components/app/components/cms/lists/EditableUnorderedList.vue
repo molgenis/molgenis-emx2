@@ -16,6 +16,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits([
+  "add",
   "edit",
   "delete",
   "move",
@@ -39,6 +40,7 @@ const showMenu = ref<boolean>(false);
         name="UnorderedLists"
         :id="`${id}-toolbar`"
         :aria-controls="id"
+        @add="$emit('add')"
         @edit="$emit('edit')"
         @delete="$emit('delete')"
         @move="$emit('move', $event)"
