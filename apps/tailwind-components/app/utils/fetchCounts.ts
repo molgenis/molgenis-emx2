@@ -2,7 +2,6 @@ import type { IGraphQLFilter } from "../../types/filters";
 import type { ITreeNode } from "../../types/types";
 import { getColumnIds } from "../composables/fetchTableData";
 import { setNestedValue } from "./buildGqlFilter";
-import { columnValueToLabel, rowToLabel } from "./toLabel";
 import { BOOL_LABELS, isBoolColumnType } from "./filterUtils";
 
 export interface CountedOption extends Omit<ITreeNode, "children"> {
