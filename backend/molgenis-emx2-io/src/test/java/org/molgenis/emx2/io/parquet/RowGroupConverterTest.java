@@ -44,8 +44,8 @@ class RowGroupConverterTest {
     @ParameterizedTest
     @EnumSource(
         value = TimeUnit.class,
-        names = {"MICROS", "NANOS"})
-    void givenTimestampNotInMillis_whenCreatingConverter_thenThrow(TimeUnit unit) {
+        names = {"MILLIS", "NANOS"})
+    void givenTimestampNotInMicros_whenCreatingConverter_thenThrow(TimeUnit unit) {
       MessageType schema =
           Types.buildMessage()
               .optional(PrimitiveTypeName.INT64)
@@ -58,7 +58,7 @@ class RowGroupConverterTest {
       assertEquals(
           "Parquet column 'bakedAt' is a timestamp in "
               + unit
-              + ", only timestamps in MILLIS are supported",
+              + ", only timestamps in MICROS are supported",
           exception.getMessage());
     }
 
@@ -164,13 +164,13 @@ class RowGroupConverterTest {
           new RowGroupConverter(
               Types.buildMessage()
                   .optional(PrimitiveTypeName.INT64)
-                  .as(LogicalTypeAnnotation.timestampType(false, TimeUnit.MILLIS))
+                  .as(LogicalTypeAnnotation.timestampType(false, TimeUnit.MICROS))
                   .named("bakedAt")
                   .named("Row"));
 
-      Object value = convert(converter, column -> column.addLong(1_795_415_415_123L));
+      Object value = convert(converter, column -> column.addLong(1_795_415_415_123_456L));
 
-      assertEquals(LocalDateTime.of(2026, Month.NOVEMBER, 23, 6, 30, 15, 123_000_000), value);
+      assertEquals(LocalDateTime.of(2026, Month.NOVEMBER, 23, 6, 30, 15, 123_456_000), value);
     }
 
     @Test
