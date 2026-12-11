@@ -59,6 +59,14 @@ Every quick-and-dirty choice gets one row. "Clean" describes what a mergeable ve
 | 4.3 | 4 | A conflict stops the whole save; the user must copy, reload and redo | Coarse; loses time with many rows | Save the rows without conflict; show "yours / theirs" per conflicting cell and let the user pick | Yes | M | — |
 | 4.4 | 4 | Version per row (timestamp) | Two people who change different columns of the same row get a conflict | Compare the original values of only the edited cells (send them as a precondition) | Yes | M | — |
 | 4.5 | 4 | Who changed the row comes from `mg_updatedBy` | The changelog (`mg_changelog`) has the details but is opt-in and only for managers | Show the changed values from the changelog when it is on | Yes | S | — |
+| 5.1 | 5 | A separate page `/{schema}/{table}/form` that uses `useForm` and `FormField` directly; `EditModal` and `Fields` are not changed | The steps logic lives in a page of `apps/ui`, not in the shared library | A `SteppedForm` component in `tailwind-components`, used by this page and by an opt-in mode of `EditModal` | Yes | M | — |
+| 5.2 | 5 | Insert only | Editing an existing row in steps is not possible | Load the row by key, as `[entity].vue` does | Yes | S | — |
+| 5.3 | 5 | A refback (here: medications) cannot be filled in before the row is saved ("This Medication can only be filled in after you have saved") | A repeating group, as in REDCap, is a core survey feature | Keep the child rows in the client and insert parent and children in **one** GraphQL request; that already runs as one transaction | Yes | M | Playwright run, step 3 |
+| 5.4 | 5 | A step is validated by calling `onBlurColumn` for each field | Marks all fields as visited; uses an event handler as an API | `useForm.validateColumns(ids)` returning the errors | Yes | S | — |
+| 5.5 | 5 | — (finding) | **One invalid expression breaks the whole form** with a 500 page (`Unexpected identifier 'medication'`). The model upload accepted `uses medication === true` (column name with a space instead of the id `usesMedication`) | Check expressions when the model is saved (the backend has `JavaScriptParser`); catch errors per expression in `useForm`; and the step 6 DSL, which can give a message like "column `uses medication` is called `usesMedication` in expressions" | Yes | S | My own demo model had this error; fixed in this PR |
+| 5.6 | 5 | The pregnancy step is hidden by the `visible` of its field, not of the section | The `visible` of a SECTION is ignored by the Tailwind form; a datamanager must repeat the condition on every field | Use the `visible` of SECTION and HEADING (done on the `feat/yaml-model-format` branch) | Yes | S | — |
+| 5.7 | 5 | The error count on the active step is red on blue | Low contrast | Use a badge with theme colours | Yes | S | Screenshot |
+| 5.8 | 5 | No "save and continue later" | Long forms need it; `mg_draft` exists | Save as draft after each step | Yes | S | — |
 | 1.6 | 1 | Endpoint `POST /{schema}/api/json/{table}/_validate` next to the JSON rows API | Ad-hoc route; not in OpenAPI or GraphQL | A `dryRun: true` argument on the GraphQL `insert`/`update`/`save` mutations and on `/api/json` | Yes | S | — |
 
 ## Measurements
@@ -97,6 +105,12 @@ Playwright on the dev server, `Sample` table:
 | Edit 2 rows + paste 2 new rows (decimal comma, `31-12-2026`), Check, Save | `upserted 4 records`; values verified with the JSON rows API |
 
 `?clientvalidation=off` turns off the live validation to compare; it made no visible difference at 200 rows.
+
+### Step 5: form in steps
+
+Playwright on `/poc intake/Patient/form`: steps are the SECTIONs of the model; the pregnancy step appears when `sex` is `female`; the description of a SECTION is the intro of its step; `weeks = 50` is refused on Next with the message of the `validation` expression; Submit saved the row (checked with the JSON rows API).
+
+**Conclusion:** with the model as it is, a stepped page already gives most of the "survey feel". What is missing is in the shortcut log: repeating groups (5.3), robust expressions (5.5) and section-level conditions (5.6).
 
 ## Open points (not covered by the PoC)
 
