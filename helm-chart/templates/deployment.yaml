@@ -130,6 +130,8 @@ spec:
               value: {{ .Values.ssrCatalogue.environment.analyticsKey | quote }}
             - name: NUXT_PUBLIC_SCHEMA
               value: {{ .Values.ssrCatalogue.environment.schema | quote }}
+            - name: NUXT_PUBLIC_PRIVATE_CATALOGUE
+              value: {{ .Values.ssrCatalogue.environment.privateCatalogue | quote }}
       volumes:
         - name: postgres-initdb
           configMap:

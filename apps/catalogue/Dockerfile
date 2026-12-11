@@ -50,6 +50,9 @@ ENV NUXT_PUBLIC_ANALYTICS_PROVIDER=$NUXT_PUBLIC_ANALYTICS_PROVIDER
 # Optional domain for analytics provider
 ENV NUXT_PUBLIC_ANALYTICS_DOMAIN=$NUXT_PUBLIC_ANALYTICS_DOMAIN
 
+# Set feature flag for private catalogue (pages are rendered in the browser only)
+ENV NUXT_PUBLIC_PRIVATE_CATALOGUE=$NUXT_PUBLIC_PRIVATE_CATALOGUE
+
 ## Start the server
 CMD node .output/server/index.mjs
 

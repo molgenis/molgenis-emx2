@@ -3,6 +3,12 @@ NAME=$1
 TAG_NAME=$2
 DELETE=$3
 BUILD_MODE=$4
+PRIVATE_CATALOGUE=${5:-false}
+
+if [ "$PRIVATE_CATALOGUE" != "true" ] && [ "$PRIVATE_CATALOGUE" != "false" ]; then
+  echo "PRIVATE_CATALOGUE (5th argument) must be true or false, got: $PRIVATE_CATALOGUE"
+  exit 1
+fi
 
 CATALOGUE="${NAME/emx2/catalogue}"
 
@@ -10,6 +16,7 @@ echo "Using namespace $NAME"
 echo "Using docker tag_name $TAG_NAME"
 echo "Using catalogue name $CATALOGUE"
 echo "Delete=$DELETE"
+echo "Private catalogue=$PRIVATE_CATALOGUE"
 
 REPO=molgenis/molgenis-emx2
 REPO2=molgenis/ssr-catalogue
@@ -58,6 +65,7 @@ helm upgrade --install ${NAME} ./helm-chart --namespace ${NAME} \
 --set ssrCatalogue.image.repository=$REPO2 \
 --set ssrCatalogue.environment.siteTitle="Preview Catalogue" \
 --set ssrCatalogue.environment.apiBase=https://${NAME}.dev.molgenis.org/ \
+--set ssrCatalogue.environment.privateCatalogue=${PRIVATE_CATALOGUE} \
 --set includeTypeTestDemo=true \
 --set catalogue.includeCatalogueDemo=true \
 --set directory.includeDirectoryDemo=true \

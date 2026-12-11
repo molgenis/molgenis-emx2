@@ -24,6 +24,7 @@ export default defineNuxtConfig({
       analyticsProvider: "",
       analyticsDomain: "",
       cohortOnly: false,
+      privateCatalogue: false,
       schema: "catalogue-demo",
       apiBase: apiBase("https://emx2.dev.molgenis.org/"),
     },
