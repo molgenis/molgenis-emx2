@@ -55,7 +55,15 @@ const selectColumnStyle = {
   width: `${STICKY_SELECT_COLUMN_WIDTH}px`,
 };
 
-const sidebarCollapsed = ref(false);
+const sidebarCollapsedByUser = ref<boolean>();
+const sidebarCollapsed = computed({
+  get: () =>
+    sidebarCollapsedByUser.value ??
+    props.filters?.visibleFilterIds.value.length === 0,
+  set: (collapsed) => {
+    sidebarCollapsedByUser.value = collapsed;
+  },
+});
 const showStickyHeader = ref(false);
 const tableContainer = ref<HTMLElement | null>(null);
 const tableHeaderFixed = ref<HTMLElement | null>(null);
