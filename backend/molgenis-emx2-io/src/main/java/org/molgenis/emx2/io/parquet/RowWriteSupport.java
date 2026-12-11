@@ -14,8 +14,12 @@ import org.apache.parquet.hadoop.api.WriteSupport;
 import org.apache.parquet.io.api.Binary;
 import org.apache.parquet.io.api.RecordConsumer;
 import org.molgenis.emx2.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class RowWriteSupport extends WriteSupport<Row> {
+
+  private static final Logger logger = LoggerFactory.getLogger(RowWriteSupport.class);
 
   private final SequencedMap<String, ColumnType> columnTypes = new LinkedHashMap<>();
   private RecordConsumer consumer;
@@ -73,6 +77,8 @@ public class RowWriteSupport extends WriteSupport<Row> {
         }
         index++;
       }
+    } catch (Exception e) {
+      throw new MolgenisException("Unable to write row to parquet: " + row, e);
     } finally {
       consumer.endMessage();
     }
