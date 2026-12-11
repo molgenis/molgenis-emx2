@@ -7,8 +7,8 @@ const mainCss = readFileSync(
   "utf-8"
 );
 
-function surfaceInvertedRule(): string {
-  const start = mainCss.indexOf(".surface-inverted {");
+function surfaceRule(selector: string): string {
+  const start = mainCss.indexOf(`${selector} {`);
   const end = mainCss.indexOf("}", start);
   return mainCss.slice(start, end);
 }
@@ -26,7 +26,7 @@ const REPOINTED_ROLES: [role: string, target: string][] = [
 
 describe(".surface-inverted in main.css", () => {
   it("repoints every text role to a token that stays readable on an inverted surface", () => {
-    const rule = surfaceInvertedRule();
+    const rule = surfaceRule(".surface-inverted");
     const missing = REPOINTED_ROLES.filter(
       ([role, target]) => !rule.includes(`${role}: var(${target});`)
     ).map(([role]) => role);
@@ -35,5 +35,17 @@ describe(".surface-inverted in main.css", () => {
       missing,
       `missing or wrong repoint for: ${missing.join(", ")}`
     ).toEqual([]);
+  });
+});
+
+describe(".surface-content in main.css", () => {
+  it("repoints text buttons and neutral icons to the contrast colour", () => {
+    const rule = surfaceRule(".surface-content");
+    expect(rule).toContain(
+      "--text-color-button-text: var(--text-color-title-contrast);"
+    );
+    expect(rule).toContain(
+      "--text-color-icon-neutral: var(--text-color-title-contrast);"
+    );
   });
 });

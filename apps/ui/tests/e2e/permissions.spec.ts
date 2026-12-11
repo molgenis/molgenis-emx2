@@ -131,7 +131,7 @@ test.describe("when selecting a permission for a row", () => {
     await signin(page, "admin", "admin");
     await page.goto(route + SCHEMA_PATH + "/Pet");
 
-    await page.getByRole("button", { name: "Add Pet" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("combobox", { name: "Access group" }).click();
     await page.getByRole("option", { name: DRAGON_KEEPER }).click();
 
