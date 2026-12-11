@@ -2,6 +2,7 @@ package org.molgenis.emx2.tasks;
 
 import static org.jooq.impl.DSL.name;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.Constants.ANONYMOUS_USER;
 import static org.molgenis.emx2.Constants.FILE_CONTENTS;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.or;
@@ -46,6 +47,9 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
 
   @Override
   public String submit(Task task) {
+    if (task instanceof ScriptTask scriptTask) {
+      issueToken(scriptTask);
+    }
     // we insert task to database
     save(task);
 
@@ -102,7 +106,32 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
   public ScriptTask getScript(String scriptName) {
     SqlSchema systemSchema = database.getSchema(this.systemSchemaName);
     ScriptTask scriptTask = retrieveTaskFromDatabase(systemSchema, scriptName);
-    return scriptTask.setServerUrl(hostUrl).token(JWTgenerator.createTemporaryToken(database));
+    return scriptTask.setServerUrl(hostUrl);
+  }
+
+  private void issueToken(ScriptTask scriptTask) {
+    if (scriptTask.getSubmitUser() == null || scriptTask.getStatus() == TaskStatus.ERROR) {
+      return;
+    }
+    Username user = new Username(scriptTask.getSubmitUser());
+    if (ANONYMOUS_USER.equals(user)) {
+      return;
+    }
+    database.tx(
+        db -> {
+          db.becomeAdmin();
+          if (db.hasUser(user)) {
+            scriptTask.token(JWTgenerator.createTemporaryToken(db, user));
+          } else {
+            scriptTask.setError("Cannot run script as user '" + user + "': user does not exist");
+          }
+        });
+  }
+
+  private static Column cronUserColumn() {
+    return column("cronUser")
+        .setDescription(
+            "User whose rights a cron run gets. Without it, a cron run gets no MOLGENIS_TOKEN.");
   }
 
   private ScriptTask retrieveTaskFromDatabase(Schema systemSchema, String scriptName) {
@@ -210,6 +239,9 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
                       .setDescription(
                           "Upload a file required for running the script. A ZIP file will be automatically extracted."));
             }
+            if (!scriptsMetadata.getColumnNames().contains("cronUser")) {
+              scriptsMetadata.add(cronUserColumn());
+            }
           } else {
             Table scripTypes =
                 schema.create(table("ScriptTypes").setTableType(TableType.ONTOLOGIES));
@@ -242,6 +274,7 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
                         column("failureAddress")
                             .setType(ColumnType.EMAIL)
                             .setDescription("Email address to be notified when a job fails"),
+                        cronUserColumn(),
                         column("cron")
                             .setDescription(
                                 "If you want to run this script regularly you can add a cron expression. Cron expression. A cron expression is a string comprised of 6 or 7 fields separated by white space. These fields are: Seconds, Minutes, Hours, Day of month, Month, Day of week, and optionally Year. Use * for any and ? for ignore.Note you cannot set 'day of week' and 'day of month' at same time (use ? for one of them). An example input is 0 0 12 * * ? for a job that fires at noon every day. See http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/tutorial-lesson-06.html")));
@@ -280,7 +313,8 @@ import os;
 import sys
 # you can get parameters via sys.argv[1]
 print('Hello, world!')
-print("MOLGENIS_TOKEN="+os.environ['MOLGENIS_TOKEN']);
+print("MOLGENIS_URL="+os.environ.get('MOLGENIS_URL', ''))
+print("MOLGENIS_TOKEN is " + ("set" if 'MOLGENIS_TOKEN' in os.environ else "not set"))
 if len(sys.argv) >= 2:
     print("sys.argv[1]="+sys.argv[1]);
 OUTPUT_FILE=os.environ['OUTPUT_FILE'];

@@ -64,17 +64,3 @@ print(""OUTPUT_FILE=""+os.environ['OUTPUT_FILE']);
 f = open(OUTPUT_FILE, ""a"")
 f.write(""Readme"")
 f.close()",numpy==2.2.4,venv,venv.zip,txt,,,,false
-hello world,python,"import os;
-import numpy as np
-import sys
-# you can get parameters via sys.argv[1]
-print('Hello, world!')
-a = np.array([1, 2, 3, 4, 5, 6])
-print(""MOLGENIS_TOKEN=""+os.environ['MOLGENIS_TOKEN']);
-if len(sys.argv) >= 2:
-    print(""sys.argv[1]=""+sys.argv[1]);
-OUTPUT_FILE=os.environ['OUTPUT_FILE'];
-print(""OUTPUT_FILE=""+os.environ['OUTPUT_FILE']);
-f = open(OUTPUT_FILE, ""a"")
-f.write(""Readme"")
-f.close()",numpy==2.2.4,,,txt,,,,false
