@@ -73,7 +73,7 @@ const savingDraft = computed(
 
 watch(
   visible,
-  (newValue: boolean, oldValue: boolean) => {
+  (newValue, oldValue) => {
     if (newValue && !oldValue) {
       form = useForm(props.metadata, formValues, () => props.constantValues);
     }

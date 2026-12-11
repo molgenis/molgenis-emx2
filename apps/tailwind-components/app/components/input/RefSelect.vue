@@ -1,43 +1,43 @@
 <script lang="ts" setup>
-import {
-  ref,
-  computed,
-  watch,
-  onMounted,
-  useTemplateRef,
-  shallowRef,
-} from "vue";
 import { useIntersectionObserver } from "@vueuse/core";
 import type { Ref } from "vue";
+import {
+  computed,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 
-import InputSearch from "./Search.vue";
-import InputListbox from "./Listbox.vue";
+import ButtonText from "../button/Text.vue";
 import DisplayRecord from "../display/Record.vue";
+import TextNoResultsMessage from "../text/NoResultsMessage.vue";
+import InputGroupContainer from "./InputGroupContainer.vue";
+import InputListbox from "./Listbox.vue";
 import InputRefSelectContainer from "./RefSelect/Container.vue";
 import InputRefSelectInputOption from "./RefSelect/InputOption.vue";
 import InputRefSelectToggle from "./RefSelect/Toggle.vue";
 import InputRefSelectToolbar from "./RefSelect/Toolbar.vue";
-import InputGroupContainer from "./InputGroupContainer.vue";
-import TextNoResultsMessage from "../text/NoResultsMessage.vue";
-import ButtonText from "../button/Text.vue";
+import InputSearch from "./Search.vue";
 
 import { fetchGraphql } from "#imports";
 import fetchTableData from "../../composables/fetchTableData";
+import { rowToLabel } from "../../utils/toLabel";
 
-import type { IQueryMetaData } from "../../../../metadata-utils/src/IQueryMetaData";
-import { visibleColumns } from "../../utils/visibleColumns";
 import { fetchTableMetadata } from "#imports";
-import type { ITableDataResponse } from "../../composables/fetchTableData";
-import type { IInputProps } from "../../../types/types";
+import type { IQueryMetaData } from "../../../../metadata-utils/src/IQueryMetaData";
 import type {
   IColumn,
+  IInputValue,
+  IInputValueLabel,
   ITableMetaData,
   columnValueObject,
   recordValue,
-  IInputValue,
-  IInputValueLabel,
 } from "../../../../metadata-utils/src/types";
-import { rowToLabel } from "../../utils/toLabel.ts";
+import type { IInputProps } from "../../../types/types";
+import type { ITableDataResponse } from "../../composables/fetchTableData";
+import { visibleColumns } from "../../utils/visibleColumns";
 
 const props = withDefaults(
   defineProps<

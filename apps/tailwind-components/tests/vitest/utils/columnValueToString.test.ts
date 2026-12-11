@@ -1,18 +1,18 @@
-import { columnValueToLabel } from "../../../app/utils/toLabel";
+import { columnValueToLabel, rowToLabel } from "../../../app/utils/toLabel";
 import { describe, expect, test } from "vitest";
 
 describe("rowToLabel", () => {
   test("it should return the label according to the template", () => {
     const object = { id: "someid", name: "naam", otherField: "bla" };
     const labelTemplate = "${otherField}";
-    const result = columnValueToLabel(object, labelTemplate);
+    const result = rowToLabel(labelTemplate, object);
     expect(result).toEqual("bla");
   });
 
   test("it should return an empty string if the label is empty", () => {
     const object = { id: "someid", primaryKey: { id: "primKey" } };
     const labelTemplate = "${nonExistantField}";
-    const result = columnValueToLabel(object, labelTemplate);
+    const result = rowToLabel(labelTemplate, object);
     expect(result).toEqual("");
   });
 });
