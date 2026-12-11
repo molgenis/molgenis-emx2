@@ -50,12 +50,12 @@ const showMenu = ref<boolean>(false);
       the <em>yValue</em> column.
     </p>
     <div v-else class="group relative">
-      <PieChart v-bind="props">
+      <PieChart v-bind="props" class="mb-2.5">
         <template #additionalChartInfo>
           <a
             :href="`../../StatisticalChartData?displayedInChart.id=${id}`"
             target="_blank"
-            class="text-title-contrast flex justify-start items-center gap-1 underline -mb-2.5"
+            class="text-title-contrast flex justify-start items-center gap-1 underline mt-0 mb-1"
           >
             <span>edit chart data</span>
             <BaseIcon name="ExternalLink" :width="16" />
@@ -64,5 +64,9 @@ const showMenu = ref<boolean>(false);
       </PieChart>
     </div>
   </VMenu>
-  <PieChart v-else-if="!isEditable && chartData" v-bind="props" />
+  <PieChart
+    v-else-if="!isEditable && chartData"
+    v-bind="props"
+    class="mb-2.5"
+  />
 </template>
