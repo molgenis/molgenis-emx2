@@ -27,6 +27,7 @@ import org.molgenis.emx2.utils.URIUtils;
 import org.molgenis.emx2.web.controllers.MetricsController;
 import org.molgenis.emx2.web.controllers.OIDCController;
 import org.molgenis.emx2.web.matomo.MatomoTrackingService;
+import org.molgenis.emx2.web.poc.PocValidateApi;
 import org.molgenis.emx2.web.util.SchemaMenu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -139,6 +140,7 @@ public class MolgenisWebservice {
     FileApi.create(app);
     JsonYamlApi.create(app);
     JsonRowsApi.create(app);
+    PocValidateApi.create(app);
     TaskApi.create(app);
     GraphqlApi.createGraphqlService(app);
     RDFApi.create(app);
