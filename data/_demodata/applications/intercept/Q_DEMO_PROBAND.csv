@@ -1,0 +1,6 @@
+participant,country,status,availability date,due date,entered by,start date,end date,current group,GARDEN_SIZE,GARDEN_TYPE,HAS_POND,POND_DEPTH,FIRST_PLANTED,LAST_FROST,WATERING_TIME,TOOLS,SATISFACTION,HOURS_PER_WEEK,COMPOST,COMPOST_BINS,PESTS,PEST_COUNT,SPRAY,SPRAY_YEAR,ADVICE_SOURCE,REPOT_TIME,mg_draft
+XA_P_S006,XA,COMPLETED,2025-09-13,2025-11-12,XA_P_S006,2025-09-28,2025-09-28,Pests,1755,Lawn,No,,1965,2025-07-01,1292,"Spade,Wheelbarrow","Medium,Very high",69.5,Yes,20,"Aphids,Snails",96,Often,1994,Online,,false
+XB_P_S001,XB,COMPLETED,2025-08-04,2025-10-03,XB_P_S001,2025-08-06,2025-08-06,Pests,4590,Lawn,No,,2020,2025-01-01,1376,Wheelbarrow,Medium,3.2,No,,"Aphids,Snails",94,Often,1984,,139,false
+XB_P_S009,XB,READY,2025-09-27,2025-11-26,,,,,,,,,,,,,,,,,,,,,,,true
+XC_P_S004,XC,ACTIVE,2025-08-11,2025-10-10,STAFF_S010,2025-08-24,,About the garden,3018,Mixed,,,,,,,,,,,,,,,,,true
+XD_P_S008,XD,READY,2025-09-16,2025-11-15,,,,,,,,,,,,,,,,,,,,,,,true

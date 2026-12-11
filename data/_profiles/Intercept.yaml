@@ -1,0 +1,6 @@
+---
+name: INTERCEPT
+description: INTERCEPT questionnaire answers, on synthetic demo data
+profileTags: Intercept
+
+demoData: _demodata/applications/intercept

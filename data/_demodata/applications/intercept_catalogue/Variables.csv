@@ -1,0 +1,31 @@
+resource,table,name,label,description,format,collection event
+INTERCEPT registry,Q_DEMO_PROBAND,GARDEN_SIZE,How large is your garden in square metres?,Round to the nearest metre.,integer,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,GARDEN_TYPE,What kind of garden do you have?,,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,HAS_POND,Does your garden have a pond?,,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,POND_DEPTH,How deep is the pond in metres?,,decimal,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,FIRST_PLANTED,In which year did you first plant the garden?,,integer,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,LAST_FROST,In which month did the last frost happen?,,date,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,WATERING_TIME,At what time do you water the plants? (minutes),,integer,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,TOOLS,Which tools do you use?,Pick all that apply.,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,SATISFACTION,How satisfied are you with the garden?,,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,HOURS_PER_WEEK,How many hours per week do you garden?,,decimal,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,COMPOST,Do you make compost?,,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,COMPOST_BINS,How many compost bins do you have?,,integer,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,PESTS,Which pests have you seen?,,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,PEST_COUNT,How many pests did you count last week?,,integer,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,SPRAY,Do you spray against pests?,,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,SPRAY_YEAR,In which year did you first spray?,,integer,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,ADVICE_SOURCE,Where do you get gardening advice?,,categorical,PROBAND baseline
+INTERCEPT registry,Q_DEMO_PROBAND,REPOT_TIME,At what time do you repot plants? (minutes),,integer,PROBAND baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,HELPS,Do you help in the garden?,,categorical,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,HELP_DAYS,On how many days per week do you help?,,integer,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,FLOWER,Which flower do you like best?,,categorical,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,BIRTH_YEAR,In which year were you born?,,integer,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,VISIT_MONTH,In which month did you last visit the garden?,,date,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,VISIT_TIME,At what time do you usually visit? (minutes),,integer,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,TASTE_SCORE,How do you rate the vegetables?,,categorical,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,ALLERGIES,Which of these bother you?,,categorical,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,SNEEZE_DAYS,On how many days per month do you sneeze?,,integer,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,WALK_KM,How many kilometres do you walk in the garden per day?,,decimal,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,ENJOY,Do you enjoy the garden?,,categorical,RELATIVE baseline
+INTERCEPT registry,Q_DEMO_RELATIVE,ENJOY_SCORE,"How much do you enjoy it, from 1 to 10?",,integer,RELATIVE baseline

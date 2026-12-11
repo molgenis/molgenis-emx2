@@ -27,6 +27,8 @@ public class TestLoaders {
   public static final String PATIENT_REGISTRY = "patientRegistry";
   public static final String PAGES_SCHEMA = "pagesSchema";
   public static final String INTERCEPT_STAGING = "InterceptStaging";
+  public static final String INTERCEPT = "Intercept";
+  public static final String INTERCEPT_CATALOGUE = "InterceptCatalogue";
 
   protected static Database database;
 
@@ -43,6 +45,8 @@ public class TestLoaders {
   protected static Schema patientRegistry;
   protected static Schema pagesSchema;
   protected static Schema interceptStaging;
+  protected static Schema intercept;
+  protected static Schema interceptCatalogue;
 
   @BeforeAll
   public void setup() {
@@ -65,6 +69,8 @@ public class TestLoaders {
       database.dropSchemaIfExists(PATIENT_REGISTRY);
       database.dropSchemaIfExists(PAGES_SCHEMA);
       database.dropSchemaIfExists(INTERCEPT_STAGING);
+      database.dropSchemaIfExists(INTERCEPT);
+      database.dropSchemaIfExists(INTERCEPT_CATALOGUE);
 
       // delete ontologies last
       database.dropSchemaIfExists(DIRECTORY_ONTOLOGIES);
@@ -112,6 +118,12 @@ public class TestLoaders {
           .getImportTask(database, INTERCEPT_STAGING, "test", true)
           .run();
       interceptStaging = database.getSchema(INTERCEPT_STAGING);
+      DataModels.Profile.INTERCEPT.getImportTask(database, INTERCEPT, "test", true).run();
+      intercept = database.getSchema(INTERCEPT);
+      DataModels.Profile.INTERCEPT_CATALOGUE
+          .getImportTask(database, INTERCEPT_CATALOGUE, "test", true)
+          .run();
+      interceptCatalogue = database.getSchema(INTERCEPT_CATALOGUE);
       // This profile is broken
       //      FAIRGenomesSchema = database.createSchema(FAIR_GENOMES);
       //      DataModels.Profile.FAIR_GENOMES.getImportTask(FAIRGenomesSchema, true).run();

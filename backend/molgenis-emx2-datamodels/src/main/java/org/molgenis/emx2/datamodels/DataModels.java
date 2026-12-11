@@ -35,7 +35,9 @@ public final class DataModels {
     TYPE_TEST("_profiles/TypeTest.yaml"),
     UI_DASHBOARD("_profiles/DataViz.yaml"),
     MG_CMS("_profiles/Pages.yaml"),
-    INTERCEPT_STAGING("_profiles/InterceptStaging.yaml");
+    INTERCEPT_STAGING("_profiles/InterceptStaging.yaml"),
+    INTERCEPT("_profiles/Intercept.yaml"),
+    INTERCEPT_CATALOGUE("_profiles/InterceptCatalogue.yaml");
 
     public static boolean hasProfile(String nameOther) {
       return Arrays.stream(values()).anyMatch(profile -> profile.name().equals(nameOther));
