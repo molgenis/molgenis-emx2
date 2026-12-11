@@ -44,6 +44,16 @@ Every quick-and-dirty choice gets one row. "Clean" describes what a mergeable ve
 | 2.4 | 2 | RevoGrid theme `compact`, light only | Dark mode and the other themes do not apply to the grid | Map the RevoGrid CSS variables to the Tailwind theme tokens | Yes | S | Screenshot in dark mode: the page is dark, the grid stays light |
 | 2.5 | 2 | Cell text is made by a generic `toCellText`: a reference shows its key, a composite key is joined with ` / ` | `refLabel` is ignored, so a reference may show an id that people do not know | Use `refLabel`/`refLabelDefault` for display, and keep the key for writing | Yes | S | — |
 | 2.6 | 2 | `pnpm add` reformatted a large part of `pnpm-lock.yaml` | Noise in the diff | Add the dependency in a PR of its own, after a lockfile refresh on master | Yes | S | `git diff --stat` |
+| 3.1 | 3 | Every cell is a text cell. Bool, enum and date are typed and parsed (`ja`/`yes`/`1`, `31-12-2026`, decimal comma) | No dropdown for enum or bool, no date picker; the user must know the allowed values | Cell editors per type with `VGridVueEditor` (RevoGrid supports Vue editors), wrapping the existing Tailwind inputs | Yes | M | — |
+| 3.2 | 3 | A reference is typed as the key of the other row, without autocomplete; composite keys and references to other schemas are read-only | The user must know the ids (`P0003`); `refLabel` is not used | A ref cell editor that reuses the `RefSelect` queries; show `refLabel`, write the key | Yes | M | — |
+| 3.3 | 3 | ref_array, file, ontology, array and refback columns are read-only | Many real tables have these columns | Open the row in the existing `EditModal` from the sheet, or a side panel | Yes | M | — |
+| 3.4 | 3 | Live validation imports `getColumnError` from the legacy `molgenis-components` | The Tailwind app depends on the Bootstrap library; validation runs manager-written JavaScript with `new Function` | Move validation to `metadata-utils`, with a safe expression evaluator shared by form and sheet (see step 6) | Yes | M | — |
+| 3.5 | 3 | Check sends rows that already have client errors to the server | The same error is shown twice, or as an unmapped whole-row error (`For input string: "abc"`) | Server maps type errors to their column (1.2); the client merges by cell (done in the PoC by letting the client message win) | Yes | S | Playwright run: row 4 `abc` |
+| 3.6 | 3 | Save sends the whole row (original + edits) with `PUT` | A column that someone else changed in the meantime is overwritten | Step 4 | — | — | — |
+| 3.7 | 3 | A paste below the last row is cut off; the user must click "Add 20 rows" first | Pasting 500 new rows from Excel needs many clicks | Grow the grid before the paste is applied (RevoGrid `beforepasteapply` / range events) | Yes | S | — |
+| 3.8 | 3 | No undo/redo, no delete of rows | Expected spreadsheet behaviour | Keep a history of change sets; delete as a marked row that Save sends with `DELETE` | Yes | M | — |
+| 3.9 | 3 | Unsaved changes are only guarded on paging and search (`window.confirm`) | Leaving the page loses the changes | Route guard plus `beforeunload` | Yes | S | — |
+| 3.10 | 3 | Paste was tested with a synthetic `paste` event (tab-separated text) in headless Chromium | **Assumption**: real Excel and Google Sheets clipboards behave the same | Test by hand with Excel, LibreOffice and Google Sheets in step 6 | ? | S | — |
 | 1.6 | 1 | Endpoint `POST /{schema}/api/json/{table}/_validate` next to the JSON rows API | Ad-hoc route; not in OpenAPI or GraphQL | A `dryRun: true` argument on the GraphQL `insert`/`update`/`save` mutations and on `/api/json` | Yes | S | — |
 
 ## Measurements
@@ -69,6 +79,19 @@ Dev server, `Sample` table, 6 columns, local backend:
 | 500 rows (JSON rows API + count) | loaded in ~155 ms |
 | 3000 rows in one page | loaded in ~460 ms, grid rendered ~1 s after navigation |
 | Size of RevoGrid | ≤ 975 kB raw, ≤ 219 kB gzip for all its ESM chunks (upper bound); only loaded on the sheet page |
+
+### Step 3: edit, check, save
+
+Playwright on the dev server, `Sample` table:
+
+| What | Result |
+|---|---|
+| Paste 200 cells into one column (20 invalid), incl. live client validation | screen updated in ~20 ms |
+| Check 199 changed rows on the server (savepoint per row) | 882 ms, 20 errors found, nothing saved |
+| Check 4 changed rows | ~150–180 ms |
+| Edit 2 rows + paste 2 new rows (decimal comma, `31-12-2026`), Check, Save | `upserted 4 records`; values verified with the JSON rows API |
+
+`?clientvalidation=off` turns off the live validation to compare; it made no visible difference at 200 rows.
 
 ## Open points (not covered by the PoC)
 

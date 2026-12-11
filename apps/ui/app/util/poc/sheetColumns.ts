@@ -13,6 +13,7 @@ export interface ISheetColumn {
   column: IColumn;
   key: boolean;
   required: boolean;
+  refKeyId?: string;
 }
 
 const NUMBER_TYPES: CellValueType[] = ["INT", "LONG", "DECIMAL", "NON_NEGATIVE_INT"];
@@ -31,7 +32,14 @@ export function kindOf(column: IColumn): SheetCellKind {
   return "complex";
 }
 
-export function sheetColumns(table: ITableMetaData): ISheetColumn[] {
+/**
+ * A reference can only be typed as text when the referred table is in the same schema and has a
+ * single key column. Other references stay read-only in the sheet.
+ */
+export function sheetColumns(
+  table: ITableMetaData,
+  tables: ITableMetaData[] = []
+): ISheetColumn[] {
   return table.columns
     .filter(
       (column) =>
@@ -45,7 +53,23 @@ export function sheetColumns(table: ITableMetaData): ISheetColumn[] {
       column,
       key: column.key === 1,
       required: column.required === true || column.required === "true",
-    }));
+    }))
+    .map((sheetColumn) => {
+      if (sheetColumn.kind !== "ref") return sheetColumn;
+      const keys =
+        tables
+          .find(
+            (candidate) =>
+              candidate.id === sheetColumn.column.refTableId &&
+              (!sheetColumn.column.refSchemaId ||
+                sheetColumn.column.refSchemaId === table.schemaId)
+          )
+          ?.columns.filter((column) => column.key === 1) ?? [];
+      const onlyKey = keys.length === 1 ? keys[0] : undefined;
+      return onlyKey && !["REF", "ONTOLOGY"].includes(onlyKey.columnType)
+        ? { ...sheetColumn, refKeyId: onlyKey.id }
+        : { ...sheetColumn, kind: "complex" as const };
+    });
 }
 
 /** Shows a value from the JSON rows API as the text of a cell. */
