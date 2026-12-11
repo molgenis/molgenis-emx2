@@ -1,6 +1,7 @@
 import { useHead, tryUseNuxtApp } from "#app";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
 import { useActiveUiTheme } from "./useUiTheme";
+import { faviconForTheme } from "../utils/favicon";
 
 export function useLayoutHead(route: RouteLocationNormalizedLoaded) {
   const nuxtApp = tryUseNuxtApp();
@@ -9,21 +10,25 @@ export function useLayoutHead(route: RouteLocationNormalizedLoaded) {
   }
 
   const config = nuxtApp.$config;
-  const faviconHref = config.public.emx2Theme
-    ? `/_nuxt-styles/img/${config.public.emx2Theme}.ico`
-    : "/_nuxt-styles/img/molgenis.ico";
-
   const uiTheme = useActiveUiTheme();
+
+  const activeTheme = () =>
+    (route.query.theme as string) ||
+    uiTheme.value ||
+    (config.public.emx2Theme as string) ||
+    "";
 
   useHead({
     htmlAttrs: {
-      "data-theme": () =>
-        (route.query.theme as string) ||
-        uiTheme.value ||
-        (config.public.emx2Theme as string) ||
-        "",
+      "data-theme": activeTheme,
     },
-    link: [{ rel: "icon", href: faviconHref }],
+    link: [
+      {
+        key: "favicon",
+        rel: "icon",
+        href: () => faviconForTheme(activeTheme()),
+      },
+    ],
     titleTemplate: (titleChunk: string | undefined): string | null => {
       if (titleChunk && config.public.siteTitle) {
         return `${titleChunk} | ${config.public.siteTitle}`;
