@@ -760,7 +760,7 @@ class WebApiSmokeTests extends ApiTestBase {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "/api/rdf",
+        "/api/rdf?schemas=pet store",
         "/api/rdf?shacls",
         "/pet store/api/rdf",
         "/pet store/api/rdf/Pet",
