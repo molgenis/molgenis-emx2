@@ -22,7 +22,7 @@ def read_staging(folder):
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="")
+    path.write_bytes(text.encode("utf-8"))
 
 
 def generate(data, out):
