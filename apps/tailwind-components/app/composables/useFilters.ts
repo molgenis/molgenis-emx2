@@ -31,6 +31,8 @@ import { BOOL_LABELS, isBoolColumnType } from "../utils/filterUtils";
 import {
   serializeFiltersToUrl,
   parseFiltersFromUrl,
+  SEARCH_PARAM,
+  TABLE_SETTING_PARAMS,
 } from "../utils/filterUrlParams";
 import {
   fetchCounts,
@@ -42,7 +44,6 @@ import fetchTableMetadata from "./fetchTableMetadata";
 import fetchGraphql from "./fetchGraphql";
 
 export const MG_FILTERS_PARAM = "mg_filters";
-export const MG_SEARCH_PARAM = "mg_search";
 export const MAX_VISIBLE_FILTERS = 25;
 export const FILTER_DEBOUNCE = 500;
 type RouteQuery = Record<
@@ -76,9 +77,11 @@ export function preserveExternalQueryParams(
   const columnIds = new Set(cols.map((c) => c.id));
   const preserved: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(query)) {
-    if (key === MG_SEARCH_PARAM) continue;
+    if (key === SEARCH_PARAM) continue;
     const firstSegment = key.split(".")[0] ?? key;
-    if (columnIds.has(firstSegment)) continue;
+    if (columnIds.has(firstSegment) && !TABLE_SETTING_PARAMS.includes(key)) {
+      continue;
+    }
     preserved[key] = value;
   }
   return preserved;
@@ -794,7 +797,7 @@ export function useFilters(
       if (urlSync) {
         const currentQuery = { ...route.query };
         delete currentQuery[MG_FILTERS_PARAM];
-        delete currentQuery[MG_SEARCH_PARAM];
+        delete currentQuery[SEARCH_PARAM];
         router.replace({ query: currentQuery });
       }
     }

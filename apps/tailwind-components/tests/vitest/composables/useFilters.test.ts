@@ -37,9 +37,9 @@ mockNuxtImport("useAsyncData", () => mockSetup.useAsyncDataMock);
 import {
   useFilters,
   MG_FILTERS_PARAM,
-  MG_SEARCH_PARAM,
   preserveExternalQueryParams,
 } from "../../../app/composables/useFilters";
+import { SEARCH_PARAM } from "../../../app/utils/filterUrlParams";
 import { computeDefaultFilters } from "../../../app/utils/filterUtils";
 
 const ontologyColumn: IColumn = {
@@ -414,7 +414,7 @@ describe("useFilters — URL sync", () => {
     expect(lastCall?.query?.["sort"]).toBe("name");
   });
 
-  it("setSearch writes mg_search to URL", () => {
+  it("setSearch writes search to URL", () => {
     const { replaceCalls } = makeUrlSync();
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { setSearch } = useFilters(columns, {
@@ -424,7 +424,7 @@ describe("useFilters — URL sync", () => {
     });
     setSearch("diabetes");
     const lastCall = replaceCalls[replaceCalls.length - 1];
-    expect(lastCall?.query?.["mg_search"]).toBe("diabetes");
+    expect(lastCall?.query?.["search"]).toBe("diabetes");
   });
 });
 
@@ -1490,12 +1490,21 @@ describe("preserveExternalQueryParams", () => {
     expect(result["country.name"]).toBeUndefined();
   });
 
-  it("drops the mg_search param key", () => {
+  it("drops the search param key", () => {
     const result = preserveExternalQueryParams(
-      { [MG_SEARCH_PARAM]: "diabetes" },
+      { [SEARCH_PARAM]: "diabetes" },
       cols
     );
-    expect(result[MG_SEARCH_PARAM]).toBeUndefined();
+    expect(result[SEARCH_PARAM]).toBeUndefined();
+  });
+
+  it("keeps table settings when a column has the same id", () => {
+    const result = preserveExternalQueryParams(
+      { columns: "status,country", page: "2" },
+      [...cols, { id: "columns", label: "Columns", columnType: "STRING" }]
+    );
+    expect(result["columns"]).toBe("status,country");
+    expect(result["page"]).toBe("2");
   });
 
   it("passes through unrelated external query keys", () => {

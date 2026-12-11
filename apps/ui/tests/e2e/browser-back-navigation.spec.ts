@@ -37,7 +37,7 @@ test.describe("browser back button", () => {
   test("goes back to the previous page of a table without reloading", async ({
     page,
   }) => {
-    await page.goto(`${route}catalogue-demo/Resources?mg_pagesize=10`);
+    await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
     const pageInput = page.getByLabel("go to specific page");
     await expect(pageInput).toHaveValue("1", { timeout: 30000 });
     const firstRowId = page.locator("tbody tr").first().locator("td").nth(2);
@@ -46,13 +46,13 @@ test.describe("browser back button", () => {
     await markDocument(page);
 
     await page.getByRole("link", { name: "Go to page 2" }).click();
-    await expect(page).toHaveURL(/mg_page=2/);
+    await expect(page).toHaveURL(/[?&]page=2/);
     await expect(pageInput).toHaveValue("2");
     await expect(firstRowId).not.toHaveText(firstPageRowId!);
 
     await page.goBack();
 
-    await expect(page).not.toHaveURL(/mg_page=2/);
+    await expect(page).not.toHaveURL(/[?&]page=2/);
     await expect(pageInput).toHaveValue("1");
     await expect(firstRowId).toHaveText(firstPageRowId!);
     await expectSameDocument(page);
