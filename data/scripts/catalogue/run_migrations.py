@@ -20,8 +20,7 @@ SOURCE_SERVER_TOKEN = config('MG_SOURCE_SERVER_TOKEN')
 TARGET_SERVER_URL = config('MG_TARGET_SERVER_URL')
 TARGET_SERVER_TOKEN = config('MG_TARGET_SERVER_TOKEN')
 
-SOURCE_CATALOGUE_SCHEMA_NAME = config('MG_SOURCE_CATALOGUE_SCHEMA_NAME')
-TARGET_CATALOGUE_SCHEMA_NAME = config('MG_TARGET_CATALOGUE_SCHEMA_NAME')
+CATALOGUE_SCHEMA_NAME = config('MG_SOURCE_CATALOGUE_SCHEMA_NAME')
 
 print('-----  Config variables loaded ----')
 
@@ -31,8 +30,7 @@ print('SOURCE_SERVER_TOKEN: *****')
 print('TARGET_SERVER_URL: ' + TARGET_SERVER_URL)
 print('TARGET_SERVER_TOKEN: *****')
 
-print('SOURCE_CATALOGUE_SCHEMA_NAME: ' + str(SOURCE_CATALOGUE_SCHEMA_NAME))
-print('TARGET_CATALOGUE_SCHEMA_NAME: ' + str(TARGET_CATALOGUE_SCHEMA_NAME))
+print('CATALOGUE_SCHEMA_NAME: ' + str(CATALOGUE_SCHEMA_NAME))
 
 print('-------------------')
 
@@ -42,18 +40,18 @@ if not os.path.isdir('./files'):
 os.chdir('./files')
 
 # instantiate Client for source server:
-source = Client(SOURCE_SERVER_URL, schema=SOURCE_CATALOGUE_SCHEMA_NAME, token=SOURCE_SERVER_TOKEN)
+source = Client(SOURCE_SERVER_URL, schema=CATALOGUE_SCHEMA_NAME, token=SOURCE_SERVER_TOKEN)
 #
 # # ETL for catalogue schema data:
-# print('Extract data from ' + SOURCE_CATALOGUE_SCHEMA_NAME + ': ' + SOURCE_CATALOGUE_SCHEMA_NAME + '_data.zip')
-# asyncio.run(source.export(filename=SOURCE_CATALOGUE_SCHEMA_NAME + '_data.zip'))
+# print('Extract data from ' + CATALOGUE_SCHEMA_NAME + ': ' + CATALOGUE_SCHEMA_NAME + '_data.zip')
+# asyncio.run(source.export(filename=CATALOGUE_SCHEMA_NAME + '_data.zip'))
 # # transform data from schema
-# print('Transform data from ' + SOURCE_CATALOGUE_SCHEMA_NAME)
+# print('Transform data from ' + CATALOGUE_SCHEMA_NAME)
 # # unzip schema data
-# zip_handling = Zip(SOURCE_CATALOGUE_SCHEMA_NAME)
+# zip_handling = Zip(CATALOGUE_SCHEMA_NAME)
 # zip_handling.unzip_data()
 # # transform schema data:
-# update = Transform(schema_name=SOURCE_CATALOGUE_SCHEMA_NAME)
+# update = Transform(schema_name=CATALOGUE_SCHEMA_NAME)
 # # update data model file
 # update.delete_data_model_file()
 # update.update_data_model_file()
@@ -62,7 +60,7 @@ source = Client(SOURCE_SERVER_URL, schema=SOURCE_CATALOGUE_SCHEMA_NAME, token=SO
 # zip_handling.zip_data()
 #
 # instantiate Client for target server:
-target = Client(TARGET_SERVER_URL, schema=TARGET_CATALOGUE_SCHEMA_NAME, token=TARGET_SERVER_TOKEN)
+target = Client(TARGET_SERVER_URL, schema=CATALOGUE_SCHEMA_NAME, token=TARGET_SERVER_TOKEN)
 # # upload catalogue data to target server
 # asyncio.run(target.upload_file(file_path=SOURCE_CATALOGUE_SCHEMA_NAME + '_upload.zip', schema=TARGET_CATALOGUE_SCHEMA_NAME))
 
@@ -70,7 +68,7 @@ target = Client(TARGET_SERVER_URL, schema=TARGET_CATALOGUE_SCHEMA_NAME, token=TA
 for schema in source.get_schemas():
     schema_name = schema.get('name')
     schema_description = schema.get('description')
-    if schema_name not in ['CatalogueOntologies', SOURCE_CATALOGUE_SCHEMA_NAME, '_SYSTEM_', 'pet store', 'Aggregates', 'cms'] and schema_name not in target.schema_names:
+    if schema_name not in ['CatalogueOntologies', CATALOGUE_SCHEMA_NAME, '_SYSTEM_', 'pet store', 'Aggregates', 'cms'] and schema_name not in target.schema_names:
         # instantiate Client for source schema:
         source = Client(SOURCE_SERVER_URL, schema=schema_name, token=SOURCE_SERVER_TOKEN)
 
@@ -94,7 +92,7 @@ for schema in source.get_schemas():
         zip_handling.zip_data()
 
         # # instantiate Client for target server:
-        target = Client(TARGET_SERVER_URL, TARGET_CATALOGUE_SCHEMA_NAME, token=TARGET_SERVER_TOKEN)
+        target = Client(TARGET_SERVER_URL, CATALOGUE_SCHEMA_NAME, token=TARGET_SERVER_TOKEN)
         # create new schema
         if schema_name not in target.schema_names:
             asyncio.run(target.create_schema(name=schema_name, description=schema_description))
