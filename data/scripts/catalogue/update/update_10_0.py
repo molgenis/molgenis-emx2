@@ -4,8 +4,6 @@ from pathlib import Path
 import pandas as pd
 from decouple import config
 
-CATALOGUE_SCHEMA_NAME = config('MG_CATALOGUE_SCHEMA_NAME')
-
 def get_data_model(profile_path, path_to_write, profile):
     # get data model from profile and write to file
     data_model = pd.DataFrame()
@@ -40,8 +38,6 @@ class Transform:
         """Delete molgenis.csv and molgenis_settings.csv
         """
         os.remove(self.path + 'molgenis.csv')
-        if not self.profile == 'DataCatalogueFlat':
-            os.remove(self.path + 'molgenis_settings.csv')
 
     def update_data_model_file(self):
         """Get data model from profile and copy molgenis.csv to appropriate folder
@@ -50,10 +46,13 @@ class Transform:
         path_to_write = self.path
         get_data_model(profile_path, path_to_write, self.profile)
 
-    def get_settings(self):
+    def update_settings(self):
         """Get the rights settings form the repository
         """
-        # TODO: check molgenis_settings on servers
+        if not self.profile == 'DataCatalogueFlat':
+            if 'molgenis_settings.csv' in os.listdir(self.path):
+                os.remove(self.path + 'molgenis_settings.csv')
+
         if self.profile in ['CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE']:
             settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_cohortstaging',
                                                   'molgenis.csv')
@@ -75,7 +74,7 @@ class Transform:
         if 'Organisations' + '.csv' in os.listdir(self.path):
             os.rename(self.path + 'Organisations.csv', self.path + 'Organisation roles.csv')
 
-        df_organisation_roles = pd.read_csv(self.path + 'Organisations roles.csv', dtype='object', keep_default_na=False)
+        df_organisation_roles = pd.read_csv(self.path + 'Organisation roles.csv', dtype='object', keep_default_na=False)
         df_organisation_roles.rename(columns={'other organisations': 'organisation not in ROR'}, inplace=True)
         df_agents = pd.read_csv(self.path + 'Agents.csv', dtype='object', keep_default_na=False)
         if not len(df_agents) == 0:
