@@ -56,6 +56,17 @@ const selectColumnStyle = {
 };
 
 const sidebarCollapsed = ref(false);
+watch(
+  () =>
+    !props.filters?.userHasCustomized.value &&
+    props.filters?.visibleFilterIds.value.length === 0,
+  (noFiltersOnLoad) => {
+    if (noFiltersOnLoad) {
+      sidebarCollapsed.value = true;
+    }
+  },
+  { immediate: true }
+);
 const showStickyHeader = ref(false);
 const tableContainer = ref<HTMLElement | null>(null);
 const tableHeaderFixed = ref<HTMLElement | null>(null);
