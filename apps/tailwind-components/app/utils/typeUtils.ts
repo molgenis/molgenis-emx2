@@ -1,10 +1,4 @@
-import type {
-  Link,
-  LinkType,
-  Menu,
-  MgError,
-  sortDirection,
-} from "../../types/types";
+import type { Link, LinkType, Menu, MgError } from "../../types/types";
 import { LINK_TYPES } from "../../types/types";
 import type { IColumn, ITableMetaData } from "../../../metadata-utils/src";
 import type {
@@ -260,10 +254,6 @@ export function isMgError(error: unknown): error is MgError {
 
 export function isError(error: unknown): error is Error {
   return error instanceof Error;
-}
-
-export function isSortDirection(value: unknown): value is sortDirection {
-  return value === "ASC" || value === "DESC";
 }
 
 function isLinkType(value: unknown): value is LinkType {

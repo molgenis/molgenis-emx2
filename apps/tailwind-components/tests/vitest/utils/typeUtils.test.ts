@@ -22,7 +22,6 @@ import {
   getInitialFormValues,
   getIntInput,
   getOntologyArrayValues,
-  isSortDirection,
   toRefColumn,
   toRefColumnValue,
 } from "../../../app/utils/typeUtils";
@@ -124,20 +123,6 @@ describe("getInitialFormValues", () => {
     };
 
     expect(initialValues).toEqual(expectedValue);
-  });
-});
-
-describe("isSortDirection", () => {
-  it("accepts ASC and DESC", () => {
-    expect(isSortDirection("ASC")).toBe(true);
-    expect(isSortDirection("DESC")).toBe(true);
-  });
-
-  it("rejects other values from a route query", () => {
-    expect(isSortDirection("asc")).toBe(false);
-    expect(isSortDirection("foo")).toBe(false);
-    expect(isSortDirection(["ASC"])).toBe(false);
-    expect(isSortDirection(undefined)).toBe(false);
   });
 });
 

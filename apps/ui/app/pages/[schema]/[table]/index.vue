@@ -19,7 +19,6 @@ import { getPrimaryKey } from "../../../../../tailwind-components/app/utils/getP
 import { keySlug } from "../../../../../tailwind-components/app/utils/navigationUtils";
 import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import constants from "../../../../../tailwind-components/app/utils/constants";
-import { isSortDirection } from "../../../../../tailwind-components/app/utils/typeUtils";
 import { definePageMeta } from "#imports";
 import Container from "../../../../../tailwind-components/app/components/Container.vue";
 import type { IRow } from "../../../../../metadata-utils/src/types";
@@ -53,8 +52,8 @@ const currentPageSize = computed(() => {
 });
 
 const orderbyColumn = computed(() => route.query.mg_orderby as string);
-const orderbyDirection = computed<sortDirection>(() =>
-  isSortDirection(route.query.mg_order) ? route.query.mg_order : "ASC"
+const orderbyDirection = computed(() =>
+  route.query.mg_order ? (route.query.mg_order as sortDirection) : "ASC"
 );
 
 const search = computed(() => route.query.mg_search as string);
