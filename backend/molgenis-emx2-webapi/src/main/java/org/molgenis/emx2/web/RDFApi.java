@@ -144,13 +144,13 @@ public final class RDFApi {
   private static void rdfForDatabase(Context ctx, RDFFormat format) throws IOException {
     format = setFormat(ctx, format);
 
-    Database db = APPLICATION_CACHE.getDatabaseForUser(ctx);
+    Database database = APPLICATION_CACHE.getDatabaseForUser(ctx);
     Collection<String> availableSchemas = getSchemaNames(ctx);
     Collection<String> schemaNames = new ArrayList<>();
     if (ctx.queryParam("schemas") != null) {
       List<String> selectedSchemas = Arrays.stream(ctx.queryParam("schemas").split(",")).toList();
       for (String name : selectedSchemas) {
-        if (!availableSchemas.contains(name) || db.getSchema(name) == null) {
+        if (!availableSchemas.contains(name) || database.getSchema(name) == null) {
           throw new MolgenisException("Schema '" + name + "' unknown or permission denied");
         }
         schemaNames.add(name);
@@ -166,12 +166,12 @@ public final class RDFApi {
     try (TempFile tmp = new TempFile(TMP_FILENAME)) {
       try (OutputStream out = new BufferedOutputStream(new FileOutputStream(tmp.get().toFile()))) {
         try (RdfRootService service = new RdfRootService(baseUrl, format, out)) {
-          db.tx(
-              database -> {
+          database.tx(
+              txDatabase -> {
                 for (int i = 0; i < schemas.length; i++) {
-                  schemas[i] = db.getSchema(schemaNamesArr[i]);
+                  schemas[i] = txDatabase.getSchema(schemaNamesArr[i]);
                 }
-                service.getGenerator().generate(List.of(schemas));
+                service.getGenerator().generate(txDatabase, List.of(schemas));
               });
         }
       }
