@@ -302,6 +302,22 @@ describe("serializeFiltersToUrl", () => {
     expect(result).toEqual({ search: "test", name: "John" });
   });
 
+  it("marks a filter on a column named like a table setting", () => {
+    const filters = new Map<string, IFilterValue>([
+      ["search", { operator: "like", value: ["intro"] }],
+      ["page", { operator: "between", value: [[1, 5]] }],
+    ]);
+    const result = serializeFiltersToUrl(filters, "test", [
+      { id: "search", columnType: "STRING" },
+      { id: "page", columnType: "INT" },
+    ]);
+    expect(result).toEqual({
+      search: "test",
+      "search~filter": "intro",
+      "page~filter": "1..5",
+    });
+  });
+
   it("skips unknown columns", () => {
     const filters = new Map<string, IFilterValue>([
       ["unknown", { operator: "like", value: ["test"] }],
@@ -403,6 +419,25 @@ describe("parseFiltersFromUrl", () => {
     );
     expect(result.search).toBe("test");
     expect(result.filters.size).toBe(0);
+  });
+
+  it("parses a marked filter on a column named like a table setting", () => {
+    const result = parseFiltersFromUrl(
+      { columns: "name,age", "columns~filter": "intro", "page~filter": "1..5" },
+      [
+        { id: "columns", columnType: "STRING" },
+        { id: "page", columnType: "INT" },
+      ]
+    );
+    expect(result.filters.size).toBe(2);
+    expect(result.filters.get("columns")).toEqual({
+      operator: "like",
+      value: ["intro"],
+    });
+    expect(result.filters.get("page")).toEqual({
+      operator: "between",
+      value: [[1, 5]],
+    });
   });
 
   it("skips table settings, also when a column has the same id", () => {
