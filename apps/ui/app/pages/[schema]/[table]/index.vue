@@ -19,6 +19,10 @@ import { getPrimaryKey } from "../../../../../tailwind-components/app/utils/getP
 import { keySlug } from "../../../../../tailwind-components/app/utils/navigationUtils";
 import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import constants from "../../../../../tailwind-components/app/utils/constants";
+import {
+  parseColumnOrder,
+  serializeColumnOrder,
+} from "../../../../../tailwind-components/app/utils/columnOrderParam";
 import { definePageMeta } from "#imports";
 import Container from "../../../../../tailwind-components/app/components/Container.vue";
 import type { IRow } from "../../../../../metadata-utils/src/types";
@@ -67,8 +71,8 @@ function settingsFromRoute(): ITableSettings {
       direction: orderbyDirection.value,
     },
     search: search.value || "",
-    orderedVisibleColumnsIds: route.query.columns
-      ? (route.query.columns as string).split(",")
+    orderedColumns: route.query.columns
+      ? parseColumnOrder(route.query.columns as string)
       : undefined,
   };
 }
@@ -99,7 +103,9 @@ function handleSettingsUpdate() {
         ? undefined
         : tableSettings.value.search,
     page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
-    columns: tableSettings.value.orderedVisibleColumnsIds?.join(","),
+    columns:
+      tableSettings.value.orderedColumns &&
+      serializeColumnOrder(tableSettings.value.orderedColumns),
     pagesize:
       tableSettings.value.pageSize === constants.PAGE_SIZE_DEFAULT
         ? undefined

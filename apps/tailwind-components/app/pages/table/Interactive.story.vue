@@ -12,7 +12,11 @@ import type {
   IGraphQLFilter,
   UseFilters,
 } from "../../../types/filters";
-import type { cellPayload, ITableSettings } from "../../../types/types";
+import type {
+  cellPayload,
+  ITableColumn,
+  ITableSettings,
+} from "../../../types/types";
 import type { CountedOption } from "../../utils/fetchCounts";
 import { buildGraphQLFilter } from "../../utils/buildGqlFilter";
 import { formatFilterValue } from "../../utils/formatFilterValue";
@@ -145,17 +149,18 @@ const settings = ref<ITableSettings>({
   pageSize: 10,
   orderby: { column: "name", direction: "ASC" },
   search: "",
-  orderedVisibleColumnsIds: columns
-    .filter((column) => column.id !== "notes")
-    .map((column) => column.id),
 });
 
 const selectedRows = ref<Map<string, Record<string, columnValue>>>(new Map());
 
-const sortedVisibleColumns = computed<IColumn[] | undefined>(() =>
-  settings.value.orderedVisibleColumnsIds
-    ?.map((id) => columns.find((column) => column.id === id))
-    .filter((column): column is IColumn => !!column)
+const orderedColumns = ref<ITableColumn[]>(
+  columns.map((column) => ({ column, visible: column.id !== "notes" }))
+);
+
+const sortedVisibleColumns = computed<IColumn[]>(() =>
+  orderedColumns.value
+    .filter(({ visible }) => visible)
+    .map(({ column }) => column)
 );
 
 const filterColumns = columns.filter((column) =>
@@ -362,13 +367,6 @@ function handleUpdateSettings(value: ITableSettings) {
   log(`update:settings ${JSON.stringify(value)}`);
 }
 
-function handleColumnsUpdate(visibleColumns: IColumn[]) {
-  settings.value = {
-    ...settings.value,
-    orderedVisibleColumnsIds: visibleColumns.map((column) => column.id),
-  };
-}
-
 function toggleRowSelection(row: TableRow) {
   const next = new Map(selectedRows.value);
   if (next.has(row._rowIdString)) {
@@ -507,10 +505,7 @@ const permissionOptions = [
           >
             Add Patient
           </Button>
-          <TableControlColumns
-            :columns="columns"
-            @update:columns="handleColumnsUpdate"
-          />
+          <TableControlColumns v-model:columns="orderedColumns" />
         </div>
       </template>
 
