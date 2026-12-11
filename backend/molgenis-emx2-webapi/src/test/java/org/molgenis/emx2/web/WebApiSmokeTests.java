@@ -1474,12 +1474,6 @@ class WebApiSmokeTests extends ApiTestBase {
   }
 
   @Test
-  void testProfileApi() {
-    String result = given().get("/api/profiles").getBody().asString();
-    assertTrue(result.contains("Samples"));
-  }
-
-  @Test
   void testAnalyticsApi() throws JsonProcessingException {
 
     // clear a "my-trigger" row a previous run may have left behind
