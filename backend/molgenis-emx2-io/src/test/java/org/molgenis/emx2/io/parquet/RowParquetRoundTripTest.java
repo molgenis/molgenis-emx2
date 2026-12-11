@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -59,8 +60,9 @@ class RowParquetRoundTripTest {
         Arguments.of(ColumnType.LONG_ARRAY, new Long[] {8710000000001L, 8710000000002L}),
         Arguments.of(ColumnType.DECIMAL, 2.5),
         Arguments.of(ColumnType.DECIMAL_ARRAY, new Double[] {2.5, 3.75}),
-        Arguments.of(ColumnType.DATE, LocalDate.of(2026, 11, 16)),
-        Arguments.of(ColumnType.DATE_ARRAY, new LocalDate[] {LocalDate.of(2026, 11, 16)}),
+        Arguments.of(ColumnType.DATE, LocalDate.of(2026, Month.NOVEMBER, 16)),
+        Arguments.of(
+            ColumnType.DATE_ARRAY, new LocalDate[] {LocalDate.of(2026, Month.NOVEMBER, 16)}),
         Arguments.of(ColumnType.DATETIME, NOW),
         Arguments.of(ColumnType.DATETIME_ARRAY, new LocalDateTime[] {NOW}),
         Arguments.of(ColumnType.PERIOD, Period.ofMonths(3)),

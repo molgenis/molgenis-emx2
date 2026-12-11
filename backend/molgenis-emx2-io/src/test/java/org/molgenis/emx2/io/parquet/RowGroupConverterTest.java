@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.util.function.Consumer;
 import org.apache.parquet.io.api.Binary;
 import org.apache.parquet.io.api.PrimitiveConverter;
@@ -141,11 +142,11 @@ class RowGroupConverterTest {
                   .as(LogicalTypeAnnotation.dateType())
                   .named("bakedOn")
                   .named("Row"));
-      int days = (int) LocalDate.of(2026, 11, 16).toEpochDay();
+      int days = (int) LocalDate.of(2026, Month.NOVEMBER, 16).toEpochDay();
 
       Object value = convert(converter, column -> column.addInt(days));
 
-      assertEquals(LocalDate.of(2026, 11, 16), value);
+      assertEquals(LocalDate.of(2026, Month.NOVEMBER, 16), value);
     }
 
     @Test
@@ -169,7 +170,7 @@ class RowGroupConverterTest {
 
       Object value = convert(converter, column -> column.addLong(1_795_415_415_123L));
 
-      assertEquals(LocalDateTime.of(2026, 11, 23, 6, 30, 15, 123_000_000), value);
+      assertEquals(LocalDateTime.of(2026, Month.NOVEMBER, 23, 6, 30, 15, 123_000_000), value);
     }
 
     @Test
