@@ -1507,6 +1507,15 @@ describe("preserveExternalQueryParams", () => {
     expect(result["page"]).toBe("2");
   });
 
+  it("drops a marked filter on a column named like a table setting", () => {
+    const result = preserveExternalQueryParams(
+      { columns: "status,country", "columns~filter": "intro" },
+      [...cols, { id: "columns", label: "Columns", columnType: "STRING" }]
+    );
+    expect(result["columns"]).toBe("status,country");
+    expect(result["columns~filter"]).toBeUndefined();
+  });
+
   it("passes through unrelated external query keys", () => {
     const result = preserveExternalQueryParams(
       { page: "3", arbitrary: "value" },

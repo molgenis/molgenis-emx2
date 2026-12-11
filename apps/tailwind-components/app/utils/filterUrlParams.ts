@@ -30,6 +30,11 @@ export const TABLE_SETTING_PARAMS = [
   SEARCH_PARAM,
 ];
 const LIKE_SUFFIX = "~like";
+const FILTER_SUFFIX = "~filter";
+
+function filterParamKey(key: string): string {
+  return TABLE_SETTING_PARAMS.includes(key) ? `${key}${FILTER_SUFFIX}` : key;
+}
 
 function extractStringKey(v: unknown, depth = 0): string {
   if (v === undefined) return "";
@@ -236,12 +241,12 @@ export function serializeFiltersToUrl(
         value.value.length > 0 &&
         typeof value.value[0] === "string"
       ) {
-        params[key] = serialized;
+        params[filterParamKey(key)] = serialized;
       } else if (REF_TYPES.has(column.columnType)) {
         const refField = extractRefField(value);
         params[`${key}.${refField}`] = serialized;
       } else {
-        params[key] = serialized;
+        params[filterParamKey(key)] = serialized;
       }
     }
   }
@@ -259,15 +264,22 @@ export function parseFiltersFromUrl(
   const filters = new Map<string, IFilterValue>();
   let search = "";
 
-  for (const [key, value] of Object.entries(query)) {
-    if (key === SEARCH_PARAM && typeof value === "string") {
+  for (const [param, value] of Object.entries(query)) {
+    if (param === SEARCH_PARAM && typeof value === "string") {
       search = value.replace(/\+/g, " ");
       continue;
     }
 
-    if (key.startsWith(RESERVED_PREFIX) || TABLE_SETTING_PARAMS.includes(key)) {
+    if (
+      param.startsWith(RESERVED_PREFIX) ||
+      TABLE_SETTING_PARAMS.includes(param)
+    ) {
       continue;
     }
+
+    const key = param.endsWith(FILTER_SUFFIX)
+      ? param.slice(0, -FILTER_SUFFIX.length)
+      : param;
 
     const isLikeKey = key.endsWith(LIKE_SUFFIX);
     const resolvedKey = isLikeKey ? key.slice(0, -LIKE_SUFFIX.length) : key;
