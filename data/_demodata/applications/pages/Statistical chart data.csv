@@ -30,3 +30,5 @@ ukraine-castle,castle,,50,,Ukraine,,,,,,16,ColumnCharts-175acc32-dce9-4693-86f1-
 ukraine-fortress,fortress,,27,,Ukraine,,,,,,17,ColumnCharts-175acc32-dce9-4693-86f1-46947fefd54e,
 ukraine-palace,palace,,31,,Ukraine,,,,,,18,ColumnCharts-175acc32-dce9-4693-86f1-46947fefd54e,
 ukraine-ruin,ruin,,90,,Ukraine,,,,,,19,ColumnCharts-175acc32-dce9-4693-86f1-46947fefd54e,
+landmarks-nl,Netherlands,,213,2.15%,,,,,,,,PieCharts-1bfb4f2c-c42e-40ba-b535-86975406e929,false
+landmarks-world,Rest of the world,,9689,97.85%,,,,,,,,PieCharts-1bfb4f2c-c42e-40ba-b535-86975406e929,false

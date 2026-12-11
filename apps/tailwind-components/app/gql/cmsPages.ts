@@ -181,6 +181,24 @@ export const getContainersQuery = `query getContainers($filter:ContainersFilter)
                             website
                             tooltipContent
                         }
+                        x
+                        y
+                        primaryGroupValues
+                        secondaryGroupValues
+                        xAxisTitle
+                        xAxisMinValue
+                        xAxisMaxValue
+                        xAxisTicks
+                        breakXAxisTickLabelsAt
+                        yAxisTitle
+                        yAxisMinValue
+                        yAxisMaxValue
+                        yAxisTicks
+                        breakYAxisTickLabelsAt
+                        pieChartMargins
+                        pieChartAsDonutChart
+                        showPieChartLabels
+                        showPieChartValues
                         legendIsEnabled
                         legendPosition {
                             name
@@ -207,20 +225,6 @@ export const getContainersQuery = `query getContainers($filter:ContainersFilter)
                         enableAnimations
                         enableHoverEvents
                         enableClickEvents
-                        x
-                        y
-                        primaryGroupValues
-                        secondaryGroupValues
-                        xAxisTitle
-                        xAxisMinValue
-                        xAxisMaxValue
-                        xAxisTicks
-                        breakXAxisTickLabelsAt
-                        yAxisTitle
-                        yAxisMinValue
-                        yAxisMaxValue
-                        yAxisTicks
-                        breakYAxisTickLabelsAt
                         
                     }
                 }

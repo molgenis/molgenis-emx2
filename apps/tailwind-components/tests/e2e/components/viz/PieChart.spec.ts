@@ -5,14 +5,13 @@ const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
   : "/apps/tailwind-components/#/";
 
-test.describe("PieChart", { tag: "@tw-components @tw-viz" }, () => {
+test.describe("PieChart:", { tag: "@tw-components @tw-viz" }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${route}viz/PieChart.story`);
-    const title = await page.getByRole("heading", { name: "VizPieChart" });
-    await title.waitFor();
+    await page.locator("#pie-chart-demo").waitFor();
   });
 
-  test("segements and labels are rendered", async ({ page }) => {
+  test("segments and labels are rendered", async ({ page }) => {
     const segments = await page.locator("g.pie-group path").all();
     expect(segments.length).toEqual(4);
     expect(await segments[0].getAttribute("class")).toContain(
@@ -31,13 +30,17 @@ test.describe("PieChart", { tag: "@tw-components @tw-viz" }, () => {
   });
 
   test("legend is rendered", async ({ page }) => {
-    const itemMarkers = await page.locator("ul.list-style-none li svg").all();
-    const itemText = await page.locator("ul.list-style-none li span").all();
+    const itemMarkers = await page
+      .locator("ul.list-style-none li div svg")
+      .all();
+    const itemText = await page.locator("ul.list-style-none li div span").all();
     expect(itemMarkers.length).toEqual(4);
     expect(itemText.length).toEqual(4);
   });
 
-  test("hovering emphasizes corresponding segment", async ({ page }) => {
+  test("hovering legend item emphasizes corresponding segment", async ({
+    page,
+  }) => {
     const firstLegendItem = await page.locator(
       "ul.list-style-none li div[data-value='Group A']"
     );

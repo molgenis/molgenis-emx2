@@ -1,4 +1,4 @@
-// Generated (on: 2026-11-26T14:37:52.883995) from Generator.java for schema: cms
+// Generated (on: 2026-12-09T12:18:52.406725) from Generator.java for schema: cms
 
 export interface IMgTableClass {
   mg_tableclass?: string;
@@ -152,6 +152,10 @@ export interface ICharts extends IMgTableClass {
   yAxisMaxValue?: number;
   yAxisTicks?: number[];
   breakYAxisTickLabelsAt?: string;
+  pieChartMargins?: number;
+  pieChartAsDonutChart?: boolean;
+  showPieChartLabels?: boolean;
+  showPieChartValues?: boolean;
 }
 
 export interface ICharts_agg {
@@ -226,12 +230,12 @@ export interface IComponents extends IMgTableClass {
   highlightLabel: string;
   retrieveValueFromTable?: boolean;
   highlightValue?: number;
-  highlightWidth?: IOntologyNode;
+  highlightValueAggregationType?: IOntologyNode;
   highlightValueSchema?: string;
   highlightValueTable?: string;
   highlightValueColumn?: string;
   highlightValueFilter?: string;
-  highlightValueAggregationType?: IOntologyNode;
+  highlightWidth?: IOntologyNode;
   fileIsAnExternalLink?: boolean;
   file?: IFile;
   linkToExternalFile?: string;
@@ -293,6 +297,10 @@ export interface IComponents extends IMgTableClass {
   yAxisMaxValue?: number;
   yAxisTicks?: number[];
   breakYAxisTickLabelsAt?: string;
+  pieChartMargins?: number;
+  pieChartAsDonutChart?: boolean;
+  showPieChartLabels?: boolean;
+  showPieChartValues?: boolean;
   title?: string;
   description?: string;
   url: string;
@@ -338,12 +346,12 @@ export interface IDataHighlights extends IMgTableClass {
   highlightLabel: string;
   retrieveValueFromTable?: boolean;
   highlightValue?: number;
-  highlightWidth?: IOntologyNode;
+  highlightValueAggregationType?: IOntologyNode;
   highlightValueSchema?: string;
   highlightValueTable?: string;
   highlightValueColumn?: string;
   highlightValueFilter?: string;
-  highlightValueAggregationType?: IOntologyNode;
+  highlightWidth?: IOntologyNode;
   inBlock?: any;
   id: string;
 }
@@ -638,6 +646,10 @@ export interface IStatisticalCharts extends IMgTableClass {
   yAxisMaxValue?: number;
   yAxisTicks?: number[];
   breakYAxisTickLabelsAt?: string;
+  pieChartMargins?: number;
+  pieChartAsDonutChart?: boolean;
+  showPieChartLabels?: boolean;
+  showPieChartValues?: boolean;
   legendIsEnabled?: boolean;
   legendPosition?: IOntologyNode;
   legendIsHorizontal?: boolean;
