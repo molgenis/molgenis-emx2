@@ -14,10 +14,13 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import com.google.common.net.MediaType;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
+import io.javalin.http.HandlerType;
+import io.javalin.http.MethodNotAllowedResponse;
 import io.javalin.http.NotAcceptableResponse;
 import java.io.*;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
@@ -37,7 +40,10 @@ public final class RDFApi {
   private static final String TMP_FILENAME = "download.tmp";
   private static final String QUERY_STRING_SHACLS = "shacls";
   private static final String QUERY_STRING_VALIDATE = "validate";
-  private static final String PATH_STRING_SCHEMA = "{schema}";
+  private static final Set<HandlerType> ALLOWED_METHOD_TYPES =
+      EnumSet.of(HandlerType.GET, HandlerType.HEAD, HandlerType.OPTIONS);
+  private static final String ALLOWED_METHODS =
+      ALLOWED_METHOD_TYPES.stream().map(HandlerType::name).collect(Collectors.joining(", "));
 
   private static final Map<MediaType, RDFFormat> mediaTypeRdfFormatMap = new HashMap<>();
   private static final List<MediaType> acceptedMediaTypes = new ArrayList<>(); // order of priority
@@ -83,23 +89,49 @@ public final class RDFApi {
 
   private static void defineApiRoutes(
       Javalin app, String prefix, String apiLocation, RDFFormat format) {
-    app.get(prefix + apiLocation, ctx -> databaseGet(ctx, format));
-    app.head(prefix + apiLocation, ctx -> databaseHead(ctx, format));
-    app.get(prefix + PATH_STRING_SCHEMA + apiLocation, ctx -> schemaGet(ctx, format));
-    app.head(prefix + PATH_STRING_SCHEMA + apiLocation, ctx -> setFormat(ctx, format));
-    app.get(prefix + PATH_STRING_SCHEMA + apiLocation + "/{table}", ctx -> tableGet(ctx, format));
-    app.head(prefix + PATH_STRING_SCHEMA + apiLocation + "/{table}", ctx -> setFormat(ctx, format));
-    app.get(
-        prefix + PATH_STRING_SCHEMA + apiLocation + "/{table}/{row}", ctx -> rowGet(ctx, format));
-    app.head(
-        prefix + PATH_STRING_SCHEMA + apiLocation + "/{table}/{row}",
-        ctx -> setFormat(ctx, format));
-    app.get(
-        prefix + PATH_STRING_SCHEMA + apiLocation + "/{table}/column/{column}",
-        ctx -> columnGet(ctx, format));
-    app.head(
-        prefix + PATH_STRING_SCHEMA + apiLocation + "/{table}/column/{column}",
-        ctx -> setFormat(ctx, format));
+    String databasePath = prefix + apiLocation;
+    String schemaPath = prefix + "{schema}" + apiLocation;
+    String tablePath = schemaPath + "/{table}";
+    String rowPath = tablePath + "/{row}";
+    String columnPath = tablePath + "/column/{column}";
+
+    app.get(databasePath, ctx -> databaseGet(ctx, format));
+    app.head(databasePath, ctx -> databaseHead(ctx, format));
+    defineGenericMethods(app, databasePath);
+
+    app.get(schemaPath, ctx -> schemaGet(ctx, format));
+    defineNonRootGenericMethods(app, schemaPath, format);
+
+    app.get(tablePath, ctx -> tableGet(ctx, format));
+    defineNonRootGenericMethods(app, tablePath, format);
+
+    app.get(rowPath, ctx -> rowGet(ctx, format));
+    defineNonRootGenericMethods(app, rowPath, format);
+
+    app.get(columnPath, ctx -> columnGet(ctx, format));
+    defineNonRootGenericMethods(app, columnPath, format);
+  }
+
+  private static void defineNonRootGenericMethods(Javalin app, String path, RDFFormat format) {
+    app.head(path, ctx -> setFormat(ctx, format));
+    defineGenericMethods(app, path);
+  }
+
+  private static void defineGenericMethods(Javalin app, String path) {
+    app.before(path, RDFApi::handleHttpMethods);
+    app.options(path, RDFApi::options);
+  }
+
+  private static void handleHttpMethods(Context ctx) {
+    ctx.header("Allow", ALLOWED_METHODS);
+    if (!ALLOWED_METHOD_TYPES.contains(ctx.method())) {
+      throw new MethodNotAllowedResponse(
+          "Method " + ctx.method() + " not allowed, use one of: " + ALLOWED_METHODS);
+    }
+  }
+
+  private static void options(Context ctx) {
+    ctx.status(204);
   }
 
   private static void databaseHead(Context ctx, RDFFormat format) {
