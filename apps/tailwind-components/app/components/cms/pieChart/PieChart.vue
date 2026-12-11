@@ -74,10 +74,16 @@ const generatorData = ref(); // defined by pie(...)
 const legendData = ref<Record<string, string>>({});
 
 const internalChartData = computed<IInternalPieChartData>(() => {
-  const data = (props.chartData as IChartData[]).map((row) => {
-    row.yValue = asRoundedString(row.yValue);
-    return row;
-  });
+  const data = (props.chartData as IChartData[])
+    .map((row) => {
+      if (row.yValue.indexOf(".") > -1) {
+        row.yValue = Number.parseFloat(row.yValue).toFixed(2);
+      }
+      return row;
+    })
+    .sort((curr: IChartData, next: IChartData) => {
+      return parseFloat(next.yValue) - parseFloat(curr.yValue);
+    });
 
   const pieData = data.map((row) => [row.xValue, row.yValue]);
   const keyLabels = data.map((row) => [row.xValue, row.xLabel || row.xValue]);
