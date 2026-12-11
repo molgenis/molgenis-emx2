@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { columnValueToString } from "../../../utils/columnValueToString";
+import { columnValueToLabel } from "../../../utils/toLabel.ts";
 import Button from "../../Button.vue";
 import RecordAccordion from "../../display/RecordAccordion.vue";
 
@@ -35,7 +35,7 @@ const label = computed<string | undefined>(() => {
 });
 
 function toLabel(row: columnValueObject) {
-  return columnValueToString(row, props.refLabel ?? "");
+  return columnValueToLabel(row, props.refLabel ?? "");
 }
 </script>
 

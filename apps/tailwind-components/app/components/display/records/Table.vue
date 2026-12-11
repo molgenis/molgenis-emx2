@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
-import { columnValueToString } from "../../../utils/columnValueToString";
+import { columnValueToLabel } from "../../../utils/toLabel.ts";
 import ValueEMX2 from "../../value/EMX2.vue";
 import Table from "../../Table.vue";
 import TableRow from "../../TableRow.vue";
@@ -19,7 +19,7 @@ function titleText(row: IRow): string {
   if (!props.titleTemplate) {
     return "";
   }
-  return columnValueToString(row, props.titleTemplate) ?? "";
+  return columnValueToLabel(row, props.titleTemplate) ?? "";
 }
 </script>
 

@@ -37,7 +37,7 @@ import type {
   IInputValue,
   IInputValueLabel,
 } from "../../../../metadata-utils/src/types";
-import { rowToString } from "../../utils/columnValueToString.ts";
+import { rowToLabel } from "../../utils/toLabel.ts";
 
 const props = withDefaults(
   defineProps<
@@ -119,7 +119,7 @@ async function prepareModel() {
   if (data.rows) {
     hasNoResults.value = false;
     data.rows.forEach(
-      (row) => (optionMap.value[rowToString(props.refLabel, row)] = row)
+      (row) => (optionMap.value[rowToLabel(props.refLabel, row)] = row)
     );
   }
 
@@ -144,7 +144,7 @@ async function loadOptions(filter: IQueryMetaData) {
   if (data.rows) {
     hasNoResults.value = false;
     data.rows.forEach(
-      (row) => (optionMap.value[rowToString(props.refLabel, row)] = row)
+      (row) => (optionMap.value[rowToLabel(props.refLabel, row)] = row)
     );
     counter.value = Object.keys(optionMap.value).length;
   } else {
@@ -284,7 +284,7 @@ function applyModelValueToSelection() {
       delete selectionMap.value[firstKey];
     }
     if (modelValue.value) {
-      selectionMap.value[rowToString(props.refLabel, modelValue.value)] =
+      selectionMap.value[rowToLabel(props.refLabel, modelValue.value)] =
         modelValue.value;
     }
   } else {
@@ -295,7 +295,7 @@ function applyModelValueToSelection() {
       modelValue.value.length > 0
     ) {
       modelValue.value.forEach((value) => {
-        selectionMap.value[rowToString(props.refLabel, value)] = value;
+        selectionMap.value[rowToLabel(props.refLabel, value)] = value;
       });
     }
   }

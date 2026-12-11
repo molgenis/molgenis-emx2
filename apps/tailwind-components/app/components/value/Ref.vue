@@ -14,7 +14,7 @@ import type {
   columnValue,
   IRefColumn,
 } from "../../../../metadata-utils/src/types";
-import { columnValueToString } from "../../utils/columnValueToString";
+import { columnValueToLabel } from "../../utils/toLabel";
 import type { RefPayload } from "../../../types/types";
 const props = defineProps<{
   metadata: IRefColumn;
@@ -44,6 +44,6 @@ const refColumnLabel = computed(() => {
       ? props.metadata.refLabel
       : props.metadata.refLabelDefault
   ) as string;
-  return columnValueToString(props.data, labelTemplate);
+  return columnValueToLabel(props.data, labelTemplate);
 });
 </script>

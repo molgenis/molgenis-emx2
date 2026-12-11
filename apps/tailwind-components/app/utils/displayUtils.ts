@@ -1,7 +1,7 @@
 import type { IColumn, IRow } from "../../../metadata-utils/src/types";
 import type { DisplayConfig, Layout, ResolvedDisplay } from "../types/display";
 
-import { columnValueToString } from "./columnValueToString";
+import { columnValueToLabel } from "./toLabel";
 
 const DEFAULT_LAYOUT: Layout = "TABLE";
 const MAX_DETAIL_COLUMNS = 5;
@@ -80,10 +80,10 @@ export function resolveTitleAndSubtitle(
   subtitleTemplate?: string
 ): { title: string; subtitle?: string } {
   const title = titleTemplate
-    ? columnValueToString(row, titleTemplate) ?? ""
+    ? columnValueToLabel(row, titleTemplate) ?? ""
     : "";
   const subtitle = subtitleTemplate
-    ? columnValueToString(row, subtitleTemplate) || undefined
+    ? columnValueToLabel(row, subtitleTemplate) || undefined
     : undefined;
 
   if (!title && subtitle) {

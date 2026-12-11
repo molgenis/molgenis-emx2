@@ -5,7 +5,7 @@ import type {
 } from "../../../metadata-utils/src/types";
 import { flattenObject } from "./flattenObject";
 
-export function rowToString(template: string, row: IRow): string {
+export function rowToLabel(template: string, row: IRow): string {
   const ids = Object.keys(row);
   const vals = Object.values(row);
   try {
@@ -24,7 +24,7 @@ export function rowToString(template: string, row: IRow): string {
   return "";
 }
 
-export function columnValueToString(
+export function columnValueToLabel(
   value: columnValue,
   labelTemplate: string
 ): string | undefined {

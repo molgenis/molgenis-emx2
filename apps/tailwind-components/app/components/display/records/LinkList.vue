@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { IRow } from "../../../../../metadata-utils/src/types";
-import { columnValueToString } from "../../../utils/columnValueToString";
+import { columnValueToLabel } from "../../../utils/toLabel";
 
 const props = withDefaults(
   defineProps<{
@@ -20,7 +20,7 @@ function titleText(row: IRow): string {
   if (!props.titleTemplate) {
     return "";
   }
-  return columnValueToString(row, props.titleTemplate) ?? "";
+  return columnValueToLabel(row, props.titleTemplate) ?? "";
 }
 </script>
 

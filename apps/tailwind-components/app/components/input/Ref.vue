@@ -11,7 +11,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { type IInputProps, type IValueLabel } from "../../../types/types";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import { rowToString } from "../../utils/columnValueToString.ts";
+import { rowToLabel } from "../../utils/toLabel.ts";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
@@ -117,7 +117,7 @@ async function init() {
 async function toEntry(row: recordValue): Promise<IValueLabel> {
   return {
     value: JSON.stringify(await extractPrimaryKey(row)),
-    label: rowToString(props.refLabel, row),
+    label: rowToLabel(props.refLabel, row),
   };
 }
 
