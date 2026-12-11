@@ -14,11 +14,13 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import com.google.common.net.MediaType;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
+import io.javalin.http.HandlerType;
 import io.javalin.http.MethodNotAllowedResponse;
 import io.javalin.http.NotAcceptableResponse;
 import java.io.*;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
@@ -38,7 +40,10 @@ public final class RDFApi {
   private static final String TMP_FILENAME = "download.tmp";
   private static final String QUERY_STRING_SHACLS = "shacls";
   private static final String QUERY_STRING_VALIDATE = "validate";
-  private static final String ALLOWED_METHODS = "GET, HEAD, OPTIONS";
+  private static final Set<HandlerType> ALLOWED_METHOD_TYPES =
+      EnumSet.of(HandlerType.GET, HandlerType.HEAD, HandlerType.OPTIONS);
+  private static final String ALLOWED_METHODS =
+      ALLOWED_METHOD_TYPES.stream().map(HandlerType::name).collect(Collectors.joining(", "));
 
   private static final Map<MediaType, RDFFormat> mediaTypeRdfFormatMap = new HashMap<>();
   private static final List<MediaType> acceptedMediaTypes = new ArrayList<>(); // order of priority
@@ -113,22 +118,20 @@ public final class RDFApi {
   }
 
   private static void defineGenericMethods(Javalin app, String path) {
+    app.before(path, RDFApi::handleHttpMethods);
     app.options(path, RDFApi::options);
-    app.post(path, RDFApi::methodNotAllowed);
-    app.put(path, RDFApi::methodNotAllowed);
-    app.patch(path, RDFApi::methodNotAllowed);
-    app.delete(path, RDFApi::methodNotAllowed);
+  }
+
+  private static void handleHttpMethods(Context ctx) {
+    ctx.header("Allow", ALLOWED_METHODS);
+    if (!ALLOWED_METHOD_TYPES.contains(ctx.method())) {
+      throw new MethodNotAllowedResponse(
+          "Method " + ctx.method() + " not allowed, use one of: " + ALLOWED_METHODS);
+    }
   }
 
   private static void options(Context ctx) {
-    ctx.header("Allow", ALLOWED_METHODS);
     ctx.status(204);
-  }
-
-  private static void methodNotAllowed(Context ctx) {
-    ctx.header("Allow", ALLOWED_METHODS);
-    throw new MethodNotAllowedResponse(
-        "Method " + ctx.method() + " not allowed, use one of: " + ALLOWED_METHODS);
   }
 
   private static void databaseHead(Context ctx, RDFFormat format) {
