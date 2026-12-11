@@ -85,7 +85,7 @@ Data highlights,,highlight width,ontology,,,,Cms component widths,,,,,,"={name:"
 Charts,Components,,,,,,,,,,,,sio:SIO_000904,,Visualisations and configurations to be displayed on a page,pages
 Charts,,chart type,ontology,,TRUE,,Data viz chart types,,,,,,,sio:SIO_000904,"The visualisation to be displayed e.g., column chart, map, etc.",pages
 Charts,,chart title,string,,TRUE,,,,,,,,,sio:SIO_000473,A title that summarises a visualisation,pages
-Charts,,chart description,string,,,,,,,,,,,sio:SIO_000474,Additional information about the visualisation to be placed below the title,pages
+Charts,,chart description,text,,,,,,,,,,,sio:SIO_000474,Additional information about the visualisation to be placed below the title,pages
 Charts,,chart data,refback,,,,Chart data,displayed in chart,,false,,,,sio:SIO_000089,"Data to be displayed in a chart",pages
 Statistical charts,Charts,,,,,,,,,,,,,sio:SIO_000083,"Definitions and configuration of bar charts, column charts, etc.",pages
 Statistical charts,,x,string,,TRUE,,,,,,,TRUE,xValue,sio:SIO_000452,The name of the variable that contains the x-axis data,pages
@@ -145,8 +145,8 @@ Statistical charts,,pie chart margins,int,,,,,,,"chartType?.name === ""Pie chart
   if (pieChartMargins !== null && pieChartMargins < 0) {
     return ""Margin cannot be less than 0"";
   }
-  if (pieChartMargins !== null && pieChartMargins > 50) {
-    return ""Margin cannot be more than 50"";
+  if (pieChartMargins !== null && pieChartMargins > 200) {
+    return ""Margin cannot be more than 200"";
   }
 })();",,25,,Change the margins of the pie chart. Horizontal and vertical margins are equal,pages
 Statistical charts,,pie chart as donut chart,bool,,,,,,,"chartType?.name === ""Pie chart""",,,TRUE,,"If true (default), the pie chart will be rendered as a donut chart",pages
