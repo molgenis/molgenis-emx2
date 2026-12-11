@@ -6,7 +6,6 @@ For server-wide API calls, it is located at `<server>/api/rdf` where `<server>` 
 Additionally, each database has an API available at `<server>/<database>/api/rdf`.
 For instance, if your MOLGENIS runs at `https://emx2.test.molgenis.org` and it has a database called `example`, the RDF API location for this database is `https://emx2.test.molgenis.org/example/api/rdf`.
 
-
 ## Configuration
 
 The RDF API can be fine-tuned on a schema-based level by adding advanced settings.
@@ -26,6 +25,7 @@ The value of a fully filled in `rdf_config` would look as follows:
 ```yaml
 writer: stream
 generator: semantic
+timezones: false
 ```
 
 Below, each of these keys are explained in detail with their possible values.
@@ -49,6 +49,21 @@ The generator influences which triples will be outputted to the RDF API.
 | semantic<br />(default) | Only write triples where semantics have been filled in and some basic other triples (such as describing the root and for ontology tables). |
 
 Example files of the different generator outputs can be found [here](https://github.com/molgenis/molgenis-emx2/tree/master/backend/molgenis-emx2-rdf/src/test/resources/rdf_files/rdf_api).
+
+#### timezones
+
+Whether datetimes are written with a timezone (using the server timezone as EMX2 does not store timezones).
+
+Note that with cross-schema table inheritance, it does not check whether the schema from the parent table has this defined.
+So in such cases, one must ensure the schema that inherits from a schema that has this option set to true, it also sets this setting to true.
+
+
+!> The server-wide API currently ignores this setting and always writes datetimes without timezone.
+
+| option               | description                                                                     |
+|----------------------|---------------------------------------------------------------------------------|
+| true                 | Datetimes include the server timezone offset (f.e. `2025-02-20T13:46:29+01:00`). |
+| false<br />(default) | Datetimes are written without timezone (f.e. `2025-02-20T13:46:29`).            |
 
 ### Generic triples
 

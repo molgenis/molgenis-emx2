@@ -1,6 +1,8 @@
 package org.molgenis.emx2.rdf;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -15,6 +17,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.rdf.config.RdfConfig;
+import org.molgenis.emx2.rdf.config.RdfConfigReader;
 import org.molgenis.emx2.rdf.mappers.OntologyIriMapper;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -22,6 +26,7 @@ import org.molgenis.emx2.sql.TestDatabaseFactory;
  * When a new {@link ColumnType} is added and/or {@link #validateAllColumnTypesCovered()} fails, be
  * sure to add thew new {@link ColumnType} to all tests!!!
  */
+@DefaultTimeZone("Europe/Amsterdam")
 class ColumnTypeRdfMapperTest {
   static final String TEST_SCHEMA = "AllColumnTypes";
   static final String TEST_TABLE = "TestTable";
@@ -173,7 +178,7 @@ class ColumnTypeRdfMapperTest {
                 ColumnType.DATETIME.name(),
                 "3000-01-01T12:30:00",
                 ColumnType.DATETIME_ARRAY.name(),
-                "3001-01-01T12:30:00,3002-01-01T12:30:00",
+                "3001-01-01T12:30:00,3002-07-01T12:30:00",
                 ColumnType.PERIOD.name(),
                 "P1D",
                 ColumnType.PERIOD_ARRAY.name(),
@@ -230,8 +235,12 @@ class ColumnTypeRdfMapperTest {
     testRows = allColumnTypes.getTable(TEST_TABLE).retrieveRows(Query.Option.EXCLUDE_MG_COLUMNS);
 
     // Prepares RdfMapData
-    rdfMapData =
-        new RdfMapData(BASE_URL, new OntologyIriMapper(allColumnTypes.getTable(ONT_TABLE)));
+    rdfMapData = createRdfMapData(RdfConfig.getDefaults());
+  }
+
+  private static RdfMapData createRdfMapData(RdfConfig config) {
+    return new RdfMapData(
+        config, BASE_URL, new OntologyIriMapper(allColumnTypes.getTable(ONT_TABLE)));
   }
 
   @AfterAll
@@ -245,10 +254,35 @@ class ColumnTypeRdfMapperTest {
   }
 
   private Set<Value> retrieveValues(String columnName, int row) {
+    return retrieveValues(rdfMapData, columnName, row);
+  }
+
+  private Set<Value> retrieveValues(RdfMapData rdfMapData, String columnName, int row) {
     return ColumnTypeRdfMapper.retrieveValues(
         rdfMapData,
         testRows.get(row),
         allColumnTypes.getTable(TEST_TABLE).getMetadata().getColumn(columnName));
+  }
+
+  @Test
+  void validateDateTimeWithTimezones() {
+    Schema configSchema = mock(Schema.class);
+    when(configSchema.hasSetting(RdfUtils.SETTING_RDF_CONFIG)).thenReturn(true);
+    when(configSchema.getSettingValue(RdfUtils.SETTING_RDF_CONFIG)).thenReturn("timezones: true");
+    RdfMapData timezoneRdfMapData = createRdfMapData(RdfConfigReader.read(configSchema));
+
+    // Europe/Amsterdam: +01:00 in winter, +02:00 in summer (DST)
+    assertAll(
+        () ->
+            assertEquals(
+                Set.of(Values.literal("3000-01-01T12:30:00+01:00", CoreDatatype.XSD.DATETIME)),
+                retrieveValues(timezoneRdfMapData, ColumnType.DATETIME.name(), 0)),
+        () ->
+            assertEquals(
+                Set.of(
+                    Values.literal("3001-01-01T12:30:00+01:00", CoreDatatype.XSD.DATETIME),
+                    Values.literal("3002-07-01T12:30:00+02:00", CoreDatatype.XSD.DATETIME)),
+                retrieveValues(timezoneRdfMapData, ColumnType.DATETIME_ARRAY.name(), 0)));
   }
 
   /** Only primary key & AUTO_ID is filled. */
@@ -503,7 +537,7 @@ class ColumnTypeRdfMapperTest {
             assertEquals(
                 Set.of(
                     Values.literal("3001-01-01T12:30:00", CoreDatatype.XSD.DATETIME),
-                    Values.literal("3002-01-01T12:30:00", CoreDatatype.XSD.DATETIME)),
+                    Values.literal("3002-07-01T12:30:00", CoreDatatype.XSD.DATETIME)),
                 retrieveValues(ColumnType.DATETIME_ARRAY.name())),
         () ->
             assertEquals(

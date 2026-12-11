@@ -14,6 +14,7 @@ import org.junit.jupiter.api.*;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.datamodels.DataModels;
+import org.molgenis.emx2.rdf.config.RdfConfig;
 import org.molgenis.emx2.rdf.generators.SemanticRdfGenerator;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -50,7 +51,8 @@ class RdfSailStoreWriterTest {
   @Test
   void testTriplesAreWrittenToSailRepository() {
     try (RdfSailStoreWriter writer = new RdfSailStoreWriter(repository)) {
-      SemanticRdfGenerator generator = new SemanticRdfGenerator(writer, BASE_URL);
+      SemanticRdfGenerator generator =
+          new SemanticRdfGenerator(RdfConfig.getDefaults(), writer, BASE_URL);
       generator.generate(petStore.getTable("Tag"));
     }
 

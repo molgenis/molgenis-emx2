@@ -11,13 +11,14 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.rdf.PrimaryKey;
 import org.molgenis.emx2.rdf.RdfMapData;
+import org.molgenis.emx2.rdf.config.RdfConfig;
 import org.molgenis.emx2.rdf.writers.RdfWriter;
 import org.molgenis.emx2.sql.row.resolvers.ResolveComputedValue;
 
 public abstract class RdfRowsGenerator extends RdfGenerator implements RdfApiGenerator {
 
-  public RdfRowsGenerator(RdfWriter writer, String baseURL) {
-    super(writer, baseURL);
+  public RdfRowsGenerator(RdfConfig config, RdfWriter writer, String baseURL) {
+    super(config, writer, baseURL);
   }
 
   protected void processDataRowTable(final Table table, final IRI subject) {

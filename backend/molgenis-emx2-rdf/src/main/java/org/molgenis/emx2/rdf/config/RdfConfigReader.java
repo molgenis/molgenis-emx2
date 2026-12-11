@@ -9,7 +9,11 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
 
-public abstract class RdfConfigReader {
+public final class RdfConfigReader {
+  private RdfConfigReader() {
+    /* This utility class should not be instantiated */
+  }
+
   public static RdfConfig read(Schema schema) {
     if (schema.hasSetting(SETTING_RDF_CONFIG)) {
       String value = schema.getSettingValue(SETTING_RDF_CONFIG);

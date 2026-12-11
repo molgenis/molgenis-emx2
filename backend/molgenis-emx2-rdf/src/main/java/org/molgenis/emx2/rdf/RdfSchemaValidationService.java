@@ -21,7 +21,7 @@ public class RdfSchemaValidationService implements RdfService<RdfApiGenerator> {
       throws IOException {
     this.config = RdfConfigReader.read(schema);
     this.writer = new ShaclResultWriter(out, format, shaclSet);
-    this.generator = config.getRdfApiGeneratorFactory().create(writer, baseUrl);
+    this.generator = config.getRdfApiGeneratorFactory().create(config, writer, baseUrl);
   }
 
   @Override

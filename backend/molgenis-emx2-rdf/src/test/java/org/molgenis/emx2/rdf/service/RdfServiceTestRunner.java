@@ -22,6 +22,7 @@ import org.molgenis.emx2.*;
 import org.molgenis.emx2.rdf.InMemoryRDFHandler;
 import org.molgenis.emx2.rdf.PrimaryKey;
 import org.molgenis.emx2.rdf.RdfRootService;
+import org.molgenis.emx2.rdf.config.RdfConfigReader;
 import org.molgenis.emx2.rdf.generators.Emx2RdfGenerator;
 import org.molgenis.emx2.rdf.generators.RdfApiGenerator;
 import org.molgenis.emx2.rdf.generators.RdfApiGeneratorFactory;
@@ -29,6 +30,7 @@ import org.molgenis.emx2.rdf.writers.OutputStreamWriterFactory;
 import org.molgenis.emx2.rdf.writers.RdfOutputStreamWriter;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
+@DefaultTimeZone("Europe/Amsterdam")
 abstract class RdfServiceTestRunner {
   static final String BASE_URL = "http://localhost:8080";
   static final String RDF_API_LOCATION = "/api/rdf";
@@ -135,7 +137,8 @@ abstract class RdfServiceTestRunner {
     try (OutputStream outputStream = new ByteArrayOutputStream()) {
       try (RdfOutputStreamWriter writer =
           OutputStreamWriterFactory.STREAM.create(outputStream, RDFFormat.TURTLE)) {
-        RdfApiGenerator generator = generatorFactory.create(writer, BASE_URL);
+        RdfApiGenerator generator =
+            generatorFactory.create(RdfConfigReader.read(schema), writer, BASE_URL);
         generator.generate(schema);
       }
       parseString(handler, outputStream.toString());
@@ -149,7 +152,8 @@ abstract class RdfServiceTestRunner {
     try (OutputStream outputStream = new ByteArrayOutputStream()) {
       try (RdfOutputStreamWriter writer =
           OutputStreamWriterFactory.STREAM.create(outputStream, RDFFormat.TURTLE)) {
-        Emx2RdfGenerator generator = new Emx2RdfGenerator(writer, BASE_URL);
+        Emx2RdfGenerator generator =
+            new Emx2RdfGenerator(RdfConfigReader.read(schema), writer, BASE_URL);
         generator.generate(table);
       }
       parseString(handler, outputStream.toString());
@@ -172,7 +176,8 @@ abstract class RdfServiceTestRunner {
     try (OutputStream outputStream = new ByteArrayOutputStream()) {
       try (RdfOutputStreamWriter writer =
           OutputStreamWriterFactory.STREAM.create(outputStream, RDFFormat.TURTLE)) {
-        RdfApiGenerator generator = generatorFactory.create(writer, BASE_URL);
+        RdfApiGenerator generator =
+            generatorFactory.create(RdfConfigReader.read(schema), writer, BASE_URL);
         generator.generate(table, primaryKey);
       }
       parseString(handler, outputStream.toString());
@@ -189,7 +194,8 @@ abstract class RdfServiceTestRunner {
     try (OutputStream outputStream = new ByteArrayOutputStream()) {
       try (RdfOutputStreamWriter writer =
           OutputStreamWriterFactory.STREAM.create(outputStream, RDFFormat.TURTLE)) {
-        Emx2RdfGenerator generator = new Emx2RdfGenerator(writer, BASE_URL);
+        Emx2RdfGenerator generator =
+            new Emx2RdfGenerator(RdfConfigReader.read(schema), writer, BASE_URL);
         generator.generate(table, column);
       }
       parseString(handler, outputStream.toString());

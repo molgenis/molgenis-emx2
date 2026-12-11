@@ -16,6 +16,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.RDFHandler;
 import org.eclipse.rdf4j.rio.RDFParser;
 import org.eclipse.rdf4j.rio.Rio;
+import org.molgenis.emx2.rdf.config.RdfConfig;
 import org.molgenis.emx2.rdf.generators.RdfGenerator;
 import org.molgenis.emx2.rdf.writers.RdfOutputStreamWriter;
 import org.molgenis.emx2.rdf.writers.RdfWriter;
@@ -54,8 +55,8 @@ public abstract class RdfParser {
               .newInstance(writerArgs.toArray())) {
         RdfGenerator generator =
             generatorClass
-                .getConstructor(RdfWriter.class, String.class)
-                .newInstance(writer, BASE_URL);
+                .getConstructor(RdfConfig.class, RdfWriter.class, String.class)
+                .newInstance(RdfConfig.getDefaults(), writer, BASE_URL);
         method.invoke(generator, methodArgs);
       } catch (InvocationTargetException
           | IllegalAccessException

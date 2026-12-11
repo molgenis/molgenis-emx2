@@ -20,13 +20,15 @@ class RdfConfigReaderTest {
 """
 writer: model
 generator: sEMantic
+timezones: true
 """);
 
     RdfConfig config = RdfConfigReader.read(schema);
 
     assertAll(
         () -> assertEquals(OutputStreamWriterFactory.MODEL, config.getWriterFactory()),
-        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()));
+        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()),
+        () -> assertTrue(config.hasTimezones()));
   }
 
   @Test
@@ -41,7 +43,8 @@ writer: stream
 
     assertAll(
         () -> assertEquals(OutputStreamWriterFactory.STREAM, config.getWriterFactory()),
-        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()));
+        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()),
+        () -> assertFalse(config.hasTimezones()));
   }
 
   @Test
@@ -52,7 +55,8 @@ writer: stream
 
     assertAll(
         () -> assertEquals(OutputStreamWriterFactory.STREAM, config.getWriterFactory()),
-        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()));
+        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()),
+        () -> assertFalse(config.hasTimezones()));
   }
 
   @Test
@@ -64,7 +68,8 @@ writer: stream
 
     assertAll(
         () -> assertEquals(OutputStreamWriterFactory.STREAM, config.getWriterFactory()),
-        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()));
+        () -> assertEquals(RdfApiGeneratorFactory.SEMANTIC, config.getRdfApiGeneratorFactory()),
+        () -> assertFalse(config.hasTimezones()));
   }
 
   @Test
