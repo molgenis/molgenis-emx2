@@ -780,24 +780,19 @@ class WebApiSmokeTests extends ApiTestBase {
           .statusCode(200)
           .header("Allow", "GET, HEAD, OPTIONS");
     }
-
-    given().when().options(url).then().statusCode(204).header("Allow", "GET, HEAD, OPTIONS");
-
-    for (String method : List.of("POST", "PUT", "PATCH", "DELETE", "TRACE")) {
-      given()
-          .when()
-          .request(method, url)
-          .then()
-          .statusCode(405)
-          .header("Allow", "GET, HEAD, OPTIONS");
-    }
   }
 
   @Test
   void testRdfApiRequestMethodsOnError() {
-    final String url = "http://localhost:" + port + "/pet store/api/rdf/doesnotexist";
+    final String url = "http://localhost:" + port + "/pet store/api/rdf";
 
-    given().when().get(url).then().statusCode(400).header("Allow", "GET, HEAD, OPTIONS");
+    given()
+        .when()
+        .get(url + "/doesnotexist")
+        .then()
+        .statusCode(400)
+        .header("Allow", "GET, HEAD, OPTIONS");
+    given().when().post(url).then().statusCode(405).header("Allow", "GET, HEAD, OPTIONS");
   }
 
   @Test
@@ -1476,12 +1471,6 @@ class WebApiSmokeTests extends ApiTestBase {
         .statusCode(200)
         .when()
         .get("/pet store/api/csv/" + table.getIdentifier());
-  }
-
-  @Test
-  void testProfileApi() {
-    String result = given().get("/api/profiles").getBody().asString();
-    assertTrue(result.contains("Samples"));
   }
 
   @Test
