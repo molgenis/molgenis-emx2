@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, useId } from "vue";
+import { useId } from "vue";
 import BaseIcon from "./BaseIcon.vue";
 import InputSelect from "./input/Select.vue";
 import constants from "../utils/constants";
@@ -28,15 +28,6 @@ const props = withDefaults(
 );
 
 const emit = defineEmits(["update", "update:pageSize"]);
-
-onMounted(() => {
-  if (window) {
-    window.addEventListener("popstate", () => {
-      // react to external navigation ( e.g. back button in browser)
-      window.location.reload();
-    });
-  }
-});
 
 function onFirstClick($event: Event) {
   if (props.preventDefault) {

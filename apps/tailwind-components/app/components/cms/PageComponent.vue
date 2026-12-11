@@ -17,11 +17,14 @@ import EditableFileDownload from "./FileDownload/EditableFileDownload.vue";
 import EditableNavigationCard from "./navigationCard/EditableNavigationCard.vue";
 import EditableColumnChart from "./columnChart/EditableColumnChart.vue";
 import EditableButton from "./button/EditableButton.vue";
+import EditableDataHighlights from "./dataHighlights/EditableDataHighlights.vue";
 
 import EditModal from "../form/EditModal.vue";
 
-import { updateCMSfield } from "../../utils/cms";
+import { updateCMSfield, randomId } from "../../utils/cms";
 import { deleteBlock, deleteComponent } from "../../utils/cms/delete";
+import { addComponent, addBlock } from "../../utils/cms/add.ts";
+import { fullReorder } from "../../utils/cms/order.ts";
 import {
   moveComponentUp,
   moveBlockUp,
@@ -195,6 +198,31 @@ function onEdited() {
   emit("updatePage");
 }
 
+async function onAdd(type: "Block" | "Component") {
+  const schemaId = componentMetadata.value?.schemaId as string;
+  const newComponent = props.component.id.split("-")[0] as string;
+  const newId = newComponent + "-" + randomId();
+  if (type === "Block") {
+    await addBlock(
+      schemaId,
+      newId,
+      props.parent,
+      props.order + 1,
+      newComponent
+    );
+  } else {
+    await addComponent(
+      schemaId,
+      newId,
+      props.parent,
+      props.order + 1,
+      newComponent
+    );
+    await fullReorder(schemaId, props.parent, "Block");
+  }
+  emit("updatePage");
+}
+
 function asSingularName(value: string | undefined): string | undefined {
   if (value && value !== "" && value.toLowerCase().endsWith("s")) {
     return value.slice(0, value.length - 1).toLowerCase();
@@ -252,6 +280,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Sections')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd('Block')"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -262,6 +291,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Headings')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -271,6 +301,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Paragraphs')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -280,6 +311,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Images')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -289,6 +321,7 @@ function inlineSave() {
     v-bind="component"
     :isEditable="editingIsEnabled"
     :schema="componentMetadata?.schemaId || ''"
+    @add="onAdd"
     @edit="showEditModal = true"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -298,6 +331,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Files')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="showEditModal = true"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -306,6 +340,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Navigation cards')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -314,6 +349,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Ordered lists')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -324,6 +360,7 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Unordered lists')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -339,6 +376,7 @@ function inlineSave() {
     "
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"
@@ -347,6 +385,16 @@ function inlineSave() {
     v-else-if="mg_tableclass.endsWith('.Buttons')"
     v-bind="component"
     :isEditable="editingIsEnabled"
+    @add="onAdd"
+    @edit="onShowEdit"
+    @delete="onDelete"
+    @move="handleMoveEvent"
+  />
+  <EditableDataHighlights
+    v-else-if="mg_tableclass.endsWith('.Data highlights')"
+    v-bind="component"
+    :isEditable="editingIsEnabled"
+    @add="onAdd"
     @edit="onShowEdit"
     @delete="onDelete"
     @move="handleMoveEvent"

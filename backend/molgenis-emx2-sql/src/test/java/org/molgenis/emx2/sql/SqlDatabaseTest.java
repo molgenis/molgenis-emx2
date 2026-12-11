@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.common.collect.Maps;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.molgenis.emx2.*;
@@ -58,5 +59,52 @@ class SqlDatabaseTest {
     DATABASE.updateRoles(
         foo, List.of(Map.of("schemaId", schema.getName(), Constants.ROLE, "Editor")));
     assertEquals(List.of(new Member(foo, "Editor")), schema.getMembers());
+  }
+
+  @Test
+  void givenSystemRole_whenCustomRoleAdded_thenBothRolesKept() {
+    Username doctor = new Username("doctor");
+    Schema schema = DATABASE.dropCreateSchema(SqlDatabase.class.getSimpleName());
+    schema.createRole("Cardiologist");
+    schema.addMember(doctor, "Viewer");
+
+    DATABASE.updateRoles(
+        doctor, List.of(Map.of("schemaId", schema.getName(), Constants.ROLE, "Cardiologist")));
+
+    assertEquals(
+        Set.of(new Member(doctor, "Viewer"), new Member(doctor, "Cardiologist")),
+        Set.copyOf(schema.getMembers()));
+  }
+
+  @Test
+  void givenRoles_whenOneRevoked_thenOtherKept() {
+    Username doctor = new Username("doctor");
+    Schema schema = DATABASE.dropCreateSchema(SqlDatabase.class.getSimpleName());
+    schema.createRole("Cardiologist");
+    schema.addMember(doctor, "Viewer");
+    schema.addMember(doctor, "Cardiologist");
+
+    DATABASE.revokeRoles(
+        doctor, List.of(Map.of("schemaId", schema.getName(), Constants.ROLE, "Viewer")));
+
+    assertEquals(List.of(new Member(doctor, "Cardiologist")), schema.getMembers());
+  }
+
+  @Test
+  void givenUnknownRole_whenUpdateRoles_thenThrow() {
+    Username doctor = new Username("doctor");
+    Schema schema = DATABASE.dropCreateSchema(SqlDatabase.class.getSimpleName());
+    Map<String, String> unknownRole =
+        Map.of("schemaId", schema.getName(), Constants.ROLE, "Surgeon");
+
+    assertThrows(MolgenisException.class, () -> DATABASE.updateRoles(doctor, List.of(unknownRole)));
+  }
+
+  @Test
+  void givenUnknownSchema_whenUpdateRoles_thenThrow() {
+    Username doctor = new Username("doctor");
+    Map<String, String> role = Map.of("schemaId", "non-existent-schema", Constants.ROLE, "Viewer");
+
+    assertThrows(MolgenisException.class, () -> DATABASE.updateRoles(doctor, List.of(role)));
   }
 }

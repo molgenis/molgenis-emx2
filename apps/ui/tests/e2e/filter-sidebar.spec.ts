@@ -202,20 +202,16 @@ test.describe("filter sidebar", () => {
     });
     await expect(breadcrumbHeading).toBeVisible();
 
-    // Prove nested filter is functional: locate text input within the new section
-    // and type a value to verify URL changes
+    // Prove nested filter is functional: type into the new section's text filter
+    // and verify URL changes
     const sidebarSection = page.locator("h3", {
       hasText: /internal identifiers\s*→\s*identifier/i,
     });
     await expect(sidebarSection).toBeVisible();
 
-    // Find the filter container for this section and locate the search input
-    // Start from the h3 and go to the next sibling or parent container
-    const searchInputs = page.locator('input[type="search"]');
-    const inputCountBefore = await searchInputs.count();
-
-    // Type into the last search input (most likely the newly created filter)
-    const lastInput = searchInputs.last();
+    const lastInput = page
+      .getByPlaceholder(/^Search internal identifiers/i)
+      .first();
     await lastInput.fill("test");
     // Wait for debounce to flush and URL to update (auto-retrying assertion)
     // The filter value appears as internalIdentifiers.identifier.*=test in the URL
@@ -308,10 +304,9 @@ test.describe("filter sidebar", () => {
     });
     await expect(breadcrumbHeading).toBeVisible();
 
-    // Prove nested filter is functional: type a value into the search input
+    // Prove nested filter is functional: type a value into the text filter
     // and verify URL changes
-    const searchInputs = page.locator('input[type="search"]');
-    const lastInput = searchInputs.last();
+    const lastInput = page.getByPlaceholder(/^Search ref type/i).first();
     await lastInput.fill("testvalue");
 
     // Wait for debounce to flush and URL to update (auto-retrying assertion)
@@ -478,6 +473,22 @@ test.describe("filter sidebar", () => {
       .toBeLessThan(initialPages);
   });
 
+  test("pagination hides page controls when all rows fit on one page", async ({
+    page,
+  }) => {
+    await page.goto(`${route}catalogue-demo/VariableValues`);
+    const pagination = page.locator('nav[role="navigation"]');
+    const pageSizeSelect = pagination.locator("#page-size-select");
+    await expect(pagination.getByText(/OF \d+/)).toBeVisible();
+
+    await pageSizeSelect.selectOption("50");
+    await expect(pagination.getByText(/OF \d+/)).toHaveCount(0);
+    await expect(pagination.getByText("Results per page")).toBeVisible();
+
+    await pageSizeSelect.selectOption("10");
+    await expect(pagination.getByText("OF 3")).toBeVisible();
+  });
+
   test("filtering by a low-count country leaves ≤pageSize results: pagination collapses to a single page", async ({
     page,
   }) => {
@@ -531,26 +542,7 @@ test.describe("filter sidebar", () => {
     // Wait a moment for the page to update after filtering
     await page.waitForTimeout(1000);
 
-    // Check if pagination nav is visible; if ≤pageSize results, it should collapse
-    const paginationVisible = await paginationNav
-      .isVisible()
-      .catch(() => false);
-
-    if (paginationVisible) {
-      // Pagination nav is still visible; verify it shows "OF 1" (single page)
-      const updatedOfSpan = page
-        .locator('nav[role="navigation"] span')
-        .filter({ hasText: /OF/ })
-        .first();
-      const updatedText = await updatedOfSpan.textContent();
-      expect(updatedText).toMatch(/OF \d+/);
-      const updatedPages = parseInt(updatedText!.replace(/OF /g, "").trim());
-      expect(updatedPages).toBe(1);
-    } else {
-      // Pagination nav is hidden for single-page result set
-      // Verify this by checking the nav is not visible
-      await expect(paginationNav).not.toBeVisible();
-    }
+    await expect(paginationNav).not.toBeVisible();
 
     // Assert that the result set is smaller than the initial multi-page count
     const filteredRowCount = await page
