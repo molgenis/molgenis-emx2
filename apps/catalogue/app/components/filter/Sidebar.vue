@@ -95,22 +95,5 @@ function handleFilerUpdate(filter: IFilter) {
     <slot v-else></slot>
 
     <hr class="mx-5 border-black opacity-10" />
-
-    <!-- <div class="flex items-center p-5">
-      <button class="flex items-center">
-        <BaseIcon name="plus" class="text-search-filter-action" :width="18" />
-        <span
-          class="ml-3 text-search-filter-action text-body-base hover:underline"
-        >
-          More filters
-        </span>
-      </button>
-      <CustomTooltip
-        label="More"
-        hoverColor="white"
-        content="tooltip"
-        class="ml-3"
-      />
-    </div> -->
   </div>
 </template>

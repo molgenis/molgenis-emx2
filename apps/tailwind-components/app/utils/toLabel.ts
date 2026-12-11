@@ -1,10 +1,27 @@
 import type {
   columnValue,
   columnValueObject,
+  IRow,
 } from "../../../metadata-utils/src/types";
 import { flattenObject } from "./flattenObject";
 
-export function columnValueToString(
+export function rowToLabel(template: string, row: Record<string, any>): string {
+  const ids = Object.keys(row);
+  const values = Object.values(row);
+  try {
+    const label = new Function(...ids, "return `" + template + "`;")(...values);
+    return label || "";
+  } catch (err: any) {
+    console.log(
+      `${err.message} we got keys: ${JSON.stringify(
+        ids
+      )} vals: ${JSON.stringify(values)} and template: ${template}`
+    );
+    return "";
+  }
+}
+
+export function columnValueToLabel(
   value: columnValue,
   labelTemplate: string
 ): string | undefined {

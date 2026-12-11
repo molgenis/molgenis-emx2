@@ -4,6 +4,7 @@ import type { ITableMetaData } from "../../../../metadata-utils/src";
 import type {
   columnId,
   columnValue,
+  IColumn,
   IRow,
 } from "../../../../metadata-utils/src/types";
 import fetchColumnValues from "../../composables/fetchColumnValues";
@@ -194,7 +195,7 @@ function reAuthenticate() {
 
 async function updateAutoIds() {
   const autoIds = props.metadata.columns.filter(
-    (col) => col.columnType === "AUTO_ID"
+    (col: IColumn) => col.columnType === "AUTO_ID"
   );
   if (autoIds.length) {
     const rowId = await getPrimaryKey(
@@ -208,7 +209,9 @@ async function updateAutoIds() {
       rowId,
       autoIds
     );
-    autoIds.forEach((col) => (formValues.value[col.id] = values[col.id]));
+    autoIds.forEach(
+      (col: IColumn) => (formValues.value[col.id] = values[col.id])
+    );
   }
 }
 </script>

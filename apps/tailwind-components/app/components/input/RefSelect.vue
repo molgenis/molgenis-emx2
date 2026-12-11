@@ -1,42 +1,43 @@
 <script lang="ts" setup>
-import {
-  ref,
-  computed,
-  watch,
-  onMounted,
-  useTemplateRef,
-  shallowRef,
-} from "vue";
 import { useIntersectionObserver } from "@vueuse/core";
 import type { Ref } from "vue";
+import {
+  computed,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 
-import InputSearch from "./Search.vue";
-import InputListbox from "./Listbox.vue";
+import ButtonText from "../button/Text.vue";
 import DisplayRecord from "../display/Record.vue";
+import TextNoResultsMessage from "../text/NoResultsMessage.vue";
+import InputGroupContainer from "./InputGroupContainer.vue";
+import InputListbox from "./Listbox.vue";
 import InputRefSelectContainer from "./RefSelect/Container.vue";
 import InputRefSelectInputOption from "./RefSelect/InputOption.vue";
 import InputRefSelectToggle from "./RefSelect/Toggle.vue";
 import InputRefSelectToolbar from "./RefSelect/Toolbar.vue";
-import InputGroupContainer from "./InputGroupContainer.vue";
-import TextNoResultsMessage from "../text/NoResultsMessage.vue";
-import ButtonText from "../button/Text.vue";
+import InputSearch from "./Search.vue";
 
 import { fetchGraphql } from "#imports";
 import fetchTableData from "../../composables/fetchTableData";
+import { rowToLabel } from "../../utils/toLabel";
 
-import type { IQueryMetaData } from "../../../../metadata-utils/src/IQueryMetaData";
-import { visibleColumns } from "../../utils/visibleColumns";
 import { fetchTableMetadata } from "#imports";
-import type { ITableDataResponse } from "../../composables/fetchTableData";
-import type { IInputProps } from "../../../types/types";
+import type { IQueryMetaData } from "../../../../metadata-utils/src/IQueryMetaData";
 import type {
   IColumn,
+  IInputValue,
+  IInputValueLabel,
   ITableMetaData,
   columnValueObject,
   recordValue,
-  IInputValue,
-  IInputValueLabel,
 } from "../../../../metadata-utils/src/types";
+import type { IInputProps } from "../../../types/types";
+import type { ITableDataResponse } from "../../composables/fetchTableData";
+import { visibleColumns } from "../../utils/visibleColumns";
 
 const props = withDefaults(
   defineProps<
@@ -118,7 +119,7 @@ async function prepareModel() {
   if (data.rows) {
     hasNoResults.value = false;
     data.rows.forEach(
-      (row) => (optionMap.value[applyTemplate(props.refLabel, row)] = row)
+      (row) => (optionMap.value[rowToLabel(props.refLabel, row)] = row)
     );
   }
 
@@ -143,7 +144,7 @@ async function loadOptions(filter: IQueryMetaData) {
   if (data.rows) {
     hasNoResults.value = false;
     data.rows.forEach(
-      (row) => (optionMap.value[applyTemplate(props.refLabel, row)] = row)
+      (row) => (optionMap.value[rowToLabel(props.refLabel, row)] = row)
     );
     counter.value = Object.keys(optionMap.value).length;
   } else {
@@ -161,30 +162,23 @@ const optionColumns = computed<IColumn[]>(() =>
 const namesForOrderByInput = computed<IInputValueLabel[]>(() => {
   return (
     tableMetadata.value?.columns
-      .filter((column) => {
+      .filter((column: IColumn) => {
         return (
           (column.columnType !== "HEADING" && !column.id.startsWith("mg_")) ||
           props.showMgColumns
         );
       })
-      .map((column) => {
+      .map((column: IColumn) => {
         return { value: column.id, label: column.label };
       }) || []
   );
 });
 
-function applyTemplate(template: string, row: Record<string, any>): string {
-  const ids = Object.keys(row);
-  const vals = Object.values(row);
-  const label = new Function(...ids, "return `" + template + "`;")(...vals);
-  return label;
-}
-
 function extractPrimaryKey(value: any) {
   const result = {} as columnValueObject;
   tableMetadata.value?.columns
-    .filter((column) => column.key === 1)
-    .forEach((column) => {
+    .filter((column: IColumn) => column.key === 1)
+    .forEach((column: IColumn) => {
       result[column.id] = value[column.id];
     });
   return result;
@@ -290,7 +284,7 @@ function applyModelValueToSelection() {
       delete selectionMap.value[firstKey];
     }
     if (modelValue.value) {
-      selectionMap.value[applyTemplate(props.refLabel, modelValue.value)] =
+      selectionMap.value[rowToLabel(props.refLabel, modelValue.value)] =
         modelValue.value;
     }
   } else {
@@ -301,7 +295,7 @@ function applyModelValueToSelection() {
       modelValue.value.length > 0
     ) {
       modelValue.value.forEach((value) => {
-        selectionMap.value[applyTemplate(props.refLabel, value)] = value;
+        selectionMap.value[rowToLabel(props.refLabel, value)] = value;
       });
     }
   }

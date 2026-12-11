@@ -402,7 +402,7 @@ export function useFilters(
       countedOptionsCache.set(
         columnId,
         computed(() => {
-          const column = resolveColumn(columnId);
+          const column: IColumn | null = resolveColumn(columnId);
           return column && isEnumColumnType(column.columnType)
             ? enumValueOptions(column.allowedValues)
             : countsMap.value.get(columnId) ?? [];
@@ -446,7 +446,8 @@ export function useFilters(
       const base = baseCounts.value.get(id);
       if (!base) return true;
       const totalCount = base.reduce(
-        (sum, opt) => (opt.name === "_null_" ? sum : sum + opt.count),
+        (sum: number, opt: CountedOption) =>
+          opt.name === "_null_" ? sum : sum + opt.count,
         0
       );
       return totalCount > 0;
