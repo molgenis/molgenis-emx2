@@ -150,7 +150,10 @@ watch(treeNodes, (newNodes) => {
   applySelectionToNodeMap(treeSelection.value);
 });
 
+const explicitSelection = ref<string[]>(treeSelection.value);
+
 watch(treeSelection, (newSelection) => {
+  explicitSelection.value = newSelection;
   applySelectionToNodeMap(newSelection);
 });
 
@@ -204,15 +207,41 @@ function getAllAncestors(node: ITreeNodeState): ITreeNodeState[] {
 }
 
 function toggleSelect(node: ITreeNodeState) {
-  const previousState = node.selected;
-  if (previousState !== "selected") {
-    node.selected = "selected";
+  const selection = new Set(explicitSelection.value);
+  if (node.selected === "selected") {
+    deselectNode(node, selection);
   } else {
-    node.selected = "unselected";
+    selectNode(node, selection);
   }
-
-  propagateSelectionToRelatives(node);
+  explicitSelection.value = [...selection];
+  applySelectionToNodeMap(explicitSelection.value);
   emitSelection();
+}
+
+function selectNode(node: ITreeNodeState, selection: Set<string>) {
+  getAllDescendants(node).forEach((descendant) =>
+    selection.delete(descendant.name)
+  );
+  selection.add(node.name);
+}
+
+function deselectNode(node: ITreeNodeState, selection: Set<string>) {
+  getAllDescendants(node).forEach((descendant) =>
+    selection.delete(descendant.name)
+  );
+  const lineage = [...getAllAncestors(node).reverse(), node];
+  const coveringIndex = lineage.findIndex((relative) =>
+    selection.has(relative.name)
+  );
+  if (coveringIndex === -1) return;
+  for (let index = coveringIndex; index < lineage.length - 1; index++) {
+    const ancestor = lineage[index]!;
+    const nextOnPath = lineage[index + 1]!;
+    selection.delete(ancestor.name);
+    ancestor.children
+      .filter((child) => child.name !== nextOnPath.name)
+      .forEach((child) => selection.add(child.name));
+  }
 }
 
 function toggleExpand(node: ITreeNodeState) {
@@ -223,13 +252,13 @@ function toggleExpand(node: ITreeNodeState) {
 }
 
 function emitSelection() {
-  const selectedNames = Object.values(nodeMap.value)
-    .filter((node) => node.selected === "selected")
-    .map((node) => node.name);
-
   emit(
     "update:modelValue",
-    treeSelectionToFilterValue(selectedNames, props.column, props.options)
+    treeSelectionToFilterValue(
+      explicitSelection.value,
+      props.column,
+      props.options
+    )
   );
 }
 
