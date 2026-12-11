@@ -171,6 +171,19 @@ class RowWriteSupportTest {
   }
 
   @Test
+  void givenNullValues_whenWriting_thenFieldsHaveNoValues() throws IOException {
+    Row row = Row.row("string", null, "int", null, "datetime", null, "int_array", null);
+
+    Path file = write(List.of("string", "int", "datetime", "int_array"), List.of(row));
+
+    Group group = readRows(file).getFirst();
+    assertEquals(0, group.getFieldRepetitionCount("string"));
+    assertEquals(0, group.getFieldRepetitionCount("int"));
+    assertEquals(0, group.getFieldRepetitionCount("datetime"));
+    assertEquals(0, group.getFieldRepetitionCount("int_array"));
+  }
+
+  @Test
   void givenColumnNotInTable_whenWriting_thenThrows() {
     List<String> columnNames = List.of("not_in_table");
     List<Row> rows = List.of(Row.row("not_in_table", "brown"));
