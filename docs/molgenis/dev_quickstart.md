@@ -119,13 +119,13 @@ Give the worktree its **own Postgres instance** — a second server in Postgres.
 psql -p 5435 -f .circleci/initdb.sql
 ```
 
-No local Postgres? Start one in Docker, with the image and settings of `docker-compose.yml` and a volume of its own, and seed it from inside the container:
+No local Postgres? Start one in Docker, with the image of `docker-compose.yml` and a volume of its own, and seed it from inside the container:
 
 ```console
 docker run -d --name molgenis-pg-5435 -p 5435:5432 \
   -e POSTGRES_PASSWORD=postgres \
   -v molgenis-pg-5435:/var/lib/postgresql/data \
-  postgres:15-alpine -c shared_buffers=256MB -c max_locks_per_transaction=1024
+  postgres:15-alpine
 docker exec -i molgenis-pg-5435 psql -U postgres < .circleci/initdb.sql
 ```
 
