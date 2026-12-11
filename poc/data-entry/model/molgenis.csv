@@ -10,7 +10,7 @@ Patient,pregnant,bool,,,,,,sex == 'female',,
 Patient,weeks,int,,pregnant === true,,,,pregnant === true,"weeks == null || (weeks > 0 && weeks < 45) || 'Weeks must be between 1 and 44'",Count from the first day of the last period
 Patient,medication,section,,,,,,,,
 Patient,uses medication,bool,,true,,,,,,
-Patient,medications,refback,,,Medication,patient,,uses medication === true,,
+Patient,medications,refback,,,Medication,patient,,usesMedication === true,,
 Medication,,,,,,,,,,Medication that a patient uses
 Medication,patient,ref,1,true,Patient,,,,,
 Medication,name,string,1,true,,,,,,

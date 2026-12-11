@@ -28,7 +28,7 @@ TOKEN="$(graphql "{\"query\":\"mutation{signin(email:\\\"$ADMIN_USER\\\",passwor
 if [[ "${1:-}" == "--reset" ]]; then
   graphql "{\"query\":\"mutation{deleteSchema(id:\\\"$SCHEMA\\\"){message}}\"}" >/dev/null 2>&1 || true
 fi
-graphql "{\"query\":\"mutation{createSchema(name:\\\"$SCHEMA\\\"){message}}\"}" >/dev/null || true
+graphql "{\"query\":\"mutation{createSchema(name:\\\"$SCHEMA\\\"){message}}\"}" >/dev/null 2>&1 || true
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
