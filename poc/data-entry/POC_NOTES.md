@@ -15,7 +15,7 @@ The PoC is not meant to be merged. Each building block is a separate branch and 
 | 3 | `poc/data-entry-3-sheet-edit` | Spreadsheet: edit, paste, check, save |
 | 4 | `poc/data-entry-4-sheet-conflicts` | Spreadsheet: detect changes by others |
 | 5 | `poc/data-entry-5-stepped-form` | Form in steps, from the existing sections |
-| 6 | `poc/data-entry-6-form-definition` | Form definition as a table setting, with a live editor |
+| 6 | `poc/data-entry-6-form-definition` | Form definition as a table setting, with a live editor; conclusions |
 
 ## Run it
 
@@ -67,6 +67,16 @@ Every quick-and-dirty choice gets one row. "Clean" describes what a mergeable ve
 | 5.6 | 5 | The pregnancy step is hidden by the `visible` of its field, not of the section | The `visible` of a SECTION is ignored by the Tailwind form; a datamanager must repeat the condition on every field | Use the `visible` of SECTION and HEADING (done on the `feat/yaml-model-format` branch) | Yes | S | — |
 | 5.7 | 5 | The error count on the active step is red on blue | Low contrast | Use a badge with theme colours | Yes | S | Screenshot |
 | 5.8 | 5 | No "save and continue later" | Long forms need it; `mg_draft` exists | Save as draft after each step | Yes | S | — |
+| 6.1 | 6 | The definition is YAML in the table setting `form`; one form per table | A table may need more forms (intake, follow-up) | Setting keys `form.<name>` and route `/{schema}/{table}/form/<name>`; settings already go along in `molgenis_settings.csv` | Yes | S | Saved and read back with `change(settings:[{tableId,key,value}])` |
+| 6.2 | 6 | Conditions of the form only run in the browser. On submit, the client clears fields that the form hides | The server does not know the form: an API or CSV upload ignores it | **Product decision**: conditions in a form are presentation only, rules stay in the model. The editor shows each condition as an EMX2 `visible` expression (`toJavaScript`), so a datamanager can move a rule to the model | Yes | M | — |
+| 6.3 | 6 | `toJavaScript` compares a reference with `===` and is case sensitive, unlike `evaluate` | The server version of a condition can behave differently | Let the server evaluate the same small language (a Java port of about 300 lines), instead of translating to JavaScript | Yes | M | Unit test shows the translation |
+| 6.4 | 6 | A new, third condition syntax (next to JavaScript expressions and GraphQL filters) | More to learn and to maintain | Decide with the authors of the YAML model branches. The small language could also **replace JavaScript** in `visible`/`required`, which removes the `new Function`/GraalJS risk for these columns | ? | L | — |
+| 6.5 | 6 | The editor is a textarea with a list of problems | No syntax colours, no autocomplete of field names | CodeMirror with YAML and field-name autocomplete; later maybe a visual builder | Yes | M | — |
+| 6.6 | 6 | While the definition has errors, the preview falls back to the form of the model | The preview jumps | Keep the last valid definition in the preview | Yes | S | Screenshot |
+| 6.7 | 6 | Warnings for required fields that the form can hide or leaves out; conditionally required fields are not analysed | A form can still get stuck on a hidden, conditionally required field | Analyse the `required` expression too, once it is in the small language | Yes | S | — |
+| 6.8 | 6 | `intro` and `help` are plain text | No links or emphasis | Markdown, rendered safely (no HTML) | Yes | S | — |
+| 6.9 | 6 | Everybody can open `?edit`; only saving needs the right role | Confusing for non-managers | Show the editor only to managers | Yes | S | — |
+| 6.10 | 6 | The line of an expression error is found by searching for its text | With the same condition twice, the line can be wrong | Use the positions of the YAML parser | Yes | S | — |
 | 1.6 | 1 | Endpoint `POST /{schema}/api/json/{table}/_validate` next to the JSON rows API | Ad-hoc route; not in OpenAPI or GraphQL | A `dryRun: true` argument on the GraphQL `insert`/`update`/`save` mutations and on `/api/json` | Yes | S | — |
 
 ## Measurements
@@ -111,6 +121,51 @@ Playwright on the dev server, `Sample` table:
 Playwright on `/poc intake/Patient/form`: steps are the SECTIONs of the model; the pregnancy step appears when `sex` is `female`; the description of a SECTION is the intro of its step; `weeks = 50` is refused on Next with the message of the `validation` expression; Submit saved the row (checked with the JSON rows API).
 
 **Conclusion:** with the model as it is, a stepped page already gives most of the "survey feel". What is missing is in the shortcut log: repeating groups (5.3), robust expressions (5.5) and section-level conditions (5.6).
+
+### Step 6: form definition
+
+Playwright on `/poc intake/Patient/form?edit` and `/poc intake/Patient/form`, unit tests in `apps/ui/tests/utils/poc/formExpression.test.ts` (4 tests, all pass):
+
+- Typical mistakes give a message with the line: `birthdate` → *Did you mean "birthDate"?*; `sex == "female"` → *Use "=" instead of "=="*; `a && b` → *Use "and" or "or"*; `uses medication = yes` → *Put a field name with spaces between backticks*.
+- A required field that the form leaves out gives a warning: *the form can never be saved*.
+- The saved definition gives its own step titles, intro, help text and label; the pregnancy step follows `show-if: sex = "female"`; Submit saved the row.
+
+## Conclusions
+
+**Spreadsheet: go.** The whole loop works (load, edit, paste, live validation, check on the server, atomic save, conflict check) and is fast enough for hundreds of rows. Remaining work is mostly known work: cell editors (3.1–3.3), structured errors and dry-run in the backend (1.1–1.8), conflicts in the backend (4.1), and making the sheet a view mode of the table explorer (2.3).
+
+**Form in steps: go.** The existing model already gives most of the survey feel (step 5).
+
+**Form definition: go, after one decision and one alignment.**
+1. Decide that conditions in a form are presentation only; rules stay in the model (6.2).
+2. Align with the YAML model branches on one condition language, and consider using it in the model too, instead of JavaScript (6.4).
+
+### Proposed clean PRs, in order
+
+| # | PR | Size | From |
+|---|---|---|---|
+| 1 | fix(sql): keep the cause in `SqlMolgenisException` | S | 1.3 |
+| 2 | feat(backend): structured errors (column, row) and all errors of a row | M | 1.2, 1.7, 1.8 |
+| 3 | feat(backend): `dryRun` on the write mutations and `/api/json` | S–M | 1.4, 1.6 |
+| 4 | feat(backend): optimistic locking with `mg_updatedOn` | M | 4.1 |
+| 5 | fix(tailwind-components): catch errors per expression; check expressions when the model is saved | S | 5.5 |
+| 6 | feat(ui): sheet view of the table explorer (RevoGrid) | M | 2.x, 3.x |
+| 7 | feat(ui): cell editors for enum, bool, date and references | M | 3.1, 3.2 |
+| 8 | feat(tailwind-components): stepped form and `validateColumns` | M | 5.1, 5.4 |
+| 9 | feat: form definition setting and condition language | M | 6.x, after the decisions |
+
+Bugs found on the way, each for a separate PR: the `ui` schema API proxy forwards only the last path segment (2.2); the single-table CSV import is not atomic (research notes); `[entity].vue` uses slot `#header` and event `update:edited` that `EditModal` does not have (not verified).
+
+## User sessions (still to do)
+
+2–3 datamanagers, same tasks, note time, where they get stuck, and what they say:
+
+1. In `Sample`, paste 200 rows from Excel (prepared file with 20 errors) and fix the errors until Save works.
+2. Change the `type` of 50 samples with fill down.
+3. Write a form definition for `Patient` with 3 steps and one condition, starting from the example.
+4. Fill in that form as a patient would.
+
+Also test paste from real Excel, LibreOffice and Google Sheets (3.10).
 
 ## Open points (not covered by the PoC)
 
