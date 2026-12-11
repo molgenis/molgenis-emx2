@@ -130,6 +130,11 @@ export interface IColumnOrderItem {
   visible: boolean;
 }
 
+export interface ITableColumn {
+  column: IColumn;
+  visible: boolean;
+}
+
 export interface ISectionField {
   meta: IColumn;
   value: any;

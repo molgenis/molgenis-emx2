@@ -47,22 +47,22 @@
         <div
           class="flex flex-row hover:cursor-grab"
           v-for="option in columnsInColumnsSelectModal"
-          :key="option.id"
+          :key="option.column.id"
         >
           <InputLabel
-            :for="`column-checkbox-group-${option.label}`"
+            :for="`column-checkbox-group-${labelOf(option)}`"
             class="group flex justify-start items-center relative text-title-contrast"
           >
             <input
               type="checkbox"
-              :id="`column-checkbox-group-${option.label}`"
+              :id="`column-checkbox-group-${labelOf(option)}`"
               :value="option.visible"
               v-model="option.visible"
               class="ml-4 mt-2 sr-only"
             />
             <InputCheckboxIcon :checked="option.visible" />
             <span class="block hover:cursor-grab truncate max-w-64">
-              {{ option.label }}
+              {{ labelOf(option) }}
             </span>
           </InputLabel>
           <BaseIcon name="equal" class="ml-auto text-border" :width="24" />
@@ -88,9 +88,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
-import type { IColumnOrderItem } from "../../../../types/types";
-import { sortColumns } from "../../../utils/sortColumns";
+import type { ITableColumn } from "../../../../types/types";
 import BaseIcon from "../../BaseIcon.vue";
 import Modal from "../../Modal.vue";
 import InputSelect from "../../input/Select.vue";
@@ -103,44 +101,38 @@ const SORT_METHODS = ["Default", "Ascending", "Descending", "Custom"] as const;
 type SortMethod = (typeof SORT_METHODS)[number];
 
 const props = defineProps<{
-  columns: IColumn[];
-  columnOrder: IColumnOrderItem[];
+  columns: ITableColumn[];
   tableId?: string;
 }>();
 
 const emits = defineEmits<{
-  (event: "update:columnOrder", columnOrder: IColumnOrderItem[]): void;
+  (event: "update:columns", columns: ITableColumn[]): void;
 }>();
 
 const showModal = ref(false);
-const columnsInColumnsSelectModal = ref<IColumnConfig[]>([]);
+const columnsInColumnsSelectModal = ref<ITableColumn[]>([]);
 const selectedSortMethod = ref<SortMethod>("Default");
 
-watch(() => [props.columns, props.columnOrder], initializeColumns, {
-  immediate: true,
-});
+watch(() => props.columns, initializeColumns, { immediate: true });
 
 function initializeColumns() {
-  columnsInColumnsSelectModal.value = props.columnOrder.flatMap(
-    ({ id, visible }) =>
-      props.columns
-        .filter((column) => column.id === id)
-        .map((column) => ({
-          id,
-          label: column.label || column.id,
-          position: column.position ?? 0,
-          visible,
-        }))
-  );
+  columnsInColumnsSelectModal.value = props.columns.map((item) => ({
+    ...item,
+  }));
   selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
+}
+
+function labelOf({ column }: ITableColumn): string {
+  return column.label || column.id;
 }
 
 function isSortMethod(value: unknown): value is SortMethod {
   return SORT_METHODS.some((method) => method === value);
 }
 
-function sortMethodOf(columns: IColumnConfig[]): SortMethod {
-  const ids = (list: IColumnConfig[]) => list.map((column) => column.id).join();
+function sortMethodOf(columns: ITableColumn[]): SortMethod {
+  const ids = (list: ITableColumn[]) =>
+    list.map(({ column }) => column.id).join();
   return (
     SORT_METHODS.find(
       (method) => ids(orderColumns(method, columns)) === ids(columns)
@@ -150,13 +142,15 @@ function sortMethodOf(columns: IColumnConfig[]): SortMethod {
 
 function orderColumns(
   method: SortMethod,
-  columns: IColumnConfig[]
-): IColumnConfig[] {
+  columns: ITableColumn[]
+): ITableColumn[] {
   switch (method) {
     case "Default":
-      return sortColumns([...columns]);
+      return [...columns].sort(
+        (a, b) => (a.column.position ?? 0) - (b.column.position ?? 0)
+      );
     case "Ascending":
-      return [...columns].sort((a, b) => a.label.localeCompare(b.label));
+      return [...columns].sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
     case "Descending":
       return orderColumns("Ascending", columns).reverse();
     case "Custom":
@@ -174,13 +168,7 @@ function handleCancel() {
 }
 
 function handleSave() {
-  emits(
-    "update:columnOrder",
-    columnsInColumnsSelectModal.value.map(({ id, visible }) => ({
-      id,
-      visible,
-    }))
-  );
+  emits("update:columns", columnsInColumnsSelectModal.value);
   showModal.value = false;
 }
 
@@ -201,12 +189,5 @@ function handleSortMethodChanged(value: unknown) {
     value,
     columnsInColumnsSelectModal.value
   );
-}
-
-interface IColumnConfig {
-  id: string;
-  label: string;
-  position: number;
-  visible: boolean;
 }
 </script>

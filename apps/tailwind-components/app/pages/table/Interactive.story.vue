@@ -14,7 +14,7 @@ import type {
 } from "../../../types/filters";
 import type {
   cellPayload,
-  IColumnOrderItem,
+  ITableColumn,
   ITableSettings,
 } from "../../../types/types";
 import type { CountedOption } from "../../utils/fetchCounts";
@@ -149,18 +149,18 @@ const settings = ref<ITableSettings>({
   pageSize: 10,
   orderby: { column: "name", direction: "ASC" },
   search: "",
-  orderedColumns: columns.map((column) => ({
-    id: column.id,
-    visible: column.id !== "notes",
-  })),
 });
 
 const selectedRows = ref<Map<string, Record<string, columnValue>>>(new Map());
 
-const sortedVisibleColumns = computed<IColumn[] | undefined>(() =>
-  settings.value.orderedColumns
-    ?.filter(({ visible }) => visible)
-    .flatMap(({ id }) => columns.filter((column) => column.id === id))
+const orderedColumns = ref<ITableColumn[]>(
+  columns.map((column) => ({ column, visible: column.id !== "notes" }))
+);
+
+const sortedVisibleColumns = computed<IColumn[]>(() =>
+  orderedColumns.value
+    .filter(({ visible }) => visible)
+    .map(({ column }) => column)
 );
 
 const filterColumns = columns.filter((column) =>
@@ -367,10 +367,6 @@ function handleUpdateSettings(value: ITableSettings) {
   log(`update:settings ${JSON.stringify(value)}`);
 }
 
-function handleColumnOrderUpdate(columnOrder: IColumnOrderItem[]) {
-  settings.value = { ...settings.value, orderedColumns: columnOrder };
-}
-
 function toggleRowSelection(row: TableRow) {
   const next = new Map(selectedRows.value);
   if (next.has(row._rowIdString)) {
@@ -509,11 +505,7 @@ const permissionOptions = [
           >
             Add Patient
           </Button>
-          <TableControlColumns
-            :columns="columns"
-            :columnOrder="settings.orderedColumns ?? []"
-            @update:columnOrder="handleColumnOrderUpdate"
-          />
+          <TableControlColumns v-model:columns="orderedColumns" />
         </div>
       </template>
 

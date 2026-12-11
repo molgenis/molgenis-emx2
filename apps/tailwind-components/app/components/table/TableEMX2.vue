@@ -41,9 +41,8 @@
         </Button>
 
         <TableControlColumns
-          :columns="defaultSortedColumns"
-          :columnOrder="columnOrder"
-          @update:columnOrder="handleColumnOrderUpdate"
+          :columns="orderedColumns"
+          @update:columns="handleColumnsUpdate"
         />
 
         <Download
@@ -209,7 +208,7 @@ import type {
 } from "../../../../metadata-utils/src/types";
 import type {
   cellPayload,
-  IColumnOrderItem,
+  ITableColumn,
   ITableSettings,
 } from "../../../types/types";
 import { sortColumns } from "../../utils/sortColumns";
@@ -356,31 +355,36 @@ const defaultSortedColumns = computed<IColumn[]>(() =>
 );
 
 // columns missing from the saved order (e.g. in an older link) are hidden and placed after their predecessor in the default order
-const columnOrder = computed<IColumnOrderItem[]>(() => {
+const orderedColumns = computed<ITableColumn[]>(() => {
   const defaultColumns = defaultSortedColumns.value;
-  const result = (settings.value.orderedColumns ?? []).filter(({ id }) =>
-    defaultColumns.some((column) => column.id === id)
+  const columnById = new Map(
+    defaultColumns.map((column) => [column.id, column])
   );
-  if (!result.length) {
-    return defaultColumns.map(({ id }) => ({ id, visible: true }));
+  const columnsInSavedOrder = (settings.value.orderedColumns ?? []).flatMap(
+    ({ id, visible }) => {
+      const column = columnById.get(id);
+      return column ? [{ column, visible }] : [];
+    }
+  );
+  if (!columnsInSavedOrder.length) {
+    return defaultColumns.map((column) => ({ column, visible: true }));
   }
   defaultColumns.forEach((column, index) => {
-    if (result.some((item) => item.id === column.id)) {
+    if (columnsInSavedOrder.some((item) => item.column === column)) {
       return;
     }
-    const previousId = defaultColumns[index - 1]?.id;
-    const insertAt = result.findIndex((item) => item.id === previousId) + 1;
-    result.splice(insertAt, 0, { id: column.id, visible: false });
+    const previous = defaultColumns[index - 1];
+    const insertAt =
+      columnsInSavedOrder.findIndex((item) => item.column === previous) + 1;
+    columnsInSavedOrder.splice(insertAt, 0, { column, visible: false });
   });
-  return result;
+  return columnsInSavedOrder;
 });
 
 const sortedVisibleColumns = computed<IColumn[]>(() =>
-  columnOrder.value
+  orderedColumns.value
     .filter(({ visible }) => visible)
-    .flatMap(({ id }) =>
-      defaultSortedColumns.value.filter((column) => column.id === id)
-    )
+    .map(({ column }) => column)
 );
 
 const filters: UseFilters | null = props.enableFilters
@@ -482,8 +486,11 @@ const hasRightsToModifySelectedRows = computed(
       .every((row) => rowMatchesUserRole(row, props.userRoles))
 );
 
-function handleColumnOrderUpdate(newOrder: IColumnOrderItem[]) {
-  settings.value.orderedColumns = newOrder;
+function handleColumnsUpdate(newColumns: ITableColumn[]) {
+  settings.value.orderedColumns = newColumns.map(({ column, visible }) => ({
+    id: column.id,
+    visible,
+  }));
 }
 
 function handleToggleRowSelection(row: TableRow) {
