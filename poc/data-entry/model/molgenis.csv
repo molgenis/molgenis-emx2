@@ -1,0 +1,24 @@
+tableName,columnName,columnType,key,required,refTable,refBack,allowedValues,visible,validation,description
+Patient,,,,,,,,,,Patients that enter the intake
+Patient,patient,section,,,,,,,,Who is the patient?
+Patient,id,string,1,true,,,,,,Patient number from the referral letter
+Patient,name,string,,true,,,,,,
+Patient,birth date,date,,true,,,,,,
+Patient,sex,enum,,true,,,"female,male,other",,,
+Patient,pregnancy,section,,,,,,sex == 'female',,Only for female patients
+Patient,pregnant,bool,,,,,,sex == 'female',,
+Patient,weeks,int,,pregnant === true,,,,pregnant === true,"weeks == null || (weeks > 0 && weeks < 45) || 'Weeks must be between 1 and 44'",Count from the first day of the last period
+Patient,medication,section,,,,,,,,
+Patient,uses medication,bool,,true,,,,,,
+Patient,medications,refback,,,Medication,patient,,uses medication === true,,
+Medication,,,,,,,,,,Medication that a patient uses
+Medication,patient,ref,1,true,Patient,,,,,
+Medication,name,string,1,true,,,,,,
+Medication,dose,string,,,,,,,,
+Sample,,,,,,,,,,Samples collected from patients; used for bulk editing
+Sample,id,string,1,true,,,,,,
+Sample,patient,ref,,true,Patient,,,,,
+Sample,type,enum,,true,,,"blood,urine,tissue",,,
+Sample,volume,decimal,,,,,,,"volume == null || volume > 0 || 'Volume must be more than 0'",Volume in ml
+Sample,collected on,date,,true,,,,,,
+Sample,remarks,text,,,,,,,,
