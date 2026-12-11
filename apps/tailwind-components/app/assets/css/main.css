@@ -25,6 +25,14 @@
     --text-color-pagination: var(--text-color-pagination-inverted);
   }
 
+  /* Switches text buttons and neutral icons to the theme's contrast colour,
+     for content on the light content surface (forms, modals) in themes whose
+     default colours are meant for the page background. */
+  .surface-content {
+    --text-color-button-text: var(--text-color-title-contrast);
+    --text-color-icon-neutral: var(--text-color-title-contrast);
+  }
+
   :root {
     --color-current: currentColor;
     --color-black: #333;
