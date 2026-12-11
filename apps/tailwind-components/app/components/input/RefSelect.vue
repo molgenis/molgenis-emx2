@@ -37,6 +37,7 @@ import type {
   IInputValue,
   IInputValueLabel,
 } from "../../../../metadata-utils/src/types";
+import { rowToString } from "../../utils/columnValueToString.ts";
 
 const props = withDefaults(
   defineProps<
@@ -118,7 +119,7 @@ async function prepareModel() {
   if (data.rows) {
     hasNoResults.value = false;
     data.rows.forEach(
-      (row) => (optionMap.value[applyTemplate(props.refLabel, row)] = row)
+      (row) => (optionMap.value[rowToString(props.refLabel, row)] = row)
     );
   }
 
@@ -143,7 +144,7 @@ async function loadOptions(filter: IQueryMetaData) {
   if (data.rows) {
     hasNoResults.value = false;
     data.rows.forEach(
-      (row) => (optionMap.value[applyTemplate(props.refLabel, row)] = row)
+      (row) => (optionMap.value[rowToString(props.refLabel, row)] = row)
     );
     counter.value = Object.keys(optionMap.value).length;
   } else {
@@ -161,30 +162,23 @@ const optionColumns = computed<IColumn[]>(() =>
 const namesForOrderByInput = computed<IInputValueLabel[]>(() => {
   return (
     tableMetadata.value?.columns
-      .filter((column) => {
+      .filter((column: IColumn) => {
         return (
           (column.columnType !== "HEADING" && !column.id.startsWith("mg_")) ||
           props.showMgColumns
         );
       })
-      .map((column) => {
+      .map((column: IColumn) => {
         return { value: column.id, label: column.label };
       }) || []
   );
 });
 
-function applyTemplate(template: string, row: Record<string, any>): string {
-  const ids = Object.keys(row);
-  const vals = Object.values(row);
-  const label = new Function(...ids, "return `" + template + "`;")(...vals);
-  return label;
-}
-
 function extractPrimaryKey(value: any) {
   const result = {} as columnValueObject;
   tableMetadata.value?.columns
-    .filter((column) => column.key === 1)
-    .forEach((column) => {
+    .filter((column: IColumn) => column.key === 1)
+    .forEach((column: IColumn) => {
       result[column.id] = value[column.id];
     });
   return result;
@@ -290,7 +284,7 @@ function applyModelValueToSelection() {
       delete selectionMap.value[firstKey];
     }
     if (modelValue.value) {
-      selectionMap.value[applyTemplate(props.refLabel, modelValue.value)] =
+      selectionMap.value[rowToString(props.refLabel, modelValue.value)] =
         modelValue.value;
     }
   } else {
@@ -301,7 +295,7 @@ function applyModelValueToSelection() {
       modelValue.value.length > 0
     ) {
       modelValue.value.forEach((value) => {
-        selectionMap.value[applyTemplate(props.refLabel, value)] = value;
+        selectionMap.value[rowToString(props.refLabel, value)] = value;
       });
     }
   }

@@ -20,7 +20,7 @@ const pickerOpen = ref(false);
 function isNestedPending(id: string): boolean {
   return (
     id.includes(".") &&
-    !props.columns.find((col) => col.id === id) &&
+    !props.columns.find((col: IColumn) => col.id === id) &&
     !props.filters.nestedColumnMeta.value.has(id)
   );
 }

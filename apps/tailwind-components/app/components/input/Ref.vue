@@ -9,10 +9,10 @@ import type { ITableDataResponse } from "../../composables/fetchTableData";
 import { useDebounceFn } from "@vueuse/core";
 import { computed, onMounted, ref, watch } from "vue";
 import { type IInputProps, type IValueLabel } from "../../../types/types";
-import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import logger from "../../utils/logger";
+import { rowToString } from "../../utils/columnValueToString.ts";
+import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
 import InputGroupContainer from "../input/InputGroupContainer.vue";
@@ -60,8 +60,8 @@ const columnName = computed<string>(() => {
   return (tableMetadata.value?.label || tableMetadata.value?.id) as string;
 });
 
-const selectedKeys = computed((): string[] =>
-  selection.value.map((entry) => entry.value)
+const selectedKeys = computed<string[]>((): string[] =>
+  selection.value.map((entry: IValueLabel) => entry.value)
 );
 
 const displayAsSelect = computed(() => initialCount.value > props.limit);
@@ -114,17 +114,10 @@ async function init() {
   isInitLoading.value = false;
 }
 
-function applyTemplate(template: string, row: Record<string, any>): string {
-  const ids = Object.keys(row);
-  const vals = Object.values(row);
-  const label = new Function(...ids, "return `" + template + "`;")(...vals);
-  return label;
-}
-
 async function toEntry(row: recordValue): Promise<IValueLabel> {
   return {
     value: JSON.stringify(await extractPrimaryKey(row)),
-    label: applyTemplate(props.refLabel, row),
+    label: rowToString(props.refLabel, row),
   };
 }
 
@@ -152,7 +145,6 @@ async function loadOptions(append: boolean, pageSize = PAGE_SIZE) {
   options.value.push(...entries);
   loadedRows += rows.length;
   count.value = data.count;
-  logger.debug("loaded options for " + props.id);
 }
 
 function updateSearch(newSearchTerms: string | undefined) {
@@ -193,7 +185,9 @@ function select(key: string) {
 }
 
 function deselect(key: string) {
-  setSelection(selectedKeys.value.filter((selected) => selected !== key));
+  setSelection(
+    selectedKeys.value.filter((selected: string) => selected !== key)
+  );
 }
 
 function clearSelection() {
@@ -223,7 +217,7 @@ const onBlur = useDebounceFn(() => {
     :describedBy="describedBy"
     :modelValue="selection"
     @update:modelValue="
-      setSelection(($event ?? []).map((entry) => entry.value))
+      setSelection(($event ?? []).map((entry: IValueLabel) => entry.value))
     "
     @search="updateSearch($event)"
     @load-more="loadMore"

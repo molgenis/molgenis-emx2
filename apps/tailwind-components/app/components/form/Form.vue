@@ -17,7 +17,6 @@ if (!props.initializeAsInsert) {
   await props.form.resetRowKey();
 }
 
-// make sure unique scroll container id is generated and shared via useFrom
 props.form.setScrollContainerId(useId());
 </script>
 <template>

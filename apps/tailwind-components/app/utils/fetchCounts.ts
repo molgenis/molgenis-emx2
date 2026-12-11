@@ -1,8 +1,8 @@
-import { columnValueToString } from "./columnValueToString";
 import type { IGraphQLFilter } from "../../types/filters";
 import type { ITreeNode } from "../../types/types";
 import { getColumnIds } from "../composables/fetchTableData";
 import { setNestedValue } from "./buildGqlFilter";
+import { columnValueToString, rowToString } from "./columnValueToString";
 import { BOOL_LABELS, isBoolColumnType } from "./filterUtils";
 
 export interface CountedOption extends Omit<ITreeNode, "children"> {
@@ -172,28 +172,54 @@ async function fetchFlatGroupBy(
   const saturated = rows.length >= GROUP_BY_SATURATION_THRESHOLD;
   const options = rows
     .map((row) => {
-      const val =
+      const value =
         segments.length > 1 ? getNestedValue(row, segments) : row[columnId];
       if (keyFieldExpansion) {
-        if (val === null || val === undefined || typeof val !== "object")
+        if (
+          value === null ||
+          value === undefined ||
+          typeof value !== "object"
+        ) {
           return null;
-        const entries = Object.entries(val).filter(
+        }
+
+        const entries = Object.entries(value).filter(
           ([, v]) => v !== null && v !== undefined
         );
-        if (entries.length === 0) return null;
+        if (entries.length === 0) {
+          return null;
+        }
+
         const keyObject = Object.fromEntries(entries);
-        const name = refLabel
-          ? columnValueToString(val as any, refLabel) ?? ""
-          : entries.length === 1
-          ? String(entries[0]![1])
-          : entries.map(([, v]) => String(v)).join(", ");
+
+        // commented for when filter ref labels get fixed
+        // const name = getName(entries, value, refLabel);
+        const name = getName(entries);
         return { name, keyObject, count: row.count, overlap: 0 };
       }
-      if (val === null || val === undefined) return null;
-      return { name: String(val), count: row.count, overlap: 0 };
+      if (value === null || value === undefined) {
+        return null;
+      } else {
+        return { name: String(value), count: row.count, overlap: 0 };
+      }
     })
     .filter((item) => item !== null) as CountedOption[];
   return { options, saturated };
+}
+
+function getName(entries: [string, any][]): string {
+  // commented for when filter ref labels get fixed
+  // if (refLabel) {
+  //   return (
+  //     columnValueToString(value as any, "${optionKey}") ??
+  //     ""
+  //   );
+  // } else
+  if (entries.length === 1) {
+    return String(entries[0]![1]);
+  } else {
+    return entries.map(([, v]) => String(v)).join(", ");
+  }
 }
 
 async function fetchOntologyWithAncestors(
@@ -475,8 +501,11 @@ function buildFilterArg(filter: IGraphQLFilter): string {
 }
 
 function buildNestedField(segments: string[], leaf: string): string {
-  if (segments.length === 1) return `${segments[0]}${leaf ? " " + leaf : ""}`;
-  return `${segments[0]} { ${buildNestedField(segments.slice(1), leaf)} }`;
+  if (segments.length === 1) {
+    return `${segments[0]}${leaf ? " " + leaf : ""}`;
+  } else {
+    return `${segments[0]} { ${buildNestedField(segments.slice(1), leaf)} }`;
+  }
 }
 
 function getNestedValue(row: any, segments: string[]): any {
