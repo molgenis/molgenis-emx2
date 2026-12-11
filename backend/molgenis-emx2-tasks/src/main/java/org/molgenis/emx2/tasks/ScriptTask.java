@@ -1,11 +1,13 @@
 package org.molgenis.emx2.tasks;
 
 import static org.apache.commons.text.StringEscapeUtils.escapeXSI;
+import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.Constants.FILE_CONTENTS;
 import static org.molgenis.emx2.Constants.FILE_EXTENSION;
 import static org.molgenis.emx2.Constants.FILE_FILENAME;
 import static org.molgenis.emx2.Constants.FILE_MIMETYPE;
 import static org.molgenis.emx2.Constants.FILE_SIZE;
+import static org.molgenis.emx2.Constants.MG_UPDATEDBY;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.io.*;
@@ -22,6 +24,7 @@ import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
+import org.molgenis.emx2.Username;
 import org.molgenis.emx2.email.EmailMessage;
 import org.molgenis.emx2.email.EmailService;
 import org.slf4j.Logger;
@@ -40,6 +43,7 @@ public class ScriptTask extends Task {
   private Process process;
   private byte[] output;
   private URL serverUrl;
+  private String lastEditor;
 
   private static final String EXTRA_FILE = "extraFile";
   private static final String EXTRA_FILE_FILENAME = EXTRA_FILE + FILE_FILENAME;
@@ -55,6 +59,7 @@ public class ScriptTask extends Task {
 
   public ScriptTask(Row scriptMetadata) {
     this(scriptMetadata.getString("name"));
+    this.lastEditor = scriptMetadata.getString(MG_UPDATEDBY);
     this.type(ScriptType.valueOf(scriptMetadata.getString("type").toUpperCase()))
         .script(scriptMetadata.getString("script"))
         .outputFileExtension(scriptMetadata.getString("outputFileExtension"))
@@ -66,6 +71,27 @@ public class ScriptTask extends Task {
         .disabled(
             !scriptMetadata.isNull("disabled", ColumnType.BOOL)
                 && scriptMetadata.getBoolean("disabled"));
+  }
+
+  /**
+   * Prepares a scheduled run as {@code cronUser}. Only an admin may name another user, so the run
+   * fails when anyone else than an admin or the cron user changed the script last.
+   */
+  public ScriptTask asCronRun() {
+    String cronUser = getCronUserName();
+    submitUser(cronUser);
+    if (cronUser != null
+        && (lastEditor == null
+            || !(ADMIN_USER.equals(new Username(lastEditor))
+                || new Username(cronUser).equals(new Username(lastEditor))))) {
+      setError(
+          "Cannot run script as cron user '"
+              + cronUser
+              + "': it was last changed by '"
+              + lastEditor
+              + "', who is neither an admin nor that user");
+    }
+    return this;
   }
 
   @Override
@@ -102,6 +128,9 @@ public class ScriptTask extends Task {
 
         if (token != null) {
           builder.environment().put("MOLGENIS_TOKEN", token); // token for security use
+        }
+        if (serverUrl != null) {
+          builder.environment().put("MOLGENIS_URL", serverUrl.toString());
         }
         builder
             .environment()
