@@ -7,21 +7,18 @@ import { flattenObject } from "./flattenObject";
 
 export function rowToLabel(template: string, row: IRow): string {
   const ids = Object.keys(row);
-  const vals = Object.values(row);
+  const values = Object.values(row);
   try {
-    const label = new Function(...ids, "return `" + template + "`;")(...vals);
-    if (label) {
-      return label;
-    }
+    const label = new Function(...ids, "return `" + template + "`;")(...values);
+    return label || "";
   } catch (err: any) {
     console.log(
       `${err.message} we got keys: ${JSON.stringify(
         ids
-      )} vals: ${JSON.stringify(vals)} and template: ${template}`
+      )} vals: ${JSON.stringify(values)} and template: ${template}`
     );
     return "";
   }
-  return "";
 }
 
 export function columnValueToLabel(
