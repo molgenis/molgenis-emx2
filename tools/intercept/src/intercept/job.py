@@ -58,6 +58,12 @@ def catalogue_tables(staging, model):
     return tables, keys
 
 
+def build_target(staging):
+    model = build_model(staging)
+    data = build_data(staging, model)
+    return model, data, {**model.terms, **data.rows}
+
+
 def build_zip(texts):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -114,11 +120,9 @@ def run(source, target=None, catalogue=None, *, send=requests.request):
         return list(csv.DictReader(io.StringIO(call("GET", path))))
 
     staging = {table: read(f"{source}/api/csv/{table}") for table in SOURCE_TABLES}
-    model = build_model(staging)
     if target:
         schema = target
-        data = build_data(staging, model)
-        tables = {**model.terms, **data.rows}
+        model, data, tables = build_target(staging)
         keys = keys_of(model)
         texts = {"molgenis": to_csv(model.rows), **{name: rows_csv(rows) for name, rows in tables.items() if rows}}
         archive = build_zip(texts)
@@ -126,6 +130,7 @@ def run(source, target=None, catalogue=None, *, send=requests.request):
         report = data.report
     else:
         schema = catalogue
+        model = build_model(staging)
         tables, keys = catalogue_tables(staging, model)
         archive = build_zip({name: rows_csv(rows) for name, rows in tables.items()})
         report = [{"kind": "count", "table": n, "key": "", "reason": "", "rows": len(r)} for n, r in tables.items()]
