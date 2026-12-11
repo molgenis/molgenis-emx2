@@ -1,6 +1,8 @@
 package org.molgenis.emx2.rdf;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -237,8 +239,8 @@ class ColumnTypeRdfMapperTest {
   }
 
   private static RdfMapData createRdfMapData(RdfConfig config) {
-    return new RdfMapData(config,
-        BASE_URL, new OntologyIriMapper(allColumnTypes.getTable(ONT_TABLE)));
+    return new RdfMapData(
+        config, BASE_URL, new OntologyIriMapper(allColumnTypes.getTable(ONT_TABLE)));
   }
 
   @AfterAll
@@ -260,6 +262,27 @@ class ColumnTypeRdfMapperTest {
         rdfMapData,
         testRows.get(row),
         allColumnTypes.getTable(TEST_TABLE).getMetadata().getColumn(columnName));
+  }
+
+  @Test
+  void validateDateTimeWithTimezones() {
+    Schema configSchema = mock(Schema.class);
+    when(configSchema.hasSetting(RdfUtils.SETTING_RDF_CONFIG)).thenReturn(true);
+    when(configSchema.getSettingValue(RdfUtils.SETTING_RDF_CONFIG)).thenReturn("timezones: true");
+    RdfMapData timezoneRdfMapData = createRdfMapData(RdfConfigReader.read(configSchema));
+
+    // Europe/Amsterdam: +01:00 in winter, +02:00 in summer (DST)
+    assertAll(
+        () ->
+            assertEquals(
+                Set.of(Values.literal("3000-01-01T12:30:00+01:00", CoreDatatype.XSD.DATETIME)),
+                retrieveValues(timezoneRdfMapData, ColumnType.DATETIME.name(), 0)),
+        () ->
+            assertEquals(
+                Set.of(
+                    Values.literal("3001-01-01T12:30:00+01:00", CoreDatatype.XSD.DATETIME),
+                    Values.literal("3002-07-01T12:30:00+02:00", CoreDatatype.XSD.DATETIME)),
+                retrieveValues(timezoneRdfMapData, ColumnType.DATETIME_ARRAY.name(), 0)));
   }
 
   /** Only primary key & AUTO_ID is filled. */

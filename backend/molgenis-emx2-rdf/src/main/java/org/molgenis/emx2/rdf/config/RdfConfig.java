@@ -23,7 +23,7 @@ public final class RdfConfig {
 
   @JsonProperty("timezones")
   @SuppressWarnings("PMD.FinalFieldCouldBeStatic") // set by Jackson
-  private final boolean timezones = false;
+  private final boolean timezones = Boolean.FALSE; // literal would ignore Jackson value
 
   private RdfConfig() {}
 

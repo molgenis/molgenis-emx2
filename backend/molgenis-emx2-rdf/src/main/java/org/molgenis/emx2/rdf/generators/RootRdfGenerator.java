@@ -21,7 +21,7 @@ public class RootRdfGenerator extends RdfGenerator {
     // TODO: apply the config of each schema to the rows of that schema (follow-up).
     //  Until then, the defaults are used for all schemas.
     super(RdfConfig.getDefaults(), writer, baseURL);
-    emx2RdfGenerator = new Emx2RdfGenerator(writer, baseURL, RdfConfig.getDefaults());
+    emx2RdfGenerator = new Emx2RdfGenerator(RdfConfig.getDefaults(), writer, baseURL);
   }
 
   public void generate(Collection<Schema> schemas) {

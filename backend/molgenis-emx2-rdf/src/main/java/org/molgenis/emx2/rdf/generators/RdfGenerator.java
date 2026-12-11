@@ -47,7 +47,7 @@ public abstract class RdfGenerator {
   }
 
   protected RdfMapData createRdfMapData(Collection<Table> tables) {
-    return new RdfMapData(baseURL, new OntologyIriMapper(tables), config);
+    return new RdfMapData(config, baseURL, new OntologyIriMapper(tables));
   }
 
   protected void processRows(
