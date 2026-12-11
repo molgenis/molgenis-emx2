@@ -23,7 +23,7 @@ test("Re-authentication flow", async ({ page }) => {
   await page.getByRole("textbox", { name: "Username" }).press("Tab");
   await page.getByRole("textbox", { name: "Password" }).fill("admin");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Add Category" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("textbox", { name: "name Required" }).click();
   await page.getByRole("textbox", { name: "name Required" }).fill("reauth");
 

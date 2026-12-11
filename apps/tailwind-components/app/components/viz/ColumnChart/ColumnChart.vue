@@ -9,8 +9,6 @@ import {
   scaleBand,
   scaleOrdinal,
   axisBottom,
-  max,
-  min,
   scaleLinear,
   axisLeft,
 } from "d3";
@@ -22,8 +20,6 @@ const d3 = {
   scaleBand,
   scaleOrdinal,
   axisBottom,
-  max,
-  min,
   scaleLinear,
   axisLeft,
 };
@@ -38,6 +34,7 @@ import {
   newCategoricalAxisGenerator,
   selectMouseOverElements,
 } from "../../../utils/viz";
+import { asRoundedString } from "../../../utils/viz/asRoundedString.ts";
 import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
 
 import type { IStatisticalCharts, IChartData } from "../../../../types/cms.ts";
@@ -102,16 +99,28 @@ const internalLeftMargin = computed<number>(() => {
 });
 
 const internalBottomMargin = computed<number>(() => {
-  return props.xAxisTitle || props.breakXAxisTickLabelsAt
+  return props.xAxisTitle ||
+    props.breakXAxisTickLabelsAt ||
+    hasNegativeValues.value
     ? props.bottomMargin
     : 25;
 });
 
-const internalChartData = computed<Record<string, IChartData[]> | undefined>(
+const internalChartData = computed<IChartData[]>(() => {
+  return props.chartData?.map((row) => {
+    row.yValue = asRoundedString(row.yValue);
+    return row;
+  }) as IChartData[];
+});
+
+const groupedChartData = computed<Record<string, IChartData[]> | undefined>(
   () => {
-    if (props.chartType?.name === "Grouped column chart" && props.chartData) {
+    if (
+      props.chartType?.name === "Grouped column chart" &&
+      internalChartData.value
+    ) {
       const data = d3.group(
-        props.chartData,
+        internalChartData.value,
         (row: IChartData) => row.primaryGroupValue
       );
       return data as unknown as Record<string, IChartData[]>;
@@ -120,19 +129,20 @@ const internalChartData = computed<Record<string, IChartData[]> | undefined>(
 );
 
 const hasNegativeValues = computed<boolean>(() => {
-  const yValues = props.chartData?.map((row: IChartData) =>
+  const yValues = internalChartData.value.map((row: IChartData) =>
     parseInt(row.yValue)
   ) as number[];
   return Math.min(...yValues) < 0;
 });
 
 const yAxisData = computed<NumericAxisTickData>(() => {
-  return generateAxisTickData(
-    props.chartData as IChartData[],
-    "yValue",
-    props.yAxisMinValue,
-    props.yAxisMaxValue
-  );
+  return generateAxisTickData({
+    data:
+      (props.yAxisTicks as number[]) ||
+      (internalChartData.value as IChartData[]),
+    minValue: props.yAxisMinValue,
+    maxValue: props.yAxisMaxValue,
+  });
 });
 
 const xAxisData = computed<CategoricalAxisTickData>(() => {
@@ -141,9 +151,9 @@ const xAxisData = computed<CategoricalAxisTickData>(() => {
     domains: [],
     palette: [],
   } as CategoricalAxisTickData;
-  if (props.chartData) {
-    const values = props.chartData.map((row: IChartData) => row.xValue);
-    const valueColors = props.chartData.map((row: IChartData) => [
+  if (internalChartData.value) {
+    const values = internalChartData.value.map((row: IChartData) => row.xValue);
+    const valueColors = internalChartData.value.map((row: IChartData) => [
       row.xValue,
       row.fillColor || undefined,
     ]);
@@ -157,7 +167,7 @@ const xAxisData = computed<CategoricalAxisTickData>(() => {
 const xSubAxisData = computed<string[] | undefined>(() => {
   if (isGroupedColumnChart.value) {
     const uniquePrimaryGroupValues = new Set(
-      props.chartData?.map((row: IChartData) => {
+      internalChartData.value.map((row: IChartData) => {
         return row.primaryGroupValue as string;
       })
     );
@@ -197,7 +207,7 @@ const yScale = computed(() => {
 const colorPalette = computed(() => {
   const domains = [...new Set(xAxisData.value.domains)].sort();
   const palette = ColorPaletteGenerator({
-    data: props.chartData as IChartData[],
+    data: internalChartData.value,
     axisDomains: domains,
     isGroupedChart: isGroupedColumnChart.value,
     colorPalette: props.colorPalette,
@@ -257,8 +267,12 @@ function onMouseOut(row: IChartData) {
 
 function renderColumns() {
   const chartColumnArea = chartArea.value.select("g.columns");
-  chartColumns.value = chartColumnArea.selectAll("rect").data(props.chartData);
-  chartLabels.value = chartColumnArea.selectAll("text").data(props.chartData);
+  chartColumns.value = chartColumnArea
+    .selectAll("rect")
+    .data(internalChartData.value);
+  chartLabels.value = chartColumnArea
+    .selectAll("text")
+    .data(internalChartData.value);
 
   let rectElem = chartColumns.value;
   if (props.enableAnimations) {
@@ -416,8 +430,8 @@ watch(
         >
           <g class="columns">
             <g
-              v-if="isGroupedColumnChart && xSubScale && internalChartData"
-              v-for="row in internalChartData"
+              v-if="isGroupedColumnChart && xSubScale && groupedChartData"
+              v-for="row in groupedChartData"
               :transform="`translate(${xSubScale(row[0] as unknown as string)}, 0)`"
               class="rect-group"
             >
@@ -448,9 +462,9 @@ watch(
                   text-anchor="middle"
                   :opacity="0"
                   :x="xScale(nestedRow.xValue)"
-                  :y="yScale(parseInt(nestedRow.yValue))"
+                  :y="yScale(parseFloat(nestedRow.yValue))"
                   :dx="xScale.bandwidth() / 2"
-                  :dy="parseInt(nestedRow.yValue) < 0 ? '1.15em' : '-0.35em'"
+                  :dy="parseFloat(nestedRow.yValue) < 0 ? '18px' : '-5px'"
                 >
                   {{ nestedRow.yLabel || nestedRow.yValue }}
                 </text>
@@ -458,7 +472,7 @@ watch(
             </g>
             <g
               v-else
-              v-for="row in chartData"
+              v-for="row in internalChartData"
               class="rect-group"
               :key="row.xValue"
               :data-x="row.xValue"
@@ -482,9 +496,9 @@ watch(
                 :data-y="row.yValue"
                 :opacity="0"
                 :x="xScale(row.xValue)"
-                :y="yScale(parseInt(row.yValue))"
+                :y="yScale(parseFloat(row.yValue))"
                 :dx="xScale.bandwidth() / 2"
-                :dy="parseInt(row.yValue) < 0 ? '1.15em' : '-0.35em'"
+                :dy="parseFloat(row.yValue) < 0 ? '18px' : '-5px'"
               >
                 {{ row.yLabel || row.yValue }}
               </text>
@@ -505,7 +519,9 @@ watch(
             </g>
             <g
               class="x-axis"
-              :transform="`translate(0,${height})`"
+              :transform="`translate(0,${
+                hasNegativeValues ? height + 16 : height
+              })`"
               :class="{
                 '[&_path]:hidden [&_line]:hidden': hasNegativeValues,
               }"
