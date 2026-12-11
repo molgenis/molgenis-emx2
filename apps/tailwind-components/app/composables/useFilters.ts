@@ -1,5 +1,6 @@
 import {
   ref,
+  readonly,
   shallowRef,
   computed,
   watch,
@@ -811,6 +812,7 @@ export function useFilters(
     removeFilter,
     columns,
     visibleFilterIds,
+    userHasCustomized: readonly(userHasCustomized),
     visibleColumns,
     toggleFilter,
     resetFilters,

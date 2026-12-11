@@ -1,12 +1,16 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import TableInteractive from "../../../../app/components/table/TableInteractive.vue";
 import type { UseFilters } from "../../../../types/filters";
 
-function mockFilters(visibleFilterIds: string[]): UseFilters {
+function mockFilters(
+  visibleFilterIds: string[],
+  userHasCustomized = ref(false)
+): UseFilters {
   return {
     visibleFilterIds: ref(visibleFilterIds),
+    userHasCustomized,
     activeFilters: ref([]),
     searchValue: ref(""),
     columns: ref([]),
@@ -66,6 +70,28 @@ describe("table/TableInteractive.vue filter sidebar", () => {
     const wrapper = mountTable(mockFilters([]));
 
     await filterToggle(wrapper).trigger("click");
+
+    expect(filterToggle(wrapper).attributes("aria-expanded")).toBe("true");
+  });
+
+  it("collapses when the filters turn out to be empty while loading", async () => {
+    const filters = mockFilters(["species"]);
+    const wrapper = mountTable(filters);
+
+    filters.visibleFilterIds.value = [];
+    await nextTick();
+
+    expect(filterToggle(wrapper).attributes("aria-expanded")).toBe("false");
+  });
+
+  it("stays open when the user removes all filters", async () => {
+    const userHasCustomized = ref(false);
+    const filters = mockFilters(["species"], userHasCustomized);
+    const wrapper = mountTable(filters);
+
+    userHasCustomized.value = true;
+    filters.visibleFilterIds.value = [];
+    await nextTick();
 
     expect(filterToggle(wrapper).attributes("aria-expanded")).toBe("true");
   });

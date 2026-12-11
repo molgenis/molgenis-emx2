@@ -163,6 +163,7 @@ const filterColumns = columns.filter((column) =>
 );
 const filterStates = ref<Map<string, IFilterValue>>(new Map());
 const visibleFilterIds = ref<string[]>(["hospital", "doctor", "insured"]);
+const userHasCustomized = ref(false);
 const collapsedFilterIds = ref(new Set<string>());
 const searchValue = computed(() => settings.value.search ?? "");
 
@@ -232,6 +233,7 @@ function clearFilters() {
 }
 
 function toggleFilter(columnId: string) {
+  userHasCustomized.value = true;
   if (visibleFilterIds.value.includes(columnId)) {
     visibleFilterIds.value = visibleFilterIds.value.filter(
       (id) => id !== columnId
@@ -253,6 +255,7 @@ const filters: UseFilters = {
   removeFilter: (columnId: string) => setFilter(columnId, null),
   columns: ref(filterColumns),
   visibleFilterIds,
+  userHasCustomized,
   visibleColumns: computed(() =>
     visibleFilterIds.value
       .map((id) => filterColumns.find((column) => column.id === id))
@@ -261,6 +264,7 @@ const filters: UseFilters = {
   toggleFilter,
   resetFilters: () => {
     clearFilters();
+    userHasCustomized.value = false;
     visibleFilterIds.value = ["hospital", "doctor", "insured"];
   },
   getCountedOptions: (columnId: string) =>
