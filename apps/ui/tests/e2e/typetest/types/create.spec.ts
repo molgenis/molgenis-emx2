@@ -104,6 +104,7 @@ test.describe("Insert type record with only required fields", () => {
 
     await page.getByRole("searchbox", { name: "Search Types" }).click();
     await page.getByRole("searchbox", { name: "Search Types" }).fill("foobar");
+    await expect(page.getByRole("row")).toHaveCount(2);
     await page.getByRole("row").nth(1).hover();
     await page
       .getByRole("button", { name: 'delete {"stringType":"foobar' })

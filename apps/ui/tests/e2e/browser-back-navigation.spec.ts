@@ -46,13 +46,13 @@ test.describe("browser back button", () => {
     await markDocument(page);
 
     await page.getByRole("link", { name: "Go to page 2" }).click();
-    await expect(page).toHaveURL(/page=2/);
+    await expect(page).toHaveURL(/[?&]page=2/);
     await expect(pageInput).toHaveValue("2");
     await expect(firstRowId).not.toHaveText(firstPageRowId!);
 
     await page.goBack();
 
-    await expect(page).not.toHaveURL(/page=2/);
+    await expect(page).not.toHaveURL(/[?&]page=2/);
     await expect(pageInput).toHaveValue("1");
     await expect(firstRowId).toHaveText(firstPageRowId!);
     await expectSameDocument(page);

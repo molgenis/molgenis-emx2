@@ -86,6 +86,11 @@ test.describe("filter sidebar", () => {
     const value = await searchInput.inputValue();
     expect(value).toBe("test");
 
+    await expect(page).toHaveURL(/[?&]search=test/);
+    expect(page.url()).not.toMatch(/mg_search=/);
+    await page.reload();
+    await expect(searchInput).toHaveValue("test");
+
     await searchInput.clear();
     const clearedValue = await searchInput.inputValue();
     expect(clearedValue).toBe("");
@@ -109,6 +114,27 @@ test.describe("filter sidebar", () => {
 
     await firstLabel.click();
     await page.waitForTimeout(500);
+  });
+
+  test("sorting does not filter on a column named like a sort parameter", async ({
+    page,
+  }) => {
+    await page.goto(`${route}catalogue-demo/VariableValues`);
+    const rows = page
+      .locator("div.overflow-x-auto table")
+      .last()
+      .locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+
+    await page
+      .getByRole("columnheader", { name: "table" })
+      .getByText("table")
+      .click();
+
+    await expect(page).toHaveURL(/[?&]sort=table(&|$)/);
+    await page.waitForLoadState("networkidle");
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByText(/NaN/)).toHaveCount(0);
   });
 
   test("nested REF filter expands and allows selecting leaf columns (catalogue-demo)", async ({

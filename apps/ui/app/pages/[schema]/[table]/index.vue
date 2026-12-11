@@ -3,7 +3,6 @@ import { computed, ref, useId } from "vue";
 import type {
   Crumb,
   ITableSettings,
-  sortDirection,
 } from "../../../../../tailwind-components/types/types";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
 import { useRoute, useRouter } from "#app/composables/router";
@@ -51,21 +50,27 @@ const currentPageSize = computed(() => {
     : constants.PAGE_SIZE_DEFAULT;
 });
 
-const orderbyColumn = computed(() => route.query.orderby as string);
-const orderbyDirection = computed(() =>
-  route.query.order ? (route.query.order as sortDirection) : "ASC"
-);
-
 const search = computed(() => route.query.search as string);
+
+function sortFromRoute(): ITableSettings["orderby"] {
+  const sort = typeof route.query.sort === "string" ? route.query.sort : "";
+  return sort.startsWith("-")
+    ? { column: sort.slice(1), direction: "DESC" }
+    : { column: sort, direction: "ASC" };
+}
+
+function sortToQuery({ column, direction }: ITableSettings["orderby"]) {
+  if (!column) {
+    return undefined;
+  }
+  return direction === "DESC" ? `-${column}` : column;
+}
 
 function settingsFromRoute(): ITableSettings {
   return {
     page: currentPage.value,
     pageSize: currentPageSize.value,
-    orderby: {
-      column: orderbyColumn.value,
-      direction: orderbyDirection.value,
-    },
+    orderby: sortFromRoute(),
     search: search.value || "",
     orderedVisibleColumnsIds: route.query.columns
       ? (route.query.columns as string).split(",")
@@ -90,10 +95,7 @@ const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 function handleSettingsUpdate() {
   const query = {
     ...route.query,
-    orderby: tableSettings.value.orderby.column,
-    order: !tableSettings.value.orderby.column
-      ? undefined
-      : tableSettings.value.orderby.direction,
+    sort: sortToQuery(tableSettings.value.orderby),
     search:
       tableSettings.value.search === ""
         ? undefined
