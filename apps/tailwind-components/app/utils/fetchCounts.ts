@@ -263,28 +263,15 @@ async function fetchOntologyWithAncestors(
   const tree = buildTreeFromOntologyTerms(allTerms, overlapTerms);
 
   if (columnType === "ONTOLOGY_ARRAY") {
-    await Promise.all([
-      fetchOntologyParentCountsFromServer(
-        tree,
-        schemaId,
-        tableId,
-        columnId,
-        crossFilter,
-        fetcher,
-        "count"
-      ),
-      hasOverlap
-        ? fetchOntologyParentCountsFromServer(
-            tree,
-            schemaId,
-            tableId,
-            columnId,
-            crossFilterIncludeAll!,
-            fetcher,
-            "overlap"
-          )
-        : Promise.resolve(),
-    ]);
+    await fetchOntologyParentCountsFromServer(
+      tree,
+      schemaId,
+      tableId,
+      columnId,
+      crossFilter,
+      fetcher,
+      crossFilterIncludeAll
+    );
   } else {
     rollupParentCountsForSingleSelectOntology(tree);
   }
@@ -404,30 +391,51 @@ async function fetchOntologyParentCountsFromServer(
   columnId: string,
   crossFilter: IGraphQLFilter,
   fetcher: (schemaId: string, query: string, variables: any) => Promise<any>,
-  field: "count" | "overlap" = "count"
+  crossFilterIncludeAll?: IGraphQLFilter
 ): Promise<void> {
   const segments = columnId.split(".");
   const parentNodes = collectTreeNodesWithChildren(tree);
 
   await Promise.all(
     parentNodes.map(async (parentNode) => {
-      const parentFilter: IGraphQLFilter = { ...crossFilter };
+      const parentFilter: IGraphQLFilter = structuredClone(crossFilter);
       setNestedValue(parentFilter, segments, {
         _match_any_including_children: [parentNode.name],
       });
-      const aggQuery = `{
-            ${tableId}_agg(filter: {${serializeFilterForQuery(parentFilter)}}) {
+      const [count, overlap] = await Promise.all([
+        fetchAggCount(schemaId, tableId, parentFilter, fetcher),
+        crossFilterIncludeAll
+          ? fetchAggCount(
+              schemaId,
+              tableId,
+              { _and: [crossFilterIncludeAll, parentFilter] },
+              fetcher
+            )
+          : Promise.resolve(parentNode.overlap),
+      ]);
+      parentNode.count = count;
+      parentNode.overlap = overlap;
+    })
+  );
+}
+
+async function fetchAggCount(
+  schemaId: string,
+  tableId: string,
+  filter: IGraphQLFilter,
+  fetcher: (schemaId: string, query: string, variables: any) => Promise<any>
+): Promise<number> {
+  const aggQuery = `{
+            ${tableId}_agg(filter: {${serializeFilterForQuery(filter)}}) {
               count
             }
           }`;
-      try {
-        const aggData = await fetcher(schemaId, aggQuery, null);
-        parentNode[field] = aggData?.[`${tableId}_agg`]?.count ?? 0;
-      } catch {
-        parentNode[field] = 0;
-      }
-    })
-  );
+  try {
+    const aggData = await fetcher(schemaId, aggQuery, null);
+    return aggData?.[`${tableId}_agg`]?.count ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 function buildTreeFromOntologyTerms(
