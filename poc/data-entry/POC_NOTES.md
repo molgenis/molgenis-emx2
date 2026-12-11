@@ -54,6 +54,11 @@ Every quick-and-dirty choice gets one row. "Clean" describes what a mergeable ve
 | 3.8 | 3 | No undo/redo, no delete of rows | Expected spreadsheet behaviour | Keep a history of change sets; delete as a marked row that Save sends with `DELETE` | Yes | M | — |
 | 3.9 | 3 | Unsaved changes are only guarded on paging and search (`window.confirm`) | Leaving the page loses the changes | Route guard plus `beforeunload` | Yes | S | — |
 | 3.10 | 3 | Paste was tested with a synthetic `paste` event (tab-separated text) in headless Chromium | **Assumption**: real Excel and Google Sheets clipboards behave the same | Test by hand with Excel, LibreOffice and Google Sheets in step 6 | ? | S | — |
+| 4.1 | 4 | The client reads `mg_updatedOn` of the changed rows just before `PUT`, and stops when one differs | Race: someone can still save between the read and the write | Send the version with each row; `SqlTable.updateBatch` adds `WHERE mg_updatedOn = ?` and reports rows that matched 0 times as conflicts, in the same transaction | Yes | M | Playwright run: a `PATCH` by "someone else" between edit and Save is detected; nothing is saved |
+| 4.2 | 4 | Only for tables with one key column that is not a reference | Composite keys are common in EMX2 models | Comes for free with 4.1 (the server knows the key) | Yes | — | — |
+| 4.3 | 4 | A conflict stops the whole save; the user must copy, reload and redo | Coarse; loses time with many rows | Save the rows without conflict; show "yours / theirs" per conflicting cell and let the user pick | Yes | M | — |
+| 4.4 | 4 | Version per row (timestamp) | Two people who change different columns of the same row get a conflict | Compare the original values of only the edited cells (send them as a precondition) | Yes | M | — |
+| 4.5 | 4 | Who changed the row comes from `mg_updatedBy` | The changelog (`mg_changelog`) has the details but is opt-in and only for managers | Show the changed values from the changelog when it is on | Yes | S | — |
 | 1.6 | 1 | Endpoint `POST /{schema}/api/json/{table}/_validate` next to the JSON rows API | Ad-hoc route; not in OpenAPI or GraphQL | A `dryRun: true` argument on the GraphQL `insert`/`update`/`save` mutations and on `/api/json` | Yes | S | — |
 
 ## Measurements

@@ -46,6 +46,10 @@ const loadMillis = ref<number>(0);
 const message = ref<string>("");
 const messageIsError = ref<boolean>(false);
 const busy = ref<boolean>(false);
+const versions = shallowRef<Record<string, string>>({});
+const keyColumn = columns.filter((column) => column.key).length === 1
+  ? columns.find((column) => column.key)!
+  : undefined;
 
 function toTextRow(row: JsonRow): TextRow {
   return Object.fromEntries(columns.map((column) => [column.id, toCellText(row[column.id])]));
@@ -155,6 +159,58 @@ function showMessage(text: string, isError = false) {
   messageIsError.value = isError;
 }
 
+interface IRowVersion {
+  updatedOn: string;
+  updatedBy: string;
+}
+
+/**
+ * Reads when each row was last changed, keyed by the text of its key.
+ * Only for tables with a single, non-reference key column.
+ */
+async function fetchRowVersions(rows: JsonRow[]): Promise<Record<string, IRowVersion>> {
+  if (!keyColumn || keyColumn.kind === "ref" || rows.length === 0) return {};
+  const keys = rows.map((row) => row[keyColumn.id]);
+  const data = await fetchGraphql(
+    schemaId,
+    `query($keys:[String]){${tableId}(filter:{${keyColumn.id}:{equals:$keys}},limit:${keys.length}){${keyColumn.id} mg_updatedOn mg_updatedBy}}`,
+    { keys }
+  );
+  return Object.fromEntries(
+    (data[tableId] ?? []).map((row: JsonRow) => [
+      String(row[keyColumn.id]),
+      { updatedOn: String(row.mg_updatedOn), updatedBy: String(row.mg_updatedBy) },
+    ])
+  );
+}
+
+async function fetchVersions(rows: JsonRow[]): Promise<Record<string, string>> {
+  const rowVersions = await fetchRowVersions(rows);
+  return Object.fromEntries(
+    Object.entries(rowVersions).map(([key, version]) => [key, version.updatedOn])
+  );
+}
+
+/** Rows that someone else changed after this page loaded them. */
+async function findConflicts(indexes: number[]): Promise<Record<number, CellErrors>> {
+  if (!keyColumn) return {};
+  const existing = indexes.filter((index) => !isNew(index));
+  const current = await fetchRowVersions(existing.map((index) => originals.value[index]!));
+  const conflicts: Record<number, CellErrors> = {};
+  for (const index of existing) {
+    const key = String(originals.value[index]![keyColumn.id]);
+    const now = current[key];
+    if (!now) {
+      conflicts[index] = { [ROW_ERROR]: "This row was deleted by someone else." };
+    } else if (now.updatedOn !== versions.value[key]) {
+      conflicts[index] = {
+        [ROW_ERROR]: `Changed by ${now.updatedBy} at ${now.updatedOn}, after you loaded the page.`,
+      };
+    }
+  }
+  return conflicts;
+}
+
 async function load() {
   const start = performance.now();
   message.value = "";
@@ -167,6 +223,7 @@ async function load() {
     if (search.value) params.set("search", search.value);
     originals.value = await $fetch<JsonRow[]>(`/${schemaId}/api/json/${tableId}?${params}`);
     originalTexts.value = originals.value.map(toTextRow);
+    versions.value = await fetchVersions(originals.value);
     gridRows.value = originals.value.map(toTextRow);
     const searchArgument = search.value ? `(search:${JSON.stringify(search.value)})` : "";
     const data = await fetchGraphql(schemaId, `{${tableId}_agg${searchArgument}{count}}`, {});
@@ -240,6 +297,15 @@ async function save() {
   }
   busy.value = true;
   try {
+    const conflicts = await findConflicts(indexes);
+    if (Object.keys(conflicts).length) {
+      serverErrors.value = conflicts;
+      busy.value = false;
+      return showMessage(
+        `Nothing is saved: ${Object.keys(conflicts).length} rows were changed by someone else after you loaded them. Copy your changes, reload, and apply them again.`,
+        true
+      );
+    }
     const result = await $fetch<{ message: string }>(`/${schemaId}/api/json/${tableId}`, {
       method: "PUT",
       body: indexes.map((index) => toJsonRow(index).row),
