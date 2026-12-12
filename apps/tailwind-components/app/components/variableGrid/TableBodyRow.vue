@@ -9,7 +9,6 @@ const focusRing =
 defineProps<{
   variable: IGridVariable;
   depth: number;
-  topicLabel?: string;
   rowIndex: number;
   events: string[];
   counts?: ReadonlyMap<string, Count>;
@@ -65,11 +64,8 @@ const emit = defineEmits<{
           >
             {{ variable.name }}
           </button>
-          <span
-            v-if="variable.label || topicLabel"
-            class="max-w-full truncate text-body-sm"
-          >
-            {{ [variable.label, topicLabel].filter(Boolean).join(" · ") }}
+          <span v-if="variable.label" class="truncate text-body-sm">
+            {{ variable.label }}
           </span>
         </span>
       </span>

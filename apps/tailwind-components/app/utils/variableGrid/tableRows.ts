@@ -17,6 +17,8 @@ export type TableRow =
       depth: number;
     };
 
+export const OTHER_TOPIC = "Other variables";
+
 export function setCollapseKey(topic: string | undefined, set: string) {
   return JSON.stringify([topic ?? null, set]);
 }
@@ -37,6 +39,9 @@ export function tableRows(
       byTopic.set(name, list);
     }
   }
+  const loose = rows.filter((r) => !r.keywords?.some((k) => known.has(k.name)));
+  const otherGroup = known.has(OTHER_TOPIC);
+  if (otherGroup) byTopic.set(OTHER_TOPIC, loose);
   const inTopic = (topic: string) => byTopic.get(topic) ?? [];
 
   function variablesOf(
@@ -88,7 +93,7 @@ export function tableRows(
       ? [heading]
       : [
           heading,
-          ...(topicHeaders
+          ...(topicHeaders && own.length > 0
             ? [{ kind: "header" as const, topic: topic.name, depth }]
             : []),
           ...variablesOf(own, topic.name, depth + 1),
@@ -97,40 +102,8 @@ export function tableRows(
   }
 
   const roots = topics.filter((t) => !t.parent || !known.has(t.parent.name));
-  const loose = rows.filter((r) => !r.keywords?.some((k) => known.has(k.name)));
   return [
     ...roots.flatMap((t) => topicRows(t, 0)),
-    ...variablesOf(loose, undefined, 0),
+    ...(otherGroup ? [] : variablesOf(loose, undefined, 0)),
   ];
-}
-
-export function flatVariableRows(
-  rows: IGridVariable[],
-  topics: ITopic[]
-): TableRow[] {
-  const known = new Set(topics.map((t) => t.name));
-  const order = new Map<string, number>();
-  const visit = (topic: ITopic) => {
-    order.set(topic.name, order.size);
-    topics.filter((t) => t.parent?.name === topic.name).forEach(visit);
-  };
-  topics.filter((t) => !t.parent || !known.has(t.parent.name)).forEach(visit);
-  const placed = rows.map((variable) => {
-    const names = (variable.keywords ?? [])
-      .map((k) => k.name)
-      .filter((name) => order.has(name))
-      .sort((a, b) => order.get(a)! - order.get(b)!);
-    return { variable, topic: names[0] };
-  });
-  const rank = (topic: string | undefined) =>
-    topic === undefined ? Infinity : order.get(topic)!;
-  return placed
-    .map((entry, index) => ({ ...entry, index }))
-    .sort((a, b) => rank(a.topic) - rank(b.topic) || a.index - b.index)
-    .map(({ variable, topic }) => ({
-      kind: "variable" as const,
-      variable,
-      topic,
-      depth: 0,
-    }));
 }

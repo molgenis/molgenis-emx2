@@ -113,3 +113,13 @@ export function nextHeading(
   }
   return undefined;
 }
+
+export function chooseTopics(
+  last: string,
+  topics: ITopic[],
+  order: string[],
+  expanded: ReadonlySet<string>
+): string[] {
+  const children = childrenOf(last, topics, order);
+  return children.some((c) => expanded.has(c)) ? [] : children;
+}

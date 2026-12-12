@@ -85,3 +85,17 @@ export function collapseAll(state: ITopicOpen, topics: ITopic[]): ITopicOpen {
 export function expandAll(state: ITopicOpen): ITopicOpen {
   return { main: state.main, collapsed: new Set() };
 }
+
+export function searchExpanded(
+  matches: ReadonlySet<string>,
+  collapsed: ReadonlySet<string>
+): Set<string> {
+  return new Set([...matches].filter((name) => !collapsed.has(name)));
+}
+
+export function searchCollapseAll(
+  matches: ReadonlySet<string>,
+  topics: ITopic[]
+): Set<string> {
+  return new Set([...matches].filter((name) => rootOf(name, topics) !== name));
+}

@@ -33,11 +33,22 @@ describe("topicCounts", () => {
       { A: 2, A1: 1, A2: 1, B: 1 },
     ],
     [
+      "a variable without a topic counts for the Other group when it exists",
+      [variable("v1", "Unknown")],
+      { "Other variables": 1 },
+      [...topics, { name: "Other variables" }],
+    ],
+    [
       "a variable without a known topic counts nowhere",
       [variable("v1", "Unknown"), variable("v2")],
       {},
     ],
-  ])("%s", (_case, rows, expected) => {
-    expect(Object.fromEntries(topicCounts(rows, topics))).toEqual(expected);
-  });
+  ] as [string, IGridVariable[], Record<string, number>, ITopic[]?][])(
+    "%s",
+    (_case, rows, expected, tree) => {
+      expect(Object.fromEntries(topicCounts(rows, tree ?? topics))).toEqual(
+        expected
+      );
+    }
+  );
 });

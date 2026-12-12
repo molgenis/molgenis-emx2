@@ -3,6 +3,8 @@ import {
   collapseAll,
   expandAll,
   expandedTopics,
+  searchExpanded,
+  searchCollapseAll,
   openTopicState,
   toggleTopicState,
   type ITopicOpen,
@@ -142,5 +144,30 @@ describe("collapseAll and expandAll", () => {
     const next = expandAll(state("A", "A1", "A2"));
     expect(next.main).toBe("A");
     expect(next.collapsed.size).toBe(0);
+  });
+});
+
+describe("search state", () => {
+  const matches = new Set(["A", "A1", "A2", "B", "B1"]);
+  it.each([
+    ["every topic with a match is open", [], ["A", "A1", "A2", "B", "B1"]],
+    ["the user can collapse one", ["A2"], ["A", "A1", "B", "B1"]],
+    [
+      "a collapse of a topic without matches changes nothing",
+      ["C"],
+      ["A", "A1", "A2", "B", "B1"],
+    ],
+  ])("%s", (_case, collapsed, expected) => {
+    expect(sorted(searchExpanded(matches, new Set(collapsed)))).toEqual(
+      expected
+    );
+  });
+
+  it("collapse all keeps the main topics open and folds every subtopic", () => {
+    expect(sorted(searchCollapseAll(matches, topics))).toEqual([
+      "A1",
+      "A2",
+      "B1",
+    ]);
   });
 });

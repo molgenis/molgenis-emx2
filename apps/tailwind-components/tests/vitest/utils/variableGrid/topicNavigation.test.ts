@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   childrenOf,
+  chooseTopics,
   crumb,
   nextHeading,
   openedTopics,
@@ -141,5 +142,15 @@ describe("nextHeading", () => {
 
   it("skips topics that are not in the order", () => {
     expect(nextHeading(["A", "A1"], ["A", "A1", "B"], topics)).toBe("B");
+  });
+});
+
+describe("chooseTopics", () => {
+  it.each([
+    ["a topic whose subtopics are all closed", "A", [], ["A1", "A2"]],
+    ["a topic with a subtopic already open below", "A", ["A", "A1"], []],
+    ["a topic without subtopics", "C", ["C"], []],
+  ])("%s", (_case, last, open, expected) => {
+    expect(chooseTopics(last, topics, order, new Set(open))).toEqual(expected);
   });
 });

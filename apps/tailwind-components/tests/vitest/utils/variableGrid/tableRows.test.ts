@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
 import {
-  flatVariableRows,
+  OTHER_TOPIC,
   setCollapseKey,
   tableRows,
 } from "../../../../app/utils/variableGrid/tableRows";
@@ -111,10 +111,25 @@ describe("tableRows", () => {
   });
 
   it.each([
-    ["an open topic gets a header row under its heading", none, true, 1],
-    ["no header rows when the option is off", none, false, 0],
-    ["a collapsed topic has no header row", new Set(["Health"]), true, 0],
-  ])("%s", (_case, collapsed, headers, count) => {
+    [
+      "a header row sits right above the variables, not under a topic with only subtopics",
+      none,
+      true,
+      ["topic:Health@0", "topic:Heart@1", "header:Heart@1", "a@Heart"],
+    ],
+    [
+      "no header rows when the option is off",
+      none,
+      false,
+      ["topic:Health@0", "topic:Heart@1", "a@Heart"],
+    ],
+    [
+      "a collapsed topic has no header row",
+      new Set(["Heart"]),
+      true,
+      ["topic:Health@0", "topic:Heart@1"],
+    ],
+  ])("%s", (_case, collapsed, headers, expected) => {
     const rows = tableRows(
       [v("a", ["Heart"])],
       topics,
@@ -122,41 +137,35 @@ describe("tableRows", () => {
       none,
       headers
     );
-    expect(rows.filter((r) => r.kind === "header")).toHaveLength(count * 2);
-    if (count) {
-      expect(describeRows(rows).slice(0, 4)).toEqual([
-        "topic:Health@0",
-        "header:Health@0",
-        "topic:Heart@1",
-        "header:Heart@1",
-      ]);
-    }
+    expect(describeRows(rows)).toEqual(expected);
   });
-});
 
-describe("flatVariableRows", () => {
   it.each([
     [
-      "sorts by topic order, not by input order",
-      [v("a", ["Lifestyle"]), v("b", ["Heart"]), v("c", ["Health"])],
-      ["c@Health", "b@Heart", "a@Lifestyle"],
+      "variables without a topic form an Other group at the end when the Other topic exists",
+      [...topics, { name: OTHER_TOPIC }],
+      [
+        "topic:Lifestyle@0",
+        "header:Lifestyle@0",
+        "b@Lifestyle",
+        "topic:Other variables@0",
+        "header:Other variables@0",
+        "x@Other variables",
+      ],
     ],
     [
-      "lists a variable once, under its first topic in topic order",
-      [v("a", ["Lifestyle", "Heart"])],
-      ["a@Heart"],
+      "without the Other topic they stay loose at the end",
+      topics,
+      ["topic:Lifestyle@0", "header:Lifestyle@0", "b@Lifestyle", "x@-"],
     ],
-    [
-      "puts a variable without a known topic last, with no label",
-      [v("a", ["Unknown"]), v("b", ["Heart"])],
-      ["b@Heart", "a@-"],
-    ],
-    ["has no rows without variables", [], []],
-  ])("%s", (_case, rows, expected) => {
-    const flat = flatVariableRows(rows, topics);
-    expect(flat.every((r) => r.kind === "variable" && r.depth === 0)).toBe(
+  ])("%s", (_case, tree, expected) => {
+    const rows = tableRows(
+      [v("b", ["Lifestyle"]), v("x", [])],
+      tree,
+      none,
+      none,
       true
     );
-    expect(describeRows(flat)).toEqual(expected);
+    expect(describeRows(rows)).toEqual(expected);
   });
 });
