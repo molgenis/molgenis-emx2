@@ -18,7 +18,7 @@ const spec = `
 ## Features
 - The grid scrolls with the page: the column header, the heading stack and the names column stay in view; sideways it scrolls inside its own area (scrollbar pinned to the bottom, shift+wheel, trackpad, touch)
 - Topics start collapsed and open one level at a time; the next heading is pinned at the bottom
-- Event header per block with checkboxes for the block, Other variables groups, variable sets
+- Event header per block with checkboxes for the block, Other variables groups, parent variables
 - Rows show the label, the name and a details button; every heading shows its count
 - Cell shows a count, "<threshold" or nothing, with a checkbox when it has data
 - The manager switch adds the checkboxes for all, and per collection event, in the column header
@@ -47,13 +47,13 @@ const ref_ = (name: string): IVariableRef => ({ table: "Shop", name });
 const variable = (
   name: string,
   topics: string[],
-  variableSet?: string
+  parentVariable?: string
 ): IGridVariable => ({
   table: { name: "Shop" },
   name,
   label: `Label of ${name}`,
   keywords: topics.map((t) => ({ name: t })),
-  ...(variableSet ? { variableSet: { name: variableSet } } : {}),
+  ...(parentVariable ? { parentVariable: { name: parentVariable } } : {}),
 });
 
 const smallVariables = [

@@ -41,15 +41,15 @@ const rowName = (h: DOMWrapper<Element>) => {
     ? identifier.text()
     : h.text().replace(/Details of .*$/, "");
 };
-const variable = (name: string, set?: string): IGridVariable => ({
+const variable = (name: string, parent?: string): IGridVariable => ({
   table: { name: "Shop" },
   name,
   keywords: [{ name: "Health" }],
-  ...(set ? { variableSet: { name: set } } : {}),
+  ...(parent ? { parentVariable: { name: parent } } : {}),
 });
 const variables = [
-  variable("v1", "Set S"),
-  variable("v2", "Set S"),
+  variable("v1", "Parent P"),
+  variable("v2", "Parent P"),
   variable("v3"),
 ];
 const topics = [{ name: "Health" }];
@@ -101,9 +101,9 @@ async function mountGrid(
   });
   if (open) {
     await openTopic(grid, open);
-    for (const expander of grid
-      .findAll("tbody button[aria-expanded=false]")
-      .filter((b) => b.text().startsWith("Set S"))) {
+    for (const expander of grid.findAll(
+      'tbody button[aria-expanded=false][aria-label*=" of "]'
+    )) {
       await expander.trigger("click");
     }
   }
@@ -318,30 +318,34 @@ describe("variable grid table", () => {
     });
   });
 
-  describe("a variable set as a parent variable row", () => {
-    const setRow = (grid: Grid) => rowCells(grid, 2);
-    const setCell = (grid: Grid, col: number) => setRow(grid)[col]!;
+  describe("a parent variable as a parent variable row", () => {
+    const parentRows = (grid: Grid) => rowCells(grid, 2);
+    const parentCell = (grid: Grid, col: number) => parentRows(grid)[col]!;
 
-    it("is a row with a chevron, its name, its variable count and a details button", async () => {
+    it("is a row with a chevron, its name, its subvariable count and a details button", async () => {
       const grid = await mountGrid();
-      const [name] = setRow(grid);
-      expect(name!.text()).toContain("Set S");
-      expect(name!.text()).toContain("2 variables");
+      const [name] = parentRows(grid);
+      expect(name!.text()).toContain("Parent P");
+      expect(
+        name!
+          .find('button[aria-label="Hide 2 subvariables of Parent P"]')
+          .exists()
+      ).toBe(true);
       expect(name!.find('button[aria-expanded="true"]').exists()).toBe(true);
-      expect(detailsButton(name!, "Set S")).toBeDefined();
+      expect(detailsButton(name!, "Parent P")).toBeDefined();
     });
 
     it("shows per event the highest count of its variables, never below one of them", async () => {
       const grid = await mountGrid();
-      expect(setCell(grid, 1).text()).toBe("Set S at E120");
-      expect(setCell(grid, 2).text()).toBe("Set S at E2<threshold");
+      expect(parentCell(grid, 1).text()).toBe("Parent P at E120");
+      expect(parentCell(grid, 2).text()).toBe("Parent P at E2<threshold");
     });
 
     it("leaves a cell empty when none of its variables has data", async () => {
       const grid = await mountGrid({
         filters: { ...filters, collectionEvents: ["E1", "E3"] },
       });
-      expect(setCell(grid, 2).attributes("aria-selected")).toBeUndefined();
+      expect(parentCell(grid, 2).attributes("aria-selected")).toBeUndefined();
     });
 
     it.each([
@@ -354,12 +358,12 @@ describe("variable grid table", () => {
       ],
     ])("cell state with %s", async (_case, selected, expected) => {
       const grid = await mountGrid({}, new Set(selected));
-      expect(setCell(grid, 1).attributes("aria-selected")).toBe(expected);
+      expect(parentCell(grid, 1).attributes("aria-selected")).toBe(expected);
     });
 
     it("selects its variables that have data in that event when the cell is clicked", async () => {
       const grid = await mountGrid();
-      await setCell(grid, 1).trigger("click");
+      await parentCell(grid, 1).trigger("click");
       expect(lastSelection(grid)).toEqual(
         [key("v1", "E1"), key("v2", "E1")].sort()
       );
@@ -368,45 +372,43 @@ describe("variable grid table", () => {
     it("lists its variables as normal rows under it, and hides them on collapse while keeping the selection", async () => {
       const grid = await mountGrid({}, new Set([key("v1", "E1")]));
       expect(rowName(rowCells(grid, 3)[0]!)).toBe("v1");
-      await setRow(grid)[0]!.find("button").trigger("click");
+      await parentRows(grid)[0]!.find("button[aria-expanded]").trigger("click");
       expect(grid.text()).not.toContain("v1");
-      expect(setCell(grid, 1).attributes("aria-selected")).toBe("mixed");
+      expect(parentCell(grid, 1).attributes("aria-selected")).toBe("mixed");
     });
 
     it("opens its details with Shift+Enter on the row heading", async () => {
       const grid = await mountGrid();
-      await setCell(grid, 0).trigger("keydown", {
+      await parentCell(grid, 0).trigger("keydown", {
         key: "Enter",
         shiftKey: true,
       });
-      expect(grid.emitted("setClick")).toEqual([["Set S"]]);
-      expect(setCell(grid, 0).attributes("aria-expanded")).toBe("true");
+      expect(grid.emitted("parentClick")).toEqual([["Parent P"]]);
+      expect(parentCell(grid, 0).attributes("aria-expanded")).toBe("true");
     });
 
     it("asks for its details through an event", async () => {
       const grid = await mountGrid();
-      await detailsButton(setRow(grid)[0]!, "Set S")!.trigger("click");
-      expect(grid.emitted("setClick")).toEqual([["Set S"]]);
+      await detailsButton(parentRows(grid)[0]!, "Parent P")!.trigger("click");
+      expect(grid.emitted("parentClick")).toEqual([["Parent P"]]);
     });
   });
 
   it.each([
     ["Select all", everyCell],
     [
-      "Select variable set Set S",
+      "Select Parent P and its subvariables",
       [key("v1", "E1"), key("v1", "E2"), key("v2", "E1")],
     ],
     ["Select E1", [key("v1", "E1"), key("v2", "E1"), key("v3", "E1")]],
   ])(
-    "keeps the rows of a collapsed variable set in the checkbox %s",
+    "keeps the rows of a collapsed parent variable in the checkbox %s",
     async (label, expected) => {
       const grid = await mountGrid();
-      const expander = grid
-        .findAll("button")
-        .find((b) => b.text().includes("Set S"))!;
+      const expander = grid.find('button[aria-expanded][aria-label*=" of "]');
       await expander.trigger("click");
       expect(expander.attributes("aria-expanded")).toBe("false");
-      expect(headerWith(grid, "Set S").attributes("aria-expanded")).toBe(
+      expect(headerWith(grid, "Parent P").attributes("aria-expanded")).toBe(
         "false"
       );
       expect(grid.text()).not.toContain("v1");
@@ -469,7 +471,7 @@ describe("variable grid table", () => {
   it("keeps one tab stop when the row holding it is collapsed away", async () => {
     const grid = await mountGrid();
     await rowCells(grid, 3)[0]!.trigger("focusin");
-    await headerWith(grid, "Set S").find("button").trigger("click");
+    await headerWith(grid, "Parent P").find("button").trigger("click");
     expect(grid.findAll('[tabindex="0"]')).toHaveLength(1);
   });
 
@@ -491,7 +493,7 @@ describe("variable grid table", () => {
       "false",
     ],
     [
-      "Set S",
+      "Parent P",
       "Enter",
       (g: Grid, th: DOMWrapper<Element>) => th.attributes("aria-expanded"),
       "false",
@@ -506,7 +508,7 @@ describe("variable grid table", () => {
     ],
     ["Health", " ", (g: Grid) => lastSelection(g), everyKey],
     [
-      "Set S",
+      "Parent P",
       " ",
       (g: Grid) => lastSelection(g),
       [key("v1", "E1"), key("v1", "E2"), key("v2", "E1")].sort(),
@@ -545,7 +547,7 @@ describe("variable grid table", () => {
       `#${grid.find("table").attributes("aria-describedby")}`
     );
     expect(hint.text()).toBe(
-      "Arrow keys move, Space selects, Enter opens or expands, Shift and Enter show the details of a variable set."
+      "Arrow keys move, Space selects, Enter opens or expands, Shift and Enter show the details of a parent variable."
     );
   });
 
@@ -782,9 +784,9 @@ describe("variable grid table", () => {
       expect(shownNames(grid)).toEqual([]);
     });
 
-    it("puts the event header right under the heading and above a set row, with none between the set and its variables", async () => {
+    it("puts the event header right under the heading and above a parent row, with none between the parent and its variables", async () => {
       const withSet = [
-        { ...own("v1", "Sub1a"), variableSet: { name: "SetX" } },
+        { ...own("v1", "Sub1a"), parentVariable: { name: "ParentX" } },
         own("v2", "Sub1a"),
         own("v3", "Sub1b"),
         own("v4", "Sub2a"),
@@ -806,23 +808,23 @@ describe("variable grid table", () => {
         "Main1",
         "Sub1a",
         "header",
-        "SetX1 variable",
+        "ParentX",
       ]);
-      await clickHeading(grid, "SetX");
+      await clickHeading(grid, "ParentX");
       expect(labels().slice(0, 6)).toEqual([
         "Main1",
         "Sub1a",
         "header",
-        "SetX1 variable",
+        "ParentX",
         "v1",
         "v2",
       ]);
     });
 
-    describe("sets under a topic", () => {
-      const inSet = (name: string, topic: string, set: string) => ({
+    describe("parent variables under a topic", () => {
+      const inParent = (name: string, topic: string, parent: string) => ({
         ...own(name, topic),
-        variableSet: { name: set },
+        parentVariable: { name: parent },
       });
       const setHeads = (grid: Grid) =>
         grid
@@ -835,14 +837,14 @@ describe("variable grid table", () => {
                 .text()
                 .replace(/Details of .*$/, "")
                 .split(" ·")[0]!
-                .replace(/\d+ variables?$/, "")
+                .replace(/\d+ subvariables?.*$/, "")
                 .trim()}:${h.attributes("aria-expanded")}`
           );
 
-      it("opening a topic with two sets shows both collapsed next to the loose variables", async () => {
+      it("opening a topic with two parents shows both collapsed next to the loose variables", async () => {
         const list = [
-          inSet("v5", "Sub1a", "SetA"),
-          inSet("v6", "Sub1a", "SetB"),
+          inParent("v5", "Sub1a", "ParentA"),
+          inParent("v6", "Sub1a", "SetB"),
           own("v7", "Sub1a"),
           own("v3", "Sub1b"),
         ];
@@ -852,7 +854,7 @@ describe("variable grid table", () => {
         expect(setHeads(grid)).toEqual([
           "Main1:true",
           "Sub1a:true",
-          "SetA:false",
+          "ParentA:false",
           "SetB:false",
           "Sub1b:false",
         ]);
@@ -864,29 +866,29 @@ describe("variable grid table", () => {
         ).toBe(true);
       });
 
-      it("a topic with only one set shows it collapsed and no Other variables group", async () => {
-        const list = [inSet("v5", "Sub2a", "SetA"), own("v6", "Sub1a")];
+      it("a topic with only one parent shows it collapsed and no Other variables group", async () => {
+        const list = [inParent("v5", "Sub2a", "ParentA"), own("v6", "Sub1a")];
         const grid = await mountFresh(list);
         await clickHeading(grid, "Main2");
         expect(setHeads(grid)).toEqual([
           "Main1:false",
           "Main2:true",
           "Sub2a:true",
-          "SetA:false",
+          "ParentA:false",
         ]);
         expect(shownNames(grid)).toEqual([]);
       });
 
-      it("a search opens every set with a match", async () => {
+      it("a search opens every parent with a match", async () => {
         const list = [
-          inSet("v5", "Sub1a", "SetA"),
-          inSet("v6", "Sub1a", "SetB"),
+          inParent("v5", "Sub1a", "ParentA"),
+          inParent("v6", "Sub1a", "SetB"),
         ];
         const grid = await mountFresh(list, tree, {
           filters: { ...filters, search: "Variable", topicTree: tree },
         });
         expect(shownNames(grid)).toEqual(["v5", "v6"]);
-        expect(setHeads(grid)).toContain("SetA:true");
+        expect(setHeads(grid)).toContain("ParentA:true");
         expect(setHeads(grid)).toContain("SetB:true");
       });
     });
@@ -945,16 +947,16 @@ describe("variable grid table", () => {
     });
 
     describe("variable rows and headings", () => {
-      const setRows = [
-        { ...own("v5", "Sub1a"), variableSet: { name: "SetA" } },
-        { ...own("v6", "Sub1a"), variableSet: { name: "SetA" } },
+      const parentRows = [
+        { ...own("v5", "Sub1a"), parentVariable: { name: "ParentA" } },
+        { ...own("v6", "Sub1a"), parentVariable: { name: "ParentA" } },
         own("v1", "Sub1b"),
       ];
-      const openSet = async () => {
-        const grid = await mountFresh(setRows);
+      const openParent = async () => {
+        const grid = await mountFresh(parentRows);
         await clickHeading(grid, "Main1");
         await clickHeading(grid, "Sub1a");
-        await clickHeading(grid, "SetA");
+        await clickHeading(grid, "ParentA");
         return grid;
       };
       const firstRow = (grid: Grid) =>
@@ -963,7 +965,7 @@ describe("variable grid table", () => {
           .find((r) => r.find("th").text().startsWith("Variable v5"))!;
 
       it("shows the label first, clamped to two lines, and the name second as an identifier", async () => {
-        const row = firstRow(await openSet());
+        const row = firstRow(await openParent());
         const label = row.find("span.line-clamp-2");
         expect(label.text()).toBe("Variable v5");
         const name = row.find("span.font-mono");
@@ -974,40 +976,47 @@ describe("variable grid table", () => {
       });
 
       it("names the row checkbox 'label (name)'", async () => {
-        const row = firstRow(await openSet());
+        const row = firstRow(await openParent());
         expect(row.find("input").attributes("aria-label")).toBe(
           "Select Variable v5 (v5)"
         );
       });
 
       it("has a details button per row that emits the variable on tap", async () => {
-        const grid = await openSet();
+        const grid = await openParent();
         const button = detailsButton(firstRow(grid), "Variable v5")!;
         await button.trigger("click");
-        expect(grid.emitted("variableClick")).toEqual([[setRows[0]]]);
+        expect(grid.emitted("variableClick")).toEqual([[parentRows[0]]]);
       });
 
       it.each([
         ["a subtopic", "Sub1b"],
         ["a main topic", "Main1"],
       ])("counts the variables in %s heading", async (_case, name) => {
-        const grid = await openSet();
+        const grid = await openParent();
         const head = grid
           .findAll("tbody th[aria-expanded]")
           .find((h) => h.text().startsWith(name))!;
         expect(head.text()).toMatch(/· \d+ variables?/);
       });
 
-      it("counts the variables of a set on its own second line, not in a heading", async () => {
-        const grid = await openSet();
+      it("counts the subvariables of a parent in a toggle next to the details button, not in a heading", async () => {
+        const grid = await openParent();
         const head = grid
           .findAll("tbody th[aria-expanded]")
-          .find((h) => h.text().startsWith("SetA"))!;
-        expect(head.text()).toBe("SetA2 variablesDetails of SetA");
+          .find((h) => h.text().startsWith("ParentA"))!;
+        expect(head.text().replace(/\s+/g, " ")).toBe(
+          "ParentADetails of ParentA 2"
+        );
+        expect(
+          head
+            .find('button[aria-label="Hide 2 subvariables of ParentA"]')
+            .attributes("title")
+        ).toBe("2 subvariables");
       });
 
       it("labels the block header checkbox 'Select all variables' with a specific accessible name", async () => {
-        const grid = await openSet();
+        const grid = await openParent();
         const box = grid.find(
           'input[aria-label="Select all variables in Sub1a"]'
         );
@@ -1018,7 +1027,7 @@ describe("variable grid table", () => {
       });
 
       it("labels both axes in the corner cell and fixes the name column width", async () => {
-        const grid = await openSet();
+        const grid = await openParent();
         const corner = grid.find("thead th");
         expect(corner.text()).toContain("Variables");
         expect(corner.text()).toContain("Collection events");
@@ -1043,6 +1052,10 @@ describe("variable grid table", () => {
     });
 
     const clickHeading = async (grid: Grid, name: string) => {
+      const toggle = grid.find(
+        `tbody th[aria-expanded] button[aria-label$=" of ${name}"]`
+      );
+      if (toggle.exists()) return toggle.trigger("click");
       await grid
         .findAll("tbody th[aria-expanded] button")
         .find((b) => b.text() === name)

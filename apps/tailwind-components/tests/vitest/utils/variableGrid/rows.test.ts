@@ -10,7 +10,7 @@ import {
   openTopicState,
   otherGroupName,
   searchExpanded,
-  setCollapseKey,
+  parentCollapseKey,
   tableRows,
   toggleTopicState,
   type ITopicOpen,
@@ -89,12 +89,12 @@ describe("tableRows", () => {
   const v = (
     name: string,
     topics: string[],
-    variableSet?: string
+    parentVariable?: string
   ): IGridVariable => ({
     table: { name: "T" },
     name,
     keywords: topics.map((t) => ({ name: t })),
-    ...(variableSet ? { variableSet: { name: variableSet } } : {}),
+    ...(parentVariable ? { parentVariable: { name: parentVariable } } : {}),
   });
   const topics: ITopic[] = [
     { name: "Health" },
@@ -107,7 +107,7 @@ describe("tableRows", () => {
         ? `${r.variable.name}@${r.topic ?? "-"}`
         : r.kind === "header"
         ? `header:${r.topic}@${r.depth}`
-        : `${r.kind}:${r.kind === "topic" ? r.topic : r.set}@${r.depth}`
+        : `${r.kind}:${r.kind === "topic" ? r.topic : r.parent}@${r.depth}`
     );
   const none = new Set<string>();
 
@@ -159,28 +159,28 @@ describe("tableRows", () => {
       ]);
     });
 
-    it("puts a variable set among the variables of its topic as one parent row", () => {
+    it("puts a parent variable among the variables of its topic as one parent row", () => {
       const vars = [
         v("a", ["Lifestyle"], "S"),
         v("b", ["Lifestyle"]),
         v("c", ["Lifestyle"], "S"),
       ];
-      const collapsed = new Set([setCollapseKey("Lifestyle", "S")]);
+      const collapsed = new Set([parentCollapseKey("Lifestyle", "S")]);
       expect(describeRows(tableRows(vars, topics, none, collapsed))).toEqual([
         "topic:Lifestyle@0",
-        "set:S@1",
+        "parent:S@1",
         "b@Lifestyle",
       ]);
       expect(describeRows(tableRows(vars, topics, none, none))).toEqual([
         "topic:Lifestyle@0",
-        "set:S@1",
+        "parent:S@1",
         "a@Lifestyle",
         "c@Lifestyle",
         "b@Lifestyle",
       ]);
     });
 
-    it("indents the members of an opened set one step deeper than the set row", () => {
+    it("indents the members of an opened parent one step deeper than the parent row", () => {
       const rows = tableRows(
         [v("a", ["Lifestyle"], "S"), v("b", ["Lifestyle"])],
         topics,
@@ -193,7 +193,7 @@ describe("tableRows", () => {
         )
       ).toEqual([
         ["topic", 0],
-        ["set", 1],
+        ["parent", 1],
         ["a", 2],
         ["b", 1],
       ]);
@@ -236,13 +236,13 @@ describe("tableRows", () => {
         ],
       ],
       [
-        "every own variable of the topic, in a set or not, moves to the group",
+        "every own variable of the topic, in a parent or not, moves to the group",
         [v("age", ["Health"]), v("w", ["Health"], "S"), v("bp", ["Heart"])],
         new Set(["Heart", O]),
         ["topic:Health@0", "topic:Heart@1", `topic:${O}@1`],
       ],
       [
-        "an opened group lists the sets among the variables",
+        "an opened group lists the parent variables among the variables",
         [v("age", ["Health"]), v("w", ["Health"], "S")],
         new Set(["Heart"]),
         [
@@ -250,7 +250,7 @@ describe("tableRows", () => {
           `topic:${O}@1`,
           `header:${O}@1`,
           `age@${O}`,
-          "set:S@2",
+          "parent:S@2",
         ],
       ],
     ])("%s", (_case, variables, collapsedTopics, expected) => {

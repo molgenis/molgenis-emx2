@@ -170,4 +170,57 @@ describe("VariablePanel", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(panel.emitted("update:visible")).toEqual([[false]]);
   });
+
+  describe("for a parent variable", () => {
+    const subvariables: IGridVariable[] = [1, 2, 3].map((n) => ({
+      table: { name: "T" },
+      name: `bp_${n}`,
+      label: `Blood pressure measurement ${n}`,
+      keywords: [],
+      parentVariable: { name: "blood_pressure", label: "Blood pressure" },
+    }));
+    const mountParent = (props = {}) =>
+      mount(VariablePanel, {
+        props: {
+          visible: true,
+          parent: { name: "blood_pressure", label: "Blood pressure" },
+          subvariables,
+          ...props,
+        },
+        attachTo: document.body,
+      });
+
+    it("shows its label and name and lists every subvariable in order with label and name", async () => {
+      mountParent();
+      const dialog = await openDialog();
+      expect(nameOf(dialog)).toBe("Blood pressure");
+      expect(dialog.textContent).toContain("blood_pressure");
+      const items = [...dialog.querySelectorAll("li button")].map((b) =>
+        [...b.querySelectorAll("span")].map((span) => span.textContent)
+      );
+      expect(items).toEqual(subvariables.map((v) => [v.label, v.name]));
+    });
+
+    it("emits the subvariable when it is clicked", async () => {
+      const panel = mountParent();
+      const dialog = await openDialog();
+      button(dialog, "Blood pressure measurement 2").click();
+      expect(panel.emitted("select")).toEqual([[subvariables[1]]]);
+    });
+
+    it("offers a way back to the parent from a subvariable and emits back", async () => {
+      const panel = mount(VariablePanel, {
+        props: {
+          visible: true,
+          variable: subvariables[0],
+          backTo: "Blood pressure",
+        },
+        attachTo: document.body,
+      });
+      const dialog = await openDialog();
+      expect(nameOf(dialog)).toBe("Blood pressure measurement 1");
+      button(dialog, "Back to Blood pressure").click();
+      expect(panel.emitted("back")).toEqual([[]]);
+    });
+  });
 });

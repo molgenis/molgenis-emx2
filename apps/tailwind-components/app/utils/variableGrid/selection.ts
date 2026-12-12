@@ -34,16 +34,16 @@ function variablesInScope(
       const topics = topicWithDescendants(scope.topic, view.topics);
       return refs((v) => v.keywords?.some((k) => topics.has(k.name)));
     }
-    case "set":
-      return refs((v) => v.variableSet?.name === scope.set);
-    case "setEvent": {
+    case "parent":
+      return refs((v) => v.parentVariable?.name === scope.parent);
+    case "parentEvent": {
       const topics =
         scope.topic === undefined
           ? undefined
           : topicWithDescendants(scope.topic, view.topics);
       return refs(
         (v) =>
-          v.variableSet?.name === scope.set &&
+          v.parentVariable?.name === scope.parent &&
           (topics === undefined || v.keywords?.some((k) => topics.has(k.name)))
       );
     }
@@ -60,11 +60,11 @@ function eventsInScope(scope: SelectionScope, view: IGridView): string[] {
       return [scope.cell.collectionEvent];
     case "column":
     case "topicEvent":
-    case "setEvent":
+    case "parentEvent":
       return [scope.collectionEvent];
     case "row":
     case "topic":
-    case "set":
+    case "parent":
     case "all":
     case "everything":
       return view.collectionEvents;
