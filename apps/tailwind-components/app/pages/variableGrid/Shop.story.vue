@@ -332,6 +332,8 @@ function addAllVariables() {
             v-if="status"
             :status="status"
             @toggleHidden="toggleHidden"
+            @showAll="selectedOnly = false"
+            @clearSearch="search = ''"
           />
           <span class="text-table-row opacity-70">
             Last update: {{ ms === undefined ? "none yet" : `${ms} ms` }}

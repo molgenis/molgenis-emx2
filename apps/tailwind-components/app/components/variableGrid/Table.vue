@@ -93,7 +93,6 @@ const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
   setClick: [set: string];
-  toggleHidden: [];
 }>();
 
 const variableKeys = new WeakMap<IGridVariable, string>();
@@ -306,7 +305,9 @@ const emptyMessage = computed(() => {
   if (props.filters.collectionEvents.length === 0) {
     return "Select at least one collection event.";
   }
-  return rows.value.length === 0 ? "No variables found." : "";
+  return rows.value.length === 0 && !props.hideStatus
+    ? "No variables found."
+    : "";
 });
 const foundMessage = computed(
   () =>
@@ -682,6 +683,9 @@ const status = computed(() => ({
   loading: !!props.loading,
   hidden: withoutData.value,
   showingAll: !filtered.value.hideWithoutData,
+  selectedOnly: !!props.filters.selectedOnly,
+  search: searching.value ? props.filters.search.trim() : "",
+  threshold: props.threshold,
 }));
 defineExpose({ goToTopic, status });
 function tableTop(): number {

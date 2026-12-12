@@ -5,7 +5,8 @@ import {
   type DOMWrapper,
 } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, nextTick, ref } from "vue";
+import { computed, defineComponent, nextTick, ref } from "vue";
+import StatusLine from "../../../../app/components/variableGrid/StatusLine.vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
 import {
   cellKey,
@@ -147,6 +148,55 @@ describe("variable grid table", () => {
     const grid = await mountGrid({ filters: { ...filters, search: "zzzzz" } });
     expect(grid.text()).toContain("No variables found");
     expect(grid.find("table").exists()).toBe(false);
+  });
+
+  it("leaves the empty message to the status line under hideStatus", async () => {
+    const grid = await mountGrid({
+      hideStatus: true,
+      filters: { ...filters, search: "zzzzz" },
+    });
+    expect(grid.text()).not.toContain("No variables found");
+    expect(grid.find("table").exists()).toBe(true);
+  });
+
+  it("lets the status line undo selected only and search, and brings the rows back", async () => {
+    const Harness = defineComponent({
+      components: { Table, StatusLine },
+      setup() {
+        const selectedOnly = ref<ReadonlySet<string> | undefined>(new Set());
+        const search = ref("zzzzz");
+        return {
+          grid: ref<InstanceType<typeof Table>>(),
+          selectedOnly,
+          search,
+          selection: ref<ReadonlySet<string>>(new Set()),
+          variables,
+          counts,
+          pageFilters: computed(() => ({
+            ...filters,
+            search: search.value,
+            selectedOnly: selectedOnly.value,
+          })),
+        };
+      },
+      template: `<Table ref="grid" v-model="selection" hideStatus :variables="variables" :counts="counts"
+          :filters="pageFilters" />
+        <StatusLine v-if="grid" :status="grid.status"
+          @showAll="selectedOnly = undefined" @clearSearch="search = ''" />`,
+    });
+    const page = mount(Harness, { attachTo: document.body });
+    await nextTick();
+    const line = () => page.find("[role=status]").text().replace(/\s+/g, " ");
+    expect(line()).toContain("0 variables found");
+    expect(line()).toContain("Selected only (show all)");
+    expect(line()).toContain('Search "zzzzz" (clear)');
+    const link = (text: string) =>
+      page.findAll("button").find((b) => b.text() === text)!;
+    await link("(clear)").trigger("click");
+    await link("(show all)").trigger("click");
+    expect(line()).toContain("3 variables found");
+    expect(line()).not.toContain("Selected only");
+    expect(page.text()).toContain("v1");
   });
 
   it("says so when no collection event is selected", async () => {
