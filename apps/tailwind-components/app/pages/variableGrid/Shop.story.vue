@@ -36,7 +36,7 @@ const spec = `
 ## Features
 - The Shop screen of the old webshop as a catalogue variable grid, on invented data and a fake count function
 - Facets: sex, subpopulation, age group at a collection event, collection event picker, with info links and sidebar collapse
-- Topic tree from the keywords, search from 3 characters with an exact toggle, hide variables without data (on by default)
+- Topic navigation from the keywords (opens and scrolls to a topic, no filter), search from 3 characters with an exact toggle, hide variables without data (on by default)
 - Grid with counts, "<15" below the threshold, total participants, collapsible variable sets
 - Cart panel grouped by topic with a count badge, variable panel, one panel open at a time
 - Mock manager switch that shows "Add all variables"
@@ -99,17 +99,21 @@ const selection = ref<ReadonlySet<string>>(new Set());
 const search = ref("");
 const exact = ref(false);
 const hideWithoutData = ref(true);
-const selectedTopics = ref<string[]>([]);
 const collapsed = ref(false);
 const manager = ref(false);
 const open = ref<"variable" | "cart" | "filters">();
+const grid = ref<InstanceType<typeof Table>>();
+const topicsOpen = ref(false);
+function goToTopic(name: string) {
+  topicsOpen.value = false;
+  grid.value?.goToTopic(name);
+}
 const [DefineFilters, ReuseFilters] = createReusableTemplate();
 const shown = ref<IGridVariable>();
 
 const filters = computed<IGridFilters>(() => ({
   search: search.value,
   exact: exact.value,
-  topics: selectedTopics.value,
   topicTree: fixture.value.topics,
   collectionEvents: facetState.value.selectedEvents.value,
   hideWithoutData: hideWithoutData.value,
@@ -124,7 +128,6 @@ const activeFilterCount = computed(
 
 watch(large, () => {
   selection.value = new Set();
-  selectedTopics.value = [];
   search.value = "";
   open.value = undefined;
 });
@@ -133,7 +136,7 @@ const { ms, mark, settle } = useUpdateTimer();
 watch(facets, mark, { flush: "sync" });
 watch(counts, settle);
 watch(
-  [selection, search, exact, hideWithoutData, selectedTopics],
+  [selection, search, exact, hideWithoutData],
   () => {
     mark();
     settle();
@@ -224,14 +227,6 @@ function addAllVariables() {
             />
             Hide variables without data
           </label>
-          <Tree
-            id="shop-topics"
-            :key="String(large)"
-            v-model="selectedTopics"
-            :nodes="topicNodes"
-            :emitSelectedChildren="false"
-            :searchable="false"
-          />
         </div>
       </DefineFilters>
       <div class="hidden lg:block">
@@ -269,7 +264,26 @@ function addAllVariables() {
           <CartButton :count="selection.size" @click="open = 'cart'" />
         </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
+        <details
+          :open="topicsOpen"
+          class="text-title-contrast"
+          @toggle="topicsOpen = ($event.target as HTMLDetailsElement).open"
+        >
+          <summary class="cursor-pointer">Go to topic</summary>
+          <div class="max-h-64 overflow-auto p-2">
+            <Tree
+              id="shop-topics"
+              :key="String(large)"
+              :modelValue="[]"
+              :nodes="topicNodes"
+              :searchable="false"
+              navigation
+              @nodeClick="goToTopic"
+            />
+          </div>
+        </details>
         <Table
+          ref="grid"
           v-model="selection"
           :variables="fixture.variables"
           :filters="filters"

@@ -22,6 +22,8 @@ const props = withDefaults(
     emitSelectedChildren?: boolean;
     /* whether to offer the search for options toggle */
     searchable?: boolean;
+    /* names are buttons that emit nodeClick, no checkboxes */
+    navigation?: boolean;
   }>(),
   {
     isMultiSelect: true,
@@ -32,7 +34,7 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits(["update:modelValue"]);
+const emit = defineEmits(["update:modelValue", "nodeClick"]);
 
 /* create node map for fast internal state management from props.nodes */
 const nodeMap = ref({} as Record<string, ITreeNodeState>);
@@ -297,7 +299,9 @@ const virtualRootNode = computed<ITreeNodeState>(() => ({
     :parentNode="virtualRootNode"
     :inverted="inverted"
     :isRoot="true"
+    :navigation="navigation"
     @toggleSelect="toggleSelect"
     @toggleExpand="toggleExpand"
+    @nodeClick="emit('nodeClick', $event)"
   />
 </template>

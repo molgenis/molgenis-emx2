@@ -193,4 +193,51 @@ describe("Tree", () => {
       expect(wrapper.text()).not.toContain("Search for options");
     });
   });
+
+  describe("navigation mode", () => {
+    function mountNav() {
+      return mount(Tree, {
+        props: {
+          id: "nav-tree",
+          nodes: makeSmallHierarchicalNodes(),
+          modelValue: [],
+          navigation: true,
+          searchable: false,
+        },
+      });
+    }
+
+    it("renders no checkboxes and names as buttons", () => {
+      const wrapper = mountNav();
+      expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+      expect(wrapper.findAll("button[data-node]").map((b) => b.text())).toEqual(
+        ["parent1", "parent2", "parent3"]
+      );
+    });
+
+    it("emits nodeClick with the node name and never changes the model", async () => {
+      const wrapper = mountNav();
+      await wrapper.findAll("button[data-node]")[1]!.trigger("click");
+      expect(wrapper.emitted("nodeClick")).toEqual([["parent2"]]);
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    });
+
+    it("emits nodeClick for a child after expanding its parent", async () => {
+      const wrapper = mountNav();
+      await wrapper.find("button[aria-expanded]").trigger("click");
+      await wrapper.find("button[data-node='child1b']").trigger("click");
+      expect(wrapper.emitted("nodeClick")).toEqual([["child1b"]]);
+    });
+
+    it("keeps checkboxes by default", () => {
+      const wrapper = mount(Tree, {
+        props: {
+          id: "t",
+          nodes: makeSmallHierarchicalNodes(),
+          modelValue: [],
+        },
+      });
+      expect(wrapper.find('input[type="checkbox"]').exists()).toBe(true);
+    });
+  });
 });

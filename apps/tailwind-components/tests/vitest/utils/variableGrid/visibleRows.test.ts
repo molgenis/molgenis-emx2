@@ -90,7 +90,6 @@ const counts = {
 const base: IGridFilters = {
   search: "",
   exact: false,
-  topics: [],
   topicTree,
   collectionEvents: ["e1", "e2"],
   hideWithoutData: false,
@@ -207,30 +206,6 @@ describe("visibleRows", () => {
     });
   });
 
-  describe("topic", () => {
-    it.each([
-      ["a leaf topic", ["Diet"], ["fruit_intake"]],
-      [
-        "a parent topic with its child topics",
-        ["Lifestyle"],
-        ["fruit_intake", "smoker", "bmi"],
-      ],
-      [
-        "the second topic of a variable under two topics",
-        ["Anthropometry"],
-        ["bmi"],
-      ],
-      [
-        "the union of several topics",
-        ["Diet", "Anthropometry"],
-        ["fruit_intake", "bmi"],
-      ],
-      ["no topic selected, so no filter", [], all],
-    ])("selects %s", (_case, topics, expected) => {
-      expect(names({ topics })).toEqual(expected);
-    });
-  });
-
   describe("hide variables without data", () => {
     it("hides rows with no count in the picked collection events", () => {
       expect(names({ hideWithoutData: true, counts })).toEqual([
@@ -259,12 +234,6 @@ describe("visibleRows", () => {
     it("keeps all rows when the switch is off", () => {
       expect(names({ counts })).toEqual(all);
     });
-  });
-
-  it("combines filters", () => {
-    expect(names({ search: "intake", topics: ["Lifestyle"] })).toEqual([
-      "fruit_intake",
-    ]);
   });
 
   describe("visibleCollectionEvents", () => {

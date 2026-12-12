@@ -41,13 +41,6 @@ export function visibleRows(
 ): IGridVariable[] {
   const term = filters.search.trim().toLowerCase();
   const searching = isSearching(filters);
-  const topics = filters.topics.length
-    ? new Set(
-        filters.topics.flatMap((t) => [
-          ...topicWithDescendants(t, filters.topicTree),
-        ])
-      )
-    : undefined;
   const { counts } = filters;
   const topicHits = searching ? topicsMatching(filters, term) : undefined;
   const selected = filters.selectedOnly
@@ -62,9 +55,6 @@ export function visibleRows(
       ) &&
       !variable.keywords?.some((k) => topicHits?.has(k.name))
     ) {
-      return false;
-    }
-    if (topics && !variable.keywords?.some((k) => topics.has(k.name))) {
       return false;
     }
     if (filters.hideWithoutData && counts) {

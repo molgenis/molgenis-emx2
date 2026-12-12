@@ -124,7 +124,6 @@ const data = computed(() => {
 const filters = computed<IGridFilters>(() => ({
   search: search.value,
   exact: false,
-  topics: [],
   topicTree: data.value.topics,
   collectionEvents: noEvents.value ? [] : data.value.events,
   hideWithoutData: hideWithoutData.value,

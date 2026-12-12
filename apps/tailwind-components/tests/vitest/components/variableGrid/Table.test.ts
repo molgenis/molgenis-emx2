@@ -1,4 +1,9 @@
-import { enableAutoUnmount, mount, type DOMWrapper } from "@vue/test-utils";
+import {
+  enableAutoUnmount,
+  flushPromises,
+  mount,
+  type DOMWrapper,
+} from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
@@ -46,7 +51,6 @@ const counts: ICountResult = {
 const filters: IGridFilters = {
   search: "",
   exact: false,
-  topics: [],
   topicTree: topics,
   collectionEvents: ["E1", "E2"],
   hideWithoutData: false,
@@ -172,6 +176,7 @@ describe("variable grid table", () => {
     expect(grid.findAll('[tabindex="0"]')).toHaveLength(1);
     expect(
       grid
+        .find("table")
         .findAll("input,button")
         .filter((e) => e.attributes("tabindex") !== "-1")
     ).toEqual([]);
@@ -469,7 +474,7 @@ describe("variable grid table", () => {
 
     it("names the topic of the top visible row in a band under the header", async () => {
       const grid = await mountMany();
-      expect(grid.find("[data-grid-band]").text()).toBe("Health");
+      expect(grid.find("[data-grid-band] span.truncate").text()).toBe("Health");
     });
   });
 
@@ -578,6 +583,120 @@ describe("variable grid table", () => {
       const grid = await mountTwo();
       await box(grid, "Select all").setValue(true);
       expect(lastSelection(grid)).toHaveLength(5);
+    });
+  });
+
+  describe("topic navigator", () => {
+    const named = (name: string, topic: string): IGridVariable => ({
+      table: { name: "Shop" },
+      name,
+      label: `Variable ${name}`,
+      keywords: [{ name: topic }],
+    });
+    const three = [
+      named("alpha1", "TopicA"),
+      named("beta1", "TopicB"),
+      named("gamma1", "TopicC"),
+    ];
+    const threeCounts: ICountResult = {
+      total: counted(100),
+      cells: new Map(three.map((v) => [vKey(v.name), row({ E1: counted(9) })])),
+    };
+    const mountThree = (search = "") =>
+      mountGrid(
+        {
+          variables: three,
+          counts: threeCounts,
+          filters: {
+            ...filters,
+            search,
+            topicTree: [
+              { name: "TopicA" },
+              { name: "TopicB" },
+              { name: "TopicC" },
+            ],
+          },
+        },
+        new Set(),
+        false
+      );
+    const band = (grid: Grid) => grid.find("[data-grid-band]");
+    const nav = (grid: Grid, which: "Previous" | "Next") =>
+      band(grid)
+        .findAll("button")
+        .find((b) => b.attributes("aria-label")?.startsWith(which));
+    const headings = (grid: Grid) =>
+      grid
+        .findAll("tbody th[aria-expanded]")
+        .map((h) => `${h.text()}:${h.attributes("aria-expanded")}`);
+
+    it.each([
+      ["at the first topic", undefined, "Previous topic", "Next topic: TopicB"],
+      [
+        "in the middle",
+        ["Next"],
+        "Previous topic: TopicA",
+        "Next topic: TopicC",
+      ],
+      [
+        "at the last topic",
+        ["Next", "Next"],
+        "Previous topic: TopicB",
+        "Next topic",
+      ],
+    ])(
+      "names the target topic %s and disables the ends",
+      async (_c, clicks, prev, next) => {
+        const grid = await mountThree();
+        for (const which of clicks ?? []) {
+          await nav(grid, which as "Next")!.trigger("click");
+        }
+        expect(nav(grid, "Previous")!.attributes("aria-label")).toBe(prev);
+        expect(nav(grid, "Next")!.attributes("aria-label")).toBe(next);
+        expect(
+          nav(grid, "Previous")!.attributes("disabled") !== undefined
+        ).toBe(prev === "Previous topic");
+        expect(nav(grid, "Next")!.attributes("disabled") !== undefined).toBe(
+          next === "Next topic"
+        );
+      }
+    );
+
+    it("opens the next topic, closes the others, scrolls it to the top and focuses its heading", async () => {
+      const grid = await mountThree();
+      await nav(grid, "Next")!.trigger("click");
+      await flushPromises();
+      expect(headings(grid)).toEqual([
+        expect.stringContaining("TopicA:false"),
+        expect.stringContaining("TopicB:true"),
+        expect.stringContaining("TopicC:false"),
+      ]);
+      expect(band(grid).text()).toContain("TopicB");
+      const wrap = grid.find<HTMLElement>("div.overflow-auto").element;
+      expect(wrap.scrollTop).toBe(48);
+      expect(document.activeElement?.textContent).toContain("TopicB");
+      expect(document.activeElement?.getAttribute("aria-expanded")).toBe(
+        "true"
+      );
+    });
+
+    it("steps back with Previous", async () => {
+      const grid = await mountThree();
+      await nav(grid, "Next")!.trigger("click");
+      await flushPromises();
+      await nav(grid, "Previous")!.trigger("click");
+      await flushPromises();
+      expect(headings(grid)[0]).toContain("TopicA:true");
+      expect(document.activeElement?.textContent).toContain("TopicA");
+    });
+
+    it("steps only through topics with matches while searching", async () => {
+      const grid = await mountThree("Variable alpha1");
+      expect(nav(grid, "Next")!.attributes("disabled")).toBeDefined();
+      const both = await mountThree("Variable");
+      expect(nav(both, "Next")!.attributes("aria-label")).toBe(
+        "Next topic: TopicB"
+      );
     });
   });
 });

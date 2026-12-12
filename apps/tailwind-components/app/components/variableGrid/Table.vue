@@ -88,12 +88,30 @@ const view = computed<IGridView>(() => ({
   visibleCollectionEvents: new Set(events.value),
   counts: props.counts ?? NO_COUNTS,
 }));
-const firstTopic = computed(() => {
+const navTopics = computed(() => {
   const used = new Set(
     rows.value.flatMap((v) => v.keywords ?? []).map((k) => k.name)
   );
-  return topics.value.find((t) => used.has(t.name))?.name;
+  const names = new Set(topics.value.map((t) => t.name));
+  const children = new Map<string | undefined, string[]>();
+  for (const t of topics.value) {
+    const parent =
+      t.parent && names.has(t.parent.name) ? t.parent.name : undefined;
+    children.set(parent, [...(children.get(parent) ?? []), t.name]);
+  }
+  const out: string[] = [];
+  function visit(name: string): boolean {
+    const at = out.length;
+    out.push(name);
+    const hit = (children.get(name) ?? []).map(visit).some(Boolean);
+    if (used.has(name) || hit) return true;
+    out.length = at;
+    return false;
+  }
+  (children.get(undefined) ?? []).forEach(visit);
+  return out;
 });
+const firstTopic = computed(() => navTopics.value[0]);
 watch(topics, () => (chosenTopic.value = undefined));
 const searching = computed(() => isSearching(props.filters));
 const expanded = computed(() => {
@@ -329,6 +347,30 @@ const topIndex = computed(() =>
 const bandText = computed(() =>
   bandLabel(body.value[topIndex.value], topics.value)
 );
+const currentTopic = computed(
+  () => body.value[topIndex.value]?.topic ?? openTopic.value
+);
+const topicStep = computed(() => {
+  const at = navTopics.value.indexOf(currentTopic.value ?? "");
+  return {
+    previous: navTopics.value[at - 1],
+    next: navTopics.value[at + 1],
+  };
+});
+async function goToTopic(name: string) {
+  chosenTopic.value = name;
+  await nextTick();
+  const index = body.value.findIndex(
+    (r) => r.kind === "topic" && r.topic === name
+  );
+  const wrap = wrapEl.value;
+  if (index < 0 || !wrap) return;
+  wrap.scrollTop = index * ROW_HEIGHT;
+  scrollTop.value = wrap.scrollTop;
+  await nextTick();
+  cellAt(index + 1, 0)?.focus({ preventScroll: true });
+}
+defineExpose({ goToTopic });
 function onScroll() {
   scrollTop.value = wrapEl.value?.scrollTop ?? 0;
 }
@@ -525,15 +567,46 @@ const columnCount = (event: string) =>
     >
       <div
         data-grid-band
-        aria-hidden="true"
         class="sticky left-0 z-30 h-0 w-full"
         style="top: var(--grid-header-height, 0px)"
       >
         <div
-          class="absolute inset-x-0 top-0 flex items-center truncate border border-theme bg-content px-2 text-body-sm font-bold text-title-contrast"
+          class="absolute inset-x-0 top-0 flex items-center gap-2 border border-theme bg-content px-2 text-body-sm text-title-contrast"
           :style="{ height: `${BAND_HEIGHT}px` }"
         >
-          {{ bandText }}
+          <button
+            type="button"
+            class="shrink-0 hover:underline disabled:cursor-not-allowed disabled:text-disabled"
+            :class="focusRing"
+            :disabled="topicStep.previous === undefined"
+            :aria-label="
+              topicStep.previous === undefined
+                ? 'Previous topic'
+                : `Previous topic: ${topicStep.previous}`
+            "
+            @click="topicStep.previous && goToTopic(topicStep.previous)"
+          >
+            <span aria-hidden="true">‹</span>
+            <span class="max-sm:sr-only">Previous topic</span>
+          </button>
+          <span class="min-w-0 grow truncate text-center font-bold">
+            {{ bandText }}
+          </span>
+          <button
+            type="button"
+            class="shrink-0 hover:underline disabled:cursor-not-allowed disabled:text-disabled"
+            :class="focusRing"
+            :disabled="topicStep.next === undefined"
+            :aria-label="
+              topicStep.next === undefined
+                ? 'Next topic'
+                : `Next topic: ${topicStep.next}`
+            "
+            @click="topicStep.next && goToTopic(topicStep.next)"
+          >
+            <span class="max-sm:sr-only">Next topic</span>
+            <span aria-hidden="true">›</span>
+          </button>
         </div>
       </div>
       <table

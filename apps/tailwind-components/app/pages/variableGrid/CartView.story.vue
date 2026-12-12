@@ -106,10 +106,15 @@ const selection = ref<ReadonlySet<string>>(new Set());
 const search = ref("");
 const exact = ref(false);
 const hideWithoutData = ref(true);
-const selectedTopics = ref<string[]>([]);
 const collapsed = ref(false);
 const manager = ref(false);
 const open = ref<"variable" | "cart" | "filters">();
+const grid = ref<InstanceType<typeof Table>>();
+const topicsOpen = ref(false);
+function goToTopic(name: string) {
+  topicsOpen.value = false;
+  grid.value?.goToTopic(name);
+}
 const [DefineFilters, ReuseFilters] = createReusableTemplate();
 const shown = ref<IGridVariable>();
 
@@ -146,7 +151,6 @@ const filters = computed<IGridFilters>(() => ({
     selectedOnly.value && !column.value ? selection.value : undefined,
   search: search.value,
   exact: exact.value,
-  topics: selectedTopics.value,
   topicTree: fixture.value.topics,
   collectionEvents: facetState.value.selectedEvents.value,
   hideWithoutData: hideWithoutData.value,
@@ -161,7 +165,6 @@ const activeFilterCount = computed(
 
 watch(large, () => {
   selection.value = new Set();
-  selectedTopics.value = [];
   search.value = "";
   open.value = undefined;
 });
@@ -170,7 +173,7 @@ const { ms, mark, settle } = useUpdateTimer();
 watch(facets, mark, { flush: "sync" });
 watch(counts, settle);
 watch(
-  [selection, search, exact, hideWithoutData, selectedTopics, selectedOnly],
+  [selection, search, exact, hideWithoutData, selectedOnly],
   () => {
     mark();
     settle();
@@ -269,14 +272,6 @@ function addAllVariables() {
             />
             Hide variables without data
           </label>
-          <Tree
-            id="shop-topics"
-            :key="String(large)"
-            v-model="selectedTopics"
-            :nodes="topicNodes"
-            :emitSelectedChildren="false"
-            :searchable="false"
-          />
         </div>
       </DefineFilters>
       <div class="hidden lg:block">
@@ -343,7 +338,26 @@ function addAllVariables() {
             :collectionEvents="fixture.collectionEvents"
           />
         </template>
+        <details
+          :open="topicsOpen"
+          class="text-title-contrast"
+          @toggle="topicsOpen = ($event.target as HTMLDetailsElement).open"
+        >
+          <summary class="cursor-pointer">Go to topic</summary>
+          <div class="max-h-64 overflow-auto p-2">
+            <Tree
+              id="shop-topics"
+              :key="String(large)"
+              :modelValue="[]"
+              :nodes="topicNodes"
+              :searchable="false"
+              navigation
+              @nodeClick="goToTopic"
+            />
+          </div>
+        </details>
         <Table
+          ref="grid"
           v-model="selection"
           :variables="fixture.variables"
           :filters="filters"

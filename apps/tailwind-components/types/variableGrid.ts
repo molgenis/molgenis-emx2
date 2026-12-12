@@ -62,7 +62,6 @@ export type CheckState = "checked" | "indeterminate" | "unchecked";
 export interface IGridFilters {
   search: string;
   exact: boolean;
-  topics: string[];
   topicTree: ITopic[];
   collectionEvents: string[];
   hideWithoutData: boolean;
