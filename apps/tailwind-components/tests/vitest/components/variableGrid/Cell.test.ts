@@ -8,6 +8,7 @@ const mountCell = (props: {
   loading?: boolean;
   selected?: boolean;
   threshold?: number;
+  selectionStyle?: "checkbox" | "cell";
 }) =>
   mount(Cell, {
     props: { label: "BMI at 1A", selected: false, loading: false, ...props },
@@ -75,5 +76,29 @@ describe("variable grid cell", () => {
     expect((box.element as HTMLInputElement).checked).toBe(true);
     await box.setValue(false);
     expect(cell.emitted("toggle")).toHaveLength(1);
+  });
+
+  it("in cell style the cell is the target: no checkbox, click and space toggle, count readable", async () => {
+    const cell = mountCell({
+      count: { kind: "count", n: 1234 },
+      selected: true,
+      selectionStyle: "cell",
+    });
+    expect(cell.find("input").exists()).toBe(false);
+    expect(cell.text()).toContain("1234");
+    expect(cell.text()).toContain("BMI at 1A");
+    expect(cell.attributes("aria-selected")).toBe("true");
+    await cell.trigger("click");
+    await cell.trigger("keydown", { key: " " });
+    expect(cell.emitted("toggle")).toHaveLength(2);
+  });
+
+  it("in cell style a cell without data does not toggle", async () => {
+    const cell = mountCell({
+      count: { kind: "noData" },
+      selectionStyle: "cell",
+    });
+    await cell.trigger("click");
+    expect(cell.emitted("toggle")).toBeUndefined();
   });
 });
