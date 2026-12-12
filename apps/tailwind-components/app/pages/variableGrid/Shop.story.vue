@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createReusableTemplate } from "@vueuse/core";
 import { computed, ref, watch } from "vue";
 import type {
   IGridVariable,
@@ -23,6 +24,7 @@ import InfoLink from "../../components/InfoLink.vue";
 import Checkbox from "../../components/input/Checkbox.vue";
 import Select from "../../components/input/Select.vue";
 import Tree from "../../components/input/Tree.vue";
+import Modal from "../../components/Modal.vue";
 import Sidebar from "../../components/Sidebar.vue";
 import CartButton from "../../components/variableGrid/CartButton.vue";
 import CartPanel from "../../components/variableGrid/CartPanel.vue";
@@ -100,7 +102,8 @@ const hideWithoutData = ref(true);
 const selectedTopics = ref<string[]>([]);
 const collapsed = ref(false);
 const manager = ref(false);
-const open = ref<"variable" | "cart">();
+const open = ref<"variable" | "cart" | "filters">();
+const [DefineFilters, ReuseFilters] = createReusableTemplate();
 const shown = ref<IGridVariable>();
 
 const filters = computed<IGridFilters>(() => ({
@@ -186,11 +189,8 @@ function addAllVariables() {
       </p>
     </div>
 
-    <div class="flex items-start gap-6">
-      <Sidebar
-        v-model:collapsed="collapsed"
-        :activeFilterCount="activeFilterCount"
-      >
+    <div class="flex items-start gap-6 max-lg:gap-0">
+      <DefineFilters>
         <FilterSidebarContent
           :filters="facetState.filters"
           :columns="facetState.columns"
@@ -233,7 +233,15 @@ function addAllVariables() {
             :searchable="false"
           />
         </div>
-      </Sidebar>
+      </DefineFilters>
+      <div class="hidden lg:block">
+        <Sidebar
+          v-model:collapsed="collapsed"
+          :activeFilterCount="activeFilterCount"
+        >
+          <ReuseFilters />
+        </Sidebar>
+      </div>
 
       <div class="flex min-w-0 grow flex-col gap-4">
         <div class="flex items-center gap-4">
@@ -251,6 +259,13 @@ function addAllVariables() {
             :disabled="!counts"
             @click="addAllVariables"
           />
+          <Button
+            class="lg:hidden"
+            type="outline"
+            size="small"
+            label="Filters"
+            @click="open = 'filters'"
+          />
           <CartButton :count="selection.size" @click="open = 'cart'" />
         </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
@@ -266,6 +281,14 @@ function addAllVariables() {
       </div>
     </div>
 
+    <Modal
+      :visible="open === 'filters'"
+      type="left"
+      title="Filters"
+      @update:visible="open = $event ? 'filters' : undefined"
+    >
+      <ReuseFilters />
+    </Modal>
     <VariablePanel
       :visible="open === 'variable'"
       :variable="shown"

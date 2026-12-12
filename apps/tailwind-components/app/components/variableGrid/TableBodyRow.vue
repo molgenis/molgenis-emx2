@@ -38,7 +38,7 @@ const emit = defineEmits<{
       :data-row="rowIndex"
       data-col="0"
       tabindex="-1"
-      class="sticky left-0 border border-theme bg-table px-2 py-0 text-left font-normal"
+      class="sticky left-0 max-w-36 border border-theme bg-table px-2 py-0 text-left font-normal lg:max-w-none"
       :class="focusRing"
       @keydown.enter.self.prevent="emit('variableClick', variable)"
       @keydown.space.exact.self.prevent="emit('toggleRow')"
@@ -55,11 +55,11 @@ const emit = defineEmits<{
           :disabled="disabled"
           @update:model-value="emit('toggleRow')"
         />
-        <span class="flex flex-col items-start">
+        <span class="flex min-w-0 flex-col items-start">
           <button
             type="button"
             tabindex="-1"
-            class="text-link hover:underline"
+            class="max-w-full truncate text-link hover:underline"
             @click="emit('variableClick', variable)"
           >
             {{ variable.name }}
