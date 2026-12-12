@@ -129,7 +129,7 @@ const emit = defineEmits<{
           </span>
         </span>
         <Button
-          type="inline"
+          type="link"
           size="tiny"
           icon="info"
           :iconOnly="true"

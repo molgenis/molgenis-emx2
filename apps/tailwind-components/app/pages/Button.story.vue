@@ -207,6 +207,19 @@
         </div>
       </div>
 
+      <h3 class="text-2xl text-title">Link button</h3>
+      <div class="flex items-start gap-4 bg-table p-4">
+        <Button type="link" size="tiny" icon="caret-right" label="Topic" />
+        <Button
+          type="link"
+          size="tiny"
+          icon="info"
+          :icon-only="true"
+          label="Details"
+        />
+        <Button type="link" size="tiny" label="Disabled" disabled />
+      </div>
+
       <h3 class="text-2xl text-title">Inline button</h3>
       <div class="flex flex-col gap-4">
         <div class="flex gap-4">

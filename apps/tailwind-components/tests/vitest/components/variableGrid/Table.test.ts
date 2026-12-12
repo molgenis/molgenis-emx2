@@ -141,6 +141,30 @@ const statusText = (grid: { find: (s: string) => { text: () => string } }) =>
   grid.find('[role="status"]').text().replace(/\s+/g, " ");
 const NO_COUNT = /\s*· \d+ variables?/;
 describe("variable grid table", () => {
+  it("shows an info button that opens the documentation of a topic with a link, in a new tab", async () => {
+    const grid = await mountGrid(
+      {
+        filters: {
+          ...filters,
+          topicTree: [
+            { name: "Health", ontologyTermURI: "https://example.org/health" },
+          ],
+        },
+      },
+      new Set(),
+      false
+    );
+    const link = grid.find('a[href="https://example.org/health"]');
+    expect(link.attributes("target")).toBe("_blank");
+    expect(link.attributes("rel")).toContain("noopener");
+    expect(link.text()).toContain("More about Health (opens in a new tab)");
+  });
+
+  it("shows no info button for a topic without a link", async () => {
+    const grid = await mountGrid({}, new Set(), false);
+    expect(grid.find('a[target="_blank"]').exists()).toBe(false);
+  });
+
   it("shows the total, the variable count and a count per cell", async () => {
     const grid = await mountGrid();
     expect(grid.text()).toContain("3 variables found");
