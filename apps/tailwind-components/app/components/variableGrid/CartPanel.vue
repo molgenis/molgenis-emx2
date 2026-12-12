@@ -7,6 +7,10 @@ import type {
   IVariableRef,
 } from "../../../types/variableGrid";
 import { refOf, variableKey } from "../../utils/variableGrid/cellKey";
+import {
+  selectionSummary,
+  summaryLine,
+} from "../../utils/variableGrid/selectionSummary";
 import { groupCart } from "../../utils/variableGrid/groupCart";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
@@ -35,6 +39,10 @@ const groups = computed(() =>
   )
 );
 
+const summary = computed(() =>
+  selectionSummary(props.selection, props.variables, props.collectionEvents)
+);
+
 const labels = computed(
   () => new Map(props.variables.map((v) => [variableKey(refOf(v)), v.label]))
 );
@@ -52,9 +60,7 @@ function removeVariable(variable: IVariableRef, events: string[]) {
     v-model:visible="visible"
     type="right"
     title="Cart"
-    :subtitle="`${selection.size} ${
-      selection.size === 1 ? 'cell' : 'cells'
-    } selected`"
+    :subtitle="summaryLine(summary)"
   >
     <div class="p-8 text-title-contrast">
       <p v-if="groups.length === 0">

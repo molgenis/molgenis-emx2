@@ -78,10 +78,9 @@ async function mountGrid(
 }
 type Grid = ReturnType<typeof mount<typeof Table>>;
 async function openTopic(grid: Grid, topic: string) {
-  await grid
-    .findAll("button")
-    .find((b) => b.text() === topic)
-    ?.trigger("click");
+  const button = grid.findAll("button").find((b) => b.text() === topic);
+  if (button?.attributes("aria-expanded") === "true") return;
+  await button?.trigger("click");
 }
 
 const lastSelection = (grid: Grid) =>
@@ -514,21 +513,42 @@ describe("variable grid table", () => {
     const column = (grid: Grid) =>
       grid.find('input[aria-label^="Select E1"]').attributes("aria-label");
 
-    it("opens with every topic closed", async () => {
+    it("opens with the first topic open and the others closed", async () => {
       const grid = await mountTwo();
-      expect(shown(grid)).toEqual([]);
+      expect(shown(grid)).toEqual(["alpha1", "alpha2"]);
       expect(
-        grid.findAll("tbody th").map((h) => h.attributes("aria-expanded"))
-      ).toEqual(["false", "false"]);
+        grid
+          .findAll("tbody th[aria-expanded]")
+          .map((b) => b.attributes("aria-expanded"))
+      ).toEqual(["true", "false"]);
+    });
+
+    it("opens the first topic of a new data set, also after the user closed one", async () => {
+      const grid = await mountTwo();
+      await openTopic(grid, "TopicB");
+      await grid.setProps({
+        variables: [named("gamma1", "TopicC"), named("delta1", "TopicD")],
+        filters: {
+          ...twoFilters,
+          topicTree: [{ name: "TopicC" }, { name: "TopicD" }],
+        },
+      });
+      expect(
+        grid
+          .findAll("tbody th[aria-expanded]")
+          .map((b) => b.attributes("aria-expanded"))
+      ).toEqual(["true", "false"]);
     });
 
     it("closes the open topic when another opens, and closes it again on a second click", async () => {
       const grid = await mountTwo();
-      await openTopic(grid, "TopicA");
       expect(shown(grid)).toEqual(["alpha1", "alpha2"]);
       await openTopic(grid, "TopicB");
       expect(shown(grid)).toEqual(["beta1", "beta2", "beta3"]);
-      await openTopic(grid, "TopicB");
+      await grid
+        .findAll("button")
+        .find((b) => b.text() === "TopicB")
+        ?.trigger("click");
       expect(shown(grid)).toEqual([]);
     });
 
@@ -542,8 +562,7 @@ describe("variable grid table", () => {
     });
 
     it.each([
-      ["closed topics", undefined, "", "Select E1 (0 cells)"],
-      ["TopicA open", "TopicA", "", "Select E1 (2 cells)"],
+      ["the first topic open", undefined, "", "Select E1 (2 cells)"],
       ["TopicB open", "TopicB", "", "Select E1 (3 cells)"],
       ["a search matching both", undefined, "variable", "Select E1 (5 cells)"],
     ])(

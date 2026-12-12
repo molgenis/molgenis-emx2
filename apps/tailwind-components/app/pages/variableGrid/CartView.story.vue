@@ -363,10 +363,7 @@ function addAllVariables() {
         <p class="font-bold" role="status" aria-live="polite">
           {{ summaryLine(summary) }}
         </p>
-        <p v-if="summary.cells === 0" class="text-body-sm">
-          Nothing selected yet.
-        </p>
-        <template v-else>
+        <template v-if="summary.cells > 0">
           <div v-for="group in groups" :key="group.topic ?? ''">
             <h3 class="text-body-sm font-bold">
               {{ group.topic ?? "No topic" }}

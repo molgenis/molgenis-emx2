@@ -68,11 +68,13 @@ function mountCart(sel: ReadonlySet<string> = selection) {
 }
 
 describe("CartPanel", () => {
-  it("is named Cart, counts the cells and groups them by topic", async () => {
+  it("is named Cart, counts the variables and events and groups them by topic", async () => {
     mountCart();
     const dialog = await openDialog();
     expect(nameOf(dialog)).toBe("Cart");
-    expect(dialog.textContent).toContain("4 cells selected");
+    expect(dialog.textContent).toContain(
+      "Selected 3 variables from 2 collection events"
+    );
     expect(
       [...dialog.querySelectorAll("h3")].map((h) => h.textContent?.trim())
     ).toEqual(["Diet", "Anthropometry"]);

@@ -44,8 +44,7 @@ function toggle(id: string) {
     <p class="font-bold" role="status" aria-live="polite">
       {{ summaryLine(summary) }}
     </p>
-    <p v-if="summary.cells === 0" class="text-body-sm">Nothing selected yet.</p>
-    <template v-else>
+    <template v-if="summary.cells > 0">
       <div v-for="list in lists" :key="list.id" class="mt-2">
         <h3 class="text-body-sm">{{ list.title }}</h3>
         <ul :data-list="list.id" class="flex flex-wrap gap-2">

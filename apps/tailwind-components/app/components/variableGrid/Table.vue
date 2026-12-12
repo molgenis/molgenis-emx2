@@ -62,7 +62,12 @@ const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";
 const hintId = useId();
 
-const openTopic = ref<string>();
+const chosenTopic = ref<string | null>();
+const openTopic = computed(() =>
+  chosenTopic.value === undefined
+    ? firstTopic.value
+    : chosenTopic.value ?? undefined
+);
 const collapsedSets = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLElement | null>(null);
@@ -83,6 +88,13 @@ const view = computed<IGridView>(() => ({
   visibleCollectionEvents: new Set(events.value),
   counts: props.counts ?? NO_COUNTS,
 }));
+const firstTopic = computed(() => {
+  const used = new Set(
+    rows.value.flatMap((v) => v.keywords ?? []).map((k) => k.name)
+  );
+  return topics.value.find((t) => used.has(t.name))?.name;
+});
+watch(topics, () => (chosenTopic.value = undefined));
 const searching = computed(() => isSearching(props.filters));
 const expanded = computed(() => {
   const names = new Set<string>();
@@ -261,7 +273,7 @@ function toggleIn(set: ReadonlySet<string>, value: string): Set<string> {
   return next;
 }
 function toggleTopic(topic: string) {
-  openTopic.value = openTopic.value === topic ? undefined : topic;
+  chosenTopic.value = openTopic.value === topic ? null : topic;
 }
 function toggleSet(topic: string | undefined, set: string) {
   collapsedSets.value = toggleIn(
