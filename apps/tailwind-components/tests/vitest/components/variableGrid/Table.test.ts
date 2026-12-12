@@ -402,7 +402,10 @@ describe("variable grid table", () => {
     };
     afterEach(() => {
       Reflect.deleteProperty(window, "innerWidth");
-      Reflect.deleteProperty(window, "innerHeight");
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: 768,
+      });
       vi.restoreAllMocks();
     });
 
@@ -795,7 +798,10 @@ describe("variable grid table", () => {
     });
     afterEach(() => {
       vi.restoreAllMocks();
-      Reflect.deleteProperty(window, "innerHeight");
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: 768,
+      });
     });
 
     it("opens the first main topic with all its subtopic headings and variables", async () => {
@@ -953,7 +959,10 @@ describe("variable grid table", () => {
     });
     afterEach(() => {
       vi.restoreAllMocks();
-      Reflect.deleteProperty(window, "innerHeight");
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: 768,
+      });
     });
 
     it("has no band and no previous or next buttons", async () => {
@@ -1106,6 +1115,23 @@ describe("variable grid table", () => {
       const grid = await mountStack(vars, tree, searching);
       await clickHeading(grid, "Main2");
       expect(shownNames(grid)).toEqual(["v4"]);
+    });
+
+    it("scrolls a collapsed stuck heading to its stuck place, and leaves a visible one alone", async () => {
+      const grid = await mountStack();
+      await scrollPageTo(240);
+      const scrollTo = vi.mocked(window.scrollTo);
+      scrollTo.mockClear();
+      await grid
+        .find("[data-stack-topic='Sub1b'] button[aria-label='Collapse Sub1b']")
+        .trigger("click");
+      await flushPromises();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      scrollTo.mockClear();
+      await scrollPageTo(0);
+      await clickHeading(grid, "Sub1a");
+      await flushPromises();
+      expect(scrollTo).not.toHaveBeenCalled();
     });
 
     it("flips the chevron and marks the heading busy before the work runs", async () => {
