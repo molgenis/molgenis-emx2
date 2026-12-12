@@ -3,6 +3,7 @@ import {
   collapseAll,
   expandAll,
   expandedTopics,
+  FRESH_TOPICS,
   searchExpanded,
   searchCollapseAll,
   openTopicExclusive,
@@ -232,5 +233,31 @@ describe("openTopicExclusive (the pinned heading and jumps)", () => {
     const next = openTopicExclusive(from, topic, topics, order, undefined);
     expect(next.main).toBe(main);
     expect(sorted(next.opened)).toEqual(opened);
+  });
+});
+
+describe("openTopicState with an Other group as the only child topic", () => {
+  const group = "Health › Other variables";
+  const tree = [
+    { name: "Health" },
+    { name: group, parent: { name: "Health" } },
+  ];
+  it.each([
+    ["the topic has no sets", new Set<string>(), new Set([group])],
+    [
+      "the topic also holds sets, which are a second sub-item",
+      new Set(["Health"]),
+      new Set<string>(),
+    ],
+  ])("when %s", (_case, holdsSets, opened) => {
+    const next = openTopicState(
+      FRESH_TOPICS,
+      "Health",
+      tree,
+      ["Health", group],
+      undefined,
+      holdsSets
+    );
+    expect(next.opened).toEqual(opened);
   });
 });
