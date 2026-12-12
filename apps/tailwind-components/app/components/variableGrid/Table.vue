@@ -10,6 +10,7 @@ import {
   watch,
 } from "vue";
 import type {
+  CheckState,
   Count,
   ICountResult,
   IGridFilters,
@@ -51,6 +52,7 @@ const props = defineProps<{
 const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{ variableClick: [variable: IGridVariable] }>();
 
+const variableKeys = new WeakMap<IGridVariable, string>();
 const NO_COUNTS: ICountResult = {
   total: { kind: "belowThreshold" },
   cells: new Map(),
@@ -77,7 +79,7 @@ const view = computed<IGridView>(() => ({
   variables: props.variables,
   topics: topics.value,
   collectionEvents: props.filters.collectionEvents,
-  visibleVariables: new Set(rows.value.map((v) => variableKey(refOf(v)))),
+  visibleVariables: new Set(rows.value.map(idOf)),
   visibleCollectionEvents: new Set(events.value),
   counts: props.counts ?? NO_COUNTS,
 }));
@@ -118,7 +120,7 @@ const openView = computed<IGridView>(() => {
   );
   return {
     ...view.value,
-    visibleVariables: new Set(open.map((v) => variableKey(refOf(v)))),
+    visibleVariables: new Set(open.map(idOf)),
   };
 });
 const emptyMessage = computed(() => {
@@ -164,19 +166,61 @@ function keysOf(scope: SelectionScope): string[] {
   }
   return keys;
 }
+const keySets = new WeakMap<string[], Set<string>>();
+const BIG_SCOPE = 5000;
+function stateIn(keys: string[]): CheckState {
+  if (keys.length < BIG_SCOPE) return stateOf(selection.value, keys);
+  let set = keySets.get(keys);
+  if (!set) {
+    set = new Set(keys);
+    keySets.set(keys, set);
+  }
+  let selected = 0;
+  for (const key of selection.value) if (set.has(key)) selected += 1;
+  if (selected === 0) return "unchecked";
+  return selected === keys.length ? "checked" : "indeterminate";
+}
 function box(scope: SelectionScope) {
   const keys = keysOf(scope);
-  const state = stateOf(selection.value, keys);
+  const state = stateIn(keys);
   return {
     modelValue: state === "checked",
     indeterminate: state === "indeterminate",
     disabled: keys.length === 0,
   };
 }
+const DEFER_ABOVE = 100_000;
+const allBox = ref({
+  modelValue: false,
+  indeterminate: false,
+  disabled: true,
+});
+let allTimer: ReturnType<typeof setTimeout> | undefined;
+let allFrame = 0;
+function refreshAll() {
+  clearTimeout(allTimer);
+  cancelAnimationFrame(allFrame);
+  const big = props.variables.length * events.value.length > DEFER_ABOVE;
+  if (!big || scopeKeys.value.has(scopeId({ kind: "all" }))) {
+    allBox.value = box({ kind: "all" });
+  } else {
+    allBox.value = { ...allBox.value, disabled: true };
+    allFrame = requestAnimationFrame(() => {
+      allTimer = setTimeout(() => {
+        allBox.value = box({ kind: "all" });
+      }, 0);
+    });
+  }
+}
+watch([view, selection], refreshAll);
+onBeforeUnmount(() => {
+  clearTimeout(allTimer);
+  cancelAnimationFrame(allFrame);
+});
+
 function toggle(scope: SelectionScope) {
   selection.value = toggleKeys(selection.value, keysOf(scope));
 }
-const variableKeys = new WeakMap<IGridVariable, string>();
 function idOf(variable: IGridVariable): string {
   let id = variableKeys.get(variable);
   if (id === undefined) {
@@ -330,6 +374,7 @@ watch(gridEl, (el) => {
 });
 onBeforeUnmount(() => stickyObserver?.disconnect());
 onMounted(() => {
+  refreshAll();
   syncStickyOffsets();
   ensureStop();
 });
@@ -492,7 +537,7 @@ const columnCount = (event: string) =>
                 <InputCheckbox
                   tabindex="-1"
                   aria-label="Select all"
-                  v-bind="box({ kind: 'all' })"
+                  v-bind="allBox"
                   @update:model-value="toggle({ kind: 'all' })"
                 />
                 Select all
