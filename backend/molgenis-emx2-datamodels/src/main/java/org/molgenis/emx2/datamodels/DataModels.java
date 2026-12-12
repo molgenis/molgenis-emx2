@@ -61,6 +61,7 @@ public final class DataModels {
   public enum Regular {
     ERN_DASHBOARD(DashboardLoader::new),
     PATIENT_REGISTRY_DEMO(PatientRegistryDemoLoader::new),
+    OMOP_DEMO(OmopDemoLoader::new),
     PROJECTMANAGER(ProjectManagerLoader::new),
     BIOBANK_DIRECTORY(BiobankDirectoryLoader::new),
     BIOBANK_DIRECTORY_STAGING(
