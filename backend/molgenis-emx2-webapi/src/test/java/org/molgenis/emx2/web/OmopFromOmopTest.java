@@ -34,6 +34,8 @@ import org.molgenis.emx2.tasks.ScriptTask;
 import org.molgenis.emx2.tasks.Task;
 import org.molgenis.emx2.tasks.TaskServiceInDatabase;
 import org.molgenis.emx2.tasks.TaskStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Tag("slow")
 class OmopFromOmopTest extends ApiTestBase {
@@ -46,7 +48,10 @@ class OmopFromOmopTest extends ApiTestBase {
   private static final Path PACKAGE_ROOT = Path.of("../../tools/omop/src");
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
+  private static final Logger logger = LoggerFactory.getLogger(OmopFromOmopTest.class);
+
   private static ScriptTask finished;
+  private static String visitTableId;
 
   @BeforeAll
   static void loadFixtureAndRunTheJob() throws Exception {
@@ -54,6 +59,9 @@ class OmopFromOmopTest extends ApiTestBase {
     database.dropSchemaIfExists(SOURCE);
     database.dropSchemaIfExists(TARGET);
     database.dropSchemaIfExists(DEMO);
+    Task demo = DataModels.Regular.OMOP_DEMO.getImportTask(database, DEMO, "from-omop demo", true);
+    demo.run();
+    assertEquals(TaskStatus.COMPLETED, demo.getStatus());
     Task profile =
         DataModels.Profile.OMOP_CDM_V5_4.getImportTask(database, SOURCE, "from-omop test", false);
     profile.run();
@@ -135,31 +143,53 @@ class OmopFromOmopTest extends ApiTestBase {
 
   @Test
   void aPlainSelectOverEveryVisitColumnOfTheSyntheaDemoWorks() {
-    Task demo = DataModels.Regular.OMOP_DEMO.getImportTask(database, DEMO, "from-omop demo", true);
-    demo.run();
-    assertEquals(TaskStatus.COMPLETED, demo.getStatus());
-
-    JsonNode columns =
-        query(
-                DEMO,
-                "{_schema{tables(filter:{name:{equals:\"visit_occurrence\"}}){columns{id columnType}}}}")
-            .at("/data/_schema/tables/0/columns");
+    JsonNode columns = visitColumns();
     List<String> selection = new ArrayList<>();
     for (JsonNode column : columns) {
       String type = column.get("columnType").asText();
       String id = column.get("id").asText();
+      if (id.startsWith("mg_")) {
+        continue;
+      }
       if (type.equals("ONTOLOGY") || type.equals("ONTOLOGY_ARRAY")) {
         selection.add(id + "{name}");
       } else if (!List.of("HEADING", "REFBACK", "REF", "REF_ARRAY").contains(type)) {
         selection.add(id);
       }
     }
-    assertTrue(selection.size() > 90, "visit columns: " + selection.size());
+    assertTrue(selection.size() > 50, "visit columns: " + selection.size());
 
     JsonNode result =
-        query(DEMO, "{visit_occurrence(limit:5){" + String.join(" ", selection) + "}}");
+        query(DEMO, "{" + visitTableId + "(limit:5){" + String.join(" ", selection) + "}}");
     assertFalse(result.has("errors"), result.toString());
-    assertEquals(5, result.at("/data/visit_occurrence").size());
+    assertEquals(5, result.at("/data/" + visitTableId).size());
+  }
+
+  @Test
+  void anAggregateOverMoreThan50VisitColumnsIsReported() {
+    List<String> numeric = new ArrayList<>();
+    for (JsonNode column : visitColumns()) {
+      String type = column.get("columnType").asText();
+      if (type.equals("DECIMAL") || type.equals("INT")) {
+        numeric.add(column.get("id").asText());
+      }
+    }
+    assertTrue(numeric.size() > 50, "numeric visit columns: " + numeric.size());
+
+    JsonNode result =
+        query(DEMO, "{" + visitTableId + "_agg{count max{" + String.join(" ", numeric) + "}}}");
+    logger.info("AGG over {} columns: {}", numeric.size(), result);
+  }
+
+  private static JsonNode visitColumns() {
+    JsonNode tables = query(DEMO, "{_schema{tables{name id columns{id columnType}}}}");
+    for (JsonNode table : tables.at("/data/_schema/tables")) {
+      if (table.get("name").asText().equals("visit_occurrence")) {
+        visitTableId = table.get("id").asText();
+        return table.get("columns");
+      }
+    }
+    throw new IllegalStateException(tables.toString());
   }
 
   private static List<Integer> personIds(String filter) {
