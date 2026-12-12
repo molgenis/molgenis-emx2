@@ -868,4 +868,135 @@ describe("variable grid table", () => {
       expect(document.activeElement?.textContent).toContain("Main2");
     });
   });
+
+  describe("sticky heading stack", () => {
+    const own = (name: string, topic: string): IGridVariable => ({
+      table: { name: "Shop" },
+      name,
+      label: `Variable ${name}`,
+      keywords: [{ name: topic }],
+    });
+    const tree = [
+      { name: "Main1" },
+      { name: "Sub1a", parent: { name: "Main1" } },
+      { name: "Sub1b", parent: { name: "Main1" } },
+      { name: "Main2" },
+      { name: "Sub2a", parent: { name: "Main2" } },
+    ];
+    const vars = [
+      own("v1", "Sub1a"),
+      own("v2", "Sub1a"),
+      own("v3", "Sub1b"),
+      own("v4", "Sub2a"),
+    ];
+    const cnt = (list: IGridVariable[]): ICountResult => ({
+      total: counted(100),
+      cells: new Map(list.map((v) => [vKey(v.name), row({ E1: counted(9) })])),
+    });
+    const mountStack = (
+      list = vars,
+      topicTree = tree,
+      extra: Record<string, unknown> = {}
+    ) =>
+      mountGrid(
+        {
+          variables: list,
+          counts: cnt(list),
+          mainTopics: true,
+          pageScroll: true,
+          topicBar: "stack",
+          filters: { ...filters, topicTree },
+          ...extra,
+        },
+        new Set(),
+        false
+      );
+    const scrollPageTo = async (top: number, height = 800) => {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: height,
+      });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        top: -top,
+      } as DOMRect);
+      window.dispatchEvent(new Event("scroll"));
+      await nextTick();
+    };
+    const stack = (grid: Grid) =>
+      grid.findAll("[data-grid-stack] [data-stack-topic]");
+    beforeEach(() => {
+      vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(window, "innerHeight");
+    });
+
+    it("has no band and no previous or next buttons", async () => {
+      const grid = await mountStack();
+      expect(grid.find("[data-grid-band]").exists()).toBe(false);
+    });
+
+    it.each([
+      ["at the top", 0, ["Main1", "Sub1a"]],
+      ["when the next subtopic sticks", 144, ["Main1", "Sub1b"]],
+      ["when the next main topic sticks", 288, ["Main2"]],
+    ])("stacks the headings of the top row %s", async (_c, top, expected) => {
+      const grid = await mountStack();
+      await scrollPageTo(top);
+      expect(stack(grid).map((r) => r.attributes("data-stack-topic"))).toEqual(
+        expected
+      );
+    });
+
+    it("lists the siblings of every stuck heading and jumps on a choice", async () => {
+      const grid = await mountStack();
+      const menus = stack(grid).map((r) =>
+        r.findAll("details button").map((b) => b.text())
+      );
+      expect(menus).toEqual([
+        ["Main1", "Main2"],
+        ["Sub1a", "Sub1b"],
+      ]);
+      await stack(grid)[1]!.findAll("details button")[1]!.trigger("click");
+      await flushPromises();
+      expect(window.scrollTo).toHaveBeenCalled();
+    });
+
+    it("offers the next level under a heading that has options but no stuck child yet", async () => {
+      const mixed = [own("m0", "Main1"), ...vars];
+      const grid = await mountStack(mixed);
+      const rows = stack(grid);
+      expect(rows.map((r) => r.attributes("data-stack-topic"))).toEqual([
+        "Main1",
+      ]);
+      expect(rows[0]!.find("[data-choose]").text()).toContain("Choose a topic");
+      expect(
+        rows[0]!.findAll("[data-choose] button").map((b) => b.text())
+      ).toEqual(["Sub1a", "Sub1b"]);
+    });
+
+    it("indents only headings, never variables", async () => {
+      const grid = await mountStack();
+      const paddings = grid
+        .findAll("tbody th[scope=row]")
+        .filter((h) => /^v\d/.test(h.text()))
+        .map((h) => h.find("span").attributes("style"));
+      expect(paddings.length).toBeGreaterThan(0);
+      expect(new Set(paddings)).toEqual(new Set(["padding-left: 0rem;"]));
+    });
+
+    it("pins the next heading at the bottom of the screen until its real place is in view", async () => {
+      const grid = await mountStack();
+      await scrollPageTo(0, 200);
+      const pin = grid.find("[data-grid-pin]");
+      expect(pin.text()).toContain("Sub1b");
+      await pin.find("button").trigger("click");
+      await flushPromises();
+      expect(window.scrollTo).toHaveBeenCalled();
+      await scrollPageTo(0, 800);
+      await flushPromises();
+      expect(grid.find("[data-grid-pin]").exists()).toBe(false);
+    });
+  });
 });

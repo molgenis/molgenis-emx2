@@ -70,3 +70,46 @@ export function topicSteps(
     ...(nextMain !== undefined && { nextMain }),
   };
 }
+
+export function topicPath(topic: string, topics: ITopic[]): string[] {
+  const path = [topic];
+  for (
+    let parent = parentOf(topic, topics);
+    parent && !path.includes(parent);
+    parent = parentOf(path[0]!, topics)
+  ) {
+    path.unshift(parent);
+  }
+  return path;
+}
+
+export function childrenOf(
+  topic: string,
+  topics: ITopic[],
+  order: string[]
+): string[] {
+  return order.filter((t) => parentOf(t, topics) === topic);
+}
+
+export function siblingsOf(
+  topic: string,
+  topics: ITopic[],
+  order: string[]
+): string[] {
+  const parent = parentOf(topic, topics);
+  return order.filter((t) => parentOf(t, topics) === parent);
+}
+
+export function nextHeading(
+  stack: string[],
+  order: string[],
+  topics: ITopic[]
+): string | undefined {
+  if (stack.length === 0) return order.find((t) => rootOf(t, topics) === t);
+  for (let level = stack.length - 1; level >= 0; level--) {
+    const siblings = siblingsOf(stack[level]!, topics, order);
+    const next = siblings[siblings.indexOf(stack[level]!) + 1];
+    if (next !== undefined) return next;
+  }
+  return undefined;
+}

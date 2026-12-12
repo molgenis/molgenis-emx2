@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+  childrenOf,
   crumb,
+  nextHeading,
   openedTopics,
   rootOf,
+  siblingsOf,
   subtopicsOf,
+  topicPath,
   topicSteps,
 } from "../../../../app/utils/variableGrid/topicNavigation";
 import type { ITopic } from "../../../../types/variableGrid";
@@ -84,5 +88,58 @@ describe("topicSteps", () => {
     expect(topicSteps("A1", ["A", "A1", "C"], topics)).toEqual({
       nextMain: "C",
     });
+  });
+});
+
+describe("topicPath", () => {
+  it.each([
+    ["A", ["A"]],
+    ["A1", ["A", "A1"]],
+    ["A2x", ["A", "A2", "A2x"]],
+    ["unknown", ["unknown"]],
+  ])("%s has path %j", (topic, expected) => {
+    expect(topicPath(topic, topics)).toEqual(expected);
+  });
+});
+
+describe("siblingsOf and childrenOf", () => {
+  it.each([
+    ["a main topic lists the main topics", "A", order, ["A", "B", "C"]],
+    [
+      "a subtopic lists the subtopics of its main topic",
+      "A2",
+      order,
+      ["A1", "A2"],
+    ],
+    ["a sub-subtopic lists its own level", "A2x", order, ["A2x"]],
+    ["only topics in the order", "A1", ["A", "A2", "B"], ["A2"]],
+  ])("%s", (_case, topic, among, expected) => {
+    expect(siblingsOf(topic, topics, among)).toEqual(expected);
+  });
+
+  it.each([
+    ["A", ["A1", "A2"]],
+    ["A2", ["A2x"]],
+    ["A1", []],
+  ])("lists the children of %s", (topic, expected) => {
+    expect(childrenOf(topic, topics, order)).toEqual(expected);
+  });
+});
+
+describe("nextHeading", () => {
+  it.each([
+    ["a main topic goes to the next main topic", ["A"], "B"],
+    ["a subtopic goes to its next sibling", ["A", "A1"], "A2"],
+    ["the last subtopic goes to the next main topic", ["A", "A2"], "B"],
+    ["a sub-subtopic with no sibling goes up a level", ["A", "A2", "A2x"], "B"],
+    ["the last main topic has none", ["C"], undefined],
+    ["the last subtopic of the last main topic has none", ["C"], undefined],
+    ["no stack points at the first main topic", [], "A"],
+  ])("%s", (_case, stack, expected) => {
+    expect(nextHeading(stack, order, topics)).toBe(expected);
+  });
+
+  it("skips topics that are not in the order", () => {
+    expect(nextHeading(["A", "A1"], ["A", "A1", "B"], topics)).toBe("B");
   });
 });
