@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { visibleRows } from "../../../../app/utils/variableGrid/visibleRows";
+import {
+  visibleCollectionEvents,
+  visibleRows,
+} from "../../../../app/utils/variableGrid/visibleRows";
 import type {
   Count,
   IGridFilters,
@@ -7,7 +10,7 @@ import type {
   ITopic,
 } from "../../../../types/variableGrid";
 
-const topics: ITopic[] = [
+const topicTree: ITopic[] = [
   { name: "Lifestyle" },
   { name: "Diet", parent: { name: "Lifestyle" } },
   { name: "Smoking", parent: { name: "Lifestyle" } },
@@ -78,7 +81,8 @@ const counts = {
 const base: IGridFilters = {
   search: "",
   exact: false,
-  topics,
+  topics: [],
+  topicTree,
   collectionEvents: ["e1", "e2"],
   hideWithoutData: false,
 };
@@ -121,19 +125,25 @@ describe("visibleRows", () => {
 
   describe("topic", () => {
     it.each([
-      ["a leaf topic", "Diet", ["fruit_intake"]],
+      ["a leaf topic", ["Diet"], ["fruit_intake"]],
       [
         "a parent topic with its child topics",
-        "Lifestyle",
+        ["Lifestyle"],
         ["fruit_intake", "smoker", "bmi"],
       ],
       [
         "the second topic of a variable under two topics",
-        "Anthropometry",
+        ["Anthropometry"],
         ["bmi"],
       ],
-    ])("selects %s", (_case, topic, expected) => {
-      expect(names({ topic })).toEqual(expected);
+      [
+        "the union of several topics",
+        ["Diet", "Anthropometry"],
+        ["fruit_intake", "bmi"],
+      ],
+      ["no topic selected, so no filter", [], all],
+    ])("selects %s", (_case, topics, expected) => {
+      expect(names({ topics })).toEqual(expected);
     });
   });
 
@@ -168,8 +178,37 @@ describe("visibleRows", () => {
   });
 
   it("combines filters", () => {
-    expect(names({ search: "intake", topic: "Lifestyle" })).toEqual([
+    expect(names({ search: "intake", topics: ["Lifestyle"] })).toEqual([
       "fruit_intake",
     ]);
+  });
+
+  describe("visibleCollectionEvents", () => {
+    const events = (f: Partial<IGridFilters>, rows = variables) =>
+      visibleCollectionEvents(rows, { ...base, ...f });
+
+    it("returns the picked events when empty columns are kept", () => {
+      expect(events({ counts })).toEqual(["e1", "e2"]);
+    });
+
+    it("drops picked events without data in any visible row", () => {
+      expect(
+        events({ hideWithoutData: true, counts }, [variables[0]!])
+      ).toEqual(["e1"]);
+    });
+
+    it("keeps an event that has data in some visible row", () => {
+      expect(events({ hideWithoutData: true, counts })).toEqual(["e1", "e2"]);
+    });
+
+    it("never adds an event that is not picked", () => {
+      expect(
+        events({ hideWithoutData: true, counts, collectionEvents: ["e2"] })
+      ).toEqual(["e2"]);
+    });
+
+    it("keeps the picked events while counts are loading", () => {
+      expect(events({ hideWithoutData: true })).toEqual(["e1", "e2"]);
+    });
   });
 });

@@ -21,8 +21,12 @@ export function visibleRows(
 ): IGridVariable[] {
   const term = filters.search.trim().toLowerCase();
   const searching = term.length >= MIN_SEARCH_LENGTH;
-  const topics = filters.topic
-    ? topicWithDescendants(filters.topic, filters.topics)
+  const topics = filters.topics.length
+    ? new Set(
+        filters.topics.flatMap((t) => [
+          ...topicWithDescendants(t, filters.topicTree),
+        ])
+      )
     : undefined;
   const { counts } = filters;
   return variables.filter((variable) => {
@@ -45,4 +49,18 @@ export function visibleRows(
     }
     return true;
   });
+}
+
+export function visibleCollectionEvents(
+  rows: IGridVariable[],
+  filters: IGridFilters
+): string[] {
+  const { counts } = filters;
+  if (!filters.hideWithoutData || !counts) return filters.collectionEvents;
+  return filters.collectionEvents.filter((e) =>
+    rows.some(
+      (row) =>
+        (counts.cells.get(row.name)?.get(e)?.kind ?? "noData") !== "noData"
+    )
+  );
 }

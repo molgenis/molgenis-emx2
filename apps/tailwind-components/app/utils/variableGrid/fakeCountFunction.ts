@@ -2,9 +2,19 @@ import type {
   Count,
   CountFunction,
   IFacetSelection,
-  IFakeFixture,
-  IFakeParticipant,
+  ICell,
 } from "../../../types/variableGrid";
+
+export interface IFakeParticipant {
+  sex: string;
+  subpopulation: string;
+  ageGroups: Record<string, string>;
+  cells: ICell[];
+}
+export interface IFakeFixture {
+  participants: IFakeParticipant[];
+  threshold: number;
+}
 
 function matches(p: IFakeParticipant, s: IFacetSelection): boolean {
   if (s.sex.length && !s.sex.includes(p.sex)) return false;
@@ -23,6 +33,7 @@ export function fakeCountFunction(fixture: IFakeFixture): CountFunction {
     n < fixture.threshold ? { kind: "belowThreshold" } : { kind: "count", n };
 
   return async (selection) => {
+    await new Promise((resolve) => setTimeout(resolve));
     const chosen = fixture.participants.filter((p) => matches(p, selection));
     const perCell = new Map<string, Map<string, number>>();
     for (const p of chosen) {
