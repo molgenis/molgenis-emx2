@@ -83,15 +83,7 @@ export function topicPath(topic: string, topics: ITopic[]): string[] {
   return path;
 }
 
-export function childrenOf(
-  topic: string,
-  topics: ITopic[],
-  order: string[]
-): string[] {
-  return order.filter((t) => parentOf(t, topics) === topic);
-}
-
-export function siblingsOf(
+function siblingsOf(
   topic: string,
   topics: ITopic[],
   order: string[]
@@ -112,14 +104,4 @@ export function nextHeading(
     if (next !== undefined) return next;
   }
   return undefined;
-}
-
-export function chooseTopics(
-  last: string,
-  topics: ITopic[],
-  order: string[],
-  expanded: ReadonlySet<string>
-): string[] {
-  const children = childrenOf(last, topics, order);
-  return children.some((c) => expanded.has(c)) ? [] : children;
 }

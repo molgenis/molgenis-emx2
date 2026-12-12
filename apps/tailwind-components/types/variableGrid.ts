@@ -56,6 +56,7 @@ export type SelectionScope =
   | { kind: "topic"; topic: string }
   | { kind: "topicEvent"; topic: string; collectionEvent: string }
   | { kind: "set"; set: string }
+  | { kind: "setEvent"; topic: string; set: string; collectionEvent: string }
   | { kind: "all" }
   | { kind: "everything" };
 export type CheckState = "checked" | "indeterminate" | "unchecked";

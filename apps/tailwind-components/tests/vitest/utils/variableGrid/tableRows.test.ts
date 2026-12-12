@@ -26,7 +26,7 @@ const describeRows = (rows: ReturnType<typeof tableRows>) =>
     r.kind === "variable"
       ? `${r.variable.name}@${r.topic ?? "-"}`
       : r.kind === "header"
-      ? `header:${r.topic}@${r.depth}`
+      ? `header:${r.set ?? r.topic}@${r.depth}`
       : `${r.kind}:${r.kind === "topic" ? r.topic : r.set}@${r.depth}`
   );
 const none = new Set<string>();
@@ -138,6 +138,43 @@ describe("tableRows", () => {
       headers
     );
     expect(describeRows(rows)).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "a set heading gets its own header right under it",
+      [v("a", ["Heart"], "S")],
+      none,
+      ["topic:Heart@1", "set:S@2", "header:S@2", "a@Heart"],
+    ],
+    [
+      "plain variables get the topic header, a set after them gets its own",
+      [v("x", ["Heart"]), v("a", ["Heart"], "S")],
+      none,
+      [
+        "topic:Heart@1",
+        "header:Heart@1",
+        "x@Heart",
+        "set:S@2",
+        "header:S@2",
+        "a@Heart",
+      ],
+    ],
+    [
+      "a plain variable right after set members shares their block, no new header",
+      [v("a", ["Heart"], "S"), v("x", ["Heart"])],
+      none,
+      ["topic:Heart@1", "set:S@2", "header:S@2", "a@Heart", "x@Heart"],
+    ],
+    [
+      "a collapsed set has no header",
+      [v("a", ["Heart"], "S")],
+      new Set([setCollapseKey("Heart", "S")]),
+      ["topic:Heart@1", "set:S@2"],
+    ],
+  ])("%s", (_case, rows, collapsedSets, expected) => {
+    const out = tableRows(rows, topics, none, collapsedSets, true);
+    expect(describeRows(out).slice(1)).toEqual(expected);
   });
 
   it.each([
