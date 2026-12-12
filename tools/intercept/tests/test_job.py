@@ -137,6 +137,19 @@ def test_a_target_row_that_left_staging_is_listed_and_does_not_fail(environment)
     assert len(server.posts()) == 1
 
 
+def test_the_catalogue_report_lists_only_rows_of_the_intercept_resources(environment):
+    server = Server(
+        target_model="tableName\nCollections\nTables\n",
+        target_tables={
+            "Collections": "id\nINTERCEPT registry\nOTHER cohort\n",
+            "Tables": "resource,name\nINTERCEPT registry,Q_GONE\nOTHER cohort,Q_THEIRS\n",
+        },
+    )
+    job.run(source="intercept_staging", catalogue="catalogue", send=server)
+    extra = [r for r in report_rows(environment) if r["kind"] == "extra"]
+    assert [(r["table"], r["key"]) for r in extra] == [("Tables", "INTERCEPT registry/Q_GONE")]
+
+
 @pytest.mark.parametrize("schemas", [{}, {"target": "a", "catalogue": "b"}])
 def test_a_run_names_exactly_one_of_target_and_catalogue(schemas):
     server = Server()

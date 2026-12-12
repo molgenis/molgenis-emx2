@@ -92,13 +92,14 @@ def key_of(row, key_columns):
     return "/".join(cell_text(row.get(column, "")) for column in key_columns)
 
 
-def rows_left_in_target(read, schema, tables, keys):
+def rows_left_in_target(read, schema, tables, keys, ours):
     in_target = {row["tableName"] for row in read(f"{schema}/api/csv")}
     lines = []
     for table, rows in tables.items():
         if table in in_target:
             built = {key_of(row, keys[table]) for row in rows}
-            kept = sorted({key_of(row, keys[table]) for row in read(f"{schema}/api/csv/{quote(table)}")} - built)
+            present = {key_of(row, keys[table]) for row in read(f"{schema}/api/csv/{quote(table)}") if ours(row)}
+            kept = sorted(present - built)
             lines.extend({"kind": "extra", "table": table, "key": key, "reason": "not in staging", "rows": ""} for key in kept)
     return lines
 
@@ -128,14 +129,21 @@ def run(source, target=None, catalogue=None, *, send=requests.request):
         archive = build_zip(texts)
         check_answers(staging, model, archive)
         report = data.report
+
+        def ours(row):
+            return True
     else:
         schema = catalogue
         model = build_model(staging)
         tables, keys = catalogue_tables(staging, model)
         archive = build_zip({name: rows_csv(rows) for name, rows in tables.items()})
         report = [{"kind": "count", "table": n, "key": "", "reason": "", "rows": len(r)} for n, r in tables.items()]
+        resources = {row["id"] for name in RESOURCE_SUBTABLES for row in tables.get(name, [])}
 
-    report = report + rows_left_in_target(read, schema, tables, keys)
+        def ours(row):
+            return row.get("resource", row.get("id")) in resources
+
+    report = report + rows_left_in_target(read, schema, tables, keys, ours)
     call("POST", f"{schema}/api/zip", files={"file": (f"{schema}.zip", archive, "application/zip")})
     with open(output, "w", encoding="utf-8", newline="") as f:
         f.write(report_csv(report))

@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from intercept.model import ConversionError, ordered_questions
+from intercept.model import ordered_questions
 
 HAND = Path(__file__).resolve().parent / "catalogue_rows"
 KEYS = {
@@ -23,17 +23,19 @@ def read_hand(table):
 
 def build_catalogue(staging, model):
     resources = read_hand("Resources")
-    events = read_hand("Collection events")
+    titles = {
+        r["entity_code"]: r["text"]
+        for r in staging["questionnaire_translation"]
+        if (r["entity_type"], r["field"], r["language"]) == ("questionnaire", "title", "en")
+    }
     (resource,) = [r["id"] for r in resources if r["mg_tableclass"].endswith(".Collections")]
     columns = {(r["tableName"], r["columnName"]): r for r in model.rows if r["columnName"]}
-    tables, variables, values = [], [], []
+    events, tables, variables, values = [], [], [], []
     for questionnaire, _, group_questions in ordered_questions(staging):
         table = questionnaire["code"]
         if not tables or tables[-1]["name"] != table:
             tables.append({"resource": resource, "name": table, "label": table})
-        event = f"{table.rsplit('_', 1)[-1]} baseline"
-        if event not in {e["name"] for e in events}:
-            raise ConversionError(f"{table}: no collection event named {event!r} in Collection events.csv")
+            events.append({"resource": resource, "name": table, "description": titles.get(table, "")})
         for question in group_questions:
             name = question["code"][len(table) + 1 :]
             column = columns[(table, name)]
@@ -45,7 +47,7 @@ def build_catalogue(staging, model):
                     "label": column["label"],
                     "description": column["description"],
                     "format": FORMATS[column["columnType"]],
-                    "collection event": event,
+                    "collection event": table,
                 }
             )
             values.extend(

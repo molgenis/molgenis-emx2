@@ -3,25 +3,15 @@ from pathlib import Path
 import pytest
 
 from intercept.catalogue import build_catalogue
-from intercept.model import ConversionError, build_model
+from intercept.model import build_model
 from test_model import load_fixture
 
 HAND = Path(__file__).resolve().parents[1] / "src" / "intercept" / "catalogue_rows"
 
 
-RENAMES = (("Q_FX", "Q_DEMO_PROBAND"), ("Q_FY", "Q_DEMO_RELATIVE"))
-
-
 @pytest.fixture
 def staging():
-    tables = load_fixture()
-    for rows in tables.values():
-        for row in rows:
-            for key, value in row.items():
-                for old, new in RENAMES:
-                    value = value.replace(old, new)
-                row[key] = value
-    return tables
+    return load_fixture()
 
 
 @pytest.fixture
@@ -29,10 +19,18 @@ def catalogue(staging):
     return build_catalogue(staging, build_model(staging))
 
 
-def test_a_questionnaire_without_a_collection_event_fails():
-    staging = load_fixture()
-    with pytest.raises(ConversionError, match="Q_FX"):
-        build_catalogue(staging, build_model(staging))
+def test_each_questionnaire_gets_its_own_collection_event(staging, catalogue):
+    codes = sorted(q["code"] for q in staging["questionnaire"])
+    assert sorted(e["name"] for e in catalogue["Collection events"]) == codes
+
+
+def test_a_collection_event_is_described_by_the_english_questionnaire_title(staging):
+    code = staging["questionnaire"][0]["code"]
+    staging["questionnaire_translation"].append(
+        {"entity_type": "questionnaire", "entity_code": code, "field": "title", "language": "en", "text": "First visit"}
+    )
+    events = build_catalogue(staging, build_model(staging))["Collection events"]
+    assert [e["description"] for e in events if e["name"] == code] == ["First visit"]
 
 
 def test_every_variable_has_a_collection_event(catalogue):
@@ -68,10 +66,9 @@ def test_variable_values_follow_the_option_order(staging, catalogue):
 def test_hand_written_rows_are_included(catalogue):
     import csv
 
-    for table in ("Resources", "Collection events"):
-        with open(HAND / f"{table}.csv", newline="", encoding="utf-8") as f:
-            hand = list(csv.DictReader(f))
-        assert hand and all(r in catalogue[table] for r in hand)
+    with open(HAND / "Resources.csv", newline="", encoding="utf-8") as f:
+        hand = list(csv.DictReader(f))
+    assert hand and all(r in catalogue["Resources"] for r in hand)
 
 
 def test_keys_are_unique(catalogue):
