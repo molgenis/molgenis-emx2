@@ -1,5 +1,5 @@
 import { enableAutoUnmount, mount, type DOMWrapper } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nextTick } from "vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
 import {
@@ -308,5 +308,54 @@ describe("variable grid table", () => {
     expect(rendered).toContain("v1");
     expect(rendered).not.toContain("v2");
     expect(rendered).not.toContain("v3");
+  });
+
+  describe("with a scroll container of four rows", () => {
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+        configurable: true,
+        get: () => 100,
+      });
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get: () => 20,
+      });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
+      Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+    });
+
+    it.each([
+      [[3, 2], "PageDown", false, [5, 2]],
+      [[5, 2], "PageUp", false, [1, 0]],
+      [[1, 0], "PageDown", false, [5, 0]],
+      [[3, 2], "Home", false, [3, 0]],
+      [[3, 0], "End", false, [3, 2]],
+      [[3, 2], "Home", true, [0, 0]],
+      [[3, 0], "End", true, [5, 2]],
+    ])(
+      "moves focus from %j with %s (ctrl %s) to %j",
+      async (from, key, ctrlKey, to) => {
+        const grid = mountGrid();
+        const start = rowCells(grid, from[0]!)[from[1]!]!;
+        (start.element as HTMLElement).focus();
+        await start.trigger("keydown", { key, ctrlKey });
+        expect(document.activeElement).toBe(
+          rowCells(grid, to[0]!)[to[1]!]!.element
+        );
+      }
+    );
+
+    it("keeps the wanted column across a page jump onto a heading row", async () => {
+      const grid = mountGrid();
+      const start = rowCells(grid, 5)[2]!;
+      (start.element as HTMLElement).focus();
+      await start.trigger("keydown", { key: "PageUp" });
+      const heading = rowCells(grid, 1)[0]!;
+      expect(document.activeElement).toBe(heading.element);
+      await heading.trigger("keydown", { key: "PageDown" });
+      expect(document.activeElement).toBe(rowCells(grid, 5)[2]!.element);
+    });
   });
 });

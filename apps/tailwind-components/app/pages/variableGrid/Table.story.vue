@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import type {
   Count,
   ICountResult,
@@ -8,6 +8,10 @@ import type {
   IVariableRef,
 } from "../../../types/variableGrid";
 import { variableKey } from "../../utils/variableGrid/cellKey";
+import {
+  generatedShopFixture,
+  type IShopFixture,
+} from "../../utils/variableGrid/shopFixture";
 
 const spec = `
 ## Features
@@ -81,39 +85,8 @@ const smallCounts: ICountResult = {
   ]),
 };
 
-const LARGE_EVENTS = Array.from({ length: 10 }, (_, i) => `E${i + 1}`);
-function generated() {
-  const topics = Array.from({ length: 50 }, (_, i) => ({
-    name: `Topic ${i + 1}`,
-  }));
-  const variables = Array.from({ length: 5000 }, (_, i) =>
-    variable(
-      `var${i + 1}`,
-      [`Topic ${(i % 50) + 1}`],
-      i % 10 === 0 ? `Set ${(i % 50) + 1}` : undefined
-    )
-  );
-  const cells = new Map(
-    variables.map((v, i) => [
-      variableKey(ref_(v.name)),
-      row(
-        Object.fromEntries(
-          LARGE_EVENTS.flatMap((e, j): [string, Count][] =>
-            (i + j) % 7 === 0
-              ? []
-              : [[e, (i + j) % 11 === 0 ? below : n(20 + ((i * j) % 900))]]
-          )
-        )
-      ),
-    ])
-  );
-  return {
-    variables,
-    topics,
-    counts: { total: { kind: "count", n: 1500 }, cells } as ICountResult,
-  };
-}
-let largeSet: ReturnType<typeof generated> | undefined;
+const largeFixture = shallowRef<IShopFixture>();
+const largeCounts = shallowRef<ICountResult>();
 
 const selection = ref<ReadonlySet<string>>(new Set());
 const large = ref(false);
@@ -124,6 +97,15 @@ const hideWithoutData = ref(true);
 const search = ref("");
 const clicked = ref("");
 
+watch(large, async (on) => {
+  if (!on || largeCounts.value) return;
+  largeFixture.value = generatedShopFixture(15);
+  largeCounts.value = await largeFixture.value.countFunction({
+    sex: [],
+    subpopulations: [],
+  });
+});
+
 const data = computed(() => {
   if (!large.value) {
     return {
@@ -133,8 +115,12 @@ const data = computed(() => {
       events: ["1A", "2A", "3A"],
     };
   }
-  largeSet ??= generated();
-  return { ...largeSet, events: LARGE_EVENTS };
+  return {
+    variables: largeFixture.value?.variables ?? [],
+    topics: largeFixture.value?.topics ?? [],
+    counts: largeCounts.value,
+    events: largeFixture.value?.collectionEvents ?? [],
+  };
 });
 
 const filters = computed<IGridFilters>(() => ({
@@ -151,7 +137,7 @@ const filters = computed<IGridFilters>(() => ({
   <Story title="VariableGridTable" :spec="spec">
     <div class="my-4 flex flex-wrap items-center gap-4 text-title-contrast">
       <label class="flex items-center gap-2">
-        <InputCheckbox v-model="large" /> 5000 variables, 10 collection events
+        <InputCheckbox v-model="large" /> 37,000 variables, 26 collection events
       </label>
       <label class="flex items-center gap-2">
         <InputCheckbox v-model="cellStyle" /> Cell is the toggle, no checkbox

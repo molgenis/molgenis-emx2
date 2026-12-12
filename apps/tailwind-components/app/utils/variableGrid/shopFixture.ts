@@ -356,12 +356,11 @@ export function smallShopFixture(threshold: number): IShopFixture {
   };
 }
 
-const GENERATED_EVENTS = Array.from({ length: 10 }, (_, i) => `E${i + 1}`);
 const GENERATED_TOTAL = 1500;
 
-function selectionShare(selection: IFacetSelection): number {
+function selectionShare(selection: IFacetSelection, events: string[]): number {
   const share = (chosen: number, of: number) => (chosen ? chosen / of : 1);
-  const ageIndex = GENERATED_EVENTS.indexOf(selection.ageGroup?.at ?? "");
+  const ageIndex = events.indexOf(selection.ageGroup?.at ?? "");
   return (
     share(selection.sex.length, SEX.length) *
     share(selection.subpopulations.length, SUBPOPULATIONS.length) *
@@ -372,8 +371,10 @@ function selectionShare(selection: IFacetSelection): number {
 
 export function generatedShopFixture(
   threshold: number,
-  size = 5000
+  size = 37_000,
+  eventCount = 26
 ): IShopFixture {
+  const events = Array.from({ length: eventCount }, (_, i) => `E${i + 1}`);
   const topics: ITopic[] = Array.from({ length: 50 }, (_, i) => ({
     name: `Topic ${i + 1}`,
   }));
@@ -385,7 +386,7 @@ export function generatedShopFixture(
     ...(i % 10 === 0 && { variableSet: { name: `Set ${(i % 50) + 1}` } }),
   }));
   const base = variables.map((v, i) =>
-    GENERATED_EVENTS.flatMap((event, j): [string, number][] =>
+    events.flatMap((event, j): [string, number][] =>
       (i + j) % 7 === 0 ? [] : [[event, 20 + ((i * j) % 900)]]
     )
   );
@@ -394,7 +395,7 @@ export function generatedShopFixture(
 
   const countFunction: CountFunction = async (selection) => {
     await new Promise((resolve) => setTimeout(resolve));
-    const share = selectionShare(selection);
+    const share = selectionShare(selection, events);
     const cells = new Map(
       variables.map((v, i) => [
         variableKey({ table: v.table.name, name: v.name }),
@@ -412,11 +413,11 @@ export function generatedShopFixture(
   return {
     variables,
     topics,
-    collectionEvents: GENERATED_EVENTS,
+    collectionEvents: events,
     sex: SEX,
     subpopulations: SUBPOPULATIONS,
     ageGroups: AGE_GROUPS,
-    ageGroupEvents: GENERATED_EVENTS.slice(0, 3),
+    ageGroupEvents: events.slice(0, 3),
     countFunction,
   };
 }
