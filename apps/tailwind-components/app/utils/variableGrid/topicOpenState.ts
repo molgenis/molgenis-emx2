@@ -11,14 +11,24 @@ export const FRESH_TOPICS: ITopicOpen = {
   collapsed: new Set(),
 };
 
+export function resolveMain(
+  state: ITopicOpen,
+  defaultMain: string | undefined,
+  available: ReadonlySet<string>
+): string | undefined {
+  if (state.main === null) return undefined;
+  if (state.main === undefined || !available.has(state.main))
+    return defaultMain;
+  return state.main;
+}
+
 export function expandedTopics(
   state: ITopicOpen,
   defaultMain: string | undefined,
   topics: ITopic[],
-  searching: boolean
+  available: ReadonlySet<string>
 ): Set<string> {
-  if (searching) return new Set(topics.map((t) => t.name));
-  const main = state.main === undefined ? defaultMain : state.main ?? undefined;
+  const main = resolveMain(state, defaultMain, available);
   if (main === undefined) return new Set();
   const open = topics
     .map((t) => t.name)

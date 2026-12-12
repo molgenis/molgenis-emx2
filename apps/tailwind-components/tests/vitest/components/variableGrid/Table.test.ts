@@ -96,6 +96,7 @@ const headerWith = (grid: Grid, text: string) =>
 const rowCells = (grid: Grid, index: number) =>
   grid.findAll("tr")[index]!.findAll("th,td");
 
+const NO_COUNT = /\s*· \d+ variables?/;
 describe("variable grid table", () => {
   it("shows the total, the variable count and a count per cell", async () => {
     const grid = await mountGrid();
@@ -557,7 +558,7 @@ describe("variable grid table", () => {
       expect(shown(grid)).toEqual([]);
     });
 
-    it("opens every topic with a match while searching, and returns to the open topic after", async () => {
+    it("keeps the chosen topic while searching and opens the first match when the chosen topic has none", async () => {
       const grid = await mountTwo();
       await openTopic(grid, "TopicB");
       await grid.setProps({ filters: { ...twoFilters, search: "alpha" } });
@@ -569,7 +570,7 @@ describe("variable grid table", () => {
     it.each([
       ["the first topic open", undefined, "", "Select E1 (2 cells)"],
       ["TopicB open", "TopicB", "", "Select E1 (3 cells)"],
-      ["a search matching both", undefined, "variable", "Select E1 (5 cells)"],
+      ["a search matching both", undefined, "variable", "Select E1 (2 cells)"],
     ])(
       "the column checkbox with %s says how many cells it adds",
       async (_, open, search, expected) => {
@@ -628,7 +629,10 @@ describe("variable grid table", () => {
     const headings = (grid: Grid) =>
       grid
         .findAll("tbody th[aria-expanded]")
-        .map((h) => `${h.text()}:${h.attributes("aria-expanded")}`);
+        .map(
+          (h) =>
+            `${h.text().replace(NO_COUNT, "")}:${h.attributes("aria-expanded")}`
+        );
 
     it.each([
       ["at the first topic", undefined, "Previous topic", "Next topic: TopicB"],
@@ -746,9 +750,11 @@ describe("variable grid table", () => {
         .findAll("tbody th[aria-expanded]")
         .map(
           (h) =>
-            `${h.text().split("\n")[0]!.trim()}:${h.attributes(
-              "aria-expanded"
-            )}`
+            `${h
+              .text()
+              .replace(NO_COUNT, "")
+              .split("\n")[0]!
+              .trim()}:${h.attributes("aria-expanded")}`
         );
     const names = (grid: Grid) =>
       grid
@@ -799,9 +805,9 @@ describe("variable grid table", () => {
       expect(names(grid)).toEqual(["v4"]);
     });
 
-    it("opens every topic with a match while searching", async () => {
+    it("keeps the open main topic while searching", async () => {
       const grid = await mountMain({}, "Variable");
-      expect(names(grid)).toEqual(["v1", "v2", "v3", "v4"]);
+      expect(names(grid)).toEqual(["v1", "v2", "v3"]);
     });
 
     it.each([
@@ -999,7 +1005,7 @@ describe("variable grid table", () => {
         .filter((x) => x !== undefined);
     const allButton = (grid: Grid) =>
       grid
-        .findAll("[data-grid-toolbar] button")
+        .findAll("[data-grid-stack] [data-grid-all]")
         .find((b) => /all$/.test(b.text()));
 
     it("collapses and expands a subtopic freely and keeps the other open", async () => {
@@ -1031,9 +1037,11 @@ describe("variable grid table", () => {
           .findAll("tbody th[aria-expanded]")
           .map(
             (h) =>
-              `${h.text().split("\n")[0]!.trim()}:${h.attributes(
-                "aria-expanded"
-              )}`
+              `${h
+                .text()
+                .replace(NO_COUNT, "")
+                .split("\n")[0]!
+                .trim()}:${h.attributes("aria-expanded")}`
           )
           .map((h) => h.replace(/\s+/g, ""))
       ).toEqual(["Main1:true", "Sub1a:false", "Sub1b:false", "Main2:false"]);
@@ -1044,11 +1052,63 @@ describe("variable grid table", () => {
       expect(allButton(grid)!.text()).toBe("Collapse all");
     });
 
-    it("keeps opening every topic with a match while searching, collapsed or not", async () => {
-      const grid = await mountStack(vars, tree, {
-        filters: { ...filters, search: "Variable", topicTree: tree },
+    it("hides the column counts while no topic is open", async () => {
+      const grid = await mountStack();
+      const counts = () =>
+        grid.findAll("thead th[role=columnheader] .text-body-sm").length;
+      expect(counts()).toBeGreaterThan(0);
+      await allButton(grid)!.trigger("click");
+      await flushPromises();
+      expect(counts()).toBe(0);
+    });
+
+    it("scrolls the grid back to its top on collapse all and expand all", async () => {
+      const grid = await mountStack();
+      const scrollTo = vi.spyOn(window, "scrollTo");
+      await allButton(grid)!.trigger("click");
+      await flushPromises();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      await allButton(grid)!.trigger("click");
+      await flushPromises();
+      expect(scrollTo).toHaveBeenCalledTimes(2);
+    });
+
+    const searching = {
+      filters: { ...filters, search: "Variable", topicTree: tree },
+    };
+
+    it("keeps the open main topic and its collapse while searching", async () => {
+      const grid = await mountStack(vars, tree, searching);
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+      await clickHeading(grid, "Sub1a");
+      expect(shownNames(grid)).toEqual(["v3"]);
+    });
+
+    it("opens another main topic with its chevron while searching", async () => {
+      const grid = await mountStack(vars, tree, searching);
+      await clickHeading(grid, "Main2");
+      expect(shownNames(grid)).toEqual(["v4"]);
+    });
+
+    it("opens the first topic with a match when a search leaves the open one empty", async () => {
+      const grid = await mountStack();
+      await clickHeading(grid, "Main2");
+      await grid.setProps({
+        filters: { ...filters, search: "Variable v1", topicTree: tree },
       });
-      expect(shownNames(grid)).toEqual(["v1", "v2", "v3", "v4"]);
+      expect(shownNames(grid)).toEqual(["v1"]);
+    });
+
+    it("shows how many variables each heading holds in the current view", async () => {
+      const grid = await mountStack(vars, tree, searching);
+      expect(
+        grid.findAll("tbody th[aria-expanded]").map((h) => h.text())
+      ).toEqual([
+        expect.stringContaining("Main1 · 3 variables"),
+        expect.stringContaining("Sub1a · 2 variables"),
+        expect.stringContaining("Sub1b · 1 variable"),
+        expect.stringContaining("Main2 · 1 variable"),
+      ]);
     });
 
     it("lets a stuck heading collapse through its chevron", async () => {
