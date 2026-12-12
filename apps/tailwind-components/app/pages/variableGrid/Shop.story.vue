@@ -105,7 +105,6 @@ const search = ref("");
 const exact = ref(false);
 const showWithoutData = ref(false);
 const fullWidth = ref(true);
-const status = computed(() => grid.value?.status);
 const toggleHidden = () => {
   showWithoutData.value = !showWithoutData.value;
 };
@@ -323,14 +322,21 @@ function addAllVariables() {
           :loading="loading"
           :threshold="THRESHOLD"
           pageScroll
-          hideStatus
           :stickyTop="stickyTop"
           mainTopics
           topicBar="stack"
           :manager="manager"
           @variable-click="openVariable"
           @set-click="openSet"
+          @toggleHidden="toggleHidden"
+          @showAll="selectedOnly = false"
+          @clearSearch="search = ''"
         >
+          <template #status>
+            <span class="text-table-row opacity-70">
+              Last update: {{ ms === undefined ? "none yet" : `${ms} ms` }}
+            </span>
+          </template>
           <template #headingEnd>
             <label class="flex cursor-pointer items-center gap-2">
               <Checkbox
@@ -341,18 +347,6 @@ function addAllVariables() {
             </label>
           </template>
         </Table>
-        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-body-sm">
-          <VariableGridStatusLine
-            v-if="status"
-            :status="status"
-            @toggleHidden="toggleHidden"
-            @showAll="selectedOnly = false"
-            @clearSearch="search = ''"
-          />
-          <span class="text-table-row opacity-70">
-            Last update: {{ ms === undefined ? "none yet" : `${ms} ms` }}
-          </span>
-        </div>
       </div>
     </div>
 
