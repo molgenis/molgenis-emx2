@@ -1,0 +1,12 @@
+---
+name: INTERCEPT catalogue
+description: Data catalogue entry for the INTERCEPT questionnaires, on synthetic demo data
+profileTags: DataCatalogueFlat
+
+demoData: _demodata/applications/intercept_catalogue
+
+settings: _settings/datacatalogue
+
+# special options
+ontologiesToFixedSchema: CatalogueOntologies
+additionalFixedSchemaModel: _models/specific/CatalogueOntologies

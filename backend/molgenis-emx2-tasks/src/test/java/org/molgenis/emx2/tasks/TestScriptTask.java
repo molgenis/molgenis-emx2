@@ -1,7 +1,9 @@
 package org.molgenis.emx2.tasks;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.molgenis.emx2.Constants.ANONYMOUS_USER;
 import static org.molgenis.emx2.Constants.SYSTEM_SCHEMA;
+import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.tasks.ScriptType.BASH;
 import static org.molgenis.emx2.tasks.ScriptType.PYTHON;
 import static org.molgenis.emx2.tasks.TaskStatus.COMPLETED;
@@ -16,11 +18,14 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Username;
 import org.molgenis.emx2.io.ImportDirectoryTask;
+import org.molgenis.emx2.sql.JWTgenerator;
 import org.molgenis.emx2.sql.SqlDatabase;
 
 @Tag("slow")
 public class TestScriptTask {
+  private static final Username SUBMIT_USER = new Username("TestScriptTaskUser");
 
   @Tag("windowsFail")
   @Test
@@ -185,5 +190,117 @@ print('unreachable')
     scriptTask.run();
     assertEquals(ERROR, scriptTask.getStatus());
     assertEquals("Hello world", new String(scriptTask.getOutput()));
+  }
+
+  @Test
+  void scriptSeesServerUrl() throws MalformedURLException {
+    ScriptTask task =
+        new ScriptTask("serverUrl")
+            .type(BASH)
+            .script("echo \"url=$MOLGENIS_URL\"")
+            .setServerUrl(URI.create("http://localhost:8080/").toURL());
+    task.run();
+    assertEquals(COMPLETED, task.getStatus());
+    assertTrue(task.toString().contains("url=http://localhost:8080/"));
+  }
+
+  @Test
+  void tokenActsAsSubmitUser() throws InterruptedException {
+    SqlDatabase database = new SqlDatabase(true);
+    database.becomeAdmin();
+    if (!database.hasUser(SUBMIT_USER)) {
+      database.addUser(SUBMIT_USER);
+    }
+    Task task =
+        runToEnd(
+            new ScriptTask("token")
+                .type(BASH)
+                .script("echo \"token=$MOLGENIS_TOKEN\"")
+                .submitUser(SUBMIT_USER.value()));
+    assertEquals(COMPLETED, task.getStatus());
+    String token =
+        task.getSubTasks().stream()
+            .map(Task::getDescription)
+            .filter(line -> line.startsWith("token="))
+            .findFirst()
+            .orElseThrow()
+            .substring("token=".length());
+    assertEquals(SUBMIT_USER, JWTgenerator.getUserFromToken(database, token));
+  }
+
+  @Test
+  void runWithoutUserGetsNoToken() throws InterruptedException {
+    String failIfTokenSet = "if [ -n \"${MOLGENIS_TOKEN+x}\" ]; then exit 1; fi";
+    assertEquals(
+        COMPLETED,
+        runToEnd(new ScriptTask("noUser").type(BASH).script(failIfTokenSet)).getStatus());
+    assertEquals(
+        COMPLETED,
+        runToEnd(
+                new ScriptTask("anonymous")
+                    .type(BASH)
+                    .script(failIfTokenSet)
+                    .submitUser(ANONYMOUS_USER.value()))
+            .getStatus());
+  }
+
+  @Test
+  void runAsUnknownUserFailsBeforeStart() throws InterruptedException {
+    Task task =
+        runToEnd(
+            new ScriptTask("unknownUser")
+                .type(BASH)
+                .script("echo started")
+                .submitUser("TestScriptTaskUnknownUser"));
+    assertEquals(ERROR, task.getStatus());
+    assertFalse(task.toString().contains("Script started"));
+  }
+
+  @Test
+  void cronRunChecksWhoNamedTheCronUser() throws InterruptedException {
+    String schemaName = TestScriptTask.class.getSimpleName() + "_cron";
+    SqlDatabase database = new SqlDatabase(true);
+    database.becomeAdmin();
+    database.dropCreateSchema(schemaName);
+    TaskServiceInDatabase taskService = new TaskServiceInDatabase(schemaName, null);
+    if (!database.hasUser(SUBMIT_USER)) {
+      database.addUser(SUBMIT_USER);
+    }
+    database.getSchema(schemaName).addMember(SUBMIT_USER, "Editor");
+    database.setActiveUser(SUBMIT_USER);
+    database
+        .getSchema(schemaName)
+        .getTable("Scripts")
+        .insert(
+            row("name", "namesAdmin", "type", "bash", "script", "echo ran", "cronUser", "admin"),
+            row(
+                "name",
+                "namesSelf",
+                "type",
+                "bash",
+                "script",
+                "echo ran",
+                "cronUser",
+                SUBMIT_USER.value()));
+    database.becomeAdmin();
+
+    Task namesAdmin = runToEnd(taskService, taskService.getScript("namesAdmin").asCronRun());
+    assertEquals(ERROR, namesAdmin.getStatus());
+    assertFalse(namesAdmin.toString().contains("Script started"));
+    assertEquals(
+        COMPLETED,
+        runToEnd(taskService, taskService.getScript("namesSelf").asCronRun()).getStatus());
+  }
+
+  private static Task runToEnd(Task task) throws InterruptedException {
+    return runToEnd(new TaskServiceInDatabase(SYSTEM_SCHEMA, null), task);
+  }
+
+  private static Task runToEnd(TaskService taskService, Task task) throws InterruptedException {
+    Task submitted = taskService.getTask(taskService.submit(task));
+    while (submitted.getStatus() != COMPLETED && submitted.getStatus() != ERROR) {
+      Thread.sleep(100);
+    }
+    return submitted;
   }
 }

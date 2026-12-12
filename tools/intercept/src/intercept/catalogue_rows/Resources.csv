@@ -1,0 +1,3 @@
+id,name,mg_tableclass,type,data resources,description
+INTERCEPT,INTERCEPT,catalogue.Networks,,INTERCEPT registry,Network of the INTERCEPT study
+INTERCEPT registry,INTERCEPT registry,catalogue.Collections,Registry,,Registry of the INTERCEPT questionnaire answers

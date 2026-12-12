@@ -1,0 +1,88 @@
+tableName,tableType,columnName,columnType,key,required,refTable,refBack,refLabel,validation,visible,label,description,profiles
+Roles,ONTOLOGIES,,,,,,,,,,,,Intercept
+Clinical centers,ONTOLOGIES,,,,,,,,,,,,Intercept
+Participants,,,,,,,,,,,,,Intercept
+Participants,,username,string,1,,,,,,,,,Intercept
+Participants,,status,string,,,,,,,,,,Intercept
+Participants,,role,ontology,,,Roles,,,,,,,Intercept
+Participants,,center,ontology,,,Clinical centers,,,,,,,Intercept
+Participants,,country,string,,,,,,,,,,Intercept
+Participants,,preferred language,string,,,,,,,,,,Intercept
+Participants,,samples,refback,,,Samples,participant,,,,,,Intercept
+Participants,,relatives,refback,,,Relatives,participant,,,,,,Intercept
+Participants,,Q_DEMO_PROBAND answers,refback,,,Q_DEMO_PROBAND,participant,,,,,,Intercept
+Participants,,Q_DEMO_RELATIVE answers,refback,,,Q_DEMO_RELATIVE,participant,,,,,,Intercept
+Samples,,,,,,,,,,,,,Intercept
+Samples,,participant,ref,1,,Participants,,${username},,,,,Intercept
+Samples,,ordering,int,1,,,,,,,,,Intercept
+Samples,,code,string,,,,,,,,,,Intercept
+Samples,,status,string,,,,,,,,,,Intercept
+Samples,,registration date,date,,,,,,,,,,Intercept
+Relatives,,,,,,,,,,,,,Intercept
+Relatives,,participant,ref,1,,Participants,,${username},,,,,Intercept
+Relatives,,relative,ref,1,,Participants,,${username},,,,,Intercept
+Relatives,,kinship,string,,,,,,,,,,Intercept
+PROBAND GARDEN_TYPE options,ONTOLOGIES,,,,,,,,,,,,Intercept
+PROBAND HAS_POND options,ONTOLOGIES,,,,,,,,,,,,Intercept
+PROBAND TOOLS options,ONTOLOGIES,,,,,,,,,,,,Intercept
+PROBAND SATISFACTION options,ONTOLOGIES,,,,,,,,,,,,Intercept
+PROBAND PESTS options,ONTOLOGIES,,,,,,,,,,,,Intercept
+PROBAND SPRAY options,ONTOLOGIES,,,,,,,,,,,,Intercept
+PROBAND ADVICE_SOURCE options,ONTOLOGIES,,,,,,,,,,,,Intercept
+RELATIVE FLOWER options,ONTOLOGIES,,,,,,,,,,,,Intercept
+RELATIVE ALLERGIES options,ONTOLOGIES,,,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,,,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,participant,ref,1,,Participants,,${username},,,,,Intercept
+Q_DEMO_PROBAND,,country,string,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,status,string,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,availability date,date,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,due date,date,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,entered by,ref,,,Participants,,${username},,,,,Intercept
+Q_DEMO_PROBAND,,start date,date,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,end date,date,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,current group,string,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,About the garden,heading,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,GARDEN_SIZE,int,,true,,,,gARDEN_SIZE >= 1 && gARDEN_SIZE <= 5000 || 'Enter a whole number from 1 to 5000',,How large is your garden in square metres?,Round to the nearest metre.,Intercept
+Q_DEMO_PROBAND,,GARDEN_TYPE,ontology,,true,PROBAND GARDEN_TYPE options,,,,,What kind of garden do you have?,,Intercept
+Q_DEMO_PROBAND,,HAS_POND,ontology,,true,PROBAND HAS_POND options,,,,,Does your garden have a pond?,,Intercept
+Q_DEMO_PROBAND,,POND_DEPTH,decimal,,hAS_POND?.name === 'Yes',,,,pOND_DEPTH >= 0.1 && pOND_DEPTH <= 5 || 'Enter a number from 0.1 to 5',hAS_POND?.name === 'Yes',How deep is the pond in metres?,,Intercept
+Q_DEMO_PROBAND,,FIRST_PLANTED,int,,true,,,,fIRST_PLANTED >= 1950 && fIRST_PLANTED <= 2025 || 'Enter a year from 1950 to 2025',,In which year did you first plant the garden?,,Intercept
+Q_DEMO_PROBAND,,LAST_FROST,date,,,,,,lAST_FROST >= '2024-01-01' && lAST_FROST <= '2026-12-01' && lAST_FROST.endsWith('-01') || 'Enter the first day of a month from 2024-01 to 2026-12',,In which month did the last frost happen?,,Intercept
+Q_DEMO_PROBAND,,Daily routine,heading,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,WATERING_TIME,int,,true,,,,,,At what time do you water the plants? (minutes),,Intercept
+Q_DEMO_PROBAND,,TOOLS,ontology_array,,true,PROBAND TOOLS options,,,,,Which tools do you use?,Pick all that apply.,Intercept
+Q_DEMO_PROBAND,,SATISFACTION,ontology_array,,true,PROBAND SATISFACTION options,,,!sATISFACTION?.length || sATISFACTION.length >= 1 || 'Pick at least 1 options',,How satisfied are you with the garden?,,Intercept
+Q_DEMO_PROBAND,,HOURS_PER_WEEK,decimal,,true,,,,hOURS_PER_WEEK >= 0 && hOURS_PER_WEEK <= 80 || 'Enter a number from 0 to 80',,How many hours per week do you garden?,,Intercept
+Q_DEMO_PROBAND,,COMPOST,ontology,,,PROBAND HAS_POND options,,,,,Do you make compost?,,Intercept
+Q_DEMO_PROBAND,,COMPOST_BINS,int,,cOMPOST?.name === 'Yes',,,,cOMPOST_BINS >= 1 && cOMPOST_BINS <= 20 || 'Enter a whole number from 1 to 20',cOMPOST?.name === 'Yes',How many compost bins do you have?,,Intercept
+Q_DEMO_PROBAND,,Pests,heading,,,,,,,,,,Intercept
+Q_DEMO_PROBAND,,PESTS,ontology_array,,,PROBAND PESTS options,,,,,Which pests have you seen?,,Intercept
+Q_DEMO_PROBAND,,PEST_COUNT,int,,pESTS?.some(o => o.name === 'Aphids') || pESTS?.some(o => o.name === 'Slugs'),,,,pEST_COUNT >= 0 && pEST_COUNT <= 100 || 'Enter a whole number from 0 to 100',pESTS?.some(o => o.name === 'Aphids') || pESTS?.some(o => o.name === 'Slugs'),How many pests did you count last week?,,Intercept
+Q_DEMO_PROBAND,,SPRAY,ontology,,true,PROBAND SPRAY options,,,,,Do you spray against pests?,,Intercept
+Q_DEMO_PROBAND,,SPRAY_YEAR,int,,sPRAY?.name !== 'Never',,,,sPRAY_YEAR >= 1950 && sPRAY_YEAR <= 2025 || 'Enter a year from 1950 to 2025',sPRAY?.name !== 'Never',In which year did you first spray?,,Intercept
+Q_DEMO_PROBAND,,ADVICE_SOURCE,ontology,,,PROBAND ADVICE_SOURCE options,,,,,Where do you get gardening advice?,,Intercept
+Q_DEMO_PROBAND,,REPOT_TIME,int,,,,,,,hOURS_PER_WEEK != 0,At what time do you repot plants? (minutes),,Intercept
+Q_DEMO_RELATIVE,,,,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,participant,ref,1,,Participants,,${username},,,,,Intercept
+Q_DEMO_RELATIVE,,country,string,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,status,string,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,availability date,date,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,due date,date,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,entered by,ref,,,Participants,,${username},,,,,Intercept
+Q_DEMO_RELATIVE,,start date,date,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,end date,date,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,current group,string,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,About you,heading,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,HELPS,ontology,,true,PROBAND HAS_POND options,,,,,Do you help in the garden?,,Intercept
+Q_DEMO_RELATIVE,,HELP_DAYS,int,,hELPS?.name === 'Yes',,,,hELP_DAYS >= 1 && hELP_DAYS <= 7 || 'Enter a whole number from 1 to 7',hELPS?.name === 'Yes',On how many days per week do you help?,,Intercept
+Q_DEMO_RELATIVE,,FLOWER,ontology,,,RELATIVE FLOWER options,,,,,Which flower do you like best?,,Intercept
+Q_DEMO_RELATIVE,,BIRTH_YEAR,int,,true,,,,bIRTH_YEAR >= 1920 && bIRTH_YEAR <= 2020 || 'Enter a year from 1920 to 2020',,In which year were you born?,,Intercept
+Q_DEMO_RELATIVE,,VISIT_MONTH,date,,,,,,vISIT_MONTH >= '2020-01-01' && vISIT_MONTH <= '2026-12-01' && vISIT_MONTH.endsWith('-01') || 'Enter the first day of a month from 2020-01 to 2026-12',,In which month did you last visit the garden?,,Intercept
+Q_DEMO_RELATIVE,,VISIT_TIME,int,,true,,,,,,At what time do you usually visit? (minutes),,Intercept
+Q_DEMO_RELATIVE,,Opinions,heading,,,,,,,,,,Intercept
+Q_DEMO_RELATIVE,,TASTE_SCORE,ontology_array,,true,PROBAND SATISFACTION options,,,!tASTE_SCORE?.length || tASTE_SCORE.length >= 1 || 'Pick at least 1 options',,How do you rate the vegetables?,,Intercept
+Q_DEMO_RELATIVE,,ALLERGIES,ontology_array,,,RELATIVE ALLERGIES options,,,,,Which of these bother you?,,Intercept
+Q_DEMO_RELATIVE,,SNEEZE_DAYS,int,,aLLERGIES?.some(o => o.name === 'Pollen') || aLLERGIES?.some(o => o.name === 'Grass'),,,,sNEEZE_DAYS >= 0 && sNEEZE_DAYS <= 31 || 'Enter a whole number from 0 to 31',aLLERGIES?.some(o => o.name === 'Pollen') || aLLERGIES?.some(o => o.name === 'Grass'),On how many days per month do you sneeze?,,Intercept
+Q_DEMO_RELATIVE,,WALK_KM,decimal,,,,,,wALK_KM >= 0 && wALK_KM <= 50 || 'Enter a number from 0 to 50',,How many kilometres do you walk in the garden per day?,,Intercept
+Q_DEMO_RELATIVE,,ENJOY,ontology,,true,PROBAND HAS_POND options,,,,,Do you enjoy the garden?,,Intercept
+Q_DEMO_RELATIVE,,ENJOY_SCORE,int,,eNJOY?.name === 'Yes',,,,eNJOY_SCORE >= 1 && eNJOY_SCORE <= 10 || 'Enter a whole number from 1 to 10',eNJOY?.name === 'Yes',"How much do you enjoy it, from 1 to 10?",,Intercept
