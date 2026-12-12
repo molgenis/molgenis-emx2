@@ -1,7 +1,6 @@
 package org.molgenis.emx2.tasks;
 
 import static org.apache.commons.text.StringEscapeUtils.escapeXSI;
-import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.Constants.FILE_CONTENTS;
 import static org.molgenis.emx2.Constants.FILE_EXTENSION;
 import static org.molgenis.emx2.Constants.FILE_FILENAME;
@@ -24,7 +23,6 @@ import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
-import org.molgenis.emx2.Username;
 import org.molgenis.emx2.email.EmailMessage;
 import org.molgenis.emx2.email.EmailService;
 import org.slf4j.Logger;
@@ -44,6 +42,7 @@ public class ScriptTask extends Task {
   private byte[] output;
   private URL serverUrl;
   private String lastEditor;
+  private boolean cronRun;
 
   private static final String EXTRA_FILE = "extraFile";
   private static final String EXTRA_FILE_FILENAME = EXTRA_FILE + FILE_FILENAME;
@@ -74,24 +73,21 @@ public class ScriptTask extends Task {
   }
 
   /**
-   * Prepares a scheduled run as {@code cronUser}. Only an admin may name another user, so the run
-   * fails when anyone else than an admin or the cron user changed the script last.
+   * Prepares a scheduled run as {@code cronUser}. The task service refuses the token unless an
+   * admin or the cron user changed the script last.
    */
   public ScriptTask asCronRun() {
-    String cronUser = getCronUserName();
-    submitUser(cronUser);
-    if (cronUser != null
-        && (lastEditor == null
-            || !(ADMIN_USER.equals(new Username(lastEditor))
-                || new Username(cronUser).equals(new Username(lastEditor))))) {
-      setError(
-          "Cannot run script as cron user '"
-              + cronUser
-              + "': it was last changed by '"
-              + lastEditor
-              + "', who is neither an admin nor that user");
-    }
+    submitUser(getCronUserName());
+    this.cronRun = true;
     return this;
+  }
+
+  public boolean isCronRun() {
+    return cronRun;
+  }
+
+  public String getLastEditor() {
+    return lastEditor;
   }
 
   @Override
