@@ -1,0 +1,2 @@
+name,label,code,codesystem,ontologyTermURI,tags
+Visit derived from encounter on claim,Visit derived from encounter on claim,OMOP4822465,Visit Type,https://athena.ohdsi.org/search-terms/terms/44818517,"domain:Type Concept,class:Visit Type"

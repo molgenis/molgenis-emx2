@@ -1,0 +1,2 @@
+name,label,code,codesystem,ontologyTermURI,tags
+General Practice,General Practice,1,Medicare Specialty,https://athena.ohdsi.org/search-terms/terms/38004446,"domain:Provider,class:Physician Specialty"

@@ -1,0 +1,2 @@
+name,label,code,codesystem,ontologyTermURI,tags
+Medical claim discharge status Died,"Medical claim discharge status ""Died""",OMOP4822056,Condition Type,https://athena.ohdsi.org/search-terms/terms/38003566,"domain:Type Concept,class:Death Type"
