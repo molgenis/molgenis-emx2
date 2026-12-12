@@ -21,59 +21,49 @@ import type {
   IGridView,
   SelectionScope,
 } from "../../../types/variableGrid";
-import { cellKey, refOf, variableKey } from "../../utils/variableGrid/cellKey";
+import {
+  FRESH_TOPICS,
+  OTHER_TOPIC,
+  ROW_HEIGHT,
+  cellKey,
+  countLabel,
+  expandedTopics,
+  formatNumber,
+  headingStack,
+  isSearching,
+  nextHeading,
+  openTopicExclusive,
+  openTopicState,
+  otherGroupName,
+  otherGroups,
+  refOf,
+  resolveMain,
+  rowsByTopic,
+  scrollTopFor,
+  searchExpanded,
+  setCollapseKey,
+  tableRows,
+  toggleTopicState,
+  topicLabel,
+  topicPath,
+  type ITopicOpen,
+  type TableRow,
+  variableKey,
+  visibleCollectionEvents,
+  visibleRows,
+  windowOf,
+} from "../../utils/variableGrid/rows";
 import {
   cellsInScope,
   stateOf,
   toggleKeys,
 } from "../../utils/variableGrid/selection";
 import {
-  ROW_HEIGHT,
-  scrollTopFor,
-  windowOf,
-} from "../../utils/variableGrid/gridWindow";
-import { collapseScrollTarget } from "../../utils/variableGrid/collapseScroll";
-import {
-  countLabel,
-  formatNumber,
-  rowsByTopic,
-} from "../../utils/variableGrid/topicCounts";
-import {
-  FRESH_TOPICS,
-  searchExpanded,
-  expandedTopics,
-  resolveMain,
-  openTopicExclusive,
-  openTopicState,
-  toggleTopicState,
-  type ITopicOpen,
-} from "../../utils/variableGrid/topicOpenState";
-import { headingStack } from "../../utils/variableGrid/headingStack";
-import {
-  nextHeading,
-  topicPath,
-} from "../../utils/variableGrid/topicNavigation";
-import {
   clampScroll,
+  collapseScrollTarget,
   revealScroll,
   wheelShift,
-} from "../../utils/variableGrid/horizontalScroll";
-import {
-  otherGroupName,
-  otherGroups,
-  topicLabel,
-} from "../../utils/variableGrid/otherGroups";
-import {
-  OTHER_TOPIC,
-  setCollapseKey,
-  tableRows,
-  type TableRow,
-} from "../../utils/variableGrid/tableRows";
-import {
-  visibleCollectionEvents,
-  isSearching,
-  visibleRows,
-} from "../../utils/variableGrid/visibleRows";
+} from "../../utils/variableGrid/scroll";
 
 const props = defineProps<{
   variables: IGridVariable[];

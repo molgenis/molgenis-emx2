@@ -8,19 +8,20 @@ import type {
   ICell,
 } from "../../../types/variableGrid";
 import { useFacetFilters } from "../../composables/useFacetFilters";
-import { isSearching } from "../../utils/variableGrid/visibleRows";
+import { cellKey, isSearching } from "../../utils/variableGrid/rows";
 import { useFullWidth } from "../../composables/useFullWidth";
 import { useGridCounts } from "../../composables/useGridCounts";
 import { useStickyPage } from "../../composables/useStickyPage";
 import { useUpdateTimer } from "../../composables/useUpdateTimer";
-import { cellKey } from "../../utils/variableGrid/cellKey";
-import { cellsInScope } from "../../utils/variableGrid/selection";
+import {
+  cellsInScope,
+  selectionSummary,
+} from "../../utils/variableGrid/selection";
 import {
   generatedShopFixture,
   smallShopFixture,
   type IShopFixture,
 } from "../../utils/variableGrid/shopFixture";
-import { selectionSummary } from "../../utils/variableGrid/selectionSummary";
 import Button from "../../components/Button.vue";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
 import CountBadge from "../../components/label/CountBadge.vue";

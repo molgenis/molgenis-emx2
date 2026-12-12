@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { MIN_SEARCH_LENGTH } from "../../utils/variableGrid/visibleRows";
+import { MIN_SEARCH_LENGTH } from "../../utils/variableGrid/rows";
 import Checkbox from "../input/Checkbox.vue";
 import InputSearch from "../input/Search.vue";
 
