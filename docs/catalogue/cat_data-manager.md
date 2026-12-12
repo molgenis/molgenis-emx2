@@ -30,6 +30,18 @@ of networks with a common data model such as LifeCycle or LongITools, who can su
 This document assumes you have received login details for upload of your variables and metadata.
 If this is not the case, see the section on [requesting access](#request-access).
 
+## Collection events and topics
+
+The catalogue and its variable grid use two terms that are easy to mix up with other words for the same idea.
+
+A collection event is a moment or period in which a cohort collected data, for example the first visit or a follow-up round.
+Each collection event is a row of the table **Collection events** of your resource.
+Variables refer to it, and the variable grid shows one column for each collection event.
+
+A topic is a term from the **Keywords** ontology that groups variables.
+You add topics to a variable in its *keywords* column.
+The variable grid shows the topics as a tree and lists a variable under every topic it has.
+
 ## Staging areas
 
 The metadata of the resource are first uploaded into what are called the 'staging areas' of the catalogue.

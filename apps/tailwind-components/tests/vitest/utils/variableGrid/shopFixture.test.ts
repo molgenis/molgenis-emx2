@@ -1,0 +1,84 @@
+import { describe, it, expect } from "vitest";
+import {
+  generatedShopFixture,
+  smallShopFixture,
+} from "../../../../app/utils/variableGrid/shopFixture";
+import { variableKey } from "../../../../app/utils/variableGrid/cellKey";
+import type { Count } from "../../../../types/variableGrid";
+
+const none = { sex: [], subpopulations: [] };
+
+function kinds(cells: ReadonlyMap<string, ReadonlyMap<string, Count>>) {
+  return new Set(
+    [...cells.values()].flatMap((r) => [...r.values()]).map((c) => c.kind)
+  );
+}
+
+describe("smallShopFixture", () => {
+  const fixture = smallShopFixture(15);
+
+  it("has about 30 variables in 2 tables, 5 collection events and 2 variable sets", () => {
+    expect(fixture.variables.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(fixture.variables.map((v) => v.table.name)).size).toBe(2);
+    expect(fixture.collectionEvents).toHaveLength(5);
+    expect(
+      new Set(fixture.variables.flatMap((v) => v.variableSet?.name ?? []))
+    ).toEqual(new Set(["Anthropometry", "Blood pressure"]));
+  });
+
+  it("puts one variable under two topics", () => {
+    expect(fixture.variables.some((v) => (v.keywords?.length ?? 0) === 2)).toBe(
+      true
+    );
+  });
+
+  it("counts below threshold and leaves missing cells out", async () => {
+    const { cells, total } = await fixture.countFunction(none);
+    expect(total).toEqual({ kind: "count", n: 240 });
+    expect(kinds(cells)).toEqual(new Set(["count", "belowThreshold"]));
+    const never = cells.get(
+      variableKey({ table: "Questionnaire", name: "never_collected" })
+    );
+    expect(never).toBeUndefined();
+    expect(
+      cells.get(variableKey({ table: "Core", name: "waist" }))?.has("3A")
+    ).toBe(false);
+  });
+
+  it("changes the total for every facet value", async () => {
+    const all = (await fixture.countFunction(none)).total;
+    for (const selection of [
+      ...fixture.sex.map((o) => ({ ...none, sex: [o.name] })),
+      ...fixture.subpopulations.map((o) => ({
+        ...none,
+        subpopulations: [o.name],
+      })),
+      ...fixture.ageGroups.map((o) => ({
+        ...none,
+        ageGroup: { groups: [o.name], at: "1A" },
+      })),
+    ]) {
+      expect((await fixture.countFunction(selection)).total).not.toEqual(all);
+    }
+  });
+});
+
+describe("generatedShopFixture", () => {
+  const fixture = generatedShopFixture(15, 200);
+
+  it("has 10 collection events and answers a count for every variable", async () => {
+    expect(fixture.collectionEvents).toHaveLength(10);
+    expect((await fixture.countFunction(none)).cells.size).toBe(200);
+  });
+
+  it("scales the counts with the facet selection", async () => {
+    const all = await fixture.countFunction(none);
+    const male = await fixture.countFunction({ ...none, sex: ["male"] });
+    expect(male.total).toEqual({ kind: "count", n: 750 });
+    expect(all.total).toEqual({ kind: "count", n: 1500 });
+    const key = variableKey({ table: "Generated", name: "var2" });
+    expect(all.cells.get(key)?.get("E2")).not.toEqual(
+      male.cells.get(key)?.get("E2")
+    );
+  });
+});

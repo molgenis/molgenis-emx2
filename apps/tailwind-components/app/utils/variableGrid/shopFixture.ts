@@ -1,0 +1,422 @@
+import type {
+  Count,
+  CountFunction,
+  IFacetOption,
+  IFacetSelection,
+  IGridVariable,
+  ITopic,
+} from "../../../types/variableGrid";
+import { variableKey } from "./cellKey";
+import { fakeCountFunction } from "./fakeCountFunction";
+import type { IFakeParticipant } from "./fakeCountFunction";
+
+export interface IShopFixture {
+  variables: IGridVariable[];
+  topics: ITopic[];
+  collectionEvents: string[];
+  sex: IFacetOption[];
+  subpopulations: IFacetOption[];
+  ageGroups: IFacetOption[];
+  ageGroupEvents: string[];
+  countFunction: CountFunction;
+}
+
+const SEX: IFacetOption[] = [
+  {
+    name: "female",
+    label: "Female",
+    ontologyTermURI: "https://example.org/terms/female",
+  },
+  { name: "male", label: "Male" },
+];
+const SUBPOPULATIONS: IFacetOption[] = [
+  { name: "GWAS" },
+  { name: "UGLI", ontologyTermURI: "https://example.org/cohorts/ugli" },
+  { name: "DEEP" },
+  { name: "DAG3" },
+];
+const AGE_GROUPS: IFacetOption[] = [
+  { name: "18-29" },
+  { name: "30-39" },
+  { name: "40-49" },
+  { name: "50+" },
+];
+
+const SMALL_EVENTS = ["1A", "1B", "2A", "2B", "3A"];
+const SMALL_AGE_EVENTS = ["1A", "2A", "3A"];
+
+const SMALL_TOPICS: ITopic[] = [
+  {
+    name: "Health",
+    definition: "Measures of physical health.",
+    ontologyTermURI: "https://example.org/topics/health",
+  },
+  { name: "Body measures", parent: { name: "Health" } },
+  {
+    name: "Heart health",
+    parent: { name: "Health" },
+    ontologyTermURI: "https://example.org/topics/heart",
+  },
+  { name: "Lifestyle" },
+  { name: "Diet", parent: { name: "Lifestyle" } },
+  { name: "Smoking", parent: { name: "Lifestyle" } },
+  { name: "Mental health" },
+];
+
+interface ISmallVariable {
+  name: string;
+  table: string;
+  topics: string[];
+  events: string[];
+  percent: number;
+  variableSet?: string;
+  permittedValues?: { value: string; label: string }[];
+}
+
+const all = SMALL_EVENTS;
+const SMALL_VARIABLES: ISmallVariable[] = [
+  {
+    name: "height",
+    table: "Core",
+    topics: ["Body measures"],
+    events: all,
+    percent: 90,
+    variableSet: "Anthropometry",
+  },
+  {
+    name: "weight",
+    table: "Core",
+    topics: ["Body measures"],
+    events: all,
+    percent: 90,
+    variableSet: "Anthropometry",
+  },
+  {
+    name: "bmi",
+    table: "Core",
+    topics: ["Body measures", "Heart health"],
+    events: all,
+    percent: 85,
+    variableSet: "Anthropometry",
+    permittedValues: [
+      { value: "1", label: "Underweight" },
+      { value: "2", label: "Healthy weight" },
+      { value: "3", label: "Overweight" },
+    ],
+  },
+  {
+    name: "waist",
+    table: "Core",
+    topics: ["Body measures"],
+    events: ["1A", "2A"],
+    percent: 60,
+    variableSet: "Anthropometry",
+  },
+  {
+    name: "systolic",
+    table: "Core",
+    topics: ["Heart health"],
+    events: all,
+    percent: 80,
+    variableSet: "Blood pressure",
+  },
+  {
+    name: "diastolic",
+    table: "Core",
+    topics: ["Heart health"],
+    events: all,
+    percent: 80,
+    variableSet: "Blood pressure",
+  },
+  {
+    name: "pulse",
+    table: "Core",
+    topics: ["Heart health"],
+    events: ["1A", "1B", "2A"],
+    percent: 70,
+    variableSet: "Blood pressure",
+  },
+  {
+    name: "ecg_rhythm",
+    table: "Core",
+    topics: ["Heart health"],
+    events: ["2A", "3A"],
+    percent: 6,
+  },
+  {
+    name: "grip_strength",
+    table: "Core",
+    topics: ["Body measures"],
+    events: ["2A", "2B", "3A"],
+    percent: 50,
+  },
+  {
+    name: "lung_volume",
+    table: "Core",
+    topics: ["Health"],
+    events: ["1A", "3A"],
+    percent: 4,
+  },
+  {
+    name: "cholesterol",
+    table: "Core",
+    topics: ["Health", "Heart health"],
+    events: ["1A", "2A", "3A"],
+    percent: 75,
+  },
+  {
+    name: "glucose",
+    table: "Core",
+    topics: ["Health"],
+    events: ["1A", "2A", "3A"],
+    percent: 75,
+  },
+  {
+    name: "smoking_status",
+    table: "Questionnaire",
+    topics: ["Smoking"],
+    events: all,
+    percent: 95,
+    permittedValues: [
+      { value: "0", label: "Never" },
+      { value: "1", label: "Former" },
+      { value: "2", label: "Current" },
+    ],
+  },
+  {
+    name: "cigarettes_per_day",
+    table: "Questionnaire",
+    topics: ["Smoking"],
+    events: ["1A", "2A", "3A"],
+    percent: 25,
+  },
+  {
+    name: "years_smoked",
+    table: "Questionnaire",
+    topics: ["Smoking"],
+    events: ["1A", "2A"],
+    percent: 5,
+  },
+  {
+    name: "fruit_servings",
+    table: "Questionnaire",
+    topics: ["Diet"],
+    events: all,
+    percent: 90,
+  },
+  {
+    name: "vegetable_servings",
+    table: "Questionnaire",
+    topics: ["Diet"],
+    events: all,
+    percent: 90,
+  },
+  {
+    name: "coffee_cups",
+    table: "Questionnaire",
+    topics: ["Diet"],
+    events: ["1A", "1B", "2B"],
+    percent: 70,
+  },
+  {
+    name: "alcohol_units",
+    table: "Questionnaire",
+    topics: ["Diet", "Lifestyle"],
+    events: ["1A", "2A", "3A"],
+    percent: 65,
+  },
+  {
+    name: "physical_activity",
+    table: "Questionnaire",
+    topics: ["Lifestyle"],
+    events: all,
+    percent: 85,
+  },
+  {
+    name: "sleep_hours",
+    table: "Questionnaire",
+    topics: ["Lifestyle"],
+    events: ["1B", "2B", "3A"],
+    percent: 80,
+  },
+  {
+    name: "stress_score",
+    table: "Questionnaire",
+    topics: ["Mental health"],
+    events: ["1B", "2B"],
+    percent: 70,
+  },
+  {
+    name: "anxiety_score",
+    table: "Questionnaire",
+    topics: ["Mental health"],
+    events: ["2B", "3A"],
+    percent: 60,
+  },
+  {
+    name: "depression_score",
+    table: "Questionnaire",
+    topics: ["Mental health"],
+    events: ["2B", "3A"],
+    percent: 60,
+  },
+  {
+    name: "life_satisfaction",
+    table: "Questionnaire",
+    topics: ["Mental health"],
+    events: ["3A"],
+    percent: 55,
+  },
+  {
+    name: "income_band",
+    table: "Questionnaire",
+    topics: [],
+    events: ["1A", "3A"],
+    percent: 50,
+  },
+  {
+    name: "education_level",
+    table: "Questionnaire",
+    topics: [],
+    events: ["1A"],
+    percent: 95,
+  },
+  {
+    name: "family_history_heart",
+    table: "Questionnaire",
+    topics: ["Heart health"],
+    events: ["1A"],
+    percent: 90,
+  },
+  {
+    name: "medication_count",
+    table: "Questionnaire",
+    topics: ["Health"],
+    events: ["1A", "2A", "3A"],
+    percent: 45,
+  },
+  {
+    name: "never_collected",
+    table: "Questionnaire",
+    topics: ["Health"],
+    events: [],
+    percent: 0,
+  },
+];
+
+const PARTICIPANTS = 240;
+
+function smallParticipants(): IFakeParticipant[] {
+  return Array.from({ length: PARTICIPANTS }, (_, p) => ({
+    sex: SEX[p % 2]!.name,
+    subpopulation: SUBPOPULATIONS[(p * 3 + 1) % 4]!.name,
+    ageGroups: Object.fromEntries(
+      SMALL_AGE_EVENTS.map((event, e) => [
+        event,
+        AGE_GROUPS[(p + e * 2 + (p >> 2)) % 4]!.name,
+      ])
+    ),
+    cells: SMALL_VARIABLES.flatMap((v, i) =>
+      v.events
+        .filter((event, e) => (p * 31 + i * 17 + e * 7) % 100 < v.percent)
+        .map((collectionEvent) => ({
+          variable: { table: v.table, name: v.name },
+          collectionEvent,
+        }))
+    ),
+  }));
+}
+
+export function smallShopFixture(threshold: number): IShopFixture {
+  return {
+    variables: SMALL_VARIABLES.map((v) => ({
+      table: { name: v.table },
+      name: v.name,
+      label: v.name.replaceAll("_", " "),
+      description: `Invented description of ${v.name.replaceAll("_", " ")}.`,
+      originalLanguageDescription: `Verzonnen omschrijving van ${v.name.replaceAll(
+        "_",
+        " "
+      )}.`,
+      keywords: v.topics.map((name) => ({ name })),
+      instruments: [{ name: `${v.table} instrument` }],
+      ...(v.permittedValues && { permittedValues: v.permittedValues }),
+      ...(v.variableSet && { variableSet: { name: v.variableSet } }),
+    })),
+    topics: SMALL_TOPICS,
+    collectionEvents: SMALL_EVENTS,
+    sex: SEX,
+    subpopulations: SUBPOPULATIONS,
+    ageGroups: AGE_GROUPS,
+    ageGroupEvents: SMALL_AGE_EVENTS,
+    countFunction: fakeCountFunction({
+      participants: smallParticipants(),
+      threshold,
+    }),
+  };
+}
+
+const GENERATED_EVENTS = Array.from({ length: 10 }, (_, i) => `E${i + 1}`);
+const GENERATED_TOTAL = 1500;
+
+function selectionShare(selection: IFacetSelection): number {
+  const share = (chosen: number, of: number) => (chosen ? chosen / of : 1);
+  const ageIndex = GENERATED_EVENTS.indexOf(selection.ageGroup?.at ?? "");
+  return (
+    share(selection.sex.length, SEX.length) *
+    share(selection.subpopulations.length, SUBPOPULATIONS.length) *
+    share(selection.ageGroup?.groups.length ?? 0, AGE_GROUPS.length) *
+    (selection.ageGroup ? 1 - 0.03 * Math.max(ageIndex, 0) : 1)
+  );
+}
+
+export function generatedShopFixture(
+  threshold: number,
+  size = 5000
+): IShopFixture {
+  const topics: ITopic[] = Array.from({ length: 50 }, (_, i) => ({
+    name: `Topic ${i + 1}`,
+  }));
+  const variables: IGridVariable[] = Array.from({ length: size }, (_, i) => ({
+    table: { name: "Generated" },
+    name: `var${i + 1}`,
+    label: `Variable ${i + 1}`,
+    keywords: [{ name: `Topic ${(i % 50) + 1}` }],
+    ...(i % 10 === 0 && { variableSet: { name: `Set ${(i % 50) + 1}` } }),
+  }));
+  const base = variables.map((v, i) =>
+    GENERATED_EVENTS.flatMap((event, j): [string, number][] =>
+      (i + j) % 7 === 0 ? [] : [[event, 20 + ((i * j) % 900)]]
+    )
+  );
+  const toCount = (n: number): Exclude<Count, { kind: "noData" }> =>
+    n < threshold ? { kind: "belowThreshold" } : { kind: "count", n };
+
+  const countFunction: CountFunction = async (selection) => {
+    await new Promise((resolve) => setTimeout(resolve));
+    const share = selectionShare(selection);
+    const cells = new Map(
+      variables.map((v, i) => [
+        variableKey({ table: v.table.name, name: v.name }),
+        new Map(
+          base[i]!.map(([event, n]): [string, Count] => [
+            event,
+            toCount(Math.round(n * share)),
+          ])
+        ),
+      ])
+    );
+    return { total: toCount(Math.round(GENERATED_TOTAL * share)), cells };
+  };
+
+  return {
+    variables,
+    topics,
+    collectionEvents: GENERATED_EVENTS,
+    sex: SEX,
+    subpopulations: SUBPOPULATIONS,
+    ageGroups: AGE_GROUPS,
+    ageGroupEvents: GENERATED_EVENTS.slice(0, 3),
+    countFunction,
+  };
+}
