@@ -34,21 +34,17 @@ import org.molgenis.emx2.tasks.ScriptTask;
 import org.molgenis.emx2.tasks.Task;
 import org.molgenis.emx2.tasks.TaskServiceInDatabase;
 import org.molgenis.emx2.tasks.TaskStatus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 @Tag("slow")
 class OmopFromOmopTest extends ApiTestBase {
 
   private static final String SOURCE = OmopFromOmopTest.class.getSimpleName();
-  private static final String TARGET = SOURCE + "_derived";
+  private static final String TARGET = SOURCE + "_d";
   private static final String DEMO = SOURCE + "_demo";
   private static final String SCRIPT = SOURCE + " from-omop";
   private static final Path FIXTURE = Path.of("../../tools/omop/tests/fixtures/source");
   private static final Path PACKAGE_ROOT = Path.of("../../tools/omop/src");
   private static final ObjectMapper MAPPER = new ObjectMapper();
-
-  private static final Logger logger = LoggerFactory.getLogger(OmopFromOmopTest.class);
 
   private static ScriptTask finished;
   private static String visitTableId;
@@ -166,7 +162,7 @@ class OmopFromOmopTest extends ApiTestBase {
   }
 
   @Test
-  void anAggregateOverMoreThan50VisitColumnsIsReported() {
+  void anAggregateOverMoreThan50VisitColumnsCountsEveryVisitAndMaxesEveryNumericColumn() {
     List<String> numeric = new ArrayList<>();
     for (JsonNode column : visitColumns()) {
       String type = column.get("columnType").asText();
@@ -178,7 +174,12 @@ class OmopFromOmopTest extends ApiTestBase {
 
     JsonNode result =
         query(DEMO, "{" + visitTableId + "_agg{count max{" + String.join(" ", numeric) + "}}}");
-    logger.info("AGG over {} columns: {}", numeric.size(), result);
+    assertFalse(result.has("errors"), result.toString());
+    JsonNode aggregate = result.at("/data/" + visitTableId + "_agg");
+    assertEquals(1791, aggregate.get("count").asInt());
+    for (String column : numeric) {
+      assertTrue(aggregate.at("/max/" + column).isNumber(), column + ": " + aggregate);
+    }
   }
 
   private static JsonNode visitColumns() {
