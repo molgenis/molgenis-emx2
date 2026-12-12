@@ -67,7 +67,10 @@ export function cellsInScope(scope: SelectionScope, view: IGridView): ICell[] {
   return cells;
 }
 
-function stateOf(selection: ReadonlySet<string>, keys: string[]): CheckState {
+export function stateOf(
+  selection: ReadonlySet<string>,
+  keys: string[]
+): CheckState {
   const selected = keys.filter((k) => selection.has(k)).length;
   if (selected === 0) return "unchecked";
   return selected === keys.length ? "checked" : "indeterminate";

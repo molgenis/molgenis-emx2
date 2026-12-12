@@ -268,4 +268,21 @@ describe("variable grid table", () => {
     expect(rowCells(grid, 3)[2]!.text()).toContain("<15");
     expect(rowCells(grid, 3)[2]!.text()).toContain("fewer than 15");
   });
+
+  it.each([
+    ["checkbox", true],
+    ["cell", false],
+  ] as const)(
+    "with selectionStyle %s cells show a checkbox: %s, and scope checkboxes stay",
+    async (selectionStyle, hasBox) => {
+      const grid = mountGrid({ selectionStyle });
+      const cell = rowCells(grid, 3)[1]!;
+      expect(cell.find("input").exists()).toBe(hasBox);
+      expect(box(grid, "Select all").exists()).toBe(true);
+      expect(box(grid, "Select v1").exists()).toBe(true);
+      if (hasBox) await cell.find("input").setValue(true);
+      else await cell.trigger("click");
+      expect(lastSelection(grid)).toEqual([key("v1", "E1")]);
+    }
+  );
 });

@@ -25,6 +25,7 @@ const spec = `
 | counts | ICountResult, undefined until the first result | |
 | loading | boolean, keeps showing the last counts | false |
 | threshold | number, shown as <15 | |
+| selectionStyle | "checkbox" or "cell" | checkbox |
 | v-model | ReadonlySet<string> of cell keys | |
 
 ## Test Checklist
@@ -47,7 +48,7 @@ const variable = (
   ...(variableSet ? { variableSet: { name: variableSet } } : {}),
 });
 
-const variables = [
+const smallVariables = [
   variable("height", ["Body"], "Anthropometry"),
   variable("weight", ["Body"], "Anthropometry"),
   variable("bmi", ["Body", "Heart"]),
@@ -55,7 +56,7 @@ const variables = [
   variable("smoking", ["Lifestyle"]),
   variable("unmeasured", ["Lifestyle"]),
 ];
-const topics = [
+const smallTopics = [
   { name: "Health" },
   { name: "Body", parent: { name: "Health" } },
   { name: "Heart", parent: { name: "Health" } },
@@ -66,7 +67,7 @@ const n = (count: number): Count => ({ kind: "count", n: count });
 const below: Count = { kind: "belowThreshold" };
 const row = (cells: Record<string, Count>): ReadonlyMap<string, Count> =>
   new Map(Object.entries(cells));
-const counts: ICountResult = {
+const smallCounts: ICountResult = {
   total: { kind: "count", n: 1500 },
   cells: new Map([
     [
@@ -80,19 +81,68 @@ const counts: ICountResult = {
   ]),
 };
 
+const LARGE_EVENTS = Array.from({ length: 10 }, (_, i) => `E${i + 1}`);
+function generated() {
+  const topics = Array.from({ length: 50 }, (_, i) => ({
+    name: `Topic ${i + 1}`,
+  }));
+  const variables = Array.from({ length: 5000 }, (_, i) =>
+    variable(
+      `var${i + 1}`,
+      [`Topic ${(i % 50) + 1}`],
+      i % 10 === 0 ? `Set ${(i % 50) + 1}` : undefined
+    )
+  );
+  const cells = new Map(
+    variables.map((v, i) => [
+      variableKey(ref_(v.name)),
+      row(
+        Object.fromEntries(
+          LARGE_EVENTS.flatMap((e, j): [string, Count][] =>
+            (i + j) % 7 === 0
+              ? []
+              : [[e, (i + j) % 11 === 0 ? below : n(20 + ((i * j) % 900))]]
+          )
+        )
+      ),
+    ])
+  );
+  return {
+    variables,
+    topics,
+    counts: { total: { kind: "count", n: 1500 }, cells } as ICountResult,
+  };
+}
+let largeSet: ReturnType<typeof generated> | undefined;
+
 const selection = ref<ReadonlySet<string>>(new Set());
+const large = ref(false);
+const cellStyle = ref(false);
 const loading = ref(false);
 const noEvents = ref(false);
 const hideWithoutData = ref(true);
 const search = ref("");
 const clicked = ref("");
 
+const data = computed(() => {
+  if (!large.value) {
+    return {
+      variables: smallVariables,
+      topics: smallTopics,
+      counts: smallCounts,
+      events: ["1A", "2A", "3A"],
+    };
+  }
+  largeSet ??= generated();
+  return { ...largeSet, events: LARGE_EVENTS };
+});
+
 const filters = computed<IGridFilters>(() => ({
   search: search.value,
   exact: false,
   topics: [],
-  topicTree: topics,
-  collectionEvents: noEvents.value ? [] : ["1A", "2A", "3A"],
+  topicTree: data.value.topics,
+  collectionEvents: noEvents.value ? [] : data.value.events,
   hideWithoutData: hideWithoutData.value,
 }));
 </script>
@@ -100,6 +150,12 @@ const filters = computed<IGridFilters>(() => ({
 <template>
   <Story title="VariableGridTable" :spec="spec">
     <div class="my-4 flex flex-wrap items-center gap-4 text-title-contrast">
+      <label class="flex items-center gap-2">
+        <InputCheckbox v-model="large" /> 5000 variables, 10 collection events
+      </label>
+      <label class="flex items-center gap-2">
+        <InputCheckbox v-model="cellStyle" /> Cell is the toggle, no checkbox
+      </label>
       <label class="flex items-center gap-2">
         <InputCheckbox v-model="loading" /> Loading
       </label>
@@ -120,9 +176,10 @@ const filters = computed<IGridFilters>(() => ({
     </div>
     <VariableGridTable
       v-model="selection"
-      :variables="variables"
+      :variables="data.variables"
       :filters="filters"
-      :counts="counts"
+      :counts="data.counts"
+      :selection-style="cellStyle ? 'cell' : 'checkbox'"
       :loading="loading"
       :threshold="15"
       @variable-click="clicked = $event.name"

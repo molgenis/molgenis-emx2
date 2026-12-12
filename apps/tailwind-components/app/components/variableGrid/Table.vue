@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUpdated, ref, useId } from "vue";
 import type {
-  CheckState,
   Count,
   ICountResult,
   IGridFilters,
@@ -10,7 +9,11 @@ import type {
   SelectionScope,
 } from "../../../types/variableGrid";
 import { cellKey, refOf, variableKey } from "../../utils/variableGrid/cellKey";
-import { cellsInScope, toggleScope } from "../../utils/variableGrid/selection";
+import {
+  cellsInScope,
+  stateOf,
+  toggleScope,
+} from "../../utils/variableGrid/selection";
 import {
   setCollapseKey,
   tableRows,
@@ -21,13 +24,17 @@ import {
   visibleRows,
 } from "../../utils/variableGrid/visibleRows";
 
-const props = defineProps<{
-  variables: IGridVariable[];
-  filters: IGridFilters;
-  counts?: ICountResult;
-  loading?: boolean;
-  threshold?: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    variables: IGridVariable[];
+    filters: IGridFilters;
+    counts?: ICountResult;
+    loading?: boolean;
+    threshold?: number;
+    selectionStyle?: "checkbox" | "cell";
+  }>(),
+  { selectionStyle: "checkbox" }
+);
 const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{ variableClick: [variable: IGridVariable] }>();
 
@@ -98,14 +105,12 @@ function box(scope: SelectionScope) {
     keys = cellsInScope(scope, view.value).map(cellKey);
     scopeKeys.value.set(id, keys);
   }
-  const selected = keys.filter((k) => selection.value.has(k)).length;
-  const state: CheckState =
-    selected === 0
-      ? "unchecked"
-      : selected === keys.length
-      ? "checked"
-      : "indeterminate";
-  return { state, disabled: keys.length === 0 };
+  const state = stateOf(selection.value, keys);
+  return {
+    modelValue: state === "checked",
+    indeterminate: state === "indeterminate",
+    disabled: keys.length === 0,
+  };
 }
 const cellKeys = new WeakMap<IGridVariable, Map<string, string>>();
 function keyOf(variable: IGridVariable, collectionEvent: string): string {
@@ -291,10 +296,11 @@ function onKeydown(event: KeyboardEvent) {
               @keydown.space.self.prevent="toggle({ kind: 'all' })"
             >
               <span class="inline-flex items-center gap-2">
-                <VariableGridTableScopeBox
-                  label="Select all"
+                <InputCheckbox
+                  tabindex="-1"
+                  aria-label="Select all"
                   v-bind="box({ kind: 'all' })"
-                  @toggle="toggle({ kind: 'all' })"
+                  @update:model-value="toggle({ kind: 'all' })"
                 />
                 Select all
               </span>
@@ -313,10 +319,13 @@ function onKeydown(event: KeyboardEvent) {
               "
             >
               <span class="inline-flex flex-col items-center gap-2">
-                <VariableGridTableScopeBox
-                  :label="`Select ${event}`"
+                <InputCheckbox
+                  tabindex="-1"
+                  :aria-label="`Select ${event}`"
                   v-bind="box({ kind: 'column', collectionEvent: event })"
-                  @toggle="toggle({ kind: 'column', collectionEvent: event })"
+                  @update:model-value="
+                    toggle({ kind: 'column', collectionEvent: event })
+                  "
                 />
                 <span
                   class="whitespace-nowrap [writing-mode:vertical-rl] rotate-180"
@@ -360,10 +369,13 @@ function onKeydown(event: KeyboardEvent) {
                   />
                   {{ row.topic }}
                 </button>
-                <VariableGridTableScopeBox
-                  :label="`Select topic ${row.topic}`"
+                <InputCheckbox
+                  tabindex="-1"
+                  :aria-label="`Select topic ${row.topic}`"
                   v-bind="box({ kind: 'topic', topic: row.topic })"
-                  @toggle="toggle({ kind: 'topic', topic: row.topic })"
+                  @update:model-value="
+                    toggle({ kind: 'topic', topic: row.topic })
+                  "
                 />
               </span>
             </th>
@@ -398,10 +410,11 @@ function onKeydown(event: KeyboardEvent) {
                   />
                   {{ row.set }}
                 </button>
-                <VariableGridTableScopeBox
-                  :label="`Select variable set ${row.set}`"
+                <InputCheckbox
+                  tabindex="-1"
+                  :aria-label="`Select variable set ${row.set}`"
                   v-bind="box({ kind: 'set', set: row.set })"
-                  @toggle="toggle({ kind: 'set', set: row.set })"
+                  @update:model-value="toggle({ kind: 'set', set: row.set })"
                 />
               </span>
             </th>
@@ -425,10 +438,11 @@ function onKeydown(event: KeyboardEvent) {
                   class="flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
-                  <VariableGridTableScopeBox
-                    :label="`Select ${row.variable.name}`"
+                  <InputCheckbox
+                    tabindex="-1"
+                    :aria-label="`Select ${row.variable.name}`"
                     v-bind="box({ kind: 'row', variable: refOf(row.variable) })"
-                    @toggle="
+                    @update:model-value="
                       toggle({ kind: 'row', variable: refOf(row.variable) })
                     "
                   />
@@ -456,6 +470,7 @@ function onKeydown(event: KeyboardEvent) {
                 :count="pending ? undefined : countOf(row.variable, event)"
                 :loading="pending"
                 :threshold="threshold"
+                :selection-style="selectionStyle"
                 :selected="selection.has(keyOf(row.variable, event))"
                 :label="`${row.variable.name} at ${event}`"
                 @toggle="toggleCell(row.variable, event)"
