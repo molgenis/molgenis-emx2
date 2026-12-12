@@ -4,7 +4,6 @@ import type { ICell, IGridVariable, ITopic } from "../../../types/variableGrid";
 import { cellKey } from "../../utils/variableGrid/cellKey";
 import { selectionSummary } from "../../utils/variableGrid/selectionSummary";
 import Button from "../../components/Button.vue";
-import CartButton from "../../components/variableGrid/CartButton.vue";
 import CartPanel from "../../components/variableGrid/CartPanel.vue";
 import VariablePanel from "../../components/variableGrid/VariablePanel.vue";
 
@@ -63,7 +62,12 @@ function remove(removed: ICell[]) {
       aria-haspopup="dialog"
       @click="open = 'variable'"
     />
-    <CartButton :count="count" @click="open = 'cart'" />
+    <Button
+      type="outline"
+      :label="`Show cart (${count})`"
+      aria-haspopup="dialog"
+      @click="open = 'cart'"
+    />
   </div>
 
   <VariablePanel

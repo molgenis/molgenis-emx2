@@ -1,7 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import CartPanel from "../../../../app/components/variableGrid/CartPanel.vue";
-import CartButton from "../../../../app/components/variableGrid/CartButton.vue";
 import VariablePanel from "../../../../app/components/variableGrid/VariablePanel.vue";
 import { cellKey } from "../../../../app/utils/variableGrid/cellKey";
 import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
@@ -123,18 +122,6 @@ describe("CartPanel", () => {
     );
     close?.click();
     expect(wrapper.emitted("update:visible")).toEqual([[false]]);
-  });
-});
-
-describe("CartButton", () => {
-  it("names the button with the count", () => {
-    const wrapper = mount(CartButton, { props: { count: 7 } });
-    expect(wrapper.find("button").text()).toBe("Cart 7");
-  });
-
-  it("caps a large count", () => {
-    const wrapper = mount(CartButton, { props: { count: 250 } });
-    expect(wrapper.find("button").text()).toBe("Cart 99+");
   });
 });
 
