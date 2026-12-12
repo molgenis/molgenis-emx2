@@ -62,7 +62,7 @@ let generated: IShopFixture | undefined;
 const large = ref(false);
 const fixture = computed(() => {
   if (!large.value) return small;
-  generated ??= generatedShopFixture(THRESHOLD);
+  generated ??= generatedShopFixture(THRESHOLD, 5000, 10);
   return generated;
 });
 
