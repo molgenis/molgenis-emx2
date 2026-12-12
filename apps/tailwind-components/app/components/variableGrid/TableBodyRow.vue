@@ -1,27 +1,24 @@
 <script setup lang="ts">
 import type { Count, IGridVariable } from "../../../types/variableGrid";
+import { ROW_HEIGHT } from "../../utils/variableGrid/gridWindow";
 
 const NO_DATA: Count = { kind: "noData" };
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";
 
-const props = withDefaults(
-  defineProps<{
-    variable: IGridVariable;
-    depth: number;
-    rowIndex: number;
-    events: string[];
-    counts?: ReadonlyMap<string, Count>;
-    pending: boolean;
-    threshold?: number;
-    selectionStyle?: "checkbox" | "cell";
-    mask: string;
-    checked: boolean;
-    indeterminate: boolean;
-    disabled: boolean;
-  }>(),
-  { selectionStyle: "checkbox" }
-);
+defineProps<{
+  variable: IGridVariable;
+  depth: number;
+  rowIndex: number;
+  events: string[];
+  counts?: ReadonlyMap<string, Count>;
+  pending: boolean;
+  threshold?: number;
+  mask: string;
+  checked: boolean;
+  indeterminate: boolean;
+  disabled: boolean;
+}>();
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
   toggleCell: [collectionEvent: string];
@@ -30,20 +27,24 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <tr role="row" :aria-rowindex="rowIndex + 1">
+  <tr
+    role="row"
+    :aria-rowindex="rowIndex + 1"
+    :style="{ height: `${ROW_HEIGHT}px` }"
+  >
     <th
       role="rowheader"
       scope="row"
       :data-row="rowIndex"
       data-col="0"
       tabindex="-1"
-      class="sticky left-0 border border-theme bg-table px-2 py-1 text-left font-normal"
+      class="sticky left-0 border border-theme bg-table px-2 py-0 text-left font-normal"
       :class="focusRing"
       @keydown.enter.self.prevent="emit('variableClick', variable)"
       @keydown.space.exact.self.prevent="emit('toggleRow')"
     >
       <span
-        class="flex items-center gap-2"
+        class="flex max-h-12 items-center gap-2 overflow-hidden"
         :style="{ paddingLeft: `${depth * 1.25}rem` }"
       >
         <InputCheckbox
@@ -63,7 +64,7 @@ const emit = defineEmits<{
           >
             {{ variable.name }}
           </button>
-          <span v-if="variable.label" class="text-body-sm">
+          <span v-if="variable.label" class="truncate text-body-sm">
             {{ variable.label }}
           </span>
         </span>
@@ -76,8 +77,7 @@ const emit = defineEmits<{
       :data-col="col + 1"
       :count="pending ? undefined : counts?.get(event) ?? NO_DATA"
       :loading="pending"
-      :threshold="props.threshold"
-      :selection-style="selectionStyle"
+      :threshold="threshold"
       :selected="mask[col] === '1'"
       :label="`${variable.name} at ${event}`"
       @toggle="emit('toggleCell', event)"

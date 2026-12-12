@@ -16,12 +16,16 @@ function searchableText(variable: IGridVariable, exact: boolean): string[] {
   );
 }
 
+export function isSearching(filters: IGridFilters): boolean {
+  return filters.search.trim().length >= MIN_SEARCH_LENGTH;
+}
+
 export function visibleRows(
   variables: IGridVariable[],
   filters: IGridFilters
 ): IGridVariable[] {
   const term = filters.search.trim().toLowerCase();
-  const searching = term.length >= MIN_SEARCH_LENGTH;
+  const searching = isSearching(filters);
   const topics = filters.topics.length
     ? new Set(
         filters.topics.flatMap((t) => [

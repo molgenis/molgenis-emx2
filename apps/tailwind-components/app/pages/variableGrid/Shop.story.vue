@@ -38,7 +38,7 @@ const spec = `
 - Grid with counts, "<15" below the threshold, total participants, collapsible variable sets
 - Cart panel grouped by topic with a count badge, variable panel, one panel open at a time
 - Mock manager switch that shows "Add all variables"
-- Switch to 5000 variables in 10 collection events and read how long the last update took
+- Switch to 37,000 variables in 26 collection events and read how long the last update took
 
 ## Test Checklist
 - [ ] Every facet value changes the counts
@@ -46,7 +46,7 @@ const spec = `
 - [ ] The cart keeps hidden cells; Clear and Remove work
 - [ ] Opening the cart closes the variable panel
 - [ ] Tab through the facets, the tree, the grid and both panels in every theme
-- [ ] 5000 variables: the update readout stays under 200 ms for ticking a cell and changing a facet
+- [ ] 37,000 variables: the update readout stays under 200 ms for ticking a cell and changing a facet
 `;
 
 const THRESHOLD = 15;
@@ -62,7 +62,7 @@ let generated: IShopFixture | undefined;
 const large = ref(false);
 const fixture = computed(() => {
   if (!large.value) return small;
-  generated ??= generatedShopFixture(THRESHOLD, 5000, 10);
+  generated ??= generatedShopFixture(THRESHOLD);
   return generated;
 });
 
@@ -99,7 +99,6 @@ const exact = ref(false);
 const hideWithoutData = ref(true);
 const selectedTopics = ref<string[]>([]);
 const collapsed = ref(false);
-const cellStyle = ref(false);
 const manager = ref(false);
 const open = ref<"variable" | "cart">();
 const shown = ref<IGridVariable>();
@@ -172,14 +171,7 @@ function addAllVariables() {
           :modelValue="large"
           @update:modelValue="large = $event === true"
         />
-        5000 variables, 10 collection events
-      </label>
-      <label class="flex cursor-pointer items-center gap-2">
-        <Checkbox
-          :modelValue="cellStyle"
-          @update:modelValue="cellStyle = $event === true"
-        />
-        Cell is the toggle, no checkbox
+        37,000 variables, 26 collection events
       </label>
       <label class="flex cursor-pointer items-center gap-2">
         <Checkbox
@@ -269,7 +261,6 @@ function addAllVariables() {
           :counts="counts"
           :loading="loading"
           :threshold="THRESHOLD"
-          :selection-style="cellStyle ? 'cell' : 'checkbox'"
           @variable-click="openVariable"
         />
       </div>
