@@ -20,6 +20,24 @@ import type {
 
 enableAutoUnmount(afterEach);
 
+const frames: FrameRequestCallback[] = [];
+const runFrames = () => {
+  while (frames.length) frames.shift()!(0);
+};
+const heldFrames = () =>
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+    frames.push(cb);
+    return frames.length;
+  });
+beforeEach(() => {
+  frames.length = 0;
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+    cb(0);
+    return 0;
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
 const variable = (name: string, set?: string): IGridVariable => ({
   table: { name: "Shop" },
   name,
@@ -1088,6 +1106,23 @@ describe("variable grid table", () => {
       const grid = await mountStack(vars, tree, searching);
       await clickHeading(grid, "Main2");
       expect(shownNames(grid)).toEqual(["v4"]);
+    });
+
+    it("flips the chevron and marks the heading busy before the work runs", async () => {
+      const grid = await mountStack();
+      heldFrames();
+      const heading = () =>
+        grid
+          .findAll("tbody th[aria-expanded]")
+          .find((h) => h.text().startsWith("Sub1a"))!;
+      await heading().find("button").trigger("click");
+      expect(heading().attributes("aria-expanded")).toBe("false");
+      expect(heading().attributes("aria-busy")).toBe("true");
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+      runFrames();
+      await flushPromises();
+      expect(heading().attributes("aria-busy")).toBeUndefined();
+      expect(shownNames(grid)).toEqual(["v3"]);
     });
 
     it("opens the first topic with a match when a search leaves the open one empty", async () => {
