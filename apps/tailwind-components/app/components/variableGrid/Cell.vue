@@ -1,20 +1,30 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { Count } from "../../../types/variableGrid";
 
-defineProps<{
+const props = defineProps<{
   count?: Count;
   loading: boolean;
   selected: boolean;
   label: string;
+  threshold?: number;
 }>();
-defineEmits<{ toggle: [] }>();
+const emit = defineEmits<{ toggle: [] }>();
+
+const hasData = computed(() => !!props.count && props.count.kind !== "noData");
+function onSpace() {
+  if (hasData.value) emit("toggle");
+}
 </script>
 
 <template>
   <td
     role="gridcell"
+    tabindex="-1"
+    :aria-selected="hasData ? selected : undefined"
     class="border border-theme px-2 py-1 text-center text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
     :class="{ 'bg-hover': selected }"
+    @keydown.space.self.prevent="onSpace"
   >
     <span
       v-if="loading"
@@ -32,7 +42,12 @@ defineEmits<{ toggle: [] }>();
         :model-value="selected"
         @update:model-value="$emit('toggle')"
       />
-      {{ count.kind === "count" ? count.n : "<threshold" }}
+      <template v-if="count.kind === 'count'">{{ count.n }}</template>
+      <template v-else-if="threshold !== undefined">
+        <span aria-hidden="true">&lt;{{ threshold }}</span>
+        <span class="sr-only">fewer than {{ threshold }}</span>
+      </template>
+      <template v-else>&lt;threshold</template>
     </span>
   </td>
 </template>

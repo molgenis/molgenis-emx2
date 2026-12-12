@@ -1,21 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, onMounted, onUpdated, ref, useId } from "vue";
 import type {
+  CheckState,
   Count,
   ICountResult,
-  IGridCollectionEvent,
   IGridFilters,
   IGridVariable,
   IGridView,
-  ITopic,
   SelectionScope,
 } from "../../../types/variableGrid";
 import { cellKey, refOf, variableKey } from "../../utils/variableGrid/cellKey";
-import {
-  cellsInScope,
-  checkState,
-  toggleScope,
-} from "../../utils/variableGrid/selection";
+import { cellsInScope, toggleScope } from "../../utils/variableGrid/selection";
 import {
   setCollapseKey,
   tableRows,
@@ -28,10 +23,10 @@ import {
 
 const props = defineProps<{
   variables: IGridVariable[];
-  topics: ITopic[];
-  collectionEvents: IGridCollectionEvent[];
   filters: IGridFilters;
   counts?: ICountResult;
+  loading?: boolean;
+  threshold?: number;
 }>();
 const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{ variableClick: [variable: IGridVariable] }>();
@@ -43,14 +38,15 @@ const NO_COUNTS: ICountResult = {
 const NO_DATA: Count = { kind: "noData" };
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";
+const hintId = useId();
 
 const collapsedTopics = ref<ReadonlySet<string>>(new Set());
 const collapsedSets = ref<ReadonlySet<string>>(new Set());
-const activeRow = ref(0);
-const activeCol = ref(0);
 const gridEl = ref<HTMLElement | null>(null);
 
-const loading = computed(() => props.counts === undefined);
+const pending = computed(() => props.counts === undefined);
+const busy = computed(() => props.loading || pending.value);
+const topics = computed(() => props.filters.topicTree);
 const filtered = computed(() => ({ ...props.filters, counts: props.counts }));
 const rows = computed(() => visibleRows(props.variables, filtered.value));
 const events = computed(() =>
@@ -58,7 +54,7 @@ const events = computed(() =>
 );
 const view = computed<IGridView>(() => ({
   variables: props.variables,
-  topics: props.topics,
+  topics: topics.value,
   collectionEvents: props.filters.collectionEvents,
   visibleVariables: new Set(rows.value.map((v) => variableKey(refOf(v)))),
   visibleCollectionEvents: new Set(events.value),
@@ -67,7 +63,7 @@ const view = computed<IGridView>(() => ({
 const body = computed(() =>
   tableRows(
     rows.value,
-    props.topics,
+    topics.value,
     collapsedTopics.value,
     collapsedSets.value
   )
@@ -87,14 +83,40 @@ const foundMessage = computed(
 const totalMessage = computed(() => {
   const total = props.counts?.total;
   if (!total) return "Participants: loading";
-  return `Participants: ${total.kind === "count" ? total.n : "<threshold"}`;
+  const below = `<${props.threshold ?? "threshold"}`;
+  return `Participants: ${total.kind === "count" ? total.n : below}`;
 });
 
+const scopeKeys = computed(() => {
+  void view.value;
+  return new Map<string, string[]>();
+});
 function box(scope: SelectionScope) {
-  return {
-    state: checkState(selection.value, scope, view.value),
-    disabled: cellsInScope(scope, view.value).length === 0,
-  };
+  const id = JSON.stringify(scope);
+  let keys = scopeKeys.value.get(id);
+  if (!keys) {
+    keys = cellsInScope(scope, view.value).map(cellKey);
+    scopeKeys.value.set(id, keys);
+  }
+  const selected = keys.filter((k) => selection.value.has(k)).length;
+  const state: CheckState =
+    selected === 0
+      ? "unchecked"
+      : selected === keys.length
+      ? "checked"
+      : "indeterminate";
+  return { state, disabled: keys.length === 0 };
+}
+const cellKeys = new WeakMap<IGridVariable, Map<string, string>>();
+function keyOf(variable: IGridVariable, collectionEvent: string): string {
+  const perEvent = cellKeys.get(variable) ?? new Map<string, string>();
+  cellKeys.set(variable, perEvent);
+  let key = perEvent.get(collectionEvent);
+  if (key === undefined) {
+    key = cellKey({ variable: refOf(variable), collectionEvent });
+    perEvent.set(collectionEvent, key);
+  }
+  return key;
 }
 function toggle(scope: SelectionScope) {
   selection.value = toggleScope(selection.value, scope, view.value);
@@ -142,34 +164,52 @@ function rowLength(row: number): number {
   const entry = body.value[row - 1];
   return row === 0 || entry?.kind === "variable" ? events.value.length + 1 : 1;
 }
-const stopRow = computed(() => Math.min(activeRow.value, body.value.length));
-const stopCol = computed(() =>
-  Math.min(activeCol.value, rowLength(stopRow.value) - 1)
-);
-function tabindex(row: number, col: number) {
-  return row === stopRow.value && col === stopCol.value ? 0 : -1;
+function cellAt(row: number, col: number) {
+  return gridEl.value?.querySelector<HTMLElement>(
+    `[data-row="${row}"][data-col="${col}"]`
+  );
 }
+let stopRow = 0;
+let stopCol = 0;
+let wantedCol = 0;
+let moving = false;
+function setStop(cell: HTMLElement) {
+  const old = gridEl.value?.querySelector<HTMLElement>('[tabindex="0"]');
+  if (old !== cell) old?.setAttribute("tabindex", "-1");
+  cell.setAttribute("tabindex", "0");
+  stopRow = Number(cell.dataset.row);
+  stopCol = Number(cell.dataset.col);
+}
+function ensureStop() {
+  if (!gridEl.value || gridEl.value.querySelector('[tabindex="0"]')) return;
+  const row = Math.min(stopRow, body.value.length);
+  const cell =
+    cellAt(row, Math.min(stopCol, rowLength(row) - 1)) ?? cellAt(0, 0);
+  if (cell) setStop(cell);
+}
+onMounted(ensureStop);
+onUpdated(ensureStop);
 
 function positionOf(target: EventTarget | null) {
   const cell = (target as HTMLElement | null)?.closest<HTMLElement>(
     "[data-row]"
   );
   return cell
-    ? { row: Number(cell.dataset.row), col: Number(cell.dataset.col) }
+    ? { cell, row: Number(cell.dataset.row), col: Number(cell.dataset.col) }
     : undefined;
 }
 function onFocusin(event: FocusEvent) {
   const position = positionOf(event.target);
-  if (position) {
-    activeRow.value = position.row;
-    activeCol.value = position.col;
-  }
+  if (!position) return;
+  setStop(position.cell);
+  if (!moving) wantedCol = position.col;
 }
-async function onKeydown(event: KeyboardEvent) {
+function onKeydown(event: KeyboardEvent) {
   const from = positionOf(event.target);
   if (!from) return;
   const lastRow = body.value.length;
   let { row, col } = from;
+  let vertical = false;
   switch (event.key) {
     case "ArrowRight":
       col += 1;
@@ -179,9 +219,11 @@ async function onKeydown(event: KeyboardEvent) {
       break;
     case "ArrowDown":
       row += 1;
+      vertical = true;
       break;
     case "ArrowUp":
       row -= 1;
+      vertical = true;
       break;
     case "Home":
       col = 0;
@@ -199,13 +241,14 @@ async function onKeydown(event: KeyboardEvent) {
   }
   event.preventDefault();
   row = Math.max(0, Math.min(row, lastRow));
-  col = Math.max(0, Math.min(col, rowLength(row) - 1));
-  activeRow.value = row;
-  activeCol.value = col;
-  await nextTick();
-  gridEl.value
-    ?.querySelector<HTMLElement>(`[data-row="${row}"][data-col="${col}"]`)
-    ?.focus();
+  col = Math.max(0, Math.min(vertical ? wantedCol : col, rowLength(row) - 1));
+  if (!vertical) wantedCol = col;
+  const target = cellAt(row, col);
+  if (!target) return;
+  setStop(target);
+  moving = true;
+  target.focus();
+  moving = false;
 }
 </script>
 
@@ -214,16 +257,24 @@ async function onKeydown(event: KeyboardEvent) {
     <p class="mb-2 flex gap-4 text-title-contrast" role="status">
       <span>{{ foundMessage }}</span>
       <span>{{ totalMessage }}</span>
+      <span v-if="loading">Updating counts</span>
     </p>
     <p v-if="emptyMessage" class="p-4 text-title-contrast">
       {{ emptyMessage }}
     </p>
-    <div v-else class="max-h-[70vh] overflow-auto border border-theme">
+    <p v-else :id="hintId" class="mb-2 text-body-sm text-title-contrast">
+      Arrow keys move, Space selects, Enter opens or expands.
+    </p>
+    <div
+      v-if="!emptyMessage"
+      class="max-h-[70vh] overflow-auto border border-theme"
+    >
       <table
         ref="gridEl"
         role="grid"
         aria-label="Variables by collection event"
-        :aria-busy="loading"
+        :aria-busy="busy"
+        :aria-describedby="hintId"
         class="border-separate border-spacing-0 bg-table text-table-row"
         @keydown="onKeydown"
         @focusin="onFocusin"
@@ -234,7 +285,7 @@ async function onKeydown(event: KeyboardEvent) {
               role="columnheader"
               data-row="0"
               data-col="0"
-              :tabindex="tabindex(0, 0)"
+              tabindex="-1"
               class="sticky left-0 top-0 z-20 border border-theme bg-table px-2 py-1 text-left text-table-column-header"
               :class="focusRing"
               @keydown.space.self.prevent="toggle({ kind: 'all' })"
@@ -254,7 +305,7 @@ async function onKeydown(event: KeyboardEvent) {
               role="columnheader"
               data-row="0"
               :data-col="index + 1"
-              :tabindex="tabindex(0, index + 1)"
+              tabindex="-1"
               class="sticky top-0 z-10 border border-theme bg-table px-2 py-1 text-table-column-header"
               :class="focusRing"
               @keydown.space.self.prevent="
@@ -285,7 +336,8 @@ async function onKeydown(event: KeyboardEvent) {
               :colspan="events.length + 1"
               :data-row="index + 1"
               data-col="0"
-              :tabindex="tabindex(index + 1, 0)"
+              tabindex="-1"
+              :aria-expanded="!row.collapsed"
               class="border border-theme bg-content px-2 py-1 text-left font-bold text-title-contrast"
               :class="focusRing"
               @keydown.enter.self.prevent="toggleTopic(row.topic)"
@@ -322,7 +374,8 @@ async function onKeydown(event: KeyboardEvent) {
               :colspan="events.length + 1"
               :data-row="index + 1"
               data-col="0"
-              :tabindex="tabindex(index + 1, 0)"
+              tabindex="-1"
+              :aria-expanded="!row.collapsed"
               class="border border-theme bg-content px-2 py-1 text-left text-title-contrast"
               :class="focusRing"
               @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
@@ -358,7 +411,7 @@ async function onKeydown(event: KeyboardEvent) {
                 scope="row"
                 :data-row="index + 1"
                 data-col="0"
-                :tabindex="tabindex(index + 1, 0)"
+                tabindex="-1"
                 class="sticky left-0 border border-theme bg-table px-2 py-1 text-left font-normal"
                 :class="focusRing"
                 @keydown.enter.self.prevent="
@@ -388,7 +441,7 @@ async function onKeydown(event: KeyboardEvent) {
                     >
                       {{ row.variable.name }}
                     </button>
-                    <span v-if="row.variable.label" class="text-sm">
+                    <span v-if="row.variable.label" class="text-body-sm">
                       {{ row.variable.label }}
                     </span>
                   </span>
@@ -399,20 +452,13 @@ async function onKeydown(event: KeyboardEvent) {
                 :key="event"
                 :data-row="index + 1"
                 :data-col="col + 1"
-                :tabindex="tabindex(index + 1, col + 1)"
-                :count="loading ? undefined : countOf(row.variable, event)"
-                :loading="loading"
-                :selected="
-                  selection.has(
-                    cellKey({
-                      variable: refOf(row.variable),
-                      collectionEvent: event,
-                    })
-                  )
-                "
+                tabindex="-1"
+                :count="pending ? undefined : countOf(row.variable, event)"
+                :loading="pending"
+                :threshold="threshold"
+                :selected="selection.has(keyOf(row.variable, event))"
                 :label="`${row.variable.name} at ${event}`"
                 @toggle="toggleCell(row.variable, event)"
-                @keydown.space.self.prevent="toggleCell(row.variable, event)"
               />
             </template>
           </tr>

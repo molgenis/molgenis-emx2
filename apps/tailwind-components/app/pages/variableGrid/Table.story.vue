@@ -21,10 +21,10 @@ const spec = `
 | Prop | Type | Default |
 |------|------|---------|
 | variables | IGridVariable[] | |
-| topics | ITopic[] | |
-| collectionEvents | IGridCollectionEvent[] | |
 | filters | IGridFilters | |
-| counts | ICountResult or undefined while loading | |
+| counts | ICountResult, undefined until the first result | |
+| loading | boolean, keeps showing the last counts | false |
+| threshold | number, shown as <15 | |
 | v-model | ReadonlySet<string> of cell keys | |
 
 ## Test Checklist
@@ -61,7 +61,6 @@ const topics = [
   { name: "Heart", parent: { name: "Health" } },
   { name: "Lifestyle" },
 ];
-const collectionEvents = [{ name: "1A" }, { name: "2A" }, { name: "3A" }];
 
 const n = (count: number): Count => ({ kind: "count", n: count });
 const below: Count = { kind: "belowThreshold" };
@@ -122,10 +121,10 @@ const filters = computed<IGridFilters>(() => ({
     <VariableGridTable
       v-model="selection"
       :variables="variables"
-      :topics="topics"
-      :collection-events="collectionEvents"
       :filters="filters"
-      :counts="loading ? undefined : counts"
+      :counts="counts"
+      :loading="loading"
+      :threshold="15"
       @variable-click="clicked = $event.name"
     />
     <p class="mt-4 text-title-contrast">
