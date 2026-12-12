@@ -54,6 +54,7 @@ export type SelectionScope =
   | { kind: "row"; variable: IVariableRef }
   | { kind: "column"; collectionEvent: string }
   | { kind: "topic"; topic: string }
+  | { kind: "topicEvent"; topic: string; collectionEvent: string }
   | { kind: "set"; set: string }
   | { kind: "all" }
   | { kind: "everything" };

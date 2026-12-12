@@ -35,7 +35,7 @@ import {
 } from "../../utils/variableGrid/gridWindow";
 import { collapseScrollTarget } from "../../utils/variableGrid/collapseScroll";
 import { eventCellKeys } from "../../utils/variableGrid/eventCells";
-import { countLabel, topicCounts } from "../../utils/variableGrid/topicCounts";
+import { countLabel, rowsByTopic } from "../../utils/variableGrid/topicCounts";
 import {
   FRESH_TOPICS,
   collapseAll,
@@ -58,6 +58,7 @@ import {
   topicSteps,
 } from "../../utils/variableGrid/topicNavigation";
 import {
+  flatVariableRows,
   setCollapseKey,
   tableRows,
   type TableRow,
@@ -76,6 +77,8 @@ const props = defineProps<{
   pageScroll?: boolean;
   stickyTop?: number;
   stickyLeft?: number;
+  topicHeader?: boolean;
+  flat?: boolean;
   topicBar?: "band" | "stack";
   mainTopics?: boolean;
 }>();
@@ -163,7 +166,14 @@ watch(topics, () => {
   chosenTopic.value = undefined;
   topicState.value = FRESH_TOPICS;
 });
-const topicTotals = computed(() => topicCounts(rows.value, topics.value));
+const topicRowsMap = computed(() => rowsByTopic(rows.value, topics.value));
+const topicTotals = computed(
+  () =>
+    new Map([...topicRowsMap.value].map(([name, list]) => [name, list.length]))
+);
+const headerRows = computed(
+  () => stackMode.value && props.topicHeader === true && !props.flat
+);
 const shownTopics = computed(() => new Set(navTopics.value));
 const expanded = computed(() => {
   if (props.mainTopics) {
@@ -189,14 +199,18 @@ const collapsedTopics = computed(
     )
 );
 const body = computed(() =>
-  tableRows(
-    rows.value,
-    topics.value,
-    collapsedTopics.value,
-    collapsedSets.value
-  )
+  props.flat
+    ? flatVariableRows(rows.value, topics.value)
+    : tableRows(
+        rows.value,
+        topics.value,
+        collapsedTopics.value,
+        collapsedSets.value,
+        headerRows.value
+      )
 );
 const openRows = computed(() => {
+  if (props.flat) return rows.value;
   const known = new Set(topics.value.map((t) => t.name));
   return rows.value.filter(
     (v) =>
@@ -241,15 +255,19 @@ function keysOf(scope: SelectionScope): string[] {
   const id = scopeId(scope);
   let keys = cache.get(id);
   if (!keys) {
-    keys =
-      scope.kind === "column"
-        ? eventCellKeys(
-            openRows.value,
-            scope.collectionEvent,
-            toRaw(props.counts ?? NO_COUNTS).cells,
-            idOf
-          )
-        : cellsInScope(scope, view.value).map(cellKey);
+    const cells = toRaw(props.counts ?? NO_COUNTS).cells;
+    if (scope.kind === "column") {
+      keys = eventCellKeys(openRows.value, scope.collectionEvent, cells, idOf);
+    } else if (scope.kind === "topicEvent") {
+      keys = eventCellKeys(
+        topicRowsMap.value.get(scope.topic) ?? [],
+        scope.collectionEvent,
+        cells,
+        idOf
+      );
+    } else {
+      keys = cellsInScope(scope, view.value).map(cellKey);
+    }
     cache.set(id, keys);
   }
   return keys;
@@ -413,6 +431,8 @@ function rowKey(row: TableRow): string {
       return JSON.stringify([row.kind, row.topic]);
     case "set":
       return JSON.stringify([row.kind, row.topic, row.set]);
+    case "header":
+      return JSON.stringify([row.kind, row.topic]);
     case "variable":
       return JSON.stringify([row.kind, row.topic, refOf(row.variable)]);
   }
@@ -475,7 +495,7 @@ const topicIndex = computed(() => {
   return found;
 });
 const pinned = computed(() => {
-  if (!stackMode.value) return undefined;
+  if (!stackMode.value || props.flat) return undefined;
   const topic = nextHeading(stack.value, navTopics.value, topics.value);
   if (topic === undefined) return undefined;
   const index = topicIndex.value.get(topic);
@@ -1033,6 +1053,7 @@ const columnCount = (event: string) =>
                       </ul>
                     </details>
                     <InputCheckbox
+                      v-if="!headerRows"
                       tabindex="-1"
                       :aria-label="`Select topic ${entry.name}`"
                       v-bind="box({ kind: 'topic', topic: entry.name })"
@@ -1144,6 +1165,7 @@ const columnCount = (event: string) =>
                     · {{ countLabel(topicTotals.get(row.topic) ?? 0) }}
                   </span>
                   <InputCheckbox
+                    v-if="!headerRows"
                     tabindex="-1"
                     :aria-label="`Select topic ${row.topic}`"
                     v-bind="box({ kind: 'topic', topic: row.topic })"
@@ -1153,6 +1175,68 @@ const columnCount = (event: string) =>
                   />
                 </span>
               </th>
+              <template v-else-if="row.kind === 'header'">
+                <th
+                  role="rowheader"
+                  scope="row"
+                  :data-row="windowStart + offset + 1"
+                  data-col="0"
+                  tabindex="-1"
+                  class="sticky left-[var(--grid-sticky-left,0px)] z-10 h-12 border border-theme bg-table px-2 py-0 text-left font-normal"
+                  :class="focusRing"
+                  @keydown.space.exact.self.prevent="
+                    toggle({ kind: 'topic', topic: row.topic })
+                  "
+                >
+                  <span
+                    class="inline-flex items-center gap-2"
+                    :style="indent(row.depth)"
+                  >
+                    <InputCheckbox
+                      tabindex="-1"
+                      :aria-label="`Select all in ${row.topic}`"
+                      v-bind="box({ kind: 'topic', topic: row.topic })"
+                      @update:model-value="
+                        toggle({ kind: 'topic', topic: row.topic })
+                      "
+                    />
+                    Select all in {{ row.topic }}
+                  </span>
+                </th>
+                <th
+                  v-for="event in events"
+                  :key="event"
+                  scope="col"
+                  class="h-12 border border-theme bg-table px-1 py-0 font-normal text-table-column-header"
+                >
+                  <span class="flex flex-col items-center gap-1">
+                    <InputCheckbox
+                      tabindex="-1"
+                      :aria-label="`Select ${event} in ${row.topic}`"
+                      v-bind="
+                        box({
+                          kind: 'topicEvent',
+                          topic: row.topic,
+                          collectionEvent: event,
+                        })
+                      "
+                      @update:model-value="
+                        toggle({
+                          kind: 'topicEvent',
+                          topic: row.topic,
+                          collectionEvent: event,
+                        })
+                      "
+                    />
+                    <span
+                      class="block max-w-10 truncate text-body-xs"
+                      :title="event"
+                    >
+                      {{ event }}
+                    </span>
+                  </span>
+                </th>
+              </template>
               <th
                 v-else-if="row.kind === 'set'"
                 role="rowheader"
@@ -1200,6 +1284,7 @@ const columnCount = (event: string) =>
               v-else
               :variable="row.variable"
               :depth="stackMode ? 0 : row.depth"
+              :topic-label="flat ? row.topic : undefined"
               :row-index="windowStart + offset + 1"
               :events="events"
               :counts="countsOf(row.variable)"

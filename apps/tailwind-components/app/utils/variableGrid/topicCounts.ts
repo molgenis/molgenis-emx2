@@ -1,20 +1,33 @@
 import type { IGridVariable, ITopic } from "../../../types/variableGrid";
 import { topicPath } from "./topicNavigation";
 
-export function topicCounts(
+export function rowsByTopic(
   rows: IGridVariable[],
   topics: ITopic[]
-): Map<string, number> {
+): Map<string, IGridVariable[]> {
   const known = new Set(topics.map((t) => t.name));
-  const counts = new Map<string, number>();
+  const byTopic = new Map<string, IGridVariable[]>();
   for (const row of rows) {
     const names = new Set<string>();
     for (const { name } of row.keywords ?? []) {
       if (known.has(name)) topicPath(name, topics).forEach((n) => names.add(n));
     }
-    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    for (const name of names) {
+      const list = byTopic.get(name);
+      if (list) list.push(row);
+      else byTopic.set(name, [row]);
+    }
   }
-  return counts;
+  return byTopic;
+}
+
+export function topicCounts(
+  rows: IGridVariable[],
+  topics: ITopic[]
+): Map<string, number> {
+  return new Map(
+    [...rowsByTopic(rows, topics)].map(([name, list]) => [name, list.length])
+  );
 }
 
 export function countLabel(count: number): string {

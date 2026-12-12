@@ -17,10 +17,19 @@ import {
   smallShopFixture,
   type IShopFixture,
 } from "../../utils/variableGrid/shopFixture";
+import {
+  modeAfterSearch,
+  type GridMode,
+} from "../../utils/variableGrid/searchMode";
+import {
+  selectionSummary,
+  summaryLine,
+} from "../../utils/variableGrid/selectionSummary";
 import { rootOf, topicPath } from "../../utils/variableGrid/topicNavigation";
 import { topicsToTreeNodes } from "../../utils/variableGrid/topicNodes";
 import BaseIcon from "../../components/BaseIcon.vue";
 import Button from "../../components/Button.vue";
+import ButtonBar from "../../components/ButtonBar.vue";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
 import InfoLink from "../../components/InfoLink.vue";
 import Checkbox from "../../components/input/Checkbox.vue";
@@ -99,6 +108,12 @@ const selection = ref<ReadonlySet<string>>(new Set());
 const search = ref("");
 const exact = ref(false);
 const hideWithoutData = ref(true);
+const selectedOnly = ref(false);
+const topicHeader = ref(true);
+const mode = ref<GridMode>("browse");
+watch(search, (next, before) => {
+  mode.value = modeAfterSearch(before, next, mode.value);
+});
 const collapsed = ref(false);
 const manager = ref(false);
 const open = ref<"variable" | "cart" | "filters" | "topics">();
@@ -165,12 +180,22 @@ const filters = computed<IGridFilters>(() => ({
   topicTree: fixture.value.topics,
   collectionEvents: facetState.value.selectedEvents.value,
   hideWithoutData: hideWithoutData.value,
+  selectedOnly: selectedOnly.value ? selection.value : undefined,
 }));
 const railNodes = computed(() =>
   topicsToTreeNodes(
     fixture.value.topics.filter(
       (t) =>
         !t.parent || rootOf(t.name, fixture.value.topics) === view.value.main
+    )
+  )
+);
+const cartLine = computed(() =>
+  summaryLine(
+    selectionSummary(
+      selection.value,
+      fixture.value.variables,
+      fixture.value.collectionEvents
     )
   )
 );
@@ -183,6 +208,8 @@ const activeFilterCount = computed(
 
 watch(large, () => {
   selection.value = new Set();
+  selectedOnly.value = false;
+  mode.value = "browse";
   search.value = "";
   open.value = undefined;
 });
@@ -191,7 +218,7 @@ const { ms, mark, settle } = useUpdateTimer();
 watch(facets, mark, { flush: "sync" });
 watch(counts, settle);
 watch(
-  [selection, search, exact, hideWithoutData],
+  [selection, search, exact, hideWithoutData, selectedOnly],
   () => {
     mark();
     settle();
@@ -241,6 +268,13 @@ function addAllVariables() {
         />
         Manager (mock)
       </label>
+      <label v-if="stackBar" class="flex cursor-pointer items-center gap-2">
+        <Checkbox
+          :modelValue="topicHeader"
+          @update:modelValue="topicHeader = $event === true"
+        />
+        Event header per topic
+      </label>
       <div class="flex items-center gap-2">
         <label for="topicnav-proposal">Proposal</label>
         <Select
@@ -282,15 +316,6 @@ function addAllVariables() {
             </template>
           </template>
         </FilterSidebarContent>
-        <div class="flex flex-col gap-4 p-5">
-          <label class="flex cursor-pointer items-center gap-2 text-body-sm">
-            <Checkbox
-              :modelValue="hideWithoutData"
-              @update:modelValue="hideWithoutData = $event === true"
-            />
-            Hide variables without data
-          </label>
-        </div>
       </DefineFilters>
       <div
         class="sticky z-40 hidden shrink-0 items-start gap-4 overflow-y-auto overscroll-contain lg:flex"
@@ -299,7 +324,7 @@ function addAllVariables() {
           maxHeight: `calc(100vh - ${stickyTop}px)`,
         }"
       >
-        <template v-if="stackBar">
+        <template v-if="stackBar && mode === 'browse'">
           <nav
             v-if="!topicsCollapsed"
             aria-label="Jump to topic"
@@ -381,7 +406,7 @@ function addAllVariables() {
             @click="addAllVariables"
           />
           <Button
-            v-if="stackBar"
+            v-if="stackBar && mode === 'browse'"
             class="lg:hidden"
             type="outline"
             size="small"
@@ -397,6 +422,41 @@ function addAllVariables() {
           />
           <CartButton :count="selection.size" @click="open = 'cart'" />
         </div>
+        <div
+          class="flex flex-wrap items-center gap-x-6 gap-y-2 text-title-contrast"
+        >
+          <ButtonBar v-if="stackBar" role="group" aria-label="View">
+            <Button
+              :type="mode === 'browse' ? 'primary' : 'outline'"
+              size="small"
+              label="Browse topics"
+              :aria-pressed="mode === 'browse'"
+              @click="mode = 'browse'"
+            />
+            <Button
+              :type="mode === 'search' ? 'primary' : 'outline'"
+              size="small"
+              label="Search results"
+              :aria-pressed="mode === 'search'"
+              @click="mode = 'search'"
+            />
+          </ButtonBar>
+          <label class="flex cursor-pointer items-center gap-2 text-body-sm">
+            <Checkbox
+              :modelValue="hideWithoutData"
+              @update:modelValue="hideWithoutData = $event === true"
+            />
+            Hide variables without data
+          </label>
+          <label class="flex cursor-pointer items-center gap-2 text-body-sm">
+            <Checkbox
+              :modelValue="selectedOnly"
+              @update:modelValue="selectedOnly = $event === true"
+            />
+            Show selected only
+          </label>
+          <p class="text-body-sm" role="status">{{ cartLine }}</p>
+        </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
         <Table
           ref="grid"
@@ -410,6 +470,8 @@ function addAllVariables() {
           :stickyTop="stickyTop"
           mainTopics
           :topicBar="stackBar ? 'stack' : 'band'"
+          :topicHeader="topicHeader"
+          :flat="stackBar && mode === 'search'"
           @variable-click="openVariable"
           @topicInView="view = $event"
         />

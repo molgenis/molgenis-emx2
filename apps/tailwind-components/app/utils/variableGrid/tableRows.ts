@@ -2,6 +2,7 @@ import type { IGridVariable, ITopic } from "../../../types/variableGrid";
 
 export type TableRow =
   | { kind: "topic"; topic: string; depth: number; collapsed: boolean }
+  | { kind: "header"; topic: string; depth: number }
   | {
       kind: "set";
       set: string;
@@ -24,7 +25,8 @@ export function tableRows(
   rows: IGridVariable[],
   topics: ITopic[],
   collapsedTopics: ReadonlySet<string>,
-  collapsedSets: ReadonlySet<string>
+  collapsedSets: ReadonlySet<string>,
+  topicHeaders = false
 ): TableRow[] {
   const known = new Set(topics.map((t) => t.name));
   const byTopic = new Map<string, IGridVariable[]>();
@@ -84,7 +86,14 @@ export function tableRows(
     };
     return collapsed
       ? [heading]
-      : [heading, ...variablesOf(own, topic.name, depth + 1), ...children];
+      : [
+          heading,
+          ...(topicHeaders
+            ? [{ kind: "header" as const, topic: topic.name, depth }]
+            : []),
+          ...variablesOf(own, topic.name, depth + 1),
+          ...children,
+        ];
   }
 
   const roots = topics.filter((t) => !t.parent || !known.has(t.parent.name));
@@ -93,4 +102,35 @@ export function tableRows(
     ...roots.flatMap((t) => topicRows(t, 0)),
     ...variablesOf(loose, undefined, 0),
   ];
+}
+
+export function flatVariableRows(
+  rows: IGridVariable[],
+  topics: ITopic[]
+): TableRow[] {
+  const known = new Set(topics.map((t) => t.name));
+  const order = new Map<string, number>();
+  const visit = (topic: ITopic) => {
+    order.set(topic.name, order.size);
+    topics.filter((t) => t.parent?.name === topic.name).forEach(visit);
+  };
+  topics.filter((t) => !t.parent || !known.has(t.parent.name)).forEach(visit);
+  const placed = rows.map((variable) => {
+    const names = (variable.keywords ?? [])
+      .map((k) => k.name)
+      .filter((name) => order.has(name))
+      .sort((a, b) => order.get(a)! - order.get(b)!);
+    return { variable, topic: names[0] };
+  });
+  const rank = (topic: string | undefined) =>
+    topic === undefined ? Infinity : order.get(topic)!;
+  return placed
+    .map((entry, index) => ({ ...entry, index }))
+    .sort((a, b) => rank(a.topic) - rank(b.topic) || a.index - b.index)
+    .map(({ variable, topic }) => ({
+      kind: "variable" as const,
+      variable,
+      topic,
+      depth: 0,
+    }));
 }
