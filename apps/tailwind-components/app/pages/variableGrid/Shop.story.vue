@@ -238,6 +238,7 @@ function addAllVariables() {
             v-model="selectedTopics"
             :nodes="topicNodes"
             :emitSelectedChildren="false"
+            :searchable="false"
           />
         </div>
       </Sidebar>
