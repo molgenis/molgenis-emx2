@@ -79,7 +79,7 @@ const emit = defineEmits<{
       data-col="0"
       tabindex="-1"
       :aria-expanded="set ? !set.collapsed : undefined"
-      class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+      class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
       :class="focusRing"
       @keydown.enter.shift.self.prevent="
         set ? emit('setClick') : emit('variableClick', variable!)
@@ -147,7 +147,7 @@ const emit = defineEmits<{
         :data-row="rowIndex"
         :data-col="col + 1"
         v-bind="selectedAttr(event, mask[col])"
-        class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row"
+        class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row"
         :class="[
           focusRing,
           {
@@ -194,7 +194,7 @@ const emit = defineEmits<{
     </template>
     <td
       aria-hidden="true"
-      class="relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover p-0"
+      class="relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none group-hover:bg-hover p-0"
     ></td>
   </tr>
 </template>
