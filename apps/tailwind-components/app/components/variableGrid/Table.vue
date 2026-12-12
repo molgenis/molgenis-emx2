@@ -347,7 +347,19 @@ function toggleIn(set: ReadonlySet<string>, value: string): Set<string> {
   if (!next.delete(value)) next.add(value);
   return next;
 }
+const busyTopic = ref<string>();
+const looksOpen = (topic: string, collapsed: boolean) =>
+  collapsed === (busyTopic.value === topic);
 function toggleTopic(topic: string) {
+  busyTopic.value = topic;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      applyToggle(topic);
+      busyTopic.value = undefined;
+    })
+  );
+}
+function applyToggle(topic: string) {
   if (props.mainTopics) {
     if (rootOf(topic, topics.value) !== topic && !stackMode.value) return;
     topicState.value = toggleTopicState(
@@ -1074,7 +1086,8 @@ const columnCount = (event: string) =>
                 :data-row="windowStart + offset + 1"
                 data-col="0"
                 tabindex="-1"
-                :aria-expanded="!row.collapsed"
+                :aria-expanded="looksOpen(row.topic, row.collapsed)"
+                :aria-busy="busyTopic === row.topic || undefined"
                 class="h-12 border border-theme bg-content px-2 py-0 text-left font-bold text-title-contrast"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
@@ -1090,11 +1103,17 @@ const columnCount = (event: string) =>
                     type="button"
                     tabindex="-1"
                     class="flex items-center gap-1 text-left"
-                    :aria-expanded="!row.collapsed"
+                    :aria-expanded="looksOpen(row.topic, row.collapsed)"
+                    :aria-busy="busyTopic === row.topic || undefined"
+                    :class="{ 'animate-pulse': busyTopic === row.topic }"
                     @click="toggleTopic(row.topic)"
                   >
                     <BaseIcon
-                      :name="row.collapsed ? 'caret-right' : 'caret-down'"
+                      :name="
+                        looksOpen(row.topic, row.collapsed)
+                          ? 'caret-down'
+                          : 'caret-right'
+                      "
                       :width="16"
                       aria-hidden="true"
                     />
