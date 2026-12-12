@@ -369,6 +369,18 @@ function selectionShare(selection: IFacetSelection, events: string[]): number {
   );
 }
 
+function generatedSet(i: number, topic: number): string | undefined {
+  const block = Math.floor(i / 50) % 3;
+  if (topic === 51) return "Set 51";
+  if (topic === 1 || topic === 21) {
+    return block < 2 ? `Set ${topic}${block === 0 ? "a" : "b"}` : undefined;
+  }
+  if (topic === 11 || topic === 31 || topic === 41) {
+    return block === 0 ? `Set ${topic}` : undefined;
+  }
+  return undefined;
+}
+
 export function generatedShopFixture(
   threshold: number,
   size = 37_000,
@@ -377,18 +389,26 @@ export function generatedShopFixture(
   const events = Array.from({ length: eventCount }, (_, i) => `E${i + 1}`);
   const topics: ITopic[] = [
     ...Array.from({ length: 10 }, (_, i) => ({ name: `Area ${i + 1}` })),
+    { name: "Area 11" },
     ...Array.from({ length: 50 }, (_, i) => ({
       name: `Topic ${i + 1}`,
       parent: { name: `Area ${Math.floor(i / 5) + 1}` },
     })),
+    { name: "Topic 51", parent: { name: "Area 11" } },
   ];
-  const variables: IGridVariable[] = Array.from({ length: size }, (_, i) => ({
-    table: { name: "Generated" },
-    name: `var${i + 1}`,
-    label: `Variable ${i + 1}`,
-    keywords: [{ name: `Topic ${(i % 50) + 1}` }],
-    ...(i % 10 === 0 && { variableSet: { name: `Set ${(i % 50) + 1}` } }),
-  }));
+  const variables: IGridVariable[] = Array.from({ length: size }, (_, i) => {
+    const lone = i % 370 === 1;
+    const topic = lone ? 51 : (i % 50) + 1;
+    return {
+      table: { name: "Generated" },
+      name: `var${i + 1}`,
+      label: `Variable ${i + 1}`,
+      keywords: [{ name: `Topic ${topic}` }],
+      ...(generatedSet(i, topic) && {
+        variableSet: { name: generatedSet(i, topic)! },
+      }),
+    };
+  });
   const base = variables.map((v, i) =>
     events.flatMap((event, j): [string, number][] =>
       (i + j) % 7 === 0 ? [] : [[event, 20 + ((i * j) % 900)]]
