@@ -8,7 +8,8 @@ const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";
 
 const props = defineProps<{
-  variable: IGridVariable;
+  variable?: IGridVariable;
+  set?: { name: string; size: number; collapsed: boolean };
   depth: number;
   rowIndex: number;
   events: string[];
@@ -20,13 +21,25 @@ const props = defineProps<{
   indeterminate: boolean;
   disabled: boolean;
 }>();
+const title = computed(
+  () => props.set?.name ?? props.variable?.label ?? props.variable?.name ?? ""
+);
 const display = computed(() =>
-  props.variable.label
+  props.variable?.label
     ? `${props.variable.label} (${props.variable.name})`
-    : props.variable.name
+    : title.value
+);
+const subtitle = computed(() =>
+  props.set
+    ? `${props.set.size} ${props.set.size === 1 ? "variable" : "variables"}`
+    : props.variable?.label
+    ? props.variable.name
+    : undefined
 );
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
+  setClick: [];
+  toggleSet: [];
   toggleCell: [collectionEvent: string];
   toggleRow: [];
 }>();
@@ -45,9 +58,12 @@ const emit = defineEmits<{
       :data-row="rowIndex"
       data-col="0"
       tabindex="-1"
+      :aria-expanded="set ? !set.collapsed : undefined"
       class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
       :class="focusRing"
-      @keydown.enter.self.prevent="emit('variableClick', variable)"
+      @keydown.enter.self.prevent="
+        set ? emit('toggleSet') : emit('variableClick', variable!)
+      "
       @keydown.space.exact.self.prevent="emit('toggleRow')"
     >
       <span
@@ -56,7 +72,9 @@ const emit = defineEmits<{
       >
         <InputCheckbox
           tabindex="-1"
-          :aria-label="`Select ${display}`"
+          :aria-label="
+            set ? `Select variable set ${title}` : `Select ${display}`
+          "
           :model-value="checked"
           :indeterminate="indeterminate"
           :disabled="disabled"
@@ -66,24 +84,33 @@ const emit = defineEmits<{
           <button
             type="button"
             tabindex="-1"
-            class="line-clamp-2 max-w-full text-left text-body-sm leading-4 text-link hover:underline"
-            @click="emit('variableClick', variable)"
+            class="flex max-w-full items-start gap-1 text-left text-body-sm leading-4 text-link hover:underline"
+            :aria-expanded="set ? !set.collapsed : undefined"
+            @click="set ? emit('toggleSet') : emit('variableClick', variable!)"
           >
-            {{ variable.label || variable.name }}
+            <BaseIcon
+              v-if="set"
+              :name="set.collapsed ? 'caret-right' : 'caret-down'"
+              :width="16"
+              aria-hidden="true"
+              class="shrink-0"
+            />
+            <span class="line-clamp-2">{{ title }}</span>
           </button>
           <span
-            v-if="variable.label"
-            class="max-w-full truncate font-mono text-body-xs leading-4 text-table-row opacity-70"
+            v-if="subtitle"
+            class="max-w-full truncate text-body-xs leading-4 text-table-row opacity-70"
+            :class="{ 'font-mono': !set }"
           >
-            {{ variable.name }}
+            {{ subtitle }}
           </span>
         </span>
         <button
           type="button"
           tabindex="-1"
           class="flex h-6 w-6 shrink-0 items-center justify-center text-button-icon hover:text-button-icon-hover"
-          :aria-label="`Details of ${variable.label || variable.name}`"
-          @click="emit('variableClick', variable)"
+          :aria-label="`Details of ${title}`"
+          @click="set ? emit('setClick') : emit('variableClick', variable!)"
         >
           <BaseIcon name="info" :width="18" aria-hidden="true" />
         </button>
@@ -98,6 +125,7 @@ const emit = defineEmits<{
       :loading="pending"
       :threshold="threshold"
       :selected="mask[col] === '1'"
+      :indeterminate="mask[col] === '2'"
       :label="`${display} at ${event}`"
       @toggle="emit('toggleCell', event)"
     />

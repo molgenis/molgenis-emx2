@@ -3,7 +3,7 @@ import { OTHER_TOPIC, otherGroupName } from "./otherGroups";
 
 export type TableRow =
   | { kind: "topic"; topic: string; depth: number; collapsed: boolean }
-  | { kind: "header"; topic: string; set?: string; depth: number }
+  | { kind: "header"; topic: string; depth: number }
   | {
       kind: "set";
       set: string;
@@ -22,17 +22,6 @@ export { OTHER_TOPIC };
 
 export function setCollapseKey(topic: string | undefined, set: string) {
   return JSON.stringify([topic ?? null, set]);
-}
-
-export function loneSetKey(
-  topic: string,
-  rows: IGridVariable[]
-): string | undefined {
-  const own = rows.filter((r) => r.keywords?.some((k) => k.name === topic));
-  const sets = new Set(own.flatMap((r) => r.variableSet?.name ?? []));
-  return sets.size === 1 && own.every((r) => r.variableSet !== undefined)
-    ? setCollapseKey(topic, [...sets][0]!)
-    : undefined;
 }
 
 export function tableRows(
@@ -59,14 +48,8 @@ export function tableRows(
     const parent = t.parent?.name;
     if (parent === undefined || t.name !== otherGroupName(parent)) continue;
     const own = byTopic.get(parent) ?? [];
-    byTopic.set(
-      parent,
-      own.filter((r) => r.variableSet !== undefined)
-    );
-    byTopic.set(
-      t.name,
-      own.filter((r) => r.variableSet === undefined)
-    );
+    byTopic.set(parent, []);
+    byTopic.set(t.name, own);
   }
   const inTopic = (topic: string) => byTopic.get(topic) ?? [];
 
@@ -80,12 +63,8 @@ export function tableRows(
     const headerBeforeBlock = () => {
       const previous = out.at(-1);
       if (!topicHeaders || topic === undefined) return;
-      if (previous?.kind === "variable") return;
-      out.push(
-        previous?.kind === "set" && !previous.collapsed
-          ? { kind: "header", topic, set: previous.set, depth: previous.depth }
-          : { kind: "header", topic, depth: depth - 1 }
-      );
+      if (previous?.kind === "variable" || previous?.kind === "set") return;
+      out.push({ kind: "header", topic, depth: depth - 1 });
     };
     for (const variable of variables) {
       const set = variable.variableSet?.name;
@@ -98,11 +77,11 @@ export function tableRows(
         const collapsed = openSets
           ? !openSets.has(key)
           : collapsedSets.has(key);
+        headerBeforeBlock();
         out.push({ kind: "set", set, topic, depth, collapsed });
         if (!collapsed) {
           for (const member of variables) {
             if (member.variableSet?.name === set) {
-              headerBeforeBlock();
               out.push({
                 kind: "variable",
                 variable: member,

@@ -6,12 +6,20 @@ const props = defineProps<{
   count?: Count;
   loading: boolean;
   selected: boolean;
+  indeterminate?: boolean;
   label: string;
   threshold?: number;
 }>();
 const emit = defineEmits<{ toggle: [] }>();
 
 const hasData = computed(() => !!props.count && props.count.kind !== "noData");
+const ariaAttrs = computed<Record<string, unknown>>(() => ({
+  "aria-selected": ariaSelected.value,
+}));
+const ariaSelected = computed(() => {
+  if (!hasData.value) return undefined;
+  return props.indeterminate ? "mixed" : props.selected ? "true" : "false";
+});
 function toggle() {
   if (hasData.value) emit("toggle");
 }
@@ -21,7 +29,7 @@ function toggle() {
   <td
     role="gridcell"
     tabindex="-1"
-    :aria-selected="hasData ? selected : undefined"
+    v-bind="ariaAttrs"
     class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
     :class="{ 'cursor-pointer': hasData, 'bg-hover': selected }"
     @click="toggle"
@@ -43,6 +51,7 @@ function toggle() {
         tabindex="-1"
         class="pointer-events-none"
         :model-value="selected"
+        :indeterminate="indeterminate"
       />
       <template v-if="count.kind === 'count'">{{ count.n }}</template>
       <template v-else-if="threshold !== undefined">

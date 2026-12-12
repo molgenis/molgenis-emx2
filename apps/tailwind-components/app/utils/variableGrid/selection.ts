@@ -28,11 +28,14 @@ function variablesInScope(
     case "set":
       return refs((v) => v.variableSet?.name === scope.set);
     case "setEvent": {
-      const topics = topicWithDescendants(scope.topic, view.topics);
+      const topics =
+        scope.topic === undefined
+          ? undefined
+          : topicWithDescendants(scope.topic, view.topics);
       return refs(
         (v) =>
           v.variableSet?.name === scope.set &&
-          v.keywords?.some((k) => topics.has(k.name))
+          (topics === undefined || v.keywords?.some((k) => topics.has(k.name)))
       );
     }
     case "column":

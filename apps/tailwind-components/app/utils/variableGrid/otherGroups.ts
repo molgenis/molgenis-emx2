@@ -20,11 +20,9 @@ export function otherGroups(
   const loose = new Set<string>();
   const subItems = new Set<string>();
   for (const variable of variables) {
-    const set = variable.variableSet?.name;
     for (const { name } of variable.keywords ?? []) {
       if (!known.has(name)) continue;
-      if (set === undefined) loose.add(name);
-      else subItems.add(name);
+      loose.add(name);
       for (const ancestor of topicPath(name, tree)) {
         if (ancestor !== name) subItems.add(ancestor);
       }

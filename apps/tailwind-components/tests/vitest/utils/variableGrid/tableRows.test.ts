@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
 import { otherGroupName } from "../../../../app/utils/variableGrid/otherGroups";
 import {
-  loneSetKey,
   OTHER_TOPIC,
   setCollapseKey,
   tableRows,
@@ -28,7 +27,7 @@ const describeRows = (rows: ReturnType<typeof tableRows>) =>
     r.kind === "variable"
       ? `${r.variable.name}@${r.topic ?? "-"}`
       : r.kind === "header"
-      ? `header:${r.set ?? r.topic}@${r.depth}`
+      ? `header:${r.topic}@${r.depth}`
       : `${r.kind}:${r.kind === "topic" ? r.topic : r.set}@${r.depth}`
   );
 const none = new Set<string>();
@@ -81,12 +80,18 @@ describe("tableRows", () => {
     ]);
   });
 
-  it("groups a variable set under one set row and collapses it alone", () => {
+  it("puts a variable set among the variables of its topic as one parent row", () => {
     const vars = [
       v("a", ["Lifestyle"], "S"),
       v("b", ["Lifestyle"]),
       v("c", ["Lifestyle"], "S"),
     ];
+    const collapsed = new Set([setCollapseKey("Lifestyle", "S")]);
+    expect(describeRows(tableRows(vars, topics, none, collapsed))).toEqual([
+      "topic:Lifestyle@0",
+      "set:S@1",
+      "b@Lifestyle",
+    ]);
     expect(describeRows(tableRows(vars, topics, none, none))).toEqual([
       "topic:Lifestyle@0",
       "set:S@1",
@@ -94,11 +99,24 @@ describe("tableRows", () => {
       "c@Lifestyle",
       "b@Lifestyle",
     ]);
-    const collapsed = new Set([setCollapseKey("Lifestyle", "S")]);
-    expect(describeRows(tableRows(vars, topics, none, collapsed))).toEqual([
-      "topic:Lifestyle@0",
-      "set:S@1",
-      "b@Lifestyle",
+  });
+
+  it("indents the members of an opened set one step deeper than the set row", () => {
+    const rows = tableRows(
+      [v("a", ["Lifestyle"], "S"), v("b", ["Lifestyle"])],
+      topics,
+      none,
+      none
+    );
+    expect(
+      rows.map((r) =>
+        r.kind === "variable" ? [r.variable.name, r.depth] : [r.kind, r.depth]
+      )
+    ).toEqual([
+      ["topic", 0],
+      ["set", 1],
+      ["a", 2],
+      ["b", 1],
     ]);
   });
 
@@ -144,41 +162,28 @@ describe("tableRows", () => {
 
   it.each([
     [
-      "a set heading gets its own header right under it",
+      "a set row counts as a variable row: one topic header above it",
       [v("a", ["Heart"], "S")],
       none,
-      ["topic:Heart@1", "set:S@2", "header:S@2", "a@Heart"],
+      ["topic:Heart@1", "header:Heart@1", "set:S@2", "a@Heart"],
     ],
     [
-      "plain variables get the topic header, a set after them gets its own",
+      "plain variables and a set share one header",
       [v("x", ["Heart"]), v("a", ["Heart"], "S")],
       none,
-      [
-        "topic:Heart@1",
-        "header:Heart@1",
-        "x@Heart",
-        "set:S@2",
-        "header:S@2",
-        "a@Heart",
-      ],
+      ["topic:Heart@1", "header:Heart@1", "x@Heart", "set:S@2", "a@Heart"],
     ],
     [
-      "a plain variable right after set members shares their block, no new header",
+      "a plain variable after set members needs no new header",
       [v("a", ["Heart"], "S"), v("x", ["Heart"])],
       none,
-      ["topic:Heart@1", "set:S@2", "header:S@2", "a@Heart", "x@Heart"],
+      ["topic:Heart@1", "header:Heart@1", "set:S@2", "a@Heart", "x@Heart"],
     ],
     [
-      "loose variables after a collapsed set get the topic header",
-      [v("a", ["Heart"], "S"), v("x", ["Heart"])],
-      new Set([setCollapseKey("Heart", "S")]),
-      ["topic:Heart@1", "set:S@2", "header:Heart@1", "x@Heart"],
-    ],
-    [
-      "a collapsed set has no header",
+      "a collapsed set keeps the header above it",
       [v("a", ["Heart"], "S")],
       new Set([setCollapseKey("Heart", "S")]),
-      ["topic:Heart@1", "set:S@2"],
+      ["topic:Heart@1", "header:Heart@1", "set:S@2"],
     ],
   ])("%s", (_case, rows, collapsedSets, expected) => {
     const out = tableRows(rows, topics, none, collapsedSets, true);
@@ -192,14 +197,13 @@ describe("tableRows", () => {
       ["topic:Heart@1", "header:Heart@1", "x@Heart", "set:S@2", "set:T@2"],
     ],
     [
-      "an opened set shows its members under its own header",
+      "an opened set shows its members right under it",
       new Set([setCollapseKey("Heart", "S")]),
       [
         "topic:Heart@1",
         "header:Heart@1",
         "x@Heart",
         "set:S@2",
-        "header:S@2",
         "a@Heart",
         "set:T@2",
       ],
@@ -246,35 +250,6 @@ describe("tableRows", () => {
   });
 });
 
-describe("loneSetKey", () => {
-  it.each([
-    [
-      "exactly one set and no loose variable",
-      [v("a", ["Heart"], "S")],
-      setCollapseKey("Heart", "S"),
-    ],
-    [
-      "one set next to loose variables, which form a second sub-item",
-      [v("a", ["Heart"], "S"), v("x", ["Heart"])],
-      undefined,
-    ],
-    [
-      "the same set on several variables is still one set",
-      [v("a", ["Heart"], "S"), v("b", ["Heart"], "S")],
-      setCollapseKey("Heart", "S"),
-    ],
-    ["two sets", [v("a", ["Heart"], "S"), v("b", ["Heart"], "T")], undefined],
-    ["no set", [v("x", ["Heart"])], undefined],
-    [
-      "a set only on a variable of another topic",
-      [v("a", ["Lifestyle"], "S")],
-      undefined,
-    ],
-  ])("%s", (_case, rows, expected) => {
-    expect(loneSetKey("Heart", rows)).toBe(expected);
-  });
-});
-
 describe("tableRows with an Other group under a topic", () => {
   const O = otherGroupName("Health");
   const withOther: ITopic[] = [
@@ -301,10 +276,22 @@ describe("tableRows with an Other group under a topic", () => {
       ],
     ],
     [
-      "own variables in a set stay under the topic, the loose ones move to the group",
+      "every own variable of the topic, in a set or not, moves to the group",
+      [v("age", ["Health"]), v("w", ["Health"], "S"), v("bp", ["Heart"])],
+      new Set(["Heart", O]),
+      ["topic:Health@0", "topic:Heart@1", `topic:${O}@1`],
+    ],
+    [
+      "an opened group lists the sets among the variables",
       [v("age", ["Health"]), v("w", ["Health"], "S")],
-      new Set([O]),
-      ["topic:Health@0", "set:S@1", `topic:${O}@1`],
+      new Set(["Heart"]),
+      [
+        "topic:Health@0",
+        `topic:${O}@1`,
+        `header:${O}@1`,
+        `age@${O}`,
+        "set:S@2",
+      ],
     ],
   ])("%s", (_case, variables, collapsedTopics, expected) => {
     const rows = tableRows(

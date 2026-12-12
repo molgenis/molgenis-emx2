@@ -58,9 +58,12 @@ import {
   revealScroll,
   wheelShift,
 } from "../../utils/variableGrid/horizontalScroll";
-import { otherGroups, topicLabel } from "../../utils/variableGrid/otherGroups";
 import {
-  loneSetKey,
+  otherGroupName,
+  otherGroups,
+  topicLabel,
+} from "../../utils/variableGrid/otherGroups";
+import {
   OTHER_TOPIC,
   setCollapseKey,
   tableRows,
@@ -88,6 +91,7 @@ const props = defineProps<{
 const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
+  setClick: [set: string];
 }>();
 
 const variableKeys = new WeakMap<IGridVariable, string>();
@@ -209,9 +213,9 @@ const hasFoldedSubtopic = computed(() => {
 const anyCollapsed = computed(() =>
   searching.value ? searchCollapsed.value.size > 0 : hasFoldedSubtopic.value
 );
-const setTotals = computed(() => {
+const setMembers = computed(() => {
   const known = new Set(topics.value.map((t) => t.name));
-  const totals = new Map<string, number>();
+  const members = new Map<string, IGridVariable[]>();
   for (const v of rows.value) {
     const set = v.variableSet?.name;
     if (set === undefined) continue;
@@ -219,23 +223,46 @@ const setTotals = computed(() => {
       .map((k) => k.name)
       .filter((n) => known.has(n));
     const owners = names.length
-      ? names
+      ? names.map((n) => (hasOther.value ? otherOwner(n) : n))
       : [hasOther.value ? OTHER_TOPIC : undefined];
     for (const topic of new Set(owners)) {
       const key = setCollapseKey(topic, set);
-      totals.set(key, (totals.get(key) ?? 0) + 1);
+      const list = members.get(key);
+      if (list) list.push(v);
+      else members.set(key, [v]);
     }
   }
-  return totals;
+  return members;
 });
-const topicsWithSets = computed(
-  () =>
-    new Set(
-      rows.value.flatMap((v) =>
-        v.variableSet ? (v.keywords ?? []).map((k) => k.name) : []
-      )
-    )
-);
+function otherOwner(topic: string): string {
+  const group = otherGroupName(topic);
+  return topics.value.some((t) => t.name === group) ? group : topic;
+}
+const NO_TOPICS: ReadonlySet<string> = new Set();
+const setCounts = computed(() => {
+  const cache = new Map<string, ReadonlyMap<string, Count>>();
+  const cells = props.counts?.cells;
+  return (key: string): ReadonlyMap<string, Count> => {
+    let result = cache.get(key);
+    if (result) return result;
+    const best = new Map<string, Count>();
+    for (const member of setMembers.value.get(key) ?? []) {
+      const own = cells?.get(idOf(member));
+      for (const [event, count] of own ?? []) {
+        const seen = best.get(event);
+        if (count.kind === "count") {
+          if (seen?.kind !== "count" || count.n > seen.n)
+            best.set(event, count);
+        } else if (count.kind === "belowThreshold" && seen === undefined) {
+          best.set(event, count);
+        }
+      }
+    }
+    cache.set(key, best);
+    result = best;
+    return result;
+  };
+});
 const topicRowsMap = computed(() => rowsByTopic(rows.value, topics.value));
 const topicTotals = computed(
   () =>
@@ -332,9 +359,10 @@ function keysOf(scope: SelectionScope): string[] {
       );
     } else if (scope.kind === "setEvent") {
       keys = eventCellKeys(
-        (topicRowsMap.value.get(scope.topic) ?? []).filter(
-          (v) => v.variableSet?.name === scope.set
-        ),
+        (scope.topic === undefined
+          ? rows.value
+          : topicRowsMap.value.get(scope.topic) ?? []
+        ).filter((v) => v.variableSet?.name === scope.set),
         scope.collectionEvent,
         cells,
         idOf
@@ -405,19 +433,10 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(allFrame);
 });
 
-function headerScope(
-  topic: string,
-  set: string | undefined,
-  collectionEvent?: string
-): SelectionScope {
-  if (set === undefined) {
-    return collectionEvent === undefined
-      ? { kind: "topic", topic }
-      : { kind: "topicEvent", topic, collectionEvent };
-  }
+function headerScope(topic: string, collectionEvent?: string): SelectionScope {
   return collectionEvent === undefined
-    ? { kind: "set", set }
-    : { kind: "setEvent", topic, set, collectionEvent };
+    ? { kind: "topic", topic }
+    : { kind: "topicEvent", topic, collectionEvent };
 }
 function toggle(scope: SelectionScope) {
   selection.value = toggleKeys(selection.value, keysOf(scope));
@@ -493,23 +512,7 @@ async function applyToggle(topic: string) {
   });
   if (y !== currentScroll()) scrollBodyTo(y);
 }
-function openLoneSets(before: ReadonlySet<string>) {
-  if (!stackMode.value) return;
-  const keys = [...expanded.value]
-    .filter(
-      (name) =>
-        !before.has(name) &&
-        !topics.value.some(
-          (t) => t.parent?.name === name && shownTopics.value.has(t.name)
-        )
-    )
-    .flatMap(
-      (name) => loneSetKey(name, topicRowsMap.value.get(name) ?? []) ?? []
-    );
-  if (keys.length) openedSets.value = new Set([...openedSets.value, ...keys]);
-}
 function applyToggleState(topic: string) {
-  const before = new Set(expanded.value);
   if (props.mainTopics) {
     if (rootOf(topic, topics.value) !== topic && !stackMode.value) return;
     if (searching.value) {
@@ -523,9 +526,8 @@ function applyToggleState(topic: string) {
       topics.value,
       navTopics.value,
       defaultMain.value,
-      topicsWithSets.value
+      NO_TOPICS
     );
-    openLoneSets(before);
     return;
   }
   chosenTopic.value = openTopic.value === topic ? null : topic;
@@ -535,6 +537,28 @@ function toggleSet(topic: string | undefined, set: string) {
   if (stackMode.value && !searching.value) {
     openedSets.value = toggleIn(openedSets.value, key);
   } else collapsedSets.value = toggleIn(collapsedSets.value, key);
+}
+function setBox(topic: string | undefined, set: string) {
+  const scope: SelectionScope = { kind: "set", set };
+  const { modelValue, ...rest } = box(scope);
+  return { ...rest, checked: modelValue };
+}
+function setMask(topic: string | undefined, set: string): string {
+  return events.value
+    .map((collectionEvent) => {
+      const state = stateIn(
+        keysOf({ kind: "setEvent", topic, set, collectionEvent })
+      );
+      return state === "checked" ? "1" : state === "indeterminate" ? "2" : "0";
+    })
+    .join("");
+}
+function toggleSetCell(
+  topic: string | undefined,
+  set: string,
+  collectionEvent: string
+) {
+  toggle({ kind: "setEvent", topic, set, collectionEvent });
 }
 function toggleCell(variable: IGridVariable, collectionEvent: string) {
   toggle({
@@ -549,7 +573,7 @@ function rowKey(row: TableRow): string {
     case "set":
       return JSON.stringify([row.kind, row.topic, row.set]);
     case "header":
-      return JSON.stringify([row.kind, row.topic, row.set]);
+      return JSON.stringify([row.kind, row.topic]);
     case "variable":
       return JSON.stringify([row.kind, row.topic, refOf(row.variable)]);
   }
@@ -618,7 +642,6 @@ const pinned = computed(() => {
   return { topic, floating, depth: topicPath(topic, topics.value).length - 1 };
 });
 async function goToTopic(name: string) {
-  const before = new Set(expanded.value);
   if (props.mainTopics && searching.value) {
     const path = new Set(topicPath(name, topics.value));
     searchCollapsed.value = new Set(
@@ -631,9 +654,8 @@ async function goToTopic(name: string) {
       topics.value,
       navTopics.value,
       defaultMain.value,
-      topicsWithSets.value
+      NO_TOPICS
     );
-    openLoneSets(before);
   } else {
     chosenTopic.value = name;
   }
@@ -1199,7 +1221,7 @@ const columnCount = (event: string) =>
           </tr>
           <template v-for="(row, offset) in windowRows" :key="rowKey(row)">
             <tr
-              v-if="row.kind !== 'variable'"
+              v-if="row.kind === 'topic' || row.kind === 'header'"
               role="row"
               :aria-rowindex="windowStart + offset + 2"
               :style="{ height: `${ROW_HEIGHT}px` }"
@@ -1269,19 +1291,17 @@ const columnCount = (event: string) =>
                   class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-12 w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
                   :class="focusRing"
                   @keydown.space.exact.self.prevent="
-                    toggle(headerScope(row.topic, row.set))
+                    toggle(headerScope(row.topic))
                   "
                 >
                   <span class="inline-flex items-center gap-2">
                     <InputCheckbox
                       tabindex="-1"
-                      :aria-label="`Select all variables in ${
-                        row.set ?? topicLabel(row.topic)
-                      }`"
-                      v-bind="box(headerScope(row.topic, row.set))"
-                      @update:model-value="
-                        toggle(headerScope(row.topic, row.set))
-                      "
+                      :aria-label="`Select all variables in ${topicLabel(
+                        row.topic
+                      )}`"
+                      v-bind="box(headerScope(row.topic))"
+                      @update:model-value="toggle(headerScope(row.topic))"
                     />
                     <span class="text-body-sm leading-tight">
                       Select all variables
@@ -1297,12 +1317,12 @@ const columnCount = (event: string) =>
                   <span class="flex flex-col items-start gap-1">
                     <InputCheckbox
                       tabindex="-1"
-                      :aria-label="`Select ${event} in ${
-                        row.set ?? topicLabel(row.topic)
-                      }`"
-                      v-bind="box(headerScope(row.topic, row.set, event))"
+                      :aria-label="`Select ${event} in ${topicLabel(
+                        row.topic
+                      )}`"
+                      v-bind="box(headerScope(row.topic, event))"
                       @update:model-value="
-                        toggle(headerScope(row.topic, row.set, event))
+                        toggle(headerScope(row.topic, event))
                       "
                     />
                     <span
@@ -1314,62 +1334,35 @@ const columnCount = (event: string) =>
                   </span>
                 </th>
               </template>
-              <th
-                v-else-if="row.kind === 'set'"
-                role="rowheader"
-                scope="row"
-                :colspan="events.length + 1"
-                :data-row="windowStart + offset + 1"
-                data-col="0"
-                tabindex="-1"
-                :aria-expanded="!row.collapsed"
-                class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-content px-2 py-0 text-left text-title-contrast"
-                :class="focusRing"
-                @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
-                @keydown.space.exact.self.prevent="
-                  toggle({ kind: 'set', set: row.set })
-                "
-              >
-                <span
-                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
-                  :style="indent(row.depth)"
-                >
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    class="flex items-center gap-1 text-left"
-                    :aria-expanded="!row.collapsed"
-                    @click="toggleSet(row.topic, row.set)"
-                  >
-                    <BaseIcon
-                      :name="row.collapsed ? 'caret-right' : 'caret-down'"
-                      :width="16"
-                      aria-hidden="true"
-                    />
-                    {{ row.set }}
-                  </button>
-                  <span class="text-body-sm font-normal">
-                    ·
-                    {{
-                      countLabel(
-                        setTotals.get(setCollapseKey(row.topic, row.set)) ?? 0
-                      )
-                    }}
-                  </span>
-                  <InputCheckbox
-                    v-if="!headerRows"
-                    tabindex="-1"
-                    :aria-label="`Select variable set ${row.set}`"
-                    v-bind="box({ kind: 'set', set: row.set })"
-                    @update:model-value="toggle({ kind: 'set', set: row.set })"
-                  />
-                </span>
-              </th>
             </tr>
+            <VariableGridTableBodyRow
+              v-else-if="row.kind === 'set'"
+              :set="{
+                name: row.set,
+                size:
+                  setMembers.get(setCollapseKey(row.topic, row.set))?.length ??
+                  0,
+                collapsed: row.collapsed,
+              }"
+              :depth="stackMode ? 0 : row.depth"
+              :row-index="windowStart + offset + 1"
+              :events="events"
+              :counts="setCounts(setCollapseKey(row.topic, row.set))"
+              :pending="pending"
+              :threshold="threshold"
+              :mask="setMask(row.topic, row.set)"
+              v-bind="setBox(row.topic, row.set)"
+              @toggle-set="toggleSet(row.topic, row.set)"
+              @set-click="emit('setClick', row.set)"
+              @toggle-cell="toggleSetCell(row.topic, row.set, $event)"
+              @toggle-row="toggle({ kind: 'set', set: row.set })"
+            />
             <VariableGridTableBodyRow
               v-else
               :variable="row.variable"
-              :depth="stackMode ? 0 : row.depth"
+              :depth="
+                stackMode ? (row.variable.variableSet ? 1 : 0) : row.depth
+              "
               :row-index="windowStart + offset + 1"
               :events="events"
               :counts="countsOf(row.variable)"
