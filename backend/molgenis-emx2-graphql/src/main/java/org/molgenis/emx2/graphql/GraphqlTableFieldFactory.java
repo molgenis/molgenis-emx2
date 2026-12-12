@@ -338,9 +338,41 @@ public class GraphqlTableFieldFactory {
       for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
         createCubeField(col, builder);
       }
+      addCubeMeasureFields(table, cubeType, builder);
       tableCubeTypes.put(cubeType, builder.build());
     }
     return tableCubeTypes.get(cubeType);
+  }
+
+  private void addCubeMeasureFields(
+      TableMetadata table, String cubeType, GraphQLObjectType.Builder builder) {
+    GraphQLObjectType.Builder sum = GraphQLObjectType.newObject().name(cubeType + "Sum");
+    GraphQLObjectType.Builder avg = GraphQLObjectType.newObject().name(cubeType + "Avg");
+    boolean any = false;
+    for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
+      if (col.getColumnType().isNumericType() && !col.getColumnType().isArray()) {
+        sum.field(
+            GraphQLFieldDefinition.newFieldDefinition()
+                .name(col.getIdentifier())
+                .type(graphQLTypeOf(col)));
+        avg.field(
+            GraphQLFieldDefinition.newFieldDefinition()
+                .name(col.getIdentifier())
+                .type(Scalars.GraphQLFloat));
+        any = true;
+      }
+    }
+    if (any) {
+      builder
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(SqlCubeQuery.SUM_FIELD)
+                  .type(sum.build()))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(SqlCubeQuery.AVG_FIELD)
+                  .type(avg.build()));
+    }
   }
 
   private void createCubeField(Column col, GraphQLObjectType.Builder builder) {
@@ -355,7 +387,7 @@ public class GraphqlTableFieldFactory {
           case YEAR_DATE -> CUBE_DATE_RANGE;
           case YEAR_DATETIME -> CUBE_DATETIME_RANGE;
           case LABEL -> Scalars.GraphQLString;
-          case NONE, COUNT -> null;
+          case NONE, COUNT, SUM, AVG -> null;
         };
     if (type != null) {
       builder.field(
@@ -395,7 +427,7 @@ public class GraphqlTableFieldFactory {
         switch (SqlCubeQuery.kindOf(col)) {
           case LINK -> isCubeLink(col) ? createTableCubeOrderByInputType(col.getRefTable()) : null;
           case VALUE, YEAR_DATE, YEAR_DATETIME, LABEL -> orderByEnum;
-          case NONE, COUNT -> null;
+          case NONE, COUNT, SUM, AVG -> null;
         };
     if (type != null) {
       builder.field(
@@ -440,12 +472,30 @@ public class GraphqlTableFieldFactory {
       Column column = columnById.get(field.getName());
       if (SqlCubeQuery.COUNT_FIELD.equals(field.getName())) {
         result.add(new SelectColumn(SqlCubeQuery.COUNT_FIELD));
+      } else if (SqlCubeQuery.SUM_FIELD.equals(field.getName())
+          || SqlCubeQuery.AVG_FIELD.equals(field.getName())) {
+        result.add(new SelectColumn(field.getName(), convertCubeMeasures(table, field)));
       } else if (column != null && column.isReference()) {
         result.add(
             new SelectColumn(
                 column.getName(),
                 convertCubeSelection(column.getRefTable(), field.getSelectionSet())));
       } else if (column != null) {
+        result.add(new SelectColumn(column.getName()));
+      }
+    }
+    return result.toArray(SelectColumn[]::new);
+  }
+
+  private SelectColumn[] convertCubeMeasures(TableMetadata table, SelectedField field) {
+    Map<String, Column> columnById = new HashMap<>();
+    table
+        .getColumnsIncludingSubclasses()
+        .forEach(column -> columnById.putIfAbsent(column.getIdentifier(), column));
+    List<SelectColumn> result = new ArrayList<>();
+    for (SelectedField sub : field.getSelectionSet().getImmediateFields()) {
+      Column column = columnById.get(sub.getName());
+      if (column != null) {
         result.add(new SelectColumn(column.getName()));
       }
     }

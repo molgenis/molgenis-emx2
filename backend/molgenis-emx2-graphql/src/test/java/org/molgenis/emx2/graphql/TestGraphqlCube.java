@@ -30,6 +30,7 @@ class TestGraphqlCube {
   private static final String SCHEMA_NAME_CROSS_1 = SCHEMA_NAME + "_cross1";
   private static final String SCHEMA_NAME_CROSS_2 = SCHEMA_NAME + "_cross2";
   private static final String SCHEMA_NAME_LONG = SCHEMA_NAME + "_long";
+  private static final String SCHEMA_NAME_MEASURES = SCHEMA_NAME + "_measures";
   private static final String CROSS_USER = "TestGraphqlCubeCrossUser";
   private static final String ROOT_READER = "TestGraphqlCubeRootReader";
   private static final String ROOT_ONLY_ROLE = "RootOnly";
@@ -50,6 +51,7 @@ class TestGraphqlCube {
   private static GraphqlExecutor dimsGraphql;
   private static GraphqlExecutor crossSchemaGraphql;
   private static GraphqlExecutor longNamesGraphql;
+  private static GraphqlExecutor measuresGraphql;
 
   @BeforeAll
   static void setup() {
@@ -63,6 +65,83 @@ class TestGraphqlCube {
     dimsGraphql = new GraphqlExecutor(createDimsSchema());
     crossSchemaGraphql = new GraphqlExecutor(createCrossSchemas());
     longNamesGraphql = new GraphqlExecutor(createLongNamesSchema());
+    measuresGraphql = new GraphqlExecutor(createMeasuresSchema());
+  }
+
+  private static Schema createMeasuresSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_MEASURES);
+    Schema schema = database.createSchema(SCHEMA_NAME_MEASURES);
+    schema.create(table("Instruments").setTableType(TableType.ONTOLOGIES));
+    schema.getTable("Instruments").insert(row(NAME, "BP"), row(NAME, "BMI"));
+    schema.create(
+        table("Participants", column("id").setPkey(), column("weight").setType(INT)),
+        table(
+            "Records",
+            column("id").setPkey(),
+            column("participant").setType(REF).setRefTable("Participants"),
+            column("instrument").setType(ONTOLOGY).setRefTable("Instruments"),
+            column("score").setType(DECIMAL)));
+    schema
+        .getTable("Participants")
+        .getMetadata()
+        .add(column("records").setType(REFBACK).setRefTable("Records").setRefBack("participant"));
+    schema
+        .getTable("Participants")
+        .insert(row("id", "P1", "weight", 70), row("id", "P2", "weight", 80), row("id", "P3"));
+    schema
+        .getTable("Records")
+        .insert(
+            row("id", "R1", "participant", "P1", "instrument", "BP", "score", 1.5),
+            row("id", "R2", "participant", "P1", "instrument", "BP", "score", 2.5),
+            row("id", "R3", "participant", "P2", "instrument", "BP", "score", 5.0),
+            row("id", "R4", "participant", "P2", "instrument", "BMI", "score", 7.0));
+    return database.getSchema(SCHEMA_NAME_MEASURES);
+  }
+
+  @Test
+  void measuresOnlyNode_doesNotSplitGroupsAndEachNodeAggregatesAtItsOwnGrain() throws IOException {
+    JsonNode groups =
+        execute(
+                measuresGraphql,
+                "{Participants_cube{_count _sum{weight} _avg{weight}"
+                    + " records{_count _sum{score} _avg{score}}}}")
+            .get("Participants_cube");
+    assertEquals(1, groups.size());
+    JsonNode total = groups.get(0);
+    assertEquals(3, total.get(COUNT).asInt());
+    assertEquals(150, total.at("/_sum/weight").asInt());
+    assertTrue(total.at("/_sum/weight").isIntegralNumber());
+    assertEquals(75.0, total.at("/_avg/weight").asDouble(), 1e-9);
+    assertEquals(4, total.at("/records/_count").asInt());
+    assertEquals(16.0, total.at("/records/_sum/score").asDouble(), 1e-9);
+    assertEquals(4.0, total.at("/records/_avg/score").asDouble(), 1e-9);
+  }
+
+  @Test
+  void weightCountsOncePerParticipantInAGroupHoldingTwoOfTheirRecords() throws IOException {
+    JsonNode groups =
+        execute(
+                measuresGraphql,
+                "{Participants_cube{_count _sum{weight} _avg{weight}"
+                    + " records{instrument{name} _count _sum{score}}}}")
+            .get("Participants_cube");
+    assertEquals(3, groups.size());
+    JsonNode bmi = groups.get(0);
+    assertEquals("BMI", bmi.at("/records/instrument/name").asText());
+    assertEquals(80.0, bmi.at("/_sum/weight").asDouble(), 1e-9);
+    assertEquals(7.0, bmi.at("/records/_sum/score").asDouble(), 1e-9);
+    JsonNode bp = groups.get(1);
+    assertEquals(2, bp.get(COUNT).asInt());
+    assertEquals(150.0, bp.at("/_sum/weight").asDouble(), 1e-9);
+    assertEquals(75.0, bp.at("/_avg/weight").asDouble(), 1e-9);
+    assertEquals(3, bp.at("/records/_count").asInt());
+    assertEquals(9.0, bp.at("/records/_sum/score").asDouble(), 1e-9);
+    JsonNode none = groups.get(2);
+    assertEquals(1, none.get(COUNT).asInt());
+    assertEquals(0, none.at("/records/_count").asInt());
+    assertTrue(isNothing(none.at("/records/_sum/score")));
+    assertTrue(isNothing(none.at("/records/_avg/score")));
+    assertTrue(isNothing(none.at("/_sum/weight")));
   }
 
   private static String longName(String prefix, int length) {

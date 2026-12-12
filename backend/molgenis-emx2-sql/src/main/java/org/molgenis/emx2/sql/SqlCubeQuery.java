@@ -43,13 +43,18 @@ import org.slf4j.LoggerFactory;
 public class SqlCubeQuery extends QueryBean {
   public static final String CUBE_SUFFIX = "_cube";
   public static final String COUNT_FIELD = "_count";
+  public static final String SUM_FIELD = "_sum";
+  public static final String AVG_FIELD = "_avg";
   private static final Logger logger = LoggerFactory.getLogger(SqlCubeQuery.class);
   private static final int MAX_ALIAS_LENGTH = 40;
   private static final String FLAT = "flat";
   private static final String QUERY_FAILED = "Cube query failed";
   private static final String UNNEST_VALUE = "v";
 
-  /** COUNT is never returned by {@link #kindOf(Column)}; it marks the {@code _count} selection. */
+  /**
+   * COUNT, SUM and AVG are never returned by {@link #kindOf(Column)}; they mark the {@code _count},
+   * {@code _sum} and {@code _avg} selections.
+   */
   public enum Kind {
     LINK,
     VALUE,
@@ -57,7 +62,9 @@ public class SqlCubeQuery extends QueryBean {
     YEAR_DATETIME,
     LABEL,
     NONE,
-    COUNT
+    COUNT,
+    SUM,
+    AVG
   }
 
   private final SqlSchemaMetadata schema;
@@ -149,6 +156,23 @@ public class SqlCubeQuery extends QueryBean {
     }
   }
 
+  private static final class Measure {
+    final Column column;
+    final String flatAlias;
+    final String sumAlias;
+    final String avgAlias;
+    boolean sum;
+    boolean avg;
+
+    Measure(Node node, Column column) {
+      int position = node.measures.size();
+      this.column = column;
+      this.flatAlias = alias("v" + node.index + "_" + position, column.getName());
+      this.sumAlias = alias("su" + node.index + "_" + position, column.getName());
+      this.avgAlias = alias("av" + node.index + "_" + position, column.getName());
+    }
+  }
+
   private static final class Item {
     final Kind kind;
     final Column column;
@@ -168,7 +192,12 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     String outName() {
-      return column == null ? COUNT_FIELD : column.getIdentifier();
+      return switch (kind) {
+        case COUNT -> COUNT_FIELD;
+        case SUM -> SUM_FIELD;
+        case AVG -> AVG_FIELD;
+        default -> column.getIdentifier();
+      };
     }
   }
 
@@ -179,6 +208,7 @@ public class SqlCubeQuery extends QueryBean {
     final Column link;
     final Node parent;
     final List<Item> items = new ArrayList<>();
+    final Map<String, Measure> measures = new LinkedHashMap<>();
     boolean count;
     boolean joined;
     boolean splits;
@@ -206,6 +236,10 @@ public class SqlCubeQuery extends QueryBean {
 
     boolean hasKind(Kind kind) {
       return items.stream().anyMatch(item -> item.kind == kind);
+    }
+
+    boolean isMeasured() {
+      return parent == null || count || !measures.isEmpty();
     }
 
     boolean hasYear() {
@@ -252,7 +286,8 @@ public class SqlCubeQuery extends QueryBean {
               || node.isList()
               || node.hasKind(Kind.VALUE)
               || node.hasYear()
-              || node.hasKind(Kind.LINK);
+              || node.hasKind(Kind.LINK)
+              || !node.measures.isEmpty();
       node.splits =
           node.hasKind(Kind.VALUE)
               || node.hasYear()
@@ -273,6 +308,9 @@ public class SqlCubeQuery extends QueryBean {
       if (COUNT_FIELD.equals(sub.getColumn())) {
         return new Item(Kind.COUNT, null, null);
       }
+      if (SUM_FIELD.equals(sub.getColumn()) || AVG_FIELD.equals(sub.getColumn())) {
+        return measureItem(node, sub);
+      }
       Column column = node.table.getColumnByNameIncludingSubclasses(sub.getColumn());
       if (column == null) {
         throw new MolgenisException(
@@ -286,7 +324,7 @@ public class SqlCubeQuery extends QueryBean {
         case VALUE -> new Item(Kind.VALUE, column, null);
         case YEAR_DATE, YEAR_DATETIME -> new Item(kindOf(column), column, null);
         case LABEL -> labelItem(node, column);
-        case NONE, COUNT ->
+        case NONE, COUNT, SUM, AVG ->
             throw new MolgenisException(
                 "Cube failed: column "
                     + column.getName()
@@ -294,6 +332,27 @@ public class SqlCubeQuery extends QueryBean {
                     + column.getColumnType()
                     + " cannot be a dimension");
       };
+    }
+
+    private Item measureItem(Node node, SelectColumn sub) {
+      boolean isSum = SUM_FIELD.equals(sub.getColumn());
+      for (SelectColumn selected : sub.getSubselect()) {
+        Column column = node.table.getColumnByNameIncludingSubclasses(selected.getColumn());
+        if (column == null || !column.getColumnType().isNumericType()) {
+          throw new MolgenisException(
+              "Cube failed: "
+                  + sub.getColumn()
+                  + " needs a numeric column of table "
+                  + node.table.getTableName()
+                  + ", found: "
+                  + selected.getColumn());
+        }
+        Measure measure =
+            node.measures.computeIfAbsent(column.getName(), name -> new Measure(node, column));
+        measure.sum |= isSum;
+        measure.avg |= !isSum;
+      }
+      return new Item(isSum ? Kind.SUM : Kind.AVG, null, null);
     }
 
     private Item labelItem(Node node, Column column) {
@@ -376,7 +435,7 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     Select<Record> query() {
-      List<Node> counted = nodes.stream().filter(node -> node == root || node.count).toList();
+      List<Node> counted = nodes.stream().filter(Node::isMeasured).toList();
       SelectJoinStep<Record> query =
           jooq.with(name(FLAT).as(flatSelect(counted)))
               .select(outputFields(counted))
@@ -412,6 +471,9 @@ public class SqlCubeQuery extends QueryBean {
       for (Node node : counted) {
         for (int i = 0; i < node.pk.size(); i++) {
           fields.add(node.pk.get(i).as(node.pkAliases.get(i)));
+        }
+        for (Measure measure : node.measures.values()) {
+          fields.add(field(name(node.alias, measure.column.getName())).as(measure.flatAlias));
         }
       }
       SelectJoinStep<Record> from =
@@ -454,6 +516,7 @@ public class SqlCubeQuery extends QueryBean {
       List<Field<?>> grouped = new ArrayList<>();
       keys.forEach(key -> grouped.add(col(FLAT, key.alias)));
       node.pkAliases.forEach(pkAlias -> grouped.add(col(FLAT, pkAlias)));
+      node.measures.values().forEach(measure -> grouped.add(col(FLAT, measure.flatAlias)));
       org.jooq.Table<Record> dedupe =
           jooq.select(grouped).from(table(name(FLAT))).groupBy(grouped).asTable(deduped);
 
@@ -464,6 +527,15 @@ public class SqlCubeQuery extends QueryBean {
         outerGroup.add(col(deduped, key.alias));
       }
       outerKeys.add(count(col(deduped, node.pkAliases.get(0))).as(node.countAlias()));
+      for (Measure measure : node.measures.values()) {
+        Field<Object> value = col(deduped, measure.flatAlias);
+        if (measure.sum) {
+          outerKeys.add(field("sum({0})", Object.class, value).as(measure.sumAlias));
+        }
+        if (measure.avg) {
+          outerKeys.add(field("avg({0})", Object.class, value).as(measure.avgAlias));
+        }
+      }
       SelectJoinStep<Record> outer = jooq.select(outerKeys).from(dedupe);
       Select<Record> measured = outerGroup.isEmpty() ? outer : outer.groupBy(outerGroup);
       return measured.asTable(node.measureAlias());
@@ -496,6 +568,14 @@ public class SqlCubeQuery extends QueryBean {
       }
       for (Node node : counted) {
         fields.add(countField(node).as(node.countAlias()));
+        for (Measure measure : node.measures.values()) {
+          if (measure.sum) {
+            fields.add(col(node.measureAlias(), measure.sumAlias).as(measure.sumAlias));
+          }
+          if (measure.avg) {
+            fields.add(col(node.measureAlias(), measure.avgAlias).as(measure.avgAlias));
+          }
+        }
       }
       for (Node node : nodes) {
         for (Item item : node.items) {
@@ -577,9 +657,23 @@ public class SqlCubeQuery extends QueryBean {
         case YEAR_DATE, YEAR_DATETIME ->
             yearRange(item.kind, record.get(item.key.alias, Integer.class));
         case LABEL -> record.get(item.labelAlias);
+        case SUM -> measureValues(node, record, true);
+        case AVG -> measureValues(node, record, false);
         case LINK -> isPresent(item.child, record) ? group(item.child, record) : null;
         case NONE -> throw new IllegalStateException("A cube item is never NONE");
       };
+    }
+
+    private Map<String, Object> measureValues(Node node, Record record, boolean sum) {
+      Map<String, Object> values = new LinkedHashMap<>();
+      for (Measure measure : node.measures.values()) {
+        if (sum ? measure.sum : measure.avg) {
+          values.put(
+              measure.column.getIdentifier(),
+              record.get(sum ? measure.sumAlias : measure.avgAlias));
+        }
+      }
+      return values;
     }
 
     private boolean isPresent(Node node, Record record) {
