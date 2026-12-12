@@ -311,7 +311,7 @@ const emptyMessage = computed(() => {
 });
 const foundMessage = computed(
   () =>
-    `${rows.value.length} ${
+    `${formatNumber(rows.value.length)} ${
       rows.value.length === 1 ? "variable" : "variables"
     } found`
 );
@@ -328,7 +328,9 @@ const totalMessage = computed(() => {
   const total = props.counts?.total;
   if (!total) return "Participants: loading";
   const below = `<${props.threshold ?? "threshold"}`;
-  return `Participants: ${total.kind === "count" ? total.n : below}`;
+  return `Participants: ${
+    total.kind === "count" ? formatNumber(total.n) : below
+  }`;
 });
 
 const scopeKeys = computed(() => {
