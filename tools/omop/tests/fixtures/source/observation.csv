@@ -1,0 +1,6 @@
+observation_id,person_id,observation_concept_id,observation_date,observation_type_concept_id,value_as_number,value_as_string,value_as_concept_id,visit_occurrence_id
+1,1,4144444,2020-01-10,32817,,never smoked,4298794,101
+2,2,4144444,2020-01-10,32817,,,4310250,201
+4,3,4144444,2020-02-01,32817,,,4298794,301
+3,3,4155555,2020-02-01,32817,,teacher,,301
+5,1,4167217,2020-01-10,32817,,,,101
