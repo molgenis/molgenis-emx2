@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TableHeadCell from "../table/TableHeadCell.vue";
 import {
   computed,
   nextTick,
@@ -951,12 +952,12 @@ const columnCount = (event: string) =>
         </colgroup>
         <thead>
           <tr role="row" aria-rowindex="1">
-            <th
+            <TableHeadCell
               role="columnheader"
               data-row="0"
               data-col="0"
               tabindex="-1"
-              class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
+              class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-56 min-w-56 max-w-56 shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
               :class="['py-1', focusRing]"
             >
               <span class="flex items-start gap-2">
@@ -983,15 +984,15 @@ const columnCount = (event: string) =>
                   </span>
                 </span>
               </span>
-            </th>
-            <th
+            </TableHeadCell>
+            <TableHeadCell
               v-for="(event, index) in events"
               :key="event"
               role="columnheader"
               data-row="0"
               :data-col="index + 1"
               tabindex="-1"
-              class="sticky top-[var(--grid-sticky-top,0px)] z-10 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-table px-2 text-left text-table-column-header"
+              class="sticky top-[var(--grid-sticky-top,0px)] z-10 bg-table px-2 text-left text-table-column-header"
               :class="['py-1', focusRing]"
               @keydown.space.exact.self.prevent="
                 manager && toggle({ kind: 'column', collectionEvent: event })
@@ -1022,7 +1023,7 @@ const columnCount = (event: string) =>
                   <span class="sr-only">{{ eventTotalLabel(event) }}</span>
                 </span>
               </span>
-            </th>
+            </TableHeadCell>
             <th
               role="presentation"
               aria-hidden="true"
@@ -1051,27 +1052,19 @@ const columnCount = (event: string) =>
                     class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
                     :style="indent(depth)"
                   >
-                    <button
-                      type="button"
-                      class="flex items-center gap-2"
-                      :class="focusRing"
+                    <Button
+                      type="text"
+                      size="tiny"
+                      :icon="
+                        expanded.has(entry.name) ? 'caret-down' : 'caret-right'
+                      "
+                      :label="topicLabel(entry.name)"
                       :aria-label="`${
                         expanded.has(entry.name) ? 'Collapse' : 'Expand'
                       } ${topicLabel(entry.name)}`"
                       :aria-expanded="expanded.has(entry.name)"
                       @click="toggleTopic(entry.name)"
-                    >
-                      <BaseIcon
-                        :name="
-                          expanded.has(entry.name)
-                            ? 'caret-down'
-                            : 'caret-right'
-                        "
-                        :width="16"
-                        aria-hidden="true"
-                      />
-                      <span class="-ml-1">{{ topicLabel(entry.name) }}</span>
-                    </button>
+                    />
                     <span class="text-body-sm font-normal">
                       · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
                     </span>
@@ -1127,26 +1120,21 @@ const columnCount = (event: string) =>
                   class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
-                  <button
-                    type="button"
+                  <Button
+                    type="text"
+                    size="tiny"
                     tabindex="-1"
-                    class="flex items-center gap-1 text-left"
+                    :icon="
+                      looksOpen(row.topic, row.collapsed)
+                        ? 'caret-down'
+                        : 'caret-right'
+                    "
+                    :label="topicLabel(row.topic)"
                     :aria-expanded="looksOpen(row.topic, row.collapsed)"
                     :aria-busy="busyTopic === row.topic || undefined"
                     :class="{ 'animate-pulse': busyTopic === row.topic }"
                     @click="toggleTopic(row.topic)"
-                  >
-                    <BaseIcon
-                      :name="
-                        looksOpen(row.topic, row.collapsed)
-                          ? 'caret-down'
-                          : 'caret-right'
-                      "
-                      :width="16"
-                      aria-hidden="true"
-                    />
-                    {{ topicLabel(row.topic) }}
-                  </button>
+                  />
                   <span class="text-body-sm font-normal">
                     · {{ countLabel(topicTotals.get(row.topic) ?? 0) }}
                   </span>

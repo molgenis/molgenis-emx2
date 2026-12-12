@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import { useFacetFilters } from "../../composables/useFacetFilters";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
-import InfoLink from "../../components/InfoLink.vue";
+import Button from "../../components/Button.vue";
 import Checkbox from "../../components/input/Checkbox.vue";
 import Select from "../../components/input/Select.vue";
 import Sidebar from "../../components/Sidebar.vue";
@@ -38,10 +38,16 @@ const hideWithoutData = ref(true);
         :customizable="false"
       >
         <template #column-title-suffix="{ column }">
-          <InfoLink
+          <Button
             v-if="column.id === 'sex'"
+            type="inline"
+            size="tiny"
+            icon="info"
+            :iconOnly="true"
             href="https://example.org/facets/sex"
-            label="More about sex"
+            target="_blank"
+            rel="noopener noreferrer"
+            label="More about sex (opens in a new tab)"
           />
         </template>
         <template #column-extra="{ column }">

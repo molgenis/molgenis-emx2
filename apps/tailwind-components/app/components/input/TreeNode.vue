@@ -14,7 +14,7 @@ import InputCheckboxIcon from "../input/CheckboxIcon.vue";
 import InputRadioIcon from "../input/RadioIcon.vue";
 import InputLabel from "../input/Label.vue";
 import ButtonText from "../button/Text.vue";
-import InfoLink from "../InfoLink.vue";
+import Button from "../Button.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -411,11 +411,16 @@ onUnmounted(() => {
             {{ node.label || node.name }}
           </span>
         </InputLabel>
-        <InfoLink
+        <Button
           v-if="node.uri"
-          class="ml-1"
+          type="inline"
+          size="tiny"
+          icon="info"
+          :iconOnly="true"
           :href="node.uri"
-          :label="`More about ${node.label || node.name}`"
+          target="_blank"
+          rel="noopener noreferrer"
+          :label="`More about ${node.label || node.name} (opens in a new tab)`"
         />
         <div
           class="inline-flex items-center whitespace-nowrap"

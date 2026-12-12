@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Button from "../Button.vue";
 import type { Count, IGridVariable } from "../../../types/variableGrid";
 import { ROW_HEIGHT } from "../../utils/variableGrid/gridWindow";
 
@@ -108,15 +109,16 @@ const emit = defineEmits<{
             {{ subtitle }}
           </span>
         </span>
-        <button
-          type="button"
+        <Button
+          type="inline"
+          size="tiny"
+          icon="info"
+          :iconOnly="true"
           tabindex="-1"
-          class="flex h-6 w-6 shrink-0 items-center justify-center text-button-icon hover:text-button-icon-hover"
-          :aria-label="`Details of ${title}`"
+          class="shrink-0"
+          :label="`Details of ${title}`"
           @click="set ? emit('setClick') : emit('variableClick', variable!)"
-        >
-          <BaseIcon name="info" :width="18" aria-hidden="true" />
-        </button>
+        />
       </span>
     </th>
     <VariableGridCell
