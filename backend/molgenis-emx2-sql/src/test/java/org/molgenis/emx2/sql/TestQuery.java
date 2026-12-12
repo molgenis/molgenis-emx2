@@ -3,9 +3,15 @@ package org.molgenis.emx2.sql;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
+import static org.molgenis.emx2.ColumnType.REFBACK;
+import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.IS_NULL;
+import static org.molgenis.emx2.Operator.MATCH_ANY_INCLUDING_CHILDREN;
+import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
@@ -190,5 +196,262 @@ public class TestQuery {
     assertEquals("Kwik,Kwek,Kwak,Donald,Katrien", orderdbyRefDefaultOrder);
     assertEquals("Kwik,Kwek,Kwak,Donald,Katrien", orderdbyRefAsc);
     assertEquals("Donald,Katrien,Kwik,Kwek,Kwak", orderdbyRefDesc);
+  }
+
+  @Test
+  public void testRowQueryFilteredThroughRefToRefArrayReturnsEachRowOnce() {
+    Schema schema = database.dropCreateSchema(TestQuery.class.getSimpleName() + "_refArrayFilter");
+    schema.create(
+        table("Subpopulation", column("name").setPkey()),
+        table(
+            "Participant",
+            column("id").setPkey(),
+            column("subpopulations").setType(REF_ARRAY).setRefTable("Subpopulation")),
+        table(
+            "Instrument",
+            column("id").setPkey(),
+            column("participant").setType(REF).setRefTable("Participant")));
+    schema.getTable("Subpopulation").insert(row("name", "a"), row("name", "b"), row("name", "c"));
+    schema
+        .getTable("Participant")
+        .insert(
+            row("id", "p1", "subpopulations", "a,b"),
+            row("id", "p2", "subpopulations", "a,c"),
+            row("id", "p3", "subpopulations", "c"));
+    schema
+        .getTable("Instrument")
+        .insert(
+            row("id", "i1", "participant", "p1"),
+            row("id", "i2", "participant", "p1"),
+            row("id", "i3", "participant", "p2"),
+            row("id", "i4", "participant", "p3"));
+
+    List<Row> rows =
+        schema
+            .getTable("Instrument")
+            .query()
+            .select(s("id"))
+            .where(f("participant", f("subpopulations", f("name", EQUALS, "a", "b"))))
+            .retrieveRows();
+    assertEquals(
+        List.of("i1", "i2", "i3"), rows.stream().map(row -> row.getString("id")).sorted().toList());
+  }
+
+  @Test
+  public void testCompositeKeyRowQueryFilteredThroughRefToRefArrayReturnsEachRowOnce() {
+    Schema schema =
+        database.dropCreateSchema(TestQuery.class.getSimpleName() + "_compositeRefArrayFilter");
+    schema.create(
+        table("Resources", column("id").setPkey()),
+        table(
+            "Subpopulations",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("name").setPkey()),
+        table(
+            "Participants",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("id").setPkey(),
+            column("subpopulations")
+                .setType(REF_ARRAY)
+                .setRefTable("Subpopulations")
+                .setRefLink("resource")),
+        table(
+            "Instruments",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("name").setPkey()),
+        table(
+            "Records",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("participant")
+                .setType(REF)
+                .setRefTable("Participants")
+                .setRefLink("resource")
+                .setPkey(),
+            column("instrument")
+                .setType(REF)
+                .setRefTable("Instruments")
+                .setRefLink("resource")
+                .setPkey()));
+    schema.getTable("Resources").insert(row("id", "r1"));
+    schema
+        .getTable("Subpopulations")
+        .insert(
+            row("resource", "r1", "name", "a"),
+            row("resource", "r1", "name", "b"),
+            row("resource", "r1", "name", "c"));
+    schema
+        .getTable("Participants")
+        .insert(
+            row("resource", "r1", "id", "p1", "subpopulations", "a,b"),
+            row("resource", "r1", "id", "p2", "subpopulations", "a,c"),
+            row("resource", "r1", "id", "p3", "subpopulations", "c"));
+    schema.getTable("Instruments").insert(row("resource", "r1", "name", "i1"));
+    schema
+        .getTable("Records")
+        .insert(
+            row("resource", "r1", "participant", "p1", "instrument", "i1"),
+            row("resource", "r1", "participant", "p2", "instrument", "i1"),
+            row("resource", "r1", "participant", "p3", "instrument", "i1"));
+
+    List<Row> rows =
+        schema
+            .getTable("Records")
+            .query()
+            .select(s("participant", s("id")))
+            .where(f("participant", f("subpopulations", f("name", EQUALS, "a", "b"))))
+            .retrieveRows();
+    assertEquals(
+        List.of("p1", "p2"),
+        rows.stream().map(row -> row.getString("participant")).sorted().toList());
+  }
+
+  private static List<String> ids(List<Row> rows, String column) {
+    return rows.stream().map(row -> row.getString(column)).sorted().toList();
+  }
+
+  private static Schema createRefFiltersSchema() {
+    Schema schema = database.dropCreateSchema(TestQuery.class.getSimpleName() + "_refFilters");
+    schema.create(
+        table("Tag", column("name").setPkey()),
+        table(
+            "Participant",
+            column("id").setPkey(),
+            column("subpopulations").setType(REF_ARRAY).setRefTable("Tag"),
+            column("diseases").setType(ONTOLOGY_ARRAY).setRefTable("Disease"),
+            column("instruments")
+                .setType(REFBACK)
+                .setRefTable("Instrument")
+                .setRefBack("participant")),
+        table(
+            "Instrument",
+            column("id").setPkey(),
+            column("participant").setType(REF).setRefTable("Participant"),
+            column("tags").setType(REF_ARRAY).setRefTable("Tag")));
+    schema.getTable("Tag").insert(row("name", "x"), row("name", "y"));
+    schema.getTable("Disease").insert(row("name", "root"), row("name", "leaf", "parent", "root"));
+    schema
+        .getTable("Participant")
+        .insert(
+            row("id", "p1", "subpopulations", "x,y", "diseases", "leaf"),
+            row("id", "p2", "subpopulations", "x"),
+            row("id", "p3"));
+    schema
+        .getTable("Instrument")
+        .insert(
+            row("id", "i1", "participant", "p1", "tags", "x,y"),
+            row("id", "i2", "participant", "p1", "tags", "x"),
+            row("id", "i3", "participant", "p2"),
+            row("id", "i4", "participant", "p3"));
+    return schema;
+  }
+
+  @Test
+  public void testRefbackFilterReturnsEachRowOnce() {
+    Schema schema = createRefFiltersSchema();
+    Table participant = schema.getTable("Participant");
+
+    assertEquals(
+        List.of("p1"),
+        ids(
+            participant
+                .query()
+                .select(s("id"))
+                .where(f("instruments", f("id", EQUALS, "i1", "i2")))
+                .retrieveRows(),
+            "id"));
+    assertEquals(
+        List.of("p1"),
+        ids(
+            participant
+                .query()
+                .select(s("id"))
+                .where(f("instruments", f("tags", f("name", EQUALS, "x"))))
+                .retrieveRows(),
+            "id"));
+  }
+
+  @Test
+  public void testCompositeKeyRefbackFilterReturnsEachRowOnce() {
+    Schema schema =
+        database.dropCreateSchema(TestQuery.class.getSimpleName() + "_compositeRefbackFilter");
+    schema.create(
+        table("Resources", column("id").setPkey()),
+        table(
+            "Participants",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("id").setPkey(),
+            column("records").setType(REFBACK).setRefTable("Records").setRefBack("participant")),
+        table(
+            "Records",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("participant")
+                .setType(REF)
+                .setRefTable("Participants")
+                .setRefLink("resource")
+                .setPkey(),
+            column("name").setPkey()));
+    schema.getTable("Resources").insert(row("id", "r1"));
+    schema
+        .getTable("Participants")
+        .insert(row("resource", "r1", "id", "p1"), row("resource", "r1", "id", "p2"));
+    schema
+        .getTable("Records")
+        .insert(
+            row("resource", "r1", "participant", "p1", "name", "n1"),
+            row("resource", "r1", "participant", "p1", "name", "n2"),
+            row("resource", "r1", "participant", "p2", "name", "n3"));
+
+    assertEquals(
+        List.of("p1"),
+        ids(
+            schema
+                .getTable("Participants")
+                .query()
+                .select(s("id"))
+                .where(f("records", f("name", EQUALS, "n1", "n2")))
+                .retrieveRows(),
+            "id"));
+  }
+
+  @Test
+  public void testIsNullInRefArrayFilterDoesNotMatchEmptyArray() {
+    Schema schema = createRefFiltersSchema();
+
+    assertEquals(
+        List.of(),
+        ids(
+            schema
+                .getTable("Instrument")
+                .query()
+                .select(s("id"))
+                .where(f("participant", f("subpopulations", f("name", IS_NULL, true))))
+                .retrieveRows(),
+            "id"));
+  }
+
+  @Test
+  public void testMatchAnyIncludingChildrenOnOntologyArrayThroughRefAndAtRoot() {
+    Schema schema = createRefFiltersSchema();
+
+    assertEquals(
+        List.of("i1", "i2"),
+        ids(
+            schema
+                .getTable("Instrument")
+                .query()
+                .select(s("id"))
+                .where(f("participant", f("diseases", f(MATCH_ANY_INCLUDING_CHILDREN, "root"))))
+                .retrieveRows(),
+            "id"));
+    assertEquals(
+        List.of("p1"),
+        ids(
+            schema
+                .getTable("Participant")
+                .query()
+                .select(s("id"))
+                .where(f("diseases", f(MATCH_ANY_INCLUDING_CHILDREN, "root")))
+                .retrieveRows(),
+            "id"));
   }
 }

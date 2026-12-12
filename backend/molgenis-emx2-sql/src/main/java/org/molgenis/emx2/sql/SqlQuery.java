@@ -794,6 +794,7 @@ public class SqlQuery extends QueryBean {
 
     Set<Field> aggregationFields = new HashSet<>(); // sum(x), count, etc
     Set<Field> groupByFields = new HashSet<>(); // name, ref{otherName}, etc
+    Set<Field<?>> groupBySourceFields = new LinkedHashSet<>(); // columns behind the group keys
     Set<Field> nonArraySourceFields = new HashSet<>(); // xo x, name, except those from ref_array
     List<SelectConnectByStep> refArraySubqueries = new ArrayList<>(); // for the ref_array columns
 
@@ -828,6 +829,10 @@ public class SqlQuery extends QueryBean {
         if (col.isReference()) {
           Column copy = new Column(col.getTable(), col);
           copy.setType(ColumnType.REF); // ref_array should be treated as ref
+          copy.getReferences()
+              .forEach(
+                  ref ->
+                      groupBySourceFields.add(field(name(alias(tableAlias), ref.getColumnName()))));
           groupByFields.add(
               jsonSubselect(
                       (SqlTableMetadata) copy.getRefTable(),
@@ -839,6 +844,7 @@ public class SqlQuery extends QueryBean {
                   .as(convertToCamelCase(field.getColumn())));
         } else {
           groupByFields.add(col.getJooqField().as(convertToCamelCase(field.getColumn())));
+          groupBySourceFields.add(col.getJooqField());
         }
 
         if (col.isRef() || !col.isArray()) {
@@ -913,7 +919,7 @@ public class SqlQuery extends QueryBean {
                 .from(
                     jooq.select(selectFields)
                         .from(sourceQuery.asTable(name(tableAlias)))
-                        .groupBy(groupByFields)
+                        .groupBy(groupBySourceFields)
                         .orderBy(orderByFields)
                         .asTable(ITEM)))
         .as(convertToCamelCase(groupBy.getColumn()));
@@ -965,7 +971,7 @@ public class SqlQuery extends QueryBean {
           join = refJoins(table, tableAlias, join, filter, selection, aliasList);
         } else {
           Column column = getColumnByName(table, filter.getColumn());
-          if (column.isReference() && !filter.getSubfilters().isEmpty()) {
+          if (column.isReference() && !isOneToMany(column) && !filter.getSubfilters().isEmpty()) {
             String subAlias = tableAlias + "-" + column.getName();
             if (!aliasList.contains(subAlias)) {
               // to ensure only join once
@@ -1057,6 +1063,10 @@ public class SqlQuery extends QueryBean {
       }
     }
     return join;
+  }
+
+  private static boolean isOneToMany(Column column) {
+    return column.isRefArray() || column.isRefback();
   }
 
   private Condition refJoinCondition(Column column, String tableAlias, String subAlias) {
@@ -1190,6 +1200,16 @@ public class SqlQuery extends QueryBean {
                 + " not supported for compound key, use individual elements or nested filters.");
       }
       if (!filters.getSubfilters().isEmpty()) {
+        if (isOneToMany(column)) {
+          return exists(
+              jsonFilterQuery(
+                  (SqlTableMetadata) column.getRefTable(),
+                  column,
+                  tableAlias,
+                  tableAlias + "-" + column.getName(),
+                  filters,
+                  new String[0]));
+        }
         for (Filter subfilter : filters.getSubfilters()) {
           if (column.isReference()) {
             conditions.add(
