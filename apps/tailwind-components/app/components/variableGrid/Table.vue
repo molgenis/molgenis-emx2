@@ -905,7 +905,7 @@ const columnCount = (event: string) =>
     <div
       v-if="!emptyMessage"
       ref="wrapEl"
-      class="rounded-b-base rounded-t-base border [border-color:var(--border-color-theme)] touch-pan-y touch-pinch-zoom overflow-x-clip"
+      class="rounded-b-base rounded-t-base border touch-pan-y touch-pinch-zoom overflow-x-clip"
       :style="{
         '--grid-sticky-top': `${offsetTop}px`,
         '--grid-sticky-left': `${stickyLeft ?? 0}px`,
@@ -1025,7 +1025,7 @@ const columnCount = (event: string) =>
             <th
               role="presentation"
               aria-hidden="true"
-              class="sticky top-[var(--grid-sticky-top,0px)] z-10 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none bg-table p-0"
+              class="sticky top-[var(--grid-sticky-top,0px)] z-10 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-table p-0"
             ></th>
           </tr>
         </thead>
@@ -1044,7 +1044,7 @@ const columnCount = (event: string) =>
                   v-for="(entry, depth) in stackRows"
                   :key="entry.name"
                   :data-stack-topic="entry.name"
-                  class="flex h-12 items-center border-b [border-color:var(--border-color-theme)] bg-content px-2 text-left font-bold text-title-contrast"
+                  class="flex h-12 items-center border-b bg-content px-2 text-left font-bold text-title-contrast"
                 >
                   <span
                     class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
@@ -1120,7 +1120,7 @@ const columnCount = (event: string) =>
                 tabindex="-1"
                 :aria-expanded="looksOpen(row.topic, row.collapsed)"
                 :aria-busy="busyTopic === row.topic || undefined"
-                class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none bg-content px-2 py-0 text-left font-bold text-title-contrast"
+                class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-content px-2 py-0 text-left font-bold text-title-contrast"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
                 @keydown.space.exact.self.prevent="
@@ -1171,7 +1171,7 @@ const columnCount = (event: string) =>
                   :data-row="windowStart + offset + 1"
                   data-col="0"
                   tabindex="-1"
-                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-12 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-12 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
                   :class="focusRing"
                   @keydown.space.exact.self.prevent="
                     toggle(headerScope(row.topic))
@@ -1193,7 +1193,7 @@ const columnCount = (event: string) =>
                   v-for="event in events"
                   :key="event"
                   scope="col"
-                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none bg-table px-2 py-0 font-normal text-table-column-header"
+                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-table px-2 py-0 font-normal text-table-column-header"
                 >
                   <span class="flex flex-col items-start gap-1">
                     <InputCheckbox
@@ -1217,7 +1217,7 @@ const columnCount = (event: string) =>
                 <th
                   role="presentation"
                   aria-hidden="true"
-                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:[border-color:var(--border-color-theme)] after:pointer-events-none bg-table p-0"
+                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-table p-0"
                 ></th>
               </template>
             </tr>
@@ -1284,7 +1284,7 @@ const columnCount = (event: string) =>
             >
               <div class="absolute bottom-0 left-0 w-full">
                 <div
-                  class="flex h-12 items-center border-y [border-color:var(--border-color-theme)] bg-content px-2 text-left font-bold text-title-contrast"
+                  class="flex h-12 items-center border-y bg-content px-2 text-left font-bold text-title-contrast"
                 >
                   <span
                     class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
@@ -1326,7 +1326,7 @@ const columnCount = (event: string) =>
       </div>
     </div>
     <p
-      class="flex flex-wrap items-baseline gap-x-3 border border-t-0 [border-color:var(--border-color-theme)] bg-table px-2 py-2 text-body-sm text-table-row"
+      class="flex flex-wrap items-baseline gap-x-3 border border-t-0 bg-table px-2 py-2 text-body-sm text-table-row"
       role="status"
     >
       <span>{{ foundMessage }}</span>
