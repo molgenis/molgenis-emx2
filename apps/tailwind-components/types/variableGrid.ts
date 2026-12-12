@@ -68,7 +68,6 @@ export interface IGridFilters {
   hideWithoutData: boolean;
   counts?: ICountResult;
   selectedOnly?: ReadonlySet<string>;
-  matchTopics?: boolean;
 }
 export interface IGridView {
   variables: IGridVariable[];

@@ -44,7 +44,7 @@ const spec = `
 - A: a "Show selected only" switch above the grid, with a summary and two chip lists (variables, collection events) above it
 - B: a narrow cart column beside the grid, always visible, with totals, variables by topic, collection events and a disabled Request button
 - C: a one line summary bar that opens the cart panel, plus the A switch
-- A separate switch makes the search also match topic names, opening a matching topic with all its variables
+- The search also matches topic names and labels, opening a matching topic with all its variables
 - Hint "Type at least 3 characters" under the search box while it holds 1 or 2 characters
 - Switch to 37,000 variables in 26 collection events and read how long the last update took
 
@@ -53,7 +53,7 @@ const spec = `
 - [ ] A: lists above the grid show labels and event names, long lists end in +N more that expands
 - [ ] B: the column stays in view, totals and lists follow every tick
 - [ ] C: the bar opens the cart panel; the A switch works here too
-- [ ] Topic names switch: search "lifestyle" or a topic name and see that topic open with all its variables
+- [ ] Search "lifestyle" or a topic name and see that topic open with all its variables
 - [ ] Type 1 or 2 characters and read the hint
 - [ ] 37,000 variables with 500 selected cells: switch and summary update stay under 200 ms
 `;
@@ -120,7 +120,6 @@ const PROPOSALS = [
 ];
 const proposal = ref(PROPOSALS[0]!);
 const selectedOnly = ref(false);
-const matchTopics = ref(false);
 const column = computed(() => proposal.value === PROPOSALS[1]);
 const bar = computed(() => proposal.value === PROPOSALS[2]);
 const summary = computed(() =>
@@ -143,7 +142,6 @@ const groups = computed(() =>
 watch(proposal, () => (selectedOnly.value = false));
 
 const filters = computed<IGridFilters>(() => ({
-  matchTopics: matchTopics.value,
   selectedOnly:
     selectedOnly.value && !column.value ? selection.value : undefined,
   search: search.value,
@@ -172,15 +170,7 @@ const { ms, mark, settle } = useUpdateTimer();
 watch(facets, mark, { flush: "sync" });
 watch(counts, settle);
 watch(
-  [
-    selection,
-    search,
-    exact,
-    hideWithoutData,
-    selectedTopics,
-    selectedOnly,
-    matchTopics,
-  ],
+  [selection, search, exact, hideWithoutData, selectedTopics, selectedOnly],
   () => {
     mark();
     settle();
@@ -238,13 +228,6 @@ function addAllVariables() {
           :options="PROPOSALS"
         />
       </div>
-      <label class="flex cursor-pointer items-center gap-2">
-        <Checkbox
-          :modelValue="matchTopics"
-          @update:modelValue="matchTopics = $event === true"
-        />
-        Search also matches topic names
-      </label>
       <p role="status" aria-live="polite">
         Last update:
         {{ ms === undefined ? "none yet" : `${ms} ms` }}
