@@ -6,7 +6,6 @@ import {
 } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, defineComponent, nextTick, ref } from "vue";
-import StatusLine from "../../../../app/components/variableGrid/StatusLine.vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
 import {
   cellKey,
@@ -119,6 +118,8 @@ const headerWith = (grid: Grid, text: string) =>
 const rowCells = (grid: Grid, index: number) =>
   grid.findAll("tr")[index]!.findAll("th,td");
 
+const statusText = (grid: { find: (s: string) => { text: () => string } }) =>
+  grid.find('[role="status"]').text().replace(/\s+/g, " ");
 const NO_COUNT = /\s*· \d+ variables?/;
 describe("variable grid table", () => {
   it("shows the total, the variable count and a count per cell", async () => {
@@ -144,29 +145,19 @@ describe("variable grid table", () => {
     expect(rowCells(grid, 3)[1]!.text()).toBe("Loading");
   });
 
-  it("says so when no variable matches", async () => {
+  it("reports zero variables in the status line and keeps the grid when no variable matches", async () => {
     const grid = await mountGrid({ filters: { ...filters, search: "zzzzz" } });
-    expect(grid.text()).toContain("No variables found");
-    expect(grid.find("table").exists()).toBe(false);
-  });
-
-  it("leaves the empty message to the status line under hideStatus", async () => {
-    const grid = await mountGrid({
-      hideStatus: true,
-      filters: { ...filters, search: "zzzzz" },
-    });
-    expect(grid.text()).not.toContain("No variables found");
+    expect(statusText(grid)).toContain("0 variables found");
     expect(grid.find("table").exists()).toBe(true);
   });
 
-  it("lets the status line undo selected only and search, and brings the rows back", async () => {
+  it("names each active filter in the status line, undoes it, and brings the rows back", async () => {
     const Harness = defineComponent({
-      components: { Table, StatusLine },
+      components: { Table },
       setup() {
         const selectedOnly = ref<ReadonlySet<string> | undefined>(new Set());
         const search = ref("zzzzz");
         return {
-          grid: ref<InstanceType<typeof Table>>(),
           selectedOnly,
           search,
           selection: ref<ReadonlySet<string>>(new Set()),
@@ -179,23 +170,20 @@ describe("variable grid table", () => {
           })),
         };
       },
-      template: `<Table ref="grid" v-model="selection" hideStatus :variables="variables" :counts="counts"
-          :filters="pageFilters" />
-        <StatusLine v-if="grid" :status="grid.status"
+      template: `<Table v-model="selection" :variables="variables" :counts="counts" :filters="pageFilters"
           @showAll="selectedOnly = undefined" @clearSearch="search = ''" />`,
     });
     const page = mount(Harness, { attachTo: document.body });
     await nextTick();
-    const line = () => page.find("[role=status]").text().replace(/\s+/g, " ");
-    expect(line()).toContain("0 variables found");
-    expect(line()).toContain("Selected only (show all)");
-    expect(line()).toContain('Search "zzzzz" (clear)');
+    expect(statusText(page)).toContain("0 variables found");
+    expect(statusText(page)).toContain("Selected only (show all)");
+    expect(statusText(page)).toContain('Search "zzzzz" (clear)');
     const link = (text: string) =>
       page.findAll("button").find((b) => b.text() === text)!;
     await link("(clear)").trigger("click");
     await link("(show all)").trigger("click");
-    expect(line()).toContain("3 variables found");
-    expect(line()).not.toContain("Selected only");
+    expect(statusText(page)).toContain("3 variables found");
+    expect(statusText(page)).not.toContain("Selected only");
     expect(page.text()).toContain("v1");
   });
 
@@ -212,41 +200,48 @@ describe("variable grid table", () => {
     expect(grid.emitted("variableClick")).toEqual([[variables[0]]]);
   });
 
-  it("shows the found and participants line at the top unless hideStatus is set", async () => {
-    const shown = await mountGrid();
-    const hidden = await mountGrid({ hideStatus: true });
-    expect(shown.text()).toContain("variables found");
-    expect(hidden.text()).not.toContain("variables found");
+  it("shows the found and participants line below the grid, with the status slot", async () => {
+    const grid = await mountGrid({}, new Set(), false);
+    expect(statusText(grid)).toContain("3 variables found");
+    expect(statusText(grid)).toContain("Participants: 100");
+    const root = grid.element;
+    expect(root.lastElementChild!.getAttribute("role")).toBe("status");
   });
 
-  describe("exposed status and heading slot", () => {
+  it("explains the small numbers when the threshold is known", async () => {
+    const grid = await mountGrid({ threshold: 15 });
+    expect(statusText(grid)).toContain("<15 fewer than 15 participants");
+    expect(statusText(grid)).toContain("0 no data");
+  });
+
+  describe("variables without data and the heading slot", () => {
     const readStatus = async (hideWithoutData: boolean) => {
-      const Harness = defineComponent({
-        components: { Table },
-        setup: () => ({
-          grid: ref<InstanceType<typeof Table>>(),
-          tableProps: {
-            variables: [...variables, variable("v4")],
-            filters: { ...filters, hideWithoutData },
-            counts,
-            modelValue: new Set<string>(),
-          },
-        }),
-        template:
-          '<Table ref="grid" v-bind="tableProps" /><p data-s>{{ grid?.status.hidden }}|{{ grid?.status.showingAll }}</p>',
+      const grid = mount(Table, {
+        attachTo: document.body,
+        props: {
+          variables: [...variables, variable("v4")],
+          filters: { ...filters, hideWithoutData },
+          counts,
+          modelValue: new Set<string>(),
+        },
       });
-      const harness = mount(Harness, { attachTo: document.body });
       await nextTick();
-      return harness.find("[data-s]").text();
+      const link = grid
+        .findAll("button")
+        .find((b) => /show|hide/.test(b.text()));
+      await link!.trigger("click");
+      return [statusText(grid), grid.emitted("toggleHidden")];
     };
 
     it.each([
-      [true, "1|false"],
-      [false, "1|true"],
+      [true, "1 without data hidden (show)"],
+      [false, "1 without data shown (hide)"],
     ])(
-      "counts variables without data when hideWithoutData is %s",
+      "offers the switch when hideWithoutData is %s",
       async (hide, expected) => {
-        expect(await readStatus(hide)).toBe(expected);
+        const [text, emitted] = await readStatus(hide);
+        expect(text).toContain(expected);
+        expect(emitted).toHaveLength(1);
       }
     );
 

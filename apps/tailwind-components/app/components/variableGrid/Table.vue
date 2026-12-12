@@ -85,7 +85,6 @@ const props = defineProps<{
   stickyTop?: number;
   stickyLeft?: number;
   topicBar?: "stack";
-  hideStatus?: boolean;
   mainTopics?: boolean;
   manager?: boolean;
 }>();
@@ -93,6 +92,9 @@ const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
   setClick: [set: string];
+  toggleHidden: [];
+  showAll: [];
+  clearSearch: [];
 }>();
 
 const variableKeys = new WeakMap<IGridVariable, string>();
@@ -300,14 +302,11 @@ const body = computed(() =>
     stackMode.value && !searching.value ? openedSets.value : undefined
   )
 );
-const emptyMessage = computed(() => {
-  if (props.filters.collectionEvents.length === 0) {
-    return "Select at least one collection event.";
-  }
-  return rows.value.length === 0 && !props.hideStatus
-    ? "No variables found."
-    : "";
-});
+const emptyMessage = computed(() =>
+  props.filters.collectionEvents.length === 0
+    ? "Select at least one collection event."
+    : ""
+);
 const foundMessage = computed(
   () =>
     `${formatNumber(rows.value.length)} ${
@@ -676,17 +675,8 @@ const withoutData = computed(() => {
   }).length;
   return Math.abs(other - rows.value.length);
 });
-const status = computed(() => ({
-  foundText: foundMessage.value,
-  totalText: totalMessage.value,
-  loading: !!props.loading,
-  hidden: withoutData.value,
-  showingAll: !filtered.value.hideWithoutData,
-  selectedOnly: !!props.filters.selectedOnly,
-  search: searching.value ? props.filters.search.trim() : "",
-  threshold: props.threshold,
-}));
-defineExpose({ goToTopic, status });
+
+defineExpose({ goToTopic });
 function tableTop(): number {
   return gridEl.value?.getBoundingClientRect().top ?? 0;
 }
@@ -985,16 +975,6 @@ const columnCount = (event: string) =>
 
 <template>
   <div>
-    <p
-      v-if="!hideStatus"
-      class="mb-2 flex flex-wrap gap-x-4 text-body-sm text-table-row opacity-70"
-      role="status"
-    >
-      <span>{{ foundMessage }}</span>
-      <span>{{ totalMessage }}</span>
-      <span v-if="loading">Updating counts</span>
-      <slot name="status" />
-    </p>
     <p v-if="emptyMessage" class="p-4 text-title-contrast">
       {{ emptyMessage }}
     </p>
@@ -1458,5 +1438,48 @@ const columnCount = (event: string) =>
         <div :style="{ width: `${tableWidth}px`, height: '1px' }"></div>
       </div>
     </div>
+    <p
+      class="mt-2 flex flex-wrap items-baseline gap-x-3 text-body-sm text-title-contrast"
+      role="status"
+    >
+      <span>{{ foundMessage }}</span>
+      <span>{{ totalMessage }}</span>
+      <span v-if="loading">Updating counts</span>
+      <span v-if="searching">
+        Search "{{ filters.search.trim() }}"
+        <button
+          type="button"
+          class="text-link underline hover:text-link-hover"
+          @click="emit('clearSearch')"
+        >
+          (clear)
+        </button>
+      </span>
+      <span v-if="filters.selectedOnly">
+        Selected only
+        <button
+          type="button"
+          class="text-link underline hover:text-link-hover"
+          @click="emit('showAll')"
+        >
+          (show all)
+        </button>
+      </span>
+      <span v-if="withoutData > 0">
+        {{ formatNumber(withoutData) }} without data
+        {{ filters.hideWithoutData ? "hidden" : "shown" }}
+        <button
+          type="button"
+          class="text-link underline hover:text-link-hover"
+          @click="emit('toggleHidden')"
+        >
+          ({{ filters.hideWithoutData ? "show" : "hide" }})
+        </button>
+      </span>
+      <span v-if="threshold !== undefined" class="opacity-70">
+        &lt;{{ threshold }} fewer than {{ threshold }} participants · 0 no data
+      </span>
+      <slot name="status" />
+    </p>
   </div>
 </template>
