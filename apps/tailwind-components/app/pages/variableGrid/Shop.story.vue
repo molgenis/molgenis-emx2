@@ -23,7 +23,7 @@ import {
 import { selectionSummary } from "../../utils/variableGrid/selectionSummary";
 import Button from "../../components/Button.vue";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
-import InfoLink from "../../components/InfoLink.vue";
+import CountBadge from "../../components/label/CountBadge.vue";
 import Checkbox from "../../components/input/Checkbox.vue";
 import Select from "../../components/input/Select.vue";
 import Modal from "../../components/Modal.vue";
@@ -238,10 +238,16 @@ function addAllVariables() {
           :customizable="false"
         >
           <template #column-title-suffix="{ column }">
-            <InfoLink
+            <Button
               v-if="FACET_LINKS[column.id]"
+              type="inline"
+              size="tiny"
+              icon="info"
+              :iconOnly="true"
               :href="FACET_LINKS[column.id]!"
-              :label="`More about ${column.label}`"
+              target="_blank"
+              rel="noopener noreferrer"
+              :label="`More about ${column.label} (opens in a new tab)`"
             />
           </template>
           <template #column-extra="{ column }">
@@ -305,11 +311,7 @@ function addAllVariables() {
             aria-haspopup="dialog"
             @click="open = 'cart'"
           >
-            <span
-              class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-button-cart-count px-1 text-body-xs leading-none text-button-cart-count"
-            >
-              {{ cartCount > 99 ? "99+" : cartCount }}
-            </span>
+            <CountBadge :count="cartCount" label="variables in the cart" />
           </Button>
         </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
