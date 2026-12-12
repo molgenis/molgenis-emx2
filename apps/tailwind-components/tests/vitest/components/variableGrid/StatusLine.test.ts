@@ -10,6 +10,8 @@ const status = (over: Partial<IGridStatus> = {}): IGridStatus => ({
   loading: false,
   hidden: 0,
   showingAll: false,
+  selectedOnly: false,
+  search: "",
   ...over,
 });
 
@@ -40,5 +42,23 @@ describe("variable grid status line", () => {
       props: { status: status({ loading: true }) },
     });
     expect(line.text()).toContain("Updating counts");
+  });
+
+  it.each([
+    [{ selectedOnly: true }, "Selected only (show all)", "showAll"],
+    [{ search: "abc" }, 'Search "abc" (clear)', "clearSearch"],
+  ])("names the active filter %j and undoes it", async (over, text, event) => {
+    const line = mount(StatusLine, { props: { status: status(over) } });
+    expect(line.text().replace(/\s+/g, " ")).toContain(text);
+    await line.find("button").trigger("click");
+    expect(line.emitted(event)).toHaveLength(1);
+  });
+
+  it("explains the small numbers when the threshold is known", () => {
+    const line = mount(StatusLine, {
+      props: { status: status({ threshold: 15 }) },
+    });
+    expect(line.text()).toContain("<15 fewer than 15 participants");
+    expect(line.text()).toContain("0 no data");
   });
 });
