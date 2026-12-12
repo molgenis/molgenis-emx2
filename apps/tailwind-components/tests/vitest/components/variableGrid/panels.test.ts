@@ -163,4 +163,24 @@ describe("VariablePanel", () => {
       "/catalogue/variables/bmi"
     );
   });
+
+  it("closes on Escape although a hidden panel is mounted after it", async () => {
+    const panel = mount(VariablePanel, {
+      props: { visible: true, variable: variables[0] },
+      attachTo: document.body,
+    });
+    mount(CartPanel, {
+      props: {
+        visible: false,
+        selection,
+        variables,
+        topics,
+        collectionEvents: ["1A", "2A"],
+      },
+      attachTo: document.body,
+    });
+    await openDialog();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(panel.emitted("update:visible")).toEqual([[false]]);
+  });
 });

@@ -1000,7 +1000,8 @@ const columnCount = (event: string) =>
       {{ emptyMessage }}
     </p>
     <p v-else :id="hintId" class="sr-only">
-      Arrow keys move, Space selects, Enter opens or expands.
+      Arrow keys move, Space selects, Enter opens or expands, Shift and Enter
+      show the details of a variable set.
     </p>
     <div
       v-if="!emptyMessage"

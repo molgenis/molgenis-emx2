@@ -328,6 +328,16 @@ describe("variable grid table", () => {
       expect(setCell(grid, 1).attributes("aria-selected")).toBe("mixed");
     });
 
+    it("opens its details with Shift+Enter on the row heading", async () => {
+      const grid = await mountGrid();
+      await setCell(grid, 0).trigger("keydown", {
+        key: "Enter",
+        shiftKey: true,
+      });
+      expect(grid.emitted("setClick")).toEqual([["Set S"]]);
+      expect(setCell(grid, 0).attributes("aria-expanded")).toBe("true");
+    });
+
     it("asks for its details through an event", async () => {
       const grid = await mountGrid();
       await setRow(grid)[0]!
@@ -488,7 +498,7 @@ describe("variable grid table", () => {
       `#${grid.find("table").attributes("aria-describedby")}`
     );
     expect(hint.text()).toBe(
-      "Arrow keys move, Space selects, Enter opens or expands."
+      "Arrow keys move, Space selects, Enter opens or expands, Shift and Enter show the details of a variable set."
     );
   });
 
