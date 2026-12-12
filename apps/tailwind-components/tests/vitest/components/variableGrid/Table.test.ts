@@ -1187,7 +1187,7 @@ describe("variable grid table", () => {
         const grid = await openSet();
         const corner = grid.find("thead th");
         expect(corner.text()).toContain("Variables");
-        expect(corner.text()).toContain("Events");
+        expect(corner.text()).toContain("Collection events");
         expect(corner.find("[aria-hidden=true]").exists()).toBe(true);
         expect(corner.classes()).toEqual(
           expect.arrayContaining(["min-w-56", "lg:min-w-64"])
@@ -1427,7 +1427,9 @@ describe("variable grid table", () => {
       it("labels the corner with the participants axis and the variable count in view", async () => {
         const grid = await mountWith();
         const corner = grid.find("thead th").text().replace(/\s+/g, " ");
-        expect(corner).toMatch(/Events \(\d[\d,]* participants\) →/);
+        expect(corner).toMatch(
+          /Collection events →\s?\d[\d,]* participants Variables/
+        );
         expect(corner).toMatch(/Variables \(\d+\) ↓/);
       });
 
