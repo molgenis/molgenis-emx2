@@ -342,6 +342,9 @@ function onKeydown(event: KeyboardEvent) {
     </p>
     <p v-else :id="hintId" class="mb-2 text-body-sm text-title-contrast">
       Arrow keys move, Space selects, Enter opens or expands.
+      <template v-if="selectionStyle === 'cell'">
+        Click a count to select it.
+      </template>
     </p>
     <div
       v-if="!emptyMessage"
@@ -351,6 +354,8 @@ function onKeydown(event: KeyboardEvent) {
       <table
         ref="gridEl"
         role="grid"
+        aria-multiselectable="true"
+        :aria-rowcount="body.length + 1"
         aria-label="Variables by collection event"
         :aria-busy="busy"
         :aria-describedby="hintId"
@@ -359,7 +364,7 @@ function onKeydown(event: KeyboardEvent) {
         @focusin="onFocusin"
       >
         <thead>
-          <tr role="row">
+          <tr role="row" aria-rowindex="1">
             <th
               role="columnheader"
               data-row="0"
@@ -367,7 +372,7 @@ function onKeydown(event: KeyboardEvent) {
               tabindex="-1"
               class="sticky left-0 top-0 z-20 border border-theme bg-table px-2 py-1 text-left text-table-column-header"
               :class="focusRing"
-              @keydown.space.self.prevent="toggle({ kind: 'all' })"
+              @keydown.space.exact.self.prevent="toggle({ kind: 'all' })"
             >
               <span class="inline-flex items-center gap-2">
                 <InputCheckbox
@@ -388,7 +393,7 @@ function onKeydown(event: KeyboardEvent) {
               tabindex="-1"
               class="sticky top-0 z-10 border border-theme bg-table px-2 py-1 text-table-column-header"
               :class="focusRing"
-              @keydown.space.self.prevent="
+              @keydown.space.exact.self.prevent="
                 toggle({ kind: 'column', collectionEvent: event })
               "
             >
@@ -412,7 +417,11 @@ function onKeydown(event: KeyboardEvent) {
         </thead>
         <tbody>
           <template v-for="(row, index) in body" :key="rowKey(row)">
-            <tr v-if="row.kind !== 'variable'" role="row">
+            <tr
+              v-if="row.kind !== 'variable'"
+              role="row"
+              :aria-rowindex="index + 2"
+            >
               <th
                 v-if="row.kind === 'topic'"
                 role="rowheader"
@@ -426,7 +435,7 @@ function onKeydown(event: KeyboardEvent) {
                 style="top: var(--grid-header-height, 0px)"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
-                @keydown.space.self.prevent="
+                @keydown.space.exact.self.prevent="
                   toggle({ kind: 'topic', topic: row.topic })
                 "
               >
@@ -471,7 +480,7 @@ function onKeydown(event: KeyboardEvent) {
                 style="top: var(--grid-header-height, 0px)"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
-                @keydown.space.self.prevent="
+                @keydown.space.exact.self.prevent="
                   toggle({ kind: 'set', set: row.set })
                 "
               >
