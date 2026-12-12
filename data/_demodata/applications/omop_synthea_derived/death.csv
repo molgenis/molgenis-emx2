@@ -1,0 +1,4 @@
+person_id,death_date,death_datetime,death_type_concept_id,cause_concept_id,cause_source_value,cause_source_concept_id
+7,2019-05-28,2019-05-28 00:00:00,Medical claim discharge status Died,Alzheimer s disease,26929004,Alzheimer s disease
+11,2009-09-14,2009-09-14 00:00:00,Medical claim discharge status Died,Chronic congestive heart failure,88805009,Chronic congestive heart failure
+23,2001-07-13,2001-07-13 00:00:00,Medical claim discharge status Died,Sudden cardiac death,95281009,Sudden cardiac death

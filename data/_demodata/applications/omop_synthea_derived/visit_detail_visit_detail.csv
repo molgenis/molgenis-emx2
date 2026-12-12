@@ -1,0 +1,4 @@
+name,label,code,codesystem,ontologyTermURI,tags
+Inpatient Visit,Inpatient Visit,IP,Visit,https://athena.ohdsi.org/search-terms/terms/9201,"domain:Visit,class:Visit"
+Outpatient Visit,Outpatient Visit,OP,Visit,https://athena.ohdsi.org/search-terms/terms/9202,"domain:Visit,class:Visit"
+Emergency Room Visit,Emergency Room Visit,ER,Visit,https://athena.ohdsi.org/search-terms/terms/9203,"domain:Visit,class:Visit"

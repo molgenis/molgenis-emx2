@@ -1,0 +1,3 @@
+name,label,code,codesystem,ontologyTermURI,tags
+MALE,MALE,M,Gender,https://athena.ohdsi.org/search-terms/terms/8507,"domain:Gender,class:Gender"
+FEMALE,FEMALE,F,Gender,https://athena.ohdsi.org/search-terms/terms/8532,"domain:Gender,class:Gender"

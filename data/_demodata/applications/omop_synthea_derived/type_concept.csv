@@ -1,0 +1,5 @@
+name,label,code,codesystem,ontologyTermURI,tags
+Pharmacy claim,Pharmacy claim,OMOP4976942,Type Concept,https://athena.ohdsi.org/search-terms/terms/32869,"domain:Type Concept,class:Type Concept"
+Prescription dispensed in pharmacy,Prescription dispensed in pharmacy,OMOP4822239,Drug Type,https://athena.ohdsi.org/search-terms/terms/38000175,"domain:Type Concept,class:Drug Type"
+Outpatient detail 1st position,Outpatient detail - 1st position,OMOP4822368,Procedure Type,https://athena.ohdsi.org/search-terms/terms/38000267,"domain:Type Concept,class:Procedure Type"
+Observation recorded from EHR,Observation recorded from EHR,OMOP4822314,Observation Type,https://athena.ohdsi.org/search-terms/terms/38000280,"domain:Type Concept,class:Observation Type"
