@@ -28,6 +28,7 @@ import {
   cellKey,
   countLabel,
   expandedTopics,
+  exactNumber,
   formatNumber,
   headingStack,
   isSearching,
@@ -266,29 +267,25 @@ const emptyMessage = computed(() =>
     ? "Select at least one collection event."
     : ""
 );
-const foundMessage = computed(
-  () =>
-    `${formatNumber(rows.value.length)} ${
-      rows.value.length === 1 ? "variable" : "variables"
-    } found`
+const foundMessage = computed(() => `${countLabel(rows.value.length)} found`);
+const foundExact = computed(
+  () => `${countLabel(rows.value.length, true)} found`
 );
-const cornerParticipants = computed(() => {
+function participants(exact: boolean) {
   const total = props.counts?.total;
-  if (!total) return "participants loading";
-  const amount =
-    total.kind === "count"
-      ? formatNumber(total.n)
-      : `<${props.threshold ?? "threshold"}`;
-  return `${amount} participants`;
-});
-const totalMessage = computed(() => {
-  const total = props.counts?.total;
-  if (!total) return "Participants: loading";
-  const below = `<${props.threshold ?? "threshold"}`;
-  return `Participants: ${
-    total.kind === "count" ? formatNumber(total.n) : below
-  }`;
-});
+  if (!total) return "loading";
+  return total.kind === "count"
+    ? (exact ? exactNumber : formatNumber)(total.n)
+    : `<${props.threshold ?? "threshold"}`;
+}
+const cornerParticipants = computed(() =>
+  props.counts?.total
+    ? `${participants(false)} participants`
+    : "participants loading"
+);
+const cornerExact = computed(() => `${participants(true)} participants`);
+const totalMessage = computed(() => `Participants: ${participants(false)}`);
+const totalExact = computed(() => `Participants: ${participants(true)}`);
 
 const scopeKeys = computed(() => {
   void view.value;
@@ -886,7 +883,7 @@ function eventTotalLabel(event: string): string {
   const amount =
     total?.kind === "belowThreshold"
       ? `fewer than ${props.threshold ?? ""}`
-      : formatNumber(total?.n ?? 0);
+      : exactNumber(total?.n ?? 0);
   return `${amount} participants in ${event}`;
 }
 const columnCount = (event: string) =>
@@ -960,6 +957,7 @@ const columnCount = (event: string) =>
             >
               <span class="flex items-start gap-2">
                 <InputCheckbox
+                  size="small"
                   v-if="manager"
                   tabindex="-1"
                   aria-label="Select all"
@@ -967,16 +965,19 @@ const columnCount = (event: string) =>
                   v-bind="allBox"
                   @update:model-value="toggle({ kind: 'all' })"
                 />
-                <span v-else class="h-5 w-5 shrink-0" aria-hidden="true"></span>
+                <span v-else class="h-4 w-4 shrink-0" aria-hidden="true"></span>
                 <span class="flex flex-col leading-tight">
                   <span class="whitespace-nowrap">
                     Collection events
                     <span aria-hidden="true">→</span>
                   </span>
-                  <span class="whitespace-nowrap">{{
+                  <span class="whitespace-nowrap" :title="cornerExact">{{
                     cornerParticipants
                   }}</span>
-                  <span class="whitespace-nowrap">
+                  <span
+                    class="whitespace-nowrap"
+                    :title="exactNumber(rows.length)"
+                  >
                     Variables ({{ formatNumber(rows.length) }})
                     <span aria-hidden="true">↓</span>
                   </span>
@@ -992,12 +993,18 @@ const columnCount = (event: string) =>
               tabindex="-1"
               class="sticky top-[var(--grid-sticky-top,0px)] z-10 bg-table px-2 text-left text-table-column-header"
               :class="['py-1', focusRing]"
+              @click="
+                manager &&
+                  !($event.target as HTMLElement).closest('input') &&
+                  toggle({ kind: 'column', collectionEvent: event })
+              "
               @keydown.space.exact.self.prevent="
                 manager && toggle({ kind: 'column', collectionEvent: event })
               "
             >
               <span class="inline-flex flex-col items-start gap-2">
                 <InputCheckbox
+                  size="small"
                   v-if="manager"
                   tabindex="-1"
                   :aria-label="`Select ${event} (${columnCount(event)} cells)`"
@@ -1006,17 +1013,13 @@ const columnCount = (event: string) =>
                     toggle({ kind: 'column', collectionEvent: event })
                   "
                 />
-                <span v-else class="h-5 w-5 shrink-0" aria-hidden="true"></span>
+                <span v-else class="h-4 w-4 shrink-0" aria-hidden="true"></span>
                 <span
                   class="whitespace-nowrap [writing-mode:vertical-rl] rotate-180"
                 >
                   {{ event }}
                 </span>
-                <span
-                  v-if="eventTotal(event)"
-                  class="text-body-sm"
-                  :title="eventTotalLabel(event)"
-                >
+                <span v-if="eventTotal(event)" :title="eventTotalLabel(event)">
                   <span aria-hidden="true">{{ eventTotal(event) }}</span>
                   <span class="sr-only">{{ eventTotalLabel(event) }}</span>
                 </span>
@@ -1044,7 +1047,7 @@ const columnCount = (event: string) =>
                   v-for="(entry, depth) in stackRows"
                   :key="entry.name"
                   :data-stack-topic="entry.name"
-                  class="flex h-12 items-center border-b bg-content px-2 text-left font-bold text-title-contrast"
+                  class="flex h-14 items-center border-b bg-content px-2 text-left font-bold text-title-contrast"
                 >
                   <span
                     class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
@@ -1053,6 +1056,7 @@ const columnCount = (event: string) =>
                     <Button
                       type="link"
                       size="tiny"
+                      class="!text-heading-base"
                       :icon="
                         expanded.has(entry.name) ? 'caret-down' : 'caret-right'
                       "
@@ -1076,19 +1080,24 @@ const columnCount = (event: string) =>
                         entry.name
                       )} (opens in a new tab)`"
                     />
-                    <span class="text-body-sm font-normal">
+                    <span
+                      class="font-normal"
+                      :title="
+                        countLabel(topicTotals.get(entry.name) ?? 0, true)
+                      "
+                    >
                       · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
                     </span>
                     <span
                       v-if="emptyHint && depth === 0"
-                      class="text-body-sm font-normal text-table-row opacity-70 max-sm:hidden"
+                      class="font-normal text-table-row opacity-70 max-sm:hidden"
                     >
                       Open a topic to see its variables
                     </span>
                   </span>
                   <span
                     v-if="depth === 0"
-                    class="ml-auto bg-content px-2 text-body-sm font-normal [translate:calc(var(--grid-shift,0px)-var(--grid-max,0px))]"
+                    class="ml-auto bg-content px-2 font-normal [translate:calc(var(--grid-shift,0px)-var(--grid-max,0px))]"
                   >
                     <slot name="headingEnd" />
                   </span>
@@ -1120,7 +1129,7 @@ const columnCount = (event: string) =>
                 tabindex="-1"
                 :aria-expanded="looksOpen(row.topic, row.collapsed)"
                 :aria-busy="busyTopic === row.topic || undefined"
-                class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-content px-2 py-0 text-left font-bold text-title-contrast"
+                class="h-14 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-content px-2 py-0 text-left font-bold text-title-contrast"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
                 @keydown.space.exact.self.prevent="
@@ -1135,6 +1144,7 @@ const columnCount = (event: string) =>
                     type="link"
                     size="tiny"
                     tabindex="-1"
+                    class="!text-heading-base"
                     :icon="
                       looksOpen(row.topic, row.collapsed)
                         ? 'caret-down'
@@ -1159,7 +1169,10 @@ const columnCount = (event: string) =>
                       row.topic
                     )} (opens in a new tab)`"
                   />
-                  <span class="text-body-sm font-normal">
+                  <span
+                    class="font-normal"
+                    :title="countLabel(topicTotals.get(row.topic) ?? 0, true)"
+                  >
                     · {{ countLabel(topicTotals.get(row.topic) ?? 0) }}
                   </span>
                 </span>
@@ -1171,7 +1184,7 @@ const columnCount = (event: string) =>
                   :data-row="windowStart + offset + 1"
                   data-col="0"
                   tabindex="-1"
-                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-12 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-14 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
                   :class="focusRing"
                   @keydown.space.exact.self.prevent="
                     toggle(headerScope(row.topic))
@@ -1179,6 +1192,7 @@ const columnCount = (event: string) =>
                 >
                   <span class="inline-flex items-center gap-2">
                     <InputCheckbox
+                      size="small"
                       tabindex="-1"
                       :aria-label="`Select all variables in ${topicLabel(
                         row.topic
@@ -1186,17 +1200,18 @@ const columnCount = (event: string) =>
                       v-bind="box(headerScope(row.topic))"
                       @update:model-value="toggle(headerScope(row.topic))"
                     />
-                    <span class="text-body-sm leading-tight"> Select all </span>
+                    <span class="leading-tight"> Select all </span>
                   </span>
                 </th>
                 <th
                   v-for="event in events"
                   :key="event"
                   scope="col"
-                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-table px-2 py-0 font-normal text-table-column-header"
+                  class="h-14 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-table px-2 py-0 font-normal text-table-column-header"
                 >
                   <span class="flex flex-col items-start gap-1">
                     <InputCheckbox
+                      size="small"
                       tabindex="-1"
                       :aria-label="`Select ${event} in ${topicLabel(
                         row.topic
@@ -1206,10 +1221,7 @@ const columnCount = (event: string) =>
                         toggle(headerScope(row.topic, event))
                       "
                     />
-                    <span
-                      class="block max-w-10 truncate text-body-xs"
-                      :title="event"
-                    >
+                    <span class="block max-w-10 truncate" :title="event">
                       {{ event }}
                     </span>
                   </span>
@@ -1217,7 +1229,7 @@ const columnCount = (event: string) =>
                 <th
                   role="presentation"
                   aria-hidden="true"
-                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-table p-0"
+                  class="h-14 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-table p-0"
                 ></th>
               </template>
             </tr>
@@ -1284,7 +1296,7 @@ const columnCount = (event: string) =>
             >
               <div class="absolute bottom-0 left-0 w-full">
                 <div
-                  class="flex h-12 items-center border-y bg-content px-2 text-left font-bold text-title-contrast"
+                  class="flex h-14 items-center border-y bg-content px-2 text-left font-bold text-title-contrast"
                 >
                   <span
                     class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
@@ -1303,7 +1315,12 @@ const columnCount = (event: string) =>
                     >
                       {{ topicLabel(pinned.topic) }}
                     </button>
-                    <span class="text-body-sm font-normal">
+                    <span
+                      class="font-normal"
+                      :title="
+                        countLabel(topicTotals.get(pinned.topic) ?? 0, true)
+                      "
+                    >
                       · {{ countLabel(topicTotals.get(pinned.topic) ?? 0) }}
                     </span>
                   </span>
@@ -1326,11 +1343,11 @@ const columnCount = (event: string) =>
       </div>
     </div>
     <p
-      class="flex flex-wrap items-baseline gap-x-3 border border-t-0 bg-table px-2 py-2 text-body-sm text-table-row"
+      class="flex flex-wrap items-baseline gap-x-3 border border-t-0 bg-table px-2 py-2 text-table-row"
       role="status"
     >
-      <span>{{ foundMessage }}</span>
-      <span>{{ totalMessage }}</span>
+      <span :title="foundExact">{{ foundMessage }}</span>
+      <span :title="totalExact">{{ totalMessage }}</span>
       <span v-if="loading">Updating counts</span>
       <span v-if="searching">
         Search "{{ filters.search.trim() }}"
@@ -1352,7 +1369,10 @@ const columnCount = (event: string) =>
           (show all)
         </button>
       </span>
-      <span v-if="withoutData > 0">
+      <span
+        v-if="withoutData > 0"
+        :title="`${exactNumber(withoutData)} without data`"
+      >
         {{ formatNumber(withoutData) }} without data
         {{ filters.hideWithoutData ? "hidden" : "shown" }}
         <button

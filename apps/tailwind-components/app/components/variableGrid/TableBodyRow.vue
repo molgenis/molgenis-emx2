@@ -2,7 +2,11 @@
 import { computed } from "vue";
 import Button from "../Button.vue";
 import type { Count, IGridVariable } from "../../../types/variableGrid";
-import { ROW_HEIGHT, formatNumber } from "../../utils/variableGrid/rows";
+import {
+  ROW_HEIGHT,
+  exactNumber,
+  formatNumber,
+} from "../../utils/variableGrid/rows";
 
 const NO_DATA: Count = { kind: "noData" };
 const focusRing =
@@ -43,6 +47,12 @@ function countOf(event: string): Count {
 function countText(event: string) {
   const count = countOf(event);
   return count.kind === "count" ? formatNumber(count.n) : undefined;
+}
+function exactText(event: string) {
+  const count = countOf(event);
+  return count.kind === "count" && count.n >= 1000
+    ? exactNumber(count.n)
+    : undefined;
 }
 function cellHasData(event: string) {
   return !props.pending && countOf(event).kind !== "noData";
@@ -90,10 +100,11 @@ const emit = defineEmits<{
       @keydown.space.exact.self.prevent="emit('toggleRow')"
     >
       <span
-        class="flex max-h-12 items-center gap-2 overflow-hidden"
+        class="flex max-h-14 items-center gap-2 overflow-hidden"
         :style="{ paddingLeft: `${depth * 1.25}rem` }"
       >
         <InputCheckbox
+          size="small"
           tabindex="-1"
           :aria-label="
             set ? `Select variable set ${title}` : `Select ${display}`
@@ -107,7 +118,7 @@ const emit = defineEmits<{
           <button
             type="button"
             tabindex="-1"
-            class="flex max-w-full items-start gap-1 text-left text-body-sm leading-4 text-link hover:underline"
+            class="flex max-w-full items-start gap-1 text-left leading-5 text-link hover:underline"
             :aria-expanded="set ? !set.collapsed : undefined"
             @click="set ? emit('toggleSet') : emit('variableClick', variable!)"
           >
@@ -122,7 +133,7 @@ const emit = defineEmits<{
           </button>
           <span
             v-if="subtitle"
-            class="max-w-full truncate text-body-xs leading-4 text-table-row opacity-70"
+            class="max-w-full truncate text-body-sm leading-4 text-table-row opacity-70"
             :class="{ 'font-mono': !set }"
           >
             {{ subtitle }}
@@ -146,6 +157,7 @@ const emit = defineEmits<{
         tabindex="-1"
         :data-row="rowIndex"
         :data-col="col + 1"
+        :title="exactText(event)"
         v-bind="selectedAttr(event, mask[col])"
         class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row"
         :class="[
@@ -168,15 +180,21 @@ const emit = defineEmits<{
           v-else-if="!cellHasData(event)"
           class="flex items-center justify-start gap-2"
         >
-          <span class="h-5 w-5 shrink-0" aria-hidden="true"></span>
+          <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
           <span class="text-table-row opacity-40">
             <span aria-hidden="true">0</span>
             <span class="sr-only">{{ display }} at {{ event }}: no data</span>
           </span>
         </span>
         <span v-else class="flex items-center justify-start gap-2">
-          <span class="sr-only">{{ display }} at {{ event }}</span>
+          <span class="sr-only"
+            >{{ display }} at {{ event
+            }}<template v-if="exactText(event)"
+              >: {{ exactText(event) }}</template
+            ></span
+          >
           <InputCheckbox
+            size="small"
             aria-hidden="true"
             tabindex="-1"
             class="pointer-events-none"
