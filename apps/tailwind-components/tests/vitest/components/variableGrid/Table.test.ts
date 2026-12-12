@@ -923,7 +923,7 @@ describe("variable grid table", () => {
       total: counted(100),
       cells: new Map(list.map((v) => [vKey(v.name), row({ E1: counted(9) })])),
     });
-    const mountStack = (
+    const mountFresh = (
       list = vars,
       topicTree = tree,
       extra: Record<string, unknown> = {}
@@ -941,6 +941,21 @@ describe("variable grid table", () => {
         new Set(),
         false
       );
+    const mountStack = async (
+      list = vars,
+      topicTree = tree,
+      extra: Record<string, unknown> = {}
+    ) => {
+      const grid = await mountFresh(list, topicTree, extra);
+      if (!extra.filters) {
+        await grid
+          .findAll("tbody th[aria-expanded] button")
+          .find((b) => b.text().startsWith("Main1"))
+          ?.trigger("click");
+        await grid.find("[data-grid-all]").trigger("click");
+      }
+      return grid;
+    };
     const scrollPageTo = async (top: number, height = 800) => {
       Object.defineProperty(window, "innerHeight", {
         configurable: true,
@@ -965,6 +980,89 @@ describe("variable grid table", () => {
       });
     });
 
+    const headingStates = (grid: Grid) =>
+      grid
+        .findAll("tbody tr:not([data-grid-stack]) th[aria-expanded]")
+        .map(
+          (h) => `${h.text().split(" ·")[0]}:${h.attributes("aria-expanded")}`
+        );
+    it.each([
+      [
+        "opening a main topic shows its subtopics collapsed, no variables",
+        ["Main1"],
+        ["Main1:true", "Sub1a:false", "Sub1b:false", "Main2:false"],
+        [],
+      ],
+      [
+        "opening a subtopic shows its variables and header",
+        ["Main1", "Sub1a"],
+        ["Main1:true", "Sub1a:true", "Sub1b:false", "Main2:false"],
+        ["v1", "v2"],
+      ],
+      [
+        "another main topic closes the first",
+        ["Main1", "Sub1a", "Main2"],
+        ["Main1:false", "Main2:true", "Sub2a:true"],
+        ["v4"],
+      ],
+      [
+        "a main topic with one subtopic opens it too",
+        ["Main2"],
+        ["Main1:false", "Main2:true", "Sub2a:true"],
+        ["v4"],
+      ],
+    ])("%s", async (_case, clicks, expected, names) => {
+      const grid = await mountFresh();
+      for (const name of clicks) await clickHeading(grid, name);
+      expect(headingStates(grid)).toEqual(expected);
+      expect(shownNames(grid)).toEqual(names);
+    });
+
+    it("a search expands every topic with a match at every level at once", async () => {
+      const grid = await mountFresh(vars, tree, searching);
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3", "v4"]);
+    });
+
+    it("starts with every topic collapsed", async () => {
+      const grid = await mountFresh();
+      expect(
+        grid
+          .findAll("tbody th[aria-expanded]")
+          .map(
+            (h) => `${h.text().split(" ·")[0]}:${h.attributes("aria-expanded")}`
+          )
+      ).toEqual(["Main1:false", "Main2:false"]);
+      expect(shownNames(grid)).toEqual([]);
+    });
+
+    it("puts the event header right under the heading above the variable rows, also under a set", async () => {
+      const withSet = [
+        { ...own("v1", "Sub1a"), variableSet: { name: "SetX" } },
+        own("v2", "Sub1a"),
+        own("v3", "Sub1b"),
+        own("v4", "Sub2a"),
+      ];
+      const grid = await mountStack(withSet);
+      const labels = grid
+        .findAll("tbody tr:not([data-grid-stack]):not([data-grid-pin])")
+        .map((r) => {
+          const head = r.find("th");
+          const input = r.find("input[aria-label^='Select all in']");
+          return input.exists()
+            ? `header:${input.attributes("aria-label")}`
+            : head.text().split(" ·")[0]!.replace(/\s+/g, " ");
+        });
+      expect(labels.slice(0, 6)).toEqual([
+        "Main1",
+        "Sub1a",
+        "SetX",
+        "header:Select all in SetX",
+        expect.stringContaining("v1"),
+        expect.stringContaining("v2"),
+      ]);
+      expect(labels.slice(0, 1)).toEqual(["Main1"]);
+    });
+
     it("has no band and no previous or next buttons", async () => {
       const grid = await mountStack();
       expect(grid.find("[data-grid-band]").exists()).toBe(false);
@@ -980,39 +1078,6 @@ describe("variable grid table", () => {
       expect(stack(grid).map((r) => r.attributes("data-stack-topic"))).toEqual(
         expected
       );
-    });
-
-    it("lists the siblings of every stuck heading and jumps on a choice", async () => {
-      const grid = await mountStack();
-      const menus = stack(grid).map((r) =>
-        r.findAll("details button").map((b) => b.text())
-      );
-      expect(menus).toEqual([
-        ["Main1", "Main2"],
-        ["Sub1a", "Sub1b"],
-      ]);
-      await stack(grid)[1]!.findAll("details button")[1]!.trigger("click");
-      await flushPromises();
-      expect(window.scrollTo).toHaveBeenCalled();
-    });
-
-    it("offers the next level only when no subtopic is open below the heading", async () => {
-      const mixed = [own("m0", "Main1"), ...vars];
-      const grid = await mountStack(mixed);
-      const rows = stack(grid);
-      expect(rows.map((r) => r.attributes("data-stack-topic"))).toEqual([
-        "Main1",
-      ]);
-      expect(rows[0]!.find("[data-choose]").exists()).toBe(false);
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      const collapsed = stack(grid);
-      expect(collapsed[0]!.find("[data-choose]").text()).toContain(
-        "Choose a topic"
-      );
-      expect(
-        collapsed[0]!.findAll("[data-choose] button").map((b) => b.text())
-      ).toEqual(["Sub1a", "Sub1b"]);
     });
 
     it("indents only headings, never variables", async () => {
@@ -1056,7 +1121,7 @@ describe("variable grid table", () => {
       await clickHeading(grid, "Main2");
       expect(shownNames(grid)).toEqual(["v4"]);
       await clickHeading(grid, "Main1");
-      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+      expect(shownNames(grid)).toEqual([]);
     });
 
     it("collapses every subtopic with one button and expands them again", async () => {
@@ -1098,6 +1163,7 @@ describe("variable grid table", () => {
     it("scrolls the grid back to its top on collapse all and expand all", async () => {
       const grid = await mountStack();
       const scrollTo = vi.spyOn(window, "scrollTo");
+      scrollTo.mockClear();
       await allButton(grid)!.trigger("click");
       await flushPromises();
       expect(scrollTo).toHaveBeenCalledTimes(1);
@@ -1290,7 +1356,7 @@ describe("variable grid table", () => {
       expect(shownNames(grid)).toEqual(["v3"]);
     });
 
-    it("pins the next heading at the bottom of the screen until its real place is in view", async () => {
+    it("pins the next heading at the bottom of the screen and keeps it when its real place is in view", async () => {
       const grid = await mountStack();
       await scrollPageTo(0, 200);
       const pin = grid.find("[data-grid-pin]");
@@ -1300,7 +1366,19 @@ describe("variable grid table", () => {
       expect(window.scrollTo).toHaveBeenCalled();
       await scrollPageTo(0, 800);
       await flushPromises();
-      expect(grid.find("[data-grid-pin]").exists()).toBe(false);
+      const settled = grid.find("[data-grid-pin]");
+      expect(settled.exists()).toBe(true);
+      expect(settled.attributes("data-pin-floating")).toBe("false");
+      expect(settled.find("button").exists()).toBe(false);
+    });
+
+    it("closes the open sibling when the pinned heading opens its sibling", async () => {
+      const grid = await mountStack();
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+      await scrollPageTo(0, 200);
+      await grid.find("[data-grid-pin] button").trigger("click");
+      await flushPromises();
+      expect(shownNames(grid)).toEqual(["v3"]);
     });
   });
 });

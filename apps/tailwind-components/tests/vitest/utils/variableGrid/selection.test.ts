@@ -161,6 +161,26 @@ describe("cellsInScope", () => {
       [],
     ],
     [
+      "one event of a variable set inside a topic",
+      {
+        kind: "setEvent",
+        topic: "Lifestyle",
+        set: "S1",
+        collectionEvent: "e2",
+      },
+      [key("fruit", "e2")],
+    ],
+    [
+      "one event of a set that is not in the topic",
+      {
+        kind: "setEvent",
+        topic: "Anthropometry",
+        set: "S1",
+        collectionEvent: "e1",
+      },
+      [],
+    ],
+    [
       "a variable set, skipping hidden rows",
       { kind: "set", set: "S1" },
       [key("fruit", "e1"), key("fruit", "e2")],

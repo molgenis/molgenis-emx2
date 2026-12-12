@@ -5,6 +5,7 @@ import {
   expandedTopics,
   searchExpanded,
   searchCollapseAll,
+  openTopicExclusive,
   openTopicState,
   toggleTopicState,
   type ITopicOpen,
@@ -23,39 +24,45 @@ const topics: ITopic[] = [
 const order = ["A", "A1", "A2", "A2x", "B", "B1", "C"];
 const state = (
   main: string | null | undefined,
-  ...collapsed: string[]
+  ...opened: string[]
 ): ITopicOpen => ({
   main,
-  collapsed: new Set(collapsed),
+  opened: new Set(opened),
 });
 const sorted = (s: Set<string> | ReadonlySet<string>) => [...s].sort();
-
 const all = new Set(order);
+
 describe("expandedTopics", () => {
   it.each([
+    ["nothing is open at the start", state(undefined), undefined, all, []],
     [
-      "the default main topic with everything open",
-      state(undefined),
-      "A",
+      "an opened main topic shows only itself",
+      state("A"),
+      undefined,
       all,
-      ["A", "A1", "A2", "A2x"],
+      ["A"],
     ],
-    ["a chosen main topic", state("B"), "A", all, ["B", "B1"]],
-    ["a collapsed subtopic", state("A", "A2"), "A", all, ["A", "A1", "A2x"]],
-    ["no main topic open", state(null), "A", all, []],
     [
-      "a chosen main topic without matches falls back to the first match",
-      state("B", "B1"),
+      "an opened subtopic adds itself",
+      state("A", "A2"),
+      undefined,
+      all,
+      ["A", "A2"],
+    ],
+    ["no main topic open", state(null, "A2"), undefined, all, []],
+    [
+      "a main topic without matches falls back to the default",
+      state("B"),
       "A",
       new Set(["A", "A1"]),
-      ["A", "A1", "A2", "A2x"],
+      ["A"],
     ],
     [
-      "a search keeps the collapse of a main topic with matches",
-      state("A", "A2"),
-      "A",
-      new Set(["A", "A1", "A2", "A2x"]),
-      ["A", "A1", "A2x"],
+      "opened topics of another main topic do not show",
+      state("B", "A1"),
+      undefined,
+      all,
+      ["B"],
     ],
   ])("%s", (_case, s, defaultMain, available, expected) => {
     expect(sorted(expandedTopics(s, defaultMain, topics, available))).toEqual(
@@ -64,44 +71,44 @@ describe("expandedTopics", () => {
   });
 });
 
-describe("openTopicState", () => {
+describe("openTopicState (browse walks one level at a time)", () => {
   it.each([
-    ["another main topic resets collapse", state("A", "A1"), "B", state("B")],
+    ["open a main topic", state(undefined), "A", "A", []],
     [
-      "a collapsed subtopic opens",
-      state("A", "A1", "A2"),
-      "A1",
-      state("A", "A2"),
+      "another main topic closes the first and forgets its subtopics",
+      state("A", "A1"),
+      "C",
+      "C",
+      [],
     ],
     [
-      "a nested topic opens its ancestors",
-      state("A", "A2", "A2x"),
-      "A2x",
-      state("A"),
-    ],
-    [
-      "a topic opens its first sub-item too",
-      state("A", "A2", "A2x"),
-      "A2",
-      state("A"),
-    ],
-    ["a closed main topic opens", state(null), "A", state("A")],
-    [
-      "from the default main to another",
-      state(undefined, "A1"),
+      "a topic with exactly one subtopic opens it too",
+      state(undefined),
       "B",
-      state("B"),
+      "B",
+      ["B1"],
+    ],
+    ["a lone subtopic chain opens down", state("A"), "A2", "A", ["A2", "A2x"]],
+    ["open a subtopic of the open main topic", state("A"), "A1", "A", ["A1"]],
+    [
+      "opening a subtopic keeps the other opened ones",
+      state("A", "A1"),
+      "A2",
+      "A",
+      ["A1", "A2", "A2x"],
     ],
     [
-      "a topic in the default main keeps the rest collapsed",
-      state(undefined, "A1", "A2"),
-      "A2",
-      state(undefined, "A1"),
+      "a nested topic opens its ancestors, not their siblings",
+      state("A"),
+      "A2x",
+      "A",
+      ["A2", "A2x"],
     ],
-  ])("%s", (_case, from, topic, expected) => {
-    const next = openTopicState(from, topic, topics, order, "A");
-    expect(next.main).toBe(expected.main === undefined ? "A" : expected.main);
-    expect(sorted(next.collapsed)).toEqual(sorted(expected.collapsed));
+    ["a closed main topic opens", state(null, "A1"), "A", "A", []],
+  ])("%s", (_case, from, topic, main, opened) => {
+    const next = openTopicState(from, topic, topics, order, undefined);
+    expect(next.main).toBe(main);
+    expect(sorted(next.opened)).toEqual(opened);
   });
 });
 
@@ -110,40 +117,65 @@ describe("toggleTopicState", () => {
     ["an open main topic closes", state("A"), "A", true, null, []],
     [
       "a closed main topic opens and closes the other",
-      state("A"),
+      state("A", "A1"),
       "B",
       false,
       "B",
-      [],
+      ["B1"],
     ],
-    ["an expanded subtopic collapses", state("A"), "A1", true, "A", ["A1"]],
-    ["a collapsed subtopic expands", state("A", "A1"), "A1", false, "A", []],
     [
-      "collapsing keeps the other collapsed topics",
-      state("A", "A2"),
+      "an open subtopic collapses",
+      state("A", "A1", "A2"),
       "A1",
       true,
       "A",
-      ["A1", "A2"],
+      ["A2"],
     ],
-  ])("%s", (_case, from, topic, expanded, main, collapsed) => {
-    const next = toggleTopicState(from, topic, expanded, topics, order, "A");
+    [
+      "collapsing a subtopic also forgets what was opened below it",
+      state("A", "A2", "A2x"),
+      "A2",
+      true,
+      "A",
+      [],
+    ],
+    [
+      "a collapsed subtopic opens one level",
+      state("A"),
+      "A2",
+      false,
+      "A",
+      ["A2", "A2x"],
+    ],
+  ])("%s", (_case, from, topic, expanded, main, opened) => {
+    const next = toggleTopicState(
+      from,
+      topic,
+      expanded,
+      topics,
+      order,
+      undefined
+    );
     expect(next.main).toBe(main);
-    expect(sorted(next.collapsed)).toEqual(collapsed);
+    expect(sorted(next.opened)).toEqual(opened);
   });
 });
 
 describe("collapseAll and expandAll", () => {
-  it("collapses every subtopic and keeps the open main topic", () => {
-    const next = collapseAll(state("B"), topics);
+  it("collapse all keeps the open main topic and folds every subtopic", () => {
+    const next = collapseAll(state("B", "B1"));
     expect(next.main).toBe("B");
-    expect(sorted(next.collapsed)).toEqual(["A1", "A2", "A2x", "B1"]);
+    expect(next.opened.size).toBe(0);
   });
 
-  it("expands every subtopic and keeps the open main topic", () => {
-    const next = expandAll(state("A", "A1", "A2"));
+  it("expand all opens every subtopic of the open main topic only", () => {
+    const next = expandAll(state("A"), topics);
     expect(next.main).toBe("A");
-    expect(next.collapsed.size).toBe(0);
+    expect(sorted(next.opened)).toEqual(["A1", "A2", "A2x"]);
+  });
+
+  it("expand all without an open main topic changes nothing", () => {
+    expect(expandAll(state(null), topics).opened.size).toBe(0);
   });
 });
 
@@ -169,5 +201,36 @@ describe("search state", () => {
       "A2",
       "B1",
     ]);
+  });
+});
+
+describe("openTopicExclusive (the pinned heading and jumps)", () => {
+  it.each([
+    [
+      "a sibling subtopic replaces the open one",
+      state("A", "A1"),
+      "A2",
+      "A",
+      ["A2", "A2x"],
+    ],
+    [
+      "the open sibling's own subtopics close with it",
+      state("A", "A2", "A2x"),
+      "A1",
+      "A",
+      ["A1"],
+    ],
+    [
+      "a main topic replaces the open main topic",
+      state("A", "A1"),
+      "C",
+      "C",
+      [],
+    ],
+    ["an ancestor stays open", state("A", "A2"), "A2x", "A", ["A2", "A2x"]],
+  ])("%s", (_case, from, topic, main, opened) => {
+    const next = openTopicExclusive(from, topic, topics, order, undefined);
+    expect(next.main).toBe(main);
+    expect(sorted(next.opened)).toEqual(opened);
   });
 });

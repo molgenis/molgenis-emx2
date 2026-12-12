@@ -2,7 +2,7 @@ import type { IGridVariable, ITopic } from "../../../types/variableGrid";
 
 export type TableRow =
   | { kind: "topic"; topic: string; depth: number; collapsed: boolean }
-  | { kind: "header"; topic: string; depth: number }
+  | { kind: "header"; topic: string; set?: string; depth: number }
   | {
       kind: "set";
       set: string;
@@ -51,9 +51,20 @@ export function tableRows(
   ): TableRow[] {
     const out: TableRow[] = [];
     const seenSets = new Set<string>();
+    const headerBeforeBlock = () => {
+      const previous = out.at(-1);
+      if (!topicHeaders || topic === undefined) return;
+      if (previous?.kind === "variable") return;
+      out.push(
+        previous?.kind === "set"
+          ? { kind: "header", topic, set: previous.set, depth: previous.depth }
+          : { kind: "header", topic, depth: depth - 1 }
+      );
+    };
     for (const variable of variables) {
       const set = variable.variableSet?.name;
       if (set === undefined) {
+        headerBeforeBlock();
         out.push({ kind: "variable", variable, topic, depth });
       } else if (!seenSets.has(set)) {
         seenSets.add(set);
@@ -62,6 +73,7 @@ export function tableRows(
         if (!collapsed) {
           for (const member of variables) {
             if (member.variableSet?.name === set) {
+              headerBeforeBlock();
               out.push({
                 kind: "variable",
                 variable: member,
@@ -91,14 +103,7 @@ export function tableRows(
     };
     return collapsed
       ? [heading]
-      : [
-          heading,
-          ...(topicHeaders && own.length > 0
-            ? [{ kind: "header" as const, topic: topic.name, depth }]
-            : []),
-          ...variablesOf(own, topic.name, depth + 1),
-          ...children,
-        ];
+      : [heading, ...variablesOf(own, topic.name, depth + 1), ...children];
   }
 
   const roots = topics.filter((t) => !t.parent || !known.has(t.parent.name));

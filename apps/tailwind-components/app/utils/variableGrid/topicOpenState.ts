@@ -3,12 +3,12 @@ import { rootOf, topicPath } from "./topicNavigation";
 
 export interface ITopicOpen {
   main: string | null | undefined;
-  collapsed: ReadonlySet<string>;
+  opened: ReadonlySet<string>;
 }
 
 export const FRESH_TOPICS: ITopicOpen = {
   main: undefined,
-  collapsed: new Set(),
+  opened: new Set(),
 };
 
 export function resolveMain(
@@ -30,10 +30,22 @@ export function expandedTopics(
 ): Set<string> {
   const main = resolveMain(state, defaultMain, available);
   if (main === undefined) return new Set();
-  const open = topics
-    .map((t) => t.name)
-    .filter((name) => rootOf(name, topics) === main);
-  return new Set(open.filter((name) => !state.collapsed.has(name)));
+  const open = new Set([main]);
+  for (const name of state.opened) {
+    if (rootOf(name, topics) === main) open.add(name);
+  }
+  return open;
+}
+
+function loneChild(
+  topic: string,
+  topics: ITopic[],
+  order: string[]
+): string | undefined {
+  const children = order.filter(
+    (name) => topics.find((t) => t.name === name)?.parent?.name === topic
+  );
+  return children.length === 1 ? children[0] : undefined;
 }
 
 export function openTopicState(
@@ -45,13 +57,44 @@ export function openTopicState(
 ): ITopicOpen {
   const main = rootOf(topic, topics);
   const current = state.main === undefined ? defaultMain : state.main;
-  const collapsed = new Set(main === current ? state.collapsed : []);
-  for (const name of topicPath(topic, topics)) collapsed.delete(name);
-  const firstChild = order.find(
-    (t) => topics.find((x) => x.name === t)?.parent?.name === topic
+  const opened = new Set(main === current ? state.opened : []);
+  for (const name of topicPath(topic, topics)) opened.add(name);
+  for (
+    let only = loneChild(topic, topics, order);
+    only !== undefined;
+    only = loneChild(only, topics, order)
+  ) {
+    opened.add(only);
+  }
+  opened.delete(main);
+  return { main, opened };
+}
+
+export function openTopicExclusive(
+  state: ITopicOpen,
+  topic: string,
+  topics: ITopic[],
+  order: string[],
+  defaultMain: string | undefined
+): ITopicOpen {
+  const next = openTopicState(state, topic, topics, order, defaultMain);
+  const parent = topics.find((t) => t.name === topic)?.parent?.name;
+  const closing = new Set(
+    topics
+      .filter(
+        (t) =>
+          t.name !== topic && t.parent?.name === parent && parent !== undefined
+      )
+      .flatMap((t) =>
+        topics
+          .map((x) => x.name)
+          .filter((name) => topicPath(name, topics).includes(t.name))
+      )
   );
-  if (firstChild !== undefined) collapsed.delete(firstChild);
-  return { main, collapsed };
+  return {
+    main: next.main,
+    opened: new Set([...next.opened].filter((n) => !closing.has(n))),
+  };
 }
 
 export function toggleTopicState(
@@ -62,28 +105,40 @@ export function toggleTopicState(
   order: string[],
   defaultMain: string | undefined
 ): ITopicOpen {
-  const isMain = rootOf(topic, topics) === topic;
-  if (!expanded)
+  if (!expanded) {
     return openTopicState(state, topic, topics, order, defaultMain);
-  if (isMain) return { main: null, collapsed: state.collapsed };
+  }
+  if (rootOf(topic, topics) === topic) {
+    return { main: null, opened: state.opened };
+  }
+  const below = new Set(
+    topics
+      .map((t) => t.name)
+      .filter((name) => topicPath(name, topics).includes(topic))
+  );
   const current = state.main === undefined ? defaultMain : state.main;
   return {
     main: current,
-    collapsed: new Set([...state.collapsed, topic]),
+    opened: new Set([...state.opened].filter((name) => !below.has(name))),
   };
 }
 
-export function collapseAll(state: ITopicOpen, topics: ITopic[]): ITopicOpen {
+export function collapseAll(state: ITopicOpen): ITopicOpen {
+  return { main: state.main, opened: new Set() };
+}
+
+export function expandAll(state: ITopicOpen, topics: ITopic[]): ITopicOpen {
+  if (typeof state.main !== "string") return state;
   return {
     main: state.main,
-    collapsed: new Set(
-      topics.filter((t) => rootOf(t.name, topics) !== t.name).map((t) => t.name)
+    opened: new Set(
+      topics
+        .map((t) => t.name)
+        .filter(
+          (name) => name !== state.main && rootOf(name, topics) === state.main
+        )
     ),
   };
-}
-
-export function expandAll(state: ITopicOpen): ITopicOpen {
-  return { main: state.main, collapsed: new Set() };
 }
 
 export function searchExpanded(

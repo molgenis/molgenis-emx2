@@ -1,12 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
-  childrenOf,
-  chooseTopics,
   crumb,
   nextHeading,
   openedTopics,
   rootOf,
-  siblingsOf,
   subtopicsOf,
   topicPath,
   topicSteps,
@@ -103,30 +100,6 @@ describe("topicPath", () => {
   });
 });
 
-describe("siblingsOf and childrenOf", () => {
-  it.each([
-    ["a main topic lists the main topics", "A", order, ["A", "B", "C"]],
-    [
-      "a subtopic lists the subtopics of its main topic",
-      "A2",
-      order,
-      ["A1", "A2"],
-    ],
-    ["a sub-subtopic lists its own level", "A2x", order, ["A2x"]],
-    ["only topics in the order", "A1", ["A", "A2", "B"], ["A2"]],
-  ])("%s", (_case, topic, among, expected) => {
-    expect(siblingsOf(topic, topics, among)).toEqual(expected);
-  });
-
-  it.each([
-    ["A", ["A1", "A2"]],
-    ["A2", ["A2x"]],
-    ["A1", []],
-  ])("lists the children of %s", (topic, expected) => {
-    expect(childrenOf(topic, topics, order)).toEqual(expected);
-  });
-});
-
 describe("nextHeading", () => {
   it.each([
     ["a main topic goes to the next main topic", ["A"], "B"],
@@ -136,21 +109,13 @@ describe("nextHeading", () => {
     ["the last main topic has none", ["C"], undefined],
     ["the last subtopic of the last main topic has none", ["C"], undefined],
     ["no stack points at the first main topic", [], "A"],
+    ["the next sibling at the deepest level", ["B", "B1"], "C"],
+    ["the last subtopic one level up", ["A", "A2"], "B"],
   ])("%s", (_case, stack, expected) => {
     expect(nextHeading(stack, order, topics)).toBe(expected);
   });
 
   it("skips topics that are not in the order", () => {
     expect(nextHeading(["A", "A1"], ["A", "A1", "B"], topics)).toBe("B");
-  });
-});
-
-describe("chooseTopics", () => {
-  it.each([
-    ["a topic whose subtopics are all closed", "A", [], ["A1", "A2"]],
-    ["a topic with a subtopic already open below", "A", ["A", "A1"], []],
-    ["a topic without subtopics", "C", ["C"], []],
-  ])("%s", (_case, last, open, expected) => {
-    expect(chooseTopics(last, topics, order, new Set(open))).toEqual(expected);
   });
 });
