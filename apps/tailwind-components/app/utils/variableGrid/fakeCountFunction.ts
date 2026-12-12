@@ -1,0 +1,46 @@
+import type {
+  Count,
+  CountFunction,
+  IFacetSelection,
+  IFakeFixture,
+  IFakeParticipant,
+} from "../../../types/variableGrid";
+
+function matches(p: IFakeParticipant, s: IFacetSelection): boolean {
+  if (s.sex.length && !s.sex.includes(p.sex)) return false;
+  if (s.subpopulations.length && !s.subpopulations.includes(p.subpopulation)) {
+    return false;
+  }
+  if (s.ageGroup?.groups.length) {
+    const group = p.ageGroups[s.ageGroup.at];
+    if (group === undefined || !s.ageGroup.groups.includes(group)) return false;
+  }
+  return true;
+}
+
+export function fakeCountFunction(fixture: IFakeFixture): CountFunction {
+  const toCount = (n: number): Exclude<Count, { kind: "noData" }> =>
+    n < fixture.threshold ? { kind: "belowThreshold" } : { kind: "count", n };
+
+  return async (selection) => {
+    const chosen = fixture.participants.filter((p) => matches(p, selection));
+    const perCell = new Map<string, Map<string, number>>();
+    for (const p of chosen) {
+      for (const { variable, collectionEvent } of p.cells) {
+        const row = perCell.get(variable) ?? new Map<string, number>();
+        row.set(collectionEvent, (row.get(collectionEvent) ?? 0) + 1);
+        perCell.set(variable, row);
+      }
+    }
+    const cells = new Map(
+      [...perCell].map(([variable, row]) => [
+        variable,
+        new Map([...row].map(([event, n]) => [event, toCount(n)])),
+      ])
+    );
+    return {
+      total: toCount(chosen.length),
+      cells,
+    };
+  };
+}
