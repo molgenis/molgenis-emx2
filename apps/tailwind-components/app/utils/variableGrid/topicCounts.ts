@@ -14,7 +14,7 @@ export function rowsByTopic(
       if (!known.has(name)) continue;
       topicPath(name, topics).forEach((n) => names.add(n));
       const group = otherGroupName(name);
-      if (row.variableSet === undefined && known.has(group)) names.add(group);
+      if (known.has(group)) names.add(group);
     }
     if (names.size === 0 && known.has(OTHER_TOPIC)) names.add(OTHER_TOPIC);
     for (const name of names) {

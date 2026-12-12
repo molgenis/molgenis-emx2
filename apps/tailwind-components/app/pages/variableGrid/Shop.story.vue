@@ -49,7 +49,7 @@ const spec = `
 
 ## Test Checklist
 - [ ] Every facet value changes the counts
-- [ ] Tick a cell, a row, a column, a topic, a variable set and all through the event headers
+- [ ] Tick a cell, a row, a column, a topic, a variable set (a parent row) and all through the event headers
 - [ ] The cart keeps hidden cells; Clear and Remove work
 - [ ] Opening the cart closes the variable panel
 - [ ] Scroll the page: header, heading stack and names column stay; scroll the grid sideways with the scrollbar, shift+wheel and a trackpad
@@ -108,7 +108,11 @@ const exact = ref(false);
 const hideWithoutData = ref(true);
 const collapsed = ref(false);
 const manager = ref(false);
-const open = ref<"variable" | "cart" | "filters">();
+const open = ref<"variable" | "set" | "cart" | "filters">();
+const shownSet = ref<string>();
+const setVariables = computed(() =>
+  fixture.value.variables.filter((v) => v.variableSet?.name === shownSet.value)
+);
 const grid = ref<InstanceType<typeof Table>>();
 const pageEl = ref<HTMLElement>();
 const { stickyTop } = useStickyPage(pageEl);
@@ -158,6 +162,10 @@ watch(
   { flush: "sync" }
 );
 
+function openSet(set: string) {
+  shownSet.value = set;
+  open.value = "set";
+}
 function openVariable(variable: IGridVariable) {
   shown.value = variable;
   open.value = "variable";
@@ -313,6 +321,7 @@ function addAllVariables() {
           topicBar="stack"
           :manager="manager"
           @variable-click="openVariable"
+          @set-click="openSet"
         >
           <template #status>
             <span>
@@ -334,6 +343,19 @@ function addAllVariables() {
       @update:visible="open = $event ? 'filters' : undefined"
     >
       <ReuseFilters />
+    </Modal>
+    <Modal
+      :visible="open === 'set'"
+      type="right"
+      :title="shownSet"
+      :subtitle="`${setVariables.length} variables`"
+      @update:visible="open = $event ? 'set' : undefined"
+    >
+      <ul class="p-8 text-title-contrast">
+        <li v-for="v in setVariables" :key="v.name">
+          {{ v.label ?? v.name }} ({{ v.name }})
+        </li>
+      </ul>
     </Modal>
     <VariablePanel
       :visible="open === 'variable'"

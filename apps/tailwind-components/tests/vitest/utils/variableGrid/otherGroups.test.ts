@@ -30,16 +30,16 @@ describe("otherGroups", () => {
       ["Health"],
     ],
     [
-      "own loose variables next to a set",
-      [v("a", ["Heart"]), v("b", ["Heart"], "S")],
-      ["Heart"],
-    ],
-    ["own loose variables only", [v("a", ["Heart"])], []],
-    [
-      "a set and a subtopic but no loose variable",
+      "own variables in a set next to a subtopic",
       [v("a", ["Health"], "S"), v("b", ["Heart"])],
+      ["Health"],
+    ],
+    [
+      "own variables and a set but no subtopic",
+      [v("a", ["Heart"]), v("b", ["Heart"], "S")],
       [],
     ],
+    ["own loose variables only", [v("a", ["Heart"])], []],
     ["no variables", [], []],
   ])("%s", (_case, variables, parents) => {
     expect(otherGroups(tree, variables)).toEqual(
