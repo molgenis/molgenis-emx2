@@ -342,7 +342,8 @@ function addAllVariables() {
                 :modelValue="selectedOnly"
                 @update:modelValue="selectedOnly = $event === true"
               />
-              Show selected only
+              <span class="max-sm:hidden">Show selected only</span>
+              <span class="sm:hidden">Selected only</span>
             </label>
           </template>
         </Table>
