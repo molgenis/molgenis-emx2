@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import CartPanel from "../../../../app/components/variableGrid/CartPanel.vue";
 import VariablePanel from "../../../../app/components/variableGrid/VariablePanel.vue";
-import { cellKey } from "../../../../app/utils/variableGrid/cellKey";
+import { cellKey } from "../../../../app/utils/variableGrid/rows";
 import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
 
 enableAutoUnmount(afterEach);

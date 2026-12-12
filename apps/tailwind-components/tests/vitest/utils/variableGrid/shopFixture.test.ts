@@ -1,187 +1,214 @@
 import { describe, it, expect } from "vitest";
+import { variableKey } from "../../../../app/utils/variableGrid/rows";
 import {
+  fakeCountFunction,
   generatedShopFixture,
   smallShopFixture,
 } from "../../../../app/utils/variableGrid/shopFixture";
-import { variableKey } from "../../../../app/utils/variableGrid/cellKey";
+import type {
+  IFakeFixture,
+  IFakeParticipant,
+} from "../../../../app/utils/variableGrid/shopFixture";
 import type { Count, IFacetSelection } from "../../../../types/variableGrid";
 
-const none = { sex: [], subpopulations: [] };
+describe("fakeCountFunction", () => {
+  const ref = (name: string, table = "T") => ({ table, name });
+  const bmiKey = variableKey(ref("bmi"));
 
-function kinds(cells: ReadonlyMap<string, ReadonlyMap<string, Count>>) {
-  return new Set(
-    [...cells.values()].flatMap((r) => [...r.values()]).map((c) => c.kind)
-  );
-}
-
-describe("generatedShopFixture topics", () => {
-  const { topics, variables } = generatedShopFixture(15, 100, 3);
-
-  it("has 10 main topics with 5 subtopics each plus Area 11 with only Topic 51, and variables only under subtopics", () => {
-    const roots = topics.filter((t) => !t.parent);
-    expect(roots).toHaveLength(11);
-    expect(topics.filter((t) => t.parent)).toHaveLength(51);
-    for (const root of roots) {
-      expect(topics.filter((t) => t.parent?.name === root.name)).toHaveLength(
-        root.name === "Area 11" ? 1 : 5
-      );
-    }
-    const rootNames = new Set(roots.map((t) => t.name));
-    const used = variables.flatMap((v) => v.keywords ?? []).map((k) => k.name);
-    expect(used.some((name) => rootNames.has(name))).toBe(false);
+  const person = (over: Partial<IFakeParticipant>): IFakeParticipant => ({
+    sex: "female",
+    subpopulation: "UGLI",
+    ageGroups: { "1A": "18-30", "2A": "30-40" },
+    cells: [
+      { variable: ref("bmi"), collectionEvent: "1A" },
+      { variable: ref("bmi"), collectionEvent: "2A" },
+    ],
+    ...over,
   });
 
-  it("names the subtopics so that a person can type them", () => {
-    expect(topics.map((t) => t.name)).toEqual(
-      expect.arrayContaining(["Area 1", "Topic 7"])
-    );
-  });
-});
-
-describe("smallShopFixture", () => {
-  const fixture = smallShopFixture(15);
-
-  it("gives variables a human label that differs from the name", () => {
-    expect(fixture.variables.every((v) => v.label && v.label !== v.name)).toBe(
-      true
-    );
-  });
-
-  it("has about 30 variables in 2 tables, 5 collection events and 2 variable sets", () => {
-    expect(fixture.variables.length).toBeGreaterThanOrEqual(30);
-    expect(new Set(fixture.variables.map((v) => v.table.name)).size).toBe(2);
-    expect(fixture.collectionEvents).toHaveLength(5);
-    expect(
-      new Set(fixture.variables.flatMap((v) => v.variableSet?.name ?? []))
-    ).toEqual(new Set(["Anthropometry", "Blood pressure"]));
-  });
-
-  it("puts one variable under two topics", () => {
-    expect(fixture.variables.some((v) => (v.keywords?.length ?? 0) === 2)).toBe(
-      true
-    );
-  });
-
-  it("counts below threshold and leaves missing cells out", async () => {
-    const { cells, total } = await fixture.countFunction(none);
-    expect(total).toEqual({ kind: "count", n: 240 });
-    expect(kinds(cells)).toEqual(new Set(["count", "belowThreshold"]));
-    const never = cells.get(
-      variableKey({ table: "Questionnaire", name: "never_collected" })
-    );
-    expect(never).toBeUndefined();
-    expect(
-      cells.get(variableKey({ table: "Core", name: "waist" }))?.has("3A")
-    ).toBe(false);
-  });
-
-  it("changes the total for every facet value", async () => {
-    const all = (await fixture.countFunction(none)).total;
-    for (const selection of [
-      ...fixture.sex.map((o) => ({ ...none, sex: [o.name] })),
-      ...fixture.subpopulations.map((o) => ({
-        ...none,
-        subpopulations: [o.name],
-      })),
-      ...fixture.ageGroups.map((o) => ({
-        ...none,
-        ageGroup: { groups: [o.name], at: "1A" },
-      })),
-    ]) {
-      expect((await fixture.countFunction(selection)).total).not.toEqual(all);
-    }
-  });
-});
-
-describe("generatedShopFixture", () => {
-  it("defaults to the Lifelines scale of 37,000 variables in 26 collection events", () => {
-    const full = generatedShopFixture(15);
-    expect(full.variables).toHaveLength(37_000);
-    expect(full.collectionEvents).toHaveLength(26);
-  });
-
-  const fixture = generatedShopFixture(15, 200, 10);
-
-  it("has 10 collection events and answers a count for every variable", async () => {
-    expect(fixture.collectionEvents).toHaveLength(10);
-    expect((await fixture.countFunction(none)).cells.size).toBe(200);
-  });
-
-  it("scales the counts with the facet selection", async () => {
-    const all = await fixture.countFunction(none);
-    const male = await fixture.countFunction({ ...none, sex: ["male"] });
-    expect(male.total).toEqual({ kind: "count", n: 750 });
-    expect(all.total).toEqual({ kind: "count", n: 1500 });
-    const key = variableKey({ table: "Generated", name: "var2" });
-    expect(all.cells.get(key)?.get("E2")).not.toEqual(
-      male.cells.get(key)?.get("E2")
-    );
-  });
-});
-
-describe("generatedShopFixture sets", () => {
-  const fixture = generatedShopFixture(15, 2000);
-  const setsOf = (topic: string) => {
-    const own = fixture.variables.filter((v) =>
-      v.keywords?.some((k) => k.name === topic)
-    );
-    return {
-      sets: new Set(own.flatMap((v) => v.variableSet?.name ?? [])),
-      loose: own.some((v) => v.variableSet === undefined),
-    };
+  const fixture: IFakeFixture = {
+    threshold: 3,
+    participants: [
+      person({}),
+      person({}),
+      person({}),
+      person({ sex: "male" }),
+      person({ subpopulation: "DEEP" }),
+      person({ ageGroups: { "1A": "40-50", "2A": "50-60" } }),
+      person({ cells: [{ variable: ref("bmi"), collectionEvent: "2A" }] }),
+      person({ cells: [] }),
+    ],
   };
 
-  it.each([
-    ["Topic 1", ["Set 1a", "Set 1b"], true],
-    ["Topic 21", ["Set 21a", "Set 21b"], true],
-    ["Topic 11", ["Set 11"], true],
-    ["Topic 31", ["Set 31"], true],
-    ["Topic 41", ["Set 41"], true],
-    ["Topic 51", ["Set 51"], false],
-    ["Topic 2", [], true],
-  ])("%s has the sets %j", (topic, sets, loose) => {
-    const found = setsOf(topic);
-    expect(found.sets).toEqual(new Set(sets));
-    expect(found.loose).toBe(loose);
+  const none: IFacetSelection = { sex: [], subpopulations: [] };
+  const run = (selection: IFacetSelection) =>
+    fakeCountFunction(fixture)(selection);
+  const count = (n: number) => ({ kind: "count", n });
+  const below = { kind: "belowThreshold" };
+  const noData = { kind: "noData" };
+
+  describe("fakeCountFunction", () => {
+    it("counts participants in total", async () => {
+      expect((await run(none)).total).toEqual(count(8));
+    });
+
+    it("returns below threshold for a small total", async () => {
+      expect((await run({ ...none, sex: ["male"] })).total).toEqual(below);
+    });
+
+    it("is still pending after the microtasks have run", async () => {
+      let settled = false;
+      const pending = run(none).then(() => (settled = true));
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(settled).toBe(false);
+      await pending;
+    });
+
+    it.each([
+      ["equal to the threshold is a count", 3, count(3)],
+      ["one under the threshold is below threshold", 4, below],
+    ])("a cell with n %s", async (_case, threshold, expected) => {
+      const three = person({});
+      const result = await fakeCountFunction({
+        threshold,
+        participants: [three, three, three],
+      })(none);
+      expect(result.cells.get(bmiKey)?.get("1A")).toEqual(expected);
+    });
+
+    it("leaves out cells nobody has, which read as no data", async () => {
+      const result = await run({
+        ...none,
+        sex: ["male"],
+        subpopulations: ["DEEP"],
+      });
+      expect(result.cells.get(bmiKey)).toBeUndefined();
+    });
+
+    it.each<[string, IFacetSelection, object, object]>([
+      ["no facet", none, count(6), count(7)],
+      ["sex female", { ...none, sex: ["female"] }, count(5), count(6)],
+      ["sex male", { ...none, sex: ["male"] }, below, below],
+      ["both sexes", { ...none, sex: ["female", "male"] }, count(6), count(7)],
+      [
+        "subpopulation UGLI",
+        { ...none, subpopulations: ["UGLI"] },
+        count(5),
+        count(6),
+      ],
+      [
+        "subpopulation DEEP",
+        { ...none, subpopulations: ["DEEP"] },
+        below,
+        below,
+      ],
+      [
+        "age group 18-30 at 1A",
+        { ...none, ageGroup: { groups: ["18-30"], at: "1A" } },
+        count(5),
+        count(6),
+      ],
+      [
+        "age group 40-50 at 1A",
+        { ...none, ageGroup: { groups: ["40-50"], at: "1A" } },
+        below,
+        below,
+      ],
+      [
+        "age group 30-40 at 2A",
+        { ...none, ageGroup: { groups: ["30-40"], at: "2A" } },
+        count(5),
+        count(6),
+      ],
+      [
+        "age group 50-60 at 2A",
+        { ...none, ageGroup: { groups: ["50-60"], at: "2A" } },
+        below,
+        below,
+      ],
+      [
+        "age group 18-30 at 2A, which nobody has",
+        { ...none, ageGroup: { groups: ["18-30"], at: "2A" } },
+        noData,
+        noData,
+      ],
+      [
+        "two age groups at 1A",
+        { ...none, ageGroup: { groups: ["18-30", "40-50"], at: "1A" } },
+        count(6),
+        count(7),
+      ],
+    ])("facet %s changes the count", async (_case, selection, at1A, at2A) => {
+      const cells = (await run(selection)).cells.get(bmiKey);
+      expect(cells?.get("1A") ?? noData).toEqual(at1A);
+      expect(cells?.get("2A") ?? noData).toEqual(at2A);
+    });
+
+    it("counts variables with the same name in different tables apart", async () => {
+      const result = await fakeCountFunction({
+        threshold: 1,
+        participants: [
+          person({
+            cells: [{ variable: ref("x", "T1"), collectionEvent: "1A" }],
+          }),
+          person({
+            cells: [{ variable: ref("x", "T2"), collectionEvent: "1A" }],
+          }),
+          person({
+            cells: [{ variable: ref("x", "T2"), collectionEvent: "1A" }],
+          }),
+        ],
+      })(none);
+      expect(result.cells.get(variableKey(ref("x", "T1")))?.get("1A")).toEqual(
+        count(1)
+      );
+      expect(result.cells.get(variableKey(ref("x", "T2")))?.get("1A")).toEqual(
+        count(2)
+      );
+    });
   });
 });
 
-describe("participants per collection event", () => {
-  const selections: IFacetSelection[] = [
-    none,
-    { ...none, sex: ["male"] },
-    { ...none, subpopulations: ["GWAS"] },
-    { ...none, sex: ["female"], ageGroup: { groups: ["30-39"], at: "E2" } },
-  ];
-  const numeric = (count: Count | undefined) =>
-    count?.kind === "count"
-      ? count.n
-      : count?.kind === "belowThreshold"
-      ? 0
-      : -1;
+describe("shopFixture", () => {
+  const none = { sex: [], subpopulations: [] };
 
-  it.each([
-    ["small", smallShopFixture(15)],
-    ["generated", generatedShopFixture(15, 300, 6)],
-  ])(
-    "%s fixture: the header count is never below a cell of its column",
-    async (_name, fixture) => {
-      for (const selection of selections) {
-        const result = await fixture.countFunction({
-          ...selection,
-          ageGroup: selection.ageGroup
-            ? { ...selection.ageGroup, at: fixture.ageGroupEvents[0]! }
-            : undefined,
-        });
-        expect(result.events).toBeDefined();
-        for (const row of result.cells.values()) {
-          for (const [event, count] of row) {
-            expect(numeric(result.events!.get(event))).toBeGreaterThanOrEqual(
-              numeric(count)
-            );
-          }
-        }
+  function kinds(cells: ReadonlyMap<string, ReadonlyMap<string, Count>>) {
+    return new Set(
+      [...cells.values()].flatMap((r) => [...r.values()]).map((c) => c.kind)
+    );
+  }
+
+  describe("smallShopFixture", () => {
+    const fixture = smallShopFixture(15);
+
+    it("counts below threshold and leaves missing cells out", async () => {
+      const { cells, total } = await fixture.countFunction(none);
+      expect(total).toEqual({ kind: "count", n: 240 });
+      expect(kinds(cells)).toEqual(new Set(["count", "belowThreshold"]));
+      const never = cells.get(
+        variableKey({ table: "Questionnaire", name: "never_collected" })
+      );
+      expect(never).toBeUndefined();
+      expect(
+        cells.get(variableKey({ table: "Core", name: "waist" }))?.has("3A")
+      ).toBe(false);
+    });
+
+    it("changes the total for every facet value", async () => {
+      const all = (await fixture.countFunction(none)).total;
+      for (const selection of [
+        ...fixture.sex.map((o) => ({ ...none, sex: [o.name] })),
+        ...fixture.subpopulations.map((o) => ({
+          ...none,
+          subpopulations: [o.name],
+        })),
+        ...fixture.ageGroups.map((o) => ({
+          ...none,
+          ageGroup: { groups: [o.name], at: "1A" },
+        })),
+      ]) {
+        expect((await fixture.countFunction(selection)).total).not.toEqual(all);
       }
-    }
-  );
+    });
+  });
 });

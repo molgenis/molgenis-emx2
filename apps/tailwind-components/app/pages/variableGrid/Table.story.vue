@@ -8,7 +8,7 @@ import type {
   IGridVariable,
   IVariableRef,
 } from "../../../types/variableGrid";
-import { variableKey } from "../../utils/variableGrid/cellKey";
+import { variableKey } from "../../utils/variableGrid/rows";
 import {
   generatedShopFixture,
   type IShopFixture,

@@ -2,8 +2,7 @@
 import { computed } from "vue";
 import Button from "../Button.vue";
 import type { Count, IGridVariable } from "../../../types/variableGrid";
-import { ROW_HEIGHT } from "../../utils/variableGrid/gridWindow";
-import { formatNumber } from "../../utils/variableGrid/topicCounts";
+import { ROW_HEIGHT, formatNumber } from "../../utils/variableGrid/rows";
 
 const NO_DATA: Count = { kind: "noData" };
 const focusRing =
@@ -47,6 +46,12 @@ function countText(event: string) {
 }
 function cellHasData(event: string) {
   return !props.pending && countOf(event).kind !== "noData";
+}
+function selectedAttr(event: string, state?: string): Record<string, string> {
+  if (!cellHasData(event)) return {};
+  return {
+    "aria-selected": state === "2" ? "mixed" : state === "1" ? "true" : "false",
+  };
 }
 function toggleCell(event: string) {
   if (cellHasData(event)) emit("toggleCell", event);
@@ -141,15 +146,7 @@ const emit = defineEmits<{
         tabindex="-1"
         :data-row="rowIndex"
         :data-col="col + 1"
-        :aria-selected="
-          cellHasData(event)
-            ? mask[col] === '2'
-              ? 'mixed'
-              : mask[col] === '1'
-              ? 'true'
-              : 'false'
-            : undefined
-        "
+        v-bind="selectedAttr(event, mask[col])"
         class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row"
         :class="[
           focusRing,

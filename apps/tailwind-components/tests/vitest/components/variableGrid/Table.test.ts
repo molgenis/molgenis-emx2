@@ -7,10 +7,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, defineComponent, nextTick, ref } from "vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
-import {
-  cellKey,
-  variableKey,
-} from "../../../../app/utils/variableGrid/cellKey";
+import { cellKey, variableKey } from "../../../../app/utils/variableGrid/rows";
 import type {
   Count,
   ICountResult,

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { ICell, IGridVariable, ITopic } from "../../../types/variableGrid";
-import { cellKey } from "../../utils/variableGrid/cellKey";
-import { selectionSummary } from "../../utils/variableGrid/selectionSummary";
+import { cellKey } from "../../utils/variableGrid/rows";
+import { selectionSummary } from "../../utils/variableGrid/selection";
 import Button from "../../components/Button.vue";
 import CartPanel from "../../components/variableGrid/CartPanel.vue";
 import VariablePanel from "../../components/variableGrid/VariablePanel.vue";

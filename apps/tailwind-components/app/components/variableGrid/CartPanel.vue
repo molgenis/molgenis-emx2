@@ -6,12 +6,12 @@ import type {
   ITopic,
   IVariableRef,
 } from "../../../types/variableGrid";
-import { refOf, variableKey } from "../../utils/variableGrid/cellKey";
+import { refOf, variableKey } from "../../utils/variableGrid/rows";
 import {
+  groupCart,
   selectionSummary,
   summaryLine,
-} from "../../utils/variableGrid/selectionSummary";
-import { groupCart } from "../../utils/variableGrid/groupCart";
+} from "../../utils/variableGrid/selection";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
 import Modal from "../Modal.vue";
