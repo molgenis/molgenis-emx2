@@ -20,6 +20,6 @@ const shown = computed(() =>
     class="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-button-cart-count px-1 text-body-xs leading-none text-button-cart-count"
   >
     <span aria-hidden="true">{{ shown }}</span>
-    <span class="sr-only">{{ count }} {{ label }}</span>
+    <span class="sr-only">{{ label ? `${count} ${label}` : count }}</span>
   </span>
 </template>
