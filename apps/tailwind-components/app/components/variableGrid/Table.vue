@@ -6,6 +6,7 @@ import {
   onMounted,
   onUpdated,
   ref,
+  toRaw,
   useId,
   watch,
 } from "vue";
@@ -32,6 +33,7 @@ import {
   scrollTopFor,
   windowOf,
 } from "../../utils/variableGrid/gridWindow";
+import { eventCellKeys } from "../../utils/variableGrid/eventCells";
 import { countLabel, topicCounts } from "../../utils/variableGrid/topicCounts";
 import {
   FRESH_TOPICS,
@@ -193,17 +195,13 @@ const body = computed(() =>
     collapsedSets.value
   )
 );
-const openView = computed<IGridView>(() => {
+const openRows = computed(() => {
   const known = new Set(topics.value.map((t) => t.name));
-  const open = rows.value.filter(
+  return rows.value.filter(
     (v) =>
       !v.keywords?.some((k) => known.has(k.name)) ||
       v.keywords.some((k) => expanded.value.has(k.name))
   );
-  return {
-    ...view.value,
-    visibleVariables: new Set(open.map(idOf)),
-  };
 });
 const emptyMessage = computed(() => {
   if (props.filters.collectionEvents.length === 0) {
@@ -234,7 +232,7 @@ function scopeId(scope: SelectionScope): string {
     : JSON.stringify(scope);
 }
 const columnKeys = computed(() => {
-  void openView.value;
+  void openRows.value;
   return new Map<string, string[]>();
 });
 function keysOf(scope: SelectionScope): string[] {
@@ -242,8 +240,15 @@ function keysOf(scope: SelectionScope): string[] {
   const id = scopeId(scope);
   let keys = cache.get(id);
   if (!keys) {
-    const from = scope.kind === "column" ? openView.value : view.value;
-    keys = cellsInScope(scope, from).map(cellKey);
+    keys =
+      scope.kind === "column"
+        ? eventCellKeys(
+            openRows.value,
+            scope.collectionEvent,
+            toRaw(props.counts ?? NO_COUNTS).cells,
+            idOf
+          )
+        : cellsInScope(scope, view.value).map(cellKey);
     cache.set(id, keys);
   }
   return keys;
