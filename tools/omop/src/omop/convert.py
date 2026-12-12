@@ -36,6 +36,12 @@ def check_version(cdm_source):
         raise ConversionError(f"not CDM v5.4: cdm_source.cdm_version is '{version}'")
 
 
+def check_concepts_exist(run, plan):
+    for (table, _), concept in sorted(plan.placed.items(), key=lambda item: (item[0][0], int(item[1]))):
+        if concept not in run.concepts:
+            raise ConversionError(f"{table}.{fit.EVENTS[table].concept} names id {concept}, which is in no row of concept")
+
+
 def csv_text(header, rows):
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -51,9 +57,12 @@ class Run:
         self.rows = dict(tables)
         self.concepts = {r["concept_id"]: r for r in tables.get("concept", [])}
         self.columns = defaultdict(list)
+        self.described = {}
         for row in model:
             if row["columnName"]:
                 self.columns[row["tableName"]].append(row)
+            else:
+                self.described[row["tableName"]] = row
         self.kept = [t for t in dict.fromkeys(r["tableName"] for r in model) if t not in VOCABULARY_TABLES]
         self.uses = defaultdict(set)
         self.ontologies = set()
@@ -85,7 +94,7 @@ class Run:
 
     def table(self, table):
         """The model rows and data rows of one kept table, every cell either text, a Term or a list of Terms."""
-        model_rows = [model_row(tableName=table)]
+        model_rows = [model_row(tableName=table, description=self.described.get(table, {}).get("description", ""))]
         plans = []
         for column in self.columns[table]:
             name, ref = column["columnName"], column.get("refTable", "")
@@ -109,6 +118,7 @@ class Run:
         return model_row(
             tableName=table, columnName=name, columnType=kind, key=column.get("key", ""),
             required=column.get("required", ""), refTable=ref, semantics=semantics, computed=column.get("computed", ""),
+            label=column.get("label", ""), description=column.get("description", ""),
         )
 
     def data_row(self, table, plans, row):
@@ -201,6 +211,7 @@ def convert(model, tables, target):
     facts = fit.facts_of(tables)
     visits = {r["visit_occurrence_id"]: (r["person_id"], r.get("visit_start_date", "")[:10]) for r in tables.get("visit_occurrence", [])}
     plan = fit.plan(facts, visits, fit.referenced_by_id(tables, run.concepts))
+    check_concepts_exist(run, plan)
     for table in fit.EVENTS:
         run.rows[table] = [f.row for f in facts if f.table == table and f.key not in plan.placed]
     columns = VisitColumns(run, plan, [c["columnName"] for c in run.columns[VISIT]])

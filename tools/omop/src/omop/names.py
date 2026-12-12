@@ -17,12 +17,17 @@ def clean(name, concept_id):
     return text if text[0].isalpha() else f"concept {text}"
 
 
+def slug(name):
+    """What the server compares: the identifier of a name, ignoring case (SqlTableMetadata.validateColumnIdentifierIsFree)."""
+    return name.replace(" ", "").lower()
+
+
 def identifier(name, concept_id, limit, used):
     """Cut the name so that a ' <id>' suffix still fits in limit, and add the suffix on a clash."""
     room = max(0, limit - 1 - len(str(concept_id)))
     base = clean(name, concept_id)[:room].rstrip()
-    chosen = base if base.lower() not in used else f"{base} {concept_id}"
-    used.add(chosen.lower())
+    chosen = base if slug(base) not in used else f"{base} {concept_id}"
+    used.add(slug(chosen))
     return chosen
 
 

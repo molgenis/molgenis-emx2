@@ -63,8 +63,7 @@ def test_each_use_has_its_own_ontology_within_31_characters(derived):
     declared = {r["tableName"] for r in derived.files["molgenis"] if r["tableType"] == "ONTOLOGIES"}
     assert set(users) == declared
     assert all(len(name) <= 31 for name in declared)
-    assert {name for name, uses in users.items() if len(uses) > 1} <= SHARED | {f"visit_{p}" for p in (
-        "conditions", "drugs", "procedures", "devices", "observations", "measurements")}
+    assert {name for name, uses in users.items() if len(uses) > 1} <= SHARED | {"conditions", "drugs", "procedures", "devices", "observations", "measurements"}
 
 
 def test_an_ontology_holds_exactly_the_concepts_the_derived_data_references(derived):
@@ -106,3 +105,18 @@ def test_a_term_name_is_the_cleaned_concept_name_and_the_label_the_full_one(mode
     assert terms["Heart rate (#/min)"] == "Heart rate min 7002"
     assert terms[""] == "concept 7003"
     assert terms["25 hydroxy " + "x" * 80] == ("concept 25 hydroxy " + "x" * 80)[: 63 - len(" 7004")]
+
+
+def test_a_verbatim_table_and_column_keep_the_label_and_description_of_the_cdm_model(model, derived):
+    described = [r for r in model if r["description"] and r["tableName"] in {t["tableName"] for t in derived.files["molgenis"]}]
+    assert len(described) > 300
+    for row in described:
+        found = [r for r in derived.files["molgenis"] if (r["tableName"], r["columnName"]) == (row["tableName"], row["columnName"])]
+        assert [(r["label"], r["description"]) for r in found] == [(row["label"], row["description"])], row
+
+
+def test_a_visit_column_heading_and_multiselect_label_names_the_full_concept(derived):
+    assert derived.column("visit_occurrence", "Hematocrit Volume Fraction of Blood by Automated count")["label"] == "Hematocrit [Volume Fraction] of Blood by Automated count"
+    assert derived.column("visit_occurrence", "CBC panel Blood")["label"] == "CBC panel [Blood]"
+    assert derived.column("visit_occurrence", "Heart rate min 3027019")["label"] == "Heart rate (#/min)"
+    assert derived.column("visit_occurrence", "Observations 44818701")["label"] == "Observations From physical examination"

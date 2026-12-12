@@ -15,7 +15,8 @@ The output file of the run is its report.
    The job reads the tables `concept` and `concept_relationship` of the vocabulary.
 2. An admin creates an empty target schema, for example `omop_derived`. The first run makes its tables.
    The length of its name limits the names of the multiselect columns.
-   A name of 30 characters or more leaves too little room, and then the run is refused with the multiselect it cannot name.
+   A target name of up to 20 characters always works, with type concept ids of up to 8 digits.
+   A longer name works only while the multiselect names fit, and otherwise the run is refused with the multiselect it cannot name.
 3. The server needs access to PyPI. Every run installs its dependencies from there.
 4. The server needs Python 3.9 or newer as `python3`.
 
@@ -71,6 +72,9 @@ The model and the data come from the OMOP schema, so the derived schema always f
   Visit columns sit under a heading per LOINC panel, or under `Other`.
 - A **multiselect** holds the concepts of facts without a value, per event table and type concept.
   The multiselects are `Conditions`, `Drugs`, `Procedures`, `Devices`, `Observations` and `Measurements`, under the heading `Facts without value`.
+  An event table with two or more type concepts gets one multiselect per type, named with the type concept id, such as `Observations 32817`.
+  The multiselects use the ontologies `conditions`, `drugs`, `procedures`, `devices`, `observations` and `measurements`.
+  The `label` of a visit column is the full concept name, and a verbatim column keeps the `description` of the CDM model.
 - A **subtable** keeps the facts that do not fit, under the name of their OMOP table and with their OMOP id.
   It keeps every field of the fact.
   A fact that another table references by id, a fact with concept 0 and a fact with its own `*_event_id` always go to the subtable.

@@ -7,6 +7,7 @@ from omop.convert import ConversionError, convert
 NO_FIT = "not the only fact of its concept in the visit"
 HALF = "fewer than half of the concept's facts fit"
 VALUE = "type, unit or value field differs from the column"
+GUARANTEED_TARGET_LENGTH = 20
 FACT_COLUMNS = {
     "measurement": ("measurement_id", "measurement_concept_id"),
     "observation": ("observation_id", "observation_concept_id"),
@@ -118,23 +119,25 @@ def test_a_presence_only_fact_becomes_a_member_of_the_multiselect_of_its_table_a
     assert visit(derived, "101")["Conditions"] == "Type 2 diabetes mellitus"
     assert visit(derived, "201")["Conditions"] == "Type 2 diabetes mellitus,Essential hypertension"
     assert visit(derived, "101")["Procedures"] == "Colonoscopy"
-    assert visit(derived, "101")["Observations"] == "Family history of diabetes mellitus"
+    assert visit(derived, "101")["Observations 32817"] == "Family history of diabetes mellitus"
+    assert visit(derived, "201")["Observations 44818701"] == "Family history of hypertension"
     assert visit(derived, "101")["Measurements"] == "Dipstick done"
     assert derived.column("visit_occurrence", "Conditions")["columnType"] == "ontology_array"
-    assert derived.column("visit_occurrence", "Conditions")["refTable"] == "visit_conditions"
+    assert derived.column("visit_occurrence", "Conditions")["refTable"] == "conditions"
     assert [c["columnName"] for c in derived.columns("visit_occurrence") if c["columnName"] == "Devices"] == []
-    assert {r["name"] for r in derived.table("visit_conditions")} == {"Type 2 diabetes mellitus", "Essential hypertension", "Acute viral pharyngitis"}
-    assert "Metformin" in {r["name"] for r in derived.table("visit_drugs")}
+    assert {r["name"] for r in derived.table("conditions")} == {"Type 2 diabetes mellitus", "Essential hypertension", "Acute viral pharyngitis"}
+    assert "Metformin" in {r["name"] for r in derived.table("drugs")}
 
 
 def test_the_multiselects_sit_under_one_heading_and_two_types_of_a_table_give_two_multiselects(derived):
     multiselects = layout(derived)["Facts without value"]
     assert multiselects[0] == "Conditions"
-    assert [m for m in multiselects if m.startswith("Drugs ")] == ["Drugs EHR admini", "Drugs Prescripti"]
-    assert multiselects[-2:] == ["Observations", "Measurements"]
-    assert visit(derived, "101")["Drugs EHR admini"] == "Metformin"
-    assert visit(derived, "301")["Drugs Prescripti"] == "Lisinopril"
-    assert derived.column("visit_occurrence", "Drugs Prescripti")["refTable"] == "visit_drugs"
+    assert [m for m in multiselects if m.startswith("Drugs ")] == ["Drugs 32818", "Drugs 32819"]
+    assert multiselects[-3:] == ["Observations 32817", "Observations 44818701", "Measurements"]
+    assert visit(derived, "101")["Drugs 32818"] == "Metformin"
+    assert visit(derived, "301")["Drugs 32819"] == "Lisinopril"
+    assert derived.column("visit_occurrence", "Drugs 32819")["refTable"] == "drugs"
+    assert derived.column("visit_occurrence", "Observations 44818701")["refTable"] == "observations"
 
 
 def test_a_column_sits_under_the_panel_that_holds_most_used_concepts_then_the_lowest_id_and_other_otherwise(derived):
@@ -144,7 +147,7 @@ def test_a_column_sits_under_the_panel_that_holds_most_used_concepts_then_the_lo
     assert groups["Metabolic panel Blood"] == ["Diastolic blood pressure", "Respiratory rate", "Glucose Moles volume in Blood"]
     assert groups["CBC panel Blood"] == ["Hemoglobin Mass volume in Blood", "Hematocrit Volume Fraction of Blood by Automated count"]
     assert groups["Heart and hematocrit panel Blood"] == ["Heart rate min 3027019"]
-    assert set(groups["Other"]) == {"Body weight", "Smoking", "Occupation", "Heart rate min"}
+    assert set(groups["Other"]) == {"Body weight", "Smoking", "Occupation", "Heart rate min", "Alcohol drink"}
 
 
 def test_a_visit_column_carries_athena_unit_type_and_value_field_in_that_order(derived):
@@ -191,7 +194,7 @@ def constraint_names(derived, target):
         yield name
 
 
-@pytest.mark.parametrize("target", ["OMOP_DERIVED", "s" * 29])
+@pytest.mark.parametrize("target", ["OMOP_DERIVED", "s" * GUARANTEED_TARGET_LENGTH])
 def test_every_identifier_derived_from_a_visit_column_stays_within_63_bytes_whatever_the_target(model, source, target):
     for name, concept in (("Heart rate [#/min] " + "x" * 80, "3027018"),):
         next(c for c in source["concept"] if c["concept_id"] == concept)["concept_name"] = name
@@ -201,12 +204,60 @@ def test_every_identifier_derived_from_a_visit_column_stays_within_63_bytes_what
     assert longest <= 63
     drugs = [c["columnName"] for c in result.columns("visit_occurrence") if c["columnName"].startswith("Drugs")]
     assert len(drugs) == 2 and len(set(drugs)) == 2
-    assert {"Conditions", "Measurements", "Observations"} <= {c["columnName"] for c in result.columns("visit_occurrence")}
+    assert {"Conditions", "Measurements", "Observations 32817", "Observations 44818701"} <= {c["columnName"] for c in result.columns("visit_occurrence")}
 
 
 def test_a_target_name_too_long_for_the_multiselect_names_is_refused(model, source):
     with pytest.raises(ConversionError, match="Conditions"):
         convert(model, source, "t" * 40)
+
+
+def test_a_target_of_21_characters_is_refused_because_an_8_digit_type_id_no_longer_fits(model, source):
+    with pytest.raises(ConversionError, match="Observations"):
+        convert(model, source, "t" * (GUARANTEED_TARGET_LENGTH + 1))
+
+
+def test_a_value_concept_column_name_is_cut_so_that_its_foreign_key_names_fit(derived):
+    assert derived.column("visit_occurrence", "Alcohol drink")["refTable"] == "value_concept"
+
+
+def fact_row(table, row_id, concept, **values):
+    base = {"person_id": "3", "visit_occurrence_id": "301", "measurement_date": "2020-02-01", "measurement_type_concept_id": "32817", "value_as_number": "1", "unit_concept_id": "8876"}
+    return {"measurement_id": row_id, "measurement_concept_id": concept, **base, **values}
+
+
+def test_columns_whose_names_differ_only_in_case_or_spaces_get_the_concept_id_appended(model, source):
+    source["concept"] += [
+        {"concept_id": "3099001", "concept_name": "Heartrate", "domain_id": "Measurement", "vocabulary_id": "LOINC", "concept_class_id": "Lab Test", "concept_code": "1"},
+        {"concept_id": "3099002", "concept_name": "Heart Rate", "domain_id": "Measurement", "vocabulary_id": "LOINC", "concept_class_id": "Lab Test", "concept_code": "2"},
+    ]
+    source["measurement"] += [fact_row("measurement", "91", "3099001"), fact_row("measurement", "92", "3099002")]
+    result = Derived(*convert(model, source, "T"))
+    names = [c["columnName"] for c in result.columns("visit_occurrence")]
+    assert names.count("Heartrate") + names.count("Heart Rate") == 1
+    assert {"Heartrate", "Heart Rate 3099002"} <= set(names) or {"Heart Rate", "Heartrate 3099001"} <= set(names)
+    identifiers = [n.replace(" ", "").lower() for n in names]
+    assert len(identifiers) == len(set(identifiers))
+
+
+def test_a_fitting_fact_whose_concept_is_in_no_row_of_concept_refuses_the_run(model, source):
+    source["concept"] = [c for c in source["concept"] if c["concept_id"] != "4249893"]
+    with pytest.raises(ConversionError, match=r"procedure_occurrence\.procedure_concept_id names id 4249893, which is in no row of concept"):
+        convert(model, source, "T")
+
+
+def test_a_fact_named_by_an_observation_event_id_is_referenced_by_id(model, source):
+    source["observation"].append({"observation_id": "90", "person_id": "1", "observation_concept_id": "4155555", "observation_date": "2020-03-05", "observation_type_concept_id": "32817", "value_as_string": "x", "visit_occurrence_id": "102", "observation_event_id": "9", "obs_event_field_concept_id": "1147138"})
+    result = Derived(*convert(model, source, "T"))
+    assert result.count("unfit", "measurement.3000963", "referenced by id") == [1]
+    assert "9" in {r["measurement_id"] for r in result.table("measurement")}
+
+
+def test_a_fact_named_on_the_second_side_of_fact_relationship_is_referenced_by_id(model, source):
+    source["fact_relationship"].append({"domain_concept_id_1": "19", "fact_id_1": "1", "domain_concept_id_2": "21", "fact_id_2": "24", "relationship_concept_id": "0"})
+    result = Derived(*convert(model, source, "T"))
+    assert result.count("unfit", "measurement.3024171", "referenced by id") == [3]
+    assert "24" in {r["measurement_id"] for r in result.table("measurement")}
 
 
 def test_a_visit_table_over_the_postgres_column_limit_is_refused_with_its_count(model, source):
