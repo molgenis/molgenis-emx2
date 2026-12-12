@@ -381,16 +381,17 @@ public class TestQueryJsonGraph {
 
   @Test
   public void testGroupByRefOnSharedNonKeyValueSumsIntoOneGroup() throws JsonProcessingException {
-    Schema schema = db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_sharedValue");
-    schema.create(
+    Schema sharedValue =
+        db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_sharedValue");
+    sharedValue.create(
         table("Person", column("id").setPkey(), column("sex")),
         table(
             "Visit",
             column("id").setPkey(),
             column("the participant").setType(REF).setRefTable("Person"),
             column("participant").setType(REF).setRefTable("Person")));
-    schema.getTable("Person").insert(row("id", "p1", "sex", "M"), row("id", "p2", "sex", "M"));
-    schema
+    sharedValue.getTable("Person").insert(row("id", "p1", "sex", "M"), row("id", "p2", "sex", "M"));
+    sharedValue
         .getTable("Visit")
         .insert(
             row("id", "1", "the participant", "p1", "participant", "p1"),
@@ -401,7 +402,7 @@ public class TestQueryJsonGraph {
       Map<String, List<Map<String, Object>>> result =
           new ObjectMapper()
               .readValue(
-                  schema
+                  sharedValue
                       .getTable("Visit")
                       .groupBy()
                       .select(s("count"), s(column, s("sex")))

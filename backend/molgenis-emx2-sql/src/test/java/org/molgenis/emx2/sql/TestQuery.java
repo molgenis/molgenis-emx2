@@ -201,12 +201,12 @@ public class TestQuery {
 
   @Test
   public void testRowQueryFilteredThroughRefToRefArrayReturnsEachRowOnce() {
-    Schema schema = createRefFiltersSchema();
+    Schema refFilters = createRefFiltersSchema();
 
     assertEquals(
         List.of("i1", "i2", "i3"),
         ids(
-            schema
+            refFilters
                 .getTable("Instrument")
                 .query()
                 .select(s("id"))
@@ -217,9 +217,9 @@ public class TestQuery {
 
   @Test
   public void testCompositeKeyRowQueryFilteredThroughRefToRefArrayReturnsEachRowOnce() {
-    Schema schema =
+    Schema compositeRefArrayFilter =
         database.dropCreateSchema(TestQuery.class.getSimpleName() + "_compositeRefArrayFilter");
-    schema.create(
+    compositeRefArrayFilter.create(
         table("Resources", column("id").setPkey()),
         table(
             "Subpopulations",
@@ -250,21 +250,21 @@ public class TestQuery {
                 .setRefTable("Instruments")
                 .setRefLink("resource")
                 .setPkey()));
-    schema.getTable("Resources").insert(row("id", "r1"));
-    schema
+    compositeRefArrayFilter.getTable("Resources").insert(row("id", "r1"));
+    compositeRefArrayFilter
         .getTable("Subpopulations")
         .insert(
             row("resource", "r1", "name", "a"),
             row("resource", "r1", "name", "b"),
             row("resource", "r1", "name", "c"));
-    schema
+    compositeRefArrayFilter
         .getTable("Participants")
         .insert(
             row("resource", "r1", "id", "p1", "subpopulations", "a,b"),
             row("resource", "r1", "id", "p2", "subpopulations", "a,c"),
             row("resource", "r1", "id", "p3", "subpopulations", "c"));
-    schema.getTable("Instruments").insert(row("resource", "r1", "name", "i1"));
-    schema
+    compositeRefArrayFilter.getTable("Instruments").insert(row("resource", "r1", "name", "i1"));
+    compositeRefArrayFilter
         .getTable("Records")
         .insert(
             row("resource", "r1", "participant", "p1", "instrument", "i1"),
@@ -274,7 +274,7 @@ public class TestQuery {
     assertEquals(
         List.of("p1", "p2"),
         ids(
-            schema
+            compositeRefArrayFilter
                 .getTable("Records")
                 .query()
                 .select(s("participant", s("id")))
@@ -329,8 +329,8 @@ public class TestQuery {
 
   @Test
   public void testRefbackFilterReturnsEachRowOnce() {
-    Schema schema = createRefFiltersSchema();
-    Table participant = schema.getTable("Participant");
+    Schema refFilters = createRefFiltersSchema();
+    Table participant = refFilters.getTable("Participant");
 
     assertEquals(
         List.of("p1"),
@@ -354,9 +354,9 @@ public class TestQuery {
 
   @Test
   public void testCompositeKeyRefbackFilterReturnsEachRowOnce() {
-    Schema schema =
+    Schema compositeRefbackFilter =
         database.dropCreateSchema(TestQuery.class.getSimpleName() + "_compositeRefbackFilter");
-    schema.create(
+    compositeRefbackFilter.create(
         table("Resources", column("id").setPkey()),
         table(
             "Participants",
@@ -372,11 +372,11 @@ public class TestQuery {
                 .setRefLink("resource")
                 .setPkey(),
             column("name").setPkey()));
-    schema.getTable("Resources").insert(row("id", "r1"));
-    schema
+    compositeRefbackFilter.getTable("Resources").insert(row("id", "r1"));
+    compositeRefbackFilter
         .getTable("Participants")
         .insert(row("resource", "r1", "id", "p1"), row("resource", "r1", "id", "p2"));
-    schema
+    compositeRefbackFilter
         .getTable("Records")
         .insert(
             row("resource", "r1", "participant", "p1", "name", "n1"),
@@ -386,7 +386,7 @@ public class TestQuery {
     assertEquals(
         List.of("p1"),
         ids(
-            schema
+            compositeRefbackFilter
                 .getTable("Participants")
                 .query()
                 .select(s("id"))
@@ -397,12 +397,12 @@ public class TestQuery {
 
   @Test
   public void testIsNullInRefArrayFilterDoesNotMatchEmptyArray() {
-    Schema schema = createRefFiltersSchema();
+    Schema refFilters = createRefFiltersSchema();
 
     assertEquals(
         List.of(),
         ids(
-            schema
+            refFilters
                 .getTable("Instrument")
                 .query()
                 .select(s("id"))
@@ -413,12 +413,12 @@ public class TestQuery {
 
   @Test
   public void testMatchAnyIncludingChildrenOnOntologyArrayThroughRefAndAtRoot() {
-    Schema schema = createRefFiltersSchema();
+    Schema refFilters = createRefFiltersSchema();
 
     assertEquals(
         List.of("i1", "i2"),
         ids(
-            schema
+            refFilters
                 .getTable("Instrument")
                 .query()
                 .select(s("id"))
@@ -428,7 +428,7 @@ public class TestQuery {
     assertEquals(
         List.of("p1"),
         ids(
-            schema
+            refFilters
                 .getTable("Participant")
                 .query()
                 .select(s("id"))
@@ -439,12 +439,12 @@ public class TestQuery {
 
   @Test
   public void testMatchAnyIncludingChildrenOnSingleOntologyFilter() {
-    Schema schema = createRefFiltersSchema();
+    Schema refFilters = createRefFiltersSchema();
 
     assertEquals(
         List.of("p1"),
         ids(
-            schema
+            refFilters
                 .getTable("Participant")
                 .query()
                 .select(s("id"))
@@ -455,12 +455,12 @@ public class TestQuery {
 
   @Test
   public void testIsNullSubfilterOnRefDoesNotMatchNullRef() {
-    Schema schema = createRefFiltersSchema();
+    Schema refFilters = createRefFiltersSchema();
 
     assertEquals(
         List.of(),
         ids(
-            schema
+            refFilters
                 .getTable("Instrument")
                 .query()
                 .select(s("id"))
