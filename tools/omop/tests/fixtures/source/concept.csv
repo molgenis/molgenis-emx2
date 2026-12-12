@@ -32,7 +32,8 @@ concept_id,concept_name,domain_id,vocabulary_id,concept_class_id,standard_concep
 3000001,Blood pressure panel,Measurement,LOINC,Lab Test,S,P3000001,2000-01-01,2099-12-31
 3000002,CBC panel [Blood],Measurement,LOINC,Lab Test,S,P3000002,2000-01-01,2099-12-31
 3000003,Heart and hematocrit panel [Blood],Measurement,LOINC,Lab Test,S,P3000003,2000-01-01,2099-12-31
-4144444,Smoking status,Observation,SNOMED,Clinical Finding,S,4144444,2000-01-01,2099-12-31
+3000004,Metabolic panel [Blood],Measurement,LOINC,Lab Test,S,P3000004,2000-01-01,2099-12-31
+4144444,Smoking,Observation,SNOMED,Clinical Finding,S,4144444,2000-01-01,2099-12-31
 4155555,Occupation,Observation,SNOMED,Clinical Finding,S,4155555,2000-01-01,2099-12-31
 4167217,Family history of diabetes mellitus,Observation,SNOMED,Clinical Finding,S,4167217,2000-01-01,2099-12-31
 4298794,Never smoker,Observation,SNOMED,Answer,S,4298794,2000-01-01,2099-12-31
