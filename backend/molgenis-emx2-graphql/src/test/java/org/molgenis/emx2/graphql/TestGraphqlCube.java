@@ -29,6 +29,7 @@ class TestGraphqlCube {
   private static final String SCHEMA_NAME_DIMS = SCHEMA_NAME + "_dims";
   private static final String SCHEMA_NAME_CROSS_1 = SCHEMA_NAME + "_cross1";
   private static final String SCHEMA_NAME_CROSS_2 = SCHEMA_NAME + "_cross2";
+  private static final String SCHEMA_NAME_LONG = SCHEMA_NAME + "_long";
   private static final String CROSS_USER = "TestGraphqlCubeCrossUser";
   private static final String ROOT_READER = "TestGraphqlCubeRootReader";
   private static final String ROOT_ONLY_ROLE = "RootOnly";
@@ -48,6 +49,7 @@ class TestGraphqlCube {
   private static GraphqlExecutor patientsGraphql;
   private static GraphqlExecutor dimsGraphql;
   private static GraphqlExecutor crossSchemaGraphql;
+  private static GraphqlExecutor longNamesGraphql;
 
   @BeforeAll
   static void setup() {
@@ -60,6 +62,56 @@ class TestGraphqlCube {
     patientsGraphql = new GraphqlExecutor(createPatientsSchema());
     dimsGraphql = new GraphqlExecutor(createDimsSchema());
     crossSchemaGraphql = new GraphqlExecutor(createCrossSchemas());
+    longNamesGraphql = new GraphqlExecutor(createLongNamesSchema());
+  }
+
+  private static String longName(String prefix, int length) {
+    return prefix + "x".repeat(length - prefix.length());
+  }
+
+  private static Schema createLongNamesSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_LONG);
+    Schema schema = database.createSchema(SCHEMA_NAME_LONG);
+    schema.create(
+        table(
+            longName("Deep", 31),
+            column("id").setPkey(),
+            column(longName("enumone", 63)).setType(ENUM).setAllowedValues("a", "b"),
+            column(longName("enumtwo", 63)).setType(ENUM).setAllowedValues("x", "y")),
+        table(
+            longName("Leaf", 31),
+            column("id").setPkey(),
+            column(longName("linkthree", 63)).setType(REF).setRefTable(longName("Deep", 31))),
+        table(
+            longName("Mid", 31),
+            column("id").setPkey(),
+            column(longName("linktwo", 63)).setType(REF).setRefTable(longName("Leaf", 31))),
+        table(
+            longName("Root", 31),
+            column("id").setPkey(),
+            column(longName("linkone", 63)).setType(REF).setRefTable(longName("Mid", 31))));
+    schema
+        .getTable(longName("Deep", 31))
+        .insert(
+            row("id", "d1", longName("enumone", 63), "a", longName("enumtwo", 63), "x"),
+            row("id", "d2", longName("enumone", 63), "a", longName("enumtwo", 63), "y"));
+    schema
+        .getTable(longName("Leaf", 31))
+        .insert(
+            row("id", "l1", longName("linkthree", 63), "d1"),
+            row("id", "l2", longName("linkthree", 63), "d2"));
+    schema
+        .getTable(longName("Mid", 31))
+        .insert(
+            row("id", "m1", longName("linktwo", 63), "l1"),
+            row("id", "m2", longName("linktwo", 63), "l2"));
+    schema
+        .getTable(longName("Root", 31))
+        .insert(
+            row("id", "r1", longName("linkone", 63), "m1"),
+            row("id", "r2", longName("linkone", 63), "m2"),
+            row("id", "r3", longName("linkone", 63), "m1"));
+    return database.getSchema(SCHEMA_NAME_LONG);
   }
 
   private static Schema createCrossSchemas() {
@@ -430,6 +482,28 @@ class TestGraphqlCube {
         execute(patientsGraphql, "{Aliquots_cube{_count sample{_count}}}").get("Aliquots_cube");
     assertEquals(4, aliquots.at("/0/_count").asInt());
     assertEquals(3, aliquots.at("/0/sample/_count").asInt());
+  }
+
+  @Test
+  void namesNearTheIdentifierLimitAtDepthThree_stillCountCorrectly() throws IOException {
+    String query =
+        "{%s_cube{_count %s{%s{%s{%s %s}}}}}"
+            .formatted(
+                longName("Root", 31),
+                longName("linkone", 63),
+                longName("linktwo", 63),
+                longName("linkthree", 63),
+                longName("enumone", 63),
+                longName("enumtwo", 63));
+    JsonNode groups = execute(longNamesGraphql, query).get(longName("Root", 31) + "_cube");
+    assertEquals(2, groups.size());
+    assertEquals(2, groups.at("/0/_count").asInt());
+    assertEquals(1, groups.at("/1/_count").asInt());
+    String deep =
+        "/%s/%s/%s/"
+            .formatted(longName("linkone", 63), longName("linktwo", 63), longName("linkthree", 63));
+    assertEquals("x", groups.at("/0" + deep + longName("enumtwo", 63)).asText());
+    assertEquals("y", groups.at("/1" + deep + longName("enumtwo", 63)).asText());
   }
 
   @Test

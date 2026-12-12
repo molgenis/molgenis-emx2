@@ -44,7 +44,7 @@ public class SqlCubeQuery extends QueryBean {
   public static final String CUBE_SUFFIX = "_cube";
   public static final String COUNT_FIELD = "_count";
   private static final Logger logger = LoggerFactory.getLogger(SqlCubeQuery.class);
-  private static final String ROOT_ALIAS = "r";
+  private static final int MAX_ALIAS_LENGTH = 40;
   private static final String FLAT = "flat";
   private static final String QUERY_FAILED = "Cube query failed";
   private static final String UNNEST_VALUE = "v";
@@ -67,6 +67,24 @@ public class SqlCubeQuery extends QueryBean {
     super(tableName + CUBE_SUFFIX);
     this.schema = schema;
     this.tableName = tableName;
+  }
+
+  /**
+   * An SQL alias that stays unique through its counter prefix and tells what it stands for. The
+   * name part is cut so the alias stays well under the 63 bytes Postgres keeps of an identifier.
+   */
+  private static String alias(String prefix, String... names) {
+    String body =
+        Arrays.stream(names)
+            .filter(name -> !name.isEmpty())
+            .reduce((a, b) -> a + "_" + b)
+            .orElse("")
+            .replaceAll("[^A-Za-z0-9_]", "_");
+    int room = MAX_ALIAS_LENGTH - prefix.length() - 1;
+    if (room <= 0 || body.isEmpty()) {
+      return prefix;
+    }
+    return prefix + "_" + body.substring(0, Math.min(body.length(), room));
   }
 
   /** What a column is in a cube: a link to a node, a dimension, a label of a node, or nothing. */
@@ -101,8 +119,8 @@ public class SqlCubeQuery extends QueryBean {
     Plan plan = new Plan(table);
     try {
       Select<Record> sql = plan.query();
-      if (logger.isInfoEnabled()) {
-        logger.info(sql.getSQL(ParamType.INLINED));
+      if (logger.isDebugEnabled()) {
+        logger.debug(sql.getSQL(ParamType.INLINED));
       }
       Result<Record> result = sql.fetch();
       List<Map<String, Object>> groups = new ArrayList<>();
@@ -172,10 +190,14 @@ public class SqlCubeQuery extends QueryBean {
 
     Node(int index, TableMetadata table, Column link, Node parent) {
       this.index = index;
-      this.alias = parent == null ? ROOT_ALIAS : "n" + index;
       this.table = table;
       this.link = link;
       this.parent = parent;
+      this.alias = parent == null ? alias("r", name()) : alias("n" + index, name());
+    }
+
+    String name() {
+      return link == null ? table.getTableName() : link.getName();
     }
 
     boolean isList() {
@@ -191,15 +213,15 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     String countAlias() {
-      return "c" + index;
+      return alias("c" + index, name());
     }
 
     String measureAlias() {
-      return "m" + index;
+      return alias("m" + index, name());
     }
 
     String labelTableAlias() {
-      return "lb" + index;
+      return alias("lb" + index, name());
     }
   }
 
@@ -284,8 +306,8 @@ public class SqlCubeQuery extends QueryBean {
       return new Item(Kind.LABEL, column, null);
     }
 
-    Key newKey(Field<?> expr, boolean descending) {
-      Key key = new Key("k" + keys.size(), expr, descending);
+    Key newKey(Field<?> expr, boolean descending, String... names) {
+      Key key = new Key(alias("k" + keys.size(), names), expr, descending);
       keys.add(key);
       return key;
     }
@@ -294,18 +316,27 @@ public class SqlCubeQuery extends QueryBean {
       definePk(node);
       if (node.parent != null && node.splits) {
         if (node.hasKind(Kind.LABEL)) {
-          node.pk.forEach(pkField -> node.identity.add(newKey(pkField, false)));
+          for (int i = 0; i < node.pk.size(); i++) {
+            node.identity.add(
+                newKey(node.pk.get(i), false, node.name(), node.identityTargets.get(i)));
+          }
         } else {
-          node.presence = newKey(field(node.pk.get(0).isNotNull()), true);
+          node.presence = newKey(field(node.pk.get(0).isNotNull()), true, node.name(), "present");
         }
       }
       for (Item item : node.items) {
         if (item.kind == Kind.VALUE || item.isYear()) {
-          item.key = newKey(valueExpr(node, item), false);
+          item.key =
+              newKey(
+                  valueExpr(node, item),
+                  false,
+                  node.link == null ? "" : node.name(),
+                  item.column.getName());
         } else if (item.kind == Kind.LINK) {
           assign(item.child);
         } else if (item.kind == Kind.LABEL) {
-          item.labelAlias = "l" + node.index + "_" + node.items.indexOf(item);
+          item.labelAlias =
+              alias("l" + node.index + "_" + node.items.indexOf(item), item.column.getName());
         }
       }
     }
@@ -314,7 +345,7 @@ public class SqlCubeQuery extends QueryBean {
       Column column = item.column;
       Field<?> value = field(name(node.alias, column.getName()));
       if (column.getColumnType().isArray()) {
-        item.unnestAlias = "u" + unnests++;
+        item.unnestAlias = alias("u" + unnests++, column.getName());
         value = field(name(item.unnestAlias, UNNEST_VALUE));
       }
       if (item.isYear()) {
@@ -340,7 +371,7 @@ public class SqlCubeQuery extends QueryBean {
             "Cube failed: table " + node.table.getTableName() + " has no primary key");
       }
       for (int i = 0; i < node.pk.size(); i++) {
-        node.pkAliases.add("p" + node.index + "_" + i);
+        node.pkAliases.add(alias("p" + node.index + "_" + i, node.identityTargets.get(i)));
       }
     }
 
@@ -387,8 +418,8 @@ public class SqlCubeQuery extends QueryBean {
           jooq.select(fields)
               .from(
                   new SqlQuery(schema, tableName)
-                      .filteredRows(rootTable, ROOT_ALIAS, getFilter(), getSearchTerms())
-                      .asTable(ROOT_ALIAS));
+                      .filteredRows(rootTable, root.alias, getFilter(), getSearchTerms())
+                      .asTable(root.alias));
       return joins(root, from);
     }
 
@@ -419,7 +450,7 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private org.jooq.Table<Record> measure(Node node) {
-      String deduped = "d" + node.index;
+      String deduped = alias("d" + node.index, node.name());
       List<Field<?>> grouped = new ArrayList<>();
       keys.forEach(key -> grouped.add(col(FLAT, key.alias)));
       node.pkAliases.forEach(pkAlias -> grouped.add(col(FLAT, pkAlias)));
