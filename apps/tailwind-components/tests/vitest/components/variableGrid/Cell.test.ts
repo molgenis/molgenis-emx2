@@ -1,0 +1,49 @@
+import { mount } from "@vue/test-utils";
+import { describe, expect, it } from "vitest";
+import Cell from "../../../../app/components/variableGrid/Cell.vue";
+import type { Count } from "../../../../types/variableGrid";
+
+const mountCell = (props: {
+  count?: Count;
+  loading?: boolean;
+  selected?: boolean;
+}) =>
+  mount(Cell, {
+    props: { label: "BMI at 1A", selected: false, loading: false, ...props },
+  });
+
+describe("variable grid cell", () => {
+  it("shows the number and a checkbox for a count", () => {
+    const cell = mountCell({ count: { kind: "count", n: 1234 } });
+    expect(cell.text()).toBe("1234");
+    expect(cell.find('input[type="checkbox"]').attributes("aria-label")).toBe(
+      "BMI at 1A"
+    );
+  });
+
+  it("shows <threshold and a checkbox when below threshold", () => {
+    const cell = mountCell({ count: { kind: "belowThreshold" } });
+    expect(cell.text()).toBe("<threshold");
+    expect(cell.find('input[type="checkbox"]').exists()).toBe(true);
+  });
+
+  it("shows nothing and no checkbox without data", () => {
+    const cell = mountCell({ count: { kind: "noData" } });
+    expect(cell.text()).toBe("");
+    expect(cell.find('input[type="checkbox"]').exists()).toBe(false);
+  });
+
+  it("shows a loading state and no checkbox while the count runs", () => {
+    const cell = mountCell({ loading: true });
+    expect(cell.text()).toBe("Loading");
+    expect(cell.find('input[type="checkbox"]').exists()).toBe(false);
+  });
+
+  it("reflects the selection on the checkbox and emits a toggle on click", async () => {
+    const cell = mountCell({ count: { kind: "count", n: 5 }, selected: true });
+    const box = cell.find('input[type="checkbox"]');
+    expect((box.element as HTMLInputElement).checked).toBe(true);
+    await box.setValue(false);
+    expect(cell.emitted("toggle")).toHaveLength(1);
+  });
+});
