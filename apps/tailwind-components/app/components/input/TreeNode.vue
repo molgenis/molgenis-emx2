@@ -28,6 +28,7 @@ const props = withDefaults(
     disabled?: boolean;
     isSearching?: boolean;
     navigation?: boolean;
+    current?: string;
     scrollContainer?: HTMLElement | null;
     enableAutoLoad?: boolean; // Whether to enable IntersectionObserver auto-loading
   }>(),
@@ -368,8 +369,12 @@ onUnmounted(() => {
           v-if="navigation"
           type="button"
           :data-node="node.name"
+          :aria-current="node.name === current ? 'location' : undefined"
           class="block min-w-0 break-words pl-1 text-left text-body-sm leading-normal hover:underline focus-visible:outline focus-visible:outline-2"
-          :class="inverted ? 'text-title-contrast' : 'text-title'"
+          :class="[
+            inverted ? 'text-title-contrast' : 'text-title',
+            { 'font-bold': node.name === current },
+          ]"
           @click="emit('nodeClick', node.name)"
         >
           {{ node.label || node.name }}
@@ -456,6 +461,7 @@ onUnmounted(() => {
           :multiselect="multiselect"
           :isSearching="isSearching"
           :navigation="navigation"
+          :current="current"
           :scrollContainer="scrollContainer"
           :enableAutoLoad="enableAutoLoad"
           @toggleSelect="toggleSelect"

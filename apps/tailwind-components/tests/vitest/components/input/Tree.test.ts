@@ -229,6 +229,28 @@ describe("Tree", () => {
       expect(wrapper.emitted("nodeClick")).toEqual([["child1b"]]);
     });
 
+    it("marks the current node with aria-current=location and expands the named nodes", () => {
+      const wrapper = mount(Tree, {
+        props: {
+          id: "nav-tree",
+          nodes: makeSmallHierarchicalNodes(),
+          modelValue: [],
+          navigation: true,
+          searchable: false,
+          current: "child1b",
+          expanded: ["parent1"],
+        },
+      });
+      const marked = wrapper.findAll("[aria-current]");
+      expect(marked.map((m) => m.attributes("data-node"))).toEqual(["child1b"]);
+      expect(marked[0]!.attributes("aria-current")).toBe("location");
+      expect(
+        wrapper
+          .findAll("button[data-node]")
+          .map((b) => b.attributes("data-node"))
+      ).toEqual(["parent1", "child1a", "child1b", "parent2", "parent3"]);
+    });
+
     it("keeps checkboxes by default", () => {
       const wrapper = mount(Tree, {
         props: {

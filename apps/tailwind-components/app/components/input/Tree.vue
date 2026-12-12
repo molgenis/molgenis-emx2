@@ -24,6 +24,10 @@ const props = withDefaults(
     searchable?: boolean;
     /* names are buttons that emit nodeClick, no checkboxes */
     navigation?: boolean;
+    /* navigation mode: name of the node to mark as aria-current */
+    current?: string;
+    /* names of nodes that start expanded */
+    expanded?: string[];
   }>(),
   {
     isMultiSelect: true,
@@ -61,7 +65,7 @@ function clone(node: ITreeNode): ITreeNodeState {
     visible: true,
     children: [] as ITreeNodeState[],
     selection: "unselected",
-    expanded: false,
+    expanded: props.expanded?.includes(node.name) ?? false,
     selectable: true,
   };
   node.children?.forEach((child) => {
@@ -300,6 +304,7 @@ const virtualRootNode = computed<ITreeNodeState>(() => ({
     :inverted="inverted"
     :isRoot="true"
     :navigation="navigation"
+    :current="current"
     @toggleSelect="toggleSelect"
     @toggleExpand="toggleExpand"
     @nodeClick="emit('nodeClick', $event)"

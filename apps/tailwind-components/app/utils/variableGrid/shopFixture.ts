@@ -375,9 +375,13 @@ export function generatedShopFixture(
   eventCount = 26
 ): IShopFixture {
   const events = Array.from({ length: eventCount }, (_, i) => `E${i + 1}`);
-  const topics: ITopic[] = Array.from({ length: 50 }, (_, i) => ({
-    name: `Topic ${i + 1}`,
-  }));
+  const topics: ITopic[] = [
+    ...Array.from({ length: 10 }, (_, i) => ({ name: `Area ${i + 1}` })),
+    ...Array.from({ length: 50 }, (_, i) => ({
+      name: `Topic ${i + 1}`,
+      parent: { name: `Area ${Math.floor(i / 5) + 1}` },
+    })),
+  ];
   const variables: IGridVariable[] = Array.from({ length: size }, (_, i) => ({
     table: { name: "Generated" },
     name: `var${i + 1}`,

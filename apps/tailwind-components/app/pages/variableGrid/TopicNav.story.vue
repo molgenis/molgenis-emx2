@@ -1,0 +1,393 @@
+<script setup lang="ts">
+import { createReusableTemplate } from "@vueuse/core";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type {
+  IGridVariable,
+  IGridFilters,
+  IGridView,
+  ICell,
+} from "../../../types/variableGrid";
+import { useFacetFilters } from "../../composables/useFacetFilters";
+import { useGridCounts } from "../../composables/useGridCounts";
+import { useUpdateTimer } from "../../composables/useUpdateTimer";
+import { cellKey } from "../../utils/variableGrid/cellKey";
+import { cellsInScope } from "../../utils/variableGrid/selection";
+import {
+  generatedShopFixture,
+  smallShopFixture,
+  type IShopFixture,
+} from "../../utils/variableGrid/shopFixture";
+import { rootOf } from "../../utils/variableGrid/topicNavigation";
+import { topicsToTreeNodes } from "../../utils/variableGrid/topicNodes";
+import Button from "../../components/Button.vue";
+import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
+import InfoLink from "../../components/InfoLink.vue";
+import Checkbox from "../../components/input/Checkbox.vue";
+import Select from "../../components/input/Select.vue";
+import Tree from "../../components/input/Tree.vue";
+import Modal from "../../components/Modal.vue";
+import Sidebar from "../../components/Sidebar.vue";
+import CartButton from "../../components/variableGrid/CartButton.vue";
+import CartPanel from "../../components/variableGrid/CartPanel.vue";
+import SearchBar from "../../components/variableGrid/SearchBar.vue";
+import Table from "../../components/variableGrid/Table.vue";
+import VariablePanel from "../../components/variableGrid/VariablePanel.vue";
+
+const spec = `
+## Features
+- Two proposals for navigating topics while the grid scrolls with the page, chosen with the proposal switch
+- Both: the column header and the names column stick, one main topic is open at a time with all its subtopics, a band under the header shows "Main topic > Subtopic" of the top row, with a menu per part that jumps
+- P1: a sticky footer at the bottom of the screen with "Next: subtopic" and "Next main topic" buttons
+- P2: P1 plus a topic rail left of the grid (screens from lg up) that marks the subtopic in view
+- Search opens every topic with a match
+
+## Test Checklist
+- [ ] Scroll: the header, the band and the names column stay in view
+- [ ] Breadcrumb follows the scroll; the menus jump to a main topic or subtopic
+- [ ] Footer buttons jump to the next subtopic and the next main topic
+- [ ] P2: the rail marks the subtopic in view and clicking a name jumps there
+- [ ] 37,000 variables: scrolling stays smooth, a jump takes under 200 ms
+`;
+
+const THRESHOLD = 15;
+const FACET_LINKS: Record<string, string> = {
+  sex: "https://example.org/facets/sex",
+  subpopulations: "https://example.org/facets/subpopulation",
+  ageGroup: "https://example.org/facets/age-group",
+};
+
+const small = smallShopFixture(THRESHOLD);
+let generated: IShopFixture | undefined;
+
+const large = ref(false);
+const fixture = computed(() => {
+  if (!large.value) return small;
+  generated ??= generatedShopFixture(THRESHOLD);
+  return generated;
+});
+
+function facetsOf(f: IShopFixture) {
+  return useFacetFilters({
+    sex: f.sex,
+    subpopulations: f.subpopulations,
+    ageGroups: f.ageGroups,
+    collectionEvents: f.collectionEvents,
+    ageGroupEvents: f.ageGroupEvents,
+  });
+}
+const smallFacets = facetsOf(small);
+let generatedFacets: ReturnType<typeof facetsOf> | undefined;
+const facetState = computed(() => {
+  if (!large.value) return smallFacets;
+  generatedFacets ??= facetsOf(fixture.value);
+  return generatedFacets;
+});
+const facets = computed(() => facetState.value.facets.value);
+const ageAt = computed({
+  get: () => facetState.value.ageAt.value,
+  set: (value: string) => (facetState.value.ageAt.value = value),
+});
+
+const { counts, loading, error } = useGridCounts(
+  computed(() => fixture.value.countFunction),
+  facets
+);
+
+const selection = ref<ReadonlySet<string>>(new Set());
+const search = ref("");
+const exact = ref(false);
+const hideWithoutData = ref(true);
+const collapsed = ref(false);
+const manager = ref(false);
+const open = ref<"variable" | "cart" | "filters">();
+const grid = ref<InstanceType<typeof Table>>();
+const PROPOSALS = ["P1: breadcrumb and footer", "P2: P1 and topic rail"];
+const proposal = ref(PROPOSALS[0]!);
+const rail = computed(() => proposal.value === PROPOSALS[1]);
+watch(proposal, () => (collapsed.value = rail.value));
+interface ITopicView {
+  topic?: string;
+  main?: string;
+  sub?: string;
+  nextSub?: string;
+  nextMain?: string;
+}
+const view = ref<ITopicView>({});
+const pageEl = ref<HTMLElement>();
+const stickyTop = ref(0);
+const released: [HTMLElement, string][] = [];
+onMounted(() => {
+  stickyTop.value =
+    document.querySelector<HTMLElement>("nav.fixed")?.offsetHeight ?? 0;
+  for (
+    let el = pageEl.value?.parentElement;
+    el && el !== document.body;
+    el = el.parentElement
+  ) {
+    const { overflowX, overflowY } = getComputedStyle(el);
+    if (/auto|scroll|clip/.test(overflowX + overflowY)) {
+      released.push([el, el.style.overflow]);
+      el.style.overflow = "visible";
+    }
+  }
+});
+onBeforeUnmount(() =>
+  released.forEach(([el, value]) => (el.style.overflow = value))
+);
+function goToTopic(name: string) {
+  grid.value?.goToTopic(name);
+}
+const [DefineFilters, ReuseFilters] = createReusableTemplate();
+const shown = ref<IGridVariable>();
+
+const filters = computed<IGridFilters>(() => ({
+  search: search.value,
+  exact: exact.value,
+  topicTree: fixture.value.topics,
+  collectionEvents: facetState.value.selectedEvents.value,
+  hideWithoutData: hideWithoutData.value,
+}));
+const railNodes = computed(() =>
+  topicsToTreeNodes(
+    fixture.value.topics.filter(
+      (t) =>
+        !t.parent || rootOf(t.name, fixture.value.topics) === view.value.main
+    )
+  )
+);
+const activeFilterCount = computed(
+  () =>
+    facets.value.sex.length +
+    facets.value.subpopulations.length +
+    (facets.value.ageGroup?.groups.length ?? 0)
+);
+
+watch(large, () => {
+  selection.value = new Set();
+  search.value = "";
+  open.value = undefined;
+});
+
+const { ms, mark, settle } = useUpdateTimer();
+watch(facets, mark, { flush: "sync" });
+watch(counts, settle);
+watch(
+  [selection, search, exact, hideWithoutData],
+  () => {
+    mark();
+    settle();
+  },
+  { flush: "sync" }
+);
+
+function openVariable(variable: IGridVariable) {
+  shown.value = variable;
+  open.value = "variable";
+}
+function removeFromCart(removed: ICell[]) {
+  const keys = new Set(removed.map(cellKey));
+  selection.value = new Set([...selection.value].filter((k) => !keys.has(k)));
+}
+function addAllVariables() {
+  if (!counts.value) return;
+  const view: IGridView = {
+    variables: fixture.value.variables,
+    topics: fixture.value.topics,
+    collectionEvents: fixture.value.collectionEvents,
+    visibleVariables: new Set(),
+    visibleCollectionEvents: new Set(),
+    counts: counts.value,
+  };
+  selection.value = new Set([
+    ...selection.value,
+    ...cellsInScope({ kind: "everything" }, view).map(cellKey),
+  ]);
+}
+</script>
+
+<template>
+  <Story title="VariableGridTopicNav" :spec="spec">
+    <div class="my-4 flex flex-wrap items-center gap-6 text-title-contrast">
+      <label class="flex cursor-pointer items-center gap-2">
+        <Checkbox
+          :modelValue="large"
+          @update:modelValue="large = $event === true"
+        />
+        37,000 variables, 26 collection events
+      </label>
+      <label class="flex cursor-pointer items-center gap-2">
+        <Checkbox
+          :modelValue="manager"
+          @update:modelValue="manager = $event === true"
+        />
+        Manager (mock)
+      </label>
+      <div class="flex items-center gap-2">
+        <label for="topicnav-proposal">Proposal</label>
+        <Select
+          id="topicnav-proposal"
+          v-model="proposal"
+          :options="PROPOSALS"
+        />
+      </div>
+      <p role="status" aria-live="polite">
+        Last update:
+        {{ ms === undefined ? "none yet" : `${ms} ms` }}
+      </p>
+    </div>
+
+    <div ref="pageEl" class="flex items-start gap-6 max-lg:gap-0">
+      <DefineFilters>
+        <FilterSidebarContent
+          :filters="facetState.filters"
+          :columns="facetState.columns"
+          :customizable="false"
+        >
+          <template #column-title-suffix="{ column }">
+            <InfoLink
+              v-if="FACET_LINKS[column.id]"
+              :href="FACET_LINKS[column.id]!"
+              :label="`More about ${column.label}`"
+            />
+          </template>
+          <template #column-extra="{ column }">
+            <template v-if="column.id === 'ageGroup'">
+              <label for="shop-age-at" class="mt-3 block text-body-sm">
+                Age at collection event
+              </label>
+              <Select
+                id="shop-age-at"
+                v-model="ageAt"
+                :options="fixture.ageGroupEvents"
+              />
+            </template>
+          </template>
+        </FilterSidebarContent>
+        <div class="flex flex-col gap-4 p-5">
+          <label class="flex cursor-pointer items-center gap-2 text-body-sm">
+            <Checkbox
+              :modelValue="hideWithoutData"
+              @update:modelValue="hideWithoutData = $event === true"
+            />
+            Hide variables without data
+          </label>
+        </div>
+      </DefineFilters>
+      <div class="hidden lg:block">
+        <Sidebar
+          v-model:collapsed="collapsed"
+          :activeFilterCount="activeFilterCount"
+        >
+          <ReuseFilters />
+        </Sidebar>
+      </div>
+
+      <nav
+        v-if="rail"
+        aria-label="Topics"
+        class="sticky top-0 hidden max-h-screen w-56 shrink-0 overflow-auto lg:block"
+      >
+        <Tree
+          id="topic-rail"
+          :key="String(large)"
+          :modelValue="[]"
+          :nodes="railNodes"
+          :current="view.topic"
+          :expanded="view.main ? [view.main] : []"
+          :searchable="false"
+          navigation
+          @nodeClick="goToTopic"
+        />
+      </nav>
+
+      <div class="flex min-w-0 grow flex-col gap-4">
+        <div class="flex items-center gap-4">
+          <SearchBar
+            id="shop-search"
+            v-model:search="search"
+            v-model:exact="exact"
+            class="grow"
+          />
+          <Button
+            v-if="manager"
+            type="outline"
+            size="small"
+            label="Add all variables"
+            :disabled="!counts"
+            @click="addAllVariables"
+          />
+          <Button
+            class="lg:hidden"
+            type="outline"
+            size="small"
+            label="Filters"
+            @click="open = 'filters'"
+          />
+          <CartButton :count="selection.size" @click="open = 'cart'" />
+        </div>
+        <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
+        <Table
+          ref="grid"
+          v-model="selection"
+          :variables="fixture.variables"
+          :filters="filters"
+          :counts="counts"
+          :loading="loading"
+          :threshold="THRESHOLD"
+          pageScroll
+          :stickyTop="stickyTop"
+          mainTopics
+          @variable-click="openVariable"
+          @topicInView="view = $event"
+        />
+        <div
+          class="sticky bottom-0 z-40 flex flex-wrap items-center justify-between gap-2 border border-theme bg-content px-4 py-2"
+        >
+          <Button
+            v-if="view.nextSub"
+            type="outline"
+            size="small"
+            :label="`Next: ${view.nextSub}`"
+            @click="goToTopic(view.nextSub)"
+          />
+          <span v-else></span>
+          <Button
+            v-if="view.nextMain"
+            type="outline"
+            size="small"
+            :label="`Next main topic: ${view.nextMain} ›`"
+            @click="goToTopic(view.nextMain)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <Modal
+      :visible="open === 'filters'"
+      type="left"
+      title="Filters"
+      @update:visible="open = $event ? 'filters' : undefined"
+    >
+      <ReuseFilters />
+    </Modal>
+    <VariablePanel
+      :visible="open === 'variable'"
+      :variable="shown"
+      :variableUrl="
+        shown &&
+        `https://example.org/variables/${shown.table.name}/${shown.name}`
+      "
+      @update:visible="open = $event ? 'variable' : undefined"
+    />
+    <CartPanel
+      :visible="open === 'cart'"
+      :selection="selection"
+      :variables="fixture.variables"
+      :topics="fixture.topics"
+      :collectionEvents="fixture.collectionEvents"
+      @update:visible="open = $event ? 'cart' : undefined"
+      @remove="removeFromCart"
+      @clear="selection = new Set()"
+    />
+  </Story>
+</template>
