@@ -29,6 +29,7 @@ class TestGraphqlCube {
   private static final String SCHEMA_NAME_DIMS = SCHEMA_NAME + "_dims";
   private static final String SCHEMA_NAME_CROSS_1 = SCHEMA_NAME + "_cross1";
   private static final String SCHEMA_NAME_CROSS_2 = SCHEMA_NAME + "_cross2";
+  private static final String CROSS_USER = "TestGraphqlCubeCrossUser";
   private static final String ROOT_READER = "TestGraphqlCubeRootReader";
   private static final String ROOT_ONLY_ROLE = "RootOnly";
   private static final String COUNTER = "TestGraphqlCubeCounter";
@@ -55,6 +56,7 @@ class TestGraphqlCube {
     database.dropSchemaIfExists(SCHEMA_NAME_DIMS);
     database.setUserPassword(new Username(COUNTER), COUNTER);
     database.setUserPassword(new Username(ROOT_READER), ROOT_READER);
+    database.setUserPassword(new Username(CROSS_USER), CROSS_USER);
     patientsGraphql = new GraphqlExecutor(createPatientsSchema());
     dimsGraphql = new GraphqlExecutor(createDimsSchema());
     crossSchemaGraphql = new GraphqlExecutor(createCrossSchemas());
@@ -80,10 +82,20 @@ class TestGraphqlCube {
             column("patient").setType(REF).setRefTable(PATIENTS).setPkey(),
             column("sampleId").setPkey(),
             column("type").setType(ONTOLOGY).setRefTable(SAMPLE_TYPES)));
+    schema.create(
+        table(
+            "Aliquots",
+            column("sample").setType(REF).setRefTable("Samples").setPkey(),
+            column("aliquotId").setPkey(),
+            column("assay").setType(ENUM).setAllowedValues("a", "b")));
     schema
         .getTable(PATIENTS)
         .getMetadata()
         .add(column(SAMPLES).setType(REFBACK).setRefTable("Samples").setRefBack("patient"));
+    schema
+        .getTable("Samples")
+        .getMetadata()
+        .add(column("aliquots").setType(REFBACK).setRefTable("Aliquots").setRefBack("sample"));
     schema.getTable(PATIENTS).insert(row("id", "P1"), row("id", "P2"), row("id", "P3"));
     schema.getTable(PATIENTS).insert(row("id", "P4"));
     schema
@@ -94,6 +106,14 @@ class TestGraphqlCube {
             sample("P2", "S3", "tumour"),
             sample("P2", "S4", "tumour"),
             sample("P3", "S5", "tumour"));
+
+    schema
+        .getTable("Aliquots")
+        .insert(
+            aliquot("S1", "A1", "a"),
+            aliquot("S1", "A2", "b"),
+            aliquot("S3", "A3", "a"),
+            aliquot("S4", "A4", "a"));
 
     schema.create(table("Diagnoses").setTableType(TableType.ONTOLOGIES));
     schema.getTable("Diagnoses").insert(row(NAME, "d1"), row(NAME, "d2"), row(NAME, "d3"));
@@ -126,6 +146,18 @@ class TestGraphqlCube {
     return row("patient", patient, "sampleId", id, "type", type);
   }
 
+  private static org.molgenis.emx2.Row aliquot(String sample, String id, String assay) {
+    return row(
+        "sample.patient",
+        sample.equals("S1") ? "P1" : "P2",
+        "sample.sampleId",
+        sample,
+        "aliquotId",
+        id,
+        "assay",
+        assay);
+  }
+
   private static Schema createDimsSchema() {
     Schema schema = database.createSchema(SCHEMA_NAME_DIMS);
     schema.create(table("Kinds").setTableType(TableType.ONTOLOGIES));
@@ -141,7 +173,8 @@ class TestGraphqlCube {
             column("status").setType(ENUM).setAllowedValues("active", "retired"),
             column("alive").setType(BOOL),
             column("tags").setType(ENUM_ARRAY).setAllowedValues("a", "b"),
-            column("age").setType(INT)),
+            column("age").setType(INT),
+            column("ats").setType(DATETIME_ARRAY)),
         table(
             BOOKS,
             column("id").setPkey(),
@@ -172,7 +205,9 @@ class TestGraphqlCube {
                 "tags",
                 "a,b",
                 "age",
-                40),
+                40,
+                "ats",
+                "2001-03-03T10:00:00"),
             row(
                 "id",
                 "a2",
@@ -355,6 +390,88 @@ class TestGraphqlCube {
           execute(counter, "{__schema{queryType{fields{name}}}}").at("/__schema/queryType/fields");
       assertFalse(containsField(counterFields, CUBE_PATIENTS));
       assertThrows(MolgenisException.class, () -> execute(counter, "{Patients_cube{_count}}"));
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  @Test
+  void listsAtTwoDepths_countEachPatientSampleAndAliquotOncePerGroup() throws IOException {
+    JsonNode groups =
+        execute(patientsGraphql, "{Patients_cube{_count samples{_count aliquots{assay _count}}}}")
+            .get(CUBE_PATIENTS);
+    assertEquals(4, groups.size());
+    assertDepthGroup(groups.get(0), 2, 3, 3);
+    assertEquals("a", groups.at("/0/samples/aliquots/assay").asText());
+    assertDepthGroup(groups.get(1), 1, 1, 1);
+    assertEquals("b", groups.at("/1/samples/aliquots/assay").asText());
+    assertEquals(2, groups.at("/2/_count").asInt());
+    assertEquals(2, groups.at("/2/samples/_count").asInt());
+    assertTrue(isNothing(groups.at("/2/samples/aliquots")));
+    assertEquals(1, groups.at("/3/_count").asInt());
+    assertTrue(isNothing(groups.at("/3/samples")));
+  }
+
+  private static void assertDepthGroup(JsonNode group, int patients, int samples, int aliquots) {
+    assertEquals(patients, group.get(COUNT).asInt());
+    assertEquals(samples, group.at("/samples/_count").asInt());
+    assertEquals(aliquots, group.at("/samples/aliquots/_count").asInt());
+  }
+
+  @Test
+  void countedRefNodeWithoutDimensions_countsDistinctReferencedRows() throws IOException {
+    JsonNode samples =
+        execute(patientsGraphql, "{Samples_cube{_count patient{_count}}}").get("Samples_cube");
+    assertEquals(1, samples.size());
+    assertEquals(5, samples.at("/0/_count").asInt());
+    assertEquals(3, samples.at("/0/patient/_count").asInt());
+
+    JsonNode aliquots =
+        execute(patientsGraphql, "{Aliquots_cube{_count sample{_count}}}").get("Aliquots_cube");
+    assertEquals(4, aliquots.at("/0/_count").asInt());
+    assertEquals(3, aliquots.at("/0/sample/_count").asInt());
+  }
+
+  @Test
+  void twoAliasesOfOneLink_areRejected() {
+    assertThrows(
+        MolgenisException.class,
+        () ->
+            execute(
+                patientsGraphql,
+                "{Patients_cube{_count samples{type{name}} other:samples{_count}}}"));
+  }
+
+  @Test
+  void orderbyCountWithoutSelectingIt_andNullLimitAndOffset_work() throws IOException {
+    JsonNode groups =
+        execute(
+                patientsGraphql,
+                "{Patients_cube(orderby:[{_count:DESC}],limit:null,offset:null){samples{type{name}}}}")
+            .get(CUBE_PATIENTS);
+    assertEquals(3, groups.size());
+    assertEquals("tumour", groups.at("/0/samples/type/name").asText());
+  }
+
+  @Test
+  void datetimeArrayYear_keepsTheTimePart() throws IOException {
+    JsonNode groups = execute(dimsGraphql, "{Authors_cube{_count ats{from to}}}").get(AUTHORS_CUBE);
+    assertEquals("2001-01-01T00:00:00", groups.at("/0/ats/from").asText());
+    assertEquals("2002-01-01T00:00:00", groups.at("/0/ats/to").asText());
+  }
+
+  @Test
+  void crossSchemaLinkWithOnlyCountInTheLinkedSchema_isAbsent() throws IOException {
+    Schema linked = database.getSchema(SCHEMA_NAME_CROSS_1);
+    Schema root = database.getSchema(SCHEMA_NAME_CROSS_2);
+    linked.addMember(new Username(CROSS_USER), "Count");
+    root.addMember(new Username(CROSS_USER), "Viewer");
+    try {
+      database.setActiveUser(new Username(CROSS_USER));
+      GraphqlExecutor user = new GraphqlExecutor(database.getSchema(SCHEMA_NAME_CROSS_2));
+      List<String> fields = fieldNames(user, "Child_cube");
+      assertTrue(fields.contains(COUNT));
+      assertFalse(fields.contains("parent"));
     } finally {
       database.becomeAdmin();
     }

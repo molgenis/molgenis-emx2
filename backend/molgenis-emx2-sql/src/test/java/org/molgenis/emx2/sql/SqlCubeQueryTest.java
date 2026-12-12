@@ -30,6 +30,8 @@ class SqlCubeQueryTest {
   private static final String PATIENTS = "Patients";
   private static final String SAMPLES = "samples";
   private static final String COUNT = "_count";
+  private static final String LINKED_SCHEMA = SCHEMA_NAME + "_linked";
+  private static final String CROSS_USER = "SqlCubeQueryTestCrossUser";
   private static final String VIEWER_REQUIRED = "VIEWER";
 
   private static Database database;
@@ -38,12 +40,25 @@ class SqlCubeQueryTest {
   static void setup() {
     database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
-    for (String user : new String[] {COUNTER, ROOT_READER}) {
+    for (String user : new String[] {COUNTER, ROOT_READER, CROSS_USER}) {
       if (!database.hasUser(new Username(user))) {
         database.addUser(new Username(user));
       }
     }
-    Schema schema = database.dropCreateSchema(SCHEMA_NAME);
+    database.dropSchemaIfExists(SCHEMA_NAME);
+    database.dropSchemaIfExists(LINKED_SCHEMA);
+    Schema linked = database.createSchema(LINKED_SCHEMA);
+    linked.create(table("Colours", column("id").setPkey()));
+    linked.getTable("Colours").insert(row("id", "red"));
+    Schema schema = database.createSchema(SCHEMA_NAME);
+    schema.create(
+        table(
+            "Paints",
+            column("id").setPkey(),
+            column("colour").setType(REF).setRefSchemaName(LINKED_SCHEMA).setRefTable("Colours")));
+    schema.getTable("Paints").insert(row("id", "p1", "colour", "red"));
+    linked.addMember(new Username(CROSS_USER), "Count");
+    schema.addMember(new Username(CROSS_USER), "Viewer");
     schema.create(
         table(PATIENTS, column("id").setPkey(), column("age").setType(INT)),
         table(
@@ -82,6 +97,26 @@ class SqlCubeQueryTest {
         assertThrows(
             MolgenisException.class, () -> cubeJsonAs(ROOT_READER, s(COUNT), s(SAMPLES, s(COUNT))));
     assertTrue(exception.getMessage().contains("Samples"));
+  }
+
+  @Test
+  void linkedTableInAnotherSchema_needsViewerInThatSchema() {
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () -> {
+              try {
+                database.setActiveUser(new Username(CROSS_USER));
+                database
+                    .getSchema(SCHEMA_NAME)
+                    .cube("Paints")
+                    .select(s("colour", s(COUNT)))
+                    .retrieveJSON();
+              } finally {
+                database.becomeAdmin();
+              }
+            });
+    assertTrue(exception.getMessage().contains("Colours"));
   }
 
   @Test

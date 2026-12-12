@@ -5,6 +5,7 @@ import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.*;
+import java.util.function.UnaryOperator;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -17,7 +18,6 @@ import org.jooq.SelectJoinStep;
 import org.jooq.SelectLimitStep;
 import org.jooq.conf.ParamType;
 import org.molgenis.emx2.Column;
-import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.PermissionEvaluator;
@@ -46,24 +46,18 @@ public class SqlCubeQuery extends QueryBean {
   private static final Logger logger = LoggerFactory.getLogger(SqlCubeQuery.class);
   private static final String ROOT_ALIAS = "r";
   private static final String FLAT = "flat";
-  private static final String QUERY_FAILED = "Cube query failed: ";
+  private static final String QUERY_FAILED = "Cube query failed";
   private static final String UNNEST_VALUE = "v";
 
+  /** COUNT is never returned by {@link #kindOf(Column)}; it marks the {@code _count} selection. */
   public enum Kind {
     LINK,
     VALUE,
     YEAR_DATE,
     YEAR_DATETIME,
     LABEL,
-    NONE
-  }
-
-  private enum ItemKind {
-    COUNT,
-    VALUE,
-    DATE,
-    LABEL,
-    CHILD
+    NONE,
+    COUNT
   }
 
   private final SqlSchemaMetadata schema;
@@ -138,17 +132,21 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   private static final class Item {
-    final ItemKind kind;
+    final Kind kind;
     final Column column;
     final Node child;
     Key key;
     String unnestAlias;
     String labelAlias;
 
-    Item(ItemKind kind, Column column, Node child) {
+    Item(Kind kind, Column column, Node child) {
       this.kind = kind;
       this.column = column;
       this.child = child;
+    }
+
+    boolean isYear() {
+      return kind == Kind.YEAR_DATE || kind == Kind.YEAR_DATETIME;
     }
 
     String outName() {
@@ -184,8 +182,12 @@ public class SqlCubeQuery extends QueryBean {
       return link != null && !link.isRef();
     }
 
-    boolean hasKind(ItemKind kind) {
+    boolean hasKind(Kind kind) {
       return items.stream().anyMatch(item -> item.kind == kind);
+    }
+
+    boolean hasYear() {
+      return items.stream().anyMatch(Item::isYear);
     }
 
     String countAlias() {
@@ -222,24 +224,24 @@ public class SqlCubeQuery extends QueryBean {
       for (SelectColumn sub : select.getSubselect()) {
         node.items.add(parseItem(node, sub));
       }
-      node.count = node.hasKind(ItemKind.COUNT);
+      node.count = node.hasKind(Kind.COUNT);
       node.joined =
           parent == null
               || node.isList()
-              || node.hasKind(ItemKind.VALUE)
-              || node.hasKind(ItemKind.DATE)
-              || node.hasKind(ItemKind.CHILD);
+              || node.hasKind(Kind.VALUE)
+              || node.hasYear()
+              || node.hasKind(Kind.LINK);
       node.splits =
-          node.hasKind(ItemKind.VALUE)
-              || node.hasKind(ItemKind.DATE)
-              || node.hasKind(ItemKind.LABEL)
+          node.hasKind(Kind.VALUE)
+              || node.hasYear()
+              || node.hasKind(Kind.LABEL)
               || node.items.stream().anyMatch(item -> item.child != null && item.child.splits);
       return node;
     }
 
     private void checkViewable(TableMetadata table) {
-      Schema user = schema.getDatabase().getSchema(schema.getName());
-      if (!PermissionEvaluator.canView(user, table)) {
+      Schema own = schema.getDatabase().getSchema(table.getSchemaName());
+      if (own == null || !PermissionEvaluator.canView(own, table)) {
         throw new MolgenisException(
             "Cannot retrieve cube: requires VIEWER permission for table: " + table.getTableName());
       }
@@ -247,7 +249,7 @@ public class SqlCubeQuery extends QueryBean {
 
     private Item parseItem(Node node, SelectColumn sub) {
       if (COUNT_FIELD.equals(sub.getColumn())) {
-        return new Item(ItemKind.COUNT, null, null);
+        return new Item(Kind.COUNT, null, null);
       }
       Column column = node.table.getColumnByNameIncludingSubclasses(sub.getColumn());
       if (column == null) {
@@ -258,12 +260,11 @@ public class SqlCubeQuery extends QueryBean {
                 + node.table.getTableName());
       }
       return switch (kindOf(column)) {
-        case LINK ->
-            new Item(ItemKind.CHILD, column, parse(column.getRefTable(), sub, column, node));
-        case VALUE -> new Item(ItemKind.VALUE, column, null);
-        case YEAR_DATE, YEAR_DATETIME -> new Item(ItemKind.DATE, column, null);
+        case LINK -> new Item(Kind.LINK, column, parse(column.getRefTable(), sub, column, node));
+        case VALUE -> new Item(Kind.VALUE, column, null);
+        case YEAR_DATE, YEAR_DATETIME -> new Item(kindOf(column), column, null);
         case LABEL -> labelItem(node, column);
-        case NONE ->
+        case NONE, COUNT ->
             throw new MolgenisException(
                 "Cube failed: column "
                     + column.getName()
@@ -280,7 +281,7 @@ public class SqlCubeQuery extends QueryBean {
                 + column.getName()
                 + " is a string, and strings are labels: they are only valid on a linked node, never at the root");
       }
-      return new Item(ItemKind.LABEL, column, null);
+      return new Item(Kind.LABEL, column, null);
     }
 
     Key newKey(Field<?> expr, boolean descending) {
@@ -292,18 +293,18 @@ public class SqlCubeQuery extends QueryBean {
     void assign(Node node) {
       definePk(node);
       if (node.parent != null && node.splits) {
-        if (node.hasKind(ItemKind.LABEL)) {
+        if (node.hasKind(Kind.LABEL)) {
           node.pk.forEach(pkField -> node.identity.add(newKey(pkField, false)));
         } else {
           node.presence = newKey(field(node.pk.get(0).isNotNull()), true);
         }
       }
       for (Item item : node.items) {
-        if (item.kind == ItemKind.VALUE || item.kind == ItemKind.DATE) {
+        if (item.kind == Kind.VALUE || item.isYear()) {
           item.key = newKey(valueExpr(node, item), false);
-        } else if (item.kind == ItemKind.CHILD) {
+        } else if (item.kind == Kind.LINK) {
           assign(item.child);
-        } else if (item.kind == ItemKind.LABEL) {
+        } else if (item.kind == Kind.LABEL) {
           item.labelAlias = "l" + node.index + "_" + node.items.indexOf(item);
         }
       }
@@ -316,7 +317,7 @@ public class SqlCubeQuery extends QueryBean {
         item.unnestAlias = "u" + unnests++;
         value = field(name(item.unnestAlias, UNNEST_VALUE));
       }
-      if (item.kind == ItemKind.DATE) {
+      if (item.isYear()) {
         return field("cast(extract(year from {0}) as integer)", Integer.class, value);
       }
       return value;
@@ -355,7 +356,7 @@ public class SqlCubeQuery extends QueryBean {
         }
       }
       for (Node node : nodes) {
-        if (node.hasKind(ItemKind.LABEL)) {
+        if (node.hasKind(Kind.LABEL)) {
           query =
               query
                   .leftJoin(tableWithInheritanceJoin(node.table).as(node.labelTableAlias()))
@@ -382,24 +383,24 @@ public class SqlCubeQuery extends QueryBean {
           fields.add(node.pk.get(i).as(node.pkAliases.get(i)));
         }
       }
-      SqlQuery filterSource = new SqlQuery(schema, tableName);
       SelectJoinStep<Record> from =
           jooq.select(fields)
               .from(
-                  filterSource
+                  new SqlQuery(schema, tableName)
                       .filteredRows(rootTable, ROOT_ALIAS, getFilter(), getSearchTerms())
                       .asTable(ROOT_ALIAS));
-      return joins(filterSource, root, from);
+      return joins(root, from);
     }
 
-    private SelectJoinStep<Record> joins(
-        SqlQuery filterSource, Node node, SelectJoinStep<Record> from) {
+    private SelectJoinStep<Record> joins(Node node, SelectJoinStep<Record> from) {
       SelectJoinStep<Record> result = from;
       if (node.parent != null && node.joined) {
         result =
             result
                 .leftJoin(tableWithInheritanceJoin(node.table).as(node.alias))
-                .on(filterSource.refJoinCondition(node.link, node.parent.alias, node.alias));
+                .on(
+                    SqlQuery.refJoinCondition(
+                        node.link, node.parent.alias, node.alias, UnaryOperator.identity()));
       }
       for (Item item : node.items) {
         if (item.unnestAlias != null) {
@@ -411,7 +412,7 @@ public class SqlCubeQuery extends QueryBean {
                   .on(trueCondition());
         }
         if (item.child != null) {
-          result = joins(filterSource, item.child, result);
+          result = joins(item.child, result);
         }
       }
       return result;
@@ -467,7 +468,7 @@ public class SqlCubeQuery extends QueryBean {
       }
       for (Node node : nodes) {
         for (Item item : node.items) {
-          if (item.kind == ItemKind.LABEL) {
+          if (item.kind == Kind.LABEL) {
             fields.add(col(node.labelTableAlias(), item.column.getName()).as(item.labelAlias));
           }
         }
@@ -501,7 +502,7 @@ public class SqlCubeQuery extends QueryBean {
         node = childNamed(node, parts[i], path);
       }
       String leaf = parts[parts.length - 1];
-      if (COUNT_FIELD.equals(leaf) && node.count) {
+      if (COUNT_FIELD.equals(leaf) && (node.count || node == root)) {
         return countField(node);
       }
       for (Item item : node.items) {
@@ -542,9 +543,11 @@ public class SqlCubeQuery extends QueryBean {
       return switch (item.kind) {
         case COUNT -> record.get(node.countAlias());
         case VALUE -> record.get(item.key.alias);
-        case DATE -> yearRange(item.column, record.get(item.key.alias, Integer.class));
+        case YEAR_DATE, YEAR_DATETIME ->
+            yearRange(item.kind, record.get(item.key.alias, Integer.class));
         case LABEL -> record.get(item.labelAlias);
-        case CHILD -> isPresent(item.child, record) ? group(item.child, record) : null;
+        case LINK -> isPresent(item.child, record) ? group(item.child, record) : null;
+        case NONE -> throw new IllegalStateException("A cube item is never NONE");
       };
     }
 
@@ -556,12 +559,11 @@ public class SqlCubeQuery extends QueryBean {
           || node.identity.stream().anyMatch(key -> record.get(key.alias) != null);
     }
 
-    private Map<String, Object> yearRange(Column column, Integer year) {
+    private Map<String, Object> yearRange(Kind kind, Integer year) {
       if (year == null) {
         return null;
       }
-      String suffix =
-          column.getColumnType().getBaseType() == ColumnType.DATETIME ? "T00:00:00" : "";
+      String suffix = kind == Kind.YEAR_DATETIME ? "T00:00:00" : "";
       Map<String, Object> range = new LinkedHashMap<>();
       range.put("from", String.format("%04d-01-01%s", year, suffix));
       range.put("to", String.format("%04d-01-01%s", year + 1, suffix));
