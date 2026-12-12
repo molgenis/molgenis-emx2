@@ -3,6 +3,7 @@ import { computed } from "vue";
 import Button from "../Button.vue";
 import type { Count, IGridVariable } from "../../../types/variableGrid";
 import { ROW_HEIGHT } from "../../utils/variableGrid/gridWindow";
+import { formatNumber } from "../../utils/variableGrid/topicCounts";
 
 const NO_DATA: Count = { kind: "noData" };
 const focusRing =
@@ -37,6 +38,19 @@ const subtitle = computed(() =>
     ? props.variable.name
     : undefined
 );
+function countOf(event: string): Count {
+  return props.counts?.get(event) ?? NO_DATA;
+}
+function countText(event: string) {
+  const count = countOf(event);
+  return count.kind === "count" ? formatNumber(count.n) : undefined;
+}
+function cellHasData(event: string) {
+  return !props.pending && countOf(event).kind !== "noData";
+}
+function toggleCell(event: string) {
+  if (cellHasData(event)) emit("toggleCell", event);
+}
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
   setClick: [];
@@ -121,19 +135,66 @@ const emit = defineEmits<{
         />
       </span>
     </th>
-    <VariableGridCell
-      v-for="(event, col) in events"
-      :key="event"
-      :data-row="rowIndex"
-      :data-col="col + 1"
-      :count="pending ? undefined : counts?.get(event) ?? NO_DATA"
-      :loading="pending"
-      :threshold="threshold"
-      :selected="mask[col] === '1'"
-      :indeterminate="mask[col] === '2'"
-      :label="`${display} at ${event}`"
-      @toggle="emit('toggleCell', event)"
-    />
+    <template v-for="(event, col) in events" :key="event">
+      <td
+        role="gridcell"
+        tabindex="-1"
+        :data-row="rowIndex"
+        :data-col="col + 1"
+        :aria-selected="
+          cellHasData(event)
+            ? mask[col] === '2'
+              ? 'mixed'
+              : mask[col] === '1'
+              ? 'true'
+              : 'false'
+            : undefined
+        "
+        class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row"
+        :class="[
+          focusRing,
+          {
+            'cursor-pointer': cellHasData(event),
+            'bg-hover': mask[col] === '1',
+          },
+        ]"
+        @click="toggleCell(event)"
+        @keydown.space.exact.self.prevent="toggleCell(event)"
+      >
+        <span
+          v-if="pending"
+          class="block h-4 animate-pulse rounded-alt bg-disabled"
+        >
+          <span class="sr-only">Loading</span>
+        </span>
+        <span
+          v-else-if="!cellHasData(event)"
+          class="flex items-center justify-start gap-2"
+        >
+          <span class="h-5 w-5 shrink-0" aria-hidden="true"></span>
+          <span class="text-table-row opacity-40">
+            <span aria-hidden="true">0</span>
+            <span class="sr-only">{{ display }} at {{ event }}: no data</span>
+          </span>
+        </span>
+        <span v-else class="flex items-center justify-start gap-2">
+          <span class="sr-only">{{ display }} at {{ event }}</span>
+          <InputCheckbox
+            aria-hidden="true"
+            tabindex="-1"
+            class="pointer-events-none"
+            :model-value="mask[col] === '1'"
+            :indeterminate="mask[col] === '2'"
+          />
+          <template v-if="countText(event)">{{ countText(event) }}</template>
+          <template v-else-if="threshold !== undefined">
+            <span aria-hidden="true">&lt;{{ threshold }}</span>
+            <span class="sr-only">fewer than {{ threshold }}</span>
+          </template>
+          <template v-else>&lt;threshold</template>
+        </span>
+      </td>
+    </template>
     <td
       aria-hidden="true"
       class="relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover p-0"
