@@ -28,7 +28,6 @@ import Checkbox from "../../components/input/Checkbox.vue";
 import Select from "../../components/input/Select.vue";
 import Modal from "../../components/Modal.vue";
 import Sidebar from "../../components/Sidebar.vue";
-import CartButton from "../../components/variableGrid/CartButton.vue";
 import CartPanel from "../../components/variableGrid/CartPanel.vue";
 import SearchBar from "../../components/variableGrid/SearchBar.vue";
 import Table from "../../components/variableGrid/Table.vue";
@@ -299,7 +298,20 @@ function addAllVariables() {
             :disabled="!counts"
             @click="addAllVariables"
           />
-          <CartButton :count="cartCount" @click="open = 'cart'" />
+          <Button
+            type="secondary"
+            size="small"
+            icon="shopping-cart"
+            label="Cart"
+            aria-haspopup="dialog"
+            @click="open = 'cart'"
+          >
+            <span
+              class="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-button-cart-count px-1 text-body-xs leading-none text-button-cart-count"
+            >
+              {{ cartCount > 99 ? "99+" : cartCount }}
+            </span>
+          </Button>
         </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
         <Table
