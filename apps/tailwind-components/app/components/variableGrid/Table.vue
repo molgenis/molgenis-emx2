@@ -59,6 +59,7 @@ import {
   topicSteps,
 } from "../../utils/variableGrid/topicNavigation";
 import {
+  loneSetKey,
   OTHER_TOPIC,
   setCollapseKey,
   tableRows,
@@ -119,6 +120,7 @@ const openTopic = computed(() => {
     : defaultMain.value;
 });
 const collapsedSets = ref<ReadonlySet<string>>(new Set());
+const openedSets = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLElement | null>(null);
 
@@ -247,7 +249,8 @@ const body = computed(() =>
     topics.value,
     collapsedTopics.value,
     collapsedSets.value,
-    headerRows.value
+    headerRows.value,
+    stackMode.value && !searching.value ? openedSets.value : undefined
   )
 );
 const openRows = computed(() => {
@@ -466,7 +469,17 @@ async function applyToggle(topic: string) {
   });
   if (y !== currentScroll()) scrollBodyTo(y);
 }
+function openLoneSets(before: ReadonlySet<string>) {
+  if (!stackMode.value) return;
+  const keys = [...expanded.value]
+    .filter((name) => !before.has(name))
+    .flatMap(
+      (name) => loneSetKey(name, topicRowsMap.value.get(name) ?? []) ?? []
+    );
+  if (keys.length) openedSets.value = new Set([...openedSets.value, ...keys]);
+}
 function applyToggleState(topic: string) {
+  const before = new Set(expanded.value);
   if (props.mainTopics) {
     if (rootOf(topic, topics.value) !== topic && !stackMode.value) return;
     if (searching.value) {
@@ -481,15 +494,16 @@ function applyToggleState(topic: string) {
       navTopics.value,
       defaultMain.value
     );
+    openLoneSets(before);
     return;
   }
   chosenTopic.value = openTopic.value === topic ? null : topic;
 }
 function toggleSet(topic: string | undefined, set: string) {
-  collapsedSets.value = toggleIn(
-    collapsedSets.value,
-    setCollapseKey(topic, set)
-  );
+  const key = setCollapseKey(topic, set);
+  if (stackMode.value && !searching.value) {
+    openedSets.value = toggleIn(openedSets.value, key);
+  } else collapsedSets.value = toggleIn(collapsedSets.value, key);
 }
 function toggleCell(variable: IGridVariable, collectionEvent: string) {
   toggle({
@@ -584,6 +598,7 @@ const topicStep = computed(() => {
   };
 });
 async function goToTopic(name: string) {
+  const before = new Set(expanded.value);
   if (props.mainTopics && searching.value) {
     const path = new Set(topicPath(name, topics.value));
     searchCollapsed.value = new Set(
@@ -597,6 +612,7 @@ async function goToTopic(name: string) {
       navTopics.value,
       defaultMain.value
     );
+    openLoneSets(before);
   } else {
     chosenTopic.value = name;
   }

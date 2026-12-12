@@ -1043,6 +1043,16 @@ describe("variable grid table", () => {
         own("v4", "Sub2a"),
       ];
       const grid = await mountStack(withSet);
+      const closed = grid
+        .findAll("tbody tr:not([data-grid-stack]):not([data-grid-pin])")
+        .map((r) => r.find("th").text().split(" ·")[0]!.replace(/\s+/g, " "));
+      expect(closed.slice(0, 4)).toEqual([
+        "Main1",
+        "Sub1a",
+        "SetX",
+        expect.stringContaining("Select all in Sub1a"),
+      ]);
+      await clickHeading(grid, "SetX");
       const labels = grid
         .findAll("tbody tr:not([data-grid-stack]):not([data-grid-pin])")
         .map((r) => {
@@ -1061,6 +1071,68 @@ describe("variable grid table", () => {
         expect.stringContaining("v2"),
       ]);
       expect(labels.slice(0, 1)).toEqual(["Main1"]);
+    });
+
+    describe("sets under a topic", () => {
+      const inSet = (name: string, topic: string, set: string) => ({
+        ...own(name, topic),
+        variableSet: { name: set },
+      });
+      const setHeads = (grid: Grid) =>
+        grid
+          .findAll(
+            "tbody tr:not([data-grid-stack]):not([data-grid-pin]) th[aria-expanded]"
+          )
+          .map(
+            (h) => `${h.text().split(" ·")[0]}:${h.attributes("aria-expanded")}`
+          );
+
+      it("opening a topic with two sets shows both collapsed next to the loose variables", async () => {
+        const list = [
+          inSet("v5", "Sub1a", "SetA"),
+          inSet("v6", "Sub1a", "SetB"),
+          own("v7", "Sub1a"),
+          own("v3", "Sub1b"),
+        ];
+        const grid = await mountFresh(list);
+        await clickHeading(grid, "Main1");
+        await clickHeading(grid, "Sub1a");
+        expect(setHeads(grid)).toEqual([
+          "Main1:true",
+          "Sub1a:true",
+          "SetA:false",
+          "SetB:false",
+          "Sub1b:false",
+        ]);
+        expect(shownNames(grid)).toEqual(["v7"]);
+        expect(
+          grid.find('input[aria-label="Select all in Sub1a"]').exists()
+        ).toBe(true);
+      });
+
+      it("opening a topic with exactly one set opens the set too, and a lone subtopic chain reaches it", async () => {
+        const list = [inSet("v5", "Sub2a", "SetA"), own("v6", "Sub1a")];
+        const grid = await mountFresh(list);
+        await clickHeading(grid, "Main2");
+        expect(setHeads(grid)).toEqual([
+          "Main1:false",
+          "Main2:true",
+          "Sub2a:true",
+          "SetA:true",
+        ]);
+        expect(shownNames(grid)).toEqual(["v5"]);
+      });
+
+      it("a search opens every set with a match", async () => {
+        const list = [
+          inSet("v5", "Sub1a", "SetA"),
+          inSet("v6", "Sub1a", "SetB"),
+        ];
+        const grid = await mountFresh(list, tree, {
+          filters: { ...filters, search: "Variable", topicTree: tree },
+        });
+        expect(shownNames(grid)).toEqual(["v5", "v6"]);
+      });
     });
 
     it("has no band and no previous or next buttons", async () => {

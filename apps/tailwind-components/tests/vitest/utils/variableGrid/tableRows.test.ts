@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
 import {
+  loneSetKey,
   OTHER_TOPIC,
   setCollapseKey,
   tableRows,
@@ -167,6 +168,12 @@ describe("tableRows", () => {
       ["topic:Heart@1", "set:S@2", "header:S@2", "a@Heart", "x@Heart"],
     ],
     [
+      "loose variables after a collapsed set get the topic header",
+      [v("a", ["Heart"], "S"), v("x", ["Heart"])],
+      new Set([setCollapseKey("Heart", "S")]),
+      ["topic:Heart@1", "set:S@2", "header:Heart@1", "x@Heart"],
+    ],
+    [
       "a collapsed set has no header",
       [v("a", ["Heart"], "S")],
       new Set([setCollapseKey("Heart", "S")]),
@@ -175,6 +182,37 @@ describe("tableRows", () => {
   ])("%s", (_case, rows, collapsedSets, expected) => {
     const out = tableRows(rows, topics, none, collapsedSets, true);
     expect(describeRows(out).slice(1)).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "sets start collapsed when open sets are given, loose variables stay",
+      new Set<string>(),
+      ["topic:Heart@1", "header:Heart@1", "x@Heart", "set:S@2", "set:T@2"],
+    ],
+    [
+      "an opened set shows its members under its own header",
+      new Set([setCollapseKey("Heart", "S")]),
+      [
+        "topic:Heart@1",
+        "header:Heart@1",
+        "x@Heart",
+        "set:S@2",
+        "header:S@2",
+        "a@Heart",
+        "set:T@2",
+      ],
+    ],
+  ])("%s", (_case, openSets, expected) => {
+    const rows = tableRows(
+      [v("x", ["Heart"]), v("a", ["Heart"], "S"), v("b", ["Heart"], "T")],
+      topics,
+      none,
+      none,
+      true,
+      openSets
+    );
+    expect(describeRows(rows).slice(1)).toEqual(expected);
   });
 
   it.each([
@@ -204,5 +242,29 @@ describe("tableRows", () => {
       true
     );
     expect(describeRows(rows)).toEqual(expected);
+  });
+});
+
+describe("loneSetKey", () => {
+  it.each([
+    [
+      "exactly one set among the topic's own variables",
+      [v("a", ["Heart"], "S"), v("x", ["Heart"])],
+      setCollapseKey("Heart", "S"),
+    ],
+    [
+      "the same set on several variables is still one set",
+      [v("a", ["Heart"], "S"), v("b", ["Heart"], "S")],
+      setCollapseKey("Heart", "S"),
+    ],
+    ["two sets", [v("a", ["Heart"], "S"), v("b", ["Heart"], "T")], undefined],
+    ["no set", [v("x", ["Heart"])], undefined],
+    [
+      "a set only on a variable of another topic",
+      [v("a", ["Lifestyle"], "S")],
+      undefined,
+    ],
+  ])("%s", (_case, rows, expected) => {
+    expect(loneSetKey("Heart", rows)).toBe(expected);
   });
 });

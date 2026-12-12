@@ -17,13 +17,13 @@ function kinds(cells: ReadonlyMap<string, ReadonlyMap<string, Count>>) {
 describe("generatedShopFixture topics", () => {
   const { topics, variables } = generatedShopFixture(15, 100, 3);
 
-  it("has 10 main topics with 5 subtopics each, and variables only under subtopics", () => {
+  it("has 10 main topics with 5 subtopics each plus Area 11 with only Topic 51, and variables only under subtopics", () => {
     const roots = topics.filter((t) => !t.parent);
-    expect(roots).toHaveLength(10);
-    expect(topics.filter((t) => t.parent)).toHaveLength(50);
+    expect(roots).toHaveLength(11);
+    expect(topics.filter((t) => t.parent)).toHaveLength(51);
     for (const root of roots) {
       expect(topics.filter((t) => t.parent?.name === root.name)).toHaveLength(
-        5
+        root.name === "Area 11" ? 1 : 5
       );
     }
     const rootNames = new Set(roots.map((t) => t.name));
@@ -110,5 +110,32 @@ describe("generatedShopFixture", () => {
     expect(all.cells.get(key)?.get("E2")).not.toEqual(
       male.cells.get(key)?.get("E2")
     );
+  });
+});
+
+describe("generatedShopFixture sets", () => {
+  const fixture = generatedShopFixture(15, 2000);
+  const setsOf = (topic: string) => {
+    const own = fixture.variables.filter((v) =>
+      v.keywords?.some((k) => k.name === topic)
+    );
+    return {
+      sets: new Set(own.flatMap((v) => v.variableSet?.name ?? [])),
+      loose: own.some((v) => v.variableSet === undefined),
+    };
+  };
+
+  it.each([
+    ["Topic 1", ["Set 1a", "Set 1b"], true],
+    ["Topic 21", ["Set 21a", "Set 21b"], true],
+    ["Topic 11", ["Set 11"], true],
+    ["Topic 31", ["Set 31"], true],
+    ["Topic 41", ["Set 41"], true],
+    ["Topic 51", ["Set 51"], false],
+    ["Topic 2", [], true],
+  ])("%s has the sets %j", (topic, sets, loose) => {
+    const found = setsOf(topic);
+    expect(found.sets).toEqual(new Set(sets));
+    expect(found.loose).toBe(loose);
   });
 });

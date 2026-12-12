@@ -23,12 +23,25 @@ export function setCollapseKey(topic: string | undefined, set: string) {
   return JSON.stringify([topic ?? null, set]);
 }
 
+export function loneSetKey(
+  topic: string,
+  rows: IGridVariable[]
+): string | undefined {
+  const sets = new Set(
+    rows
+      .filter((r) => r.keywords?.some((k) => k.name === topic))
+      .flatMap((r) => r.variableSet?.name ?? [])
+  );
+  return sets.size === 1 ? setCollapseKey(topic, [...sets][0]!) : undefined;
+}
+
 export function tableRows(
   rows: IGridVariable[],
   topics: ITopic[],
   collapsedTopics: ReadonlySet<string>,
   collapsedSets: ReadonlySet<string>,
-  topicHeaders = false
+  topicHeaders = false,
+  openSets?: ReadonlySet<string>
 ): TableRow[] {
   const known = new Set(topics.map((t) => t.name));
   const byTopic = new Map<string, IGridVariable[]>();
@@ -56,7 +69,7 @@ export function tableRows(
       if (!topicHeaders || topic === undefined) return;
       if (previous?.kind === "variable") return;
       out.push(
-        previous?.kind === "set"
+        previous?.kind === "set" && !previous.collapsed
           ? { kind: "header", topic, set: previous.set, depth: previous.depth }
           : { kind: "header", topic, depth: depth - 1 }
       );
@@ -68,7 +81,10 @@ export function tableRows(
         out.push({ kind: "variable", variable, topic, depth });
       } else if (!seenSets.has(set)) {
         seenSets.add(set);
-        const collapsed = collapsedSets.has(setCollapseKey(topic, set));
+        const key = setCollapseKey(topic, set);
+        const collapsed = openSets
+          ? !openSets.has(key)
+          : collapsedSets.has(key);
         out.push({ kind: "set", set, topic, depth, collapsed });
         if (!collapsed) {
           for (const member of variables) {
