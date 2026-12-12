@@ -72,3 +72,29 @@ def test_a_dataset_that_is_not_cdm_v5_4_is_refused_before_the_post(model, source
     with pytest.raises(ConversionError, match=message):
         job.run(source="omop", target="derived", send=server)
     assert server.posts() == []
+
+
+def test_a_run_reads_the_source_posts_one_zip_to_the_target_and_writes_the_report(model, source, environment):
+    server = Server(model, source)
+    job.run(source="omop", target="derived", send=server)
+    assert [p.url for p in server.posts()] == [f"{URL}/derived/api/zip"]
+    assert {c.url for c in server.calls if c.method == "GET"} >= {f"{URL}/omop/api/csv", f"{URL}/omop/api/csv/person", f"{URL}/omop/api/csv/concept"}
+    assert not [c for c in server.calls if c.url.endswith("/api/csv/vocabulary")]
+    assert {c.headers.get("x-molgenis-token") for c in server.calls} == {TOKEN}
+    assert {"molgenis.csv", "person.csv", "visit_occurrence.csv", "molgenis_settings.csv"} <= set(server.uploaded())
+    report = list(csv.reader(io.StringIO(environment.read_text(encoding="utf-8"))))
+    assert ["kept", "measurement", "subtable", "15"] in report
+
+
+@pytest.mark.parametrize("refused, status, uploads", [("GET http://emx2.test/omop/api/csv/person", 401, 0), ("POST", 403, 1)])
+def test_an_http_error_on_a_read_or_on_the_upload_raises(model, source, refused, status, uploads):
+    server = Server(model, source, fail={refused: status})
+    with pytest.raises(ConversionError, match=str(status)):
+        job.run(source="omop", target="derived", send=server)
+    assert len(server.posts()) == uploads
+
+
+def test_a_missing_environment_variable_is_named(monkeypatch, model, source):
+    monkeypatch.delenv("MOLGENIS_URL")
+    with pytest.raises(ConversionError, match="MOLGENIS_URL"):
+        job.run(source="omop", target="derived", send=Server(model, source))
