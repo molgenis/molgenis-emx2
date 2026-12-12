@@ -16,7 +16,7 @@ const mountCell = (props: {
 describe("variable grid cell", () => {
   it("shows the number and a checkbox for a count", () => {
     const cell = mountCell({ count: { kind: "count", n: 1234 } });
-    expect(cell.text()).toContain("1234");
+    expect(cell.text()).toContain("1,234");
     expect(cell.find(".sr-only").text()).toBe("BMI at 1A");
     expect(cell.find('input[type="checkbox"]').attributes("aria-hidden")).toBe(
       "true"
@@ -60,10 +60,13 @@ describe("variable grid cell", () => {
     expect(empty.emitted("toggle")).toBeUndefined();
   });
 
-  it("shows nothing and no checkbox without data", () => {
+  it("shows a muted 0 and no checkbox without data, keeping the checkbox space", () => {
     const cell = mountCell({ count: { kind: "noData" } });
-    expect(cell.text()).toBe("");
+    expect(cell.find("[aria-hidden=true]:not(.h-5)").text()).toBe("0");
+    expect(cell.find(".opacity-70").exists()).toBe(true);
+    expect(cell.find("span.h-5.w-5").exists()).toBe(true);
     expect(cell.find('input[type="checkbox"]').exists()).toBe(false);
+    expect(cell.attributes("aria-selected")).toBeUndefined();
   });
 
   it("shows a loading state and no checkbox while the count runs", () => {

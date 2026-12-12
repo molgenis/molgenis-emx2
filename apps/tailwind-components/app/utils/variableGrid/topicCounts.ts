@@ -35,6 +35,9 @@ export function topicCounts(
   );
 }
 
+const NUMBER = new Intl.NumberFormat("en-US");
+export const formatNumber = (n: number): string => NUMBER.format(n);
+
 export function countLabel(count: number): string {
-  return `${count} ${count === 1 ? "variable" : "variables"}`;
+  return `${formatNumber(count)} ${count === 1 ? "variable" : "variables"}`;
 }

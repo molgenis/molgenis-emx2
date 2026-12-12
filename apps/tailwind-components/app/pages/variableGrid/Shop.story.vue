@@ -8,6 +8,7 @@ import type {
   ICell,
 } from "../../../types/variableGrid";
 import { useFacetFilters } from "../../composables/useFacetFilters";
+import { isSearching } from "../../utils/variableGrid/visibleRows";
 import { useFullWidth } from "../../composables/useFullWidth";
 import { useGridCounts } from "../../composables/useGridCounts";
 import { useStickyPage } from "../../composables/useStickyPage";
@@ -123,7 +124,6 @@ const grid = ref<InstanceType<typeof Table>>();
 const pageEl = ref<HTMLElement>();
 const { stickyTop } = useStickyPage(pageEl);
 useFullWidth(pageEl, fullWidth);
-useFullWidth(pageEl, fullWidth);
 const [DefineFilters, ReuseFilters] = createReusableTemplate();
 const shown = ref<IGridVariable>();
 
@@ -144,6 +144,7 @@ const cartLine = computed(() =>
     )
   )
 );
+const searching = computed(() => isSearching(filters.value));
 const activeFilterCount = computed(
   () =>
     facets.value.sex.length +
@@ -289,7 +290,7 @@ function addAllVariables() {
             @click="open = 'filters'"
           />
           <Button
-            v-if="manager"
+            v-if="manager && searching"
             type="outline"
             size="small"
             label="Add all variables"

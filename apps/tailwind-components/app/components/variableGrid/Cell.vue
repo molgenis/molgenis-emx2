@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Count } from "../../../types/variableGrid";
+import { formatNumber } from "../../utils/variableGrid/topicCounts";
 
 const props = defineProps<{
   count?: Count;
@@ -42,9 +43,16 @@ function toggle() {
       <span class="sr-only">Loading</span>
     </span>
     <span
-      v-else-if="count && count.kind !== 'noData'"
+      v-else-if="!count || count.kind === 'noData'"
       class="flex items-center justify-start gap-2"
     >
+      <span class="h-5 w-5 shrink-0" aria-hidden="true"></span>
+      <span class="text-table-row opacity-70">
+        <span aria-hidden="true">0</span>
+        <span class="sr-only">{{ label }}: no data</span>
+      </span>
+    </span>
+    <span v-else-if="count" class="flex items-center justify-start gap-2">
       <span class="sr-only">{{ label }}</span>
       <InputCheckbox
         aria-hidden="true"
@@ -53,7 +61,9 @@ function toggle() {
         :model-value="selected"
         :indeterminate="indeterminate"
       />
-      <template v-if="count.kind === 'count'">{{ count.n }}</template>
+      <template v-if="count.kind === 'count'">{{
+        formatNumber(count.n)
+      }}</template>
       <template v-else-if="threshold !== undefined">
         <span aria-hidden="true">&lt;{{ threshold }}</span>
         <span class="sr-only">fewer than {{ threshold }}</span>

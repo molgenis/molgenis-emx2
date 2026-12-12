@@ -33,7 +33,11 @@ import {
 } from "../../utils/variableGrid/gridWindow";
 import { collapseScrollTarget } from "../../utils/variableGrid/collapseScroll";
 import { eventCellKeys } from "../../utils/variableGrid/eventCells";
-import { countLabel, rowsByTopic } from "../../utils/variableGrid/topicCounts";
+import {
+  countLabel,
+  formatNumber,
+  rowsByTopic,
+} from "../../utils/variableGrid/topicCounts";
 import {
   FRESH_TOPICS,
   searchExpanded,
@@ -958,9 +962,20 @@ async function onKeydown(event: KeyboardEvent) {
   moving = false;
 }
 function eventTotal(event: string): string {
+  if (!props.counts) return "";
+  const total = props.counts.events?.get(event);
+  if (total === undefined) return "0";
+  return total.kind === "count"
+    ? formatNumber(total.n)
+    : `<${props.threshold ?? ""}`;
+}
+function eventTotalLabel(event: string): string {
   const total = props.counts?.events?.get(event);
-  if (total === undefined) return "";
-  return total.kind === "count" ? String(total.n) : `<${props.threshold ?? ""}`;
+  const amount =
+    total?.kind === "belowThreshold"
+      ? `fewer than ${props.threshold ?? ""}`
+      : formatNumber(total?.n ?? 0);
+  return `${amount} participants in ${event}`;
 }
 const columnCount = (event: string) =>
   keysOf({ kind: "column", collectionEvent: event }).length;
@@ -1017,7 +1032,8 @@ const columnCount = (event: string) =>
         :aria-describedby="hintId"
         class="table-fixed border-separate border-spacing-0 bg-table text-table-row [--grid-names:12rem] lg:[--grid-names:16rem]"
         :style="{
-          width: `calc(var(--grid-names) + ${
+          width: '100%',
+          minWidth: `calc(var(--grid-names) + ${
             events.length * EVENT_COLUMN_REM
           }rem)`,
           ...(pageScroll && {
@@ -1034,6 +1050,7 @@ const columnCount = (event: string) =>
             :key="event"
             :style="{ width: `${EVENT_COLUMN_REM}rem` }"
           />
+          <col />
         </colgroup>
         <thead>
           <tr role="row" aria-rowindex="1">
@@ -1048,22 +1065,28 @@ const columnCount = (event: string) =>
                 !stackMode && toggle({ kind: 'all' })
               "
             >
-              <span v-if="stackMode" class="flex flex-col leading-tight">
-                <span>Collection events <span aria-hidden="true">→</span></span>
-                <span>Variables <span aria-hidden="true">↓</span></span>
-                <span
+              <span v-if="stackMode" class="flex items-start gap-2">
+                <InputCheckbox
                   v-if="manager"
-                  class="mt-1 inline-flex items-center gap-2 text-body-sm"
-                >
-                  <InputCheckbox
-                    tabindex="-1"
-                    aria-label="Select all"
-                    v-bind="allBox"
-                    @update:model-value="toggle({ kind: 'all' })"
-                  />
-                  Select all
+                  tabindex="-1"
+                  aria-label="Select all"
+                  title="Select all"
+                  v-bind="allBox"
+                  @update:model-value="toggle({ kind: 'all' })"
+                />
+                <span v-else class="h-5 w-5 shrink-0" aria-hidden="true"></span>
+                <span class="flex flex-col text-body-sm leading-tight">
+                  <span>
+                    Collection events
+                    <span class="whitespace-nowrap">
+                      (participants) <span aria-hidden="true">→</span>
+                    </span>
+                  </span>
+                  <span class="whitespace-nowrap">
+                    Variables ({{ formatNumber(rows.length) }})
+                    <span aria-hidden="true">↓</span>
+                  </span>
                 </span>
-                <span v-else class="mt-1 h-5" aria-hidden="true"></span>
               </span>
               <span v-else class="inline-flex items-center gap-2">
                 <InputCheckbox
@@ -1108,19 +1131,25 @@ const columnCount = (event: string) =>
                 <span
                   v-if="eventTotal(event)"
                   class="text-body-sm"
-                  aria-hidden="true"
+                  :title="eventTotalLabel(event)"
                 >
-                  {{ eventTotal(event) }}
+                  <span aria-hidden="true">{{ eventTotal(event) }}</span>
+                  <span class="sr-only">{{ eventTotalLabel(event) }}</span>
                 </span>
               </span>
             </th>
+            <th
+              role="presentation"
+              aria-hidden="true"
+              class="sticky top-[var(--grid-sticky-top,0px)] z-10 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-table p-0"
+            ></th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="stackMode" data-grid-stack role="presentation" class="h-0">
             <th
               role="presentation"
-              :colspan="events.length + 1"
+              :colspan="events.length + 2"
               class="sticky z-30 h-0 border-0 p-0"
               :style="{
                 top: 'calc(var(--grid-sticky-top, 0px) + var(--grid-header-height, 0px))',
@@ -1194,7 +1223,7 @@ const columnCount = (event: string) =>
           </tr>
           <tr v-if="windowStart > 0" aria-hidden="true">
             <td
-              :colspan="events.length + 1"
+              :colspan="events.length + 2"
               class="p-0"
               :style="{ height: `${windowStart * ROW_HEIGHT}px` }"
             ></td>
@@ -1210,7 +1239,7 @@ const columnCount = (event: string) =>
                 v-if="row.kind === 'topic'"
                 role="rowheader"
                 scope="row"
-                :colspan="events.length + 1"
+                :colspan="events.length + 2"
                 :data-row="windowStart + offset + 1"
                 data-col="0"
                 tabindex="-1"
@@ -1313,6 +1342,11 @@ const columnCount = (event: string) =>
                     </span>
                   </span>
                 </th>
+                <th
+                  role="presentation"
+                  aria-hidden="true"
+                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-table p-0"
+                ></th>
               </template>
             </tr>
             <VariableGridTableBodyRow
@@ -1359,7 +1393,7 @@ const columnCount = (event: string) =>
           </template>
           <tr v-if="windowEnd < body.length" aria-hidden="true">
             <td
-              :colspan="events.length + 1"
+              :colspan="events.length + 2"
               class="p-0"
               :style="{ height: `${(body.length - windowEnd) * ROW_HEIGHT}px` }"
             ></td>
@@ -1375,7 +1409,7 @@ const columnCount = (event: string) =>
             <th
               v-if="pinned.floating"
               role="presentation"
-              :colspan="events.length + 1"
+              :colspan="events.length + 2"
               class="sticky bottom-[var(--grid-bar,0px)] z-30 h-0 border-0 p-0"
             >
               <div class="absolute bottom-0 left-0 w-full">
