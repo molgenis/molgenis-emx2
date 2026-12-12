@@ -111,7 +111,7 @@ watch(
       }"
     >
       <div class="pl-[30px]">
-        <slot></slot>
+        <slot v-if="isExpanded"></slot>
       </div>
     </div>
   </div>

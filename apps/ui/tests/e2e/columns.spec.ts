@@ -27,13 +27,13 @@ test("Can change order of columns", async ({ page }) => {
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "name",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "weight",
-    "orders",
+    "Name",
+    "Category",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Weight",
+    "Orders",
   ]);
   await page.getByRole("button", { name: "Columns" }).click();
   await page
@@ -43,12 +43,12 @@ test("Can change order of columns", async ({ page }) => {
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "name",
-    "weight",
-    "orders",
+    "Category",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Name",
+    "Weight",
+    "Orders",
   ]);
 });

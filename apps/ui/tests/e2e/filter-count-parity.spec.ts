@@ -81,14 +81,14 @@ test.describe("filter count parity regression (type test schema)", () => {
     }
 
     const sectionsToTest = [
-      { columnId: "selectType", label: "select type" },
-      { columnId: "radioType", label: "radio type" },
-      { columnId: "ontologyLargeType", label: "ontology large type" },
+      { columnId: "selectType", label: "Select type" },
+      { columnId: "radioType", label: "Radio type" },
+      { columnId: "ontologyLargeType", label: "Ontology large type" },
       {
         columnId: "ontologySmallArrayType",
-        label: "ontology small array type",
+        label: "Ontology small array type",
       },
-      { columnId: "ontologySmallTreeType", label: "ontology small tree type" },
+      { columnId: "ontologySmallTreeType", label: "Ontology small tree type" },
       {
         columnId: "showVisibleExpressionVariable",
         label:
