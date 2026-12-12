@@ -1,0 +1,575 @@
+package org.molgenis.emx2.sql;
+
+import static org.jooq.impl.DSL.*;
+import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import java.util.*;
+import org.jooq.Condition;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.OrderField;
+import org.jooq.Record;
+import org.jooq.Result;
+import org.jooq.Select;
+import org.jooq.SelectFieldOrAsterisk;
+import org.jooq.SelectJoinStep;
+import org.jooq.SelectLimitStep;
+import org.jooq.conf.ParamType;
+import org.molgenis.emx2.Column;
+import org.molgenis.emx2.ColumnType;
+import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Order;
+import org.molgenis.emx2.PermissionEvaluator;
+import org.molgenis.emx2.QueryBean;
+import org.molgenis.emx2.Reference;
+import org.molgenis.emx2.Row;
+import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.utils.MolgenisObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Counts the rows of one table, the root, per group of values found in the root and in the tables
+ * linked to it. Each root counts once per group. The selection names the dimensions as a nested
+ * tree, with {@code _count} on any node. The result of {@link #retrieveJSON()} is {@code
+ * {"<table>_cube": [group, ...]}}.
+ *
+ * <p>Order by takes dotted paths of column names from the root, such as {@code samples.type.name}
+ * or {@code samples._count}, and names something in the selection.
+ */
+public class SqlCubeQuery extends QueryBean {
+  public static final String CUBE_SUFFIX = "_cube";
+  public static final String COUNT_FIELD = "_count";
+  private static final Logger logger = LoggerFactory.getLogger(SqlCubeQuery.class);
+  private static final String ROOT_ALIAS = "r";
+  private static final String FLAT = "flat";
+  private static final String QUERY_FAILED = "Cube query failed: ";
+  private static final String UNNEST_VALUE = "v";
+
+  public enum Kind {
+    LINK,
+    VALUE,
+    YEAR_DATE,
+    YEAR_DATETIME,
+    LABEL,
+    NONE
+  }
+
+  private enum ItemKind {
+    COUNT,
+    VALUE,
+    DATE,
+    LABEL,
+    CHILD
+  }
+
+  private final SqlSchemaMetadata schema;
+  private final String tableName;
+
+  public SqlCubeQuery(SqlSchemaMetadata schema, String tableName) {
+    super(tableName + CUBE_SUFFIX);
+    this.schema = schema;
+    this.tableName = tableName;
+  }
+
+  /** What a column is in a cube: a link to a node, a dimension, a label of a node, or nothing. */
+  public static Kind kindOf(Column column) {
+    if (column.isSystemColumn()) {
+      return Kind.NONE;
+    }
+    if (column.isReference()) {
+      return Kind.LINK;
+    }
+    return switch (column.getColumnType()) {
+      case ENUM, ENUM_ARRAY, BOOL, BOOL_ARRAY -> Kind.VALUE;
+      case DATE, DATE_ARRAY -> Kind.YEAR_DATE;
+      case DATETIME, DATETIME_ARRAY -> Kind.YEAR_DATETIME;
+      case STRING, TEXT, EMAIL, HYPERLINK, AUTO_ID -> Kind.LABEL;
+      default -> Kind.NONE;
+    };
+  }
+
+  @Override
+  public List<Row> retrieveRows(Option... options) {
+    throw new MolgenisException("A cube can only be retrieved as JSON");
+  }
+
+  @Override
+  public String retrieveJSON() {
+    SqlTableMetadata table = schema.getTableMetadata(tableName);
+    if (table == null) {
+      throw new MolgenisException(
+          "Cube failed: table " + tableName + " unknown in schema " + schema.getName());
+    }
+    Plan plan = new Plan(table);
+    try {
+      Select<Record> sql = plan.query();
+      if (logger.isInfoEnabled()) {
+        logger.info(sql.getSQL(ParamType.INLINED));
+      }
+      Result<Record> result = sql.fetch();
+      List<Map<String, Object>> groups = new ArrayList<>();
+      for (Record record : result) {
+        groups.add(plan.group(plan.root, record));
+      }
+      return MolgenisObjectMapper.PUBLIC
+          .getWriter()
+          .writeValueAsString(Map.of(getSelect().getColumn(), groups));
+    } catch (MolgenisException e) {
+      throw e;
+    } catch (JsonProcessingException | RuntimeException e) {
+      throw new SqlMolgenisException(QUERY_FAILED, e);
+    }
+  }
+
+  private static final class Key {
+    final String alias;
+    final Field<?> expr;
+    final boolean descending;
+
+    Key(String alias, Field<?> expr, boolean descending) {
+      this.alias = alias;
+      this.expr = expr;
+      this.descending = descending;
+    }
+  }
+
+  private static final class Item {
+    final ItemKind kind;
+    final Column column;
+    final Node child;
+    Key key;
+    String unnestAlias;
+    String labelAlias;
+
+    Item(ItemKind kind, Column column, Node child) {
+      this.kind = kind;
+      this.column = column;
+      this.child = child;
+    }
+
+    String outName() {
+      return column == null ? COUNT_FIELD : column.getIdentifier();
+    }
+  }
+
+  private static final class Node {
+    final int index;
+    final String alias;
+    final TableMetadata table;
+    final Column link;
+    final Node parent;
+    final List<Item> items = new ArrayList<>();
+    boolean count;
+    boolean joined;
+    boolean splits;
+    Key presence;
+    final List<Key> identity = new ArrayList<>();
+    final List<String> identityTargets = new ArrayList<>();
+    final List<Field<?>> pk = new ArrayList<>();
+    final List<String> pkAliases = new ArrayList<>();
+
+    Node(int index, TableMetadata table, Column link, Node parent) {
+      this.index = index;
+      this.alias = parent == null ? ROOT_ALIAS : "n" + index;
+      this.table = table;
+      this.link = link;
+      this.parent = parent;
+    }
+
+    boolean isList() {
+      return link != null && !link.isRef();
+    }
+
+    boolean hasKind(ItemKind kind) {
+      return items.stream().anyMatch(item -> item.kind == kind);
+    }
+
+    String countAlias() {
+      return "c" + index;
+    }
+
+    String measureAlias() {
+      return "m" + index;
+    }
+
+    String labelTableAlias() {
+      return "lb" + index;
+    }
+  }
+
+  private final class Plan {
+    final DSLContext jooq = schema.getJooq();
+    final List<Node> nodes = new ArrayList<>();
+    final List<Key> keys = new ArrayList<>();
+    final SqlTableMetadata rootTable;
+    final Node root;
+    int unnests;
+
+    Plan(SqlTableMetadata rootTable) {
+      this.rootTable = rootTable;
+      this.root = parse(rootTable, getSelect(), null, null);
+      assign(root);
+    }
+
+    Node parse(TableMetadata table, SelectColumn select, Column link, Node parent) {
+      checkViewable(table);
+      Node node = new Node(nodes.size(), table, link, parent);
+      nodes.add(node);
+      for (SelectColumn sub : select.getSubselect()) {
+        node.items.add(parseItem(node, sub));
+      }
+      node.count = node.hasKind(ItemKind.COUNT);
+      node.joined =
+          parent == null
+              || node.isList()
+              || node.hasKind(ItemKind.VALUE)
+              || node.hasKind(ItemKind.DATE)
+              || node.hasKind(ItemKind.CHILD);
+      node.splits =
+          node.hasKind(ItemKind.VALUE)
+              || node.hasKind(ItemKind.DATE)
+              || node.hasKind(ItemKind.LABEL)
+              || node.items.stream().anyMatch(item -> item.child != null && item.child.splits);
+      return node;
+    }
+
+    private void checkViewable(TableMetadata table) {
+      Schema user = schema.getDatabase().getSchema(schema.getName());
+      if (!PermissionEvaluator.canView(user, table)) {
+        throw new MolgenisException(
+            "Cannot retrieve cube: requires VIEWER permission for table: " + table.getTableName());
+      }
+    }
+
+    private Item parseItem(Node node, SelectColumn sub) {
+      if (COUNT_FIELD.equals(sub.getColumn())) {
+        return new Item(ItemKind.COUNT, null, null);
+      }
+      Column column = node.table.getColumnByNameIncludingSubclasses(sub.getColumn());
+      if (column == null) {
+        throw new MolgenisException(
+            "Cube failed: column "
+                + sub.getColumn()
+                + " unknown in table "
+                + node.table.getTableName());
+      }
+      return switch (kindOf(column)) {
+        case LINK ->
+            new Item(ItemKind.CHILD, column, parse(column.getRefTable(), sub, column, node));
+        case VALUE -> new Item(ItemKind.VALUE, column, null);
+        case YEAR_DATE, YEAR_DATETIME -> new Item(ItemKind.DATE, column, null);
+        case LABEL -> labelItem(node, column);
+        case NONE ->
+            throw new MolgenisException(
+                "Cube failed: column "
+                    + column.getName()
+                    + " of type "
+                    + column.getColumnType()
+                    + " cannot be a dimension");
+      };
+    }
+
+    private Item labelItem(Node node, Column column) {
+      if (node.parent == null) {
+        throw new MolgenisException(
+            "Cube failed: column "
+                + column.getName()
+                + " is a string, and strings are labels: they are only valid on a linked node, never at the root");
+      }
+      return new Item(ItemKind.LABEL, column, null);
+    }
+
+    Key newKey(Field<?> expr, boolean descending) {
+      Key key = new Key("k" + keys.size(), expr, descending);
+      keys.add(key);
+      return key;
+    }
+
+    void assign(Node node) {
+      definePk(node);
+      if (node.parent != null && node.splits) {
+        if (node.hasKind(ItemKind.LABEL)) {
+          node.pk.forEach(pkField -> node.identity.add(newKey(pkField, false)));
+        } else {
+          node.presence = newKey(field(node.pk.get(0).isNotNull()), true);
+        }
+      }
+      for (Item item : node.items) {
+        if (item.kind == ItemKind.VALUE || item.kind == ItemKind.DATE) {
+          item.key = newKey(valueExpr(node, item), false);
+        } else if (item.kind == ItemKind.CHILD) {
+          assign(item.child);
+        } else if (item.kind == ItemKind.LABEL) {
+          item.labelAlias = "l" + node.index + "_" + node.items.indexOf(item);
+        }
+      }
+    }
+
+    private Field<?> valueExpr(Node node, Item item) {
+      Column column = item.column;
+      Field<?> value = field(name(node.alias, column.getName()));
+      if (column.getColumnType().isArray()) {
+        item.unnestAlias = "u" + unnests++;
+        value = field(name(item.unnestAlias, UNNEST_VALUE));
+      }
+      if (item.kind == ItemKind.DATE) {
+        return field("cast(extract(year from {0}) as integer)", Integer.class, value);
+      }
+      return value;
+    }
+
+    private void definePk(Node node) {
+      if (node.joined) {
+        for (Field<?> pkField : node.table.getPrimaryKeyFields()) {
+          node.pk.add(field(name(node.alias, pkField.getName())));
+          node.identityTargets.add(pkField.getName());
+        }
+      } else {
+        for (Reference ref : node.link.getReferences()) {
+          node.pk.add(field(name(node.parent.alias, ref.getColumnName())));
+          node.identityTargets.add(ref.getReferencedColumnName());
+        }
+      }
+      if (node.pk.isEmpty()) {
+        throw new MolgenisException(
+            "Cube failed: table " + node.table.getTableName() + " has no primary key");
+      }
+      for (int i = 0; i < node.pk.size(); i++) {
+        node.pkAliases.add("p" + node.index + "_" + i);
+      }
+    }
+
+    Select<Record> query() {
+      List<Node> counted = nodes.stream().filter(node -> node == root || node.count).toList();
+      SelectJoinStep<Record> query =
+          jooq.with(name(FLAT).as(flatSelect(counted)))
+              .select(outputFields(counted))
+              .from(measure(root));
+      for (Node node : counted) {
+        if (node != root) {
+          query = query.leftJoin(measure(node)).on(sameKeys(node));
+        }
+      }
+      for (Node node : nodes) {
+        if (node.hasKind(ItemKind.LABEL)) {
+          query =
+              query
+                  .leftJoin(tableWithInheritanceJoin(node.table).as(node.labelTableAlias()))
+                  .on(labelJoin(node));
+        }
+      }
+      return limited(query.orderBy(orderFields()));
+    }
+
+    private Select<Record> limited(SelectLimitStep<Record> ordered) {
+      int limit = getSelect().getLimit();
+      int offset = getSelect().getOffset();
+      if (limit > 0) {
+        return ordered.limit(limit).offset(offset);
+      }
+      return ordered.offset(offset);
+    }
+
+    private Select<Record> flatSelect(List<Node> counted) {
+      List<SelectFieldOrAsterisk> fields = new ArrayList<>();
+      keys.forEach(key -> fields.add(key.expr.as(key.alias)));
+      for (Node node : counted) {
+        for (int i = 0; i < node.pk.size(); i++) {
+          fields.add(node.pk.get(i).as(node.pkAliases.get(i)));
+        }
+      }
+      SqlQuery filterSource = new SqlQuery(schema, tableName);
+      SelectJoinStep<Record> from =
+          jooq.select(fields)
+              .from(
+                  filterSource
+                      .filteredRows(rootTable, ROOT_ALIAS, getFilter(), getSearchTerms())
+                      .asTable(ROOT_ALIAS));
+      return joins(filterSource, root, from);
+    }
+
+    private SelectJoinStep<Record> joins(
+        SqlQuery filterSource, Node node, SelectJoinStep<Record> from) {
+      SelectJoinStep<Record> result = from;
+      if (node.parent != null && node.joined) {
+        result =
+            result
+                .leftJoin(tableWithInheritanceJoin(node.table).as(node.alias))
+                .on(filterSource.refJoinCondition(node.link, node.parent.alias, node.alias));
+      }
+      for (Item item : node.items) {
+        if (item.unnestAlias != null) {
+          result =
+              result
+                  .leftJoin(
+                      table("lateral unnest({0})", field(name(node.alias, item.column.getName())))
+                          .as(item.unnestAlias, UNNEST_VALUE))
+                  .on(trueCondition());
+        }
+        if (item.child != null) {
+          result = joins(filterSource, item.child, result);
+        }
+      }
+      return result;
+    }
+
+    private org.jooq.Table<Record> measure(Node node) {
+      String deduped = "d" + node.index;
+      List<Field<?>> grouped = new ArrayList<>();
+      keys.forEach(key -> grouped.add(col(FLAT, key.alias)));
+      node.pkAliases.forEach(pkAlias -> grouped.add(col(FLAT, pkAlias)));
+      org.jooq.Table<Record> dedupe =
+          jooq.select(grouped).from(table(name(FLAT))).groupBy(grouped).asTable(deduped);
+
+      List<Field<?>> outerKeys = new ArrayList<>();
+      List<Field<?>> outerGroup = new ArrayList<>();
+      for (Key key : keys) {
+        outerKeys.add(col(deduped, key.alias).as(key.alias));
+        outerGroup.add(col(deduped, key.alias));
+      }
+      outerKeys.add(count(col(deduped, node.pkAliases.get(0))).as(node.countAlias()));
+      SelectJoinStep<Record> outer = jooq.select(outerKeys).from(dedupe);
+      Select<Record> measured = outerGroup.isEmpty() ? outer : outer.groupBy(outerGroup);
+      return measured.asTable(node.measureAlias());
+    }
+
+    private Condition sameKeys(Node node) {
+      List<Condition> same = new ArrayList<>();
+      for (Key key : keys) {
+        same.add(
+            col(node.measureAlias(), key.alias)
+                .isNotDistinctFrom(col(root.measureAlias(), key.alias)));
+      }
+      return and(same);
+    }
+
+    private Condition labelJoin(Node node) {
+      List<Condition> same = new ArrayList<>();
+      for (int i = 0; i < node.identity.size(); i++) {
+        same.add(
+            col(root.measureAlias(), node.identity.get(i).alias)
+                .eq(col(node.labelTableAlias(), node.identityTargets.get(i))));
+      }
+      return and(same);
+    }
+
+    private List<Field<?>> outputFields(List<Node> counted) {
+      List<Field<?>> fields = new ArrayList<>();
+      for (Key key : keys) {
+        fields.add(col(root.measureAlias(), key.alias).as(key.alias));
+      }
+      for (Node node : counted) {
+        fields.add(countField(node).as(node.countAlias()));
+      }
+      for (Node node : nodes) {
+        for (Item item : node.items) {
+          if (item.kind == ItemKind.LABEL) {
+            fields.add(col(node.labelTableAlias(), item.column.getName()).as(item.labelAlias));
+          }
+        }
+      }
+      return fields;
+    }
+
+    private Field<Object> countField(Node node) {
+      Field<Object> count = col(node.measureAlias(), node.countAlias());
+      return node == root ? count : coalesce(count, 0);
+    }
+
+    private List<OrderField<?>> orderFields() {
+      List<OrderField<?>> order = new ArrayList<>();
+      for (Map.Entry<String, Order> entry : getOrderBy().entrySet()) {
+        Field<?> field = orderField(entry.getKey());
+        order.add(
+            entry.getValue() == Order.DESC ? field.desc().nullsLast() : field.asc().nullsLast());
+      }
+      for (Key key : keys) {
+        Field<?> field = col(root.measureAlias(), key.alias);
+        order.add(key.descending ? field.desc().nullsLast() : field.asc().nullsLast());
+      }
+      return order;
+    }
+
+    private Field<?> orderField(String path) {
+      String[] parts = path.split("\\.");
+      Node node = root;
+      for (int i = 0; i < parts.length - 1; i++) {
+        node = childNamed(node, parts[i], path);
+      }
+      String leaf = parts[parts.length - 1];
+      if (COUNT_FIELD.equals(leaf) && node.count) {
+        return countField(node);
+      }
+      for (Item item : node.items) {
+        if (item.column != null && item.column.getName().equals(leaf)) {
+          if (item.key != null) {
+            return col(root.measureAlias(), item.key.alias);
+          }
+          if (item.labelAlias != null) {
+            return col(node.labelTableAlias(), leaf);
+          }
+        }
+      }
+      throw orderError(path);
+    }
+
+    private Node childNamed(Node node, String name, String path) {
+      return node.items.stream()
+          .filter(item -> item.child != null && item.column.getName().equals(name))
+          .map(item -> item.child)
+          .findFirst()
+          .orElseThrow(() -> orderError(path));
+    }
+
+    private MolgenisException orderError(String path) {
+      return new MolgenisException(
+          "Cube failed: orderby '" + path + "' must name a selected dimension, label or _count");
+    }
+
+    Map<String, Object> group(Node node, Record record) {
+      Map<String, Object> out = new LinkedHashMap<>();
+      for (Item item : node.items) {
+        out.put(item.outName(), itemValue(node, item, record));
+      }
+      return out;
+    }
+
+    private Object itemValue(Node node, Item item, Record record) {
+      return switch (item.kind) {
+        case COUNT -> record.get(node.countAlias());
+        case VALUE -> record.get(item.key.alias);
+        case DATE -> yearRange(item.column, record.get(item.key.alias, Integer.class));
+        case LABEL -> record.get(item.labelAlias);
+        case CHILD -> isPresent(item.child, record) ? group(item.child, record) : null;
+      };
+    }
+
+    private boolean isPresent(Node node, Record record) {
+      if (node.presence != null) {
+        return Boolean.TRUE.equals(record.get(node.presence.alias));
+      }
+      return node.identity.isEmpty()
+          || node.identity.stream().anyMatch(key -> record.get(key.alias) != null);
+    }
+
+    private Map<String, Object> yearRange(Column column, Integer year) {
+      if (year == null) {
+        return null;
+      }
+      String suffix =
+          column.getColumnType().getBaseType() == ColumnType.DATETIME ? "T00:00:00" : "";
+      Map<String, Object> range = new LinkedHashMap<>();
+      range.put("from", String.format("%04d-01-01%s", year, suffix));
+      range.put("to", String.format("%04d-01-01%s", year + 1, suffix));
+      return range;
+    }
+
+    private Field<Object> col(String table, String column) {
+      return field(name(table, column));
+    }
+  }
+}

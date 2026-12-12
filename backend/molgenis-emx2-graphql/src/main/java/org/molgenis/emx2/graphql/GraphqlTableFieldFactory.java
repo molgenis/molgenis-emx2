@@ -17,6 +17,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.sql.SqlCubeQuery;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +47,9 @@ public class GraphqlTableFieldFactory {
           .field(
               GraphQLFieldDefinition.newFieldDefinition().name("url").type(Scalars.GraphQLString))
           .build();
+  private static final String CUBE_ORDERBY_SUFFIX = "_cubeOrderby";
+  private static final GraphQLObjectType CUBE_DATE_RANGE = cubeRangeType("CubeDateRange");
+  private static final GraphQLObjectType CUBE_DATETIME_RANGE = cubeRangeType("CubeDateTimeRange");
   private static final List<String> AGG_FIELDS = List.of("max", "min", SUM_FIELD, "avg");
   private final Schema schema;
 
@@ -54,6 +58,8 @@ public class GraphqlTableFieldFactory {
   private Map<String, GraphQLNamedOutputType> tableTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedOutputType> tableAggTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedOutputType> tableGroupByTypes = new LinkedHashMap<>();
+  private Map<String, GraphQLNamedOutputType> tableCubeTypes = new LinkedHashMap<>();
+  private Map<String, GraphQLNamedInputType> tableCubeOrderByInputTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedInputType> tableFilterInputTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedInputType> tableOrderByInputTypes = new LinkedHashMap<>();
   private Map<String, GraphQLNamedInputType> rowInputTypes = new LinkedHashMap<>();
@@ -287,6 +293,200 @@ public class GraphqlTableFieldFactory {
 
   boolean hasGroupByPermission(TableMetadata table) {
     return PermissionEvaluator.canCount(schema, table);
+  }
+
+  public GraphQLFieldDefinition tableCubeField(TableMetadata table) {
+    return GraphQLFieldDefinition.newFieldDefinition()
+        .name(table.getIdentifier() + SqlCubeQuery.CUBE_SUFFIX)
+        .type(GraphQLList.list(createTableCubeType(table)))
+        .dataFetcher(fetcherForCubeField(table))
+        .argument(
+            GraphQLArgument.newArgument()
+                .name(FILTER_ARGUMENT)
+                .type(getTableFilterInputType(table))
+                .build())
+        .argument(GraphQLArgument.newArgument().name(SEARCH).type(Scalars.GraphQLString).build())
+        .argument(GraphQLArgument.newArgument().name(LIMIT).type(Scalars.GraphQLInt).build())
+        .argument(GraphQLArgument.newArgument().name(OFFSET).type(Scalars.GraphQLInt).build())
+        .argument(
+            GraphQLArgument.newArgument()
+                .name(ORDERBY)
+                .type(GraphQLList.list(createTableCubeOrderByInputType(table)))
+                .build())
+        .build();
+  }
+
+  private static GraphQLObjectType cubeRangeType(String name) {
+    return GraphQLObjectType.newObject()
+        .name(name)
+        .field(GraphQLFieldDefinition.newFieldDefinition().name("from").type(Scalars.GraphQLString))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name("to").type(Scalars.GraphQLString))
+        .build();
+  }
+
+  private GraphQLNamedOutputType createTableCubeType(TableMetadata table) {
+    String cubeType = getTableTypeIdentifier(table) + SqlCubeQuery.CUBE_SUFFIX;
+    if (!tableCubeTypes.containsKey(cubeType)) {
+      tableCubeTypes.put(cubeType, GraphQLTypeReference.typeRef(cubeType));
+      GraphQLObjectType.Builder builder =
+          GraphQLObjectType.newObject()
+              .name(cubeType)
+              .field(
+                  GraphQLFieldDefinition.newFieldDefinition()
+                      .name(SqlCubeQuery.COUNT_FIELD)
+                      .type(Scalars.GraphQLInt));
+      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
+        createCubeField(col, builder);
+      }
+      tableCubeTypes.put(cubeType, builder.build());
+    }
+    return tableCubeTypes.get(cubeType);
+  }
+
+  private void createCubeField(Column col, GraphQLObjectType.Builder builder) {
+    GraphQLOutputType type =
+        switch (SqlCubeQuery.kindOf(col)) {
+          case LINK -> isCubeLink(col) ? createTableCubeType(col.getRefTable()) : null;
+          case VALUE ->
+              col.getColumnType().getBaseType() == ColumnType.BOOL
+                      || col.getColumnType().getBaseType() == ColumnType.BOOL_ARRAY
+                  ? Scalars.GraphQLBoolean
+                  : Scalars.GraphQLString;
+          case YEAR_DATE -> CUBE_DATE_RANGE;
+          case YEAR_DATETIME -> CUBE_DATETIME_RANGE;
+          case LABEL -> Scalars.GraphQLString;
+          case NONE -> null;
+        };
+    if (type != null) {
+      builder.field(
+          GraphQLFieldDefinition.newFieldDefinition().name(col.getIdentifier()).type(type));
+    }
+  }
+
+  private boolean isCubeLink(Column col) {
+    TableMetadata refTable = col.getRefTable();
+    return hasViewPermission(refTable) && !refTable.getPrimaryKeyColumns().isEmpty();
+  }
+
+  private GraphQLNamedInputType createTableCubeOrderByInputType(TableMetadata table) {
+    String orderByType = getTableTypeIdentifier(table) + CUBE_ORDERBY_SUFFIX;
+    if (!tableCubeOrderByInputTypes.containsKey(orderByType)) {
+      tableCubeOrderByInputTypes.put(orderByType, GraphQLTypeReference.typeRef(orderByType));
+      GraphQLInputObjectType.Builder builder =
+          GraphQLInputObjectType.newInputObject()
+              .name(orderByType)
+              .field(
+                  GraphQLInputObjectField.newInputObjectField()
+                      .name(SqlCubeQuery.COUNT_FIELD)
+                      .type(orderByEnum));
+      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
+        createCubeOrderByField(col, builder);
+      }
+      tableCubeOrderByInputTypes.put(orderByType, builder.build());
+    }
+    return tableCubeOrderByInputTypes.get(orderByType);
+  }
+
+  private void createCubeOrderByField(Column col, GraphQLInputObjectType.Builder builder) {
+    GraphQLInputType type =
+        switch (SqlCubeQuery.kindOf(col)) {
+          case LINK -> isCubeLink(col) ? createTableCubeOrderByInputType(col.getRefTable()) : null;
+          case VALUE, YEAR_DATE, YEAR_DATETIME -> orderByEnum;
+          case LABEL -> orderByEnum;
+          case NONE -> null;
+        };
+    if (type != null) {
+      builder.field(
+          GraphQLInputObjectField.newInputObjectField().name(col.getIdentifier()).type(type));
+    }
+  }
+
+  private DataFetcher<Object> fetcherForCubeField(TableMetadata tableMetadata) {
+    Table table = schema.getTable(tableMetadata.getTableName());
+    return dataFetchingEnvironment -> {
+      Query q = table.cube();
+      q.select(
+          convertCubeSelection(table.getMetadata(), dataFetchingEnvironment.getSelectionSet()));
+      Map<String, Object> args = dataFetchingEnvironment.getArguments();
+      if (args.get(FILTER_ARGUMENT) != null) {
+        q.where(
+            convertMapToFilterArray(
+                table.getMetadata(), dataFetchingEnvironment.getArgument(FILTER_ARGUMENT)));
+      }
+      if (args.containsKey(LIMIT)) {
+        q.limit((int) args.get(LIMIT));
+      }
+      if (args.containsKey(OFFSET)) {
+        q.offset((int) args.get(OFFSET));
+      }
+      if (args.get(ORDERBY) != null) {
+        q.orderBy(convertCubeOrderBy(table.getMetadata(), args.get(ORDERBY)));
+      }
+      String search = dataFetchingEnvironment.getArgument(SEARCH);
+      if (search != null && !"".equals(search.trim())) {
+        q.search(search);
+      }
+      Object result = transform(q.retrieveJSON());
+      return ((Map<String, Object>) result).get(table.getName() + SqlCubeQuery.CUBE_SUFFIX);
+    };
+  }
+
+  private SelectColumn[] convertCubeSelection(
+      TableMetadata table, DataFetchingFieldSelectionSet selection) {
+    Map<String, Column> columnById = new HashMap<>();
+    table
+        .getColumnsIncludingSubclasses()
+        .forEach(column -> columnById.putIfAbsent(column.getIdentifier(), column));
+    List<SelectColumn> result = new ArrayList<>();
+    for (SelectedField field : selection.getFields()) {
+      if (field.getQualifiedName().contains("/")) {
+        continue;
+      }
+      Column column = columnById.get(field.getName());
+      if (SqlCubeQuery.COUNT_FIELD.equals(field.getName())) {
+        result.add(new SelectColumn(SqlCubeQuery.COUNT_FIELD));
+      } else if (column != null && column.isReference()) {
+        result.add(
+            new SelectColumn(
+                column.getName(),
+                convertCubeSelection(column.getRefTable(), field.getSelectionSet())));
+      } else if (column != null) {
+        result.add(new SelectColumn(column.getName()));
+      }
+    }
+    return result.toArray(SelectColumn[]::new);
+  }
+
+  private Map<String, Order> convertCubeOrderBy(TableMetadata table, Object orderBy) {
+    Map<String, Order> result = new LinkedHashMap<>();
+    for (Map<String, Object> entry : (List<Map<String, Object>>) orderBy) {
+      flattenCubeOrderBy(table, "", entry, result);
+    }
+    return result;
+  }
+
+  private void flattenCubeOrderBy(
+      TableMetadata table, String prefix, Map<String, Object> entry, Map<String, Order> result) {
+    for (Map.Entry<String, Object> field : entry.entrySet()) {
+      if (field.getValue() instanceof Map) {
+        Column column = findCubeColumn(table, field.getKey());
+        flattenCubeOrderBy(
+            column.getRefTable(),
+            prefix + column.getName() + ".",
+            (Map<String, Object>) field.getValue(),
+            result);
+      } else if (SqlCubeQuery.COUNT_FIELD.equals(field.getKey())) {
+        result.put(prefix + SqlCubeQuery.COUNT_FIELD, (Order) field.getValue());
+      } else {
+        result.put(
+            prefix + findCubeColumn(table, field.getKey()).getName(), (Order) field.getValue());
+      }
+    }
+  }
+
+  private static Column findCubeColumn(TableMetadata table, String id) {
+    return findColumnById(table, id)
+        .orElseThrow(() -> new MolgenisException("Unknown order by column id: " + id));
   }
 
   private GraphQLNamedOutputType createTableGroupByType(TableMetadata table) {

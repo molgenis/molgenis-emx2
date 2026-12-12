@@ -401,6 +401,12 @@ public class SqlQuery extends QueryBean {
     return field(jooq.select(field(agg)).from(from.asTable(ITEM)));
   }
 
+  /** The rows of the table that match filter and search, as the row query selects them. */
+  SelectConditionStep<Record> filteredRows(
+      SqlTableMetadata table, String alias, Filter filter, String[] searchTerms) {
+    return jsonFilterQuery(table, List.of(asterisk()), null, alias, alias, filter, searchTerms);
+  }
+
   // overload for backwards compatibility with other uses of this part
   private SelectConditionStep<Record> jsonFilterQuery(
       SqlTableMetadata table,
@@ -919,7 +925,7 @@ public class SqlQuery extends QueryBean {
         .as(convertToCamelCase(groupBy.getColumn()));
   }
 
-  private static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
+  static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
 
     Table<Record> result = table.getJooqTable();
     TableMetadata inheritedTable = table.getInheritedTable();
@@ -1059,7 +1065,7 @@ public class SqlQuery extends QueryBean {
     return join;
   }
 
-  private Condition refJoinCondition(Column column, String tableAlias, String subAlias) {
+  Condition refJoinCondition(Column column, String tableAlias, String subAlias) {
     List<Condition> foreignKeyMatch = new ArrayList<>();
 
     if (column.isRef()) {

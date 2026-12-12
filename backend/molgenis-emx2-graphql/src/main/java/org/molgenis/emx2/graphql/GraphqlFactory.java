@@ -107,6 +107,9 @@ public final class GraphqlFactory {
         if (tableField.hasGroupByPermission(table)) {
           queryBuilder.field(tableField.tableGroupByField(table));
         }
+        if (tableField.hasViewPermission(table) && !table.getPrimaryKeyColumns().isEmpty()) {
+          queryBuilder.field(tableField.tableCubeField(table));
+        }
       }
     }
     mutationBuilder.field(tableField.insertMutation(schema));
