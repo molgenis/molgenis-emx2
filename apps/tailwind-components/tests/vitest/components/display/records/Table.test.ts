@@ -1,5 +1,7 @@
 import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useRouter } from "#imports";
 import Table from "../../../../../app/components/display/records/Table.vue";
 import ValueEMX2 from "../../../../../app/components/value/EMX2.vue";
 import type { IColumn, IRow } from "../../../../../../metadata-utils/src/types";
@@ -22,6 +24,10 @@ const rows: IRow[] = [
 ];
 
 describe("records/Table.vue", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("renders one table row per record, with the title in the first cell", () => {
     const wrapper = mount(Table, {
       props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
@@ -51,29 +57,28 @@ describe("records/Table.vue", () => {
     expect(ageCells[0].props("data")).toBe(3);
   });
 
-  it("wraps the title in a NuxtLink when linkTo is passed", () => {
-    const wrapper = mount(Table, {
+  it("links the title to linkTo's route, navigating client-side", async () => {
+    const push = vi.spyOn(useRouter(), "push").mockResolvedValue(undefined);
+    const wrapper = await mountSuspended(Table, {
       props: {
         rows,
         titleColumn: nameColumn,
         columns: [ageColumn],
         linkTo: (row: IRow) => `/records/${row.name}`,
       },
-      global: {
-        stubs: {
-          NuxtLink: {
-            props: ["to"],
-            template: '<a data-nuxt-link :href="to"><slot /></a>',
-          },
-        },
-      },
     });
 
     const firstAnchor = wrapper.find("tbody tr td a");
+    // runs after the link's own click handler, stops the test DOM from loading the page
+    firstAnchor.element.addEventListener("click", (event) =>
+      event.preventDefault()
+    );
+    await firstAnchor.trigger("click");
+
     expect(firstAnchor.attributes("href")).toBe("/records/Tweety");
-    expect(firstAnchor.attributes()).toHaveProperty("data-nuxt-link");
     expect(firstAnchor.text()).toBe("Tweety");
     expect(firstAnchor.classes()).toContain("underline");
+    expect(push.mock.calls.map(([to]) => to)).toEqual(["/records/Tweety"]);
   });
 
   it("renders no anchor when linkTo is not passed", () => {
