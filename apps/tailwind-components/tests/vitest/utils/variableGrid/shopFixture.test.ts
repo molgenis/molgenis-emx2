@@ -14,6 +14,30 @@ function kinds(cells: ReadonlyMap<string, ReadonlyMap<string, Count>>) {
   );
 }
 
+describe("generatedShopFixture topics", () => {
+  const { topics, variables } = generatedShopFixture(15, 100, 3);
+
+  it("has 10 main topics with 5 subtopics each, and variables only under subtopics", () => {
+    const roots = topics.filter((t) => !t.parent);
+    expect(roots).toHaveLength(10);
+    expect(topics.filter((t) => t.parent)).toHaveLength(50);
+    for (const root of roots) {
+      expect(topics.filter((t) => t.parent?.name === root.name)).toHaveLength(
+        5
+      );
+    }
+    const rootNames = new Set(roots.map((t) => t.name));
+    const used = variables.flatMap((v) => v.keywords ?? []).map((k) => k.name);
+    expect(used.some((name) => rootNames.has(name))).toBe(false);
+  });
+
+  it("names the subtopics so that a person can type them", () => {
+    expect(topics.map((t) => t.name)).toEqual(
+      expect.arrayContaining(["Area 1", "Topic 7"])
+    );
+  });
+});
+
 describe("smallShopFixture", () => {
   const fixture = smallShopFixture(15);
 

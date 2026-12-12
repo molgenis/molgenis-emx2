@@ -699,4 +699,173 @@ describe("variable grid table", () => {
       );
     });
   });
+
+  describe("main topics on the page scroll", () => {
+    const sub = (name: string, topic: string): IGridVariable => ({
+      table: { name: "Shop" },
+      name,
+      label: `Variable ${name}`,
+      keywords: [{ name: topic }],
+    });
+    const tree = [
+      { name: "Main1" },
+      { name: "Sub1a", parent: { name: "Main1" } },
+      { name: "Sub1b", parent: { name: "Main1" } },
+      { name: "Main2" },
+      { name: "Sub2a", parent: { name: "Main2" } },
+    ];
+    const vars = [
+      sub("v1", "Sub1a"),
+      sub("v2", "Sub1a"),
+      sub("v3", "Sub1b"),
+      sub("v4", "Sub2a"),
+    ];
+    const cnt: ICountResult = {
+      total: counted(100),
+      cells: new Map(vars.map((v) => [vKey(v.name), row({ E1: counted(9) })])),
+    };
+    const mountMain = (
+      extra: Record<string, unknown> = {},
+      search = "",
+      variablesIn = vars
+    ) =>
+      mountGrid(
+        {
+          variables: variablesIn,
+          counts: cnt,
+          mainTopics: true,
+          pageScroll: true,
+          filters: { ...filters, search, topicTree: tree },
+          ...extra,
+        },
+        new Set(),
+        false
+      );
+    const heads = (grid: Grid) =>
+      grid
+        .findAll("tbody th[aria-expanded]")
+        .map(
+          (h) =>
+            `${h.text().split("\n")[0]!.trim()}:${h.attributes(
+              "aria-expanded"
+            )}`
+        );
+    const names = (grid: Grid) =>
+      grid
+        .findAll("tbody th[scope=row]")
+        .map((h) => h.text().match(/^v\d/)?.[0])
+        .filter((x) => x !== undefined);
+    const scrollPageTo = async (top: number, height = 800) => {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: height,
+      });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        top: -top,
+      } as DOMRect);
+      window.dispatchEvent(new Event("scroll"));
+      await nextTick();
+    };
+    beforeEach(() => {
+      vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(window, "innerHeight");
+    });
+
+    it("opens the first main topic with all its subtopic headings and variables", async () => {
+      const grid = await mountMain();
+      expect(heads(grid).map((h) => h.split(" ")[0])).toEqual([
+        "Main1:true",
+        "Sub1a:true",
+        "Sub1b:true",
+        "Main2:false",
+      ]);
+      expect(names(grid)).toEqual(["v1", "v2", "v3"]);
+    });
+
+    it("opens another main topic and closes the first, and leaves subtopic headings unfolded", async () => {
+      const grid = await mountMain();
+      await grid
+        .findAll("button")
+        .find((b) => b.text() === "Sub1a")
+        ?.trigger("click");
+      expect(names(grid)).toEqual(["v1", "v2", "v3"]);
+      await grid
+        .findAll("button")
+        .find((b) => b.text() === "Main2")
+        ?.trigger("click");
+      expect(names(grid)).toEqual(["v4"]);
+    });
+
+    it("opens every topic with a match while searching", async () => {
+      const grid = await mountMain({}, "Variable");
+      expect(names(grid)).toEqual(["v1", "v2", "v3", "v4"]);
+    });
+
+    it.each([
+      ["a main topic heading", 0, "Main1 › Subtopics"],
+      ["a variable under a subtopic", 96, "Main1 › Sub1a"],
+      ["a variable under the next subtopic", 192, "Main1 › Sub1b"],
+    ])("shows the breadcrumb of the top row: %s", async (_c, top, expected) => {
+      const grid = await mountMain();
+      await scrollPageTo(top);
+      expect(
+        grid
+          .findAll("[data-grid-band] summary")
+          .map((x) => x.text())
+          .join(" › ")
+      ).toBe(expected);
+    });
+
+    it("tells what is in view and what comes next", async () => {
+      const grid = await mountMain();
+      await scrollPageTo(96);
+      const events = grid.emitted("topicInView")!;
+      expect(events.at(-1)).toEqual([
+        {
+          topic: "Sub1a",
+          main: "Main1",
+          sub: "Sub1a",
+          nextSub: "Sub1b",
+          nextMain: "Main2",
+        },
+      ]);
+    });
+
+    it("renders only the rows around the page scroll position", async () => {
+      const many = Array.from({ length: 300 }, (_, i) => sub(`m${i}`, "Sub1a"));
+      const cntMany: ICountResult = {
+        total: counted(100),
+        cells: new Map(
+          many.map((v) => [vKey(v.name), row({ E1: counted(9) })])
+        ),
+      };
+      const grid = await mountMain({ counts: cntMany }, "", many);
+      await scrollPageTo(7200);
+      const indexes = grid
+        .findAll("tbody tr[aria-rowindex]")
+        .map((r) => Number(r.attributes("aria-rowindex")));
+      expect(indexes.length).toBeLessThan(40);
+      expect(Math.min(...indexes)).toBeGreaterThan(100);
+      expect(Math.max(...indexes)).toBeLessThan(200);
+    });
+
+    it("lists the main topics and the subtopics of the open one in the breadcrumb menus and jumps on a choice", async () => {
+      const grid = await mountMain();
+      const menus = grid.findAll("[data-grid-band] details");
+      expect(
+        menus.map((m) => m.findAll("button").map((b) => b.text()))
+      ).toEqual([
+        ["Main1", "Main2"],
+        ["Sub1a", "Sub1b"],
+      ]);
+      await menus[0]!.findAll("button")[1]!.trigger("click");
+      await flushPromises();
+      expect(heads(grid)[0]).toContain("Main1:false");
+      expect(names(grid)).toEqual(["v4"]);
+      expect(document.activeElement?.textContent).toContain("Main2");
+    });
+  });
 });
