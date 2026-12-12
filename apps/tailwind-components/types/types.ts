@@ -96,6 +96,7 @@ export type ButtonType =
   | "secondary"
   | "tertiary"
   | "text"
+  | "link"
   | "outline"
   | "filterWell"
   | "inline";

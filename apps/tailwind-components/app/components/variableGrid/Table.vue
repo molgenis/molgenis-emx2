@@ -118,6 +118,14 @@ const topics = computed(() => [
   ...otherTopicGroups.value,
   ...(hasOther.value ? [{ name: OTHER_TOPIC }] : []),
 ]);
+const topicLinks = computed(
+  () =>
+    new Map(
+      topics.value
+        .filter((t) => t.ontologyTermURI)
+        .map((t) => [t.name, t.ontologyTermURI])
+    )
+);
 const filtered = computed(() => ({ ...props.filters, counts: props.counts }));
 const rows = computed(() => visibleRows(props.variables, filtered.value));
 const events = computed(() =>
@@ -960,7 +968,7 @@ const columnCount = (event: string) =>
                   @update:model-value="toggle({ kind: 'all' })"
                 />
                 <span v-else class="h-5 w-5 shrink-0" aria-hidden="true"></span>
-                <span class="flex flex-col text-body-xs leading-tight">
+                <span class="flex flex-col leading-tight">
                   <span class="whitespace-nowrap">
                     Collection events
                     <span aria-hidden="true">→</span>
@@ -1043,7 +1051,7 @@ const columnCount = (event: string) =>
                     :style="indent(depth)"
                   >
                     <Button
-                      type="text"
+                      type="link"
                       size="tiny"
                       :icon="
                         expanded.has(entry.name) ? 'caret-down' : 'caret-right'
@@ -1054,6 +1062,19 @@ const columnCount = (event: string) =>
                       } ${topicLabel(entry.name)}`"
                       :aria-expanded="expanded.has(entry.name)"
                       @click="toggleTopic(entry.name)"
+                    />
+                    <Button
+                      v-if="topicLinks.get(entry.name)"
+                      type="link"
+                      size="tiny"
+                      icon="info"
+                      :iconOnly="true"
+                      :href="topicLinks.get(entry.name)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      :label="`More about ${topicLabel(
+                        entry.name
+                      )} (opens in a new tab)`"
                     />
                     <span class="text-body-sm font-normal">
                       · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
@@ -1111,7 +1132,7 @@ const columnCount = (event: string) =>
                   :style="indent(row.depth)"
                 >
                   <Button
-                    type="text"
+                    type="link"
                     size="tiny"
                     tabindex="-1"
                     :icon="
@@ -1124,6 +1145,19 @@ const columnCount = (event: string) =>
                     :aria-busy="busyTopic === row.topic || undefined"
                     :class="{ 'animate-pulse': busyTopic === row.topic }"
                     @click="toggleTopic(row.topic)"
+                  />
+                  <Button
+                    v-if="topicLinks.get(row.topic)"
+                    type="link"
+                    size="tiny"
+                    icon="info"
+                    :iconOnly="true"
+                    :href="topicLinks.get(row.topic)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :label="`More about ${topicLabel(
+                      row.topic
+                    )} (opens in a new tab)`"
                   />
                   <span class="text-body-sm font-normal">
                     · {{ countLabel(topicTotals.get(row.topic) ?? 0) }}

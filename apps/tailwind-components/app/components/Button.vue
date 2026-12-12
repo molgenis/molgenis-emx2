@@ -56,6 +56,7 @@ const COLOR_MAPPING: Record<ButtonType, string> = {
   tertiary:
     "tracking-widest uppercase rounded-alt font-display bg-button-tertiary text-button-tertiary border-button-tertiary hover:bg-button-tertiary-hover hover:text-button-tertiary-hover hover:border-button-tertiary-hover",
   text: "group px-2 flex items-center text-button-text hover:bg-hover hover:text-link-hover cursor-pointer disabled:cursor-not-allowed disabled:text-button-text-disabled disabled:hover:bg-transparent border-none h-auto",
+  link: "group px-2 flex items-center text-link hover:bg-hover hover:text-link-hover cursor-pointer disabled:cursor-not-allowed disabled:text-button-text-disabled disabled:hover:bg-transparent border-none h-auto",
   outline:
     "tracking-widest uppercase rounded-alt font-display bg-button-outline text-button-outline border-button-outline hover:bg-button-outline-hover hover:text-button-outline-hover hover:border-button-outline-hover",
   filterWell:
@@ -136,7 +137,9 @@ const tag = computed(() => (props.href ? "a" : "button"));
 // the disabled: variant is needed to win over the base and hover: color classes
 const disabledClasses = computed(() => {
   if (!props.disabled) return "";
-  return props.type === "text" || props.type === "inline"
+  return props.type === "text" ||
+    props.type === "link" ||
+    props.type === "inline"
     ? "cursor-not-allowed"
     : "cursor-not-allowed disabled:bg-button-disabled disabled:text-button-disabled disabled:border-button-disabled";
 });
