@@ -77,11 +77,11 @@ describe("selectionSummary", () => {
 
 describe("summaryLine", () => {
   it.each([
-    [[], "0 variables · 0 collection events · 0 cells"],
-    [[cell("T", "a", "e1")], "1 variable · 1 collection event · 1 cell"],
+    [[], "Nothing selected yet"],
+    [[cell("T", "a", "e1")], "Selected 1 variable from 1 collection event"],
     [
       [cell("T", "a", "e1"), cell("T", "b", "e2"), cell("T", "b", "e1")],
-      "2 variables · 2 collection events · 3 cells",
+      "Selected 2 variables from 2 collection events",
     ],
   ])("reads %j", (keys, expected) => {
     expect(

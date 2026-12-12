@@ -30,7 +30,7 @@ const chips = (w: ReturnType<typeof mountSummary>, list: string) =>
 describe("SelectionSummary", () => {
   it("shows the counts and a chip per variable and per collection event", () => {
     const w = mountSummary(3);
-    expect(w.text()).toContain("3 variables · 1 collection event · 3 cells");
+    expect(w.text()).toContain("Selected 3 variables from 1 collection event");
     expect(chips(w, "variables")).toEqual([
       "Variable 0",
       "Variable 1",

@@ -39,9 +39,14 @@ const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
 export function summaryLine(summary: ISelectionSummary): string {
-  return [
-    plural(summary.variables.length, "variable", "variables"),
-    plural(summary.events.length, "collection event", "collection events"),
-    plural(summary.cells, "cell", "cells"),
-  ].join(" · ");
+  if (summary.cells === 0) return "Nothing selected yet";
+  return `Selected ${plural(
+    summary.variables.length,
+    "variable",
+    "variables"
+  )} from ${plural(
+    summary.events.length,
+    "collection event",
+    "collection events"
+  )}`;
 }
