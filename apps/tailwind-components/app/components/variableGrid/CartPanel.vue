@@ -124,7 +124,7 @@ function removeVariable(variable: IVariableRef, events: string[]) {
 
     <template #footer>
       <div class="flex items-center gap-4 py-4">
-        <Button type="primary" label="Request" disabled />
+        <Button type="primary" label="Sign in to request" disabled />
         <p class="text-body-sm text-title-contrast">
           Requesting is not available yet.
         </p>
