@@ -81,12 +81,12 @@ describe("cellsInScope", () => {
       [key("fruit", "e1")],
     ],
     [
-      "a cell below threshold has no count",
+      "a cell below threshold has data",
       { kind: "cell", cell: { variable: "fruit", collectionEvent: "e2" } },
-      [],
+      [key("fruit", "e2")],
     ],
     [
-      "a cell without data has no count",
+      "a cell without data",
       { kind: "cell", cell: { variable: "empty", collectionEvent: "e1" } },
       [],
     ],
@@ -96,17 +96,17 @@ describe("cellsInScope", () => {
       [],
     ],
     [
-      "a row, over visible columns with a count",
+      "a row, over visible columns with data",
       { kind: "row", variable: "bmi" },
       [key("bmi", "e1"), key("bmi", "e2")],
     ],
     [
-      "a row skips cells below threshold and hidden columns",
+      "a row skips hidden columns",
       { kind: "row", variable: "fruit" },
-      [key("fruit", "e1")],
+      [key("fruit", "e1"), key("fruit", "e2")],
     ],
     [
-      "a column skips hidden rows and cells without a count",
+      "a column skips hidden rows and cells without data",
       { kind: "column", collectionEvent: "e1" },
       [key("bmi", "e1"), key("fruit", "e1")],
     ],
@@ -114,7 +114,12 @@ describe("cellsInScope", () => {
     [
       "a topic covers its child topics and skips hidden rows",
       { kind: "topic", topic: "Lifestyle" },
-      [key("bmi", "e1"), key("bmi", "e2"), key("fruit", "e1")],
+      [
+        key("bmi", "e1"),
+        key("bmi", "e2"),
+        key("fruit", "e1"),
+        key("fruit", "e2"),
+      ],
     ],
     [
       "the second topic of a variable under two topics",
@@ -124,20 +129,26 @@ describe("cellsInScope", () => {
     [
       "a variable set, skipping hidden rows",
       { kind: "set", set: "S1" },
-      [key("fruit", "e1")],
+      [key("fruit", "e1"), key("fruit", "e2")],
     ],
     [
       "all",
       { kind: "all" },
-      [key("bmi", "e1"), key("bmi", "e2"), key("fruit", "e1")],
+      [
+        key("bmi", "e1"),
+        key("bmi", "e2"),
+        key("fruit", "e1"),
+        key("fruit", "e2"),
+      ],
     ],
     [
-      "everything, ignoring hiding but needing a count",
+      "everything, ignoring hiding but needing data",
       { kind: "everything" },
       [
         key("bmi", "e1"),
         key("bmi", "e2"),
         key("fruit", "e1"),
+        key("fruit", "e2"),
         key("fruit", "e3"),
         key("hidden", "e1"),
         key("hidden", "e2"),
