@@ -25,4 +25,16 @@ describe("SearchBar", () => {
     await wrapper.find('input[type="checkbox"]').setValue(true);
     expect(wrapper.emitted("update:exact")).toEqual([[true]]);
   });
+
+  it.each([
+    ["", false],
+    ["b", true],
+    ["bm", true],
+    [" bm ", true],
+    ["bmi", false],
+  ])("shows the minimum length hint for %j: %s", (search, shown) => {
+    const hint = mountBar(search).find("[data-search-hint]");
+    expect(hint.exists()).toBe(shown);
+    if (shown) expect(hint.text()).toBe("Type at least 3 characters");
+  });
 });

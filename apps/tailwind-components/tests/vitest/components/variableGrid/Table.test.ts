@@ -1,5 +1,5 @@
 import { enableAutoUnmount, mount, type DOMWrapper } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
 import {
@@ -363,6 +363,56 @@ describe("variable grid table", () => {
       expect(document.activeElement).toBe(heading.element);
       await heading.trigger("keydown", { key: "PageDown" });
       expect(document.activeElement).toBe(rowCells(grid, 5)[2]!.element);
+    });
+  });
+
+  describe("grid size", () => {
+    const setViewport = (width: number, height: number) => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: width,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: height,
+      });
+    };
+    afterEach(() => {
+      Reflect.deleteProperty(window, "innerWidth");
+      Reflect.deleteProperty(window, "innerHeight");
+      vi.restoreAllMocks();
+    });
+
+    it.each([
+      [
+        "a desktop screen fills down to the viewport bottom",
+        1280,
+        900,
+        140,
+        "760px",
+      ],
+      ["a low viewport keeps a usable minimum", 1280, 300, 140, "240px"],
+      ["a phone fills down to the viewport bottom too", 390, 844, 140, "704px"],
+    ])("%s", async (_case, width, height, top, expected) => {
+      setViewport(width, height);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        top,
+      } as DOMRect);
+      const grid = await mountGrid();
+      const wrap = grid.find<HTMLElement>("div.overflow-auto");
+      expect(wrap.element.style.maxHeight).toBe(expected);
+    });
+
+    it("recomputes when the window resizes", async () => {
+      setViewport(1280, 900);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        top: 100,
+      } as DOMRect);
+      const grid = await mountGrid();
+      setViewport(1280, 700);
+      window.dispatchEvent(new Event("resize"));
+      const wrap = grid.find<HTMLElement>("div.overflow-auto");
+      expect(wrap.element.style.maxHeight).toBe("600px");
     });
   });
 
