@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type {
   IGridVariable,
   IGridFilters,
@@ -48,7 +48,7 @@ const spec = `
 
 ## Test Checklist
 - [ ] Every facet value changes the counts
-- [ ] Tick a cell, a row, a column, a topic, a variable set (a parent row) and all through the event headers
+- [ ] Tick a cell, a row, a column, a topic, a parent variable and all through the event headers
 - [ ] The cart keeps hidden cells; Clear and Remove work
 - [ ] Opening the cart closes the variable panel
 - [ ] Scroll the page: header, heading stack and names column stay; scroll the grid sideways with the scrollbar, shift+wheel and a trackpad
@@ -110,11 +110,34 @@ const toggleHidden = () => {
   showWithoutData.value = !showWithoutData.value;
 };
 const collapsed = ref(false);
+const showFiltersButton = ref<{ $el: HTMLElement } | null>(null);
+const sidebarEl = ref<HTMLElement | null>(null);
+watch(collapsed, async (isCollapsed) => {
+  await nextTick();
+  if (isCollapsed) showFiltersButton.value?.$el.focus();
+  else
+    sidebarEl.value
+      ?.querySelector<HTMLElement>(
+        "#filter-sidebar-content input, #filter-sidebar-content button, #filter-sidebar-content select"
+      )
+      ?.focus();
+});
 const manager = ref(false);
-const open = ref<"variable" | "set" | "cart" | "filters">();
-const shownSet = ref<string>();
-const setVariables = computed(() =>
-  fixture.value.variables.filter((v) => v.variableSet?.name === shownSet.value)
+const open = ref<"variable" | "parent" | "cart" | "filters">();
+const shownParent = ref<string>();
+const viaParent = ref(false);
+const subvariables = computed(() =>
+  fixture.value.variables.filter(
+    (v) => v.parentVariable?.name === shownParent.value
+  )
+);
+const shownParentInfo = computed(() =>
+  shownParent.value
+    ? {
+        name: shownParent.value,
+        label: subvariables.value[0]?.parentVariable?.label,
+      }
+    : undefined
 );
 const grid = ref<InstanceType<typeof Table>>();
 const pageEl = ref<HTMLElement>();
@@ -166,13 +189,20 @@ watch(
   { flush: "sync" }
 );
 
-function openSet(set: string) {
-  shownSet.value = set;
-  open.value = "set";
+function openParent(parent: string) {
+  shownParent.value = parent;
+  shown.value = undefined;
+  viaParent.value = false;
+  open.value = "variable";
 }
 function openVariable(variable: IGridVariable) {
   shown.value = variable;
+  viaParent.value = false;
   open.value = "variable";
+}
+function selectSubvariable(variable: IGridVariable) {
+  shown.value = variable;
+  viaParent.value = true;
 }
 function removeFromCart(removed: ICell[]) {
   const keys = new Set(removed.map(cellKey));
@@ -266,7 +296,9 @@ function addAllVariables() {
         </FilterSidebarContent>
       </DefineFilters>
       <div
-        class="sticky z-40 hidden shrink-0 items-start gap-4 overflow-y-auto overscroll-contain lg:flex"
+        ref="sidebarEl"
+        class="sticky z-40 hidden shrink-0 items-start gap-4 overflow-y-auto overscroll-contain"
+        :class="{ 'lg:flex': !collapsed }"
         :style="{
           top: `${stickyTop}px`,
           maxHeight: `calc(100vh - ${stickyTop}px)`,
@@ -295,6 +327,16 @@ function addAllVariables() {
             size="small"
             label="Filters"
             @click="open = 'filters'"
+          />
+          <Button
+            v-if="collapsed"
+            ref="showFiltersButton"
+            class="max-lg:hidden order-first"
+            type="outline"
+            size="small"
+            icon="filter"
+            label="Show filters"
+            @click="collapsed = false"
           />
           <Button
             v-if="manager && searching"
@@ -326,7 +368,7 @@ function addAllVariables() {
           :stickyTop="stickyTop"
           :manager="manager"
           @variable-click="openVariable"
-          @set-click="openSet"
+          @parent-click="openParent"
           @toggleHidden="toggleHidden"
           @showAll="selectedOnly = false"
           @clearSearch="search = ''"
@@ -358,22 +400,14 @@ function addAllVariables() {
     >
       <ReuseFilters />
     </Modal>
-    <Modal
-      :visible="open === 'set'"
-      type="right"
-      :title="shownSet"
-      :subtitle="`${setVariables.length} variables`"
-      @update:visible="open = $event ? 'set' : undefined"
-    >
-      <ul class="p-8 text-title-contrast">
-        <li v-for="v in setVariables" :key="v.name">
-          {{ v.label ?? v.name }} ({{ v.name }})
-        </li>
-      </ul>
-    </Modal>
     <VariablePanel
       :visible="open === 'variable'"
       :variable="shown"
+      :parent="shownParentInfo"
+      :subvariables="subvariables"
+      :backTo="viaParent ? shownParentInfo?.label ?? shownParent : undefined"
+      @select="selectSubvariable"
+      @back="shown = undefined"
       :variableUrl="
         shown &&
         `https://example.org/variables/${shown.table.name}/${shown.name}`

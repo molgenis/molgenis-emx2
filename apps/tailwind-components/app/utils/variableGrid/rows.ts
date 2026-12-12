@@ -147,8 +147,8 @@ export type TableRow =
   | { kind: "topic"; topic: string; depth: number; collapsed: boolean }
   | { kind: "header"; topic: string; depth: number }
   | {
-      kind: "set";
-      set: string;
+      kind: "parent";
+      parent: string;
       topic?: string;
       depth: number;
       collapsed: boolean;
@@ -160,17 +160,17 @@ export type TableRow =
       depth: number;
     };
 
-export function setCollapseKey(topic: string | undefined, set: string) {
-  return JSON.stringify([topic ?? null, set]);
+export function parentCollapseKey(topic: string | undefined, parent: string) {
+  return JSON.stringify([topic ?? null, parent]);
 }
 
 export function tableRows(
   rows: IGridVariable[],
   topics: ITopic[],
   collapsedTopics: ReadonlySet<string>,
-  collapsedSets: ReadonlySet<string>,
+  collapsedParents: ReadonlySet<string>,
   topicHeaders = false,
-  openSets?: ReadonlySet<string>
+  openParents?: ReadonlySet<string>
 ): TableRow[] {
   const known = new Set(topics.map((t) => t.name));
   const byTopic = new Map<string, IGridVariable[]>();
@@ -199,29 +199,29 @@ export function tableRows(
     depth: number
   ): TableRow[] {
     const out: TableRow[] = [];
-    const seenSets = new Set<string>();
+    const seenParents = new Set<string>();
     const headerBeforeBlock = () => {
       const previous = out.at(-1);
       if (!topicHeaders || topic === undefined) return;
-      if (previous?.kind === "variable" || previous?.kind === "set") return;
+      if (previous?.kind === "variable" || previous?.kind === "parent") return;
       out.push({ kind: "header", topic, depth: depth - 1 });
     };
     for (const variable of variables) {
-      const set = variable.variableSet?.name;
-      if (set === undefined) {
+      const parent = variable.parentVariable?.name;
+      if (parent === undefined) {
         headerBeforeBlock();
         out.push({ kind: "variable", variable, topic, depth });
-      } else if (!seenSets.has(set)) {
-        seenSets.add(set);
-        const key = setCollapseKey(topic, set);
-        const collapsed = openSets
-          ? !openSets.has(key)
-          : collapsedSets.has(key);
+      } else if (!seenParents.has(parent)) {
+        seenParents.add(parent);
+        const key = parentCollapseKey(topic, parent);
+        const collapsed = openParents
+          ? !openParents.has(key)
+          : collapsedParents.has(key);
         headerBeforeBlock();
-        out.push({ kind: "set", set, topic, depth, collapsed });
+        out.push({ kind: "parent", parent, topic, depth, collapsed });
         if (!collapsed) {
           for (const member of variables) {
-            if (member.variableSet?.name === set) {
+            if (member.parentVariable?.name === parent) {
               out.push({
                 kind: "variable",
                 variable: member,
@@ -443,17 +443,19 @@ export function openTopicState(
   topics: ITopic[],
   order: string[],
   defaultMain: string | undefined,
-  holdsSets: ReadonlySet<string> = new Set()
+  holdsParents: ReadonlySet<string> = new Set()
 ): ITopicOpen {
   const main = rootOf(topic, topics);
   const current = state.main === undefined ? defaultMain : state.main;
   const opened = new Set(main === current ? state.opened : []);
   for (const name of topicPath(topic, topics)) opened.add(name);
-  let only = holdsSets.has(topic) ? undefined : loneChild(topic, topics, order);
+  let only = holdsParents.has(topic)
+    ? undefined
+    : loneChild(topic, topics, order);
   for (
     ;
     only !== undefined;
-    only = holdsSets.has(only) ? undefined : loneChild(only, topics, order)
+    only = holdsParents.has(only) ? undefined : loneChild(only, topics, order)
   ) {
     opened.add(only);
   }
@@ -467,7 +469,7 @@ export function openTopicExclusive(
   topics: ITopic[],
   order: string[],
   defaultMain: string | undefined,
-  holdsSets: ReadonlySet<string> = new Set()
+  holdsParents: ReadonlySet<string> = new Set()
 ): ITopicOpen {
   const next = openTopicState(
     state,
@@ -475,7 +477,7 @@ export function openTopicExclusive(
     topics,
     order,
     defaultMain,
-    holdsSets
+    holdsParents
   );
   const parent = topics.find((t) => t.name === topic)?.parent?.name;
   const closing = new Set(
@@ -503,10 +505,17 @@ export function toggleTopicState(
   topics: ITopic[],
   order: string[],
   defaultMain: string | undefined,
-  holdsSets: ReadonlySet<string> = new Set()
+  holdsParents: ReadonlySet<string> = new Set()
 ): ITopicOpen {
   if (!expanded) {
-    return openTopicState(state, topic, topics, order, defaultMain, holdsSets);
+    return openTopicState(
+      state,
+      topic,
+      topics,
+      order,
+      defaultMain,
+      holdsParents
+    );
   }
   if (rootOf(topic, topics) === topic) {
     return { main: null, opened: state.opened };

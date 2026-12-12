@@ -14,7 +14,7 @@ const focusRing =
 
 const props = defineProps<{
   variable?: IGridVariable;
-  set?: { name: string; size: number; collapsed: boolean };
+  parent?: { name: string; label?: string; size: number; collapsed: boolean };
   depth: number;
   rowIndex: number;
   events: string[];
@@ -27,7 +27,12 @@ const props = defineProps<{
   disabled: boolean;
 }>();
 const title = computed(
-  () => props.set?.name ?? props.variable?.label ?? props.variable?.name ?? ""
+  () =>
+    props.parent?.label ??
+    props.parent?.name ??
+    props.variable?.label ??
+    props.variable?.name ??
+    ""
 );
 const display = computed(() =>
   props.variable?.label
@@ -35,11 +40,20 @@ const display = computed(() =>
     : title.value
 );
 const subtitle = computed(() =>
-  props.set
-    ? `${props.set.size} ${props.set.size === 1 ? "variable" : "variables"}`
+  props.parent
+    ? props.parent.label
+      ? props.parent.name
+      : undefined
     : props.variable?.label
     ? props.variable.name
     : undefined
+);
+const subvariablesLabel = computed(() =>
+  props.parent
+    ? `${props.parent.size} ${
+        props.parent.size === 1 ? "subvariable" : "subvariables"
+      }`
+    : ""
 );
 function countOf(event: string): Count {
   return props.counts?.get(event) ?? NO_DATA;
@@ -68,8 +82,8 @@ function toggleCell(event: string) {
 }
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
-  setClick: [];
-  toggleSet: [];
+  parentClick: [];
+  toggleParent: [];
   toggleCell: [collectionEvent: string];
   toggleRow: [];
 }>();
@@ -88,17 +102,23 @@ const emit = defineEmits<{
       :data-row="rowIndex"
       data-col="0"
       tabindex="-1"
-      :aria-expanded="set ? !set.collapsed : undefined"
+      :aria-expanded="parent ? !parent.collapsed : undefined"
       class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
       :class="focusRing"
       @keydown.enter.shift.self.prevent="
-        set ? emit('setClick') : emit('variableClick', variable!)
+        parent ? emit('parentClick') : emit('variableClick', variable!)
       "
       @keydown.enter.exact.self.prevent="
-        set ? emit('toggleSet') : emit('variableClick', variable!)
+        parent ? emit('toggleParent') : emit('variableClick', variable!)
       "
       @keydown.space.exact.self.prevent="emit('toggleRow')"
     >
+      <span
+        v-if="depth > 0"
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-y-0 border-l"
+        :style="{ left: `calc(0.5rem + ${depth * 1.25 - 0.6}rem)` }"
+      ></span>
       <span
         class="flex max-h-14 items-center gap-2 overflow-hidden"
         :style="{ paddingLeft: `${depth * 1.25}rem` }"
@@ -107,7 +127,9 @@ const emit = defineEmits<{
           size="small"
           tabindex="-1"
           :aria-label="
-            set ? `Select variable set ${title}` : `Select ${display}`
+            parent
+              ? `Select ${title} and its subvariables`
+              : `Select ${display}`
           "
           :model-value="checked"
           :indeterminate="indeterminate"
@@ -118,37 +140,55 @@ const emit = defineEmits<{
           <button
             type="button"
             tabindex="-1"
-            class="flex max-w-full items-start gap-1 text-left leading-5 text-link hover:underline"
-            :aria-expanded="set ? !set.collapsed : undefined"
-            @click="set ? emit('toggleSet') : emit('variableClick', variable!)"
+            class="max-w-full text-left leading-5 text-link hover:underline"
+            @click="
+              parent ? emit('parentClick') : emit('variableClick', variable!)
+            "
           >
-            <BaseIcon
-              v-if="set"
-              :name="set.collapsed ? 'caret-right' : 'caret-down'"
-              :width="16"
-              aria-hidden="true"
-              class="shrink-0"
-            />
             <span class="line-clamp-2">{{ title }}</span>
           </button>
           <span
             v-if="subtitle"
-            class="max-w-full truncate text-body-sm leading-4 text-table-row opacity-70"
-            :class="{ 'font-mono': !set }"
+            class="max-w-full truncate font-mono text-body-sm leading-4 text-table-row opacity-70"
+            :title="subtitle"
+            >{{ subtitle }}</span
           >
-            {{ subtitle }}
-          </span>
         </span>
-        <Button
-          type="link"
-          size="tiny"
-          icon="info"
-          :iconOnly="true"
-          tabindex="-1"
-          class="shrink-0"
-          :label="`Details of ${title}`"
-          @click="set ? emit('setClick') : emit('variableClick', variable!)"
-        />
+        <span class="flex shrink-0 flex-col items-end self-start">
+          <span class="flex h-5 items-center">
+            <Button
+              type="link"
+              size="tiny"
+              icon="info"
+              :iconOnly="true"
+              tabindex="-1"
+              class="shrink-0"
+              :label="`Details of ${title}`"
+              @click="
+                parent ? emit('parentClick') : emit('variableClick', variable!)
+              "
+            />
+          </span>
+          <button
+            v-if="parent"
+            type="button"
+            tabindex="-1"
+            class="flex h-4 items-center whitespace-nowrap p-0 text-body-sm leading-4 text-link hover:underline"
+            :aria-expanded="!parent.collapsed"
+            :aria-label="`${
+              parent.collapsed ? 'Show' : 'Hide'
+            } ${subvariablesLabel} of ${title}`"
+            :title="subvariablesLabel"
+            @click="emit('toggleParent')"
+          >
+            {{ parent.size }}
+            <BaseIcon
+              :name="parent.collapsed ? 'caret-down' : 'caret-up'"
+              :width="16"
+              aria-hidden="true"
+            />
+          </button>
+        </span>
       </span>
     </th>
     <template v-for="(event, col) in events" :key="event">

@@ -43,7 +43,7 @@ describe("selection", () => {
       table: { name: "T" },
       name: "fruit",
       keywords: [{ name: "Diet" }],
-      variableSet: { name: "S1" },
+      parentVariable: { name: "S1" },
     },
     {
       table: { name: "T" },
@@ -54,7 +54,7 @@ describe("selection", () => {
       table: { name: "T" },
       name: "hidden",
       keywords: [{ name: "Diet" }],
-      variableSet: { name: "S1" },
+      parentVariable: { name: "S1" },
     },
     { table: { name: "T" }, name: "empty", keywords: [{ name: "Diet" }] },
   ];
@@ -179,28 +179,28 @@ describe("selection", () => {
         [],
       ],
       [
-        "one event of a variable set inside a topic",
+        "one event of a parent variable inside a topic",
         {
-          kind: "setEvent",
+          kind: "parentEvent",
           topic: "Lifestyle",
-          set: "S1",
+          parent: "S1",
           collectionEvent: "e2",
         },
         [key("fruit", "e2")],
       ],
       [
-        "one event of a set that is not in the topic",
+        "one event of a parent that is not in the topic",
         {
-          kind: "setEvent",
+          kind: "parentEvent",
           topic: "Anthropometry",
-          set: "S1",
+          parent: "S1",
           collectionEvent: "e1",
         },
         [],
       ],
       [
-        "a variable set, skipping hidden rows",
-        { kind: "set", set: "S1" },
+        "a parent variable, skipping hidden rows",
+        { kind: "parent", parent: "S1" },
         [key("fruit", "e1"), key("fruit", "e2")],
       ],
       [
@@ -431,12 +431,12 @@ describe("groupCart", () => {
       ]);
     });
 
-    it("lists the child variables of a variable set, not the set", () => {
+    it("lists the child variables of a parent variable, not the parent", () => {
       const inSet: IGridVariable[] = ["a", "b"].map((name) => ({
         table: { name: "T" },
         name,
         keywords: [{ name: "Anthropometry" }],
-        variableSet: { name: "Body" },
+        parentVariable: { name: "Body" },
       }));
       const groups = groupCart(
         sel(["a", "e1"], ["b", "e2"]),

@@ -42,7 +42,7 @@ import {
   rowsByTopic,
   scrollTopFor,
   searchExpanded,
-  setCollapseKey,
+  parentCollapseKey,
   tableRows,
   toggleTopicState,
   topicLabel,
@@ -79,7 +79,7 @@ const props = defineProps<{
 const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
-  setClick: [set: string];
+  parentClick: [parent: string];
   toggleHidden: [];
   showAll: [];
   clearSearch: [];
@@ -96,8 +96,8 @@ const focusRing =
 const hintId = useId();
 
 const topicState = ref<ITopicOpen>(FRESH_TOPICS);
-const collapsedSets = ref<ReadonlySet<string>>(new Set());
-const openedSets = ref<ReadonlySet<string>>(new Set());
+const collapsedParents = ref<ReadonlySet<string>>(new Set());
+const openedParents = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLElement | null>(null);
 const barEl = ref<HTMLElement | null>(null);
@@ -179,12 +179,12 @@ watch(
   () => [props.filters.search, props.filters.exact],
   () => (searchCollapsed.value = new Set())
 );
-const setMembers = computed(() => {
+const partsOf = computed(() => {
   const known = new Set(topics.value.map((t) => t.name));
   const members = new Map<string, IGridVariable[]>();
   for (const v of rows.value) {
-    const set = v.variableSet?.name;
-    if (set === undefined) continue;
+    const parent = v.parentVariable?.name;
+    if (parent === undefined) continue;
     const names = (v.keywords ?? [])
       .map((k) => k.name)
       .filter((n) => known.has(n));
@@ -192,7 +192,7 @@ const setMembers = computed(() => {
       ? names.map((n) => (hasOther.value ? otherOwner(n) : n))
       : [hasOther.value ? OTHER_TOPIC : undefined];
     for (const topic of new Set(owners)) {
-      const key = setCollapseKey(topic, set);
+      const key = parentCollapseKey(topic, parent);
       const list = members.get(key);
       if (list) list.push(v);
       else members.set(key, [v]);
@@ -205,14 +205,14 @@ function otherOwner(topic: string): string {
   return topics.value.some((t) => t.name === group) ? group : topic;
 }
 const NO_TOPICS: ReadonlySet<string> = new Set();
-const setCounts = computed(() => {
+const parentCounts = computed(() => {
   const cache = new Map<string, ReadonlyMap<string, Count>>();
   const cells = props.counts?.cells;
   return (key: string): ReadonlyMap<string, Count> => {
     let result = cache.get(key);
     if (result) return result;
     const best = new Map<string, Count>();
-    for (const member of setMembers.value.get(key) ?? []) {
+    for (const member of partsOf.value.get(key) ?? []) {
       const own = cells?.get(idOf(member));
       for (const [event, count] of own ?? []) {
         const seen = best.get(event);
@@ -257,9 +257,9 @@ const body = computed(() =>
     rows.value,
     topics.value,
     collapsedTopics.value,
-    collapsedSets.value,
+    collapsedParents.value,
     true,
-    searching.value ? undefined : openedSets.value
+    searching.value ? undefined : openedParents.value
   )
 );
 const emptyMessage = computed(() =>
@@ -316,7 +316,7 @@ function inView(scope: SelectionScope) {
       inside
     );
   }
-  if (scope.kind === "setEvent" && scope.topic !== undefined) {
+  if (scope.kind === "parentEvent" && scope.topic !== undefined) {
     const variables = topicRowsMap.value.get(scope.topic) ?? [];
     return cellsInScope(
       { ...scope, topic: undefined },
@@ -329,13 +329,13 @@ const keySets = new WeakMap<string[], Set<string>>();
 const BIG_SCOPE = 5000;
 function stateIn(keys: string[]): CheckState {
   if (keys.length < BIG_SCOPE) return stateOf(selection.value, keys);
-  let set = keySets.get(keys);
-  if (!set) {
-    set = new Set(keys);
-    keySets.set(keys, set);
+  let parent = keySets.get(keys);
+  if (!parent) {
+    parent = new Set(keys);
+    keySets.set(keys, parent);
   }
   let selected = 0;
-  for (const key of selection.value) if (set.has(key)) selected += 1;
+  for (const key of selection.value) if (parent.has(key)) selected += 1;
   if (selected === 0) return "unchecked";
   return selected === keys.length ? "checked" : "indeterminate";
 }
@@ -419,8 +419,8 @@ function keyOf(variable: IGridVariable, collectionEvent: string): string {
   }
   return key;
 }
-function toggleIn(set: ReadonlySet<string>, value: string): Set<string> {
-  const next = new Set(set);
+function toggleIn(parent: ReadonlySet<string>, value: string): Set<string> {
+  const next = new Set(parent);
   if (!next.delete(value)) next.add(value);
   return next;
 }
@@ -471,33 +471,33 @@ function applyToggleState(topic: string) {
     NO_TOPICS
   );
 }
-function toggleSet(topic: string | undefined, set: string) {
-  const key = setCollapseKey(topic, set);
+function toggleParent(topic: string | undefined, parent: string) {
+  const key = parentCollapseKey(topic, parent);
   if (!searching.value) {
-    openedSets.value = toggleIn(openedSets.value, key);
-  } else collapsedSets.value = toggleIn(collapsedSets.value, key);
+    openedParents.value = toggleIn(openedParents.value, key);
+  } else collapsedParents.value = toggleIn(collapsedParents.value, key);
 }
-function setBox(topic: string | undefined, set: string) {
-  const scope: SelectionScope = { kind: "set", set };
+function parentBox(topic: string | undefined, parent: string) {
+  const scope: SelectionScope = { kind: "parent", parent };
   const { modelValue, ...rest } = box(scope);
   return { ...rest, checked: modelValue };
 }
-function setMask(topic: string | undefined, set: string): string {
+function parentMask(topic: string | undefined, parent: string): string {
   return events.value
     .map((collectionEvent) => {
       const state = stateIn(
-        keysOf({ kind: "setEvent", topic, set, collectionEvent })
+        keysOf({ kind: "parentEvent", topic, parent, collectionEvent })
       );
       return state === "checked" ? "1" : state === "indeterminate" ? "2" : "0";
     })
     .join("");
 }
-function toggleSetCell(
+function toggleParentCell(
   topic: string | undefined,
-  set: string,
+  parent: string,
   collectionEvent: string
 ) {
-  toggle({ kind: "setEvent", topic, set, collectionEvent });
+  toggle({ kind: "parentEvent", topic, parent, collectionEvent });
 }
 function toggleCell(variable: IGridVariable, collectionEvent: string) {
   toggle({
@@ -509,8 +509,8 @@ function rowKey(row: TableRow): string {
   switch (row.kind) {
     case "topic":
       return JSON.stringify([row.kind, row.topic]);
-    case "set":
-      return JSON.stringify([row.kind, row.topic, row.set]);
+    case "parent":
+      return JSON.stringify([row.kind, row.topic, row.parent]);
     case "header":
       return JSON.stringify([row.kind, row.topic]);
     case "variable":
@@ -897,7 +897,7 @@ const columnCount = (event: string) =>
     </p>
     <p v-else :id="hintId" class="sr-only">
       Arrow keys move, Space selects, Enter opens or expands, Shift and Enter
-      show the details of a variable set.
+      show the details of a parent variable.
     </p>
     <div
       v-if="!emptyMessage"
@@ -1234,31 +1234,34 @@ const columnCount = (event: string) =>
               </template>
             </tr>
             <VariableGridTableBodyRow
-              v-else-if="row.kind === 'set'"
-              :set="{
-                name: row.set,
+              v-else-if="row.kind === 'parent'"
+              :parent="{
+                name: row.parent,
+                label: partsOf.get(
+                  parentCollapseKey(row.topic, row.parent)
+                )?.[0]?.parentVariable?.label,
                 size:
-                  setMembers.get(setCollapseKey(row.topic, row.set))?.length ??
-                  0,
+                  partsOf.get(parentCollapseKey(row.topic, row.parent))
+                    ?.length ?? 0,
                 collapsed: row.collapsed,
               }"
               :depth="0"
               :row-index="windowStart + offset + 1"
               :events="events"
-              :counts="setCounts(setCollapseKey(row.topic, row.set))"
+              :counts="parentCounts(parentCollapseKey(row.topic, row.parent))"
               :pending="pending"
               :threshold="threshold"
-              :mask="setMask(row.topic, row.set)"
-              v-bind="setBox(row.topic, row.set)"
-              @toggle-set="toggleSet(row.topic, row.set)"
-              @set-click="emit('setClick', row.set)"
-              @toggle-cell="toggleSetCell(row.topic, row.set, $event)"
-              @toggle-row="toggle({ kind: 'set', set: row.set })"
+              :mask="parentMask(row.topic, row.parent)"
+              v-bind="parentBox(row.topic, row.parent)"
+              @toggle-parent="toggleParent(row.topic, row.parent)"
+              @parent-click="emit('parentClick', row.parent)"
+              @toggle-cell="toggleParentCell(row.topic, row.parent, $event)"
+              @toggle-row="toggle({ kind: 'parent', parent: row.parent })"
             />
             <VariableGridTableBodyRow
               v-else
               :variable="row.variable"
-              :depth="row.variable.variableSet ? 1 : 0"
+              :depth="row.variable.parentVariable ? 1 : 0"
               :row-index="windowStart + offset + 1"
               :events="events"
               :counts="countsOf(row.variable)"

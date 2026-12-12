@@ -11,7 +11,7 @@ export interface IGridVariable {
   keywords?: { name: string }[];
   permittedValues?: { value: string; label: string }[];
   instruments?: { name: string }[];
-  variableSet?: { name: string };
+  parentVariable?: { name: string; label?: string };
 }
 export interface IGridCollectionEvent {
   name: string;
@@ -56,11 +56,11 @@ export type SelectionScope =
   | { kind: "column"; collectionEvent: string }
   | { kind: "topic"; topic: string }
   | { kind: "topicEvent"; topic: string; collectionEvent: string }
-  | { kind: "set"; set: string }
+  | { kind: "parent"; parent: string }
   | {
-      kind: "setEvent";
+      kind: "parentEvent";
       topic?: string;
-      set: string;
+      parent: string;
       collectionEvent: string;
     }
   | { kind: "all" }

@@ -127,7 +127,7 @@ interface ISmallVariable {
   topics: string[];
   events: string[];
   percent: number;
-  variableSet?: string;
+  parentVariable?: { name: string; label: string };
   permittedValues?: { value: string; label: string }[];
 }
 
@@ -137,9 +137,15 @@ const SMALL_LABELS: Record<string, string> = {
   weight: "Body weight",
   bmi: "Body mass index",
   waist: "Waist circumference",
-  systolic: "Systolic blood pressure",
-  diastolic: "Diastolic blood pressure",
-  pulse: "Resting pulse",
+  bp_1: "Blood pressure measurement 1",
+  bp_2: "Blood pressure measurement 2",
+  bp_3: "Blood pressure measurement 3",
+  ecg_lead_i: "ECG lead I",
+  ecg_lead_ii: "ECG lead II",
+  ecg_lead_iii: "ECG lead III",
+  energy_fruit: "Energy intake from fruit",
+  energy_bread: "Energy intake from bread",
+  energy_dairy: "Energy intake from dairy",
   ecg_rhythm: "ECG rhythm",
   grip_strength: "Hand grip strength",
   lung_volume: "Lung volume",
@@ -157,7 +163,6 @@ const SMALL_VARIABLES: ISmallVariable[] = [
     topics: ["Body measures"],
     events: all,
     percent: 90,
-    variableSet: "Anthropometry",
   },
   {
     name: "weight",
@@ -165,7 +170,6 @@ const SMALL_VARIABLES: ISmallVariable[] = [
     topics: ["Body measures"],
     events: all,
     percent: 90,
-    variableSet: "Anthropometry",
   },
   {
     name: "bmi",
@@ -173,7 +177,6 @@ const SMALL_VARIABLES: ISmallVariable[] = [
     topics: ["Body measures", "Heart health"],
     events: all,
     percent: 85,
-    variableSet: "Anthropometry",
     permittedValues: [
       { value: "1", label: "Underweight" },
       { value: "2", label: "Healthy weight" },
@@ -186,32 +189,23 @@ const SMALL_VARIABLES: ISmallVariable[] = [
     topics: ["Body measures"],
     events: ["1A", "2A"],
     percent: 60,
-    variableSet: "Anthropometry",
   },
-  {
-    name: "systolic",
+  ...[1, 2, 3].map((n, k) => ({
+    name: `bp_${n}`,
     table: "Core",
     topics: ["Heart health"],
-    events: all,
-    percent: 80,
-    variableSet: "Blood pressure",
-  },
-  {
-    name: "diastolic",
+    events: k < 2 ? all : ["1A", "1B", "2A"],
+    percent: 80 - k * 5,
+    parentVariable: { name: "blood_pressure", label: "Blood pressure" },
+  })),
+  ...["I", "II", "III"].map((lead) => ({
+    name: `ecg_lead_${lead.toLowerCase()}`,
     table: "Core",
     topics: ["Heart health"],
-    events: all,
-    percent: 80,
-    variableSet: "Blood pressure",
-  },
-  {
-    name: "pulse",
-    table: "Core",
-    topics: ["Heart health"],
-    events: ["1A", "1B", "2A"],
-    percent: 70,
-    variableSet: "Blood pressure",
-  },
+    events: ["2A", "3A"],
+    percent: 8,
+    parentVariable: { name: "ecg_lead", label: "ECG lead" },
+  })),
   {
     name: "ecg_rhythm",
     table: "Core",
@@ -287,6 +281,14 @@ const SMALL_VARIABLES: ISmallVariable[] = [
     events: all,
     percent: 90,
   },
+  ...["fruit", "bread", "dairy"].map((food) => ({
+    name: `energy_${food}`,
+    table: "Questionnaire",
+    topics: ["Diet"],
+    events: all,
+    percent: 85,
+    parentVariable: { name: "energy_intake", label: "Energy intake" },
+  })),
   {
     name: "coffee_cups",
     table: "Questionnaire",
@@ -419,7 +421,7 @@ export function smallShopFixture(threshold: number): IShopFixture {
       keywords: v.topics.map((name) => ({ name })),
       instruments: [{ name: `${v.table} instrument` }],
       ...(v.permittedValues && { permittedValues: v.permittedValues }),
-      ...(v.variableSet && { variableSet: { name: v.variableSet } }),
+      ...(v.parentVariable && { parentVariable: v.parentVariable }),
     })),
     topics: SMALL_TOPICS,
     collectionEvents: SMALL_EVENTS,
@@ -448,14 +450,31 @@ function selectionShare(selection: IFacetSelection, events: string[]): number {
   );
 }
 
-function generatedSet(i: number, topic: number): string | undefined {
-  const block = Math.floor(i / 50) % 3;
-  if (topic === 51) return "Set 51";
+const PARENT_LABELS = [
+  "ECG lead",
+  "Blood pressure measurement",
+  "Energy intake",
+  "Lung function trial",
+  "Grip strength trial",
+];
+
+function generatedParent(
+  i: number,
+  topic: number
+): { name: string; label: string; part: number } | undefined {
+  const round = Math.floor(i / 50);
+  const block = round % 3;
+  const parent = (suffix: string) => ({
+    name: `parent_${topic}${suffix}`,
+    label: PARENT_LABELS[(topic + block) % PARENT_LABELS.length]!,
+    part: Math.floor(round / 3) + 1,
+  });
+  if (topic === 51) return parent("");
   if (topic === 1 || topic === 21) {
-    return block < 2 ? `Set ${topic}${block === 0 ? "a" : "b"}` : undefined;
+    return block < 2 ? parent(block === 0 ? "a" : "b") : undefined;
   }
   if (topic === 11 || topic === 31 || topic === 41) {
-    return block === 0 ? `Set ${topic}` : undefined;
+    return block === 0 ? parent("") : undefined;
   }
   return undefined;
 }
@@ -486,13 +505,14 @@ export function generatedShopFixture(
   const variables: IGridVariable[] = Array.from({ length: size }, (_, i) => {
     const lone = i % 370 === 1;
     const topic = lone ? 51 : (i % 50) + 1;
+    const parent = generatedParent(i, topic);
     return {
       table: { name: "Generated" },
       name: `var${i + 1}`,
-      label: `Variable ${i + 1}`,
+      label: parent ? `${parent.label} ${parent.part}` : `Variable ${i + 1}`,
       keywords: [{ name: `Topic ${topic}` }],
-      ...(generatedSet(i, topic) && {
-        variableSet: { name: generatedSet(i, topic)! },
+      ...(parent && {
+        parentVariable: { name: parent.name, label: parent.label },
       }),
     };
   });

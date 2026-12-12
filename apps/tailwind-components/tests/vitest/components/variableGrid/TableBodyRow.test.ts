@@ -84,3 +84,56 @@ describe("grid cell", () => {
     expect(empty.emitted("toggleCell")).toBeUndefined();
   });
 });
+
+describe("parent variable row", () => {
+  const mountParent = (collapsed: boolean, size = 3) =>
+    mount(TableBodyRow, {
+      props: {
+        parent: {
+          name: "blood_pressure",
+          label: "Blood pressure",
+          size,
+          collapsed,
+        },
+        depth: 0,
+        rowIndex: 0,
+        events: ["1A"],
+        pending: false,
+        mask: "0",
+        checked: false,
+        indeterminate: false,
+        disabled: false,
+      },
+      global: { stubs: { InputCheckbox: false } },
+    });
+
+  it("shows the label, then the name, and a compact toggle with the count", () => {
+    const row = mountParent(true);
+    const th = row.find("th");
+    expect(th.text()).toContain("Blood pressure");
+    expect(th.text()).toContain("blood_pressure");
+    const toggle = th.find("button[aria-expanded]");
+    expect(toggle.text()).toBe("3");
+    expect(toggle.attributes("title")).toBe("3 subvariables");
+    expect(toggle.attributes("aria-label")).toBe(
+      "Show 3 subvariables of Blood pressure"
+    );
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+  });
+
+  it("says Hide when open, emits toggleParent, and never puts the toggle inside the label button", async () => {
+    const row = mountParent(false, 1);
+    const toggle = row.find("button[aria-expanded]");
+    expect(toggle.attributes("aria-label")).toBe(
+      "Hide 1 subvariable of Blood pressure"
+    );
+    await toggle.trigger("click");
+    expect(row.emitted("toggleParent")).toEqual([[]]);
+    const label = row
+      .findAll("button")
+      .find((b) => b.text() === "Blood pressure")!;
+    expect(label.find("button").exists()).toBe(false);
+    await label.trigger("click");
+    expect(row.emitted("parentClick")).toEqual([[]]);
+  });
+});
