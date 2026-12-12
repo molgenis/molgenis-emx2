@@ -32,7 +32,6 @@ import {
   windowOf,
 } from "../../utils/variableGrid/gridWindow";
 import { collapseScrollTarget } from "../../utils/variableGrid/collapseScroll";
-import { eventCellKeys } from "../../utils/variableGrid/eventCells";
 import {
   countLabel,
   formatNumber,
@@ -342,45 +341,34 @@ function scopeId(scope: SelectionScope): string {
     ? `row:${variableKey(scope.variable)}`
     : JSON.stringify(scope);
 }
-const columnKeys = computed(() => {
-  return new Map<string, string[]>();
-});
 function keysOf(scope: SelectionScope): string[] {
-  const cache = scope.kind === "column" ? columnKeys.value : scopeKeys.value;
   const id = scopeId(scope);
-  let keys = cache.get(id);
+  let keys = scopeKeys.value.get(id);
   if (!keys) {
-    const cells = toRaw(props.counts ?? NO_COUNTS).cells;
-    if (scope.kind === "column") {
-      keys = eventCellKeys(rows.value, scope.collectionEvent, cells, idOf);
-    } else if (scope.kind === "topic") {
-      const inTopic = topicRowsMap.value.get(scope.topic) ?? [];
-      keys = events.value.flatMap((event) =>
-        eventCellKeys(inTopic, event, cells, idOf)
-      );
-    } else if (scope.kind === "setEvent") {
-      keys = eventCellKeys(
-        (scope.topic === undefined
-          ? rows.value
-          : topicRowsMap.value.get(scope.topic) ?? []
-        ).filter((v) => v.variableSet?.name === scope.set),
-        scope.collectionEvent,
-        cells,
-        idOf
-      );
-    } else if (scope.kind === "topicEvent") {
-      keys = eventCellKeys(
-        topicRowsMap.value.get(scope.topic) ?? [],
-        scope.collectionEvent,
-        cells,
-        idOf
-      );
-    } else {
-      keys = cellsInScope(scope, view.value).map(cellKey);
-    }
-    cache.set(id, keys);
+    keys = inView(scope).map(cellKey);
+    scopeKeys.value.set(id, keys);
   }
   return keys;
+}
+function inView(scope: SelectionScope) {
+  if (scope.kind === "topic" || scope.kind === "topicEvent") {
+    const variables = topicRowsMap.value.get(scope.topic) ?? [];
+    const inside = { ...view.value, variables };
+    return cellsInScope(
+      scope.kind === "topic"
+        ? { kind: "all" }
+        : { kind: "column", collectionEvent: scope.collectionEvent },
+      inside
+    );
+  }
+  if (scope.kind === "setEvent" && scope.topic !== undefined) {
+    const variables = topicRowsMap.value.get(scope.topic) ?? [];
+    return cellsInScope(
+      { ...scope, topic: undefined },
+      { ...view.value, variables }
+    );
+  }
+  return cellsInScope(scope, view.value);
 }
 const keySets = new WeakMap<string[], Set<string>>();
 const BIG_SCOPE = 5000;

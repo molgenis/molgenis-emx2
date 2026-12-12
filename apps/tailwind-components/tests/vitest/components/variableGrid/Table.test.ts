@@ -313,6 +313,20 @@ describe("variable grid table", () => {
     }
   );
 
+  it("limits the column checkbox to the rows that the search leaves", async () => {
+    const grid = await mountGrid({
+      variables: variables.map((v) => ({
+        ...v,
+        label: v.name === "v1" ? "Alpha" : "Beta",
+      })),
+    });
+    await grid.setProps({ filters: { ...filters, search: "alp" } });
+    const column = box(grid, "Select E1");
+    expect(column.attributes("aria-label")).toBe("Select E1 (1 cells)");
+    await column.setValue(true);
+    expect(lastSelection(grid)).toEqual([key("v1", "E1")]);
+  });
+
   it("shows a partly selected heading as indeterminate", async () => {
     const grid = await mountGrid({}, new Set([key("v3", "E1")]));
     const all = box(grid, "Select all").element as HTMLInputElement;
