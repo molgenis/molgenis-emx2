@@ -48,6 +48,24 @@ describe("groupCart", () => {
     ]);
   });
 
+  it("lists the child variables of a variable set, not the set", () => {
+    const inSet: IGridVariable[] = ["a", "b"].map((name) => ({
+      table: { name: "T" },
+      name,
+      keywords: [{ name: "Anthropometry" }],
+      variableSet: { name: "Body" },
+    }));
+    const groups = groupCart(
+      sel(["a", "e1"], ["b", "e2"]),
+      inSet,
+      topics,
+      events
+    );
+    expect(
+      groups.map((g) => [g.topic, g.variables.map((v) => v.variable.name)])
+    ).toEqual([["Anthropometry", ["a", "b"]]]);
+  });
+
   it("shows a variable under two topics under both, in topic order", () => {
     expect(cart(sel(["bmi", "e1"]))).toEqual([
       {

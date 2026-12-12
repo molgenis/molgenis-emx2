@@ -74,6 +74,24 @@ interface ISmallVariable {
 }
 
 const all = SMALL_EVENTS;
+const SMALL_LABELS: Record<string, string> = {
+  height: "Body height",
+  weight: "Body weight",
+  bmi: "Body mass index",
+  waist: "Waist circumference",
+  systolic: "Systolic blood pressure",
+  diastolic: "Diastolic blood pressure",
+  pulse: "Resting pulse",
+  ecg_rhythm: "ECG rhythm",
+  grip_strength: "Hand grip strength",
+  lung_volume: "Lung volume",
+  cholesterol: "Total cholesterol",
+  glucose: "Fasting glucose",
+};
+const humanLabel = (name: string) => {
+  const text = name.replaceAll("_", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 const SMALL_VARIABLES: ISmallVariable[] = [
   {
     name: "height",
@@ -332,7 +350,7 @@ export function smallShopFixture(threshold: number): IShopFixture {
     variables: SMALL_VARIABLES.map((v) => ({
       table: { name: v.table },
       name: v.name,
-      label: v.name.replaceAll("_", " "),
+      label: SMALL_LABELS[v.name] ?? humanLabel(v.name),
       description: `Invented description of ${v.name.replaceAll("_", " ")}.`,
       originalLanguageDescription: `Verzonnen omschrijving van ${v.name.replaceAll(
         "_",

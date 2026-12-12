@@ -129,5 +129,9 @@ const emit = defineEmits<{
       :label="`${display} at ${event}`"
       @toggle="emit('toggleCell', event)"
     />
+    <td
+      aria-hidden="true"
+      class="relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover p-0"
+    ></td>
   </tr>
 </template>

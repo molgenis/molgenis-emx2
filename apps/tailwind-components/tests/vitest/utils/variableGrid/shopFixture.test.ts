@@ -41,6 +41,12 @@ describe("generatedShopFixture topics", () => {
 describe("smallShopFixture", () => {
   const fixture = smallShopFixture(15);
 
+  it("gives variables a human label that differs from the name", () => {
+    expect(fixture.variables.every((v) => v.label && v.label !== v.name)).toBe(
+      true
+    );
+  });
+
   it("has about 30 variables in 2 tables, 5 collection events and 2 variable sets", () => {
     expect(fixture.variables.length).toBeGreaterThanOrEqual(30);
     expect(new Set(fixture.variables.map((v) => v.table.name)).size).toBe(2);

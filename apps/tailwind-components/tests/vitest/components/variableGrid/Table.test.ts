@@ -128,6 +128,7 @@ describe("variable grid table", () => {
       "v1",
       "v1 at E110",
       "v1 at E2<threshold",
+      "",
     ]);
     expect(grid.findAll("th").map((h) => h.text())).toEqual(
       expect.arrayContaining([
@@ -1257,8 +1258,20 @@ describe("variable grid table", () => {
         mountFresh(vars, tree, { counts: withEvents(vars), ...extra });
       const headerNumbers = (grid: Grid) =>
         grid
-          .findAll("thead th[role=columnheader] .text-body-sm")
+          .findAll(
+            "thead th[role=columnheader] span[title] > [aria-hidden=true]"
+          )
           .map((h) => h.text());
+
+      it("names each header count as participants in the event", async () => {
+        const grid = await mountWith({ threshold: 15 });
+        expect(
+          grid.findAll("thead span[title]").map((e) => e.attributes("title"))
+        ).toEqual([
+          "900 participants in E1",
+          "fewer than 15 participants in E2",
+        ]);
+      });
 
       it("shows the participants of each event and keeps them when topics close", async () => {
         const grid = await mountWith({ threshold: 15 });
@@ -1337,13 +1350,36 @@ describe("variable grid table", () => {
         });
       });
 
+      it("labels the corner with the participants axis and the variable count in view", async () => {
+        const grid = await mountWith();
+        const corner = grid.find("thead th").text().replace(/\s+/g, " ");
+        expect(corner).toContain("Collection events (participants) →");
+        expect(corner).toMatch(/Variables \(\d+\) ↓/);
+      });
+
+      it("ends every row with an empty filler cell that takes the remaining width", async () => {
+        const grid = await mountWith();
+        await clickHeading(grid, "Main1");
+        await clickHeading(grid, "Sub1a");
+        const rows = grid
+          .findAll("tbody tr[role=row]")
+          .filter((r) => r.findAll("th,td").length > 1);
+        expect(rows.length).toBeGreaterThan(0);
+        for (const r of [grid.find("thead tr"), ...rows]) {
+          const last = r.findAll("th,td").at(-1)!;
+          expect(last.attributes("aria-hidden")).toBe("true");
+          expect(last.text()).toBe("");
+        }
+      });
+
       it("gives every event column the same fixed width", async () => {
         const grid = await mountWith();
         const cols = grid
           .findAll("colgroup col")
           .map((c) => c.attributes("style"));
-        expect(cols.length).toBe(3);
-        expect(new Set(cols.slice(1)).size).toBe(1);
+        expect(cols.length).toBe(4);
+        expect(new Set(cols.slice(1, -1)).size).toBe(1);
+        expect(cols.at(-1)).toBeUndefined();
         expect(grid.find("table").classes()).toContain("table-fixed");
       });
     });
