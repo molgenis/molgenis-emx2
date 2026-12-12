@@ -9,7 +9,12 @@ const mountRow = (
 ) =>
   mount(TableBodyRow, {
     props: {
-      variable: { name: "bmi", label: "BMI", keywords: [] },
+      variable: {
+        table: { name: "T" },
+        name: "bmi",
+        label: "BMI",
+        keywords: [],
+      },
       depth: 0,
       rowIndex: 0,
       events: ["1A"],
