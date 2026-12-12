@@ -47,6 +47,7 @@ const CELL_RENDER_LIMIT = 10;
 const props = defineProps<{
   metadata?: IColumn;
   data?: columnValue;
+  plain?: boolean;
 }>();
 
 const cellRef = ref<HTMLElement | null>(null);
@@ -58,6 +59,7 @@ const emit = defineEmits<{
 }>();
 
 onMounted(async () => {
+  if (props.plain) return;
   await nextTick();
   setIsEllipsisActive();
   if (cellRef.value) {

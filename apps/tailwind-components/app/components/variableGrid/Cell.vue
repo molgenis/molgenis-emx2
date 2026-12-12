@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { Count } from "../../../types/variableGrid";
 import { formatNumber } from "../../utils/variableGrid/topicCounts";
+import TableCellEMX2 from "../table/CellEMX2.vue";
 
 const props = defineProps<{
   count?: Count;
@@ -27,11 +28,12 @@ function toggle() {
 </script>
 
 <template>
-  <td
+  <TableCellEMX2
+    plain
     role="gridcell"
     tabindex="-1"
     v-bind="ariaAttrs"
-    class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
+    class="min-h-6 min-w-6 after:border-theme group-hover:bg-hover px-2 py-1 text-left text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
     :class="{ 'cursor-pointer': hasData, 'bg-hover': selected }"
     @click="toggle"
     @keydown.space.exact.self.prevent="toggle"
@@ -70,5 +72,5 @@ function toggle() {
       </template>
       <template v-else>&lt;threshold</template>
     </span>
-  </td>
+  </TableCellEMX2>
 </template>
