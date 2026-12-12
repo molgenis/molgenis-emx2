@@ -74,51 +74,74 @@ class TestGraphqlCube {
     schema.create(table("Instruments").setTableType(TableType.ONTOLOGIES));
     schema.getTable("Instruments").insert(row(NAME, "BP"), row(NAME, "BMI"));
     schema.create(
-        table("Participants", column("id").setPkey(), column("weight").setType(INT)),
+        table(
+            "Participants",
+            column("id").setPkey(),
+            column("weight").setType(INT),
+            column("big").setType(INT)),
         table(
             "Records",
             column("id").setPkey(),
             column("participant").setType(REF).setRefTable("Participants"),
             column("instrument").setType(ONTOLOGY).setRefTable("Instruments"),
-            column("score").setType(DECIMAL)));
+            column("score").setType(DECIMAL)),
+        table(
+            "Notes",
+            column("id").setPkey(),
+            column("participant").setType(REF).setRefTable("Participants")));
     schema
         .getTable("Participants")
         .getMetadata()
-        .add(column("records").setType(REFBACK).setRefTable("Records").setRefBack("participant"));
+        .add(column("records").setType(REFBACK).setRefTable("Records").setRefBack("participant"))
+        .add(column("notes").setType(REFBACK).setRefTable("Notes").setRefBack("participant"));
     schema
         .getTable("Participants")
-        .insert(row("id", "P1", "weight", 70), row("id", "P2", "weight", 80), row("id", "P3"));
+        .insert(
+            row("id", "P1", "weight", 70, "big", 2000000000),
+            row("id", "P2", "weight", 80, "big", 2000000000),
+            row("id", "P3"),
+            row("id", "P4", "weight", 70, "big", 1));
     schema
         .getTable("Records")
         .insert(
             row("id", "R1", "participant", "P1", "instrument", "BP", "score", 1.5),
             row("id", "R2", "participant", "P1", "instrument", "BP", "score", 2.5),
             row("id", "R3", "participant", "P2", "instrument", "BP", "score", 5.0),
-            row("id", "R4", "participant", "P2", "instrument", "BMI", "score", 7.0));
+            row("id", "R4", "participant", "P2", "instrument", "BMI", "score", 7.0),
+            row("id", "R5", "participant", "P4", "instrument", "BP", "score", 1.5));
+    schema
+        .getTable("Notes")
+        .insert(
+            row("id", "N1", "participant", "P1"),
+            row("id", "N2", "participant", "P1"),
+            row("id", "N3", "participant", "P1"),
+            row("id", "N4", "participant", "P2"));
     return database.getSchema(SCHEMA_NAME_MEASURES);
   }
 
   @Test
-  void measuresOnlyNode_doesNotSplitGroupsAndEachNodeAggregatesAtItsOwnGrain() throws IOException {
+  void measuresOnlyNodes_doNotSplitGroupsAndEachNodeAggregatesAtItsOwnGrain() throws IOException {
     JsonNode groups =
         execute(
                 measuresGraphql,
-                "{Participants_cube{_count _sum{weight} _avg{weight}"
-                    + " records{_count _sum{score} _avg{score}}}}")
+                "{Participants_cube{_count _sum{weight big} _avg{weight}"
+                    + " records{_count _sum{score} _avg{score}} notes{_count}}}")
             .get("Participants_cube");
     assertEquals(1, groups.size());
     JsonNode total = groups.get(0);
-    assertEquals(3, total.get(COUNT).asInt());
-    assertEquals(150, total.at("/_sum/weight").asInt());
+    assertEquals(4, total.get(COUNT).asInt());
+    assertEquals(220, total.at("/_sum/weight").asInt());
     assertTrue(total.at("/_sum/weight").isIntegralNumber());
-    assertEquals(75.0, total.at("/_avg/weight").asDouble(), 1e-9);
-    assertEquals(4, total.at("/records/_count").asInt());
-    assertEquals(16.0, total.at("/records/_sum/score").asDouble(), 1e-9);
-    assertEquals(4.0, total.at("/records/_avg/score").asDouble(), 1e-9);
+    assertEquals(4000000001L, total.at("/_sum/big").asLong());
+    assertEquals(220.0 / 3, total.at("/_avg/weight").asDouble(), 1e-9);
+    assertEquals(5, total.at("/records/_count").asInt());
+    assertEquals(17.5, total.at("/records/_sum/score").asDouble(), 1e-9);
+    assertEquals(3.5, total.at("/records/_avg/score").asDouble(), 1e-9);
+    assertEquals(4, total.at("/notes/_count").asInt());
   }
 
   @Test
-  void weightCountsOncePerParticipantInAGroupHoldingTwoOfTheirRecords() throws IOException {
+  void valueCountsOncePerRowNotOncePerDistinctValue() throws IOException {
     JsonNode groups =
         execute(
                 measuresGraphql,
@@ -131,17 +154,40 @@ class TestGraphqlCube {
     assertEquals(80.0, bmi.at("/_sum/weight").asDouble(), 1e-9);
     assertEquals(7.0, bmi.at("/records/_sum/score").asDouble(), 1e-9);
     JsonNode bp = groups.get(1);
-    assertEquals(2, bp.get(COUNT).asInt());
-    assertEquals(150.0, bp.at("/_sum/weight").asDouble(), 1e-9);
-    assertEquals(75.0, bp.at("/_avg/weight").asDouble(), 1e-9);
-    assertEquals(3, bp.at("/records/_count").asInt());
-    assertEquals(9.0, bp.at("/records/_sum/score").asDouble(), 1e-9);
+    assertEquals(3, bp.get(COUNT).asInt());
+    assertEquals(220.0, bp.at("/_sum/weight").asDouble(), 1e-9);
+    assertEquals(220.0 / 3, bp.at("/_avg/weight").asDouble(), 1e-9);
+    assertEquals(4, bp.at("/records/_count").asInt());
+    assertEquals(10.5, bp.at("/records/_sum/score").asDouble(), 1e-9);
     JsonNode none = groups.get(2);
     assertEquals(1, none.get(COUNT).asInt());
-    assertEquals(0, none.at("/records/_count").asInt());
-    assertTrue(isNothing(none.at("/records/_sum/score")));
-    assertTrue(isNothing(none.at("/records/_avg/score")));
     assertTrue(isNothing(none.at("/_sum/weight")));
+  }
+
+  @Test
+  void measuresOnlyNodeUnderRootWithoutMembers_hasZeroCountAndNullMeasures() throws IOException {
+    JsonNode groups =
+        execute(
+                measuresGraphql,
+                "{Participants_cube(filter:{id:{equals:\"P3\"}}){_count"
+                    + " records{_count _sum{score} _avg{score}}}}")
+            .get("Participants_cube");
+    assertEquals(1, groups.size());
+    assertEquals(1, groups.get(0).get(COUNT).asInt());
+    assertEquals(0, groups.get(0).at("/records/_count").asInt());
+    assertTrue(isNothing(groups.get(0).at("/records/_sum/score")));
+    assertTrue(isNothing(groups.get(0).at("/records/_avg/score")));
+  }
+
+  @Test
+  void measureOnRefNode_countsEachReferencedRowOnce() throws IOException {
+    JsonNode groups =
+        execute(measuresGraphql, "{Records_cube{instrument{name} participant{_sum{weight}}}}")
+            .get("Records_cube");
+    assertEquals(2, groups.size());
+    assertEquals("BMI", groups.get(0).at("/instrument/name").asText());
+    assertEquals(80, groups.get(0).at("/participant/_sum/weight").asInt());
+    assertEquals(220, groups.get(1).at("/participant/_sum/weight").asInt());
   }
 
   private static String longName(String prefix, int length) {

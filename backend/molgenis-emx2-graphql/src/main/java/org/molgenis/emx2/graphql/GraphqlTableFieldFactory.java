@@ -350,11 +350,14 @@ public class GraphqlTableFieldFactory {
     GraphQLObjectType.Builder avg = GraphQLObjectType.newObject().name(cubeType + "Avg");
     boolean any = false;
     for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
-      if (col.getColumnType().isNumericType() && !col.getColumnType().isArray()) {
+      if (col.getColumnType().isNumericType()) {
         sum.field(
             GraphQLFieldDefinition.newFieldDefinition()
                 .name(col.getIdentifier())
-                .type(graphQLTypeOf(col)));
+                .type(
+                    col.getColumnType().getBaseType() == ColumnType.DECIMAL
+                        ? Scalars.GraphQLFloat
+                        : GraphQLLong));
         avg.field(
             GraphQLFieldDefinition.newFieldDefinition()
                 .name(col.getIdentifier())
@@ -474,7 +477,7 @@ public class GraphqlTableFieldFactory {
         result.add(new SelectColumn(SqlCubeQuery.COUNT_FIELD));
       } else if (SqlCubeQuery.SUM_FIELD.equals(field.getName())
           || SqlCubeQuery.AVG_FIELD.equals(field.getName())) {
-        result.add(new SelectColumn(field.getName(), convertCubeMeasures(table, field)));
+        result.add(new SelectColumn(field.getName(), convertCubeMeasures(columnById, field)));
       } else if (column != null && column.isReference()) {
         result.add(
             new SelectColumn(
@@ -487,11 +490,7 @@ public class GraphqlTableFieldFactory {
     return result.toArray(SelectColumn[]::new);
   }
 
-  private SelectColumn[] convertCubeMeasures(TableMetadata table, SelectedField field) {
-    Map<String, Column> columnById = new HashMap<>();
-    table
-        .getColumnsIncludingSubclasses()
-        .forEach(column -> columnById.putIfAbsent(column.getIdentifier(), column));
+  private SelectColumn[] convertCubeMeasures(Map<String, Column> columnById, SelectedField field) {
     List<SelectColumn> result = new ArrayList<>();
     for (SelectedField sub : field.getSelectionSet().getImmediateFields()) {
       Column column = columnById.get(sub.getName());

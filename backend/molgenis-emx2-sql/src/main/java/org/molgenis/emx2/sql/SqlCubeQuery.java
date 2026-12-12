@@ -34,7 +34,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Counts the rows of one table, the root, per group of values found in the root and in the tables
  * linked to it. Each root counts once per group. The selection names the dimensions as a nested
- * tree, with {@code _count} on any node. The result of {@link #retrieveJSON()} is {@code
+ * tree, with {@code _count}, {@code _sum} and {@code _avg} on any node. Each node aggregates its
+ * own rows once per group, at its own key. The result of {@link #retrieveJSON()} is {@code
  * {"<table>_cube": [group, ...]}}.
  *
  * <p>Order by takes dotted paths of column names from the root, such as {@code samples.type.name}
