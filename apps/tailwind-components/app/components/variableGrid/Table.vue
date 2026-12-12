@@ -12,7 +12,7 @@ import { cellKey, refOf, variableKey } from "../../utils/variableGrid/cellKey";
 import {
   cellsInScope,
   stateOf,
-  toggleScope,
+  toggleKeys,
 } from "../../utils/variableGrid/selection";
 import {
   setCollapseKey,
@@ -98,19 +98,55 @@ const scopeKeys = computed(() => {
   void view.value;
   return new Map<string, string[]>();
 });
-function box(scope: SelectionScope) {
-  const id = JSON.stringify(scope);
+function scopeId(scope: SelectionScope): string {
+  return scope.kind === "row"
+    ? `row:${variableKey(scope.variable)}`
+    : JSON.stringify(scope);
+}
+function keysOf(scope: SelectionScope): string[] {
+  const id = scopeId(scope);
   let keys = scopeKeys.value.get(id);
   if (!keys) {
     keys = cellsInScope(scope, view.value).map(cellKey);
     scopeKeys.value.set(id, keys);
   }
+  return keys;
+}
+function box(scope: SelectionScope) {
+  const keys = keysOf(scope);
   const state = stateOf(selection.value, keys);
   return {
     modelValue: state === "checked",
     indeterminate: state === "indeterminate",
     disabled: keys.length === 0,
   };
+}
+function toggle(scope: SelectionScope) {
+  selection.value = toggleKeys(selection.value, keysOf(scope));
+}
+const variableKeys = new WeakMap<IGridVariable, string>();
+function idOf(variable: IGridVariable): string {
+  let id = variableKeys.get(variable);
+  if (id === undefined) {
+    id = variableKey(refOf(variable));
+    variableKeys.set(variable, id);
+  }
+  return id;
+}
+function countsOf(variable: IGridVariable) {
+  return props.counts?.cells.get(idOf(variable));
+}
+function maskOf(variable: IGridVariable): string {
+  return events.value
+    .map((e) => (selection.value.has(keyOf(variable, e)) ? "1" : "0"))
+    .join("");
+}
+function rowBox(variable: IGridVariable) {
+  const { modelValue, ...rest } = box({
+    kind: "row",
+    variable: refOf(variable),
+  });
+  return { ...rest, checked: modelValue };
 }
 const cellKeys = new WeakMap<IGridVariable, Map<string, string>>();
 function keyOf(variable: IGridVariable, collectionEvent: string): string {
@@ -122,14 +158,6 @@ function keyOf(variable: IGridVariable, collectionEvent: string): string {
     perEvent.set(collectionEvent, key);
   }
   return key;
-}
-function toggle(scope: SelectionScope) {
-  selection.value = toggleScope(selection.value, scope, view.value);
-}
-function countOf(variable: IGridVariable, event: string): Count {
-  return (
-    props.counts?.cells.get(variableKey(refOf(variable)))?.get(event) ?? NO_DATA
-  );
 }
 function toggleIn(set: ReadonlySet<string>, value: string): Set<string> {
   const next = new Set(set);
@@ -337,146 +365,114 @@ function onKeydown(event: KeyboardEvent) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, index) in body" :key="rowKey(row)" role="row">
-            <th
-              v-if="row.kind === 'topic'"
-              role="rowheader"
-              scope="row"
-              :colspan="events.length + 1"
-              :data-row="index + 1"
-              data-col="0"
-              tabindex="-1"
-              :aria-expanded="!row.collapsed"
-              class="border border-theme bg-content px-2 py-1 text-left font-bold text-title-contrast"
-              :class="focusRing"
-              @keydown.enter.self.prevent="toggleTopic(row.topic)"
-              @keydown.space.self.prevent="
-                toggle({ kind: 'topic', topic: row.topic })
-              "
-            >
-              <span class="flex items-center gap-2" :style="indent(row.depth)">
-                <button
-                  type="button"
-                  tabindex="-1"
-                  class="flex items-center gap-1 text-left"
-                  :aria-expanded="!row.collapsed"
-                  @click="toggleTopic(row.topic)"
-                >
-                  <BaseIcon
-                    :name="row.collapsed ? 'caret-right' : 'caret-down'"
-                    :width="16"
-                    aria-hidden="true"
-                  />
-                  {{ row.topic }}
-                </button>
-                <InputCheckbox
-                  tabindex="-1"
-                  :aria-label="`Select topic ${row.topic}`"
-                  v-bind="box({ kind: 'topic', topic: row.topic })"
-                  @update:model-value="
-                    toggle({ kind: 'topic', topic: row.topic })
-                  "
-                />
-              </span>
-            </th>
-            <th
-              v-else-if="row.kind === 'set'"
-              role="rowheader"
-              scope="row"
-              :colspan="events.length + 1"
-              :data-row="index + 1"
-              data-col="0"
-              tabindex="-1"
-              :aria-expanded="!row.collapsed"
-              class="border border-theme bg-content px-2 py-1 text-left text-title-contrast"
-              :class="focusRing"
-              @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
-              @keydown.space.self.prevent="
-                toggle({ kind: 'set', set: row.set })
-              "
-            >
-              <span class="flex items-center gap-2" :style="indent(row.depth)">
-                <button
-                  type="button"
-                  tabindex="-1"
-                  class="flex items-center gap-1 text-left"
-                  :aria-expanded="!row.collapsed"
-                  @click="toggleSet(row.topic, row.set)"
-                >
-                  <BaseIcon
-                    :name="row.collapsed ? 'caret-right' : 'caret-down'"
-                    :width="16"
-                    aria-hidden="true"
-                  />
-                  {{ row.set }}
-                </button>
-                <InputCheckbox
-                  tabindex="-1"
-                  :aria-label="`Select variable set ${row.set}`"
-                  v-bind="box({ kind: 'set', set: row.set })"
-                  @update:model-value="toggle({ kind: 'set', set: row.set })"
-                />
-              </span>
-            </th>
-            <template v-else>
+          <template v-for="(row, index) in body" :key="rowKey(row)">
+            <tr v-if="row.kind !== 'variable'" role="row">
               <th
+                v-if="row.kind === 'topic'"
                 role="rowheader"
                 scope="row"
+                :colspan="events.length + 1"
                 :data-row="index + 1"
                 data-col="0"
                 tabindex="-1"
-                class="sticky left-0 border border-theme bg-table px-2 py-1 text-left font-normal"
+                :aria-expanded="!row.collapsed"
+                class="border border-theme bg-content px-2 py-1 text-left font-bold text-title-contrast"
                 :class="focusRing"
-                @keydown.enter.self.prevent="
-                  emit('variableClick', row.variable)
-                "
+                @keydown.enter.self.prevent="toggleTopic(row.topic)"
                 @keydown.space.self.prevent="
-                  toggle({ kind: 'row', variable: refOf(row.variable) })
+                  toggle({ kind: 'topic', topic: row.topic })
                 "
               >
                 <span
                   class="flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
+                  <button
+                    type="button"
+                    tabindex="-1"
+                    class="flex items-center gap-1 text-left"
+                    :aria-expanded="!row.collapsed"
+                    @click="toggleTopic(row.topic)"
+                  >
+                    <BaseIcon
+                      :name="row.collapsed ? 'caret-right' : 'caret-down'"
+                      :width="16"
+                      aria-hidden="true"
+                    />
+                    {{ row.topic }}
+                  </button>
                   <InputCheckbox
                     tabindex="-1"
-                    :aria-label="`Select ${row.variable.name}`"
-                    v-bind="box({ kind: 'row', variable: refOf(row.variable) })"
+                    :aria-label="`Select topic ${row.topic}`"
+                    v-bind="box({ kind: 'topic', topic: row.topic })"
                     @update:model-value="
-                      toggle({ kind: 'row', variable: refOf(row.variable) })
+                      toggle({ kind: 'topic', topic: row.topic })
                     "
                   />
-                  <span class="flex flex-col items-start">
-                    <button
-                      type="button"
-                      tabindex="-1"
-                      class="text-link hover:underline"
-                      @click="emit('variableClick', row.variable)"
-                    >
-                      {{ row.variable.name }}
-                    </button>
-                    <span v-if="row.variable.label" class="text-body-sm">
-                      {{ row.variable.label }}
-                    </span>
-                  </span>
                 </span>
               </th>
-              <VariableGridCell
-                v-for="(event, col) in events"
-                :key="event"
+              <th
+                v-else-if="row.kind === 'set'"
+                role="rowheader"
+                scope="row"
+                :colspan="events.length + 1"
                 :data-row="index + 1"
-                :data-col="col + 1"
+                data-col="0"
                 tabindex="-1"
-                :count="pending ? undefined : countOf(row.variable, event)"
-                :loading="pending"
-                :threshold="threshold"
-                :selection-style="selectionStyle"
-                :selected="selection.has(keyOf(row.variable, event))"
-                :label="`${row.variable.name} at ${event}`"
-                @toggle="toggleCell(row.variable, event)"
-              />
-            </template>
-          </tr>
+                :aria-expanded="!row.collapsed"
+                class="border border-theme bg-content px-2 py-1 text-left text-title-contrast"
+                :class="focusRing"
+                @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
+                @keydown.space.self.prevent="
+                  toggle({ kind: 'set', set: row.set })
+                "
+              >
+                <span
+                  class="flex items-center gap-2"
+                  :style="indent(row.depth)"
+                >
+                  <button
+                    type="button"
+                    tabindex="-1"
+                    class="flex items-center gap-1 text-left"
+                    :aria-expanded="!row.collapsed"
+                    @click="toggleSet(row.topic, row.set)"
+                  >
+                    <BaseIcon
+                      :name="row.collapsed ? 'caret-right' : 'caret-down'"
+                      :width="16"
+                      aria-hidden="true"
+                    />
+                    {{ row.set }}
+                  </button>
+                  <InputCheckbox
+                    tabindex="-1"
+                    :aria-label="`Select variable set ${row.set}`"
+                    v-bind="box({ kind: 'set', set: row.set })"
+                    @update:model-value="toggle({ kind: 'set', set: row.set })"
+                  />
+                </span>
+              </th>
+            </tr>
+            <VariableGridTableBodyRow
+              v-else
+              :variable="row.variable"
+              :depth="row.depth"
+              :row-index="index + 1"
+              :events="events"
+              :counts="countsOf(row.variable)"
+              :pending="pending"
+              :threshold="threshold"
+              :selection-style="selectionStyle"
+              :mask="maskOf(row.variable)"
+              v-bind="rowBox(row.variable)"
+              @variable-click="emit('variableClick', row.variable)"
+              @toggle-cell="toggleCell(row.variable, $event)"
+              @toggle-row="
+                toggle({ kind: 'row', variable: refOf(row.variable) })
+              "
+            />
+          </template>
         </tbody>
       </table>
     </div>
