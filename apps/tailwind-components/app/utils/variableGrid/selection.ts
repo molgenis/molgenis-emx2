@@ -84,12 +84,10 @@ export function checkState(
   return stateOf(selection, cellsInScope(scope, view).map(cellKey));
 }
 
-export function toggleScope(
+export function toggleKeys(
   selection: ReadonlySet<string>,
-  scope: SelectionScope,
-  view: IGridView
+  keys: string[]
 ): ReadonlySet<string> {
-  const keys = cellsInScope(scope, view).map(cellKey);
   const clear = stateOf(selection, keys) === "checked";
   const next = new Set(selection);
   for (const key of keys) {
@@ -97,4 +95,12 @@ export function toggleScope(
     else next.add(key);
   }
   return next;
+}
+
+export function toggleScope(
+  selection: ReadonlySet<string>,
+  scope: SelectionScope,
+  view: IGridView
+): ReadonlySet<string> {
+  return toggleKeys(selection, cellsInScope(scope, view).map(cellKey));
 }

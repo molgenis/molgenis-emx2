@@ -285,4 +285,28 @@ describe("variable grid table", () => {
       expect(lastSelection(grid)).toEqual([key("v1", "E1")]);
     }
   );
+
+  it("re-renders only the rows whose selection changed when a cell is ticked", async () => {
+    const rendered: string[] = [];
+    const grid = mount(Table, {
+      attachTo: document.body,
+      global: {
+        mixins: [
+          {
+            updated() {
+              const variable = (this.$props as { variable?: IGridVariable })
+                .variable;
+              if (variable) rendered.push(variable.name);
+            },
+          },
+        ],
+      },
+      props: { variables, filters, counts, modelValue: new Set<string>() },
+    });
+    await rowCells(grid, 3)[1]!.find("input").setValue(true);
+    await grid.setProps({ modelValue: new Set([key("v1", "E1")]) });
+    expect(rendered).toContain("v1");
+    expect(rendered).not.toContain("v2");
+    expect(rendered).not.toContain("v3");
+  });
 });
