@@ -3,7 +3,7 @@ import type {
   CountFunction,
   ICountResult,
   IFacetSelection,
-} from "../../types/variableGrid";
+} from "../../../types/variableGrid";
 
 export function useGridCounts(
   countFunction: Ref<CountFunction>,

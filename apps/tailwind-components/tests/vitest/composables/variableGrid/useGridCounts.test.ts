@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { nextTick, ref } from "vue";
-import { useGridCounts } from "../../../app/composables/useGridCounts";
+import { useGridCounts } from "../../../../app/composables/variableGrid/useGridCounts";
 import type {
   CountFunction,
   ICountResult,
   IFacetSelection,
-} from "../../../types/variableGrid";
+} from "../../../../types/variableGrid";
 
 const result = (n: number): ICountResult => ({
   total: { kind: "count", n },

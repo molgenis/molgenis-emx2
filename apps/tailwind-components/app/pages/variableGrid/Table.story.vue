@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from "vue";
-import { useStickyPage } from "../../composables/useStickyPage";
+import { useStickyPage } from "../../composables/variableGrid/useStickyPage";
 import type {
   Count,
   ICountResult,

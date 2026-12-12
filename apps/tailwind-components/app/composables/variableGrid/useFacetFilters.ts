@@ -1,9 +1,12 @@
 import { computed, ref } from "vue";
-import type { IColumn } from "../../../metadata-utils/src/types";
-import type { FilterBarFilters, IFilterValue } from "../../types/filters";
-import type { IFacetOption, IFacetSelection } from "../../types/variableGrid";
-import type { CountedOption } from "../utils/fetchCounts";
-import { filterValueToTreeSelection } from "../utils/filterUtils";
+import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { FilterBarFilters, IFilterValue } from "../../../types/filters";
+import type {
+  IFacetOption,
+  IFacetSelection,
+} from "../../../types/variableGrid";
+import type { CountedOption } from "../../utils/fetchCounts";
+import { filterValueToTreeSelection } from "../../utils/filterUtils";
 
 export interface IFacetFiltersConfig {
   sex: IFacetOption[];

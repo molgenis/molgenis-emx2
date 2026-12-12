@@ -7,12 +7,12 @@ import type {
   IGridView,
   ICell,
 } from "../../../types/variableGrid";
-import { useFacetFilters } from "../../composables/useFacetFilters";
+import { useFacetFilters } from "../../composables/variableGrid/useFacetFilters";
 import { cellKey, isSearching } from "../../utils/variableGrid/rows";
-import { useFullWidth } from "../../composables/useFullWidth";
-import { useGridCounts } from "../../composables/useGridCounts";
-import { useStickyPage } from "../../composables/useStickyPage";
-import { useUpdateTimer } from "../../composables/useUpdateTimer";
+import { useFullWidth } from "../../composables/variableGrid/useFullWidth";
+import { useGridCounts } from "../../composables/variableGrid/useGridCounts";
+import { useStickyPage } from "../../composables/variableGrid/useStickyPage";
+import { useUpdateTimer } from "../../composables/variableGrid/useUpdateTimer";
 import {
   cellsInScope,
   selectionSummary,
