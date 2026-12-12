@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import type { ICell, IGridVariable, ITopic } from "../../../types/variableGrid";
 import { cellKey } from "../../utils/variableGrid/cellKey";
+import { selectionSummary } from "../../utils/variableGrid/selectionSummary";
 import Button from "../../components/Button.vue";
 import CartButton from "../../components/variableGrid/CartButton.vue";
 import CartPanel from "../../components/variableGrid/CartPanel.vue";
@@ -42,7 +43,11 @@ const cells: ICell[] = variables.flatMap((variable) =>
   }))
 );
 const selection = ref<ReadonlySet<string>>(new Set(cells.map(cellKey)));
-const count = computed(() => selection.value.size);
+const count = computed(
+  () =>
+    selectionSummary(selection.value, variables, collectionEvents).variables
+      .length
+);
 
 function remove(removed: ICell[]) {
   const keys = new Set(removed.map(cellKey));

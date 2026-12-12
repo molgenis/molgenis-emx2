@@ -20,10 +20,7 @@ import {
   smallShopFixture,
   type IShopFixture,
 } from "../../utils/variableGrid/shopFixture";
-import {
-  selectionSummary,
-  summaryLine,
-} from "../../utils/variableGrid/selectionSummary";
+import { selectionSummary } from "../../utils/variableGrid/selectionSummary";
 import Button from "../../components/Button.vue";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
 import InfoLink from "../../components/InfoLink.vue";
@@ -135,14 +132,13 @@ const filters = computed<IGridFilters>(() => ({
   hideWithoutData: !showWithoutData.value,
   selectedOnly: selectedOnly.value ? selection.value : undefined,
 }));
-const cartLine = computed(() =>
-  summaryLine(
+const cartCount = computed(
+  () =>
     selectionSummary(
       selection.value,
       fixture.value.variables,
       fixture.value.collectionEvents
-    )
-  )
+    ).variables.length
 );
 const searching = computed(() => isSearching(filters.value));
 const activeFilterCount = computed(
@@ -297,7 +293,7 @@ function addAllVariables() {
             :disabled="!counts"
             @click="addAllVariables"
           />
-          <CartButton :count="selection.size" @click="open = 'cart'" />
+          <CartButton :count="cartCount" @click="open = 'cart'" />
         </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
         <Table

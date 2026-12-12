@@ -66,12 +66,8 @@ describe("groupCart", () => {
     ).toEqual([["Anthropometry", ["a", "b"]]]);
   });
 
-  it("shows a variable under two topics under both, in topic order", () => {
+  it("lists a variable under two topics once, under its first topic", () => {
     expect(cart(sel(["bmi", "e1"]))).toEqual([
-      {
-        topic: "Diet",
-        variables: [{ variable: ref("bmi"), collectionEvents: ["e1"] }],
-      },
       {
         topic: "Anthropometry",
         variables: [{ variable: ref("bmi"), collectionEvents: ["e1"] }],

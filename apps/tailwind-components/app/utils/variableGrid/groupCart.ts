@@ -47,12 +47,10 @@ export function groupCart(
     const own = (variable.keywords ?? [])
       .map((k) => k.name)
       .filter((name) => known.has(name));
-    for (const topic of own.length ? own : [undefined]) {
-      groups.get(topic)!.variables.push({
-        variable: refOf(variable),
-        collectionEvents: events,
-      });
-    }
+    groups.get(own[0])!.variables.push({
+      variable: refOf(variable),
+      collectionEvents: events,
+    });
   }
   for (const [id, { variable, events }] of selected) {
     if (!listed.has(id)) {
