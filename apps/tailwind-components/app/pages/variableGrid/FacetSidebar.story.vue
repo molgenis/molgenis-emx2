@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type { ITopic } from "../../../types/variableGrid";
 import { useFacetFilters } from "../../composables/useFacetFilters";
-import { topicsToTreeNodes } from "../../utils/variableGrid/topicNodes";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
 import InfoLink from "../../components/InfoLink.vue";
 import Checkbox from "../../components/input/Checkbox.vue";
 import Select from "../../components/input/Select.vue";
-import Tree from "../../components/input/Tree.vue";
 import Sidebar from "../../components/Sidebar.vue";
 
 const { filters, columns, facets, selectedEvents, ageAt } = useFacetFilters({
@@ -30,19 +27,6 @@ const { filters, columns, facets, selectedEvents, ageAt } = useFacetFilters({
 
 const collapsed = ref(false);
 const hideWithoutData = ref(true);
-const selectedTopics = ref<string[]>([]);
-
-const topics: ITopic[] = [
-  {
-    name: "Lifestyle",
-    definition: "How people live.",
-    ontologyTermURI: "https://example.org/topics/lifestyle",
-  },
-  { name: "Diet", parent: { name: "Lifestyle" } },
-  { name: "Smoking", parent: { name: "Lifestyle" } },
-  { name: "Body measures" },
-];
-const topicNodes = topicsToTreeNodes(topics);
 </script>
 
 <template>
@@ -77,20 +61,10 @@ const topicNodes = topicsToTreeNodes(topics);
           />
           Hide variables without data
         </label>
-        <Tree
-          id="story-topics"
-          v-model="selectedTopics"
-          :nodes="topicNodes"
-          :emitSelectedChildren="false"
-        />
       </div>
     </Sidebar>
     <pre class="min-w-0 text-title-contrast">{{
-      JSON.stringify(
-        { facets, selectedEvents, hideWithoutData, selectedTopics },
-        null,
-        2
-      )
+      JSON.stringify({ facets, selectedEvents, hideWithoutData }, null, 2)
     }}</pre>
   </div>
 </template>

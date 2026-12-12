@@ -20,15 +20,12 @@ const props = withDefaults(
     inverted?: boolean;
     /* whether to include/exclude children of selected nodes in emit */
     emitSelectedChildren?: boolean;
-    /* whether to offer the search for options toggle */
-    searchable?: boolean;
   }>(),
   {
     isMultiSelect: true,
     expandSelected: false,
     inverted: false,
     emitSelectedChildren: true,
-    searchable: true,
   }
 );
 
@@ -265,7 +262,6 @@ const virtualRootNode = computed<ITreeNodeState>(() => ({
 
 <template>
   <ButtonText
-    v-if="searchable"
     :id="`${id}-tree-search-button-toggle`"
     icon="Search"
     @click="toggleSearch"
