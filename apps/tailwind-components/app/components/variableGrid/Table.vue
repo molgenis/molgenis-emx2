@@ -354,12 +354,21 @@ function syncStickyOffsets() {
   const corner = gridEl.value?.querySelector<HTMLElement>("thead th");
   const wrap = wrapEl.value;
   if (!head || !corner || !wrap) return;
+  fitToViewport();
   wrap.style.setProperty(
     "--grid-header-height",
     `${Math.max(0, head.offsetHeight - BAND_HEIGHT)}px`
   );
   wrap.style.scrollPaddingTop = `${head.offsetHeight}px`;
   wrap.style.scrollPaddingLeft = `${corner.offsetWidth}px`;
+  viewport.value = wrap.clientHeight;
+}
+const MIN_GRID_HEIGHT = 240;
+function fitToViewport() {
+  const wrap = wrapEl.value;
+  if (!wrap) return;
+  const room = window.innerHeight - wrap.getBoundingClientRect().top;
+  wrap.style.maxHeight = `${Math.max(MIN_GRID_HEIGHT, Math.floor(room))}px`;
   viewport.value = wrap.clientHeight;
 }
 watch(gridEl, (el) => {
@@ -371,9 +380,14 @@ watch(gridEl, (el) => {
   if (head) stickyObserver.observe(head);
   if (corner) stickyObserver.observe(corner);
   if (wrapEl.value) stickyObserver.observe(wrapEl.value);
+  stickyObserver.observe(document.body);
 });
-onBeforeUnmount(() => stickyObserver?.disconnect());
+onBeforeUnmount(() => {
+  stickyObserver?.disconnect();
+  window.removeEventListener("resize", fitToViewport);
+});
 onMounted(() => {
+  window.addEventListener("resize", fitToViewport);
   refreshAll();
   syncStickyOffsets();
   ensureStop();
@@ -494,7 +508,7 @@ const columnCount = (event: string) =>
     <div
       v-if="!emptyMessage"
       ref="wrapEl"
-      class="max-h-[70vh] overflow-auto border border-theme"
+      class="overflow-auto border border-theme"
       @scroll.passive="onScroll"
     >
       <div

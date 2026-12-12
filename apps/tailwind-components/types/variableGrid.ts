@@ -19,6 +19,7 @@ export interface IGridCollectionEvent {
 }
 export interface ITopic {
   name: string;
+  label?: string;
   parent?: { name: string };
   definition?: string;
   ontologyTermURI?: string;
@@ -66,6 +67,8 @@ export interface IGridFilters {
   collectionEvents: string[];
   hideWithoutData: boolean;
   counts?: ICountResult;
+  selectedOnly?: ReadonlySet<string>;
+  matchTopics?: boolean;
 }
 export interface IGridView {
   variables: IGridVariable[];

@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { variableKey } from "../../../../app/utils/variableGrid/cellKey";
+import {
+  cellKey,
+  variableKey,
+} from "../../../../app/utils/variableGrid/cellKey";
 import {
   visibleCollectionEvents,
   visibleRows,
@@ -97,6 +100,95 @@ const names = (filters: Partial<IGridFilters>) =>
   visibleRows(variables, { ...base, ...filters }).map((v) => v.name);
 
 const all = ["fruit_intake", "smoker", "bmi", "plain"];
+
+const cellOf = (name: string, collectionEvent: string) =>
+  cellKey({ variable: ref(name), collectionEvent });
+
+describe("selected only", () => {
+  it.each([
+    ["no selection", [], []],
+    ["one cell", [cellOf("bmi", "e1")], ["bmi"]],
+    [
+      "two rows, in grid order",
+      [cellOf("plain", "e2"), cellOf("fruit_intake", "e1")],
+      ["fruit_intake", "plain"],
+    ],
+    ["a cell of a row that does not exist", [cellOf("ghost", "e1")], []],
+  ])("keeps only rows with a selected cell: %s", (_case, cells, expected) => {
+    expect(names({ selectedOnly: new Set(cells) })).toEqual(expected);
+  });
+
+  it("keeps the other filters", () => {
+    const selectedOnly = new Set([cellOf("bmi", "e1"), cellOf("smoker", "e1")]);
+    expect(names({ selectedOnly, search: "current" })).toEqual(["smoker"]);
+  });
+
+  it("is off when the filter is absent", () => {
+    expect(names({ selectedOnly: undefined })).toEqual(all);
+  });
+
+  it.each([
+    ["one event", [cellOf("bmi", "e2")], ["e2"]],
+    ["both events", [cellOf("bmi", "e1"), cellOf("plain", "e2")], ["e1", "e2"]],
+    ["none", [], []],
+  ])(
+    "keeps only collection events with a selected cell: %s",
+    (_c, cells, expected) => {
+      const filters = { ...base, selectedOnly: new Set(cells) };
+      expect(visibleCollectionEvents(variables, filters)).toEqual(expected);
+    }
+  );
+});
+
+describe("search also matches topic names", () => {
+  it.each([
+    ["off: a topic name matches nothing", "Smoking", false, []],
+    ["on: a topic name adds its variables", "Smoking", true, ["smoker"]],
+    [
+      "on: a parent topic adds its children's variables",
+      "lifestyle",
+      true,
+      ["fruit_intake", "smoker", "bmi"],
+    ],
+    ["off: a parent topic name matches only text", "lifestyle", false, []],
+    ["on: still matches variable text", "bmi", true, ["bmi"]],
+    ["on: under 3 characters stays no filter", "Di", true, all],
+    ["on: a term that matches no topic or variable", "zzzz", true, []],
+  ])("%s", (_case, search, matchTopics, expected) => {
+    expect(names({ search, matchTopics })).toEqual(expected);
+  });
+
+  it.each([
+    ["by label, non-exact", "healthy eating", false],
+    ["by label, exact", "healthy eating", true],
+    ["by name, exact", "diet", true],
+  ])("matches a topic %s", (_case, search, exact) => {
+    const labelled = topicTree.map((t) =>
+      t.name === "Diet" ? { ...t, label: "Healthy eating" } : t
+    );
+    expect(
+      names({ search, exact, matchTopics: true, topicTree: labelled })
+    ).toEqual(["fruit_intake"]);
+  });
+
+  it("does not match a topic by its definition", () => {
+    const defined = topicTree.map((t) =>
+      t.name === "Diet" ? { ...t, definition: "healthy eating" } : t
+    );
+    expect(
+      names({ search: "healthy", matchTopics: true, topicTree: defined })
+    ).toEqual([]);
+  });
+
+  it("adds a topic's variables to the variable matches", () => {
+    expect(names({ search: "fruit", matchTopics: true })).toEqual([
+      "fruit_intake",
+    ]);
+    expect(names({ search: "diet", matchTopics: true })).toEqual([
+      "fruit_intake",
+    ]);
+  });
+});
 
 describe("visibleRows", () => {
   it("returns every row when no filter is active", () => {
