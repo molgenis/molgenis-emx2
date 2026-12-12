@@ -38,6 +38,8 @@ import { eventCellKeys } from "../../utils/variableGrid/eventCells";
 import { countLabel, rowsByTopic } from "../../utils/variableGrid/topicCounts";
 import {
   FRESH_TOPICS,
+  searchCollapseAll,
+  searchExpanded,
   collapseAll,
   expandAll,
   expandedTopics,
@@ -48,7 +50,7 @@ import {
 } from "../../utils/variableGrid/topicOpenState";
 import { headingStack } from "../../utils/variableGrid/headingStack";
 import {
-  childrenOf,
+  chooseTopics,
   crumb,
   nextHeading,
   rootOf,
@@ -58,13 +60,14 @@ import {
   topicSteps,
 } from "../../utils/variableGrid/topicNavigation";
 import {
-  flatVariableRows,
+  OTHER_TOPIC,
   setCollapseKey,
   tableRows,
   type TableRow,
 } from "../../utils/variableGrid/tableRows";
 import {
   visibleCollectionEvents,
+  isSearching,
   visibleRows,
 } from "../../utils/variableGrid/visibleRows";
 
@@ -77,8 +80,6 @@ const props = defineProps<{
   pageScroll?: boolean;
   stickyTop?: number;
   stickyLeft?: number;
-  topicHeader?: boolean;
-  flat?: boolean;
   topicBar?: "band" | "stack";
   mainTopics?: boolean;
 }>();
@@ -124,7 +125,16 @@ const wrapEl = ref<HTMLElement | null>(null);
 
 const pending = computed(() => props.counts === undefined);
 const busy = computed(() => props.loading || pending.value);
-const topics = computed(() => props.filters.topicTree);
+const hasOther = computed(() => {
+  if (props.topicBar !== "stack" || !props.mainTopics) return false;
+  const known = new Set(props.filters.topicTree.map((t) => t.name));
+  return rows.value.some((v) => !v.keywords?.some((k) => known.has(k.name)));
+});
+const topics = computed(() =>
+  hasOther.value
+    ? [...props.filters.topicTree, { name: OTHER_TOPIC }]
+    : props.filters.topicTree
+);
 const filtered = computed(() => ({ ...props.filters, counts: props.counts }));
 const rows = computed(() => visibleRows(props.variables, filtered.value));
 const events = computed(() =>
@@ -142,6 +152,7 @@ const navTopics = computed(() => {
   const used = new Set(
     rows.value.flatMap((v) => v.keywords ?? []).map((k) => k.name)
   );
+  if (hasOther.value) used.add(OTHER_TOPIC);
   const names = new Set(topics.value.map((t) => t.name));
   const children = new Map<string | undefined, string[]>();
   for (const t of topics.value) {
@@ -162,21 +173,36 @@ const navTopics = computed(() => {
   return out;
 });
 const firstTopic = computed(() => navTopics.value[0]);
-watch(topics, () => {
-  chosenTopic.value = undefined;
-  topicState.value = FRESH_TOPICS;
-});
+watch(
+  () => props.filters.topicTree,
+  () => {
+    chosenTopic.value = undefined;
+    topicState.value = FRESH_TOPICS;
+  }
+);
+const searching = computed(() => isSearching(props.filters));
+const searchCollapsed = ref<ReadonlySet<string>>(new Set());
+watch(
+  () => [props.filters.search, props.filters.exact],
+  () => (searchCollapsed.value = new Set())
+);
+const anyCollapsed = computed(() =>
+  searching.value
+    ? searchCollapsed.value.size > 0
+    : topicState.value.collapsed.size > 0
+);
 const topicRowsMap = computed(() => rowsByTopic(rows.value, topics.value));
 const topicTotals = computed(
   () =>
     new Map([...topicRowsMap.value].map(([name, list]) => [name, list.length]))
 );
-const headerRows = computed(
-  () => stackMode.value && props.topicHeader === true && !props.flat
-);
+const headerRows = computed(() => stackMode.value);
 const shownTopics = computed(() => new Set(navTopics.value));
 const expanded = computed(() => {
   if (props.mainTopics) {
+    if (searching.value) {
+      return searchExpanded(shownTopics.value, searchCollapsed.value);
+    }
     return expandedTopics(
       topicState.value,
       firstTopic.value,
@@ -199,18 +225,15 @@ const collapsedTopics = computed(
     )
 );
 const body = computed(() =>
-  props.flat
-    ? flatVariableRows(rows.value, topics.value)
-    : tableRows(
-        rows.value,
-        topics.value,
-        collapsedTopics.value,
-        collapsedSets.value,
-        headerRows.value
-      )
+  tableRows(
+    rows.value,
+    topics.value,
+    collapsedTopics.value,
+    collapsedSets.value,
+    headerRows.value
+  )
 );
 const openRows = computed(() => {
-  if (props.flat) return rows.value;
   const known = new Set(topics.value.map((t) => t.name));
   return rows.value.filter(
     (v) =>
@@ -258,6 +281,11 @@ function keysOf(scope: SelectionScope): string[] {
     const cells = toRaw(props.counts ?? NO_COUNTS).cells;
     if (scope.kind === "column") {
       keys = eventCellKeys(openRows.value, scope.collectionEvent, cells, idOf);
+    } else if (scope.kind === "topic") {
+      const inTopic = topicRowsMap.value.get(scope.topic) ?? [];
+      keys = events.value.flatMap((event) =>
+        eventCellKeys(inTopic, event, cells, idOf)
+      );
     } else if (scope.kind === "topicEvent") {
       keys = eventCellKeys(
         topicRowsMap.value.get(scope.topic) ?? [],
@@ -401,6 +429,10 @@ async function applyToggle(topic: string) {
 function applyToggleState(topic: string) {
   if (props.mainTopics) {
     if (rootOf(topic, topics.value) !== topic && !stackMode.value) return;
+    if (searching.value) {
+      searchCollapsed.value = toggleIn(searchCollapsed.value, topic);
+      return;
+    }
     topicState.value = toggleTopicState(
       topicState.value,
       topic,
@@ -485,7 +517,7 @@ const chooseOptions = computed(() => {
   const last = stack.value.at(-1);
   return last === undefined
     ? []
-    : childrenOf(last, topics.value, navTopics.value);
+    : chooseTopics(last, topics.value, navTopics.value, expanded.value);
 });
 const topicIndex = computed(() => {
   const found = new Map<string, number>();
@@ -495,7 +527,7 @@ const topicIndex = computed(() => {
   return found;
 });
 const pinned = computed(() => {
-  if (!stackMode.value || props.flat) return undefined;
+  if (!stackMode.value) return undefined;
   const topic = nextHeading(stack.value, navTopics.value, topics.value);
   if (topic === undefined) return undefined;
   const index = topicIndex.value.get(topic);
@@ -519,7 +551,12 @@ const topicStep = computed(() => {
   };
 });
 async function goToTopic(name: string) {
-  if (props.mainTopics) {
+  if (props.mainTopics && searching.value) {
+    const path = new Set(topicPath(name, topics.value));
+    searchCollapsed.value = new Set(
+      [...searchCollapsed.value].filter((n) => !path.has(n))
+    );
+  } else if (props.mainTopics) {
     topicState.value = openTopicState(
       topicState.value,
       name,
@@ -534,9 +571,15 @@ async function goToTopic(name: string) {
   await revealHeading(name);
 }
 async function toggleAllTopics() {
-  topicState.value = topicState.value.collapsed.size
-    ? expandAll(topicState.value)
-    : collapseAll(topicState.value, topics.value);
+  if (searching.value) {
+    searchCollapsed.value = searchCollapsed.value.size
+      ? new Set()
+      : searchCollapseAll(shownTopics.value, topics.value);
+  } else {
+    topicState.value = topicState.value.collapsed.size
+      ? expandAll(topicState.value)
+      : collapseAll(topicState.value, topics.value);
+  }
   await nextTick();
   scrollBodyTo(0);
 }
@@ -934,9 +977,12 @@ const columnCount = (event: string) =>
               tabindex="-1"
               class="sticky left-[var(--grid-sticky-left,0px)] top-[var(--grid-sticky-top,0px)] z-20 border border-theme bg-table px-2 text-left text-table-column-header"
               :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
-              @keydown.space.exact.self.prevent="toggle({ kind: 'all' })"
+              @keydown.space.exact.self.prevent="
+                !stackMode && toggle({ kind: 'all' })
+              "
             >
-              <span class="inline-flex items-center gap-2">
+              <span v-if="stackMode">Collection events</span>
+              <span v-else class="inline-flex items-center gap-2">
                 <InputCheckbox
                   tabindex="-1"
                   aria-label="Select all"
@@ -956,11 +1002,12 @@ const columnCount = (event: string) =>
               class="sticky top-[var(--grid-sticky-top,0px)] z-10 border border-theme bg-table px-2 text-table-column-header"
               :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
               @keydown.space.exact.self.prevent="
-                toggle({ kind: 'column', collectionEvent: event })
+                !stackMode && toggle({ kind: 'column', collectionEvent: event })
               "
             >
               <span class="inline-flex flex-col items-center gap-2">
                 <InputCheckbox
+                  v-if="!stackMode"
                   tabindex="-1"
                   :aria-label="`Select ${event} (${columnCount(event)} cells)`"
                   v-bind="box({ kind: 'column', collectionEvent: event })"
@@ -1098,9 +1145,7 @@ const columnCount = (event: string) =>
                     :class="focusRing"
                     @click="toggleAllTopics"
                   >
-                    {{
-                      topicState.collapsed.size ? "Expand all" : "Collapse all"
-                    }}
+                    {{ anyCollapsed ? "Expand all" : "Collapse all" }}
                   </button>
                 </div>
               </div>
@@ -1284,7 +1329,6 @@ const columnCount = (event: string) =>
               v-else
               :variable="row.variable"
               :depth="stackMode ? 0 : row.depth"
-              :topic-label="flat ? row.topic : undefined"
               :row-index="windowStart + offset + 1"
               :events="events"
               :counts="countsOf(row.variable)"

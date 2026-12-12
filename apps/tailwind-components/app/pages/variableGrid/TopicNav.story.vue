@@ -18,18 +18,12 @@ import {
   type IShopFixture,
 } from "../../utils/variableGrid/shopFixture";
 import {
-  modeAfterSearch,
-  type GridMode,
-} from "../../utils/variableGrid/searchMode";
-import {
   selectionSummary,
   summaryLine,
 } from "../../utils/variableGrid/selectionSummary";
-import { rootOf, topicPath } from "../../utils/variableGrid/topicNavigation";
+import { rootOf } from "../../utils/variableGrid/topicNavigation";
 import { topicsToTreeNodes } from "../../utils/variableGrid/topicNodes";
-import BaseIcon from "../../components/BaseIcon.vue";
 import Button from "../../components/Button.vue";
-import ButtonBar from "../../components/ButtonBar.vue";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
 import InfoLink from "../../components/InfoLink.vue";
 import Checkbox from "../../components/input/Checkbox.vue";
@@ -47,7 +41,7 @@ const spec = `
 ## Features
 - Three proposals for navigating topics while the grid scrolls with the page, chosen with the proposal switch (P3 is the default)
 - All: the column header and the names column stick, one main topic is open at a time with all its subtopics
-- P3: the topic headings stick as a stack under the column header (main topic, subtopic, sub-subtopic), each with a chevron and a menu of its siblings; the next heading is pinned at the bottom of the screen and opens when clicked; Collapse all / Expand all at the right end of the stuck main topic bar; the left rail shows the whole topic tree with the topic in view marked; variables are never indented
+- P3: the topic headings stick as a stack under the column header (main topic, subtopic, sub-subtopic), each with a chevron and a menu of its siblings; the next heading is pinned at the bottom of the screen and opens when clicked; Collapse all / Expand all at the right end of the stuck main topic bar; selection happens only in the per-topic event header (the global header only orients); variables without a topic sit under "Other variables"; a search shows the matches expanded under their topics; variables are never indented
 - P1: a band "Main topic > Subtopic" with a menu per part, and a sticky footer with "Next" buttons
 - P2: P1 plus a topic rail left of the grid
 - Search opens every topic with a match
@@ -55,7 +49,7 @@ const spec = `
 ## Test Checklist
 - [ ] Scroll: the header, the heading stack and the names column stay in view
 - [ ] P3: the stack follows the scroll, a menu jumps to a sibling, the bottom heading jumps to the next one
-- [ ] P3: the left drawer lists the main topics and marks the one in view
+- [ ] P3: a search shows its matches grouped under their topics, and clearing it returns to the earlier browse state
 - [ ] P1 and P2 still work for comparison
 - [ ] 37,000 variables: scrolling stays smooth, a jump takes under 200 ms
 `;
@@ -109,14 +103,9 @@ const search = ref("");
 const exact = ref(false);
 const hideWithoutData = ref(true);
 const selectedOnly = ref(false);
-const topicHeader = ref(true);
-const mode = ref<GridMode>("browse");
-watch(search, (next, before) => {
-  mode.value = modeAfterSearch(before, next, mode.value);
-});
 const collapsed = ref(false);
 const manager = ref(false);
-const open = ref<"variable" | "cart" | "filters" | "topics">();
+const open = ref<"variable" | "cart" | "filters">();
 const grid = ref<InstanceType<typeof Table>>();
 const PROPOSALS = [
   "P3: sticky heading stack",
@@ -126,18 +115,12 @@ const PROPOSALS = [
 const proposal = ref(PROPOSALS[0]!);
 const stackBar = computed(() => proposal.value === PROPOSALS[0]);
 const rail = computed(() => proposal.value === PROPOSALS[2]);
-const topicsCollapsed = ref(false);
 watch(
   proposal,
   () => {
     collapsed.value = stackBar.value || rail.value;
-    topicsCollapsed.value = false;
   },
   { immediate: true }
-);
-const treeNodes = computed(() => topicsToTreeNodes(fixture.value.topics));
-const railOpen = computed(() =>
-  view.value.topic ? topicPath(view.value.topic, fixture.value.topics) : []
 );
 interface ITopicView {
   topic?: string;
@@ -209,7 +192,6 @@ const activeFilterCount = computed(
 watch(large, () => {
   selection.value = new Set();
   selectedOnly.value = false;
-  mode.value = "browse";
   search.value = "";
   open.value = undefined;
 });
@@ -268,13 +250,6 @@ function addAllVariables() {
         />
         Manager (mock)
       </label>
-      <label v-if="stackBar" class="flex cursor-pointer items-center gap-2">
-        <Checkbox
-          :modelValue="topicHeader"
-          @update:modelValue="topicHeader = $event === true"
-        />
-        Event header per topic
-      </label>
       <div class="flex items-center gap-2">
         <label for="topicnav-proposal">Proposal</label>
         <Select
@@ -324,45 +299,6 @@ function addAllVariables() {
           maxHeight: `calc(100vh - ${stickyTop}px)`,
         }"
       >
-        <template v-if="stackBar && mode === 'browse'">
-          <nav
-            v-if="!topicsCollapsed"
-            aria-label="Jump to topic"
-            class="w-64 shrink-0 rounded-t-base rounded-b-alt bg-sidebar-gradient p-5"
-          >
-            <div class="mb-2 flex items-center justify-between gap-2">
-              <h2 class="font-bold text-title-contrast">Jump to topic</h2>
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center text-search-filter-title hover:text-search-filter-group-toggle focus-visible:outline"
-                aria-label="Hide jump to topic"
-                @click="topicsCollapsed = true"
-              >
-                <BaseIcon name="double-arrow-left" :width="20" />
-              </button>
-            </div>
-            <Tree
-              id="topic-tree"
-              :key="`${large}-${view.main}`"
-              :modelValue="[]"
-              :nodes="treeNodes"
-              :expanded="railOpen"
-              :current="view.topic"
-              :searchable="false"
-              navigation
-              @nodeClick="goToTopic"
-            />
-          </nav>
-          <button
-            v-else
-            type="button"
-            class="flex h-10 w-10 shrink-0 items-center justify-center text-search-filter-title hover:text-search-filter-group-toggle focus-visible:outline"
-            aria-label="Show jump to topic"
-            @click="topicsCollapsed = false"
-          >
-            <BaseIcon name="double-arrow-right" :width="20" />
-          </button>
-        </template>
         <Sidebar
           v-model:collapsed="collapsed"
           :activeFilterCount="activeFilterCount"
@@ -406,14 +342,6 @@ function addAllVariables() {
             @click="addAllVariables"
           />
           <Button
-            v-if="stackBar && mode === 'browse'"
-            class="lg:hidden"
-            type="outline"
-            size="small"
-            label="Jump to topic"
-            @click="open = 'topics'"
-          />
-          <Button
             class="lg:hidden"
             type="outline"
             size="small"
@@ -425,22 +353,6 @@ function addAllVariables() {
         <div
           class="flex flex-wrap items-center gap-x-6 gap-y-2 text-title-contrast"
         >
-          <ButtonBar v-if="stackBar" role="group" aria-label="View">
-            <Button
-              :type="mode === 'browse' ? 'primary' : 'outline'"
-              size="small"
-              label="Browse topics"
-              :aria-pressed="mode === 'browse'"
-              @click="mode = 'browse'"
-            />
-            <Button
-              :type="mode === 'search' ? 'primary' : 'outline'"
-              size="small"
-              label="Search results"
-              :aria-pressed="mode === 'search'"
-              @click="mode = 'search'"
-            />
-          </ButtonBar>
           <label class="flex cursor-pointer items-center gap-2 text-body-sm">
             <Checkbox
               :modelValue="hideWithoutData"
@@ -470,8 +382,6 @@ function addAllVariables() {
           :stickyTop="stickyTop"
           mainTopics
           :topicBar="stackBar ? 'stack' : 'band'"
-          :topicHeader="topicHeader"
-          :flat="stackBar && mode === 'search'"
           @variable-click="openVariable"
           @topicInView="view = $event"
         />
@@ -498,30 +408,6 @@ function addAllVariables() {
       </div>
     </div>
 
-    <Modal
-      :visible="open === 'topics'"
-      type="left"
-      title="Jump to topic"
-      @update:visible="open = $event ? 'topics' : undefined"
-    >
-      <nav aria-label="Jump to topic" class="p-8">
-        <Tree
-          id="topic-tree-drawer"
-          :modelValue="[]"
-          :nodes="treeNodes"
-          :expanded="railOpen"
-          :current="view.topic"
-          :searchable="false"
-          navigation
-          @nodeClick="
-            (name: string) => {
-              open = undefined;
-              goToTopic(name);
-            }
-          "
-        />
-      </nav>
-    </Modal>
     <Modal
       :visible="open === 'filters'"
       type="left"
