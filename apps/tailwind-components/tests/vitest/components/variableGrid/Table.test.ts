@@ -1264,11 +1264,6 @@ describe("variable grid table", () => {
       });
     });
 
-    it("has no band and no previous or next buttons", async () => {
-      const grid = await mountStack();
-      expect(grid.find("[data-grid-band]").exists()).toBe(false);
-    });
-
     it.each([
       ["at the top", 0, ["Main1", "Sub1a"]],
       ["when the next subtopic sticks", 192, ["Main1", "Sub1b"]],

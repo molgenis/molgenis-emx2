@@ -100,7 +100,6 @@ const NO_COUNTS: ICountResult = {
   total: { kind: "belowThreshold" },
   cells: new Map(),
 };
-const NO_DATA: Count = { kind: "noData" };
 const EVENT_COLUMN_REM = 6.5;
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";

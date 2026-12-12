@@ -40,7 +40,6 @@ Variables refer to it, and the variable grid shows one column for each collectio
 
 A topic is a term from the **Keywords** ontology that groups variables.
 You add topics to a variable in its *keywords* column.
-The variable grid shows the topics as a tree and lists a variable under every topic it has.
 
 ## Staging areas
 
