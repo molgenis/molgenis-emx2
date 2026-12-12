@@ -53,16 +53,18 @@ export function openTopicState(
   topic: string,
   topics: ITopic[],
   order: string[],
-  defaultMain: string | undefined
+  defaultMain: string | undefined,
+  holdsSets: ReadonlySet<string> = new Set()
 ): ITopicOpen {
   const main = rootOf(topic, topics);
   const current = state.main === undefined ? defaultMain : state.main;
   const opened = new Set(main === current ? state.opened : []);
   for (const name of topicPath(topic, topics)) opened.add(name);
+  let only = holdsSets.has(topic) ? undefined : loneChild(topic, topics, order);
   for (
-    let only = loneChild(topic, topics, order);
+    ;
     only !== undefined;
-    only = loneChild(only, topics, order)
+    only = holdsSets.has(only) ? undefined : loneChild(only, topics, order)
   ) {
     opened.add(only);
   }
@@ -75,9 +77,17 @@ export function openTopicExclusive(
   topic: string,
   topics: ITopic[],
   order: string[],
-  defaultMain: string | undefined
+  defaultMain: string | undefined,
+  holdsSets: ReadonlySet<string> = new Set()
 ): ITopicOpen {
-  const next = openTopicState(state, topic, topics, order, defaultMain);
+  const next = openTopicState(
+    state,
+    topic,
+    topics,
+    order,
+    defaultMain,
+    holdsSets
+  );
   const parent = topics.find((t) => t.name === topic)?.parent?.name;
   const closing = new Set(
     topics
@@ -103,10 +113,11 @@ export function toggleTopicState(
   expanded: boolean,
   topics: ITopic[],
   order: string[],
-  defaultMain: string | undefined
+  defaultMain: string | undefined,
+  holdsSets: ReadonlySet<string> = new Set()
 ): ITopicOpen {
   if (!expanded) {
-    return openTopicState(state, topic, topics, order, defaultMain);
+    return openTopicState(state, topic, topics, order, defaultMain, holdsSets);
   }
   if (rootOf(topic, topics) === topic) {
     return { main: null, opened: state.opened };

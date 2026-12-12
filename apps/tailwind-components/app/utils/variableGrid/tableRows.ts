@@ -1,4 +1,5 @@
 import type { IGridVariable, ITopic } from "../../../types/variableGrid";
+import { OTHER_TOPIC, otherGroupName } from "./otherGroups";
 
 export type TableRow =
   | { kind: "topic"; topic: string; depth: number; collapsed: boolean }
@@ -17,7 +18,7 @@ export type TableRow =
       depth: number;
     };
 
-export const OTHER_TOPIC = "Other variables";
+export { OTHER_TOPIC };
 
 export function setCollapseKey(topic: string | undefined, set: string) {
   return JSON.stringify([topic ?? null, set]);
@@ -27,12 +28,11 @@ export function loneSetKey(
   topic: string,
   rows: IGridVariable[]
 ): string | undefined {
-  const sets = new Set(
-    rows
-      .filter((r) => r.keywords?.some((k) => k.name === topic))
-      .flatMap((r) => r.variableSet?.name ?? [])
-  );
-  return sets.size === 1 ? setCollapseKey(topic, [...sets][0]!) : undefined;
+  const own = rows.filter((r) => r.keywords?.some((k) => k.name === topic));
+  const sets = new Set(own.flatMap((r) => r.variableSet?.name ?? []));
+  return sets.size === 1 && own.every((r) => r.variableSet !== undefined)
+    ? setCollapseKey(topic, [...sets][0]!)
+    : undefined;
 }
 
 export function tableRows(
@@ -55,6 +55,19 @@ export function tableRows(
   const loose = rows.filter((r) => !r.keywords?.some((k) => known.has(k.name)));
   const otherGroup = known.has(OTHER_TOPIC);
   if (otherGroup) byTopic.set(OTHER_TOPIC, loose);
+  for (const t of topics) {
+    const parent = t.parent?.name;
+    if (parent === undefined || t.name !== otherGroupName(parent)) continue;
+    const own = byTopic.get(parent) ?? [];
+    byTopic.set(
+      parent,
+      own.filter((r) => r.variableSet !== undefined)
+    );
+    byTopic.set(
+      t.name,
+      own.filter((r) => r.variableSet === undefined)
+    );
+  }
   const inTopic = (topic: string) => byTopic.get(topic) ?? [];
 
   function variablesOf(

@@ -1,5 +1,5 @@
 import type { IGridVariable, ITopic } from "../../../types/variableGrid";
-import { OTHER_TOPIC } from "./tableRows";
+import { OTHER_TOPIC, otherGroupName } from "./otherGroups";
 import { topicPath } from "./topicNavigation";
 
 export function rowsByTopic(
@@ -11,7 +11,10 @@ export function rowsByTopic(
   for (const row of rows) {
     const names = new Set<string>();
     for (const { name } of row.keywords ?? []) {
-      if (known.has(name)) topicPath(name, topics).forEach((n) => names.add(n));
+      if (!known.has(name)) continue;
+      topicPath(name, topics).forEach((n) => names.add(n));
+      const group = otherGroupName(name);
+      if (row.variableSet === undefined && known.has(group)) names.add(group);
     }
     if (names.size === 0 && known.has(OTHER_TOPIC)) names.add(OTHER_TOPIC);
     for (const name of names) {

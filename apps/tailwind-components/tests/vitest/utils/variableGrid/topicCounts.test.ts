@@ -52,3 +52,25 @@ describe("topicCounts", () => {
     }
   );
 });
+
+describe("topicCounts with an Other group", () => {
+  it("counts the loose own variables in the group and in the topic", () => {
+    const group = "Health › Other variables";
+    const tree = [
+      { name: "Health" },
+      { name: "Heart", parent: { name: "Health" } },
+      { name: group, parent: { name: "Health" } },
+    ];
+    const rows = [
+      { table: { name: "T" }, name: "a", keywords: [{ name: "Health" }] },
+      { table: { name: "T" }, name: "b", keywords: [{ name: "Heart" }] },
+    ];
+    expect(topicCounts(rows, tree)).toEqual(
+      new Map([
+        ["Health", 2],
+        ["Heart", 1],
+        [group, 1],
+      ])
+    );
+  });
+});

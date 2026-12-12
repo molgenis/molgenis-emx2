@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
+import { otherGroupName } from "../../../../app/utils/variableGrid/otherGroups";
 import {
   loneSetKey,
   OTHER_TOPIC,
@@ -248,9 +249,14 @@ describe("tableRows", () => {
 describe("loneSetKey", () => {
   it.each([
     [
-      "exactly one set among the topic's own variables",
-      [v("a", ["Heart"], "S"), v("x", ["Heart"])],
+      "exactly one set and no loose variable",
+      [v("a", ["Heart"], "S")],
       setCollapseKey("Heart", "S"),
+    ],
+    [
+      "one set next to loose variables, which form a second sub-item",
+      [v("a", ["Heart"], "S"), v("x", ["Heart"])],
+      undefined,
     ],
     [
       "the same set on several variables is still one set",
@@ -266,5 +272,49 @@ describe("loneSetKey", () => {
     ],
   ])("%s", (_case, rows, expected) => {
     expect(loneSetKey("Heart", rows)).toBe(expected);
+  });
+});
+
+describe("tableRows with an Other group under a topic", () => {
+  const O = otherGroupName("Health");
+  const withOther: ITopic[] = [
+    ...topics,
+    { name: O, parent: { name: "Health" } },
+  ];
+  it.each([
+    [
+      "loose variables go after the subtopics, collapsed with the group",
+      [v("age", ["Health"]), v("bp", ["Heart"])],
+      new Set(["Heart", O]),
+      ["topic:Health@0", "topic:Heart@1", `topic:${O}@1`],
+    ],
+    [
+      "an opened group shows an event header and the loose variables",
+      [v("age", ["Health"]), v("bp", ["Heart"])],
+      new Set(["Heart"]),
+      [
+        "topic:Health@0",
+        "topic:Heart@1",
+        `topic:${O}@1`,
+        `header:${O}@1`,
+        `age@${O}`,
+      ],
+    ],
+    [
+      "own variables in a set stay under the topic, the loose ones move to the group",
+      [v("age", ["Health"]), v("w", ["Health"], "S")],
+      new Set([O]),
+      ["topic:Health@0", "set:S@1", `topic:${O}@1`],
+    ],
+  ])("%s", (_case, variables, collapsedTopics, expected) => {
+    const rows = tableRows(
+      variables,
+      withOther,
+      collapsedTopics,
+      none,
+      true,
+      new Set()
+    );
+    expect(describeRows(rows)).toEqual(expected);
   });
 });

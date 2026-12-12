@@ -1050,7 +1050,7 @@ describe("variable grid table", () => {
         "Main1",
         "Sub1a",
         "SetX",
-        expect.stringContaining("Select all in Sub1a"),
+        "Other variables",
       ]);
       await clickHeading(grid, "SetX");
       const labels = grid
@@ -1068,7 +1068,7 @@ describe("variable grid table", () => {
         "SetX",
         "header:Select all in SetX",
         expect.stringContaining("v1"),
-        expect.stringContaining("v2"),
+        "Other variables",
       ]);
       expect(labels.slice(0, 1)).toEqual(["Main1"]);
     });
@@ -1102,11 +1102,16 @@ describe("variable grid table", () => {
           "Sub1a:true",
           "SetA:false",
           "SetB:false",
+          "Other variables:false",
           "Sub1b:false",
         ]);
+        expect(shownNames(grid)).toEqual([]);
+        await clickHeading(grid, "Other variables");
         expect(shownNames(grid)).toEqual(["v7"]);
         expect(
-          grid.find('input[aria-label="Select all in Sub1a"]').exists()
+          grid
+            .find('input[aria-label="Select all in Other variables"]')
+            .exists()
         ).toBe(true);
       });
 
@@ -1132,6 +1137,56 @@ describe("variable grid table", () => {
           filters: { ...filters, search: "Variable", topicTree: tree },
         });
         expect(shownNames(grid)).toEqual(["v5", "v6"]);
+      });
+    });
+
+    describe("Other variables group under a topic", () => {
+      const heads = (grid: Grid) =>
+        grid
+          .findAll(
+            "tbody tr:not([data-grid-stack]):not([data-grid-pin]) th[aria-expanded]"
+          )
+          .map(
+            (h) => `${h.text().split(" ·")[0]}:${h.attributes("aria-expanded")}`
+          );
+      const list = [own("v5", "Main1"), own("v1", "Sub1a")];
+
+      it("puts the loose variables of a topic with subtopics in a collapsed group after them", async () => {
+        const grid = await mountFresh(list);
+        await clickHeading(grid, "Main1");
+        expect(heads(grid)).toEqual([
+          "Main1:true",
+          "Sub1a:false",
+          "Other variables:false",
+        ]);
+        expect(shownNames(grid)).toEqual([]);
+      });
+
+      it("shows the event header and the variables once the group is opened", async () => {
+        const grid = await mountFresh(list);
+        await clickHeading(grid, "Main1");
+        await clickHeading(grid, "Other variables");
+        expect(shownNames(grid)).toEqual(["v5"]);
+        expect(
+          grid
+            .find('input[aria-label="Select all in Other variables"]')
+            .exists()
+        ).toBe(true);
+      });
+
+      it("a search shows the group expanded when a loose variable matches", async () => {
+        const grid = await mountFresh(list, tree, {
+          filters: { ...filters, search: "Variable v5", topicTree: tree },
+        });
+        expect(shownNames(grid)).toEqual(["v5"]);
+        expect(heads(grid)).toContain("Other variables:true");
+      });
+
+      it("a topic with only its own variables shows them directly", async () => {
+        const grid = await mountFresh([own("v6", "Sub1a")]);
+        await clickHeading(grid, "Main1");
+        expect(heads(grid)).not.toContain("Other variables:false");
+        expect(shownNames(grid)).toEqual(["v6"]);
       });
     });
 

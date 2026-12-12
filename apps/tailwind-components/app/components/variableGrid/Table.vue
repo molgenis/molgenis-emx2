@@ -58,6 +58,7 @@ import {
   topicPath,
   topicSteps,
 } from "../../utils/variableGrid/topicNavigation";
+import { otherGroups, topicLabel } from "../../utils/variableGrid/otherGroups";
 import {
   loneSetKey,
   OTHER_TOPIC,
@@ -131,11 +132,16 @@ const hasOther = computed(() => {
   const known = new Set(props.filters.topicTree.map((t) => t.name));
   return rows.value.some((v) => !v.keywords?.some((k) => known.has(k.name)));
 });
-const topics = computed(() =>
-  hasOther.value
-    ? [...props.filters.topicTree, { name: OTHER_TOPIC }]
-    : props.filters.topicTree
+const otherTopicGroups = computed(() =>
+  props.topicBar === "stack" && props.mainTopics
+    ? otherGroups(props.filters.topicTree, props.variables)
+    : []
 );
+const topics = computed(() => [
+  ...props.filters.topicTree,
+  ...otherTopicGroups.value,
+  ...(hasOther.value ? [{ name: OTHER_TOPIC }] : []),
+]);
 const filtered = computed(() => ({ ...props.filters, counts: props.counts }));
 const rows = computed(() => visibleRows(props.variables, filtered.value));
 const events = computed(() =>
@@ -154,6 +160,9 @@ const navTopics = computed(() => {
     rows.value.flatMap((v) => v.keywords ?? []).map((k) => k.name)
   );
   if (hasOther.value) used.add(OTHER_TOPIC);
+  for (const group of otherTopicGroups.value) {
+    if (topicRowsMap.value.has(group.name)) used.add(group.name);
+  }
   const names = new Set(topics.value.map((t) => t.name));
   const children = new Map<string | undefined, string[]>();
   for (const t of topics.value) {
@@ -202,6 +211,14 @@ const hasFoldedSubtopic = computed(() => {
 });
 const anyCollapsed = computed(() =>
   searching.value ? searchCollapsed.value.size > 0 : hasFoldedSubtopic.value
+);
+const topicsWithSets = computed(
+  () =>
+    new Set(
+      rows.value.flatMap((v) =>
+        v.variableSet ? (v.keywords ?? []).map((k) => k.name) : []
+      )
+    )
 );
 const topicRowsMap = computed(() => rowsByTopic(rows.value, topics.value));
 const topicTotals = computed(
@@ -472,7 +489,13 @@ async function applyToggle(topic: string) {
 function openLoneSets(before: ReadonlySet<string>) {
   if (!stackMode.value) return;
   const keys = [...expanded.value]
-    .filter((name) => !before.has(name))
+    .filter(
+      (name) =>
+        !before.has(name) &&
+        !topics.value.some(
+          (t) => t.parent?.name === name && shownTopics.value.has(t.name)
+        )
+    )
     .flatMap(
       (name) => loneSetKey(name, topicRowsMap.value.get(name) ?? []) ?? []
     );
@@ -492,7 +515,8 @@ function applyToggleState(topic: string) {
       expanded.value.has(topic),
       topics.value,
       navTopics.value,
-      defaultMain.value
+      defaultMain.value,
+      topicsWithSets.value
     );
     openLoneSets(before);
     return;
@@ -610,7 +634,8 @@ async function goToTopic(name: string) {
       name,
       topics.value,
       navTopics.value,
-      defaultMain.value
+      defaultMain.value,
+      topicsWithSets.value
     );
     openLoneSets(before);
   } else {
@@ -1110,7 +1135,7 @@ const columnCount = (event: string) =>
                       :class="focusRing"
                       :aria-label="`${
                         expanded.has(entry.name) ? 'Collapse' : 'Expand'
-                      } ${entry.name}`"
+                      } ${topicLabel(entry.name)}`"
                       :aria-expanded="expanded.has(entry.name)"
                       @click="toggleTopic(entry.name)"
                     >
@@ -1124,14 +1149,14 @@ const columnCount = (event: string) =>
                         aria-hidden="true"
                       />
                     </button>
-                    <span>{{ entry.name }}</span>
+                    <span>{{ topicLabel(entry.name) }}</span>
                     <span class="text-body-sm font-normal">
                       · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
                     </span>
                     <InputCheckbox
                       v-if="!headerRows"
                       tabindex="-1"
-                      :aria-label="`Select topic ${entry.name}`"
+                      :aria-label="`Select topic ${topicLabel(entry.name)}`"
                       v-bind="box({ kind: 'topic', topic: entry.name })"
                       @update:model-value="
                         toggle({ kind: 'topic', topic: entry.name })
@@ -1205,7 +1230,7 @@ const columnCount = (event: string) =>
                       :width="16"
                       aria-hidden="true"
                     />
-                    {{ row.topic }}
+                    {{ topicLabel(row.topic) }}
                   </button>
                   <span class="text-body-sm font-normal">
                     · {{ countLabel(topicTotals.get(row.topic) ?? 0) }}
@@ -1213,7 +1238,7 @@ const columnCount = (event: string) =>
                   <InputCheckbox
                     v-if="!headerRows"
                     tabindex="-1"
-                    :aria-label="`Select topic ${row.topic}`"
+                    :aria-label="`Select topic ${topicLabel(row.topic)}`"
                     v-bind="box({ kind: 'topic', topic: row.topic })"
                     @update:model-value="
                       toggle({ kind: 'topic', topic: row.topic })
@@ -1237,14 +1262,16 @@ const columnCount = (event: string) =>
                   <span class="inline-flex items-center gap-2">
                     <InputCheckbox
                       tabindex="-1"
-                      :aria-label="`Select all in ${row.set ?? row.topic}`"
+                      :aria-label="`Select all in ${
+                        row.set ?? topicLabel(row.topic)
+                      }`"
                       v-bind="box(headerScope(row.topic, row.set))"
                       @update:model-value="
                         toggle(headerScope(row.topic, row.set))
                       "
                     />
                     <span class="text-body-sm leading-tight">
-                      Select all in {{ row.set ?? row.topic }}
+                      Select all in {{ row.set ?? topicLabel(row.topic) }}
                     </span>
                   </span>
                 </th>
@@ -1257,7 +1284,9 @@ const columnCount = (event: string) =>
                   <span class="flex flex-col items-center gap-1">
                     <InputCheckbox
                       tabindex="-1"
-                      :aria-label="`Select ${event} in ${row.set ?? row.topic}`"
+                      :aria-label="`Select ${event} in ${
+                        row.set ?? topicLabel(row.topic)
+                      }`"
                       v-bind="box(headerScope(row.topic, row.set, event))"
                       @update:model-value="
                         toggle(headerScope(row.topic, row.set, event))
@@ -1374,7 +1403,7 @@ const columnCount = (event: string) =>
                       :class="focusRing"
                       @click="goToTopic(pinned.topic)"
                     >
-                      {{ pinned.topic }}
+                      {{ topicLabel(pinned.topic) }}
                     </button>
                     <span class="text-body-sm font-normal">
                       · {{ countLabel(topicTotals.get(pinned.topic) ?? 0) }}
