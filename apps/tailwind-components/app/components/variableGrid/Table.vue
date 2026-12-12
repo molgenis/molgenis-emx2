@@ -1081,9 +1081,12 @@ const columnCount = (event: string) =>
                 <span v-else class="h-5 w-5 shrink-0" aria-hidden="true"></span>
                 <span class="flex flex-col text-body-xs leading-tight">
                   <span class="whitespace-nowrap">
-                    Events ({{ cornerParticipants }})
+                    Collection events
                     <span aria-hidden="true">→</span>
                   </span>
+                  <span class="whitespace-nowrap">{{
+                    cornerParticipants
+                  }}</span>
                   <span class="whitespace-nowrap">
                     Variables ({{ formatNumber(rows.length) }})
                     <span aria-hidden="true">↓</span>
