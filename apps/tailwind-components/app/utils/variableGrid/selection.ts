@@ -8,27 +8,24 @@ import type {
 import { cellKey } from "./cellKey";
 import { topicWithDescendants } from "./topicTree";
 
-function variablesInScope(
-  scope: SelectionScope,
-  view: IGridView
-): IGridVariable[] {
+function variablesInScope(scope: SelectionScope, view: IGridView): string[] {
+  const names = (keep: (v: IGridVariable) => boolean | undefined) =>
+    view.variables.filter(keep).map((v) => v.name);
   switch (scope.kind) {
     case "cell":
-      return view.variables.filter((v) => v.name === scope.cell.variable);
+      return [scope.cell.variable];
     case "row":
-      return view.variables.filter((v) => v.name === scope.variable);
+      return [scope.variable];
     case "topic": {
       const topics = topicWithDescendants(scope.topic, view.topics);
-      return view.variables.filter((v) =>
-        v.keywords?.some((k) => topics.has(k.name))
-      );
+      return names((v) => v.keywords?.some((k) => topics.has(k.name)));
     }
     case "set":
-      return view.variables.filter((v) => v.variableSet?.name === scope.set);
+      return names((v) => v.variableSet?.name === scope.set);
     case "column":
     case "all":
     case "everything":
-      return view.variables;
+      return names(() => true);
   }
 }
 
@@ -54,15 +51,21 @@ export function cellsInScope(scope: SelectionScope, view: IGridView): ICell[] {
   );
   const cells: ICell[] = [];
   for (const variable of variablesInScope(scope, view)) {
-    if (!ignoreHiding && !view.visibleVariables.has(variable.name)) continue;
-    const row = view.counts.cells.get(variable.name);
+    if (!ignoreHiding && !view.visibleVariables.has(variable)) continue;
+    const row = view.counts.cells.get(variable);
     for (const collectionEvent of events) {
       if ((row?.get(collectionEvent)?.kind ?? "noData") !== "noData") {
-        cells.push({ variable: variable.name, collectionEvent });
+        cells.push({ variable, collectionEvent });
       }
     }
   }
   return cells;
+}
+
+function stateOf(selection: ReadonlySet<string>, keys: string[]): CheckState {
+  const selected = keys.filter((k) => selection.has(k)).length;
+  if (selected === 0) return "unchecked";
+  return selected === keys.length ? "checked" : "indeterminate";
 }
 
 export function checkState(
@@ -70,10 +73,7 @@ export function checkState(
   scope: SelectionScope,
   view: IGridView
 ): CheckState {
-  const cells = cellsInScope(scope, view);
-  const selected = cells.filter((c) => selection.has(cellKey(c))).length;
-  if (selected === 0) return "unchecked";
-  return selected === cells.length ? "checked" : "indeterminate";
+  return stateOf(selection, cellsInScope(scope, view).map(cellKey));
 }
 
 export function toggleScope(
@@ -82,8 +82,8 @@ export function toggleScope(
   view: IGridView
 ): ReadonlySet<string> {
   const keys = cellsInScope(scope, view).map(cellKey);
+  const clear = stateOf(selection, keys) === "checked";
   const next = new Set(selection);
-  const clear = checkState(selection, scope, view) === "checked";
   for (const key of keys) {
     if (clear) next.delete(key);
     else next.add(key);

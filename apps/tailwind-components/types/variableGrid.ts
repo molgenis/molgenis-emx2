@@ -56,8 +56,8 @@ export type CheckState = "checked" | "indeterminate" | "unchecked";
 export interface IGridFilters {
   search: string;
   exact: boolean;
-  topic?: string;
-  topics: ITopic[];
+  topics: string[];
+  topicTree: ITopic[];
   collectionEvents: string[];
   hideWithoutData: boolean;
   counts?: ICountResult;
@@ -77,14 +77,4 @@ export interface ICartVariable {
 export interface ICartGroup {
   topic?: string;
   variables: ICartVariable[];
-}
-export interface IFakeParticipant {
-  sex: string;
-  subpopulation: string;
-  ageGroups: Record<string, string>;
-  cells: ICell[];
-}
-export interface IFakeFixture {
-  participants: IFakeParticipant[];
-  threshold: number;
 }

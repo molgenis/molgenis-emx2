@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { fakeCountFunction } from "../../../../app/utils/variableGrid/fakeCountFunction";
 import type {
-  IFacetSelection,
   IFakeFixture,
   IFakeParticipant,
-} from "../../../../types/variableGrid";
+} from "../../../../app/utils/variableGrid/fakeCountFunction";
+import type { IFacetSelection } from "../../../../types/variableGrid";
 
 const person = (over: Partial<IFakeParticipant>): IFakeParticipant => ({
   sex: "female",
@@ -45,6 +45,26 @@ describe("fakeCountFunction", () => {
 
   it("returns below threshold for a small total", async () => {
     expect((await run({ ...none, sex: ["male"] })).total).toEqual(below);
+  });
+
+  it("is still pending after the microtasks have run", async () => {
+    let settled = false;
+    const pending = run(none).then(() => (settled = true));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(settled).toBe(false);
+    await pending;
+  });
+
+  it.each([
+    ["equal to the threshold is a count", 3, count(3)],
+    ["one under the threshold is below threshold", 4, below],
+  ])("a cell with n %s", async (_case, threshold, expected) => {
+    const three = person({});
+    const result = await fakeCountFunction({
+      threshold,
+      participants: [three, three, three],
+    })(none);
+    expect(result.cells.get("bmi")?.get("1A")).toEqual(expected);
   });
 
   it("leaves out cells nobody has, which read as no data", async () => {
