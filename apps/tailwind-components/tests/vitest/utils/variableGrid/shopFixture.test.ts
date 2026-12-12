@@ -64,7 +64,13 @@ describe("smallShopFixture", () => {
 });
 
 describe("generatedShopFixture", () => {
-  const fixture = generatedShopFixture(15, 200);
+  it("defaults to the Lifelines scale of 37,000 variables in 26 collection events", () => {
+    const full = generatedShopFixture(15);
+    expect(full.variables).toHaveLength(37_000);
+    expect(full.collectionEvents).toHaveLength(26);
+  });
+
+  const fixture = generatedShopFixture(15, 200, 10);
 
   it("has 10 collection events and answers a count for every variable", async () => {
     expect(fixture.collectionEvents).toHaveLength(10);

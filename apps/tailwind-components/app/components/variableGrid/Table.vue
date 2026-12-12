@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, onUpdated, ref, useId } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  onUpdated,
+  ref,
+  useId,
+  watch,
+} from "vue";
 import type {
   Count,
   ICountResult,
@@ -50,6 +58,7 @@ const hintId = useId();
 const collapsedTopics = ref<ReadonlySet<string>>(new Set());
 const collapsedSets = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
+const wrapEl = ref<HTMLElement | null>(null);
 
 const pending = computed(() => props.counts === undefined);
 const busy = computed(() => props.loading || pending.value);
@@ -220,6 +229,26 @@ function ensureStop() {
     cellAt(row, Math.min(stopCol, rowLength(row) - 1)) ?? cellAt(0, 0);
   if (cell) setStop(cell);
 }
+let stickyObserver: ResizeObserver | undefined;
+function syncStickyOffsets() {
+  const head = gridEl.value?.querySelector<HTMLElement>("thead tr");
+  const corner = gridEl.value?.querySelector<HTMLElement>("thead th");
+  const wrap = wrapEl.value;
+  if (!head || !corner || !wrap) return;
+  wrap.style.setProperty("--grid-header-height", `${head.offsetHeight}px`);
+  wrap.style.scrollPaddingTop = `${head.offsetHeight}px`;
+  wrap.style.scrollPaddingLeft = `${corner.offsetWidth}px`;
+}
+watch(gridEl, (el) => {
+  stickyObserver?.disconnect();
+  if (!el || typeof ResizeObserver === "undefined") return;
+  stickyObserver = new ResizeObserver(syncStickyOffsets);
+  const head = el.querySelector("thead tr");
+  const corner = el.querySelector("thead th");
+  if (head) stickyObserver.observe(head);
+  if (corner) stickyObserver.observe(corner);
+});
+onBeforeUnmount(() => stickyObserver?.disconnect());
 onMounted(ensureStop);
 onUpdated(ensureStop);
 
@@ -236,6 +265,13 @@ function onFocusin(event: FocusEvent) {
   if (!position) return;
   setStop(position.cell);
   if (!moving) wantedCol = position.col;
+}
+function pageSize(cell: HTMLElement): number {
+  const wrap = gridEl.value?.parentElement;
+  const header = gridEl.value?.querySelector<HTMLElement>("thead tr");
+  const rowHeight = cell.closest("tr")?.offsetHeight || 1;
+  const room = (wrap?.clientHeight ?? 0) - (header?.offsetHeight ?? 0);
+  return Math.max(1, Math.floor(room / rowHeight));
 }
 function onKeydown(event: KeyboardEvent) {
   const from = positionOf(event.target);
@@ -256,6 +292,14 @@ function onKeydown(event: KeyboardEvent) {
       break;
     case "ArrowUp":
       row -= 1;
+      vertical = true;
+      break;
+    case "PageDown":
+      row += pageSize(from.cell);
+      vertical = true;
+      break;
+    case "PageUp":
+      row -= pageSize(from.cell);
       vertical = true;
       break;
     case "Home":
@@ -280,7 +324,8 @@ function onKeydown(event: KeyboardEvent) {
   if (!target) return;
   setStop(target);
   moving = true;
-  target.focus();
+  target.focus({ preventScroll: true });
+  target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   moving = false;
 }
 </script>
@@ -300,6 +345,7 @@ function onKeydown(event: KeyboardEvent) {
     </p>
     <div
       v-if="!emptyMessage"
+      ref="wrapEl"
       class="max-h-[70vh] overflow-auto border border-theme"
     >
       <table
@@ -376,7 +422,8 @@ function onKeydown(event: KeyboardEvent) {
                 data-col="0"
                 tabindex="-1"
                 :aria-expanded="!row.collapsed"
-                class="border border-theme bg-content px-2 py-1 text-left font-bold text-title-contrast"
+                class="sticky z-[5] border border-theme bg-content px-2 py-1 text-left font-bold text-title-contrast"
+                style="top: var(--grid-header-height, 0px)"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
                 @keydown.space.self.prevent="
@@ -384,7 +431,7 @@ function onKeydown(event: KeyboardEvent) {
                 "
               >
                 <span
-                  class="flex items-center gap-2"
+                  class="sticky left-0 inline-flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
                   <button
@@ -420,7 +467,8 @@ function onKeydown(event: KeyboardEvent) {
                 data-col="0"
                 tabindex="-1"
                 :aria-expanded="!row.collapsed"
-                class="border border-theme bg-content px-2 py-1 text-left text-title-contrast"
+                class="sticky z-[5] border border-theme bg-content px-2 py-1 text-left text-title-contrast"
+                style="top: var(--grid-header-height, 0px)"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
                 @keydown.space.self.prevent="
@@ -428,7 +476,7 @@ function onKeydown(event: KeyboardEvent) {
                 "
               >
                 <span
-                  class="flex items-center gap-2"
+                  class="sticky left-0 inline-flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
                   <button
