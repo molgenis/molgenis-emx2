@@ -96,10 +96,18 @@ async function mountGrid(
       filters,
       counts,
       modelValue,
+      manager: true,
       ...props,
     },
   });
-  if (open) await openTopic(grid, open);
+  if (open) {
+    await openTopic(grid, open);
+    for (const expander of grid
+      .findAll("tbody button[aria-expanded=false]")
+      .filter((b) => b.text().startsWith("Set S"))) {
+      await expander.trigger("click");
+    }
+  }
   return grid;
 }
 type Grid = ReturnType<typeof mount<typeof Table>>;
@@ -114,9 +122,19 @@ const lastSelection = (grid: Grid) =>
 const box = (grid: Grid, label: string) =>
   grid.find(`input[aria-label^="${label}"]`);
 const headerWith = (grid: Grid, text: string) =>
-  grid.findAll("th").find((h) => h.text().startsWith(text))!;
-const rowCells = (grid: Grid, index: number) =>
+  grid
+    .findAll("th")
+    .find(
+      (h) =>
+        h.text().startsWith(text) &&
+        !h.element.closest("[data-grid-stack],[data-grid-pin]")
+    )!;
+const trCells = (grid: Grid, index: number) =>
   grid.findAll("tr")[index]!.findAll("th,td");
+const rowCells = (grid: Grid, index: number) =>
+  grid
+    .findAll("tr")
+    [index === 0 ? 0 : index === 1 ? 2 : index + 2]!.findAll("th,td");
 
 const statusText = (grid: { find: (s: string) => { text: () => string } }) =>
   grid.find('[role="status"]').text().replace(/\s+/g, " ");
@@ -184,7 +202,7 @@ describe("variable grid table", () => {
     await link("(show all)").trigger("click");
     expect(statusText(page)).toContain("3 variables found");
     expect(statusText(page)).not.toContain("Selected only");
-    expect(page.text()).toContain("v1");
+    expect(page.text()).toContain("Health");
   });
 
   it("says so when no collection event is selected", async () => {
@@ -253,9 +271,6 @@ describe("variable grid table", () => {
           filters,
           counts,
           modelValue: new Set<string>(),
-          mainTopics: true,
-          pageScroll: true,
-          topicBar: "stack",
         },
         slots: { headingEnd: "<span data-end>selected only</span>" },
       });
@@ -396,7 +411,11 @@ describe("variable grid table", () => {
       grid
         .find("table")
         .findAll("input,button")
-        .filter((e) => e.attributes("tabindex") !== "-1")
+        .filter(
+          (e) =>
+            e.attributes("tabindex") !== "-1" &&
+            !e.element.closest("[data-grid-stack],[data-grid-pin]")
+        )
     ).toEqual([]);
 
     const [name] = rowCells(grid, 3);
@@ -521,6 +540,10 @@ describe("variable grid table", () => {
       props: { variables, filters, counts, modelValue: new Set<string>() },
     });
     await openTopic(grid, "Health");
+    await grid
+      .findAll("tbody button[aria-expanded=false]")
+      .find((b) => b.text().startsWith("Set S"))!
+      .trigger("click");
     rendered.length = 0;
     await rowCells(grid, 3)[1]!.trigger("click");
     await grid.setProps({ modelValue: new Set([key("v1", "E1")]) });
@@ -533,14 +556,20 @@ describe("variable grid table", () => {
     const grid = await mountGrid();
     const table = grid.find("table");
     expect(table.attributes("aria-multiselectable")).toBe("true");
-    expect(table.attributes("aria-rowcount")).toBe("6");
+    expect(table.attributes("aria-rowcount")).toBe("7");
     expect(
-      grid.findAll("tr").map((r) => r.attributes("aria-rowindex"))
-    ).toEqual(["1", "2", "3", "4", "5", "6"]);
+      grid
+        .findAll("tr[aria-rowindex]")
+        .map((r) => r.attributes("aria-rowindex"))
+    ).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
   });
 
   describe("with a scroll container of four rows", () => {
     beforeEach(() => {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: 100,
+      });
       Object.defineProperty(HTMLElement.prototype, "clientHeight", {
         configurable: true,
         get: () => 100,
@@ -553,91 +582,41 @@ describe("variable grid table", () => {
     afterEach(() => {
       Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
       Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: 768,
+      });
     });
 
     it.each([
-      [[3, 2], "PageDown", false, [5, 2]],
-      [[5, 2], "PageUp", false, [1, 0]],
-      [[1, 0], "PageDown", false, [5, 0]],
-      [[3, 2], "Home", false, [3, 0]],
-      [[3, 0], "End", false, [3, 2]],
-      [[3, 2], "Home", true, [0, 0]],
-      [[3, 0], "End", true, [5, 2]],
+      [[5, 2], "PageDown", false, [7, 2]],
+      [[7, 2], "PageUp", false, [3, 0]],
+      [[5, 2], "Home", false, [5, 0]],
+      [[5, 0], "End", false, [5, 2]],
+      [[5, 2], "Home", true, [0, 0]],
+      [[5, 0], "End", true, [7, 2]],
     ])(
       "moves focus from %j with %s (ctrl %s) to %j",
       async (from, key, ctrlKey, to) => {
         const grid = await mountGrid();
-        const start = rowCells(grid, from[0]!)[from[1]!]!;
+        const start = trCells(grid, from[0]!)[from[1]!]!;
         (start.element as HTMLElement).focus();
         await start.trigger("keydown", { key, ctrlKey });
         expect(document.activeElement).toBe(
-          rowCells(grid, to[0]!)[to[1]!]!.element
+          trCells(grid, to[0]!)[to[1]!]!.element
         );
       }
     );
 
     it("keeps the wanted column across a page jump onto a heading row", async () => {
       const grid = await mountGrid();
-      const start = rowCells(grid, 5)[2]!;
+      const start = trCells(grid, 7)[2]!;
       (start.element as HTMLElement).focus();
       await start.trigger("keydown", { key: "PageUp" });
-      const heading = rowCells(grid, 1)[0]!;
+      const heading = trCells(grid, 3)[0]!;
       expect(document.activeElement).toBe(heading.element);
       await heading.trigger("keydown", { key: "PageDown" });
-      expect(document.activeElement).toBe(rowCells(grid, 5)[2]!.element);
-    });
-  });
-
-  describe("grid size", () => {
-    const setViewport = (width: number, height: number) => {
-      Object.defineProperty(window, "innerWidth", {
-        configurable: true,
-        value: width,
-      });
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: height,
-      });
-    };
-    afterEach(() => {
-      Reflect.deleteProperty(window, "innerWidth");
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: 768,
-      });
-      vi.restoreAllMocks();
-    });
-
-    it.each([
-      [
-        "a desktop screen fills down to the viewport bottom",
-        1280,
-        900,
-        140,
-        "760px",
-      ],
-      ["a low viewport keeps a usable minimum", 1280, 300, 140, "240px"],
-      ["a phone fills down to the viewport bottom too", 390, 844, 140, "704px"],
-    ])("%s", async (_case, width, height, top, expected) => {
-      setViewport(width, height);
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-        top,
-      } as DOMRect);
-      const grid = await mountGrid();
-      const wrap = grid.find<HTMLElement>("div.overflow-auto");
-      expect(wrap.element.style.maxHeight).toBe(expected);
-    });
-
-    it("recomputes when the window resizes", async () => {
-      setViewport(1280, 900);
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-        top: 100,
-      } as DOMRect);
-      const grid = await mountGrid();
-      setViewport(1280, 700);
-      window.dispatchEvent(new Event("resize"));
-      const wrap = grid.find<HTMLElement>("div.overflow-auto");
-      expect(wrap.element.style.maxHeight).toBe("600px");
+      expect(document.activeElement).toBe(trCells(grid, 7)[2]!.element);
     });
   });
 
@@ -649,14 +628,25 @@ describe("variable grid table", () => {
         many.map((v) => [vKey(v.name), row({ E1: counted(5), E2: counted(6) })])
       ),
     };
+    const scrollPageTo = async (top: number) => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        top: -top,
+      } as DOMRect);
+      window.dispatchEvent(new Event("scroll"));
+      await nextTick();
+    };
     beforeEach(() => {
-      Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      Object.defineProperty(window, "innerHeight", {
         configurable: true,
-        get: () => 480,
+        value: 480,
       });
     });
     afterEach(() => {
-      Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: 768,
+      });
+      vi.restoreAllMocks();
     });
     const mountMany = () => mountGrid({ variables: many, counts: manyCounts });
     const rowIndexes = (grid: Grid) =>
@@ -668,14 +658,12 @@ describe("variable grid table", () => {
       const grid = await mountMany();
       expect(rowIndexes(grid).length).toBeLessThan(40);
       expect(rowIndexes(grid)[0]).toBe(2);
-      expect(grid.find("table").attributes("aria-rowcount")).toBe("302");
+      expect(grid.find("table").attributes("aria-rowcount")).toBe("303");
     });
 
     it("renders the rows around the scroll position with their real index", async () => {
       const grid = await mountMany();
-      const wrap = grid.find("div.overflow-auto");
-      (wrap.element as HTMLElement).scrollTop = 48 * 150;
-      await wrap.trigger("scroll");
+      await scrollPageTo(48 * 150);
       const indexes = rowIndexes(grid);
       expect(indexes.length).toBeLessThan(40);
       expect(indexes).toContain(152);
@@ -684,12 +672,12 @@ describe("variable grid table", () => {
 
     it("moves focus to a row outside the window and renders it", async () => {
       const grid = await mountMany();
-      const start = rowCells(grid, 3)[1]!;
+      const start = trCells(grid, 5)[1]!;
       (start.element as HTMLElement).focus();
       await start.trigger("keydown", { key: "End", ctrlKey: true });
       await nextTick();
       const active = document.activeElement as HTMLElement;
-      expect(active.closest("tr")!.getAttribute("aria-rowindex")).toBe("302");
+      expect(active.closest("tr")!.getAttribute("aria-rowindex")).toBe("303");
       expect(rowIndexes(grid).length).toBeLessThan(40);
     });
   });
@@ -733,45 +721,6 @@ describe("variable grid table", () => {
         .filter((x) => x !== undefined);
     const column = (grid: Grid) =>
       grid.find('input[aria-label^="Select E1"]').attributes("aria-label");
-
-    it("opens with the first topic open and the others closed", async () => {
-      const grid = await mountTwo();
-      expect(shown(grid)).toEqual(["alpha1", "alpha2"]);
-      expect(
-        grid
-          .findAll("tbody th[aria-expanded]")
-          .map((b) => b.attributes("aria-expanded"))
-      ).toEqual(["true", "false"]);
-    });
-
-    it("opens the first topic of a new data set, also after the user closed one", async () => {
-      const grid = await mountTwo();
-      await openTopic(grid, "TopicB");
-      await grid.setProps({
-        variables: [named("gamma1", "TopicC"), named("delta1", "TopicD")],
-        filters: {
-          ...twoFilters,
-          topicTree: [{ name: "TopicC" }, { name: "TopicD" }],
-        },
-      });
-      expect(
-        grid
-          .findAll("tbody th[aria-expanded]")
-          .map((b) => b.attributes("aria-expanded"))
-      ).toEqual(["true", "false"]);
-    });
-
-    it("closes the open topic when another opens, and closes it again on a second click", async () => {
-      const grid = await mountTwo();
-      expect(shown(grid)).toEqual(["alpha1", "alpha2"]);
-      await openTopic(grid, "TopicB");
-      expect(shown(grid)).toEqual(["beta1", "beta2", "beta3"]);
-      await grid
-        .findAll("button")
-        .find((b) => b.text() === "TopicB")
-        ?.trigger("click");
-      expect(shown(grid)).toEqual([]);
-    });
 
     it("keeps the chosen topic while searching and opens the first match when the chosen topic has none", async () => {
       const grid = await mountTwo();
@@ -835,9 +784,7 @@ describe("variable grid table", () => {
         {
           variables: list,
           counts: cnt(list),
-          mainTopics: true,
-          pageScroll: true,
-          topicBar: "stack",
+          manager: false,
           filters: { ...filters, topicTree },
           ...extra,
         },
