@@ -14,6 +14,7 @@ export interface IFakeParticipant {
   subpopulation: string;
   ageGroups: Record<string, string>;
   cells: ICell[];
+  weight?: number;
 }
 export interface IFakeFixture {
   participants: IFakeParticipant[];
@@ -42,13 +43,14 @@ export function fakeCountFunction(fixture: IFakeFixture): CountFunction {
     const perCell = new Map<string, Map<string, number>>();
     const perEvent = new Map<string, number>();
     for (const p of chosen) {
+      const weight = p.weight ?? 1;
       for (const event of new Set(p.cells.map((c) => c.collectionEvent))) {
-        perEvent.set(event, (perEvent.get(event) ?? 0) + 1);
+        perEvent.set(event, (perEvent.get(event) ?? 0) + weight);
       }
       for (const { variable, collectionEvent } of p.cells) {
         const row =
           perCell.get(variableKey(variable)) ?? new Map<string, number>();
-        row.set(collectionEvent, (row.get(collectionEvent) ?? 0) + 1);
+        row.set(collectionEvent, (row.get(collectionEvent) ?? 0) + weight);
         perCell.set(variableKey(variable), row);
       }
     }
@@ -59,7 +61,7 @@ export function fakeCountFunction(fixture: IFakeFixture): CountFunction {
       ])
     );
     return {
-      total: toCount(chosen.length),
+      total: toCount(chosen.reduce((n, p) => n + (p.weight ?? 1), 0)),
       cells,
       events: new Map([...perEvent].map(([event, n]) => [event, toCount(n)])),
     };
@@ -379,9 +381,11 @@ const SMALL_VARIABLES: ISmallVariable[] = [
 ];
 
 const PARTICIPANTS = 240;
+const LARGE_COHORT = 166_761;
 
 function smallParticipants(): IFakeParticipant[] {
   return Array.from({ length: PARTICIPANTS }, (_, p) => ({
+    ...(p === 0 && { weight: LARGE_COHORT }),
     sex: SEX[p % 2]!.name,
     subpopulation: SUBPOPULATIONS[(p * 3 + 1) % 4]!.name,
     ageGroups: Object.fromEntries(

@@ -5,6 +5,7 @@ import {
   cellFromKey,
   cellKey,
   expandedTopics,
+  formatNumber,
   openTopicExclusive,
   openTopicState,
   otherGroupName,
@@ -23,6 +24,18 @@ import type {
   IGridVariable,
   ITopic,
 } from "../../../../types/variableGrid";
+
+describe("formatNumber", () => {
+  it.each([
+    [999, "999"],
+    [1000, "1k"],
+    [1150, "1.2k"],
+    [16700, "16.7k"],
+    [167000, "167k"],
+  ])("shows %i as %s", (n, shown) => {
+    expect(formatNumber(n)).toBe(shown);
+  });
+});
 
 describe("cellKey", () => {
   describe("cellKey", () => {

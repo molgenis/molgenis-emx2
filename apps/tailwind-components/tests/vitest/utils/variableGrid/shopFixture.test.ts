@@ -183,7 +183,7 @@ describe("shopFixture", () => {
 
     it("counts below threshold and leaves missing cells out", async () => {
       const { cells, total } = await fixture.countFunction(none);
-      expect(total).toEqual({ kind: "count", n: 240 });
+      expect(total).toEqual({ kind: "count", n: 167_000 });
       expect(kinds(cells)).toEqual(new Set(["count", "belowThreshold"]));
       const never = cells.get(
         variableKey({ table: "Questionnaire", name: "never_collected" })

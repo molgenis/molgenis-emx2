@@ -34,8 +34,9 @@ const cell = (count: Count | undefined, extra = {}) =>
 describe("grid cell", () => {
   it("shows the number and a checkbox for a count", () => {
     const td = cell({ kind: "count", n: 1234 });
-    expect(td.text()).toContain("1,234");
-    expect(td.find(".sr-only").text()).toBe("BMI (bmi) at 1A");
+    expect(td.text()).toContain("1.2k");
+    expect(td.attributes("title")).toBe("1,234");
+    expect(td.find(".sr-only").text()).toBe("BMI (bmi) at 1A: 1,234");
     expect(td.find('input[type="checkbox"]').exists()).toBe(true);
   });
 
@@ -49,7 +50,7 @@ describe("grid cell", () => {
   it("shows a muted 0 and no checkbox without data, keeping the checkbox space", () => {
     const td = cell({ kind: "noData" });
     expect(td.find(".opacity-40").text()).toContain("0");
-    expect(td.find("span.h-5.w-5").exists()).toBe(true);
+    expect(td.find("span.h-4.w-4").exists()).toBe(true);
     expect(td.find('input[type="checkbox"]').exists()).toBe(false);
     expect(td.attributes("aria-selected")).toBeUndefined();
   });

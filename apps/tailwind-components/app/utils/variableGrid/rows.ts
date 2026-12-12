@@ -286,10 +286,17 @@ export function rowsByTopic(
 }
 
 const NUMBER = new Intl.NumberFormat("en-US");
-export const formatNumber = (n: number): string => NUMBER.format(n);
+const COMPACT = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+export const exactNumber = (n: number): string => NUMBER.format(n);
+export const formatNumber = (n: number): string =>
+  n < 1000 ? String(n) : COMPACT.format(n).replace("K", "k");
 
-export function countLabel(count: number): string {
-  return `${formatNumber(count)} ${count === 1 ? "variable" : "variables"}`;
+export function countLabel(count: number, exact = false): string {
+  const shown = exact ? exactNumber(count) : formatNumber(count);
+  return `${shown} ${count === 1 ? "variable" : "variables"}`;
 }
 
 export const MIN_SEARCH_LENGTH = 3;
@@ -523,7 +530,7 @@ export function searchExpanded(
   return new Set([...matches].filter((name) => !collapsed.has(name)));
 }
 
-export const ROW_HEIGHT = 48;
+export const ROW_HEIGHT = 56;
 const OVERSCAN = 8;
 
 export function windowOf(scrollTop: number, viewport: number, count: number) {

@@ -160,6 +160,18 @@ describe("variable grid table", () => {
     expect(link.text()).toContain("More about Health (opens in a new tab)");
   });
 
+  it("toggles a column from a click anywhere in its header cell, once", async () => {
+    const grid = await mountGrid();
+    const head = headerWith(grid, "E1");
+    await head.find("span.whitespace-nowrap").trigger("click");
+    expect(lastSelection(grid)).toEqual([
+      key("v1", "E1"),
+      key("v2", "E1"),
+      key("v3", "E1"),
+    ]);
+    expect(grid.emitted("update:modelValue")).toHaveLength(1);
+  });
+
   it("shows no info button for a topic without a link", async () => {
     const grid = await mountGrid({}, new Set(), false);
     expect(grid.find('a[target="_blank"]').exists()).toBe(false);
@@ -1072,14 +1084,16 @@ describe("variable grid table", () => {
       const headerNumbers = (grid: Grid) =>
         grid
           .findAll(
-            "thead th[role=columnheader] span[title] > [aria-hidden=true]"
+            'thead th[role=columnheader]:not([data-col="0"]) span[title] > [aria-hidden=true]'
           )
           .map((h) => h.text());
 
       it("names each header count as participants in the event", async () => {
         const grid = await mountWith({ threshold: 15 });
         expect(
-          grid.findAll("thead span[title]").map((e) => e.attributes("title"))
+          grid
+            .findAll('thead th:not([data-col="0"]) span[title]')
+            .map((e) => e.attributes("title"))
         ).toEqual([
           "900 participants in E1",
           "fewer than 15 participants in E2",
@@ -1105,7 +1119,7 @@ describe("variable grid table", () => {
         const plain = await mountWith({ manager: false });
         const manager = await mountWith({ manager: true });
         const reserved = (g: Grid) =>
-          g.findAll("thead th[role=columnheader] [aria-hidden=true].h-5")
+          g.findAll("thead th[role=columnheader] [aria-hidden=true].h-4")
             .length;
         expect(reserved(plain)).toBe(3);
         expect(reserved(manager)).toBe(0);

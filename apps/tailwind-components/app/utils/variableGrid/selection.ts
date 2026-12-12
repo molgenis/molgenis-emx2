@@ -11,6 +11,8 @@ import type {
 import {
   cellFromKey,
   cellKey,
+  exactNumber,
+  formatNumber,
   refOf,
   variableKey,
   topicWithDescendants,
@@ -200,18 +202,20 @@ export function selectionSummary(
   };
 }
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string, exact: boolean) =>
+  `${exact ? exactNumber(n) : formatNumber(n)} ${n === 1 ? one : many}`;
 
-export function summaryLine(summary: ISelectionSummary): string {
+export function summaryLine(summary: ISelectionSummary, exact = false): string {
   if (summary.cells === 0) return "Nothing selected yet";
   return `Selected ${plural(
     summary.variables.length,
     "variable",
-    "variables"
+    "variables",
+    exact
   )} from ${plural(
     summary.events.length,
     "collection event",
-    "collection events"
+    "collection events",
+    exact
   )}`;
 }

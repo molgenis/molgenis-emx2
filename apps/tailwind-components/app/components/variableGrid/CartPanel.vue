@@ -63,6 +63,7 @@ function removeVariable(variable: IVariableRef, events: string[]) {
     :subtitle="summaryLine(summary)"
   >
     <div class="p-8 text-title-contrast">
+      <p class="sr-only">{{ summaryLine(summary, true) }}</p>
       <p v-if="groups.length === 0">
         Nothing selected yet. Tick cells in the grid to add them here.
       </p>
