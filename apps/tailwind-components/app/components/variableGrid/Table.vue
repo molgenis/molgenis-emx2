@@ -33,6 +33,7 @@ import {
   scrollTopFor,
   windowOf,
 } from "../../utils/variableGrid/gridWindow";
+import { collapseScrollTarget } from "../../utils/variableGrid/collapseScroll";
 import { eventCellKeys } from "../../utils/variableGrid/eventCells";
 import { countLabel, topicCounts } from "../../utils/variableGrid/topicCounts";
 import {
@@ -359,7 +360,27 @@ function toggleTopic(topic: string) {
     })
   );
 }
-function applyToggle(topic: string) {
+async function applyToggle(topic: string) {
+  const collapsing = stackMode.value && expanded.value.has(topic);
+  applyToggleState(topic);
+  if (!collapsing || !props.pageScroll) return;
+  await nextTick();
+  const row = body.value.findIndex(
+    (r) => r.kind === "topic" && r.topic === topic
+  );
+  const target = body.value[row];
+  if (target?.kind !== "topic") return;
+  const y = collapseScrollTarget({
+    rows: body.value.length,
+    heading: row,
+    depth: target.depth,
+    scrollTop: currentScroll(),
+    viewport: viewHeight() - offsetTop.value - headerHeight.value,
+    rowHeight: ROW_HEIGHT,
+  });
+  if (y !== currentScroll()) scrollBodyTo(y);
+}
+function applyToggleState(topic: string) {
   if (props.mainTopics) {
     if (rootOf(topic, topics.value) !== topic && !stackMode.value) return;
     topicState.value = toggleTopicState(
