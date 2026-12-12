@@ -82,6 +82,7 @@ const props = defineProps<{
   stickyTop?: number;
   stickyLeft?: number;
   topicBar?: "stack";
+  hideStatus?: boolean;
   mainTopics?: boolean;
   manager?: boolean;
 }>();
@@ -968,6 +969,7 @@ const columnCount = (event: string) =>
 <template>
   <div>
     <p
+      v-if="!hideStatus"
       class="mb-2 flex flex-wrap gap-x-4 text-body-sm text-table-row opacity-70"
       role="status"
     >
@@ -1155,7 +1157,7 @@ const columnCount = (event: string) =>
                         aria-hidden="true"
                       />
                     </button>
-                    <span>{{ topicLabel(entry.name) }}</span>
+                    <span class="-ml-1">{{ topicLabel(entry.name) }}</span>
                     <span class="text-body-sm font-normal">
                       · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
                     </span>
