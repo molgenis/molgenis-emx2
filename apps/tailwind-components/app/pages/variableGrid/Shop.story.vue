@@ -305,7 +305,6 @@ function addAllVariables() {
             @click="addAllVariables"
           />
           <Button
-            type="secondary"
             size="small"
             icon="shopping-cart"
             label="Cart"

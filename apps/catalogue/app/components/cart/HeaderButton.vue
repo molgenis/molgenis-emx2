@@ -5,27 +5,16 @@
     icon="shopping-cart"
     @click="$emit('click')"
   >
-    <span class="inline-block w-6 h-6 bg-button-cart-count rounded-full">
-      <span
-        class="body-xs/1 text-button-cart-count flex items-center justify-center pl-0.5 w-full h-full leading-none"
-      >
-        {{ numberOfItemsInStore }}
-      </span>
-    </span>
+    <CountBadge :count="cartStore.cart.size" label="items in the request" />
   </Button>
 </template>
 
 <script lang="ts" setup>
-import { computed } from "vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
+import CountBadge from "../../../../tailwind-components/app/components/label/CountBadge.vue";
 import { useCartStore } from "../../stores/useCartStore";
 
 const cartStore = useCartStore();
 
 defineEmits<{ (e: "click"): void }>();
-
-const numberOfItemsInStore = computed<number | string>(() => {
-  const count = cartStore.cart.size;
-  return count > 99 ? "99+" : count;
-});
 </script>
