@@ -8,6 +8,7 @@ import type {
   ICell,
 } from "../../../types/variableGrid";
 import { useFacetFilters } from "../../composables/useFacetFilters";
+import { useFullWidth } from "../../composables/useFullWidth";
 import { useGridCounts } from "../../composables/useGridCounts";
 import { useStickyPage } from "../../composables/useStickyPage";
 import { useUpdateTimer } from "../../composables/useUpdateTimer";
@@ -105,7 +106,12 @@ const selectedOnly = ref(false);
 const selection = ref<ReadonlySet<string>>(new Set());
 const search = ref("");
 const exact = ref(false);
-const hideWithoutData = ref(true);
+const showWithoutData = ref(false);
+const fullWidth = ref(true);
+const status = computed(() => grid.value?.status);
+const toggleHidden = () => {
+  showWithoutData.value = !showWithoutData.value;
+};
 const collapsed = ref(false);
 const manager = ref(false);
 const open = ref<"variable" | "set" | "cart" | "filters">();
@@ -116,6 +122,8 @@ const setVariables = computed(() =>
 const grid = ref<InstanceType<typeof Table>>();
 const pageEl = ref<HTMLElement>();
 const { stickyTop } = useStickyPage(pageEl);
+useFullWidth(pageEl, fullWidth);
+useFullWidth(pageEl, fullWidth);
 const [DefineFilters, ReuseFilters] = createReusableTemplate();
 const shown = ref<IGridVariable>();
 
@@ -124,7 +132,7 @@ const filters = computed<IGridFilters>(() => ({
   exact: exact.value,
   topicTree: fixture.value.topics,
   collectionEvents: facetState.value.selectedEvents.value,
-  hideWithoutData: hideWithoutData.value,
+  hideWithoutData: !showWithoutData.value,
   selectedOnly: selectedOnly.value ? selection.value : undefined,
 }));
 const cartLine = computed(() =>
@@ -154,7 +162,7 @@ const { ms, mark, settle } = useUpdateTimer();
 watch(facets, mark, { flush: "sync" });
 watch(counts, settle);
 watch(
-  [selection, search, exact, hideWithoutData, selectedOnly],
+  [selection, search, exact, showWithoutData, selectedOnly],
   () => {
     mark();
     settle();
@@ -193,13 +201,20 @@ function addAllVariables() {
 
 <template>
   <Story title="VariableGridShop" :spec="spec">
-    <div class="my-4 flex flex-wrap items-center gap-6 text-title-contrast">
+    <div class="my-2 flex flex-wrap items-center gap-4 text-title-contrast">
       <label class="flex cursor-pointer items-center gap-2">
         <Checkbox
           :modelValue="large"
           @update:modelValue="large = $event === true"
         />
         37,000 variables, 26 collection events
+      </label>
+      <label class="flex cursor-pointer items-center gap-2">
+        <Checkbox
+          :modelValue="fullWidth"
+          @update:modelValue="fullWidth = $event === true"
+        />
+        Full width
       </label>
       <label class="flex cursor-pointer items-center gap-2">
         <Checkbox
@@ -210,7 +225,11 @@ function addAllVariables() {
       </label>
     </div>
 
-    <div ref="pageEl" class="flex items-start gap-6 max-lg:gap-0 max-sm:-mx-20">
+    <div
+      ref="pageEl"
+      class="flex items-start gap-2 max-lg:gap-0"
+      :class="{ 'max-sm:-mx-20': !fullWidth }"
+    >
       <DefineFilters>
         <FilterSidebarContent
           :filters="facetState.filters"
@@ -253,9 +272,9 @@ function addAllVariables() {
         </Sidebar>
       </div>
 
-      <div class="flex min-w-0 grow flex-col gap-4">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div class="min-w-0 grow max-lg:basis-1/2 lg:min-w-44">
+      <div class="flex min-w-0 grow flex-col gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="min-w-48 grow basis-48">
             <SearchBar
               id="shop-search"
               v-model:search="search"
@@ -271,40 +290,13 @@ function addAllVariables() {
           />
           <Button
             v-if="manager"
-            class="lg:order-last lg:ml-auto"
             type="outline"
             size="small"
             label="Add all variables"
             :disabled="!counts"
             @click="addAllVariables"
           />
-          <CartButton
-            class="lg:order-last lg:ml-auto"
-            :count="selection.size"
-            @click="open = 'cart'"
-          />
-          <div
-            class="flex flex-wrap items-center gap-x-4 gap-y-2 max-lg:w-full lg:contents"
-          >
-            <label
-              class="flex cursor-pointer items-center gap-2 text-body-sm text-title-contrast"
-            >
-              <Checkbox
-                :modelValue="selectedOnly"
-                @update:modelValue="selectedOnly = $event === true"
-              />
-              Show selected only
-            </label>
-            <label
-              class="flex cursor-pointer items-center gap-2 text-body-sm text-title-contrast"
-            >
-              <Checkbox
-                :modelValue="hideWithoutData"
-                @update:modelValue="hideWithoutData = $event === true"
-              />
-              Hide variables without data
-            </label>
-          </div>
+          <CartButton :count="selection.size" @click="open = 'cart'" />
         </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
         <Table
@@ -323,16 +315,26 @@ function addAllVariables() {
           @variable-click="openVariable"
           @set-click="openSet"
         >
-          <template #status>
-            <span>
-              Last update:
-              {{ ms === undefined ? "none yet" : `${ms} ms` }}
-            </span>
-            <span v-if="selection.size > 0" class="ml-auto">
-              {{ cartLine }}
-            </span>
+          <template #headingEnd>
+            <label class="flex cursor-pointer items-center gap-2">
+              <Checkbox
+                :modelValue="selectedOnly"
+                @update:modelValue="selectedOnly = $event === true"
+              />
+              Show selected only
+            </label>
           </template>
         </Table>
+        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-body-sm">
+          <VariableGridStatusLine
+            v-if="status"
+            :status="status"
+            @toggleHidden="toggleHidden"
+          />
+          <span class="text-table-row opacity-70">
+            Last update: {{ ms === undefined ? "none yet" : `${ms} ms` }}
+          </span>
+        </div>
       </div>
     </div>
 

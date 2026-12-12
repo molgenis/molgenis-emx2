@@ -134,34 +134,9 @@ export function toggleTopicState(
   };
 }
 
-export function collapseAll(state: ITopicOpen): ITopicOpen {
-  return { main: state.main, opened: new Set() };
-}
-
-export function expandAll(state: ITopicOpen, topics: ITopic[]): ITopicOpen {
-  if (typeof state.main !== "string") return state;
-  return {
-    main: state.main,
-    opened: new Set(
-      topics
-        .map((t) => t.name)
-        .filter(
-          (name) => name !== state.main && rootOf(name, topics) === state.main
-        )
-    ),
-  };
-}
-
 export function searchExpanded(
   matches: ReadonlySet<string>,
   collapsed: ReadonlySet<string>
 ): Set<string> {
   return new Set([...matches].filter((name) => !collapsed.has(name)));
-}
-
-export function searchCollapseAll(
-  matches: ReadonlySet<string>,
-  topics: ITopic[]
-): Set<string> {
-  return new Set([...matches].filter((name) => rootOf(name, topics) !== name));
 }
