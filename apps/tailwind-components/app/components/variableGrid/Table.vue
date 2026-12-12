@@ -9,6 +9,7 @@ import {
   useId,
   watch,
 } from "vue";
+import Button from "../Button.vue";
 import type {
   CheckState,
   Count,
@@ -31,12 +32,20 @@ import {
   scrollTopFor,
   windowOf,
 } from "../../utils/variableGrid/gridWindow";
+import {
+  FRESH_TOPICS,
+  collapseAll,
+  expandAll,
+  expandedTopics,
+  openTopicState,
+  toggleTopicState,
+  type ITopicOpen,
+} from "../../utils/variableGrid/topicOpenState";
 import { headingStack } from "../../utils/variableGrid/headingStack";
 import {
   childrenOf,
   crumb,
   nextHeading,
-  openedTopics,
   rootOf,
   siblingsOf,
   subtopicsOf,
@@ -91,11 +100,17 @@ const focusRing =
 const hintId = useId();
 
 const chosenTopic = ref<string | null>();
-const openTopic = computed(() =>
-  chosenTopic.value === undefined
+const topicState = ref<ITopicOpen>(FRESH_TOPICS);
+const openTopic = computed(() => {
+  if (props.mainTopics) {
+    return topicState.value.main === undefined
+      ? firstTopic.value
+      : topicState.value.main ?? undefined;
+  }
+  return chosenTopic.value === undefined
     ? firstTopic.value
-    : chosenTopic.value ?? undefined
-);
+    : chosenTopic.value ?? undefined;
+});
 const collapsedSets = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLElement | null>(null);
@@ -140,11 +155,19 @@ const navTopics = computed(() => {
   return out;
 });
 const firstTopic = computed(() => navTopics.value[0]);
-watch(topics, () => (chosenTopic.value = undefined));
+watch(topics, () => {
+  chosenTopic.value = undefined;
+  topicState.value = FRESH_TOPICS;
+});
 const searching = computed(() => isSearching(props.filters));
 const expanded = computed(() => {
   if (props.mainTopics) {
-    return openedTopics(topics.value, openTopic.value, searching.value);
+    return expandedTopics(
+      topicState.value,
+      firstTopic.value,
+      topics.value,
+      searching.value
+    );
   }
   const names = new Set<string>();
   if (searching.value) {
@@ -322,7 +345,18 @@ function toggleIn(set: ReadonlySet<string>, value: string): Set<string> {
   return next;
 }
 function toggleTopic(topic: string) {
-  if (props.mainTopics && rootOf(topic, topics.value) !== topic) return;
+  if (props.mainTopics) {
+    if (rootOf(topic, topics.value) !== topic && !stackMode.value) return;
+    topicState.value = toggleTopicState(
+      topicState.value,
+      topic,
+      expanded.value.has(topic),
+      topics.value,
+      navTopics.value,
+      firstTopic.value
+    );
+    return;
+  }
   chosenTopic.value = openTopic.value === topic ? null : topic;
 }
 function toggleSet(topic: string | undefined, set: string) {
@@ -380,6 +414,9 @@ const bandText = computed(() =>
   bandLabel(body.value[topIndex.value], topics.value)
 );
 const stackMode = computed(() => props.topicBar === "stack");
+const offsetTop = computed(
+  () => (props.stickyTop ?? 0) + (stackMode.value ? BAND_HEIGHT : 0)
+);
 const headerHeight = ref(0);
 const stack = computed(() =>
   stackMode.value ? headingStack(body.value, scrollTop.value) : []
@@ -409,7 +446,7 @@ const pinned = computed(() => {
   if (topic === undefined) return undefined;
   const index = topicIndex.value.get(topic);
   const room =
-    viewport.value - (props.stickyTop ?? 0) - headerHeight.value - ROW_HEIGHT;
+    viewport.value - offsetTop.value - headerHeight.value - ROW_HEIGHT;
   if (index !== undefined && index * ROW_HEIGHT - scrollTop.value <= room) {
     return undefined;
   }
@@ -428,8 +465,28 @@ const topicStep = computed(() => {
   };
 });
 async function goToTopic(name: string) {
-  chosenTopic.value = props.mainTopics ? rootOf(name, topics.value) : name;
+  if (props.mainTopics) {
+    topicState.value = openTopicState(
+      topicState.value,
+      name,
+      topics.value,
+      navTopics.value,
+      firstTopic.value
+    );
+  } else {
+    chosenTopic.value = name;
+  }
   await nextTick();
+  await revealHeading(name);
+}
+async function toggleAllTopics() {
+  topicState.value = topicState.value.collapsed.size
+    ? expandAll(topicState.value)
+    : collapseAll(topicState.value, topics.value);
+  await nextTick();
+  if (openTopic.value !== undefined) await revealHeading(openTopic.value);
+}
+async function revealHeading(name: string) {
   const index = body.value.findIndex(
     (r) => r.kind === "topic" && r.topic === name
   );
@@ -445,7 +502,7 @@ async function goToTopic(name: string) {
     : undefined;
   (heading ?? cellAt(index + 1, 0))?.focus({ preventScroll: true });
 }
-defineExpose({ goToTopic });
+defineExpose({ goToTopic, toggleAllTopics });
 function tableTop(): number {
   return gridEl.value?.getBoundingClientRect().top ?? 0;
 }
@@ -456,14 +513,13 @@ function viewHeight(): number {
 }
 function currentScroll(): number {
   return props.pageScroll
-    ? Math.max(0, -tableTop() + (props.stickyTop ?? 0))
+    ? Math.max(0, -tableTop() + offsetTop.value)
     : wrapEl.value?.scrollTop ?? 0;
 }
 function scrollBodyTo(y: number) {
   if (props.pageScroll) {
     window.scrollTo({
-      top:
-        Math.ceil(tableTop() + window.scrollY + y - (props.stickyTop ?? 0)) + 1,
+      top: Math.ceil(tableTop() + window.scrollY + y - offsetTop.value) + 1,
     });
     requestAnimationFrame(() => requestAnimationFrame(onScroll));
   } else if (wrapEl.value) {
@@ -538,7 +594,7 @@ function syncStickyOffsets() {
   const padded = props.pageScroll ? document.documentElement : wrap;
   padded.style.scrollPaddingTop = `${
     head.offsetHeight +
-    (props.pageScroll ? props.stickyTop ?? 0 : 0) +
+    (props.pageScroll ? offsetTop.value : 0) +
     stack.value.length * ROW_HEIGHT
   }px`;
   padded.style.scrollPaddingLeft = `${corner.offsetWidth}px`;
@@ -702,11 +758,24 @@ const columnCount = (event: string) =>
       class="border border-theme"
       :class="{ 'overflow-auto': !pageScroll }"
       :style="{
-        '--grid-sticky-top': `${stickyTop ?? 0}px`,
+        '--grid-sticky-top': `${offsetTop}px`,
         '--grid-sticky-left': `${stickyLeft ?? 0}px`,
       }"
       @scroll.passive="onScroll"
     >
+      <div
+        v-if="stackMode"
+        data-grid-toolbar
+        class="sticky left-[var(--grid-sticky-left,0px)] z-40 flex items-center gap-2 border border-theme bg-content px-2"
+        :style="{ top: `${stickyTop ?? 0}px`, height: `${BAND_HEIGHT}px` }"
+      >
+        <Button
+          type="outline"
+          size="tiny"
+          :label="topicState.collapsed.size ? 'Expand all' : 'Collapse all'"
+          @click="toggleAllTopics"
+        />
+      </div>
       <div
         v-if="!stackMode"
         data-grid-band
@@ -891,6 +960,20 @@ const columnCount = (event: string) =>
                     class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
                     :style="indent(depth)"
                   >
+                    <button
+                      type="button"
+                      class="flex items-center"
+                      :class="focusRing"
+                      :aria-label="`Collapse ${entry.name}`"
+                      aria-expanded="true"
+                      @click="toggleTopic(entry.name)"
+                    >
+                      <BaseIcon
+                        name="caret-down"
+                        :width="16"
+                        aria-hidden="true"
+                      />
+                    </button>
                     <span>{{ entry.name }}</span>
                     <details class="relative">
                       <summary

@@ -18,7 +18,7 @@ import {
   smallShopFixture,
   type IShopFixture,
 } from "../../utils/variableGrid/shopFixture";
-import { rootOf } from "../../utils/variableGrid/topicNavigation";
+import { rootOf, topicPath } from "../../utils/variableGrid/topicNavigation";
 import { topicsToTreeNodes } from "../../utils/variableGrid/topicNodes";
 import Button from "../../components/Button.vue";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
@@ -38,7 +38,7 @@ const spec = `
 ## Features
 - Three proposals for navigating topics while the grid scrolls with the page, chosen with the proposal switch (P3 is the default)
 - All: the column header and the names column stick, one main topic is open at a time with all its subtopics
-- P3: the topic headings stick as a stack under the column header (main topic, subtopic, sub-subtopic), each with a menu of its siblings; the next heading is pinned at the bottom of the screen; main topics sit in a left drawer; variables are never indented
+- P3: the topic headings stick as a stack under the column header (main topic, subtopic, sub-subtopic), each with a chevron and a menu of its siblings; the next heading is pinned at the bottom of the screen and opens when clicked; Collapse all / Expand all in the sticky toolbar; the left rail shows the whole topic tree with the topic in view marked; variables are never indented
 - P1: a band "Main topic > Subtopic" with a menu per part, and a sticky footer with "Next" buttons
 - P2: P1 plus a topic rail left of the grid
 - Search opens every topic with a match
@@ -111,20 +111,21 @@ const PROPOSALS = [
 const proposal = ref(PROPOSALS[0]!);
 const stackBar = computed(() => proposal.value === PROPOSALS[0]);
 const rail = computed(() => proposal.value === PROPOSALS[2]);
-const topicsCollapsed = ref(true);
+const topicsCollapsed = ref(false);
 watch(
   proposal,
   () => {
     collapsed.value = stackBar.value || rail.value;
-    topicsCollapsed.value = true;
+    topicsCollapsed.value = false;
   },
   { immediate: true }
 );
 const leftEl = ref<HTMLElement>();
 const { width: leftWidth } = useElementSize(leftEl);
 const stickyLeft = computed(() => Math.round(leftWidth.value));
-const mainNodes = computed(() =>
-  topicsToTreeNodes(fixture.value.topics.filter((t) => !t.parent))
+const treeNodes = computed(() => topicsToTreeNodes(fixture.value.topics));
+const railOpen = computed(() =>
+  view.value.topic ? topicPath(view.value.topic, fixture.value.topics) : []
 );
 interface ITopicView {
   topic?: string;
@@ -303,14 +304,15 @@ function addAllVariables() {
           v-model:collapsed="topicsCollapsed"
           :activeFilterCount="0"
         >
-          <nav aria-label="Main topics" class="p-5">
-            <h2 class="mb-2 font-bold text-title-contrast">Main topics</h2>
+          <nav aria-label="Topics" class="p-5">
+            <h2 class="mb-2 font-bold text-title-contrast">Topics</h2>
             <Tree
-              id="main-topics"
-              :key="String(large)"
+              id="topic-tree"
+              :key="`${large}-${view.main}`"
               :modelValue="[]"
-              :nodes="mainNodes"
-              :current="view.main"
+              :nodes="treeNodes"
+              :expanded="railOpen"
+              :current="view.topic"
               :searchable="false"
               navigation
               @nodeClick="goToTopic"
@@ -419,15 +421,16 @@ function addAllVariables() {
     <Modal
       :visible="open === 'topics'"
       type="left"
-      title="Main topics"
+      title="Topics"
       @update:visible="open = $event ? 'topics' : undefined"
     >
-      <nav aria-label="Main topics" class="p-8">
+      <nav aria-label="Topics" class="p-8">
         <Tree
-          id="main-topics-drawer"
+          id="topic-tree-drawer"
           :modelValue="[]"
-          :nodes="mainNodes"
-          :current="view.main"
+          :nodes="treeNodes"
+          :expanded="railOpen"
+          :current="view.topic"
           :searchable="false"
           navigation
           @nodeClick="
