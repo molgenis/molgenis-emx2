@@ -7,6 +7,7 @@ concept_id,concept_name,domain_id,vocabulary_id,concept_class_id,standard_concep
 9201,Inpatient Visit,Visit,Visit,Visit,S,IP,2000-01-01,2099-12-31
 9202,Outpatient Visit,Visit,Visit,Visit,S,OP,2000-01-01,2099-12-31
 32817,EHR,Type Concept,Type Concept,Type Concept,S,OMOP4976890,2000-01-01,2099-12-31
+44818701,From physical examination,Type Concept,Type Concept,Type Concept,S,OMOP4822299,2000-01-01,2099-12-31
 32879,Registry,Type Concept,Type Concept,Type Concept,S,OMOP4976960,2000-01-01,2099-12-31
 32818,EHR administration record,Type Concept,Type Concept,Type Concept,S,OMOP4976891,2000-01-01,2099-12-31
 32819,"Prescription written [Pharmacy dispensing record, with batch (2020)] for outpatient use",Type Concept,Type Concept,Type Concept,S,OMOP4976892,2000-01-01,2099-12-31
@@ -36,6 +37,8 @@ concept_id,concept_name,domain_id,vocabulary_id,concept_class_id,standard_concep
 4144444,Smoking,Observation,SNOMED,Clinical Finding,S,4144444,2000-01-01,2099-12-31
 4155555,Occupation,Observation,SNOMED,Clinical Finding,S,4155555,2000-01-01,2099-12-31
 4167217,Family history of diabetes mellitus,Observation,SNOMED,Clinical Finding,S,4167217,2000-01-01,2099-12-31
+4222000,Family history of hypertension,Observation,SNOMED,Clinical Finding,S,4222000,2000-01-01,2099-12-31
+4177777,Alcohol drinking behavior frequency per week,Observation,SNOMED,Clinical Finding,S,4177777,2000-01-01,2099-12-31
 4298794,Never smoker,Observation,SNOMED,Answer,S,4298794,2000-01-01,2099-12-31
 4310250,Current smoker,Observation,SNOMED,Answer,S,4310250,2000-01-01,2099-12-31
 201826,Type 2 diabetes mellitus,Condition,SNOMED,Clinical Finding,S,201826,2000-01-01,2099-12-31
