@@ -19,6 +19,7 @@ const variables: IGridVariable[] = [
     name: "fruit_intake",
     label: "Fruit intake",
     description: "Portions of fruit per day",
+    originalLanguageDescription: "Porties fruit per dag",
     keywords: [{ name: "Diet" }],
     permittedValues: [{ value: "1", label: "Never" }],
   },
@@ -98,6 +99,7 @@ describe("visibleRows", () => {
       ["a label, ignoring case", "CURRENT", ["smoker"]],
       ["a description", "portions of", ["fruit_intake"]],
       ["a value label", "yes, daily", ["smoker"]],
+      ["an original language description", "porties", ["fruit_intake"]],
       ["part of a word", "ruit", ["fruit_intake"]],
       ["a term with spaces around it, trimmed", "  bmi ", ["bmi"]],
       ["nothing under 3 characters, so no filter", "sm", all],
@@ -106,9 +108,12 @@ describe("visibleRows", () => {
     });
 
     it.each([
-      ["a whole word", "fruit", ["fruit_intake"]],
-      ["a whole value label", "never", ["fruit_intake"]],
-      ["not part of a word", "ruit", []],
+      ["a name", "fruit_intake", ["fruit_intake"]],
+      ["a label, ignoring case", "CURRENT", ["smoker"]],
+      ["part of a word", "ruit", ["fruit_intake"]],
+      ["not a description", "portions", []],
+      ["not an original language description", "porties", []],
+      ["not a value label", "never", []],
     ])("in exact mode matches %s", (_case, search, expected) => {
       expect(names({ search, exact: true })).toEqual(expected);
     });

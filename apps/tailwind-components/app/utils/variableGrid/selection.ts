@@ -57,7 +57,7 @@ export function cellsInScope(scope: SelectionScope, view: IGridView): ICell[] {
     if (!ignoreHiding && !view.visibleVariables.has(variable.name)) continue;
     const row = view.counts.cells.get(variable.name);
     for (const collectionEvent of events) {
-      if (row?.get(collectionEvent)?.kind === "count") {
+      if ((row?.get(collectionEvent)?.kind ?? "noData") !== "noData") {
         cells.push({ variable: variable.name, collectionEvent });
       }
     }
