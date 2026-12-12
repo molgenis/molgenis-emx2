@@ -1169,7 +1169,7 @@ const columnCount = (event: string) =>
                   >
                     <button
                       type="button"
-                      class="flex items-center"
+                      class="flex items-center gap-2"
                       :class="focusRing"
                       :aria-label="`${
                         expanded.has(entry.name) ? 'Collapse' : 'Expand'
@@ -1186,8 +1186,8 @@ const columnCount = (event: string) =>
                         :width="16"
                         aria-hidden="true"
                       />
+                      <span class="-ml-1">{{ topicLabel(entry.name) }}</span>
                     </button>
-                    <span class="-ml-1">{{ topicLabel(entry.name) }}</span>
                     <span class="text-body-sm font-normal">
                       · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
                     </span>

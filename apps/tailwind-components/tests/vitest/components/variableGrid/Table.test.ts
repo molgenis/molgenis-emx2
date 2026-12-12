@@ -1505,6 +1505,16 @@ describe("variable grid table", () => {
       ]);
     });
 
+    it("toggles a stacked heading when its title is clicked, not only the chevron", async () => {
+      const grid = await mountStack();
+      await scrollPageTo(240);
+      const toggler = grid.find(
+        "[data-stack-topic='Sub1b'] button[aria-label='Collapse Sub1b']"
+      );
+      await toggler.find("span").trigger("click");
+      expect(toggler.attributes("aria-expanded")).toBe("false");
+    });
+
     it("scrolls a collapsed stuck heading to its stuck place, and leaves a visible one alone", async () => {
       const grid = await mountStack();
       await scrollPageTo(240);
