@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed } from "vue";
 import type {
   ICell,
   IGridVariable,
@@ -10,23 +10,21 @@ import { refOf, variableKey } from "../../utils/variableGrid/cellKey";
 import { groupCart } from "../../utils/variableGrid/groupCart";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
-import SideModal from "../SideModal.vue";
+import Modal from "../Modal.vue";
 
 const props = defineProps<{
-  show: boolean;
   selection: ReadonlySet<string>;
   variables: IGridVariable[];
   topics: ITopic[];
   collectionEvents: string[];
 }>();
 
+const visible = defineModel<boolean>("visible", { default: false });
+
 const emit = defineEmits<{
-  close: [];
   clear: [];
   remove: [cells: ICell[]];
 }>();
-
-const headingId = useId();
 
 const groups = computed(() =>
   groupCart(
@@ -50,47 +48,23 @@ function removeVariable(variable: IVariableRef, events: string[]) {
 </script>
 
 <template>
-  <SideModal
-    :show="show"
-    slideInRight
-    :fullScreen="false"
-    :includeFooter="false"
-    type="light"
-    @close="emit('close')"
+  <Modal
+    v-model:visible="visible"
+    type="right"
+    title="Cart"
+    :subtitle="`${selection.size} ${
+      selection.size === 1 ? 'cell' : 'cells'
+    } selected`"
   >
-    <div
-      role="dialog"
-      :aria-labelledby="headingId"
-      class="min-h-[calc(100vh-4rem)] bg-modal p-8 text-title-contrast"
-    >
-      <h2
-        :id="headingId"
-        class="flex items-center gap-3 pr-12 font-display text-heading-3xl"
-      >
-        Cart
-        <span
-          class="inline-flex min-w-6 items-center justify-center rounded-full bg-button-primary px-2 text-body-xs font-bold text-button-primary"
-        >
-          {{ selection.size }}<span class="sr-only"> cells selected</span>
-        </span>
-      </h2>
-
-      <p v-if="groups.length === 0" class="mt-6">
+    <div class="p-8 text-title-contrast">
+      <p v-if="groups.length === 0">
         Nothing selected yet. Tick cells in the grid to add them here.
       </p>
 
       <template v-else>
-        <div class="mt-4 flex items-center justify-between">
-          <Button type="text" label="Clear" @click="emit('clear')" />
-        </div>
+        <Button type="text" label="Clear" @click="emit('clear')" />
 
-        <div
-          v-for="group in groups"
-          :key="group.topic ?? ''"
-          class="mt-6"
-          role="group"
-          :aria-label="group.topic ?? 'No topic'"
-        >
+        <div v-for="group in groups" :key="group.topic ?? ''" class="mt-6">
           <h3 class="font-display text-heading-xl text-record-heading">
             {{ group.topic ?? "No topic" }}
           </h3>
@@ -146,11 +120,15 @@ function removeVariable(variable: IVariableRef, events: string[]) {
           </ul>
         </div>
       </template>
-
-      <div class="mt-8">
-        <Button type="primary" label="Request" disabled />
-        <p class="mt-2 text-body-sm">Requesting is not available yet.</p>
-      </div>
     </div>
-  </SideModal>
+
+    <template #footer>
+      <div class="flex items-center gap-4 py-4">
+        <Button type="primary" label="Request" disabled />
+        <p class="text-body-sm text-title-contrast">
+          Requesting is not available yet.
+        </p>
+      </div>
+    </template>
+  </Modal>
 </template>

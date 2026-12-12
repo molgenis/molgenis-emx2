@@ -14,6 +14,7 @@ import InputCheckboxIcon from "../input/CheckboxIcon.vue";
 import InputRadioIcon from "../input/RadioIcon.vue";
 import InputLabel from "../input/Label.vue";
 import ButtonText from "../button/Text.vue";
+import InfoLink from "../InfoLink.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -347,13 +348,13 @@ onUnmounted(() => {
             v-if="node.children?.length"
             name="collapsible-list-item-sub"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-[5px]"
+            class="text-tree-connector absolute -top-[9px] -left-[5px]"
           />
           <BaseIcon
             v-else
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-[5px]"
+            class="text-tree-connector absolute -top-[9px] -left-[5px]"
           />
         </template>
       </div>
@@ -410,6 +411,12 @@ onUnmounted(() => {
             {{ node.label || node.name }}
           </span>
         </InputLabel>
+        <InfoLink
+          v-if="node.uri"
+          class="ml-1"
+          :href="node.uri"
+          :label="`More about ${node.label || node.name}`"
+        />
         <div
           class="inline-flex items-center whitespace-nowrap"
           v-if="node.description"
@@ -455,7 +462,7 @@ onUnmounted(() => {
           <BaseIcon
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-[5px]"
+            class="text-tree-connector absolute -top-[9px] -left-[5px]"
           />
         </template>
         <div class="ml-6 flex items-center gap-1">
@@ -492,7 +499,7 @@ onUnmounted(() => {
           <BaseIcon
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-[5px]"
+            class="text-tree-connector absolute -top-[9px] -left-[5px]"
           />
         </template>
         <div class="ml-6 flex items-center gap-1">

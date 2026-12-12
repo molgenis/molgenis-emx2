@@ -30,6 +30,7 @@ export interface IValueLabel {
 
 export interface ITreeNode extends INode {
   parent?: string;
+  uri?: string;
   label?: string;
   children: ITreeNode[];
 }
