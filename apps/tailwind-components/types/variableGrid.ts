@@ -41,6 +41,7 @@ export type Count =
 export interface ICountResult {
   total: Exclude<Count, { kind: "noData" }>;
   cells: ReadonlyMap<string, ReadonlyMap<string, Count>>;
+  events?: ReadonlyMap<string, Exclude<Count, { kind: "noData" }>>;
 }
 export type CountFunction = (
   selection: IFacetSelection

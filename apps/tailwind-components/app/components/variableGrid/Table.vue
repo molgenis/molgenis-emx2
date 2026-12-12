@@ -27,9 +27,7 @@ import {
   toggleKeys,
 } from "../../utils/variableGrid/selection";
 import {
-  BAND_HEIGHT,
   ROW_HEIGHT,
-  bandLabel,
   scrollTopFor,
   windowOf,
 } from "../../utils/variableGrid/gridWindow";
@@ -51,13 +49,15 @@ import {
 } from "../../utils/variableGrid/topicOpenState";
 import { headingStack } from "../../utils/variableGrid/headingStack";
 import {
-  crumb,
   nextHeading,
   rootOf,
-  subtopicsOf,
   topicPath,
-  topicSteps,
 } from "../../utils/variableGrid/topicNavigation";
+import {
+  clampScroll,
+  revealScroll,
+  wheelShift,
+} from "../../utils/variableGrid/horizontalScroll";
 import { otherGroups, topicLabel } from "../../utils/variableGrid/otherGroups";
 import {
   loneSetKey,
@@ -81,21 +81,13 @@ const props = defineProps<{
   pageScroll?: boolean;
   stickyTop?: number;
   stickyLeft?: number;
-  topicBar?: "band" | "stack";
+  topicBar?: "stack";
   mainTopics?: boolean;
+  manager?: boolean;
 }>();
 const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
-  topicInView: [
-    view: {
-      topic?: string;
-      main?: string;
-      sub?: string;
-      nextSub?: string;
-      nextMain?: string;
-    }
-  ];
 }>();
 
 const variableKeys = new WeakMap<IGridVariable, string>();
@@ -104,6 +96,7 @@ const NO_COUNTS: ICountResult = {
   cells: new Map(),
 };
 const NO_DATA: Count = { kind: "noData" };
+const EVENT_COLUMN_REM = 6.5;
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";
 const hintId = useId();
@@ -124,6 +117,10 @@ const collapsedSets = ref<ReadonlySet<string>>(new Set());
 const openedSets = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLElement | null>(null);
+const barEl = ref<HTMLElement | null>(null);
+const sx = ref(0);
+const maxSx = ref(0);
+const tableWidth = ref(0);
 
 const pending = computed(() => props.counts === undefined);
 const busy = computed(() => props.loading || pending.value);
@@ -289,14 +286,6 @@ const body = computed(() =>
     stackMode.value && !searching.value ? openedSets.value : undefined
   )
 );
-const openRows = computed(() => {
-  const known = new Set(topics.value.map((t) => t.name));
-  return rows.value.filter(
-    (v) =>
-      !v.keywords?.some((k) => known.has(k.name)) ||
-      v.keywords.some((k) => expanded.value.has(k.name))
-  );
-});
 const emptyMessage = computed(() => {
   if (props.filters.collectionEvents.length === 0) {
     return "Select at least one collection event.";
@@ -326,7 +315,6 @@ function scopeId(scope: SelectionScope): string {
     : JSON.stringify(scope);
 }
 const columnKeys = computed(() => {
-  void openRows.value;
   return new Map<string, string[]>();
 });
 function keysOf(scope: SelectionScope): string[] {
@@ -336,7 +324,7 @@ function keysOf(scope: SelectionScope): string[] {
   if (!keys) {
     const cells = toRaw(props.counts ?? NO_COUNTS).cells;
     if (scope.kind === "column") {
-      keys = eventCellKeys(openRows.value, scope.collectionEvent, cells, idOf);
+      keys = eventCellKeys(rows.value, scope.collectionEvent, cells, idOf);
     } else if (scope.kind === "topic") {
       const inTopic = topicRowsMap.value.get(scope.topic) ?? [];
       keys = events.value.flatMap((event) =>
@@ -592,11 +580,12 @@ const windowEnd = computed(
 const windowRows = computed(() =>
   body.value.slice(windowStart.value, windowEnd.value)
 );
-const topIndex = computed(() =>
-  Math.min(Math.round(scrollTop.value / ROW_HEIGHT), body.value.length - 1)
-);
-const bandText = computed(() =>
-  bandLabel(body.value[topIndex.value], topics.value)
+const emptyHint = computed(
+  () =>
+    stackMode.value &&
+    !searching.value &&
+    expanded.value.size === 0 &&
+    body.value.length > 0
 );
 const stackMode = computed(() => props.topicBar === "stack");
 const offsetTop = computed(() => props.stickyTop ?? 0);
@@ -627,18 +616,6 @@ const pinned = computed(() => {
     index !== undefined && index * ROW_HEIGHT - scrollTop.value <= room
   );
   return { topic, floating, depth: topicPath(topic, topics.value).length - 1 };
-});
-const currentTopic = computed(() =>
-  stackMode.value
-    ? stack.value.at(-1) ?? openTopic.value
-    : body.value[topIndex.value]?.topic ?? openTopic.value
-);
-const topicStep = computed(() => {
-  const at = navTopics.value.indexOf(currentTopic.value ?? "");
-  return {
-    previous: navTopics.value[at - 1],
-    next: navTopics.value[at + 1],
-  };
 });
 async function goToTopic(name: string) {
   const before = new Set(expanded.value);
@@ -724,27 +701,6 @@ function onScroll() {
   scrollTop.value = currentScroll();
   viewport.value = viewHeight();
 }
-const inView = computed(() => ({
-  topic: currentTopic.value,
-  ...crumb(currentTopic.value, topics.value),
-  ...topicSteps(currentTopic.value, navTopics.value, topics.value),
-}));
-watch(inView, (view) => emit("topicInView", view), { immediate: true });
-const mainMenu = computed(() =>
-  navTopics.value.filter((t) => rootOf(t, topics.value) === t)
-);
-const subMenu = computed(() => {
-  const main = inView.value.main ?? openTopic.value;
-  const listed = new Set(navTopics.value);
-  return main === undefined
-    ? []
-    : subtopicsOf(main, topics.value).filter((t) => listed.has(t));
-});
-function jump(name: string, event: Event) {
-  const menu = (event.target as HTMLElement).closest("details");
-  if (menu) menu.open = false;
-  goToTopic(name);
-}
 
 function rowLength(row: number): number {
   const entry = body.value[row - 1];
@@ -758,6 +714,71 @@ function cellAt(row: number, col: number) {
 let stopRow = 0;
 let stopCol = 0;
 let wantedCol = 0;
+function measureWidth() {
+  if (!props.pageScroll) return;
+  tableWidth.value = gridEl.value?.offsetWidth ?? 0;
+  maxSx.value = Math.max(
+    0,
+    tableWidth.value - (wrapEl.value?.clientWidth ?? 0)
+  );
+  sx.value = clampScroll(sx.value, maxSx.value);
+}
+function shiftBy(dx: number) {
+  sx.value = clampScroll(sx.value + dx, maxSx.value);
+}
+function onWheel(event: WheelEvent) {
+  if (!props.pageScroll || maxSx.value === 0) return;
+  const dx = wheelShift(event);
+  if (dx === 0) return;
+  event.preventDefault();
+  shiftBy(dx);
+}
+function onBarScroll() {
+  sx.value = clampScroll(barEl.value?.scrollLeft ?? 0, maxSx.value);
+}
+watch(sx, (value) => {
+  if (barEl.value && barEl.value.scrollLeft !== value) {
+    barEl.value.scrollLeft = value;
+  }
+});
+let drag: { x: number; y: number; horizontal?: boolean } | undefined;
+function onPointerDown(event: PointerEvent) {
+  if (!props.pageScroll || event.pointerType === "mouse") return;
+  drag = { x: event.clientX, y: event.clientY };
+}
+function onPointerMove(event: PointerEvent) {
+  if (!drag) return;
+  const dx = event.clientX - drag.x;
+  const dy = event.clientY - drag.y;
+  if (
+    drag.horizontal === undefined &&
+    Math.max(Math.abs(dx), Math.abs(dy)) > 8
+  ) {
+    drag.horizontal = Math.abs(dx) > Math.abs(dy);
+  }
+  if (!drag.horizontal) return;
+  shiftBy(-dx);
+  drag.x = event.clientX;
+}
+function onPointerEnd() {
+  drag = undefined;
+}
+function revealColumn(cell: HTMLElement) {
+  if (!props.pageScroll || maxSx.value === 0 || !wrapEl.value) return;
+  const at = cell.getBoundingClientRect();
+  const area = wrapEl.value.getBoundingClientRect();
+  const sticky =
+    gridEl.value?.querySelector<HTMLElement>("thead th")?.offsetWidth ?? 0;
+  sx.value = clampScroll(
+    revealScroll(
+      { left: at.left, right: at.right },
+      { left: area.left, right: area.right },
+      sticky,
+      sx.value
+    ),
+    maxSx.value
+  );
+}
 let moving = false;
 function setStop(cell: HTMLElement) {
   const old = gridEl.value?.querySelector<HTMLElement>('[tabindex="0"]');
@@ -780,10 +801,7 @@ function syncStickyOffsets() {
   const wrap = wrapEl.value;
   if (!head || !corner || !wrap) return;
   fitToViewport();
-  wrap.style.setProperty(
-    "--grid-header-height",
-    `${Math.max(0, head.offsetHeight - (stackMode.value ? 0 : BAND_HEIGHT))}px`
-  );
+  wrap.style.setProperty("--grid-header-height", `${head.offsetHeight}px`);
   const padded = props.pageScroll ? document.documentElement : wrap;
   padded.style.scrollPaddingTop = `${
     head.offsetHeight +
@@ -793,6 +811,7 @@ function syncStickyOffsets() {
   padded.style.scrollPaddingLeft = `${corner.offsetWidth}px`;
   viewport.value = viewHeight();
   headerHeight.value = head.offsetHeight || 0;
+  measureWidth();
 }
 watch(() => stack.value.length, syncStickyOffsets);
 const MIN_GRID_HEIGHT = 240;
@@ -816,6 +835,7 @@ watch(gridEl, (el) => {
   if (head) stickyObserver.observe(head);
   if (corner) stickyObserver.observe(corner);
   if (wrapEl.value) stickyObserver.observe(wrapEl.value);
+  stickyObserver.observe(el);
   stickyObserver.observe(document.body);
 });
 onBeforeUnmount(() => {
@@ -848,6 +868,7 @@ function onFocusin(event: FocusEvent) {
   const position = positionOf(event.target);
   if (!position) return;
   setStop(position.cell);
+  if (position.col > 0) revealColumn(position.cell);
   if (!moving) wantedCol = position.col;
 }
 function pageSize(cell: HTMLElement): number {
@@ -928,130 +949,64 @@ async function onKeydown(event: KeyboardEvent) {
   target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   moving = false;
 }
+function eventTotal(event: string): string {
+  const total = props.counts?.events?.get(event);
+  if (total === undefined) return "";
+  return total.kind === "count" ? String(total.n) : `<${props.threshold ?? ""}`;
+}
 const columnCount = (event: string) =>
   keysOf({ kind: "column", collectionEvent: event }).length;
 </script>
 
 <template>
   <div>
-    <p class="mb-2 flex gap-4 text-title-contrast" role="status">
+    <p
+      class="mb-2 flex flex-wrap gap-x-4 text-body-sm text-table-row opacity-70"
+      role="status"
+    >
       <span>{{ foundMessage }}</span>
       <span>{{ totalMessage }}</span>
       <span v-if="loading">Updating counts</span>
+      <slot name="status" />
     </p>
     <p v-if="emptyMessage" class="p-4 text-title-contrast">
       {{ emptyMessage }}
     </p>
-    <p v-else :id="hintId" class="mb-2 text-body-sm text-title-contrast">
+    <p v-else :id="hintId" class="sr-only">
       Arrow keys move, Space selects, Enter opens or expands.
     </p>
     <div
       v-if="!emptyMessage"
       ref="wrapEl"
-      class="border border-theme"
-      :class="{ 'overflow-auto': !pageScroll }"
+      class="rounded-b-base rounded-t-base border border-theme"
+      :class="
+        pageScroll
+          ? 'touch-pan-y touch-pinch-zoom overflow-x-clip'
+          : 'overflow-auto'
+      "
       :style="{
         '--grid-sticky-top': `${offsetTop}px`,
         '--grid-sticky-left': `${stickyLeft ?? 0}px`,
+        '--grid-shift': `${pageScroll ? sx : 0}px`,
+        '--grid-max': `${pageScroll ? maxSx : 0}px`,
+        '--grid-bar': `${pageScroll && maxSx > 0 ? 16 : 0}px`,
       }"
       @scroll.passive="onScroll"
+      @wheel="onWheel"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerEnd"
+      @pointercancel="onPointerEnd"
     >
-      <div
-        v-if="!stackMode"
-        data-grid-band
-        class="sticky left-0 z-30 h-0 w-full"
-        :style="{
-          top: 'calc(var(--grid-sticky-top, 0px) + var(--grid-header-height, 0px))',
-        }"
+      <p
+        v-if="emptyHint"
+        class="px-2 py-3 text-left text-body-sm text-table-row opacity-70"
+        :style="
+          pageScroll ? { translate: 'var(--grid-shift, 0px)' } : undefined
+        "
       >
-        <div
-          class="absolute inset-x-0 top-0 flex items-center gap-2 border border-theme bg-content px-2 text-body-sm text-title-contrast"
-          :style="{ height: `${BAND_HEIGHT}px` }"
-        >
-          <div
-            v-if="mainTopics"
-            data-breadcrumb
-            class="flex min-w-0 grow items-center gap-1 font-bold"
-          >
-            <details data-menu="main" class="relative min-w-0">
-              <summary class="cursor-pointer truncate" :class="focusRing">
-                {{ inView.main ?? "Main topics" }}
-              </summary>
-              <ul
-                class="absolute left-0 top-full z-40 max-h-72 min-w-40 overflow-auto border border-theme bg-content font-normal"
-              >
-                <li v-for="name in mainMenu" :key="name">
-                  <button
-                    type="button"
-                    class="block w-full px-2 py-1 text-left hover:bg-hover"
-                    :class="focusRing"
-                    @click="jump(name, $event)"
-                  >
-                    {{ name }}
-                  </button>
-                </li>
-              </ul>
-            </details>
-            <template v-if="subMenu.length">
-              <span aria-hidden="true">›</span>
-              <details data-menu="sub" class="relative min-w-0">
-                <summary class="cursor-pointer truncate" :class="focusRing">
-                  {{ inView.sub ?? "Subtopics" }}
-                </summary>
-                <ul
-                  class="absolute left-0 top-full z-40 max-h-72 min-w-40 overflow-auto border border-theme bg-content font-normal"
-                >
-                  <li v-for="name in subMenu" :key="name">
-                    <button
-                      type="button"
-                      class="block w-full px-2 py-1 text-left hover:bg-hover"
-                      :class="focusRing"
-                      @click="jump(name, $event)"
-                    >
-                      {{ name }}
-                    </button>
-                  </li>
-                </ul>
-              </details>
-            </template>
-          </div>
-          <template v-else>
-            <button
-              type="button"
-              class="shrink-0 hover:underline disabled:cursor-not-allowed disabled:text-disabled"
-              :class="focusRing"
-              :disabled="topicStep.previous === undefined"
-              :aria-label="
-                topicStep.previous === undefined
-                  ? 'Previous topic'
-                  : `Previous topic: ${topicStep.previous}`
-              "
-              @click="topicStep.previous && goToTopic(topicStep.previous)"
-            >
-              <span aria-hidden="true">‹</span>
-              <span class="max-sm:sr-only">Previous topic</span>
-            </button>
-            <span class="min-w-0 grow truncate text-center font-bold">
-              {{ bandText }}
-            </span>
-            <button
-              type="button"
-              class="shrink-0 hover:underline disabled:cursor-not-allowed disabled:text-disabled"
-              :class="focusRing"
-              :disabled="topicStep.next === undefined"
-              :aria-label="
-                topicStep.next === undefined
-                  ? 'Next topic'
-                  : `Next topic: ${topicStep.next}`
-              "
-              @click="topicStep.next && goToTopic(topicStep.next)"
-            >
-              <span class="max-sm:sr-only">Next topic</span>
-              <span aria-hidden="true">›</span>
-            </button>
-          </template>
-        </div>
-      </div>
+        Open a topic to see its variables
+      </p>
       <table
         ref="gridEl"
         role="grid"
@@ -1060,10 +1015,26 @@ const columnCount = (event: string) =>
         aria-label="Variables by collection event"
         :aria-busy="busy"
         :aria-describedby="hintId"
-        class="border-separate border-spacing-0 bg-table text-table-row"
+        class="table-fixed border-separate border-spacing-0 bg-table text-table-row [--grid-names:12rem] lg:[--grid-names:16rem]"
+        :style="{
+          width: `calc(var(--grid-names) + ${
+            events.length * EVENT_COLUMN_REM
+          }rem)`,
+          ...(pageScroll && {
+            transform: 'translateX(calc(-1 * var(--grid-shift, 0px)))',
+          }),
+        }"
         @keydown="onKeydown"
         @focusin="onFocusin"
       >
+        <colgroup>
+          <col style="width: var(--grid-names)" />
+          <col
+            v-for="event in events"
+            :key="event"
+            :style="{ width: `${EVENT_COLUMN_REM}rem` }"
+          />
+        </colgroup>
         <thead>
           <tr role="row" aria-rowindex="1">
             <th
@@ -1071,7 +1042,7 @@ const columnCount = (event: string) =>
               data-row="0"
               data-col="0"
               tabindex="-1"
-              class="sticky left-[var(--grid-sticky-left,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-48 min-w-48 max-w-48 border border-theme bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
+              class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
               :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
               @keydown.space.exact.self.prevent="
                 !stackMode && toggle({ kind: 'all' })
@@ -1080,6 +1051,19 @@ const columnCount = (event: string) =>
               <span v-if="stackMode" class="flex flex-col leading-tight">
                 <span>Collection events <span aria-hidden="true">→</span></span>
                 <span>Variables <span aria-hidden="true">↓</span></span>
+                <span
+                  v-if="manager"
+                  class="mt-1 inline-flex items-center gap-2 text-body-sm"
+                >
+                  <InputCheckbox
+                    tabindex="-1"
+                    aria-label="Select all"
+                    v-bind="allBox"
+                    @update:model-value="toggle({ kind: 'all' })"
+                  />
+                  Select all
+                </span>
+                <span v-else class="mt-1 h-5" aria-hidden="true"></span>
               </span>
               <span v-else class="inline-flex items-center gap-2">
                 <InputCheckbox
@@ -1098,15 +1082,16 @@ const columnCount = (event: string) =>
               data-row="0"
               :data-col="index + 1"
               tabindex="-1"
-              class="sticky top-[var(--grid-sticky-top,0px)] z-10 border border-theme bg-table px-2 text-table-column-header"
+              class="sticky top-[var(--grid-sticky-top,0px)] z-10 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-table px-2 text-left text-table-column-header"
               :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
               @keydown.space.exact.self.prevent="
-                !stackMode && toggle({ kind: 'column', collectionEvent: event })
+                (!stackMode || manager) &&
+                  toggle({ kind: 'column', collectionEvent: event })
               "
             >
-              <span class="inline-flex flex-col items-center gap-2">
+              <span class="inline-flex flex-col items-start gap-2">
                 <InputCheckbox
-                  v-if="!stackMode"
+                  v-if="!stackMode || manager"
                   tabindex="-1"
                   :aria-label="`Select ${event} (${columnCount(event)} cells)`"
                   v-bind="box({ kind: 'column', collectionEvent: event })"
@@ -1114,17 +1099,18 @@ const columnCount = (event: string) =>
                     toggle({ kind: 'column', collectionEvent: event })
                   "
                 />
+                <span v-else class="h-5 w-5 shrink-0" aria-hidden="true"></span>
                 <span
                   class="whitespace-nowrap [writing-mode:vertical-rl] rotate-180"
                 >
                   {{ event }}
                 </span>
                 <span
-                  v-if="columnCount(event)"
+                  v-if="eventTotal(event)"
                   class="text-body-sm"
                   aria-hidden="true"
                 >
-                  {{ columnCount(event) }}
+                  {{ eventTotal(event) }}
                 </span>
               </span>
             </th>
@@ -1145,10 +1131,10 @@ const columnCount = (event: string) =>
                   v-for="(entry, depth) in stackRows"
                   :key="entry.name"
                   :data-stack-topic="entry.name"
-                  class="flex h-12 items-center border border-theme bg-content px-2 text-left font-bold text-title-contrast"
+                  class="flex h-12 items-center border-b border-theme bg-content px-2 text-left font-bold text-title-contrast"
                 >
                   <span
-                    class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
+                    class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
                     :style="indent(depth)"
                   >
                     <button
@@ -1189,8 +1175,13 @@ const columnCount = (event: string) =>
                     v-if="depth === 0 && expanded.has(entry.name)"
                     type="button"
                     data-grid-all
-                    class="sticky right-0 ml-auto bg-content px-2 text-body-sm font-normal text-link hover:underline"
-                    :class="focusRing"
+                    class="ml-auto bg-content px-2 text-body-sm font-normal text-link hover:underline"
+                    :class="[
+                      focusRing,
+                      pageScroll
+                        ? '[translate:calc(var(--grid-shift,0px)-var(--grid-max,0px))]'
+                        : 'sticky right-0',
+                    ]"
                     @click="toggleAllTopics"
                   >
                     {{ anyCollapsed ? "Expand all" : "Collapse all" }}
@@ -1223,7 +1214,7 @@ const columnCount = (event: string) =>
                 tabindex="-1"
                 :aria-expanded="looksOpen(row.topic, row.collapsed)"
                 :aria-busy="busyTopic === row.topic || undefined"
-                class="h-12 border border-theme bg-content px-2 py-0 text-left font-bold text-title-contrast"
+                class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-content px-2 py-0 text-left font-bold text-title-contrast"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
                 @keydown.space.exact.self.prevent="
@@ -1231,7 +1222,7 @@ const columnCount = (event: string) =>
                 "
               >
                 <span
-                  class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
+                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
                   <button
@@ -1275,7 +1266,7 @@ const columnCount = (event: string) =>
                   :data-row="windowStart + offset + 1"
                   data-col="0"
                   tabindex="-1"
-                  class="sticky left-[var(--grid-sticky-left,0px)] z-10 h-12 w-48 min-w-48 max-w-48 border border-theme bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-12 w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
                   :class="focusRing"
                   @keydown.space.exact.self.prevent="
                     toggle(headerScope(row.topic, row.set))
@@ -1301,9 +1292,9 @@ const columnCount = (event: string) =>
                   v-for="event in events"
                   :key="event"
                   scope="col"
-                  class="h-12 border border-theme bg-table px-1 py-0 font-normal text-table-column-header"
+                  class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-table px-2 py-0 font-normal text-table-column-header"
                 >
-                  <span class="flex flex-col items-center gap-1">
+                  <span class="flex flex-col items-start gap-1">
                     <InputCheckbox
                       tabindex="-1"
                       :aria-label="`Select ${event} in ${
@@ -1332,7 +1323,7 @@ const columnCount = (event: string) =>
                 data-col="0"
                 tabindex="-1"
                 :aria-expanded="!row.collapsed"
-                class="h-12 border border-theme bg-content px-2 py-0 text-left text-title-contrast"
+                class="h-12 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none bg-content px-2 py-0 text-left text-title-contrast"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
                 @keydown.space.exact.self.prevent="
@@ -1340,7 +1331,7 @@ const columnCount = (event: string) =>
                 "
               >
                 <span
-                  class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
+                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
                   <button
@@ -1412,14 +1403,14 @@ const columnCount = (event: string) =>
               v-if="pinned.floating"
               role="presentation"
               :colspan="events.length + 1"
-              class="sticky bottom-0 z-30 h-0 border-0 p-0"
+              class="sticky bottom-[var(--grid-bar,0px)] z-30 h-0 border-0 p-0"
             >
               <div class="absolute bottom-0 left-0 w-full">
                 <div
-                  class="flex h-12 items-center border border-theme bg-content px-2 text-left font-bold text-title-contrast"
+                  class="flex h-12 items-center border-y border-theme bg-content px-2 text-left font-bold text-title-contrast"
                 >
                   <span
-                    class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
+                    class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
                     :style="indent(pinned.depth)"
                   >
                     <BaseIcon
@@ -1445,6 +1436,18 @@ const columnCount = (event: string) =>
           </tr>
         </tbody>
       </table>
+      <div
+        v-if="pageScroll"
+        v-show="maxSx > 0"
+        ref="barEl"
+        data-grid-scrollbar
+        aria-hidden="true"
+        tabindex="-1"
+        class="sticky bottom-0 z-40 h-4 overflow-x-scroll overflow-y-hidden bg-content"
+        @scroll.passive="onBarScroll"
+      >
+        <div :style="{ width: `${tableWidth}px`, height: '1px' }"></div>
+      </div>
     </div>
   </div>
 </template>

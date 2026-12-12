@@ -27,8 +27,6 @@ const props = withDefaults(
     invalid?: boolean;
     disabled?: boolean;
     isSearching?: boolean;
-    navigation?: boolean;
-    current?: string;
     scrollContainer?: HTMLElement | null;
     enableAutoLoad?: boolean; // Whether to enable IntersectionObserver auto-loading
   }>(),
@@ -48,7 +46,6 @@ const emit = defineEmits([
   "loadMore",
   "showAllChildren", // New event for showing all children of a node
   "applyFilter", // New event for reapplying search filter
-  "nodeClick",
 ]);
 
 function toggleSelect(node: ITreeNodeState) {
@@ -365,22 +362,7 @@ onUnmounted(() => {
         class="flex justify-start items-center"
         :class="{ 'ml-4': !isRoot || hasChildren }"
       >
-        <button
-          v-if="navigation"
-          type="button"
-          :data-node="node.name"
-          :aria-current="node.name === current ? 'location' : undefined"
-          class="block min-w-0 break-words pl-1 text-left text-body-sm leading-normal hover:underline focus-visible:outline focus-visible:outline-2"
-          :class="[
-            inverted ? 'text-title-contrast' : 'text-title',
-            { 'font-bold': node.name === current },
-          ]"
-          @click="emit('nodeClick', node.name)"
-        >
-          {{ node.label || node.name }}
-        </button>
         <InputLabel
-          v-else
           :for="id + '-' + node.name + '-input'"
           class="group flex justify-center items-start"
           :class="{
@@ -460,8 +442,6 @@ onUnmounted(() => {
           :disabled="disabled"
           :multiselect="multiselect"
           :isSearching="isSearching"
-          :navigation="navigation"
-          :current="current"
           :scrollContainer="scrollContainer"
           :enableAutoLoad="enableAutoLoad"
           @toggleSelect="toggleSelect"
@@ -469,7 +449,6 @@ onUnmounted(() => {
           @loadMore="loadMore"
           @showAllChildren="showAllChildren"
           @applyFilter="applyFilter"
-          @nodeClick="emit('nodeClick', $event)"
         />
       </template>
     </li>

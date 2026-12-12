@@ -1,12 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
-  crumb,
   nextHeading,
-  openedTopics,
   rootOf,
-  subtopicsOf,
   topicPath,
-  topicSteps,
 } from "../../../../app/utils/variableGrid/topicNavigation";
 import type { ITopic } from "../../../../types/variableGrid";
 
@@ -31,61 +27,6 @@ describe("rootOf", () => {
     ["unknown", "unknown"],
   ])("%s belongs to main topic %s", (topic, expected) => {
     expect(rootOf(topic, topics)).toBe(expected);
-  });
-});
-
-describe("subtopicsOf", () => {
-  it.each([
-    ["A", ["A1", "A2", "A2x"]],
-    ["B", ["B1"]],
-    ["C", []],
-  ])("lists the subtopics of %s in tree order", (main, expected) => {
-    expect(subtopicsOf(main, topics)).toEqual(expected);
-  });
-});
-
-describe("openedTopics", () => {
-  it.each([
-    ["main A open", "A", false, ["A", "A1", "A2", "A2x"]],
-    ["main B open", "B", false, ["B", "B1"]],
-    ["no main open", undefined, false, []],
-    ["searching opens every topic", "B", true, order],
-    ["searching with none open opens every topic", undefined, true, order],
-  ])("%s", (_case, main, searching, expected) => {
-    expect([...openedTopics(topics, main, searching)].sort()).toEqual(
-      [...expected].sort()
-    );
-  });
-});
-
-describe("crumb", () => {
-  it.each([
-    ["a main topic heading", "A", { main: "A" }],
-    ["a subtopic", "A1", { main: "A", sub: "A1" }],
-    ["a deeper subtopic", "A2x", { main: "A", sub: "A2x" }],
-    ["no topic", undefined, {}],
-  ])("%s", (_case, topic, expected) => {
-    expect(crumb(topic, topics)).toEqual(expected);
-  });
-});
-
-describe("topicSteps", () => {
-  it.each([
-    ["at the main topic", "A", { nextSub: "A1", nextMain: "B" }],
-    ["at a first subtopic", "A1", { nextSub: "A2", nextMain: "B" }],
-    ["at a deeper subtopic", "A2x", { nextMain: "B" }],
-    ["in the second main topic", "B", { nextSub: "B1", nextMain: "C" }],
-    ["at its last subtopic", "B1", { nextMain: "C" }],
-    ["in the last main topic", "C", {}],
-    ["with no current topic", undefined, { nextMain: "A" }],
-  ])("%s", (_case, current, expected) => {
-    expect(topicSteps(current, order, topics)).toEqual(expected);
-  });
-
-  it("only offers topics that are in the order, as when a search leaves some out", () => {
-    expect(topicSteps("A1", ["A", "A1", "C"], topics)).toEqual({
-      nextMain: "C",
-    });
   });
 });
 

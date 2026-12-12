@@ -497,11 +497,6 @@ describe("variable grid table", () => {
       expect(active.closest("tr")!.getAttribute("aria-rowindex")).toBe("302");
       expect(rowIndexes(grid).length).toBeLessThan(40);
     });
-
-    it("names the topic of the top visible row in a band under the header", async () => {
-      const grid = await mountMany();
-      expect(grid.find("[data-grid-band] span.truncate").text()).toBe("Health");
-    });
   });
 
   describe("topics open one at a time", () => {
@@ -593,11 +588,11 @@ describe("variable grid table", () => {
     });
 
     it.each([
-      ["the first topic open", undefined, "", "Select E1 (2 cells)"],
-      ["TopicB open", "TopicB", "", "Select E1 (3 cells)"],
-      ["a search matching both", undefined, "variable", "Select E1 (2 cells)"],
+      ["the first topic open", undefined, "", "Select E1 (5 cells)"],
+      ["TopicB open", "TopicB", "", "Select E1 (5 cells)"],
+      ["a search matching both", undefined, "variable", "Select E1 (5 cells)"],
     ])(
-      "the column checkbox with %s says how many cells it adds",
+      "the column checkbox with %s covers the cells of every topic",
       async (_, open, search, expected) => {
         const grid = await mountTwo(search);
         if (open) await openTopic(grid, open);
@@ -609,297 +604,6 @@ describe("variable grid table", () => {
       const grid = await mountTwo();
       await box(grid, "Select all").setValue(true);
       expect(lastSelection(grid)).toHaveLength(5);
-    });
-  });
-
-  describe("topic navigator", () => {
-    const named = (name: string, topic: string): IGridVariable => ({
-      table: { name: "Shop" },
-      name,
-      label: `Variable ${name}`,
-      keywords: [{ name: topic }],
-    });
-    const three = [
-      named("alpha1", "TopicA"),
-      named("beta1", "TopicB"),
-      named("gamma1", "TopicC"),
-    ];
-    const threeCounts: ICountResult = {
-      total: counted(100),
-      cells: new Map(three.map((v) => [vKey(v.name), row({ E1: counted(9) })])),
-    };
-    const mountThree = (search = "") =>
-      mountGrid(
-        {
-          variables: three,
-          counts: threeCounts,
-          filters: {
-            ...filters,
-            search,
-            topicTree: [
-              { name: "TopicA" },
-              { name: "TopicB" },
-              { name: "TopicC" },
-            ],
-          },
-        },
-        new Set(),
-        false
-      );
-    const band = (grid: Grid) => grid.find("[data-grid-band]");
-    const nav = (grid: Grid, which: "Previous" | "Next") =>
-      band(grid)
-        .findAll("button")
-        .find((b) => b.attributes("aria-label")?.startsWith(which));
-    const headings = (grid: Grid) =>
-      grid
-        .findAll("tbody th[aria-expanded]")
-        .map(
-          (h) =>
-            `${h.text().replace(NO_COUNT, "")}:${h.attributes("aria-expanded")}`
-        );
-
-    it.each([
-      ["at the first topic", undefined, "Previous topic", "Next topic: TopicB"],
-      [
-        "in the middle",
-        ["Next"],
-        "Previous topic: TopicA",
-        "Next topic: TopicC",
-      ],
-      [
-        "at the last topic",
-        ["Next", "Next"],
-        "Previous topic: TopicB",
-        "Next topic",
-      ],
-    ])(
-      "names the target topic %s and disables the ends",
-      async (_c, clicks, prev, next) => {
-        const grid = await mountThree();
-        for (const which of clicks ?? []) {
-          await nav(grid, which as "Next")!.trigger("click");
-        }
-        expect(nav(grid, "Previous")!.attributes("aria-label")).toBe(prev);
-        expect(nav(grid, "Next")!.attributes("aria-label")).toBe(next);
-        expect(
-          nav(grid, "Previous")!.attributes("disabled") !== undefined
-        ).toBe(prev === "Previous topic");
-        expect(nav(grid, "Next")!.attributes("disabled") !== undefined).toBe(
-          next === "Next topic"
-        );
-      }
-    );
-
-    it("opens the next topic, closes the others, scrolls it to the top and focuses its heading", async () => {
-      const grid = await mountThree();
-      await nav(grid, "Next")!.trigger("click");
-      await flushPromises();
-      expect(headings(grid)).toEqual([
-        expect.stringContaining("TopicA:false"),
-        expect.stringContaining("TopicB:true"),
-        expect.stringContaining("TopicC:false"),
-      ]);
-      expect(band(grid).text()).toContain("TopicB");
-      const wrap = grid.find<HTMLElement>("div.overflow-auto").element;
-      expect(wrap.scrollTop).toBe(48);
-      expect(document.activeElement?.textContent).toContain("TopicB");
-      expect(document.activeElement?.getAttribute("aria-expanded")).toBe(
-        "true"
-      );
-    });
-
-    it("steps back with Previous", async () => {
-      const grid = await mountThree();
-      await nav(grid, "Next")!.trigger("click");
-      await flushPromises();
-      await nav(grid, "Previous")!.trigger("click");
-      await flushPromises();
-      expect(headings(grid)[0]).toContain("TopicA:true");
-      expect(document.activeElement?.textContent).toContain("TopicA");
-    });
-
-    it("steps only through topics with matches while searching", async () => {
-      const grid = await mountThree("Variable alpha1");
-      expect(nav(grid, "Next")!.attributes("disabled")).toBeDefined();
-      const both = await mountThree("Variable");
-      expect(nav(both, "Next")!.attributes("aria-label")).toBe(
-        "Next topic: TopicB"
-      );
-    });
-  });
-
-  describe("main topics on the page scroll", () => {
-    const sub = (name: string, topic: string): IGridVariable => ({
-      table: { name: "Shop" },
-      name,
-      label: `Variable ${name}`,
-      keywords: [{ name: topic }],
-    });
-    const tree = [
-      { name: "Main1" },
-      { name: "Sub1a", parent: { name: "Main1" } },
-      { name: "Sub1b", parent: { name: "Main1" } },
-      { name: "Main2" },
-      { name: "Sub2a", parent: { name: "Main2" } },
-    ];
-    const vars = [
-      sub("v1", "Sub1a"),
-      sub("v2", "Sub1a"),
-      sub("v3", "Sub1b"),
-      sub("v4", "Sub2a"),
-    ];
-    const cnt: ICountResult = {
-      total: counted(100),
-      cells: new Map(vars.map((v) => [vKey(v.name), row({ E1: counted(9) })])),
-    };
-    const mountMain = (
-      extra: Record<string, unknown> = {},
-      search = "",
-      variablesIn = vars
-    ) =>
-      mountGrid(
-        {
-          variables: variablesIn,
-          counts: cnt,
-          mainTopics: true,
-          pageScroll: true,
-          filters: { ...filters, search, topicTree: tree },
-          ...extra,
-        },
-        new Set(),
-        false
-      );
-    const heads = (grid: Grid) =>
-      grid
-        .findAll("tbody th[aria-expanded]")
-        .map(
-          (h) =>
-            `${h
-              .text()
-              .replace(NO_COUNT, "")
-              .split("\n")[0]!
-              .trim()}:${h.attributes("aria-expanded")}`
-        );
-    const names = (grid: Grid) =>
-      grid
-        .findAll("tbody th[scope=row]")
-        .map((h) => rowName(h).match(/^v\d/)?.[0])
-        .filter((x) => x !== undefined);
-    const scrollPageTo = async (top: number, height = 800) => {
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: height,
-      });
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-        top: -top,
-      } as DOMRect);
-      window.dispatchEvent(new Event("scroll"));
-      await nextTick();
-    };
-    beforeEach(() => {
-      vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-    });
-    afterEach(() => {
-      vi.restoreAllMocks();
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: 768,
-      });
-    });
-
-    it("opens the first main topic with all its subtopic headings and variables", async () => {
-      const grid = await mountMain();
-      expect(heads(grid).map((h) => h.split(" ")[0])).toEqual([
-        "Main1:true",
-        "Sub1a:true",
-        "Sub1b:true",
-        "Main2:false",
-      ]);
-      expect(names(grid)).toEqual(["v1", "v2", "v3"]);
-    });
-
-    it("opens another main topic and closes the first, and leaves subtopic headings unfolded", async () => {
-      const grid = await mountMain();
-      await grid
-        .findAll("button")
-        .find((b) => b.text() === "Sub1a")
-        ?.trigger("click");
-      expect(names(grid)).toEqual(["v1", "v2", "v3"]);
-      await grid
-        .findAll("button")
-        .find((b) => b.text() === "Main2")
-        ?.trigger("click");
-      expect(names(grid)).toEqual(["v4"]);
-    });
-
-    it("opens every topic with a match while searching", async () => {
-      const grid = await mountMain({}, "Variable");
-      expect(names(grid)).toEqual(["v1", "v2", "v3", "v4"]);
-    });
-
-    it.each([
-      ["a main topic heading", 0, "Main1 › Subtopics"],
-      ["a variable under a subtopic", 96, "Main1 › Sub1a"],
-      ["a variable under the next subtopic", 192, "Main1 › Sub1b"],
-    ])("shows the breadcrumb of the top row: %s", async (_c, top, expected) => {
-      const grid = await mountMain();
-      await scrollPageTo(top);
-      expect(
-        grid
-          .findAll("[data-grid-band] summary")
-          .map((x) => x.text())
-          .join(" › ")
-      ).toBe(expected);
-    });
-
-    it("tells what is in view and what comes next", async () => {
-      const grid = await mountMain();
-      await scrollPageTo(96);
-      const events = grid.emitted("topicInView")!;
-      expect(events.at(-1)).toEqual([
-        {
-          topic: "Sub1a",
-          main: "Main1",
-          sub: "Sub1a",
-          nextSub: "Sub1b",
-          nextMain: "Main2",
-        },
-      ]);
-    });
-
-    it("renders only the rows around the page scroll position", async () => {
-      const many = Array.from({ length: 300 }, (_, i) => sub(`m${i}`, "Sub1a"));
-      const cntMany: ICountResult = {
-        total: counted(100),
-        cells: new Map(
-          many.map((v) => [vKey(v.name), row({ E1: counted(9) })])
-        ),
-      };
-      const grid = await mountMain({ counts: cntMany }, "", many);
-      await scrollPageTo(7200);
-      const indexes = grid
-        .findAll("tbody tr[aria-rowindex]")
-        .map((r) => Number(r.attributes("aria-rowindex")));
-      expect(indexes.length).toBeLessThan(40);
-      expect(Math.min(...indexes)).toBeGreaterThan(100);
-      expect(Math.max(...indexes)).toBeLessThan(200);
-    });
-
-    it("lists the main topics and the subtopics of the open one in the breadcrumb menus and jumps on a choice", async () => {
-      const grid = await mountMain();
-      const menus = grid.findAll("[data-grid-band] details");
-      expect(
-        menus.map((m) => m.findAll("button").map((b) => b.text()))
-      ).toEqual([
-        ["Main1", "Main2"],
-        ["Sub1a", "Sub1b"],
-      ]);
-      await menus[0]!.findAll("button")[1]!.trigger("click");
-      await flushPromises();
-      expect(heads(grid)[0]).toContain("Main1:false");
-      expect(names(grid)).toEqual(["v4"]);
-      expect(document.activeElement?.textContent).toContain("Main2");
     });
   });
 
@@ -1287,6 +991,72 @@ describe("variable grid table", () => {
       });
     });
 
+    describe("sideways scroll inside the grid area", () => {
+      const sized = () => {
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+          2000
+        );
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+          configurable: true,
+          get: () => 800,
+        });
+      };
+      afterEach(() => {
+        Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+      });
+      const shift = (grid: Grid) =>
+        (grid.find("div.border").element as HTMLElement).style.getPropertyValue(
+          "--grid-shift"
+        );
+      const wheel = async (grid: Grid, init: WheelEventInit) => {
+        const event = new WheelEvent("wheel", { cancelable: true, ...init });
+        Object.defineProperty(event, "shiftKey", {
+          value: init.shiftKey ?? false,
+        });
+        grid.find("div.border").element.dispatchEvent(event);
+        await nextTick();
+        return event;
+      };
+
+      it.each([
+        ["a sideways swipe", { deltaX: 100, deltaY: 0 }, "100px"],
+        ["shift and the wheel", { deltaY: 150, shiftKey: true }, "150px"],
+        ["a swipe past the end stops at the end", { deltaX: 5000 }, "1200px"],
+      ])("moves the grid on %s", async (_case, init, expected) => {
+        sized();
+        const grid = await mountStack();
+        const event = await wheel(grid, init);
+        expect(shift(grid)).toBe(expected);
+        expect(event.defaultPrevented).toBe(true);
+      });
+
+      it("leaves a vertical wheel to the page", async () => {
+        sized();
+        const grid = await mountStack();
+        const event = await wheel(grid, { deltaY: 120 });
+        expect(shift(grid)).toBe("0px");
+        expect(event.defaultPrevented).toBe(false);
+      });
+
+      it("follows the scrollbar pinned under the grid", async () => {
+        sized();
+        const grid = await mountStack();
+        const bar = grid.find("[data-grid-scrollbar]");
+        Object.defineProperty(bar.element, "scrollLeft", {
+          configurable: true,
+          writable: true,
+          value: 300,
+        });
+        await bar.trigger("scroll");
+        expect(shift(grid)).toBe("300px");
+      });
+
+      it("has no scrollbar when the grid fits", async () => {
+        const grid = await mountStack();
+        expect(grid.find("[data-grid-scrollbar]").isVisible()).toBe(false);
+      });
+    });
+
     it("has no band and no previous or next buttons", async () => {
       const grid = await mountStack();
       expect(grid.find("[data-grid-band]").exists()).toBe(false);
@@ -1374,14 +1144,107 @@ describe("variable grid table", () => {
       expect(allButton(grid)!.text()).toBe("Collapse all");
     });
 
-    it("hides the column counts while no topic is open", async () => {
-      const grid = await mountStack();
-      const counts = () =>
-        grid.findAll("thead th[role=columnheader] .text-body-sm").length;
-      expect(counts()).toBeGreaterThan(0);
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      expect(counts()).toBe(0);
+    describe("header counts, manager checkboxes and fixed columns", () => {
+      const withEvents = (list: IGridVariable[]) => ({
+        ...cnt(list),
+        events: new Map([
+          ["E1", counted(900)],
+          ["E2", { kind: "belowThreshold" as const }],
+        ]),
+      });
+      const mountWith = (extra: Record<string, unknown> = {}) =>
+        mountFresh(vars, tree, { counts: withEvents(vars), ...extra });
+      const headerNumbers = (grid: Grid) =>
+        grid
+          .findAll("thead th[role=columnheader] .text-body-sm")
+          .map((h) => h.text());
+
+      it("shows the participants of each event and keeps them when topics close", async () => {
+        const grid = await mountWith({ threshold: 15 });
+        expect(headerNumbers(grid)).toEqual(["900", "<15"]);
+        await clickHeading(grid, "Main1");
+        expect(headerNumbers(grid)).toEqual(["900", "<15"]);
+      });
+
+      it.each([
+        ["without the manager switch", false, 0],
+        ["with the manager switch", true, 3],
+      ])("renders the header checkboxes %s", async (_case, manager, count) => {
+        const grid = await mountWith({ manager });
+        expect(grid.findAll("thead input[type=checkbox]")).toHaveLength(count);
+      });
+
+      it("reserves the header checkbox space for everyone so widths do not change", async () => {
+        const plain = await mountWith({ manager: false });
+        const manager = await mountWith({ manager: true });
+        const reserved = (g: Grid) =>
+          g.findAll("thead th[role=columnheader] [aria-hidden=true].h-5")
+            .length;
+        expect(reserved(plain)).toBe(3);
+        expect(reserved(manager)).toBe(0);
+      });
+
+      it("selects the cells of a column across all topics from the manager checkbox", async () => {
+        const grid = await mountWith({ manager: true });
+        await grid.find('thead input[aria-label^="Select E1"]').setValue(true);
+        expect(lastSelection(grid)).toHaveLength(
+          vars.filter((v) => cnt(vars).cells.get(vKey(v.name))?.has("E1"))
+            .length
+        );
+      });
+
+      it("aligns the checkboxes to the left of their column in header cells and the event header", async () => {
+        const grid = await mountWith({ manager: true });
+        await clickHeading(grid, "Main1");
+        await clickHeading(grid, "Sub1a");
+        const wrappers = grid
+          .findAll('thead th[role=columnheader]:not([data-col="0"]) > span')
+          .map((w) => w.classes());
+        expect(wrappers.length).toBeGreaterThan(0);
+        for (const classes of wrappers)
+          expect(classes).toContain("items-start");
+        const eventHeaderCells = grid.findAll("tbody th[scope=col] > span");
+        expect(eventHeaderCells.length).toBeGreaterThan(0);
+        for (const cell of eventHeaderCells) {
+          expect(cell.classes()).toContain("items-start");
+        }
+      });
+
+      describe("hint while every topic is collapsed", () => {
+        const HINT = "Open a topic to see its variables";
+        const count = (grid: Grid) => grid.text().split(HINT).length - 1;
+
+        it("shows once at the start and goes away when a topic opens", async () => {
+          const grid = await mountWith();
+          expect(count(grid)).toBe(1);
+          await clickHeading(grid, "Main1");
+          expect(count(grid)).toBe(0);
+        });
+
+        it("is back when the last open topic closes", async () => {
+          const grid = await mountWith();
+          await clickHeading(grid, "Main1");
+          await clickHeading(grid, "Main1");
+          expect(count(grid)).toBe(1);
+        });
+
+        it("is not shown while searching", async () => {
+          const grid = await mountWith({
+            filters: { ...filters, search: "Variable", topicTree: tree },
+          });
+          expect(count(grid)).toBe(0);
+        });
+      });
+
+      it("gives every event column the same fixed width", async () => {
+        const grid = await mountWith();
+        const cols = grid
+          .findAll("colgroup col")
+          .map((c) => c.attributes("style"));
+        expect(cols.length).toBe(3);
+        expect(new Set(cols.slice(1)).size).toBe(1);
+        expect(grid.find("table").classes()).toContain("table-fixed");
+      });
     });
 
     it("scrolls the grid back to its top on collapse all and expand all", async () => {

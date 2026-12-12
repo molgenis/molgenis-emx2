@@ -22,12 +22,6 @@ const props = withDefaults(
     emitSelectedChildren?: boolean;
     /* whether to offer the search for options toggle */
     searchable?: boolean;
-    /* names are buttons that emit nodeClick, no checkboxes */
-    navigation?: boolean;
-    /* navigation mode: name of the node to mark as aria-current */
-    current?: string;
-    /* names of nodes that start expanded */
-    expanded?: string[];
   }>(),
   {
     isMultiSelect: true,
@@ -38,7 +32,7 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits(["update:modelValue", "nodeClick"]);
+const emit = defineEmits(["update:modelValue"]);
 
 /* create node map for fast internal state management from props.nodes */
 const nodeMap = ref({} as Record<string, ITreeNodeState>);
@@ -65,7 +59,7 @@ function clone(node: ITreeNode): ITreeNodeState {
     visible: true,
     children: [] as ITreeNodeState[],
     selection: "unselected",
-    expanded: props.expanded?.includes(node.name) ?? false,
+    expanded: false,
     selectable: true,
   };
   node.children?.forEach((child) => {
@@ -303,10 +297,7 @@ const virtualRootNode = computed<ITreeNodeState>(() => ({
     :parentNode="virtualRootNode"
     :inverted="inverted"
     :isRoot="true"
-    :navigation="navigation"
-    :current="current"
     @toggleSelect="toggleSelect"
     @toggleExpand="toggleExpand"
-    @nodeClick="emit('nodeClick', $event)"
   />
 </template>

@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { ITopic } from "../../../../types/variableGrid";
 import {
   ROW_HEIGHT,
-  bandLabel,
   scrollTopFor,
   windowOf,
 } from "../../../../app/utils/variableGrid/gridWindow";
-import type { TableRow } from "../../../../app/utils/variableGrid/tableRows";
 
 describe("windowOf", () => {
   it.each([
@@ -38,51 +35,5 @@ describe("scrollTopFor", () => {
     ["inside the view stays", ROW_HEIGHT * 10, 12, ROW_HEIGHT * 10],
   ])("%s", (_, scrollTop, row, expected) => {
     expect(scrollTopFor(row, scrollTop, vh, header)).toBe(expected);
-  });
-});
-
-describe("bandLabel", () => {
-  const topics: ITopic[] = [
-    { name: "Health" },
-    { name: "Heart", parent: { name: "Health" } },
-  ];
-  const variable = (set?: string): TableRow => ({
-    kind: "variable",
-    topic: "Heart",
-    depth: 2,
-    variable: {
-      table: { name: "T" },
-      name: "bp",
-      ...(set ? { variableSet: { name: set } } : {}),
-    },
-  });
-  it("names the topic path and the set of the top row", () => {
-    expect(bandLabel(variable("Pressure"), topics)).toBe(
-      "Health › Heart · Pressure"
-    );
-    expect(bandLabel(variable(), topics)).toBe("Health › Heart");
-  });
-  it("names a heading row by its own topic or set", () => {
-    expect(
-      bandLabel(
-        { kind: "topic", topic: "Health", depth: 0, collapsed: false },
-        topics
-      )
-    ).toBe("Health");
-    expect(
-      bandLabel(
-        { kind: "set", set: "S", topic: "Heart", depth: 2, collapsed: false },
-        topics
-      )
-    ).toBe("Health › Heart · S");
-  });
-  it("is empty for no row or a row without a topic", () => {
-    expect(bandLabel(undefined, topics)).toBe("");
-    expect(
-      bandLabel(
-        { ...(variable() as object), topic: undefined } as TableRow,
-        topics
-      )
-    ).toBe("");
   });
 });

@@ -4,7 +4,7 @@ import {
   smallShopFixture,
 } from "../../../../app/utils/variableGrid/shopFixture";
 import { variableKey } from "../../../../app/utils/variableGrid/cellKey";
-import type { Count } from "../../../../types/variableGrid";
+import type { Count, IFacetSelection } from "../../../../types/variableGrid";
 
 const none = { sex: [], subpopulations: [] };
 
@@ -138,4 +138,44 @@ describe("generatedShopFixture sets", () => {
     expect(found.sets).toEqual(new Set(sets));
     expect(found.loose).toBe(loose);
   });
+});
+
+describe("participants per collection event", () => {
+  const selections: IFacetSelection[] = [
+    none,
+    { ...none, sex: ["male"] },
+    { ...none, subpopulations: ["GWAS"] },
+    { ...none, sex: ["female"], ageGroup: { groups: ["30-39"], at: "E2" } },
+  ];
+  const numeric = (count: Count | undefined) =>
+    count?.kind === "count"
+      ? count.n
+      : count?.kind === "belowThreshold"
+      ? 0
+      : -1;
+
+  it.each([
+    ["small", smallShopFixture(15)],
+    ["generated", generatedShopFixture(15, 300, 6)],
+  ])(
+    "%s fixture: the header count is never below a cell of its column",
+    async (_name, fixture) => {
+      for (const selection of selections) {
+        const result = await fixture.countFunction({
+          ...selection,
+          ageGroup: selection.ageGroup
+            ? { ...selection.ageGroup, at: fixture.ageGroupEvents[0]! }
+            : undefined,
+        });
+        expect(result.events).toBeDefined();
+        for (const row of result.cells.values()) {
+          for (const [event, count] of row) {
+            expect(numeric(result.events!.get(event))).toBeGreaterThanOrEqual(
+              numeric(count)
+            );
+          }
+        }
+      }
+    }
+  );
 });
