@@ -212,6 +212,25 @@ const hasFoldedSubtopic = computed(() => {
 const anyCollapsed = computed(() =>
   searching.value ? searchCollapsed.value.size > 0 : hasFoldedSubtopic.value
 );
+const setTotals = computed(() => {
+  const known = new Set(topics.value.map((t) => t.name));
+  const totals = new Map<string, number>();
+  for (const v of rows.value) {
+    const set = v.variableSet?.name;
+    if (set === undefined) continue;
+    const names = (v.keywords ?? [])
+      .map((k) => k.name)
+      .filter((n) => known.has(n));
+    const owners = names.length
+      ? names
+      : [hasOther.value ? OTHER_TOPIC : undefined];
+    for (const topic of new Set(owners)) {
+      const key = setCollapseKey(topic, set);
+      totals.set(key, (totals.get(key) ?? 0) + 1);
+    }
+  }
+  return totals;
+});
 const topicsWithSets = computed(
   () =>
     new Set(
@@ -1052,13 +1071,16 @@ const columnCount = (event: string) =>
               data-row="0"
               data-col="0"
               tabindex="-1"
-              class="sticky left-[var(--grid-sticky-left,0px)] top-[var(--grid-sticky-top,0px)] z-20 border border-theme bg-table px-2 text-left text-table-column-header"
+              class="sticky left-[var(--grid-sticky-left,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-48 min-w-48 max-w-48 border border-theme bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
               :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
               @keydown.space.exact.self.prevent="
                 !stackMode && toggle({ kind: 'all' })
               "
             >
-              <span v-if="stackMode">Collection events</span>
+              <span v-if="stackMode" class="flex flex-col leading-tight">
+                <span>Variables <span aria-hidden="true">↓</span></span>
+                <span>Collection events <span aria-hidden="true">→</span></span>
+              </span>
               <span v-else class="inline-flex items-center gap-2">
                 <InputCheckbox
                   tabindex="-1"
@@ -1253,7 +1275,7 @@ const columnCount = (event: string) =>
                   :data-row="windowStart + offset + 1"
                   data-col="0"
                   tabindex="-1"
-                  class="sticky left-[var(--grid-sticky-left,0px)] z-10 h-12 border border-theme bg-table px-2 py-0 text-left font-normal"
+                  class="sticky left-[var(--grid-sticky-left,0px)] z-10 h-12 w-48 min-w-48 max-w-48 border border-theme bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
                   :class="focusRing"
                   @keydown.space.exact.self.prevent="
                     toggle(headerScope(row.topic, row.set))
@@ -1262,7 +1284,7 @@ const columnCount = (event: string) =>
                   <span class="inline-flex items-center gap-2">
                     <InputCheckbox
                       tabindex="-1"
-                      :aria-label="`Select all in ${
+                      :aria-label="`Select all variables in ${
                         row.set ?? topicLabel(row.topic)
                       }`"
                       v-bind="box(headerScope(row.topic, row.set))"
@@ -1271,7 +1293,7 @@ const columnCount = (event: string) =>
                       "
                     />
                     <span class="text-body-sm leading-tight">
-                      Select all in {{ row.set ?? topicLabel(row.topic) }}
+                      Select all variables
                     </span>
                   </span>
                 </th>
@@ -1335,6 +1357,14 @@ const columnCount = (event: string) =>
                     />
                     {{ row.set }}
                   </button>
+                  <span class="text-body-sm font-normal">
+                    ·
+                    {{
+                      countLabel(
+                        setTotals.get(setCollapseKey(row.topic, row.set)) ?? 0
+                      )
+                    }}
+                  </span>
                   <InputCheckbox
                     v-if="!headerRows"
                     tabindex="-1"
