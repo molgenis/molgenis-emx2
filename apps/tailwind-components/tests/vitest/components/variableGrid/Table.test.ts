@@ -38,6 +38,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const rowName = (h: DOMWrapper<Element>) => {
+  const identifier = h.find(".font-mono");
+  return identifier.exists() ? identifier.text() : h.text();
+};
 const variable = (name: string, set?: string): IGridVariable => ({
   table: { name: "Shop" },
   name,
@@ -535,7 +539,7 @@ describe("variable grid table", () => {
     const shown = (grid: Grid) =>
       grid
         .findAll("tbody th[scope=row]")
-        .map((h) => h.text().match(/^(?:alpha|beta)\d/)?.[0])
+        .map((h) => rowName(h).match(/^(?:alpha|beta)\d/)?.[0])
         .filter((x) => x !== undefined);
     const column = (grid: Grid) =>
       grid.find('input[aria-label^="Select E1"]').attributes("aria-label");
@@ -780,7 +784,7 @@ describe("variable grid table", () => {
     const names = (grid: Grid) =>
       grid
         .findAll("tbody th[scope=row]")
-        .map((h) => h.text().match(/^v\d/)?.[0])
+        .map((h) => rowName(h).match(/^v\d/)?.[0])
         .filter((x) => x !== undefined);
     const scrollPageTo = async (top: number, height = 800) => {
       Object.defineProperty(window, "innerHeight", {
@@ -1057,7 +1061,7 @@ describe("variable grid table", () => {
         .findAll("tbody tr:not([data-grid-stack]):not([data-grid-pin])")
         .map((r) => {
           const head = r.find("th");
-          const input = r.find("input[aria-label^='Select all in']");
+          const input = r.find("input[aria-label^='Select all variables in']");
           return input.exists()
             ? `header:${input.attributes("aria-label")}`
             : head.text().split(" ·")[0]!.replace(/\s+/g, " ");
@@ -1066,7 +1070,7 @@ describe("variable grid table", () => {
         "Main1",
         "Sub1a",
         "SetX",
-        "header:Select all in SetX",
+        "header:Select all variables in SetX",
         expect.stringContaining("v1"),
         "Other variables",
       ]);
@@ -1110,7 +1114,7 @@ describe("variable grid table", () => {
         expect(shownNames(grid)).toEqual(["v7"]);
         expect(
           grid
-            .find('input[aria-label="Select all in Other variables"]')
+            .find('input[aria-label="Select all variables in Other variables"]')
             .exists()
         ).toBe(true);
       });
@@ -1169,7 +1173,7 @@ describe("variable grid table", () => {
         expect(shownNames(grid)).toEqual(["v5"]);
         expect(
           grid
-            .find('input[aria-label="Select all in Other variables"]')
+            .find('input[aria-label="Select all variables in Other variables"]')
             .exists()
         ).toBe(true);
       });
@@ -1187,6 +1191,99 @@ describe("variable grid table", () => {
         await clickHeading(grid, "Main1");
         expect(heads(grid)).not.toContain("Other variables:false");
         expect(shownNames(grid)).toEqual(["v6"]);
+      });
+    });
+
+    describe("variable rows and headings", () => {
+      const setRows = [
+        { ...own("v5", "Sub1a"), variableSet: { name: "SetA" } },
+        { ...own("v6", "Sub1a"), variableSet: { name: "SetA" } },
+        own("v1", "Sub1b"),
+      ];
+      const openSet = async () => {
+        const grid = await mountFresh(setRows);
+        await clickHeading(grid, "Main1");
+        await clickHeading(grid, "Sub1a");
+        return grid;
+      };
+      const firstRow = (grid: Grid) =>
+        grid
+          .findAll("tbody tr:not([data-grid-stack]):not([data-grid-pin])")
+          .find((r) => r.find("th").text().startsWith("Variable v5"))!;
+
+      it("shows the label first, clamped to two lines, and the name second as an identifier", async () => {
+        const row = firstRow(await openSet());
+        const label = row.find("button.line-clamp-2");
+        expect(label.text()).toBe("Variable v5");
+        const name = row.find("span.font-mono");
+        expect(name.text()).toBe("v5");
+        expect(label.element.compareDocumentPosition(name.element)).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING
+        );
+      });
+
+      it("names the row checkbox 'label (name)'", async () => {
+        const row = firstRow(await openSet());
+        expect(row.find("input").attributes("aria-label")).toBe(
+          "Select Variable v5 (v5)"
+        );
+      });
+
+      it("has a details button per row that emits the variable on tap", async () => {
+        const grid = await openSet();
+        const button = firstRow(grid).find(
+          'button[aria-label="Details of Variable v5"]'
+        );
+        expect(button.classes()).toEqual(
+          expect.arrayContaining(["h-6", "w-6"])
+        );
+        await button.trigger("click");
+        expect(grid.emitted("variableClick")).toEqual([[setRows[0]]]);
+      });
+
+      it.each([
+        ["a set", "SetA"],
+        ["a subtopic", "Sub1b"],
+        ["a main topic", "Main1"],
+      ])("counts the variables in %s heading", async (_case, name) => {
+        const grid = await openSet();
+        const head = grid
+          .findAll("tbody th[aria-expanded]")
+          .find((h) => h.text().startsWith(name))!;
+        expect(head.text()).toMatch(/· \d+ variables?/);
+      });
+
+      it("counts the variables of a set", async () => {
+        const grid = await openSet();
+        const head = grid
+          .findAll("tbody th[aria-expanded]")
+          .find((h) => h.text().startsWith("SetA"))!;
+        expect(head.text()).toContain("SetA · 2 variables");
+      });
+
+      it("labels the block header checkbox 'Select all variables' with a specific accessible name", async () => {
+        const grid = await openSet();
+        const box = grid.find(
+          'input[aria-label="Select all variables in SetA"]'
+        );
+        expect(box.exists()).toBe(true);
+        expect(box.element.closest("th")!.textContent).toContain(
+          "Select all variables"
+        );
+      });
+
+      it("labels both axes in the corner cell and fixes the name column width", async () => {
+        const grid = await openSet();
+        const corner = grid.find("thead th");
+        expect(corner.text()).toContain("Variables");
+        expect(corner.text()).toContain("Collection events");
+        expect(corner.find("[aria-hidden=true]").exists()).toBe(true);
+        expect(corner.classes()).toEqual(
+          expect.arrayContaining(["min-w-48", "lg:min-w-64"])
+        );
+        expect(firstRow(grid).find("th").classes()).toEqual(
+          expect.arrayContaining(["min-w-48", "lg:min-w-64"])
+        );
       });
     });
 
@@ -1211,7 +1308,7 @@ describe("variable grid table", () => {
       const grid = await mountStack();
       const paddings = grid
         .findAll("tbody th[scope=row]")
-        .filter((h) => /^v\d/.test(h.text()))
+        .filter((h) => /^v\d/.test(rowName(h)))
         .map((h) => h.find("span").attributes("style"));
       expect(paddings.length).toBeGreaterThan(0);
       expect(new Set(paddings)).toEqual(new Set(["padding-left: 0rem;"]));
@@ -1226,7 +1323,7 @@ describe("variable grid table", () => {
     const shownNames = (grid: Grid) =>
       grid
         .findAll("tbody th[scope=row]")
-        .map((h) => h.text().match(/^v\d/)?.[0])
+        .map((h) => rowName(h).match(/^v\d/)?.[0])
         .filter((x) => x !== undefined);
     const allButton = (grid: Grid) =>
       grid
@@ -1357,7 +1454,7 @@ describe("variable grid table", () => {
       await clickHeading(grid, "Other variables");
       expect(shownNames(grid)).toEqual(["v5"]);
       await grid
-        .find('input[aria-label="Select all in Other variables"]')
+        .find('input[aria-label="Select all variables in Other variables"]')
         .setValue(true);
       const selected = grid
         .emitted("update:modelValue")!
@@ -1389,7 +1486,9 @@ describe("variable grid table", () => {
         grid
           .findAll("tbody tr")
           .find((r) =>
-            r.find(`input[aria-label="Select all in ${topic}"]`).exists()
+            r
+              .find(`input[aria-label="Select all variables in ${topic}"]`)
+              .exists()
           );
 
       it("sits right above the variables of a topic, not under a heading with only subtopics, and replaces the checkbox after the name", async () => {
@@ -1401,7 +1500,9 @@ describe("variable grid table", () => {
         ).toBe(false);
         expect(headerRowOf(grid, "Main1")).toBeUndefined();
         const sub = headerRowOf(grid, "Sub1a")!;
-        expect(sub.text()).toContain("Select all in Sub1a");
+        expect(sub.find("input").attributes("aria-label")).toBe(
+          "Select all variables in Sub1a"
+        );
         expect(sub.findAll("th[scope=col]").length).toBeGreaterThan(0);
         const rows = grid.findAll("tbody tr").map((r) => r.element);
         expect(rows[rows.indexOf(sub.element) + 1]!.textContent).toContain(

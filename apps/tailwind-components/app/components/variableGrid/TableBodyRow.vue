@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { Count, IGridVariable } from "../../../types/variableGrid";
 import { ROW_HEIGHT } from "../../utils/variableGrid/gridWindow";
 
@@ -6,7 +7,7 @@ const NO_DATA: Count = { kind: "noData" };
 const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";
 
-defineProps<{
+const props = defineProps<{
   variable: IGridVariable;
   depth: number;
   rowIndex: number;
@@ -19,6 +20,11 @@ defineProps<{
   indeterminate: boolean;
   disabled: boolean;
 }>();
+const display = computed(() =>
+  props.variable.label
+    ? `${props.variable.label} (${props.variable.name})`
+    : props.variable.name
+);
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
   toggleCell: [collectionEvent: string];
@@ -38,7 +44,7 @@ const emit = defineEmits<{
       :data-row="rowIndex"
       data-col="0"
       tabindex="-1"
-      class="sticky left-[var(--grid-sticky-left,0px)] max-w-36 border border-theme bg-table px-2 py-0 text-left font-normal lg:max-w-none"
+      class="sticky left-[var(--grid-sticky-left,0px)] w-48 min-w-48 max-w-48 border border-theme bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
       :class="focusRing"
       @keydown.enter.self.prevent="emit('variableClick', variable)"
       @keydown.space.exact.self.prevent="emit('toggleRow')"
@@ -49,25 +55,37 @@ const emit = defineEmits<{
       >
         <InputCheckbox
           tabindex="-1"
-          :aria-label="`Select ${variable.name}`"
+          :aria-label="`Select ${display}`"
           :model-value="checked"
           :indeterminate="indeterminate"
           :disabled="disabled"
           @update:model-value="emit('toggleRow')"
         />
-        <span class="flex min-w-0 flex-col items-start">
+        <span class="flex min-w-0 grow flex-col items-start">
           <button
             type="button"
             tabindex="-1"
-            class="max-w-full truncate text-link hover:underline"
+            class="line-clamp-2 max-w-full text-left text-body-sm leading-4 text-link hover:underline"
             @click="emit('variableClick', variable)"
           >
-            {{ variable.name }}
+            {{ variable.label || variable.name }}
           </button>
-          <span v-if="variable.label" class="truncate text-body-sm">
-            {{ variable.label }}
+          <span
+            v-if="variable.label"
+            class="max-w-full truncate font-mono text-body-xs leading-4 text-sub-title-contrast"
+          >
+            {{ variable.name }}
           </span>
         </span>
+        <button
+          type="button"
+          tabindex="-1"
+          class="flex h-6 w-6 shrink-0 items-center justify-center text-button-icon hover:text-button-icon-hover"
+          :aria-label="`Details of ${variable.label || variable.name}`"
+          @click="emit('variableClick', variable)"
+        >
+          <BaseIcon name="info" :width="18" aria-hidden="true" />
+        </button>
       </span>
     </th>
     <VariableGridCell
@@ -79,7 +97,7 @@ const emit = defineEmits<{
       :loading="pending"
       :threshold="threshold"
       :selected="mask[col] === '1'"
-      :label="`${variable.name} at ${event}`"
+      :label="`${display} at ${event}`"
       @toggle="emit('toggleCell', event)"
     />
   </tr>
