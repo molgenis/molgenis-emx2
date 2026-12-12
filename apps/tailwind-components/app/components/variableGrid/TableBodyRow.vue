@@ -30,7 +30,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <tr role="row">
+  <tr role="row" :aria-rowindex="rowIndex + 1">
     <th
       role="rowheader"
       scope="row"
@@ -40,7 +40,7 @@ const emit = defineEmits<{
       class="sticky left-0 border border-theme bg-table px-2 py-1 text-left font-normal"
       :class="focusRing"
       @keydown.enter.self.prevent="emit('variableClick', variable)"
-      @keydown.space.self.prevent="emit('toggleRow')"
+      @keydown.space.exact.self.prevent="emit('toggleRow')"
     >
       <span
         class="flex items-center gap-2"

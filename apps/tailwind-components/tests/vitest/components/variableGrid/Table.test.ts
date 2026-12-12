@@ -91,8 +91,8 @@ describe("variable grid table", () => {
     expect(grid.text()).toContain("100");
     expect(rowCells(grid, 3).map((c) => c.text())).toEqual([
       "v1",
-      "10",
-      "<threshold",
+      "v1 at E110",
+      "v1 at E2<threshold",
     ]);
     expect(grid.findAll("th").map((h) => h.text())).toEqual(
       expect.arrayContaining(["E1", "E2"])
@@ -240,7 +240,7 @@ describe("variable grid table", () => {
       filters: { ...filters, hideWithoutData: true },
     });
     expect(grid.text()).toContain("3 variables found");
-    expect(rowCells(grid, 3)[1]!.text()).toBe("10");
+    expect(rowCells(grid, 3)[1]!.text()).toContain("10");
     expect(grid.text()).toContain("Updating counts");
     expect(grid.find("table").attributes("aria-busy")).toBe("true");
     expect(box(grid, "Select all").attributes("disabled")).toBeUndefined();
@@ -280,8 +280,7 @@ describe("variable grid table", () => {
       expect(cell.find("input").exists()).toBe(hasBox);
       expect(box(grid, "Select all").exists()).toBe(true);
       expect(box(grid, "Select v1").exists()).toBe(true);
-      if (hasBox) await cell.find("input").setValue(true);
-      else await cell.trigger("click");
+      await cell.trigger("click");
       expect(lastSelection(grid)).toEqual([key("v1", "E1")]);
     }
   );
@@ -303,11 +302,27 @@ describe("variable grid table", () => {
       },
       props: { variables, filters, counts, modelValue: new Set<string>() },
     });
-    await rowCells(grid, 3)[1]!.find("input").setValue(true);
+    await rowCells(grid, 3)[1]!.trigger("click");
     await grid.setProps({ modelValue: new Set([key("v1", "E1")]) });
     expect(rendered).toContain("v1");
     expect(rendered).not.toContain("v2");
     expect(rendered).not.toContain("v3");
+  });
+
+  it("declares a multiselectable grid and numbers its rows", () => {
+    const grid = mountGrid();
+    const table = grid.find("table");
+    expect(table.attributes("aria-multiselectable")).toBe("true");
+    expect(table.attributes("aria-rowcount")).toBe("6");
+    expect(
+      grid.findAll("tr").map((r) => r.attributes("aria-rowindex"))
+    ).toEqual(["1", "2", "3", "4", "5", "6"]);
+  });
+
+  it("tells mouse users to click a count in cell style only", () => {
+    const cell = mountGrid({ selectionStyle: "cell" });
+    expect(cell.text()).toContain("Click a count to select it");
+    expect(mountGrid().text()).not.toContain("Click a count");
   });
 
   describe("with a scroll container of four rows", () => {

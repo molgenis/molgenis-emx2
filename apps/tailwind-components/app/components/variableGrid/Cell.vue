@@ -16,7 +16,7 @@ const props = withDefaults(
 const emit = defineEmits<{ toggle: [] }>();
 
 const hasData = computed(() => !!props.count && props.count.kind !== "noData");
-function onSpace() {
+function toggle() {
   if (hasData.value) emit("toggle");
 }
 </script>
@@ -26,16 +26,10 @@ function onSpace() {
     role="gridcell"
     tabindex="-1"
     :aria-selected="hasData ? selected : undefined"
-    class="border border-theme px-2 py-1 text-center text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
-    :class="{
-      'bg-hover': selected && selectionStyle === 'checkbox',
-      'bg-button-primary text-button-primary font-bold':
-        selected && selectionStyle === 'cell',
-      'cursor-pointer hover:bg-hover':
-        hasData && selectionStyle === 'cell' && !selected,
-    }"
-    @click="selectionStyle === 'cell' && onSpace()"
-    @keydown.space.self.prevent="onSpace"
+    class="min-h-6 min-w-6 border border-theme px-2 py-1 text-center text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
+    :class="{ 'cursor-pointer': hasData }"
+    @click="toggle"
+    @keydown.space.exact.self.prevent="toggle"
   >
     <span
       v-if="loading"
@@ -45,15 +39,29 @@ function onSpace() {
     </span>
     <span
       v-else-if="count && count.kind !== 'noData'"
-      class="inline-flex items-center gap-2"
+      class="flex items-center justify-center gap-2"
+      :class="{
+        'rounded-alt border border-current px-2 py-1':
+          selectionStyle === 'cell',
+        'bg-hover font-bold shadow-[inset_0_0_0_1px_currentColor]':
+          selectionStyle === 'cell' && selected,
+        'hover:bg-hover': selectionStyle === 'cell' && !selected,
+        'bg-hover': selectionStyle === 'checkbox' && selected,
+      }"
     >
-      <span v-if="selectionStyle === 'cell'" class="sr-only">{{ label }}</span>
+      <span class="sr-only">{{ label }}</span>
       <InputCheckbox
         v-if="selectionStyle === 'checkbox'"
+        aria-hidden="true"
         tabindex="-1"
-        :aria-label="label"
+        class="pointer-events-none"
         :model-value="selected"
-        @update:model-value="$emit('toggle')"
+      />
+      <BaseIcon
+        v-else-if="selected"
+        name="check"
+        :width="16"
+        aria-hidden="true"
       />
       <template v-if="count.kind === 'count'">{{ count.n }}</template>
       <template v-else-if="threshold !== undefined">
