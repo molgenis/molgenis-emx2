@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import CellEMX2 from "../../../../app/components/table/CellEMX2.vue";
 import ShowMore from "../../../../app/components/ShowMore.vue";
@@ -103,5 +103,26 @@ describe("table/CellEMX2.vue with enum columns", () => {
       expect(wrapper.text()).toContain(text);
     }
     expect(wrapper.text()).not.toContain("ENUM");
+  });
+
+  it("plain renders only its slot and attributes and measures nothing", async () => {
+    let observed = 0;
+    (globalThis as any).ResizeObserver = class {
+      observe() {
+        observed += 1;
+      }
+      disconnect() {}
+    };
+    const wrapper = mount(CellEMX2, {
+      props: { plain: true },
+      attrs: { role: "gridcell", "data-row": "3" },
+      slots: { default: "<b>12</b>" },
+    });
+    await flushPromises();
+    expect(wrapper.element.tagName).toBe("TD");
+    expect(wrapper.attributes("role")).toBe("gridcell");
+    expect(wrapper.attributes("data-row")).toBe("3");
+    expect(wrapper.find("b").text()).toBe("12");
+    expect(observed).toBe(0);
   });
 });
