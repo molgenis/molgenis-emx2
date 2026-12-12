@@ -451,3 +451,53 @@ describe("SidebarContent", () => {
     expect(customizeBtn).toBeDefined();
   });
 });
+
+describe("SidebarContent extensions", () => {
+  it("shows Customize by default and hides it when customizable is false", () => {
+    const filters = makeFilters(["col1"]);
+    const columns = makeColumns(["col1"]);
+    const customizable = mount(SidebarContent, {
+      props: { filters, columns, schemaId: "test", tableId: "TestTable" },
+    });
+    const fixed = mount(SidebarContent, {
+      props: { filters, columns, customizable: false },
+    });
+    expect(customizable.text()).toContain("Customize");
+    expect(fixed.text()).not.toContain("Customize");
+    expect(fixed.findComponent(FilterPicker).exists()).toBe(false);
+  });
+
+  it("renders the column-extra slot inside the section of its column only", () => {
+    const wrapper = mount(SidebarContent, {
+      props: {
+        filters: makeFilters(["col1", "col2"]),
+        columns: makeColumns(["col1", "col2"]),
+        customizable: false,
+      },
+      slots: {
+        "column-extra": `<template #column-extra="{ column }"><p v-if="column.id === 'col2'" class="extra">extra for {{ column.id }}</p></template>`,
+      },
+    });
+    expect(wrapper.find("#filter-section-col1 .extra").exists()).toBe(false);
+    expect(wrapper.find("#filter-section-col2 .extra").text()).toBe(
+      "extra for col2"
+    );
+  });
+
+  it("renders the column-title-suffix slot next to the title of each column", () => {
+    const wrapper = mount(SidebarContent, {
+      props: {
+        filters: makeFilters(["col1", "col2"]),
+        columns: makeColumns(["col1", "col2"]),
+        customizable: false,
+      },
+      slots: {
+        "column-title-suffix": `<template #column-title-suffix="{ column }"><i class="suffix">{{ column.id }}</i></template>`,
+      },
+    });
+    expect(wrapper.findAll(".suffix").map((e) => e.text())).toEqual([
+      "col1",
+      "col2",
+    ]);
+  });
+});

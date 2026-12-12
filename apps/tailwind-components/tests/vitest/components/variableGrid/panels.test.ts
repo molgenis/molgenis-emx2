@@ -23,12 +23,17 @@ const variables: IGridVariable[] = [
     permittedValues: [{ value: "1", label: "Low" }],
     instruments: [{ name: "Physical exam" }],
   },
+  { table: { name: "T" }, name: "fruit", keywords: [{ name: "Diet" }] },
+  { table: { name: "T" }, name: "veg", keywords: [{ name: "Diet" }] },
 ];
-const selection = new Set(
-  ["1A", "2A"].map((collectionEvent) =>
-    cellKey({ variable: { table: "T", name: "bmi" }, collectionEvent })
-  )
-);
+const cell = (name: string, collectionEvent: string) =>
+  cellKey({ variable: { table: "T", name }, collectionEvent });
+const selection = new Set([
+  cell("bmi", "1A"),
+  cell("bmi", "2A"),
+  cell("fruit", "1A"),
+  cell("veg", "2A"),
+]);
 
 async function openDialog(): Promise<Element> {
   return vi.waitFor(() => {
@@ -44,10 +49,15 @@ function button(dialog: Element, text: string): HTMLButtonElement {
   )!;
 }
 
+function nameOf(dialog: Element): string | null | undefined {
+  const id = dialog.getAttribute("aria-labelledby");
+  return document.getElementById(id!)?.textContent;
+}
+
 function mountCart(sel: ReadonlySet<string> = selection) {
   return mount(CartPanel, {
     props: {
-      show: true,
+      visible: true,
       selection: sel,
       variables,
       topics,
@@ -58,10 +68,11 @@ function mountCart(sel: ReadonlySet<string> = selection) {
 }
 
 describe("CartPanel", () => {
-  it("groups the selection by topic with a count badge", async () => {
+  it("is named Cart, counts the cells and groups them by topic", async () => {
     mountCart();
     const dialog = await openDialog();
-    expect(dialog.querySelector("h2")?.textContent).toContain("2");
+    expect(nameOf(dialog)).toBe("Cart");
+    expect(dialog.textContent).toContain("4 cells selected");
     expect(
       [...dialog.querySelectorAll("h3")].map((h) => h.textContent?.trim())
     ).toEqual(["Diet", "Anthropometry"]);
@@ -86,18 +97,30 @@ describe("CartPanel", () => {
     ]);
   });
 
-  it("emits clear and keeps Request disabled", async () => {
+  it("emits clear and keeps Request disabled in the footer", async () => {
     const wrapper = mountCart();
     const dialog = await openDialog();
     button(dialog, "Clear").click();
     expect(wrapper.emitted("clear")).toHaveLength(1);
-    expect(button(dialog, "Request").disabled).toBe(true);
+    const request = button(dialog, "Request");
+    expect(request.disabled).toBe(true);
+    expect(request.closest("footer")).not.toBeNull();
   });
 
   it("tells an empty cart what to do", async () => {
     mountCart(new Set());
     const dialog = await openDialog();
     expect(dialog.textContent).toContain("Nothing selected yet");
+  });
+
+  it("closes through the visible model", async () => {
+    const wrapper = mountCart();
+    const dialog = await openDialog();
+    const close = dialog.querySelector<HTMLButtonElement>(
+      '[aria-label="Close modal"]'
+    );
+    close?.click();
+    expect(wrapper.emitted("update:visible")).toEqual([[false]]);
   });
 });
 
@@ -106,21 +129,26 @@ describe("CartButton", () => {
     const wrapper = mount(CartButton, { props: { count: 7 } });
     expect(wrapper.find("button").text()).toBe("Cart 7");
   });
+
+  it("caps a large count", () => {
+    const wrapper = mount(CartButton, { props: { count: 250 } });
+    expect(wrapper.find("button").text()).toBe("Cart 99+");
+  });
 });
 
 describe("VariablePanel", () => {
-  it("shows the variable with a link to its page", async () => {
+  it("is named after the variable and shows its details and page link", async () => {
     mount(VariablePanel, {
       props: {
-        show: true,
+        visible: true,
         variable: variables[0],
         variableUrl: "/catalogue/variables/bmi",
       },
       attachTo: document.body,
     });
     const dialog = await openDialog();
+    expect(nameOf(dialog)).toBe("Body mass index");
     for (const expected of [
-      "Body mass index",
       "Weight over height squared.",
       "Gewicht gedeeld",
       "1: Low",

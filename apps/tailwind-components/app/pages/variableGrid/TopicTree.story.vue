@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import type { ITopic } from "../../../types/variableGrid";
-import TopicTree from "../../components/variableGrid/TopicTree.vue";
+import { topicsToTreeNodes } from "../../utils/variableGrid/topicNodes";
+import Tree from "../../components/input/Tree.vue";
 
 const selected = ref<string[]>(["Smoking"]);
 
@@ -23,7 +24,12 @@ const topics: ITopic[] = [
 
 <template>
   <div class="flex gap-6 bg-sidebar-gradient p-5">
-    <TopicTree id="story-topic-tree" v-model="selected" :topics="topics" />
+    <Tree
+      id="story-topic-tree"
+      v-model="selected"
+      :nodes="topicsToTreeNodes(topics)"
+      :emitSelectedChildren="false"
+    />
     <pre class="text-title">{{ selected }}</pre>
   </div>
 </template>

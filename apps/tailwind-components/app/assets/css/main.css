@@ -180,6 +180,7 @@
     --text-color-button-filter: var(--color-blue-800);
     --text-color-button-tree-node-toggle: var(--color-blue-800);
     --text-color-button-tree-node-toggle-hover: var(--color-white);
+    --text-color-tree-connector: var(--color-blue-200);
     --text-color-button-toggle-active: var(--text-color-button-secondary);
     --text-color-button-toggle-inactive: var(--color-blue-200);
     --text-color-button-remove: var(--color-red-500);

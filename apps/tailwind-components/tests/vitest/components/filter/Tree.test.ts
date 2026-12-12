@@ -1014,4 +1014,16 @@ describe("FilterTree for BOOL and BOOL_ARRAY", () => {
       _or: [{ active: { equals: false } }, { active: { is_null: true } }],
     });
   });
+
+  describe("info link", () => {
+    it("renders the uri of an option as a link", () => {
+      const wrapper = mountTree(
+        { id: "sex", label: "Sex", columnType: "ENUM" } as IColumn,
+        [{ name: "female", count: 0, uri: "https://example.org/female" }]
+      );
+      expect(wrapper.find("a").attributes("href")).toBe(
+        "https://example.org/female"
+      );
+    });
+  });
 });

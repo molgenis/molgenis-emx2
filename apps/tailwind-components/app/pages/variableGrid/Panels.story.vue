@@ -2,7 +2,6 @@
 import { computed, ref } from "vue";
 import type { ICell, IGridVariable, ITopic } from "../../../types/variableGrid";
 import { cellKey } from "../../utils/variableGrid/cellKey";
-import { useSingleOpenPanel } from "../../composables/useSingleOpenPanel";
 import Button from "../../components/Button.vue";
 import CartButton from "../../components/variableGrid/CartButton.vue";
 import CartPanel from "../../components/variableGrid/CartPanel.vue";
@@ -33,7 +32,7 @@ const variables: IGridVariable[] = [
 ];
 const collectionEvents = ["1A", "2A", "3A"];
 
-const { open, show, close } = useSingleOpenPanel<"variable" | "cart">();
+const open = ref<"variable" | "cart">();
 const shown = variables[0];
 
 const cells: ICell[] = variables.flatMap((variable) =>
@@ -57,25 +56,25 @@ function remove(removed: ICell[]) {
       type="outline"
       label="Show variable"
       aria-haspopup="dialog"
-      @click="show('variable')"
+      @click="open = 'variable'"
     />
-    <CartButton :count="count" @click="show('cart')" />
+    <CartButton :count="count" @click="open = 'cart'" />
   </div>
 
   <VariablePanel
-    :show="open === 'variable'"
+    :visible="open === 'variable'"
     :variable="shown"
     variableUrl="https://example.org/variables/bmi"
-    @close="close('variable')"
+    @update:visible="open = $event ? 'variable' : undefined"
   />
   <CartPanel
-    :show="open === 'cart'"
+    :visible="open === 'cart'"
     :selection="selection"
     :variables="variables"
     :topics="topics"
     :collectionEvents="collectionEvents"
+    @update:visible="open = $event ? 'cart' : undefined"
     @remove="remove"
     @clear="selection = new Set()"
-    @close="close('cart')"
   />
 </template>

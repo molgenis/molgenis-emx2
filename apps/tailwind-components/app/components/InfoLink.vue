@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import BaseIcon from "../BaseIcon.vue";
+import BaseIcon from "./BaseIcon.vue";
 
 defineProps<{
   href: string;
