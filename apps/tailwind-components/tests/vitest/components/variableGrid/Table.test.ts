@@ -986,6 +986,92 @@ describe("variable grid table", () => {
       expect(new Set(paddings)).toEqual(new Set(["padding-left: 0rem;"]));
     });
 
+    const clickHeading = async (grid: Grid, name: string) => {
+      await grid
+        .findAll("tbody th[aria-expanded] button")
+        .find((b) => b.text() === name)
+        ?.trigger("click");
+    };
+    const shownNames = (grid: Grid) =>
+      grid
+        .findAll("tbody th[scope=row]")
+        .map((h) => h.text().match(/^v\d/)?.[0])
+        .filter((x) => x !== undefined);
+    const allButton = (grid: Grid) =>
+      grid
+        .findAll("[data-grid-toolbar] button")
+        .find((b) => /all$/.test(b.text()));
+
+    it("collapses and expands a subtopic freely and keeps the other open", async () => {
+      const grid = await mountStack();
+      await clickHeading(grid, "Sub1a");
+      expect(shownNames(grid)).toEqual(["v3"]);
+      await clickHeading(grid, "Sub1a");
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+    });
+
+    it("closes an open main topic and opens another by closing the first", async () => {
+      const grid = await mountStack();
+      await clickHeading(grid, "Main1");
+      expect(shownNames(grid)).toEqual([]);
+      await clickHeading(grid, "Main2");
+      expect(shownNames(grid)).toEqual(["v4"]);
+      await clickHeading(grid, "Main1");
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+    });
+
+    it("collapses every subtopic with one button and expands them again", async () => {
+      const grid = await mountStack();
+      expect(allButton(grid)!.text()).toBe("Collapse all");
+      await allButton(grid)!.trigger("click");
+      await flushPromises();
+      expect(shownNames(grid)).toEqual([]);
+      expect(
+        grid
+          .findAll("tbody th[aria-expanded]")
+          .map(
+            (h) =>
+              `${h.text().split("\n")[0]!.trim()}:${h.attributes(
+                "aria-expanded"
+              )}`
+          )
+          .map((h) => h.replace(/\s+/g, ""))
+      ).toEqual(["Main1:true", "Sub1a:false", "Sub1b:false", "Main2:false"]);
+      expect(allButton(grid)!.text()).toBe("Expand all");
+      await allButton(grid)!.trigger("click");
+      await flushPromises();
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+      expect(allButton(grid)!.text()).toBe("Collapse all");
+    });
+
+    it("keeps opening every topic with a match while searching, collapsed or not", async () => {
+      const grid = await mountStack(vars, tree, {
+        filters: { ...filters, search: "Variable", topicTree: tree },
+      });
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3", "v4"]);
+    });
+
+    it("lets a stuck heading collapse through its chevron", async () => {
+      const grid = await mountStack();
+      await grid
+        .findAll("[data-grid-stack] [data-stack-topic='Sub1a'] button")
+        .find((b) => b.attributes("aria-label") === "Collapse Sub1a")!
+        .trigger("click");
+      expect(shownNames(grid)).toEqual(["v3"]);
+    });
+
+    it("opens the pinned next heading when it is clicked", async () => {
+      const grid = await mountStack();
+      await allButton(grid)!.trigger("click");
+      await flushPromises();
+      await scrollPageTo(0, 100);
+      const pin = grid.find("[data-grid-pin]");
+      expect(pin.text()).toContain("Sub1b");
+      await pin.find("button").trigger("click");
+      await flushPromises();
+      expect(shownNames(grid)).toEqual(["v3"]);
+    });
+
     it("pins the next heading at the bottom of the screen until its real place is in view", async () => {
       const grid = await mountStack();
       await scrollPageTo(0, 200);
