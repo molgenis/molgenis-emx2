@@ -47,7 +47,7 @@ function toggle() {
       class="flex items-center justify-start gap-2"
     >
       <span class="h-5 w-5 shrink-0" aria-hidden="true"></span>
-      <span class="text-table-row opacity-70">
+      <span class="text-table-row opacity-40">
         <span aria-hidden="true">0</span>
         <span class="sr-only">{{ label }}: no data</span>
       </span>

@@ -63,7 +63,7 @@ describe("variable grid cell", () => {
   it("shows a muted 0 and no checkbox without data, keeping the checkbox space", () => {
     const cell = mountCell({ count: { kind: "noData" } });
     expect(cell.find("[aria-hidden=true]:not(.h-5)").text()).toBe("0");
-    expect(cell.find(".opacity-70").exists()).toBe(true);
+    expect(cell.find(".opacity-40").exists()).toBe(true);
     expect(cell.find("span.h-5.w-5").exists()).toBe(true);
     expect(cell.find('input[type="checkbox"]').exists()).toBe(false);
     expect(cell.attributes("aria-selected")).toBeUndefined();

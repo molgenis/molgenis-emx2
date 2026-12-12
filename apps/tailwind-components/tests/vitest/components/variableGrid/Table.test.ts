@@ -1104,8 +1104,8 @@ describe("variable grid table", () => {
           'input[aria-label="Select all variables in Sub1a"]'
         );
         expect(box.exists()).toBe(true);
-        expect(box.element.closest("th")!.textContent).toContain(
-          "Select all variables"
+        expect(box.element.closest("th")!.textContent!.trim()).toBe(
+          "Select all"
         );
       });
 
@@ -1113,13 +1113,13 @@ describe("variable grid table", () => {
         const grid = await openSet();
         const corner = grid.find("thead th");
         expect(corner.text()).toContain("Variables");
-        expect(corner.text()).toContain("Collection events");
+        expect(corner.text()).toContain("Events");
         expect(corner.find("[aria-hidden=true]").exists()).toBe(true);
         expect(corner.classes()).toEqual(
-          expect.arrayContaining(["min-w-48", "lg:min-w-64"])
+          expect.arrayContaining(["min-w-56", "lg:min-w-64"])
         );
         expect(firstRow(grid).find("th").classes()).toEqual(
-          expect.arrayContaining(["min-w-48", "lg:min-w-64"])
+          expect.arrayContaining(["min-w-56", "lg:min-w-64"])
         );
       });
     });
@@ -1353,7 +1353,7 @@ describe("variable grid table", () => {
       it("labels the corner with the participants axis and the variable count in view", async () => {
         const grid = await mountWith();
         const corner = grid.find("thead th").text().replace(/\s+/g, " ");
-        expect(corner).toMatch(/Collection events \(\d[\d,]* participants\) →/);
+        expect(corner).toMatch(/Events \(\d[\d,]* participants\) →/);
         expect(corner).toMatch(/Variables \(\d+\) ↓/);
       });
 
