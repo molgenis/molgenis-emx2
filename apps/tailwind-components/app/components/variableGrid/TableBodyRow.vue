@@ -59,7 +59,7 @@ const emit = defineEmits<{
       data-col="0"
       tabindex="-1"
       :aria-expanded="set ? !set.collapsed : undefined"
-      class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+      class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
       :class="focusRing"
       @keydown.enter.self.prevent="
         set ? emit('toggleSet') : emit('variableClick', variable!)

@@ -1041,7 +1041,7 @@ const columnCount = (event: string) =>
         aria-label="Variables by collection event"
         :aria-busy="busy"
         :aria-describedby="hintId"
-        class="table-fixed border-separate border-spacing-0 bg-table text-table-row [--grid-names:12rem] lg:[--grid-names:16rem]"
+        class="table-fixed border-separate border-spacing-0 bg-table text-table-row [--grid-names:14rem] lg:[--grid-names:16rem]"
         :style="{
           width: '100%',
           minWidth: `calc(var(--grid-names) + ${
@@ -1070,7 +1070,7 @@ const columnCount = (event: string) =>
               data-row="0"
               data-col="0"
               tabindex="-1"
-              class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
+              class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
               :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
               @keydown.space.exact.self.prevent="
                 !stackMode && toggle({ kind: 'all' })
@@ -1086,13 +1086,10 @@ const columnCount = (event: string) =>
                   @update:model-value="toggle({ kind: 'all' })"
                 />
                 <span v-else class="h-5 w-5 shrink-0" aria-hidden="true"></span>
-                <span class="flex flex-col text-body-sm leading-tight">
-                  <span>
-                    Collection events
-                    <span class="whitespace-nowrap">
-                      ({{ cornerParticipants }})
-                      <span aria-hidden="true">→</span>
-                    </span>
+                <span class="flex flex-col text-body-xs leading-tight">
+                  <span class="whitespace-nowrap">
+                    Events ({{ cornerParticipants }})
+                    <span aria-hidden="true">→</span>
                   </span>
                   <span class="whitespace-nowrap">
                     Variables ({{ formatNumber(rows.length) }})
@@ -1309,7 +1306,7 @@ const columnCount = (event: string) =>
                   :data-row="windowStart + offset + 1"
                   data-col="0"
                   tabindex="-1"
-                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-12 w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-12 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
                   :class="focusRing"
                   @keydown.space.exact.self.prevent="
                     toggle(headerScope(row.topic))
@@ -1324,9 +1321,7 @@ const columnCount = (event: string) =>
                       v-bind="box(headerScope(row.topic))"
                       @update:model-value="toggle(headerScope(row.topic))"
                     />
-                    <span class="text-body-sm leading-tight">
-                      Select all variables
-                    </span>
+                    <span class="text-body-sm leading-tight"> Select all </span>
                   </span>
                 </th>
                 <th
