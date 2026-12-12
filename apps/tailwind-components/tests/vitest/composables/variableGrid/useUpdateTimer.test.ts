@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { useUpdateTimer } from "../../../app/composables/useUpdateTimer";
+import { useUpdateTimer } from "../../../../app/composables/variableGrid/useUpdateTimer";
 
 afterEach(() => vi.unstubAllGlobals());
 

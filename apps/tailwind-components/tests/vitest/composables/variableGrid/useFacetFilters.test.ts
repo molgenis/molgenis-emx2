@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { useFacetFilters } from "../../../app/composables/useFacetFilters";
+import { useFacetFilters } from "../../../../app/composables/variableGrid/useFacetFilters";
 
 const config = {
   sex: [
