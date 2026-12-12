@@ -411,7 +411,7 @@ function addAllVariables() {
             </ul>
           </div>
         </template>
-        <Button label="Request" :disabled="true" />
+        <Button label="Sign in to request" :disabled="true" />
       </aside>
     </div>
 

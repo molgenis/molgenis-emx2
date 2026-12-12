@@ -102,7 +102,7 @@ describe("CartPanel", () => {
     const dialog = await openDialog();
     button(dialog, "Clear").click();
     expect(wrapper.emitted("clear")).toHaveLength(1);
-    const request = button(dialog, "Request");
+    const request = button(dialog, "Sign in to request");
     expect(request.disabled).toBe(true);
     expect(request.closest("footer")).not.toBeNull();
   });
