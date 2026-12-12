@@ -1,0 +1,112 @@
+import { describe, it, expect } from "vitest";
+import { fakeCountFunction } from "../../../../app/utils/variableGrid/fakeCountFunction";
+import type {
+  IFacetSelection,
+  IFakeFixture,
+  IFakeParticipant,
+} from "../../../../types/variableGrid";
+
+const person = (over: Partial<IFakeParticipant>): IFakeParticipant => ({
+  sex: "female",
+  subpopulation: "UGLI",
+  ageGroups: { "1A": "18-30", "2A": "30-40" },
+  cells: [
+    { variable: "bmi", collectionEvent: "1A" },
+    { variable: "bmi", collectionEvent: "2A" },
+  ],
+  ...over,
+});
+
+const fixture: IFakeFixture = {
+  threshold: 3,
+  participants: [
+    person({}),
+    person({}),
+    person({}),
+    person({ sex: "male" }),
+    person({ subpopulation: "DEEP" }),
+    person({ ageGroups: { "1A": "40-50", "2A": "50-60" } }),
+    person({ cells: [{ variable: "bmi", collectionEvent: "2A" }] }),
+    person({ cells: [] }),
+  ],
+};
+
+const none: IFacetSelection = { sex: [], subpopulations: [] };
+const run = (selection: IFacetSelection) =>
+  fakeCountFunction(fixture)(selection);
+const count = (n: number) => ({ kind: "count", n });
+const below = { kind: "belowThreshold" };
+const noData = { kind: "noData" };
+
+describe("fakeCountFunction", () => {
+  it("counts participants in total", async () => {
+    expect((await run(none)).total).toEqual(count(8));
+  });
+
+  it("returns below threshold for a small total", async () => {
+    expect((await run({ ...none, sex: ["male"] })).total).toEqual(below);
+  });
+
+  it("leaves out cells nobody has, which read as no data", async () => {
+    const result = await run({
+      ...none,
+      sex: ["male"],
+      subpopulations: ["DEEP"],
+    });
+    expect(result.cells.get("bmi")).toBeUndefined();
+  });
+
+  it.each<[string, IFacetSelection, object, object]>([
+    ["no facet", none, count(6), count(7)],
+    ["sex female", { ...none, sex: ["female"] }, count(5), count(6)],
+    ["sex male", { ...none, sex: ["male"] }, below, below],
+    ["both sexes", { ...none, sex: ["female", "male"] }, count(6), count(7)],
+    [
+      "subpopulation UGLI",
+      { ...none, subpopulations: ["UGLI"] },
+      count(5),
+      count(6),
+    ],
+    ["subpopulation DEEP", { ...none, subpopulations: ["DEEP"] }, below, below],
+    [
+      "age group 18-30 at 1A",
+      { ...none, ageGroup: { groups: ["18-30"], at: "1A" } },
+      count(5),
+      count(6),
+    ],
+    [
+      "age group 40-50 at 1A",
+      { ...none, ageGroup: { groups: ["40-50"], at: "1A" } },
+      below,
+      below,
+    ],
+    [
+      "age group 30-40 at 2A",
+      { ...none, ageGroup: { groups: ["30-40"], at: "2A" } },
+      count(5),
+      count(6),
+    ],
+    [
+      "age group 50-60 at 2A",
+      { ...none, ageGroup: { groups: ["50-60"], at: "2A" } },
+      below,
+      below,
+    ],
+    [
+      "age group 18-30 at 2A, which nobody has",
+      { ...none, ageGroup: { groups: ["18-30"], at: "2A" } },
+      noData,
+      noData,
+    ],
+    [
+      "two age groups at 1A",
+      { ...none, ageGroup: { groups: ["18-30", "40-50"], at: "1A" } },
+      count(6),
+      count(7),
+    ],
+  ])("facet %s changes the count", async (_case, selection, at1A, at2A) => {
+    const cells = (await run(selection)).cells.get("bmi");
+    expect(cells?.get("1A") ?? noData).toEqual(at1A);
+    expect(cells?.get("2A") ?? noData).toEqual(at2A);
+  });
+});
