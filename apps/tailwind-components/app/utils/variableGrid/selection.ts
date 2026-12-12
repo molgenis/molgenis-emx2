@@ -3,14 +3,18 @@ import type {
   ICell,
   IGridVariable,
   IGridView,
+  IVariableRef,
   SelectionScope,
 } from "../../../types/variableGrid";
-import { cellKey } from "./cellKey";
+import { cellKey, refOf, variableKey } from "./cellKey";
 import { topicWithDescendants } from "./topicTree";
 
-function variablesInScope(scope: SelectionScope, view: IGridView): string[] {
-  const names = (keep: (v: IGridVariable) => boolean | undefined) =>
-    view.variables.filter(keep).map((v) => v.name);
+function variablesInScope(
+  scope: SelectionScope,
+  view: IGridView
+): IVariableRef[] {
+  const refs = (keep: (v: IGridVariable) => boolean | undefined) =>
+    view.variables.filter(keep).map(refOf);
   switch (scope.kind) {
     case "cell":
       return [scope.cell.variable];
@@ -18,14 +22,14 @@ function variablesInScope(scope: SelectionScope, view: IGridView): string[] {
       return [scope.variable];
     case "topic": {
       const topics = topicWithDescendants(scope.topic, view.topics);
-      return names((v) => v.keywords?.some((k) => topics.has(k.name)));
+      return refs((v) => v.keywords?.some((k) => topics.has(k.name)));
     }
     case "set":
-      return names((v) => v.variableSet?.name === scope.set);
+      return refs((v) => v.variableSet?.name === scope.set);
     case "column":
     case "all":
     case "everything":
-      return names(() => true);
+      return refs(() => true);
   }
 }
 
@@ -51,8 +55,9 @@ export function cellsInScope(scope: SelectionScope, view: IGridView): ICell[] {
   );
   const cells: ICell[] = [];
   for (const variable of variablesInScope(scope, view)) {
-    if (!ignoreHiding && !view.visibleVariables.has(variable)) continue;
-    const row = view.counts.cells.get(variable);
+    const id = variableKey(variable);
+    if (!ignoreHiding && !view.visibleVariables.has(id)) continue;
+    const row = view.counts.cells.get(id);
     for (const collectionEvent of events) {
       if ((row?.get(collectionEvent)?.kind ?? "noData") !== "noData") {
         cells.push({ variable, collectionEvent });

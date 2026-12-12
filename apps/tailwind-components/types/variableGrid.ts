@@ -1,4 +1,9 @@
+export interface IVariableRef {
+  table: string;
+  name: string;
+}
 export interface IGridVariable {
+  table: { name: string };
   name: string;
   label?: string;
   description?: string;
@@ -40,12 +45,12 @@ export type CountFunction = (
   selection: IFacetSelection
 ) => Promise<ICountResult>;
 export interface ICell {
-  variable: string;
+  variable: IVariableRef;
   collectionEvent: string;
 }
 export type SelectionScope =
   | { kind: "cell"; cell: ICell }
-  | { kind: "row"; variable: string }
+  | { kind: "row"; variable: IVariableRef }
   | { kind: "column"; collectionEvent: string }
   | { kind: "topic"; topic: string }
   | { kind: "set"; set: string }
@@ -71,7 +76,7 @@ export interface IGridView {
   counts: ICountResult;
 }
 export interface ICartVariable {
-  variable: string;
+  variable: IVariableRef;
   collectionEvents: string[];
 }
 export interface ICartGroup {

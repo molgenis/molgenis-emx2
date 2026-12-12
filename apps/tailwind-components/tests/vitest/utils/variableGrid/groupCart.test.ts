@@ -3,22 +3,32 @@ import { cellKey } from "../../../../app/utils/variableGrid/cellKey";
 import { groupCart } from "../../../../app/utils/variableGrid/groupCart";
 import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
 
+const ref = (name: string, table = "T") => ({ table, name });
+
 const topics: ITopic[] = [
   { name: "Lifestyle" },
   { name: "Diet", parent: { name: "Lifestyle" } },
   { name: "Anthropometry" },
 ];
 const variables: IGridVariable[] = [
-  { name: "fruit", keywords: [{ name: "Diet" }] },
-  { name: "bmi", keywords: [{ name: "Anthropometry" }, { name: "Diet" }] },
-  { name: "plain" },
-  { name: "odd", keywords: [{ name: "Not a listed topic" }] },
+  { table: { name: "T" }, name: "fruit", keywords: [{ name: "Diet" }] },
+  {
+    table: { name: "T" },
+    name: "bmi",
+    keywords: [{ name: "Anthropometry" }, { name: "Diet" }],
+  },
+  { table: { name: "T" }, name: "plain" },
+  {
+    table: { name: "T" },
+    name: "odd",
+    keywords: [{ name: "Not a listed topic" }],
+  },
 ];
 const events = ["e1", "e2", "e3"];
 const sel = (...pairs: [string, string][]) =>
   new Set(
     pairs.map(([variable, collectionEvent]) =>
-      cellKey({ variable, collectionEvent })
+      cellKey({ variable: ref(variable), collectionEvent })
     )
   );
 const cart = (selection: ReadonlySet<string>) =>
@@ -33,7 +43,7 @@ describe("groupCart", () => {
     expect(cart(sel(["fruit", "e2"], ["fruit", "e1"]))).toEqual([
       {
         topic: "Diet",
-        variables: [{ variable: "fruit", collectionEvents: ["e1", "e2"] }],
+        variables: [{ variable: ref("fruit"), collectionEvents: ["e1", "e2"] }],
       },
     ]);
   });
@@ -42,18 +52,18 @@ describe("groupCart", () => {
     expect(cart(sel(["bmi", "e1"]))).toEqual([
       {
         topic: "Diet",
-        variables: [{ variable: "bmi", collectionEvents: ["e1"] }],
+        variables: [{ variable: ref("bmi"), collectionEvents: ["e1"] }],
       },
       {
         topic: "Anthropometry",
-        variables: [{ variable: "bmi", collectionEvents: ["e1"] }],
+        variables: [{ variable: ref("bmi"), collectionEvents: ["e1"] }],
       },
     ]);
   });
 
   it("keeps variables in table order inside a topic", () => {
     const groups = cart(sel(["bmi", "e1"], ["fruit", "e1"]));
-    expect(groups[0]!.variables.map((v) => v.variable)).toEqual([
+    expect(groups[0]!.variables.map((v) => v.variable.name)).toEqual([
       "fruit",
       "bmi",
     ]);
@@ -67,13 +77,38 @@ describe("groupCart", () => {
     const groups = cart(sel([name, "e1"], ["fruit", "e1"]));
     expect(groups.map((g) => g.topic)).toEqual(["Diet", undefined]);
     expect(groups[1]!.variables).toEqual([
-      { variable: name, collectionEvents: ["e1"] },
+      { variable: ref(name), collectionEvents: ["e1"] },
     ]);
   });
 
   it("keeps an event that is not in the event list", () => {
     expect(cart(sel(["fruit", "x"], ["fruit", "e1"]))[0]!.variables).toEqual([
-      { variable: "fruit", collectionEvents: ["e1", "x"] },
+      { variable: ref("fruit"), collectionEvents: ["e1", "x"] },
+    ]);
+  });
+
+  it("keeps variables with the same name in different tables apart", () => {
+    const twins: IGridVariable[] = [
+      { table: { name: "T1" }, name: "x", keywords: [{ name: "Diet" }] },
+      { table: { name: "T2" }, name: "x", keywords: [{ name: "Diet" }] },
+    ];
+    const selection = new Set([
+      cellKey({ variable: ref("x", "T1"), collectionEvent: "e1" }),
+      cellKey({ variable: ref("x", "T2"), collectionEvent: "e2" }),
+      cellKey({ variable: ref("x", "T9"), collectionEvent: "e3" }),
+    ]);
+    expect(groupCart(selection, twins, topics, events)).toEqual([
+      {
+        topic: "Diet",
+        variables: [
+          { variable: ref("x", "T1"), collectionEvents: ["e1"] },
+          { variable: ref("x", "T2"), collectionEvents: ["e2"] },
+        ],
+      },
+      {
+        topic: undefined,
+        variables: [{ variable: ref("x", "T9"), collectionEvents: ["e3"] }],
+      },
     ]);
   });
 });

@@ -1,9 +1,10 @@
 import type {
   ICartGroup,
   IGridVariable,
+  IVariableRef,
   ITopic,
 } from "../../../types/variableGrid";
-import { cellFromKey } from "./cellKey";
+import { cellFromKey, refOf, variableKey } from "./cellKey";
 
 export function groupCart(
   selection: ReadonlySet<string>,
@@ -11,18 +12,22 @@ export function groupCart(
   topics: ITopic[],
   collectionEvents: string[]
 ): ICartGroup[] {
-  const eventsByVariable = new Map<string, string[]>();
+  const selected = new Map<
+    string,
+    { variable: IVariableRef; events: string[] }
+  >();
   for (const key of selection) {
     const cell = cellFromKey(key);
-    const events = eventsByVariable.get(cell.variable) ?? [];
-    events.push(cell.collectionEvent);
-    eventsByVariable.set(cell.variable, events);
+    const id = variableKey(cell.variable);
+    const entry = selected.get(id) ?? { variable: cell.variable, events: [] };
+    entry.events.push(cell.collectionEvent);
+    selected.set(id, entry);
   }
   const rank = (event: string) => {
     const i = collectionEvents.indexOf(event);
     return i < 0 ? collectionEvents.length : i;
   };
-  for (const events of eventsByVariable.values()) {
+  for (const { events } of selected.values()) {
     events.sort((a, b) => rank(a) - rank(b));
   }
 
@@ -35,23 +40,25 @@ export function groupCart(
   );
   const listed = new Set<string>();
   for (const variable of variables) {
-    const events = eventsByVariable.get(variable.name);
+    const id = variableKey(refOf(variable));
+    const events = selected.get(id)?.events;
     if (!events) continue;
-    listed.add(variable.name);
+    listed.add(id);
     const own = (variable.keywords ?? [])
       .map((k) => k.name)
       .filter((name) => known.has(name));
     for (const topic of own.length ? own : [undefined]) {
-      groups
-        .get(topic)!
-        .variables.push({ variable: variable.name, collectionEvents: events });
+      groups.get(topic)!.variables.push({
+        variable: refOf(variable),
+        collectionEvents: events,
+      });
     }
   }
-  for (const [name, events] of eventsByVariable) {
-    if (!listed.has(name)) {
+  for (const [id, { variable, events }] of selected) {
+    if (!listed.has(id)) {
       groups
         .get(undefined)!
-        .variables.push({ variable: name, collectionEvents: events });
+        .variables.push({ variable, collectionEvents: events });
     }
   }
   return [...groups.values()].filter((g) => g.variables.length > 0);

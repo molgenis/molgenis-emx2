@@ -4,6 +4,7 @@ import type {
   IFacetSelection,
   ICell,
 } from "../../../types/variableGrid";
+import { variableKey } from "./cellKey";
 
 export interface IFakeParticipant {
   sex: string;
@@ -38,9 +39,10 @@ export function fakeCountFunction(fixture: IFakeFixture): CountFunction {
     const perCell = new Map<string, Map<string, number>>();
     for (const p of chosen) {
       for (const { variable, collectionEvent } of p.cells) {
-        const row = perCell.get(variable) ?? new Map<string, number>();
+        const row =
+          perCell.get(variableKey(variable)) ?? new Map<string, number>();
         row.set(collectionEvent, (row.get(collectionEvent) ?? 0) + 1);
-        perCell.set(variable, row);
+        perCell.set(variableKey(variable), row);
       }
     }
     const cells = new Map(
