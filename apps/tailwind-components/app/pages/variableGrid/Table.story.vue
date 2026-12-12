@@ -29,7 +29,6 @@ const spec = `
 | counts | ICountResult, undefined until the first result | |
 | loading | boolean, keeps showing the last counts | false |
 | threshold | number, shown as <15 | |
-| selectionStyle | "checkbox" or "cell" | checkbox |
 | v-model | ReadonlySet<string> of cell keys | |
 
 ## Test Checklist
@@ -90,7 +89,6 @@ const largeCounts = shallowRef<ICountResult>();
 
 const selection = ref<ReadonlySet<string>>(new Set());
 const large = ref(false);
-const cellStyle = ref(false);
 const loading = ref(false);
 const noEvents = ref(false);
 const hideWithoutData = ref(true);
@@ -140,9 +138,6 @@ const filters = computed<IGridFilters>(() => ({
         <InputCheckbox v-model="large" /> 37,000 variables, 26 collection events
       </label>
       <label class="flex items-center gap-2">
-        <InputCheckbox v-model="cellStyle" /> Cell is the toggle, no checkbox
-      </label>
-      <label class="flex items-center gap-2">
         <InputCheckbox v-model="loading" /> Loading
       </label>
       <label class="flex items-center gap-2">
@@ -165,7 +160,6 @@ const filters = computed<IGridFilters>(() => ({
       :variables="data.variables"
       :filters="filters"
       :counts="data.counts"
-      :selection-style="cellStyle ? 'cell' : 'checkbox'"
       :loading="loading"
       :threshold="15"
       @variable-click="clicked = $event.name"

@@ -2,17 +2,13 @@
 import { computed } from "vue";
 import type { Count } from "../../../types/variableGrid";
 
-const props = withDefaults(
-  defineProps<{
-    count?: Count;
-    loading: boolean;
-    selected: boolean;
-    label: string;
-    threshold?: number;
-    selectionStyle?: "checkbox" | "cell";
-  }>(),
-  { selectionStyle: "checkbox" }
-);
+const props = defineProps<{
+  count?: Count;
+  loading: boolean;
+  selected: boolean;
+  label: string;
+  threshold?: number;
+}>();
 const emit = defineEmits<{ toggle: [] }>();
 
 const hasData = computed(() => !!props.count && props.count.kind !== "noData");
@@ -27,7 +23,7 @@ function toggle() {
     tabindex="-1"
     :aria-selected="hasData ? selected : undefined"
     class="min-h-6 min-w-6 border border-theme px-2 py-1 text-center text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
-    :class="{ 'cursor-pointer': hasData }"
+    :class="{ 'cursor-pointer': hasData, 'bg-hover': selected }"
     @click="toggle"
     @keydown.space.exact.self.prevent="toggle"
   >
@@ -40,28 +36,13 @@ function toggle() {
     <span
       v-else-if="count && count.kind !== 'noData'"
       class="flex items-center justify-center gap-2"
-      :class="{
-        'rounded-alt border border-current px-2 py-1':
-          selectionStyle === 'cell',
-        'bg-hover font-bold shadow-[inset_0_0_0_1px_currentColor]':
-          selectionStyle === 'cell' && selected,
-        'hover:bg-hover': selectionStyle === 'cell' && !selected,
-        'bg-hover': selectionStyle === 'checkbox' && selected,
-      }"
     >
       <span class="sr-only">{{ label }}</span>
       <InputCheckbox
-        v-if="selectionStyle === 'checkbox'"
         aria-hidden="true"
         tabindex="-1"
         class="pointer-events-none"
         :model-value="selected"
-      />
-      <BaseIcon
-        v-else-if="selected"
-        name="check"
-        :width="16"
-        aria-hidden="true"
       />
       <template v-if="count.kind === 'count'">{{ count.n }}</template>
       <template v-else-if="threshold !== undefined">

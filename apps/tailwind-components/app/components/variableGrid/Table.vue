@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   onUpdated,
@@ -23,26 +24,30 @@ import {
   toggleKeys,
 } from "../../utils/variableGrid/selection";
 import {
+  BAND_HEIGHT,
+  ROW_HEIGHT,
+  bandLabel,
+  scrollTopFor,
+  windowOf,
+} from "../../utils/variableGrid/gridWindow";
+import {
   setCollapseKey,
   tableRows,
   type TableRow,
 } from "../../utils/variableGrid/tableRows";
 import {
+  isSearching,
   visibleCollectionEvents,
   visibleRows,
 } from "../../utils/variableGrid/visibleRows";
 
-const props = withDefaults(
-  defineProps<{
-    variables: IGridVariable[];
-    filters: IGridFilters;
-    counts?: ICountResult;
-    loading?: boolean;
-    threshold?: number;
-    selectionStyle?: "checkbox" | "cell";
-  }>(),
-  { selectionStyle: "checkbox" }
-);
+const props = defineProps<{
+  variables: IGridVariable[];
+  filters: IGridFilters;
+  counts?: ICountResult;
+  loading?: boolean;
+  threshold?: number;
+}>();
 const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{ variableClick: [variable: IGridVariable] }>();
 
@@ -55,7 +60,7 @@ const focusRing =
   "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current";
 const hintId = useId();
 
-const collapsedTopics = ref<ReadonlySet<string>>(new Set());
+const openTopic = ref<string>();
 const collapsedSets = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLElement | null>(null);
@@ -76,6 +81,26 @@ const view = computed<IGridView>(() => ({
   visibleCollectionEvents: new Set(events.value),
   counts: props.counts ?? NO_COUNTS,
 }));
+const searching = computed(() => isSearching(props.filters));
+const expanded = computed(() => {
+  const names = new Set<string>();
+  if (searching.value) {
+    for (const t of topics.value) names.add(t.name);
+    return names;
+  }
+  let name = openTopic.value;
+  while (name !== undefined && !names.has(name)) {
+    names.add(name);
+    name = topics.value.find((t) => t.name === name)?.parent?.name;
+  }
+  return names;
+});
+const collapsedTopics = computed(
+  () =>
+    new Set(
+      topics.value.map((t) => t.name).filter((n) => !expanded.value.has(n))
+    )
+);
 const body = computed(() =>
   tableRows(
     rows.value,
@@ -84,6 +109,18 @@ const body = computed(() =>
     collapsedSets.value
   )
 );
+const openView = computed<IGridView>(() => {
+  const known = new Set(topics.value.map((t) => t.name));
+  const open = rows.value.filter(
+    (v) =>
+      !v.keywords?.some((k) => known.has(k.name)) ||
+      v.keywords.some((k) => expanded.value.has(k.name))
+  );
+  return {
+    ...view.value,
+    visibleVariables: new Set(open.map((v) => variableKey(refOf(v)))),
+  };
+});
 const emptyMessage = computed(() => {
   if (props.filters.collectionEvents.length === 0) {
     return "Select at least one collection event.";
@@ -112,12 +149,18 @@ function scopeId(scope: SelectionScope): string {
     ? `row:${variableKey(scope.variable)}`
     : JSON.stringify(scope);
 }
+const columnKeys = computed(() => {
+  void openView.value;
+  return new Map<string, string[]>();
+});
 function keysOf(scope: SelectionScope): string[] {
+  const cache = scope.kind === "column" ? columnKeys.value : scopeKeys.value;
   const id = scopeId(scope);
-  let keys = scopeKeys.value.get(id);
+  let keys = cache.get(id);
   if (!keys) {
-    keys = cellsInScope(scope, view.value).map(cellKey);
-    scopeKeys.value.set(id, keys);
+    const from = scope.kind === "column" ? openView.value : view.value;
+    keys = cellsInScope(scope, from).map(cellKey);
+    cache.set(id, keys);
   }
   return keys;
 }
@@ -174,7 +217,7 @@ function toggleIn(set: ReadonlySet<string>, value: string): Set<string> {
   return next;
 }
 function toggleTopic(topic: string) {
-  collapsedTopics.value = toggleIn(collapsedTopics.value, topic);
+  openTopic.value = openTopic.value === topic ? undefined : topic;
 }
 function toggleSet(topic: string | undefined, set: string) {
   collapsedSets.value = toggleIn(
@@ -200,6 +243,38 @@ function rowKey(row: TableRow): string {
 }
 function indent(depth: number) {
   return { paddingLeft: `${depth * 1.25}rem` };
+}
+
+const DEFAULT_VIEWPORT = 800;
+const scrollTop = ref(0);
+const viewport = ref(0);
+const windowStart = computed(
+  () =>
+    windowOf(
+      scrollTop.value,
+      viewport.value || DEFAULT_VIEWPORT,
+      body.value.length
+    ).start
+);
+const windowEnd = computed(
+  () =>
+    windowOf(
+      scrollTop.value,
+      viewport.value || DEFAULT_VIEWPORT,
+      body.value.length
+    ).end
+);
+const windowRows = computed(() =>
+  body.value.slice(windowStart.value, windowEnd.value)
+);
+const topIndex = computed(() =>
+  Math.min(Math.floor(scrollTop.value / ROW_HEIGHT), body.value.length - 1)
+);
+const bandText = computed(() =>
+  bandLabel(body.value[topIndex.value], topics.value)
+);
+function onScroll() {
+  scrollTop.value = wrapEl.value?.scrollTop ?? 0;
 }
 
 function rowLength(row: number): number {
@@ -231,25 +306,33 @@ function ensureStop() {
 }
 let stickyObserver: ResizeObserver | undefined;
 function syncStickyOffsets() {
-  const head = gridEl.value?.querySelector<HTMLElement>("thead tr");
+  const head = gridEl.value?.querySelector<HTMLElement>("thead");
   const corner = gridEl.value?.querySelector<HTMLElement>("thead th");
   const wrap = wrapEl.value;
   if (!head || !corner || !wrap) return;
-  wrap.style.setProperty("--grid-header-height", `${head.offsetHeight}px`);
+  wrap.style.setProperty(
+    "--grid-header-height",
+    `${Math.max(0, head.offsetHeight - BAND_HEIGHT)}px`
+  );
   wrap.style.scrollPaddingTop = `${head.offsetHeight}px`;
   wrap.style.scrollPaddingLeft = `${corner.offsetWidth}px`;
+  viewport.value = wrap.clientHeight;
 }
 watch(gridEl, (el) => {
   stickyObserver?.disconnect();
   if (!el || typeof ResizeObserver === "undefined") return;
   stickyObserver = new ResizeObserver(syncStickyOffsets);
-  const head = el.querySelector("thead tr");
+  const head = el.querySelector("thead");
   const corner = el.querySelector("thead th");
   if (head) stickyObserver.observe(head);
   if (corner) stickyObserver.observe(corner);
+  if (wrapEl.value) stickyObserver.observe(wrapEl.value);
 });
 onBeforeUnmount(() => stickyObserver?.disconnect());
-onMounted(ensureStop);
+onMounted(() => {
+  syncStickyOffsets();
+  ensureStop();
+});
 onUpdated(ensureStop);
 
 function positionOf(target: EventTarget | null) {
@@ -267,13 +350,27 @@ function onFocusin(event: FocusEvent) {
   if (!moving) wantedCol = position.col;
 }
 function pageSize(cell: HTMLElement): number {
-  const wrap = gridEl.value?.parentElement;
-  const header = gridEl.value?.querySelector<HTMLElement>("thead tr");
-  const rowHeight = cell.closest("tr")?.offsetHeight || 1;
-  const room = (wrap?.clientHeight ?? 0) - (header?.offsetHeight ?? 0);
+  const wrap = wrapEl.value;
+  const head = gridEl.value?.querySelector<HTMLElement>("thead");
+  const rowHeight = cell.closest("tr")?.offsetHeight || ROW_HEIGHT;
+  const room = (wrap?.clientHeight ?? 0) - (head?.offsetHeight ?? 0);
   return Math.max(1, Math.floor(room / rowHeight));
 }
-function onKeydown(event: KeyboardEvent) {
+async function reveal(row: number) {
+  const wrap = wrapEl.value;
+  if (!wrap || row < 1) return;
+  const head = gridEl.value?.querySelector<HTMLElement>("thead");
+  const next = scrollTopFor(
+    row - 1,
+    wrap.scrollTop,
+    wrap.clientHeight || DEFAULT_VIEWPORT,
+    head?.offsetHeight ?? 0
+  );
+  wrap.scrollTop = next;
+  scrollTop.value = next;
+  await nextTick();
+}
+async function onKeydown(event: KeyboardEvent) {
   const from = positionOf(event.target);
   if (!from) return;
   const lastRow = body.value.length;
@@ -320,7 +417,11 @@ function onKeydown(event: KeyboardEvent) {
   row = Math.max(0, Math.min(row, lastRow));
   col = Math.max(0, Math.min(vertical ? wantedCol : col, rowLength(row) - 1));
   if (!vertical) wantedCol = col;
-  const target = cellAt(row, col);
+  let target = cellAt(row, col);
+  if (!target) {
+    await reveal(row);
+    target = cellAt(row, col);
+  }
   if (!target) return;
   setStop(target);
   moving = true;
@@ -328,6 +429,8 @@ function onKeydown(event: KeyboardEvent) {
   target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   moving = false;
 }
+const columnCount = (event: string) =>
+  keysOf({ kind: "column", collectionEvent: event }).length;
 </script>
 
 <template>
@@ -342,15 +445,26 @@ function onKeydown(event: KeyboardEvent) {
     </p>
     <p v-else :id="hintId" class="mb-2 text-body-sm text-title-contrast">
       Arrow keys move, Space selects, Enter opens or expands.
-      <template v-if="selectionStyle === 'cell'">
-        Click a count to select it.
-      </template>
     </p>
     <div
       v-if="!emptyMessage"
       ref="wrapEl"
       class="max-h-[70vh] overflow-auto border border-theme"
+      @scroll.passive="onScroll"
     >
+      <div
+        data-grid-band
+        aria-hidden="true"
+        class="sticky left-0 z-30 h-0 w-full"
+        style="top: var(--grid-header-height, 0px)"
+      >
+        <div
+          class="absolute inset-x-0 top-0 flex items-center truncate border border-theme bg-content px-2 text-body-sm font-bold text-title-contrast"
+          :style="{ height: `${BAND_HEIGHT}px` }"
+        >
+          {{ bandText }}
+        </div>
+      </div>
       <table
         ref="gridEl"
         role="grid"
@@ -370,7 +484,7 @@ function onKeydown(event: KeyboardEvent) {
               data-row="0"
               data-col="0"
               tabindex="-1"
-              class="sticky left-0 top-0 z-20 border border-theme bg-table px-2 py-1 text-left text-table-column-header"
+              class="sticky left-0 top-0 z-20 border border-theme bg-table px-2 pb-8 pt-1 text-left text-table-column-header"
               :class="focusRing"
               @keydown.space.exact.self.prevent="toggle({ kind: 'all' })"
             >
@@ -391,7 +505,7 @@ function onKeydown(event: KeyboardEvent) {
               data-row="0"
               :data-col="index + 1"
               tabindex="-1"
-              class="sticky top-0 z-10 border border-theme bg-table px-2 py-1 text-table-column-header"
+              class="sticky top-0 z-10 border border-theme bg-table px-2 pb-8 pt-1 text-table-column-header"
               :class="focusRing"
               @keydown.space.exact.self.prevent="
                 toggle({ kind: 'column', collectionEvent: event })
@@ -400,7 +514,7 @@ function onKeydown(event: KeyboardEvent) {
               <span class="inline-flex flex-col items-center gap-2">
                 <InputCheckbox
                   tabindex="-1"
-                  :aria-label="`Select ${event}`"
+                  :aria-label="`Select ${event} (${columnCount(event)} cells)`"
                   v-bind="box({ kind: 'column', collectionEvent: event })"
                   @update:model-value="
                     toggle({ kind: 'column', collectionEvent: event })
@@ -411,28 +525,38 @@ function onKeydown(event: KeyboardEvent) {
                 >
                   {{ event }}
                 </span>
+                <span class="text-body-sm" aria-hidden="true">
+                  {{ columnCount(event) }}
+                </span>
               </span>
             </th>
           </tr>
         </thead>
         <tbody>
-          <template v-for="(row, index) in body" :key="rowKey(row)">
+          <tr v-if="windowStart > 0" aria-hidden="true">
+            <td
+              :colspan="events.length + 1"
+              class="p-0"
+              :style="{ height: `${windowStart * ROW_HEIGHT}px` }"
+            ></td>
+          </tr>
+          <template v-for="(row, offset) in windowRows" :key="rowKey(row)">
             <tr
               v-if="row.kind !== 'variable'"
               role="row"
-              :aria-rowindex="index + 2"
+              :aria-rowindex="windowStart + offset + 2"
+              :style="{ height: `${ROW_HEIGHT}px` }"
             >
               <th
                 v-if="row.kind === 'topic'"
                 role="rowheader"
                 scope="row"
                 :colspan="events.length + 1"
-                :data-row="index + 1"
+                :data-row="windowStart + offset + 1"
                 data-col="0"
                 tabindex="-1"
                 :aria-expanded="!row.collapsed"
-                class="sticky z-[5] border border-theme bg-content px-2 py-1 text-left font-bold text-title-contrast"
-                style="top: var(--grid-header-height, 0px)"
+                class="h-12 border border-theme bg-content px-2 py-0 text-left font-bold text-title-contrast"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
                 @keydown.space.exact.self.prevent="
@@ -472,12 +596,11 @@ function onKeydown(event: KeyboardEvent) {
                 role="rowheader"
                 scope="row"
                 :colspan="events.length + 1"
-                :data-row="index + 1"
+                :data-row="windowStart + offset + 1"
                 data-col="0"
                 tabindex="-1"
                 :aria-expanded="!row.collapsed"
-                class="sticky z-[5] border border-theme bg-content px-2 py-1 text-left text-title-contrast"
-                style="top: var(--grid-header-height, 0px)"
+                class="h-12 border border-theme bg-content px-2 py-0 text-left text-title-contrast"
                 :class="focusRing"
                 @keydown.enter.self.prevent="toggleSet(row.topic, row.set)"
                 @keydown.space.exact.self.prevent="
@@ -515,12 +638,11 @@ function onKeydown(event: KeyboardEvent) {
               v-else
               :variable="row.variable"
               :depth="row.depth"
-              :row-index="index + 1"
+              :row-index="windowStart + offset + 1"
               :events="events"
               :counts="countsOf(row.variable)"
               :pending="pending"
               :threshold="threshold"
-              :selection-style="selectionStyle"
               :mask="maskOf(row.variable)"
               v-bind="rowBox(row.variable)"
               @variable-click="emit('variableClick', row.variable)"
@@ -530,6 +652,13 @@ function onKeydown(event: KeyboardEvent) {
               "
             />
           </template>
+          <tr v-if="windowEnd < body.length" aria-hidden="true">
+            <td
+              :colspan="events.length + 1"
+              class="p-0"
+              :style="{ height: `${(body.length - windowEnd) * ROW_HEIGHT}px` }"
+            ></td>
+          </tr>
         </tbody>
       </table>
     </div>
