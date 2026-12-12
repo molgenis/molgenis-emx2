@@ -1326,7 +1326,7 @@ const columnCount = (event: string) =>
       </div>
     </div>
     <p
-      class="mt-2 flex flex-wrap items-baseline gap-x-3 text-body-sm text-title-contrast"
+      class="flex flex-wrap items-baseline gap-x-3 border-t border-theme bg-table px-2 py-2 text-body-sm text-table-row"
       role="status"
     >
       <span>{{ foundMessage }}</span>
