@@ -321,10 +321,7 @@ function addAllVariables() {
           :counts="counts"
           :loading="loading"
           :threshold="THRESHOLD"
-          pageScroll
           :stickyTop="stickyTop"
-          mainTopics
-          topicBar="stack"
           :manager="manager"
           @variable-click="openVariable"
           @set-click="openSet"

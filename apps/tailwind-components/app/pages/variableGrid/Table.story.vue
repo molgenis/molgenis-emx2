@@ -32,7 +32,7 @@ const spec = `
 | counts | ICountResult, undefined until the first result | |
 | loading | boolean, keeps showing the last counts | false |
 | threshold | number, shown as <15 | |
-| pageScroll, stickyTop, mainTopics, topicBar="stack" | page scroll with the heading stack | |
+| stickyTop | offset of the sticky heading stack below a fixed page header | |
 | manager | boolean, column header checkboxes | false |
 | v-model | ReadonlySet<string> of cell keys | |
 
@@ -181,10 +181,7 @@ const filters = computed<IGridFilters>(() => ({
         :counts="data.counts"
         :loading="loading"
         :threshold="15"
-        pageScroll
         :stickyTop="stickyTop"
-        mainTopics
-        topicBar="stack"
         :manager="manager"
         @variable-click="clicked = $event.name"
       />
