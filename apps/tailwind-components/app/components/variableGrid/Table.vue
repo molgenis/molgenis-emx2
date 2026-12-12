@@ -315,6 +315,15 @@ const foundMessage = computed(
       rows.value.length === 1 ? "variable" : "variables"
     } found`
 );
+const cornerParticipants = computed(() => {
+  const total = props.counts?.total;
+  if (!total) return "participants loading";
+  const amount =
+    total.kind === "count"
+      ? formatNumber(total.n)
+      : `<${props.threshold ?? "threshold"}`;
+  return `${amount} participants`;
+});
 const totalMessage = computed(() => {
   const total = props.counts?.total;
   if (!total) return "Participants: loading";
@@ -1079,7 +1088,8 @@ const columnCount = (event: string) =>
                   <span>
                     Collection events
                     <span class="whitespace-nowrap">
-                      (participants) <span aria-hidden="true">→</span>
+                      ({{ cornerParticipants }})
+                      <span aria-hidden="true">→</span>
                     </span>
                   </span>
                   <span class="whitespace-nowrap">

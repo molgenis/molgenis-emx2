@@ -1353,7 +1353,7 @@ describe("variable grid table", () => {
       it("labels the corner with the participants axis and the variable count in view", async () => {
         const grid = await mountWith();
         const corner = grid.find("thead th").text().replace(/\s+/g, " ");
-        expect(corner).toContain("Collection events (participants) →");
+        expect(corner).toMatch(/Collection events \(\d[\d,]* participants\) →/);
         expect(corner).toMatch(/Variables \(\d+\) ↓/);
       });
 
