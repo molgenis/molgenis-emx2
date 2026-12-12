@@ -911,7 +911,7 @@ public class SqlQuery extends QueryBean {
     selectFields.addAll(groupByFields);
     List<Field<?>> groupByPositions =
         IntStream.rangeClosed(aggregationFields.size() + 1, selectFields.size())
-            .<Field<?>>mapToObj(position -> inline(position))
+            .<Field<?>>mapToObj(DSL::inline)
             .toList();
     return field(
             jooq.select(field(JSON_AGG_SQL))
@@ -1175,14 +1175,12 @@ public class SqlQuery extends QueryBean {
                   filters,
                   new String[0]));
         }
-        for (Filter subfilter : filters.getSubfilters()) {
-          if (column.isFile()) {
-            Filter sub = filters.getSubfilter("id");
-            if (sub != null && EQUALS.equals(sub.getOperator())) {
-              conditions.add(field(name(column.getName())).in(sub.getValues()));
-            } else {
-              throw new MolgenisException("Invalid filter for file");
-            }
+        if (column.isFile()) {
+          Filter sub = filters.getSubfilter("id");
+          if (sub != null && EQUALS.equals(sub.getOperator())) {
+            conditions.add(field(name(column.getName())).in(sub.getValues()));
+          } else {
+            throw new MolgenisException("Invalid filter for file");
           }
         }
       } else {
