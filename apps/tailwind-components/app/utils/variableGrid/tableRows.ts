@@ -27,8 +27,15 @@ export function tableRows(
   collapsedSets: ReadonlySet<string>
 ): TableRow[] {
   const known = new Set(topics.map((t) => t.name));
-  const inTopic = (topic: string) =>
-    rows.filter((r) => r.keywords?.some((k) => k.name === topic));
+  const byTopic = new Map<string, IGridVariable[]>();
+  for (const r of rows) {
+    for (const name of new Set(r.keywords?.map((k) => k.name))) {
+      const list = byTopic.get(name) ?? [];
+      list.push(r);
+      byTopic.set(name, list);
+    }
+  }
+  const inTopic = (topic: string) => byTopic.get(topic) ?? [];
 
   function variablesOf(
     variables: IGridVariable[],
