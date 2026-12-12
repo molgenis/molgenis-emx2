@@ -37,7 +37,11 @@ export function fakeCountFunction(fixture: IFakeFixture): CountFunction {
     await new Promise((resolve) => setTimeout(resolve));
     const chosen = fixture.participants.filter((p) => matches(p, selection));
     const perCell = new Map<string, Map<string, number>>();
+    const perEvent = new Map<string, number>();
     for (const p of chosen) {
+      for (const event of new Set(p.cells.map((c) => c.collectionEvent))) {
+        perEvent.set(event, (perEvent.get(event) ?? 0) + 1);
+      }
       for (const { variable, collectionEvent } of p.cells) {
         const row =
           perCell.get(variableKey(variable)) ?? new Map<string, number>();
@@ -54,6 +58,7 @@ export function fakeCountFunction(fixture: IFakeFixture): CountFunction {
     return {
       total: toCount(chosen.length),
       cells,
+      events: new Map([...perEvent].map(([event, n]) => [event, toCount(n)])),
     };
   };
 }

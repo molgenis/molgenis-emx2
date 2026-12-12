@@ -22,7 +22,7 @@ function toggle() {
     role="gridcell"
     tabindex="-1"
     :aria-selected="hasData ? selected : undefined"
-    class="min-h-6 min-w-6 border border-theme px-2 py-1 text-center text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
+    class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
     :class="{ 'cursor-pointer': hasData, 'bg-hover': selected }"
     @click="toggle"
     @keydown.space.exact.self.prevent="toggle"
@@ -35,7 +35,7 @@ function toggle() {
     </span>
     <span
       v-else-if="count && count.kind !== 'noData'"
-      class="flex items-center justify-center gap-2"
+      class="flex items-center justify-start gap-2"
     >
       <span class="sr-only">{{ label }}</span>
       <InputCheckbox

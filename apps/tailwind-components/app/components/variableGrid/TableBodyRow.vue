@@ -35,6 +35,7 @@ const emit = defineEmits<{
 <template>
   <tr
     role="row"
+    class="group"
     :aria-rowindex="rowIndex + 1"
     :style="{ height: `${ROW_HEIGHT}px` }"
   >
@@ -44,7 +45,7 @@ const emit = defineEmits<{
       :data-row="rowIndex"
       data-col="0"
       tabindex="-1"
-      class="sticky left-[var(--grid-sticky-left,0px)] w-48 min-w-48 max-w-48 border border-theme bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+      class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-48 min-w-48 max-w-48 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-theme after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
       :class="focusRing"
       @keydown.enter.self.prevent="emit('variableClick', variable)"
       @keydown.space.exact.self.prevent="emit('toggleRow')"
@@ -72,7 +73,7 @@ const emit = defineEmits<{
           </button>
           <span
             v-if="variable.label"
-            class="max-w-full truncate font-mono text-body-xs leading-4 text-sub-title-contrast"
+            class="max-w-full truncate font-mono text-body-xs leading-4 text-table-row opacity-70"
           >
             {{ variable.name }}
           </span>

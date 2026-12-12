@@ -357,6 +357,7 @@ export function smallShopFixture(threshold: number): IShopFixture {
 }
 
 const GENERATED_TOTAL = 1500;
+const eventParticipants = (j: number) => 1000 + ((j * 37) % 500);
 
 function selectionShare(selection: IFacetSelection, events: string[]): number {
   const share = (chosen: number, of: number) => (chosen ? chosen / of : 1);
@@ -431,7 +432,17 @@ export function generatedShopFixture(
         ),
       ])
     );
-    return { total: toCount(Math.round(GENERATED_TOTAL * share)), cells };
+    const eventTotals = new Map(
+      events.map((event, j): [string, Exclude<Count, { kind: "noData" }>] => [
+        event,
+        toCount(Math.round(eventParticipants(j) * share)),
+      ])
+    );
+    return {
+      total: toCount(Math.round(GENERATED_TOTAL * share)),
+      cells,
+      events: eventTotals,
+    };
   };
 
   return {
