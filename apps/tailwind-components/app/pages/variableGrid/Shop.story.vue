@@ -39,7 +39,7 @@ const spec = `
 - The Shop screen of the old webshop as a catalogue variable grid, on invented data and a fake count function
 - Facets in a collapsible, sticky sidebar (a Filters panel below the lg breakpoint): sex, subpopulation, age group at a collection event, collection event picker, with info links
 - The page scrolls; the column header, the heading stack and the names column stay in view while the grid scrolls sideways inside its own area
-- Topics start collapsed, one main topic opens at a time, one level at a time; the next heading is pinned at the bottom and opens when clicked; Collapse all / Expand all in the main topic bar
+- Topics start collapsed, one main topic opens at a time, one level at a time; the next heading is pinned at the bottom and opens when clicked
 - Per-block event header for selecting, "Other variables" groups, rows with label, name and a details button, counts on every heading
 - Search from 3 characters with an exact toggle, hide variables without data (on by default), show selected only
 - Cart panel grouped by topic with a count badge, variable panel, one panel open at a time
@@ -198,7 +198,13 @@ function addAllVariables() {
 
 <template>
   <Story title="VariableGridShop" :spec="spec">
-    <div class="my-2 flex flex-wrap items-center gap-4 text-title-contrast">
+    <section
+      aria-labelledby="shop-prototype-controls"
+      class="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-title-contrast"
+    >
+      <h2 id="shop-prototype-controls" class="text-body-sm font-bold">
+        Prototype controls
+      </h2>
       <label class="flex cursor-pointer items-center gap-2">
         <Checkbox
           :modelValue="large"
@@ -220,7 +226,7 @@ function addAllVariables() {
         />
         Manager (mock)
       </label>
-    </div>
+    </section>
 
     <div
       ref="pageEl"
