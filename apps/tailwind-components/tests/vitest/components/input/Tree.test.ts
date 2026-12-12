@@ -176,4 +176,21 @@ describe("Tree", () => {
       );
     });
   });
+
+  describe("searchable", () => {
+    const props = {
+      id: "s-tree",
+      nodes: [{ name: "a", children: [] }],
+      modelValue: [],
+    };
+
+    it("offers the search toggle by default", () => {
+      expect(mount(Tree, { props }).text()).toContain("Search for options");
+    });
+
+    it("hides the search toggle when searchable is false", () => {
+      const wrapper = mount(Tree, { props: { ...props, searchable: false } });
+      expect(wrapper.text()).not.toContain("Search for options");
+    });
+  });
 });

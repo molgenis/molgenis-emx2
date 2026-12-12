@@ -29,6 +29,7 @@ const topics: ITopic[] = [
       v-model="selected"
       :nodes="topicsToTreeNodes(topics)"
       :emitSelectedChildren="false"
+      :searchable="false"
     />
     <pre class="text-title">{{ selected }}</pre>
   </div>
