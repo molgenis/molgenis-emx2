@@ -161,6 +161,13 @@ describe("variable grid table", () => {
     expect(grid.emitted("variableClick")).toEqual([[variables[0]]]);
   });
 
+  it("shows the found and participants line at the top unless hideStatus is set", async () => {
+    const shown = await mountGrid();
+    const hidden = await mountGrid({ hideStatus: true });
+    expect(shown.text()).toContain("variables found");
+    expect(hidden.text()).not.toContain("variables found");
+  });
+
   describe("exposed status and heading slot", () => {
     const readStatus = async (hideWithoutData: boolean) => {
       const Harness = defineComponent({

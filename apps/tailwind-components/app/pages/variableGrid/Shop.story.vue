@@ -308,6 +308,7 @@ function addAllVariables() {
           :loading="loading"
           :threshold="THRESHOLD"
           pageScroll
+          hideStatus
           :stickyTop="stickyTop"
           mainTopics
           topicBar="stack"
