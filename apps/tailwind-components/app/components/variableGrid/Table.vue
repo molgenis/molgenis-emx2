@@ -1078,8 +1078,8 @@ const columnCount = (event: string) =>
               "
             >
               <span v-if="stackMode" class="flex flex-col leading-tight">
-                <span>Variables <span aria-hidden="true">↓</span></span>
                 <span>Collection events <span aria-hidden="true">→</span></span>
+                <span>Variables <span aria-hidden="true">↓</span></span>
               </span>
               <span v-else class="inline-flex items-center gap-2">
                 <InputCheckbox
