@@ -1,11 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
-  collapseAll,
-  expandAll,
   expandedTopics,
   FRESH_TOPICS,
   searchExpanded,
-  searchCollapseAll,
   openTopicExclusive,
   openTopicState,
   toggleTopicState,
@@ -162,24 +159,6 @@ describe("toggleTopicState", () => {
   });
 });
 
-describe("collapseAll and expandAll", () => {
-  it("collapse all keeps the open main topic and folds every subtopic", () => {
-    const next = collapseAll(state("B", "B1"));
-    expect(next.main).toBe("B");
-    expect(next.opened.size).toBe(0);
-  });
-
-  it("expand all opens every subtopic of the open main topic only", () => {
-    const next = expandAll(state("A"), topics);
-    expect(next.main).toBe("A");
-    expect(sorted(next.opened)).toEqual(["A1", "A2", "A2x"]);
-  });
-
-  it("expand all without an open main topic changes nothing", () => {
-    expect(expandAll(state(null), topics).opened.size).toBe(0);
-  });
-});
-
 describe("search state", () => {
   const matches = new Set(["A", "A1", "A2", "B", "B1"]);
   it.each([
@@ -194,14 +173,6 @@ describe("search state", () => {
     expect(sorted(searchExpanded(matches, new Set(collapsed)))).toEqual(
       expected
     );
-  });
-
-  it("collapse all keeps the main topics open and folds every subtopic", () => {
-    expect(sorted(searchCollapseAll(matches, topics))).toEqual([
-      "A1",
-      "A2",
-      "B1",
-    ]);
   });
 });
 

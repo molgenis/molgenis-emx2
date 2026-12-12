@@ -36,10 +36,7 @@ import { eventCellKeys } from "../../utils/variableGrid/eventCells";
 import { countLabel, rowsByTopic } from "../../utils/variableGrid/topicCounts";
 import {
   FRESH_TOPICS,
-  searchCollapseAll,
   searchExpanded,
-  collapseAll,
-  expandAll,
   expandedTopics,
   resolveMain,
   openTopicExclusive,
@@ -92,6 +89,7 @@ const selection = defineModel<ReadonlySet<string>>({ required: true });
 const emit = defineEmits<{
   variableClick: [variable: IGridVariable];
   setClick: [set: string];
+  toggleHidden: [];
 }>();
 
 const variableKeys = new WeakMap<IGridVariable, string>();
@@ -199,19 +197,6 @@ const searchCollapsed = ref<ReadonlySet<string>>(new Set());
 watch(
   () => [props.filters.search, props.filters.exact],
   () => (searchCollapsed.value = new Set())
-);
-const hasFoldedSubtopic = computed(() => {
-  const main = openTopic.value;
-  return (
-    main !== undefined &&
-    navTopics.value.some(
-      (t) =>
-        t !== main && rootOf(t, topics.value) === main && !expanded.value.has(t)
-    )
-  );
-});
-const anyCollapsed = computed(() =>
-  searching.value ? searchCollapsed.value.size > 0 : hasFoldedSubtopic.value
 );
 const setMembers = computed(() => {
   const known = new Set(topics.value.map((t) => t.name));
@@ -662,22 +647,6 @@ async function goToTopic(name: string) {
   await nextTick();
   await revealHeading(name);
 }
-async function toggleAllTopics() {
-  if (searching.value) {
-    searchCollapsed.value = searchCollapsed.value.size
-      ? new Set()
-      : searchCollapseAll(shownTopics.value, topics.value);
-  } else {
-    topicState.value = hasFoldedSubtopic.value
-      ? expandAll(
-          { ...topicState.value, main: openTopic.value ?? null },
-          topics.value
-        )
-      : collapseAll(topicState.value);
-  }
-  await nextTick();
-  scrollBodyTo(0);
-}
 async function revealHeading(name: string) {
   const index = body.value.findIndex(
     (r) => r.kind === "topic" && r.topic === name
@@ -694,7 +663,23 @@ async function revealHeading(name: string) {
     : undefined;
   (heading ?? cellAt(index + 1, 0))?.focus({ preventScroll: true });
 }
-defineExpose({ goToTopic, toggleAllTopics });
+const withoutData = computed(() => {
+  if (!props.counts) return 0;
+  const hiding = filtered.value.hideWithoutData;
+  const other = visibleRows(props.variables, {
+    ...filtered.value,
+    hideWithoutData: !hiding,
+  }).length;
+  return Math.abs(other - rows.value.length);
+});
+const status = computed(() => ({
+  foundText: foundMessage.value,
+  totalText: totalMessage.value,
+  loading: !!props.loading,
+  hidden: withoutData.value,
+  showingAll: !filtered.value.hideWithoutData,
+}));
+defineExpose({ goToTopic, status });
 function tableTop(): number {
   return gridEl.value?.getBoundingClientRect().top ?? 0;
 }
@@ -1020,15 +1005,6 @@ const columnCount = (event: string) =>
       @pointerup="onPointerEnd"
       @pointercancel="onPointerEnd"
     >
-      <p
-        v-if="emptyHint"
-        class="px-2 py-3 text-left text-body-sm text-table-row opacity-70"
-        :style="
-          pageScroll ? { translate: 'var(--grid-shift, 0px)' } : undefined
-        "
-      >
-        Open a topic to see its variables
-      </p>
       <table
         ref="gridEl"
         role="grid"
@@ -1183,6 +1159,12 @@ const columnCount = (event: string) =>
                     <span class="text-body-sm font-normal">
                       · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
                     </span>
+                    <span
+                      v-if="emptyHint && depth === 0"
+                      class="text-body-sm font-normal text-table-row opacity-70 max-sm:hidden"
+                    >
+                      Open a topic to see its variables
+                    </span>
                     <InputCheckbox
                       v-if="!headerRows"
                       tabindex="-1"
@@ -1193,21 +1175,17 @@ const columnCount = (event: string) =>
                       "
                     />
                   </span>
-                  <button
-                    v-if="depth === 0 && expanded.has(entry.name)"
-                    type="button"
-                    data-grid-all
-                    class="ml-auto bg-content px-2 text-body-sm font-normal text-link hover:underline"
-                    :class="[
-                      focusRing,
+                  <span
+                    v-if="depth === 0"
+                    class="ml-auto bg-content px-2 text-body-sm font-normal"
+                    :class="
                       pageScroll
                         ? '[translate:calc(var(--grid-shift,0px)-var(--grid-max,0px))]'
-                        : 'sticky right-0',
-                    ]"
-                    @click="toggleAllTopics"
+                        : 'sticky right-0'
+                    "
                   >
-                    {{ anyCollapsed ? "Expand all" : "Collapse all" }}
-                  </button>
+                    <slot name="headingEnd" />
+                  </span>
                 </div>
               </div>
             </th>

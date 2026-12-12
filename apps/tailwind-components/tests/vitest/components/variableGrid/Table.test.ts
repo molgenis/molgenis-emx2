@@ -5,7 +5,7 @@ import {
   type DOMWrapper,
 } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { defineComponent, nextTick, ref } from "vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
 import {
   cellKey,
@@ -159,6 +159,58 @@ describe("variable grid table", () => {
     const grid = await mountGrid();
     await rowCells(grid, 3)[0]!.find("button").trigger("click");
     expect(grid.emitted("variableClick")).toEqual([[variables[0]]]);
+  });
+
+  describe("exposed status and heading slot", () => {
+    const readStatus = async (hideWithoutData: boolean) => {
+      const Harness = defineComponent({
+        components: { Table },
+        setup: () => ({
+          grid: ref<InstanceType<typeof Table>>(),
+          tableProps: {
+            variables: [...variables, variable("v4")],
+            filters: { ...filters, hideWithoutData },
+            counts,
+            modelValue: new Set<string>(),
+          },
+        }),
+        template:
+          '<Table ref="grid" v-bind="tableProps" /><p data-s>{{ grid?.status.hidden }}|{{ grid?.status.showingAll }}</p>',
+      });
+      const harness = mount(Harness, { attachTo: document.body });
+      await nextTick();
+      return harness.find("[data-s]").text();
+    };
+
+    it.each([
+      [true, "1|false"],
+      [false, "1|true"],
+    ])(
+      "counts variables without data when hideWithoutData is %s",
+      async (hide, expected) => {
+        expect(await readStatus(hide)).toBe(expected);
+      }
+    );
+
+    it("shows the heading-end slot at the right end of the top heading only", async () => {
+      const grid = mount(Table, {
+        attachTo: document.body,
+        props: {
+          variables,
+          filters,
+          counts,
+          modelValue: new Set<string>(),
+          mainTopics: true,
+          pageScroll: true,
+          topicBar: "stack",
+        },
+        slots: { headingEnd: "<span data-end>selected only</span>" },
+      });
+      expect(grid.findAll("[data-end]")).toHaveLength(1);
+      expect(
+        grid.find("[data-end]").element.closest("[data-stack-topic]")
+      ).not.toBeNull();
+    });
   });
 
   describe("a variable set as a parent variable row", () => {
@@ -726,9 +778,15 @@ describe("variable grid table", () => {
           .findAll("tbody th[aria-expanded] button")
           .find((b) => b.text().startsWith("Main1"))
           ?.trigger("click");
-        await grid.find("[data-grid-all]").trigger("click");
+        await openSubtopics(grid);
       }
       return grid;
+    };
+    const openSubtopics = async (grid: Grid) => {
+      const closed = grid
+        .findAll("tbody th[aria-expanded=false] button")
+        .filter((b) => /^Sub/.test(b.text()));
+      for (const button of closed) await button.trigger("click");
     };
     const scrollPageTo = async (top: number, height = 800) => {
       Object.defineProperty(window, "innerHeight", {
@@ -1162,11 +1220,6 @@ describe("variable grid table", () => {
         .findAll("tbody th[scope=row]")
         .map((h) => rowName(h).match(/^v\d/)?.[0])
         .filter((x) => x !== undefined);
-    const allButton = (grid: Grid) =>
-      grid
-        .findAll("[data-grid-stack] [data-grid-all]")
-        .find((b) => /all$/.test(b.text()));
-
     it("collapses and expands a subtopic freely and keeps the other open", async () => {
       const grid = await mountStack();
       await clickHeading(grid, "Sub1a");
@@ -1183,32 +1236,6 @@ describe("variable grid table", () => {
       expect(shownNames(grid)).toEqual(["v4"]);
       await clickHeading(grid, "Main1");
       expect(shownNames(grid)).toEqual([]);
-    });
-
-    it("collapses every subtopic with one button and expands them again", async () => {
-      const grid = await mountStack();
-      expect(allButton(grid)!.text()).toBe("Collapse all");
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      expect(shownNames(grid)).toEqual([]);
-      expect(
-        grid
-          .findAll("tbody th[aria-expanded]")
-          .map(
-            (h) =>
-              `${h
-                .text()
-                .replace(NO_COUNT, "")
-                .split("\n")[0]!
-                .trim()}:${h.attributes("aria-expanded")}`
-          )
-          .map((h) => h.replace(/\s+/g, ""))
-      ).toEqual(["Main1:true", "Sub1a:false", "Sub1b:false", "Main2:false"]);
-      expect(allButton(grid)!.text()).toBe("Expand all");
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
-      expect(allButton(grid)!.text()).toBe("Collapse all");
     });
 
     describe("header counts, manager checkboxes and fixed columns", () => {
@@ -1314,18 +1341,6 @@ describe("variable grid table", () => {
       });
     });
 
-    it("scrolls the grid back to its top on collapse all and expand all", async () => {
-      const grid = await mountStack();
-      const scrollTo = vi.spyOn(window, "scrollTo");
-      scrollTo.mockClear();
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      expect(scrollTo).toHaveBeenCalledTimes(1);
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      expect(scrollTo).toHaveBeenCalledTimes(2);
-    });
-
     const searching = {
       filters: { ...filters, search: "Variable", topicTree: tree },
     };
@@ -1359,17 +1374,6 @@ describe("variable grid table", () => {
       expect(shownNames(grid)).toEqual(["v1", "v2", "v3", "v4"]);
       await grid.setProps({ filters: { ...filters, topicTree: tree } });
       expect(shownNames(grid)).toEqual(["v3"]);
-    });
-
-    it("collapses and expands everything with the one button while searching", async () => {
-      const grid = await mountStack(vars, tree, searching);
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      expect(shownNames(grid)).toEqual([]);
-      expect(allButton(grid)!.text()).toBe("Expand all");
-      await allButton(grid)!.trigger("click");
-      await flushPromises();
-      expect(shownNames(grid)).toEqual(["v1", "v2", "v3", "v4"]);
     });
 
     it("has no checkboxes in the global header and keeps the event names", async () => {
@@ -1504,7 +1508,7 @@ describe("variable grid table", () => {
 
     it("opens the pinned next heading when it is clicked", async () => {
       const grid = await mountStack();
-      await allButton(grid)!.trigger("click");
+      await clickHeading(grid, "Sub1a");
       await flushPromises();
       await scrollPageTo(0, 100);
       const pin = grid.find("[data-grid-pin]");
