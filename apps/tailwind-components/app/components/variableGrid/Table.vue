@@ -32,11 +32,13 @@ import {
   scrollTopFor,
   windowOf,
 } from "../../utils/variableGrid/gridWindow";
+import { countLabel, topicCounts } from "../../utils/variableGrid/topicCounts";
 import {
   FRESH_TOPICS,
   collapseAll,
   expandAll,
   expandedTopics,
+  resolveMain,
   openTopicState,
   toggleTopicState,
   type ITopicOpen,
@@ -58,7 +60,6 @@ import {
   type TableRow,
 } from "../../utils/variableGrid/tableRows";
 import {
-  isSearching,
   visibleCollectionEvents,
   visibleRows,
 } from "../../utils/variableGrid/visibleRows";
@@ -103,13 +104,13 @@ const chosenTopic = ref<string | null>();
 const topicState = ref<ITopicOpen>(FRESH_TOPICS);
 const openTopic = computed(() => {
   if (props.mainTopics) {
-    return topicState.value.main === undefined
-      ? firstTopic.value
-      : topicState.value.main ?? undefined;
+    return resolveMain(topicState.value, firstTopic.value, shownTopics.value);
   }
-  return chosenTopic.value === undefined
-    ? firstTopic.value
-    : chosenTopic.value ?? undefined;
+  const chosen = chosenTopic.value;
+  if (chosen === null) return undefined;
+  return chosen !== undefined && shownTopics.value.has(chosen)
+    ? chosen
+    : firstTopic.value;
 });
 const collapsedSets = ref<ReadonlySet<string>>(new Set());
 const gridEl = ref<HTMLElement | null>(null);
@@ -159,21 +160,18 @@ watch(topics, () => {
   chosenTopic.value = undefined;
   topicState.value = FRESH_TOPICS;
 });
-const searching = computed(() => isSearching(props.filters));
+const topicTotals = computed(() => topicCounts(rows.value, topics.value));
+const shownTopics = computed(() => new Set(navTopics.value));
 const expanded = computed(() => {
   if (props.mainTopics) {
     return expandedTopics(
       topicState.value,
       firstTopic.value,
       topics.value,
-      searching.value
+      shownTopics.value
     );
   }
   const names = new Set<string>();
-  if (searching.value) {
-    for (const t of topics.value) names.add(t.name);
-    return names;
-  }
   let name = openTopic.value;
   while (name !== undefined && !names.has(name)) {
     names.add(name);
@@ -414,9 +412,7 @@ const bandText = computed(() =>
   bandLabel(body.value[topIndex.value], topics.value)
 );
 const stackMode = computed(() => props.topicBar === "stack");
-const offsetTop = computed(
-  () => (props.stickyTop ?? 0) + (stackMode.value ? BAND_HEIGHT : 0)
-);
+const offsetTop = computed(() => props.stickyTop ?? 0);
 const headerHeight = ref(0);
 const stack = computed(() =>
   stackMode.value ? headingStack(body.value, scrollTop.value) : []
@@ -484,7 +480,7 @@ async function toggleAllTopics() {
     ? expandAll(topicState.value)
     : collapseAll(topicState.value, topics.value);
   await nextTick();
-  if (openTopic.value !== undefined) await revealHeading(openTopic.value);
+  scrollBodyTo(0);
 }
 async function revealHeading(name: string) {
   const index = body.value.findIndex(
@@ -764,19 +760,6 @@ const columnCount = (event: string) =>
       @scroll.passive="onScroll"
     >
       <div
-        v-if="stackMode"
-        data-grid-toolbar
-        class="sticky left-[var(--grid-sticky-left,0px)] z-40 flex items-center gap-2 border border-theme bg-content px-2"
-        :style="{ top: `${stickyTop ?? 0}px`, height: `${BAND_HEIGHT}px` }"
-      >
-        <Button
-          type="outline"
-          size="tiny"
-          :label="topicState.collapsed.size ? 'Expand all' : 'Collapse all'"
-          @click="toggleAllTopics"
-        />
-      </div>
-      <div
         v-if="!stackMode"
         data-grid-band
         class="sticky left-0 z-30 h-0 w-full"
@@ -932,7 +915,11 @@ const columnCount = (event: string) =>
                 >
                   {{ event }}
                 </span>
-                <span class="text-body-sm" aria-hidden="true">
+                <span
+                  v-if="columnCount(event)"
+                  class="text-body-sm"
+                  aria-hidden="true"
+                >
                   {{ columnCount(event) }}
                 </span>
               </span>
@@ -964,17 +951,26 @@ const columnCount = (event: string) =>
                       type="button"
                       class="flex items-center"
                       :class="focusRing"
-                      :aria-label="`Collapse ${entry.name}`"
-                      aria-expanded="true"
+                      :aria-label="`${
+                        expanded.has(entry.name) ? 'Collapse' : 'Expand'
+                      } ${entry.name}`"
+                      :aria-expanded="expanded.has(entry.name)"
                       @click="toggleTopic(entry.name)"
                     >
                       <BaseIcon
-                        name="caret-down"
+                        :name="
+                          expanded.has(entry.name)
+                            ? 'caret-down'
+                            : 'caret-right'
+                        "
                         :width="16"
                         aria-hidden="true"
                       />
                     </button>
                     <span>{{ entry.name }}</span>
+                    <span class="text-body-sm font-normal">
+                      · {{ countLabel(topicTotals.get(entry.name) ?? 0) }}
+                    </span>
                     <details class="relative">
                       <summary
                         class="cursor-pointer list-none"
@@ -1035,6 +1031,18 @@ const columnCount = (event: string) =>
                       </ul>
                     </details>
                   </span>
+                  <button
+                    v-if="depth === 0"
+                    type="button"
+                    data-grid-all
+                    class="sticky right-0 ml-auto bg-content px-2 text-body-sm font-normal text-link hover:underline"
+                    :class="focusRing"
+                    @click="toggleAllTopics"
+                  >
+                    {{
+                      topicState.collapsed.size ? "Expand all" : "Collapse all"
+                    }}
+                  </button>
                 </div>
               </div>
             </th>
@@ -1087,6 +1095,9 @@ const columnCount = (event: string) =>
                     />
                     {{ row.topic }}
                   </button>
+                  <span class="text-body-sm font-normal">
+                    · {{ countLabel(topicTotals.get(row.topic) ?? 0) }}
+                  </span>
                   <InputCheckbox
                     tabindex="-1"
                     :aria-label="`Select topic ${row.topic}`"
@@ -1192,6 +1203,9 @@ const columnCount = (event: string) =>
                     >
                       {{ pinned.topic }}
                     </button>
+                    <span class="text-body-sm font-normal">
+                      · {{ countLabel(topicTotals.get(pinned.topic) ?? 0) }}
+                    </span>
                   </span>
                 </div>
               </div>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
-import { useElementSize } from "@vueuse/core";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type {
   IGridVariable,
@@ -20,6 +19,7 @@ import {
 } from "../../utils/variableGrid/shopFixture";
 import { rootOf, topicPath } from "../../utils/variableGrid/topicNavigation";
 import { topicsToTreeNodes } from "../../utils/variableGrid/topicNodes";
+import BaseIcon from "../../components/BaseIcon.vue";
 import Button from "../../components/Button.vue";
 import FilterSidebarContent from "../../components/filter/SidebarContent.vue";
 import InfoLink from "../../components/InfoLink.vue";
@@ -38,7 +38,7 @@ const spec = `
 ## Features
 - Three proposals for navigating topics while the grid scrolls with the page, chosen with the proposal switch (P3 is the default)
 - All: the column header and the names column stick, one main topic is open at a time with all its subtopics
-- P3: the topic headings stick as a stack under the column header (main topic, subtopic, sub-subtopic), each with a chevron and a menu of its siblings; the next heading is pinned at the bottom of the screen and opens when clicked; Collapse all / Expand all in the sticky toolbar; the left rail shows the whole topic tree with the topic in view marked; variables are never indented
+- P3: the topic headings stick as a stack under the column header (main topic, subtopic, sub-subtopic), each with a chevron and a menu of its siblings; the next heading is pinned at the bottom of the screen and opens when clicked; Collapse all / Expand all at the right end of the stuck main topic bar; the left rail shows the whole topic tree with the topic in view marked; variables are never indented
 - P1: a band "Main topic > Subtopic" with a menu per part, and a sticky footer with "Next" buttons
 - P2: P1 plus a topic rail left of the grid
 - Search opens every topic with a match
@@ -120,9 +120,6 @@ watch(
   },
   { immediate: true }
 );
-const leftEl = ref<HTMLElement>();
-const { width: leftWidth } = useElementSize(leftEl);
-const stickyLeft = computed(() => Math.round(leftWidth.value));
 const treeNodes = computed(() => topicsToTreeNodes(fixture.value.topics));
 const railOpen = computed(() =>
   view.value.topic ? topicPath(view.value.topic, fixture.value.topics) : []
@@ -296,16 +293,29 @@ function addAllVariables() {
         </div>
       </DefineFilters>
       <div
-        ref="leftEl"
-        class="sticky left-0 z-40 hidden shrink-0 items-start gap-4 lg:flex"
+        class="sticky z-40 hidden shrink-0 items-start gap-4 overflow-y-auto overscroll-contain lg:flex"
+        :style="{
+          top: `${stickyTop}px`,
+          maxHeight: `calc(100vh - ${stickyTop}px)`,
+        }"
       >
-        <Sidebar
-          v-if="stackBar"
-          v-model:collapsed="topicsCollapsed"
-          :activeFilterCount="0"
-        >
-          <nav aria-label="Topics" class="p-5">
-            <h2 class="mb-2 font-bold text-title-contrast">Topics</h2>
+        <template v-if="stackBar">
+          <nav
+            v-if="!topicsCollapsed"
+            aria-label="Jump to topic"
+            class="w-64 shrink-0 rounded-t-base rounded-b-alt bg-sidebar-gradient p-5"
+          >
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <h2 class="font-bold text-title-contrast">Jump to topic</h2>
+              <button
+                type="button"
+                class="flex h-8 w-8 items-center justify-center text-search-filter-title hover:text-search-filter-group-toggle focus-visible:outline"
+                aria-label="Hide jump to topic"
+                @click="topicsCollapsed = true"
+              >
+                <BaseIcon name="double-arrow-left" :width="20" />
+              </button>
+            </div>
             <Tree
               id="topic-tree"
               :key="`${large}-${view.main}`"
@@ -318,7 +328,16 @@ function addAllVariables() {
               @nodeClick="goToTopic"
             />
           </nav>
-        </Sidebar>
+          <button
+            v-else
+            type="button"
+            class="flex h-10 w-10 shrink-0 items-center justify-center text-search-filter-title hover:text-search-filter-group-toggle focus-visible:outline"
+            aria-label="Show jump to topic"
+            @click="topicsCollapsed = false"
+          >
+            <BaseIcon name="double-arrow-right" :width="20" />
+          </button>
+        </template>
         <Sidebar
           v-model:collapsed="collapsed"
           :activeFilterCount="activeFilterCount"
@@ -366,7 +385,7 @@ function addAllVariables() {
             class="lg:hidden"
             type="outline"
             size="small"
-            label="Topics"
+            label="Jump to topic"
             @click="open = 'topics'"
           />
           <Button
@@ -391,7 +410,6 @@ function addAllVariables() {
           :stickyTop="stickyTop"
           mainTopics
           :topicBar="stackBar ? 'stack' : 'band'"
-          :stickyLeft="stickyLeft"
           @variable-click="openVariable"
           @topicInView="view = $event"
         />
@@ -421,10 +439,10 @@ function addAllVariables() {
     <Modal
       :visible="open === 'topics'"
       type="left"
-      title="Topics"
+      title="Jump to topic"
       @update:visible="open = $event ? 'topics' : undefined"
     >
-      <nav aria-label="Topics" class="p-8">
+      <nav aria-label="Jump to topic" class="p-8">
         <Tree
           id="topic-tree-drawer"
           :modelValue="[]"

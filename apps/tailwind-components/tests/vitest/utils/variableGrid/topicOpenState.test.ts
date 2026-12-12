@@ -28,27 +28,35 @@ const state = (
 });
 const sorted = (s: Set<string> | ReadonlySet<string>) => [...s].sort();
 
+const all = new Set(order);
 describe("expandedTopics", () => {
   it.each([
     [
       "the default main topic with everything open",
       state(undefined),
       "A",
-      false,
+      all,
       ["A", "A1", "A2", "A2x"],
     ],
-    ["a chosen main topic", state("B"), "A", false, ["B", "B1"]],
-    ["a collapsed subtopic", state("A", "A2"), "A", false, ["A", "A1", "A2x"]],
-    ["no main topic open", state(null), "A", false, []],
+    ["a chosen main topic", state("B"), "A", all, ["B", "B1"]],
+    ["a collapsed subtopic", state("A", "A2"), "A", all, ["A", "A1", "A2x"]],
+    ["no main topic open", state(null), "A", all, []],
     [
-      "a search ignores collapse and opens every topic",
+      "a chosen main topic without matches falls back to the first match",
       state("B", "B1"),
       "A",
-      true,
-      order,
+      new Set(["A", "A1"]),
+      ["A", "A1", "A2", "A2x"],
     ],
-  ])("%s", (_case, s, defaultMain, searching, expected) => {
-    expect(sorted(expandedTopics(s, defaultMain, topics, searching))).toEqual(
+    [
+      "a search keeps the collapse of a main topic with matches",
+      state("A", "A2"),
+      "A",
+      new Set(["A", "A1", "A2", "A2x"]),
+      ["A", "A1", "A2x"],
+    ],
+  ])("%s", (_case, s, defaultMain, available, expected) => {
+    expect(sorted(expandedTopics(s, defaultMain, topics, available))).toEqual(
       [...expected].sort()
     );
   });

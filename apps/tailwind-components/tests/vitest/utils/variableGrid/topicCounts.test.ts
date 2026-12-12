@@ -1,0 +1,43 @@
+import { describe, it, expect } from "vitest";
+import { topicCounts } from "../../../../app/utils/variableGrid/topicCounts";
+import type { IGridVariable, ITopic } from "../../../../types/variableGrid";
+
+const topics: ITopic[] = [
+  { name: "A" },
+  { name: "A1", parent: { name: "A" } },
+  { name: "A2", parent: { name: "A" } },
+  { name: "B" },
+];
+const variable = (name: string, ...keywords: string[]): IGridVariable => ({
+  table: { name: "d" },
+  name,
+  keywords: keywords.map((k) => ({ name: k })),
+});
+
+describe("topicCounts", () => {
+  it.each([
+    ["no variables", [], {}],
+    [
+      "a variable counts for its topic and every ancestor",
+      [variable("v1", "A1")],
+      { A: 1, A1: 1 },
+    ],
+    [
+      "a variable in two subtopics counts once for the parent",
+      [variable("v1", "A1", "A2")],
+      { A: 1, A1: 1, A2: 1 },
+    ],
+    [
+      "variables add up per topic",
+      [variable("v1", "A1"), variable("v2", "A2"), variable("v3", "B")],
+      { A: 2, A1: 1, A2: 1, B: 1 },
+    ],
+    [
+      "a variable without a known topic counts nowhere",
+      [variable("v1", "Unknown"), variable("v2")],
+      {},
+    ],
+  ])("%s", (_case, rows, expected) => {
+    expect(Object.fromEntries(topicCounts(rows, topics))).toEqual(expected);
+  });
+});
