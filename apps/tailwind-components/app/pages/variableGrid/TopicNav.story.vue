@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
+import { useElementSize } from "@vueuse/core";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type {
   IGridVariable,
@@ -35,17 +36,18 @@ import VariablePanel from "../../components/variableGrid/VariablePanel.vue";
 
 const spec = `
 ## Features
-- Two proposals for navigating topics while the grid scrolls with the page, chosen with the proposal switch
-- Both: the column header and the names column stick, one main topic is open at a time with all its subtopics, a band under the header shows "Main topic > Subtopic" of the top row, with a menu per part that jumps
-- P1: a sticky footer at the bottom of the screen with "Next: subtopic" and "Next main topic" buttons
-- P2: P1 plus a topic rail left of the grid (screens from lg up) that marks the subtopic in view
+- Three proposals for navigating topics while the grid scrolls with the page, chosen with the proposal switch (P3 is the default)
+- All: the column header and the names column stick, one main topic is open at a time with all its subtopics
+- P3: the topic headings stick as a stack under the column header (main topic, subtopic, sub-subtopic), each with a menu of its siblings; the next heading is pinned at the bottom of the screen; main topics sit in a left drawer; variables are never indented
+- P1: a band "Main topic > Subtopic" with a menu per part, and a sticky footer with "Next" buttons
+- P2: P1 plus a topic rail left of the grid
 - Search opens every topic with a match
 
 ## Test Checklist
-- [ ] Scroll: the header, the band and the names column stay in view
-- [ ] Breadcrumb follows the scroll; the menus jump to a main topic or subtopic
-- [ ] Footer buttons jump to the next subtopic and the next main topic
-- [ ] P2: the rail marks the subtopic in view and clicking a name jumps there
+- [ ] Scroll: the header, the heading stack and the names column stay in view
+- [ ] P3: the stack follows the scroll, a menu jumps to a sibling, the bottom heading jumps to the next one
+- [ ] P3: the left drawer lists the main topics and marks the one in view
+- [ ] P1 and P2 still work for comparison
 - [ ] 37,000 variables: scrolling stays smooth, a jump takes under 200 ms
 `;
 
@@ -99,12 +101,31 @@ const exact = ref(false);
 const hideWithoutData = ref(true);
 const collapsed = ref(false);
 const manager = ref(false);
-const open = ref<"variable" | "cart" | "filters">();
+const open = ref<"variable" | "cart" | "filters" | "topics">();
 const grid = ref<InstanceType<typeof Table>>();
-const PROPOSALS = ["P1: breadcrumb and footer", "P2: P1 and topic rail"];
+const PROPOSALS = [
+  "P3: sticky heading stack",
+  "P1: breadcrumb and footer",
+  "P2: P1 and topic rail",
+];
 const proposal = ref(PROPOSALS[0]!);
-const rail = computed(() => proposal.value === PROPOSALS[1]);
-watch(proposal, () => (collapsed.value = rail.value));
+const stackBar = computed(() => proposal.value === PROPOSALS[0]);
+const rail = computed(() => proposal.value === PROPOSALS[2]);
+const topicsCollapsed = ref(true);
+watch(
+  proposal,
+  () => {
+    collapsed.value = stackBar.value || rail.value;
+    topicsCollapsed.value = true;
+  },
+  { immediate: true }
+);
+const leftEl = ref<HTMLElement>();
+const { width: leftWidth } = useElementSize(leftEl);
+const stickyLeft = computed(() => Math.round(leftWidth.value));
+const mainNodes = computed(() =>
+  topicsToTreeNodes(fixture.value.topics.filter((t) => !t.parent))
+);
 interface ITopicView {
   topic?: string;
   main?: string;
@@ -273,7 +294,29 @@ function addAllVariables() {
           </label>
         </div>
       </DefineFilters>
-      <div class="hidden lg:block">
+      <div
+        ref="leftEl"
+        class="sticky left-0 z-40 hidden shrink-0 items-start gap-4 lg:flex"
+      >
+        <Sidebar
+          v-if="stackBar"
+          v-model:collapsed="topicsCollapsed"
+          :activeFilterCount="0"
+        >
+          <nav aria-label="Main topics" class="p-5">
+            <h2 class="mb-2 font-bold text-title-contrast">Main topics</h2>
+            <Tree
+              id="main-topics"
+              :key="String(large)"
+              :modelValue="[]"
+              :nodes="mainNodes"
+              :current="view.main"
+              :searchable="false"
+              navigation
+              @nodeClick="goToTopic"
+            />
+          </nav>
+        </Sidebar>
         <Sidebar
           v-model:collapsed="collapsed"
           :activeFilterCount="activeFilterCount"
@@ -317,6 +360,14 @@ function addAllVariables() {
             @click="addAllVariables"
           />
           <Button
+            v-if="stackBar"
+            class="lg:hidden"
+            type="outline"
+            size="small"
+            label="Topics"
+            @click="open = 'topics'"
+          />
+          <Button
             class="lg:hidden"
             type="outline"
             size="small"
@@ -337,10 +388,13 @@ function addAllVariables() {
           pageScroll
           :stickyTop="stickyTop"
           mainTopics
+          :topicBar="stackBar ? 'stack' : 'band'"
+          :stickyLeft="stickyLeft"
           @variable-click="openVariable"
           @topicInView="view = $event"
         />
         <div
+          v-if="!stackBar"
           class="sticky bottom-0 z-40 flex flex-wrap items-center justify-between gap-2 border border-theme bg-content px-4 py-2"
         >
           <Button
@@ -362,6 +416,29 @@ function addAllVariables() {
       </div>
     </div>
 
+    <Modal
+      :visible="open === 'topics'"
+      type="left"
+      title="Main topics"
+      @update:visible="open = $event ? 'topics' : undefined"
+    >
+      <nav aria-label="Main topics" class="p-8">
+        <Tree
+          id="main-topics-drawer"
+          :modelValue="[]"
+          :nodes="mainNodes"
+          :current="view.main"
+          :searchable="false"
+          navigation
+          @nodeClick="
+            (name: string) => {
+              open = undefined;
+              goToTopic(name);
+            }
+          "
+        />
+      </nav>
+    </Modal>
     <Modal
       :visible="open === 'filters'"
       type="left"

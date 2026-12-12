@@ -31,11 +31,16 @@ import {
   scrollTopFor,
   windowOf,
 } from "../../utils/variableGrid/gridWindow";
+import { headingStack } from "../../utils/variableGrid/headingStack";
 import {
+  childrenOf,
   crumb,
+  nextHeading,
   openedTopics,
   rootOf,
+  siblingsOf,
   subtopicsOf,
+  topicPath,
   topicSteps,
 } from "../../utils/variableGrid/topicNavigation";
 import {
@@ -57,6 +62,8 @@ const props = defineProps<{
   threshold?: number;
   pageScroll?: boolean;
   stickyTop?: number;
+  stickyLeft?: number;
+  topicBar?: "band" | "stack";
   mainTopics?: boolean;
 }>();
 const selection = defineModel<ReadonlySet<string>>({ required: true });
@@ -372,8 +379,46 @@ const topIndex = computed(() =>
 const bandText = computed(() =>
   bandLabel(body.value[topIndex.value], topics.value)
 );
-const currentTopic = computed(
-  () => body.value[topIndex.value]?.topic ?? openTopic.value
+const stackMode = computed(() => props.topicBar === "stack");
+const headerHeight = ref(0);
+const stack = computed(() =>
+  stackMode.value ? headingStack(body.value, scrollTop.value) : []
+);
+const stackRows = computed(() =>
+  stack.value.map((name) => ({
+    name,
+    siblings: siblingsOf(name, topics.value, navTopics.value),
+  }))
+);
+const chooseOptions = computed(() => {
+  const last = stack.value.at(-1);
+  return last === undefined
+    ? []
+    : childrenOf(last, topics.value, navTopics.value);
+});
+const topicIndex = computed(() => {
+  const found = new Map<string, number>();
+  body.value.forEach((r, i) => {
+    if (r.kind === "topic") found.set(r.topic, i);
+  });
+  return found;
+});
+const pinned = computed(() => {
+  if (!stackMode.value) return undefined;
+  const topic = nextHeading(stack.value, navTopics.value, topics.value);
+  if (topic === undefined) return undefined;
+  const index = topicIndex.value.get(topic);
+  const room =
+    viewport.value - (props.stickyTop ?? 0) - headerHeight.value - ROW_HEIGHT;
+  if (index !== undefined && index * ROW_HEIGHT - scrollTop.value <= room) {
+    return undefined;
+  }
+  return { topic, depth: topicPath(topic, topics.value).length - 1 };
+});
+const currentTopic = computed(() =>
+  stackMode.value
+    ? stack.value.at(-1) ?? openTopic.value
+    : body.value[topIndex.value]?.topic ?? openTopic.value
 );
 const topicStep = computed(() => {
   const at = navTopics.value.indexOf(currentTopic.value ?? "");
@@ -389,9 +434,16 @@ async function goToTopic(name: string) {
     (r) => r.kind === "topic" && r.topic === name
   );
   if (index < 0 || !wrapEl.value) return;
-  scrollBodyTo(index * ROW_HEIGHT);
+  const target = body.value[index];
+  const lift = stackMode.value && target?.kind === "topic" ? target.depth : 0;
+  scrollBodyTo((index - lift) * ROW_HEIGHT);
   await nextTick();
-  cellAt(index + 1, 0)?.focus({ preventScroll: true });
+  const heading = stackMode.value
+    ? gridEl.value?.querySelector<HTMLElement>(
+        `[data-stack-topic="${name}"] summary`
+      )
+    : undefined;
+  (heading ?? cellAt(index + 1, 0))?.focus({ preventScroll: true });
 }
 defineExpose({ goToTopic });
 function tableTop(): number {
@@ -410,8 +462,10 @@ function currentScroll(): number {
 function scrollBodyTo(y: number) {
   if (props.pageScroll) {
     window.scrollTo({
-      top: tableTop() + window.scrollY + y - (props.stickyTop ?? 0),
+      top:
+        Math.ceil(tableTop() + window.scrollY + y - (props.stickyTop ?? 0)) + 1,
     });
+    requestAnimationFrame(() => requestAnimationFrame(onScroll));
   } else if (wrapEl.value) {
     wrapEl.value.scrollTop = y;
   }
@@ -479,15 +533,19 @@ function syncStickyOffsets() {
   fitToViewport();
   wrap.style.setProperty(
     "--grid-header-height",
-    `${Math.max(0, head.offsetHeight - BAND_HEIGHT)}px`
+    `${Math.max(0, head.offsetHeight - (stackMode.value ? 0 : BAND_HEIGHT))}px`
   );
   const padded = props.pageScroll ? document.documentElement : wrap;
   padded.style.scrollPaddingTop = `${
-    head.offsetHeight + (props.pageScroll ? props.stickyTop ?? 0 : 0)
+    head.offsetHeight +
+    (props.pageScroll ? props.stickyTop ?? 0 : 0) +
+    stack.value.length * ROW_HEIGHT
   }px`;
   padded.style.scrollPaddingLeft = `${corner.offsetWidth}px`;
   viewport.value = viewHeight();
+  headerHeight.value = head.offsetHeight || 0;
 }
+watch(() => stack.value.length, syncStickyOffsets);
 const MIN_GRID_HEIGHT = 240;
 function fitToViewport() {
   const wrap = wrapEl.value;
@@ -643,10 +701,14 @@ const columnCount = (event: string) =>
       ref="wrapEl"
       class="border border-theme"
       :class="{ 'overflow-auto': !pageScroll }"
-      :style="{ '--grid-sticky-top': `${stickyTop ?? 0}px` }"
+      :style="{
+        '--grid-sticky-top': `${stickyTop ?? 0}px`,
+        '--grid-sticky-left': `${stickyLeft ?? 0}px`,
+      }"
       @scroll.passive="onScroll"
     >
       <div
+        v-if="!stackMode"
         data-grid-band
         class="sticky left-0 z-30 h-0 w-full"
         :style="{
@@ -760,8 +822,8 @@ const columnCount = (event: string) =>
               data-row="0"
               data-col="0"
               tabindex="-1"
-              class="sticky left-0 top-[var(--grid-sticky-top,0px)] z-20 border border-theme bg-table px-2 pb-8 pt-1 text-left text-table-column-header"
-              :class="focusRing"
+              class="sticky left-[var(--grid-sticky-left,0px)] top-[var(--grid-sticky-top,0px)] z-20 border border-theme bg-table px-2 text-left text-table-column-header"
+              :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
               @keydown.space.exact.self.prevent="toggle({ kind: 'all' })"
             >
               <span class="inline-flex items-center gap-2">
@@ -781,8 +843,8 @@ const columnCount = (event: string) =>
               data-row="0"
               :data-col="index + 1"
               tabindex="-1"
-              class="sticky top-[var(--grid-sticky-top,0px)] z-10 border border-theme bg-table px-2 pb-8 pt-1 text-table-column-header"
-              :class="focusRing"
+              class="sticky top-[var(--grid-sticky-top,0px)] z-10 border border-theme bg-table px-2 text-table-column-header"
+              :class="[stackMode ? 'py-1' : 'pb-8 pt-1', focusRing]"
               @keydown.space.exact.self.prevent="
                 toggle({ kind: 'column', collectionEvent: event })
               "
@@ -809,6 +871,91 @@ const columnCount = (event: string) =>
           </tr>
         </thead>
         <tbody>
+          <tr v-if="stackMode" data-grid-stack role="presentation" class="h-0">
+            <th
+              role="presentation"
+              :colspan="events.length + 1"
+              class="sticky z-30 h-0 border-0 p-0"
+              :style="{
+                top: 'calc(var(--grid-sticky-top, 0px) + var(--grid-header-height, 0px))',
+              }"
+            >
+              <div class="absolute left-0 top-0 w-full">
+                <div
+                  v-for="(entry, depth) in stackRows"
+                  :key="entry.name"
+                  :data-stack-topic="entry.name"
+                  class="flex h-12 items-center border border-theme bg-content px-2 text-left font-bold text-title-contrast"
+                >
+                  <span
+                    class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
+                    :style="indent(depth)"
+                  >
+                    <span>{{ entry.name }}</span>
+                    <details class="relative">
+                      <summary
+                        class="cursor-pointer list-none"
+                        :class="focusRing"
+                        :aria-label="`Choose another topic than ${entry.name}`"
+                      >
+                        ▾
+                      </summary>
+                      <ul
+                        class="absolute left-0 top-full z-40 max-h-72 min-w-40 overflow-auto border border-theme bg-content font-normal"
+                      >
+                        <li v-for="name in entry.siblings" :key="name">
+                          <button
+                            type="button"
+                            class="block w-full px-2 py-1 text-left hover:bg-hover"
+                            :class="focusRing"
+                            @click="jump(name, $event)"
+                          >
+                            {{ name }}
+                          </button>
+                        </li>
+                      </ul>
+                    </details>
+                    <InputCheckbox
+                      tabindex="-1"
+                      :aria-label="`Select topic ${entry.name}`"
+                      v-bind="box({ kind: 'topic', topic: entry.name })"
+                      @update:model-value="
+                        toggle({ kind: 'topic', topic: entry.name })
+                      "
+                    />
+                    <details
+                      v-if="
+                        depth === stackRows.length - 1 && chooseOptions.length
+                      "
+                      data-choose
+                      class="relative font-normal"
+                    >
+                      <summary
+                        class="cursor-pointer list-none"
+                        :class="focusRing"
+                      >
+                        Choose a topic ▾
+                      </summary>
+                      <ul
+                        class="absolute left-0 top-full z-40 max-h-72 min-w-40 overflow-auto border border-theme bg-content"
+                      >
+                        <li v-for="name in chooseOptions" :key="name">
+                          <button
+                            type="button"
+                            class="block w-full px-2 py-1 text-left hover:bg-hover"
+                            :class="focusRing"
+                            @click="jump(name, $event)"
+                          >
+                            {{ name }}
+                          </button>
+                        </li>
+                      </ul>
+                    </details>
+                  </span>
+                </div>
+              </div>
+            </th>
+          </tr>
           <tr v-if="windowStart > 0" aria-hidden="true">
             <td
               :colspan="events.length + 1"
@@ -840,7 +987,7 @@ const columnCount = (event: string) =>
                 "
               >
                 <span
-                  class="sticky left-0 inline-flex items-center gap-2"
+                  class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
                   <button
@@ -884,7 +1031,7 @@ const columnCount = (event: string) =>
                 "
               >
                 <span
-                  class="sticky left-0 inline-flex items-center gap-2"
+                  class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
                   :style="indent(row.depth)"
                 >
                   <button
@@ -913,7 +1060,7 @@ const columnCount = (event: string) =>
             <VariableGridTableBodyRow
               v-else
               :variable="row.variable"
-              :depth="row.depth"
+              :depth="stackMode ? 0 : row.depth"
               :row-index="windowStart + offset + 1"
               :events="events"
               :counts="countsOf(row.variable)"
@@ -934,6 +1081,38 @@ const columnCount = (event: string) =>
               class="p-0"
               :style="{ height: `${(body.length - windowEnd) * ROW_HEIGHT}px` }"
             ></td>
+          </tr>
+          <tr v-if="pinned" data-grid-pin role="presentation" class="h-0">
+            <th
+              role="presentation"
+              :colspan="events.length + 1"
+              class="sticky bottom-0 z-30 h-0 border-0 p-0"
+            >
+              <div class="absolute bottom-0 left-0 w-full">
+                <div
+                  class="flex h-12 items-center border border-theme bg-content px-2 text-left font-bold text-title-contrast"
+                >
+                  <span
+                    class="sticky left-[var(--grid-sticky-left,0px)] inline-flex items-center gap-2"
+                    :style="indent(pinned.depth)"
+                  >
+                    <BaseIcon
+                      name="caret-right"
+                      :width="16"
+                      aria-hidden="true"
+                    />
+                    <button
+                      type="button"
+                      class="text-left font-bold"
+                      :class="focusRing"
+                      @click="goToTopic(pinned.topic)"
+                    >
+                      {{ pinned.topic }}
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </th>
           </tr>
         </tbody>
       </table>
