@@ -378,4 +378,38 @@ public class TestQueryJsonGraph {
     assertEquals(1, groups.get(1).get("count"));
     assertEquals(1, groups.get(2).get("count"));
   }
+
+  @Test
+  public void testGroupByRefOnSharedNonKeyValueSumsIntoOneGroup() throws JsonProcessingException {
+    Schema schema = db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_sharedValue");
+    schema.create(
+        table("Person", column("id").setPkey(), column("sex")),
+        table(
+            "Visit",
+            column("id").setPkey(),
+            column("the participant").setType(REF).setRefTable("Person"),
+            column("participant").setType(REF).setRefTable("Person")));
+    schema.getTable("Person").insert(row("id", "p1", "sex", "M"), row("id", "p2", "sex", "M"));
+    schema
+        .getTable("Visit")
+        .insert(
+            row("id", "1", "the participant", "p1", "participant", "p1"),
+            row("id", "2", "the participant", "p2", "participant", "p2"),
+            row("id", "3", "the participant", "p1", "participant", "p1"));
+
+    for (String column : List.of("the participant", "participant")) {
+      Map<String, List<Map<String, Object>>> result =
+          new ObjectMapper()
+              .readValue(
+                  schema
+                      .getTable("Visit")
+                      .groupBy()
+                      .select(s("count"), s(column, s("sex")))
+                      .retrieveJSON(),
+                  Map.class);
+      List<Map<String, Object>> groups = result.get("Visit_groupBy");
+      assertEquals(1, groups.size(), column);
+      assertEquals(3, groups.get(0).get("count"), column);
+    }
+  }
 }
