@@ -405,7 +405,7 @@ onUnmounted(() => {
             :disabled="disabled"
           />
           <span
-            class="block text-body-sm leading-normal pl-1 min-w-0 break-words"
+            class="block text-body-base leading-normal pl-1 min-w-0 break-words"
             :class="inverted ? 'text-title-contrast' : 'text-title'"
           >
             {{ node.label || node.name }}
