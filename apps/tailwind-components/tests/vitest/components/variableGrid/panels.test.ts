@@ -85,7 +85,7 @@ describe("CartPanel", () => {
     const dialog = await openDialog();
     button(dialog, "1A").click();
     expect(wrapper.emitted("remove")).toEqual([
-      [[{ variable: { table: "T", name: "bmi" }, collectionEvent: "1A" }]],
+      [[{ variable: { table: "T", name: "fruit" }, collectionEvent: "1A" }]],
     ]);
   });
 

@@ -76,10 +76,20 @@ describe("groupCart", () => {
   });
 
   it("keeps variables in table order inside a topic", () => {
-    const groups = cart(sel(["bmi", "e1"], ["fruit", "e1"]));
+    const inDiet: IGridVariable[] = ["pear", "apple"].map((name) => ({
+      table: { name: "T" },
+      name,
+      keywords: [{ name: "Diet" }],
+    }));
+    const groups = groupCart(
+      sel(["apple", "e1"], ["pear", "e1"]),
+      inDiet,
+      topics,
+      events
+    );
     expect(groups[0]!.variables.map((v) => v.variable.name)).toEqual([
-      "fruit",
-      "bmi",
+      "pear",
+      "apple",
     ]);
   });
 
