@@ -1,8 +1,11 @@
-import { enableAutoUnmount, mount } from "@vue/test-utils";
+import { enableAutoUnmount, mount, type DOMWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { nextTick } from "vue";
 import Table from "../../../../app/components/variableGrid/Table.vue";
-import { cellKey } from "../../../../app/utils/variableGrid/cellKey";
+import {
+  cellKey,
+  variableKey,
+} from "../../../../app/utils/variableGrid/cellKey";
 import type {
   Count,
   ICountResult,
@@ -24,7 +27,6 @@ const variables = [
   variable("v3"),
 ];
 const topics = [{ name: "Health" }];
-const collectionEvents = [{ name: "E1" }, { name: "E2" }];
 const counted = (n: number): Exclude<Count, { kind: "noData" }> => ({
   kind: "count",
   n,
@@ -32,7 +34,7 @@ const counted = (n: number): Exclude<Count, { kind: "noData" }> => ({
 const row = (cells: Record<string, Count>) => new Map(Object.entries(cells));
 const key = (name: string, collectionEvent: string) =>
   cellKey({ variable: { table: "Shop", name }, collectionEvent });
-const vKey = (name: string) => JSON.stringify({ table: "Shop", name });
+const vKey = (name: string) => variableKey({ table: "Shop", name });
 const counts: ICountResult = {
   total: counted(100),
   cells: new Map([
@@ -64,8 +66,6 @@ function mountGrid(
     attachTo: document.body,
     props: {
       variables,
-      topics,
-      collectionEvents,
       filters,
       counts,
       modelValue,
@@ -79,6 +79,8 @@ const lastSelection = (grid: Grid) =>
   [...(grid.emitted("update:modelValue")!.at(-1)![0] as Set<string>)].sort();
 const box = (grid: Grid, label: string) =>
   grid.find(`input[aria-label="${label}"]`);
+const headerWith = (grid: Grid, text: string) =>
+  grid.findAll("th").find((h) => h.text() === text)!;
 const rowCells = (grid: Grid, index: number) =>
   grid.findAll("tr")[index]!.findAll("th,td");
 
@@ -137,6 +139,9 @@ describe("variable grid table", () => {
         .find((b) => b.text().includes("Set S"))!;
       await expander.trigger("click");
       expect(expander.attributes("aria-expanded")).toBe("false");
+      expect(headerWith(grid, "Set S").attributes("aria-expanded")).toBe(
+        "false"
+      );
       expect(grid.text()).not.toContain("v1");
 
       await box(grid, label).setValue(true);
@@ -154,11 +159,15 @@ describe("variable grid table", () => {
   it("has one tab stop, moves with arrow keys and ticks a cell with space", async () => {
     const grid = mountGrid();
     expect(grid.findAll('[tabindex="0"]')).toHaveLength(1);
+    expect(
+      grid
+        .findAll("input,button")
+        .filter((e) => e.attributes("tabindex") !== "-1")
+    ).toEqual([]);
 
     const [name] = rowCells(grid, 3);
     (name!.element as HTMLElement).focus();
     await name!.trigger("keydown", { key: "ArrowRight" });
-    await nextTick();
     const first = rowCells(grid, 3)[1]!;
     expect(document.activeElement).toBe(first.element);
     expect(first.attributes("tabindex")).toBe("0");
@@ -168,7 +177,95 @@ describe("variable grid table", () => {
     expect(lastSelection(grid)).toEqual([key("v1", "E1")]);
 
     await first.trigger("keydown", { key: "ArrowDown" });
-    await nextTick();
     expect(document.activeElement).toBe(rowCells(grid, 4)[1]!.element);
+  });
+
+  it("keeps one tab stop when the row holding it is collapsed away", async () => {
+    const grid = mountGrid();
+    await rowCells(grid, 3)[0]!.trigger("focusin");
+    await headerWith(grid, "Set S").find("button").trigger("click");
+    expect(grid.findAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it("keeps the wanted column when moving down across a heading row", async () => {
+    const grid = mountGrid();
+    (rowCells(grid, 3)[2]!.element as HTMLElement).focus();
+    await rowCells(grid, 3)[2]!.trigger("keydown", { key: "ArrowUp" });
+    expect(document.activeElement).toBe(rowCells(grid, 2)[0]!.element);
+    await rowCells(grid, 2)[0]!.trigger("keydown", { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rowCells(grid, 3)[2]!.element);
+  });
+
+  const everyKey = [...everyCell].sort();
+  it.each([
+    [
+      "Health",
+      "Enter",
+      (g: Grid, th: DOMWrapper<Element>) => th.attributes("aria-expanded"),
+      "false",
+    ],
+    [
+      "Set S",
+      "Enter",
+      (g: Grid, th: DOMWrapper<Element>) => th.attributes("aria-expanded"),
+      "false",
+    ],
+    ["v3", "Enter", (g: Grid) => g.emitted("variableClick"), [[variables[2]]]],
+    ["Select all", " ", (g: Grid) => lastSelection(g), everyKey],
+    [
+      "E1",
+      " ",
+      (g: Grid) => lastSelection(g),
+      [key("v1", "E1"), key("v2", "E1"), key("v3", "E1")].sort(),
+    ],
+    ["Health", " ", (g: Grid) => lastSelection(g), everyKey],
+    [
+      "Set S",
+      " ",
+      (g: Grid) => lastSelection(g),
+      [key("v1", "E1"), key("v1", "E2"), key("v2", "E1")].sort(),
+    ],
+    ["v3", " ", (g: Grid) => lastSelection(g), [key("v3", "E1")]],
+  ])("header %s with key '%s'", async (header, pressed, outcome, expected) => {
+    const grid = mountGrid();
+    const th = headerWith(grid, header);
+    await th.trigger("keydown", { key: pressed });
+    expect(outcome(grid, th)).toEqual(expected);
+  });
+
+  it("keeps showing the last counts while loading and says it is updating", () => {
+    const grid = mountGrid({
+      loading: true,
+      variables: [...variables, variable("v4")],
+      filters: { ...filters, hideWithoutData: true },
+    });
+    expect(grid.text()).toContain("3 variables found");
+    expect(rowCells(grid, 3)[1]!.text()).toBe("10");
+    expect(grid.text()).toContain("Updating counts");
+    expect(grid.find("table").attributes("aria-busy")).toBe("true");
+    expect(box(grid, "Select all").attributes("disabled")).toBeUndefined();
+  });
+
+  it("marks cells with data as selected or not, and cells without data not at all", () => {
+    const grid = mountGrid({}, new Set([key("v1", "E1")]));
+    expect(rowCells(grid, 3)[1]!.attributes("aria-selected")).toBe("true");
+    expect(rowCells(grid, 3)[2]!.attributes("aria-selected")).toBe("false");
+    expect(rowCells(grid, 4)[2]!.attributes("aria-selected")).toBeUndefined();
+  });
+
+  it("tells keyboard users the keys and ties the hint to the grid", () => {
+    const grid = mountGrid();
+    const hint = grid.find(
+      `#${grid.find("table").attributes("aria-describedby")}`
+    );
+    expect(hint.text()).toBe(
+      "Arrow keys move, Space selects, Enter opens or expands."
+    );
+  });
+
+  it("shows the threshold in below-threshold cells and in the total", () => {
+    const grid = mountGrid({ threshold: 15 });
+    expect(rowCells(grid, 3)[2]!.text()).toContain("<15");
+    expect(rowCells(grid, 3)[2]!.text()).toContain("fewer than 15");
   });
 });

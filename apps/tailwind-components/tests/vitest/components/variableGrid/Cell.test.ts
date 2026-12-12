@@ -7,6 +7,7 @@ const mountCell = (props: {
   count?: Count;
   loading?: boolean;
   selected?: boolean;
+  threshold?: number;
 }) =>
   mount(Cell, {
     props: { label: "BMI at 1A", selected: false, loading: false, ...props },
@@ -25,6 +26,35 @@ describe("variable grid cell", () => {
     const cell = mountCell({ count: { kind: "belowThreshold" } });
     expect(cell.text()).toBe("<threshold");
     expect(cell.find('input[type="checkbox"]').exists()).toBe(true);
+  });
+
+  it("shows <15 with an accessible 'fewer than 15' when the threshold is known", () => {
+    const cell = mountCell({
+      count: { kind: "belowThreshold" },
+      threshold: 15,
+    });
+    expect(cell.find('[aria-hidden="true"]').text()).toBe("<15");
+    expect(cell.find(".sr-only").text()).toBe("fewer than 15");
+  });
+
+  it("marks selection on cells with data only", () => {
+    expect(
+      mountCell({ count: { kind: "count", n: 1 }, selected: true }).attributes(
+        "aria-selected"
+      )
+    ).toBe("true");
+    expect(
+      mountCell({ count: { kind: "noData" } }).attributes("aria-selected")
+    ).toBeUndefined();
+  });
+
+  it("emits a toggle on space when it has data and not otherwise", async () => {
+    const withData = mountCell({ count: { kind: "count", n: 1 } });
+    await withData.trigger("keydown", { key: " " });
+    expect(withData.emitted("toggle")).toHaveLength(1);
+    const empty = mountCell({ count: { kind: "noData" } });
+    await empty.trigger("keydown", { key: " " });
+    expect(empty.emitted("toggle")).toBeUndefined();
   });
 
   it("shows nothing and no checkbox without data", () => {
