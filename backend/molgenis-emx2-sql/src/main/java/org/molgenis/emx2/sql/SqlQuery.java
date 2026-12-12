@@ -1176,11 +1176,7 @@ public class SqlQuery extends QueryBean {
                   new String[0]));
         }
         for (Filter subfilter : filters.getSubfilters()) {
-          if (column.isReference()) {
-            conditions.add(
-                whereConditionsFilter(
-                    column.getRefTable(), tableAlias + "-" + column.getName(), subfilter));
-          } else if (column.isFile()) {
+          if (column.isFile()) {
             Filter sub = filters.getSubfilter("id");
             if (sub != null && EQUALS.equals(sub.getOperator())) {
               conditions.add(field(name(column.getName())).in(sub.getValues()));
