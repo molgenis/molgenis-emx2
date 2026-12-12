@@ -140,22 +140,19 @@ describe("selected only", () => {
   );
 });
 
-describe("search also matches topic names", () => {
+describe("search matches topic headings", () => {
   it.each([
-    ["off: a topic name matches nothing", "Smoking", false, []],
-    ["on: a topic name adds its variables", "Smoking", true, ["smoker"]],
+    ["a topic name adds its variables", "Smoking", ["smoker"]],
     [
-      "on: a parent topic adds its children's variables",
+      "a parent topic adds its children's variables",
       "lifestyle",
-      true,
       ["fruit_intake", "smoker", "bmi"],
     ],
-    ["off: a parent topic name matches only text", "lifestyle", false, []],
-    ["on: still matches variable text", "bmi", true, ["bmi"]],
-    ["on: under 3 characters stays no filter", "Di", true, all],
-    ["on: a term that matches no topic or variable", "zzzz", true, []],
-  ])("%s", (_case, search, matchTopics, expected) => {
-    expect(names({ search, matchTopics })).toEqual(expected);
+    ["variable text still matches", "bmi", ["bmi"]],
+    ["under 3 characters stays no filter", "Di", all],
+    ["a term in no variable and no topic matches nothing", "zzzz", []],
+  ])("%s", (_case, search, expected) => {
+    expect(names({ search })).toEqual(expected);
   });
 
   it.each([
@@ -166,27 +163,16 @@ describe("search also matches topic names", () => {
     const labelled = topicTree.map((t) =>
       t.name === "Diet" ? { ...t, label: "Healthy eating" } : t
     );
-    expect(
-      names({ search, exact, matchTopics: true, topicTree: labelled })
-    ).toEqual(["fruit_intake"]);
+    expect(names({ search, exact, topicTree: labelled })).toEqual([
+      "fruit_intake",
+    ]);
   });
 
   it("does not match a topic by its definition", () => {
     const defined = topicTree.map((t) =>
       t.name === "Diet" ? { ...t, definition: "healthy eating" } : t
     );
-    expect(
-      names({ search: "healthy", matchTopics: true, topicTree: defined })
-    ).toEqual([]);
-  });
-
-  it("adds a topic's variables to the variable matches", () => {
-    expect(names({ search: "fruit", matchTopics: true })).toEqual([
-      "fruit_intake",
-    ]);
-    expect(names({ search: "diet", matchTopics: true })).toEqual([
-      "fruit_intake",
-    ]);
+    expect(names({ search: "healthy", topicTree: defined })).toEqual([]);
   });
 });
 

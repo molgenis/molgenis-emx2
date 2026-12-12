@@ -49,10 +49,7 @@ export function visibleRows(
       )
     : undefined;
   const { counts } = filters;
-  const topicHits =
-    searching && filters.matchTopics
-      ? topicsMatching(filters, term)
-      : undefined;
+  const topicHits = searching ? topicsMatching(filters, term) : undefined;
   const selected = filters.selectedOnly
     ? selectedVariableKeys(filters.selectedOnly)
     : undefined;
