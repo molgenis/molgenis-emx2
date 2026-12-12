@@ -40,3 +40,10 @@ def test_visit_columns_and_multiselects_hold_at_least_19000_of_the_21142_synthea
     assert len(result.table("person")) == 28
     assert FACTS - subtable >= 19000
     assert len([r for r in result.files["molgenis"] if r["tableType"] == "ONTOLOGIES"]) == 99
+
+
+def test_the_create_schema_dialog_lists_the_demo_that_the_profile_list_loads():
+    dialog = (ROOT / "apps" / "central" / "src" / "components" / "SchemaCreateModal.vue").read_text()
+    models = (ROOT / "backend" / "molgenis-emx2-datamodels" / "src" / "main" / "java" / "org" / "molgenis" / "emx2" / "datamodels" / "DataModels.java").read_text()
+    assert f'"{TARGET}",' in dialog
+    assert f"{TARGET}(" in models
