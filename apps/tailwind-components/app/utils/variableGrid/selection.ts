@@ -20,7 +20,8 @@ function variablesInScope(
       return [scope.cell.variable];
     case "row":
       return [scope.variable];
-    case "topic": {
+    case "topic":
+    case "topicEvent": {
       const topics = topicWithDescendants(scope.topic, view.topics);
       return refs((v) => v.keywords?.some((k) => topics.has(k.name)));
     }
@@ -38,6 +39,7 @@ function eventsInScope(scope: SelectionScope, view: IGridView): string[] {
     case "cell":
       return [scope.cell.collectionEvent];
     case "column":
+    case "topicEvent":
       return [scope.collectionEvent];
     case "row":
     case "topic":

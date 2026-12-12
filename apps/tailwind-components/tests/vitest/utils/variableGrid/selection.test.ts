@@ -151,6 +151,16 @@ describe("cellsInScope", () => {
       [key("bmi", "e1"), key("bmi", "e2")],
     ],
     [
+      "one event inside a topic and its child topics",
+      { kind: "topicEvent", topic: "Lifestyle", collectionEvent: "e1" },
+      [key("bmi", "e1"), key("fruit", "e1")],
+    ],
+    [
+      "one event inside a topic, skipping a hidden event",
+      { kind: "topicEvent", topic: "Lifestyle", collectionEvent: "e3" },
+      [],
+    ],
+    [
       "a variable set, skipping hidden rows",
       { kind: "set", set: "S1" },
       [key("fruit", "e1"), key("fruit", "e2")],
