@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { variableKey } from "../../../../app/utils/variableGrid/cellKey";
 import { fakeCountFunction } from "../../../../app/utils/variableGrid/fakeCountFunction";
 import type {
   IFakeFixture,
@@ -6,13 +7,16 @@ import type {
 } from "../../../../app/utils/variableGrid/fakeCountFunction";
 import type { IFacetSelection } from "../../../../types/variableGrid";
 
+const ref = (name: string, table = "T") => ({ table, name });
+const bmiKey = variableKey(ref("bmi"));
+
 const person = (over: Partial<IFakeParticipant>): IFakeParticipant => ({
   sex: "female",
   subpopulation: "UGLI",
   ageGroups: { "1A": "18-30", "2A": "30-40" },
   cells: [
-    { variable: "bmi", collectionEvent: "1A" },
-    { variable: "bmi", collectionEvent: "2A" },
+    { variable: ref("bmi"), collectionEvent: "1A" },
+    { variable: ref("bmi"), collectionEvent: "2A" },
   ],
   ...over,
 });
@@ -26,7 +30,7 @@ const fixture: IFakeFixture = {
     person({ sex: "male" }),
     person({ subpopulation: "DEEP" }),
     person({ ageGroups: { "1A": "40-50", "2A": "50-60" } }),
-    person({ cells: [{ variable: "bmi", collectionEvent: "2A" }] }),
+    person({ cells: [{ variable: ref("bmi"), collectionEvent: "2A" }] }),
     person({ cells: [] }),
   ],
 };
@@ -64,7 +68,7 @@ describe("fakeCountFunction", () => {
       threshold,
       participants: [three, three, three],
     })(none);
-    expect(result.cells.get("bmi")?.get("1A")).toEqual(expected);
+    expect(result.cells.get(bmiKey)?.get("1A")).toEqual(expected);
   });
 
   it("leaves out cells nobody has, which read as no data", async () => {
@@ -73,7 +77,7 @@ describe("fakeCountFunction", () => {
       sex: ["male"],
       subpopulations: ["DEEP"],
     });
-    expect(result.cells.get("bmi")).toBeUndefined();
+    expect(result.cells.get(bmiKey)).toBeUndefined();
   });
 
   it.each<[string, IFacetSelection, object, object]>([
@@ -125,8 +129,31 @@ describe("fakeCountFunction", () => {
       count(7),
     ],
   ])("facet %s changes the count", async (_case, selection, at1A, at2A) => {
-    const cells = (await run(selection)).cells.get("bmi");
+    const cells = (await run(selection)).cells.get(bmiKey);
     expect(cells?.get("1A") ?? noData).toEqual(at1A);
     expect(cells?.get("2A") ?? noData).toEqual(at2A);
+  });
+
+  it("counts variables with the same name in different tables apart", async () => {
+    const result = await fakeCountFunction({
+      threshold: 1,
+      participants: [
+        person({
+          cells: [{ variable: ref("x", "T1"), collectionEvent: "1A" }],
+        }),
+        person({
+          cells: [{ variable: ref("x", "T2"), collectionEvent: "1A" }],
+        }),
+        person({
+          cells: [{ variable: ref("x", "T2"), collectionEvent: "1A" }],
+        }),
+      ],
+    })(none);
+    expect(result.cells.get(variableKey(ref("x", "T1")))?.get("1A")).toEqual(
+      count(1)
+    );
+    expect(result.cells.get(variableKey(ref("x", "T2")))?.get("1A")).toEqual(
+      count(2)
+    );
   });
 });

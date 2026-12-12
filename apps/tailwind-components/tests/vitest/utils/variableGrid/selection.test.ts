@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { cellKey } from "../../../../app/utils/variableGrid/cellKey";
+import {
+  cellKey,
+  variableKey,
+} from "../../../../app/utils/variableGrid/cellKey";
 import {
   cellsInScope,
   checkState,
@@ -14,6 +17,8 @@ import type {
   SelectionScope,
 } from "../../../../types/variableGrid";
 
+const ref = (name: string, table = "T") => ({ table, name });
+
 const n: Count = { kind: "count", n: 3 };
 const below: Count = { kind: "belowThreshold" };
 const none: Count = { kind: "noData" };
@@ -25,15 +30,29 @@ const topics: ITopic[] = [
 ];
 
 const variables: IGridVariable[] = [
-  { name: "fruit", keywords: [{ name: "Diet" }], variableSet: { name: "S1" } },
-  { name: "bmi", keywords: [{ name: "Anthropometry" }, { name: "Lifestyle" }] },
-  { name: "hidden", keywords: [{ name: "Diet" }], variableSet: { name: "S1" } },
-  { name: "empty", keywords: [{ name: "Diet" }] },
+  {
+    table: { name: "T" },
+    name: "fruit",
+    keywords: [{ name: "Diet" }],
+    variableSet: { name: "S1" },
+  },
+  {
+    table: { name: "T" },
+    name: "bmi",
+    keywords: [{ name: "Anthropometry" }, { name: "Lifestyle" }],
+  },
+  {
+    table: { name: "T" },
+    name: "hidden",
+    keywords: [{ name: "Diet" }],
+    variableSet: { name: "S1" },
+  },
+  { table: { name: "T" }, name: "empty", keywords: [{ name: "Diet" }] },
 ];
 
 const cells = new Map<string, Map<string, Count>>([
   [
-    "fruit",
+    variableKey(ref("fruit")),
     new Map<string, Count>([
       ["e1", n],
       ["e2", below],
@@ -41,7 +60,7 @@ const cells = new Map<string, Map<string, Count>>([
     ]),
   ],
   [
-    "bmi",
+    variableKey(ref("bmi")),
     new Map<string, Count>([
       ["e1", n],
       ["e2", n],
@@ -49,27 +68,29 @@ const cells = new Map<string, Map<string, Count>>([
     ]),
   ],
   [
-    "hidden",
+    variableKey(ref("hidden")),
     new Map<string, Count>([
       ["e1", n],
       ["e2", n],
       ["e3", n],
     ]),
   ],
-  ["empty", new Map([["e1", none]])],
+  [variableKey(ref("empty")), new Map([["e1", none]])],
 ]);
 
 const view: IGridView = {
   variables,
   topics,
   collectionEvents: ["e1", "e2", "e3"],
-  visibleVariables: new Set(["fruit", "bmi", "empty"]),
+  visibleVariables: new Set(
+    ["fruit", "bmi", "empty"].map((n) => variableKey(ref(n)))
+  ),
   visibleCollectionEvents: new Set(["e1", "e2"]),
   counts: { total: { kind: "count", n: 10 }, cells },
 };
 
 const key = (variable: string, collectionEvent: string) =>
-  cellKey({ variable, collectionEvent });
+  cellKey({ variable: ref(variable), collectionEvent });
 const inScope = (scope: SelectionScope) =>
   cellsInScope(scope, view).map(cellKey).sort();
 
@@ -77,32 +98,35 @@ describe("cellsInScope", () => {
   it.each<[string, SelectionScope, string[]]>([
     [
       "a cell with a count",
-      { kind: "cell", cell: { variable: "fruit", collectionEvent: "e1" } },
+      { kind: "cell", cell: { variable: ref("fruit"), collectionEvent: "e1" } },
       [key("fruit", "e1")],
     ],
     [
       "a cell below threshold has data",
-      { kind: "cell", cell: { variable: "fruit", collectionEvent: "e2" } },
+      { kind: "cell", cell: { variable: ref("fruit"), collectionEvent: "e2" } },
       [key("fruit", "e2")],
     ],
     [
       "a cell without data",
-      { kind: "cell", cell: { variable: "empty", collectionEvent: "e1" } },
+      { kind: "cell", cell: { variable: ref("empty"), collectionEvent: "e1" } },
       [],
     ],
     [
       "a cell in a hidden row",
-      { kind: "cell", cell: { variable: "hidden", collectionEvent: "e1" } },
+      {
+        kind: "cell",
+        cell: { variable: ref("hidden"), collectionEvent: "e1" },
+      },
       [],
     ],
     [
       "a row, over visible columns with data",
-      { kind: "row", variable: "bmi" },
+      { kind: "row", variable: ref("bmi") },
       [key("bmi", "e1"), key("bmi", "e2")],
     ],
     [
       "a row skips hidden columns",
-      { kind: "row", variable: "fruit" },
+      { kind: "row", variable: ref("fruit") },
       [key("fruit", "e1"), key("fruit", "e2")],
     ],
     [
@@ -161,7 +185,7 @@ describe("cellsInScope", () => {
 });
 
 describe("toggleScope and checkState", () => {
-  const row: SelectionScope = { kind: "row", variable: "bmi" };
+  const row: SelectionScope = { kind: "row", variable: ref("bmi") };
 
   it("selects every cell of a scope that is not fully selected", () => {
     const next = toggleScope(new Set(), row, view);
@@ -241,5 +265,67 @@ describe("toggleScope and checkState", () => {
         checkState(new Set([key("hidden", "e1")]), { kind: "all" }, view)
       ).toBe("unchecked");
     });
+  });
+});
+
+describe("variables with the same name in different tables", () => {
+  const twin = (table: string) => ({
+    table: { name: table },
+    name: "x",
+    keywords: [{ name: "Diet" }],
+  });
+  const twinView: IGridView = {
+    variables: [twin("T1"), twin("T2")],
+    topics,
+    collectionEvents: ["e1"],
+    visibleVariables: new Set([
+      variableKey(ref("x", "T1")),
+      variableKey(ref("x", "T2")),
+    ]),
+    visibleCollectionEvents: new Set(["e1"]),
+    counts: {
+      total: n,
+      cells: new Map([
+        [variableKey(ref("x", "T1")), new Map([["e1", n]])],
+        [variableKey(ref("x", "T2")), new Map([["e1", n]])],
+      ]),
+    },
+  };
+  const rowOf = (table: string): SelectionScope => ({
+    kind: "row",
+    variable: ref("x", table),
+  });
+  const keyOf = (table: string) =>
+    cellKey({ variable: ref("x", table), collectionEvent: "e1" });
+
+  it("a row covers only its own table", () => {
+    expect(cellsInScope(rowOf("T1"), twinView).map(cellKey)).toEqual([
+      keyOf("T1"),
+    ]);
+  });
+
+  it("selecting one leaves the other unchecked", () => {
+    const next = toggleScope(new Set(), rowOf("T1"), twinView);
+    expect(checkState(next, rowOf("T1"), twinView)).toBe("checked");
+    expect(checkState(next, rowOf("T2"), twinView)).toBe("unchecked");
+  });
+
+  it("a topic covers both", () => {
+    const next = toggleScope(
+      new Set(),
+      { kind: "topic", topic: "Diet" },
+      twinView
+    );
+    expect([...next].sort()).toEqual([keyOf("T1"), keyOf("T2")]);
+  });
+
+  it("hiding one leaves the other in scope", () => {
+    const hidden = {
+      ...twinView,
+      visibleVariables: new Set([variableKey(ref("x", "T2"))]),
+    };
+    expect(cellsInScope({ kind: "all" }, hidden).map(cellKey)).toEqual([
+      keyOf("T2"),
+    ]);
   });
 });

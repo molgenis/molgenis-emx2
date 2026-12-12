@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { variableKey } from "../../../../app/utils/variableGrid/cellKey";
 import {
   visibleCollectionEvents,
   visibleRows,
@@ -10,6 +11,8 @@ import type {
   ITopic,
 } from "../../../../types/variableGrid";
 
+const ref = (name: string, table = "T") => ({ table, name });
+
 const topicTree: ITopic[] = [
   { name: "Lifestyle" },
   { name: "Diet", parent: { name: "Lifestyle" } },
@@ -19,6 +22,7 @@ const topicTree: ITopic[] = [
 
 const variables: IGridVariable[] = [
   {
+    table: { name: "T" },
     name: "fruit_intake",
     label: "Fruit intake",
     description: "Portions of fruit per day",
@@ -27,17 +31,19 @@ const variables: IGridVariable[] = [
     permittedValues: [{ value: "1", label: "Never" }],
   },
   {
+    table: { name: "T" },
     name: "smoker",
     label: "Current smoker",
     keywords: [{ name: "Smoking" }],
     permittedValues: [{ value: "1", label: "Yes, daily" }],
   },
   {
+    table: { name: "T" },
     name: "bmi",
     label: "Body mass index",
     keywords: [{ name: "Anthropometry" }, { name: "Lifestyle" }],
   },
-  { name: "plain" },
+  { table: { name: "T" }, name: "plain" },
 ];
 
 const n: Count = { kind: "count", n: 5 };
@@ -48,28 +54,28 @@ const counts = {
   total: n as Exclude<Count, { kind: "noData" }>,
   cells: new Map<string, Map<string, Count>>([
     [
-      "fruit_intake",
+      variableKey(ref("fruit_intake")),
       new Map<string, Count>([
         ["e1", n],
         ["e2", none],
       ]),
     ],
     [
-      "smoker",
+      variableKey(ref("smoker")),
       new Map<string, Count>([
         ["e1", none],
         ["e2", none],
       ]),
     ],
     [
-      "bmi",
+      variableKey(ref("bmi")),
       new Map<string, Count>([
         ["e1", below],
         ["e2", none],
       ]),
     ],
     [
-      "plain",
+      variableKey(ref("plain")),
       new Map<string, Count>([
         ["e1", none],
         ["e2", n],
@@ -209,6 +215,37 @@ describe("visibleRows", () => {
 
     it("keeps the picked events while counts are loading", () => {
       expect(events({ hideWithoutData: true })).toEqual(["e1", "e2"]);
+    });
+  });
+
+  describe("variables with the same name in different tables", () => {
+    const twins: IGridVariable[] = [
+      { table: { name: "T1" }, name: "x" },
+      { table: { name: "T2" }, name: "x" },
+    ];
+    const twinCounts = {
+      total: n as Exclude<Count, { kind: "noData" }>,
+      cells: new Map<string, Map<string, Count>>([
+        [variableKey(ref("x", "T1")), new Map([["e1", none]])],
+        [variableKey(ref("x", "T2")), new Map([["e1", n]])],
+      ]),
+    };
+    const filters = {
+      ...base,
+      hideWithoutData: true,
+      counts: twinCounts,
+      collectionEvents: ["e1"],
+    };
+
+    it("hides the row without data and keeps the other", () => {
+      expect(visibleRows(twins, filters).map((v) => v.table.name)).toEqual([
+        "T2",
+      ]);
+    });
+
+    it("judges an empty column on the right table", () => {
+      expect(visibleCollectionEvents([twins[0]!], filters)).toEqual([]);
+      expect(visibleCollectionEvents([twins[1]!], filters)).toEqual(["e1"]);
     });
   });
 });

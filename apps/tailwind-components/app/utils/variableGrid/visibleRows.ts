@@ -1,4 +1,5 @@
 import type { IGridFilters, IGridVariable } from "../../../types/variableGrid";
+import { refOf, variableKey } from "./cellKey";
 import { topicWithDescendants } from "./topicTree";
 
 const MIN_SEARCH_LENGTH = 3;
@@ -42,7 +43,7 @@ export function visibleRows(
       return false;
     }
     if (filters.hideWithoutData && counts) {
-      const row = counts.cells.get(variable.name);
+      const row = counts.cells.get(variableKey(refOf(variable)));
       return filters.collectionEvents.some(
         (e) => (row?.get(e)?.kind ?? "noData") !== "noData"
       );
@@ -60,7 +61,8 @@ export function visibleCollectionEvents(
   return filters.collectionEvents.filter((e) =>
     rows.some(
       (row) =>
-        (counts.cells.get(row.name)?.get(e)?.kind ?? "noData") !== "noData"
+        (counts.cells.get(variableKey(refOf(row)))?.get(e)?.kind ??
+          "noData") !== "noData"
     )
   );
 }
