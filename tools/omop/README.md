@@ -1,6 +1,6 @@
 # OMOP scripts
 
-`tools/omop` holds the script `omop-to-userfriendly`.
+`tools/omop` holds two scripts: `omop-to-userfriendly` and `omop-to-catalogue`.
 It turns a schema made with the OMOP_CDM_V5_4 profile into a derived schema that researchers can filter.
 A visit holds its measurements, observations, conditions, drugs, procedures and devices as columns.
 The derived schema is the truth for its data and its model after the script has run.
@@ -43,7 +43,25 @@ A cron run gets a token only when an admin or the `cronUser` last changed the ro
 A run without a token fails on its first call to the API.
 A cron run has no parameter field, so put the parameters in the script text: `main(["--source", "OMOP_CDM_V5_4", "--target", "omop_derived"])`.
 
-## What a run does
+## omop-to-catalogue
+
+This script describes an OMOP schema in a data catalogue.
+Run it from the tasks app like the first script, with the same parameters.
+`--target` names the catalogue schema. When it does not exist, the run creates it from the `DATA_CATALOGUE` template.
+The run writes these rows, and a second run updates them and keeps every field that the script does not write:
+
+- One `Resources` row of class `Collections`. Its `id` is the source schema name, its `name` is `cdm_source_name`, its `type` is `Health records`, and `hricore` is false.
+  Its `description` is `source_description`, left out when empty.
+- One `Organisations` row for `cdm_holder`, the `publisher` of the resource. A `cdm_source` without a holder gives no such row.
+- One `Tables` row per event table that holds facts.
+- One `Variables` row per concept that the facts use, except concept 0, in the `Tables` row of its event table.
+  Its `name` follows the column-name rule of `omop-to-userfriendly`, its `label` is the full concept name, and its `ontology term URI` is the Athena address.
+  Its `format` follows the value field that most of its facts use: `decimal`, `categorical` or `string`, and `boolean` for a fact without a value.
+
+The report lists `written,<table>,rows,<count>` per table.
+The run refuses what `omop-to-userfriendly` refuses: a source that is not CDM v5.4, and a fact whose concept is in no row of `concept`.
+
+## What a run of omop-to-userfriendly does
 
 The model and the data come from the OMOP schema, so the derived schema always follows the data it holds.
 
