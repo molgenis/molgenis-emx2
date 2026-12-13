@@ -16,6 +16,7 @@ import org.jooq.Record;
 import org.jooq.Table;
 import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
 import org.molgenis.emx2.*;
 
 final class SqlTableMetadataExecutor {
@@ -150,9 +151,7 @@ final class SqlTableMetadataExecutor {
       }
       longJobs.execute(
           "CREATE INDEX {0} ON {1} ({2})",
-          name(indexName),
-          table.getJooqTable(),
-          list(columns.stream().map(column -> name(column)).toList()));
+          name(indexName), table.getJooqTable(), list(columns.stream().map(DSL::name).toList()));
       next++;
     }
   }

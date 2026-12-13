@@ -182,7 +182,7 @@ public class SqlCubeQuery extends QueryBean {
         .getJooq()
         .transactionResult(
             configuration -> {
-              DSLContext ctx = DSL.using(configuration);
+              DSLContext ctx = using(configuration);
               ctx.execute("SET TRANSACTION READ ONLY");
               if (sortOff) {
                 ctx.execute("SET LOCAL enable_sort = off");
@@ -591,7 +591,8 @@ public class SqlCubeQuery extends QueryBean {
       Column column = item.column;
       Field<?> value = field(name(node.alias, column.getName()));
       if (column.getColumnType().isArray()) {
-        item.unnestAlias = alias("u" + unnests++, column.getName());
+        item.unnestAlias = alias("u" + unnests, column.getName());
+        unnests++;
         value = field(name(item.unnestAlias, UNNEST_VALUE));
       }
       if (item.isYear()) {
@@ -997,10 +998,6 @@ public class SqlCubeQuery extends QueryBean {
       return perVariable.dims().stream().anyMatch(dim -> isBelow(key.origin, dim));
     }
 
-    private boolean isRootKey(Key key) {
-      return inRootSegment(key);
-    }
-
     private boolean hasArrayDimension() {
       return nodes.stream()
           .flatMap(node -> node.items.stream())
@@ -1337,7 +1334,8 @@ public class SqlCubeQuery extends QueryBean {
         }
       }
       for (Reference ref : rootKeyReferences(perVariable.list())) {
-        inner.add(memberField(ref.getColumnName()).as(MEMBER_KEY + next++));
+        inner.add(memberField(ref.getColumnName()).as(MEMBER_KEY + next));
+        next++;
       }
       select.add(count().as(root.countAlias()));
       org.jooq.Table<Record> cells =
@@ -1356,7 +1354,7 @@ public class SqlCubeQuery extends QueryBean {
       for (KeyColumn column : perVariable.columns()) {
         absent.add(memberField(column.member()).isNull());
       }
-      Condition filter = memberPresent ? or(absent) : DSL.trueCondition();
+      Condition filter = memberPresent ? or(absent) : trueCondition();
       Select<?> inScope = DSL.select(one()).from(memberTable()).where(and(memberOfRoot(), filter));
       return memberPresent ? exists(inScope) : notExists(inScope);
     }

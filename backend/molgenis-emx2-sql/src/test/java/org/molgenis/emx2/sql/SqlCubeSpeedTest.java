@@ -372,7 +372,7 @@ class SqlCubeSpeedTest {
   }
 
   private static Map<String, Long> cubeIndexIdentities(String schemaName) {
-    Map<String, Long> result = new java.util.TreeMap<>();
+    Map<String, Long> result = new TreeMap<>();
     ((SqlDatabase) database)
         .getJooq()
         .fetch(
@@ -921,7 +921,7 @@ class SqlCubeSpeedTest {
   }
 
   private static Map<String, String> cubeIndexColumns(String schemaName) {
-    Map<String, String> result = new java.util.TreeMap<>();
+    Map<String, String> result = new TreeMap<>();
     ((SqlDatabase) database)
         .getJooq()
         .fetch(
@@ -951,6 +951,7 @@ class SqlCubeSpeedTest {
           }
         };
 
+    @SuppressWarnings("PMD.CloseResource") // the shared logger context must stay open
     String run(Query query) {
       Configurator.setLevel(CUBE_LOGGER, Level.DEBUG);
       LoggerContext context = LoggerContext.getContext(false);
@@ -969,6 +970,7 @@ class SqlCubeSpeedTest {
       }
     }
 
+    @SuppressWarnings("PMD.CloseResource") // the shared logger context must stay open
     List<String> runGroups(Query query) throws IOException {
       Configurator.setLevel(CUBE_LOGGER, Level.DEBUG);
       LoggerContext context = LoggerContext.getContext(false);
