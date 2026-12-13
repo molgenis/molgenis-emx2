@@ -567,6 +567,19 @@ export function scrollTopFor(
   return scrollTop;
 }
 
+export function enclosingTopics(rows: TableRow[], index: number): string[] {
+  const out: string[] = [];
+  let depth = Infinity;
+  for (let i = Math.min(index, rows.length - 1); i >= 0 && depth > 0; i--) {
+    const row = rows[i]!;
+    if (row.kind === "topic" && row.depth < depth) {
+      out.unshift(row.topic);
+      depth = row.depth;
+    }
+  }
+  return out;
+}
+
 export function headingStack(rows: TableRow[], scrollTop: number): string[] {
   const top = Math.floor(scrollTop / ROW_HEIGHT);
   const stack: { topic: string; index: number }[] = [];

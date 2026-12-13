@@ -30,6 +30,7 @@ import {
   expandedTopics,
   exactNumber,
   formatNumber,
+  enclosingTopics,
   headingStack,
   isSearching,
   nextHeading,
@@ -524,6 +525,7 @@ function indent(depth: number) {
 const DEFAULT_VIEWPORT = 800;
 const scrollTop = ref(0);
 const viewport = ref(0);
+const gridTop = ref(0);
 const windowStart = computed(
   () =>
     windowOf(
@@ -562,11 +564,19 @@ const topicIndex = computed(() => {
   return found;
 });
 const pinned = computed(() => {
-  const topic = nextHeading(stack.value, navTopics.value, topics.value);
+  const room =
+    viewport.value -
+    Math.max(gridTop.value, offsetTop.value) -
+    headerHeight.value -
+    ROW_HEIGHT;
+  const bottomRow = Math.floor((scrollTop.value + room) / ROW_HEIGHT);
+  const topic = nextHeading(
+    enclosingTopics(body.value, bottomRow),
+    navTopics.value,
+    topics.value
+  );
   if (topic === undefined) return undefined;
   const index = topicIndex.value.get(topic);
-  const room =
-    viewport.value - offsetTop.value - headerHeight.value - ROW_HEIGHT;
   const floating = !(
     index !== undefined && index * ROW_HEIGHT - scrollTop.value <= room
   );
@@ -642,6 +652,7 @@ function scrollBodyTo(y: number) {
 function onScroll() {
   scrollTop.value = currentScroll();
   viewport.value = viewHeight();
+  gridTop.value = tableTop();
 }
 
 function rowLength(row: number): number {
