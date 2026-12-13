@@ -221,7 +221,9 @@ async function load() {
       offset: String(offset.value),
     });
     if (search.value) params.set("search", search.value);
-    originals.value = await $fetch<JsonRow[]>(`/${schemaId}/api/json/${tableId}?${params}`);
+    originals.value = await $fetch<JsonRow[]>(`/${schemaId}/api/json/${tableId}?${params}`, {
+      baseURL: "/",
+    });
     originalTexts.value = originals.value.map(toTextRow);
     versions.value = await fetchVersions(originals.value);
     gridRows.value = originals.value.map(toTextRow);
@@ -264,6 +266,7 @@ async function check() {
     const result = await $fetch<{
       errors: { row: number; column: string | null; message: string }[];
     }>(`/${schemaId}/api/json/${tableId}/_validate?mode=save`, {
+      baseURL: "/",
       method: "POST",
       body: indexes.map((index) => toJsonRow(index).row),
     });
@@ -307,6 +310,7 @@ async function save() {
       );
     }
     const result = await $fetch<{ message: string }>(`/${schemaId}/api/json/${tableId}`, {
+      baseURL: "/",
       method: "PUT",
       body: indexes.map((index) => toJsonRow(index).row),
     });
