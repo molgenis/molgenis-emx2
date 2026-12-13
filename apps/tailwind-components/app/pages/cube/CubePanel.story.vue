@@ -19,32 +19,59 @@ const countries: IColumn = {
   columnType: "ONTOLOGY_ARRAY",
 };
 
-const names: Record<string, string[]> = {
-  status:
-    "Active Completed Planned Paused Withdrawn Draft Review Closed Archived Merged Split Lost".split(
-      " "
-    ),
-  countries:
-    "Netherlands Germany France Spain Italy Belgium Sweden Norway Denmark Finland Poland Austria".split(
-      " "
-    ),
+const groups: Record<string, [string, number][]> = {
+  status: [
+    ["Active", 150],
+    ["Completed", 120],
+    ["Planned", 100],
+    ["Paused", 90],
+    ["Withdrawn", 80],
+    ["Draft", 70],
+    ["Review", 60],
+    ["Closed", 50],
+    ["Archived", 40],
+    ["Merged", 30],
+    ["Split", 20],
+    ["Lost", 18],
+    ["Found", 16],
+    ["Moved", 14],
+    ["Renamed", 12],
+    ["Blocked", 10],
+    ["Queued", 8],
+    ["Expired", 6],
+    ["Renewed", 4],
+    ["Unknown", 2],
+  ],
+  countries: [
+    ["Netherlands", 400],
+    ["Germany", 300],
+    ["France", 250],
+    ["Spain", 200],
+    ["Italy", 150],
+    ["Belgium", 120],
+    ["Sweden", 100],
+    ["Norway", 80],
+    ["Denmark", 60],
+    ["Finland", 50],
+    ["Poland", 40],
+    ["Austria", 30],
+  ],
 };
-
-const counts = [200, 150, 120, 100, 80, 60, 50, 40, 30, 20, 25, 15];
+const withValueCount: Record<string, number> = { status: 900, countries: 800 };
 
 function pageRows(field: string, offset: number): ICubeRow[] {
-  return (names[field] ?? [])
+  return (groups[field] ?? [])
     .slice(offset, offset + 10)
-    .map((name, i) => ({ _count: counts[offset + i], [field]: { name } }));
+    .map(([name, count]) => ({ _count: count, [field]: { name } }));
 }
 
 async function cannedQuery(text: string): Promise<unknown> {
+  const field = text.includes("countries") ? "countries" : "status";
   if (text.includes("orderby")) {
-    const field = text.includes("countries") ? "countries" : "status";
     const offset = Number(/offset:(\d+)/.exec(text)?.[1]);
     return { Collections_cube: pageRows(field, offset) };
   }
-  const count = text.includes("_is_null:false") ? 900 : 1000;
+  const count = text.includes("_is_null:false") ? withValueCount[field] : 1000;
   return { Collections_cube: [{ _count: count }] };
 }
 

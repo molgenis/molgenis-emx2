@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import Button from "../Button.vue";
 
 interface ICubeQueryLog {
@@ -11,6 +11,13 @@ const props = defineProps<ICubeQueryLog>();
 
 const open = ref(false);
 const copyState = ref<"idle" | "copied" | "failed">("idle");
+
+watch(
+  () => props.log,
+  () => {
+    copyState.value = "idle";
+  }
+);
 
 async function copyQueries() {
   const text = props.log
@@ -36,7 +43,7 @@ async function copyQueries() {
       :aria-controls="`${id}-queries`"
       @click="open = !open"
     />
-    <div v-if="open" :id="`${id}-queries`">
+    <div v-show="open" :id="`${id}-queries`">
       <Button type="text" size="small" label="Copy" @click="copyQueries" />
       <span role="status" class="text-sm">
         {{
