@@ -14,7 +14,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Row;
@@ -27,7 +28,6 @@ import org.molgenis.emx2.tasks.TaskStatus;
 class OmopScriptsInstallTest {
 
   private static final String SCHEMA = OmopScriptsInstallTest.class.getSimpleName();
-  private static final String USERFRIENDLY = "omop-to-userfriendly";
   private static Database database;
 
   @BeforeAll
@@ -44,11 +44,12 @@ class OmopScriptsInstallTest {
     }
   }
 
-  @Test
-  void creatingTheSchemaTwiceLeavesTheScriptRowOnceWithItsZip() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"omop-to-userfriendly", "omop-to-catalogue"})
+  void creatingTheSchemaTwiceLeavesTheScriptRowOnceWithItsZip(String scriptName) throws Exception {
     List<Row> rows =
         database.getSchema(SYSTEM_SCHEMA).query("Scripts").retrieveRows().stream()
-            .filter(row -> USERFRIENDLY.equals(row.getString("name")))
+            .filter(row -> scriptName.equals(row.getString("name")))
             .toList();
     assertEquals(1, rows.size());
     assertEquals("python", rows.get(0).getString("type"));
@@ -59,7 +60,7 @@ class OmopScriptsInstallTest {
             .getSchema(SYSTEM_SCHEMA)
             .query("Scripts")
             .select(s("name"), s("extraFile", s("contents")))
-            .where(f("name", Operator.EQUALS, USERFRIENDLY))
+            .where(f("name", Operator.EQUALS, scriptName))
             .retrieveRows()
             .get(0);
     byte[] zip = withFile.getBinary("extraFile_contents");
