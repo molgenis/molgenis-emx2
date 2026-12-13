@@ -5,28 +5,17 @@ import { computed, useTemplateRef, ref, onMounted, watch } from "vue";
 import ChartTitle from "../ChartTitle.vue";
 import ChartLegend from "../ChartLegend/ChartLegend.vue";
 
-import {
-  select,
-  selectAll,
-  scaleOrdinal,
-  pie,
-  arc,
-  schemeBlues,
-  sort,
-  interpolate,
-} from "d3";
+import { select, selectAll, pie, arc, sort, interpolate } from "d3";
 const d3 = {
   select,
   selectAll,
-  scaleOrdinal,
   pie,
   arc,
-  schemeBlues,
   sort,
   interpolate,
 };
 
-import { setChartLegendLayoutCss } from "../../../utils/viz";
+import { setChartLegendLayoutCss, defaultColors } from "../../../utils/viz";
 import type { PieCharts, ColorPalette } from "../../../../types/viz";
 
 type PieDataEntry = [name: string, d: number];
@@ -135,17 +124,7 @@ function onClick(value: Record<string, any>) {
 
 const colorPalette = computed<ColorPalette>(() => {
   if (!props.colorPalette) {
-    const autoColorPalette: Record<string, string> = {};
-    const domain = Object.keys(props.data);
-    const length = domain.length === 2 ? 3 : Object.keys(props.data).length;
-
-    const palette = d3.scaleOrdinal(d3.schemeBlues[length]);
-    Object.keys(props.data)
-      .sort()
-      .forEach((key: string, index: number) => {
-        autoColorPalette[key] = palette(index as unknown as string);
-      });
-    return autoColorPalette;
+    return defaultColors(Object.keys(props.data).sort());
   }
   return props.colorPalette;
 });
