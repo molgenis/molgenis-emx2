@@ -1033,22 +1033,26 @@ describe("variable grid table", () => {
         expect(corner.text()).toContain("Collection events");
         expect(corner.find("[aria-hidden=true]").exists()).toBe(true);
         expect(corner.classes()).toEqual(
-          expect.arrayContaining(["min-w-56", "lg:min-w-64"])
+          expect.arrayContaining(["min-w-64", "lg:min-w-72"])
         );
         expect(firstRow(grid).find("th").classes()).toEqual(
-          expect.arrayContaining(["min-w-56", "lg:min-w-64"])
+          expect.arrayContaining(["min-w-64", "lg:min-w-72"])
         );
       });
     });
 
-    it("indents only headings, never variables", async () => {
+    it("indents each variable as far as the heading above it", async () => {
       const grid = await mountStack();
-      const paddings = grid
-        .findAll("tbody th[scope=row]")
-        .filter((h) => /^v\d/.test(rowName(h)))
-        .map((h) => h.find("span").attributes("style"));
-      expect(paddings.length).toBeGreaterThan(0);
-      expect(new Set(paddings)).toEqual(new Set(["padding-left: 0rem;"]));
+      let heading: string | undefined;
+      const pairs: [string | undefined, string | undefined][] = [];
+      for (const h of grid.findAll("tbody th[scope=row]")) {
+        const padding = h.find("span").attributes("style");
+        if (h.attributes("colspan")) heading = padding;
+        else if (/^v\d/.test(rowName(h))) pairs.push([padding, heading]);
+      }
+      expect(pairs.length).toBeGreaterThan(0);
+      for (const [variable, above] of pairs) expect(variable).toBe(above);
+      expect(pairs.map(([v]) => v)).not.toContain("padding-left: 0rem;");
     });
 
     const clickHeading = async (grid: Grid, name: string) => {
