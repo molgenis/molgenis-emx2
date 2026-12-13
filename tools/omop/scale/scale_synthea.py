@@ -45,8 +45,20 @@ def write_copies(table, source, target, copies):
     return header, rows
 
 
+def refuse_links(source):
+    """A copy would not shift the ids that link facts, so a source with links is not scaled."""
+    for path in sorted(source.glob("*.csv")):
+        header, rows = read(path)
+        if path.stem in ("fact_relationship", "episode_event") and rows:
+            raise ValueError(f"{path.stem} holds {len(rows)} rows, and copies would not shift the ids they name")
+        for i, name in enumerate(header):
+            if name.endswith("_event_id") and any(row[i] for row in rows):
+                raise ValueError(f"{path.stem}.{name} holds links between facts, and copies would not shift the ids they name")
+
+
 def scale(source, target, target_facts):
     source, target = Path(source), Path(target)
+    refuse_links(source)
     target.mkdir(parents=True, exist_ok=True)
     base = sum(len(read(source / f"{t}.csv")[1]) for t in EVENT_CONCEPT)
     copies = math.ceil(target_facts / base)
@@ -63,5 +75,8 @@ def scale(source, target, target_facts):
 
 
 if __name__ == "__main__":
-    result = scale(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+    try:
+        result = scale(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+    except ValueError as refusal:
+        sys.exit(str(refusal))
     print(f"facts={result.facts} copies={result.copies} distinct_concepts={result.concepts}")
