@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import os
+import shlex
+import sys
 import zipfile
 from urllib.parse import quote
 
@@ -147,3 +150,19 @@ def run(source, target=None, catalogue=None, *, send=requests.request):
     call("POST", f"{schema}/api/zip", files={"file": (f"{schema}.zip", archive, "application/zip")})
     with open(output, "w", encoding="utf-8", newline="") as f:
         f.write(report_csv(report))
+
+
+def main(argv=None, *, send=requests.request, **defaults):
+    parser = argparse.ArgumentParser(
+        prog="intercept.job",
+        description="Refresh an INTERCEPT schema, or its catalogue entry, from the staging schema.",
+    )
+    parser.add_argument("--source", default="intercept_staging", help="staging schema to read (default: %(default)s)")
+    parser.add_argument("--target", help="schema to fill with the converted model and data")
+    parser.add_argument("--catalogue", help="catalogue schema to fill with the INTERCEPT entry")
+    parser.set_defaults(**defaults)
+    argv = sys.argv[1:] if argv is None else argv
+    # the server passes the whole parameter field as one argument
+    args = parser.parse_args(shlex.split(argv[0]) if len(argv) == 1 else argv)
+    print(f"source: {args.source}, target: {args.target or args.catalogue}")
+    run(args.source, args.target, args.catalogue, send=send)

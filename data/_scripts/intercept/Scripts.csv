@@ -1,0 +1,11 @@
+name,type,script,dependencies,outputFileExtension,extraFile
+INTERCEPT convert,python,"# Parameters: --source <staging schema> --target <schema>. Submit with --help to see them all.
+from intercept.job import main
+
+main(target=""intercept"")
+",requests>=2.31,csv,intercept.zip
+INTERCEPT catalogue convert,python,"# Parameters: --source <staging schema> --catalogue <catalogue schema>. Submit with --help to see them all.
+from intercept.job import main
+
+main(catalogue=""catalogue"")
+",requests>=2.31,csv,intercept.zip

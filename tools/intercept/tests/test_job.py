@@ -163,3 +163,20 @@ def test_a_missing_environment_variable_is_named(monkeypatch, name):
     monkeypatch.delenv(name)
     with pytest.raises(ConversionError, match=name):
         run_target(Server())
+
+
+def test_main_uses_the_row_default_unless_the_parameter_field_overrides_it():
+    server = Server()
+    job.main([], send=server, target="intercept")
+    job.main(["--source intercept_staging --target other"], send=server)
+    assert [p.url for p in server.posts()] == [f"{URL}/intercept/api/zip", f"{URL}/other/api/zip"]
+
+
+def test_main_help_lists_every_parameter_and_uploads_nothing(capsys):
+    server = Server()
+    with pytest.raises(SystemExit) as stop:
+        job.main(["--help"], send=server, target="intercept")
+    assert stop.value.code == 0
+    usage = capsys.readouterr().out
+    assert all(name in usage for name in ("--source", "--target", "--catalogue"))
+    assert server.posts() == []

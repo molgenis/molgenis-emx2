@@ -2,33 +2,36 @@ package org.molgenis.emx2.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.Constants.SYSTEM_SCHEMA;
+import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Row.row;
+import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.tasks.TaskStatus.COMPLETED;
 import static org.molgenis.emx2.tasks.TaskStatus.ERROR;
 
-import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.molgenis.emx2.BinaryFileWrapper;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.ColumnType;
+import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
@@ -45,18 +48,19 @@ class InterceptConvertJobTest extends ApiTestBase {
   private static final String TARGET = SCHEMA_NAME + "_target";
   private static final String TARGET_CONFLICT = SCHEMA_NAME + "_conflict";
   private static final String CATALOGUE = SCHEMA_NAME + "_catalogue";
-  private static final Path SOURCE_DIR = Path.of("../../tools/intercept/src");
-  private static final String PYCACHE = "__pycache__";
+  private static final String TARGET_ROW = "INTERCEPT convert";
+  private static final String CATALOGUE_ROW = "INTERCEPT catalogue convert";
   private static final Duration RUN_TIMEOUT = Duration.ofMinutes(10);
 
   private static TaskServiceInDatabase taskService;
 
   @BeforeAll
-  static void loadSchemasAndRows() throws IOException {
+  static void loadSchemas() {
     database.becomeAdmin();
     for (String name : List.of(STAGING, TARGET, TARGET_CONFLICT, CATALOGUE)) {
       database.dropSchemaIfExists(name);
     }
+    taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, MolgenisWebservice.hostUrl);
     DataModels.Profile.INTERCEPT_STAGING
         .getImportTask(database, STAGING, "INTERCEPT staging", true)
         .run();
@@ -65,36 +69,51 @@ class InterceptConvertJobTest extends ApiTestBase {
     DataModels.Profile.DATA_CATALOGUE
         .getImportTask(database, CATALOGUE, "INTERCEPT catalogue", false)
         .run();
+  }
 
-    taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, MolgenisWebservice.hostUrl);
-    byte[] zip = zipOfSourceDirectory();
-    addRow(zip, TARGET, "target=\"" + TARGET + "\"");
-    addRow(zip, TARGET_CONFLICT, "target=\"" + TARGET_CONFLICT + "\"");
-    addRow(zip, CATALOGUE, "catalogue=\"" + CATALOGUE + "\"");
+  @ParameterizedTest
+  @ValueSource(strings = {TARGET_ROW, CATALOGUE_ROW})
+  void creatingTheStagingSchemaInstallsTheRowWithTheConverterZip(String name) throws IOException {
+    List<Row> rows =
+        database
+            .getSchema(SYSTEM_SCHEMA)
+            .query("Scripts")
+            .select(s("name"), s("extraFile", s("contents")))
+            .where(f("name", Operator.EQUALS, name))
+            .retrieveRows();
+    assertEquals(1, rows.size());
+    List<String> entries = new ArrayList<>();
+    try (ZipInputStream in =
+        new ZipInputStream(new ByteArrayInputStream(rows.get(0).getBinary("extraFile_contents")))) {
+      for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+        entries.add(entry.getName());
+      }
+    }
+    assertTrue(entries.contains("intercept/job.py"), entries.toString());
   }
 
   @Test
   void rerunningTheTargetRowLeavesTheTargetUnchanged() throws Exception {
-    assertEquals(COMPLETED, run(TARGET).getStatus());
+    assertEquals(COMPLETED, runTarget(TARGET).getStatus());
     Map<String, String> afterFirst = snapshot(TARGET);
     assertFalse(afterFirst.isEmpty());
 
-    assertEquals(COMPLETED, run(TARGET).getStatus());
+    assertEquals(COMPLETED, runTarget(TARGET).getStatus());
     assertEquals(afterFirst, snapshot(TARGET));
   }
 
   @Test
   void rerunningTheCatalogueRowLeavesTheCatalogueUnchanged() throws Exception {
-    assertEquals(COMPLETED, run(CATALOGUE).getStatus());
+    assertEquals(COMPLETED, runCatalogue().getStatus());
     Map<String, String> afterFirst = snapshot(CATALOGUE);
 
-    assertEquals(COMPLETED, run(CATALOGUE).getStatus());
+    assertEquals(COMPLETED, runCatalogue().getStatus());
     assertEquals(afterFirst, snapshot(CATALOGUE));
   }
 
   @Test
   void aConflictingUploadEndsInErrorAndLeavesTheTargetUnchanged() throws Exception {
-    assertEquals(COMPLETED, run(TARGET_CONFLICT).getStatus());
+    assertEquals(COMPLETED, runTarget(TARGET_CONFLICT).getStatus());
     Table answers = database.getSchema(TARGET_CONFLICT).getTable("Q_DEMO_PROBAND");
     answers
         .getMetadata()
@@ -103,51 +122,21 @@ class InterceptConvertJobTest extends ApiTestBase {
     answers.update(row("participant", "XA_P_S006", "start date", "not a date"));
     Map<String, String> before = snapshot(TARGET_CONFLICT);
 
-    assertEquals(ERROR, run(TARGET_CONFLICT).getStatus());
+    assertEquals(ERROR, runTarget(TARGET_CONFLICT).getStatus());
     assertEquals(before, snapshot(TARGET_CONFLICT));
   }
 
-  private static void addRow(byte[] zip, String name, String runArguments) {
-    database
-        .getSchema(SYSTEM_SCHEMA)
-        .getTable("Scripts")
-        .save(
-            row(
-                "name",
-                name,
-                "type",
-                "python",
-                "script",
-                "from intercept.job import run\n\nrun(source=\"%s\", %s)\n"
-                    .formatted(STAGING, runArguments),
-                "dependencies",
-                "requests>=2.31",
-                "outputFileExtension",
-                "csv",
-                "extraFile",
-                new BinaryFileWrapper("application/zip", "intercept.zip", zip)));
+  private static Task runTarget(String target) throws InterruptedException {
+    return run(TARGET_ROW, "--source " + STAGING + " --target " + target);
   }
 
-  private static byte[] zipOfSourceDirectory() throws IOException {
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    try (ZipOutputStream zip = new ZipOutputStream(bytes);
-        Stream<Path> files = Files.walk(SOURCE_DIR)) {
-      for (Path file :
-          files
-              .filter(Files::isRegularFile)
-              .filter(path -> !path.toString().contains(PYCACHE))
-              .toList()) {
-        zip.putNextEntry(new ZipEntry(SOURCE_DIR.relativize(file).toString()));
-        zip.write(Files.readAllBytes(file));
-        zip.closeEntry();
-      }
-    }
-    return bytes.toByteArray();
+  private static Task runCatalogue() throws InterruptedException {
+    return run(CATALOGUE_ROW, "--source " + STAGING + " --catalogue " + CATALOGUE);
   }
 
-  private static Task run(String scriptName) throws InterruptedException {
+  private static Task run(String scriptName, String parameters) throws InterruptedException {
     ScriptTask script = taskService.getScript(scriptName);
-    script.submitUser(ADMIN_USER.value());
+    script.parameters(parameters).submitUser(ADMIN_USER.value());
     Task task = taskService.getTask(taskService.submit(script));
     long deadline = System.nanoTime() + RUN_TIMEOUT.toNanos();
     while (task.getStatus() != COMPLETED && task.getStatus() != ERROR) {
