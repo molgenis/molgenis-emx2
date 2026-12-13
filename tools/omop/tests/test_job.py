@@ -10,8 +10,7 @@ import pytest
 from omop import job
 from omop.convert import ConversionError
 
-URL = "http://emx2.test"
-TOKEN = "t0ken"
+from conftest import TOKEN, URL
 
 
 def csv_text(rows):
@@ -59,14 +58,6 @@ class Server:
         (post,) = self.posts()
         with zipfile.ZipFile(io.BytesIO(post.files["file"][1])) as archive:
             return {n: archive.read(n).decode("utf-8") for n in archive.namelist()}
-
-
-@pytest.fixture(autouse=True)
-def environment(monkeypatch, tmp_path):
-    monkeypatch.setenv("MOLGENIS_URL", URL + "/")
-    monkeypatch.setenv("MOLGENIS_TOKEN", TOKEN)
-    monkeypatch.setenv("OUTPUT_FILE", str(tmp_path / "report.csv"))
-    return tmp_path / "report.csv"
 
 
 @pytest.mark.parametrize(

@@ -52,3 +52,15 @@ def source():
 def derived(model):
     tables = {p.stem: read_rows(p) for p in FIXTURE.glob("*.csv")}
     return Derived(*convert(model, tables))
+
+
+URL = "http://emx2.test"
+TOKEN = "t0ken"
+
+
+@pytest.fixture(autouse=True)
+def environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("MOLGENIS_URL", URL + "/")
+    monkeypatch.setenv("MOLGENIS_TOKEN", TOKEN)
+    monkeypatch.setenv("OUTPUT_FILE", str(tmp_path / "report.csv"))
+    return tmp_path / "report.csv"
