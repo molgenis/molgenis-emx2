@@ -5,8 +5,6 @@ import type { ICubePanel, ICubeRow } from "../../../types/cube";
 import {
   chooseChart,
   classifyPath,
-  computeNone,
-  computeRest,
   mapGroups,
   type ICubeGroup,
 } from "../../utils/cube/dimension";
@@ -15,7 +13,9 @@ import {
   buildTotalQuery,
   buildWithValueQuery,
   CUBE_PAGE_SIZE,
+  pageGroupRows,
 } from "../../utils/cube/query";
+import { assembleGroups, type IAssembledGroups } from "../../utils/cube/rest";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -24,6 +24,7 @@ import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
 
 type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
+type JobKey = "total" | "withValue" | number;
 
 interface ICubePanelProps {
   panel: ChartPanel;
@@ -33,17 +34,14 @@ interface ICubePanelProps {
   offset?: number;
 }
 
-interface IQueryLogEntry {
+interface IQueryJob {
+  key: JobKey;
   query: string;
-  response: string;
 }
 
-interface IPanelData {
+interface IPanelData extends IAssembledGroups {
   total: number;
-  groups: ICubeGroup[];
-  idByKey: Map<string, string | null>;
-  restKey: string | null;
-  hasMore: boolean;
+  offset: number;
 }
 
 const BAR_COLOR = categoricalColors[1]!;
@@ -56,7 +54,7 @@ const emit = defineEmits<{
 }>();
 
 const data = ref<IPanelData | null>(null);
-const log = ref<IQueryLogEntry[]>([]);
+const log = ref<{ query: string; response: string }[]>([]);
 const error = ref<string | null>(null);
 const loading = ref(false);
 
@@ -70,8 +68,10 @@ const chartId = computed(() =>
 const title = computed(() =>
   props.columns.map((column) => column.label ?? column.id).join(" > ")
 );
+const showsChart = computed(() => data.value && props.panel.view === "chart");
 
 let controller: AbortController | null = null;
+let pageCache = new Map<number, ICubeRow[]>();
 
 function rowsOf(response: unknown): ICubeRow[] {
   const rows =
@@ -80,89 +80,102 @@ function rowsOf(response: unknown): ICubeRow[] {
       : undefined;
   if (!Array.isArray(rows)) {
     throw new Error(
-      `The answer holds no ${rootTableId.value}_cube list. Open Show query to see it.`
+      `The response holds no ${rootTableId.value}_cube list. Open Show query to see it.`
     );
   }
   return rows;
-}
-
-function pageOffsets(): number[] {
-  if (chartKind.value === "valueBars") return [];
-  const last = Math.floor(props.offset / CUBE_PAGE_SIZE);
-  return Array.from({ length: last + 1 }, (_, i) => i * CUBE_PAGE_SIZE);
-}
-
-function buildQueries(): string[] {
-  const { filter, columns } = props;
-  const root = rootTableId.value;
-  if (chartKind.value === "valueBars") {
-    return [
-      buildTotalQuery(root, filter),
-      buildCubeQuery(root, columns, { filter }),
-    ];
-  }
-  const pages = pageOffsets().map((offset) =>
-    buildCubeQuery(root, columns, { filter, offset })
-  );
-  const withValue = overlaps.value
-    ? []
-    : [buildWithValueQuery(root, columns, filter)];
-  return [buildTotalQuery(root, filter), ...withValue, ...pages];
 }
 
 function countOf(response: unknown): number {
   return rowsOf(response)[0]?._count ?? 0;
 }
 
-function toPanelData(responses: unknown[]): IPanelData {
-  const total = countOf(responses[0]);
+function pageRows(response: unknown, pageOffset: number): ICubeRow[] {
+  const rows = rowsOf(response);
+  return chartKind.value === "valueBars"
+    ? rows
+    : pageGroupRows(rows, props.columns, pageOffset);
+}
+
+function pageOffsets(offset: number): number[] {
+  if (chartKind.value === "valueBars") return [0];
+  return Array.from(
+    { length: Math.floor(offset / CUBE_PAGE_SIZE) + 1 },
+    (_, i) => i * CUBE_PAGE_SIZE
+  );
+}
+
+function planJobs(offset: number): IQueryJob[] {
+  const { filter, columns } = props;
+  const root = rootTableId.value;
+  const jobs: IQueryJob[] = [
+    { key: "total", query: buildTotalQuery(root, filter) },
+  ];
+  if (chartKind.value !== "valueBars") {
+    jobs.push({
+      key: "withValue",
+      query: buildWithValueQuery(root, columns, filter),
+    });
+  }
+  for (const pageOffset of pageOffsets(offset)) {
+    if (pageCache.has(pageOffset)) continue;
+    const paging =
+      chartKind.value === "valueBars" ? {} : { offset: pageOffset };
+    jobs.push({
+      key: pageOffset,
+      query: buildCubeQuery(root, columns, { filter, ...paging }),
+    });
+  }
+  return jobs;
+}
+
+function toPanelData(
+  responses: Map<JobKey, unknown>,
+  offset: number
+): IPanelData {
+  const total = countOf(responses.get("total"));
+  const pages = pageOffsets(offset).map((pageOffset) => {
+    const fetched = responses.get(pageOffset);
+    const rows =
+      fetched === undefined
+        ? pageCache.get(pageOffset)
+        : pageRows(fetched, pageOffset);
+    if (rows === undefined) throw new Error(`Page ${pageOffset} is missing`);
+    return rows;
+  });
   if (chartKind.value === "valueBars") {
-    const rows = rowsOf(responses[1]);
+    const mapped = mapGroups(pages[0] ?? [], path.value);
     return {
+      ...mapped,
       total,
-      ...mapGroups(rows, path.value),
+      offset,
       restKey: null,
       hasMore: false,
+      whole: total,
+      zoomed: false,
     };
   }
-  const withValue = overlaps.value ? [] : [responses[1]];
-  const pages = responses.slice(1 + withValue.length).map(rowsOf);
-  const shown = overlaps.value ? pages.flat() : pages[pages.length - 1] ?? [];
-  const lastPage = pages[pages.length - 1] ?? [];
-  if (overlaps.value) {
-    return {
-      total,
-      ...mapGroups(shown, path.value),
-      restKey: null,
-      hasMore: lastPage.length === CUBE_PAGE_SIZE,
-    };
-  }
-  const none = computeNone(total, countOf(withValue[0]));
-  const seen = pages.flat().map((row) => row._count ?? 0);
-  const rest = computeRest("split", total, seen, none) ?? 0;
-  const noneRows: ICubeRow[] = none > 0 ? [{ _count: none }] : [];
-  const { groups, idByKey } = mapGroups([...shown, ...noneRows], path.value);
-  if (rest <= 0)
-    return { total, groups, idByKey, restKey: null, hasMore: false };
-  let restKey = "rest";
-  for (let n = 2; idByKey.has(restKey); n++) restKey = `rest (${n})`;
-  const at = groups.length - noneRows.length;
-  groups.splice(at, 0, { key: restKey, label: restKey, count: rest });
-  return { total, groups, idByKey, restKey, hasMore: false };
+  const assembled = assembleGroups(overlaps.value ? "overlap" : "split", {
+    total,
+    withValue: countOf(responses.get("withValue")),
+    pages,
+    path: path.value,
+  });
+  return { ...assembled, total, offset };
 }
 
 function describeError(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-async function load() {
+async function load(offset: number) {
   controller?.abort();
   const own = new AbortController();
   controller = own;
   loading.value = true;
-  let queries: string[];
+  let jobs: IQueryJob[];
   try {
-    queries = buildQueries();
+    jobs = planJobs(offset);
   } catch (reason) {
     console.error("Cube panel could not build its queries", reason);
     loading.value = false;
@@ -171,14 +184,14 @@ async function load() {
     return;
   }
   const settled = await Promise.allSettled(
-    queries.map((text) => props.query(text, own.signal))
+    jobs.map((job) => props.query(job.query, own.signal))
   );
   if (own.signal.aborted) return;
   loading.value = false;
-  log.value = queries.map((query, i) => {
+  log.value = jobs.map((job, i) => {
     const result = settled[i]!;
     return {
-      query,
+      query: job.query,
       response:
         result.status === "fulfilled"
           ? JSON.stringify(result.value, null, 2)
@@ -186,12 +199,17 @@ async function load() {
     };
   });
   try {
-    const responses: unknown[] = [];
-    for (const result of settled) {
+    const responses = new Map<JobKey, unknown>();
+    settled.forEach((result, i) => {
       if (result.status === "rejected") throw result.reason;
-      responses.push(result.value);
-    }
-    data.value = toPanelData(responses);
+      responses.set(jobs[i]!.key, result.value);
+    });
+    data.value = toPanelData(responses, offset);
+    jobs.forEach((job) => {
+      if (typeof job.key === "number") {
+        pageCache.set(job.key, pageRows(responses.get(job.key), job.key));
+      }
+    });
     error.value = null;
   } catch (reason) {
     console.error("Cube panel query failed", reason);
@@ -200,10 +218,28 @@ async function load() {
   }
 }
 
+const filterKey = computed(() =>
+  JSON.stringify([props.filter, path.value, rootTableId.value])
+);
+let loadedFilterKey: string | null = null;
+let loadedKey: string | null = null;
+
 watch(
-  () =>
-    JSON.stringify([props.filter, props.offset, path.value, rootTableId.value]),
-  load,
+  [filterKey, () => props.offset],
+  () => {
+    const filterChanged =
+      loadedFilterKey !== null && loadedFilterKey !== filterKey.value;
+    if (filterChanged) {
+      pageCache = new Map();
+      if (props.offset !== 0) emit("update:offset", 0);
+    }
+    const offset = filterChanged ? 0 : props.offset;
+    loadedFilterKey = filterKey.value;
+    const key = JSON.stringify([filterKey.value, offset]);
+    if (key === loadedKey) return;
+    loadedKey = key;
+    load(offset);
+  },
   { immediate: true }
 );
 
@@ -229,7 +265,7 @@ const anySelected = computed(
 function pick(key: string) {
   if (!data.value) return;
   if (key === data.value.restKey) {
-    emit("update:offset", props.offset + CUBE_PAGE_SIZE);
+    page(CUBE_PAGE_SIZE);
     return;
   }
   const id = data.value.idByKey.get(key);
@@ -239,6 +275,15 @@ function pick(key: string) {
     : [...selectedIds.value, id];
   emit("update:panel", { ...props.panel, selected });
 }
+
+function page(step: number) {
+  if (!data.value || loading.value) return;
+  emit("update:offset", Math.max(0, data.value.offset + step));
+}
+
+const selectedLabels = computed(() =>
+  (data.value?.groups ?? []).filter(isSelected).map((group) => group.label)
+);
 
 function setView(view: ChartPanel["view"]) {
   emit("update:panel", { ...props.panel, view });
@@ -250,14 +295,26 @@ const pieData = computed<Record<string, number>>(() =>
   )
 );
 
+const groupColors = new Map<string, string>();
+
+function colorOf(key: string): string {
+  let color = groupColors.get(key);
+  if (color === undefined) {
+    color = categoricalColors[groupColors.size % categoricalColors.length]!;
+    groupColors.set(key, color);
+  }
+  return color;
+}
+
 const pieColors = computed<Record<string, string>>(() =>
   Object.fromEntries(
-    (data.value?.groups ?? []).map((group, i) => [
-      group.key,
-      anySelected.value && !isSelected(group)
-        ? mutedColor
-        : categoricalColors[i % categoricalColors.length]!,
-    ])
+    (data.value?.groups ?? []).map((group) => {
+      const color = colorOf(group.key);
+      return [
+        group.key,
+        anySelected.value && !isSelected(group) ? mutedColor : color,
+      ];
+    })
   )
 );
 
@@ -271,7 +328,7 @@ const barData = computed(() =>
 );
 
 function share(group: ICubeGroup): string {
-  const total = data.value?.total ?? 0;
+  const total = data.value?.whole ?? 0;
   return total > 0
     ? `${(((group.count ?? 0) / total) * 100).toFixed(1)}%`
     : "–";
@@ -281,19 +338,16 @@ function share(group: ICubeGroup): string {
 <template>
   <section
     class="border border-theme rounded-3px p-4 bg-content text-record-value"
-    :aria-labelledby="`${chartId}-title`"
+    :aria-label="title"
     :aria-busy="loading"
   >
-    <header class="flex items-center justify-between gap-2 mb-2">
-      <h3
-        :id="`${chartId}-title`"
-        class="text-record-heading font-bold"
-        :class="{ 'sr-only': data && panel.view === 'chart' }"
-      >
+    <header class="flex items-center gap-2 mb-2">
+      <h3 v-if="!showsChart" class="text-record-heading font-bold">
         {{ title }}
       </h3>
       <Button
         v-if="data"
+        class="ml-auto"
         type="text"
         size="small"
         :label="panel.view === 'chart' ? 'Show table' : 'Show chart'"
@@ -307,9 +361,15 @@ function share(group: ICubeGroup): string {
 
     <template v-else-if="data">
       <p class="mb-2">Total: {{ data.total }}</p>
+      <p v-if="data.zoomed" class="mb-2">
+        Within the other {{ data.whole }} of {{ data.total }}
+      </p>
       <p v-if="overlaps" class="mb-2 text-sm">
-        A record can be in more than one group, so the fractions can add up to
-        more than 100%.
+        A record can be in more than one group, so the shares can add up to more
+        than 100%.
+      </p>
+      <p v-if="selectedLabels.length" class="mb-2">
+        Selected: {{ selectedLabels.join(", ") }}
       </p>
 
       <table v-if="panel.view === 'table'" class="w-full text-left">
@@ -372,18 +432,20 @@ function share(group: ICubeGroup): string {
 
       <div class="flex gap-2 mt-2">
         <Button
-          v-if="offset > 0 && !overlaps"
+          v-if="data.offset > 0 && !overlaps"
           type="text"
           size="small"
           label="Back"
-          @click="emit('update:offset', Math.max(0, offset - CUBE_PAGE_SIZE))"
+          :disabled="loading"
+          @click="page(-CUBE_PAGE_SIZE)"
         />
         <Button
           v-if="data.hasMore"
           type="text"
           size="small"
           label="Show more"
-          @click="emit('update:offset', offset + CUBE_PAGE_SIZE)"
+          :disabled="loading"
+          @click="page(CUBE_PAGE_SIZE)"
         />
       </div>
     </template>
