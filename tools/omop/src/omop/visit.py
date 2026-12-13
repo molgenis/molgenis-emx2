@@ -13,7 +13,6 @@ SYSTEM_COLUMNS = 6
 POSTGRES_COLUMNS = 1600
 VALUE_TYPES = {"value_as_number": "decimal", "value_as_concept_id": "ontology", "value_as_string": "string"}
 PANEL = "Panel contains"
-VALUE_NAME_LIMIT = 50 - len(VISIT) - len("value_concept")
 
 Multi = namedtuple("Multi", "name table type concepts ontology")
 
@@ -28,16 +27,6 @@ def panel_of(tables, concepts, used):
     return {c: min(panels_of[c], key=lambda p: (-held[p], int(p))) for c in used if panels_of[c]}
 
 
-def value_limit(field):
-    """The longest column name that keeps the foreign key and index names of a ref column within 63 bytes."""
-    return VALUE_NAME_LIMIT if field == "value_as_concept_id" else IDENTIFIER_LIMIT
-
-
-def multiselect_limit(ontology, target):
-    """The longest column name that keeps the update trigger, delete trigger and constraint names of a ref_array column within 63 bytes."""
-    return min(49 - len(ontology) - len(VISIT), 57 - len(target) - len(VISIT))
-
-
 class VisitColumns:
     """The columns the facts add to the visit table: named, ordered and typed, and what each visit holds in them."""
 
@@ -49,7 +38,7 @@ class VisitColumns:
         self.valued = sorted((c for c, s in plan.shapes.items() if s.field), key=int)
         panels = panel_of(run.tables, concepts, self.valued)
         headings = {p: identifier(concepts[p]["concept_name"], p, IDENTIFIER_LIMIT, used) for p in sorted(set(panels.values()), key=int)}
-        self.names = {c: identifier(concepts[c]["concept_name"], c, value_limit(plan.shapes[c].field), used) for c in self.valued}
+        self.names = {c: identifier(concepts[c]["concept_name"], c, IDENTIFIER_LIMIT, used) for c in self.valued}
         self.labels = {headings[p]: concepts[p]["concept_name"] for p in headings}
         by_heading = defaultdict(list)
         for concept in self.valued:
@@ -74,14 +63,12 @@ class VisitColumns:
         for table, event in EVENTS.items():
             for group in sorted(g for g in groups if g[0] == table):
                 ontology = event.plural.lower()
-                name = self.multiselect_name(event.plural, group[1], typed[table] > 1, multiselect_limit(ontology, self.run.target), used)
+                name = self.multiselect_name(event.plural, group[1], typed[table] > 1, used)
                 multis.append(Multi(name, table, group[1], sorted(groups[group], key=int), ontology))
         return multis
 
-    def multiselect_name(self, plural, type_concept, typed, limit, used):
+    def multiselect_name(self, plural, type_concept, typed, used):
         name = f"{plural} {type_concept}" if typed else plural
-        if len(name) > limit:
-            raise ConversionError(f"the name of the target schema '{self.run.target}' leaves no room for the multiselect {name}")
         used.add(slug(name))
         return name
 
