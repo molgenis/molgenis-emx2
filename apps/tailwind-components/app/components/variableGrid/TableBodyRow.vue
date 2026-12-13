@@ -117,11 +117,11 @@ const emit = defineEmits<{
         v-if="variable?.parentVariable && depth > 0"
         aria-hidden="true"
         class="pointer-events-none absolute inset-y-0 border-l"
-        :style="{ left: `calc(0.5rem + ${depth * 1.25 - 0.6}rem)` }"
+        :style="{ left: `calc(1rem + ${depth * 1.25 - 0.6}rem)` }"
       ></span>
       <span
         class="flex max-h-14 items-center gap-2 overflow-hidden"
-        :style="{ paddingLeft: `${depth * 1.25}rem` }"
+        :style="{ paddingLeft: `${depth * 1.25 + 0.5}rem` }"
       >
         <InputCheckbox
           size="small"

@@ -1041,18 +1041,23 @@ describe("variable grid table", () => {
       });
     });
 
-    it("indents each variable as far as the heading above it", async () => {
+    it("puts each variable checkbox under the caret of the heading above it", async () => {
       const grid = await mountStack();
-      let heading: string | undefined;
-      const pairs: [string | undefined, string | undefined][] = [];
+      const rem = (h: DOMWrapper<Element>) =>
+        Number(
+          /padding-left: ([\d.]+)rem/.exec(
+            h.find("span").attributes("style") ?? ""
+          )?.[1]
+        );
+      let heading = NaN;
+      const pairs: [number, number][] = [];
       for (const h of grid.findAll("tbody th[scope=row]")) {
-        const padding = h.find("span").attributes("style");
-        if (h.attributes("colspan")) heading = padding;
-        else if (/^v\d/.test(rowName(h))) pairs.push([padding, heading]);
+        if (h.attributes("colspan")) heading = rem(h);
+        else if (/^v\d/.test(rowName(h))) pairs.push([rem(h), heading]);
       }
       expect(pairs.length).toBeGreaterThan(0);
-      for (const [variable, above] of pairs) expect(variable).toBe(above);
-      expect(pairs.map(([v]) => v)).not.toContain("padding-left: 0rem;");
+      for (const [variable, above] of pairs) expect(variable).toBe(above + 0.5);
+      expect(pairs.some(([, above]) => above > 0)).toBe(true);
     });
 
     const clickHeading = async (grid: Grid, name: string) => {

@@ -520,6 +520,10 @@ function rowKey(row: TableRow): string {
 function indent(depth: number) {
   return { paddingLeft: `${depth * 1.25}rem` };
 }
+// 0.5rem is the px-2 of the heading's caret Button, so a row's checkbox sits under the caret
+function rowIndent(depth: number) {
+  return { paddingLeft: `${depth * 1.25 + 0.5}rem` };
+}
 
 const DEFAULT_VIEWPORT = 800;
 const scrollTop = ref(0);
@@ -1192,7 +1196,7 @@ const columnCount = (event: string) =>
                 >
                   <span
                     class="inline-flex items-center gap-2"
-                    :style="indent(row.depth)"
+                    :style="rowIndent(row.depth)"
                   >
                     <InputCheckbox
                       size="small"
