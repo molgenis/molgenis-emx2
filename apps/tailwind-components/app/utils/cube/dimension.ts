@@ -1,4 +1,6 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
+import { BOOL_LABELS } from "../filterUtils";
+import { leafKind } from "./leaf";
 import type { CubeValue, ICubeRow } from "../../../types/cube";
 
 export type PathKind = "split" | "overlap";
@@ -18,12 +20,6 @@ const LIST_TYPES = new Set<string>([
   "CHECKBOX",
   "ENUM_ARRAY",
   "BOOL_ARRAY",
-]);
-const DATE_TYPES = new Set<string>([
-  "DATE",
-  "DATE_ARRAY",
-  "DATETIME",
-  "DATETIME_ARRAY",
 ]);
 export const NONE_LABEL = "none";
 
@@ -51,15 +47,17 @@ export function readDimensionValue(row: ICubeRow, path: string[]): CubeValue {
   return value ?? null;
 }
 
+export function isListColumn(column: IColumn): boolean {
+  return LIST_TYPES.has(column.columnType);
+}
+
 export function classifyPath(columns: IColumn[]): PathKind {
-  return columns.some((column) => LIST_TYPES.has(column.columnType))
-    ? "overlap"
-    : "split";
+  return columns.some(isListColumn) ? "overlap" : "split";
 }
 
 export function chooseChart(columns: IColumn[]): ChartKind {
   const leaf = columns[columns.length - 1];
-  if (leaf && DATE_TYPES.has(leaf.columnType)) return "valueBars";
+  if (leaf && leafKind(leaf.columnType) === "date") return "valueBars";
   return classifyPath(columns) === "split" ? "pie" : "bars";
 }
 
@@ -80,8 +78,22 @@ export function computeRest(
   return total - shown.reduce((sum, count) => sum + count, 0) - none;
 }
 
+export function computeNone(total: number, withValue: number): number {
+  return total - withValue;
+}
+
+function firstScalar(row: ICubeRow): CubeValue | undefined {
+  const key = Object.keys(row).find(
+    (field) => !field.startsWith("_") && typeof row[field] === "string"
+  );
+  return key === undefined ? undefined : row[key];
+}
+
 function groupOf(value: CubeValue): { id: string | null; label: string } {
   if (value === null) return { id: null, label: NONE_LABEL };
+  if (typeof value === "boolean") {
+    return { id: String(value), label: BOOL_LABELS[String(value)] as string };
+  }
   if (typeof value !== "object") {
     return { id: String(value), label: String(value) };
   }
@@ -89,9 +101,9 @@ function groupOf(value: CubeValue): { id: string | null; label: string } {
     const label = rangeLabel(value);
     return { id: label, label };
   }
-  const name = value.name;
+  const name = value.name ?? firstScalar(value);
   if (typeof name !== "string") {
-    throw new Error("A cube group has no name to use as its label");
+    throw new Error("A cube group has no name or key to use as its label");
   }
   return { id: name, label: name };
 }

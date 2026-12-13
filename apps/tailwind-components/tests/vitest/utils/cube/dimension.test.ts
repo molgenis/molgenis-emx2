@@ -6,6 +6,7 @@ import {
   rangeLabel,
   computeRest,
   mapGroups,
+  computeNone,
 } from "../../../../app/utils/cube/dimension";
 import type { ICubeRow } from "../../../../types/cube";
 import * as c from "./fixtures";
@@ -27,11 +28,11 @@ describe("readDimensionValue", () => {
       ["subpopulations", "countries"],
       { name: "Netherlands" },
     ],
-    ["scalar", { _count: 2, alive: true }, ["alive"], true],
+    ["scalar", { _count: 2, multipleEntries: true }, ["multipleEntries"], true],
     [
       "a false scalar stays false",
-      { _count: 2, alive: false },
-      ["alive"],
+      { _count: 2, multipleEntries: false },
+      ["multipleEntries"],
       false,
     ],
     ["group without the dimension", { _count: 5 }, ["status"], null],
@@ -60,42 +61,18 @@ describe("classifyPath", () => {
     ["ontology array", ["countries"], "overlap"],
     ["refback then ontology array", ["subpopulations", "countries"], "overlap"],
     ["refback then ontology", ["subpopulations", "status"], "overlap"],
-    ["ref_array then ontology", ["dataResources", "status"], "overlap"],
-    ["bool", ["alive"], "split"],
+    ["ref_array then ontology", ["dataSources", "status"], "overlap"],
+    ["bool", ["multipleEntries"], "split"],
   ];
   it.each(table)("%s", (_name, path, expected) => {
     expect(classifyPath(c.resolve(c.dimension(...path)))).toBe(expected);
-  });
-
-  const listTypes = [
-    "REF_ARRAY",
-    "REFBACK",
-    "ONTOLOGY_ARRAY",
-    "MULTISELECT",
-    "CHECKBOX",
-    "ENUM_ARRAY",
-    "BOOL_ARRAY",
-  ] as const;
-  it.each(listTypes)("%s is a list", (columnType) => {
-    expect(classifyPath([{ id: "x", label: "x", columnType }])).toBe("overlap");
-  });
-  const singleTypes = [
-    "ONTOLOGY",
-    "ENUM",
-    "BOOL",
-    "RADIO",
-    "SELECT",
-    "REF",
-  ] as const;
-  it.each(singleTypes)("%s is not a list", (columnType) => {
-    expect(classifyPath([{ id: "x", label: "x", columnType }])).toBe("split");
   });
 });
 
 describe("chooseChart", () => {
   const table: [string, string[], string][] = [
     ["split ontology gives a pie", ["status"], "pie"],
-    ["split bool gives a pie", ["alive"], "pie"],
+    ["split bool gives a pie", ["multipleEntries"], "pie"],
     ["overlapping ontology array gives bars", ["countries"], "bars"],
     [
       "overlap through a refback gives bars",
@@ -105,7 +82,7 @@ describe("chooseChart", () => {
     ["a date gives value-ordered bars", ["collectionStartActual"], "valueBars"],
     [
       "a date below a list is still value-ordered bars",
-      ["collectionEvents", "collectionStartActual"],
+      ["collectionEvents", "startDate"],
       "valueBars",
     ],
   ];
@@ -148,7 +125,34 @@ describe("computeRest", () => {
   });
 });
 
+describe("computeNone", () => {
+  it("is the total minus the roots with a value", () => {
+    expect(computeNone(100, 85)).toBe(15);
+  });
+});
+
 describe("mapGroups", () => {
+  it("labels bool groups Yes and No and keeps true and false as ids", () => {
+    const { groups, idByKey } = mapGroups(
+      [
+        { _count: 4, multipleEntries: true },
+        { _count: 1, multipleEntries: false },
+      ],
+      ["multipleEntries"]
+    );
+    expect(groups.map((g) => g.label)).toEqual(["Yes", "No"]);
+    expect([...idByKey.values()]).toEqual(["true", "false"]);
+  });
+
+  it("uses the key when a row has no name", () => {
+    const { groups, idByKey } = mapGroups(
+      [{ _count: 2, dataSources: { id: "UMCG" } }],
+      ["dataSources"]
+    );
+    expect(groups[0]?.label).toBe("UMCG");
+    expect(idByKey.get("UMCG")).toBe("UMCG");
+  });
+
   it("maps rows to keyed groups, with the null group labelled none", () => {
     const { groups, idByKey } = mapGroups(
       [

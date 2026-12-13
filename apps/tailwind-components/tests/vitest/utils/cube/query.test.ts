@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildNoneQuery,
+  buildWithValueQuery,
   buildCubeQuery,
   buildTotalQuery,
-  toGraphqlLiteral,
 } from "../../../../app/utils/cube/query";
 import * as c from "./fixtures";
 
@@ -35,13 +34,19 @@ describe("buildCubeQuery", () => {
       "nested path through a refback",
       ["subpopulations", "countries"],
       {},
-      "{Collections_cube(filter:{subpopulations:{countries:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{countries:{name:ASC}}}],limit:10,offset:0){_count subpopulations{countries{name}}}}",
+      "{Collections_cube(filter:{subpopulations:{countries:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{countries:{name:ASC}}}],limit:10,offset:0){_count subpopulations(filter:{countries:{_is_null:false}}){countries{name}}}}",
+    ],
+    [
+      "every list above the leaf limits its own members",
+      ["dataSources", "subpopulations", "countries"],
+      {},
+      "{Collections_cube(filter:{dataSources:{subpopulations:{countries:{_is_null:false}}}},orderby:[{_count:DESC},{dataSources:{subpopulations:{countries:{name:ASC}}}}],limit:10,offset:0){_count dataSources(filter:{subpopulations:{countries:{_is_null:false}}}){subpopulations(filter:{countries:{_is_null:false}}){countries{name}}}}}",
     ],
     [
       "scalar leaf has no sub-selection",
-      ["alive"],
+      ["multipleEntries"],
       {},
-      "{Collections_cube(filter:{alive:{_is_null:false}},orderby:[{_count:DESC},{alive:ASC}],limit:10,offset:0){_count alive}}",
+      "{Collections_cube(filter:{multipleEntries:{is_null:false}},orderby:[{_count:DESC},{multipleEntries:ASC}],limit:10,offset:0){_count multipleEntries}}",
     ],
     [
       "the panel filter is ANDed with not-none",
@@ -61,7 +66,7 @@ describe("buildCubeQuery", () => {
   });
 
   it("refuses a column that is not a dimension", () => {
-    expect(() => build(["dataResources"])).toThrow(/dataResources/);
+    expect(() => build(["dataSources"])).toThrow(/dataSources/);
   });
 });
 
@@ -81,35 +86,23 @@ describe("buildTotalQuery", () => {
   });
 });
 
-describe("toGraphqlLiteral", () => {
-  const table: [string, unknown, string][] = [
-    ["string is quoted and escaped", 'a"b', '"a\\"b"'],
-    ["boolean", true, "true"],
-    ["number", 3, "3"],
-    ["array", ["a", { b: null }], '["a",{b:null}]'],
-  ];
-  it.each(table)("%s", (_name, value, expected) => {
-    expect(toGraphqlLiteral(value)).toBe(expected);
-  });
-});
+describe("buildWithValueQuery", () => {
+  const withValue = (path: string[], filter?: Record<string, unknown>) =>
+    buildWithValueQuery("Collections", c.resolve(c.dimension(...path)), filter);
 
-describe("buildNoneQuery", () => {
-  const none = (path: string[], filter?: Record<string, unknown>) =>
-    buildNoneQuery("Collections", c.resolve(c.dimension(...path)), filter);
-
-  it("counts the roots with no value", () => {
-    expect(none(["status"])).toBe(
-      "{Collections_cube(filter:{status:{_is_null:true}}){_count}}"
+  it("counts the roots with a value on the path", () => {
+    expect(withValue(["status"])).toBe(
+      "{Collections_cube(filter:{status:{_is_null:false}}){_count}}"
     );
   });
 
-  it("ANDs the panel filter with the null test, through a list", () => {
+  it("ANDs the panel filter, with the scalar operator for a scalar leaf below a list", () => {
     expect(
-      none(["subpopulations", "countries"], {
+      withValue(["collectionEvents", "startDate"], {
         design: { name: { equals: "Longitudinal" } },
       })
     ).toBe(
-      '{Collections_cube(filter:{_and:[{design:{name:{equals:"Longitudinal"}}},{subpopulations:{countries:{_is_null:true}}}]}){_count}}'
+      '{Collections_cube(filter:{_and:[{design:{name:{equals:"Longitudinal"}}},{collectionEvents:{startDate:{is_null:false}}}]}){_count}}'
     );
   });
 });

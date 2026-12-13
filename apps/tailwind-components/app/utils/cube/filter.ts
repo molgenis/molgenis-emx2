@@ -1,40 +1,22 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
+import { leafKind, nestedFilter, nullOperator, splitLeaf } from "./leaf";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 
 export type CubeFilter = Record<string, unknown>;
 export type ResolveDimension = (dimension: ICubeDimension) => IColumn[];
-
-const NAMED_TYPES = new Set<string>([
-  "ONTOLOGY",
-  "ONTOLOGY_ARRAY",
-  "RADIO",
-  "CHECKBOX",
-]);
-const BOOL_TYPES = new Set<string>(["BOOL", "BOOL_ARRAY"]);
-const ENUM_TYPES = new Set<string>(["ENUM", "ENUM_ARRAY"]);
-const DATE_TYPES = new Set<string>([
-  "DATE",
-  "DATE_ARRAY",
-  "DATETIME",
-  "DATETIME_ARRAY",
-]);
 
 export function groupFilter(
   columns: IColumn[],
   id: string | null,
   drillTerm?: string
 ): CubeFilter {
-  const leaf = columns[columns.length - 1];
-  if (!leaf) throw new Error("A cube dimension needs at least one column");
-  const above = columns.slice(0, -1).map((column) => column.id);
-  return wrap(above, { [leaf.id]: leafFilter(leaf, id, drillTerm) });
+  const { leaf, above } = splitLeaf(columns);
+  return nestedFilter([...above, leaf.id], leafFilter(leaf, id, drillTerm));
 }
 
 export function nullFilter(columns: IColumn[], isNull: boolean): CubeFilter {
-  const leaf = columns[columns.length - 1];
-  if (!leaf) throw new Error("A cube dimension needs at least one column");
-  const above = columns.slice(0, -1).map((column) => column.id);
-  return wrap(above, { [leaf.id]: { _is_null: isNull } });
+  const { leaf, above } = splitLeaf(columns);
+  return nestedFilter([...above, leaf.id], { [nullOperator(leaf)]: isNull });
 }
 
 export function andFilters(
@@ -61,19 +43,25 @@ export function buildRootFilter(
 }
 
 function leafFilter(leaf: IColumn, id: string | null, drillTerm?: string) {
-  if (id === null) return { _is_null: true };
-  if (NAMED_TYPES.has(leaf.columnType)) {
-    const classifiedFurther = drillTerm !== undefined && id !== drillTerm;
-    return classifiedFurther
-      ? { _match_any_including_children: [id] }
-      : { name: { equals: id } };
+  if (id === null) return { [nullOperator(leaf)]: true };
+  switch (leafKind(leaf.columnType)) {
+    case "term": {
+      const classifiedFurther = drillTerm !== undefined && id !== drillTerm;
+      return classifiedFurther
+        ? { _match_any_including_children: [id] }
+        : { name: { equals: id } };
+    }
+    case "bool":
+      return { equals: id === "true" };
+    case "enum":
+      return { equals: id };
+    case "date":
+      return { between: yearBounds(leaf, id) };
+    case "other":
+      throw new Error(
+        `Column ${leaf.id} of type ${leaf.columnType} cannot be selected as a cube group`
+      );
   }
-  if (BOOL_TYPES.has(leaf.columnType)) return { equals: id === "true" };
-  if (ENUM_TYPES.has(leaf.columnType)) return { equals: id };
-  if (DATE_TYPES.has(leaf.columnType)) return { between: yearBounds(leaf, id) };
-  throw new Error(
-    `Column ${leaf.id} of type ${leaf.columnType} cannot be selected as a cube group`
-  );
 }
 
 function yearBounds(leaf: IColumn, id: string): [string, string] {
@@ -81,13 +69,9 @@ function yearBounds(leaf: IColumn, id: string): [string, string] {
     throw new Error(`Column ${leaf.id}: ${id} is not a year`);
   }
   if (leaf.columnType.startsWith("DATETIME")) {
-    return [`${id}-01-01T00:00:00`, `${id}-12-31T23:59:59.999`];
+    return [`${id}-01-01T00:00:00`, `${id}-12-31T23:59:59.999999`];
   }
   return [`${id}-01-01`, `${id}-12-31`];
-}
-
-function wrap(path: string[], inner: CubeFilter): CubeFilter {
-  return path.reduceRight<CubeFilter>((acc, id) => ({ [id]: acc }), inner);
 }
 
 function rootOf(panel: ICubePanel): string {
@@ -109,16 +93,19 @@ function selectionFilter(
     );
   }
   const rows = resolve(panel.rows);
-  const columns = panel.columns ? resolve(panel.columns) : [];
+  const columnDimension = panel.columns;
   return andFilters(
     combine(
       "_or",
       panel.selected.rows.map((id) => groupFilter(rows, id))
     ),
-    combine(
-      "_or",
-      panel.selected.columns.map((id) => groupFilter(columns, id))
-    )
+    columnDimension &&
+      combine(
+        "_or",
+        panel.selected.columns.map((id) =>
+          groupFilter(resolve(columnDimension), id)
+        )
+      )
   );
 }
 
