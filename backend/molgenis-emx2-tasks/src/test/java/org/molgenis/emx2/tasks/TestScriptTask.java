@@ -12,6 +12,7 @@ import static org.molgenis.emx2.tasks.TaskStatus.ERROR;
 import java.io.File;
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.net.URL;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -26,6 +27,7 @@ import org.molgenis.emx2.sql.SqlDatabase;
 
 @Tag("slow")
 public class TestScriptTask {
+  private static final URL LOCALHOST = localhostUrl();
   private static final Username SUBMIT_USER = new Username("TestScriptTaskUser");
   private static final Username FLAGGED_ADMIN = new Username("TestScriptTaskAdmin");
 
@@ -108,8 +110,7 @@ print('unreachable')
 
   @Test
   public void testPythonExtraFiles() throws MalformedURLException, InterruptedException {
-    TaskServiceInDatabase taskService =
-        new TaskServiceInDatabase(SYSTEM_SCHEMA, URI.create("http://localhost:8080/").toURL());
+    TaskServiceInDatabase taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, () -> LOCALHOST);
 
     SqlDatabase database = new SqlDatabase(true);
     database.becomeAdmin();
@@ -144,8 +145,7 @@ print('unreachable')
 
   @Test
   public void testPythonExtraFiles_shouldFail() throws MalformedURLException, InterruptedException {
-    TaskServiceInDatabase taskService =
-        new TaskServiceInDatabase(SYSTEM_SCHEMA, URI.create("http://localhost:8080/").toURL());
+    TaskServiceInDatabase taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, () -> LOCALHOST);
 
     SqlDatabase database = new SqlDatabase(true);
     database.becomeAdmin();
@@ -264,7 +264,7 @@ print('unreachable')
     SqlDatabase database = new SqlDatabase(true);
     database.becomeAdmin();
     database.dropCreateSchema(schemaName);
-    TaskServiceInDatabase taskService = new TaskServiceInDatabase(schemaName, null);
+    TaskServiceInDatabase taskService = new TaskServiceInDatabase(schemaName, () -> null);
     for (Username user : List.of(SUBMIT_USER, FLAGGED_ADMIN)) {
       if (!database.hasUser(user)) {
         database.addUser(user);
@@ -344,7 +344,7 @@ print('unreachable')
   }
 
   private static Task runToEnd(Task task) throws InterruptedException {
-    return runToEnd(new TaskServiceInDatabase(SYSTEM_SCHEMA, null), task);
+    return runToEnd(new TaskServiceInDatabase(SYSTEM_SCHEMA, () -> null), task);
   }
 
   private static Task runToEnd(TaskService taskService, Task task) throws InterruptedException {
@@ -353,5 +353,13 @@ print('unreachable')
       Thread.sleep(100);
     }
     return submitted;
+  }
+
+  private static URL localhostUrl() {
+    try {
+      return URI.create("http://localhost:8080/").toURL();
+    } catch (MalformedURLException e) {
+      throw new IllegalStateException(e);
+    }
   }
 }
