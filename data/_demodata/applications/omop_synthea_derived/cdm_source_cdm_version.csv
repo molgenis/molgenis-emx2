@@ -1,2 +1,0 @@
-name,label,code,codesystem,ontologyTermURI,tags
-OMOP CDM Version 5 4 0,OMOP CDM Version 5.4.0,CDM v5.4.0,CDM,https://athena.ohdsi.org/search-terms/terms/756265,"domain:Metadata,class:CDM"

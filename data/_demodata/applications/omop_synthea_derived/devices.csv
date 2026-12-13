@@ -1,2 +1,0 @@
-name,label,code,codesystem,ontologyTermURI,tags
-Implantable defibrillator,Implantable defibrillator,72506001,SNOMED,https://athena.ohdsi.org/search-terms/terms/4217646,"domain:Device,class:Physical Object"
