@@ -34,7 +34,7 @@ import {
   headingStack,
   isSearching,
   nextHeading,
-  openTopicState,
+  openTopicAlongside,
   otherGroupName,
   otherGroups,
   refOf,
@@ -588,7 +588,7 @@ async function goToTopic(name: string) {
       [...searchCollapsed.value].filter((n) => !path.has(n))
     );
   } else {
-    topicState.value = openTopicState(
+    topicState.value = openTopicAlongside(
       topicState.value,
       name,
       topics.value,

@@ -418,10 +418,15 @@ export function expandedTopics(
   available: ReadonlySet<string>
 ): Set<string> {
   const main = resolveMain(state, defaultMain, available);
-  if (main === undefined) return new Set();
-  const open = new Set([main]);
+  const roots = new Set(
+    [...state.opened].filter(
+      (name) => rootOf(name, topics) === name && available.has(name)
+    )
+  );
+  if (main !== undefined) roots.add(main);
+  const open = new Set(roots);
   for (const name of state.opened) {
-    if (rootOf(name, topics) === main) open.add(name);
+    if (roots.has(rootOf(name, topics))) open.add(name);
   }
   return open;
 }
@@ -463,6 +468,29 @@ export function openTopicState(
   return { main, opened };
 }
 
+export function openTopicAlongside(
+  state: ITopicOpen,
+  topic: string,
+  topics: ITopic[],
+  order: string[],
+  defaultMain: string | undefined,
+  holdsParents: ReadonlySet<string> = new Set()
+): ITopicOpen {
+  const root = rootOf(topic, topics);
+  const current = state.main === undefined ? defaultMain : state.main;
+  const added = openTopicState(
+    { main: root, opened: new Set() },
+    topic,
+    topics,
+    order,
+    undefined,
+    holdsParents
+  ).opened;
+  const opened = new Set([...state.opened, ...added]);
+  if (current != null && current !== root) opened.add(root);
+  return { main: current ?? root, opened };
+}
+
 export function toggleTopicState(
   state: ITopicOpen,
   topic: string,
@@ -473,17 +501,9 @@ export function toggleTopicState(
   holdsParents: ReadonlySet<string> = new Set()
 ): ITopicOpen {
   if (!expanded) {
-    return openTopicState(
-      state,
-      topic,
-      topics,
-      order,
-      defaultMain,
-      holdsParents
-    );
-  }
-  if (rootOf(topic, topics) === topic) {
-    return { main: null, opened: state.opened };
+    const open =
+      rootOf(topic, topics) === topic ? openTopicState : openTopicAlongside;
+    return open(state, topic, topics, order, defaultMain, holdsParents);
   }
   const below = new Set(
     topics
@@ -492,7 +512,7 @@ export function toggleTopicState(
   );
   const current = state.main === undefined ? defaultMain : state.main;
   return {
-    main: current,
+    main: current === topic ? null : current,
     opened: new Set([...state.opened].filter((name) => !below.has(name))),
   };
 }
