@@ -463,41 +463,6 @@ export function openTopicState(
   return { main, opened };
 }
 
-export function openTopicExclusive(
-  state: ITopicOpen,
-  topic: string,
-  topics: ITopic[],
-  order: string[],
-  defaultMain: string | undefined,
-  holdsParents: ReadonlySet<string> = new Set()
-): ITopicOpen {
-  const next = openTopicState(
-    state,
-    topic,
-    topics,
-    order,
-    defaultMain,
-    holdsParents
-  );
-  const parent = topics.find((t) => t.name === topic)?.parent?.name;
-  const closing = new Set(
-    topics
-      .filter(
-        (t) =>
-          t.name !== topic && t.parent?.name === parent && parent !== undefined
-      )
-      .flatMap((t) =>
-        topics
-          .map((x) => x.name)
-          .filter((name) => topicPath(name, topics).includes(t.name))
-      )
-  );
-  return {
-    main: next.main,
-    opened: new Set([...next.opened].filter((n) => !closing.has(n))),
-  };
-}
-
 export function toggleTopicState(
   state: ITopicOpen,
   topic: string,

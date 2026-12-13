@@ -34,7 +34,6 @@ import {
   headingStack,
   isSearching,
   nextHeading,
-  openTopicExclusive,
   openTopicState,
   otherGroupName,
   otherGroups,
@@ -589,7 +588,7 @@ async function goToTopic(name: string) {
       [...searchCollapsed.value].filter((n) => !path.has(n))
     );
   } else {
-    topicState.value = openTopicExclusive(
+    topicState.value = openTopicState(
       topicState.value,
       name,
       topics.value,
@@ -760,6 +759,7 @@ function syncStickyOffsets() {
   }px`;
   padded.style.scrollPaddingLeft = `${corner.offsetWidth}px`;
   viewport.value = viewHeight();
+  gridTop.value = tableTop();
   headerHeight.value = head.offsetHeight || 0;
   measureWidth();
 }

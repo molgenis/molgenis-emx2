@@ -1470,13 +1470,18 @@ describe("variable grid table", () => {
       expect(grid.find("[data-grid-pin] button").exists()).toBe(false);
     });
 
-    it("closes the open sibling when the pinned heading opens its sibling", async () => {
+    it("keeps the open sibling open when the pinned heading opens the next one", async () => {
       const grid = await mountStack();
-      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
+      await clickHeading(grid, "Sub1b");
+      await flushPromises();
+      expect(shownNames(grid)).toEqual(["v1", "v2"]);
       await scrollPageTo(0, 200);
+      expect(grid.find("[data-grid-pin]").attributes("data-pin-topic")).toBe(
+        "Sub1b"
+      );
       await grid.find("[data-grid-pin] button").trigger("click");
       await flushPromises();
-      expect(shownNames(grid)).toEqual(["v3"]);
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3"]);
     });
   });
 });
