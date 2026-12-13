@@ -590,7 +590,14 @@ async function goToTopic(name: string) {
   }
   await nextTick();
   await revealHeading(name);
+  flashTopic.value = name;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => (flashTopic.value = undefined), 600);
 }
+const flashTopic = ref<string>();
+let flashTimer: ReturnType<typeof setTimeout> | undefined;
+const flashClass = (topic: string) =>
+  flashTopic.value === topic ? "!bg-hover" : "transition-colors duration-1000";
 async function revealHeading(name: string) {
   const index = body.value.findIndex(
     (r) => r.kind === "topic" && r.topic === name
@@ -1048,6 +1055,7 @@ const columnCount = (event: string) =>
                   :key="entry.name"
                   :data-stack-topic="entry.name"
                   class="flex h-14 items-center border-b bg-content px-2 text-left font-bold text-title-contrast"
+                  :class="flashClass(entry.name)"
                 >
                   <span
                     class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] inline-flex items-center gap-2"
@@ -1130,7 +1138,7 @@ const columnCount = (event: string) =>
                 :aria-expanded="looksOpen(row.topic, row.collapsed)"
                 :aria-busy="busyTopic === row.topic || undefined"
                 class="h-14 relative after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none bg-content px-2 py-0 text-left font-bold text-title-contrast"
-                :class="focusRing"
+                :class="[focusRing, flashClass(row.topic)]"
                 @keydown.enter.self.prevent="toggleTopic(row.topic)"
                 @keydown.space.exact.self.prevent="
                   toggle({ kind: 'topic', topic: row.topic })
