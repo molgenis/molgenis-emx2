@@ -757,7 +757,27 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private WithStep withCtes() {
-      return jooq.with(perVariable == null ? List.of(flatCte()) : perVariableCtes());
+      if (perVariable != null) {
+        return jooq.with(perVariableCtes());
+      }
+      List<CommonTableExpression<?>> ctes = new ArrayList<>();
+      if (selectsRootsOnce()) {
+        ctes.add(selectedRootsCte());
+      }
+      ctes.add(flatCte());
+      return jooq.with(ctes);
+    }
+
+    /**
+     * The top filter's roots are computed once when the members of one list are tested against
+     * them.
+     */
+    private boolean selectsRootsOnce() {
+      return (perVariable != null || solo != null) && rootsAreSelected();
+    }
+
+    private CommonTableExpression<Record> selectedRootsCte() {
+      return name(SELECTED).asMaterialized(jooq.select(asterisk()).from(rootRows()));
     }
 
     private Select<Record> rootUnit() {
@@ -845,11 +865,25 @@ public class SqlCubeQuery extends QueryBean {
           .toList();
     }
 
+    /**
+     * True when the list's member belongs to a selected root. Over the roots computed once, the
+     * {@code is true} keeps Postgres from turning the test into a join, which would build the
+     * selection again for every lookup.
+     */
     private Condition memberKeysIn(Node list) {
       Field<?>[] memberKeys =
           rootKeyReferences(list).stream()
               .map(ref -> field(name(list.alias, ref.getColumnName())))
               .toArray(Field[]::new);
+      if (selectsRootsOnce()) {
+        Field<?>[] selectedKeys =
+            rootKeyReferences(list).stream()
+                .map(ref -> field(name(SELECTED, ref.getReferencedColumnName())))
+                .toArray(Field[]::new);
+        return condition(
+            "({0}) is true",
+            row(memberKeys).in(jooq.select(selectedKeys).from(table(name(SELECTED)))));
+      }
       Field<?>[] rootKeys =
           rootTable.getPrimaryKeyFields().stream()
               .map(pkField -> field(name(root.alias, pkField.getName())))
@@ -1179,7 +1213,7 @@ public class SqlCubeQuery extends QueryBean {
       ctes.add(name(COVERED).asMaterialized(jooq.selectDistinct(covered).from(variableRows)));
       ctes.add(name(UNCOVERED).asMaterialized(uncoveredSets()));
       if (rootsAreSelected()) {
-        ctes.add(name(SELECTED).asMaterialized(jooq.select(asterisk()).from(rootRows())));
+        ctes.add(selectedRootsCte());
       }
       return ctes;
     }
@@ -1323,7 +1357,7 @@ public class SqlCubeQuery extends QueryBean {
         inMember.add(memberField(rootRef.getColumnName()).isNotNull());
       }
       if (semijoin) {
-        inMember.add(memberRootIsSelected());
+        inMember.add(memberKeysIn(shape.list()));
       }
       for (int i = 0; i < shape.dims().size(); i++) {
         for (Reference ref : shape.dims().get(i).link.getReferences()) {
@@ -1411,23 +1445,6 @@ public class SqlCubeQuery extends QueryBean {
     /** The selected roots when the cube has a top filter, computed once; else the root table. */
     private org.jooq.Table<Record> rootSource() {
       return rootsAreSelected() ? table(name(SELECTED)).as(root.alias) : rootRows();
-    }
-
-    /**
-     * True when the member's root is one of the selected roots. The {@code is true} keeps Postgres
-     * from turning the test into a join, which would build the selection again for every lookup.
-     */
-    private Condition memberRootIsSelected() {
-      List<Field<?>> memberKeys = new ArrayList<>();
-      List<Field<?>> rootKeys = new ArrayList<>();
-      for (Reference ref : rootKeyReferences(perVariable.list())) {
-        memberKeys.add(memberField(ref.getColumnName()));
-        rootKeys.add(field(name(SELECTED, ref.getReferencedColumnName())));
-      }
-      return condition(
-          "({0}) is true",
-          row(memberKeys.toArray(Field[]::new))
-              .in(jooq.select(rootKeys).from(table(name(SELECTED)))));
     }
 
     /**
@@ -1548,7 +1565,7 @@ public class SqlCubeQuery extends QueryBean {
         where.add(memberField(ref.getColumnName()).isNotNull());
       }
       if (rootsAreSelected()) {
-        where.add(memberRootIsSelected());
+        where.add(memberKeysIn(perVariable.list()));
       }
       return jooq.selectDistinct(inner).from(memberTable()).where(where);
     }
@@ -1587,7 +1604,7 @@ public class SqlCubeQuery extends QueryBean {
                   .where(
                       SqlQuery.refJoinCondition(
                           solo.link, root.alias, solo.alias, UnaryOperator.identity())));
-      return jooq.select(select).from(rootRows()).where(memberless).having(count().gt(0));
+      return jooq.select(select).from(rootSource()).where(memberless).having(count().gt(0));
     }
 
     private org.jooq.Table<Record> dedupe(Node node, String alias, List<Node> alongside) {
