@@ -7,6 +7,7 @@
     - [Schema](use_schema.md)
     - [YAML model (proposed)](yaml_model_format.md)
     - [YAML model reference (proposed)](yaml_model_reference.md)
+    - [YAML model in GitHub (proposed)](yaml_model_github.md)
     - [Tables](use_tables.md)
     - [Reports](use_reports.md)
     - [Forms](use_forms.md)
