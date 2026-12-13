@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type {
+  IAppliedFilter,
   ICell,
   IGridVariable,
   ITopic,
@@ -14,6 +15,9 @@ import {
 } from "../../utils/variableGrid/selection";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
+import DefinitionList from "../DefinitionList.vue";
+import DefinitionListDefinition from "../DefinitionListDefinition.vue";
+import DefinitionListTerm from "../DefinitionListTerm.vue";
 import Modal from "../Modal.vue";
 
 const props = defineProps<{
@@ -21,6 +25,7 @@ const props = defineProps<{
   variables: IGridVariable[];
   topics: ITopic[];
   collectionEvents: string[];
+  filters?: IAppliedFilter[];
 }>();
 
 const visible = defineModel<boolean>("visible", { default: false });
@@ -64,6 +69,19 @@ function removeVariable(variable: IVariableRef, events: string[]) {
   >
     <div class="p-8 text-title-contrast">
       <p class="sr-only">{{ summaryLine(summary, true) }}</p>
+      <section v-if="filters?.length" class="mb-6">
+        <h3 class="font-display text-heading-xl text-record-heading">
+          Filters
+        </h3>
+        <DefinitionList>
+          <template v-for="filter in filters" :key="filter.label">
+            <DefinitionListTerm>{{ filter.label }}</DefinitionListTerm>
+            <DefinitionListDefinition>{{
+              filter.values.join(", ")
+            }}</DefinitionListDefinition>
+          </template>
+        </DefinitionList>
+      </section>
       <p v-if="groups.length === 0">
         Nothing selected yet. Tick cells in the grid to add them here.
       </p>

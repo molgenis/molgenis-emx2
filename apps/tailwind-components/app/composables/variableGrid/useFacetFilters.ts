@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { FilterBarFilters, IFilterValue } from "../../../types/filters";
 import type {
+  IAppliedFilter,
   IFacetOption,
   IFacetSelection,
 } from "../../../types/variableGrid";
@@ -98,5 +99,27 @@ export function useFacetFilters(config: IFacetFiltersConfig) {
   });
   const selectedEvents = computed(() => chosen("collectionEvents"));
 
-  return { filters, columns, facets, selectedEvents, ageAt };
+  const applied = computed<IAppliedFilter[]>(() =>
+    columns.flatMap((column) => {
+      const values = chosen(column.id);
+      const everyEvent =
+        column.id === "collectionEvents" &&
+        values.length === config.collectionEvents.length;
+      if (values.length === 0 || everyEvent) return [];
+      const labels = new Map(
+        (options[column.id] ?? []).map((o) => [o.name, o.label ?? o.name])
+      );
+      return [
+        {
+          label:
+            column.id === "ageGroup"
+              ? `Age group at ${ageAt.value}`
+              : column.label ?? column.id,
+          values: values.map((name) => labels.get(name) ?? name),
+        },
+      ];
+    })
+  );
+
+  return { filters, columns, facets, selectedEvents, ageAt, applied };
 }

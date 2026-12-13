@@ -33,6 +33,19 @@ describe("useFacetFilters", () => {
     });
   });
 
+  it("lists the applied filters by label, events only when narrowed", () => {
+    const { filters, applied } = useFacetFilters(config);
+    expect(applied.value).toEqual([]);
+    filters.setFilter("sex", equals("female"));
+    filters.setFilter("ageGroup", equals("30-39"));
+    filters.setFilter("collectionEvents", equals("2A"));
+    expect(applied.value).toEqual([
+      { label: "Sex", values: ["Female"] },
+      { label: "Age group at 1A", values: ["30-39"] },
+      { label: "Collection events", values: ["2A"] },
+    ]);
+  });
+
   it("keeps the order of the options when an event is ticked again", () => {
     const { filters, selectedEvents } = useFacetFilters(config);
     filters.setFilter("collectionEvents", equals("2A", "3A", "1A"));

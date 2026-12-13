@@ -53,7 +53,10 @@ function nameOf(dialog: Element): string | null | undefined {
   return document.getElementById(id!)?.textContent;
 }
 
-function mountCart(sel: ReadonlySet<string> = selection) {
+function mountCart(
+  sel: ReadonlySet<string> = selection,
+  filters?: { label: string; values: string[] }[]
+) {
   return mount(CartPanel, {
     props: {
       visible: true,
@@ -61,12 +64,29 @@ function mountCart(sel: ReadonlySet<string> = selection) {
       variables,
       topics,
       collectionEvents: ["1A", "2A"],
+      filters,
     },
     attachTo: document.body,
   });
 }
 
 describe("CartPanel", () => {
+  it("lists the filters chosen in the sidebar", async () => {
+    mountCart(selection, [
+      { label: "Sex", values: ["Female"] },
+      { label: "Subpopulation", values: ["GWAS", "UGLI"] },
+    ]);
+    const dialog = await openDialog();
+    const terms = [...dialog.querySelectorAll("dt")].map((t) =>
+      t.textContent?.trim()
+    );
+    const values = [...dialog.querySelectorAll("dd")].map((d) =>
+      d.textContent?.trim()
+    );
+    expect(terms).toEqual(["Sex", "Subpopulation"]);
+    expect(values).toEqual(["Female", "GWAS, UGLI"]);
+  });
+
   it("is named Cart, counts the variables and events and groups them by topic", async () => {
     mountCart();
     const dialog = await openDialog();
