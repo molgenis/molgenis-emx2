@@ -3,6 +3,7 @@ import type {
   IColumn,
   ITableMetaData,
 } from "../../../../metadata-utils/src/types";
+import { leafKind } from "./leaf";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
 
@@ -22,6 +23,7 @@ export interface INavigationNode extends IDimensionNodeBase {
   refTableId: string;
   cubeTypeName: string;
   children: IDimensionNode[] | null;
+  error?: string;
 }
 
 export type IDimensionNode = IDimensionLeaf | INavigationNode;
@@ -35,33 +37,18 @@ const NAVIGATION_TYPES = new Set<ColumnType>([
   "SELECT",
   "MULTISELECT",
 ]);
-const DIMENSION_TYPES = new Set<ColumnType>([
-  "ONTOLOGY",
-  "ONTOLOGY_ARRAY",
-  "ENUM",
-  "ENUM_ARRAY",
-  "BOOL",
-  "BOOL_ARRAY",
-  "RADIO",
-  "CHECKBOX",
-  "DATE",
-  "DATE_ARRAY",
-  "DATETIME",
-  "DATETIME_ARRAY",
-  "INT",
-  "LONG",
-  "DECIMAL",
-]);
-
-export function parseCubeFields(introspection: {
-  __type: { fields: { name: string; type: { name: string } }[] };
+function parseCubeFields(introspection: {
+  __type: { fields: { name: string; type: { name: string } }[] } | null;
 }): CubeFields {
   return Object.fromEntries(
-    introspection.__type.fields.map((field) => [field.name, field.type.name])
+    (introspection.__type?.fields ?? []).map((field) => [
+      field.name,
+      field.type.name,
+    ])
   );
 }
 
-export function toDimensionNodes(
+function toDimensionNodes(
   table: ITableMetaData,
   cubeFields: CubeFields
 ): IDimensionNode[] {
@@ -77,16 +64,20 @@ function toNode(
 ): IDimensionNode | undefined {
   if (!cubeTypeName) return undefined;
   const { id, label, columnType } = column;
-  if (DIMENSION_TYPES.has(columnType)) {
+  if (leafKind(columnType) !== "other") {
     return { id, label, columnType, kind: "dimension" };
   }
-  if (NAVIGATION_TYPES.has(columnType) && column.refTableId) {
+  if (
+    NAVIGATION_TYPES.has(columnType) &&
+    column.refTableId &&
+    column.refSchemaId
+  ) {
     return {
       id,
       label,
       columnType,
       kind: "navigation",
-      refSchemaId: column.refSchemaId ?? "",
+      refSchemaId: column.refSchemaId,
       refTableId: column.refTableId,
       cubeTypeName,
       children: null,
@@ -123,7 +114,7 @@ export async function loadChildren(
   node: INavigationNode
 ): Promise<IDimensionNode[]> {
   const [table, cubeFields] = await Promise.all([
-    fetchTableMetadata(node.refSchemaId || schemaId, node.refTableId),
+    fetchTableMetadata(node.refSchemaId, node.refTableId),
     fetchCubeFields(schemaId, node.cubeTypeName),
   ]);
   return toDimensionNodes(table, cubeFields);
