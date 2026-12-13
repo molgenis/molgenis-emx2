@@ -17,6 +17,7 @@ export const columnsOf: Record<string, IColumn> = Object.fromEntries(
     column("collectionStartActual", "DATE"),
     column("collectionEvents", "REFBACK"),
     column("dataResources", "REF_ARRAY"),
+    column("issued", "DATETIME"),
     column("alive", "BOOL"),
   ].map((c) => [c.id, c])
 );
