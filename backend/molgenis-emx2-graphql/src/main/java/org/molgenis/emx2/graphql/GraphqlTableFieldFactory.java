@@ -695,6 +695,11 @@ public class GraphqlTableFieldFactory {
               .name(FILTER_AND)
               .type(GraphQLList.list(GraphQLTypeReference.typeRef(tableFilterInputType)))
               .build());
+      filterBuilder.field(
+          GraphQLInputObjectField.newInputObjectField()
+              .name(FILTER_HAS)
+              .type(GraphQLTypeReference.typeRef(tableFilterInputType))
+              .build());
       for (Column col : table.getColumnsIncludingSubclasses()) {
         if (col.isReference()) {
           filterBuilder.field(
@@ -933,26 +938,41 @@ public class GraphqlTableFieldFactory {
           remainingOperators.remove(FILTER_MATCH_ALL);
         }
 
+        if (remainingOperators.containsKey(FILTER_HAS)) {
+          Map<String, Object> has = (Map<String, Object>) remainingOperators.remove(FILTER_HAS);
+          if (has != null) {
+            if (!c.isReference()) {
+              throw new GraphqlException(
+                  "Filter "
+                      + FILTER_HAS
+                      + " is only valid on a reference column, not on "
+                      + c.getName());
+            }
+            subFilters.add(has(c.getName(), convertNestedFilter(table, c, has)));
+          }
+        }
         if (remainingOperators.isEmpty()) {
           continue;
         }
         if (c.isReference()) {
-          subFilters.add(
-              f(
-                  c.getName(),
-                  convertMapToFilterArray(
-                      table
-                          .getSchema()
-                          .getSchemaMetadataProvider()
-                          .getSchemaMetadata(c.getRefTable().getSchemaName())
-                          .getTableMetadata(c.getRefTableName()),
-                      remainingOperators)));
+          subFilters.add(f(c.getName(), convertNestedFilter(table, c, remainingOperators)));
         } else {
           subFilters.add(convertMapToFilter(c.getName(), (Map<String, Object>) entry.getValue()));
         }
       }
     }
     return subFilters.toArray(new FilterBean[0]);
+  }
+
+  private static FilterBean[] convertNestedFilter(
+      TableMetadata table, Column column, Map<String, Object> nested) {
+    return convertMapToFilterArray(
+        table
+            .getSchema()
+            .getSchemaMetadataProvider()
+            .getSchemaMetadata(column.getRefTable().getSchemaName())
+            .getTableMetadata(column.getRefTableName()),
+        nested);
   }
 
   private static Filter createKeyFilter(

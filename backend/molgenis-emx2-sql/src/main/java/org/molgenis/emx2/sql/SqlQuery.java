@@ -480,7 +480,7 @@ public class SqlQuery extends QueryBean {
           continue;
         }
 
-        if (f.getOperator() != null) {
+        if (f.getOperator() != null && !HAS.equals(f.getOperator())) {
           conditions.add(
               jsonFilterQueryConditions(table, column, tableAlias, subAlias, searchTerms, f));
         } else {
@@ -1529,7 +1529,9 @@ public class SqlQuery extends QueryBean {
     ColumnType type = columnMetadata.getColumnType().getBaseType();
     if (type.isRefArray()) {
       if (columnMetadata.getReferences().size() == 1) {
-        return condition("{0} <@ {1}", values, field(columnName));
+        return condition(
+            "{0} <@ {1}",
+            getTypedValue(values, columnMetadata.getPrimitiveColumnType()), field(columnName));
       } else {
         List<Field> compositeKeyFields =
             columnMetadata.getReferences().stream()

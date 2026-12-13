@@ -12,11 +12,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.Username;
@@ -31,6 +33,7 @@ class TestGraphqlCube {
   private static final String SCHEMA_NAME_CROSS_2 = SCHEMA_NAME + "_cross2";
   private static final String SCHEMA_NAME_LONG = SCHEMA_NAME + "_long";
   private static final String SCHEMA_NAME_MEASURES = SCHEMA_NAME + "_measures";
+  private static final String SCHEMA_NAME_FILTER = SCHEMA_NAME + "_filter";
   private static final String CROSS_USER = "TestGraphqlCubeCrossUser";
   private static final String ROOT_READER = "TestGraphqlCubeRootReader";
   private static final String ROOT_ONLY_ROLE = "RootOnly";
@@ -52,6 +55,7 @@ class TestGraphqlCube {
   private static GraphqlExecutor crossSchemaGraphql;
   private static GraphqlExecutor longNamesGraphql;
   private static GraphqlExecutor measuresGraphql;
+  private static GraphqlExecutor filterGraphql;
 
   @BeforeAll
   static void setup() {
@@ -66,6 +70,295 @@ class TestGraphqlCube {
     crossSchemaGraphql = new GraphqlExecutor(createCrossSchemas());
     longNamesGraphql = new GraphqlExecutor(createLongNamesSchema());
     measuresGraphql = new GraphqlExecutor(createMeasuresSchema());
+    filterGraphql = new GraphqlExecutor(createFilterSchema());
+  }
+
+  private static Schema createFilterSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_FILTER);
+    Schema schema = database.createSchema(SCHEMA_NAME_FILTER);
+    schema.create(
+        table("Instruments").setTableType(TableType.ONTOLOGIES),
+        table("Events").setTableType(TableType.ONTOLOGIES),
+        table("Diagnoses").setTableType(TableType.ONTOLOGIES));
+    schema.getTable("Diagnoses").insert(row(NAME, "cardio"), row(NAME, "diabetes"));
+    schema
+        .getTable("Diagnoses")
+        .insert(
+            row(NAME, "hypertension", "parent", "cardio"),
+            row(NAME, "arrhythmia", "parent", "cardio"));
+    schema.getTable("Instruments").insert(row(NAME, "BP"), row(NAME, "BMI"));
+    schema.getTable("Events").insert(row(NAME, "baseline"), row(NAME, "followup"));
+    schema.create(
+        table(
+            "Participants",
+            column("id").setPkey(),
+            column("interests").setType(ONTOLOGY_ARRAY).setRefTable("Instruments"),
+            column("diagnoses").setType(ONTOLOGY_ARRAY).setRefTable("Diagnoses")),
+        table(
+            "Records",
+            column("id").setPkey(),
+            column("participant").setType(REF).setRefTable("Participants"),
+            column("instrument").setType(ONTOLOGY).setRefTable("Instruments"),
+            column("event").setType(ONTOLOGY).setRefTable("Events")));
+    schema
+        .getTable("Participants")
+        .getMetadata()
+        .add(column("records").setType(REFBACK).setRefTable("Records").setRefBack("participant"));
+    schema
+        .getTable("Participants")
+        .insert(
+            row("id", "P1", "interests", "BP,BMI", "diagnoses", "hypertension,diabetes"),
+            row("id", "P2", "interests", "BP", "diagnoses", "arrhythmia,hypertension"),
+            row("id", "P3", "diagnoses", "cardio,diabetes"),
+            row("id", "P4"));
+    schema
+        .getTable("Records")
+        .insert(
+            record("R1", "P1", "BP", "baseline"),
+            record("R2", "P1", "BMI", "followup"),
+            record("R3", "P2", "BP", "baseline"),
+            record("R4", "P2", "BP", "followup"),
+            record("R5", "P3", "BMI", null),
+            record("R6", "P1", "BMI", "baseline"),
+            record("R7", "P2", "BP", null));
+    return database.getSchema(SCHEMA_NAME_FILTER);
+  }
+
+  private static org.molgenis.emx2.Row record(
+      String id, String participant, String instrument, String event) {
+    return row("id", id, "participant", participant, "instrument", instrument, "event", event);
+  }
+
+  private static final String BP = "{records:{instrument:{name:{equals:\"BP\"}}}}";
+  private static final String BMI = "{records:{instrument:{name:{equals:\"BMI\"}}}}";
+  private static final String FOLLOWUP = "{records:{event:{name:{equals:\"followup\"}}}}";
+
+  private static JsonNode recordsPerInstrument(String filter) throws IOException {
+    return execute(
+            filterGraphql,
+            "{Participants_cube(filter:" + filter + "){_count records{instrument{name} _count}}}")
+        .get("Participants_cube");
+  }
+
+  private static void assertInstrumentGroup(
+      JsonNode group, String instrument, int participants, int records) {
+    assertEquals(instrument, group.at("/records/instrument/name").asText());
+    assertEquals(participants, group.get(COUNT).asInt());
+    assertEquals(records, group.at("/records/_count").asInt());
+  }
+
+  @Test
+  void nestedBlockOnRefback_limitsWhichMembersFormGroups() throws IOException {
+    JsonNode groups = recordsPerInstrument(BP);
+    assertEquals(1, groups.size());
+    assertInstrumentGroup(groups.get(0), "BP", 2, 4);
+  }
+
+  @Test
+  void nestedBlockOnRefArray_limitsWhichMembersFormGroups() throws IOException {
+    JsonNode groups =
+        execute(
+                filterGraphql,
+                "{Participants_cube(filter:{interests:{name:{equals:\"BMI\"}}}){_count interests{name _count}}}")
+            .get("Participants_cube");
+    assertEquals(1, groups.size());
+    assertEquals("BMI", groups.at("/0/interests/name").asText());
+    assertEquals(1, groups.at("/0/_count").asInt());
+  }
+
+  @Test
+  void nestedBlockAtDepthTwo_limitsMembersAtEachDepth() throws IOException {
+    JsonNode groups =
+        execute(
+                patientsGraphql,
+                "{Patients_cube(filter:{samples:{aliquots:{assay:{equals:\"a\"}}}})"
+                    + "{_count samples{_count aliquots{assay _count}}}}")
+            .get(CUBE_PATIENTS);
+    assertEquals(1, groups.size());
+    assertEquals("a", groups.at("/0/samples/aliquots/assay").asText());
+    assertDepthGroup(groups.get(0), 2, 3, 3);
+  }
+
+  @Test
+  void orOfBlocksOnOneList_countsMembersMatchingAnyBlock() throws IOException {
+    JsonNode groups = recordsPerInstrument("{_or:[" + BMI + "," + FOLLOWUP + "]}");
+    assertEquals(2, groups.size());
+    assertInstrumentGroup(groups.get(0), "BMI", 2, 3);
+    assertInstrumentGroup(groups.get(1), "BP", 1, 1);
+  }
+
+  @Test
+  void andOfBlocksOnOneList_countsMembersMatchingAnyBlock() throws IOException {
+    JsonNode groups = recordsPerInstrument("{_and:[" + BP + "," + FOLLOWUP + "]}");
+    assertEquals(2, groups.size());
+    assertInstrumentGroup(groups.get(0), "BMI", 1, 1);
+    assertInstrumentGroup(groups.get(1), "BP", 2, 4);
+  }
+
+  @Test
+  void participantsWithAllOfTwoInstrumentEventRecords_groupedByInstrument() throws IOException {
+    String bpAtBaseline =
+        "{records:{instrument:{name:{equals:\"BP\"}},event:{name:{equals:\"baseline\"}}}}";
+    String bmiAtFollowup =
+        "{records:{instrument:{name:{equals:\"BMI\"}},event:{name:{equals:\"followup\"}}}}";
+    JsonNode groups = recordsPerInstrument("{_and:[" + bpAtBaseline + "," + bmiAtFollowup + "]}");
+    assertEquals(2, groups.size());
+    assertInstrumentGroup(groups.get(0), "BMI", 1, 1);
+    assertInstrumentGroup(groups.get(1), "BP", 1, 1);
+  }
+
+  @Test
+  void hasKeepsRootsWithAMatchingMemberAndLimitsNoMembers_participantsWhoDidBp()
+      throws IOException {
+    JsonNode groups = recordsPerInstrument("{records:{_has:{instrument:{name:{equals:\"BP\"}}}}}");
+    assertEquals(2, groups.size());
+    assertInstrumentGroup(groups.get(0), "BMI", 1, 2);
+    assertInstrumentGroup(groups.get(1), "BP", 2, 4);
+  }
+
+  @Test
+  void hasMeansTheSameAsAPlainNestedBlock_inRowQueryAndAgg() throws IOException {
+    String has = "{records:{_has:{instrument:{name:{equals:\"BP\"}}}}}";
+    JsonNode rows = execute(filterGraphql, "{Participants(filter:" + has + "){id}}");
+    assertEquals(List.of("P1", "P2"), idsOf(rows.get("Participants")));
+    JsonNode plain = execute(filterGraphql, "{Participants(filter:" + BP + "){id}}");
+    assertEquals(idsOf(plain.get("Participants")), idsOf(rows.get("Participants")));
+    JsonNode agg = execute(filterGraphql, "{Participants_agg(filter:" + has + "){count}}");
+    assertEquals(2, agg.at("/Participants_agg/count").asInt());
+  }
+
+  private static JsonNode diagnosisGroups(String filter) throws IOException {
+    return execute(
+            filterGraphql,
+            "{Participants_cube(filter:{diagnoses:" + filter + "}){_count diagnoses{name}}}")
+        .get("Participants_cube");
+  }
+
+  private static void assertDiagnosisGroups(JsonNode groups, String... nameAndCount) {
+    assertEquals(nameAndCount.length / 2, groups.size());
+    for (int i = 0; i < groups.size(); i++) {
+      assertEquals(nameAndCount[2 * i], groups.at("/" + i + "/diagnoses/name").asText());
+      assertEquals(
+          Integer.parseInt(nameAndCount[2 * i + 1]), groups.at("/" + i + COUNT_PATH).asInt());
+    }
+  }
+
+  private static final String COUNT_PATH = "/_count";
+
+  @Test
+  void matchAnyIncludingChildrenOnAList_limitsMembersToTheTermAndItsDescendants()
+      throws IOException {
+    assertDiagnosisGroups(
+        diagnosisGroups("{_match_any_including_children:[\"cardio\"]}"),
+        "arrhythmia",
+        "1",
+        "cardio",
+        "1",
+        "hypertension",
+        "2");
+  }
+
+  @Test
+  void matchPathOnAList_limitsMembersToTheTermItsParentsAndDescendants() throws IOException {
+    assertDiagnosisGroups(
+        diagnosisGroups("{_match_path:[\"hypertension\"]}"), "cardio", "1", "hypertension", "2");
+  }
+
+  @Test
+  void searchIncludingParentsOnAList_limitsMembersToMatchingTermsAndTheirParents()
+      throws IOException {
+    assertDiagnosisGroups(
+        diagnosisGroups("{_search_including_parents:[\"hypert\"]}"),
+        "cardio",
+        "1",
+        "hypertension",
+        "2");
+  }
+
+  @Test
+  void matchAllOnAList_keepsMatchingRootsAndLimitsNoMembers() throws IOException {
+    assertDiagnosisGroups(
+        diagnosisGroups("{_match_all:[\"hypertension\"]}"),
+        "arrhythmia",
+        "1",
+        "diabetes",
+        "1",
+        "hypertension",
+        "2");
+  }
+
+  @Test
+  void hasOnANonReferenceColumn_isAClearErrorAndHasNullIsIgnored() throws IOException {
+    TableMetadata participants =
+        database.getSchema(SCHEMA_NAME_FILTER).getTable("Participants").getMetadata();
+    GraphqlException exception =
+        assertThrows(
+            GraphqlException.class,
+            () ->
+                GraphqlTableFieldFactory.convertMapToFilterArray(
+                    participants, Map.of("id", Map.of("_has", Map.of()))));
+    assertTrue(exception.getMessage().contains("id"));
+    assertTrue(exception.getMessage().contains("_has"));
+
+    JsonNode ignored =
+        execute(filterGraphql, "{Participants_cube(filter:{records:{_has:null}}){_count}}");
+    assertEquals(4, ignored.at("/Participants_cube/0/_count").asInt());
+  }
+
+  private static List<String> idsOf(JsonNode rows) {
+    List<String> ids = new ArrayList<>();
+    rows.forEach(row -> ids.add(row.get("id").asText()));
+    return ids;
+  }
+
+  @Test
+  void isNullOnAMembersValue_limitsMembers() throws IOException {
+    JsonNode withoutEvent = recordsPerInstrument("{records:{event:{_is_null:true}}}");
+    assertEquals(2, withoutEvent.size());
+    assertInstrumentGroup(withoutEvent.get(0), "BMI", 1, 1);
+    assertInstrumentGroup(withoutEvent.get(1), "BP", 1, 1);
+
+    JsonNode withEvent = recordsPerInstrument("{records:{event:{_is_null:false}}}");
+    assertEquals(2, withEvent.size());
+    assertInstrumentGroup(withEvent.get(0), "BMI", 1, 2);
+    assertInstrumentGroup(withEvent.get(1), "BP", 2, 3);
+  }
+
+  @Test
+  void isNullOnARefback_keepsRootsWithoutOrWithMembersAndLimitsNoMembers() throws IOException {
+    JsonNode none =
+        execute(filterGraphql, "{Participants_cube(filter:{records:{_is_null:true}}){_count}}")
+            .get("Participants_cube");
+    assertEquals(1, none.size());
+    assertEquals(1, none.at("/0/_count").asInt());
+
+    JsonNode some = recordsPerInstrument("{records:{_is_null:false}}");
+    assertEquals(2, some.size());
+    assertInstrumentGroup(some.get(0), "BMI", 2, 3);
+    assertInstrumentGroup(some.get(1), "BP", 2, 4);
+  }
+
+  @Test
+  void isNullOnARefArray_keepsRootsWithoutOrWithMembersAndLimitsNoMembers() throws IOException {
+    JsonNode none =
+        execute(
+                filterGraphql,
+                "{Participants_cube(filter:{interests:{_is_null:true}}){_count interests{name}}}")
+            .get("Participants_cube");
+    assertEquals(1, none.size());
+    assertEquals(2, none.at("/0/_count").asInt());
+    assertTrue(isNothing(none.at("/0/interests")));
+
+    JsonNode some =
+        execute(
+                filterGraphql,
+                "{Participants_cube(filter:{interests:{_is_null:false}}){_count interests{name}}}")
+            .get("Participants_cube");
+    assertEquals(2, some.size());
+    assertEquals("BMI", some.at("/0/interests/name").asText());
+    assertEquals(1, some.at("/0/_count").asInt());
+    assertEquals("BP", some.at("/1/interests/name").asText());
+    assertEquals(2, some.at("/1/_count").asInt());
   }
 
   private static Schema createMeasuresSchema() {

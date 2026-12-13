@@ -4,6 +4,9 @@ public enum Operator {
   // in case of a nested query
   OR("or", "Used to define  complex subqueries that should be combined using OR operator"),
   AND("and", "Used to define  complex subqueries that should be combined using AND operator"),
+  HAS(
+      "has",
+      "On a list column: keeps rows that have a member matching the nested filter, and in a cube limits no members"),
   // equality
   EQUALS(
       "equals",

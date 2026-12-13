@@ -18,7 +18,10 @@ import org.jooq.SelectJoinStep;
 import org.jooq.SelectLimitStep;
 import org.jooq.conf.ParamType;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Filter;
+import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.QueryBean;
@@ -51,6 +54,11 @@ public class SqlCubeQuery extends QueryBean {
   private static final String FLAT = "flat";
   private static final String QUERY_FAILED = "Cube query failed";
   private static final String UNNEST_VALUE = "v";
+  private static final Set<Operator> ONTOLOGY_MEMBER_OPERATORS =
+      EnumSet.of(
+          Operator.MATCH_ANY_INCLUDING_CHILDREN,
+          Operator.MATCH_PATH,
+          Operator.SEARCH_INCLUDING_PARENTS);
 
   /**
    * COUNT, SUM and AVG are never returned by {@link #kindOf(Column)}; they mark the {@code _count},
@@ -208,6 +216,7 @@ public class SqlCubeQuery extends QueryBean {
     final TableMetadata table;
     final Column link;
     final Node parent;
+    final List<Filter> scope = new ArrayList<>();
     final List<Item> items = new ArrayList<>();
     final Map<String, Measure> measures = new LinkedHashMap<>();
     boolean count;
@@ -278,6 +287,7 @@ public class SqlCubeQuery extends QueryBean {
       checkViewable(table);
       Node node = new Node(nodes.size(), table, link, parent);
       nodes.add(node);
+      node.scope.addAll(scopeOf(node));
       for (SelectColumn sub : select.getSubselect()) {
         node.items.add(parseItem(node, sub));
       }
@@ -295,6 +305,57 @@ public class SqlCubeQuery extends QueryBean {
               || node.hasKind(Kind.LABEL)
               || node.items.stream().anyMatch(item -> item.child != null && item.child.splits);
       return node;
+    }
+
+    /**
+     * The filter blocks a node's members must match: the filter itself for the root, else the plain
+     * nested blocks on its link, found through {@code _and} and {@code _or}. {@code _has} blocks
+     * limit no members.
+     */
+    private List<Filter> scopeOf(Node node) {
+      if (node.parent == null) {
+        return getFilter() == null ? List.of() : List.of(getFilter());
+      }
+      List<Filter> blocks = new ArrayList<>();
+      node.parent.scope.forEach(container -> collectBlocks(container, node.link, blocks));
+      return blocks;
+    }
+
+    private void collectBlocks(Filter container, Column link, List<Filter> blocks) {
+      for (Filter filter : container.getSubfilters()) {
+        if (Operator.AND.equals(filter.getOperator()) || Operator.OR.equals(filter.getOperator())) {
+          collectBlocks(filter, link, blocks);
+        } else if (link.getName().equals(filter.getColumn())) {
+          block(filter).ifPresent(blocks::add);
+        }
+      }
+    }
+
+    private Optional<Filter> block(Filter filter) {
+      Operator operator = filter.getOperator();
+      if (operator == null) {
+        return Optional.of(filter);
+      }
+      if (ONTOLOGY_MEMBER_OPERATORS.contains(operator)) {
+        return Optional.of(
+            FilterBean.and(new FilterBean(operator.getName(), operator, filter.getValues())));
+      }
+      return Optional.empty();
+    }
+
+    private org.jooq.Table<Record> memberRows(Node node) {
+      if (!node.isList() || node.scope.isEmpty()) {
+        return tableWithInheritanceJoin(node.table).as(node.alias);
+      }
+      Filter matchingAnyBlock =
+          FilterBean.and(
+              FilterBean.or(
+                  node.scope.stream()
+                      .map(block -> FilterBean.and(block.getSubfilters().toArray(new Filter[0])))
+                      .toList()));
+      return new SqlQuery(schema, tableName)
+          .filteredRows((SqlTableMetadata) node.table, node.alias, matchingAnyBlock, new String[0])
+          .asTable(node.alias);
     }
 
     private void checkViewable(TableMetadata table) {
@@ -491,7 +552,7 @@ public class SqlCubeQuery extends QueryBean {
       if (node.parent != null && node.joined) {
         result =
             result
-                .leftJoin(tableWithInheritanceJoin(node.table).as(node.alias))
+                .leftJoin(memberRows(node))
                 .on(
                     SqlQuery.refJoinCondition(
                         node.link, node.parent.alias, node.alias, UnaryOperator.identity()));
