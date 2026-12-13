@@ -392,10 +392,23 @@ public class GraphqlTableFieldFactory {
           case LABEL -> Scalars.GraphQLString;
           case NONE, COUNT, SUM, AVG -> null;
         };
-    if (type != null) {
-      builder.field(
-          GraphQLFieldDefinition.newFieldDefinition().name(col.getIdentifier()).type(type));
+    if (type == null) {
+      return;
     }
+    GraphQLFieldDefinition.Builder field =
+        GraphQLFieldDefinition.newFieldDefinition().name(col.getIdentifier()).type(type);
+    if (SqlCubeQuery.kindOf(col) == SqlCubeQuery.Kind.LINK) {
+      field
+          .argument(
+              GraphQLArgument.newArgument()
+                  .name(FILTER_ARGUMENT)
+                  .type(getTableFilterInputType(col.getRefTable())))
+          .dataFetcher(
+              environment ->
+                  ((Map<String, Object>) environment.getSource())
+                      .get(environment.getField().getResultKey()));
+    }
+    builder.field(field);
   }
 
   private boolean isCubeLink(Column col) {
@@ -462,32 +475,41 @@ public class GraphqlTableFieldFactory {
         .forEach(column -> columnById.putIfAbsent(column.getIdentifier(), column));
     List<SelectColumn> result = new ArrayList<>();
     Set<String> seen = new HashSet<>();
-    for (SelectedField field : selection.getFields()) {
-      if (field.getQualifiedName().contains("/")) {
-        continue;
-      }
-      if (!seen.add(field.getName())) {
+    for (SelectedField field : selection.getImmediateFields()) {
+      Column column = columnById.get(field.getName());
+      boolean isLink = column != null && column.isReference();
+      if (!isLink && !seen.add(field.getName())) {
         throw new MolgenisException(
             "Cube failed: field "
                 + field.getName()
-                + " is selected twice; aliases of one field are not supported in a cube");
+                + " is selected twice; only a link can be selected under more than one alias");
       }
-      Column column = columnById.get(field.getName());
       if (SqlCubeQuery.COUNT_FIELD.equals(field.getName())) {
         result.add(new SelectColumn(SqlCubeQuery.COUNT_FIELD));
       } else if (SqlCubeQuery.SUM_FIELD.equals(field.getName())
           || SqlCubeQuery.AVG_FIELD.equals(field.getName())) {
         result.add(new SelectColumn(field.getName(), convertCubeMeasures(columnById, field)));
-      } else if (column != null && column.isReference()) {
-        result.add(
-            new SelectColumn(
-                column.getName(),
-                convertCubeSelection(column.getRefTable(), field.getSelectionSet())));
+      } else if (isLink) {
+        result.add(convertCubeLink(column, field));
       } else if (column != null) {
         result.add(new SelectColumn(column.getName()));
       }
     }
     return result.toArray(SelectColumn[]::new);
+  }
+
+  private SelectColumn convertCubeLink(Column column, SelectedField field) {
+    TableMetadata refTable = column.getRefTable();
+    SelectColumn link =
+        new SelectColumn(column.getName(), convertCubeSelection(refTable, field.getSelectionSet()));
+    Map<String, Object> filter = (Map<String, Object>) field.getArguments().get(FILTER_ARGUMENT);
+    if (filter != null) {
+      link.where(convertMapToFilterArray(refTable, filter));
+    }
+    if (!field.getResultKey().equals(field.getName())) {
+      link.as(field.getResultKey());
+    }
+    return link;
   }
 
   private SelectColumn[] convertCubeMeasures(Map<String, Column> columnById, SelectedField field) {
@@ -694,11 +716,6 @@ public class GraphqlTableFieldFactory {
           GraphQLInputObjectField.newInputObjectField()
               .name(FILTER_AND)
               .type(GraphQLList.list(GraphQLTypeReference.typeRef(tableFilterInputType)))
-              .build());
-      filterBuilder.field(
-          GraphQLInputObjectField.newInputObjectField()
-              .name(FILTER_HAS)
-              .type(GraphQLTypeReference.typeRef(tableFilterInputType))
               .build());
       for (Column col : table.getColumnsIncludingSubclasses()) {
         if (col.isReference()) {
@@ -938,49 +955,26 @@ public class GraphqlTableFieldFactory {
           remainingOperators.remove(FILTER_MATCH_ALL);
         }
 
-        if (remainingOperators.containsKey(FILTER_HAS)) {
-          Map<String, Object> has = (Map<String, Object>) remainingOperators.remove(FILTER_HAS);
-          if (has != null) {
-            if (!c.isReference()) {
-              throw new GraphqlException(
-                  "Filter "
-                      + FILTER_HAS
-                      + " is only valid on a reference column, not on "
-                      + c.getName());
-            }
-            if (has.isEmpty()) {
-              throw new GraphqlException(
-                  "Filter "
-                      + FILTER_HAS
-                      + " on "
-                      + c.getName()
-                      + " must not be empty, use _is_null: false instead");
-            }
-            subFilters.add(has(c.getName(), convertNestedFilter(table, c, has)));
-          }
-        }
         if (remainingOperators.isEmpty()) {
           continue;
         }
         if (c.isReference()) {
-          subFilters.add(f(c.getName(), convertNestedFilter(table, c, remainingOperators)));
+          subFilters.add(
+              f(
+                  c.getName(),
+                  convertMapToFilterArray(
+                      table
+                          .getSchema()
+                          .getSchemaMetadataProvider()
+                          .getSchemaMetadata(c.getRefTable().getSchemaName())
+                          .getTableMetadata(c.getRefTableName()),
+                      remainingOperators)));
         } else {
           subFilters.add(convertMapToFilter(c.getName(), (Map<String, Object>) entry.getValue()));
         }
       }
     }
     return subFilters.toArray(new FilterBean[0]);
-  }
-
-  private static FilterBean[] convertNestedFilter(
-      TableMetadata table, Column column, Map<String, Object> nested) {
-    return convertMapToFilterArray(
-        table
-            .getSchema()
-            .getSchemaMetadataProvider()
-            .getSchemaMetadata(column.getRefTable().getSchemaName())
-            .getTableMetadata(column.getRefTableName()),
-        nested);
   }
 
   private static Filter createKeyFilter(

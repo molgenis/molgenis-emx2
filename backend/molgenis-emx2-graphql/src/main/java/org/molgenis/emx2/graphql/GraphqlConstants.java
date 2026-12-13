@@ -36,7 +36,6 @@ public final class GraphqlConstants {
   public static final String ALLOWED_VALUES = "allowedValues";
   public static final String FILTER = "Filter";
   public static final String FILTER_IS_NULL = "_is_null";
-  public static final String FILTER_HAS = "_has";
   public static final String TABLES = "tables";
   public static final String MEMBERS = "members";
   public static final String MEMBER_ROLES = "memberRoles";

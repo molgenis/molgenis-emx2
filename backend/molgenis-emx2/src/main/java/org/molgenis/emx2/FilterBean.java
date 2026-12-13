@@ -33,12 +33,6 @@ public class FilterBean implements Filter {
     return new FilterBean(columnName, filters);
   }
 
-  public static Filter has(String columnName, Filter... filters) {
-    FilterBean bean = new FilterBean(columnName, filters);
-    bean.operator = Operator.HAS;
-    return bean;
-  }
-
   public static Filter f(String columnName, List<Filter> filters) {
     return new FilterBean(columnName, filters.toArray(new Filter[0]));
   }

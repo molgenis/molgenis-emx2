@@ -480,7 +480,7 @@ public class SqlQuery extends QueryBean {
           continue;
         }
 
-        if (f.getOperator() != null && !HAS.equals(f.getOperator())) {
+        if (f.getOperator() != null) {
           conditions.add(
               jsonFilterQueryConditions(table, column, tableAlias, subAlias, searchTerms, f));
         } else {

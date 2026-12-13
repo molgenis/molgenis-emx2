@@ -21,9 +21,7 @@ import org.jooq.conf.ParamType;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
-import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
-import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.QueryBean;
@@ -57,11 +55,6 @@ public class SqlCubeQuery extends QueryBean {
   private static final String QUERY_FAILED = "Cube query failed";
   private static final String QUERY_CANCELED = "57014";
   private static final String UNNEST_VALUE = "v";
-  private static final Set<Operator> ONTOLOGY_MEMBER_OPERATORS =
-      EnumSet.of(
-          Operator.MATCH_ANY_INCLUDING_CHILDREN,
-          Operator.MATCH_PATH,
-          Operator.SEARCH_INCLUDING_PARENTS);
 
   /**
    * COUNT, SUM and AVG are never returned by {@link #kindOf(Column)}; they mark the {@code _count},
@@ -234,14 +227,20 @@ public class SqlCubeQuery extends QueryBean {
     final Kind kind;
     final Column column;
     final Node child;
+    final String alias;
     Key key;
     String unnestAlias;
     String labelAlias;
 
-    Item(Kind kind, Column column, Node child) {
+    Item(Kind kind, Column column, Node child, String alias) {
       this.kind = kind;
       this.column = column;
       this.child = child;
+      this.alias = alias;
+    }
+
+    Item(Kind kind, Column column, Node child) {
+      this(kind, column, child, null);
     }
 
     boolean isYear() {
@@ -253,7 +252,7 @@ public class SqlCubeQuery extends QueryBean {
         case COUNT -> COUNT_FIELD;
         case SUM -> SUM_FIELD;
         case AVG -> AVG_FIELD;
-        default -> column.getIdentifier();
+        default -> alias == null ? column.getIdentifier() : alias;
       };
     }
   }
@@ -264,7 +263,7 @@ public class SqlCubeQuery extends QueryBean {
     final TableMetadata table;
     final Column link;
     final Node parent;
-    final List<Filter> scope = new ArrayList<>();
+    final Filter filter;
     final List<Item> items = new ArrayList<>();
     final Map<String, Measure> measures = new LinkedHashMap<>();
     boolean count;
@@ -278,8 +277,9 @@ public class SqlCubeQuery extends QueryBean {
     final List<String> pkColumns = new ArrayList<>();
     Node pkOwner;
 
-    Node(int index, TableMetadata table, Column link, Node parent) {
+    Node(int index, TableMetadata table, Column link, Node parent, Filter filter) {
       this.index = index;
+      this.filter = filter;
       this.table = table;
       this.link = link;
       this.parent = parent;
@@ -288,6 +288,10 @@ public class SqlCubeQuery extends QueryBean {
 
     String name() {
       return link == null ? table.getTableName() : link.getName();
+    }
+
+    boolean isFiltered() {
+      return filter != null && !filter.getSubfilters().isEmpty();
     }
 
     boolean isList() {
@@ -335,9 +339,8 @@ public class SqlCubeQuery extends QueryBean {
 
     Node parse(TableMetadata table, SelectColumn select, Column link, Node parent) {
       checkViewable(table);
-      Node node = new Node(nodes.size(), table, link, parent);
+      Node node = new Node(nodes.size(), table, link, parent, select.getFilter());
       nodes.add(node);
-      node.scope.addAll(scopeOf(node));
       for (SelectColumn sub : select.getSubselect()) {
         node.items.add(parseItem(node, sub));
       }
@@ -345,6 +348,7 @@ public class SqlCubeQuery extends QueryBean {
       node.joined =
           parent == null
               || node.isList()
+              || node.isFiltered()
               || node.hasKind(Kind.VALUE)
               || node.hasYear()
               || node.hasKind(Kind.LINK)
@@ -357,54 +361,12 @@ public class SqlCubeQuery extends QueryBean {
       return node;
     }
 
-    /**
-     * The filter blocks a node's members must match: the filter itself for the root, else the plain
-     * nested blocks on its link, found through {@code _and} and {@code _or}. {@code _has} blocks
-     * limit no members.
-     */
-    private List<Filter> scopeOf(Node node) {
-      if (node.parent == null) {
-        return getFilter() == null ? List.of() : List.of(getFilter());
-      }
-      List<Filter> blocks = new ArrayList<>();
-      node.parent.scope.forEach(container -> collectBlocks(container, node.link, blocks));
-      return blocks;
-    }
-
-    private void collectBlocks(Filter container, Column link, List<Filter> blocks) {
-      for (Filter filter : container.getSubfilters()) {
-        if (Operator.AND.equals(filter.getOperator()) || Operator.OR.equals(filter.getOperator())) {
-          collectBlocks(filter, link, blocks);
-        } else if (link.getName().equals(filter.getColumn())) {
-          block(filter).ifPresent(blocks::add);
-        }
-      }
-    }
-
-    private Optional<Filter> block(Filter filter) {
-      Operator operator = filter.getOperator();
-      if (operator == null) {
-        return Optional.of(filter);
-      }
-      if (ONTOLOGY_MEMBER_OPERATORS.contains(operator)) {
-        return Optional.of(
-            FilterBean.and(new FilterBean(operator.getName(), operator, filter.getValues())));
-      }
-      return Optional.empty();
-    }
-
     private org.jooq.Table<Record> memberRows(Node node) {
-      if (!node.isList() || node.scope.isEmpty()) {
+      if (!node.isFiltered()) {
         return tableWithInheritanceJoin(node.table).as(node.alias);
       }
-      Filter matchingAnyBlock =
-          FilterBean.and(
-              FilterBean.or(
-                  node.scope.stream()
-                      .map(block -> FilterBean.and(block.getSubfilters().toArray(new Filter[0])))
-                      .toList()));
       return new SqlQuery(schema, tableName)
-          .filteredRows((SqlTableMetadata) node.table, node.alias, matchingAnyBlock, new String[0])
+          .filteredRows((SqlTableMetadata) node.table, node.alias, node.filter, new String[0])
           .asTable(node.alias);
     }
 
@@ -432,7 +394,9 @@ public class SqlCubeQuery extends QueryBean {
                 + node.table.getTableName());
       }
       return switch (kindOf(column)) {
-        case LINK -> new Item(Kind.LINK, column, parse(column.getRefTable(), sub, column, node));
+        case LINK ->
+            new Item(
+                Kind.LINK, column, parse(column.getRefTable(), sub, column, node), sub.getAlias());
         case VALUE -> new Item(Kind.VALUE, column, null);
         case YEAR_DATE, YEAR_DATETIME -> new Item(kindOf(column), column, null);
         case LABEL -> labelItem(node, column);
