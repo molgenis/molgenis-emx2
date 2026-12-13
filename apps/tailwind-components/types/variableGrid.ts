@@ -29,6 +29,10 @@ export interface IFacetOption {
   label?: string;
   ontologyTermURI?: string;
 }
+export interface IAppliedFilter {
+  label: string;
+  values: string[];
+}
 export interface IFacetSelection {
   sex: string[];
   subpopulations: string[];

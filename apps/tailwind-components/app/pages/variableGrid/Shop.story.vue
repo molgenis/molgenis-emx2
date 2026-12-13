@@ -473,6 +473,7 @@ function addAllVariables() {
       :variables="fixture.variables"
       :topics="fixture.topics"
       :collectionEvents="fixture.collectionEvents"
+      :filters="facetState.applied.value"
       @update:visible="open = $event ? 'cart' : undefined"
       @remove="removeFromCart"
       @clear="selection = new Set()"
