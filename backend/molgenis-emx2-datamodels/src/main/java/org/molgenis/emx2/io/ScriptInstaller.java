@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Upserts the rows of a classpath {@code Scripts.csv} into the Scripts table of the system schema.
  */
-class ScriptInstaller {
+final class ScriptInstaller {
   private static final Logger logger = LoggerFactory.getLogger(ScriptInstaller.class);
   private static final String SCRIPTS = "Scripts";
   private static final String EXTRA_FILE = "extraFile";
@@ -26,8 +26,13 @@ class ScriptInstaller {
   private ScriptInstaller() {}
 
   static void install(Database database, String location) {
-    if (!database.hasSchema(SYSTEM_SCHEMA)) {
-      logger.info("No {} schema, so the scripts in {} are not installed", SYSTEM_SCHEMA, location);
+    if (!database.hasSchema(SYSTEM_SCHEMA)
+        || !database.getSchema(SYSTEM_SCHEMA).getTableNames().contains(SCRIPTS)) {
+      logger.info(
+          "No {} table in {}, so the scripts in {} are not installed",
+          SCRIPTS,
+          SYSTEM_SCHEMA,
+          location);
       return;
     }
     TableStoreForCsvFilesClasspath store = new TableStoreForCsvFilesClasspath(location);
