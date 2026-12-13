@@ -7,6 +7,7 @@ import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
+import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_WORK_MEM_MB;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -81,6 +82,19 @@ class SqlCubeQueryTest {
   void cubeWithoutDimensions_returnsOneRowWithTheTotal() {
     Query query = database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT));
     assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", query.retrieveJSON());
+  }
+
+  @Test
+  void cubeWorkMem_comesFromTheEnvironmentSetting() {
+    Query query = database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT));
+    System.setProperty(MOLGENIS_CUBE_WORK_MEM_MB, "64");
+    try {
+      assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", query.retrieveJSON());
+      System.setProperty(MOLGENIS_CUBE_WORK_MEM_MB, "0");
+      assertThrows(MolgenisException.class, query::retrieveJSON);
+    } finally {
+      System.clearProperty(MOLGENIS_CUBE_WORK_MEM_MB);
+    }
   }
 
   @Test

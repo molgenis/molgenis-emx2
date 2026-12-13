@@ -428,9 +428,11 @@ class SqlCubeDifferentialTest {
             row(ID, "r5", PARTICIPANT, "P3", INSTRUMENT_RESOURCE, "R1", INSTRUMENT_NAME, "a"));
   }
 
-  private static Map<String, Order> orderBy(String path, Order order) {
+  private static Map<String, Order> orderBy(Object... pathsAndOrders) {
     Map<String, Order> orderBy = new LinkedHashMap<>();
-    orderBy.put(path, order);
+    for (int i = 0; i < pathsAndOrders.length; i += 2) {
+      orderBy.put((String) pathsAndOrders[i], (Order) pathsAndOrders[i + 1]);
+    }
     return orderBy;
   }
 
@@ -630,6 +632,25 @@ class SqlCubeDifferentialTest {
           Shape.BRANCH,
           q -> q.select(s(COUNT), s(SAMPLES, s(SUM, s(WEIGHT))))),
       clinic(
+          "branch: order by the count of a node with its own pass, limit and offset",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))
+                  .orderBy(orderBy("samples._count", Order.DESC))
+                  .limit(3)
+                  .offset(1)),
+      clinic(
+          "branch: order by a root count, then a node count, then a dimension",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))
+                  .orderBy(
+                      orderBy(COUNT, Order.DESC, "samples._count", Order.ASC, ALIVE, Order.DESC))
+                  .limit(4)
+                  .offset(1)),
+      clinic(
           "solo: nested list below a list that holds no dimension of its own",
           Shape.SOLO,
           q -> q.select(s(COUNT), s(SAMPLES, s(ALIQUOTS, s(COUNT), s(FROZEN))))),
@@ -667,6 +688,10 @@ class SqlCubeDifferentialTest {
           "composite key solo: sums",
           Shape.SOLO,
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
+      keys(
+          "branch: a node that only holds measures, next to a root dimension",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(SUM, s(WEIGHT)), s(AVG, s(WEIGHT))))),
       keys(
           "self reference solo: children of a patient",
           Shape.SOLO,
@@ -757,6 +782,24 @@ class SqlCubeDifferentialTest {
     assertEquals(forced.retrieveJSON(), engine.retrieveJSON());
     assertEquals(cube.shape(), engine.shape());
     assertEquals(Shape.GENERIC, forced.shape());
+  }
+
+  @Test
+  void orderByTheCountOfAnotherNode_ordersAndPagesTheGroups() {
+    Schema schema = database.getSchema(CLINIC);
+    String json =
+        schema
+            .cube(PATIENTS)
+            .select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))
+            .orderBy(orderBy("samples._count", Order.DESC))
+            .limit(3)
+            .offset(1)
+            .retrieveJSON();
+    assertEquals(
+        "{\"Patients_cube\":[{\"_count\":1,\"alive\":false,\"samples\":{\"_count\":1,\"_sum\":{\"weight\":3},\"type\":null}},"
+            + "{\"_count\":1,\"alive\":true,\"samples\":{\"_count\":1,\"_sum\":{\"weight\":5},\"type\":{\"name\":\"normal\"}}},"
+            + "{\"_count\":1,\"alive\":false,\"samples\":null}]}",
+        json);
   }
 
   @Test

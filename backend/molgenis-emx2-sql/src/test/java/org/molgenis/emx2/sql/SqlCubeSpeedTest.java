@@ -474,7 +474,9 @@ class SqlCubeSpeedTest {
             "1 a:none b:none",
             "2 a:i1:3 b:e1:3"),
         found);
-    assertEquals(2, count(captured.only(SCHEMA_NAME), "select distinct"));
+    List<String> statements = captured.all(SCHEMA_NAME);
+    assertEquals(3, statements.size());
+    statements.forEach(sql -> assertEquals(2, count(sql, "select distinct")));
   }
 
   private static String member(JsonNode node, String dimension) {
@@ -986,6 +988,12 @@ class SqlCubeSpeedTest {
         context.getConfiguration().getLoggerConfig(CUBE_LOGGER).removeAppender("cubeSql");
         context.updateLoggers();
         appender.stop();
+      }
+    }
+
+    List<String> all(String schemaName) {
+      synchronized (statements) {
+        return statements.stream().filter(sql -> sql.contains("\"" + schemaName + "\".")).toList();
       }
     }
 
