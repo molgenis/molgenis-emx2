@@ -13,7 +13,7 @@ The output file of the run is its report.
 1. An admin creates the target schema, for example `intercept`. The first run makes its tables.
 2. For the catalogue row, an admin creates the schema `catalogue`.
    It needs the tables Collections, Networks, Collection events, Tables, Variables and Variable values.
-   The INTERCEPT_CATALOGUE profile has them.
+   A schema made from the DATA_CATALOGUE template has them.
 3. The server needs access to PyPI. Every run installs its dependencies from there.
 4. The server needs Python 3.9 or newer as `python3`.
 
