@@ -37,7 +37,7 @@ def run(source, target, *, send=requests.request):
 
     model = read(f"{source}/api/csv")
     tables = {name: read(f"{source}/api/csv/{quote(name)}") for name in tables_to_read(model)}
-    archive, report = convert(model, tables, target)
+    archive, report = convert(model, tables)
     with open(output, "w", encoding="utf-8", newline="") as f:
         csv.writer(f, lineterminator="\n").writerows(report)
     call("POST", f"{target}/api/zip", files={"file": (f"{target}.zip", archive, "application/zip")})

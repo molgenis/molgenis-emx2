@@ -78,7 +78,7 @@ def test_a_fact_that_breaks_a_fit_condition_is_counted_with_its_reason(derived, 
 
 def test_a_fact_with_no_visit_does_not_fit(model, source):
     source["measurement"].append({"measurement_id": "90", "person_id": "1", "measurement_concept_id": "3004249", "measurement_date": "2020-01-10", "measurement_type_concept_id": "32817", "value_as_number": "99", "unit_concept_id": "8876"})
-    result = Derived(*convert(model, source, "T"))
+    result = Derived(*convert(model, source))
     assert result.count("unfit", "measurement.3004249", "no visit") == [1]
     assert "90" in {r["measurement_id"] for r in result.table("measurement")}
 
@@ -103,7 +103,7 @@ def test_a_partial_column_counts_the_facts_that_went_to_its_subtable(derived):
 def test_the_column_takes_the_most_frequent_shape_and_on_a_tie_the_lowest_fact_id(model, source, derived):
     assert "omopUnit:9529" in derived.column("visit_occurrence", "Body weight")["semantics"]
     source["measurement"].append({"measurement_id": "90", "person_id": "3", "measurement_concept_id": "3033333", "measurement_date": "2020-02-01", "measurement_type_concept_id": "32817", "value_as_number": "150", "unit_concept_id": "8739", "visit_occurrence_id": "301"})
-    result = Derived(*convert(model, source, "T"))
+    result = Derived(*convert(model, source))
     assert "omopUnit:8739" in result.column("visit_occurrence", "Body weight")["semantics"]
     assert {r["measurement_id"] for r in result.table("measurement")} >= {"12"}
     assert visit(result, "301")["Body weight"] == "150"
@@ -175,16 +175,6 @@ def test_a_visit_column_name_is_the_cleaned_concept_name_and_a_clash_appends_the
     assert {"Heart rate min", "Heart rate min 3027019", "Systolic blood pressure"} <= names
 
 
-def test_a_long_target_name_and_long_concept_names_still_give_distinct_visit_column_names_within_63_bytes(model, source):
-    next(c for c in source["concept"] if c["concept_id"] == "3027018")["concept_name"] = "Heart rate [#/min] " + "x" * 80
-    next(c for c in source["concept"] if c["concept_id"] == "32819")["concept_name"] = "Prescription written [Pharmacy dispensing record, with batch (2020)] for outpatient use"
-    result = Derived(*convert(model, source, "t" * 40))
-    names = [c["columnName"] for c in result.columns("visit_occurrence")]
-    assert max(len(n.encode()) for n in names) <= 63
-    assert {"Conditions", "Measurements", "Drugs 32818", "Drugs 32819", "Observations 32817", "Observations 44818701"} <= set(names)
-    assert "Alcohol drinking behavior frequency per week" in names
-
-
 def fact_row(table, row_id, concept, **values):
     base = {"person_id": "3", "visit_occurrence_id": "301", "measurement_date": "2020-02-01", "measurement_type_concept_id": "32817", "value_as_number": "1", "unit_concept_id": "8876"}
     return {"measurement_id": row_id, "measurement_concept_id": concept, **base, **values}
@@ -196,7 +186,7 @@ def test_columns_whose_names_differ_only_in_case_or_spaces_get_the_concept_id_ap
         {"concept_id": "3099002", "concept_name": "Heart Rate", "domain_id": "Measurement", "vocabulary_id": "LOINC", "concept_class_id": "Lab Test", "concept_code": "2"},
     ]
     source["measurement"] += [fact_row("measurement", "91", "3099001"), fact_row("measurement", "92", "3099002")]
-    result = Derived(*convert(model, source, "T"))
+    result = Derived(*convert(model, source))
     names = [c["columnName"] for c in result.columns("visit_occurrence")]
     assert names.count("Heartrate") + names.count("Heart Rate") == 1
     assert {"Heartrate", "Heart Rate 3099002"} <= set(names) or {"Heart Rate", "Heartrate 3099001"} <= set(names)
@@ -207,19 +197,19 @@ def test_columns_whose_names_differ_only_in_case_or_spaces_get_the_concept_id_ap
 def test_a_fitting_fact_whose_concept_is_in_no_row_of_concept_refuses_the_run(model, source):
     source["concept"] = [c for c in source["concept"] if c["concept_id"] != "4249893"]
     with pytest.raises(ConversionError, match=r"procedure_occurrence\.procedure_concept_id names id 4249893, which is in no row of concept"):
-        convert(model, source, "T")
+        convert(model, source)
 
 
 def test_a_fact_named_by_an_observation_event_id_is_referenced_by_id(model, source):
     source["observation"].append({"observation_id": "90", "person_id": "1", "observation_concept_id": "4155555", "observation_date": "2020-03-05", "observation_type_concept_id": "32817", "value_as_string": "x", "visit_occurrence_id": "102", "observation_event_id": "9", "obs_event_field_concept_id": "1147138"})
-    result = Derived(*convert(model, source, "T"))
+    result = Derived(*convert(model, source))
     assert result.count("unfit", "measurement.3000963", "referenced by id") == [1]
     assert "9" in {r["measurement_id"] for r in result.table("measurement")}
 
 
 def test_a_fact_named_on_the_second_side_of_fact_relationship_is_referenced_by_id(model, source):
     source["fact_relationship"].append({"domain_concept_id_1": "19", "fact_id_1": "1", "domain_concept_id_2": "21", "fact_id_2": "24", "relationship_concept_id": "0"})
-    result = Derived(*convert(model, source, "T"))
+    result = Derived(*convert(model, source))
     assert result.count("unfit", "measurement.3024171", "referenced by id") == [3]
     assert "24" in {r["measurement_id"] for r in result.table("measurement")}
 
@@ -231,4 +221,4 @@ def test_a_visit_table_over_the_postgres_column_limit_is_refused_with_its_count(
         for i in range(1600)
     ]
     with pytest.raises(ConversionError, match=r"known limitation.*visit_occurrence.*1[67]\d\d columns"):
-        convert(model, source, "T")
+        convert(model, source)

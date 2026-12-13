@@ -10,7 +10,6 @@ from omop.convert import convert
 ROOT = Path(__file__).resolve().parents[3]
 MODEL_FILE = ROOT / "data" / "_models" / "specific" / "omop_cdm.csv"
 FIXTURE = Path(__file__).parent / "fixtures" / "source"
-TARGET = "OMOP_DERIVED"
 
 
 def read_rows(path):
@@ -52,4 +51,4 @@ def source():
 @pytest.fixture(scope="session")
 def derived(model):
     tables = {p.stem: read_rows(p) for p in FIXTURE.glob("*.csv")}
-    return Derived(*convert(model, tables, TARGET))
+    return Derived(*convert(model, tables))

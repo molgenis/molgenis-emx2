@@ -16,7 +16,7 @@ REGENERATE = f"regenerate {COMMITTED.name} with: OMOP_DEMO_REGENERATE=1 python -
 
 def derive(model):
     tables = {p.stem: read_rows(p) for p in SOURCE.glob("*.csv")}
-    return convert(model, tables, TARGET)
+    return convert(model, tables)
 
 
 def test_the_committed_demo_equals_what_the_core_makes_of_synthea(model):
