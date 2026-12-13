@@ -62,7 +62,7 @@ class InterceptConvertJobTest extends ApiTestBase {
         .run();
     database.createSchema(TARGET);
     database.createSchema(TARGET_CONFLICT);
-    DataModels.Profile.INTERCEPT_CATALOGUE
+    DataModels.Profile.DATA_CATALOGUE
         .getImportTask(database, CATALOGUE, "INTERCEPT catalogue", false)
         .run();
 
