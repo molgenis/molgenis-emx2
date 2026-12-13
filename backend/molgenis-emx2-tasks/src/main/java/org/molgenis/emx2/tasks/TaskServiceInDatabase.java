@@ -20,6 +20,7 @@ import java.net.URL;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jooq.Result;
 import org.molgenis.emx2.*;
@@ -30,9 +31,9 @@ import org.molgenis.emx2.sql.SqlSchema;
 public class TaskServiceInDatabase extends TaskServiceInMemory {
   private SqlDatabase database;
   private String systemSchemaName;
-  private URL hostUrl;
+  private Supplier<URL> hostUrl;
 
-  public TaskServiceInDatabase(String systemSchemaName, URL hostUrl) {
+  public TaskServiceInDatabase(String systemSchemaName, Supplier<URL> hostUrl) {
     this.database = new SqlDatabase(false);
     this.systemSchemaName = systemSchemaName;
     this.hostUrl = hostUrl;
@@ -107,7 +108,7 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
   public ScriptTask getScript(String scriptName) {
     SqlSchema systemSchema = database.getSchema(this.systemSchemaName);
     ScriptTask scriptTask = retrieveTaskFromDatabase(systemSchema, scriptName);
-    return scriptTask.setServerUrl(hostUrl);
+    return scriptTask.setServerUrl(hostUrl.get());
   }
 
   private void issueToken(ScriptTask scriptTask) {
@@ -153,6 +154,13 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
     return column("cronUser")
         .setDescription(
             "User whose rights a cron run gets. Without it, a cron run gets no MOLGENIS_TOKEN.");
+  }
+
+  private static Column parametersColumn() {
+    return column("parameters")
+        .setType(ColumnType.TEXT)
+        .setDescription(
+            "The text the tasks app puts in the parameters box when someone starts the script. Use it as a template or as help.");
   }
 
   private ScriptTask retrieveTaskFromDatabase(Schema systemSchema, String scriptName) {
@@ -263,6 +271,9 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
             if (!scriptsMetadata.getColumnNames().contains("cronUser")) {
               scriptsMetadata.add(cronUserColumn());
             }
+            if (!scriptsMetadata.getColumnNames().contains("parameters")) {
+              scriptsMetadata.add(parametersColumn());
+            }
           } else {
             Table scripTypes =
                 schema.create(table("ScriptTypes").setTableType(TableType.ONTOLOGIES));
@@ -296,6 +307,7 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
                             .setType(ColumnType.EMAIL)
                             .setDescription("Email address to be notified when a job fails"),
                         cronUserColumn(),
+                        parametersColumn(),
                         column("cron")
                             .setDescription(
                                 "If you want to run this script regularly you can add a cron expression. Cron expression. A cron expression is a string comprised of 6 or 7 fields separated by white space. These fields are: Seconds, Minutes, Hours, Day of month, Month, Day of week, and optionally Year. Use * for any and ? for ignore.Note you cannot set 'day of week' and 'day of month' at same time (use ? for one of them). An example input is 0 0 12 * * ? for a job that fires at noon every day. See http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/tutorial-lesson-06.html")));
