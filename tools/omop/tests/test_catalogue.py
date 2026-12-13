@@ -92,3 +92,21 @@ def test_the_script_creates_a_missing_target_from_the_data_catalogue_template_an
     assert server.created == [{"name": "cat", "template": "DATA_CATALOGUE"}]
     assert [p.url for p in server.posts()] == [f"{URL}/cat/api/zip"]
     assert {"Collections.csv", "Tables.csv", "Variables.csv", "Organisations.csv"} <= set(server.uploaded())
+
+
+def test_a_source_without_facts_is_refused_before_anything_is_created(model, source, capsys):
+    for table in EVENT_CONCEPTS:
+        source[table] = []
+    server = Server(model, source, schemas=())
+    with pytest.raises(SystemExit) as stop:
+        catalogue.main(["--source", "my omop", "--target", "cat"], send=server)
+    assert stop.value.code == "my omop holds no facts in any event table, so there is nothing to describe"
+    assert server.created == [] and server.posts() == []
+
+
+def test_the_log_names_the_parameters_the_counts_and_the_target_step(model, source, capsys):
+    catalogue.main(["--source", "omop", "--target", "cat"], send=Server(model, source, schemas=()))
+    lines = capsys.readouterr().out.splitlines()
+    steps = ["source: omop", "target: cat", "reading omop", "read: ", "building", "built: Collections 1, Organisations 1, Tables 6, Variables ", "creating target cat from DATA_CATALOGUE", "uploading ", "done"]
+    positions = [next(i for i, line in enumerate(lines) if line.startswith(step)) for step in steps]
+    assert positions == sorted(positions)
