@@ -3,6 +3,7 @@ package org.molgenis.emx2.web;
 import static io.restassured.RestAssured.given;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Constants.SYSTEM_SCHEMA;
@@ -12,14 +13,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.molgenis.emx2.datamodels.DataModels;
 import org.molgenis.emx2.io.MolgenisIO;
 import org.molgenis.emx2.tasks.ScriptTask;
@@ -63,11 +67,16 @@ class OmopScriptsRunTest extends ApiTestBase {
 
   private static ScriptTask runInstalled(
       TaskServiceInDatabase taskService, String scriptName, String target) {
+    return runInstalled(taskService, scriptName, target, SOURCE);
+  }
+
+  private static ScriptTask runInstalled(
+      TaskServiceInDatabase taskService, String scriptName, String target, String source) {
     ScriptTask script = taskService.getScript(scriptName);
     String id =
         taskService.submit(
             script
-                .parameters("--source " + SOURCE + " --target " + target)
+                .parameters("--source " + source + " --target " + target)
                 .submitUser(ADMIN_USER.value()));
     await()
         .atMost(Duration.ofMinutes(5))
@@ -90,6 +99,33 @@ class OmopScriptsRunTest extends ApiTestBase {
     for (String prefix : List.of("athena,", "omopUnit,", "omopType,", "omopField,")) {
       assertTrue(prefixes.contains(prefix), prefix);
     }
+  }
+
+  @Test
+  void aSourceWithoutPersonsEndsInErrorAndCreatesNoTarget(@TempDir Path directory)
+      throws Exception {
+    String empty = SOURCE + "_empty";
+    String emptyTarget = empty + "_derived";
+    database.dropSchemaIfExists(empty);
+    database.dropSchemaIfExists(emptyTarget);
+    Task profile =
+        DataModels.Profile.OMOP_CDM_V5_4.getImportTask(database, empty, "omop empty source", false);
+    profile.run();
+    assertEquals(TaskStatus.COMPLETED, profile.getStatus(), profile.getDescription());
+    for (String table : List.of("domain", "vocabulary", "concept_class", "concept", "cdm_source")) {
+      Files.copy(FIXTURE.resolve(table + ".csv"), directory.resolve(table + ".csv"));
+    }
+    MolgenisIO.fromDirectory(directory, database.getSchema(empty), false);
+
+    TaskServiceInDatabase taskService =
+        new TaskServiceInDatabase(SYSTEM_SCHEMA, new URL("http://localhost:" + port));
+    ScriptTask run = runInstalled(taskService, USERFRIENDLY_SCRIPT, emptyTarget, empty);
+
+    assertEquals(TaskStatus.ERROR, run.getStatus(), run.getDescription());
+    String subtasks =
+        run.getSubTasks().stream().map(Task::getDescription).collect(Collectors.joining("\n"));
+    assertTrue(subtasks.contains(empty + " holds no person rows"), subtasks);
+    assertFalse(database.getSchemaNames().contains(emptyTarget));
   }
 
   @Test
