@@ -925,7 +925,7 @@ const columnCount = (event: string) =>
         aria-label="Variables by collection event"
         :aria-busy="busy"
         :aria-describedby="hintId"
-        class="table-fixed border-separate border-spacing-0 bg-table text-table-row [--grid-names:14rem] lg:[--grid-names:16rem]"
+        class="table-fixed border-separate border-spacing-0 bg-table text-table-row [--grid-names:16rem] lg:[--grid-names:18rem]"
         :style="{
           width: '100%',
           minWidth: `calc(var(--grid-names) + ${
@@ -952,7 +952,7 @@ const columnCount = (event: string) =>
               data-row="0"
               data-col="0"
               tabindex="-1"
-              class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-56 min-w-56 max-w-56 shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 text-left text-table-column-header lg:w-64 lg:min-w-64 lg:max-w-64"
+              class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] top-[var(--grid-sticky-top,0px)] z-20 w-64 min-w-64 max-w-64 shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 text-left text-table-column-header lg:w-72 lg:min-w-72 lg:max-w-72"
               :class="['py-1', focusRing]"
             >
               <span class="flex items-start gap-2">
@@ -1184,13 +1184,16 @@ const columnCount = (event: string) =>
                   :data-row="windowStart + offset + 1"
                   data-col="0"
                   tabindex="-1"
-                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-14 w-56 min-w-56 max-w-56 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-64 lg:min-w-64 lg:max-w-64"
+                  class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 h-14 w-64 min-w-64 max-w-64 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table px-2 py-0 text-left font-normal lg:w-72 lg:min-w-72 lg:max-w-72"
                   :class="focusRing"
                   @keydown.space.exact.self.prevent="
                     toggle(headerScope(row.topic))
                   "
                 >
-                  <span class="inline-flex items-center gap-2">
+                  <span
+                    class="inline-flex items-center gap-2"
+                    :style="indent(row.depth)"
+                  >
                     <InputCheckbox
                       size="small"
                       tabindex="-1"
@@ -1245,7 +1248,7 @@ const columnCount = (event: string) =>
                     ?.length ?? 0,
                 collapsed: row.collapsed,
               }"
-              :depth="0"
+              :depth="row.topic === undefined ? row.depth : row.depth - 1"
               :row-index="windowStart + offset + 1"
               :events="events"
               :counts="parentCounts(parentCollapseKey(row.topic, row.parent))"
@@ -1261,7 +1264,7 @@ const columnCount = (event: string) =>
             <VariableGridTableBodyRow
               v-else
               :variable="row.variable"
-              :depth="row.variable.parentVariable ? 1 : 0"
+              :depth="row.topic === undefined ? row.depth : row.depth - 1"
               :row-index="windowStart + offset + 1"
               :events="events"
               :counts="countsOf(row.variable)"
