@@ -964,10 +964,11 @@ describe("variable grid table", () => {
           .findAll("tbody tr:not([data-grid-stack]):not([data-grid-pin])")
           .find((r) => r.find("th").text().startsWith("Variable v5"))!;
 
-      it("shows the label first, clamped to two lines, and the name second as an identifier", async () => {
+      it("shows the label first on one line, full label on hover, and the name second as an identifier", async () => {
         const row = firstRow(await openParent());
-        const label = row.find("span.line-clamp-2");
+        const label = row.find("span.truncate");
         expect(label.text()).toBe("Variable v5");
+        expect(label.attributes("title")).toBe("Variable v5");
         const name = row.find("span.font-mono");
         expect(name.text()).toBe("v5");
         expect(label.element.compareDocumentPosition(name.element)).toBe(
@@ -1056,7 +1057,7 @@ describe("variable grid table", () => {
         else if (/^v\d/.test(rowName(h))) pairs.push([rem(h), heading]);
       }
       expect(pairs.length).toBeGreaterThan(0);
-      for (const [variable, above] of pairs) expect(variable).toBe(above + 0.5);
+      for (const [variable, above] of pairs) expect(variable).toBe(above);
       expect(pairs.some(([, above]) => above > 0)).toBe(true);
     });
 

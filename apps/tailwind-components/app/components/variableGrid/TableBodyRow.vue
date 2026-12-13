@@ -103,7 +103,7 @@ const emit = defineEmits<{
       data-col="0"
       tabindex="-1"
       :aria-expanded="parent ? !parent.collapsed : undefined"
-      class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] w-64 min-w-64 max-w-64 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-72 lg:min-w-72 lg:max-w-72"
+      class="sticky left-[var(--grid-sticky-left,0px)] [translate:var(--grid-shift,0px)] z-10 w-64 min-w-64 max-w-64 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover px-2 py-0 text-left font-normal lg:w-72 lg:min-w-72 lg:max-w-72"
       :class="focusRing"
       @keydown.enter.shift.self.prevent="
         parent ? emit('parentClick') : emit('variableClick', variable!)
@@ -117,11 +117,11 @@ const emit = defineEmits<{
         v-if="variable?.parentVariable && depth > 0"
         aria-hidden="true"
         class="pointer-events-none absolute inset-y-0 border-l"
-        :style="{ left: `calc(1rem + ${depth * 1.25 - 0.6}rem)` }"
+        :style="{ left: `calc(0.5rem + ${depth * 1.25 - 0.6}rem)` }"
       ></span>
       <span
         class="flex max-h-14 items-center gap-2 overflow-hidden"
-        :style="{ paddingLeft: `${depth * 1.25 + 0.5}rem` }"
+        :style="{ paddingLeft: `${depth * 1.25}rem` }"
       >
         <InputCheckbox
           size="small"
@@ -145,7 +145,7 @@ const emit = defineEmits<{
               parent ? emit('parentClick') : emit('variableClick', variable!)
             "
           >
-            <span class="line-clamp-2">{{ title }}</span>
+            <span class="block truncate" :title="title">{{ title }}</span>
           </button>
           <span
             v-if="subtitle"
