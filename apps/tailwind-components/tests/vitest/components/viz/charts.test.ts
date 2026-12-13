@@ -1,29 +1,51 @@
-import { mount } from "@vue/test-utils";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, test } from "vitest";
 import { nextTick } from "vue";
 
 import PieChart from "../../../../app/components/viz/PieChart/PieChart.vue";
 import ColumnChart from "../../../../app/components/viz/ColumnChart/ColumnChart.vue";
 
-const mounted: ReturnType<typeof mount>[] = [];
-function attach(component: any, props: Record<string, any>) {
-  const wrapper = mount(component, {
-    props,
-    attachTo: document.body,
-  });
-  mounted.push(wrapper);
-  return wrapper;
-}
+enableAutoUnmount(afterEach);
 
-afterEach(() => {
-  mounted.splice(0).forEach((w) => w.unmount());
-});
+function attach(component: any, props: Record<string, any>) {
+  return mount(component, { props, attachTo: document.body });
+}
 
 function numbered(count: number): Record<string, number> {
   return Object.fromEntries(
     Array.from({ length: count }, (_, i) => [`Group ${i + 1}`, i + 1])
   );
 }
+
+describe("PieChart events", () => {
+  test("a slice click right after mount emits the slice", async () => {
+    const wrapper = attach(PieChart, {
+      id: "pie-click",
+      title: "t",
+      data: { A: 3, B: 1 },
+      clickEventsAreEnabled: true,
+    });
+    await nextTick();
+
+    await wrapper.findAll("g.pie-group path")[1].trigger("click");
+    expect(wrapper.emitted("slice-clicked")).toEqual([[{ B: 1 }]]);
+  });
+
+  test("a slice added by new data is clickable", async () => {
+    const wrapper = attach(PieChart, {
+      id: "pie-click-update",
+      title: "t",
+      data: { A: 3 },
+      clickEventsAreEnabled: true,
+    });
+    await nextTick();
+    await wrapper.setProps({ data: { A: 3, B: 1 } });
+    await nextTick();
+
+    await wrapper.findAll("g.pie-group path")[1].trigger("click");
+    expect(wrapper.emitted("slice-clicked")).toEqual([[{ B: 1 }]]);
+  });
+});
 
 describe("PieChart palette", () => {
   test("12 groups get 12 distinct fill colours", async () => {
@@ -42,7 +64,7 @@ describe("PieChart palette", () => {
     expect(new Set(fills).size).toBe(12);
   });
 
-  test("the legend shows the colours of the slices", async () => {
+  test("the legend lists one item per slice", async () => {
     const wrapper = attach(PieChart, {
       id: "pie-legend",
       title: "t",
@@ -94,32 +116,99 @@ describe("ColumnChart horizontal", () => {
     expect(ys[1]).toBeLessThan(ys[2]);
   });
 
-  test("category labels sit on the left axis", async () => {
+  test("category ticks run down the left axis and value ticks along the bottom", async () => {
     const wrapper = attach(ColumnChart, columnProps({ horizontal: true }));
     await nextTick();
 
-    const labels = wrapper.findAll("g.x-axis g.tick text").map((t) => t.text());
+    const labels = wrapper
+      .findAll("g.x-axis g.tick text")
+      .map((t) => t.element.firstChild?.textContent);
     expect(labels).toEqual(["Alpha", "Beta", "Gamma"]);
-    expect(wrapper.get("g.x-axis").attributes("transform")).not.toMatch(
-      /translate\(0,\s*[1-9]/
+    wrapper.findAll("g.x-axis g.tick").forEach((tick) => {
+      expect(tick.attributes("transform")).toMatch(
+        /^translate\(0,[1-9][\d.]*\)$/
+      );
+    });
+    wrapper.findAll("g.y-axis g.tick").forEach((tick) => {
+      expect(tick.attributes("transform")).toMatch(/^translate\([\d.]+,0\)$/);
+    });
+  });
+
+  test("the left margin grows with the longest label and the axis title", async () => {
+    const left = async (label: string, extra: Record<string, any> = {}) => {
+      const wrapper = attach(
+        ColumnChart,
+        columnProps({
+          horizontal: true,
+          chartData: [{ id: "a", xValue: label, yValue: "10" }],
+          ...extra,
+        })
+      );
+      await nextTick();
+      const margin = Number(
+        wrapper.get("g.chart-area").attributes("transform")?.match(/\d+/)?.[0]
+      );
+      wrapper.unmount();
+      return margin;
+    };
+
+    const short = await left("Dutch");
+    expect(await left("Netherlands, the kingdom of")).toBeGreaterThan(short);
+    expect(await left("Dutch", { xAxisTitle: "Country" })).toBeGreaterThan(
+      short
     );
   });
 
-  test("the plot stays inside the svg viewBox", async () => {
-    const wrapper = attach(ColumnChart, columnProps({ horizontal: true }));
+  test("a label beyond the cap is cut with an ellipsis and keeps its full text in a title", async () => {
+    const longLabel = "Ontology term ".repeat(12).trim();
+    const wrapper = attach(
+      ColumnChart,
+      columnProps({
+        horizontal: true,
+        chartData: [{ id: "a", xValue: longLabel, yValue: "10" }],
+      })
+    );
     await nextTick();
 
-    const viewBoxWidth = Number(
-      wrapper.get("svg").attributes("viewBox")?.split(" ")[2]
-    );
-    const translateX = Number(
+    const tick = wrapper.get("g.x-axis g.tick text");
+    const shown = tick.element.firstChild?.textContent ?? "";
+    expect(shown).toMatch(/…$/);
+    expect(shown.length).toBeLessThan(longLabel.length);
+    expect(tick.get("title").text()).toBe(longLabel);
+    const margin = Number(
       wrapper.get("g.chart-area").attributes("transform")?.match(/\d+/)?.[0]
     );
-    const plotWidth = Number(wrapper.get("svg").attributes("width"));
-    expect(translateX + plotWidth).toBeLessThanOrEqual(viewBoxWidth);
+    expect(margin).toBeLessThanOrEqual(260);
   });
 
-  test("click and hover work as in the vertical chart", async () => {
+  test("the right edge leaves room for the value of the longest bar", async () => {
+    const room = async (yLabel: string) => {
+      const wrapper = attach(
+        ColumnChart,
+        columnProps({
+          horizontal: true,
+          chartData: [{ id: "a", xValue: "Alpha", yValue: "10", yLabel }],
+        })
+      );
+      await nextTick();
+      const viewBoxWidth = Number(
+        wrapper.get("svg").attributes("viewBox")?.split(" ")[2]
+      );
+      const translateX = Number(
+        wrapper.get("g.chart-area").attributes("transform")?.match(/\d+/)?.[0]
+      );
+      const plotWidth = Number(wrapper.get("svg").attributes("width"));
+      wrapper.unmount();
+      return viewBoxWidth - translateX - plotWidth;
+    };
+
+    expect(await room("10")).toBeGreaterThan(0);
+    expect(await room("1,000,000 participants")).toBeGreaterThan(
+      await room("10")
+    );
+  });
+
+  test("clicking a bar emits its row", async () => {
     const wrapper = attach(
       ColumnChart,
       columnProps({ horizontal: true, enableClickEvents: true })
@@ -129,6 +218,23 @@ describe("ColumnChart horizontal", () => {
     await wrapper.findAll("g.columns rect")[1].trigger("click");
     expect(wrapper.emitted("column-clicked")?.[0][0]).toMatchObject({
       xValue: "Beta",
+    });
+  });
+
+  test("a bar added by new data is clickable", async () => {
+    const wrapper = attach(
+      ColumnChart,
+      columnProps({ horizontal: true, enableClickEvents: true })
+    );
+    await nextTick();
+    await wrapper.setProps({
+      chartData: [...rows, { id: "d", xValue: "Delta", yValue: "5" }],
+    });
+    await nextTick();
+
+    await wrapper.findAll("g.columns rect")[3].trigger("click");
+    expect(wrapper.emitted("column-clicked")?.[0][0]).toMatchObject({
+      xValue: "Delta",
     });
   });
 
@@ -169,4 +275,38 @@ describe("ColumnChart palette", () => {
     fills.forEach((f) => expect(f).toMatch(/^#[0-9a-f]{6}$/i));
     expect(new Set(fills).size).toBe(12);
   });
+
+  test.each([
+    [
+      ["Zeta", "Émile", "Alpha"],
+      ["Alpha", "Zeta", "Émile"],
+    ],
+    [
+      ["apple", "Banana"],
+      ["Banana", "apple"],
+    ],
+  ])(
+    "a grouped legend without a palette keeps the code unit order of %j",
+    async (keys, expected) => {
+      const data = keys.map((key, i) => ({
+        id: `r${i}`,
+        xValue: key,
+        yValue: String(i + 1),
+        primaryGroupValue: "one",
+      }));
+      const wrapper = attach(
+        ColumnChart,
+        columnProps({
+          id: "col-order",
+          chartType: { name: "Grouped column chart" },
+          chartData: data,
+          legendIsEnabled: true,
+          legendPosition: { name: "top" },
+        })
+      );
+      await nextTick();
+
+      expect(wrapper.findAll("ul li").map((li) => li.text())).toEqual(expected);
+    }
+  );
 });

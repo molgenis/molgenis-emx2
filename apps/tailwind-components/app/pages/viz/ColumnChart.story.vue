@@ -14,7 +14,10 @@ const chartClick2 = ref<Record<string, number>>();
 const chartClick3 = ref<Record<string, number>>();
 const horizontalData = Array.from({ length: 12 }, (_, i) => ({
   id: `h${i}`,
-  xValue: `Country ${i + 1}`,
+  xValue:
+    i % 3 === 0
+      ? `Country ${i + 1}: Democratic Republic of the Congo and surroundings`
+      : `Country ${i + 1}`,
   yValue: String(120 - i * 9),
 }));
 </script>

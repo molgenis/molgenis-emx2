@@ -17,7 +17,6 @@ import {
   min,
   max,
   schemeBlues,
-  schemeTableau10,
   scaleOrdinal,
 } from "d3";
 const d3 = {
@@ -27,19 +26,30 @@ const d3 = {
   min,
   max,
   schemeBlues,
-  schemeTableau10,
   scaleOrdinal,
 };
 
-const categoricalColors: string[] = [
-  ...d3.schemeTableau10,
-  "#8cd17d",
-  "#b6992d",
+export const mutedColor = "#7f7f7f";
+
+export const categoricalColors: string[] = [
+  "#ea1313",
+  "#1273e2",
+  "#b3870f",
+  "#0da50d",
+  "#c116ec",
+  "#0c9366",
+  "#f1519c",
+  "#5f801b",
+  "#1099ca",
+  "#ba594a",
+  "#c06be0",
+  "#eb13c0",
 ];
 
 /**
  * @name defaultPalette
- * @description Default chart colours: blues up to 9 groups, a categorical palette above
+ * @description Default chart colours: blues up to 9 groups, a categorical palette above.
+ * The categorical colours and `mutedColor` (unselected groups) reach 3:1 on every theme's chart background
  *
  * @param count number of groups to colour
  * @returns an array of `count` colours, distinct up to 12 groups and repeating after that

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
-import { computed, useTemplateRef, ref, onMounted, watch } from "vue";
+import { computed, useTemplateRef, ref, onMounted, watch, nextTick } from "vue";
 
 import ChartTitle from "../ChartTitle.vue";
 import ChartLegend from "../ChartLegend/ChartLegend.vue";
@@ -160,7 +160,7 @@ function calculatePolylinePoints(value: ArcItemData): string {
   return `${centroid},${outerCircleCentroid},${labelPosition}`;
 }
 
-function renderChart() {
+async function renderChart() {
   svg.value = d3.select(`#${props.id}`);
   chartArea.value = svg.value.select("g.chart-area");
   width.value = (parentElem.value?.offsetWidth || props.width) - props.margins;
@@ -168,6 +168,7 @@ function renderChart() {
   const pieChart = createChartGenerator();
   chartData.value = pieChart(Object.entries(props.data));
 
+  await nextTick();
   addSliceEvents();
 }
 
