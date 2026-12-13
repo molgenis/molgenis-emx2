@@ -23,7 +23,7 @@ The rows that break a foreign key are built in the tests.
 | Glucose (3055555)                         | 29                      | No unit, and a datetime that is dropped                                                                |
 | Dipstick done (3050000)                   | 28                      | Presence only, so a member of `Measurements`                                                           |
 
-Two observation type concepts (32817 and the 8-digit 44818701) give the multiselects `Observations 32817` and `Observations 44818701`. The longest name, `Observations 44818701`, fits a target name of up to 20 characters, which the tests use as the guaranteed length. The value concept `Alcohol drinking behavior frequency per week` has a long name that the 21-byte limit of a value-concept column cuts to `Alcohol drink`.
+Two observation type concepts (32817 and the 8-digit 44818701) give the multiselects `Observations 32817` and `Observations 44818701`. The value concept `Alcohol drinking behavior frequency per week` has a long name that a visit column keeps whole.
 The other event tables add a concept-valued column (`Smoking`, observation 4 is named by `episode_event`), a string column (`Occupation`), the multiselects `Conditions`, `Procedures`, `Observations`, `Measurements` and the two `Drugs` multiselects of the two type concepts, a condition named by `cost`, and a device named by `cost`.
 The Field concepts are named `measurement.measurement_id` and `observation.observation_id`.
 

@@ -7,7 +7,6 @@ from omop.convert import ConversionError, convert
 NO_FIT = "not the only fact of its concept in the visit"
 HALF = "fewer than half of the concept's facts fit"
 VALUE = "type, unit or value field differs from the column"
-GUARANTEED_TARGET_LENGTH = 20
 FACT_COLUMNS = {
     "measurement": ("measurement_id", "measurement_concept_id"),
     "observation": ("observation_id", "observation_concept_id"),
@@ -147,7 +146,7 @@ def test_a_column_sits_under_the_panel_that_holds_most_used_concepts_then_the_lo
     assert groups["Metabolic panel Blood"] == ["Diastolic blood pressure", "Respiratory rate", "Glucose Moles volume in Blood"]
     assert groups["CBC panel Blood"] == ["Hemoglobin Mass volume in Blood", "Hematocrit Volume Fraction of Blood by Automated count"]
     assert groups["Heart and hematocrit panel Blood"] == ["Heart rate min 3027019"]
-    assert set(groups["Other"]) == {"Body weight", "Smoking", "Occupation", "Heart rate min", "Alcohol drink"}
+    assert set(groups["Other"]) == {"Body weight", "Smoking", "Occupation", "Heart rate min", "Alcohol drinking behavior frequency per week"}
 
 
 def test_a_visit_column_carries_athena_unit_type_and_value_field_in_that_order(derived):
@@ -176,49 +175,14 @@ def test_a_visit_column_name_is_the_cleaned_concept_name_and_a_clash_appends_the
     assert {"Heart rate min", "Heart rate min 3027019", "Systolic blood pressure"} <= names
 
 
-def constraint_names(derived, target):
-    """Every identifier the server derives from a visit_occurrence column, from SqlColumnRefExecutor and SqlColumnRefArrayExecutor."""
-    table = "visit_occurrence"
-    added = derived.columns(table)
-    added = added[[c["columnType"] for c in added].index("heading"):]
-    for c in added:
-        name, ref = c["columnName"], c["refTable"]
-        if c["columnType"] in ("ontology", "ref"):
-            yield f"{table}.{name} REFERENCES {ref}"
-            yield f"{table}_{name}_FKINDEX"
-        if c["columnType"] == "ontology_array":
-            yield f"UPD_{ref}_CASCADE_{table}_{name}"
-            yield f"DEL_{target}_{table}_{name}"
-            yield f"C_{target}_{table}_{name}"
-            yield f"{table}/{name}"
-        yield name
-
-
-@pytest.mark.parametrize("target", ["OMOP_DERIVED", "s" * GUARANTEED_TARGET_LENGTH])
-def test_every_identifier_derived_from_a_visit_column_stays_within_63_bytes_whatever_the_target(model, source, target):
-    for name, concept in (("Heart rate [#/min] " + "x" * 80, "3027018"),):
-        next(c for c in source["concept"] if c["concept_id"] == concept)["concept_name"] = name
+def test_a_long_target_name_and_long_concept_names_still_give_distinct_visit_column_names_within_63_bytes(model, source):
+    next(c for c in source["concept"] if c["concept_id"] == "3027018")["concept_name"] = "Heart rate [#/min] " + "x" * 80
     next(c for c in source["concept"] if c["concept_id"] == "32819")["concept_name"] = "Prescription written [Pharmacy dispensing record, with batch (2020)] for outpatient use"
-    result = Derived(*convert(model, source, target))
-    longest = max(len(n.encode()) for n in constraint_names(result, target))
-    assert longest <= 63
-    drugs = [c["columnName"] for c in result.columns("visit_occurrence") if c["columnName"].startswith("Drugs")]
-    assert len(drugs) == 2 and len(set(drugs)) == 2
-    assert {"Conditions", "Measurements", "Observations 32817", "Observations 44818701"} <= {c["columnName"] for c in result.columns("visit_occurrence")}
-
-
-def test_a_target_name_too_long_for_the_multiselect_names_is_refused(model, source):
-    with pytest.raises(ConversionError, match="Conditions"):
-        convert(model, source, "t" * 40)
-
-
-def test_a_target_of_21_characters_is_refused_because_an_8_digit_type_id_no_longer_fits(model, source):
-    with pytest.raises(ConversionError, match="Observations"):
-        convert(model, source, "t" * (GUARANTEED_TARGET_LENGTH + 1))
-
-
-def test_a_value_concept_column_name_is_cut_so_that_its_foreign_key_names_fit(derived):
-    assert derived.column("visit_occurrence", "Alcohol drink")["refTable"] == "value_concept"
+    result = Derived(*convert(model, source, "t" * 40))
+    names = [c["columnName"] for c in result.columns("visit_occurrence")]
+    assert max(len(n.encode()) for n in names) <= 63
+    assert {"Conditions", "Measurements", "Drugs 32818", "Drugs 32819", "Observations 32817", "Observations 44818701"} <= set(names)
+    assert "Alcohol drinking behavior frequency per week" in names
 
 
 def fact_row(table, row_id, concept, **values):

@@ -1,7 +1,7 @@
 # from-omop job
 
 This job turns a schema made with the OMOP_CDM_V5_4 profile into a derived schema that researchers can filter.
-A visit holds its measurements, observations, conditions, drugs and procedures as columns.
+A visit holds its measurements, observations, conditions, drugs, procedures and devices as columns.
 The derived schema is the truth for its data and its model after the job has run.
 
 Each run reads the OMOP schema and checks that it is CDM v5.4.
@@ -14,15 +14,14 @@ The output file of the run is its report.
 1. An admin creates the OMOP schema with the OMOP_CDM_V5_4 profile and loads the data and the vocabulary tables into it.
    The job reads the tables `concept` and `concept_relationship` of the vocabulary.
 2. An admin creates an empty target schema, for example `omop_derived`. The first run makes its tables.
-   The length of its name limits the names of the multiselect columns.
-   A target name of up to 20 characters always works, with type concept ids of up to 8 digits.
-   A longer name works only while the multiselect names fit, and otherwise the run is refused with the multiselect it cannot name.
 3. The server needs access to PyPI. Every run installs its dependencies from there.
 4. The server needs Python 3.9 or newer as `python3`.
+5. The script needs memory. On about one million facts it peaked at 3.3 GB.
 
 ## Build the extra file
 
-Zip the contents of `tools/omop/src`, so that the folder `omop` is at the root of the zip:
+Get `tools/omop/src` from a checkout of the release tag on GitHub.
+Zip its contents, so that the folder `omop` is at the root of the zip:
 
 ```
 cd tools/omop/src
@@ -55,6 +54,10 @@ The Scripts table stores no parameters, so the names go in the script text.
 Only an admin can start a script on demand.
 The run acts as the user who starts it, through `MOLGENIS_TOKEN` and `MOLGENIS_URL`.
 That user needs to read the OMOP schema and to edit the target schema.
+
+An admin starts a run from the tasks app, which has a button per script, or with `POST /api/scripts/from-omop`.
+The run shows up as a row of the table `Jobs` in `_SYSTEM_`.
+The report is the file in its `output` column, and `GET /api/tasks/<id>/output` returns it.
 
 ## Run on a schedule
 
@@ -108,7 +111,8 @@ The run ends in ERROR in these cases:
 - `cdm_source` holds no row, more than one row, or a `cdm_version` that does not start with `5.4` or `v5.4`.
 - A required key names no row.
 - The visit table would pass the Postgres limit of 1600 columns. This is a known limitation.
-- The name of the target schema leaves no room for a multiselect name.
+- A fact that fits a visit names a concept that is in no row of `concept`.
+- `MOLGENIS_URL` or `OUTPUT_FILE` is not set.
 - The server refuses a request.
 
 ## Test
