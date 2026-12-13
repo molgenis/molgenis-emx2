@@ -29,3 +29,13 @@ it("link type uses the link colours, which read on a table background", () => {
   );
   expect(link.classes()).not.toContain("text-button-text");
 });
+
+it("an icon-only button shows its label as tooltip, and an empty tooltip turns it off", () => {
+  const withTooltip = (tooltip?: string) =>
+    mount(Button, {
+      props: { label: "Details", icon: "info", iconOnly: true, tooltip },
+      global: { plugins: [FloatingVue] },
+    }).classes();
+  expect(withTooltip()).toContain("v-popper--has-tooltip");
+  expect(withTooltip("")).not.toContain("v-popper--has-tooltip");
+});
