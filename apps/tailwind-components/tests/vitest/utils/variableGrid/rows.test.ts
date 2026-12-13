@@ -6,7 +6,6 @@ import {
   cellKey,
   expandedTopics,
   formatNumber,
-  openTopicExclusive,
   openTopicState,
   otherGroupName,
   searchExpanded,
