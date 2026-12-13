@@ -64,6 +64,7 @@ export default {
   },
   methods: {
     open() {
+      this.parameters = this.script.parameters ?? null;
       this.isModalShown = true;
     },
     close() {
