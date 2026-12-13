@@ -131,3 +131,38 @@ def test_the_script_parameters_name_the_source_and_the_target_whether_the_server
 def test_a_missing_script_parameter_stops_the_run(model, source):
     with pytest.raises(SystemExit):
         job.main(["--source", "omop"], send=Server(model, source))
+
+
+def lines_of(capsys):
+    return capsys.readouterr().out.splitlines()
+
+
+def test_the_log_names_the_parameters_then_each_step_in_order_and_ends_with_done(model, source, capsys):
+    job.main(["--source", "omop", "--target", "derived"], send=Server(model, source))
+    lines = lines_of(capsys)
+    steps = ["source: omop", "target: derived", "reading omop", "read: person 4, ", "converting", "converted: ", "target derived exists, skipping creation", "uploading ", "done"]
+    positions = [next(i for i, line in enumerate(lines) if line.startswith(step)) for step in steps]
+    assert positions == sorted(positions)
+    assert "measurement 29" in lines[positions[3]]
+
+
+def test_the_log_says_when_it_creates_the_target(model, source, capsys):
+    job.main(["--source", "omop", "--target", "derived"], send=Server(model, source, schemas=()))
+    assert "creating target derived" in lines_of(capsys)
+
+
+def test_a_source_without_persons_is_refused_before_anything_is_created_or_uploaded(model, source, capsys):
+    source["person"] = []
+    server = Server(model, source, schemas=())
+    with pytest.raises(SystemExit) as stop:
+        job.main(["--source", "my omop", "--target", "derived"], send=server)
+    assert stop.value.code == "my omop holds no person rows, so there is nothing to convert"
+    assert server.created == [] and server.posts() == []
+    assert "done" not in lines_of(capsys)
+
+
+def test_a_refusal_ends_the_script_with_a_message_and_a_non_zero_status(model, source):
+    source["cdm_source"] = []
+    with pytest.raises(SystemExit) as stop:
+        job.main(["--source", "omop", "--target", "derived"], send=Server(model, source))
+    assert isinstance(stop.value.code, str) and "exactly one row" in stop.value.code

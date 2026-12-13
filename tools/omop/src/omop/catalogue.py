@@ -6,7 +6,7 @@ from collections import Counter
 import requests
 
 from omop import facts as fit
-from omop.api import Api
+from omop.api import Api, counts, refusing, say
 from omop.common import ConversionError
 from omop.convert import check_version, csv_text, zip_bytes
 from omop.job import parameters
@@ -72,11 +72,24 @@ def build(schema, tables):
     return zip_bytes(files), [("written", name, "rows", len(found)) for name, found in rows.items()]
 
 
+def run(source, target, *, send=requests.request):
+    api = Api(send)
+    say(f"reading {source}")
+    tables = {name: api.rows(f"{source}/api/csv/{name}") for name in SOURCE_TABLES}
+    say(f"read: {counts(tables, SOURCE_TABLES)}")
+    if not any(tables[t] for t in fit.EVENTS):
+        raise ConversionError(f"{source} holds no facts in any event table, so there is nothing to describe")
+    say("building")
+    archive, report = build(source, tables)
+    say("built: " + ", ".join(f"{name} {n}" for _, name, _, n in report))
+    api.write_report(report)
+    api.ensure_schema(target, TEMPLATE)
+    api.upload(target, archive)
+    say("done")
+
+
 def main(argv=None, *, send=requests.request):
     args = parameters(sys.argv[1:] if argv is None else argv, prog="omop-to-catalogue")
-    api = Api(send)
-    tables = {name: api.rows(f"{args.source}/api/csv/{name}") for name in SOURCE_TABLES}
-    archive, report = build(args.source, tables)
-    api.write_report(report)
-    api.ensure_schema(args.target, TEMPLATE)
-    api.upload(args.target, archive)
+    say(f"source: {args.source}")
+    say(f"target: {args.target}")
+    refusing(run, args.source, args.target, send=send)

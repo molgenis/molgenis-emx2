@@ -4,7 +4,9 @@ import csv
 import io
 import json
 import os
+import sys
 import time
+import zipfile
 from urllib.parse import quote
 
 import requests
@@ -24,6 +26,30 @@ def environment(name):
         return os.environ[name]
     except KeyError:
         raise ConversionError(f"environment variable {name} is not set") from None
+
+
+def say(message):
+    print(message, flush=True)
+
+
+def counts(rows_by_table, names):
+    return ", ".join(f"{name} {len(rows_by_table.get(name, []))}" for name in names)
+
+
+def describe_zip(archive):
+    """Tables and rows in the zip, counted as csv records."""
+    with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+        names = [n for n in zipped.namelist() if n.endswith(".csv")]
+        rows = sum(max(0, len(list(csv.reader(io.StringIO(zipped.read(n).decode("utf-8")))) ) - 1) for n in names)
+    return len(names), rows
+
+
+def refusing(function, *args, **kwargs):
+    """Turn a refusal into a message and a non-zero exit, so the task ends in ERROR."""
+    try:
+        function(*args, **kwargs)
+    except ConversionError as refusal:
+        sys.exit(str(refusal))
 
 
 class Api:
@@ -58,7 +84,9 @@ class Api:
     def ensure_schema(self, name, template=None):
         """Create the schema when it does not exist, and wait for the template to load."""
         if name in {s["name"] for s in self.graphql(SCHEMAS)["_schemas"]}:
+            say(f"target {name} exists, skipping creation")
             return
+        say(f"creating target {name}" + (f" from {template}" if template else ""))
         created = self.graphql(CREATE, {"name": name, "template": template})["createSchema"]
         if created.get("taskId"):
             self.wait_for(created["taskId"])
@@ -73,6 +101,8 @@ class Api:
             time.sleep(POLL_SECONDS)
 
     def upload(self, target, archive):
+        tables, rows = describe_zip(archive)
+        say(f"uploading {tables} tables, {rows} rows, to {target}")
         self.call("POST", f"{target}/api/zip", files={"file": (f"{target}.zip", archive, "application/zip")})
 
     def write_report(self, report):
