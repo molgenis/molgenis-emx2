@@ -47,6 +47,7 @@ class SqlCubeDifferentialTest {
   private static final String KEYS = BASE + "_keys";
   private static final String VARIABLES = BASE + "_variables";
   private static final String COMPOSITE = BASE + "_composite";
+  private static final String SHARED = BASE + "_shared";
   private static final String COUNT = "_count";
   private static final String SUM = "_sum";
   private static final String AVG = "_avg";
@@ -72,6 +73,9 @@ class SqlCubeDifferentialTest {
   private static final String VARIABLES_TABLE = "Variables";
   private static final String FEMALE = "female";
   private static final String EVENT = "event";
+  private static final String PHASE = "phase";
+  private static final String STAGE = "stage";
+  private static final String PHASES = "Phases";
   private static final String TUMOUR = "tumour";
   private static final String NORMAL = "normal";
   private static final String PATIENT = "patient";
@@ -106,6 +110,7 @@ class SqlCubeDifferentialTest {
     createKeys();
     createVariables();
     createComposite();
+    createShared();
   }
 
   private static void createClinic() {
@@ -299,6 +304,7 @@ class SqlCubeDifferentialTest {
     Schema schema = database.createSchema(VARIABLES);
     schema.create(
         table(INSTRUMENTS, column(NAME).setPkey()),
+        table(PHASES, column(NAME).setPkey()),
         table(
             VARIABLES_TABLE,
             column(NAME).setPkey(),
@@ -313,6 +319,8 @@ class SqlCubeDifferentialTest {
             column(ID).setPkey(),
             column(PARTICIPANT).setType(REF).setRefTable(PARTICIPANTS),
             column(INSTRUMENT).setType(REF).setRefTable(INSTRUMENTS),
+            column(PHASE).setType(REF).setRefTable(PHASES).setRequired(true),
+            column(STAGE).setType(REF).setRefTable(PHASES),
             column(EVENT)));
     schema
         .getTable(PARTICIPANTS)
@@ -329,6 +337,7 @@ class SqlCubeDifferentialTest {
     schema
         .getTable(INSTRUMENTS)
         .insert(row(NAME, "a"), row(NAME, "b"), row(NAME, "c"), row(NAME, "d"), row(NAME, "e"));
+    schema.getTable(PHASES).insert(row(NAME, "p1"), row(NAME, "p2"), row(NAME, "p3"));
     schema
         .getTable(VARIABLES_TABLE)
         .insert(
@@ -350,18 +359,42 @@ class SqlCubeDifferentialTest {
     schema
         .getTable(RECORDS_TABLE)
         .insert(
-            row(ID, "r1", PARTICIPANT, "P1", INSTRUMENT, "a", EVENT, "e1"),
-            row(ID, "r2", PARTICIPANT, "P1", INSTRUMENT, "d", EVENT, "e2"),
-            row(ID, "r3", PARTICIPANT, "P2", INSTRUMENT, "b", EVENT, "e1"),
-            row(ID, "r4", PARTICIPANT, "P2", INSTRUMENT, "c", EVENT, "e2"),
-            row(ID, "r5", PARTICIPANT, "P3", EVENT, "e1"),
-            row(ID, "r6", PARTICIPANT, "P5", INSTRUMENT, "e", EVENT, "e1"),
-            row(ID, "r7", PARTICIPANT, "P6", INSTRUMENT, "a", EVENT, "e1"),
-            row(ID, "r8", PARTICIPANT, "P6", INSTRUMENT, "a", EVENT, "e2"),
-            row(ID, "r9", PARTICIPANT, "P6", INSTRUMENT, "d", EVENT, "e1"),
-            row(ID, "r10", PARTICIPANT, "P6", INSTRUMENT, "e", EVENT, "e1"),
-            row(ID, "r11", INSTRUMENT, "a", EVENT, "e1"),
-            row(ID, "r12", INSTRUMENT, "d", EVENT, "e1"));
+            row(
+                ID,
+                "r1",
+                PARTICIPANT,
+                "P1",
+                INSTRUMENT,
+                "a",
+                EVENT,
+                "e1",
+                PHASE,
+                "p1",
+                STAGE,
+                "p1"),
+            row(ID, "r2", PARTICIPANT, "P1", INSTRUMENT, "d", EVENT, "e2", PHASE, "p2"),
+            row(
+                ID,
+                "r3",
+                PARTICIPANT,
+                "P2",
+                INSTRUMENT,
+                "b",
+                EVENT,
+                "e1",
+                PHASE,
+                "p1",
+                STAGE,
+                "p2"),
+            row(ID, "r4", PARTICIPANT, "P2", INSTRUMENT, "c", EVENT, "e2", PHASE, "p2"),
+            row(ID, "r5", PARTICIPANT, "P3", EVENT, "e1", PHASE, "p1"),
+            row(ID, "r6", PARTICIPANT, "P5", INSTRUMENT, "e", EVENT, "e1", PHASE, "p1"),
+            row(ID, "r7", PARTICIPANT, "P6", INSTRUMENT, "a", EVENT, "e1", PHASE, "p1"),
+            row(ID, "r8", PARTICIPANT, "P6", INSTRUMENT, "a", EVENT, "e2", PHASE, "p2"),
+            row(ID, "r9", PARTICIPANT, "P6", INSTRUMENT, "d", EVENT, "e1", PHASE, "p1"),
+            row(ID, "r10", PARTICIPANT, "P6", INSTRUMENT, "e", EVENT, "e1", PHASE, "p2"),
+            row(ID, "r11", INSTRUMENT, "a", EVENT, "e1", PHASE, "p1"),
+            row(ID, "r12", INSTRUMENT, "d", EVENT, "e1", PHASE, "p1"));
   }
 
   private static void createComposite() {
@@ -428,6 +461,78 @@ class SqlCubeDifferentialTest {
             row(ID, "r5", PARTICIPANT, "P3", INSTRUMENT_RESOURCE, "R1", INSTRUMENT_NAME, "a"));
   }
 
+  private static void createShared() {
+    database.dropSchemaIfExists(SHARED);
+    Schema schema = database.createSchema(SHARED);
+    schema.create(table("Resources", column(ID).setPkey()));
+    schema.create(
+        table(
+            INSTRUMENTS,
+            column(RESOURCE).setType(REF).setRefTable("Resources").setPkey(),
+            column(NAME).setPkey()));
+    schema.create(
+        table(
+            VARIABLES_TABLE,
+            column(RESOURCE).setType(REF).setRefTable("Resources").setPkey(),
+            column(NAME).setPkey(),
+            column(INSTRUMENTS).setType(REF_ARRAY).setRefTable(INSTRUMENTS).setRefLink(RESOURCE)));
+    schema.create(
+        table(
+            PARTICIPANTS,
+            column(RESOURCE).setType(REF).setRefTable("Resources").setPkey(),
+            column(ID).setPkey(),
+            column(FEMALE).setType(BOOL)));
+    schema.create(
+        table(
+            RECORDS_TABLE,
+            column(RESOURCE).setType(REF).setRefTable("Resources").setPkey(),
+            column(ID).setPkey(),
+            column(PARTICIPANT).setType(REF).setRefTable(PARTICIPANTS).setRefLink(RESOURCE),
+            column(INSTRUMENT).setType(REF).setRefTable(INSTRUMENTS).setRefLink(RESOURCE)));
+    schema
+        .getTable(PARTICIPANTS)
+        .getMetadata()
+        .add(column(RECORDS).setType(REFBACK).setRefTable(RECORDS_TABLE).setRefBack(PARTICIPANT));
+    schema
+        .getTable(INSTRUMENTS)
+        .getMetadata()
+        .add(
+            column("variables")
+                .setType(REFBACK)
+                .setRefTable(VARIABLES_TABLE)
+                .setRefBack(INSTRUMENTS));
+    schema.getTable("Resources").insert(row(ID, "R1"), row(ID, "R2"));
+    schema
+        .getTable(INSTRUMENTS)
+        .insert(
+            row(RESOURCE, "R1", NAME, "a"),
+            row(RESOURCE, "R1", NAME, "x"),
+            row(RESOURCE, "R2", NAME, "a"),
+            row(RESOURCE, "R2", NAME, "y"));
+    schema
+        .getTable(VARIABLES_TABLE)
+        .insert(
+            row(RESOURCE, "R1", NAME, "V", INSTRUMENTS, "a"),
+            row(RESOURCE, "R2", NAME, "W", INSTRUMENTS, "a"));
+    schema
+        .getTable(PARTICIPANTS)
+        .insert(
+            row(RESOURCE, "R1", ID, "P1", FEMALE, true),
+            row(RESOURCE, "R1", ID, "P2", FEMALE, false),
+            row(RESOURCE, "R2", ID, "P1", FEMALE, true),
+            row(RESOURCE, "R2", ID, "P3", FEMALE, false));
+    schema
+        .getTable(RECORDS_TABLE)
+        .insert(
+            row(RESOURCE, "R1", ID, "r1", PARTICIPANT, "P1", INSTRUMENT, "a"),
+            row(RESOURCE, "R1", ID, "r2", PARTICIPANT, "P1", INSTRUMENT, "x"),
+            row(RESOURCE, "R1", ID, "r3", PARTICIPANT, "P2", INSTRUMENT, "a"),
+            row(RESOURCE, "R1", ID, "r4", PARTICIPANT, "P2"),
+            row(RESOURCE, "R2", ID, "r5", PARTICIPANT, "P1", INSTRUMENT, "a"),
+            row(RESOURCE, "R2", ID, "r6", PARTICIPANT, "P1", INSTRUMENT, "y"),
+            row(RESOURCE, "R2", ID, "r7", PARTICIPANT, "P3", INSTRUMENT, "a"));
+  }
+
   private static Map<String, Order> orderBy(Object... pathsAndOrders) {
     Map<String, Order> orderBy = new LinkedHashMap<>();
     for (int i = 0; i < pathsAndOrders.length; i += 2) {
@@ -438,6 +543,14 @@ class SqlCubeDifferentialTest {
 
   private static SelectColumn variablesOf() {
     return s(RECORDS, s(INSTRUMENT, s("variables", s(NAME))));
+  }
+
+  private static SelectColumn variablesByStage() {
+    return s(RECORDS, s(STAGE, s(NAME)), s(INSTRUMENT, s("variables", s(NAME))));
+  }
+
+  private static SelectColumn variablesByPhase() {
+    return s(RECORDS, s(PHASE, s(NAME)), s(INSTRUMENT, s("variables", s(NAME))));
   }
 
   private static Case clinic(String name, Shape shape, UnaryOperator<Query> build) {
@@ -454,6 +567,10 @@ class SqlCubeDifferentialTest {
 
   private static Case composite(String name, Shape shape, UnaryOperator<Query> build) {
     return new Case(name, COMPOSITE, PARTICIPANTS, shape, build);
+  }
+
+  private static Case shared(String name, Shape shape, UnaryOperator<Query> build) {
+    return new Case(name, SHARED, PARTICIPANTS, shape, build);
   }
 
   static Stream<Case> cubes() {
@@ -758,6 +875,48 @@ class SqlCubeDifferentialTest {
           "branch: records with the instrument next to a root dimension",
           Shape.BRANCH,
           q -> q.select(s(COUNT), s(FEMALE), s(RECORDS, s(COUNT), s(INSTRUMENT, s(NAME))))),
+      variables(
+          "per variable, ref dimension: plain",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), variablesByPhase())),
+      variables(
+          "per variable, ref dimension: node filter pins one value",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), variablesByPhase().where(f(PHASE, f(NAME, EQUALS, "p1"))))),
+      variables(
+          "per variable, ref dimension: top filter and root dimension",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), s(FEMALE), variablesByPhase()).where(f(FEMALE, EQUALS, true))),
+      variables(
+          "per variable, ref dimension: top filter only",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), variablesByPhase()).where(f(ID, EQUALS, "P1", "P3", "P5", "P6"))),
+      variables(
+          "per variable, ref dimension: top filter leaves out the roots with a member without ref",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), variablesByPhase()).where(f(ID, EQUALS, "P1", "P2", "P6"))),
+      variables(
+          "per variable, ref dimension: top filter and node filter",
+          Shape.PER_VARIABLE,
+          q ->
+              q.select(s(COUNT), variablesByPhase().where(f(PHASE, f(NAME, EQUALS, "p2"))))
+                  .where(f(ID, EQUALS, "P1", "P2", "P3", "P6"))),
+      variables(
+          "a ref dimension that can be null leaves the per variable shape",
+          Shape.SOLO,
+          q -> q.select(s(COUNT), variablesByStage())),
+      shared(
+          "per variable, a resource column shared by the keys: plain",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), variablesOf())),
+      shared(
+          "per variable, a resource column shared by the keys: top filter",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), variablesOf()).where(f(FEMALE, EQUALS, true))),
+      shared(
+          "per variable, a resource column shared by the keys: root dimension",
+          Shape.PER_VARIABLE,
+          q -> q.select(s(COUNT), s(FEMALE), variablesOf())),
       composite(
           "per variable, composite keys: plain",
           Shape.PER_VARIABLE,

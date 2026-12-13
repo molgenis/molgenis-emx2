@@ -15,6 +15,7 @@ import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.OrderField;
 import org.jooq.Record;
+import org.jooq.Record1;
 import org.jooq.Result;
 import org.jooq.Select;
 import org.jooq.SelectConditionStep;
@@ -71,6 +72,7 @@ public class SqlCubeQuery extends QueryBean {
   private static final String SETS_SOURCE = "set_source";
   private static final String COVERED = "covered";
   private static final String DIM_PREFIX = "dim_";
+  private static final String DIM_ROW = "dim_row";
   private static final String SELECTED = "selected_roots";
   private static final String UNCOVERED = "uncovered";
   private static final String CELLS = "cells";
@@ -1104,7 +1106,10 @@ public class SqlCubeQuery extends QueryBean {
           .allMatch(column -> column.array() || rootColumns.contains(column.member()));
     }
 
-    /** The ref to the sets, or a plain ref the members are also grouped by. */
+    /**
+     * The ref to the sets, or a plain ref the members are also grouped by. A dimension that can be
+     * null needs a group of its own that this shape does not build, so only a required one counts.
+     */
     private boolean isMemberDimension(Item item, Node ref) {
       if (item.kind != Kind.LINK) {
         return false;
@@ -1112,6 +1117,7 @@ public class SqlCubeQuery extends QueryBean {
       Node child = item.child;
       return child == ref
           || (!child.isList()
+              && (item.column.isRequired() || item.column.isPrimaryKey())
               && !child.isFiltered()
               && !child.joined
               && child.hasKind(Kind.LABEL)
@@ -1257,8 +1263,10 @@ public class SqlCubeQuery extends QueryBean {
       PerVariable shape = perVariable;
       boolean variableRows = SETS.equals(setsName);
       boolean oneSet = variableRows || uncoveredIsOneGroupPerRoot();
-      boolean needRoots = rootsAreSelected() || keys.stream().anyMatch(this::inRootSegment);
-      boolean countOnly = oneSet && !needRoots;
+      boolean rootJoin =
+          keys.stream().anyMatch(this::inRootSegment) || (rootsAreSelected() && !oneSet);
+      boolean semijoin = rootsAreSelected() && !rootJoin;
+      boolean countOnly = oneSet && !rootJoin;
       List<Field<?>> cellFields = new ArrayList<>();
       List<Field<?>> cellKeys = new ArrayList<>();
       for (Key key : keys) {
@@ -1271,7 +1279,7 @@ public class SqlCubeQuery extends QueryBean {
       for (int i = 0; i < shape.dims().size(); i++) {
         Node dim = shape.dims().get(i);
         String dimAlias = DIM_PREFIX + i;
-        dimTables.add(tableWithInheritanceJoin(dim.table).as(dimAlias));
+        dimTables.add(dimRowsWithMember(dim, dimAlias));
         for (Key key : keys) {
           if (key.origin == dim && key.column != null) {
             Field<Object> value = field(name(dimAlias, dimTarget(dim, key.column)));
@@ -1314,6 +1322,9 @@ public class SqlCubeQuery extends QueryBean {
       for (Reference rootRef : rootRefs) {
         inMember.add(memberField(rootRef.getColumnName()).isNotNull());
       }
+      if (semijoin) {
+        inMember.add(memberRootIsSelected());
+      }
       for (int i = 0; i < shape.dims().size(); i++) {
         for (Reference ref : shape.dims().get(i).link.getReferences()) {
           inMember.add(
@@ -1322,7 +1333,9 @@ public class SqlCubeQuery extends QueryBean {
         }
       }
       Select<Record> distinctMembers =
-          jooq.selectDistinct(rootKeyFields).from(memberTable()).where(and(inMember));
+          jooq.selectDistinct(countOnly ? varyingKeys(rootRefs, rootKeyFields) : rootKeyFields)
+              .from(memberTable())
+              .where(and(inMember));
       org.jooq.Table<?> members =
           countOnly
               ? lateral(
@@ -1346,10 +1359,8 @@ public class SqlCubeQuery extends QueryBean {
         cellRows = cellRows.crossJoin(dimTable);
       }
       cellRows = cellRows.crossJoin(members);
-      if (needRoots) {
-        org.jooq.Table<Record> roots =
-            rootsAreSelected() ? table(name(SELECTED)).as(root.alias) : rootRows();
-        cellRows = rootSegment(cellRows.join(roots).on(and(sameRoot)));
+      if (rootJoin) {
+        cellRows = rootSegment(cellRows.join(rootSource()).on(and(sameRoot)));
       }
       Select<Record> cellSelect = cellRows;
       if (countOnly) {
@@ -1369,17 +1380,73 @@ public class SqlCubeQuery extends QueryBean {
             .join(memberRowsOf(shape.variables()))
             .on(and(sameVariables));
       }
-      if (oneSet) {
-        out.add(col(CELLS, CELL_COUNT).as(root.countAlias()));
-        return jooq.select(out).from(cells);
-      }
-      out.add(count().as(root.countAlias()));
+      out.add(
+          (oneSet ? field("cast(sum({0}) as bigint)", Long.class, col(CELLS, CELL_COUNT)) : count())
+              .as(root.countAlias()));
       List<Field<?>> rootKeys = new ArrayList<>();
       keys.stream()
           .filter(key -> inRootSegment(key) || isDimension(key))
           .forEach(key -> rootKeys.add(col(CELLS, key.alias)));
       SelectHavingStep<Record> merged = jooq.select(out).from(cells).groupBy(rootKeys);
       return rootKeys.isEmpty() ? merged.having(count().gt(0)) : merged;
+    }
+
+    /**
+     * The root key fields that can differ between the members of one set. A root key column that
+     * equals a scalar column of the set is the same for all of them, and a smaller key hashes
+     * faster.
+     */
+    private List<Field<?>> varyingKeys(List<Reference> rootRefs, List<Field<?>> keyFields) {
+      List<Field<?>> varying = new ArrayList<>();
+      for (int i = 0; i < rootRefs.size(); i++) {
+        String column = rootRefs.get(i).getColumnName();
+        if (perVariable.columns().stream()
+            .noneMatch(set -> !set.array() && set.member().equals(column))) {
+          varying.add(keyFields.get(i));
+        }
+      }
+      return varying.isEmpty() ? keyFields : varying;
+    }
+
+    /** The selected roots when the cube has a top filter, computed once; else the root table. */
+    private org.jooq.Table<Record> rootSource() {
+      return rootsAreSelected() ? table(name(SELECTED)).as(root.alias) : rootRows();
+    }
+
+    /**
+     * True when the member's root is one of the selected roots. The {@code is true} keeps Postgres
+     * from turning the test into a join, which would build the selection again for every lookup.
+     */
+    private Condition memberRootIsSelected() {
+      List<Field<?>> memberKeys = new ArrayList<>();
+      List<Field<?>> rootKeys = new ArrayList<>();
+      for (Reference ref : rootKeyReferences(perVariable.list())) {
+        memberKeys.add(memberField(ref.getColumnName()));
+        rootKeys.add(field(name(SELECTED, ref.getReferencedColumnName())));
+      }
+      return condition(
+          "({0}) is true",
+          row(memberKeys.toArray(Field[]::new))
+              .in(jooq.select(rootKeys).from(table(name(SELECTED)))));
+    }
+
+    /**
+     * The rows of a dimension table that some member in scope points at. A row nobody points at
+     * gives an empty cell, and each empty cell still costs a lookup.
+     */
+    private org.jooq.Table<Record> dimRowsWithMember(Node dim, String dimAlias) {
+      List<Condition> pointedAt = new ArrayList<>();
+      for (Reference ref : dim.link.getReferences()) {
+        pointedAt.add(
+            memberField(ref.getColumnName())
+                .eq(field(name(DIM_ROW, ref.getReferencedColumnName()))));
+      }
+      Select<Record1<Integer>> member =
+          DSL.select(one()).from(memberTable()).where(and(pointedAt)).limit(1);
+      return jooq.select(asterisk())
+          .from(tableWithInheritanceJoin(dim.table).as(DIM_ROW))
+          .where(field(member).isNotNull())
+          .asTable(dimAlias);
     }
 
     private org.jooq.Table<Record> memberRowsOf(Node node) {
@@ -1428,7 +1495,7 @@ public class SqlCubeQuery extends QueryBean {
       }
       select.add(count().as(root.countAlias()));
       SelectConditionStep<Record> arm =
-          rootSegment(jooq.select(select).from(rootRows())).where(memberCondition(memberPresent));
+          rootSegment(jooq.select(select).from(rootSource())).where(memberCondition(memberPresent));
       return group.isEmpty() ? arm.having(count().gt(0)) : arm.groupBy(group);
     }
 
@@ -1437,10 +1504,7 @@ public class SqlCubeQuery extends QueryBean {
       List<Field<?>> inner = new ArrayList<>();
       List<Field<?>> select = new ArrayList<>();
       List<Field<?>> group = new ArrayList<>();
-      List<Condition> absent = new ArrayList<>();
-      for (KeyColumn column : perVariable.columns()) {
-        absent.add(memberField(column.member()).isNull());
-      }
+      List<Condition> absent = refColumnsAbsent();
       int next = 0;
       for (Key key : keys) {
         if (inRootSegment(key)) {
@@ -1462,23 +1526,48 @@ public class SqlCubeQuery extends QueryBean {
         next++;
       }
       select.add(count().as(root.countAlias()));
-      org.jooq.Table<Record> cells =
-          rootSegment(
-                  jooq.selectDistinct(inner)
-                      .from(rootRows())
-                      .join(memberTable())
-                      .on(memberOfRoot()))
-              .where(or(absent))
-              .asTable(CELLS);
+      org.jooq.Table<Record> cells = nullMemberCells(inner, absent).asTable(CELLS);
       return jooq.select(select).from(cells).groupBy(group);
     }
 
-    private Condition memberCondition(boolean memberPresent) {
-      List<Condition> absent = new ArrayList<>();
-      for (KeyColumn column : perVariable.columns()) {
-        absent.add(memberField(column.member()).isNull());
+    /**
+     * The members without a ref row, from their own table unless a root dimension needs the roots.
+     */
+    private Select<Record> nullMemberCells(List<Field<?>> inner, List<Condition> absent) {
+      if (keys.stream().anyMatch(this::inRootSegment)) {
+        return rootSegment(
+                jooq.selectDistinct(inner)
+                    .from(rootSource())
+                    .join(memberTable())
+                    .on(memberOfRoot()))
+            .where(or(absent));
       }
-      Condition filter = memberPresent ? or(absent) : trueCondition();
+      List<Condition> where = new ArrayList<>();
+      where.add(or(absent));
+      for (Reference ref : rootKeyReferences(perVariable.list())) {
+        where.add(memberField(ref.getColumnName()).isNotNull());
+      }
+      if (rootsAreSelected()) {
+        where.add(memberRootIsSelected());
+      }
+      return jooq.selectDistinct(inner).from(memberTable()).where(where);
+    }
+
+    /**
+     * One condition per ref column that is not also a root key column: a member of a root never
+     * lacks the root key, and a plain {@code or} with it could not use an index.
+     */
+    private List<Condition> refColumnsAbsent() {
+      List<String> rootColumns =
+          rootKeyReferences(perVariable.list()).stream().map(Reference::getColumnName).toList();
+      return perVariable.columns().stream()
+          .filter(column -> !rootColumns.contains(column.member()))
+          .map(column -> memberField(column.member()).isNull())
+          .toList();
+    }
+
+    private Condition memberCondition(boolean memberPresent) {
+      Condition filter = memberPresent ? or(refColumnsAbsent()) : trueCondition();
       Select<?> inScope = DSL.select(one()).from(memberTable()).where(and(memberOfRoot(), filter));
       return memberPresent ? exists(inScope) : notExists(inScope);
     }
