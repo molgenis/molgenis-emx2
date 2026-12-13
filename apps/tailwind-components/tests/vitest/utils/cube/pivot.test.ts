@@ -28,7 +28,7 @@ describe("sub-row query: where each parent block goes", () => {
       '{Collections_cube(filter:{_and:[{design:{name:{equals:"Parallel"}}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}],limit:10,offset:0){_count status{name}}}',
     ],
     [
-      "a parent below the same list goes in the top-level filter and in that node's filter",
+      "a parent below the same list goes in that node's filter only",
       ["subpopulations", "status"],
       {
         parents: [
@@ -38,15 +38,15 @@ describe("sub-row query: where each parent block goes", () => {
           },
         ],
       },
-      `{Collections_cube(filter:{_and:[{subpopulations:${NL}},{subpopulations:{status:{_is_null:false}}}]},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}],limit:10,offset:0){_count subpopulations(filter:{_and:[{status:{_is_null:false}},${NL}]}){status{name}}}}`,
+      `{Collections_cube(orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}],limit:11,offset:0){_count subpopulations(filter:{_and:[{status:{_is_null:false}},${NL}]}){status{name}}}}`,
     ],
     [
-      "a parent below a list the dimension does not use stays out of that node",
+      "a parent below a list the dimension does not use stays at the top, out of that node",
       ["subpopulations", "status"],
       {
         parents: [{ columns: cols("collectionEvents", "status"), id: "Open" }],
       },
-      '{Collections_cube(filter:{_and:[{collectionEvents:{status:{name:{equals:"Open"}}}},{subpopulations:{status:{_is_null:false}}}]},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}],limit:10,offset:0){_count subpopulations(filter:{status:{_is_null:false}}){status{name}}}}',
+      '{Collections_cube(filter:{collectionEvents:{status:{name:{equals:"Open"}}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}],limit:11,offset:0){_count subpopulations(filter:{status:{_is_null:false}}){status{name}}}}',
     ],
     [
       "a none parent filters on null",
@@ -108,21 +108,21 @@ describe("buildCellQuery", () => {
       '{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count design{name}}}',
     ],
     [
-      "a non-root node on the path gets its own _count and its shown members as node filter",
+      "a list node gets its own _count and holds its shown members as node filter only, not at the top",
       axis(["subpopulations", "countries"], ["Netherlands"]),
       axis(["design"], ["A"]),
       {},
-      `{Collections_cube(filter:{_and:[{subpopulations:${NL}},{design:{name:{equals:"A"}}}]}){_count subpopulations(filter:${NL}){_count countries{name}} design{name}}}`,
+      `{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count subpopulations(filter:${NL}){_count countries{name}} design{name}}}`,
     ],
     [
       "two dimensions through one list share the node and AND their members",
       axis(["subpopulations", "countries"], ["Netherlands"]),
       axis(["subpopulations", "status"], ["Open"]),
       {},
-      `{Collections_cube(filter:{_and:[{subpopulations:${NL}},{subpopulations:{status:{name:{equals:"Open"}}}}]}){_count subpopulations(filter:{_and:[${NL},{status:{name:{equals:"Open"}}}]}){_count countries{name} status{name}}}}`,
+      `{Collections_cube{_count subpopulations(filter:{_and:[${NL},{status:{name:{equals:"Open"}}}]}){_count countries{name} status{name}}}}`,
     ],
     [
-      "a parent below the same list also limits the node",
+      "a parent below the same list is held by the node and not repeated at the top",
       axis(["subpopulations", "status"], ["Open"]),
       undefined,
       {
@@ -130,7 +130,7 @@ describe("buildCellQuery", () => {
           { columns: cols("subpopulations", "countries"), id: "Netherlands" },
         ],
       },
-      `{Collections_cube(filter:{_and:[{subpopulations:${NL}},{subpopulations:{status:{name:{equals:"Open"}}}}]}){_count subpopulations(filter:{_and:[{status:{name:{equals:"Open"}}},${NL}]}){_count status{name}}}}`,
+      `{Collections_cube{_count subpopulations(filter:{_and:[{status:{name:{equals:"Open"}}},${NL}]}){_count status{name}}}}`,
     ],
     [
       "a year leaf selects its bounds",
@@ -153,7 +153,7 @@ describe("axis groups", () => {
     { _count: 3, design: { name: "B" } },
   ];
   it("adds the rest and none for a dimension that splits the roots", () => {
-    const groups = buildAxis(cols("design"), top, 20, 15);
+    const groups = buildAxis(cols("design"), [top], 20, 15);
     expect(groups.map((g) => [g.kind, g.label, g.id, g.count])).toEqual([
       ["group", "A", "A", 5],
       ["group", "B", "B", 3],
@@ -161,10 +161,22 @@ describe("axis groups", () => {
       ["none", "none", null, 5],
     ]);
   });
+  it("zooms into the rest on a later page: earlier groups and none stay for the arithmetic but hidden, the rest is what remains", () => {
+    const next = [{ _count: 2, design: { name: "C" } }];
+    const groups = buildAxis(cols("design"), [top, next], 20, 15);
+    expect(groups.map((g) => [g.kind, g.label, g.count, g.hidden])).toEqual([
+      ["group", "A", 5, true],
+      ["group", "B", 3, true],
+      ["group", "C", 2, false],
+      ["rest", "rest", 5, false],
+      ["none", "none", 5, true],
+    ]);
+  });
+
   it("has no rest and no none when the groups overlap", () => {
     const groups = buildAxis(
       cols("countries"),
-      top.map(renameTo("countries")),
+      [top.map(renameTo("countries"))],
       20,
       null
     );
@@ -188,7 +200,7 @@ describe("cells", () => {
     kind: "group" | "rest" | "none",
     id: string | null,
     count: number
-  ) => ({ key, label: key, kind, id, count });
+  ) => ({ key, label: key, kind, id, count, hidden: false });
 
   it("labels each distinct non-root node by its table, once", () => {
     expect(nodes).toEqual([

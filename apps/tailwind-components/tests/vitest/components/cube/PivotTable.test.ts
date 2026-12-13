@@ -11,6 +11,7 @@ const column = (
   label: key,
   selectable: true,
   selected: false,
+  zoom: false,
   ...over,
 });
 
@@ -24,6 +25,7 @@ const row = (
   depth: 0,
   selectable: true,
   selected: false,
+  zoom: false,
   canExpand: true,
   expanded: false,
   cells,
@@ -116,6 +118,29 @@ describe("row label menu", () => {
       .find((button) => button.text() === "Pick a dimension")!;
     await pick.trigger("click");
     expect(wrapper.find("[data-pick]").text()).toBe("the tree");
+  });
+});
+
+describe("rest", () => {
+  it("zooms into a rest row or column that offers it", async () => {
+    const wrapper = mountTable({
+      columns: [
+        column("NL"),
+        column("rest", { selectable: false, zoom: true }),
+      ],
+      rows: [
+        row("rest", [null, null], {
+          selectable: false,
+          canExpand: false,
+          zoom: true,
+        }),
+      ],
+    });
+    await wrapper.find("thead button[data-zoom]").trigger("click");
+    await wrapper.find("tbody button[data-zoom]").trigger("click");
+    expect(wrapper.emitted("zoomColumn")).toEqual([["rest"]]);
+    expect(wrapper.emitted("zoomRow")).toEqual([["rest"]]);
+    expect(wrapper.find("tbody button[data-zoom]").text()).toContain("rest");
   });
 });
 

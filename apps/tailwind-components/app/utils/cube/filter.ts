@@ -1,4 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
+import { isListColumn } from "./dimension";
 import { leafKind, nestedFilter, nullOperator, splitLeaf } from "./leaf";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 
@@ -38,6 +39,26 @@ export function orFilters(filters: CubeFilter[]): CubeFilter | undefined {
 
 export function parentGroupFilters(parents: ICubeParent[]): CubeFilter[] {
   return parents.map((parent) => groupFilter(parent.columns, parent.id));
+}
+
+export function hasListNode(columns: IColumn[]): boolean {
+  return columns.slice(0, -1).some(isListColumn);
+}
+
+export function parentTopFilters(
+  parents: ICubeParent[],
+  paths: IColumn[][]
+): CubeFilter[] {
+  const held = (parent: ICubeParent) =>
+    paths.some((columns) =>
+      columns.some(
+        (_, depth) =>
+          depth < columns.length - 1 &&
+          isListColumn(columns[depth]!) &&
+          parentNodeFilters(columns, depth, [parent]).length > 0
+      )
+    );
+  return parentGroupFilters(parents.filter((parent) => !held(parent)));
 }
 
 export function parentNodeFilters(
