@@ -33,16 +33,11 @@ import {
   newNumericAxisGenerator,
   newCategoricalAxisGenerator,
   selectMouseOverElements,
-  defaultColors,
 } from "../../../utils/viz";
 import { asRoundedString } from "../../../utils/viz/asRoundedString.ts";
 import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
 
-import type {
-  IStatisticalCharts,
-  IChartData,
-  IChartPalette,
-} from "../../../../types/cms.ts";
+import type { IStatisticalCharts, IChartData } from "../../../../types/cms.ts";
 
 import type {
   NumericAxisTickData,
@@ -80,7 +75,16 @@ const parentElem = computed<HTMLElement>(() => {
   return container.value?.parentNode as HTMLElement;
 });
 
-const horizontalLabelMargin = 110;
+const labelCharWidth = 7;
+const maxLabelMargin = 200;
+const maxLabelChars = Math.floor((maxLabelMargin - 20) / labelCharWidth);
+const valueCharWidth = 8;
+
+function shortLabel(label: string): string {
+  return label.length > maxLabelChars
+    ? `${label.slice(0, maxLabelChars - 1)}…`
+    : label;
+}
 
 const svg = ref(); // receives d3.select
 const chartArea = ref(); // receives d3.select
@@ -121,9 +125,24 @@ const legendIcon = computed<LegendMarkerType>(() => {
 
 const internalLeftMargin = computed<number>(() => {
   if (isHorizontal.value) {
-    return Math.max(props.leftMargin, horizontalLabelMargin);
+    const longest = Math.max(
+      0,
+      ...internalChartData.value.map((row: IChartData) => row.xValue.length)
+    );
+    const labels = Math.min(longest * labelCharWidth + 20, maxLabelMargin);
+    return Math.max(props.leftMargin, labels + (props.xAxisTitle ? 20 : 0));
   }
   return props.yAxisTitle ? props.leftMargin : 25;
+});
+
+const horizontalRightRoom = computed<number>(() => {
+  const longest = Math.max(
+    0,
+    ...internalChartData.value.map(
+      (row: IChartData) => (row.yLabel || row.yValue).length
+    )
+  );
+  return Math.max(props.rightMargin + 10, 5 + longest * valueCharWidth);
 });
 
 const internalBottomMargin = computed<number>(() => {
@@ -235,23 +254,13 @@ const yScale = computed(() => {
   });
 });
 
-function groupedDefaultPalette(domains: string[]): IChartPalette[] | undefined {
-  if (!isGroupedColumnChart.value) {
-    return undefined;
-  }
-  return Object.entries(defaultColors(domains)).map(([value, color]) => ({
-    value,
-    color,
-  }));
-}
-
 const colorPalette = computed(() => {
   const domains = [...new Set(xAxisData.value.domains)].sort();
   const palette = ColorPaletteGenerator({
     data: internalChartData.value,
     axisDomains: domains,
     isGroupedChart: isGroupedColumnChart.value,
-    colorPalette: props.colorPalette ?? groupedDefaultPalette(domains),
+    colorPalette: props.colorPalette,
     fillColor: props.fillColor,
     fallbackColor: "#ccc",
   });
@@ -266,7 +275,7 @@ const colorPalette = computed(() => {
 function renderChartAxes() {
   if (chartArea.value) {
     let xAxis = isHorizontal.value
-      ? d3.axisLeft(xScale.value)
+      ? d3.axisLeft(xScale.value).tickFormat(shortLabel)
       : d3.axisBottom(xScale.value);
     if (isGroupedColumnChart.value && xSubScale.value) {
       xAxis = d3.axisBottom(xSubScale.value);
@@ -281,6 +290,15 @@ function renderChartAxes() {
 
     chartAxisGroup.select(".x-axis").call(xAxis);
     chartAxisGroup.select(".y-axis").call(yAxis);
+
+    if (isHorizontal.value) {
+      chartAxisGroup
+        .select(".x-axis")
+        .selectAll(".tick text")
+        .each(function (this: SVGTextElement, label: string) {
+          d3.select(this).append("title").text(label);
+        });
+    }
   }
 
   if (props.breakXAxisTickLabelsAt && !isHorizontal.value) {
@@ -435,7 +453,7 @@ watch(
   () => {
     renderChart();
   },
-  { deep: true }
+  { deep: true, flush: "post" }
 );
 </script>
 
@@ -482,9 +500,7 @@ watch(
         :height="props.chartHeight"
         preserve-aspect-ratio="xMinYMin"
         :viewBox="`0 0 ${
-          width +
-          internalLeftMargin +
-          (isHorizontal ? props.rightMargin + 10 : 0)
+          width + internalLeftMargin + (isHorizontal ? horizontalRightRoom : 0)
         } ${props.chartHeight}`"
       >
         <g
@@ -649,7 +665,7 @@ watch(
             class="fill-chart-text -rotate-90 text-body-base"
             text-anchor="middle"
             :x="-height * 0.55"
-            :y="internalLeftMargin / 2"
+            :y="isHorizontal ? 12 : internalLeftMargin / 2"
             dy="-0.8em"
           >
             {{ leftTitle }}
