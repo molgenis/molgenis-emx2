@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  buildNoneQuery,
   buildCubeQuery,
   buildTotalQuery,
   toGraphqlLiteral,
@@ -22,31 +23,31 @@ describe("buildCubeQuery", () => {
       "single ontology: top 10 by count, ties by name",
       ["status"],
       {},
-      "{Collections_cube(orderby:[{_count:DESC},{status:{name:ASC}}],limit:10,offset:0){_count status{name}}}",
+      "{Collections_cube(filter:{status:{_is_null:false}},orderby:[{_count:DESC},{status:{name:ASC}}],limit:10,offset:0){_count status{name}}}",
     ],
     [
       "offset pages the next 10",
       ["status"],
       { offset: 10 },
-      "{Collections_cube(orderby:[{_count:DESC},{status:{name:ASC}}],limit:10,offset:10){_count status{name}}}",
+      "{Collections_cube(filter:{status:{_is_null:false}},orderby:[{_count:DESC},{status:{name:ASC}}],limit:10,offset:10){_count status{name}}}",
     ],
     [
       "nested path through a refback",
       ["subpopulations", "countries"],
       {},
-      "{Collections_cube(orderby:[{_count:DESC},{subpopulations:{countries:{name:ASC}}}],limit:10,offset:0){_count subpopulations{countries{name}}}}",
+      "{Collections_cube(filter:{subpopulations:{countries:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{countries:{name:ASC}}}],limit:10,offset:0){_count subpopulations{countries{name}}}}",
     ],
     [
       "scalar leaf has no sub-selection",
       ["alive"],
       {},
-      "{Collections_cube(orderby:[{_count:DESC},{alive:ASC}],limit:10,offset:0){_count alive}}",
+      "{Collections_cube(filter:{alive:{_is_null:false}},orderby:[{_count:DESC},{alive:ASC}],limit:10,offset:0){_count alive}}",
     ],
     [
-      "a top-level filter comes first",
+      "the panel filter is ANDed with not-none",
       ["status"],
       { filter: { design: { name: { equals: "Longitudinal" } } } },
-      '{Collections_cube(filter:{design:{name:{equals:"Longitudinal"}}},orderby:[{_count:DESC},{status:{name:ASC}}],limit:10,offset:0){_count status{name}}}',
+      '{Collections_cube(filter:{_and:[{design:{name:{equals:"Longitudinal"}}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}],limit:10,offset:0){_count status{name}}}',
     ],
     [
       "a date gives every year in value order, with no limit",
@@ -89,5 +90,26 @@ describe("toGraphqlLiteral", () => {
   ];
   it.each(table)("%s", (_name, value, expected) => {
     expect(toGraphqlLiteral(value)).toBe(expected);
+  });
+});
+
+describe("buildNoneQuery", () => {
+  const none = (path: string[], filter?: Record<string, unknown>) =>
+    buildNoneQuery("Collections", c.resolve(c.dimension(...path)), filter);
+
+  it("counts the roots with no value", () => {
+    expect(none(["status"])).toBe(
+      "{Collections_cube(filter:{status:{_is_null:true}}){_count}}"
+    );
+  });
+
+  it("ANDs the panel filter with the null test, through a list", () => {
+    expect(
+      none(["subpopulations", "countries"], {
+        design: { name: { equals: "Longitudinal" } },
+      })
+    ).toBe(
+      '{Collections_cube(filter:{_and:[{design:{name:{equals:"Longitudinal"}}},{subpopulations:{countries:{_is_null:true}}}]}){_count}}'
+    );
   });
 });

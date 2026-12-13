@@ -85,6 +85,31 @@ describe("groupFilter", () => {
       },
     ],
     [
+      "a DATE year ends on 31 December",
+      ["collectionStartActual"],
+      "2001",
+      undefined,
+      { collectionStartActual: { between: ["2001-01-01", "2001-12-31"] } },
+    ],
+    [
+      "a DATETIME year ends on the last millisecond",
+      ["issued"],
+      "2001",
+      undefined,
+      {
+        issued: {
+          between: ["2001-01-01T00:00:00", "2001-12-31T23:59:59.999"],
+        },
+      },
+    ],
+    [
+      "none on a date",
+      ["collectionStartActual"],
+      null,
+      undefined,
+      { collectionStartActual: { _is_null: true } },
+    ],
+    [
       "bool true is a boolean",
       ["alive"],
       "true",
@@ -101,6 +126,20 @@ describe("groupFilter", () => {
   ];
   it.each(table)("%s", (_name, path, id, drillTerm, expected) => {
     expect(groupFilter(cols(...path), id, drillTerm)).toEqual(expected);
+  });
+});
+
+describe("groupFilter refusals", () => {
+  it("throws for a year id that is not a year", () => {
+    expect(() =>
+      groupFilter(cols("collectionStartActual"), "2001-01-01")
+    ).toThrow(/year/);
+  });
+
+  it("throws for a non-date range leaf", () => {
+    expect(() =>
+      groupFilter([{ id: "age", label: "age", columnType: "INT" }], "18–65")
+    ).toThrow(/age/);
   });
 });
 
@@ -185,23 +224,52 @@ describe("buildRootFilter", () => {
     });
   });
 
-  it("combines a pivot's row and column selections with OR", () => {
+  it("ORs a pivot's rows, ORs its columns, and ANDs the two axes", () => {
     const pivot: ICubePanel = {
       id: "p",
       kind: "pivot",
       rows: c.dimension("design"),
       columns: c.dimension("subpopulations", "countries"),
       expanded: [],
-      selected: { rows: ["Longitudinal"], columns: ["Netherlands", null] },
+      selected: {
+        rows: ["Longitudinal", "Cross-sectional"],
+        columns: ["Netherlands", null],
+      },
     };
     expect(
       buildRootFilter([pivot, chart("b", ["status"], [])], "b", resolve)
     ).toEqual({
-      _or: [
-        longitudinal,
-        { subpopulations: { countries: { name: { equals: "Netherlands" } } } },
-        { subpopulations: { countries: { _is_null: true } } },
+      _and: [
+        {
+          _or: [
+            longitudinal,
+            { design: { name: { equals: "Cross-sectional" } } },
+          ],
+        },
+        {
+          _or: [
+            {
+              subpopulations: {
+                countries: { name: { equals: "Netherlands" } },
+              },
+            },
+            { subpopulations: { countries: { _is_null: true } } },
+          ],
+        },
       ],
     });
+  });
+
+  it("filters a pivot with only one axis selected on that axis alone", () => {
+    const pivot: ICubePanel = {
+      id: "p",
+      kind: "pivot",
+      rows: c.dimension("design"),
+      expanded: [],
+      selected: { rows: ["Longitudinal"], columns: [] },
+    };
+    expect(
+      buildRootFilter([pivot, chart("b", ["status"], [])], "b", resolve)
+    ).toEqual(longitudinal);
   });
 });

@@ -1,4 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
+import { andFilters, nullFilter } from "./filter";
 
 export const CUBE_PAGE_SIZE = 10;
 
@@ -65,10 +66,11 @@ export function buildCubeQuery(
       `Column ${leaf.id} of type ${leaf.columnType} cannot be a cube dimension`
     );
   }
+  const filter = andFilters(options.filter, nullFilter(columns, false));
   const paging = `orderby:[{_count:DESC},${tiebreak}],limit:${CUBE_PAGE_SIZE},offset:${
     options.offset ?? 0
   }`;
-  return cube(rootTableId, options.filter, paging, `_count ${selection}`);
+  return cube(rootTableId, filter, paging, `_count ${selection}`);
 }
 
 export function buildTotalQuery(
@@ -76,6 +78,17 @@ export function buildTotalQuery(
   filter?: Record<string, unknown>
 ): string {
   return cube(rootTableId, filter, "", "_count");
+}
+
+export function buildNoneQuery(
+  rootTableId: string,
+  columns: IColumn[],
+  filter?: Record<string, unknown>
+): string {
+  return buildTotalQuery(
+    rootTableId,
+    andFilters(filter, nullFilter(columns, true))
+  );
 }
 
 function select(ids: string[], leafTail: string): string {

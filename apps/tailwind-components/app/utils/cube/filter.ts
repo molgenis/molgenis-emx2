@@ -12,6 +12,12 @@ const NAMED_TYPES = new Set<string>([
 ]);
 const BOOL_TYPES = new Set<string>(["BOOL", "BOOL_ARRAY"]);
 const ENUM_TYPES = new Set<string>(["ENUM", "ENUM_ARRAY"]);
+const DATE_TYPES = new Set<string>([
+  "DATE",
+  "DATE_ARRAY",
+  "DATETIME",
+  "DATETIME_ARRAY",
+]);
 
 export function groupFilter(
   columns: IColumn[],
@@ -24,6 +30,22 @@ export function groupFilter(
   return wrap(above, { [leaf.id]: leafFilter(leaf, id, drillTerm) });
 }
 
+export function nullFilter(columns: IColumn[], isNull: boolean): CubeFilter {
+  const leaf = columns[columns.length - 1];
+  if (!leaf) throw new Error("A cube dimension needs at least one column");
+  const above = columns.slice(0, -1).map((column) => column.id);
+  return wrap(above, { [leaf.id]: { _is_null: isNull } });
+}
+
+export function andFilters(
+  ...filters: (CubeFilter | undefined)[]
+): CubeFilter | undefined {
+  return combine(
+    "_and",
+    filters.filter((filter) => filter !== undefined)
+  );
+}
+
 export function buildRootFilter(
   panels: ICubePanel[],
   forPanelId: string,
@@ -34,9 +56,8 @@ export function buildRootFilter(
   const root = rootOf(own);
   const perPanel = panels
     .filter((panel) => panel.id !== forPanelId && rootOf(panel) === root)
-    .map((panel) => combine("_or", selectionFilters(panel, resolve)))
-    .filter((filter) => filter !== undefined);
-  return combine("_and", perPanel);
+    .map((panel) => selectionFilter(panel, resolve));
+  return andFilters(...perPanel);
 }
 
 function leafFilter(leaf: IColumn, id: string | null, drillTerm?: string) {
@@ -49,9 +70,20 @@ function leafFilter(leaf: IColumn, id: string | null, drillTerm?: string) {
   }
   if (BOOL_TYPES.has(leaf.columnType)) return { equals: id === "true" };
   if (ENUM_TYPES.has(leaf.columnType)) return { equals: id };
+  if (DATE_TYPES.has(leaf.columnType)) return { between: yearBounds(leaf, id) };
   throw new Error(
     `Column ${leaf.id} of type ${leaf.columnType} cannot be selected as a cube group`
   );
+}
+
+function yearBounds(leaf: IColumn, id: string): [string, string] {
+  if (!/^\d{4}$/.test(id)) {
+    throw new Error(`Column ${leaf.id}: ${id} is not a year`);
+  }
+  if (leaf.columnType.startsWith("DATETIME")) {
+    return [`${id}-01-01T00:00:00`, `${id}-12-31T23:59:59.999`];
+  }
+  return [`${id}-01-01`, `${id}-12-31`];
 }
 
 function wrap(path: string[], inner: CubeFilter): CubeFilter {
@@ -64,22 +96,30 @@ function rootOf(panel: ICubePanel): string {
     : panel.rows.rootTableId;
 }
 
-function selectionFilters(
+function selectionFilter(
   panel: ICubePanel,
   resolve: ResolveDimension
-): CubeFilter[] {
+): CubeFilter | undefined {
   if (panel.kind === "chart") {
     const columns = resolve(panel.dimension);
-    return panel.selected.map((id) =>
-      groupFilter(columns, id, panel.drill[panel.drill.length - 1])
+    const term = panel.drill[panel.drill.length - 1];
+    return combine(
+      "_or",
+      panel.selected.map((id) => groupFilter(columns, id, term))
     );
   }
   const rows = resolve(panel.rows);
   const columns = panel.columns ? resolve(panel.columns) : [];
-  return [
-    ...panel.selected.rows.map((id) => groupFilter(rows, id)),
-    ...panel.selected.columns.map((id) => groupFilter(columns, id)),
-  ];
+  return andFilters(
+    combine(
+      "_or",
+      panel.selected.rows.map((id) => groupFilter(rows, id))
+    ),
+    combine(
+      "_or",
+      panel.selected.columns.map((id) => groupFilter(columns, id))
+    )
+  );
 }
 
 function combine(
