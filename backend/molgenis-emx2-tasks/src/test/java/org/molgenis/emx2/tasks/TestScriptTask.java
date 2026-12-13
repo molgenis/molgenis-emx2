@@ -13,6 +13,7 @@ import java.io.File;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import org.molgenis.emx2.sql.SqlDatabase;
 @Tag("slow")
 public class TestScriptTask {
   private static final Username SUBMIT_USER = new Username("TestScriptTaskUser");
+  private static final Username FLAGGED_ADMIN = new Username("TestScriptTaskAdmin");
 
   @Tag("windowsFail")
   @Test
@@ -263,16 +265,29 @@ print('unreachable')
     database.becomeAdmin();
     database.dropCreateSchema(schemaName);
     TaskServiceInDatabase taskService = new TaskServiceInDatabase(schemaName, null);
-    if (!database.hasUser(SUBMIT_USER)) {
-      database.addUser(SUBMIT_USER);
+    for (Username user : List.of(SUBMIT_USER, FLAGGED_ADMIN)) {
+      if (!database.hasUser(user)) {
+        database.addUser(user);
+      }
     }
+    database.setAdminUser(FLAGGED_ADMIN, true);
     database.getSchema(schemaName).addMember(SUBMIT_USER, "Editor");
     database.setActiveUser(SUBMIT_USER);
     database
         .getSchema(schemaName)
         .getTable("Scripts")
         .insert(
-            row("name", "namesAdmin", "type", "bash", "script", "echo ran", "cronUser", "admin"),
+            row(
+                "name",
+                "namesAdmin",
+                "type",
+                "bash",
+                "script",
+                "echo ran",
+                "cronUser",
+                "admin",
+                "cron",
+                "0/1 * * * * ?"),
             row(
                 "name",
                 "namesSelf",
@@ -282,14 +297,50 @@ print('unreachable')
                 "echo ran",
                 "cronUser",
                 SUBMIT_USER.value()));
+    database.setActiveUser(FLAGGED_ADMIN);
+    database
+        .getSchema(schemaName)
+        .getTable("Scripts")
+        .insert(
+            row(
+                "name",
+                "adminNamesOther",
+                "type",
+                "bash",
+                "script",
+                "echo ran",
+                "cronUser",
+                SUBMIT_USER.value()));
     database.becomeAdmin();
 
-    Task namesAdmin = runToEnd(taskService, taskService.getScript("namesAdmin").asCronRun());
-    assertEquals(ERROR, namesAdmin.getStatus());
-    assertFalse(namesAdmin.toString().contains("Script started"));
+    assertEquals(ERROR, firstScheduledRun(taskService, "namesAdmin"));
     assertEquals(
         COMPLETED,
         runToEnd(taskService, taskService.getScript("namesSelf").asCronRun()).getStatus());
+    assertEquals(
+        COMPLETED,
+        runToEnd(taskService, taskService.getScript("adminNamesOther").asCronRun()).getStatus());
+  }
+
+  private static TaskStatus firstScheduledRun(TaskServiceInDatabase taskService, String name)
+      throws InterruptedException {
+    TaskServiceScheduler scheduler = new TaskServiceScheduler(taskService);
+    scheduler.schedule(taskService.getScript(name));
+    try {
+      long deadline = System.currentTimeMillis() + 30_000;
+      while (System.currentTimeMillis() < deadline) {
+        for (Row job : taskService.getJobTable().retrieveRows()) {
+          String status = job.getString("status");
+          if (COMPLETED.name().equals(status) || ERROR.name().equals(status)) {
+            return TaskStatus.valueOf(status);
+          }
+        }
+        Thread.sleep(200);
+      }
+      throw new AssertionError("no scheduled run of " + name + " ended within 30 seconds");
+    } finally {
+      scheduler.unschedule(name);
+    }
   }
 
   private static Task runToEnd(Task task) throws InterruptedException {

@@ -2,6 +2,7 @@ package org.molgenis.emx2.tasks;
 
 import static org.jooq.impl.DSL.name;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.Constants.ANONYMOUS_USER;
 import static org.molgenis.emx2.Constants.FILE_CONTENTS;
 import static org.molgenis.emx2.FilterBean.f;
@@ -120,12 +121,32 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
     database.tx(
         db -> {
           db.becomeAdmin();
-          if (db.hasUser(user)) {
-            scriptTask.token(JWTgenerator.createTemporaryToken(db, user));
-          } else {
+          if (!db.hasUser(user)) {
             scriptTask.setError("Cannot run script as user '" + user + "': user does not exist");
+          } else if (scriptTask.isCronRun()
+              && !mayNameCronUser(db, scriptTask.getLastEditor(), user)) {
+            scriptTask.setError(
+                "Cannot run script as cron user '"
+                    + user
+                    + "': it was last changed by '"
+                    + scriptTask.getLastEditor()
+                    + "', who is neither an admin nor that user");
+          } else {
+            scriptTask.token(JWTgenerator.createTemporaryToken(db, user));
           }
         });
+  }
+
+  private static boolean mayNameCronUser(Database db, String editor, Username cronUser) {
+    if (editor == null) {
+      return false;
+    }
+    Username editorName = new Username(editor);
+    if (editorName.equals(cronUser) || ADMIN_USER.equals(editorName)) {
+      return true;
+    }
+    User editorUser = db.getUser(editorName);
+    return editorUser != null && editorUser.isAdmin();
   }
 
   private static Column cronUserColumn() {
