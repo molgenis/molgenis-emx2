@@ -1,0 +1,234 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type {
+  IPivotColumn,
+  IPivotRow,
+  IPivotTotals,
+} from "../../utils/cube/pivot";
+
+interface IPivotTable {
+  id: string;
+  caption: string;
+  rowHeader: string;
+  columns: IPivotColumn[];
+  rows: IPivotRow[];
+  totals?: IPivotTotals | null;
+}
+
+const props = withDefaults(defineProps<IPivotTable>(), { totals: null });
+
+const emit = defineEmits<{
+  selectRow: [key: string];
+  selectColumn: [key: string];
+  collapseRow: [key: string];
+}>();
+
+const EMPTY = "–";
+
+const hideEmpty = ref(false);
+const menu = ref<{ id: string; picking: boolean } | null>(null);
+
+const visibleColumns = computed(() =>
+  props.columns.flatMap((column, index) =>
+    hideEmpty.value && props.rows.every((row) => row.cells[index] === null)
+      ? []
+      : [{ column, index }]
+  )
+);
+
+const visibleRows = computed(() =>
+  hideEmpty.value
+    ? props.rows.filter((row) => row.cells.some((cell) => cell !== null))
+    : props.rows
+);
+
+const menuId = (kind: "row" | "column", key: string) =>
+  `${props.id}-${kind}-${key}`.replace(/[^\w-]/g, "_");
+
+function toggleMenu(id: string, picking = false) {
+  menu.value = menu.value?.id === id && !picking ? null : { id, picking };
+}
+
+function closeMenu(id: string) {
+  menu.value = null;
+  document.getElementById(`${id}-trigger`)?.focus();
+}
+</script>
+
+<template>
+  <div class="text-record-value">
+    <label class="flex items-center gap-2 mb-2">
+      <input v-model="hideEmpty" type="checkbox" />
+      Hide empty rows and columns
+    </label>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <caption class="sr-only">
+          {{
+            caption
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="p-2 border border-theme text-record-label">
+              {{ rowHeader }}
+            </th>
+            <th
+              v-for="{ column } in visibleColumns"
+              :key="column.key"
+              scope="col"
+              class="p-2 border border-theme align-top"
+              :class="{ 'bg-hover': column.selected }"
+              @keydown.esc="closeMenu(menuId('column', column.key))"
+            >
+              <template v-if="column.selectable">
+                <button
+                  :id="`${menuId('column', column.key)}-trigger`"
+                  type="button"
+                  class="text-link hover:underline focus-visible:underline text-left"
+                  :class="{ 'font-bold': column.selected }"
+                  aria-haspopup="true"
+                  :aria-expanded="menu?.id === menuId('column', column.key)"
+                  :aria-controls="menuId('column', column.key)"
+                  @click="toggleMenu(menuId('column', column.key))"
+                >
+                  {{ column.label }}
+                  <span v-if="column.selected" class="sr-only">(selected)</span>
+                </button>
+                <div
+                  v-if="menu?.id === menuId('column', column.key)"
+                  :id="menuId('column', column.key)"
+                  class="mt-1 flex flex-col items-start"
+                >
+                  <button
+                    type="button"
+                    class="text-link hover:underline focus-visible:underline"
+                    @click="emit('selectColumn', column.key)"
+                  >
+                    {{ column.selected ? "Remove selection" : "Select" }}
+                  </button>
+                </div>
+              </template>
+              <template v-else>{{ column.label }}</template>
+            </th>
+            <th
+              v-if="totals"
+              scope="col"
+              class="p-2 border border-theme text-record-label"
+            >
+              Total
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in visibleRows" :key="row.key">
+            <th
+              scope="row"
+              class="p-2 border border-theme align-top font-normal"
+              :class="{ 'bg-hover': row.selected }"
+              :style="{ paddingLeft: `${0.5 + row.depth * 1.5}rem` }"
+              @keydown.esc="closeMenu(menuId('row', row.key))"
+            >
+              <div class="flex items-start gap-1">
+                <button
+                  v-if="row.expanded"
+                  type="button"
+                  class="text-link hover:underline focus-visible:underline"
+                  @click="emit('collapseRow', row.key)"
+                >
+                  <span aria-hidden="true">−</span>
+                  <span class="sr-only">Collapse {{ row.label }}</span>
+                </button>
+                <button
+                  v-else-if="row.canExpand"
+                  type="button"
+                  class="text-link hover:underline focus-visible:underline"
+                  :aria-expanded="menu?.id === menuId('row', row.key)"
+                  :aria-controls="menuId('row', row.key)"
+                  @click="toggleMenu(menuId('row', row.key), true)"
+                >
+                  <span aria-hidden="true">+</span>
+                  <span class="sr-only">Expand {{ row.label }}</span>
+                </button>
+                <template v-if="row.selectable || row.canExpand">
+                  <button
+                    :id="`${menuId('row', row.key)}-trigger`"
+                    type="button"
+                    class="text-link hover:underline focus-visible:underline text-left"
+                    :class="{ 'font-bold': row.selected }"
+                    aria-haspopup="true"
+                    :aria-expanded="menu?.id === menuId('row', row.key)"
+                    :aria-controls="menuId('row', row.key)"
+                    @click="toggleMenu(menuId('row', row.key))"
+                  >
+                    {{ row.label }}
+                    <span v-if="row.selected" class="sr-only">(selected)</span>
+                  </button>
+                </template>
+                <span v-else>{{ row.label }}</span>
+              </div>
+              <div
+                v-if="menu?.id === menuId('row', row.key)"
+                :id="menuId('row', row.key)"
+                class="mt-1 flex flex-col items-start"
+              >
+                <button
+                  v-if="row.selectable"
+                  type="button"
+                  class="text-link hover:underline focus-visible:underline"
+                  @click="emit('selectRow', row.key)"
+                >
+                  {{ row.selected ? "Remove selection" : "Select" }}
+                </button>
+                <button
+                  v-if="row.canExpand"
+                  type="button"
+                  class="text-link hover:underline focus-visible:underline"
+                  :aria-expanded="menu?.picking"
+                  @click="menu = { id: menu.id, picking: !menu.picking }"
+                >
+                  Pick a dimension
+                </button>
+                <div v-if="menu.picking" class="mt-1">
+                  <slot
+                    name="pick"
+                    :rowKey="row.key"
+                    :close="() => (menu = null)"
+                  />
+                </div>
+              </div>
+            </th>
+            <td
+              v-for="{ index } in visibleColumns"
+              :key="index"
+              class="p-2 border border-theme align-top"
+            >
+              {{ row.cells[index] ?? EMPTY }}
+            </td>
+            <td v-if="totals" class="p-2 border border-theme align-top">
+              {{ row.total ?? EMPTY }}
+            </td>
+          </tr>
+          <tr v-if="totals">
+            <th
+              scope="row"
+              class="p-2 border border-theme font-normal text-record-label"
+            >
+              Total
+            </th>
+            <td
+              v-for="{ index } in visibleColumns"
+              :key="index"
+              class="p-2 border border-theme align-top"
+            >
+              {{ totals.cells[index] ?? EMPTY }}
+            </td>
+            <td class="p-2 border border-theme align-top">
+              {{ totals.total ?? EMPTY }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>

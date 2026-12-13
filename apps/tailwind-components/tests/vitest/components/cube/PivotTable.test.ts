@@ -1,0 +1,167 @@
+import { mount } from "@vue/test-utils";
+import { describe, expect, it } from "vitest";
+import PivotTable from "../../../../app/components/cube/PivotTable.vue";
+import type { IPivotColumn, IPivotRow } from "../../../../app/utils/cube/pivot";
+
+const column = (
+  key: string,
+  over: Partial<IPivotColumn> = {}
+): IPivotColumn => ({
+  key,
+  label: key,
+  selectable: true,
+  selected: false,
+  ...over,
+});
+
+const row = (
+  key: string,
+  cells: (string | null)[],
+  over: Partial<IPivotRow> = {}
+): IPivotRow => ({
+  key,
+  label: key,
+  depth: 0,
+  selectable: true,
+  selected: false,
+  canExpand: true,
+  expanded: false,
+  cells,
+  total: null,
+  ...over,
+});
+
+function mountTable(props: Record<string, unknown> = {}) {
+  return mount(PivotTable, {
+    props: {
+      id: "t",
+      caption: "Design by countries",
+      rowHeader: "design",
+      columns: [column("NL"), column("DE")],
+      rows: [row("A", ["2 collections", null]), row("B", [null, null])],
+      ...props,
+    },
+  });
+}
+
+const grid = (wrapper: ReturnType<typeof mountTable>) =>
+  wrapper
+    .findAll("tbody tr")
+    .map((tr) => [
+      tr.find("th button[aria-haspopup]").text(),
+      ...tr.findAll("td").map((td) => td.text()),
+    ]);
+
+describe("cells", () => {
+  it("shows the cell text and a dash for an empty cell", () => {
+    expect(grid(mountTable())).toEqual([
+      ["A", "2 collections", "–"],
+      ["B", "–", "–"],
+    ]);
+  });
+
+  it("hides the rows and columns that hold only dashes when asked", async () => {
+    const wrapper = mountTable();
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+    expect(grid(wrapper)).toEqual([["A", "2 collections"]]);
+    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
+      "design",
+      "NL",
+    ]);
+  });
+});
+
+describe("row label menu", () => {
+  it("opens with select, and pick a dimension for a row only", async () => {
+    const wrapper = mountTable();
+    const label = wrapper.find("tbody th button[aria-haspopup]");
+    expect(label.attributes("aria-expanded")).toBe("false");
+    await label.trigger("click");
+    expect(label.attributes("aria-expanded")).toBe("true");
+    const items = wrapper.findAll(
+      `#${label.attributes("aria-controls")} button`
+    );
+    expect(items.map((item) => item.text())).toEqual([
+      "Select",
+      "Pick a dimension",
+    ]);
+    await items[0]!.trigger("click");
+    expect(wrapper.emitted("selectRow")).toEqual([["A"]]);
+  });
+
+  it("opens a column menu with select only", async () => {
+    const wrapper = mountTable();
+    await wrapper.find("thead button").trigger("click");
+    const items = wrapper.findAll("thead [id] button");
+    expect(items.map((item) => item.text())).toEqual(["Select"]);
+    await items[0]!.trigger("click");
+    expect(wrapper.emitted("selectColumn")).toEqual([["NL"]]);
+  });
+
+  it("shows the pick slot after pick a dimension", async () => {
+    const wrapper = mount(PivotTable, {
+      props: {
+        id: "t",
+        caption: "c",
+        rowHeader: "design",
+        columns: [column("NL")],
+        rows: [row("A", [null])],
+      },
+      slots: { pick: '<p data-pick="">the tree</p>' },
+    });
+    await wrapper.find("tbody th button[aria-haspopup]").trigger("click");
+    expect(wrapper.find("[data-pick]").exists()).toBe(false);
+    const pick = wrapper
+      .findAll("tbody th button")
+      .find((button) => button.text() === "Pick a dimension")!;
+    await pick.trigger("click");
+    expect(wrapper.find("[data-pick]").text()).toBe("the tree");
+  });
+});
+
+describe("expand and collapse", () => {
+  it("names + and − by the row they act on", () => {
+    const wrapper = mountTable({
+      rows: [
+        row("A", [null, null], { expanded: true }),
+        row("B", [null, null]),
+        row("rest", [null, null], { selectable: false, canExpand: false }),
+      ],
+    });
+    const names = wrapper
+      .findAll("tbody tr")
+      .slice(0, 2)
+      .map((tr) => ({
+        glyph: tr.find("th button span[aria-hidden]").text(),
+        name: tr.find("th button .sr-only").text(),
+      }));
+    expect(names).toEqual([
+      { glyph: "−", name: "Collapse A" },
+      { glyph: "+", name: "Expand B" },
+    ]);
+  });
+
+  it("a rest row has no menu and no +", () => {
+    const wrapper = mountTable({
+      rows: [
+        row("rest", [null, null], { selectable: false, canExpand: false }),
+      ],
+    });
+    expect(wrapper.findAll("tbody button")).toEqual([]);
+    expect(wrapper.find("tbody th").text()).toBe("rest");
+  });
+
+  it("emits collapse from the − button and indents a sub-row", async () => {
+    const wrapper = mountTable({
+      rows: [
+        row("A", [null, null], { expanded: true }),
+        row("A1", [null, null], { depth: 1 }),
+      ],
+    });
+    await wrapper.find("tbody th button").trigger("click");
+    expect(wrapper.emitted("collapseRow")).toEqual([["A"]]);
+    const [top, sub] = wrapper.findAll("tbody th");
+    expect(top!.attributes("style")).toContain("padding-left: 0.5rem");
+    expect(sub!.attributes("style")).toContain("padding-left: 2rem");
+  });
+});
