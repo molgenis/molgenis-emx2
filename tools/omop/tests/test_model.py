@@ -99,7 +99,7 @@ def test_a_term_name_is_the_cleaned_concept_name_and_the_label_the_full_one(mode
     ]
     for person, concept in zip(source["person"], ("7001", "7002", "7003", "7004")):
         person["gender_concept_id"] = concept
-    result = convert(model, source, "T")
+    result = convert(model, source)
     terms = {r["label"]: r["name"] for r in Derived(*result).table("person_gender")}
     assert terms["Heart rate [#/min]"] == "Heart rate min"
     assert terms["Heart rate (#/min)"] == "Heart rate min 7002"

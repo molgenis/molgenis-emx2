@@ -51,8 +51,7 @@ def csv_text(header, rows):
 
 
 class Run:
-    def __init__(self, model, tables, target):
-        self.target = target
+    def __init__(self, model, tables):
         self.tables = tables
         self.rows = dict(tables)
         self.concepts = {r["concept_id"]: r for r in tables.get("concept", [])}
@@ -205,9 +204,9 @@ def report(run, facts, plan, columns, dropped):
     return lines
 
 
-def convert(model, tables, target):
+def convert(model, tables):
     check_version(tables.get("cdm_source", []))
-    run = Run(model, tables, target)
+    run = Run(model, tables)
     facts = fit.facts_of(tables)
     visits = {r["visit_occurrence_id"]: (r["person_id"], r.get("visit_start_date", "")[:10]) for r in tables.get("visit_occurrence", [])}
     plan = fit.plan(facts, visits, fit.referenced_by_id(tables, run.concepts))

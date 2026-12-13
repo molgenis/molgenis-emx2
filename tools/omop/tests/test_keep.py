@@ -42,7 +42,7 @@ def test_a_foreign_key_that_names_no_row_is_nulled_in_a_nullable_column_and_coun
     source["person"][1]["provider_id"] = "99"
     source["person"][2]["gender_source_concept_id"] = "999"
     source["measurement"][3]["visit_occurrence_id"] = "999"
-    result = Derived(*convert(model, source, "T"))
+    result = Derived(*convert(model, source))
     assert {r["person_id"]: r["provider_id"] for r in result.table("person")} == {"1": "1", "2": "", "3": "", "4": ""}
     assert {r["person_id"]: r["gender_source_concept_id"] for r in result.table("person")}["3"] == ""
     assert {r["measurement_id"]: r["visit_occurrence_id"] for r in result.table("measurement")}["4"] == ""
