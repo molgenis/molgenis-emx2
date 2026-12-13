@@ -8,7 +8,12 @@ import type {
   ICell,
 } from "../../../types/variableGrid";
 import { useFacetFilters } from "../../composables/variableGrid/useFacetFilters";
-import { cellKey, isSearching } from "../../utils/variableGrid/rows";
+import {
+  cellKey,
+  exactNumber,
+  formatNumber,
+  isSearching,
+} from "../../utils/variableGrid/rows";
 import { useFullWidth } from "../../composables/variableGrid/useFullWidth";
 import { useGridCounts } from "../../composables/variableGrid/useGridCounts";
 import { useStickyPage } from "../../composables/variableGrid/useStickyPage";
@@ -154,14 +159,43 @@ const filters = computed<IGridFilters>(() => ({
   hideWithoutData: !showWithoutData.value,
   selectedOnly: selectedOnly.value ? selection.value : undefined,
 }));
-const cartCount = computed(
-  () =>
-    selectionSummary(
-      selection.value,
-      fixture.value.variables,
-      fixture.value.collectionEvents
-    ).variables.length
+const cartSummary = computed(() =>
+  selectionSummary(
+    selection.value,
+    fixture.value.variables,
+    fixture.value.collectionEvents
+  )
 );
+const cartCount = computed(() => cartSummary.value.cells);
+const plural = (n: number, one: string, many: string) =>
+  `${exactNumber(n)} ${n === 1 ? one : many}`;
+const cartTitle = computed(
+  () =>
+    `${plural(cartCount.value, "selection", "selections")}: ${plural(
+      cartSummary.value.variables.length,
+      "variable",
+      "variables"
+    )} in ${plural(
+      cartSummary.value.events.length,
+      "collection event",
+      "collection events"
+    )}`
+);
+const cartBump = ref(0);
+const cartDelta = ref(0);
+const cartAnnouncement = ref("");
+let cartDeltaTimer: ReturnType<typeof setTimeout> | undefined;
+watch(cartCount, (now, before) => {
+  const delta = now - before;
+  if (delta === 0) return;
+  cartBump.value++;
+  cartDelta.value = delta;
+  cartAnnouncement.value = `${exactNumber(Math.abs(delta))} ${
+    delta > 0 ? "added to" : "removed from"
+  } the cart, ${plural(now, "selection", "selections")}`;
+  clearTimeout(cartDeltaTimer);
+  cartDeltaTimer = setTimeout(() => (cartDelta.value = 0), 1200);
+});
 const searching = computed(() => isSearching(filters.value));
 const activeFilterCount = computed(
   () =>
@@ -351,10 +385,29 @@ function addAllVariables() {
             icon="shopping-cart"
             label="Cart"
             aria-haspopup="dialog"
+            :tooltip="cartTitle"
             @click="open = 'cart'"
           >
-            <CountBadge :count="cartCount" label="variables in the cart" />
+            <span class="relative inline-flex">
+              <CountBadge
+                :key="cartBump"
+                :count="cartCount"
+                :max="Infinity"
+                label="selections in the cart"
+                class="motion-safe:animate-[grid-cart-bump_400ms_ease-out]"
+              />
+              <span
+                v-if="cartDelta"
+                :key="`delta-${cartBump}`"
+                aria-hidden="true"
+                class="pointer-events-none absolute -top-9 right-0 rounded-full border border-button-primary bg-button-primary px-1.5 text-body-xs font-bold leading-5 text-button-primary motion-safe:animate-[grid-cart-delta_1200ms_ease-out_forwards]"
+              >
+                {{ cartDelta > 0 ? "+" : "−"
+                }}{{ formatNumber(Math.abs(cartDelta)) }}
+              </span>
+            </span>
           </Button>
+          <span class="sr-only" aria-live="polite">{{ cartAnnouncement }}</span>
         </div>
         <p v-if="error" role="alert" class="text-invalid">{{ error }}</p>
         <Table
@@ -426,3 +479,28 @@ function addAllVariables() {
     />
   </Story>
 </template>
+
+<style>
+@keyframes grid-cart-bump {
+  30% {
+    transform: scale(1.35);
+  }
+}
+@keyframes grid-cart-delta {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+}
+</style>

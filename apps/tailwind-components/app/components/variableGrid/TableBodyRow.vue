@@ -71,6 +71,16 @@ function exactText(event: string) {
 function cellHasData(event: string) {
   return !props.pending && countOf(event).kind !== "noData";
 }
+function cellTitle(event: string, state: string | undefined) {
+  if (!cellHasData(event)) return undefined;
+  const name = props.variable?.name ?? props.parent?.name;
+  const action =
+    state === "1"
+      ? `Remove ${name} at ${event} from the cart`
+      : `Add ${name} at ${event} to the cart`;
+  const exact = exactText(event);
+  return exact ? `${action} (${exact} participants)` : action;
+}
 function selectedAttr(event: string, state?: string): Record<string, string> {
   if (!cellHasData(event)) return {};
   return {
@@ -197,7 +207,7 @@ const emit = defineEmits<{
         tabindex="-1"
         :data-row="rowIndex"
         :data-col="col + 1"
-        :title="exactText(event)"
+        :title="cellTitle(event, mask[col])"
         v-bind="selectedAttr(event, mask[col])"
         class="relative min-h-6 min-w-6 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none group-hover:bg-hover px-2 py-1 text-left text-table-row"
         :class="[

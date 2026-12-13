@@ -16,4 +16,12 @@ describe("CountBadge", () => {
     expect(badge.find("[aria-hidden=true]").text()).toBe("99+");
     expect(badge.find(".sr-only").text()).toBe("250");
   });
+
+  it("shortens a count from 1,000 below the cap, exact for screen readers", () => {
+    const badge = mount(CountBadge, {
+      props: { count: 12345, max: Infinity, label: "selections" },
+    });
+    expect(badge.find("[aria-hidden=true]").text()).toBe("12.3k");
+    expect(badge.find(".sr-only").text()).toBe("12,345 selections");
+  });
 });

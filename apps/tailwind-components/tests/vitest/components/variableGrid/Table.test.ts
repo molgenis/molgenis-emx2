@@ -267,6 +267,7 @@ describe("variable grid table", () => {
     const grid = await mountGrid({ threshold: 15 });
     expect(statusText(grid)).toContain("<15 fewer than 15 participants");
     expect(statusText(grid)).toContain("0 no data");
+    expect(statusText(grid)).toContain("Click a number to add it to the cart");
   });
 
   describe("variables without data and the heading slot", () => {
