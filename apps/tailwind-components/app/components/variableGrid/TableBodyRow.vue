@@ -174,6 +174,7 @@ const emit = defineEmits<{
               tabindex="-1"
               class="shrink-0"
               :label="`Details of ${title}`"
+              tooltip=""
               @click="
                 parent ? emit('parentClick') : emit('variableClick', variable!)
               "

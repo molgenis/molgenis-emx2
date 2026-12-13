@@ -128,7 +128,7 @@ const isLabelHidden = computed(() =>
 );
 
 const tooltipText = computed(() => {
-  return props.tooltip || isLabelHidden.value ? props.label : "";
+  return props.tooltip ?? (isLabelHidden.value ? props.label : "");
 });
 
 const tag = computed(() => (props.href ? "a" : "button"));
