@@ -34,7 +34,9 @@ class HarvestTest {
     schema = database.dropCreateSchema(getClass().getSimpleName());
     schema.create(
         TableMetadata.table("TableA", Column.column("id").setType(ColumnType.STRING).setPkey()),
-        TableMetadata.table("TableB", Column.column("id").setType(ColumnType.STRING).setPkey()));
+        TableMetadata.table("TableB", Column.column("id").setType(ColumnType.STRING).setPkey()),
+        TableMetadata.table(
+            "Variables", Column.column("format").setType(ColumnType.STRING).setPkey()));
   }
 
   @Test
