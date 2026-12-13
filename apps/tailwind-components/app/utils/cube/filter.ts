@@ -3,6 +3,10 @@ import { leafKind, nestedFilter, nullOperator, splitLeaf } from "./leaf";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 
 export type CubeFilter = Record<string, unknown>;
+export interface ICubeParent {
+  columns: IColumn[];
+  id: string | null;
+}
 export type ResolveDimension = (dimension: ICubeDimension) => IColumn[];
 
 export function groupFilter(
@@ -26,6 +30,27 @@ export function andFilters(
     "_and",
     filters.filter((filter) => filter !== undefined)
   );
+}
+
+export function orFilters(filters: CubeFilter[]): CubeFilter | undefined {
+  return combine("_or", filters);
+}
+
+export function parentGroupFilters(parents: ICubeParent[]): CubeFilter[] {
+  return parents.map((parent) => groupFilter(parent.columns, parent.id));
+}
+
+export function parentNodeFilters(
+  columns: IColumn[],
+  depth: number,
+  parents: ICubeParent[]
+): CubeFilter[] {
+  const node = columns.slice(0, depth + 1);
+  return parents
+    .filter((parent) =>
+      node.every((column, i) => parent.columns[i]?.id === column.id)
+    )
+    .map((parent) => groupFilter(parent.columns.slice(node.length), parent.id));
 }
 
 export function buildRootFilter(

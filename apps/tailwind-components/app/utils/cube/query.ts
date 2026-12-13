@@ -1,5 +1,11 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import { andFilters, nullFilter } from "./filter";
+import {
+  andFilters,
+  nullFilter,
+  parentGroupFilters,
+  parentNodeFilters,
+  type ICubeParent,
+} from "./filter";
 import { isListColumn } from "./dimension";
 import { leafKind, splitLeaf } from "./leaf";
 
@@ -8,9 +14,10 @@ export const CUBE_PAGE_SIZE = 10;
 export interface ICubeQueryOptions {
   filter?: Record<string, unknown>;
   offset?: number;
+  parents?: ICubeParent[];
 }
 
-function toGraphqlLiteral(value: unknown): string {
+export function toGraphqlLiteral(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(toGraphqlLiteral).join(",")}]`;
   if (value !== null && typeof value === "object") {
     const fields = Object.entries(value).map(
@@ -27,14 +34,16 @@ export function buildCubeQuery(
   options: ICubeQueryOptions = {}
 ): string {
   const { leaf } = splitLeaf(columns);
+  const parents = options.parents ?? [];
+  const parentFilters = parentGroupFilters(parents);
   const ids = columns.map((column) => column.id);
   const kind = leafKind(leaf.columnType);
   if (kind === "date") {
     return cube(
       rootTableId,
-      options.filter,
+      andFilters(options.filter, ...parentFilters),
       "",
-      `_count ${select(columns, "{from to}", false)}`
+      `_count ${select(columns, "{from to}", false, parents)}`
     );
   }
   const named = kind === "term";
@@ -43,9 +52,13 @@ export function buildCubeQuery(
       `Column ${leaf.id} of type ${leaf.columnType} cannot be a cube dimension`
     );
   }
-  const selection = select(columns, named ? "{name}" : "", true);
+  const selection = select(columns, named ? "{name}" : "", true, parents);
   const tiebreak = order(ids, named ? "{name:ASC}" : "ASC");
-  const filter = andFilters(options.filter, nullFilter(columns, false));
+  const filter = andFilters(
+    options.filter,
+    ...parentFilters,
+    nullFilter(columns, false)
+  );
   const paging = `orderby:[{_count:DESC},${tiebreak}],limit:${CUBE_PAGE_SIZE},offset:${
     options.offset ?? 0
   }`;
@@ -73,16 +86,29 @@ export function buildWithValueQuery(
 function select(
   columns: IColumn[],
   leafTail: string,
-  limitMembers: boolean
+  limitMembers: boolean,
+  parents: ICubeParent[],
+  depth = 0
 ): string {
-  const [head, ...rest] = columns;
+  const head = columns[depth];
   if (!head) return "";
-  if (rest.length === 0) return `${head.id}${leafTail}`;
-  const members =
-    limitMembers && isListColumn(head)
-      ? `(filter:${toGraphqlLiteral(nullFilter(rest, false))})`
-      : "";
-  return `${head.id}${members}{${select(rest, leafTail, limitMembers)}}`;
+  if (depth === columns.length - 1) return `${head.id}${leafTail}`;
+  const memberFilter = isListColumn(head)
+    ? andFilters(
+        limitMembers ? nullFilter(columns.slice(depth + 1), false) : undefined,
+        ...parentNodeFilters(columns, depth, parents)
+      )
+    : undefined;
+  const members = memberFilter
+    ? `(filter:${toGraphqlLiteral(memberFilter)})`
+    : "";
+  return `${head.id}${members}{${select(
+    columns,
+    leafTail,
+    limitMembers,
+    parents,
+    depth + 1
+  )}}`;
 }
 
 function order(ids: string[], leafOrder: string): string {

@@ -19,6 +19,7 @@ import {
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
+import CubeQueryLog from "./CubeQueryLog.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
 
@@ -58,8 +59,6 @@ const data = ref<IPanelData | null>(null);
 const log = ref<IQueryLogEntry[]>([]);
 const error = ref<string | null>(null);
 const loading = ref(false);
-const queryOpen = ref(false);
-const copyState = ref<"idle" | "copied" | "failed">("idle");
 
 const path = computed(() => props.columns.map((column) => column.id));
 const rootTableId = computed(() => props.panel.dimension.rootTableId);
@@ -277,19 +276,6 @@ function share(group: ICubeGroup): string {
     ? `${(((group.count ?? 0) / total) * 100).toFixed(1)}%`
     : "–";
 }
-
-async function copyQueries() {
-  const text = log.value
-    .map((entry) => `${entry.query}\n${entry.response}`)
-    .join("\n\n");
-  try {
-    await navigator.clipboard.writeText(text);
-    copyState.value = "copied";
-  } catch (reason) {
-    console.error("Could not copy the queries", reason);
-    copyState.value = "failed";
-  }
-}
 </script>
 
 <template>
@@ -402,37 +388,6 @@ async function copyQueries() {
       </div>
     </template>
 
-    <div class="mt-4">
-      <Button
-        type="text"
-        size="small"
-        :label="queryOpen ? 'Hide query' : 'Show query'"
-        :aria-expanded="queryOpen"
-        :aria-controls="`${chartId}-queries`"
-        @click="queryOpen = !queryOpen"
-      />
-      <div v-if="queryOpen" :id="`${chartId}-queries`">
-        <Button type="text" size="small" label="Copy" @click="copyQueries" />
-        <span role="status" class="text-sm">
-          {{
-            copyState === "copied"
-              ? "Copied"
-              : copyState === "failed"
-              ? "Could not copy. Select the text and copy it by hand."
-              : ""
-          }}
-        </span>
-        <template v-for="(entry, i) in log" :key="i">
-          <pre data-query class="whitespace-pre-wrap break-all text-sm">{{
-            entry.query
-          }}</pre>
-          <pre
-            data-response
-            class="whitespace-pre-wrap break-all text-sm mb-2"
-            >{{ entry.response }}</pre
-          >
-        </template>
-      </div>
-    </div>
+    <CubeQueryLog :id="chartId" :log="log" />
   </section>
 </template>
