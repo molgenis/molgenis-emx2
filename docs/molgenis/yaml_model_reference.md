@@ -216,7 +216,8 @@ Netherlands:
 | `tables` | The tables and subtypes in the group, in order. Each has a `name` and an optional `description`. |
 
 A table that no group names is not in the navigation, and still opens by URL. Without
-`navigation:`, the navigation shows every table and every subtype.
+`navigation:`, the navigation shows every table. A subtype is in the navigation only when a group
+names it.
 
 ## Part-of
 

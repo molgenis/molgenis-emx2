@@ -394,7 +394,10 @@ navigation:
 ```
 
 A table that no group names is not in the navigation. It still opens by its URL. Without
-`navigation:`, the navigation shows every table and every subtype.
+`navigation:`, the navigation shows every table.
+
+A subtype is in the navigation only when a group names it, as `Collections` and `Networks` above.
+The table it belongs to shows the rows of every subtype.
 
 ## Import tables and columns from another model
 
