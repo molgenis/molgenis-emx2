@@ -5,6 +5,7 @@ import {
   onUnmounted,
   provide,
   useTemplateRef,
+  watch,
   watchEffect,
 } from "vue";
 import BaseIcon from "./BaseIcon.vue";
@@ -60,10 +61,19 @@ onBeforeUnmount(() => {
 let unregister: (() => void) | undefined;
 
 onMounted(() => {
-  unregister = registerModal(() => {
-    visible.value = false;
-    emit("closed");
-  });
+  watch(
+    visible,
+    (shown) => {
+      unregister?.();
+      unregister = shown
+        ? registerModal(() => {
+            visible.value = false;
+            emit("closed");
+          })
+        : undefined;
+    },
+    { immediate: true }
+  );
 });
 
 onUnmounted(() => {

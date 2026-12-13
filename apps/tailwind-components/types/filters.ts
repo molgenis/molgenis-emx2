@@ -85,3 +85,27 @@ export interface UseFilters {
   toggleCollapse: (columnId: string) => void;
   isCollapsed: (columnId: string) => boolean;
 }
+
+export type FilterBarFilters = Pick<
+  UseFilters,
+  | "visibleColumns"
+  | "filterStates"
+  | "isCollapsed"
+  | "toggleCollapse"
+  | "removeFilter"
+  | "setFilter"
+  | "getCountedOptions"
+  | "isCountLoading"
+  | "isSaturated"
+  | "hasCountError"
+  | "nestedColumnMeta"
+> &
+  Partial<
+    Pick<
+      UseFilters,
+      | "registerNestedColumn"
+      | "visibleFilterIds"
+      | "toggleFilter"
+      | "resetFilters"
+    >
+  >;

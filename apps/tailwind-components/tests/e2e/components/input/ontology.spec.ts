@@ -35,7 +35,9 @@ test.describe("Input Ontology", () => {
 
     await ontologyContainer.locator("svg.text-input").last().click();
 
-    await ontologyContainer.getByText("American Samoa").click();
+    await ontologyContainer
+      .getByText("American Samoa", { exact: true })
+      .click();
 
     await expect(
       ontologyContainer.getByRole("button", { name: "American Samoa" })

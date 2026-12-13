@@ -372,6 +372,7 @@ module.exports = {
         dropdown: "var(--text-color-dropdown)",
       }),
       borderColor: () => ({
+        DEFAULT: "var(--border-color-theme)",
         theme: "var(--border-color-theme)",
         "button-primary": "var(--border-color-button-primary)",
         "button-primary-hover": "var(--border-color-button-primary-hover)",
