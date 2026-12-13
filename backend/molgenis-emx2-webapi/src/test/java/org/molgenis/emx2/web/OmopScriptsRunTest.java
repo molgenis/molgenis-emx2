@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,11 @@ class OmopScriptsRunTest extends ApiTestBase {
         new TaskServiceInDatabase(SYSTEM_SCHEMA, new URL("http://localhost:" + port));
     finished = runInstalled(taskService, USERFRIENDLY_SCRIPT, TARGET);
     finishedCatalogue = runInstalled(taskService, CATALOGUE_SCRIPT, CATALOGUE);
+  }
+
+  @AfterAll
+  static void releaseTheSharedCatalogueOntologies() {
+    database.dropSchemaIfExists(CATALOGUE);
   }
 
   private static ScriptTask runInstalled(
