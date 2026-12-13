@@ -1,4 +1,0 @@
-name,label,code,codesystem,ontologyTermURI,tags
-Alzheimer s disease,Alzheimer's disease,26929004,SNOMED,https://athena.ohdsi.org/search-terms/terms/378419,"domain:Condition,class:Clinical Finding"
-Chronic congestive heart failure,Chronic congestive heart failure,88805009,SNOMED,https://athena.ohdsi.org/search-terms/terms/4229440,"domain:Condition,class:Clinical Finding"
-Sudden cardiac death,Sudden cardiac death,95281009,SNOMED,https://athena.ohdsi.org/search-terms/terms/4317150,"domain:Condition,class:Clinical Finding"

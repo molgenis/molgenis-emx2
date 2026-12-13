@@ -1,2 +1,0 @@
-name,label,code,codesystem,ontologyTermURI,tags
-Period covering healthcare encounters,Period covering healthcare encounters,OMOP4822291,Obs Period Type,https://athena.ohdsi.org/search-terms/terms/44814724,"domain:Type Concept,class:Obs Period Type"

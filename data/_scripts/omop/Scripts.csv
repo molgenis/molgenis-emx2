@@ -1,0 +1,5 @@
+name,type,script,dependencies,outputFileExtension,extraFile
+omop-to-userfriendly,python,"from omop.job import main
+
+main()
+",requests>=2.31,csv,omop.zip

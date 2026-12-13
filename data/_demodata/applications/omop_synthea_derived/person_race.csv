@@ -1,5 +1,0 @@
-name,label,code,codesystem,ontologyTermURI,tags
-No matching concept,No matching concept,No matching concept,None,https://athena.ohdsi.org/search-terms/terms/0,"domain:Metadata,class:Undefined"
-Asian,Asian,2,Race,https://athena.ohdsi.org/search-terms/terms/8515,"domain:Race,class:Race"
-Black or African American,Black or African American,3,Race,https://athena.ohdsi.org/search-terms/terms/8516,"domain:Race,class:Race"
-White,White,5,Race,https://athena.ohdsi.org/search-terms/terms/8527,"domain:Race,class:Race"

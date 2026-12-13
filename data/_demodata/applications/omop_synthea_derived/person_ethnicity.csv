@@ -1,3 +1,0 @@
-name,label,code,codesystem,ontologyTermURI,tags
-Hispanic or Latino,Hispanic or Latino,Hispanic,Ethnicity,https://athena.ohdsi.org/search-terms/terms/38003563,"domain:Ethnicity,class:Ethnicity"
-Not Hispanic or Latino,Not Hispanic or Latino,Not Hispanic,Ethnicity,https://athena.ohdsi.org/search-terms/terms/38003564,"domain:Ethnicity,class:Ethnicity"
