@@ -48,6 +48,9 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
   private Semantic[] semantics = null;
   // profiles to which this table belongs
   private String[] profiles;
+  // cube indexes: entries separated by ';', each entry its dimensions in order, then the root
+  // column
+  private String cubeIndexes = null;
 
   @Nullable
   @Override
@@ -132,6 +135,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
       this.semantics = metadata.getSemantics();
       this.profiles = metadata.getProfiles();
       this.tableType = metadata.getTableType();
+      this.cubeIndexes = metadata.getCubeIndexes();
     }
   }
 
@@ -679,6 +683,88 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
   public TableMetadata setTableType(TableType tableType) {
     this.tableType = tableType;
     return this;
+  }
+
+  @Nullable
+  public String getCubeIndexes() {
+    return cubeIndexes;
+  }
+
+  public TableMetadata setCubeIndexes(String cubeIndexes) {
+    this.cubeIndexes = cubeIndexes == null ? null : cubeIndexes.trim();
+    return this;
+  }
+
+  /** The cube index entries, each a list of column names: dimensions in order, then the root. */
+  public List<List<String>> getCubeIndexEntries() {
+    if (cubeIndexes == null || cubeIndexes.isBlank()) {
+      return List.of();
+    }
+    List<List<String>> entries = new ArrayList<>();
+    for (String entry : cubeIndexes.split(";")) {
+      List<String> names =
+          Arrays.stream(entry.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList();
+      if (names.size() < 2) {
+        throw new MolgenisException(
+            "cubeIndexes of table "
+                + tableName
+                + ": entry '"
+                + entry.trim()
+                + "' needs at least one dimension and the column that leads to the root");
+      }
+      entries.add(names);
+    }
+    return entries;
+  }
+
+  /** Renames the column in every cubeIndexes entry. Returns whether the property changed. */
+  public boolean renameColumnInCubeIndexes(String oldName, String newName) {
+    List<List<String>> entries = getCubeIndexEntries();
+    if (entries.stream().noneMatch(entry -> entry.contains(oldName))) {
+      return false;
+    }
+    setCubeIndexes(
+        entries.stream()
+            .map(entry -> entry.stream().map(n -> n.equals(oldName) ? newName : n).toList())
+            .map(entry -> String.join(",", entry))
+            .collect(Collectors.joining("; ")));
+    return true;
+  }
+
+  /** Removes every cubeIndexes entry that names the column, and returns the removed entries. */
+  public List<String> removeColumnFromCubeIndexes(String columnName) {
+    List<List<String>> entries = getCubeIndexEntries();
+    List<String> removed =
+        entries.stream()
+            .filter(entry -> entry.contains(columnName))
+            .map(entry -> String.join(",", entry))
+            .toList();
+    if (!removed.isEmpty()) {
+      setCubeIndexes(
+          entries.stream()
+              .filter(entry -> !entry.contains(columnName))
+              .map(entry -> String.join(",", entry))
+              .collect(Collectors.joining("; ")));
+    }
+    return removed;
+  }
+
+  /** The database columns behind the named columns, in order, each once. */
+  public List<String> getCubeIndexDatabaseColumns(List<String> columnNames) {
+    Set<String> result = new LinkedHashSet<>();
+    for (String columnName : columnNames) {
+      Column column = getColumn(columnName);
+      if (column == null || column.isRefback()) {
+        throw new MolgenisException(
+            "cubeIndexes of table "
+                + tableName
+                + ": '"
+                + columnName
+                + "' is not a column stored in this table");
+      }
+      column.getCompositeFields().forEach(field -> result.add(field.getName()));
+    }
+    return new ArrayList<>(result);
   }
 
   public String getLabel() {

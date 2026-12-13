@@ -54,6 +54,8 @@ public final class MetadataUtils {
   private static final Field<String[]> TABLE_SEMANTICS =
       field(name("table_semantics"), VARCHAR.getArrayDataType().nullable(true));
   private static final Field<String> TABLE_TYPE = field(name("table_type"), VARCHAR.nullable(true));
+  private static final Field<String> TABLE_CUBE_INDEXES =
+      field(name("table_cube_indexes"), VARCHAR.nullable(true));
 
   // column
   private static final Field<String> COLUMN_NAME =
@@ -361,6 +363,7 @@ public final class MetadataUtils {
               TABLE_DESCRIPTION,
               TABLE_SEMANTICS,
               TABLE_TYPE,
+              TABLE_CUBE_INDEXES,
               SETTINGS)
           .values(
               table.getSchema().getName(),
@@ -371,6 +374,7 @@ public final class MetadataUtils {
               table.getDescriptions(),
               table.getSemantics(),
               Objects.toString(table.getTableType(), null),
+              table.getCubeIndexes(),
               table.getSettings())
           .onConflict(TABLE_SCHEMA, TABLE_NAME)
           .doUpdate()
@@ -380,6 +384,7 @@ public final class MetadataUtils {
           .set(TABLE_DESCRIPTION, table.getDescriptions())
           .set(TABLE_SEMANTICS, table.getSemantics())
           .set(TABLE_TYPE, Objects.toString(table.getTableType(), null))
+          .set(TABLE_CUBE_INDEXES, table.getCubeIndexes())
           .set(SETTINGS, table.getSettings())
           .execute();
     } catch (Exception e) {
@@ -526,6 +531,7 @@ public final class MetadataUtils {
     if (r.get(TABLE_TYPE, String.class) != null) {
       table.setTableType(TableType.valueOf(r.get(TABLE_TYPE, String.class)));
     }
+    table.setCubeIndexes(r.get(TABLE_CUBE_INDEXES, String.class));
     return table;
   }
 

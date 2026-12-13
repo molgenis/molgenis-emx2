@@ -4,6 +4,7 @@ import static org.jooq.impl.DSL.*;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import java.sql.SQLException;
 import java.util.*;
 import java.util.function.UnaryOperator;
 import org.jooq.Condition;
@@ -17,6 +18,7 @@ import org.jooq.SelectFieldOrAsterisk;
 import org.jooq.SelectJoinStep;
 import org.jooq.SelectLimitStep;
 import org.jooq.conf.ParamType;
+import org.jooq.impl.DSL;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.FilterBean;
@@ -53,6 +55,7 @@ public class SqlCubeQuery extends QueryBean {
   private static final int MAX_ALIAS_LENGTH = 40;
   private static final String FLAT = "flat";
   private static final String QUERY_FAILED = "Cube query failed";
+  private static final String QUERY_CANCELED = "57014";
   private static final String UNNEST_VALUE = "v";
   private static final Set<Operator> ONTOLOGY_MEMBER_OPERATORS =
       EnumSet.of(
@@ -138,7 +141,7 @@ public class SqlCubeQuery extends QueryBean {
       if (logger.isDebugEnabled()) {
         logger.debug(sql.getSQL(ParamType.INLINED));
       }
-      Result<Record> result = sql.fetch();
+      Result<Record> result = fetch(sql);
       List<Map<String, Object>> groups = new ArrayList<>();
       for (Record record : result) {
         groups.add(plan.group(plan.root, record));
@@ -149,21 +152,66 @@ public class SqlCubeQuery extends QueryBean {
     } catch (MolgenisException e) {
       throw e;
     } catch (JsonProcessingException | RuntimeException e) {
+      if (isTimeout(e)) {
+        logger.warn("Cube on {} was cancelled by the database", tableName, e);
+        throw plan.timeoutError();
+      }
       throw new SqlMolgenisException(QUERY_FAILED, e);
     }
+  }
+
+  /**
+   * Runs the cube read-only. Inside a caller's transaction it cannot switch, because the switch
+   * would stay for the rest of that transaction.
+   */
+  private Result<Record> fetch(Select<Record> sql) {
+    if (((SqlDatabase) schema.getDatabase()).inTx()) {
+      return sql.fetch();
+    }
+    return schema
+        .getJooq()
+        .transactionResult(
+            configuration -> {
+              DSLContext ctx = DSL.using(configuration);
+              ctx.execute("SET TRANSACTION READ ONLY");
+              return ctx.fetch(sql);
+            });
+  }
+
+  private static boolean isTimeout(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof SQLException sqlException
+          && QUERY_CANCELED.equals(sqlException.getSQLState())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static final class Key {
     final String alias;
     final Field<?> expr;
     final boolean descending;
+    Node owner;
+    String column;
+    String dimension;
 
     Key(String alias, Field<?> expr, boolean descending) {
       this.alias = alias;
       this.expr = expr;
       this.descending = descending;
     }
+
+    /** Marks the key as a plain database column of the owner's table, a possible index column. */
+    Key from(Node owner, String column, String dimension) {
+      this.owner = owner;
+      this.column = column;
+      this.dimension = dimension;
+      return this;
+    }
   }
+
+  private record GroupColumn(Node owner, String column, Field<?> field) {}
 
   private static final class Measure {
     final Column column;
@@ -227,6 +275,8 @@ public class SqlCubeQuery extends QueryBean {
     final List<String> identityTargets = new ArrayList<>();
     final List<Field<?>> pk = new ArrayList<>();
     final List<String> pkAliases = new ArrayList<>();
+    final List<String> pkColumns = new ArrayList<>();
+    Node pkOwner;
 
     Node(int index, TableMetadata table, Column link, Node parent) {
       this.index = index;
@@ -439,7 +489,8 @@ public class SqlCubeQuery extends QueryBean {
         if (node.hasKind(Kind.LABEL)) {
           for (int i = 0; i < node.pk.size(); i++) {
             node.identity.add(
-                newKey(node.pk.get(i), false, node.name(), node.identityTargets.get(i)));
+                newKey(node.pk.get(i), false, node.name(), node.identityTargets.get(i))
+                    .from(node.pkOwner, node.pkColumns.get(i), node.link.getName()));
           }
         } else {
           node.presence = newKey(field(node.pk.get(0).isNotNull()), true, node.name(), "present");
@@ -453,6 +504,9 @@ public class SqlCubeQuery extends QueryBean {
                   false,
                   node.link == null ? "" : node.name(),
                   item.column.getName());
+          if (item.kind == Kind.VALUE && item.unnestAlias == null) {
+            item.key.from(node, item.column.getName(), item.column.getName());
+          }
         } else if (item.kind == Kind.LINK) {
           assign(item.child);
         } else if (item.kind == Kind.LABEL) {
@@ -477,13 +531,17 @@ public class SqlCubeQuery extends QueryBean {
 
     private void definePk(Node node) {
       if (node.joined) {
+        node.pkOwner = node;
         for (Field<?> pkField : node.table.getPrimaryKeyFields()) {
           node.pk.add(field(name(node.alias, pkField.getName())));
+          node.pkColumns.add(pkField.getName());
           node.identityTargets.add(pkField.getName());
         }
       } else {
+        node.pkOwner = node.parent;
         for (Reference ref : node.link.getReferences()) {
           node.pk.add(field(name(node.parent.alias, ref.getColumnName())));
+          node.pkColumns.add(ref.getColumnName());
           node.identityTargets.add(ref.getReferencedColumnName());
         }
       }
@@ -574,33 +632,181 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private org.jooq.Table<Record> measure(Node node) {
-      String deduped = alias("d" + node.index, node.name());
-      List<Field<?>> grouped = new ArrayList<>();
-      keys.forEach(key -> grouped.add(col(FLAT, key.alias)));
-      node.pkAliases.forEach(pkAlias -> grouped.add(col(FLAT, pkAlias)));
-      node.measures.values().forEach(measure -> grouped.add(col(FLAT, measure.flatAlias)));
-      org.jooq.Table<Record> dedupe =
-          jooq.select(grouped).from(table(name(FLAT))).groupBy(grouped).asTable(deduped);
-
-      List<Field<?>> outerKeys = new ArrayList<>();
-      List<Field<?>> outerGroup = new ArrayList<>();
+      boolean direct = countsDirectly(node);
+      String source = direct ? FLAT : alias("d" + node.index, node.name());
+      List<GroupColumn> group = new ArrayList<>();
+      List<Field<?>> outerSelect = new ArrayList<>();
       for (Key key : keys) {
-        outerKeys.add(col(deduped, key.alias).as(key.alias));
-        outerGroup.add(col(deduped, key.alias));
+        group.add(new GroupColumn(key.owner, key.column, col(source, key.alias)));
+        outerSelect.add(col(source, key.alias).as(key.alias));
       }
-      outerKeys.add(count(col(deduped, node.pkAliases.get(0))).as(node.countAlias()));
+      outerSelect.add(count(col(source, node.pkAliases.get(0))).as(node.countAlias()));
       for (Measure measure : node.measures.values()) {
-        Field<Object> value = col(deduped, measure.flatAlias);
+        Field<Object> value = col(source, measure.flatAlias);
         if (measure.sum) {
-          outerKeys.add(field("sum({0})", Object.class, value).as(measure.sumAlias));
+          outerSelect.add(field("sum({0})", Object.class, value).as(measure.sumAlias));
         }
         if (measure.avg) {
-          outerKeys.add(field("avg({0})", Object.class, value).as(measure.avgAlias));
+          outerSelect.add(field("avg({0})", Object.class, value).as(measure.avgAlias));
         }
       }
-      SelectJoinStep<Record> outer = jooq.select(outerKeys).from(dedupe);
-      Select<Record> measured = outerGroup.isEmpty() ? outer : outer.groupBy(outerGroup);
+      org.jooq.Table<Record> from = direct ? table(name(FLAT)) : dedupe(node, source);
+      SelectJoinStep<Record> outer = jooq.select(outerSelect).from(from);
+      List<Field<?>> ordered = followIndexes(group);
+      Select<Record> measured = ordered.isEmpty() ? outer : outer.groupBy(ordered);
       return measured.asTable(node.measureAlias());
+    }
+
+    private org.jooq.Table<Record> dedupe(Node node, String alias) {
+      List<GroupColumn> group = new ArrayList<>();
+      keys.forEach(key -> group.add(new GroupColumn(key.owner, key.column, col(FLAT, key.alias))));
+      for (int i = 0; i < node.pkAliases.size(); i++) {
+        group.add(
+            new GroupColumn(node.pkOwner, node.pkColumns.get(i), col(FLAT, node.pkAliases.get(i))));
+      }
+      node.measures
+          .values()
+          .forEach(measure -> group.add(new GroupColumn(null, null, col(FLAT, measure.flatAlias))));
+      List<Field<?>> ordered = followIndexes(group);
+      return jooq.select(ordered).from(table(name(FLAT))).groupBy(ordered).asTable(alias);
+    }
+
+    /**
+     * True when no two flat rows share the group keys and the node's key. Flat rows are identified
+     * by the root key and the key of every list node, so each of those must be determined by the
+     * group keys and the node's key. A refback join makes a member's foreign key equal to its
+     * parent's key, or NULL when the parent has no member. So a parent key determines the member
+     * key. The reverse holds only on the measured node's own path, where rows without a member are
+     * not counted.
+     */
+    private boolean countsDirectly(Node node) {
+      if (unnests > 0) {
+        return false;
+      }
+      Set<String> determined = new HashSet<>();
+      keys.forEach(key -> determined.add(key.expr.toString()));
+      node.pk.forEach(field -> determined.add(field.toString()));
+      boolean changed = true;
+      while (changed) {
+        changed = false;
+        for (Node list : nodes) {
+          changed |= propagate(list, isOnPath(list, node), determined);
+        }
+      }
+      return nodes.stream()
+          .filter(member -> member == root || member.isList())
+          .flatMap(member -> member.pk.stream())
+          .allMatch(field -> determined.contains(field.toString()));
+    }
+
+    private boolean propagate(Node list, boolean onPath, Set<String> determined) {
+      if (!list.isList() || !list.link.isRefback() || !list.link.getRefBackColumn().isRef()) {
+        return false;
+      }
+      boolean changed = false;
+      for (Reference ref : list.link.getRefBackColumn().getReferences()) {
+        String member = field(name(list.alias, ref.getColumnName())).toString();
+        String parent = field(name(list.parent.alias, ref.getReferencedColumnName())).toString();
+        if (determined.contains(parent)) {
+          changed |= determined.add(member);
+        }
+        if (onPath && determined.contains(member)) {
+          changed |= determined.add(parent);
+        }
+      }
+      return changed;
+    }
+
+    private boolean isOnPath(Node candidate, Node measured) {
+      for (Node step = measured; step != null; step = step.parent) {
+        if (step == candidate) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /**
+     * Moves the columns a declared index serves to the front, in the order of that index. Postgres
+     * before 17 does not reorder GROUP BY keys, so this order lets the index stream.
+     */
+    private List<Field<?>> followIndexes(List<GroupColumn> columns) {
+      List<GroupColumn> rest = new ArrayList<>(columns);
+      List<Field<?>> ordered = new ArrayList<>();
+      for (Node node : nodes) {
+        for (String indexColumn : servingIndex(node)) {
+          for (GroupColumn candidate : List.copyOf(rest)) {
+            if (candidate.owner() == node && indexColumn.equals(candidate.column())) {
+              ordered.add(candidate.field());
+              rest.remove(candidate);
+            }
+          }
+        }
+      }
+      rest.forEach(candidate -> ordered.add(candidate.field()));
+      return ordered;
+    }
+
+    /** The database columns of the first declared index whose dimensions are the node's keys. */
+    private List<String> servingIndex(Node node) {
+      Set<String> keyColumns = new HashSet<>();
+      keys.stream()
+          .filter(key -> key.owner == node && key.column != null)
+          .forEach(key -> keyColumns.add(key.column));
+      if (keyColumns.isEmpty()) {
+        return List.of();
+      }
+      for (List<String> entry : node.table.getCubeIndexEntries()) {
+        List<String> dimensions =
+            node.table.getCubeIndexDatabaseColumns(entry.subList(0, entry.size() - 1));
+        if (keyColumns.equals(new HashSet<>(dimensions))) {
+          return node.table.getCubeIndexDatabaseColumns(entry);
+        }
+      }
+      return List.of();
+    }
+
+    /** Names the list steps, the cubeIndexes entries that would serve them, and ways out. */
+    MolgenisException timeoutError() {
+      List<String> steps = new ArrayList<>();
+      List<String> entries = new ArrayList<>();
+      for (Node node : nodes) {
+        if (node.isList()) {
+          steps.add(node.parent.table.getTableName() + "." + node.link.getName());
+          suggestIndex(node).ifPresent(entries::add);
+        }
+      }
+      return new MolgenisException(
+          "Cube on "
+              + tableName
+              + " did not finish within "
+              + SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS
+              + " seconds. List steps in the query: "
+              + (steps.isEmpty() ? "none" : String.join(", ", steps))
+              + ". A cubeIndexes entry would serve it: "
+              + (entries.isEmpty() ? "none applies" : String.join("; ", entries))
+              + ". Add a filter to the cube, or split it per group: run one cube per value of a"
+              + " dimension.");
+    }
+
+    private Optional<String> suggestIndex(Node node) {
+      Column lead = node.link.isRefback() ? node.link.getRefBackColumn() : null;
+      List<String> dimensions =
+          keys.stream()
+              .filter(key -> key.owner == node && key.dimension != null)
+              .map(key -> key.dimension)
+              .distinct()
+              .toList();
+      if (lead == null || dimensions.isEmpty()) {
+        return Optional.empty();
+      }
+      return Optional.of(
+          "table "
+              + node.table.getTableName()
+              + ": "
+              + String.join(",", dimensions)
+              + ","
+              + lead.getName());
     }
 
     private Condition sameKeys(Node node) {
