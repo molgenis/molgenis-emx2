@@ -3,3 +3,7 @@ omop-to-userfriendly,python,"from omop.job import main
 
 main()
 ",requests>=2.31,csv,omop.zip
+omop-to-catalogue,python,"from omop.catalogue import main
+
+main()
+",requests>=2.31,csv,omop.zip

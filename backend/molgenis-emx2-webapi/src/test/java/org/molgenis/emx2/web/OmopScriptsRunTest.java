@@ -32,17 +32,21 @@ class OmopScriptsRunTest extends ApiTestBase {
 
   private static final String SOURCE = OmopScriptsRunTest.class.getSimpleName();
   private static final String TARGET = SOURCE + "_derived";
-  private static final String SCRIPT = "omop-to-userfriendly";
+  private static final String CATALOGUE = SOURCE + "_catalogue";
+  private static final String USERFRIENDLY_SCRIPT = "omop-to-userfriendly";
+  private static final String CATALOGUE_SCRIPT = "omop-to-catalogue";
   private static final Path FIXTURE = Path.of("../../tools/omop/tests/fixtures/source");
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private static ScriptTask finished;
+  private static ScriptTask finishedCatalogue;
 
   @BeforeAll
   static void loadFixtureAndRunTheInstalledScript() throws Exception {
     database.becomeAdmin();
     database.dropSchemaIfExists(SOURCE);
     database.dropSchemaIfExists(TARGET);
+    database.dropSchemaIfExists(CATALOGUE);
     Task profile =
         DataModels.Profile.OMOP_CDM_V5_4.getImportTask(
             database, SOURCE, "omop scripts test", false);
@@ -53,11 +57,17 @@ class OmopScriptsRunTest extends ApiTestBase {
 
     TaskServiceInDatabase taskService =
         new TaskServiceInDatabase(SYSTEM_SCHEMA, new URL("http://localhost:" + port));
-    ScriptTask script = taskService.getScript(SCRIPT);
+    finished = runInstalled(taskService, USERFRIENDLY_SCRIPT, TARGET);
+    finishedCatalogue = runInstalled(taskService, CATALOGUE_SCRIPT, CATALOGUE);
+  }
+
+  private static ScriptTask runInstalled(
+      TaskServiceInDatabase taskService, String scriptName, String target) {
+    ScriptTask script = taskService.getScript(scriptName);
     String id =
         taskService.submit(
             script
-                .parameters("--source " + SOURCE + " --target " + TARGET)
+                .parameters("--source " + SOURCE + " --target " + target)
                 .submitUser(ADMIN_USER.value()));
     await()
         .atMost(Duration.ofMinutes(5))
@@ -67,7 +77,7 @@ class OmopScriptsRunTest extends ApiTestBase {
               TaskStatus status = taskService.getTask(id).getStatus();
               return status == TaskStatus.COMPLETED || status == TaskStatus.ERROR;
             });
-    finished = (ScriptTask) taskService.getTask(id);
+    return (ScriptTask) taskService.getTask(id);
   }
 
   @Test
@@ -93,6 +103,31 @@ class OmopScriptsRunTest extends ApiTestBase {
     assertEquals(
         List.of(1, 2),
         personIds("visits:{conditions:{name:{equals:\"Type 2 diabetes mellitus\"}}}"));
+  }
+
+  @Test
+  void catalogueScriptCreatesTheCatalogueWithTheResourceAndAVariableNamedAfterAConcept() {
+    assertEquals(TaskStatus.COMPLETED, finishedCatalogue.getStatus(), finishedCatalogue.toString());
+
+    JsonNode tables = query(CATALOGUE, "{_schema{tables{name}}}");
+    List<String> names = new ArrayList<>();
+    tables.at("/data/_schema/tables").forEach(table -> names.add(table.get("name").asText()));
+    assertTrue(names.containsAll(List.of("Resources", "Tables", "Variables")), names.toString());
+
+    JsonNode resource = query(CATALOGUE, "{Collections{id name type{name} publisher{id}}}");
+    assertEquals(SOURCE, resource.at("/data/Collections/0/id").asText());
+    assertEquals("Hand-built fixture", resource.at("/data/Collections/0/name").asText());
+    assertEquals("Health records", resource.at("/data/Collections/0/type/0/name").asText());
+    assertEquals("MOLGENIS", resource.at("/data/Collections/0/publisher/id").asText());
+
+    JsonNode variable =
+        query(
+            CATALOGUE,
+            "{Variables(filter:{label:{equals:\"Hematocrit [Volume Fraction] of Blood by Automated count\"}}){name format table{name}}}");
+    assertEquals(
+        "Hematocrit Volume Fraction of Blood by Automated count",
+        variable.at("/data/Variables/0/name").asText());
+    assertEquals("measurement", variable.at("/data/Variables/0/table/name").asText());
   }
 
   @Test
