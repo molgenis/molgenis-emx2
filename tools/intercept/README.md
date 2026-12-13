@@ -61,7 +61,8 @@ The Scripts table stores no parameters, so the names go in the script text.
 
 To run a row on a schedule, fill in `cron`, for example `0 3 * * *`, and fill in `cronUser`.
 
-- A cron run gets a token only when an admin or the `cronUser` last changed the row.
+- A cron run starts only when an admin or the `cronUser` last changed the row.
+  Otherwise it ends in ERROR before the script starts.
 - A run without a `cronUser` has no token. It fails on its first call to the API.
 - An admin may name any user as `cronUser`, for example a functional account with only the rights the job needs.
   Other users may name only themselves.
@@ -73,5 +74,8 @@ A run you start by hand gets your token.
 The output file is a CSV. It has one line per table with its row count.
 It also has one line for each row that is in the target but no longer in staging.
 The job does not delete those rows.
+
+A `draft` line names a questionnaire row that the job saved as a draft, and says why.
+The reason is either the assignment status, when the assignment is not COMPLETED, or the required questions that have no answer.
 
 The run ends in ERROR when an answer would be lost, when the server refuses a request, or when the upload conflicts with the target.

@@ -44,7 +44,7 @@ def to_number(code, kind, value):
 
 def convert_answer(code, column, raw, names):
     kind = column.kind
-    if kind in ("MULTI_CHOICE", "SCALE"):
+    if kind == "MULTI_CHOICE":
         return [name for option, name in names[column.ontology].items() if option in raw]
     if len(raw) != 1:
         raise ConversionError(f"{code}: {len(raw)} answers for a single-answer question")
@@ -283,7 +283,7 @@ def converted_answers(rows, model):
 
 
 def normalise_converted(column, value, code_of_name):
-    if column.kind in ("SINGLE_CHOICE", "MULTI_CHOICE", "SCALE"):
+    if column.kind in ("SINGLE_CHOICE", "MULTI_CHOICE"):
         return code_of_name[column.ontology][value]
     if column.kind in ("INTEGER", "DECIMAL"):
         return repr(float(value))
