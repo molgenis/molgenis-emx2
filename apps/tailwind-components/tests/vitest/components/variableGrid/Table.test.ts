@@ -1414,25 +1414,33 @@ describe("variable grid table", () => {
       expect(shownNames(grid)).toEqual(["v3"]);
     });
 
-    it("opens the pinned next heading when it is clicked", async () => {
-      const grid = await mountStack();
-      await clickHeading(grid, "Sub1a");
+    it("pins the next topic as soon as a topic opens in place, without a scroll", async () => {
+      const grid = await mountFresh(
+        [
+          own("v1", "Sub1a"),
+          ...["v5", "v6", "v7", "v8"].map((n) => own(n, "Main2")),
+          own("v9", "Main3"),
+        ],
+        [
+          { name: "Main1" },
+          { name: "Sub1a", parent: { name: "Main1" } },
+          { name: "Main2" },
+          { name: "Main3" },
+        ]
+      );
+      await scrollPageTo(0, 200);
+      await clickHeading(grid, "Main2");
       await flushPromises();
-      await scrollPageTo(0, 100);
       const pin = grid.find("[data-grid-pin]");
-      expect(pin.text()).toContain("Sub1b");
-      await pin.find("button").trigger("click");
-      await flushPromises();
-      expect(shownNames(grid)).toEqual(["v3"]);
+      expect(pin.attributes("data-pin-topic")).toBe("Main3");
+      expect(pin.attributes("data-pin-floating")).toBe("true");
     });
 
     it("lights up the heading opened from the pin, then lets it fade", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
         const grid = await mountStack();
-        await clickHeading(grid, "Sub1a");
-        await flushPromises();
-        await scrollPageTo(0, 100);
+        await scrollPageTo(0, 200);
         await grid.find("[data-grid-pin] button").trigger("click");
         await flushPromises();
         const lit = () =>
@@ -1449,7 +1457,7 @@ describe("variable grid table", () => {
       }
     });
 
-    it("pins the next heading at the bottom of the screen and keeps it when its real place is in view", async () => {
+    it("pins the next heading at the bottom of the screen, and none once the rest of the grid fits", async () => {
       const grid = await mountStack();
       await scrollPageTo(0, 200);
       const pin = grid.find("[data-grid-pin]");
@@ -1459,10 +1467,7 @@ describe("variable grid table", () => {
       expect(window.scrollTo).toHaveBeenCalled();
       await scrollPageTo(0, 800);
       await flushPromises();
-      const settled = grid.find("[data-grid-pin]");
-      expect(settled.exists()).toBe(true);
-      expect(settled.attributes("data-pin-floating")).toBe("false");
-      expect(settled.find("button").exists()).toBe(false);
+      expect(grid.find("[data-grid-pin] button").exists()).toBe(false);
     });
 
     it("closes the open sibling when the pinned heading opens its sibling", async () => {
