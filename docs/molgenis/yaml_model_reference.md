@@ -149,6 +149,10 @@ These rules apply when a table has the name of a table in an imported model.
   tables, never its table files.
 - An import is a relative path, or a `sources:` prefix and a path. A prefix pins a release tag, never
   a branch or a commit.
+- A `sources:` value is a repository URL, `@`, a release tag and `/`.
+- A relative path is in the repository and release of the file that names it. A prefixed path is in
+  the repository and release of its prefix.
+- A prefix that `sources:` does not declare is an error.
 
 ## Subtypes
 

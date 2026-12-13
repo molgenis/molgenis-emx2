@@ -102,6 +102,7 @@ Read it from the top:
 - [Translate the model](#translate-the-model)
 - [Arrange the navigation](#arrange-the-navigation)
 - [Import tables and columns from another model](#import-tables-and-columns-from-another-model)
+- [Import a model from another GitHub repository](#import-a-model-from-another-github-repository)
 - [Load data files that use other names](#load-data-files-that-use-other-names)
 - [Rename or delete a table or column](#rename-or-delete-a-table-or-column)
 - [Version a model and say which MOLGENIS it needs](#version-a-model-and-say-which-molgenis-it-needs)
@@ -494,14 +495,52 @@ subtypes, list the subtypes they extend too.
 
 `catalogue.yaml` and `registry.yaml` in the examples both import `shared.yaml`.
 
-To import a model from another git repository, declare a prefix under `sources:`, pinned to a
-release, and use it in `imports:`:
+## Import a model from another GitHub repository
+
+Several sites often build on one shared model. A consortium keeps the shared tables in its own
+GitHub repository and publishes releases. Each site keeps its own model in its own repository, and
+imports the shared model from a release.
+
+Declare the repository and release under `sources:`, with a short prefix. Then use the prefix in
+`imports:`:
 
 ```yaml
+# registry.yaml, in the site's own repository
 sources:
   shared: https://github.com/example/models@v2.0.0/
 imports: [shared:shared.yaml]
+tables:
+  - name: Individuals
+    columns:
+      - id
+      - year of birth
+  - name: Hospitals
+    unique:
+      - name
+    columns:
+      - name: name
 ```
+
+- The prefix `shared` stands for the repository `example/models` at the release tag `v2.0.0`.
+  `shared:shared.yaml` is the file `shared.yaml` in that release.
+- A prefix pins a release tag, never a branch or a commit. A release never changes, so a model that
+  applied once applies the same way again.
+- Every file of the model can use the prefix. A file that the release imports with a relative path
+  comes from the same release.
+- A path without a prefix is a file in the repository of the file that names it. So every table and
+  column has one origin: a repository, a release and a path.
+- Taking works as in [Import tables and columns from another model](#import-tables-and-columns-from-another-model).
+  `Individuals` above comes from the shared release, and `Hospitals` from the site's repository.
+
+To upgrade to a newer release, change the tag on the one `sources:` line and apply the model again.
+Everything the model takes from the release then comes from the new release. Apply reports an error
+when the new definitions do not fit the data in the schema.
+
+To keep your own version of a shared column, leave the shared one out and define yours with the same
+name. Its origin is then your repository, and an upgrade does not overwrite it.
+
+To change the shared model itself, propose the change in the shared repository, as a pull request.
+Its maintainers merge it and publish a new release, and each site upgrades when it is ready.
 
 ## Load data files that use other names
 
