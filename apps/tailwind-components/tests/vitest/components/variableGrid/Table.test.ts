@@ -1470,6 +1470,17 @@ describe("variable grid table", () => {
       expect(grid.find("[data-grid-pin] button").exists()).toBe(false);
     });
 
+    it("keeps the open main topic open when the pin opens the next main topic", async () => {
+      const grid = await mountStack();
+      await scrollPageTo(260, 200);
+      expect(grid.find("[data-grid-pin]").attributes("data-pin-topic")).toBe(
+        "Main2"
+      );
+      await grid.find("[data-grid-pin] button").trigger("click");
+      await flushPromises();
+      expect(shownNames(grid)).toEqual(["v1", "v2", "v3", "v4"]);
+    });
+
     it("keeps the open sibling open when the pinned heading opens the next one", async () => {
       const grid = await mountStack();
       await clickHeading(grid, "Sub1b");

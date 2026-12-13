@@ -6,6 +6,7 @@ import {
   cellKey,
   expandedTopics,
   formatNumber,
+  openTopicAlongside,
   openTopicState,
   otherGroupName,
   searchExpanded,
@@ -583,6 +584,30 @@ describe("topicOpenState", () => {
         "A",
         ["A2", "A2x"],
       ],
+      [
+        "a subtopic of a second open main topic opens without closing the first",
+        state("B", "A"),
+        "A2",
+        false,
+        "B",
+        ["A", "A2", "A2x"],
+      ],
+      [
+        "closing a second open main topic closes what is below it",
+        state("A", "A1", "B", "B1"),
+        "B",
+        true,
+        "A",
+        ["A1"],
+      ],
+      [
+        "closing the main topic keeps a second open main topic",
+        state("A", "A1", "B", "B1"),
+        "A",
+        true,
+        null,
+        ["B", "B1"],
+      ],
     ])("%s", (_case, from, topic, expanded, main, opened) => {
       const next = toggleTopicState(
         from,
@@ -595,5 +620,48 @@ describe("topicOpenState", () => {
       expect(next.main).toBe(main);
       expect(sorted(next.opened)).toEqual(opened);
     });
+  });
+
+  describe("openTopicAlongside", () => {
+    it.each([
+      [
+        "opens the next main topic and keeps the open one",
+        state("A", "A1"),
+        "B",
+        "A",
+        ["A1", "B", "B1"],
+      ],
+      [
+        "opens a subtopic of the open main topic like a heading click",
+        state("A", "A1"),
+        "A2",
+        "A",
+        ["A1", "A2", "A2x"],
+      ],
+      [
+        "becomes the main topic when none is open, keeping other open ones",
+        state(null, "B", "B1"),
+        "C",
+        "C",
+        ["B", "B1"],
+      ],
+    ])("%s", (_case, from, topic, main, opened) => {
+      const next = openTopicAlongside(from, topic, topics, order, undefined);
+      expect(next.main).toBe(main);
+      expect(sorted(next.opened)).toEqual(opened);
+    });
+  });
+
+  it("expands a second open main topic with its open subtopics", () => {
+    expect(
+      sorted(
+        expandedTopics(state("A", "A1", "B", "B1"), undefined, topics, all)
+      )
+    ).toEqual(["A", "A1", "B", "B1"]);
+    expect(
+      sorted(
+        expandedTopics(state(null, "B", "B1", "A1"), undefined, topics, all)
+      )
+    ).toEqual(["B", "B1"]);
   });
 });
