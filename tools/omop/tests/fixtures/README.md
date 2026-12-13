@@ -1,9 +1,9 @@
 # Hand-built fixture
 
 `source/` is a small synthetic OMOP CDM v5.4 dataset.
-It holds four persons, five visits and the facts that make each rule of from-omop fire.
+It holds four persons, five visits and the facts that make each rule of omop-to-userfriendly fire.
 It has no dangling foreign key, so it loads into an OMOP_CDM_V5_4 schema.
-The pytest suite and the Java test `OmopFromOmopTest` read the same files.
+The pytest suite and the Java test `OmopScriptsRunTest` read the same files.
 The rows that break a foreign key are built in the tests.
 
 ## Facts and the rule they exercise

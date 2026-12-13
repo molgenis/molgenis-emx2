@@ -1,69 +1,47 @@
-# from-omop job
+# OMOP scripts
 
-This job turns a schema made with the OMOP_CDM_V5_4 profile into a derived schema that researchers can filter.
+`tools/omop` holds the script `omop-to-userfriendly`.
+It turns a schema made with the OMOP_CDM_V5_4 profile into a derived schema that researchers can filter.
 A visit holds its measurements, observations, conditions, drugs, procedures and devices as columns.
-The derived schema is the truth for its data and its model after the job has run.
+The derived schema is the truth for its data and its model after the script has run.
 
 Each run reads the OMOP schema and checks that it is CDM v5.4.
-Then it builds one zip and posts it once to the derived schema.
-A refusal ends the run in ERROR before the post, and the derived schema stays as it was.
+Then it builds one zip, creates the target schema when it does not exist, and posts the zip once to it.
+A refusal ends the run in ERROR before the first write, and the target stays as it was.
 The output file of the run is its report.
 
 ## Before the first run
 
-1. An admin creates the OMOP schema with the OMOP_CDM_V5_4 profile and loads the data and the vocabulary tables into it.
-   The job reads the tables `concept` and `concept_relationship` of the vocabulary.
-2. An admin creates an empty target schema, for example `omop_derived`. The first run makes its tables.
+1. An admin creates a schema with the OMOP_CDM_V5_4 profile, with or without demo data.
+   That also adds the script rows to the `Scripts` table of `_SYSTEM_`, and replaces them with the version that ships in the server.
+   The script text is `from omop.job import main`, then `main()`, and the extra file is `omop.zip`.
+2. An admin loads the data and the vocabulary tables into that schema.
+   The script reads the tables `concept` and `concept_relationship` of the vocabulary.
 3. The server needs access to PyPI. Every run installs its dependencies from there.
 4. The server needs Python 3.9 or newer as `python3`.
 5. The script needs memory. On about one million facts it peaked at 3.3 GB.
 
-## Build the extra file
+## Run it
 
-Get `tools/omop/src` from a checkout of the release tag on GitHub.
-Zip its contents, so that the folder `omop` is at the root of the zip:
+Only an admin starts a script on demand.
+In the tasks app, find the row `omop-to-userfriendly` and type its parameters in the parameter field:
 
 ```
-cd tools/omop/src
-zip -r ../omop.zip omop -x '*/__pycache__/*'
+--source OMOP_CDM_V5_4 --target omop_derived
 ```
 
-## Add the row
-
-Open the table `Scripts` in the schema `_SYSTEM_`. Add a row with these values.
-
-| Column                | Value            |
-|-----------------------|------------------|
-| `name`                | `from-omop`      |
-| `type`                | `python`         |
-| `dependencies`        | `requests>=2.31` |
-| `extraFile`           | `omop.zip`       |
-| `outputFileExtension` | `csv`            |
-
-Script:
-
-```python
-from omop.job import run
-
-run(source="OMOP_CDM_V5_4", target="omop_derived")
-```
-
-Replace the schema names with your own.
-The Scripts table stores no parameters, so the names go in the script text.
-
-Only an admin can start a script on demand.
+`--source` names the OMOP schema and `--target` names the schema to write.
+The run creates the target, empty, when it does not exist.
+A `POST /api/scripts/omop-to-userfriendly` with the same text as its body does the same.
 The run acts as the user who starts it, through `MOLGENIS_TOKEN` and `MOLGENIS_URL`.
-That user needs to read the OMOP schema and to edit the target schema.
-
-An admin starts a run from the tasks app, which has a button per script, or with `POST /api/scripts/from-omop`.
+That user needs to read the OMOP schema and to create or edit the target schema.
 The run shows up as a row of the table `Jobs` in `_SYSTEM_`.
 The report is the file in its `output` column, and `GET /api/tasks/<id>/output` returns it.
-
-## Run on a schedule
 
 To run the row on a schedule, fill in `cron`, for example `0 3 * * *`, and fill in `cronUser`.
 A cron run gets a token only when an admin or the `cronUser` last changed the row.
 A run without a token fails on its first call to the API.
+A cron run has no parameter field, so put the parameters in the script text: `main(["--source", "OMOP_CDM_V5_4", "--target", "omop_derived"])`.
 
 ## What a run does
 
@@ -123,4 +101,4 @@ python -m pytest tools/omop
 ```
 
 The tests need no server.
-The Java test `OmopFromOmopTest` in `molgenis-emx2-webapi` runs the job through the task service.
+The Java test `OmopScriptsRunTest` in `molgenis-emx2-webapi` runs the job through the task service.
