@@ -89,8 +89,19 @@ public class SqlCubeQuery extends QueryBean {
     AVG
   }
 
+  /** The way a cube is computed, in the order the planner prefers them. */
+  enum Shape {
+    PER_VARIABLE,
+    SOLO,
+    WEIGHTED,
+    BRANCH,
+    DIRECT,
+    GENERIC
+  }
+
   private final SqlSchemaMetadata schema;
   private final String tableName;
+  private boolean generic;
 
   public SqlCubeQuery(SqlSchemaMetadata schema, String tableName) {
     super(tableName + CUBE_SUFFIX);
@@ -133,6 +144,25 @@ public class SqlCubeQuery extends QueryBean {
     };
   }
 
+  /** Forces the generic shape, which every other shape must agree with. */
+  SqlCubeQuery generic() {
+    this.generic = true;
+    return this;
+  }
+
+  Shape shape() {
+    return new Plan(tableMetadata()).shape();
+  }
+
+  private SqlTableMetadata tableMetadata() {
+    SqlTableMetadata table = schema.getTableMetadata(tableName);
+    if (table == null) {
+      throw new MolgenisException(
+          "Cube failed: table " + tableName + " unknown in schema " + schema.getName());
+    }
+    return table;
+  }
+
   @Override
   public List<Row> retrieveRows(Option... options) {
     throw new MolgenisException("A cube can only be retrieved as JSON");
@@ -140,12 +170,7 @@ public class SqlCubeQuery extends QueryBean {
 
   @Override
   public String retrieveJSON() {
-    SqlTableMetadata table = schema.getTableMetadata(tableName);
-    if (table == null) {
-      throw new MolgenisException(
-          "Cube failed: table " + tableName + " unknown in schema " + schema.getName());
-    }
-    Plan plan = new Plan(table);
+    Plan plan = new Plan(tableMetadata());
     try {
       Select<Record> sql = plan.query();
       if (logger.isDebugEnabled()) {
@@ -380,14 +405,30 @@ public class SqlCubeQuery extends QueryBean {
     Plan(SqlTableMetadata rootTable) {
       this.rootTable = rootTable;
       this.root = parse(rootTable, getSelect(), null, null);
-      this.perVariable = perVariable();
-      this.solo = perVariable == null ? soloBranch() : null;
+      this.perVariable = generic ? null : perVariable();
+      this.solo = perVariable == null && !generic ? soloBranch() : null;
       assign(root);
       this.counted = nodes.stream().filter(Node::isMeasured).toList();
       this.merged = mergedNodes();
       if (solo != null && solo.presence != null) {
         solo.presence.constant = true;
       }
+    }
+
+    Shape shape() {
+      if (perVariable != null) {
+        return Shape.PER_VARIABLE;
+      }
+      if (solo != null) {
+        return Shape.SOLO;
+      }
+      if (nodes.stream().anyMatch(node -> weighted(branchOf(node)))) {
+        return Shape.WEIGHTED;
+      }
+      if (nodes.stream().anyMatch(node -> branchOf(node) != null)) {
+        return Shape.BRANCH;
+      }
+      return countsDirectly(root) ? Shape.DIRECT : Shape.GENERIC;
     }
 
     /**
@@ -749,7 +790,7 @@ public class SqlCubeQuery extends QueryBean {
      * table to the distinct values the cube needs before it meets the root.
      */
     private Node branchOf(Node node) {
-      if (solo != null || node == null) {
+      if (generic || solo != null || node == null) {
         return null;
       }
       Node top = null;
@@ -1412,7 +1453,7 @@ public class SqlCubeQuery extends QueryBean {
      * not counted.
      */
     private boolean countsDirectly(Node node) {
-      if (unnests > 0) {
+      if (generic || unnests > 0) {
         return false;
       }
       Set<String> determined = new HashSet<>();
