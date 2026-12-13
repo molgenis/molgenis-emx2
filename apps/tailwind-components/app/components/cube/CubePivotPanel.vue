@@ -34,6 +34,8 @@ import {
   buildCubeQuery,
   buildTotalQuery,
   buildWithValueQuery,
+  CUBE_PAGE_SIZE,
+  pageGroupRows,
 } from "../../utils/cube/query";
 import DimensionTree from "./DimensionTree.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
@@ -50,6 +52,8 @@ interface ICubePivotPanel {
   query: (query: string, signal: AbortSignal) => Promise<unknown>;
   resolve: ResolveDimension;
   nodes: IDimensionNode[];
+  rowOffset?: number;
+  columnOffset?: number;
 }
 
 interface ILevel {
@@ -68,11 +72,16 @@ interface IPivotData {
   levels: Map<string, ILevel>;
 }
 
-const props = defineProps<ICubePivotPanel>();
+const props = withDefaults(defineProps<ICubePivotPanel>(), {
+  rowOffset: 0,
+  columnOffset: 0,
+});
 
 const emit = defineEmits<{
   "update:panel": [panel: PivotPanel];
   expandNode: [path: string[]];
+  "update:rowOffset": [offset: number];
+  "update:columnOffset": [offset: number];
 }>();
 
 const data = ref<IPivotData | null>(null);
@@ -138,18 +147,36 @@ async function loadPivot(ask: Ask): Promise<IPivotData> {
   async function loadAxis(
     columns: IColumn[],
     parents: ICubeParent[],
-    total: number
+    total: number,
+    offset = 0
   ): Promise<IAxisGroup[]> {
     const levelFilter = andFilters(
       props.filter,
       ...parentGroupFilters(parents)
     );
     const hasNone = chooseChart(columns) === "pie";
-    const [top, withValue] = await Promise.all([
-      ask(buildCubeQuery(root, columns, { filter: props.filter, parents })),
+    const offsets = Array.from(
+      { length: hasNone ? offset / CUBE_PAGE_SIZE + 1 : 1 },
+      (_, page) => page * CUBE_PAGE_SIZE
+    );
+    const [answers, withValue] = await Promise.all([
+      Promise.all(
+        offsets.map((pageOffset) =>
+          ask(
+            buildCubeQuery(root, columns, {
+              filter: props.filter,
+              parents,
+              offset: pageOffset,
+            })
+          )
+        )
+      ),
       hasNone ? countOf(buildWithValueQuery(root, columns, levelFilter)) : null,
     ]);
-    return buildAxis(columns, cubeRows(top, root), total, withValue);
+    const pages = answers.map((answer, page) =>
+      pageGroupRows(cubeRows(answer, root), columns, offsets[page]!)
+    );
+    return buildAxis(columns, pages, total, withValue);
   }
 
   async function loadLevel(
@@ -157,7 +184,8 @@ async function loadPivot(ask: Ask): Promise<IPivotData> {
     byColumns: IColumn[],
     parents: ICubeParent[],
     topColumns: IAxisGroup[],
-    knownTotal?: number
+    knownTotal?: number,
+    offset = 0
   ): Promise<ILevel> {
     const levelFilter = andFilters(
       props.filter,
@@ -165,7 +193,7 @@ async function loadPivot(ask: Ask): Promise<IPivotData> {
     );
     const total =
       knownTotal ?? (await countOf(buildTotalQuery(root, levelFilter)));
-    const rows = await loadAxis(byColumns, parents, total);
+    const rows = await loadAxis(byColumns, parents, total, offset);
     const columns = rows.some((row) => row.kind === "rest")
       ? await levelColumns(topColumns, parents, total)
       : topColumns;
@@ -224,14 +252,14 @@ async function loadPivot(ask: Ask): Promise<IPivotData> {
 
   const total = await countOf(buildTotalQuery(root, props.filter));
   const columns = columnColumns
-    ? await loadAxis(columnColumns, [], total)
+    ? await loadAxis(columnColumns, [], total, props.columnOffset)
     : [{ ...ALL_COLUMN, count: total }];
   const expansions = props.panel.expanded.flatMap((entry) => {
     const parents = parentsOf(entry.at, rowColumns);
     return parents ? [{ entry, parents }] : [];
   });
   const levels = await Promise.all([
-    loadLevel([], rowColumns, [], columns, total),
+    loadLevel([], rowColumns, [], columns, total, props.rowOffset),
     ...expansions.map(({ entry, parents }) =>
       loadLevel(entry.at, props.resolve(entry.by), parents, columns)
     ),
@@ -291,6 +319,8 @@ watch(
       props.panel.rows,
       props.panel.columns,
       props.panel.expanded,
+      props.rowOffset,
+      props.columnOffset,
     ]),
   load,
   { immediate: true }
@@ -306,33 +336,37 @@ const rowIndex = computed(() => {
   const walk = (level: ILevel | undefined, depth: number): IPivotRow[] => {
     if (!level || !current) return [];
     const { rootLabel } = current;
-    return level.rows.flatMap((row) => {
-      const key = JSON.stringify([level.at, row.key]);
-      index.set(key, { level, row });
-      const at = [...level.at, row.id];
-      const open = row.kind !== "rest" && expansionAt(at) !== undefined;
-      const mine: IPivotRow = {
-        key,
-        label: row.label,
-        depth,
-        selectable: depth === 0 && row.kind !== "rest",
-        selected: depth === 0 && props.panel.selected.rows.includes(row.id),
-        canExpand: row.kind !== "rest",
-        expanded: open,
-        cells: level.columns.map((column) =>
-          formatCell(
-            level.cells.get(cellKey(row, column)),
-            rootLabel,
-            level.nodes
-          )
-        ),
-        total: formatCell({ root: row.count, parts: [] }, rootLabel, []),
-      };
-      return [
-        mine,
-        ...(open ? walk(current.levels.get(atKey(at)), depth + 1) : []),
-      ];
-    });
+    const columns = level.columns.filter((column) => !column.hidden);
+    return level.rows
+      .filter((row) => !row.hidden)
+      .flatMap((row) => {
+        const key = JSON.stringify([level.at, row.key]);
+        index.set(key, { level, row });
+        const at = [...level.at, row.id];
+        const open = row.kind !== "rest" && expansionAt(at) !== undefined;
+        const mine: IPivotRow = {
+          key,
+          label: row.label,
+          depth,
+          selectable: depth === 0 && row.kind !== "rest",
+          selected: depth === 0 && props.panel.selected.rows.includes(row.id),
+          canExpand: row.kind !== "rest",
+          zoom: depth === 0 && row.kind === "rest",
+          expanded: open,
+          cells: columns.map((column) =>
+            formatCell(
+              level.cells.get(cellKey(row, column)),
+              rootLabel,
+              level.nodes
+            )
+          ),
+          total: formatCell({ root: row.count, parts: [] }, rootLabel, []),
+        };
+        return [
+          mine,
+          ...(open ? walk(current.levels.get(atKey(at)), depth + 1) : []),
+        ];
+      });
   };
   const rows = walk(current?.levels.get(atKey([])), 0);
   return { rows, index };
@@ -341,12 +375,15 @@ const rowIndex = computed(() => {
 const topLevel = computed(() => data.value?.levels.get(atKey([])));
 
 const tableColumns = computed<IPivotColumn[]>(() =>
-  (topLevel.value?.columns ?? []).map((column) => ({
-    key: column.key,
-    label: column.label,
-    selectable: data.value?.hasColumns === true && column.kind !== "rest",
-    selected: props.panel.selected.columns.includes(column.id),
-  }))
+  (topLevel.value?.columns ?? [])
+    .filter((column) => !column.hidden)
+    .map((column) => ({
+      key: column.key,
+      label: column.label,
+      selectable: data.value?.hasColumns === true && column.kind !== "rest",
+      selected: props.panel.selected.columns.includes(column.id),
+      zoom: column.kind === "rest",
+    }))
 );
 
 const totals = computed<IPivotTotals | null>(() => {
@@ -356,7 +393,9 @@ const totals = computed<IPivotTotals | null>(() => {
   const root = (count: number) =>
     formatCell({ root: count, parts: [] }, current.rootLabel, []);
   return {
-    cells: top.columns.map((column) => root(column.count)),
+    cells: top.columns
+      .filter((column) => !column.hidden)
+      .map((column) => root(column.count)),
     total: root(current.total),
   };
 });
@@ -389,6 +428,14 @@ function selectColumn(key: string) {
       columns: toggled(props.panel.selected.columns, column.id),
     },
   });
+}
+
+function zoomRows() {
+  emit("update:rowOffset", props.rowOffset + CUBE_PAGE_SIZE);
+}
+
+function zoomColumns() {
+  emit("update:columnOffset", props.columnOffset + CUBE_PAGE_SIZE);
 }
 
 function atOf(key: string): At | null {
@@ -444,6 +491,31 @@ function pickDimension(key: string, path: string[]) {
         A record can be in more than one group, so the counts can add up to more
         than the total.
       </p>
+      <div class="flex gap-4 mb-2">
+        <button
+          v-if="rowOffset > 0"
+          type="button"
+          class="text-link hover:underline focus-visible:underline"
+          @click="
+            emit('update:rowOffset', Math.max(0, rowOffset - CUBE_PAGE_SIZE))
+          "
+        >
+          Back to previous rows
+        </button>
+        <button
+          v-if="columnOffset > 0"
+          type="button"
+          class="text-link hover:underline focus-visible:underline"
+          @click="
+            emit(
+              'update:columnOffset',
+              Math.max(0, columnOffset - CUBE_PAGE_SIZE)
+            )
+          "
+        >
+          Back to previous columns
+        </button>
+      </div>
       <PivotTable
         :id="panelId"
         :caption="title"
@@ -454,6 +526,8 @@ function pickDimension(key: string, path: string[]) {
         @selectRow="selectRow"
         @selectColumn="selectColumn"
         @collapseRow="collapseRow"
+        @zoomRow="zoomRows"
+        @zoomColumn="zoomColumns"
       >
         <template #pick="{ rowKey, close }">
           <DimensionTree

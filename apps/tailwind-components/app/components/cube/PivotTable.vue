@@ -21,6 +21,8 @@ const emit = defineEmits<{
   selectRow: [key: string];
   selectColumn: [key: string];
   collapseRow: [key: string];
+  zoomRow: [key: string];
+  zoomColumn: [key: string];
 }>();
 
 const EMPTY = "–";
@@ -109,6 +111,16 @@ function closeMenu(id: string) {
                   </button>
                 </div>
               </template>
+              <button
+                v-else-if="column.zoom"
+                type="button"
+                data-zoom
+                class="text-link hover:underline focus-visible:underline text-left"
+                @click="emit('zoomColumn', column.key)"
+              >
+                {{ column.label }}
+                <span class="sr-only">Show the next 10</span>
+              </button>
               <template v-else>{{ column.label }}</template>
             </th>
             <th
@@ -165,6 +177,16 @@ function closeMenu(id: string) {
                     <span v-if="row.selected" class="sr-only">(selected)</span>
                   </button>
                 </template>
+                <button
+                  v-else-if="row.zoom"
+                  type="button"
+                  data-zoom
+                  class="text-link hover:underline focus-visible:underline text-left"
+                  @click="emit('zoomRow', row.key)"
+                >
+                  {{ row.label }}
+                  <span class="sr-only">Show the next 10</span>
+                </button>
                 <span v-else>{{ row.label }}</span>
               </div>
               <div

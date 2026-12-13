@@ -2,11 +2,13 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import {
   andFilters,
   nullFilter,
-  parentGroupFilters,
+  hasListNode,
+  parentTopFilters,
   parentNodeFilters,
   type ICubeParent,
 } from "./filter";
-import { isListColumn } from "./dimension";
+import { isListColumn, readDimensionValue } from "./dimension";
+import type { ICubeRow } from "../../../types/cube";
 import { leafKind, splitLeaf } from "./leaf";
 
 export const CUBE_PAGE_SIZE = 10;
@@ -35,7 +37,7 @@ export function buildCubeQuery(
 ): string {
   const { leaf } = splitLeaf(columns);
   const parents = options.parents ?? [];
-  const parentFilters = parentGroupFilters(parents);
+  const parentFilters = parentTopFilters(parents, [columns]);
   const ids = columns.map((column) => column.id);
   const kind = leafKind(leaf.columnType);
   if (kind === "date") {
@@ -57,12 +59,27 @@ export function buildCubeQuery(
   const filter = andFilters(
     options.filter,
     ...parentFilters,
-    nullFilter(columns, false)
+    hasListNode(columns) ? undefined : nullFilter(columns, false)
   );
-  const paging = `orderby:[{_count:DESC},${tiebreak}],limit:${CUBE_PAGE_SIZE},offset:${
-    options.offset ?? 0
-  }`;
+  const offset = options.offset ?? 0;
+  const paging = hasListNode(columns)
+    ? `orderby:[{_count:DESC},${tiebreak}],limit:${
+        offset + CUBE_PAGE_SIZE + 1
+      },offset:0`
+    : `orderby:[{_count:DESC},${tiebreak}],limit:${CUBE_PAGE_SIZE},offset:${offset}`;
   return cube(rootTableId, filter, paging, `_count ${selection}`);
+}
+
+export function pageGroupRows(
+  rows: ICubeRow[],
+  columns: IColumn[],
+  offset: number
+): ICubeRow[] {
+  if (!hasListNode(columns)) return rows;
+  const path = columns.map((column) => column.id);
+  return rows
+    .filter((row) => readDimensionValue(row, path) !== null)
+    .slice(offset, offset + CUBE_PAGE_SIZE);
 }
 
 export function buildTotalQuery(

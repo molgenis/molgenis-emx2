@@ -152,7 +152,10 @@ const grid = (wrapper: VueWrapper) =>
   wrapper.findAll("tbody tr").map((tr) => {
     const label = tr.find("th button[aria-haspopup]");
     return [
-      label.exists() ? label.text() : tr.find("th").text(),
+      (label.exists() ? label.text() : tr.find("th").text()).replace(
+        " Show the next 10",
+        ""
+      ),
       ...tr.findAll("td").map((td) => td.text()),
     ];
   });
@@ -269,6 +272,79 @@ describe("top level", () => {
   });
 });
 
+describe("paging into the rest", () => {
+  function zoomCube() {
+    const sent: string[] = [];
+    const base = fakeCube().query;
+    const query: QueryFn = async (text, signal) => {
+      sent.push(text);
+      const cell = (design: string | null, c: string, roots: number) => ({
+        _count: roots,
+        design: design === null ? null : { name: design },
+        countries: { name: c },
+      });
+      if (text.includes("{design:{name:ASC}}") && text.includes("offset:10")) {
+        return {
+          Collections_cube: [
+            { _count: 7, design: { name: "D" } },
+            { _count: 1, design: { name: "E" } },
+          ],
+        };
+      }
+      if (text.includes("_count design{name}") && !text.includes("orderby")) {
+        return {
+          Collections_cube: [
+            cell("A", "NL", 25),
+            cell("A", "DE", 6),
+            cell("B", "NL", 10),
+            cell("C", "NL", 5),
+            cell("D", "NL", 3),
+            cell("D", "DE", 7),
+            cell(null, "NL", 5),
+            cell(null, "DE", 5),
+          ],
+        };
+      }
+      return base(text, signal);
+    };
+    return { sent, query };
+  }
+
+  it("shows the next 10 and what remains of the rest, without the earlier groups and none", async () => {
+    const { sent, query } = zoomCube();
+    const wrapper = mountPanel(query, { rowOffset: 10 });
+    await flushPromises();
+    expect(grid(wrapper)).toEqual([
+      ["D", "3 collections", "7 collections", "7 collections"],
+      ["E", "–", "–", "1 collections"],
+      ["rest", "2 collections", "2 collections", "2 collections"],
+      ["Total", "50 collections", "20 collections", "100 collections"],
+    ]);
+    expect(
+      sent.filter((text) => text.includes("{design:{name:ASC}}")).length
+    ).toBe(2);
+  });
+
+  it("asks for the next 10 from the rest row and the rest column, and steps back", async () => {
+    const wrapper = mountPanel(fakeCube().query);
+    await flushPromises();
+    await wrapper.find("tbody button[data-zoom]").trigger("click");
+    expect(wrapper.emitted("update:rowOffset")).toEqual([[10]]);
+    expect(wrapper.find("thead button[data-zoom]").exists()).toBe(false);
+    await wrapper.setProps({ rowOffset: 10, columnOffset: 20 });
+    await flushPromises();
+    const back = (label: string) =>
+      wrapper
+        .findAll("button")
+        .find((button) => button.text() === label)!
+        .trigger("click");
+    await back("Back to previous rows");
+    await back("Back to previous columns");
+    expect(wrapper.emitted("update:rowOffset")).toEqual([[10], [0]]);
+    expect(wrapper.emitted("update:columnOffset")).toEqual([[10]]);
+  });
+});
+
 describe("nesting", () => {
   it("shows sub-rows indented under the parent with the node counts, keeping the parent's columns", async () => {
     const { sent, query } = fakeCube();
@@ -322,6 +398,7 @@ describe("nesting", () => {
       ["rest", "2 collections", "–", "3 collections"],
       ["none", "–", "–", "2 collections"],
     ]);
+    expect(wrapper.findAll("tbody button[data-zoom]")).toHaveLength(1);
   });
 
   it("offers a sub-row only the dimension picker, because its selection has no place in the panel", async () => {

@@ -11,8 +11,9 @@ import {
   andFilters,
   groupFilter,
   orFilters,
-  parentGroupFilters,
+  hasListNode,
   parentNodeFilters,
+  parentTopFilters,
   type CubeFilter,
   type ICubeParent,
 } from "./filter";
@@ -35,6 +36,7 @@ export interface IAxisGroup {
   id: string | null;
   kind: "group" | "rest" | "none";
   count: number;
+  hidden: boolean;
 }
 
 export interface ICell {
@@ -47,6 +49,7 @@ export interface IPivotColumn {
   label: string;
   selectable: boolean;
   selected: boolean;
+  zoom: boolean;
 }
 
 export interface IPivotRow {
@@ -56,6 +59,7 @@ export interface IPivotRow {
   selectable: boolean;
   selected: boolean;
   canExpand: boolean;
+  zoom: boolean;
   expanded: boolean;
   cells: (string | null)[];
   total: string | null;
@@ -77,6 +81,7 @@ export const ALL_COLUMN: IAxisGroup = {
   id: "all",
   kind: "group",
   count: 0,
+  hidden: false,
 };
 
 interface ISelectionNode {
@@ -95,9 +100,14 @@ export function buildCellQuery(
   const parents = options.parents ?? [];
   const filter = andFilters(
     options.filter,
-    ...parentGroupFilters(parents),
+    ...parentTopFilters(
+      parents,
+      axes.map((axis) => axis.columns)
+    ),
     ...axes.map((axis) =>
-      orFilters(axis.shown.map((id) => groupFilter(axis.columns, id)))
+      hasListNode(axis.columns)
+        ? undefined
+        : orFilters(axis.shown.map((id) => groupFilter(axis.columns, id)))
     )
   );
   const top = newNode();
@@ -182,20 +192,23 @@ export function cubeRows(response: unknown, rootTableId: string): ICubeRow[] {
 
 export function buildAxis(
   columns: IColumn[],
-  topRows: ICubeRow[],
+  pages: ICubeRow[][],
   total: number,
   withValue: number | null
 ): IAxisGroup[] {
+  const rows = pages.flat();
+  const lastStart = rows.length - (pages[pages.length - 1]?.length ?? 0);
   const { groups, idByKey } = mapGroups(
-    topRows,
+    rows,
     columns.map((column) => column.id)
   );
-  const shown: IAxisGroup[] = groups.map((group) => ({
+  const shown: IAxisGroup[] = groups.map((group, i) => ({
     key: group.key,
     label: group.label,
     id: idByKey.get(group.key) ?? null,
     kind: "group",
     count: group.count ?? 0,
+    hidden: i < lastStart,
   }));
   if (withValue === null) return shown;
   const none = computeNone(total, withValue);
@@ -207,18 +220,32 @@ export function buildAxis(
       none
     ) ?? 0;
   const taken = new Set(shown.map((group) => group.key));
-  const extra = (name: string, kind: "rest" | "none", count: number) => {
+  const extra = (
+    name: string,
+    kind: "rest" | "none",
+    count: number,
+    hidden: boolean
+  ) => {
     let key = name;
     for (let n = 2; taken.has(key); n++) key = `${name} (${n})`;
     taken.add(key);
     return count > 0
-      ? [{ key, label: key, id: null, kind, count } satisfies IAxisGroup]
+      ? [
+          {
+            key,
+            label: key,
+            id: null,
+            kind,
+            count,
+            hidden,
+          } satisfies IAxisGroup,
+        ]
       : [];
   };
   return [
     ...shown,
-    ...extra("rest", "rest", rest),
-    ...extra("none", "none", none),
+    ...extra("rest", "rest", rest, false),
+    ...extra("none", "none", none, pages.length > 1),
   ];
 }
 
