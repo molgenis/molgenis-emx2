@@ -1,5 +1,7 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { andFilters, nullFilter } from "./filter";
+import { isListColumn } from "./dimension";
+import { leafKind, splitLeaf } from "./leaf";
 
 export const CUBE_PAGE_SIZE = 10;
 
@@ -8,26 +10,7 @@ export interface ICubeQueryOptions {
   offset?: number;
 }
 
-const NAMED_TYPES = new Set<string>([
-  "ONTOLOGY",
-  "ONTOLOGY_ARRAY",
-  "RADIO",
-  "CHECKBOX",
-]);
-const SCALAR_TYPES = new Set<string>([
-  "ENUM",
-  "ENUM_ARRAY",
-  "BOOL",
-  "BOOL_ARRAY",
-]);
-const DATE_TYPES = new Set<string>([
-  "DATE",
-  "DATE_ARRAY",
-  "DATETIME",
-  "DATETIME_ARRAY",
-]);
-
-export function toGraphqlLiteral(value: unknown): string {
+function toGraphqlLiteral(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(toGraphqlLiteral).join(",")}]`;
   if (value !== null && typeof value === "object") {
     const fields = Object.entries(value).map(
@@ -43,29 +26,25 @@ export function buildCubeQuery(
   columns: IColumn[],
   options: ICubeQueryOptions = {}
 ): string {
-  const leaf = columns[columns.length - 1];
-  if (!leaf) throw new Error("A cube dimension needs at least one column");
+  const { leaf } = splitLeaf(columns);
   const ids = columns.map((column) => column.id);
-  let selection: string;
-  let tiebreak: string;
-  if (NAMED_TYPES.has(leaf.columnType)) {
-    selection = select(ids, "{name}");
-    tiebreak = order(ids, "{name:ASC}");
-  } else if (SCALAR_TYPES.has(leaf.columnType)) {
-    selection = select(ids, "");
-    tiebreak = order(ids, "ASC");
-  } else if (DATE_TYPES.has(leaf.columnType)) {
+  const kind = leafKind(leaf.columnType);
+  if (kind === "date") {
     return cube(
       rootTableId,
       options.filter,
       "",
-      `_count ${select(ids, "{from to}")}`
+      `_count ${select(columns, "{from to}", false)}`
     );
-  } else {
+  }
+  const named = kind === "term";
+  if (!named && kind !== "bool" && kind !== "enum") {
     throw new Error(
       `Column ${leaf.id} of type ${leaf.columnType} cannot be a cube dimension`
     );
   }
+  const selection = select(columns, named ? "{name}" : "", true);
+  const tiebreak = order(ids, named ? "{name:ASC}" : "ASC");
   const filter = andFilters(options.filter, nullFilter(columns, false));
   const paging = `orderby:[{_count:DESC},${tiebreak}],limit:${CUBE_PAGE_SIZE},offset:${
     options.offset ?? 0
@@ -80,21 +59,30 @@ export function buildTotalQuery(
   return cube(rootTableId, filter, "", "_count");
 }
 
-export function buildNoneQuery(
+export function buildWithValueQuery(
   rootTableId: string,
   columns: IColumn[],
   filter?: Record<string, unknown>
 ): string {
   return buildTotalQuery(
     rootTableId,
-    andFilters(filter, nullFilter(columns, true))
+    andFilters(filter, nullFilter(columns, false))
   );
 }
 
-function select(ids: string[], leafTail: string): string {
-  const [head, ...rest] = ids;
-  if (rest.length === 0) return `${head}${leafTail}`;
-  return `${head}{${select(rest, leafTail)}}`;
+function select(
+  columns: IColumn[],
+  leafTail: string,
+  limitMembers: boolean
+): string {
+  const [head, ...rest] = columns;
+  if (!head) return "";
+  if (rest.length === 0) return `${head.id}${leafTail}`;
+  const members =
+    limitMembers && isListColumn(head)
+      ? `(filter:${toGraphqlLiteral(nullFilter(rest, false))})`
+      : "";
+  return `${head.id}${members}{${select(rest, leafTail, limitMembers)}}`;
 }
 
 function order(ids: string[], leafOrder: string): string {

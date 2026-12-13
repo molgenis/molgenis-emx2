@@ -16,9 +16,11 @@ export const columnsOf: Record<string, IColumn> = Object.fromEntries(
     column("populationAgeGroups", "ONTOLOGY_ARRAY"),
     column("collectionStartActual", "DATE"),
     column("collectionEvents", "REFBACK"),
-    column("dataResources", "REF_ARRAY"),
+    column("dataSources", "REF_ARRAY"),
+    column("startDate", "DATE"),
     column("issued", "DATETIME"),
-    column("alive", "BOOL"),
+    column("ageGroups", "ONTOLOGY_ARRAY"),
+    column("multipleEntries", "BOOL"),
   ].map((c) => [c.id, c])
 );
 

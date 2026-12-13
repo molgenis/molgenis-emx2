@@ -75,12 +75,12 @@ describe("groupFilter", () => {
     ],
     [
       "drilled term below a list goes in the same path",
-      ["subpopulations", "populationAgeGroups"],
+      ["subpopulations", "ageGroups"],
       "Adult",
       "Adult population",
       {
         subpopulations: {
-          populationAgeGroups: { _match_any_including_children: ["Adult"] },
+          ageGroups: { _match_any_including_children: ["Adult"] },
         },
       },
     ],
@@ -92,13 +92,13 @@ describe("groupFilter", () => {
       { collectionStartActual: { between: ["2001-01-01", "2001-12-31"] } },
     ],
     [
-      "a DATETIME year ends on the last millisecond",
+      "a DATETIME year ends on the last microsecond",
       ["issued"],
       "2001",
       undefined,
       {
         issued: {
-          between: ["2001-01-01T00:00:00", "2001-12-31T23:59:59.999"],
+          between: ["2001-01-01T00:00:00", "2001-12-31T23:59:59.999999"],
         },
       },
     ],
@@ -107,21 +107,35 @@ describe("groupFilter", () => {
       ["collectionStartActual"],
       null,
       undefined,
-      { collectionStartActual: { _is_null: true } },
+      { collectionStartActual: { is_null: true } },
+    ],
+    [
+      "none on a bool uses the scalar operator",
+      ["multipleEntries"],
+      null,
+      undefined,
+      { multipleEntries: { is_null: true } },
+    ],
+    [
+      "none on an enum-like scalar below a list keeps the path",
+      ["collectionEvents", "startDate"],
+      null,
+      undefined,
+      { collectionEvents: { startDate: { is_null: true } } },
     ],
     [
       "bool true is a boolean",
-      ["alive"],
+      ["multipleEntries"],
       "true",
       undefined,
-      { alive: { equals: true } },
+      { multipleEntries: { equals: true } },
     ],
     [
       "bool false is a boolean",
-      ["alive"],
+      ["multipleEntries"],
       "false",
       undefined,
-      { alive: { equals: false } },
+      { multipleEntries: { equals: false } },
     ],
   ];
   it.each(table)("%s", (_name, path, id, drillTerm, expected) => {
@@ -258,6 +272,19 @@ describe("buildRootFilter", () => {
         },
       ],
     });
+  });
+
+  it("ignores column selections when the pivot has no column dimension", () => {
+    const pivot: ICubePanel = {
+      id: "p",
+      kind: "pivot",
+      rows: c.dimension("design"),
+      expanded: [],
+      selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
+    };
+    expect(
+      buildRootFilter([pivot, chart("b", ["status"], [])], "b", resolve)
+    ).toEqual(longitudinal);
   });
 
   it("filters a pivot with only one axis selected on that axis alone", () => {

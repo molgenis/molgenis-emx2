@@ -1,0 +1,84 @@
+import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
+import { setNestedValue } from "../buildGqlFilter";
+
+export type LeafKind = "term" | "bool" | "enum" | "date" | "other";
+
+export function leafKind(columnType: ColumnType): LeafKind {
+  switch (columnType) {
+    case "ONTOLOGY":
+    case "ONTOLOGY_ARRAY":
+    case "RADIO":
+    case "CHECKBOX":
+      return "term";
+    case "BOOL":
+    case "BOOL_ARRAY":
+      return "bool";
+    case "ENUM":
+    case "ENUM_ARRAY":
+      return "enum";
+    case "DATE":
+    case "DATE_ARRAY":
+    case "DATETIME":
+    case "DATETIME_ARRAY":
+      return "date";
+    case "UUID":
+    case "UUID_ARRAY":
+    case "FILE":
+    case "STRING":
+    case "STRING_ARRAY":
+    case "TEXT":
+    case "TEXT_ARRAY":
+    case "INT":
+    case "INT_ARRAY":
+    case "LONG":
+    case "LONG_ARRAY":
+    case "DECIMAL":
+    case "DECIMAL_ARRAY":
+    case "PERIOD":
+    case "PERIOD_ARRAY":
+    case "JSON":
+    case "REF":
+    case "REF_ARRAY":
+    case "REFBACK":
+    case "SELECT":
+    case "MULTISELECT":
+    case "HEADING":
+    case "SECTION":
+    case "AUTO_ID":
+    case "EMAIL":
+    case "EMAIL_ARRAY":
+    case "HYPERLINK":
+    case "HYPERLINK_ARRAY":
+    case "NON_NEGATIVE_INT":
+    case "NON_NEGATIVE_INT_ARRAY":
+      return "other";
+  }
+}
+
+export function splitLeaf(columns: IColumn[]): {
+  leaf: IColumn;
+  above: string[];
+} {
+  const leaf = columns[columns.length - 1];
+  if (!leaf) throw new Error("A cube dimension needs at least one column");
+  return { leaf, above: columns.slice(0, -1).map((column) => column.id) };
+}
+
+export function nestedFilter(
+  path: string[],
+  value: Record<string, unknown>
+): Record<string, unknown> {
+  const filter: Record<string, unknown> = {};
+  setNestedValue(filter, path, value);
+  return filter;
+}
+
+export function nullOperator(leaf: IColumn): "_is_null" | "is_null" {
+  const kind = leafKind(leaf.columnType);
+  if (kind === "other") {
+    throw new Error(
+      `Column ${leaf.id} of type ${leaf.columnType} cannot be a cube dimension`
+    );
+  }
+  return kind === "term" ? "_is_null" : "is_null";
+}
