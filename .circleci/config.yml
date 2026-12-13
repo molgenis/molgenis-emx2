@@ -507,21 +507,6 @@ jobs:
           tar -xzf lychee.tgz --strip-components=1 lychee-x86_64-unknown-linux-musl/lychee
           ./lychee --config docs/lychee.toml --root-dir "$PWD/docs" 'docs/**/*.md'
 
-  # Python 3.9 is the oldest python3 a server may run the INTERCEPT job on.
-  test-intercept:
-    docker:
-    - image: cimg/python:3.9
-    working_directory: ~/repo
-    resource_class: small
-
-    steps:
-    - checkout
-    - run:
-        name: <tools/intercept> pytest
-        command: |
-          pip install --quiet ./tools/intercept[test]
-          python -m pytest tools/intercept
-
   test-data:
     <<: *test_config
 
@@ -536,6 +521,13 @@ jobs:
         keys:
           - gradle-buildcache-data-v4-{{ .Branch }}-
           - gradle-buildcache-data-v4-master-
+
+    - run:
+        name: <tools/intercept> pytest
+        command: |
+          python3 -m venv /tmp/intercept-venv
+          /tmp/intercept-venv/bin/pip install --quiet ./tools/intercept[test]
+          /tmp/intercept-venv/bin/python -m pytest tools/intercept
 
     - run:
         name: prepare sql test database
@@ -843,7 +835,6 @@ workflows:
     - test-e2e
     - test-apps
     - test-docs
-    - test-intercept
     - pr-preview:
         requires:
           - build-preview-images
@@ -861,7 +852,6 @@ workflows:
          - test-data
          - test-docs
          - test-e2e
-         - test-intercept
          - submit_to_sonar
        filters:
          branches:
