@@ -280,23 +280,21 @@ additionalSchemas:
 
 Use subtypes when the rows of a table share most of their columns, but some rows need columns that
 others don't. A catalogue describes resources. Every resource has a name, a website and a
-description. A cohort study also has a cohort type and a number of participants. A network also has
-a list of member collections. One collection can be a cohort study and a clinical trial at once.
+description. A cohort study also has a number of participants. A network also has a list of member
+collections. One collection can be a cohort study and a clinical trial at once.
 
 Without subtypes you have two poor choices. One table for everything shows every column on every
 row, and fills the form with fields that don't apply. One table per kind repeats the shared columns
 in each table, and a collection that is both a cohort study and a trial needs a table of its own.
 
-With subtypes, the shared columns are defined once on the table, and each subtype adds its own:
+With subtypes, the shared columns are defined once on the table, and each subtype adds its own.
+A pick column lets the user choose the subtypes of a row:
 
 ```yaml
-# shared/Resources.yaml, shortened
 name: Resources
 abstract: true
 subtypes:
   - name: Networks
-  - name: Catalogues
-    extends: Networks
   - name: Collections
   - name: Cohort study
     extends: Collections
@@ -305,47 +303,84 @@ subtypes:
 columns:
   - name: id
   - name: name
+  - name: kind
+    type: subtype
+    values: [Networks, Collections]
+  - name: members
+    subtype: Networks
+    type: ref_array
+    refTable: Collections
+  - name: design
+    subtype: Collections
+    type: subtype_array
+    values: [Cohort study, Clinical trial]
+  - name: number of participants
+    subtype: Cohort study
+    type: int
+  - name: phase
+    subtype: Clinical trial
+    type: enum
+    values: [I, II, III, IV]
+```
+
+In the form, the user picks `Collections` in `kind`, and `design` appears. The user ticks
+`Cohort study` and `Clinical trial` in `design`, and `number of participants` and `phase` appear.
+
+- A `subtype` column allows one of its `values` per row. `kind` makes a resource a network or a
+  collection, never both.
+- A `subtype_array` column allows any combination of its `values`.
+- A pick column marked `subtype: X` picks among the subtypes that extend `X`, and shows only on rows
+  of `X`. A table can have several pick columns.
+- A user can also start a record from a subtype, and gets the subtypes it extends with it. A record
+  started from `Cohort study` is also a `Collections` row and a `Resources` row.
+- `abstract: true` says that no record can start from that table or subtype. Above, every resource
+  is a network or a collection, never just a resource.
+- A subtype needs no columns. It can say only what kind of row it is, and get columns later.
+- When the user removes a subtype from a row, the form warns, and the values of that subtype's
+  columns are deleted.
+- Each subtype is also a table that other tables can refer to. `members` above has
+  `refTable: Collections`.
+
+You don't have to use subtypes. A `visible` expression on a column still shows or hides it by the
+value of another column. Subtypes are worth it when a group of columns belongs to one kind of row,
+and other tables should be able to refer to that kind.
+
+### Pick subtypes from an ontology
+
+When the kinds of a row are terms in an ontology, the ontology column can be the pick column. The
+catalogue example picks the type of a collection from the `Resource types` ontology:
+
+```yaml
+# shared/Resources.yaml, shortened
+subtypes:
+  - name: Collections
+  - name: Cohort study
+    extends: Collections
+  - name: Biobank
+    extends: Collections
+  - name: Data source
+    extends: Collections
+    abstract: true
+  - name: Registry
+    extends: Data source
+  - name: Health records
+    extends: Data source
+columns:
   - name: type
     subtype: Collections
     type: ontology_array
     refTable: CatalogueOntologies.Resource types
-  - name: cohort type
-    subtype: Cohort study
+  - name: registry or health record type
+    subtype: Data source
     type: ontology_array
-    refTable: CatalogueOntologies.Cohort study types
-  - name: network type
-    subtype: Networks
-    type: ontology_array
-    refTable: CatalogueOntologies.Network types
+    refTable: CatalogueOntologies.Datasource types
 ```
 
-A row holds a set of subtypes:
-
-- A user can start a record from any subtype, and gets the subtypes it extends with it. A record
-  started from `Cohort study` is also a `Collections` row and a `Resources` row.
-- `abstract: true` says that no record can start from that table or subtype. Above, every resource
-  is a network or a collection, never just a resource.
-- A pick column adds or removes subtypes on a row. A `subtype_array` column allows any combination of
-  its `values`. A `subtype` column allows one per row, so a row cannot be both.
 - An ontology column is a pick column when its terms name subtypes. A term switches on the subtype
-  with its own name, or with the name of one of its tags. Above, the user picks `Cohort study` in
-  `type`, and the `cohort type` column appears. The column offers only terms that switch on a
-  subtype, so every type a user can pick is a subtype.
-- A subtype needs no columns. `Biobank` in the catalogue example has none yet, and only says what
-  kind of collection a row is. You can add columns to it later.
-- A subtype can have pick columns of its own, for the subtypes that extend it. `Data source` could
-  have one that picks `Registry` or `Health records`.
-- To give several subtypes the same extra columns, let them extend one parent subtype: `Registry` and
-  `Health records` both extend `Data source`.
-- A table can have several pick columns.
-
-You don't have to use subtypes. A `visible` expression on a column still shows or hides it by the
-value of another column, such as `type`. Subtypes are worth it when a group of columns belongs to
-one kind of row, and other tables should be able to refer to that kind.
-- When the user removes a subtype from a row, the form warns, and the values of that subtype's
-  columns are deleted.
-
-Each subtype is also a table that other tables can refer to, such as `refTable: Collections`.
+  with its own name, or with the name of one of its tags.
+- The column offers only terms that switch on a subtype, so every type a user can pick is a subtype.
+- `Registry` and `Health records` share a column through their parent `Data source`. Its
+  `abstract: true` keeps `Data source` itself out of the choice.
 
 ## Translate the model
 
