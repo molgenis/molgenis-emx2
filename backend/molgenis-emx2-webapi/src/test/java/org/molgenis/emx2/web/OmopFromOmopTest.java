@@ -39,7 +39,7 @@ import org.molgenis.emx2.tasks.TaskStatus;
 class OmopFromOmopTest extends ApiTestBase {
 
   private static final String SOURCE = OmopFromOmopTest.class.getSimpleName();
-  private static final String TARGET = SOURCE + "_d";
+  private static final String TARGET = SOURCE + "_derived";
   private static final String DEMO = SOURCE + "_demo";
   private static final String SCRIPT = SOURCE + " from-omop";
   private static final Path FIXTURE = Path.of("../../tools/omop/tests/fixtures/source");
