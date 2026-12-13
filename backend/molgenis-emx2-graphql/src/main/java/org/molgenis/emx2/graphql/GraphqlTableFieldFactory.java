@@ -948,6 +948,14 @@ public class GraphqlTableFieldFactory {
                       + " is only valid on a reference column, not on "
                       + c.getName());
             }
+            if (has.isEmpty()) {
+              throw new GraphqlException(
+                  "Filter "
+                      + FILTER_HAS
+                      + " on "
+                      + c.getName()
+                      + " must not be empty, use _is_null: false instead");
+            }
             subFilters.add(has(c.getName(), convertNestedFilter(table, c, has)));
           }
         }

@@ -305,6 +305,16 @@ class TestGraphqlCube {
     assertEquals(4, ignored.at("/Participants_cube/0/_count").asInt());
   }
 
+  @Test
+  void emptyHas_isAnErrorPointingToIsNullFalse() {
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () ->
+                execute(filterGraphql, "{Participants_cube(filter:{records:{_has:{}}}){_count}}"));
+    assertTrue(exception.getMessage().contains("_is_null"));
+  }
+
   private static List<String> idsOf(JsonNode rows) {
     List<String> ids = new ArrayList<>();
     rows.forEach(row -> ids.add(row.get("id").asText()));
