@@ -1,0 +1,30 @@
+formatVersion: 1
+id: https://example.org/models/catalogue
+version: 5.1.0
+description: European catalogue of cohorts, registries and the networks they take part in.
+imports: [shared.yaml]
+tables:
+  - name: Resources
+    columns:
+      - '*'
+      - name: child networks
+        subtype: Networks
+        type: ref_array
+        refTable: Networks
+navigation:
+  - label: Data collections
+    description: Cohorts, registries, trials and other collections of health data.
+    tables:
+      - name: Collections
+        description: Search all collections by population, design and country.
+      - name: Networks
+        description: Consortia and projects that bring collections together.
+  - label: About this catalogue
+    tables:
+      - name: Catalogues
+translations:
+  nl: translations/catalogue.nl.yaml
+permissions:
+  Viewer: anonymous
+additionalSchemas:
+  CatalogueOntologies: catalogue-ontologies.yaml

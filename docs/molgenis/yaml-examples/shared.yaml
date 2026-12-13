@@ -1,0 +1,13 @@
+formatVersion: 1
+id: https://example.org/models/shared
+version: 2.0.0
+description: Tables and columns that the catalogue and the patient registry share.
+tables:
+  - shared/Resources.yaml
+  - shared/Individuals.yaml
+  - shared/Processes.yaml
+  - shared/Disease history.yaml
+translations:
+  nl: translations/shared.nl.yaml
+additionalSchemas:
+  CatalogueOntologies: catalogue-ontologies.yaml
