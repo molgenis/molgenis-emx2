@@ -138,9 +138,7 @@ const internalLeftMargin = computed<number>(() => {
 const horizontalRightRoom = computed<number>(() => {
   const longest = Math.max(
     0,
-    ...internalChartData.value.map(
-      (row: IChartData) => (row.yLabel || row.yValue).length
-    )
+    ...internalChartData.value.map((row: IChartData) => valueLabel(row).length)
   );
   return Math.max(props.rightMargin + 10, 5 + longest * valueCharWidth);
 });
@@ -154,11 +152,16 @@ const internalBottomMargin = computed<number>(() => {
 });
 
 const internalChartData = computed<IChartData[]>(() => {
-  return props.chartData?.map((row) => {
-    row.yValue = asRoundedString(row.yValue);
-    return row;
-  }) as IChartData[];
+  return props.chartData ?? [];
 });
+
+function roundedValue(row: IChartData): string {
+  return asRoundedString(row.yValue);
+}
+
+function valueLabel(row: IChartData): string {
+  return row.yLabel || roundedValue(row);
+}
 
 const groupedChartData = computed<Record<string, IChartData[]> | undefined>(
   () => {
@@ -521,7 +524,7 @@ watch(
                   v-for="nestedRow in (row[1] as unknown as IChartData[])"
                   :key="nestedRow.id"
                   :data-x="nestedRow.xValue"
-                  :data-y="nestedRow.yValue"
+                  :data-y="roundedValue(nestedRow)"
                   :data-group="nestedRow.primaryGroupValue"
                   class="column"
                   :x="xScale(nestedRow.xValue as string)"
@@ -537,7 +540,7 @@ watch(
                   v-for="nestedRow in (row[1] as unknown as IChartData[])"
                   :key="nestedRow.id"
                   :data-x="nestedRow.xValue"
-                  :data-y="nestedRow.yValue"
+                  :data-y="roundedValue(nestedRow)"
                   :data-group="nestedRow.primaryGroupValue"
                   class="fill-chart-text text-body-base"
                   text-anchor="middle"
@@ -547,7 +550,7 @@ watch(
                   :dx="xScale.bandwidth() / 2"
                   :dy="parseFloat(nestedRow.yValue) < 0 ? '18px' : '-5px'"
                 >
-                  {{ nestedRow.yLabel || nestedRow.yValue }}
+                  {{ valueLabel(nestedRow) }}
                 </text>
               </g>
             </g>
@@ -557,12 +560,12 @@ watch(
               class="rect-group"
               :key="row.xValue"
               :data-x="row.xValue"
-              :data-y="row.yValue"
+              :data-y="roundedValue(row)"
             >
               <rect
                 class="column"
                 :data-x="row.xValue"
-                :data-y="row.yValue"
+                :data-y="roundedValue(row)"
                 :x="isHorizontal ? undefined : xScale(row.xValue)"
                 :y="isHorizontal ? xScale(row.xValue) : undefined"
                 :width="isHorizontal ? undefined : xScale.bandwidth()"
@@ -582,7 +585,7 @@ watch(
                     : 'middle'
                 "
                 :data-x="row.xValue"
-                :data-y="row.yValue"
+                :data-y="roundedValue(row)"
                 :opacity="0"
                 :x="
                   isHorizontal
@@ -609,7 +612,7 @@ watch(
                     : '-5px'
                 "
               >
-                {{ row.yLabel || row.yValue }}
+                {{ valueLabel(row) }}
               </text>
             </g>
           </g>

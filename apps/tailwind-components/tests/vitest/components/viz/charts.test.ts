@@ -248,6 +248,47 @@ describe("ColumnChart horizontal", () => {
   });
 });
 
+describe("ColumnChart values of 1000 and more", () => {
+  test.each([false, true])(
+    "reactive data keeps its number for bar length and shows it rounded (horizontal: %s)",
+    async (horizontal) => {
+      const wrapper = attach(
+        ColumnChart,
+        columnProps({
+          horizontal,
+          chartData: [
+            { id: "a", xValue: "Alpha", yValue: "1200" },
+            { id: "b", xValue: "Beta", yValue: "600" },
+          ],
+        })
+      );
+      await nextTick();
+      await wrapper.setProps({
+        chartData: [
+          { id: "a", xValue: "Alpha", yValue: "1200" },
+          { id: "b", xValue: "Beta", yValue: "600" },
+        ],
+      });
+      await nextTick();
+
+      const size = attrs(wrapper, horizontal ? "width" : "height");
+      expect(size[0] / size[1]).toBeCloseTo(2);
+      expect(wrapper.findAll("g.columns text").map((t) => t.text())).toEqual([
+        "1,200",
+        "600",
+      ]);
+    }
+  );
+
+  test("the data passed in is not rewritten", async () => {
+    const chartData = [{ id: "a", xValue: "Alpha", yValue: "1200" }];
+    attach(ColumnChart, columnProps({ chartData }));
+    await nextTick();
+
+    expect(chartData[0]?.yValue).toBe("1200");
+  });
+});
+
 describe("ColumnChart palette", () => {
   test("a grouped chart of 12 groups gets 12 distinct colours", async () => {
     const data = Array.from({ length: 12 }, (_, i) => ({
