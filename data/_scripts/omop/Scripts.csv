@@ -1,9 +1,9 @@
-name,type,script,dependencies,outputFileExtension,extraFile
+name,type,script,dependencies,outputFileExtension,extraFile,parameters
 omop-to-userfriendly,python,"from omop.job import main
 
 main()
-",requests>=2.31,csv,omop.zip
+",requests>=2.31,csv,omop.zip,--source <omop database> --target <new database>
 omop-to-catalogue,python,"from omop.catalogue import main
 
 main()
-",requests>=2.31,csv,omop.zip
+",requests>=2.31,csv,omop.zip,--source <omop database> --target <new catalogue>

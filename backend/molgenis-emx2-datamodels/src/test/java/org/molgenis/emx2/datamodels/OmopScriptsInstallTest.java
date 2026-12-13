@@ -15,7 +15,7 @@ import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Row;
@@ -34,7 +34,7 @@ class OmopScriptsInstallTest {
   static void createTwice() {
     database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
-    new TaskServiceInDatabase(SYSTEM_SCHEMA, null);
+    new TaskServiceInDatabase(SYSTEM_SCHEMA, () -> null);
     for (int round = 0; round < 2; round++) {
       database.dropSchemaIfExists(SCHEMA);
       Task task =
@@ -45,8 +45,12 @@ class OmopScriptsInstallTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"omop-to-userfriendly", "omop-to-catalogue"})
-  void creatingTheSchemaTwiceLeavesTheScriptRowOnceWithItsZip(String scriptName) throws Exception {
+  @CsvSource({
+    "omop-to-userfriendly,--source <omop database> --target <new database>",
+    "omop-to-catalogue,--source <omop database> --target <new catalogue>"
+  })
+  void creatingTheSchemaTwiceLeavesTheScriptRowOnceWithItsZip(String scriptName, String parameters)
+      throws Exception {
     List<Row> rows =
         database.getSchema(SYSTEM_SCHEMA).query("Scripts").retrieveRows().stream()
             .filter(row -> scriptName.equals(row.getString("name")))
@@ -54,6 +58,7 @@ class OmopScriptsInstallTest {
     assertEquals(1, rows.size());
     assertEquals("python", rows.get(0).getString("type"));
     assertEquals("requests>=2.31", rows.get(0).getString("dependencies"));
+    assertEquals(parameters, rows.get(0).getString("parameters"));
 
     Row withFile =
         database

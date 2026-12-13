@@ -12,6 +12,7 @@ import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,9 +62,17 @@ class OmopScriptsRunTest extends ApiTestBase {
     login(ADMIN_USER, "admin");
 
     TaskServiceInDatabase taskService =
-        new TaskServiceInDatabase(SYSTEM_SCHEMA, new URL("http://localhost:" + port));
+        new TaskServiceInDatabase(SYSTEM_SCHEMA, OmopScriptsRunTest::localhost);
     finished = runInstalled(taskService, USERFRIENDLY_SCRIPT, TARGET);
     finishedCatalogue = runInstalled(taskService, CATALOGUE_SCRIPT, CATALOGUE);
+  }
+
+  private static URL localhost() {
+    try {
+      return new URL("http://localhost:" + port);
+    } catch (MalformedURLException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   @AfterAll
@@ -124,7 +133,7 @@ class OmopScriptsRunTest extends ApiTestBase {
     MolgenisIO.fromDirectory(directory, database.getSchema(empty), false);
 
     TaskServiceInDatabase taskService =
-        new TaskServiceInDatabase(SYSTEM_SCHEMA, new URL("http://localhost:" + port));
+        new TaskServiceInDatabase(SYSTEM_SCHEMA, OmopScriptsRunTest::localhost);
     ScriptTask run = runInstalled(taskService, USERFRIENDLY_SCRIPT, emptyTarget, empty);
 
     assertEquals(TaskStatus.ERROR, run.getStatus(), run.getDescription());
