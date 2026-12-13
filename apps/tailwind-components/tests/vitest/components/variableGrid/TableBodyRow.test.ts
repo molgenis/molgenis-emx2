@@ -35,9 +35,17 @@ describe("grid cell", () => {
   it("shows the number and a checkbox for a count", () => {
     const td = cell({ kind: "count", n: 1234 });
     expect(td.text()).toContain("1.2k");
-    expect(td.attributes("title")).toBe("1,234");
+    expect(td.attributes("title")).toBe(
+      "Add bmi at 1A to the cart (1,234 participants)"
+    );
     expect(td.find(".sr-only").text()).toBe("BMI (bmi) at 1A: 1,234");
     expect(td.find('input[type="checkbox"]').exists()).toBe(true);
+  });
+
+  it("says in the tooltip that a ticked cell leaves the cart on click", () => {
+    const td = cell({ kind: "count", n: 20 }, { mask: "1" });
+    expect(td.attributes("title")).toBe("Remove bmi at 1A from the cart");
+    expect(cell({ kind: "noData" }).attributes("title")).toBeUndefined();
   });
 
   it("shows <threshold, or <15 with an accessible label when the threshold is known", () => {

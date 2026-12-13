@@ -1389,6 +1389,7 @@ const columnCount = (event: string) =>
           ({{ filters.hideWithoutData ? "show" : "hide" }})
         </button>
       </span>
+      <span class="opacity-70">Click a number to add it to the cart</span>
       <span v-if="threshold !== undefined" class="opacity-70">
         &lt;{{ threshold }} fewer than {{ threshold }} participants · 0 no data
       </span>
