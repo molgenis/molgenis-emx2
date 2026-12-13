@@ -10,9 +10,9 @@ from omop.api import Api
 from omop.convert import convert, tables_to_read
 
 
-def parameters(argv):
+def parameters(argv, prog="omop-to-userfriendly"):
     """The server passes the parameter field as one argument, so split what it joined."""
-    parser = argparse.ArgumentParser(prog="omop-to-userfriendly")
+    parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument("--source", required=True, help="the OMOP schema to read")
     parser.add_argument("--target", required=True, help="the schema to write, created when it does not exist")
     return parser.parse_args(shlex.split(" ".join(argv)))
