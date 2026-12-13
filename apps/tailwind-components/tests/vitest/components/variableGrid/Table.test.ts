@@ -1426,6 +1426,29 @@ describe("variable grid table", () => {
       expect(shownNames(grid)).toEqual(["v3"]);
     });
 
+    it("lights up the heading opened from the pin, then lets it fade", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const grid = await mountStack();
+        await clickHeading(grid, "Sub1a");
+        await flushPromises();
+        await scrollPageTo(0, 100);
+        await grid.find("[data-grid-pin] button").trigger("click");
+        await flushPromises();
+        const lit = () =>
+          grid
+            .findAll("[data-stack-topic='Sub1b'], tbody th[aria-expanded]")
+            .filter((e) => e.text().includes("Sub1b"))
+            .some((e) => e.classes().includes("!bg-hover"));
+        expect(lit()).toBe(true);
+        vi.advanceTimersByTime(600);
+        await flushPromises();
+        expect(lit()).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("pins the next heading at the bottom of the screen and keeps it when its real place is in view", async () => {
       const grid = await mountStack();
       await scrollPageTo(0, 200);
