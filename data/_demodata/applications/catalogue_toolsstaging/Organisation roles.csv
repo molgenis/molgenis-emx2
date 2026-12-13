@@ -1,4 +1,6 @@
 resource,id,organisation,organisation not in ROR,department,email,role,is lead organisation,organisation name,organisation pid,organisation website
-QRISK3,SRDC,Software Research and Development Consulting
-,,,example@example.org,,True,Software Research and Development Consulting
-,https://ror.org/01vbm2c42,http://www.srdc.com.tr/
+AsterAIWorkbench,AsterAI,,AsterAI,,test@email.org,,,AsterAI,https://placeholder-pid.org,https://demo-website.org
+LumenDataStudio,Lumen,,Lumen,,test@email.org,,,Lumen,https://placeholder-pid.org,https://demo-website.org
+OrchidLanguageModel,Orchid,,Orchid,,test@email.org,,,Orchid,https://placeholder-pid.org,https://demo-website.org
+PulsePathSmartApp,PulsePath,,PulsePath,,test@email.org,,,PulsePath,https://placeholder-pid.org,https://demo-website.org
+NimbusWorkflowEngine,Nimbus,,Nimbus,,test@email.org,,,Nimbus,https://placeholder-pid.org,https://demo-website.org
