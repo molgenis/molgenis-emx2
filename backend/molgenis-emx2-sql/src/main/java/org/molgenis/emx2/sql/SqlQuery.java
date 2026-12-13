@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 
 public class SqlQuery extends QueryBean {
 
+  private static final String OVERLAP_ALIAS = "overlap_keys";
   private static final String REFBACK_PREFIX = "_refback_";
   public static final int AGGREGATE_COUNT_THRESHOLD = 10;
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
@@ -486,16 +487,17 @@ public class SqlQuery extends QueryBean {
         } else {
           // nested query
           Column c = getColumnByName(table, f.getColumn());
+          boolean correlated = c.isRefback() && c.getRefBackColumn().isRef();
           SelectSelectStep subQuery =
               (SelectSelectStep<?>)
                   jsonFilterQuery(
                       (SqlTableMetadata) c.getRefTable(),
-                      column,
-                      tableAlias,
+                      correlated ? c : column,
+                      correlated ? subAlias : tableAlias,
                       subAlias,
                       f,
                       new String[0]);
-          conditions.add(whereColumnInSubquery(c, subQuery));
+          conditions.add(whereColumnInSubquery(c, subQuery, subAlias));
         }
       }
     }
@@ -1660,11 +1662,13 @@ public class SqlQuery extends QueryBean {
     return searchConditions.isEmpty() ? null : and(searchConditions);
   }
 
-  private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery) {
+  private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {
     if (c.isRefArray()) {
       // if not composite it is simple array overlap
       if (c.getReferences().size() == 1) {
         return condition("{0} && ARRAY({1})", name(c.getName()), subQuery);
+      } else if (c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).count() == 1) {
+        return overlapWithArray(c, subQuery, outerAlias);
       } else {
         // otherwise exists(unnest(ref_array) natural join (filterQuery))
         List<Field<?>> unnest =
@@ -1683,18 +1687,11 @@ public class SqlQuery extends QueryBean {
     } else if (c.isRefback()) {
       Column refBack = c.getRefBackColumn();
       List<Field<?>> pkey = c.getTable().getPrimaryKeyFields().stream().toList();
-      List<Field> backRef =
-          c.getRefBackColumn().getReferences().stream().map(Reference::getJooqField).toList();
       List<Field<?>> backRefKey =
           c.getRefBackColumn().getTable().getPrimaryKeyFields().stream().toList();
       // can be ref, ref_array (mref is checked above)
       if (refBack.isRef()) {
-        // pkey in (backref from refBack table where backrefKey in subquery)
-        return row(pkey)
-            .in(
-                DSL.select(backRef)
-                    .from(c.getRefTable().getRootTable().getJooqTable())
-                    .where(row(backRefKey).in(subQuery)));
+        return exists(subQuery);
       } else {
         // ref_array
         // pkey in (unnest(backref) from mappedByTable where backrefKey in subquery)
@@ -1717,6 +1714,29 @@ public class SqlQuery extends QueryBean {
       List<Field> refs = c.getReferences().stream().map(Reference::getJooqField).toList();
       return row(refs).in(subQuery);
     }
+  }
+
+  /**
+   * A ref_array whose key is one array column plus columns shared with the row: the row's array
+   * overlaps the matching keys of the subquery that share those columns.
+   */
+  private Condition overlapWithArray(Column c, SelectSelectStep subQuery, String outerAlias) {
+    Reference array =
+        c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).findFirst().orElseThrow();
+    List<Condition> shared =
+        c.getReferences().stream()
+            .filter(Reference::isOverlappingRef)
+            .map(
+                ref ->
+                    field(name(OVERLAP_ALIAS, ref.getReferencedColumnName()))
+                        .eq(field(name(alias(outerAlias), ref.getColumnName()))))
+            .toList();
+    return condition(
+        "{0} && ARRAY({1})",
+        name(alias(outerAlias), array.getColumnName()),
+        DSL.select(field(name(OVERLAP_ALIAS, array.getReferencedColumnName())))
+            .from(subQuery.asTable(OVERLAP_ALIAS))
+            .where(shared));
   }
 
   private static SelectJoinStep<Record> limitOffsetOrderBy(

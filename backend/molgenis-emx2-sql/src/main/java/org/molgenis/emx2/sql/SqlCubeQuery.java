@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.function.UnaryOperator;
+import org.jooq.CommonTableExpression;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -14,7 +15,10 @@ import org.jooq.OrderField;
 import org.jooq.Record;
 import org.jooq.Result;
 import org.jooq.Select;
+import org.jooq.SelectConditionStep;
 import org.jooq.SelectFieldOrAsterisk;
+import org.jooq.SelectGroupByStep;
+import org.jooq.SelectHavingStep;
 import org.jooq.SelectJoinStep;
 import org.jooq.SelectLimitStep;
 import org.jooq.conf.ParamType;
@@ -55,6 +59,19 @@ public class SqlCubeQuery extends QueryBean {
   private static final String QUERY_FAILED = "Cube query failed";
   private static final String QUERY_CANCELED = "57014";
   private static final String UNNEST_VALUE = "v";
+  private static final String SETS = "sets";
+  private static final String SETS_SOURCE = "set_source";
+  private static final String COVERED = "covered";
+  private static final String DIM_PREFIX = "dim_";
+  private static final String SELECTED = "selected_roots";
+  private static final String UNCOVERED = "uncovered";
+  private static final String CELLS = "cells";
+  private static final String DISTINCT_MEMBERS = "distinct_members";
+  private static final String REF_ROWS = "ref_rows";
+  private static final String CELL_COUNT = "cell_count";
+  private static final String SET_PREFIX = "s_";
+  private static final String MEMBER_KEYS = "member_keys";
+  private static final String MEMBER_KEY = "f";
 
   /**
    * COUNT, SUM and AVG are never returned by {@link #kindOf(Column)}; they mark the {@code _count},
@@ -134,7 +151,7 @@ public class SqlCubeQuery extends QueryBean {
       if (logger.isDebugEnabled()) {
         logger.debug(sql.getSQL(ParamType.INLINED));
       }
-      Result<Record> result = fetch(sql);
+      Result<Record> result = fetch(sql, plan.sortOffWanted());
       List<Map<String, Object>> groups = new ArrayList<>();
       for (Record record : result) {
         groups.add(plan.group(plan.root, record));
@@ -157,7 +174,7 @@ public class SqlCubeQuery extends QueryBean {
    * Runs the cube read-only. Inside a caller's transaction it cannot switch, because the switch
    * would stay for the rest of that transaction.
    */
-  private Result<Record> fetch(Select<Record> sql) {
+  private Result<Record> fetch(Select<Record> sql, boolean sortOff) {
     if (((SqlDatabase) schema.getDatabase()).inTx()) {
       return sql.fetch();
     }
@@ -167,6 +184,9 @@ public class SqlCubeQuery extends QueryBean {
             configuration -> {
               DSLContext ctx = DSL.using(configuration);
               ctx.execute("SET TRANSACTION READ ONLY");
+              if (sortOff) {
+                ctx.execute("SET LOCAL enable_sort = off");
+              }
               return ctx.fetch(sql);
             });
   }
@@ -186,13 +206,18 @@ public class SqlCubeQuery extends QueryBean {
     final Field<?> expr;
     final boolean descending;
     Node owner;
+    Node origin;
+    boolean presence;
+    boolean constant;
     String column;
     String dimension;
 
-    Key(String alias, Field<?> expr, boolean descending) {
+    Key(String alias, Field<?> expr, boolean descending, Node origin, boolean presence) {
       this.alias = alias;
       this.expr = expr;
       this.descending = descending;
+      this.origin = origin;
+      this.presence = presence;
     }
 
     /** Marks the key as a plain database column of the owner's table, a possible index column. */
@@ -205,6 +230,15 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   private record GroupColumn(Node owner, String column, Field<?> field) {}
+
+  /**
+   * A list of members, their ref to a table, and the list below it that holds that table's sets.
+   */
+  private record PerVariable(
+      Node list, Node ref, Node variables, List<Node> dims, List<KeyColumn> columns) {}
+
+  /** One column of the ref's key, as the member holds it and as the variable's array holds it. */
+  private record KeyColumn(String member, String variable, String referenced, boolean array) {}
 
   private static final class Measure {
     final Column column;
@@ -321,6 +355,14 @@ public class SqlCubeQuery extends QueryBean {
     String labelTableAlias() {
       return alias("lb" + index, name());
     }
+
+    String branchAlias() {
+      return alias("b" + index, name());
+    }
+
+    String partAlias() {
+      return alias("q" + index, name());
+    }
   }
 
   private final class Plan {
@@ -329,12 +371,71 @@ public class SqlCubeQuery extends QueryBean {
     final List<Key> keys = new ArrayList<>();
     final SqlTableMetadata rootTable;
     final Node root;
+    final Node solo;
+    final PerVariable perVariable;
+    final List<Node> counted;
+    final List<Node> merged;
     int unnests;
 
     Plan(SqlTableMetadata rootTable) {
       this.rootTable = rootTable;
       this.root = parse(rootTable, getSelect(), null, null);
+      this.perVariable = perVariable();
+      this.solo = perVariable == null ? soloBranch() : null;
       assign(root);
+      this.counted = nodes.stream().filter(Node::isMeasured).toList();
+      this.merged = mergedNodes();
+      if (solo != null && solo.presence != null) {
+        solo.presence.constant = true;
+      }
+    }
+
+    /**
+     * The one list that carries every dimension when the root has none of its own: that list can be
+     * grouped on its own table, and the roots without a member counted apart.
+     */
+    private Node soloBranch() {
+      boolean onlyLinksAndCounts =
+          root.items.stream().allMatch(item -> item.kind == Kind.COUNT || item.kind == Kind.LINK);
+      List<Item> links = root.items.stream().filter(item -> item.kind == Kind.LINK).toList();
+      if (!onlyLinksAndCounts || links.size() != 1) {
+        return null;
+      }
+      Node list = links.get(0).child;
+      if (!isRefbackByRef(list) || !list.splits || rootKeyReferences(list).isEmpty()) {
+        return null;
+      }
+      return list;
+    }
+
+    private boolean isRefbackByRef(Node node) {
+      return node.isList() && node.link.isRefback() && node.link.getRefBackColumn().isRef();
+    }
+
+    /** The references of the list's foreign key, in the order of the root's primary key. */
+    private List<Reference> rootKeyReferences(Node list) {
+      List<Reference> refs = new ArrayList<>();
+      for (Field<?> pkField : rootTable.getPrimaryKeyFields()) {
+        Optional<Reference> ref =
+            list.link.getRefBackColumn().getReferences().stream()
+                .filter(candidate -> candidate.getReferencedColumnName().equals(pkField.getName()))
+                .findFirst();
+        if (ref.isEmpty()) {
+          return List.of();
+        }
+        refs.add(ref.get());
+      }
+      return refs;
+    }
+
+    /**
+     * Nodes counted in the pass of the root: their count is the number of flat rows with a key, so
+     * no pass of their own is needed.
+     */
+    private List<Node> mergedNodes() {
+      return counted.stream()
+          .filter(node -> node != root && node.measures.isEmpty() && countsDirectly(node))
+          .toList();
     }
 
     Node parse(TableMetadata table, SelectColumn select, Column link, Node parent) {
@@ -441,8 +542,12 @@ public class SqlCubeQuery extends QueryBean {
       return new Item(Kind.LABEL, column, null);
     }
 
-    Key newKey(Field<?> expr, boolean descending, String... names) {
-      Key key = new Key(alias("k" + keys.size(), names), expr, descending);
+    Key newKey(Node origin, Field<?> expr, boolean descending, String... names) {
+      return newKey(origin, expr, descending, false, names);
+    }
+
+    Key newKey(Node origin, Field<?> expr, boolean descending, boolean presence, String... names) {
+      Key key = new Key(alias("k" + keys.size(), names), expr, descending, origin, presence);
       keys.add(key);
       return key;
     }
@@ -453,17 +558,19 @@ public class SqlCubeQuery extends QueryBean {
         if (node.hasKind(Kind.LABEL)) {
           for (int i = 0; i < node.pk.size(); i++) {
             node.identity.add(
-                newKey(node.pk.get(i), false, node.name(), node.identityTargets.get(i))
+                newKey(node, node.pk.get(i), false, node.name(), node.identityTargets.get(i))
                     .from(node.pkOwner, node.pkColumns.get(i), node.link.getName()));
           }
         } else {
-          node.presence = newKey(field(node.pk.get(0).isNotNull()), true, node.name(), "present");
+          node.presence =
+              newKey(node, field(node.pk.get(0).isNotNull()), true, true, node.name(), "present");
         }
       }
       for (Item item : node.items) {
         if (item.kind == Kind.VALUE || item.isYear()) {
           item.key =
               newKey(
+                  node,
                   valueExpr(node, item),
                   false,
                   node.link == null ? "" : node.name(),
@@ -494,7 +601,14 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private void definePk(Node node) {
-      if (node.joined) {
+      if (node == root && solo != null) {
+        node.pkOwner = solo;
+        for (Reference ref : rootKeyReferences(solo)) {
+          node.pk.add(field(name(solo.alias, ref.getColumnName())));
+          node.pkColumns.add(ref.getColumnName());
+          node.identityTargets.add(ref.getReferencedColumnName());
+        }
+      } else if (node.joined) {
         node.pkOwner = node;
         for (Field<?> pkField : node.table.getPrimaryKeyFields()) {
           node.pk.add(field(name(node.alias, pkField.getName())));
@@ -519,14 +633,13 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     Select<Record> query() {
-      List<Node> counted = nodes.stream().filter(Node::isMeasured).toList();
       SelectJoinStep<Record> query =
-          jooq.with(name(FLAT).as(flatSelect(counted)))
-              .select(outputFields(counted))
-              .from(measure(root));
+          jooq.with(perVariable == null ? List.of(flatCte()) : perVariableCtes())
+              .select(outputFields())
+              .from(perVariable == null ? measure(root, merged) : perVariableMeasure());
       for (Node node : counted) {
-        if (node != root) {
-          query = query.leftJoin(measure(node)).on(sameKeys(node));
+        if (node != root && !merged.contains(node)) {
+          query = query.leftJoin(measure(node, List.of())).on(sameKeys(node));
         }
       }
       for (Node node : nodes) {
@@ -540,6 +653,10 @@ public class SqlCubeQuery extends QueryBean {
       return limited(query.orderBy(orderFields()));
     }
 
+    private CommonTableExpression<Record> flatCte() {
+      return name(FLAT).asNotMaterialized(flatSelect());
+    }
+
     private Select<Record> limited(SelectLimitStep<Record> ordered) {
       int limit = getSelect().getLimit();
       int offset = getSelect().getOffset();
@@ -549,36 +666,121 @@ public class SqlCubeQuery extends QueryBean {
       return ordered.offset(offset);
     }
 
-    private Select<Record> flatSelect(List<Node> counted) {
-      List<SelectFieldOrAsterisk> fields = new ArrayList<>();
-      keys.forEach(key -> fields.add(key.expr.as(key.alias)));
-      for (Node node : counted) {
-        for (int i = 0; i < node.pk.size(); i++) {
-          fields.add(node.pk.get(i).as(node.pkAliases.get(i)));
-        }
-        for (Measure measure : node.measures.values()) {
-          fields.add(field(name(node.alias, measure.column.getName())).as(measure.flatAlias));
-        }
-      }
-      SelectJoinStep<Record> from =
-          jooq.select(fields)
-              .from(
-                  new SqlQuery(schema, tableName)
-                      .filteredRows(rootTable, root.alias, getFilter(), getSearchTerms())
-                      .asTable(root.alias));
-      return joins(root, from);
+    private org.jooq.Table<Record> rootRows() {
+      return new SqlQuery(schema, tableName)
+          .filteredRows(rootTable, root.alias, getFilter(), getSearchTerms())
+          .asTable(root.alias);
     }
 
-    private SelectJoinStep<Record> joins(Node node, SelectJoinStep<Record> from) {
-      SelectJoinStep<Record> result = from;
-      if (node.parent != null && node.joined) {
-        result =
-            result
-                .leftJoin(memberRows(node))
-                .on(
-                    SqlQuery.refJoinCondition(
-                        node.link, node.parent.alias, node.alias, UnaryOperator.identity()));
+    private Select<Record> flatSelect() {
+      List<SelectFieldOrAsterisk> fields = new ArrayList<>();
+      for (Key key : keys) {
+        Node branch = branchOf(key.origin);
+        fields.add(
+            (branch == null ? key.expr : col(branch.branchAlias(), key.alias)).as(key.alias));
       }
+      for (Node node : counted) {
+        Node branch = branchOf(node);
+        int pkColumns = weighted(branch) ? 1 : node.pk.size();
+        for (int i = 0; i < pkColumns; i++) {
+          String pkAlias = node.pkAliases.get(i);
+          fields.add(
+              (branch == null ? node.pk.get(i) : col(branch.branchAlias(), pkAlias)).as(pkAlias));
+        }
+        for (Measure measure : node.measures.values()) {
+          fields.add(
+              (branch == null
+                      ? field(name(node.alias, measure.column.getName()))
+                      : col(branch.branchAlias(), measure.flatAlias))
+                  .as(measure.flatAlias));
+        }
+      }
+      if (solo != null) {
+        return soloMembers(fields);
+      }
+      return joins(root, jooq.select(fields).from(rootRows()), false);
+    }
+
+    /** The members of the list on their own table, limited to the roots that are selected. */
+    private Select<Record> soloMembers(List<SelectFieldOrAsterisk> fields) {
+      SelectJoinStep<Record> from =
+          itemJoins(solo, jooq.select(fields).from(memberRows(solo)), true);
+      List<Condition> where = new ArrayList<>(memberKeysPresent(solo));
+      if (rootsAreSelected()) {
+        where.add(memberKeysIn(solo));
+      }
+      return from.where(where);
+    }
+
+    private List<Condition> memberKeysPresent(Node list) {
+      return list.link.getRefBackColumn().getReferences().stream()
+          .map(ref -> field(name(list.alias, ref.getColumnName())).isNotNull())
+          .toList();
+    }
+
+    private Condition memberKeysIn(Node list) {
+      Field<?>[] memberKeys =
+          rootKeyReferences(list).stream()
+              .map(ref -> field(name(list.alias, ref.getColumnName())))
+              .toArray(Field[]::new);
+      Field<?>[] rootKeys =
+          rootTable.getPrimaryKeyFields().stream()
+              .map(pkField -> field(name(root.alias, pkField.getName())))
+              .toArray(Field[]::new);
+      return row(memberKeys).in(jooq.select(rootKeys).from(rootRows()));
+    }
+
+    /** Hash grouping beats sorting when selected roots shrink the members of the one list. */
+    boolean sortOffWanted() {
+      return solo != null && rootsAreSelected();
+    }
+
+    private boolean rootsAreSelected() {
+      Schema own = schema.getDatabase().getSchema(rootTable.getSchemaName());
+      return !getFilter().getSubfilters().isEmpty()
+          || getSearchTerms().length > 0
+          || rootTable.getInheritedTable() != null
+          || PermissionEvaluator.isRowLevelRestricted(own, rootTable);
+    }
+
+    /**
+     * The highest list on the path from the root to the node, when it can be reduced on its own
+     * table to the distinct values the cube needs before it meets the root.
+     */
+    private Node branchOf(Node node) {
+      if (solo != null || node == null) {
+        return null;
+      }
+      Node top = null;
+      for (Node step = node; step != null; step = step.parent) {
+        if (step.isList()) {
+          top = step;
+        }
+      }
+      return top != null && isRefbackByRef(top) ? top : null;
+    }
+
+    private SelectJoinStep<Record> joins(
+        Node node, SelectJoinStep<Record> from, boolean insideBranch) {
+      if (node.parent != null && node.joined) {
+        Node branch = insideBranch ? null : branchOf(node);
+        if (branch == null) {
+          return itemJoins(
+              node,
+              from.leftJoin(memberRows(node))
+                  .on(
+                      SqlQuery.refJoinCondition(
+                          node.link, node.parent.alias, node.alias, UnaryOperator.identity())),
+              insideBranch);
+        }
+        return from.leftJoin(reducedBranch(node)).on(branchJoin(node));
+      }
+      return itemJoins(node, from, insideBranch);
+    }
+
+    private SelectJoinStep<Record> itemJoins(
+        Node node, SelectJoinStep<Record> from, boolean insideBranch) {
+      SelectJoinStep<Record> result = from;
       for (Item item : node.items) {
         if (item.unnestAlias != null) {
           result =
@@ -589,22 +791,123 @@ public class SqlCubeQuery extends QueryBean {
                   .on(trueCondition());
         }
         if (item.child != null) {
-          result = joins(item.child, result);
+          result = joins(item.child, result, insideBranch);
         }
       }
       return result;
     }
 
-    private org.jooq.Table<Record> measure(Node node) {
-      boolean direct = countsDirectly(node);
+    /**
+     * The branch of a list: its members and everything below, reduced to the distinct values the
+     * cube reads, with the foreign key to the parent.
+     */
+    private org.jooq.Table<Record> reducedBranch(Node top) {
+      List<Field<?>> select = new ArrayList<>();
+      List<Reference> refs = top.link.getRefBackColumn().getReferences();
+      for (int i = 0; i < refs.size(); i++) {
+        select.add(field(name(top.alias, refs.get(i).getColumnName())).as("f" + i));
+      }
+      keys.stream()
+          .filter(key -> branchOf(key.origin) == top)
+          .forEach(key -> select.add(key.expr.as(key.alias)));
+      boolean weighted = weighted(top);
+      List<GroupColumn> group = new ArrayList<>();
+      if (weighted) {
+        for (Reference ref : refs) {
+          group.add(
+              new GroupColumn(
+                  top, ref.getColumnName(), field(name(top.alias, ref.getColumnName()))));
+        }
+        keys.stream()
+            .filter(key -> branchOf(key.origin) == top)
+            .forEach(key -> group.add(new GroupColumn(key.owner, key.column, key.expr)));
+      }
+      for (Node node : counted) {
+        if (weighted && node == top) {
+          select.add(count().as(node.pkAliases.get(0)));
+        } else if (branchOf(node) == top) {
+          for (int i = 0; i < node.pk.size(); i++) {
+            select.add(node.pk.get(i).as(node.pkAliases.get(i)));
+          }
+          node.measures
+              .values()
+              .forEach(
+                  measure ->
+                      select.add(
+                          field(name(node.alias, measure.column.getName())).as(measure.flatAlias)));
+        }
+      }
+      SelectJoinStep<Record> from =
+          itemJoins(
+              top,
+              (weighted ? jooq.select(select) : jooq.selectDistinct(select)).from(memberRows(top)),
+              true);
+      SelectGroupByStep<Record> selected = from;
+      if (top.parent == root && rootsAreSelected()) {
+        selected = from.where(memberKeysIn(top));
+      }
+      Select<Record> reduced = weighted ? selected.groupBy(followIndexes(group)) : selected;
+      return reduced.asTable(top.branchAlias());
+    }
+
+    /**
+     * True when the branch holds only the counted list, once per member: its members can then be
+     * counted per root and key before they meet the root, and the root pass sums those counts.
+     */
+    private static Field<?> countOf(Field<Object> column, boolean weighted) {
+      return weighted ? field("cast(sum({0}) as bigint)", Long.class, column) : count(column);
+    }
+
+    private Node branchOfOnlyList() {
+      return nodes.stream().filter(Node::isList).findFirst().map(this::branchOf).orElse(null);
+    }
+
+    private boolean weighted(Node top) {
+      return top != null
+          && unnests == 0
+          && top.measures.isEmpty()
+          && merged.contains(top)
+          && !countsDirectly(root)
+          && counted.stream().filter(node -> branchOf(node) == top).count() == 1
+          && nodes.stream().filter(Node::isList).count() == 1;
+    }
+
+    private Condition branchJoin(Node top) {
+      List<Reference> refs = top.link.getRefBackColumn().getReferences();
+      List<Condition> same = new ArrayList<>();
+      for (int i = 0; i < refs.size(); i++) {
+        same.add(
+            col(top.branchAlias(), "f" + i)
+                .eq(field(name(top.parent.alias, refs.get(i).getReferencedColumnName()))));
+      }
+      return and(same);
+    }
+
+    /**
+     * The groups of one node, counted from the flat rows. The node's own pass also counts the
+     * merged nodes, so one pass over the flat rows serves them all.
+     */
+    private org.jooq.Table<Record> measure(Node node, List<Node> alongside) {
+      boolean direct = countsDirectly(node) || (node == root && weighted(branchOfOnlyList()));
       String source = direct ? FLAT : alias("d" + node.index, node.name());
       List<GroupColumn> group = new ArrayList<>();
       List<Field<?>> outerSelect = new ArrayList<>();
       for (Key key : keys) {
+        if (key.constant) {
+          outerSelect.add(inline(true).as(key.alias));
+          continue;
+        }
         group.add(new GroupColumn(key.owner, key.column, col(source, key.alias)));
         outerSelect.add(col(source, key.alias).as(key.alias));
       }
       outerSelect.add(count(col(source, node.pkAliases.get(0))).as(node.countAlias()));
+      for (Node other : alongside) {
+        outerSelect.add(
+            (direct
+                    ? countOf(col(source, other.pkAliases.get(0)), weighted(branchOf(other)))
+                    : field("cast(sum({0}) as bigint)", Long.class, col(source, other.partAlias())))
+                .as(other.countAlias()));
+      }
       for (Measure measure : node.measures.values()) {
         Field<Object> value = col(source, measure.flatAlias);
         if (measure.sum) {
@@ -614,16 +917,473 @@ public class SqlCubeQuery extends QueryBean {
           outerSelect.add(field("avg({0})", Object.class, value).as(measure.avgAlias));
         }
       }
-      org.jooq.Table<Record> from = direct ? table(name(FLAT)) : dedupe(node, source);
+      org.jooq.Table<Record> from = direct ? table(name(FLAT)) : dedupe(node, source, alongside);
       SelectJoinStep<Record> outer = jooq.select(outerSelect).from(from);
       List<Field<?>> ordered = followIndexes(group);
       Select<Record> measured = ordered.isEmpty() ? outer : outer.groupBy(ordered);
+      if (node == root && solo != null) {
+        measured = measured.unionAll(rootsWithoutMembers(alongside));
+      }
       return measured.asTable(node.measureAlias());
     }
 
-    private org.jooq.Table<Record> dedupe(Node node, String alias) {
+    /**
+     * A cube that counts roots per member of a list below a ref of a list: each distinct set of
+     * keys that the small side holds is looked up once in the members, and the counts are then
+     * mapped back to the rows that hold the set.
+     */
+    private PerVariable perVariable() {
+      List<Node> lists = nodes.stream().filter(Node::isList).toList();
+      if (nodes.stream().filter(Node::isMeasured).count() != 1
+          || lists.size() != 2
+          || !root.measures.isEmpty()) {
+        return null;
+      }
+      Node list = lists.get(0);
+      Node variables = lists.get(1);
+      Node ref = variables.parent;
+      boolean shape =
+          list.parent == root
+              && ref.parent == list
+              && !ref.isList()
+              && !ref.isFiltered()
+              && !variables.isFiltered()
+              && isRefbackByRef(list)
+              && !rootKeyReferences(list).isEmpty()
+              && ref.items.size() == 1
+              && list.items.stream().allMatch(item -> isMemberDimension(item, ref))
+              && variables.hasKind(Kind.LABEL)
+              && variables.items.stream().allMatch(item -> item.kind == Kind.LABEL)
+              && variables.link.isRefback()
+              && variables.link.getRefBackColumn().isRefArray()
+              && variables
+                  .link
+                  .getRefBackColumn()
+                  .getRefTableName()
+                  .equals(ref.table.getTableName())
+              && !hasArrayDimension();
+      List<KeyColumn> columns = shape ? keyColumns(ref, variables) : List.of();
+      if (columns.isEmpty()) {
+        return null;
+      }
+      List<Node> dims =
+          list.items.stream().map(item -> item.child).filter(child -> child != ref).toList();
+      return new PerVariable(list, ref, variables, dims, columns);
+    }
+
+    /** A shared key column that is also a root key column cannot put one root in two sets. */
+    private boolean uncoveredIsOneGroupPerRoot() {
+      List<String> rootColumns =
+          rootKeyReferences(perVariable.list()).stream().map(Reference::getColumnName).toList();
+      return perVariable.columns().stream()
+          .allMatch(column -> column.array() || rootColumns.contains(column.member()));
+    }
+
+    /** The ref to the sets, or a plain ref the members are also grouped by. */
+    private boolean isMemberDimension(Item item, Node ref) {
+      if (item.kind != Kind.LINK) {
+        return false;
+      }
+      Node child = item.child;
+      return child == ref
+          || (!child.isList()
+              && !child.isFiltered()
+              && !child.joined
+              && child.hasKind(Kind.LABEL)
+              && child.items.stream().allMatch(inner -> inner.kind == Kind.LABEL));
+    }
+
+    private boolean isDimension(Key key) {
+      return perVariable.dims().stream().anyMatch(dim -> isBelow(key.origin, dim));
+    }
+
+    private boolean isRootKey(Key key) {
+      return inRootSegment(key);
+    }
+
+    private boolean hasArrayDimension() {
+      return nodes.stream()
+          .flatMap(node -> node.items.stream())
+          .anyMatch(
+              item ->
+                  (item.kind == Kind.VALUE || item.isYear())
+                      && item.column.getColumnType().isArray());
+    }
+
+    /** The columns of the ref's key, when exactly one of them is the array of the variables. */
+    private List<KeyColumn> keyColumns(Node ref, Node variables) {
+      List<KeyColumn> columns = new ArrayList<>();
+      for (Field<?> keyField : ref.table.getPrimaryKeyFields()) {
+        Optional<Reference> member =
+            ref.link.getReferences().stream()
+                .filter(r -> r.getReferencedColumnName().equals(keyField.getName()))
+                .findFirst();
+        Optional<Reference> variable =
+            variables.link.getRefBackColumn().getReferences().stream()
+                .filter(r -> r.getReferencedColumnName().equals(keyField.getName()))
+                .findFirst();
+        if (member.isEmpty() || variable.isEmpty()) {
+          return List.of();
+        }
+        columns.add(
+            new KeyColumn(
+                member.get().getColumnName(),
+                variable.get().getColumnName(),
+                keyField.getName(),
+                !variable.get().isOverlappingRef()));
+      }
+      return columns.stream().filter(KeyColumn::array).count() == 1 ? columns : List.of();
+    }
+
+    private List<CommonTableExpression<?>> perVariableCtes() {
+      List<CommonTableExpression<?>> ctes = new ArrayList<>();
+      List<Field<?>> setColumns = new ArrayList<>();
+      List<Field<?>> covered = new ArrayList<>();
+      for (KeyColumn column : perVariable.columns()) {
+        Field<Object> variableField = field(name(SETS_SOURCE, column.variable()));
+        setColumns.add(variableField.as(column.variable()));
+        covered.add(
+            (column.array() ? field("unnest({0})", Object.class, variableField) : variableField)
+                .as(column.referenced()));
+      }
+      org.jooq.Table<Record> variableRows =
+          tableWithInheritanceJoin(perVariable.variables().table).as(SETS_SOURCE);
+      ctes.add(name(SETS).asMaterialized(jooq.selectDistinct(setColumns).from(variableRows)));
+      ctes.add(name(COVERED).asMaterialized(jooq.selectDistinct(covered).from(variableRows)));
+      ctes.add(name(UNCOVERED).asMaterialized(uncoveredSets()));
+      if (rootsAreSelected()) {
+        ctes.add(name(SELECTED).asMaterialized(jooq.select(asterisk()).from(rootRows())));
+      }
+      return ctes;
+    }
+
+    /** The rows of the ref that no row holding a set points at, shaped as one more set. */
+    private Select<Record> uncoveredSets() {
+      List<Field<?>> select = new ArrayList<>();
+      List<Field<?>> scalars = new ArrayList<>();
+      List<Condition> same = new ArrayList<>();
+      for (KeyColumn column : perVariable.columns()) {
+        Field<Object> own = field(name(REF_ROWS, column.referenced()));
+        same.add(own.eq(field(name(COVERED, column.referenced()))));
+        if (column.array()) {
+          select.add(field("array_agg({0})", Object.class, own).as(column.variable()));
+        } else {
+          select.add(own.as(column.variable()));
+          scalars.add(own);
+        }
+      }
+      return jooq.select(select)
+          .from(tableWithInheritanceJoin(perVariable.ref().table).as(REF_ROWS))
+          .where(notExists(DSL.select(one()).from(table(name(COVERED))).where(and(same))))
+          .groupBy(scalars);
+    }
+
+    private org.jooq.Table<Record> memberTable() {
+      return memberRows(perVariable.list());
+    }
+
+    private Field<Object> memberField(String column) {
+      return field(name(perVariable.list().alias, column));
+    }
+
+    private Condition memberOfRoot() {
+      return SqlQuery.refJoinCondition(
+          perVariable.list().link, root.alias, perVariable.list().alias, UnaryOperator.identity());
+    }
+
+    private boolean isBelow(Node node, Node ancestor) {
+      for (Node step = node; step != null; step = step.parent) {
+        if (step == ancestor) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    private Node segmentList() {
+      return perVariable.list();
+    }
+
+    private boolean inRootSegment(Key key) {
+      return !isBelow(key.origin, segmentList());
+    }
+
+    private SelectJoinStep<Record> rootSegment(SelectJoinStep<Record> from) {
+      SelectJoinStep<Record> result = from;
+      for (Item item : root.items) {
+        if (item.child != null && item.child != segmentList()) {
+          result = joins(item.child, result, false);
+        }
+      }
+      return result;
+    }
+
+    private org.jooq.Table<Record> perVariableMeasure() {
+      List<Select<Record>> arms = new ArrayList<>();
+      arms.add(setGroups(SETS));
+      arms.add(setGroups(UNCOVERED));
+      arms.add(rootsWithMember(true, false));
+      arms.add(rootsWithMember(false, false));
+      Select<Record> all = arms.get(0);
+      for (int i = 1; i < arms.size(); i++) {
+        all = all.unionAll(arms.get(i));
+      }
+      return all.asTable(root.measureAlias());
+    }
+
+    /** The roots per root dimension and per row that holds a set, from one lookup per set. */
+    private Select<Record> setGroups(String setsName) {
+      PerVariable shape = perVariable;
+      boolean variableRows = SETS.equals(setsName);
+      boolean oneSet = variableRows || uncoveredIsOneGroupPerRoot();
+      boolean needRoots = rootsAreSelected() || keys.stream().anyMatch(this::inRootSegment);
+      boolean countOnly = oneSet && !needRoots;
+      List<Field<?>> cellFields = new ArrayList<>();
+      List<Field<?>> cellKeys = new ArrayList<>();
+      for (Key key : keys) {
+        if (inRootSegment(key)) {
+          cellFields.add(key.expr.as(key.alias));
+          cellKeys.add(key.expr);
+        }
+      }
+      List<org.jooq.Table<Record>> dimTables = new ArrayList<>();
+      for (int i = 0; i < shape.dims().size(); i++) {
+        Node dim = shape.dims().get(i);
+        String dimAlias = DIM_PREFIX + i;
+        dimTables.add(tableWithInheritanceJoin(dim.table).as(dimAlias));
+        for (Key key : keys) {
+          if (key.origin == dim && key.column != null) {
+            Field<Object> value = field(name(dimAlias, dimTarget(dim, key.column)));
+            cellFields.add(value.as(key.alias));
+            cellKeys.add(value);
+          }
+        }
+      }
+      List<Condition> sameVariables = new ArrayList<>();
+      for (KeyColumn column : shape.columns()) {
+        String setColumn = SET_PREFIX + column.variable();
+        Field<Object> inSet = field(name(setsName, column.variable()));
+        if (variableRows) {
+          cellFields.add(inSet.as(setColumn));
+          cellKeys.add(inSet);
+        }
+        sameVariables.add(
+            col(CELLS, setColumn).eq(field(name(shape.variables().alias, column.variable()))));
+      }
+      if (oneSet && !countOnly) {
+        cellFields.add(count().as(CELL_COUNT));
+      }
+      List<Condition> inMember = new ArrayList<>();
+      for (KeyColumn column : shape.columns()) {
+        Field<Object> inSet = field(name(setsName, column.variable()));
+        inMember.add(
+            column.array()
+                ? condition("{0} = any({1})", memberField(column.member()), inSet)
+                : memberField(column.member()).eq(inSet));
+      }
+      List<Field<?>> rootKeyFields = new ArrayList<>();
+      List<Condition> sameRoot = new ArrayList<>();
+      List<Reference> rootRefs = rootKeyReferences(shape.list());
+      for (int i = 0; i < rootRefs.size(); i++) {
+        rootKeyFields.add(memberField(rootRefs.get(i).getColumnName()).as(MEMBER_KEY + i));
+        sameRoot.add(
+            field(name(root.alias, rootRefs.get(i).getReferencedColumnName()))
+                .eq(col(MEMBER_KEYS, MEMBER_KEY + i)));
+      }
+      for (Reference rootRef : rootRefs) {
+        inMember.add(memberField(rootRef.getColumnName()).isNotNull());
+      }
+      for (int i = 0; i < shape.dims().size(); i++) {
+        for (Reference ref : shape.dims().get(i).link.getReferences()) {
+          inMember.add(
+              memberField(ref.getColumnName())
+                  .eq(field(name(DIM_PREFIX + i, ref.getReferencedColumnName()))));
+        }
+      }
+      Select<Record> distinctMembers =
+          jooq.selectDistinct(rootKeyFields).from(memberTable()).where(and(inMember));
+      org.jooq.Table<?> members =
+          countOnly
+              ? lateral(
+                      jooq.select(count().as(CELL_COUNT))
+                          .from(distinctMembers.asTable(DISTINCT_MEMBERS)))
+                  .as(MEMBER_KEYS)
+              : lateral(distinctMembers).as(MEMBER_KEYS);
+      if (countOnly) {
+        cellFields.add(col(MEMBER_KEYS, CELL_COUNT).as(CELL_COUNT));
+      }
+      if (!oneSet) {
+        for (int i = 0; i < rootRefs.size(); i++) {
+          cellFields.add(col(MEMBER_KEYS, MEMBER_KEY + i).as(MEMBER_KEY + i));
+          cellKeys.add(col(MEMBER_KEYS, MEMBER_KEY + i));
+        }
+      }
+      SelectJoinStep<Record> cellRows =
+          (oneSet ? jooq.select(cellFields) : jooq.selectDistinct(cellFields))
+              .from(table(name(setsName)));
+      for (org.jooq.Table<Record> dimTable : dimTables) {
+        cellRows = cellRows.crossJoin(dimTable);
+      }
+      cellRows = cellRows.crossJoin(members);
+      if (needRoots) {
+        org.jooq.Table<Record> roots =
+            rootsAreSelected() ? table(name(SELECTED)).as(root.alias) : rootRows();
+        cellRows = rootSegment(cellRows.join(roots).on(and(sameRoot)));
+      }
+      Select<Record> cellSelect = cellRows;
+      if (countOnly) {
+        cellSelect = cellRows.where(col(MEMBER_KEYS, CELL_COUNT).gt(0L));
+      } else if (oneSet) {
+        cellSelect = cellRows.groupBy(cellKeys).having(count().gt(0));
+      }
+      org.jooq.Table<Record> cells = cellSelect.asTable(CELLS);
+      List<Field<?>> out = new ArrayList<>();
+      for (Key key : keys) {
+        out.add(setGroupKey(key, variableRows).as(key.alias));
+      }
+      if (variableRows) {
+        out.add(col(CELLS, CELL_COUNT).as(root.countAlias()));
+        return jooq.select(out)
+            .from(cells)
+            .join(memberRowsOf(shape.variables()))
+            .on(and(sameVariables));
+      }
+      if (oneSet) {
+        out.add(col(CELLS, CELL_COUNT).as(root.countAlias()));
+        return jooq.select(out).from(cells);
+      }
+      out.add(count().as(root.countAlias()));
+      List<Field<?>> rootKeys = new ArrayList<>();
+      keys.stream()
+          .filter(key -> inRootSegment(key) || isDimension(key))
+          .forEach(key -> rootKeys.add(col(CELLS, key.alias)));
+      SelectHavingStep<Record> merged = jooq.select(out).from(cells).groupBy(rootKeys);
+      return rootKeys.isEmpty() ? merged.having(count().gt(0)) : merged;
+    }
+
+    private org.jooq.Table<Record> memberRowsOf(Node node) {
+      return tableWithInheritanceJoin(node.table).as(node.alias);
+    }
+
+    private String dimTarget(Node dim, String memberColumn) {
+      for (Reference ref : dim.link.getReferences()) {
+        if (ref.getColumnName().equals(memberColumn)) {
+          return ref.getReferencedColumnName();
+        }
+      }
+      throw new IllegalStateException("Cube dimension column " + memberColumn + " has no target");
+    }
+
+    private Field<?> setGroupKey(Key key, boolean variableRows) {
+      if (inRootSegment(key) || isDimension(key)) {
+        return col(CELLS, key.alias);
+      }
+      if (key.origin != perVariable.variables()) {
+        return inline(true);
+      }
+      if (variableRows) {
+        return key.expr;
+      }
+      return key.presence ? inline(false) : inline((Object) null);
+    }
+
+    /** The roots with a member that has, or lacks, a ref row, and no row that holds a set. */
+    private Select<Record> rootsWithMember(boolean memberPresent, boolean refPresent) {
+      if (memberPresent && !perVariable.dims().isEmpty()) {
+        return rootsWithNullMemberPerDimension();
+      }
+      List<Field<?>> select = new ArrayList<>();
+      List<Field<?>> group = new ArrayList<>();
+      for (Key key : keys) {
+        if (inRootSegment(key)) {
+          select.add(key.expr.as(key.alias));
+          group.add(key.expr);
+        } else if (key.origin == perVariable.variables() || isDimension(key)) {
+          select.add((key.presence ? inline(false) : inline((Object) null)).as(key.alias));
+        } else {
+          boolean value = key.origin == perVariable.list() ? memberPresent : refPresent;
+          select.add(inline(value).as(key.alias));
+        }
+      }
+      select.add(count().as(root.countAlias()));
+      SelectConditionStep<Record> arm =
+          rootSegment(jooq.select(select).from(rootRows())).where(memberCondition(memberPresent));
+      return group.isEmpty() ? arm.having(count().gt(0)) : arm.groupBy(group);
+    }
+
+    /** Roots with a member that has no ref row, once per value of the member's other dimensions. */
+    private Select<Record> rootsWithNullMemberPerDimension() {
+      List<Field<?>> inner = new ArrayList<>();
+      List<Field<?>> select = new ArrayList<>();
+      List<Field<?>> group = new ArrayList<>();
+      List<Condition> absent = new ArrayList<>();
+      for (KeyColumn column : perVariable.columns()) {
+        absent.add(memberField(column.member()).isNull());
+      }
+      int next = 0;
+      for (Key key : keys) {
+        if (inRootSegment(key)) {
+          inner.add(key.expr.as(key.alias));
+          select.add(col(CELLS, key.alias).as(key.alias));
+          group.add(col(CELLS, key.alias));
+        } else if (isDimension(key)) {
+          inner.add(memberField(key.column).as(key.alias));
+          select.add(col(CELLS, key.alias).as(key.alias));
+          group.add(col(CELLS, key.alias));
+        } else if (key.origin == perVariable.variables()) {
+          select.add((key.presence ? inline(false) : inline((Object) null)).as(key.alias));
+        } else {
+          select.add(inline(key.origin == perVariable.list()).as(key.alias));
+        }
+      }
+      for (Reference ref : rootKeyReferences(perVariable.list())) {
+        inner.add(memberField(ref.getColumnName()).as(MEMBER_KEY + next++));
+      }
+      select.add(count().as(root.countAlias()));
+      org.jooq.Table<Record> cells =
+          rootSegment(
+                  jooq.selectDistinct(inner)
+                      .from(rootRows())
+                      .join(memberTable())
+                      .on(memberOfRoot()))
+              .where(or(absent))
+              .asTable(CELLS);
+      return jooq.select(select).from(cells).groupBy(group);
+    }
+
+    private Condition memberCondition(boolean memberPresent) {
+      List<Condition> absent = new ArrayList<>();
+      for (KeyColumn column : perVariable.columns()) {
+        absent.add(memberField(column.member()).isNull());
+      }
+      Condition filter = memberPresent ? or(absent) : DSL.trueCondition();
+      Select<?> inScope = DSL.select(one()).from(memberTable()).where(and(memberOfRoot(), filter));
+      return memberPresent ? exists(inScope) : notExists(inScope);
+    }
+
+    /** The selected roots that have no member in scope: one group, with every key empty. */
+    private Select<Record> rootsWithoutMembers(List<Node> alongside) {
+      List<Field<?>> select = new ArrayList<>();
+      for (Key key : keys) {
+        select.add((key.presence ? inline(false) : inline((Object) null)).as(key.alias));
+      }
+      select.add(count().as(root.countAlias()));
+      alongside.forEach(other -> select.add(inline(0L).as(other.countAlias())));
+      Condition memberless =
+          notExists(
+              DSL.select(one())
+                  .from(memberRows(solo))
+                  .where(
+                      SqlQuery.refJoinCondition(
+                          solo.link, root.alias, solo.alias, UnaryOperator.identity())));
+      return jooq.select(select).from(rootRows()).where(memberless).having(count().gt(0));
+    }
+
+    private org.jooq.Table<Record> dedupe(Node node, String alias, List<Node> alongside) {
       List<GroupColumn> group = new ArrayList<>();
-      keys.forEach(key -> group.add(new GroupColumn(key.owner, key.column, col(FLAT, key.alias))));
+      keys.stream()
+          .filter(key -> !key.constant)
+          .forEach(key -> group.add(new GroupColumn(key.owner, key.column, col(FLAT, key.alias))));
       for (int i = 0; i < node.pkAliases.size(); i++) {
         group.add(
             new GroupColumn(node.pkOwner, node.pkColumns.get(i), col(FLAT, node.pkAliases.get(i))));
@@ -632,7 +1392,17 @@ public class SqlCubeQuery extends QueryBean {
           .values()
           .forEach(measure -> group.add(new GroupColumn(null, null, col(FLAT, measure.flatAlias))));
       List<Field<?>> ordered = followIndexes(group);
-      return jooq.select(ordered).from(table(name(FLAT))).groupBy(ordered).asTable(alias);
+      List<Field<?>> select = new ArrayList<>(ordered);
+      alongside.forEach(
+          other ->
+              select.add(
+                  (weighted(branchOf(other))
+                          ? field(
+                              "cast(sum({0}) as bigint)",
+                              Long.class, col(FLAT, other.pkAliases.get(0)))
+                          : count(col(FLAT, other.pkAliases.get(0))))
+                      .as(other.partAlias())));
+      return jooq.select(select).from(table(name(FLAT))).groupBy(ordered).asTable(alias);
     }
 
     /**
@@ -664,13 +1434,16 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private boolean propagate(Node list, boolean onPath, Set<String> determined) {
-      if (!list.isList() || !list.link.isRefback() || !list.link.getRefBackColumn().isRef()) {
+      if (!isRefbackByRef(list)) {
         return false;
       }
       boolean changed = false;
       for (Reference ref : list.link.getRefBackColumn().getReferences()) {
         String member = field(name(list.alias, ref.getColumnName())).toString();
-        String parent = field(name(list.parent.alias, ref.getReferencedColumnName())).toString();
+        String parent =
+            solo != null && list.parent == root
+                ? member
+                : field(name(list.parent.alias, ref.getReferencedColumnName())).toString();
         if (determined.contains(parent)) {
           changed |= determined.add(member);
         }
@@ -733,11 +1506,12 @@ public class SqlCubeQuery extends QueryBean {
     /** Names the list steps, the cubeIndexes entries that would serve them, and ways out. */
     MolgenisException timeoutError() {
       List<String> steps = new ArrayList<>();
-      List<String> entries = new ArrayList<>();
+      List<String> missing = new ArrayList<>();
+      List<String> declared = new ArrayList<>();
       for (Node node : nodes) {
         if (node.isList()) {
           steps.add(node.parent.table.getTableName() + "." + node.link.getName());
-          suggestIndex(node).ifPresent(entries::add);
+          suggestIndex(node, missing, declared);
         }
       }
       return new MolgenisException(
@@ -747,30 +1521,77 @@ public class SqlCubeQuery extends QueryBean {
               + SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS
               + " seconds. List steps in the query: "
               + (steps.isEmpty() ? "none" : String.join(", ", steps))
-              + ". A cubeIndexes entry would serve it: "
-              + (entries.isEmpty() ? "none applies" : String.join("; ", entries))
-              + ". Add a filter to the cube, or split it per group: run one cube per value of a"
+              + "."
+              + indexAdvice(missing, declared)
+              + " Add a filter to the cube, or split it per group: run one cube per value of a"
               + " dimension.");
     }
 
-    private Optional<String> suggestIndex(Node node) {
-      Column lead = node.link.isRefback() ? node.link.getRefBackColumn() : null;
-      List<String> dimensions =
-          keys.stream()
-              .filter(key -> key.owner == node && key.dimension != null)
-              .map(key -> key.dimension)
-              .distinct()
-              .toList();
-      if (lead == null || dimensions.isEmpty()) {
-        return Optional.empty();
+    private String indexAdvice(List<String> missing, List<String> declared) {
+      StringBuilder advice = new StringBuilder();
+      if (!missing.isEmpty()) {
+        advice
+            .append(" A cubeIndexes entry would serve it: ")
+            .append(String.join("; ", missing))
+            .append(".");
       }
-      return Optional.of(
-          "table "
-              + node.table.getTableName()
-              + ": "
-              + String.join(",", dimensions)
-              + ","
-              + lead.getName());
+      if (!declared.isEmpty()) {
+        advice
+            .append(" Already declared, and not enough for this cube: ")
+            .append(String.join("; ", declared))
+            .append(".");
+      }
+      return advice.isEmpty() ? " No cubeIndexes entry applies." : advice.toString();
+    }
+
+    /** A year or an array dimension of the list is no plain column, so no index serves the keys. */
+    private boolean hasUnindexableKey(Node node) {
+      return keys.stream()
+          .filter(key -> key.dimension != null)
+          .filter(
+              key ->
+                  key.origin == node
+                      || (key.origin.parent == node && !key.origin.joined && !key.origin.isList()))
+          .anyMatch(key -> key.owner != node || key.column == null);
+    }
+
+    private List<String> entryDimensions(Node node) {
+      List<String> dimensions = new ArrayList<>();
+      if (perVariable != null && node == perVariable.list()) {
+        dimensions.add(perVariable.ref().link.getName());
+      }
+      keys.stream()
+          .filter(key -> key.owner == node && key.dimension != null)
+          .map(key -> key.dimension)
+          .filter(name -> !dimensions.contains(name))
+          .forEach(dimensions::add);
+      return dimensions;
+    }
+
+    /** Adds the entry for the node's keys to the declared or the missing list, if one can exist. */
+    private void suggestIndex(Node node, List<String> missing, List<String> declared) {
+      if (!isRefbackByRef(node)) {
+        return;
+      }
+      String lead = node.link.getRefBackColumn().getName();
+      List<String> dimensions = entryDimensions(node);
+      boolean stored =
+          dimensions.stream()
+              .map(node.table::getColumn)
+              .allMatch(column -> column != null && !column.isRefback());
+      if (dimensions.isEmpty() || !stored || hasUnindexableKey(node)) {
+        return;
+      }
+      String entry =
+          "table " + node.table.getTableName() + ": " + String.join(",", dimensions) + "," + lead;
+      boolean exists =
+          node.table.getCubeIndexEntries().stream()
+              .anyMatch(
+                  declaredEntry ->
+                      declaredEntry.get(declaredEntry.size() - 1).equals(lead)
+                          && new HashSet<>(declaredEntry.subList(0, declaredEntry.size() - 1))
+                              .equals(new HashSet<>(dimensions)));
+      (exists ? declared : missing).add(entry);
     }
 
     private Condition sameKeys(Node node) {
@@ -793,7 +1614,7 @@ public class SqlCubeQuery extends QueryBean {
       return and(same);
     }
 
-    private List<Field<?>> outputFields(List<Node> counted) {
+    private List<Field<?>> outputFields() {
       List<Field<?>> fields = new ArrayList<>();
       for (Key key : keys) {
         fields.add(col(root.measureAlias(), key.alias).as(key.alias));
@@ -820,7 +1641,8 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private Field<Object> countField(Node node) {
-      Field<Object> count = col(node.measureAlias(), node.countAlias());
+      Field<Object> count =
+          col(merged.contains(node) ? root.measureAlias() : node.measureAlias(), node.countAlias());
       return node == root ? count : coalesce(count, 0);
     }
 

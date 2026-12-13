@@ -770,6 +770,16 @@ class TestGraphqlCube {
   }
 
   @Test
+  void emptyNestedFilterOnARefback_selectsThePatientsWithAnySample() throws IOException {
+    JsonNode patients =
+        execute(patientsGraphql, "{Patients(filter:{samples:{type:{}}},orderby:{id:ASC}){id}}")
+            .get(PATIENTS);
+    List<String> ids = new ArrayList<>();
+    patients.forEach(patient -> ids.add(patient.get("id").asText()));
+    assertEquals(List.of("P1", "P2", "P3"), ids);
+  }
+
+  @Test
   void stringColumn_isNeverAGroupKeyAndSelectingItAtTheRootIsAnError() throws IOException {
     MolgenisException exception =
         assertThrows(
