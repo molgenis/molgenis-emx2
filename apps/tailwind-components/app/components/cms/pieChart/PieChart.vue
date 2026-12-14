@@ -24,7 +24,6 @@ const d3 = {
 import ChartTitle from "../../viz/ChartTitle.vue";
 import ChartLegend from "../../viz/ChartLegend/ChartLegend.vue";
 
-import { asRoundedString } from "../../../utils/viz/asRoundedString.ts";
 import { ColorPaletteGenerator } from "../../../utils/viz/ColorPaletteGenerator.ts";
 import type { IStatisticalCharts, IChartData } from "../../../../types/cms.ts";
 
@@ -53,6 +52,7 @@ const props = withDefaults(defineProps<IStatisticalCharts>(), {
   legendIsEnabled: true,
   legendIsHorizontal: true,
   showValuesOnLegendHoverEvent: true,
+  enableClickEvents: false,
   enableHoverEvents: true,
 });
 
@@ -95,7 +95,7 @@ const internalChartData = computed<IInternalPieChartData>(() => {
     valueLabels: Object.fromEntries(valueLabels),
   };
 
-  return output as IInternalPieChartData;
+  return output;
 });
 
 const arcGenerator = computed(() => {
@@ -179,28 +179,6 @@ const colorPalette = computed(() => {
   return palette.generator;
 });
 
-function addSliceEvents() {
-  const slices = chartArea.value
-    .selectAll("path.pie-segments")
-    .data(internalChartData.value.data);
-
-  if (props.enableClickEvents) {
-    slices.on("click", (_: Event, value: Record<string, any>) =>
-      onClick(value)
-    );
-  }
-
-  if (props.enableHoverEvents) {
-    slices
-      .on("mouseover", (_: Event, value: Record<string, any>) => {
-        onMouseOver(value.data[0]);
-      })
-      .on("mouseout", (_: Event, value: Record<string, any>) => {
-        onMouseOut(value.data[0]);
-      });
-  }
-}
-
 function calculatePolylinePoints(value: ArcItemData): string {
   const centroid = arcGenerator.value.centroid(value);
   const outerCircleCentroid = labelGenerator.value.centroid(value);
@@ -218,7 +196,6 @@ function renderChart() {
 
   const pieChart = createChartGenerator();
   generatorData.value = pieChart(Object.entries(internalChartData.value.data));
-  addSliceEvents();
 }
 
 onMounted(() => {
@@ -294,6 +271,9 @@ watch(
                   enableClickEvents || enableHoverEvents,
               }"
               :stroke="strokeColor ? strokeColor : undefined"
+              @click="enableClickEvents ? onClick(row) : null"
+              @mouseover="enableHoverEvents ? onMouseOver(row.data[0]) : null"
+              @mouseout="enableHoverEvents ? onMouseOut(row.data[0]) : null"
             />
             <polyline
               v-if="showPieChartValues || showPieChartLabels"
