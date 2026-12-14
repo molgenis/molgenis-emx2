@@ -409,22 +409,7 @@ function titleOf(panel: ICubePanel): string {
       No panels yet. Add a chart or a pivot table to start.
     </p>
 
-    <div v-for="panel in panels" :key="panel.id" class="flex flex-col gap-1">
-      <div class="flex justify-end gap-2">
-        <Button
-          type="text"
-          size="small"
-          label="Change dimension"
-          @click="openDialog(panel.id)"
-        />
-        <Button
-          type="text"
-          size="small"
-          label="Remove panel"
-          @click="remove(panel.id)"
-        />
-      </div>
-
+    <template v-for="panel in panels" :key="panel.id">
       <template v-if="isReady(panel)">
         <CubePanel
           v-if="panel.kind === 'chart'"
@@ -435,7 +420,22 @@ function titleOf(panel: ICubePanel): string {
           :offset="offsetsOf(panel.id).chart"
           @update:panel="replace"
           @update:offset="setOffset(panel.id, 'chart', $event)"
-        />
+        >
+          <template #actions>
+            <Button
+              type="text"
+              size="small"
+              label="Change dimension"
+              @click="openDialog(panel.id)"
+            />
+            <Button
+              type="text"
+              size="small"
+              label="Remove panel"
+              @click="remove(panel.id)"
+            />
+          </template>
+        </CubePanel>
         <CubePivotPanel
           v-else
           :panel="panel"
@@ -449,15 +449,53 @@ function titleOf(panel: ICubePanel): string {
           @update:rowOffset="setOffset(panel.id, 'rows', $event)"
           @update:columnOffset="setOffset(panel.id, 'columns', $event)"
           @expandNode="expand(panel.rows.rootTableId, $event)"
-        />
+        >
+          <template #actions>
+            <Button
+              type="text"
+              size="small"
+              label="Change dimension"
+              @click="openDialog(panel.id)"
+            />
+            <Button
+              type="text"
+              size="small"
+              label="Remove panel"
+              @click="remove(panel.id)"
+            />
+          </template>
+        </CubePivotPanel>
       </template>
-      <p v-else-if="pending > 0" role="status" class="text-record-value">
-        Loading {{ titleOf(panel) }}
-      </p>
-      <Message v-else :id="`cube-panel-${panel.id}-problem`" invalid>
-        {{ problemOf(panel) }}
-      </Message>
-    </div>
+      <section
+        v-else
+        class="flex flex-wrap items-center gap-x-4 gap-y-1 border border-theme rounded-3px p-4 bg-content text-record-value"
+        :aria-label="titleOf(panel)"
+      >
+        <p v-if="pending > 0" role="status" class="mr-auto">
+          Loading {{ titleOf(panel) }}
+        </p>
+        <Message
+          v-else
+          :id="`cube-panel-${panel.id}-problem`"
+          class="mr-auto"
+          invalid
+        >
+          {{ problemOf(panel) }}
+        </Message>
+        <Button
+          type="text"
+          size="small"
+          label="Change dimension"
+          @click="openDialog(panel.id)"
+        />
+        <Button
+          type="text"
+          size="small"
+          label="Remove panel"
+          @click="remove(panel.id)"
+        />
+      </section>
+    </template>
 
     <AddPanelDialog
       v-model:visible="dialogVisible"

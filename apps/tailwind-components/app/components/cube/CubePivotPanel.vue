@@ -449,10 +449,14 @@ function pickDimension(key: string, path: string[]) {
     :aria-labelledby="`${panelId}-title`"
     :aria-busy="loading"
   >
-    <header class="mb-2">
-      <h3 :id="`${panelId}-title`" class="text-record-heading font-bold">
+    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2">
+      <h3
+        :id="`${panelId}-title`"
+        class="text-record-heading font-bold mr-auto"
+      >
         {{ title }}
       </h3>
+      <slot name="actions" />
     </header>
 
     <div v-if="error" role="alert">

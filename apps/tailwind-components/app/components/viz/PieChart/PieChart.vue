@@ -26,7 +26,11 @@ interface ArcItemData {
   outerRadius: number;
 }
 
-const props = withDefaults(defineProps<PieCharts>(), {
+interface IPieChart extends PieCharts {
+  labelGap?: number;
+}
+
+const props = withDefaults(defineProps<IPieChart>(), {
   width: 250,
   height: 250,
   margins: 25,
@@ -40,6 +44,7 @@ const props = withDefaults(defineProps<PieCharts>(), {
   legendIsStacked: false,
   legendPosition: "top",
   legendHoverEventsAreEnabled: false,
+  labelGap: 0,
 });
 
 const emits = defineEmits(["slice-clicked"]);
@@ -85,10 +90,49 @@ function createChartGenerator() {
   return props.asDonutChart ? p.padAngle(1 / radius.value) : p;
 }
 
+function midAngle(value: ArcItemData): number {
+  return value.startAngle + (value.endAngle - value.startAngle) / 2;
+}
+
+const spreadLabelY = computed<Map<string, number>>(() => {
+  const spread = new Map<string, number>();
+  if (props.labelGap <= 0 || !chartData.value) return spread;
+  const limit = height.value / 2 - props.labelGap / 2;
+  for (const right of [true, false]) {
+    const side = chartData.value
+      .filter((row: ArcItemData) => midAngle(row) < Math.PI === right)
+      .map((row: ArcItemData & { data: PieDataEntry }) => ({
+        key: row.data[0],
+        y: labelGenerator.value.centroid(row)[1],
+      }))
+      .sort((a: { y: number }, b: { y: number }) => a.y - b.y);
+    for (let i = 1; i < side.length; i++) {
+      side[i].y = Math.max(side[i].y, side[i - 1].y + props.labelGap);
+    }
+    const last = side.length - 1;
+    if (last >= 0) side[last].y = Math.min(side[last].y, limit);
+    for (let i = last - 1; i >= 0; i--) {
+      side[i].y = Math.min(side[i].y, side[i + 1].y - props.labelGap);
+    }
+    side.forEach(({ key, y }: { key: string; y: number }) =>
+      spread.set(key, y)
+    );
+  }
+  return spread;
+});
+
+function labelY(value: ArcItemData & { data?: PieDataEntry }): number {
+  return (
+    spreadLabelY.value.get(value.data?.[0] ?? "") ??
+    labelGenerator.value.centroid(value)[1]
+  );
+}
+
 function setLabelPosition(value: ArcItemData) {
   const position = labelGenerator.value.centroid(value);
-  const angle = value.startAngle + (value.endAngle - value.startAngle) / 2;
+  const angle = midAngle(value);
   position[0] = radius.value * 0.99 * (angle < Math.PI ? 1 : -1);
+  position[1] = labelY(value);
   return position;
 }
 
@@ -157,6 +201,7 @@ function calculatePolylinePoints(value: ArcItemData): string {
   const labelPosition = labelGenerator.value.centroid(value);
   const angle = value.startAngle + (value.endAngle - value.startAngle) / 2;
   labelPosition[0] = radius.value * 0.95 * (angle < Math.PI ? 1 : -1);
+  labelPosition[1] = labelY(value);
   return `${centroid},${outerCircleCentroid},${labelPosition}`;
 }
 
