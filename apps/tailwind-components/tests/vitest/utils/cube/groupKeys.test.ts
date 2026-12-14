@@ -1,0 +1,72 @@
+import { describe, it, expect } from "vitest";
+import type { ICubeColumn } from "../../../../app/utils/cube/leaf";
+import { mapGroups } from "../../../../app/utils/cube/dimension";
+import { groupFilter } from "../../../../app/utils/cube/filter";
+import { buildCubeQuery } from "../../../../app/utils/cube/query";
+
+const radio = (keyIds?: string[], hasName = true): ICubeColumn => ({
+  id: "site",
+  label: "site",
+  columnType: "RADIO",
+  keyIds,
+  hasName,
+});
+
+describe("group id from the key of the row, label from its name else its key", () => {
+  const table: [
+    string,
+    ICubeColumn,
+    string,
+    Record<string, unknown>,
+    { id: string; label: string },
+    unknown
+  ][] = [
+    [
+      "default ontology: name is key and label",
+      { id: "site", label: "site", columnType: "RADIO" },
+      "{name}",
+      { name: "Active" },
+      { id: "Active", label: "Active" },
+      { site: { name: { equals: "Active" } } },
+    ],
+    [
+      "single key with a name: id is the key, label the name",
+      radio(["code"]),
+      "{_key_code:code name}",
+      { _key_code: "NL", name: "Netherlands" },
+      { id: "NL", label: "Netherlands" },
+      { site: { code: { equals: "NL" } } },
+    ],
+    [
+      "single key without a name: label is the key",
+      radio(["code"], false),
+      "{_key_code:code}",
+      { _key_code: "NL" },
+      { id: "NL", label: "NL" },
+      { site: { code: { equals: "NL" } } },
+    ],
+    [
+      "composite key: id holds every key in order",
+      radio(["org", "code"], false),
+      "{_key_org:org _key_code:code}",
+      { _key_org: "UMCG", _key_code: "A1" },
+      { id: '["UMCG","A1"]', label: "UMCG A1" },
+      { site: { org: { equals: "UMCG" }, code: { equals: "A1" } } },
+    ],
+  ];
+
+  it.each(table)("%s", (_, leaf, tail, row, group, filter) => {
+    expect(buildCubeQuery("Collections", [leaf])).toContain(
+      `site${tail} `.trimEnd()
+    );
+    const [mapped] = mapGroups([{ _count: 3, site: row }], ["site"]);
+    expect(mapped).toMatchObject({ ...group, count: 3 });
+    expect(groupFilter([leaf], group.id)).toEqual(filter);
+  });
+
+  it("orders the top 10 ties by the first key", () => {
+    expect(buildCubeQuery("Collections", [radio(["code"])])).toContain(
+      "{site:{code:ASC}}"
+    );
+  });
+});

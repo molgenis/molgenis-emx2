@@ -9,7 +9,7 @@ import {
   type ICubeParent,
 } from "./filter";
 import { isListColumn } from "./dimension";
-import { leafKind, leafTail, splitLeaf } from "./leaf";
+import { leafKind, leafTail, splitLeaf, termOrder } from "./leaf";
 
 export const CUBE_PAGE_SIZE = 10;
 
@@ -63,7 +63,7 @@ export function buildCubeQuery(
   const offset = options.offset ?? 0;
   const tiebreak = order(
     columns.map((column) => column.id),
-    tail ? "{name:ASC}" : "ASC"
+    tail ? termOrder(leaf) : "ASC"
   );
   const window = listed
     ? `limit:${offset + CUBE_PAGE_SIZE + 2},offset:0`

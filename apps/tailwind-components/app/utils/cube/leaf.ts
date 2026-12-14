@@ -1,6 +1,9 @@
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import { setNestedValue } from "../buildGqlFilter";
 
+export type ICubeColumn = IColumn & { keyIds?: string[]; hasName?: boolean };
+export const KEY_PREFIX = "_key_";
+
 export type LeafKind = "term" | "bool" | "enum" | "date" | "other";
 
 export function leafKind(columnType: ColumnType): LeafKind {
@@ -64,10 +67,23 @@ export function splitLeaf(columns: IColumn[]): {
   return { leaf, above: columns.slice(0, -1).map((column) => column.id) };
 }
 
-export function leafTail(leaf: IColumn): string {
+function keyTail(keyIds: string[], hasName: boolean | undefined): string {
+  const keys = keyIds.map((id) => `${KEY_PREFIX}${id}:${id}`);
+  return `{${[...keys, ...(hasName ? ["name"] : [])].join(" ")}}`;
+}
+
+export function termOrder(leaf: ICubeColumn): string {
+  return `{${leaf.keyIds?.[0] ?? "name"}:ASC}`;
+}
+
+export function keyValues(keyIds: string[], id: string): unknown[] {
+  return keyIds.length > 1 ? JSON.parse(id) : [id];
+}
+
+export function leafTail(leaf: ICubeColumn): string {
   switch (leafKind(leaf.columnType)) {
     case "term":
-      return "{name}";
+      return leaf.keyIds ? keyTail(leaf.keyIds, leaf.hasName) : "{name}";
     case "date":
       return "{from to}";
     case "bool":

@@ -1,6 +1,6 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { BOOL_LABELS } from "../filterUtils";
-import { leafKind } from "./leaf";
+import { KEY_PREFIX, leafKind } from "./leaf";
 import type { CubeValue, ICubeRow } from "../../../types/cube";
 
 export type PathKind = "split" | "overlap";
@@ -87,6 +87,16 @@ function groupOf(value: CubeValue): { id: string | null; label: string } {
   if (isRange(value)) {
     const label = rangeLabel(value);
     return { id: label, label };
+  }
+  const keys = Object.keys(value)
+    .filter((field) => field.startsWith(KEY_PREFIX))
+    .map((field) => value[field]);
+  if (keys.length > 0) {
+    const id = keys.length === 1 ? String(keys[0]) : JSON.stringify(keys);
+    return {
+      id,
+      label: typeof value.name === "string" ? value.name : keys.join(" "),
+    };
   }
   const name = value.name ?? firstScalar(value);
   if (typeof name !== "string") {

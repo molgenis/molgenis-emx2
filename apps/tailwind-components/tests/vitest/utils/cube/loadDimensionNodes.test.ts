@@ -45,6 +45,17 @@ const schemas: Record<string, ITableMetaData[]> = {
       { id: "countries", label: "countries", columnType: "ONTOLOGY_ARRAY" },
       { id: "design", label: "design", columnType: "ONTOLOGY" },
     ]),
+    table("catalogue-demo", "Visits", [
+      ref("site", "RADIO", "catalogue-demo", "Sites"),
+      ref("lab", "CHECKBOX", "catalogue-demo", "Labs"),
+    ]),
+    table("catalogue-demo", "Sites", [
+      { id: "code", label: "code", columnType: "STRING", key: 1 },
+      { id: "name", label: "name", columnType: "STRING" },
+    ]),
+    table("catalogue-demo", "Labs", [
+      { id: "name", label: "name", columnType: "STRING", key: 1 },
+    ]),
     table("catalogue-demo", "Secrets", [
       { id: "code", label: "code", columnType: "ONTOLOGY" },
     ]),
@@ -66,6 +77,7 @@ const cubeTypes: Record<string, Record<string, string>> = {
     publisher: "otherschema_Organisations_cube",
     secrets: "Secrets_cube",
   },
+  Visits_cube: { _count: "Int", site: "Sites_cube", lab: "Labs_cube" },
   Subpopulations_cube: { _count: "Int", countries: "Countries_cube" },
   otherschema_Organisations_cube: { _count: "Int", country: "Countries_cube" },
 };
@@ -107,6 +119,15 @@ const navigation = (
 ) => nodes.find((node) => node.id === id) as INavigationNode;
 
 describe("loadRootNodes", () => {
+  it("gives a radio or checkbox the key columns of the table it points at", async () => {
+    const nodes = await loadRootNodes("catalogue-demo", "Visits");
+    expect(nodes).toMatchObject([
+      { id: "site", keyIds: ["code"], hasName: true },
+      { id: "lab" },
+    ]);
+    expect(nodes[1]).not.toHaveProperty("keyIds");
+  });
+
   it("keeps what the cube type holds, as dimensions and lazy navigation, in column order", async () => {
     expect(await loadRootNodes("catalogue-demo", "Collections")).toEqual([
       {
