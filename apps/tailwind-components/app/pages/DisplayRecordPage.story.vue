@@ -1,7 +1,8 @@
 <template>
   <p class="pb-3 text-title">
-    Record pages built from the catalogue-demo schema's metadata, enhanced with
-    role and display in <code>app/demoTableConfigs.ts</code>.
+    Record pages built from the catalogue-demo schema's metadata, which carries
+    each column's display. <code>app/demoTableConfigs.ts</code> holds only the
+    routes.
   </p>
   <ul class="list-disc pl-5 text-title">
     <li v-for="link in links" :key="link.to">

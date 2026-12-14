@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
-import type { IRow } from "../../../../metadata-utils/src/types";
-import type { ListSeed } from "../../../types/recordConfig";
-import type { ColumnDisplay } from "../../../../metadata-utils/src/types";
+import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
+import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
 import {
   LABEL_COLUMN_ID,
   resolveDisplay,
@@ -25,12 +24,12 @@ const props = withDefaults(
   defineProps<{
     schemaId: string;
     tableId: string;
-    layout?: ColumnDisplay;
+    layout?: ColumnListDisplay;
     filter?: Record<string, unknown>;
     pageSize?: number;
     linkTo?: (row: IRow) => string;
     showEmpty?: boolean;
-    seed?: ListSeed;
+    columns?: IColumn[];
     rowLabel?: RowLabel;
   }>(),
   {
@@ -81,6 +80,13 @@ watch(
 
 let latestRequestId = 0;
 
+function keyOrder(columns: IColumn[]): Record<string, string> | undefined {
+  const keys = columns.filter((column) => column.key === 1);
+  return keys.length
+    ? Object.fromEntries(keys.map((column) => [column.id, "ASC"]))
+    : undefined;
+}
+
 // useId, not a random id: the key must match between server render and hydration.
 const instanceId = useId();
 const asyncDataKey = computed(
@@ -92,11 +98,8 @@ const { data, error } = useAsyncData(
   asyncDataKey,
   async () => {
     latestRequestId++;
-    if (props.seed && currentPage.value === 1) {
-      return props.seed;
-    }
     const columns =
-      props.seed?.columns ??
+      props.columns ??
       (await fetchTableMetadata(props.schemaId, props.tableId)).columns;
     const paginated = layoutMeta.value.paginated;
     const limit = paginated ? props.pageSize : layoutMeta.value.batchSize;
@@ -105,6 +108,7 @@ const { data, error } = useAsyncData(
       limit,
       offset,
       filter: props.filter,
+      orderby: keyOrder(columns),
       expandLevel: 1,
     });
     return {
@@ -174,6 +178,7 @@ async function loadMore() {
     limit: batchSize,
     offset,
     filter: props.filter,
+    orderby: keyOrder(fetchedColumns.value),
     expandLevel: 1,
   });
   if (requestId !== latestRequestId) {

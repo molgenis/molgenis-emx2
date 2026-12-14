@@ -7,9 +7,7 @@ import type {
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
 import RecordPage from "../../../../app/pages/display/record/[schemaId]/[...path].vue";
-import { tableConfigs } from "../../../../app/demoTableConfigs";
 import { deriveRecordQuery } from "../../../../app/utils/deriveRecordQuery";
-import { enhanceMetadata } from "../../../../app/utils/enhanceMetadata";
 
 const fetchGraphqlMock = vi.fn();
 const fetchMetadataMock = vi.fn();
@@ -44,6 +42,7 @@ const collections: ITableMetaData = {
       refTableId: "Subpopulations",
       refSchemaId: "demo",
       refBackId: "resource",
+      display: "TABLE",
     },
   ],
 };
@@ -63,7 +62,13 @@ const subpopulations: ITableMetaData = {
       refSchemaId: "demo",
       key: 1,
     },
-    { id: "name", label: "Name", columnType: "STRING", key: 1 },
+    {
+      id: "name",
+      label: "Name",
+      columnType: "STRING",
+      key: 1,
+      display: "TITLE",
+    },
   ],
 };
 
@@ -107,7 +112,7 @@ describe("record page", () => {
 
     expect(fetchGraphqlMock).toHaveBeenCalledWith(
       "demo",
-      deriveRecordQuery(enhanceMetadata(schema, tableConfigs), "Collections"),
+      deriveRecordQuery(schema, "Collections"),
       { filter: { id: { equals: "c1" } } }
     );
     expect(wrapper.text()).toContain("Cohort one");
@@ -115,6 +120,13 @@ describe("record page", () => {
       { label: "Collections", href: null },
       { label: "c1", href: "/display/record/demo/Collections/c1" },
     ]);
+  });
+
+  it("says there is no record when the query finds no match and returns null for the table", async () => {
+    fetchGraphqlMock.mockResolvedValue({ Collections: null });
+    const wrapper = await mountAt("Collections/missing");
+
+    expect(wrapper.text()).toContain("No record at Collections/missing.");
   });
 
   it("shows a Collections record's website and a contact button linking to its contact email, above the sections", async () => {
@@ -170,12 +182,15 @@ describe("record page", () => {
   });
 
   it("links a row in a nested list to the parent path, the column's route and the row key", async () => {
+    fetchTableDataMock.mockResolvedValue({
+      rows: [{ resource: { id: "c1" }, name: "pop1" }],
+      count: 1,
+    });
     fetchGraphqlMock.mockResolvedValue({
       Collections: [
         {
           id: "c1",
           subpopulations: [{ resource: { id: "c1" }, name: "pop1" }],
-          subpopulations_agg: { count: 1 },
         },
       ],
     });
@@ -202,6 +217,7 @@ describe("record page", () => {
           refTableId: "Organisations",
           refSchemaId: "other",
           refLabelDefault: "${name}",
+          display: "CARDS",
         },
       ],
     };
@@ -222,7 +238,6 @@ describe("record page", () => {
         {
           id: "c1",
           organisationsInvolved: [{ name: "UMCG" }],
-          organisationsInvolved_agg: { count: 1 },
         },
       ],
     });

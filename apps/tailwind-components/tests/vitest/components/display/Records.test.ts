@@ -81,6 +81,31 @@ describe("Records.vue", () => {
       expect(wrapper.findAll("tbody tr").length).toBe(3);
     });
 
+    it("orders every page by the key columns, so a page boundary never repeats or skips a row", async () => {
+      const keyed: IColumn[] = [
+        { ...nameColumn },
+        { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
+        ageColumn,
+      ];
+      fetchTableMetadataMock.mockResolvedValue({ id: "pet", columns: keyed });
+      fetchTableDataMock.mockResolvedValue({ rows: makeRows(3), count: 25 });
+      const wrapper = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", pageSize: 3 },
+      });
+      await flushPromises();
+
+      wrapper.findComponent(Pagination).vm.$emit("update", 2);
+      await flushPromises();
+
+      const orders = fetchTableDataMock.mock.calls.map(
+        ([, , options]) => options.orderby
+      );
+      expect(orders).toEqual([
+        { name: "ASC", ward: "ASC" },
+        { name: "ASC", ward: "ASC" },
+      ]);
+    });
+
     it("renders CARDS layout via the layout prop", async () => {
       const layout = "CARDS";
       const wrapper = mount(Records, {
@@ -123,17 +148,17 @@ describe("Records.vue", () => {
       expect(wrapper.findComponent(RecordsLinks).exists()).toBe(false);
     });
 
-    it("takes title and detail columns from the roles of the fetched columns", async () => {
+    it("takes title and detail columns from the displays of the fetched columns", async () => {
       fetchTableMetadataMock.mockResolvedValue({
         id: "pet",
         columns: [
-          { ...nameColumn, role: "TITLE" },
-          { ...ageColumn, role: "DETAIL" },
+          { ...nameColumn, display: "TITLE" },
+          { ...ageColumn, display: "DETAIL" },
           {
             id: "secret",
             label: "Secret",
             columnType: "STRING",
-            role: "INTERNAL",
+            display: "HIDDEN",
           },
         ],
       });
@@ -185,8 +210,8 @@ describe("Records.vue", () => {
       fetchTableMetadataMock.mockResolvedValue({
         id: "pet",
         columns: [
-          { ...nameColumn, role: "TITLE" },
-          { ...refColumn, role: "DETAIL" },
+          { ...nameColumn, display: "TITLE" },
+          { ...refColumn, display: "DETAIL" },
         ],
       });
       fetchTableDataMock.mockResolvedValue({
