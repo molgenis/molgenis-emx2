@@ -229,7 +229,7 @@ function deselectNode(node: ITreeNodeState, selection: Set<string>) {
   getAllDescendants(node).forEach((descendant) =>
     selection.delete(descendant.name)
   );
-  const lineage = [...getAllAncestors(node).reverse(), node];
+  const lineage = findOptionLineage(props.options, node.name);
   const coveringIndex = lineage.findIndex((relative) =>
     selection.has(relative.name)
   );
@@ -239,9 +239,21 @@ function deselectNode(node: ITreeNodeState, selection: Set<string>) {
     const nextOnPath = lineage[index + 1]!;
     selection.delete(ancestor.name);
     ancestor.children
-      .filter((child) => child.name !== nextOnPath.name)
+      ?.filter((child) => child.name !== nextOnPath.name)
       .forEach((child) => selection.add(child.name));
   }
+}
+
+function findOptionLineage(
+  options: CountedOption[],
+  name: string
+): CountedOption[] {
+  for (const option of options) {
+    if (option.name === name) return [option];
+    const lineageBelow = findOptionLineage(option.children ?? [], name);
+    if (lineageBelow.length > 0) return [option, ...lineageBelow];
+  }
+  return [];
 }
 
 function toggleExpand(node: ITreeNodeState) {
