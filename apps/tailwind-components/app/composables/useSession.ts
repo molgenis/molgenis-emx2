@@ -122,7 +122,9 @@ export const useSession = async (schemaId?: string) => {
    * Loads the roles and table permissions for a schema the session has none for yet,
    * for example after client-side navigation to another schema.
    */
-  async function loadPermissionsForSchema(otherSchemaId: string): Promise<void> {
+  async function loadPermissionsForSchema(
+    otherSchemaId: string
+  ): Promise<void> {
     if (!session.value || session.value.roles?.[otherSchemaId] !== undefined) {
       return;
     }
