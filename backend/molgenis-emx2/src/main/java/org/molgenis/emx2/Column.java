@@ -47,6 +47,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   private Semantic[] semantics = null; // absolute IRI or prefixed name
   private String[] profiles = null; // comma-separated strings
   private String[] allowedValues = null; // permitted values of ENUM/ENUM_ARRAY, in order
+  private ColumnDisplay display = null;
 
   private Boolean readonly = false;
   private String defaultValue = null;
@@ -164,6 +165,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     profiles = column.profiles;
     visible = column.visible;
     allowedValues = column.allowedValues;
+    display = column.display;
   }
 
   public TableMetadata getTable() {
@@ -194,6 +196,15 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
 
   public Column setFormLabel(String formLabel) {
     this.formLabel = formLabel;
+    return this;
+  }
+
+  public ColumnDisplay getDisplay() {
+    return display;
+  }
+
+  public Column setDisplay(ColumnDisplay display) {
+    this.display = display;
     return this;
   }
 
@@ -783,8 +794,14 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     if (getLabels().get("en") != null && !"".equals(getLabels().get("en").trim())) {
       return getLabels().get("en");
     } else {
-      return getName();
+      return capitalize(getName());
     }
+  }
+
+  static String capitalize(String name) {
+    return name == null || name.isEmpty()
+        ? name
+        : name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
   }
 
   public boolean hasDefaultValue() {
