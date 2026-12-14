@@ -412,7 +412,6 @@ const defaultSortedColumns = computed<IColumn[]>(() =>
   sortColumns([...columns.value])
 );
 
-// columns missing from the saved order (e.g. in an older link) are hidden and placed after their predecessor in the default order
 const orderedColumns = computed<ITableColumn[]>(() => {
   const defaultColumns = defaultSortedColumns.value;
   const columnById = new Map(
@@ -427,17 +426,28 @@ const orderedColumns = computed<ITableColumn[]>(() => {
   if (!columnsInSavedOrder.length) {
     return defaultColumns.map((column) => ({ column, visible: true }));
   }
+  return addMissingColumnsHiddenAfterPredecessor(
+    columnsInSavedOrder,
+    defaultColumns
+  );
+});
+
+function addMissingColumnsHiddenAfterPredecessor(
+  columnsInSavedOrder: ITableColumn[],
+  defaultColumns: IColumn[]
+): ITableColumn[] {
+  const columnsInOrder = [...columnsInSavedOrder];
   defaultColumns.forEach((column, index) => {
-    if (columnsInSavedOrder.some((item) => item.column === column)) {
+    if (columnsInOrder.some((item) => item.column === column)) {
       return;
     }
-    const previous = defaultColumns[index - 1];
+    const predecessor = defaultColumns[index - 1];
     const insertAt =
-      columnsInSavedOrder.findIndex((item) => item.column === previous) + 1;
-    columnsInSavedOrder.splice(insertAt, 0, { column, visible: false });
+      columnsInOrder.findIndex((item) => item.column === predecessor) + 1;
+    columnsInOrder.splice(insertAt, 0, { column, visible: false });
   });
-  return columnsInSavedOrder;
-});
+  return columnsInOrder;
+}
 
 const sortedVisibleColumns = computed<IColumn[]>(() =>
   orderedColumns.value
