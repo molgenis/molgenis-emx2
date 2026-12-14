@@ -7,6 +7,7 @@ import type {
   TableRow,
 } from "../../../../metadata-utils/src/types.ts";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
+import ActionMenuItem from "../../../../tailwind-components/app/components/table/control/ActionMenuItem.vue";
 import CellDetailModal from "../../../../tailwind-components/app/components/table/cellDetail/CellDetailModal.vue";
 import TableInteractive from "../../../../tailwind-components/app/components/table/TableInteractive.vue";
 import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
@@ -209,30 +210,33 @@ function roleDisplayName(row: TableRow): string {
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
   >
-    <template #row-action="{ row }">
-      <Button
+    <template #row-action="{ row, hide }">
+      <ActionMenuItem
         :id="`edit-role-${row._rowIdString}`"
-        iconOnly
-        type="inline"
         icon="edit"
-        :label="`Edit role: ${roleDisplayName(row)}`"
-        @click="openRoleModal('edit', rowToRole(row))"
+        label="Edit role"
+        @click="
+          hide();
+          openRoleModal('edit', rowToRole(row));
+        "
       />
-      <Button
+      <ActionMenuItem
         :id="`copy-role-${row._rowIdString}`"
-        iconOnly
-        type="inline"
         icon="copy"
-        :label="`Copy role: ${roleDisplayName(row)}`"
-        @click="openRoleModal('copy', rowToRole(row))"
+        label="Copy role"
+        @click="
+          hide();
+          openRoleModal('copy', rowToRole(row));
+        "
       />
-      <Button
+      <ActionMenuItem
         :id="`delete-role-${row._rowIdString}`"
-        iconOnly
-        type="inline"
         icon="trash"
-        :label="`Delete role: ${roleDisplayName(row)}`"
-        @click="showDeleteRoleConfirmation(rowToRole(row))"
+        label="Delete role"
+        @click="
+          hide();
+          showDeleteRoleConfirmation(rowToRole(row));
+        "
       />
     </template>
 

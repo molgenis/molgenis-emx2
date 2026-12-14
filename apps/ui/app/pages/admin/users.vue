@@ -6,6 +6,7 @@ import type {
   TableRow,
 } from "../../../../metadata-utils/src/types.ts";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
+import ActionMenuItem from "../../../../tailwind-components/app/components/table/control/ActionMenuItem.vue";
 import CellDetailModal from "../../../../tailwind-components/app/components/table/cellDetail/CellDetailModal.vue";
 import TableInteractive from "../../../../tailwind-components/app/components/table/TableInteractive.vue";
 import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
@@ -265,33 +266,36 @@ function rowToUser(row: TableRow): User {
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
   >
-    <template #row-action="{ row }">
-      <Button
+    <template #row-action="{ row, hide }">
+      <ActionMenuItem
         :id="`edit-user-${row.email}`"
-        iconOnly
-        type="inline"
         icon="edit"
-        :label="`Edit user: ${row.email}`"
-        @click="openEditUserModal(rowToUser(row))"
+        label="Edit user"
+        @click="
+          hide();
+          openEditUserModal(rowToUser(row));
+        "
       />
-      <Button
-        v-if="!SYSTEM_USERS.includes(rowToUser(row).email)"
-        :id="`delete-user-${row.email}`"
-        iconOnly
-        type="inline"
-        icon="trash"
-        :label="`Delete user: ${row.email}`"
-        @click="showDeleteUserConfirmation(rowToUser(row))"
-      />
-      <Button
+      <ActionMenuItem
         v-if="Array.isArray(row.tokens) && row.tokens.length"
         :id="`manage-tokens-${row.email}`"
-        type="inline"
-        size="tiny"
-        @click="openManageTokensModal(rowToUser(row))"
-      >
-        {{ row.tokens?.length }} tokens
-      </Button>
+        icon="list"
+        :label="`Manage tokens (${row.tokens?.length})`"
+        @click="
+          hide();
+          openManageTokensModal(rowToUser(row));
+        "
+      />
+      <ActionMenuItem
+        v-if="!SYSTEM_USERS.includes(rowToUser(row).email)"
+        :id="`delete-user-${row.email}`"
+        icon="trash"
+        label="Delete user"
+        @click="
+          hide();
+          showDeleteUserConfirmation(rowToUser(row));
+        "
+      />
     </template>
 
     <template #buttons>

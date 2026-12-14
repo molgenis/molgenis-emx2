@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { useDebounceFn, useElementSize } from "@vueuse/core";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  useSlots,
+  watch,
+} from "vue";
 import type {
   columnValue,
   IColumn,
@@ -24,7 +32,8 @@ import Button from "../Button.vue";
 import TableCellEMX2 from "./CellEMX2.vue";
 import RowControls from "./control/RowControls.vue";
 
-const STICKY_SELECT_COLUMN_WIDTH = 48;
+const SELECT_COLUMN_WIDTH = 48;
+const ROW_MENU_BUTTON_WIDTH = 40;
 
 const props = withDefaults(
   defineProps<{
@@ -51,9 +60,14 @@ const emit = defineEmits<{
   (event: "cellClicked", payload: cellPayload): void;
 }>();
 
-const selectColumnStyle = {
-  width: `${STICKY_SELECT_COLUMN_WIDTH}px`,
-};
+const slots = useSlots();
+const hasRowActions = computed(() => !!slots["row-action"]);
+const stickyColumnWidth = computed(
+  () => SELECT_COLUMN_WIDTH + (hasRowActions.value ? ROW_MENU_BUTTON_WIDTH : 0)
+);
+const selectColumnStyle = computed(() => ({
+  width: `${stickyColumnWidth.value}px`,
+}));
 
 const sidebarCollapsed = ref(false);
 const showStickyHeader = ref(false);
@@ -417,7 +431,7 @@ interface Permissions {
 
           <ScrollAreaHorizontal
             class="bg-table rounded-t-base"
-            :startInset="STICKY_SELECT_COLUMN_WIDTH"
+            :startInset="stickyColumnWidth"
             @scroll="handleStickyHeaderOffset"
           >
             <div
@@ -438,7 +452,7 @@ interface Permissions {
                   :showRolesColumn="features.showRolesColumn"
                   :isResizing="isResizing"
                   :columnWidths="columnWidths"
-                  :selectColumnWidth="STICKY_SELECT_COLUMN_WIDTH"
+                  :selectColumnWidth="stickyColumnWidth"
                   @sortRequested="handleSortRequest"
                   @startResize="startResize($event.event, $event.id)"
                 />
@@ -454,7 +468,7 @@ interface Permissions {
                 :showRolesColumn="features.showRolesColumn"
                 :isResizing="isResizing"
                 :columnWidths="columnWidths"
-                :selectColumnWidth="STICKY_SELECT_COLUMN_WIDTH"
+                :selectColumnWidth="stickyColumnWidth"
                 @sortRequested="handleSortRequest"
                 @startResize="startResize($event.event, $event.id)"
               />
@@ -474,15 +488,31 @@ interface Permissions {
                     class="sticky left-0 z-20 group-hover:z-40 w-12 h-13 py-0 px-2.5 align-middle after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover"
                     :style="selectColumnStyle"
                   >
-                    <Checkbox
-                      class="block mx-auto"
-                      :modelValue="selectedRows?.has(row._rowIdString)"
-                      @update:modelValue="toggleRowSelection(row)"
-                    />
-                    <div
-                      class="absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1"
-                    >
-                      <slot name="row-action" :row="row" />
+                    <div class="flex items-center justify-center gap-1">
+                      <Checkbox
+                        :modelValue="selectedRows?.has(row._rowIdString)"
+                        @update:modelValue="toggleRowSelection(row)"
+                      />
+                      <VDropdown
+                        v-if="hasRowActions"
+                        :distance="4"
+                        placement="bottom-start"
+                        :triggers="['click']"
+                      >
+                        <Button
+                          type="inline"
+                          icon="more-vert"
+                          :icon-only="true"
+                          label="Row actions"
+                        />
+                        <template #popper="{ hide }">
+                          <ul
+                            class="bg-form p-[10px] min-w-[200px] border border-form"
+                          >
+                            <slot name="row-action" :row="row" :hide="hide" />
+                          </ul>
+                        </template>
+                      </VDropdown>
                     </div>
                   </td>
 
