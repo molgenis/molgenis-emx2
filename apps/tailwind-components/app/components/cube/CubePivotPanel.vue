@@ -101,6 +101,7 @@ const rootTableId = computed(() => props.panel.rows.rootTableId);
 const rootLabel = computed(() => tableLabel(rootTableId.value));
 
 const title = ref("");
+const levelOffsets = ref<Record<string, number>>({});
 
 const atKey = (at: At) => JSON.stringify(at);
 const under = (entry: At, at: At) => at.every((id, i) => entry[i] === id);
@@ -249,7 +250,13 @@ function load(rowOffset: number, columnOffset: number) {
     const levels = await Promise.all([
       loadLevel([], rowColumns, [], topColumns, rowOffset),
       ...expansions.map(({ entry, parents }) =>
-        loadLevel(entry.at, props.resolve(entry.by), parents, topColumns, 0)
+        loadLevel(
+          entry.at,
+          props.resolve(entry.by),
+          parents,
+          topColumns,
+          levelOffsets.value[atKey(entry.at)] ?? 0
+        )
       ),
     ]);
     return {
@@ -269,10 +276,11 @@ const dataKey = computed(() =>
 );
 watchCube(
   () => dataKey.value,
-  () => props.panel.expanded,
+  () => [props.panel.expanded, levelOffsets.value],
   () => [props.rowOffset, props.columnOffset],
   () => {
     cache.clear();
+    levelOffsets.value = {};
     if (props.rowOffset !== 0) emit("update:rowOffset", 0);
     if (props.columnOffset !== 0) emit("update:columnOffset", 0);
   },
@@ -282,11 +290,25 @@ watchCube(
 const topLevel = computed(() => data.value?.levels.get(atKey([])));
 
 const axes = computed(() => [
-  ...(topLevel.value
-    ? [{ axis: "row" as const, noun: "Rows", ...topLevel.value.axis }]
-    : []),
+  ...[...(data.value?.levels.values() ?? [])].map((level) => ({
+    axis: "row" as const,
+    at: level.at,
+    noun: "Rows",
+    where: level.at.length ? ` under ${labelOfAt(level.at)}` : "",
+    of: level.at.length ? "" : ` of ${data.value?.total}`,
+    ...level.axis,
+  })),
   ...(data.value?.columns
-    ? [{ axis: "column" as const, noun: "Columns", ...data.value.columns }]
+    ? [
+        {
+          axis: "column" as const,
+          at: [] as At,
+          noun: "Columns",
+          where: "",
+          of: ` of ${data.value.total}`,
+          ...data.value.columns,
+        },
+      ]
     : []),
 ]);
 
@@ -320,7 +342,7 @@ const rowIndex = computed(() => {
           selectable: depth === 0 && canSelect(row),
           selected: depth === 0 && isPicked(row, props.panel.selected.rows),
           canExpand: canSelect(row),
-          zoom: depth === 0 && row.kind === "rest",
+          zoom: row.kind === "rest",
           expanded: open,
           cells: columns.map((column) =>
             formatCell(
@@ -404,13 +426,24 @@ function selectColumn(key: string) {
   }
 }
 
-function step(axis: "row" | "column", by: number) {
+const labelOfAt = (at: At) => at.map((id) => id ?? "none").join(" > ");
+
+function step(axis: "row" | "column", at: At, by: number) {
   if (loading.value) return;
-  if (axis === "row") {
+  if (at.length > 0) {
+    const key = atKey(at);
+    const offset = Math.max(0, (levelOffsets.value[key] ?? 0) + by);
+    levelOffsets.value = { ...levelOffsets.value, [key]: offset };
+  } else if (axis === "row") {
     emit("update:rowOffset", Math.max(0, props.rowOffset + by));
   } else {
     emit("update:columnOffset", Math.max(0, props.columnOffset + by));
   }
+}
+
+function zoomRow(key: string) {
+  const level = rowIndex.value.index.get(key)?.level;
+  if (level) step("row", level.at, CUBE_PAGE_SIZE);
 }
 
 function atOf(key: string): At | null {
@@ -420,9 +453,18 @@ function atOf(key: string): At | null {
     : null;
 }
 
+function forgetOffsetsUnder(at: At) {
+  levelOffsets.value = Object.fromEntries(
+    Object.entries(levelOffsets.value).filter(
+      ([key]) => !under(JSON.parse(key), at)
+    )
+  );
+}
+
 function collapseRow(key: string) {
   const at = atOf(key);
   if (!at) return;
+  forgetOffsetsUnder(at);
   emit("update:panel", {
     ...props.panel,
     expanded: props.panel.expanded.filter((entry) => !under(entry.at, at)),
@@ -433,6 +475,7 @@ function pickDimension(key: string, path: string[]) {
   const at = atOf(key);
   if (!at) return;
   const by: ICubeDimension = { rootTableId: rootTableId.value, path };
+  forgetOffsetsUnder(at);
   emit("update:panel", {
     ...props.panel,
     expanded: [
@@ -470,17 +513,19 @@ function pickDimension(key: string, path: string[]) {
         than the total.
       </p>
       <div
-        v-for="{ axis, noun, whole } in axes.filter((a) => a.whole !== null)"
-        :key="axis"
+        v-for="{ axis, at, noun, where, of, whole } in axes.filter(
+          (a) => a.whole !== null
+        )"
+        :key="`${axis}${atKey(at)}`"
         class="flex items-center gap-4 mb-2"
       >
-        <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
+        <p>{{ noun }}{{ where }} within the other {{ whole }}{{ of }}</p>
         <Button
           type="text"
           size="small"
-          :label="`Back to previous ${noun.toLowerCase()}`"
+          :label="`Back to previous ${noun.toLowerCase()}${where}`"
           :disabled="loading"
-          @click="step(axis, -CUBE_PAGE_SIZE)"
+          @click="step(axis, at, -CUBE_PAGE_SIZE)"
         />
       </div>
       <PivotTable
@@ -493,8 +538,8 @@ function pickDimension(key: string, path: string[]) {
         @selectRow="selectRow"
         @selectColumn="selectColumn"
         @collapseRow="collapseRow"
-        @zoomRow="step('row', CUBE_PAGE_SIZE)"
-        @zoomColumn="step('column', CUBE_PAGE_SIZE)"
+        @zoomRow="zoomRow"
+        @zoomColumn="step('column', [], CUBE_PAGE_SIZE)"
       >
         <template #pick="{ rowKey, close }">
           <DimensionTree
@@ -508,14 +553,17 @@ function pickDimension(key: string, path: string[]) {
         </template>
       </PivotTable>
       <div class="flex gap-4 mt-2">
-        <template v-for="{ axis, noun, hasMore } in axes" :key="axis">
+        <template
+          v-for="{ axis, at, noun, where, hasMore } in axes"
+          :key="`${axis}${atKey(at)}`"
+        >
           <Button
             v-if="hasMore"
             type="text"
             size="small"
-            :label="`Show more ${noun.toLowerCase()}`"
+            :label="`Show more ${noun.toLowerCase()}${where}`"
             :disabled="loading"
-            @click="step(axis, CUBE_PAGE_SIZE)"
+            @click="step(axis, at, CUBE_PAGE_SIZE)"
           />
         </template>
       </div>
