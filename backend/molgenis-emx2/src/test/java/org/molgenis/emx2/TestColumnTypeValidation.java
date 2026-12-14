@@ -5,9 +5,9 @@ import static org.molgenis.emx2.ColumnType.*;
 
 import org.junit.jupiter.api.Test;
 
-public class TestColumnTypeValidation {
+class TestColumnTypeValidation {
   @Test
-  public void testEmailValidation() {
+  void testEmailValidation() {
     try {
       EMAIL.validate("test");
     } catch (MolgenisException e) {
@@ -21,7 +21,7 @@ public class TestColumnTypeValidation {
   }
 
   @Test
-  public void testHyperlinkValidation() {
+  void testHyperlinkValidation() {
     try {
       HYPERLINK.validate("test");
     } catch (MolgenisException e) {
@@ -53,7 +53,7 @@ public class TestColumnTypeValidation {
   }
 
   @Test
-  public void testNonNegativeIntValidation() {
+  void testNonNegativeIntValidation() {
     try {
       NON_NEGATIVE_INT.validate(-1);
     } catch (MolgenisException e) {
