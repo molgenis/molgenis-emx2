@@ -86,7 +86,7 @@ test.describe("filter sidebar", () => {
     const value = await searchInput.inputValue();
     expect(value).toBe("test");
 
-    await expect(page).toHaveURL(/[?&]search=test/);
+    await expect(page).toHaveURL(/[?&]_search=test/);
     expect(page.url()).not.toMatch(/mg_search=/);
     await page.reload();
     await expect(searchInput).toHaveValue("test");
@@ -131,7 +131,7 @@ test.describe("filter sidebar", () => {
       .getByText("table")
       .click();
 
-    await expect(page).toHaveURL(/[?&]sort=table(&|$)/);
+    await expect(page).toHaveURL(/[?&]_sort=table(&|$)/);
     await page.waitForLoadState("networkidle");
     await expect(rows.first()).toBeVisible();
     await expect(page.getByText(/NaN/)).toHaveCount(0);
@@ -428,7 +428,7 @@ test.describe("filter sidebar", () => {
   test("pagination OF count decreases but stays visible when filter leaves >pageSize results", async ({
     page,
   }) => {
-    await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
+    await page.goto(`${route}catalogue-demo/Resources?_pagesize=10`);
     await page.waitForTimeout(8000);
 
     // Wait for main heading to appear, indicating page has loaded
@@ -518,7 +518,7 @@ test.describe("filter sidebar", () => {
   test("filtering by a low-count country leaves ≤pageSize results: pagination collapses to a single page", async ({
     page,
   }) => {
-    await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
+    await page.goto(`${route}catalogue-demo/Resources?_pagesize=10`);
     await page.waitForTimeout(8000);
 
     // Wait for main heading to appear, indicating page has loaded

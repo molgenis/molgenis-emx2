@@ -21,14 +21,8 @@ const REF_TYPES = new Set([
 
 const MULTI_VALUE_SEPARATOR = "|";
 const RESERVED_PREFIX = "mg_";
-export const SEARCH_PARAM = "search";
-export const TABLE_SETTING_PARAMS = [
-  "sort",
-  "page",
-  "pagesize",
-  "columns",
-  SEARCH_PARAM,
-];
+const TABLE_SETTING_PREFIX = "_";
+export const SEARCH_PARAM = `${TABLE_SETTING_PREFIX}search`;
 const LIKE_SUFFIX = "~like";
 
 function extractStringKey(v: unknown, depth = 0): string {
@@ -265,7 +259,10 @@ export function parseFiltersFromUrl(
       continue;
     }
 
-    if (key.startsWith(RESERVED_PREFIX) || TABLE_SETTING_PARAMS.includes(key)) {
+    if (
+      key.startsWith(RESERVED_PREFIX) ||
+      key.startsWith(TABLE_SETTING_PREFIX)
+    ) {
       continue;
     }
 

@@ -280,9 +280,9 @@ describe("serializeFiltersToUrl", () => {
     expect(result).toEqual({});
   });
 
-  it("serializes search with the search key", () => {
+  it("serializes search with the _search key", () => {
     const result = serializeFiltersToUrl(new Map(), "test search", columns);
-    expect(result).toEqual({ search: "test search" });
+    expect(result).toEqual({ _search: "test search" });
   });
 
   it("serializes filters", () => {
@@ -299,7 +299,7 @@ describe("serializeFiltersToUrl", () => {
       ["name", { operator: "like", value: ["John"] }],
     ]);
     const result = serializeFiltersToUrl(filters, "test", columns);
-    expect(result).toEqual({ search: "test", name: "John" });
+    expect(result).toEqual({ _search: "test", name: "John" });
   });
 
   it("skips unknown columns", () => {
@@ -374,8 +374,8 @@ describe("parseFiltersFromUrl", () => {
     expect(result.search).toBe("");
   });
 
-  it("parses search from the search param", () => {
-    const result = parseFiltersFromUrl({ search: "test" }, columns);
+  it("parses search from the _search param", () => {
+    const result = parseFiltersFromUrl({ _search: "test" }, columns);
     expect(result.search).toBe("test");
     expect(result.filters.size).toBe(0);
   });
@@ -398,23 +398,25 @@ describe("parseFiltersFromUrl", () => {
 
   it("skips reserved params (mg_*)", () => {
     const result = parseFiltersFromUrl(
-      { search: "test", mg_page: "2", mg_limit: "10" },
+      { _search: "test", mg_page: "2", mg_limit: "10" },
       columns
     );
     expect(result.search).toBe("test");
     expect(result.filters.size).toBe(0);
   });
 
-  it("skips table settings, also when a column has the same id", () => {
+  it("skips table settings and reads a column named like a setting as a filter", () => {
     const result = parseFiltersFromUrl(
-      { sort: "-name", page: "2", pagesize: "50", columns: "name,age" },
-      [
-        ...columns,
-        { id: "columns", columnType: "STRING" },
-        { id: "page", columnType: "INT" },
-      ]
+      {
+        _sort: "-name",
+        _page: "2",
+        _pagesize: "50",
+        _columns: "name,age",
+        page: "3",
+      },
+      [...columns, { id: "page", columnType: "INT" }]
     );
-    expect(result.filters.size).toBe(0);
+    expect([...result.filters.keys()]).toEqual(["page"]);
   });
 
   it("skips unknown columns", () => {

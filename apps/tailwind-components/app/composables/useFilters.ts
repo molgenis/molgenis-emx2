@@ -32,7 +32,6 @@ import {
   serializeFiltersToUrl,
   parseFiltersFromUrl,
   SEARCH_PARAM,
-  TABLE_SETTING_PARAMS,
 } from "../utils/filterUrlParams";
 import {
   fetchCounts,
@@ -79,9 +78,7 @@ export function preserveExternalQueryParams(
   for (const [key, value] of Object.entries(query)) {
     if (key === SEARCH_PARAM) continue;
     const firstSegment = key.split(".")[0] ?? key;
-    if (columnIds.has(firstSegment) && !TABLE_SETTING_PARAMS.includes(key)) {
-      continue;
-    }
+    if (columnIds.has(firstSegment)) continue;
     preserved[key] = value;
   }
   return preserved;
