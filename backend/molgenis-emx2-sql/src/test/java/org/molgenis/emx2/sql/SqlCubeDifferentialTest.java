@@ -15,6 +15,9 @@ import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Operator.IS_NULL;
+import static org.molgenis.emx2.Operator.LIKE;
+import static org.molgenis.emx2.Operator.MATCH_ANY_INCLUDING_CHILDREN;
+import static org.molgenis.emx2.Operator.NOT_EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -51,6 +54,7 @@ class SqlCubeDifferentialTest {
   private static final String VARIABLES = BASE + "_variables";
   private static final String COMPOSITE = BASE + "_composite";
   private static final String SHARED = BASE + "_shared";
+  private static final String CHILDLESS = BASE + "_childless";
   private static final String COUNT = "_count";
   private static final String SUM = "_sum";
   private static final String AVG = "_avg";
@@ -123,6 +127,45 @@ class SqlCubeDifferentialTest {
     createVariables();
     createComposite();
     createShared();
+    createChildless();
+  }
+
+  private static void createChildless() {
+    database.dropSchemaIfExists(CHILDLESS);
+    Schema schema = database.createSchema(CHILDLESS);
+    schema.create(
+        table(PATIENTS, column(ID).setPkey(), column(ALIVE).setType(BOOL)),
+        table(
+            SAMPLES_TABLE, column(ID).setPkey(), column(PERSON).setType(REF).setRefTable(PATIENTS)),
+        table(
+            "Aliquots",
+            column(ID).setPkey(),
+            column(SAMPLE).setType(REF).setRefTable(SAMPLES_TABLE),
+            column(FROZEN).setType(BOOL)));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column(SAMPLES).setType(REFBACK).setRefTable(SAMPLES_TABLE).setRefBack(PERSON));
+    schema
+        .getTable(SAMPLES_TABLE)
+        .getMetadata()
+        .add(column(ALIQUOTS).setType(REFBACK).setRefTable("Aliquots").setRefBack(SAMPLE));
+    schema
+        .getTable(PATIENTS)
+        .insert(
+            row(ID, "P1", ALIVE, true), row(ID, "P2", ALIVE, true), row(ID, "P3", ALIVE, false));
+    schema
+        .getTable(SAMPLES_TABLE)
+        .insert(
+            row(ID, "s1", PERSON, "P1"),
+            row(ID, "s2", PERSON, "P1"),
+            row(ID, "s3", PERSON, "P1"),
+            row(ID, "s4", PERSON, "P2"),
+            row(ID, "s5", PERSON, "P2"));
+    schema
+        .getTable("Aliquots")
+        .insert(
+            row(ID, "a1", SAMPLE, "s1", FROZEN, true), row(ID, "a2", SAMPLE, "s1", FROZEN, true));
   }
 
   private static void createClinic() {
@@ -653,6 +696,10 @@ class SqlCubeDifferentialTest {
     return new Case(name, COMPOSITE, INSTRUMENTS, shape, build);
   }
 
+  private static Case childless(String name, Shape shape, UnaryOperator<Query> build) {
+    return new Case(name, CHILDLESS, PATIENTS, shape, build);
+  }
+
   private static Case shared(String name, Shape shape, UnaryOperator<Query> build) {
     return new Case(name, SHARED, PARTICIPANTS, shape, build);
   }
@@ -668,7 +715,9 @@ class SqlCubeDifferentialTest {
             arrayDimensionCubes(),
             impliedFilterCubes(),
             binCubes(),
-            levelCubes())
+            levelCubes(),
+            expandedFilterCubes(),
+            uniqueRowCubes())
         .flatMap(Arrays::stream);
   }
 
@@ -1102,6 +1151,122 @@ class SqlCubeDifferentialTest {
               q.select(s(COUNT), s(AGE), s(SAMPLES, s(COUNT), s(RECEIVED)))
                   .orderBy(orderBy(AGE, Order.DESC, "samples.received", Order.DESC))
                   .limit(4)),
+    };
+  }
+
+  private static Case[] expandedFilterCubes() {
+    return new Case[] {
+      clinic(
+          "expanded terms: top filter on an ontology_array",
+          Shape.DIRECT,
+          q ->
+              q.select(s(COUNT), s(ALIVE))
+                  .where(f(DISEASES, MATCH_ANY_INCLUDING_CHILDREN, "heart", "diabetes"))),
+      clinic(
+          "expanded terms: top filter on an ontology, a term without children",
+          Shape.DIRECT,
+          q ->
+              q.select(s(COUNT), s(ALIVE))
+                  .where(f(DISEASE, MATCH_ANY_INCLUDING_CHILDREN, "cardio", "hypertension"))),
+      clinic(
+          "expanded terms: a term the ontology does not hold matches nothing",
+          Shape.DIRECT,
+          q ->
+              q.select(s(COUNT), s(ALIVE))
+                  .where(f(DISEASES, MATCH_ANY_INCLUDING_CHILDREN, "unknown"))),
+      clinic(
+          "expanded terms: nested filter below a list, and its node filter",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(DXS, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))
+                  .where(f(SAMPLES, f(DXS, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))),
+      clinic(
+          "expanded terms: nested filter on an ontology below a list, only as a top filter",
+          Shape.BRANCH,
+          q ->
+              q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))
+                  .where(f(SAMPLES, f(DX, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))),
+      clinic(
+          "foreign key: filter on the key of an ontology, and of a ref",
+          Shape.DIRECT,
+          q ->
+              q.select(s(COUNT), s(ALIVE))
+                  .where(
+                      f(DISEASE, f(NAME, EQUALS, "cardio", "hypertension")),
+                      f(WARD, f(NAME, EQUALS, "w1", "w2")))),
+      clinic(
+          "foreign key: not_equals keeps its lookup",
+          Shape.DIRECT,
+          q -> q.select(s(COUNT), s(ALIVE)).where(f(WARD, f(NAME, NOT_EQUALS, "w1")))),
+      clinic(
+          "foreign key: like keeps its lookup",
+          Shape.DIRECT,
+          q -> q.select(s(COUNT), s(ALIVE)).where(f(DISEASE, f(NAME, LIKE, "%hyp%")))),
+      clinic(
+          "foreign key: key filter below a list, equal to the top filter",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(NAME, EQUALS, TUMOUR, "orphanOnly"))))
+                  .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR, "orphanOnly"))))),
+      clinic(
+          "foreign key: a filter on another column of the referenced row keeps its lookup",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(MALIGNANT, EQUALS, true))))
+                  .where(f(SAMPLES, f(TYPE, f(MALIGNANT, EQUALS, true))))),
+    };
+  }
+
+  private static Case[] uniqueRowCubes() {
+    return new Case[] {
+      keys(
+          "unique rows: composite key list with a measure",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(AVG, s(WEIGHT)), s(TYPE, s(NAME))))),
+      childless(
+          "unique rows: members without a key of their own, a counted list below, several without it",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(ALIQUOTS, s(COUNT), s(FROZEN))))),
+      clinic(
+          "unique rows: list with a measure and a ref below it",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(MALIGNANT))))),
+      clinic(
+          "unique rows: list with a measure and a list below it keeps its distinct",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(ALIQUOTS, s(FROZEN))))),
+      clinic(
+          "unique rows: a list that is not counted keeps its distinct",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(TYPE, s(NAME))))),
+      clinic(
+          "unique rows: list with a measure and an array value keeps its distinct",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(MARKS)))),
     };
   }
 

@@ -484,6 +484,7 @@ public class SqlCubeQuery extends QueryBean {
 
   private final class Plan {
     final DSLContext jooq = schema.getJooq();
+    final SqlCubeFilter filters = new SqlCubeFilter(jooq, schema.getDatabase());
     final List<Node> nodes = new ArrayList<>();
     final List<Key> keys = new ArrayList<>();
     final SqlTableMetadata rootTable;
@@ -493,16 +494,18 @@ public class SqlCubeQuery extends QueryBean {
     final List<Node> counted;
     final List<Node> merged;
     final List<Node> implied;
+    final Filter topFilter;
     final Filter rootFilter;
     int unnests;
 
     Plan(SqlTableMetadata rootTable) {
       this.rootTable = rootTable;
+      this.topFilter = resolved(rootTable, getFilter());
       this.root = parse(rootTable, getSelect(), null, null);
       this.perVariable = generic ? null : perVariable();
       this.solo = perVariable == null && !generic ? soloBranch() : null;
       this.implied = perVariable == null && !generic ? impliedLists() : List.of();
-      this.rootFilter = withoutImplied(getFilter(), implied);
+      this.rootFilter = withoutImplied(topFilter, implied);
       assign(root);
       this.counted = nodes.stream().filter(Node::isMeasured).toList();
       this.merged = mergedNodes();
@@ -575,9 +578,13 @@ public class SqlCubeQuery extends QueryBean {
           .toList();
     }
 
+    private Filter resolved(TableMetadata table, Filter filter) {
+      return generic ? filter : filters.resolve(table, filter);
+    }
+
     Node parse(TableMetadata table, SelectColumn select, Column link, Node parent) {
       checkViewable(table);
-      Node node = new Node(nodes.size(), table, link, parent, select.getFilter());
+      Node node = new Node(nodes.size(), table, link, parent, resolved(table, select.getFilter()));
       node.level = checkedLevel(link, select.getLevel());
       nodes.add(node);
       for (SelectColumn sub : select.getSubselect()) {
@@ -1008,7 +1015,7 @@ public class SqlCubeQuery extends QueryBean {
                   child != null
                       && child.isFiltered()
                       && isRefbackByRef(child)
-                      && getFilter().getSubfilters().stream()
+                      && topFilter.getSubfilters().stream()
                           .anyMatch(top -> isTopFilterOf(top, child)))
           .toList();
     }
@@ -1225,6 +1232,36 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     /**
+     * True when the select list of a branch holds the whole primary key of every list at its
+     * leaves, and no join repeats a row: a distinct then removes at most the repeats of members
+     * without a member below them, which the later grouping removes as well.
+     */
+    private boolean hasUniqueRows(Node top) {
+      return rowsAreKeyed(top);
+    }
+
+    private boolean rowsAreKeyed(Node node) {
+      for (Item item : node.items) {
+        Node child = item.child;
+        boolean keyed =
+            item.unnestAlias == null
+                && (child == null
+                    || (!child.arrayDimension && child.arrayBack == null && rowsAreKeyed(child)));
+        if (!keyed) {
+          return false;
+        }
+      }
+      return !node.isList() || counted.contains(node) || hasListBelow(node);
+    }
+
+    private static boolean hasListBelow(Node node) {
+      return node.items.stream()
+          .map(item -> item.child)
+          .filter(Objects::nonNull)
+          .anyMatch(child -> child.isList() || hasListBelow(child));
+    }
+
+    /**
      * The branch of a list: its members and everything below, reduced to the distinct values the
      * cube reads, with the foreign key to the parent.
      */
@@ -1267,7 +1304,8 @@ public class SqlCubeQuery extends QueryBean {
       SelectJoinStep<Record> from =
           itemJoins(
               top,
-              (weighted ? jooq.select(select) : jooq.selectDistinct(select)).from(memberRows(top)),
+              (weighted || hasUniqueRows(top) ? jooq.select(select) : jooq.selectDistinct(select))
+                  .from(memberRows(top)),
               true);
       SelectGroupByStep<Record> selected = from;
       if (top.parent == root && rootsAreSelected()) {

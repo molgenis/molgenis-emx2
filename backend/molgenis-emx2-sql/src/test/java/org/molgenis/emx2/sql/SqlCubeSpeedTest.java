@@ -6,15 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.BOOL;
+import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
 import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.MATCH_ANY_INCLUDING_CHILDREN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -43,6 +47,7 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.TableType;
 
 class SqlCubeSpeedTest {
 
@@ -60,6 +65,12 @@ class SqlCubeSpeedTest {
   private static final String ID = "id";
   private static final String CUBE_LOGGER = SqlCubeQuery.class.getName();
   private static final String GROUP_BY = "group by";
+  private static final String REWRITE_SCHEMA_NAME = SCHEMA_NAME + "_rewrite";
+  private static final String SELECT_DISTINCT = "select distinct";
+  private static final String SAMPLES = "samples";
+  private static final String WEIGHT = "weight";
+  private static final String WARD = "ward";
+  private static final String NAME = "name";
 
   private static Database database;
 
@@ -71,6 +82,103 @@ class SqlCubeSpeedTest {
     createFixture(INDEXED_SCHEMA_NAME);
     createFixture(SLOW_SCHEMA_NAME);
     addBulkRecords(database.getSchema(SLOW_SCHEMA_NAME));
+    createRewriteFixture();
+  }
+
+  private static void createRewriteFixture() {
+    database.dropSchemaIfExists(REWRITE_SCHEMA_NAME);
+    Schema schema = database.createSchema(REWRITE_SCHEMA_NAME);
+    schema.create(
+        table("Terms").setTableType(TableType.ONTOLOGIES),
+        table("Bulk").setTableType(TableType.ONTOLOGIES),
+        table("Wards", column(NAME).setPkey()),
+        table(
+            PATIENTS,
+            column(ID).setPkey(),
+            column("alive").setType(BOOL),
+            column("terms").setType(ONTOLOGY_ARRAY).setRefTable("Terms"),
+            column("bulk").setType(ONTOLOGY).setRefTable("Bulk"),
+            column(WARD).setType(REF).setRefTable("Wards")),
+        table(
+            "Samples",
+            column(PATIENT).setType(REF).setRefTable(PATIENTS).setPkey(),
+            column("nr").setType(INT).setPkey(),
+            column(WEIGHT).setType(INT),
+            column("marks").setType(BOOL_ARRAY),
+            column("wards").setType(REF_ARRAY).setRefTable("Wards"),
+            column(WARD).setType(REF).setRefTable("Wards")),
+        table("Tumours", column("grade").setType(INT)).setInheritName("Samples"),
+        table("Visits", column(ID).setPkey(), column(PATIENT).setType(REF).setRefTable(PATIENTS)),
+        table(
+            "Results",
+            column(ID).setPkey(),
+            column("visit").setType(REF).setRefTable("Visits"),
+            column("score").setType(INT),
+            column(WARD).setType(REF).setRefTable("Wards")));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column(SAMPLES).setType(REFBACK).setRefTable("Samples").setRefBack(PATIENT))
+        .add(column("tumours").setType(REFBACK).setRefTable("Tumours").setRefBack(PATIENT))
+        .add(column("visits").setType(REFBACK).setRefTable("Visits").setRefBack(PATIENT));
+    schema
+        .getTable("Visits")
+        .getMetadata()
+        .add(column("results").setType(REFBACK).setRefTable("Results").setRefBack("visit"));
+    schema.getTable("Terms").insert(row(NAME, "root"), row(NAME, "other"));
+    schema
+        .getTable("Terms")
+        .insert(row(NAME, "child", "parent", "root"), row(NAME, "leaf", "parent", "child"));
+    List<Row> bulk = new ArrayList<>();
+    bulk.add(row(NAME, "top"));
+    for (int i = 0; i <= 10_000; i++) {
+      bulk.add(row(NAME, "t" + i, "parent", "top"));
+    }
+    schema.getTable("Bulk").insert(bulk);
+    schema.getTable("Wards").insert(row(NAME, "w1"), row(NAME, "w2"), row(NAME, "w3"));
+    schema
+        .getTable(PATIENTS)
+        .insert(
+            row(ID, "P1", "alive", true, "terms", "leaf", WARD, "w1", "bulk", "t5"),
+            row(ID, "P2", "alive", false, "terms", "other", WARD, "w2"),
+            row(ID, "P3", "alive", true, "terms", "child", WARD, "w3"),
+            row(ID, "P4", "alive", false, "terms", "leaf", WARD, "w2"));
+    schema
+        .getTable("Samples")
+        .insert(
+            row(
+                PATIENT,
+                "P1",
+                "nr",
+                1,
+                WEIGHT,
+                5,
+                WARD,
+                "w1",
+                "marks",
+                "true,true,false",
+                "wards",
+                "w1,w1"),
+            row(PATIENT, "P1", "nr", 2, WEIGHT, 6, WARD, "w1"),
+            row(PATIENT, "P2", "nr", 1, WEIGHT, 7, WARD, "w2"),
+            row(PATIENT, "P4", "nr", 1, WEIGHT, 8, WARD, "w2"));
+    schema
+        .getTable("Visits")
+        .insert(
+            row(ID, "v1", PATIENT, "P1"),
+            row(ID, "v2", PATIENT, "P1"),
+            row(ID, "v3", PATIENT, "P2"),
+            row(ID, "v4", PATIENT, "P2"));
+    schema
+        .getTable("Results")
+        .insert(
+            row(ID, "r1", "visit", "v1", "score", 1, WARD, "w1"),
+            row(ID, "r2", "visit", "v1", "score", 2, WARD, "w1"));
+    schema
+        .getTable("Tumours")
+        .insert(
+            row(PATIENT, "P1", "nr", 3, WEIGHT, 9, "grade", 2),
+            row(PATIENT, "P4", "nr", 2, WEIGHT, 1, "grade", 3));
   }
 
   private static void addBulkRecords(Schema schema) {
@@ -133,6 +241,120 @@ class SqlCubeSpeedTest {
 
   private static SelectColumn[] recordsPerInstrument() {
     return new SelectColumn[] {s(COUNT), s("records", s(COUNT), s(INSTRUMENT, s(ID)))};
+  }
+
+  @Test
+  void expandedTermsAndKeyFilters_reachTheDatabaseAsConstantsAndStoredColumns() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    SelectColumn[] select = {s(COUNT), s("alive")};
+    Query engine =
+        schema
+            .cube(PATIENTS)
+            .select(select)
+            .where(
+                f("terms", MATCH_ANY_INCLUDING_CHILDREN, "root"),
+                f(WARD, f(NAME, EQUALS, "w1", "w2")));
+    Query forced =
+        ((SqlCubeQuery)
+                schema
+                    .cube(PATIENTS)
+                    .select(select)
+                    .where(
+                        f("terms", MATCH_ANY_INCLUDING_CHILDREN, "root"),
+                        f(WARD, f(NAME, EQUALS, "w1", "w2"))))
+            .generic();
+    CapturedSql resolved = new CapturedSql();
+    String json = resolved.run(engine);
+    CapturedSql lookups = new CapturedSql();
+    String expected = lookups.run(forced);
+    String resolvedSql = resolved.only(REWRITE_SCHEMA_NAME).toLowerCase();
+    String lookupSql = lookups.only(REWRITE_SCHEMA_NAME).toLowerCase();
+    assertEquals(expected, json);
+    assertEquals(
+        "{\"Patients_cube\":[{\"_count\":1,\"alive\":false},{\"_count\":1,\"alive\":true}]}", json);
+    assertFalse(resolvedSql.contains("get_terms_including_children"), resolvedSql);
+    assertFalse(resolvedSql.contains("\"wards\""), resolvedSql);
+    assertTrue(lookupSql.contains("get_terms_including_children"), lookupSql);
+    assertTrue(lookupSql.contains("\"wards\""), lookupSql);
+  }
+
+  @Test
+  void expansionTooLargeToBind_keepsTheFunctionCall() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    CapturedSql captured = new CapturedSql();
+    String json =
+        captured.run(
+            schema
+                .cube(PATIENTS)
+                .select(s(COUNT), s("alive"))
+                .where(f("bulk", MATCH_ANY_INCLUDING_CHILDREN, "top")));
+    assertEquals("{\"Patients_cube\":[{\"_count\":1,\"alive\":true}]}", json);
+    assertTrue(captured.only(REWRITE_SCHEMA_NAME).contains("get_terms_including_children"));
+  }
+
+  @Test
+  void membersThatHoldTheirWholeKey_areNotMadeDistinct() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    for (String list : List.of("samples", "tumours")) {
+      CapturedSql captured = new CapturedSql();
+      String json =
+          captured.run(
+              schema
+                  .cube(PATIENTS)
+                  .select(s(COUNT), s("alive"), s(list, s(COUNT), s("_sum", s(WEIGHT)))));
+      String forced =
+          new CapturedSql()
+              .run(
+                  ((SqlCubeQuery)
+                          schema
+                              .cube(PATIENTS)
+                              .select(
+                                  s(COUNT), s("alive"), s(list, s(COUNT), s("_sum", s(WEIGHT)))))
+                      .generic());
+      assertEquals(forced, json);
+      captured
+          .all(REWRITE_SCHEMA_NAME)
+          .forEach(sql -> assertFalse(sql.toLowerCase().contains(SELECT_DISTINCT), sql));
+    }
+  }
+
+  @Test
+  void membersWithoutKeyOfTheirOwn_butACountedListBelow_areNotMadeDistinct() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    SelectColumn[] select = {
+      s(COUNT), s("alive"), s("visits", s("results", s(COUNT), s("_sum", s("score"))))
+    };
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube(PATIENTS).select(select));
+    String forced =
+        new CapturedSql().run(((SqlCubeQuery) schema.cube(PATIENTS).select(select)).generic());
+    assertEquals(forced, json);
+    captured
+        .all(REWRITE_SCHEMA_NAME)
+        .forEach(sql -> assertFalse(sql.toLowerCase().contains(SELECT_DISTINCT), sql));
+  }
+
+  @Test
+  void membersThatAreNotCounted_orRepeatedByAJoin_stayDistinct() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    List<SelectColumn[]> selections =
+        List.of(
+            new SelectColumn[] {s(COUNT), s("alive"), s(SAMPLES, s(WARD, s(NAME)))},
+            new SelectColumn[] {s(COUNT), s("alive"), s("visits", s("results", s(WARD, s(NAME))))},
+            new SelectColumn[] {
+              s(COUNT), s("alive"), s(SAMPLES, s(COUNT), s("_sum", s(WEIGHT)), s("marks"))
+            },
+            new SelectColumn[] {
+              s(COUNT), s("alive"), s(SAMPLES, s(COUNT), s("wards", s(COUNT), s(NAME)))
+            });
+    for (SelectColumn[] selection : selections) {
+      CapturedSql captured = new CapturedSql();
+      captured.run(schema.cube(PATIENTS).select(selection));
+      List<String> statements = captured.all(REWRITE_SCHEMA_NAME);
+      assertTrue(
+          statements.stream().allMatch(sql -> sql.toLowerCase().contains(SELECT_DISTINCT)),
+          statements.toString());
+    }
   }
 
   @Test
@@ -591,7 +813,11 @@ class SqlCubeSpeedTest {
         found);
     List<String> statements = captured.all(SCHEMA_NAME);
     assertEquals(3, statements.size());
-    statements.forEach(sql -> assertEquals(2, count(sql, "select distinct")));
+    statements.forEach(
+        sql -> {
+          assertEquals(0, count(sql, SELECT_DISTINCT));
+          assertEquals(2, count(sql, "as \"b"));
+        });
   }
 
   private static String member(JsonNode node, String dimension) {
