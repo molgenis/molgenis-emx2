@@ -78,11 +78,13 @@ describe("row label menu", () => {
     const wrapper = mountTable();
     const label = wrapper.find("tbody th button[aria-haspopup]");
     expect(label.attributes("aria-expanded")).toBe("false");
+    expect(label.attributes("aria-controls")).toBeUndefined();
     await label.trigger("click");
     expect(label.attributes("aria-expanded")).toBe("true");
     const items = wrapper.findAll(
       `#${label.attributes("aria-controls")} button`
     );
+    expect(items.length).toBeGreaterThan(0);
     expect(items.map((item) => item.text())).toEqual([
       "Select",
       "Pick a dimension",
@@ -93,7 +95,12 @@ describe("row label menu", () => {
 
   it("opens a column menu with select only", async () => {
     const wrapper = mountTable();
-    await wrapper.find("thead button").trigger("click");
+    const trigger = wrapper.find("thead button");
+    expect(trigger.attributes("aria-controls")).toBeUndefined();
+    await trigger.trigger("click");
+    expect(
+      wrapper.find(`#${trigger.attributes("aria-controls")}`).exists()
+    ).toBe(true);
     const items = wrapper.findAll("thead [id] button");
     expect(items.map((item) => item.text())).toEqual(["Select"]);
     await items[0]!.trigger("click");
@@ -164,6 +171,34 @@ describe("expand and collapse", () => {
       { glyph: "−", name: "Collapse A" },
       { glyph: "+", name: "Expand B" },
     ]);
+    const [collapse, expand] = wrapper
+      .findAll("tbody tr")
+      .map((tr) => tr.find("th button"));
+    expect(collapse!.attributes("aria-expanded")).toBe("true");
+    expect(expand!.attributes("aria-expanded")).toBe("false");
+    expect(expand!.attributes("aria-controls")).toBeUndefined();
+  });
+
+  it("a row that cannot be selected shows its hint as a title and has no button", () => {
+    const wrapper = mountTable({
+      rows: [
+        row("none", [null, null], {
+          selectable: false,
+          canExpand: false,
+          hint: "Cannot be selected",
+        }),
+      ],
+      columns: [
+        column("none", { selectable: false, hint: "Cannot be selected" }),
+      ],
+    });
+    expect(wrapper.findAll("tbody button")).toEqual([]);
+    expect(wrapper.find("tbody th [title]").attributes("title")).toBe(
+      "Cannot be selected"
+    );
+    expect(wrapper.find("thead [title]").attributes("title")).toBe(
+      "Cannot be selected"
+    );
   });
 
   it("a rest row has no menu and no +", () => {

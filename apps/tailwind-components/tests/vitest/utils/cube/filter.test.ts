@@ -53,11 +53,28 @@ describe("groupFilter", () => {
       { status: { _is_null: true } },
     ],
     [
-      "none through a list",
-      ["subpopulations", "countries"],
+      "none through a ref tests every step of the path, so an empty ref matches too",
+      ["organisation", "status"],
       null,
       undefined,
-      { subpopulations: { countries: { _is_null: true } } },
+      {
+        _or: [
+          { organisation: { _is_null: true } },
+          { organisation: { status: { _is_null: true } } },
+        ],
+      },
+    ],
+    [
+      "none through a ref to a scalar leaf uses the scalar operator at the leaf and _is_null above it",
+      ["organisation", "multipleEntries"],
+      null,
+      undefined,
+      {
+        _or: [
+          { organisation: { _is_null: true } },
+          { organisation: { multipleEntries: { is_null: true } } },
+        ],
+      },
     ],
     [
       "a drilled child includes its descendants",
@@ -115,13 +132,6 @@ describe("groupFilter", () => {
       null,
       undefined,
       { multipleEntries: { is_null: true } },
-    ],
-    [
-      "none on an enum-like scalar below a list keeps the path",
-      ["collectionEvents", "startDate"],
-      null,
-      undefined,
-      { collectionEvents: { startDate: { is_null: true } } },
     ],
     [
       "bool true is a boolean",
@@ -243,7 +253,7 @@ describe("buildRootFilter", () => {
       id: "p",
       kind: "pivot",
       rows: c.dimension("design"),
-      columns: c.dimension("subpopulations", "countries"),
+      columns: c.dimension("countries"),
       expanded: [],
       selected: {
         rows: ["Longitudinal", "Cross-sectional"],
@@ -262,12 +272,8 @@ describe("buildRootFilter", () => {
         },
         {
           _or: [
-            {
-              subpopulations: {
-                countries: { name: { equals: "Netherlands" } },
-              },
-            },
-            { subpopulations: { countries: { _is_null: true } } },
+            { countries: { name: { equals: "Netherlands" } } },
+            { countries: { _is_null: true } },
           ],
         },
       ],

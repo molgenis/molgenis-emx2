@@ -1,8 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
-import { chooseChart, classifyPath } from "../../utils/cube/dimension";
+import { useCubeLoad, watchCube } from "../../composables/useCubeLoad";
+import {
+  canSelect,
+  cubeCount,
+  cubeRows,
+  hintOf,
+  isPicked,
+  isReal,
+  planAxis,
+  type IAxis,
+  type IAxisGroup,
+  type PageCache,
+} from "../../utils/cube/axis";
+import { classifyPath } from "../../utils/cube/dimension";
 import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
 import {
   andFilters,
@@ -13,37 +26,29 @@ import {
 } from "../../utils/cube/filter";
 import {
   ALL_COLUMN,
-  buildAxis,
   buildCellQuery,
   completeCells,
   cellKey,
-  cubeRows,
   formatCell,
   nodePaths,
   readCells,
+  sumRoots,
   tableLabel,
   withLevelCounts,
-  type IAxisGroup,
   type ICell,
   type INodePath,
   type IPivotColumn,
   type IPivotRow,
   type IPivotTotals,
 } from "../../utils/cube/pivot";
-import {
-  buildCubeQuery,
-  buildTotalQuery,
-  buildWithValueQuery,
-  CUBE_PAGE_SIZE,
-  pageGroupRows,
-} from "../../utils/cube/query";
+import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
+import Button from "../Button.vue";
 import DimensionTree from "./DimensionTree.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import Message from "../Message.vue";
 import PivotTable from "./PivotTable.vue";
 
 type PivotPanel = Extract<ICubePanel, { kind: "pivot" }>;
-type Ask = (query: string) => Promise<unknown>;
 type At = (string | null)[];
 
 interface ICubePivotPanel {
@@ -58,6 +63,7 @@ interface ICubePivotPanel {
 
 interface ILevel {
   at: At;
+  axis: IAxis;
   rows: IAxisGroup[];
   columns: IAxisGroup[];
   cells: Map<string, ICell>;
@@ -66,9 +72,8 @@ interface ILevel {
 
 interface IPivotData {
   total: number;
-  rootLabel: string;
-  hasColumns: boolean;
   overlaps: boolean;
+  columns: IAxis | null;
   levels: Map<string, ILevel>;
 }
 
@@ -84,25 +89,21 @@ const emit = defineEmits<{
   "update:columnOffset": [offset: number];
 }>();
 
-const data = ref<IPivotData | null>(null);
-const log = ref<{ query: string; response: string }[]>([]);
-const error = ref<string | null>(null);
-const loading = ref(false);
+const cache: PageCache = new Map();
+const { data, error, loading, log, run } = useCubeLoad<IPivotData>(
+  () => props.query
+);
 
 const panelId = computed(() =>
   `cube-pivot-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 const rootTableId = computed(() => props.panel.rows.rootTableId);
+const rootLabel = computed(() => tableLabel(rootTableId.value));
 
 const title = ref("");
 
-let controller: AbortController | null = null;
-
 const atKey = (at: At) => JSON.stringify(at);
-
-function describeError(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
-}
+const under = (entry: At, at: At) => at.every((id, i) => entry[i] === id);
 
 function labelOf(columns: IColumn[]): string {
   return columns.map((column) => column.label ?? column.id).join(" > ");
@@ -111,8 +112,7 @@ function labelOf(columns: IColumn[]): string {
 function parentsOf(at: At, rowColumns: IColumn[]): ICubeParent[] | null {
   const parents: ICubeParent[] = [];
   for (let depth = 0; depth < at.length; depth++) {
-    const prefix = at.slice(0, depth);
-    const by = depth === 0 ? null : expansionAt(prefix)?.by;
+    const by = depth === 0 ? null : expansionAt(at.slice(0, depth))?.by;
     if (depth > 0 && !by) return null;
     parents.push({
       columns: by ? props.resolve(by) : rowColumns,
@@ -126,253 +126,220 @@ function expansionAt(at: At) {
   return props.panel.expanded.find((entry) => atKey(entry.at) === atKey(at));
 }
 
-async function loadPivot(ask: Ask): Promise<IPivotData> {
-  const root = rootTableId.value;
-  const rowColumns = props.resolve(props.panel.rows);
-  const columnDimension = props.panel.columns;
-  const columnColumns = columnDimension
-    ? props.resolve(columnDimension)
-    : undefined;
-  const rootLabel = tableLabel(root);
-  title.value = [
-    labelOf(rowColumns),
-    columnColumns ? `by ${labelOf(columnColumns)}` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+function load(rowOffset: number, columnOffset: number) {
+  return run(async (ask) => {
+    const root = rootTableId.value;
+    const filter = props.filter;
+    const rowColumns = props.resolve(props.panel.rows);
+    const columnColumns = props.panel.columns
+      ? props.resolve(props.panel.columns)
+      : undefined;
+    title.value = [
+      labelOf(rowColumns),
+      columnColumns ? `by ${labelOf(columnColumns)}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
 
-  const countOf = async (query: string) =>
-    cubeRows(await ask(query), root)[0]?._count ?? 0;
+    const countOf = async (query: string) =>
+      cubeCount((await ask({ total: query })).total, root);
+    async function readAxis(
+      columns: IColumn[],
+      offset: number,
+      parents: ICubeParent[] = []
+    ) {
+      const plan = planAxis({ root, columns, filter, parents }, offset, cache);
+      return plan.read(await ask(plan.queries));
+    }
 
-  async function loadAxis(
-    columns: IColumn[],
-    parents: ICubeParent[],
-    total: number,
-    offset = 0
-  ): Promise<IAxisGroup[]> {
-    const levelFilter = andFilters(
-      props.filter,
-      ...parentGroupFilters(parents)
-    );
-    const hasNone = chooseChart(columns) === "pie";
-    const offsets = Array.from(
-      { length: hasNone ? offset / CUBE_PAGE_SIZE + 1 : 1 },
-      (_, page) => page * CUBE_PAGE_SIZE
-    );
-    const [answers, withValue] = await Promise.all([
-      Promise.all(
-        offsets.map((pageOffset) =>
-          ask(
-            buildCubeQuery(root, columns, {
-              filter: props.filter,
-              parents,
-              offset: pageOffset,
-            })
-          )
+    async function levelColumns(
+      top: IAxisGroup[],
+      parents: ICubeParent[]
+    ): Promise<IAxisGroup[]> {
+      if (parents.length === 0) return top;
+      const total = await countOf(
+        buildTotalQuery(
+          root,
+          andFilters(filter, ...parentGroupFilters(parents))
         )
-      ),
-      hasNone ? countOf(buildWithValueQuery(root, columns, levelFilter)) : null,
-    ]);
-    const pages = answers.map((answer, page) =>
-      pageGroupRows(cubeRows(answer, root), columns, offsets[page]!)
-    );
-    return buildAxis(columns, pages, total, withValue);
-  }
+      );
+      if (!columnColumns) return [{ ...ALL_COLUMN, count: total }];
+      const answer = await ask({
+        columns: buildCellQuery(
+          root,
+          undefined,
+          {
+            columns: columnColumns,
+            shown: top.filter(isReal).map((group) => group.id),
+          },
+          { filter, parents }
+        ),
+      });
+      return withLevelCounts(
+        top,
+        cubeRows(answer.columns, root),
+        columnColumns,
+        total
+      );
+    }
 
-  async function loadLevel(
-    at: At,
-    byColumns: IColumn[],
-    parents: ICubeParent[],
-    topColumns: IAxisGroup[],
-    knownTotal?: number,
-    offset = 0
-  ): Promise<ILevel> {
-    const levelFilter = andFilters(
-      props.filter,
-      ...parentGroupFilters(parents)
-    );
-    const total =
-      knownTotal ?? (await countOf(buildTotalQuery(root, levelFilter)));
-    const rows = await loadAxis(byColumns, parents, total, offset);
-    const columns = rows.some((row) => row.kind === "rest")
-      ? await levelColumns(topColumns, parents, total)
-      : topColumns;
-    const nodes = nodePaths(byColumns, columnColumns);
-    const realRows = rows.filter((row) => row.kind !== "rest");
-    const realColumns = columns.filter((column) => column.kind !== "rest");
-    const known =
-      realRows.length === 0 || realColumns.length === 0
-        ? new Map<string, ICell>()
-        : readCells(
-            cubeRows(
-              await ask(
-                buildCellQuery(
-                  root,
-                  { columns: byColumns, shown: realRows.map((row) => row.id) },
-                  columnColumns && {
-                    columns: columnColumns,
-                    shown: realColumns.map((column) => column.id),
-                  },
-                  { filter: props.filter, parents }
-                )
+    async function loadLevel(
+      at: At,
+      byColumns: IColumn[],
+      parents: ICubeParent[],
+      topColumns: IAxisGroup[],
+      offset: number
+    ): Promise<ILevel> {
+      const axis = await readAxis(byColumns, offset, parents);
+      const rows = axis.groups;
+      const columns = rows.some((row) => row.kind === "rest")
+        ? await levelColumns(topColumns, parents)
+        : topColumns;
+      const nodes = nodePaths(byColumns, columnColumns);
+      const realRows = rows.filter(isReal);
+      const realColumns = columns.filter(isReal);
+      const known =
+        realRows.length === 0 || realColumns.length === 0
+          ? new Map<string, ICell>()
+          : readCells(
+              cubeRows(
+                (
+                  await ask({
+                    cells: buildCellQuery(
+                      root,
+                      {
+                        columns: byColumns,
+                        shown: realRows.map((row) => row.id),
+                      },
+                      columnColumns && {
+                        columns: columnColumns,
+                        shown: realColumns.map((column) => column.id),
+                      },
+                      { filter, parents }
+                    ),
+                  })
+                ).cells,
+                root
               ),
-              root
-            ),
-            byColumns,
-            columnColumns,
-            nodes
-          );
+              byColumns,
+              columnColumns,
+              nodes
+            );
+      return {
+        at,
+        axis,
+        rows,
+        columns,
+        nodes,
+        cells: completeCells(rows, columns, known),
+      };
+    }
+
+    const [total, columnAxis] = await Promise.all([
+      countOf(buildTotalQuery(root, filter)),
+      columnColumns ? readAxis(columnColumns, columnOffset) : null,
+    ]);
+    const topColumns = columnAxis
+      ? columnAxis.groups
+      : [{ ...ALL_COLUMN, count: total }];
+    const expansions = props.panel.expanded.flatMap((entry) => {
+      const parents = parentsOf(entry.at, rowColumns);
+      return parents ? [{ entry, parents }] : [];
+    });
+    const levels = await Promise.all([
+      loadLevel([], rowColumns, [], topColumns, rowOffset),
+      ...expansions.map(({ entry, parents }) =>
+        loadLevel(entry.at, props.resolve(entry.by), parents, topColumns, 0)
+      ),
+    ]);
     return {
-      at,
-      rows,
-      columns,
-      nodes,
-      cells: completeCells(rows, columns, known),
+      total,
+      overlaps:
+        classifyPath(rowColumns) === "overlap" ||
+        (columnColumns !== undefined &&
+          classifyPath(columnColumns) === "overlap"),
+      columns: columnAxis,
+      levels: new Map(levels.map((level) => [atKey(level.at), level])),
     };
-  }
-
-  async function levelColumns(
-    top: IAxisGroup[],
-    parents: ICubeParent[],
-    total: number
-  ): Promise<IAxisGroup[]> {
-    if (parents.length === 0) return top;
-    if (!columnColumns) return [{ ...ALL_COLUMN, count: total }];
-    const shown = top.filter((group) => group.kind !== "rest");
-    const answer = await ask(
-      buildCellQuery(
-        root,
-        undefined,
-        { columns: columnColumns, shown: shown.map((group) => group.id) },
-        { filter: props.filter, parents }
-      )
-    );
-    return withLevelCounts(top, cubeRows(answer, root), columnColumns, total);
-  }
-
-  const total = await countOf(buildTotalQuery(root, props.filter));
-  const columns = columnColumns
-    ? await loadAxis(columnColumns, [], total, props.columnOffset)
-    : [{ ...ALL_COLUMN, count: total }];
-  const expansions = props.panel.expanded.flatMap((entry) => {
-    const parents = parentsOf(entry.at, rowColumns);
-    return parents ? [{ entry, parents }] : [];
   });
-  const levels = await Promise.all([
-    loadLevel([], rowColumns, [], columns, total, props.rowOffset),
-    ...expansions.map(({ entry, parents }) =>
-      loadLevel(entry.at, props.resolve(entry.by), parents, columns)
-    ),
-  ]);
-  return {
-    total,
-    rootLabel,
-    hasColumns: columnColumns !== undefined,
-    overlaps:
-      classifyPath(rowColumns) === "overlap" ||
-      (columnColumns !== undefined &&
-        classifyPath(columnColumns) === "overlap"),
-    levels: new Map(levels.map((level) => [atKey(level.at), level])),
-  };
 }
 
-async function load() {
-  controller?.abort();
-  const own = new AbortController();
-  controller = own;
-  loading.value = true;
-  const entries: { query: string; response: string }[] = [];
-  const ask: Ask = async (text) => {
-    const entry = { query: text, response: "" };
-    entries.push(entry);
-    try {
-      const result = await props.query(text, own.signal);
-      entry.response = JSON.stringify(result, null, 2);
-      return result;
-    } catch (reason) {
-      entry.response = describeError(reason);
-      throw reason;
-    }
-  };
-  try {
-    const next = await loadPivot(ask);
-    if (own.signal.aborted) return;
-    data.value = next;
-    error.value = null;
-  } catch (reason) {
-    if (own.signal.aborted) return;
-    console.error("Cube pivot failed", reason);
-    data.value = null;
-    error.value = describeError(reason);
-  } finally {
-    if (!own.signal.aborted) {
-      loading.value = false;
-      log.value = entries;
-    }
-  }
-}
-
-watch(
-  () =>
-    JSON.stringify([
-      props.filter,
-      props.panel.rows,
-      props.panel.columns,
-      props.panel.expanded,
-      props.rowOffset,
-      props.columnOffset,
-    ]),
-  load,
-  { immediate: true }
+const dataKey = computed(() =>
+  JSON.stringify([props.filter, props.panel.rows, props.panel.columns])
+);
+watchCube(
+  () => dataKey.value,
+  () => props.panel.expanded,
+  () => [props.rowOffset, props.columnOffset],
+  () => {
+    cache.clear();
+    if (props.rowOffset !== 0) emit("update:rowOffset", 0);
+    if (props.columnOffset !== 0) emit("update:columnOffset", 0);
+  },
+  ([rowOffset, columnOffset]) => load(rowOffset ?? 0, columnOffset ?? 0)
 );
 
-onBeforeUnmount(() => {
-  controller?.abort();
-});
+const topLevel = computed(() => data.value?.levels.get(atKey([])));
+
+const axes = computed(() => [
+  ...(topLevel.value
+    ? [{ axis: "row" as const, noun: "Rows", ...topLevel.value.axis }]
+    : []),
+  ...(data.value?.columns
+    ? [{ axis: "column" as const, noun: "Columns", ...data.value.columns }]
+    : []),
+]);
+
+const zoomed = computed(() => ({
+  rows: topLevel.value?.axis.whole ?? null,
+  columns: data.value?.columns?.whole ?? null,
+}));
 
 const rowIndex = computed(() => {
   const index = new Map<string, { level: ILevel; row: IAxisGroup }>();
   const current = data.value;
   const walk = (level: ILevel | undefined, depth: number): IPivotRow[] => {
     if (!level || !current) return [];
-    const { rootLabel } = current;
     const columns = level.columns.filter((column) => !column.hidden);
     return level.rows
       .filter((row) => !row.hidden)
       .flatMap((row) => {
         const key = JSON.stringify([level.at, row.key]);
         index.set(key, { level, row });
-        const at = [...level.at, row.id];
-        const open = row.kind !== "rest" && expansionAt(at) !== undefined;
+        const at = row.kind === "rest" ? null : [...level.at, row.id];
+        const open = at !== null && expansionAt(at) !== undefined;
+        const rowTotal =
+          zoomed.value.columns !== null
+            ? sumRoots(level.cells, [row], columns)
+            : row.count;
         const mine: IPivotRow = {
           key,
           label: row.label,
+          hint: hintOf(row),
           depth,
-          selectable: depth === 0 && row.kind !== "rest",
-          selected: depth === 0 && props.panel.selected.rows.includes(row.id),
-          canExpand: row.kind !== "rest",
+          selectable: depth === 0 && canSelect(row),
+          selected: depth === 0 && isPicked(row, props.panel.selected.rows),
+          canExpand: canSelect(row),
           zoom: depth === 0 && row.kind === "rest",
           expanded: open,
           cells: columns.map((column) =>
             formatCell(
               level.cells.get(cellKey(row, column)),
-              rootLabel,
+              rootLabel.value,
               level.nodes
             )
           ),
-          total: formatCell({ root: row.count, parts: [] }, rootLabel, []),
+          total: formatCell({ root: rowTotal, parts: [] }, rootLabel.value, []),
         };
         return [
           mine,
-          ...(open ? walk(current.levels.get(atKey(at)), depth + 1) : []),
+          ...(open && at ? walk(current.levels.get(atKey(at)), depth + 1) : []),
         ];
       });
   };
-  const rows = walk(current?.levels.get(atKey([])), 0);
+  const rows = walk(topLevel.value, 0);
   return { rows, index };
 });
-
-const topLevel = computed(() => data.value?.levels.get(atKey([])));
 
 const tableColumns = computed<IPivotColumn[]>(() =>
   (topLevel.value?.columns ?? [])
@@ -380,8 +347,9 @@ const tableColumns = computed<IPivotColumn[]>(() =>
     .map((column) => ({
       key: column.key,
       label: column.label,
-      selectable: data.value?.hasColumns === true && column.kind !== "rest",
-      selected: props.panel.selected.columns.includes(column.id),
+      hint: hintOf(column),
+      selectable: data.value?.columns != null && canSelect(column),
+      selected: isPicked(column, props.panel.selected.columns),
       zoom: column.kind === "rest",
     }))
 );
@@ -389,69 +357,75 @@ const tableColumns = computed<IPivotColumn[]>(() =>
 const totals = computed<IPivotTotals | null>(() => {
   const current = data.value;
   const top = topLevel.value;
-  if (!current || !top || !current.hasColumns) return null;
+  if (!current?.columns || !top) return null;
+  const rows = top.rows.filter((row) => !row.hidden);
+  const columns = top.columns.filter((column) => !column.hidden);
   const root = (count: number) =>
-    formatCell({ root: count, parts: [] }, current.rootLabel, []);
+    formatCell({ root: count, parts: [] }, rootLabel.value, []);
+  const { rows: zoomedRows, columns: zoomedColumns } = zoomed.value;
+  const grand =
+    zoomedRows !== null && zoomedColumns !== null
+      ? sumRoots(top.cells, rows, columns)
+      : zoomedRows ?? zoomedColumns ?? current.total;
   return {
-    cells: top.columns
-      .filter((column) => !column.hidden)
-      .map((column) => root(column.count)),
-    total: root(current.total),
+    cells: columns.map((column) =>
+      root(
+        zoomedRows !== null ? sumRoots(top.cells, rows, [column]) : column.count
+      )
+    ),
+    total: root(grand),
   };
 });
 
-function toggled<T>(list: T[], value: T): T[] {
-  return list.includes(value)
-    ? list.filter((entry) => entry !== value)
-    : [...list, value];
-}
-
-function selectRow(key: string) {
-  const found = rowIndex.value.index.get(key);
-  if (!found || found.row.kind === "rest") return;
+function toggleSelected(axis: "rows" | "columns", id: string | null) {
+  const list = props.panel.selected[axis];
   emit("update:panel", {
     ...props.panel,
     selected: {
       ...props.panel.selected,
-      rows: toggled(props.panel.selected.rows, found.row.id),
+      [axis]: list.includes(id)
+        ? list.filter((entry) => entry !== id)
+        : [...list, id],
     },
   });
+}
+
+function selectRow(key: string) {
+  const row = rowIndex.value.index.get(key)?.row;
+  if (row && row.kind !== "rest" && canSelect(row)) {
+    toggleSelected("rows", row.id);
+  }
 }
 
 function selectColumn(key: string) {
   const column = topLevel.value?.columns.find((entry) => entry.key === key);
-  if (!column || column.kind === "rest") return;
-  emit("update:panel", {
-    ...props.panel,
-    selected: {
-      ...props.panel.selected,
-      columns: toggled(props.panel.selected.columns, column.id),
-    },
-  });
+  if (column && column.kind !== "rest" && canSelect(column)) {
+    toggleSelected("columns", column.id);
+  }
 }
 
-function zoomRows() {
-  emit("update:rowOffset", props.rowOffset + CUBE_PAGE_SIZE);
-}
-
-function zoomColumns() {
-  emit("update:columnOffset", props.columnOffset + CUBE_PAGE_SIZE);
+function step(axis: "row" | "column", by: number) {
+  if (loading.value) return;
+  if (axis === "row") {
+    emit("update:rowOffset", Math.max(0, props.rowOffset + by));
+  } else {
+    emit("update:columnOffset", Math.max(0, props.columnOffset + by));
+  }
 }
 
 function atOf(key: string): At | null {
   const found = rowIndex.value.index.get(key);
-  return found ? [...found.level.at, found.row.id] : null;
+  return found && found.row.kind !== "rest"
+    ? [...found.level.at, found.row.id]
+    : null;
 }
 
 function collapseRow(key: string) {
   const at = atOf(key);
   if (!at) return;
-  const prefix = atKey(at).slice(0, -1);
   emit("update:panel", {
     ...props.panel,
-    expanded: props.panel.expanded.filter(
-      (entry) => !atKey(entry.at).startsWith(prefix)
-    ),
+    expanded: props.panel.expanded.filter((entry) => !under(entry.at, at)),
   });
 }
 
@@ -462,7 +436,7 @@ function pickDimension(key: string, path: string[]) {
   emit("update:panel", {
     ...props.panel,
     expanded: [
-      ...props.panel.expanded.filter((entry) => atKey(entry.at) !== atKey(at)),
+      ...props.panel.expanded.filter((entry) => !under(entry.at, at)),
       { at, by },
     ],
   });
@@ -491,43 +465,32 @@ function pickDimension(key: string, path: string[]) {
         A record can be in more than one group, so the counts can add up to more
         than the total.
       </p>
-      <div class="flex gap-4 mb-2">
-        <button
-          v-if="rowOffset > 0"
-          type="button"
-          class="text-link hover:underline focus-visible:underline"
-          @click="
-            emit('update:rowOffset', Math.max(0, rowOffset - CUBE_PAGE_SIZE))
-          "
-        >
-          Back to previous rows
-        </button>
-        <button
-          v-if="columnOffset > 0"
-          type="button"
-          class="text-link hover:underline focus-visible:underline"
-          @click="
-            emit(
-              'update:columnOffset',
-              Math.max(0, columnOffset - CUBE_PAGE_SIZE)
-            )
-          "
-        >
-          Back to previous columns
-        </button>
+      <div
+        v-for="{ axis, noun, whole } in axes.filter((a) => a.whole !== null)"
+        :key="axis"
+        class="flex items-center gap-4 mb-2"
+      >
+        <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
+        <Button
+          type="text"
+          size="small"
+          :label="`Back to previous ${noun.toLowerCase()}`"
+          :disabled="loading"
+          @click="step(axis, -CUBE_PAGE_SIZE)"
+        />
       </div>
       <PivotTable
         :id="panelId"
         :caption="title"
-        :rowHeader="data.rootLabel"
+        :rowHeader="rootLabel"
         :columns="tableColumns"
         :rows="rowIndex.rows"
         :totals="totals"
         @selectRow="selectRow"
         @selectColumn="selectColumn"
         @collapseRow="collapseRow"
-        @zoomRow="zoomRows"
-        @zoomColumn="zoomColumns"
+        @zoomRow="step('row', CUBE_PAGE_SIZE)"
+        @zoomColumn="step('column', CUBE_PAGE_SIZE)"
       >
         <template #pick="{ rowKey, close }">
           <DimensionTree
@@ -540,6 +503,18 @@ function pickDimension(key: string, path: string[]) {
           />
         </template>
       </PivotTable>
+      <div class="flex gap-4 mt-2">
+        <template v-for="{ axis, noun, hasMore } in axes" :key="axis">
+          <Button
+            v-if="hasMore"
+            type="text"
+            size="small"
+            :label="`Show more ${noun.toLowerCase()}`"
+            :disabled="loading"
+            @click="step(axis, CUBE_PAGE_SIZE)"
+          />
+        </template>
+      </div>
     </template>
 
     <CubeQueryLog :id="panelId" :log="log" />

@@ -15,13 +15,28 @@ export function groupFilter(
   id: string | null,
   drillTerm?: string
 ): CubeFilter {
+  if (id === null) return noneFilter(columns);
   const { leaf, above } = splitLeaf(columns);
   return nestedFilter([...above, leaf.id], leafFilter(leaf, id, drillTerm));
 }
 
-export function nullFilter(columns: IColumn[], isNull: boolean): CubeFilter {
+function noneFilter(columns: IColumn[]): CubeFilter {
+  const steps = columns.map((column, depth) =>
+    nestedFilter(
+      columns.slice(0, depth + 1).map((step) => step.id),
+      {
+        [depth === columns.length - 1 ? nullOperator(column) : "_is_null"]:
+          true,
+      }
+    )
+  );
+  const [only] = steps;
+  return steps.length === 1 && only ? only : { _or: steps };
+}
+
+export function hasValueFilter(columns: IColumn[]): CubeFilter {
   const { leaf, above } = splitLeaf(columns);
-  return nestedFilter([...above, leaf.id], { [nullOperator(leaf)]: isNull });
+  return nestedFilter([...above, leaf.id], { [nullOperator(leaf)]: false });
 }
 
 export function andFilters(
@@ -88,8 +103,7 @@ export function buildRootFilter(
   return andFilters(...perPanel);
 }
 
-function leafFilter(leaf: IColumn, id: string | null, drillTerm?: string) {
-  if (id === null) return { [nullOperator(leaf)]: true };
+function leafFilter(leaf: IColumn, id: string, drillTerm?: string) {
   switch (leafKind(leaf.columnType)) {
     case "term": {
       const classifiedFurther = drillTerm !== undefined && id !== drillTerm;

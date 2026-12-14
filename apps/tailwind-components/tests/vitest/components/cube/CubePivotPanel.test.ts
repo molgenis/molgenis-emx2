@@ -7,6 +7,7 @@ import { dimension, resolve } from "../../utils/cube/fixtures";
 
 type PivotPanel = Extract<ICubePanel, { kind: "pivot" }>;
 type QueryFn = (query: string, signal: AbortSignal) => Promise<unknown>;
+type Groups = [string, number][];
 
 const pivotPanel = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   id: "p1",
@@ -42,93 +43,143 @@ const nodes: IDimensionNode[] = [
   },
 ];
 
-const named = (field: string, name: string, count: number, extra = {}) => ({
-  _count: count,
-  [field]: { name },
-  ...extra,
-});
+const designs: Groups = [
+  ["A", 40],
+  ["B", 30],
+  ["C", 20],
+];
+const letters = "ABCDEFGHIJKL".split("");
+const manyDesigns: Groups = letters.map((name, i) => [
+  name,
+  [20, 18, 15, 12, 10, 8, 6, 4, 3, 2, 1, 1][i]!,
+]);
+const countries: Groups = [
+  ["NL", 50],
+  ["DE", 20],
+];
+const statuses: Groups = [
+  ...[6, 5, 4, 3, 2, 2, 2, 1, 1, 1, 1].map(
+    (count, i) => [`S${i + 1}`, count] as [string, number]
+  ),
+];
 
-function fakeCube() {
+const window = <T>(list: T[], text: string): T[] => {
+  const offset = Number(/offset:(\d+)/.exec(text)?.[1] ?? 0);
+  const limit = Number(/limit:(\d+)/.exec(text)?.[1] ?? 10);
+  return list.slice(offset, offset + limit);
+};
+
+interface IFake {
+  designs?: Groups;
+  countries?: Groups;
+  total?: number;
+  withValueDesign?: number;
+  withValueCountry?: number;
+}
+
+function fakeCube(over: IFake = {}) {
   const sent: string[] = [];
+  const designList = over.designs ?? designs;
+  const countryList = over.countries ?? countries;
   const query: QueryFn = async (text) => {
     sent.push(text);
     const cube = (rows: unknown[]) => ({ Collections_cube: rows });
-    const cell = (
-      design: string | null,
-      country: string,
-      roots: number,
-      extra: Record<string, unknown> = {}
-    ) => ({
-      _count: roots,
-      ...(design === null ? { design: null } : { design: { name: design } }),
-      countries: { name: country },
-      ...extra,
+    const named = (field: string, [name, count]: [string, number]) => ({
+      _count: count,
+      [field]: { name },
     });
+    const underA = text.includes('design:{name:{equals:"A"}}');
+    const underB = text.includes('design:{name:{equals:"B"}}');
     if (text.includes("orderby")) {
       if (text.includes("{subpopulations:{status:{name:ASC}}}")) {
-        const open = (name: string, count: number) => ({
-          _count: count,
-          subpopulations: { status: { name } },
-        });
-        return cube([open("Open", 20), open("Closed", 10)]);
+        return cube([
+          { _count: 20, subpopulations: { status: { name: "Open" } } },
+          { _count: 10, subpopulations: { status: { name: "Closed" } } },
+        ]);
       }
       if (text.includes("{status:{name:ASC}}")) {
-        return cube([named("status", "S1", 15), named("status", "S2", 10)]);
+        return cube(window(statuses, text).map((g) => named("status", g)));
       }
       if (text.includes("{countries:{name:ASC}}")) {
+        return cube(
+          window(countryList, text).map((g) => named("countries", g))
+        );
+      }
+      return cube(window(designList, text).map((g) => named("design", g)));
+    }
+    if (text.endsWith("{_count}}")) {
+      const total = underA ? 40 : underB ? 30 : over.total ?? 100;
+      if (!text.includes("_is_null:false")) return cube([{ _count: total }]);
+      if (text.includes("subpopulations:{status"))
+        return cube([{ _count: 30 }]);
+      if (text.includes("status:{_is_null:false}"))
+        return cube([{ _count: 28 }]);
+      if (text.includes("design:{_is_null:false}")) {
+        return cube([{ _count: over.withValueDesign ?? 90 }]);
+      }
+      return cube([{ _count: over.withValueCountry ?? 80 }]);
+    }
+    if (text.includes("_count design{name}")) {
+      const cell = (
+        design: string | null,
+        country: string | null,
+        n: number
+      ) => ({
+        _count: n,
+        design: design === null ? null : { name: design },
+        countries: country === null ? null : { name: country },
+      });
+      if (over.designs) {
         return cube([
-          named("countries", "NL", 50),
-          named("countries", "DE", 20),
+          ...over.designs.flatMap(([name, count]) => [
+            cell(name, "NL", Math.ceil(count / 2)),
+            cell(name, "DE", Math.floor(count / 2)),
+          ]),
+          cell(null, "NL", 3),
+          cell(null, "DE", 2),
         ]);
       }
       return cube([
-        named("design", "A", 40),
-        named("design", "B", 30),
-        named("design", "C", 10),
-      ]);
-    }
-    const underA = text.includes('design:{name:{equals:"A"}}');
-    const underB = text.includes('design:{name:{equals:"B"}}');
-    if (text.endsWith("{_count}}")) {
-      if (text.includes("status:{_is_null:false}"))
-        return cube([{ _count: 28 }]);
-      if (text.includes("design:{_is_null:false}"))
-        return cube([{ _count: 90 }]);
-      return cube([{ _count: underA ? 40 : underB ? 30 : 100 }]);
-    }
-    if (text.includes("_count design{name}")) {
-      return cube([
         cell("A", "NL", 25),
         cell("A", "DE", 5),
+        cell("A", null, 10),
         cell("B", "NL", 10),
+        cell("B", null, 8),
+        cell("C", "NL", 10),
+        cell("C", "DE", 10),
+        cell("C", null, 2),
         cell(null, "NL", 5),
         cell(null, "DE", 5),
       ]);
     }
     if (text.includes("_count subpopulations(")) {
       const sub = (
-        status: string,
+        status: string | null,
         country: string,
         roots: number,
         subs: number
       ) => ({
         _count: roots,
-        subpopulations: { _count: subs, status: { name: status } },
+        subpopulations:
+          status === null ? null : { _count: subs, status: { name: status } },
         countries: { name: country },
       });
       return cube([
         sub("Open", "NL", 3, 4),
         sub("Open", "DE", 2, 2),
         sub("Closed", "NL", 5, 9),
+        sub(null, "NL", 9, 0),
       ]);
     }
     if (text.includes("_count status{name}")) {
-      return cube([
-        { _count: 6, status: { name: "S1" }, countries: { name: "NL" } },
-        { _count: 2, status: { name: "S2" }, countries: { name: "NL" } },
-      ]);
+      const cell = (status: string, n: number) => ({
+        _count: n,
+        status: { name: status },
+        countries: { name: "NL" },
+      });
+      return cube([cell("S1", 6), cell("S2", 2)]);
     }
-    return cube([named("countries", "NL", underB ? 10 : 25)]);
+    return cube([{ _count: 10, countries: { name: "NL" } }]);
   };
   return { sent, query };
 }
@@ -160,37 +211,46 @@ const grid = (wrapper: VueWrapper) =>
     ];
   });
 
+const button = (wrapper: VueWrapper, label: string) =>
+  wrapper.findAll("button").find((b) => b.text() === label)!;
+
 describe("top level", () => {
-  it("shows the top 10 of the rows and columns, the rest, none and the totals", async () => {
+  it("shows the top 10 of the rows and columns, none on both axes, and the totals", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
     expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
       "collections",
       "NL",
       "DE",
-      "Total",
-    ]);
-    expect(grid(wrapper)).toEqual([
-      ["A", "25 collections", "5 collections", "40 collections"],
-      ["B", "10 collections", "–", "30 collections"],
-      ["C", "–", "–", "10 collections"],
-      ["rest", "10 collections", "10 collections", "10 collections"],
-      ["none", "5 collections", "5 collections", "10 collections"],
-      ["Total", "50 collections", "20 collections", "100 collections"],
-    ]);
-  });
-
-  it("hides the rows that hold only dashes when asked", async () => {
-    const wrapper = mountPanel(fakeCube().query);
-    await flushPromises();
-    await wrapper.find('input[type="checkbox"]').setValue(true);
-    expect(grid(wrapper).map((row) => row[0])).toEqual([
-      "A",
-      "B",
-      "rest",
       "none",
       "Total",
     ]);
+    expect(grid(wrapper)).toEqual([
+      [
+        "A",
+        "25 collections",
+        "5 collections",
+        "10 collections",
+        "40 collections",
+      ],
+      ["B", "10 collections", "–", "8 collections", "30 collections"],
+      [
+        "C",
+        "10 collections",
+        "10 collections",
+        "2 collections",
+        "20 collections",
+      ],
+      ["none", "5 collections", "5 collections", "–", "10 collections"],
+      [
+        "Total",
+        "50 collections",
+        "20 collections",
+        "20 collections",
+        "100 collections",
+      ],
+    ]);
+    expect(wrapper.text()).not.toContain("Rows within");
   });
 
   it("selects a row and a column through the label menu", async () => {
@@ -198,10 +258,7 @@ describe("top level", () => {
     await flushPromises();
     const pick = async (selector: string) => {
       await wrapper.find(selector).trigger("click");
-      const select = wrapper
-        .findAll("button")
-        .find((button) => button.text() === "Select")!;
-      await select.trigger("click");
+      await button(wrapper, "Select").trigger("click");
     };
     await pick("tbody th button[aria-haspopup]");
     await pick("thead th:nth-child(3) button");
@@ -211,14 +268,22 @@ describe("top level", () => {
     ]);
   });
 
-  it("marks the selected rows and columns", async () => {
+  it("marks the selected rows and columns, and none only when none is selected", async () => {
     const wrapper = mountPanel(fakeCube().query, {
-      panel: pivotPanel({ selected: { rows: ["B"], columns: ["DE"] } }),
+      panel: pivotPanel({ selected: { rows: ["B", null], columns: ["DE"] } }),
     });
     await flushPromises();
     expect(
       wrapper.findAll("[aria-haspopup]").map((button) => button.text())
-    ).toEqual(["NL", "DE (selected)", "A", "B (selected)", "C", "none"]);
+    ).toEqual([
+      "NL",
+      "DE (selected)",
+      "none",
+      "A",
+      "B (selected)",
+      "C",
+      "none (selected)",
+    ]);
   });
 
   it("shows the backend's message when a query fails", async () => {
@@ -235,15 +300,13 @@ describe("top level", () => {
   it("drops the answer of a query that a newer one replaced", async () => {
     let release: (value: unknown) => void = () => {};
     const slow = new Promise((resolveSlow) => (release = resolveSlow));
-    const query: QueryFn = async (text) => {
-      if (text.includes("design") && text.includes("orderby")) {
+    const fresh = fakeCube().query;
+    const query: QueryFn = async (text, signal) => {
+      if (text.includes("{design:{name:ASC}}")) {
         await slow;
-        return { Collections_cube: [named("design", "Late", 7)] };
+        return { Collections_cube: [{ _count: 7, design: { name: "Late" } }] };
       }
-      if (text.includes("orderby")) {
-        return { Collections_cube: [named("status", "Fresh", 7)] };
-      }
-      return { Collections_cube: [{ _count: 7 }] };
+      return fresh(text, signal);
     };
     const wrapper = mountPanel(query, {
       panel: pivotPanel({ columns: undefined }),
@@ -255,117 +318,188 @@ describe("top level", () => {
     await flushPromises();
     release(undefined);
     await flushPromises();
-    expect(grid(wrapper).map((row) => row[0])).toEqual(["Fresh"]);
+    expect(grid(wrapper).map((row) => row[0])).toEqual([
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S6",
+      "S7",
+      "S8",
+      "S9",
+      "S10",
+      "Other groups",
+      "none",
+    ]);
   });
 
   it("shows the queries it sent", async () => {
     const { sent, query } = fakeCube();
     const wrapper = mountPanel(query);
     await flushPromises();
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Show query")!
-      .trigger("click");
-    expect(wrapper.findAll("pre[data-query]").map((pre) => pre.text())).toEqual(
-      sent
-    );
+    await button(wrapper, "Show query").trigger("click");
+    expect(
+      wrapper
+        .findAll("pre[data-query]")
+        .map((pre) => pre.text())
+        .sort()
+    ).toEqual([...new Set(sent)].sort());
   });
 });
 
 describe("paging into the rest", () => {
-  function zoomCube() {
-    const sent: string[] = [];
-    const base = fakeCube().query;
-    const query: QueryFn = async (text, signal) => {
-      sent.push(text);
-      const cell = (design: string | null, c: string, roots: number) => ({
-        _count: roots,
-        design: design === null ? null : { name: design },
-        countries: { name: c },
-      });
-      if (text.includes("{design:{name:ASC}}") && text.includes("offset:10")) {
-        return {
-          Collections_cube: [
-            { _count: 7, design: { name: "D" } },
-            { _count: 1, design: { name: "E" } },
-          ],
-        };
-      }
-      if (text.includes("_count design{name}") && !text.includes("orderby")) {
-        return {
-          Collections_cube: [
-            cell("A", "NL", 25),
-            cell("A", "DE", 6),
-            cell("B", "NL", 10),
-            cell("C", "NL", 5),
-            cell("D", "NL", 3),
-            cell("D", "DE", 7),
-            cell(null, "NL", 5),
-            cell(null, "DE", 5),
-          ],
-        };
-      }
-      return base(text, signal);
-    };
-    return { sent, query };
-  }
+  const zoomCube = () =>
+    fakeCube({
+      designs: manyDesigns,
+      total: 105,
+      withValueDesign: 100,
+      withValueCountry: 105,
+    });
 
-  it("shows the next 10 and what remains of the rest, without the earlier groups and none", async () => {
-    const { sent, query } = zoomCube();
-    const wrapper = mountPanel(query, { rowOffset: 10 });
+  it("shows the rest and none after the top 10, and asks for the next 10 from the rest row", async () => {
+    const wrapper = mountPanel(zoomCube().query);
     await flushPromises();
-    expect(grid(wrapper)).toEqual([
-      ["D", "3 collections", "7 collections", "7 collections"],
-      ["E", "–", "–", "1 collections"],
-      ["rest", "2 collections", "2 collections", "2 collections"],
-      ["Total", "50 collections", "20 collections", "100 collections"],
+    const rows = grid(wrapper);
+    expect(rows.slice(-3).map((row) => [row[0], row.at(-1)])).toEqual([
+      ["Other groups", "2 collections"],
+      ["none", "5 collections"],
+      ["Total", "105 collections"],
     ]);
-    expect(
-      sent.filter((text) => text.includes("{design:{name:ASC}}")).length
-    ).toBe(2);
-  });
-
-  it("asks for the next 10 from the rest row and the rest column, and steps back", async () => {
-    const wrapper = mountPanel(fakeCube().query);
-    await flushPromises();
     await wrapper.find("tbody button[data-zoom]").trigger("click");
     expect(wrapper.emitted("update:rowOffset")).toEqual([[10]]);
-    expect(wrapper.find("thead button[data-zoom]").exists()).toBe(false);
-    await wrapper.setProps({ rowOffset: 10, columnOffset: 20 });
+  });
+
+  it("zooms in: the next 10 rows without the earlier groups and none, a caption, totals that sum what is shown, and the singular for 1", async () => {
+    const { sent, query } = zoomCube();
+    const wrapper = mountPanel(query);
     await flushPromises();
-    const back = (label: string) =>
-      wrapper
-        .findAll("button")
-        .find((button) => button.text() === label)!
-        .trigger("click");
-    await back("Back to previous rows");
-    await back("Back to previous columns");
-    expect(wrapper.emitted("update:rowOffset")).toEqual([[10], [0]]);
-    expect(wrapper.emitted("update:columnOffset")).toEqual([[10]]);
+    await wrapper.setProps({ rowOffset: 10 });
+    await flushPromises();
+    expect(grid(wrapper)).toEqual([
+      ["K", "1 collection", "–", "1 collection"],
+      ["L", "1 collection", "–", "1 collection"],
+      ["Total", "2 collections", "–", "2 collections"],
+    ]);
+    expect(wrapper.text()).toContain("Rows within the other 2 of 105");
+    expect(
+      sent.filter((text) => text.includes("{design:{name:ASC}}"))
+    ).toHaveLength(2);
+    await button(wrapper, "Back to previous rows").trigger("click");
+    expect(wrapper.emitted("update:rowOffset")).toEqual([[0]]);
+  });
+
+  it("ignores a second click on the rest while the next page loads", async () => {
+    const base = zoomCube().query;
+    const query: QueryFn = (text, signal) =>
+      text.includes("{design:{name:ASC}}") && text.includes("offset:10")
+        ? new Promise(() => {})
+        : base(text, signal);
+    const wrapper = mountPanel(query);
+    await flushPromises();
+    await wrapper.find("tbody button[data-zoom]").trigger("click");
+    await wrapper.setProps({ rowOffset: 10 });
+    await wrapper.find("tbody button[data-zoom]").trigger("click");
+    expect(wrapper.emitted("update:rowOffset")).toEqual([[10]]);
+  });
+
+  it("goes back to the first page of the rows and columns when the filter or a dimension changes", async () => {
+    const { sent, query } = zoomCube();
+    const wrapper = mountPanel(query, { rowOffset: 10, columnOffset: 10 });
+    await flushPromises();
+    const before = sent.length;
+    await wrapper.setProps({ filter: { status: { name: { equals: "X" } } } });
+    await flushPromises();
+    const pages = sent
+      .slice(before)
+      .filter((text) => text.includes("orderby"))
+      .map((text) => /offset:(\d+)/.exec(text)?.[1]);
+    expect(pages.length).toBeGreaterThan(0);
+    expect(new Set(pages)).toEqual(new Set(["0"]));
+    expect(wrapper.emitted("update:rowOffset")).toEqual([[0]]);
+    expect(wrapper.emitted("update:columnOffset")).toEqual([[0]]);
+    await wrapper.setProps({ rowOffset: 10 });
+    await flushPromises();
+    await wrapper.setProps({
+      panel: pivotPanel({ rows: dimension("status") }),
+    });
+    await flushPromises();
+    expect(wrapper.emitted("update:rowOffset")).toEqual([[0], [0]]);
+  });
+
+  it("does not highlight the rest when none is selected", async () => {
+    const wrapper = mountPanel(zoomCube().query, {
+      panel: pivotPanel({ selected: { rows: [null], columns: [] } }),
+    });
+    await flushPromises();
+    const marked = wrapper.findAll("tbody th.bg-hover").map((th) => th.text());
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContain("none");
+  });
+});
+
+describe("show more on an axis whose groups overlap", () => {
+  const eleven: Groups = Array.from(
+    { length: 11 },
+    (_, i) => [`C${i + 1}`, 20 - i] as [string, number]
+  );
+  const table: [string, Partial<PivotPanel>, string, string][] = [
+    [
+      "columns",
+      { columns: dimension("countries") },
+      "Show more columns",
+      "update:columnOffset",
+    ],
+    [
+      "rows",
+      { rows: dimension("countries"), columns: undefined },
+      "Show more rows",
+      "update:rowOffset",
+    ],
+  ];
+  it.each(table)("%s", async (_name, panel, label, event) => {
+    const wrapper = mountPanel(fakeCube({ countries: eleven }).query, {
+      panel: pivotPanel(panel),
+    });
+    await flushPromises();
+    await button(wrapper, label).trigger("click");
+    expect(wrapper.emitted(event)).toEqual([[10]]);
+    expect(wrapper.text()).toContain("none");
+    expect(wrapper.text()).not.toContain("Other groups");
   });
 });
 
 describe("nesting", () => {
-  it("shows sub-rows indented under the parent with the node counts, keeping the parent's columns", async () => {
+  it("shows sub-rows indented under the parent with the node counts and none, keeping the parent's columns", async () => {
     const { sent, query } = fakeCube();
     const wrapper = mountPanel(query, {
       panel: pivotPanel({ expanded: expandA }),
     });
     await flushPromises();
-    expect(grid(wrapper)).toEqual([
-      ["A", "25 collections", "5 collections", "40 collections"],
+    expect(grid(wrapper).slice(0, 5)).toEqual([
+      [
+        "A",
+        "25 collections",
+        "5 collections",
+        "10 collections",
+        "40 collections",
+      ],
       [
         "Open",
         "3 collections · 4 subpopulations",
         "2 collections · 2 subpopulations",
+        "–",
         "20 collections",
       ],
-      ["Closed", "5 collections · 9 subpopulations", "–", "10 collections"],
-      ["B", "10 collections", "–", "30 collections"],
-      ["C", "–", "–", "10 collections"],
-      ["rest", "10 collections", "10 collections", "10 collections"],
-      ["none", "5 collections", "5 collections", "10 collections"],
-      ["Total", "50 collections", "20 collections", "100 collections"],
+      [
+        "Closed",
+        "5 collections · 9 subpopulations",
+        "–",
+        "–",
+        "10 collections",
+      ],
+      ["none", "–", "–", "–", "10 collections"],
+      ["B", "10 collections", "–", "8 collections", "30 collections"],
     ]);
     const parent = wrapper.find("tbody tr th");
     expect(parent.find("button .sr-only").text()).toBe("Collapse A");
@@ -384,6 +518,18 @@ describe("nesting", () => {
     expect(subCells).toContain('design:{name:{equals:"A"}}');
   });
 
+  it("shows none under a list as text with a title, so it cannot be selected or expanded", async () => {
+    const wrapper = mountPanel(fakeCube().query, {
+      panel: pivotPanel({ expanded: expandA }),
+    });
+    await flushPromises();
+    const none = wrapper.findAll("tbody tr")[3]!;
+    expect(none.find("th button").exists()).toBe(false);
+    expect(none.find("th [title]").attributes("title")).toMatch(
+      /Cannot be selected/
+    );
+  });
+
   it("gives a sub-level that splits its roots a rest and none, with cells from the level's own column totals", async () => {
     const wrapper = mountPanel(fakeCube().query, {
       panel: pivotPanel({
@@ -391,14 +537,17 @@ describe("nesting", () => {
       }),
     });
     await flushPromises();
-    expect(grid(wrapper).slice(1, 6)).toEqual([
-      ["B", "10 collections", "–", "30 collections"],
-      ["S1", "6 collections", "–", "15 collections"],
-      ["S2", "2 collections", "–", "10 collections"],
-      ["rest", "2 collections", "–", "3 collections"],
-      ["none", "–", "–", "2 collections"],
+    const rows = grid(wrapper);
+    expect(rows.slice(1, 4)).toEqual([
+      ["B", "10 collections", "–", "8 collections", "30 collections"],
+      ["S1", "6 collections", "–", "–", "6 collections"],
+      ["S2", "2 collections", "–", "–", "5 collections"],
     ]);
-    expect(wrapper.findAll("tbody button[data-zoom]")).toHaveLength(1);
+    expect(rows.slice(12, 14)).toEqual([
+      ["Other groups", "2 collections", "–", "–", "1 collection"],
+      ["none", "–", "–", "–", "2 collections"],
+    ]);
+    expect(wrapper.findAll("tbody button[data-zoom]")).toHaveLength(0);
   });
 
   it("offers a sub-row only the dimension picker, because its selection has no place in the panel", async () => {
@@ -418,25 +567,20 @@ describe("nesting", () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
     await wrapper.find("tbody th button").trigger("click");
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Subpopulations")!
-      .trigger("click");
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Status")!
-      .trigger("click");
+    await button(wrapper, "Subpopulations").trigger("click");
+    await button(wrapper, "Status").trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [pivotPanel({ expanded: expandA })],
     ]);
   });
 
+  const nested: PivotPanel["expanded"] = [
+    ...expandA,
+    { at: ["A", "Open"], by: dimension("subpopulations", "status") },
+    { at: ["B"], by: dimension("status") },
+  ];
+
   it("collapses a row and its descendants from the − button", async () => {
-    const nested: PivotPanel["expanded"] = [
-      ...expandA,
-      { at: ["A", "Open"], by: dimension("subpopulations", "status") },
-      { at: ["B"], by: dimension("status") },
-    ];
     const wrapper = mountPanel(fakeCube().query, {
       panel: pivotPanel({ expanded: nested }),
     });
@@ -444,6 +588,20 @@ describe("nesting", () => {
     await wrapper.find("tbody tr th button").trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [pivotPanel({ expanded: [nested[2]!] })],
+    ]);
+  });
+
+  it("drops the descendants of a row when a new dimension is picked for it", async () => {
+    const wrapper = mountPanel(fakeCube().query, {
+      panel: pivotPanel({ expanded: nested }),
+    });
+    await flushPromises();
+    await wrapper.find("tbody tr th button[aria-haspopup]").trigger("click");
+    await button(wrapper, "Pick a dimension").trigger("click");
+    await button(wrapper, "Subpopulations").trigger("click");
+    await button(wrapper, "Status").trigger("click");
+    expect(wrapper.emitted("update:panel")).toEqual([
+      [pivotPanel({ expanded: [nested[2]!, nested[0]!] })],
     ]);
   });
 });

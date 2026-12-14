@@ -59,17 +59,22 @@ const groups: Record<string, [string, number][]> = {
 };
 const withValueCount: Record<string, number> = { status: 900, countries: 800 };
 
-function pageRows(field: string, offset: number): ICubeRow[] {
+const windowOf = (text: string) => ({
+  offset: Number(/offset:(\d+)/.exec(text)?.[1] ?? 0),
+  limit: Number(/limit:(\d+)/.exec(text)?.[1] ?? 10),
+});
+
+function pageRows(field: string, text: string): ICubeRow[] {
+  const { offset, limit } = windowOf(text);
   return (groups[field] ?? [])
-    .slice(offset, offset + 10)
+    .slice(offset, offset + limit)
     .map(([name, count]) => ({ _count: count, [field]: { name } }));
 }
 
 async function cannedQuery(text: string): Promise<unknown> {
   const field = text.includes("countries") ? "countries" : "status";
   if (text.includes("orderby")) {
-    const offset = Number(/offset:(\d+)/.exec(text)?.[1]);
-    return { Collections_cube: pageRows(field, offset) };
+    return { Collections_cube: pageRows(field, text) };
   }
   const count = text.includes("_is_null:false") ? withValueCount[field] : 1000;
   return { Collections_cube: [{ _count: count }] };
@@ -138,9 +143,18 @@ const nodes: IDimensionNode[] = [
 ];
 
 const designCounts: [string, number][] = [
-  ["Cohort", 400],
-  ["Case-control", 250],
-  ["Cross-sectional", 150],
+  ["Cohort", 300],
+  ["Case-control", 200],
+  ["Cross-sectional", 120],
+  ["Registry", 90],
+  ["Trial", 70],
+  ["Survey", 50],
+  ["Biobank", 40],
+  ["Panel", 30],
+  ["Twin", 20],
+  ["Longitudinal", 15],
+  ["Pilot", 10],
+  ["Other", 5],
 ];
 const countryCounts: [string, number][] = [
   ["Netherlands", 500],
@@ -148,11 +162,16 @@ const countryCounts: [string, number][] = [
   ["France", 200],
   ["Belgium", 120],
 ];
-const designByCountry: Record<string, Record<string, number>> = {
-  Cohort: { Netherlands: 220, Germany: 110, France: 60, Belgium: 30 },
-  "Case-control": { Netherlands: 120, Germany: 80, France: 20 },
-  "Cross-sectional": { Netherlands: 60, Germany: 30, Belgium: 5 },
-  none: { Netherlands: 30, Germany: 10, France: 10 },
+const countryShare: Record<string, number> = {
+  Netherlands: 0.45,
+  Germany: 0.28,
+  France: 0.18,
+  Belgium: 0.08,
+};
+const noneByCountry: Record<string, number> = {
+  Netherlands: 30,
+  Germany: 10,
+  France: 10,
 };
 const cohortSubpopulations: Record<string, Record<string, [number, number]>> = {
   Open: { Netherlands: [90, 140], Germany: [50, 70], France: [20, 25] },
@@ -175,22 +194,35 @@ async function pivotQuery(text: string): Promise<unknown> {
     if (text.includes("{countries:{name:ASC}}")) {
       return cube(countryCounts.map(([n, c]) => named("countries", n, c)));
     }
-    return cube(designCounts.map(([n, c]) => named("design", n, c)));
+    const { offset, limit } = windowOf(text);
+    return cube(
+      designCounts
+        .slice(offset, offset + limit)
+        .map(([n, c]) => named("design", n, c))
+    );
   }
   if (text.endsWith("{_count}}")) {
-    if (text.includes("_is_null:false")) return cube([{ _count: 950 }]);
-    return cube([{ _count: text.includes('equals:"Cohort"') ? 400 : 1000 }]);
+    const withValue = text.includes("_is_null:false");
+    if (text.includes('equals:"Cohort"')) {
+      return cube([{ _count: withValue ? 280 : 300 }]);
+    }
+    return cube([{ _count: withValue ? 950 : 1000 }]);
   }
   if (text.includes("_count design{name}")) {
-    return cube(
-      Object.entries(designByCountry).flatMap(([name, countries]) =>
-        Object.entries(countries).map(([country, count]) => ({
-          _count: count,
-          design: name === "none" ? null : { name },
+    return cube([
+      ...designCounts.flatMap(([name, count]) =>
+        countryCounts.map(([country]) => ({
+          _count: Math.round(count * (countryShare[country] ?? 0)),
+          design: { name },
           countries: { name: country },
         }))
-      )
-    );
+      ),
+      ...Object.entries(noneByCountry).map(([country, count]) => ({
+        _count: count,
+        design: null,
+        countries: { name: country },
+      })),
+    ]);
   }
   return cube(
     Object.entries(cohortSubpopulations).flatMap(([name, countries]) =>
@@ -203,6 +235,7 @@ async function pivotQuery(text: string): Promise<unknown> {
   );
 }
 
+const pivotOffsets = ref({ rows: 0, columns: 0 });
 const pivot = ref<PivotPanel>({
   id: "pivot",
   kind: "pivot",
@@ -281,6 +314,10 @@ const spec = `
         :query="pivotQuery"
         :resolve="resolve"
         :nodes="nodes"
+        :rowOffset="pivotOffsets.rows"
+        :columnOffset="pivotOffsets.columns"
+        @update:rowOffset="pivotOffsets.rows = $event"
+        @update:columnOffset="pivotOffsets.columns = $event"
         @update:panel="pivot = $event"
       />
       <CubePanel

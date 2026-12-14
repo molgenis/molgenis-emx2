@@ -64,6 +64,22 @@ export function splitLeaf(columns: IColumn[]): {
   return { leaf, above: columns.slice(0, -1).map((column) => column.id) };
 }
 
+export function leafTail(leaf: IColumn): string {
+  switch (leafKind(leaf.columnType)) {
+    case "term":
+      return "{name}";
+    case "date":
+      return "{from to}";
+    case "bool":
+    case "enum":
+      return "";
+    case "other":
+      throw new Error(
+        `Column ${leaf.id} of type ${leaf.columnType} cannot be a cube dimension`
+      );
+  }
+}
+
 export function nestedFilter(
   path: string[],
   value: Record<string, unknown>

@@ -4,9 +4,7 @@ import {
   classifyPath,
   chooseChart,
   rangeLabel,
-  computeRest,
   mapGroups,
-  computeNone,
 } from "../../../../app/utils/cube/dimension";
 import type { ICubeRow } from "../../../../types/cube";
 import * as c from "./fixtures";
@@ -108,104 +106,62 @@ describe("rangeLabel", () => {
   });
 });
 
-describe("computeRest", () => {
-  const table: [string, Parameters<typeof computeRest>, number | null][] = [
-    [
-      "split: total minus shown minus none",
-      ["split", 100, [40, 30, 10], 5],
-      15,
-    ],
-    ["split: nothing left", ["split", 85, [40, 30, 10], 5], 0],
-    ["split: no null group", ["split", 80, [40, 30], 0], 10],
-    ["split: empty cube", ["split", 0, [], 0], 0],
-    ["overlap: has no rest", ["overlap", 100, [90, 80], 0], null],
-  ];
-  it.each(table)("%s", (_name, args, expected) => {
-    expect(computeRest(...args)).toBe(expected);
-  });
-});
-
-describe("computeNone", () => {
-  it("is the total minus the roots with a value", () => {
-    expect(computeNone(100, 85)).toBe(15);
-  });
-});
-
 describe("mapGroups", () => {
-  it("labels bool groups Yes and No and keeps true and false as ids", () => {
-    const { groups, idByKey } = mapGroups(
+  const table: [string, ICubeRow[], string[], unknown][] = [
+    [
+      "bool groups are Yes and No, with true and false as ids",
       [
         { _count: 4, multipleEntries: true },
         { _count: 1, multipleEntries: false },
       ],
-      ["multipleEntries"]
-    );
-    expect(groups.map((g) => g.label)).toEqual(["Yes", "No"]);
-    expect([...idByKey.values()]).toEqual(["true", "false"]);
-  });
-
-  it("uses the key when a row has no name", () => {
-    const { groups, idByKey } = mapGroups(
-      [{ _count: 2, dataSources: { id: "UMCG" } }],
-      ["dataSources"]
-    );
-    expect(groups[0]?.label).toBe("UMCG");
-    expect(idByKey.get("UMCG")).toBe("UMCG");
-  });
-
-  it("maps rows to keyed groups, with the null group labelled none", () => {
-    const { groups, idByKey } = mapGroups(
+      ["multipleEntries"],
       [
-        { _count: 5, status: { name: "Active" } },
-        { _count: 3, status: { name: "Closed" } },
-        { _count: 2 },
+        { key: "Yes", label: "Yes", id: "true", count: 4 },
+        { key: "No", label: "No", id: "false", count: 1 },
       ],
-      ["status"]
-    );
-    expect(groups).toEqual([
-      { key: "Active", label: "Active", count: 5 },
-      { key: "Closed", label: "Closed", count: 3 },
-      { key: "none", label: "none", count: 2 },
-    ]);
-    expect([...idByKey]).toEqual([
-      ["Active", "Active"],
-      ["Closed", "Closed"],
-      ["none", null],
-    ]);
-  });
-
-  it("adds a suffix only to the group that collides with a name", () => {
-    const { groups, idByKey } = mapGroups(
+    ],
+    [
+      "a row with no name uses its key",
+      [{ _count: 2, dataSources: { id: "UMCG" } }],
+      ["dataSources"],
+      [{ key: "UMCG", label: "UMCG", id: "UMCG", count: 2 }],
+    ],
+    [
+      "the null group is labelled none and has id null",
+      [{ _count: 5, status: { name: "Active" } }, { _count: 2 }],
+      ["status"],
+      [
+        { key: "Active", label: "Active", id: "Active", count: 5 },
+        { key: "none", label: "none", id: null, count: 2 },
+      ],
+    ],
+    [
+      "a suffix goes only on the group that collides with a name",
       [
         { _count: 5, status: { name: "none" } },
         { _count: 3, status: { name: "Active" } },
         { _count: 2 },
       ],
-      ["status"]
-    );
-    const keys = groups.map((g) => g.key);
-    expect(new Set(keys).size).toBe(3);
-    expect(new Set(groups.map((g) => g.label)).size).toBe(3);
-    expect(keys.slice(0, 2)).toEqual(["none", "Active"]);
-    expect(keys[2]).toMatch(/^none .+/);
-    expect(idByKey.get(keys[0] as string)).toBe("none");
-    expect(idByKey.get(keys[2] as string)).toBeNull();
-  });
-
-  it("reads nested paths and labels years", () => {
-    const { groups } = mapGroups(
+      ["status"],
+      [
+        { key: "none", label: "none", id: "none", count: 5 },
+        { key: "Active", label: "Active", id: "Active", count: 3 },
+        { key: "none (2)", label: "none (2)", id: null, count: 2 },
+      ],
+    ],
+    [
+      "years are labelled by their start year",
       [
         {
           _count: 2,
           collectionStartActual: { from: "2001-01-01", to: "2002-01-01" },
         },
-        {
-          _count: 1,
-          collectionStartActual: { from: "2003-01-01", to: "2004-01-01" },
-        },
       ],
-      ["collectionStartActual"]
-    );
-    expect(groups.map((g) => g.label)).toEqual(["2001", "2003"]);
+      ["collectionStartActual"],
+      [{ key: "2001", label: "2001", id: "2001", count: 2 }],
+    ],
+  ];
+  it.each(table)("%s", (_name, rows, path, expected) => {
+    expect(mapGroups(rows, path)).toEqual(expected);
   });
 });
