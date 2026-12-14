@@ -22,6 +22,7 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   dimension: { rootTableId: "Collections", path: ["status"] },
   view: "table",
   drill: [],
+  order: "count",
   selected: [],
   ...over,
 });
@@ -31,6 +32,7 @@ const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   kind: "pivot",
   rows: { rootTableId: "Collections", path: ["design"] },
   columns: { rootTableId: "Collections", path: ["countries"] },
+  order: "count",
   expanded: [],
   selected: { rows: [], columns: [] },
   ...over,
@@ -240,7 +242,7 @@ describe("active filters", () => {
   });
 
   it("shows the label of a keyed group", async () => {
-    const keyed = async (text: string, signal: AbortSignal) =>
+    const keyed = async (text: string) =>
       text.includes("{status:{name:ASC}}")
         ? {
             Collections_cube: [
@@ -250,7 +252,7 @@ describe("active filters", () => {
               },
             ],
           }
-        : sampleQuery(text, signal);
+        : sampleQuery(text);
     const wrapper = mountPage([chart({ selected: ["NL"] })], { query: keyed });
     const chips = () =>
       wrapper.findAll("section[aria-label='Active filters'] li");
@@ -261,14 +263,14 @@ describe("active filters", () => {
   });
 
   it("shows the label of a keyed pivot row", async () => {
-    const keyed = async (text: string, signal: AbortSignal) =>
+    const keyed = async (text: string) =>
       text.includes("{design:{name:ASC}}")
         ? {
             Collections_cube: [
               { _count: 5, design: { _key_code: "LG", name: "Longitudinal" } },
             ],
           }
-        : sampleQuery(text, signal);
+        : sampleQuery(text);
     const wrapper = mountPage(
       [pivot({ selected: { rows: ["LG"], columns: [] } })],
       { query: keyed }

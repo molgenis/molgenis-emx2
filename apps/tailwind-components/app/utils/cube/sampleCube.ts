@@ -153,10 +153,12 @@ export async function sampleQuery(text: string): Promise<unknown> {
       else groups.set(key, structuredClone(out));
     }
   }
+  const [first] = filtersOf(argumentOf(cube, "orderby"));
+  const byKey = isRecord(first) && !("_count" in first);
   const sorted = [...groups.entries()]
     .sort(
       ([keyA, a], [keyB, b]) =>
-        countOf(b) - countOf(a) || (keyA < keyB ? -1 : 1)
+        (byKey ? 0 : countOf(b) - countOf(a)) || (keyA < keyB ? -1 : 1)
     )
     .map(([, out]) => out);
   const offset = numberOf(argumentOf(cube, "offset")) ?? 0;

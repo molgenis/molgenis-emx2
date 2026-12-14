@@ -73,8 +73,13 @@ function keyTail(keyIds: string[], hasName: boolean | undefined): string {
   return `{${[...keys, ...name].join(" ")}}`;
 }
 
-export function termOrder(leaf: ICubeColumn): string {
-  return `{${(leaf.keyIds ?? ["name"]).map((id) => `${id}:ASC`).join(",")}}`;
+const isOntology = (leaf: IColumn) =>
+  leaf.columnType === "ONTOLOGY" || leaf.columnType === "ONTOLOGY_ARRAY";
+
+export function termOrder(leaf: ICubeColumn, byLabel: boolean): string {
+  const ids = leaf.keyIds ?? ["name"];
+  const fields = byLabel && isOntology(leaf) ? ["label", ...ids] : ids;
+  return `{${fields.map((id) => `${id}:ASC`).join(",")}}`;
 }
 
 export function keyValues(keyIds: string[], id: string): unknown[] {
@@ -84,7 +89,8 @@ export function keyValues(keyIds: string[], id: string): unknown[] {
 export function leafTail(leaf: ICubeColumn): string {
   switch (leafKind(leaf.columnType)) {
     case "term":
-      return leaf.keyIds ? keyTail(leaf.keyIds, leaf.hasName) : "{name}";
+      if (leaf.keyIds) return keyTail(leaf.keyIds, leaf.hasName);
+      return isOntology(leaf) ? "{name label}" : "{name}";
     case "date":
       return "{from to}";
     case "bool":

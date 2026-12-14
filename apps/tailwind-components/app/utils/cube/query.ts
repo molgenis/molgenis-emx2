@@ -1,4 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { CubeOrder } from "../../../types/cube";
 import {
   andFilters,
   hasValueFilter,
@@ -16,6 +17,7 @@ export const CUBE_PAGE_SIZE = 10;
 export interface ICubeQueryOptions {
   filter?: CubeFilter;
   offset?: number;
+  order?: CubeOrder;
   parents?: ICubeParent[];
 }
 
@@ -61,19 +63,16 @@ export function buildCubeQuery(
     listed ? undefined : hasValueFilter(columns)
   );
   const offset = options.offset ?? 0;
-  const tiebreak = order(
+  const byLabel = options.order === "label";
+  const byValue = order(
     columns.map((column) => column.id),
-    tail ? termOrder(leaf) : "ASC"
+    tail ? termOrder(leaf, byLabel) : "ASC"
   );
+  const sort = byLabel ? byValue : `{_count:DESC},${byValue}`;
   const window = listed
     ? `limit:${offset + CUBE_PAGE_SIZE + 2},offset:0`
     : `limit:${CUBE_PAGE_SIZE + 1},offset:${offset}`;
-  return cube(
-    rootTableId,
-    filter,
-    `orderby:[{_count:DESC},${tiebreak}],${window}`,
-    body
-  );
+  return cube(rootTableId, filter, `orderby:[${sort}],${window}`, body);
 }
 
 export function buildTotalQuery(

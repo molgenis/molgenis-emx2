@@ -66,7 +66,11 @@ const windowOf = (text: string) => ({
 
 function pageRows(field: string, text: string): ICubeRow[] {
   const { offset, limit } = windowOf(text);
-  return (groups[field] ?? [])
+  const all = groups[field] ?? [];
+  const ordered = text.includes("_count:DESC")
+    ? all
+    : [...all].sort(([a], [b]) => a.localeCompare(b));
+  return ordered
     .slice(offset, offset + limit)
     .map(([name, count]) => ({ _count: count, [field]: { name } }));
 }
@@ -90,6 +94,7 @@ const chart = (id: string, column: IColumn): ChartPanel => ({
   dimension: { rootTableId: "Collections", path: [column.id] },
   view: "chart",
   drill: [],
+  order: "count",
   selected: [],
 });
 
@@ -240,6 +245,7 @@ const pivot = ref<PivotPanel>({
   kind: "pivot",
   rows: { rootTableId: "Collections", path: ["design"] },
   columns: { rootTableId: "Collections", path: ["countries"] },
+  order: "count",
   expanded: [
     {
       at: ["Cohort"],
@@ -258,6 +264,7 @@ const spec = `
 ## Features
 - A chart panel for one dimension, with canned answers shaped like Collections_cube.
 - A dimension that splits the roots is a pie with a rest and none. One that overlaps is horizontal bars.
+- An order control: count order, or label order with every group in label order, 10 at a time. A pie shows only in count order.
 - Table view, Show query with the raw responses, and an error that stays in its own panel.
 - A pivot table of design by countries. Rows show the top 10, the rest and none, with a total row and column. A cell shows the root count and the count of each node on the paths, such as subpopulations. Cohort is expanded through subpopulations.
 
@@ -275,6 +282,7 @@ const spec = `
 - [ ] Click a slice and a bar to select it
 - [ ] Click the rest slice, then Back
 - [ ] Show more on the bars
+- [ ] Order: Label turns a pie into bars in alphabetical order, with Show more and none last
 - [ ] Toggle table and Show query
 - [ ] Pivot: click a row label for Select and Pick a dimension, click + to expand, click − to collapse
 - [ ] Pivot: Hide empty rows and columns

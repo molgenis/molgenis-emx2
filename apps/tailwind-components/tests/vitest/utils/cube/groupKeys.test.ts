@@ -17,7 +17,7 @@ describe("group id from the key of the row, label from its name else its key", (
     string,
     ICubeColumn,
     string,
-    Record<string, unknown>,
+    Record<string, string>,
     { id: string; label: string },
     unknown
   ][] = [

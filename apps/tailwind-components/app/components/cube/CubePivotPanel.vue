@@ -49,6 +49,7 @@ import {
 import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import Button from "../Button.vue";
 import DimensionPicker from "./DimensionPicker.vue";
+import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import Message from "../Message.vue";
 import PivotTable from "./PivotTable.vue";
@@ -150,7 +151,11 @@ function load() {
       offset: number,
       parents: ICubeParent[] = []
     ) {
-      const plan = planAxis({ root, columns, filter, parents }, offset, cache);
+      const plan = planAxis(
+        { root, columns, filter, parents, order: props.panel.order },
+        offset,
+        cache
+      );
       return plan.read(await ask(plan.queries));
     }
 
@@ -273,7 +278,13 @@ function load() {
 }
 
 watchCube(
-  () => JSON.stringify([props.filter, props.panel.rows, props.panel.columns]),
+  () =>
+    JSON.stringify([
+      props.filter,
+      props.panel.rows,
+      props.panel.columns,
+      props.panel.order,
+    ]),
   () => [props.panel.expanded, rowOffsets.value, columnOffset.value],
   () => {
     cache.clear();
@@ -525,6 +536,12 @@ function pickDimension(key: string, path: string[]) {
       >
         {{ title }}
       </h3>
+      <CubeOrderSelect
+        v-if="data"
+        :id="`${panelId}-order`"
+        :modelValue="panel.order"
+        @update:modelValue="emit('update:panel', { ...panel, order: $event })"
+      />
       <slot name="actions" />
     </header>
 

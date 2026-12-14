@@ -14,6 +14,7 @@ const chartPanel = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   dimension: dimension("status"),
   view: "chart",
   drill: [],
+  order: "count",
   selected: [],
   ...over,
 });
@@ -272,6 +273,55 @@ describe("rest and back", () => {
     const added = cube.sent.slice(before).filter((t) => t.includes("orderby"));
     expect(added).toHaveLength(1);
     expect(added[0]).toContain("offset:0");
+  });
+});
+
+describe("label order", () => {
+  const labelPanel = () => chartPanel({ order: "label" });
+
+  it("shows horizontal bars where count order shows a pie, all groups in the order given, none last", async () => {
+    const cube = statusCube();
+    const wrapper = mountPanel(cube.query, { panel: labelPanel() });
+    await flushPromises();
+    expect(wrapper.find("g.pie-group").exists()).toBe(false);
+    expect(barNames(wrapper)).toEqual([
+      ...statusGroups.slice(0, 10).map(([name]) => name),
+      "none",
+    ]);
+    expect(cube.sent.some((text) => text.includes("_count:DESC"))).toBe(false);
+  });
+
+  it("shows more groups from the next page and keeps the earlier ones", async () => {
+    const wrapper = mountPanel(statusCube().query, { panel: labelPanel() });
+    await flushPromises();
+    await button(wrapper, "Show more").trigger("click");
+    await flushPromises();
+    expect(barNames(wrapper)).toEqual([
+      ...statusGroups.slice(0, 20).map(([name]) => name),
+      "none",
+    ]);
+  });
+
+  it("is chosen from the order control, which offers count and label", async () => {
+    const wrapper = mountPanel(statusCube().query);
+    await flushPromises();
+    const select = wrapper.find("select");
+    expect(select.findAll("option").map((o) => o.text())).toEqual([
+      "Count",
+      "Label",
+    ]);
+    await select.setValue("label");
+    expect(wrapper.emitted("update:panel")).toEqual([[labelPanel()]]);
+  });
+
+  it("offers no order for years, which stay in value order", async () => {
+    const wrapper = mountPanel(
+      async () => ({ Collections_cube: [{ _count: 3 }] }),
+      { panel: chartPanel({ dimension: dimension("startDate") }) },
+      "startDate"
+    );
+    await flushPromises();
+    expect(wrapper.find("select").exists()).toBe(false);
   });
 });
 

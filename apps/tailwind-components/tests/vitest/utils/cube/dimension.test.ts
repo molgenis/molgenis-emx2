@@ -87,7 +87,18 @@ describe("chooseChart", () => {
     ],
   ];
   it.each(table)("%s", (_name, path, expected) => {
-    expect(chooseChart(c.resolve(c.dimension(...path)))).toBe(expected);
+    expect(chooseChart(c.resolve(c.dimension(...path)), "count")).toBe(
+      expected
+    );
+  });
+
+  it.each([
+    ["status", "bars"],
+    ["multipleEntries", "bars"],
+    ["countries", "bars"],
+    ["collectionStartActual", "valueBars"],
+  ])("label order gives horizontal bars for %s", (id, expected) => {
+    expect(chooseChart(c.resolve(c.dimension(id)), "label")).toBe(expected);
   });
 });
 
@@ -121,6 +132,18 @@ describe("mapGroups", () => {
         { key: "Yes", label: "Yes", id: "true", count: 4 },
         { key: "No", label: "No", id: "false", count: 1 },
       ],
+    ],
+    [
+      "a term's label shows before its name, and its id stays the name",
+      [{ _count: 3, status: { name: "act", label: "Active" } }],
+      ["status"],
+      [{ key: "Active", label: "Active", id: "act", count: 3 }],
+    ],
+    [
+      "a null label falls back to the name",
+      [{ _count: 3, status: { name: "act", label: null } }],
+      ["status"],
+      [{ key: "act", label: "act", id: "act", count: 3 }],
     ],
     [
       "a row with no name uses its key",

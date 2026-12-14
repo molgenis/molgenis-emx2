@@ -21,7 +21,7 @@ const rowsOf = async (text: string): Promise<ICubeRow[]> => {
 };
 
 const top10 = (field: string, filter = "") =>
-  `{Collections_cube(${filter}orderby:[{_count:DESC},{${field}:{name:ASC}}],limit:10,offset:0){_count ${field}{name}}}`;
+  `{Collections_cube(${filter}orderby:[{_count:DESC},{${field}:{name:ASC}}],limit:10,offset:0){_count ${field}{name label}}}`;
 
 describe("sample cube answers", () => {
   it("counts the roots, and 0 groups when none pass the filter", async () => {
@@ -47,6 +47,18 @@ describe("sample cube answers", () => {
     );
     expect(all.reduce((sum, row) => sum + row._count!, 0)).toBe(60);
     expect(all.find((row) => row.status === null)?._count).toBe(4);
+  });
+
+  it("orders by name when the query holds no count order, with none last", async () => {
+    const rows = await rowsOf(
+      "{Collections_cube(orderby:[{status:{label:ASC,name:ASC}}]){_count status{name label}}}"
+    );
+    const names = rows.map(
+      (row) => (row.status as { name: string } | null)?.name
+    );
+    expect(names.at(-1)).toBeUndefined();
+    const real = names.slice(0, -1) as string[];
+    expect(real).toEqual([...real].sort());
   });
 
   it("answers a filter on a list with some-member semantics", async () => {
@@ -114,6 +126,7 @@ const chart = (path: string[], over: Partial<ChartPanel> = {}): ChartPanel => ({
   dimension: dimension(...path),
   view: "chart",
   drill: [],
+  order: "count",
   selected: [],
   ...over,
 });
@@ -189,6 +202,7 @@ describe("sample page components", () => {
       kind: "pivot",
       rows: dimension("design"),
       columns: dimension("countries"),
+      order: "count",
       expanded: [{ at: ["Cohort"], by: dimension("subpopulations", "status") }],
       selected: { rows: [], columns: [] },
     };

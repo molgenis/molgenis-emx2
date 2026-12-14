@@ -18,12 +18,15 @@ export interface ICubeRow {
   [field: string]: CubeValue | undefined;
 }
 
+export type CubeOrder = "count" | "ontology" | "label";
+
 export type ICubePanel =
   | {
       id: string;
       kind: "chart";
       dimension: ICubeDimension;
       view: "chart" | "table";
+      order: CubeOrder;
       drill: string[];
       selected: (string | null)[];
     }
@@ -32,6 +35,7 @@ export type ICubePanel =
       kind: "pivot";
       rows: ICubeDimension;
       columns?: ICubeDimension;
+      order: CubeOrder;
       expanded: { at: (string | null)[]; by: ICubeDimension }[];
       selected: { rows: (string | null)[]; columns: (string | null)[] };
     };

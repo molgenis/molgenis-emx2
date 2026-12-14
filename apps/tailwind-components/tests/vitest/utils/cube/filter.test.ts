@@ -20,6 +20,7 @@ const chart = (
   dimension: { rootTableId, path },
   view: "chart",
   drill,
+  order: "count",
   selected,
 });
 
@@ -254,6 +255,7 @@ describe("buildRootFilter", () => {
       kind: "pivot",
       rows: c.dimension("design"),
       columns: c.dimension("countries"),
+      order: "count",
       expanded: [],
       selected: {
         rows: ["Longitudinal", "Cross-sectional"],
@@ -285,6 +287,7 @@ describe("buildRootFilter", () => {
       id: "p",
       kind: "pivot",
       rows: c.dimension("design"),
+      order: "count",
       expanded: [],
       selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
     };
@@ -298,6 +301,7 @@ describe("buildRootFilter", () => {
       id: "p",
       kind: "pivot",
       rows: c.dimension("design"),
+      order: "count",
       expanded: [],
       selected: { rows: ["Longitudinal"], columns: [] },
     };

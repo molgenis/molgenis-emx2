@@ -9,6 +9,7 @@ const panels: ICubePanel[] = [
     dimension: { rootTableId: "Collections", path: ["status"] },
     view: "chart",
     drill: [],
+    order: "label",
     selected: ["Active", null],
   },
   {
@@ -16,6 +17,7 @@ const panels: ICubePanel[] = [
     kind: "pivot",
     rows: { rootTableId: "Collections", path: ["design"] },
     columns: { rootTableId: "Collections", path: ["countries"] },
+    order: "count",
     expanded: [],
     selected: { rows: [], columns: ["Netherlands"] },
   },
@@ -24,6 +26,13 @@ const panels: ICubePanel[] = [
 describe("panels in the URL", () => {
   it("round-trips every panel, including a null selection", () => {
     expect(decodePanels(encodePanels(panels))).toEqual(panels);
+  });
+
+  it("opens a panel from an older URL, which has no order, in count order", () => {
+    const { order: _, ...older } = panels[0]!;
+    expect(decodePanels(JSON.stringify([older]))).toEqual([
+      { ...panels[0], order: "count" },
+    ]);
   });
 
   it("drops the key when no panel is left", () => {

@@ -1,4 +1,10 @@
-import type { ICubeDimension, ICubePanel } from "../../../types/cube";
+import type {
+  CubeOrder,
+  ICubeDimension,
+  ICubePanel,
+} from "../../../types/cube";
+
+export const OFFERED_ORDERS: CubeOrder[] = ["count", "label"];
 
 type Json = Record<string, unknown>;
 
@@ -40,8 +46,13 @@ function isPanel(value: unknown): value is ICubePanel {
   );
 }
 
+const withOffered = (entry: unknown): unknown =>
+  isObject(entry) && !OFFERED_ORDERS.some((order) => order === entry.order)
+    ? { ...entry, order: "count" }
+    : entry;
+
 export function parsePanels(raw: unknown[]): ICubePanel[] {
-  return raw.filter((entry): entry is ICubePanel => {
+  return raw.map(withOffered).filter((entry): entry is ICubePanel => {
     if (isPanel(entry)) return true;
     console.error("Dropped a cube panel that does not parse", entry);
     return false;
