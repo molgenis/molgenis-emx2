@@ -16,7 +16,7 @@ import org.apache.parquet.io.api.RecordConsumer;
 import org.molgenis.emx2.*;
 
 public class RowWriteSupport extends WriteSupport<Row> {
-  
+
   private final SequencedMap<String, ColumnType> columnTypes = new LinkedHashMap<>();
   private RecordConsumer consumer;
 
