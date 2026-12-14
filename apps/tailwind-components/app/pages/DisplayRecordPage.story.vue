@@ -1,18 +1,3 @@
-<template>
-  <p class="pb-3 text-title">
-    Record pages built from the catalogue-demo schema's metadata, which carries
-    each column's display. <code>app/demoTableConfigs.ts</code> holds only the
-    routes.
-  </p>
-  <ul class="list-disc pl-5 text-title">
-    <li v-for="link in links" :key="link.to">
-      <NuxtLink class="hover:underline" :to="link.to">{{
-        link.label
-      }}</NuxtLink>
-    </li>
-  </ul>
-</template>
-
 <script setup lang="ts">
 const base = "/display/record/catalogue-demo/Collections/testCohort1";
 
@@ -28,3 +13,18 @@ const links = [
   },
 ];
 </script>
+
+<template>
+  <p class="pb-3 text-title">
+    Record pages built from the catalogue-demo schema's metadata, which carries
+    each column's display. <code>app/demoTableConfigs.ts</code> holds only the
+    routes.
+  </p>
+  <ul class="list-disc pl-5 text-title">
+    <li v-for="link in links" :key="link.to">
+      <NuxtLink class="hover:underline" :to="link.to">{{
+        link.label
+      }}</NuxtLink>
+    </li>
+  </ul>
+</template>

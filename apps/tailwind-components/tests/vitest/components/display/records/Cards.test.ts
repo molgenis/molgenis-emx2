@@ -190,7 +190,7 @@ describe("records/Cards.vue", () => {
       },
     });
 
-    const card = wrapper.findAll("li")[0];
+    const card = wrapper.find("li");
     expect(card.find("h4").text()).toBe("3");
     const subtitle = card.find("span.mt-1\\.5");
     expect(subtitle.exists()).toBe(true);

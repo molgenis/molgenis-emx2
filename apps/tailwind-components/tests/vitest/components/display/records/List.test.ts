@@ -217,7 +217,7 @@ describe("records/List.vue", () => {
       },
     });
 
-    const item = wrapper.findAll("li")[0];
+    const item = wrapper.find("li");
     expect(item.find("h4").text()).toBe("3");
     const subtitle = item.find("span.mt-1\\.5");
     expect(subtitle.exists()).toBe(true);
