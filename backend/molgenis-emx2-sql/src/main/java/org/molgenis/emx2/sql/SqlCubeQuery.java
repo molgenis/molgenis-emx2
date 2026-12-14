@@ -88,6 +88,8 @@ public class SqlCubeQuery extends QueryBean {
   private static final String ARRAY_KEY = "array_key";
   private static final String PARENT = "parent";
   private static final String ANCESTOR = "anc";
+  private static final String ANCESTOR_SOURCE = "a";
+  private static final String ANCESTOR_ROWS = "t_rows";
   private static final String TERM = "name";
 
   /**
@@ -438,6 +440,10 @@ public class SqlCubeQuery extends QueryBean {
 
     String ancestorAlias() {
       return alias("lv" + index, name());
+    }
+
+    String ancestorTermsAlias() {
+      return alias("lt" + index, name());
     }
 
     String branchAlias() {
@@ -846,7 +852,7 @@ public class SqlCubeQuery extends QueryBean {
       if (perVariable != null) {
         return jooq.with(perVariableCtes());
       }
-      List<CommonTableExpression<?>> ctes = new ArrayList<>();
+      List<CommonTableExpression<?>> ctes = new ArrayList<>(ancestorCtes());
       if (selectsRootsOnce()) {
         ctes.add(selectedRootsCte());
       }
@@ -1071,15 +1077,32 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     /**
-     * Joins the ancestor of each term at the node's level, so a key reads the ancestor and keeps
-     * the term itself when no ancestor is found.
+     * Looks up the ancestor of each term at the node's level, so a key reads the ancestor and keeps
+     * the term itself when no ancestor is found. One lookup row per term keeps the planner's row
+     * estimate, where a join on the recursive terms made it hash-group by sorting.
      */
     private SelectJoinStep<Record> withAncestors(Node node, SelectJoinStep<Record> from) {
       if (node.level == null || !node.hasKind(Kind.LABEL)) {
         return from;
       }
-      return from.leftJoin(ancestorRows(node))
-          .on(col(node.ancestorAlias(), TERM).eq(node.pk.get(0)));
+      return from.leftJoin(
+              lateral(
+                      jooq.select(col(ANCESTOR_SOURCE, ANCESTOR).as(ANCESTOR))
+                          .from(table(name(node.ancestorTermsAlias())).as(ANCESTOR_SOURCE))
+                          .where(col(ANCESTOR_SOURCE, TERM).eq(node.pk.get(0)))
+                          .limit(1))
+                  .as(node.ancestorAlias()))
+          .on(trueCondition());
+    }
+
+    private List<CommonTableExpression<?>> ancestorCtes() {
+      return nodes.stream()
+          .filter(node -> node.level != null && node.hasKind(Kind.LABEL))
+          .<CommonTableExpression<?>>map(
+              node ->
+                  name(node.ancestorTermsAlias())
+                      .as(jooq.select(asterisk()).from(ancestorRows(node))))
+          .toList();
     }
 
     /**
@@ -1101,7 +1124,7 @@ public class SqlCubeQuery extends QueryBean {
               table(name(node.table.getSchemaName(), node.table.getTableName())),
               name(node.identityTargets.get(0)),
               name(PARENT))
-          .as(node.ancestorAlias());
+          .as(ANCESTOR_ROWS);
     }
 
     /**
@@ -1441,7 +1464,7 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private List<CommonTableExpression<?>> perVariableCtes() {
-      List<CommonTableExpression<?>> ctes = new ArrayList<>();
+      List<CommonTableExpression<?>> ctes = new ArrayList<>(ancestorCtes());
       List<Field<?>> setColumns = new ArrayList<>();
       List<Field<?>> covered = new ArrayList<>();
       for (KeyColumn column : perVariable.columns()) {
