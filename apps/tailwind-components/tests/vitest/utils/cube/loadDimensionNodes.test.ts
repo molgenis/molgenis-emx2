@@ -48,6 +48,19 @@ const schemas: Record<string, ITableMetaData[]> = {
     table("catalogue-demo", "Visits", [
       ref("site", "RADIO", "catalogue-demo", "Sites"),
       ref("lab", "CHECKBOX", "catalogue-demo", "Labs"),
+      ref("room", "RADIO", "catalogue-demo", "Rooms"),
+      ref("shelf", "RADIO", "catalogue-demo", "Shelves"),
+      ref("part", "RADIO", "catalogue-demo", "Parts"),
+    ]),
+    table("catalogue-demo", "Rooms", [
+      { id: "id", label: "id", columnType: "INT", key: 1 },
+    ]),
+    table("catalogue-demo", "Shelves", [
+      { id: "code", label: "code", columnType: "STRING", key: 1 },
+    ]),
+    table("catalogue-demo", "Parts", [
+      { id: "owner", label: "owner", columnType: "REF", key: 1 },
+      { id: "name", label: "name", columnType: "STRING", key: 1 },
     ]),
     table("catalogue-demo", "Sites", [
       { id: "code", label: "code", columnType: "STRING", key: 1 },
@@ -77,7 +90,18 @@ const cubeTypes: Record<string, Record<string, string>> = {
     publisher: "otherschema_Organisations_cube",
     secrets: "Secrets_cube",
   },
-  Visits_cube: { _count: "Int", site: "Sites_cube", lab: "Labs_cube" },
+  Visits_cube: {
+    _count: "Int",
+    site: "Sites_cube",
+    lab: "Labs_cube",
+    room: "Rooms_cube",
+    shelf: "Shelves_cube",
+    part: "Parts_cube",
+  },
+  Sites_cube: { _count: "Int", code: "String", name: "String" },
+  Rooms_cube: { _count: "Int", id: "Int" },
+  Shelves_cube: { _count: "Int" },
+  Parts_cube: { _count: "Int", name: "String" },
   Subpopulations_cube: { _count: "Int", countries: "Countries_cube" },
   otherschema_Organisations_cube: { _count: "Int", country: "Countries_cube" },
 };
@@ -119,13 +143,13 @@ const navigation = (
 ) => nodes.find((node) => node.id === id) as INavigationNode;
 
 describe("loadRootNodes", () => {
-  it("gives a radio or checkbox the key columns of the table it points at", async () => {
+  it("gives a radio or checkbox the whole key of its table, else the name grouping", async () => {
     const nodes = await loadRootNodes("catalogue-demo", "Visits");
-    expect(nodes).toMatchObject([
-      { id: "site", keyIds: ["code"], hasName: true },
-      { id: "lab" },
-    ]);
-    expect(nodes[1]).not.toHaveProperty("keyIds");
+    const byId = Object.fromEntries(nodes.map((node) => [node.id, node]));
+    expect(byId.site).toMatchObject({ keyIds: ["code"], hasName: true });
+    for (const id of ["lab", "room", "shelf", "part"]) {
+      expect(byId[id], id).not.toHaveProperty("keyIds");
+    }
   });
 
   it("keeps what the cube type holds, as dimensions and lazy navigation, in column order", async () => {

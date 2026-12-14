@@ -69,11 +69,12 @@ export function splitLeaf(columns: IColumn[]): {
 
 function keyTail(keyIds: string[], hasName: boolean | undefined): string {
   const keys = keyIds.map((id) => `${KEY_PREFIX}${id}:${id}`);
-  return `{${[...keys, ...(hasName ? ["name"] : [])].join(" ")}}`;
+  const name = hasName && !keyIds.includes("name") ? ["name"] : [];
+  return `{${[...keys, ...name].join(" ")}}`;
 }
 
 export function termOrder(leaf: ICubeColumn): string {
-  return `{${leaf.keyIds?.[0] ?? "name"}:ASC}`;
+  return `{${(leaf.keyIds ?? ["name"]).map((id) => `${id}:ASC`).join(",")}}`;
 }
 
 export function keyValues(keyIds: string[], id: string): unknown[] {
