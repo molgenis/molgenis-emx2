@@ -49,6 +49,7 @@ const emit = defineEmits<{
   (event: "rowAction", payload: { action: string }): void;
   (event: "toggleRowSelection", row: TableRow): void;
   (event: "cellClicked", payload: cellPayload): void;
+  (event: "rowClicked", row: TableRow): void;
 }>();
 
 const selectColumnStyle = {
@@ -186,6 +187,16 @@ function toggleRowSelection(row: TableRow) {
   emit("toggleRowSelection", row);
 }
 
+function handleRowClick(row: TableRow, event: MouseEvent) {
+  const isOnControl =
+    event.target instanceof Element &&
+    !!event.target.closest("a, button, input, label");
+  const isSelectingText = !!window.getSelection()?.toString();
+  if (!isOnControl && !isSelectingText) {
+    emit("rowClicked", row);
+  }
+}
+
 function handleCellClick(payload: cellPayload) {
   emit("cellClicked", payload);
 }
@@ -211,6 +222,7 @@ interface FeatureFlags {
   /** the "more" menu has items (from the more-actions slot) on wide toolbars too */
   hasMoreActions?: boolean;
   showViewDetails?: boolean;
+  rowClickOpensDetails?: boolean;
 }
 
 interface Permissions {
@@ -465,10 +477,14 @@ interface Permissions {
                   class="group h-13"
                   :class="{
                     'hover:cursor-pointer':
+                      features.rowClickOpensDetails ||
                       permissions.canInsert ||
                       permissions.canUpdate ||
                       permissions.canDelete,
                   }"
+                  @click="
+                    features.rowClickOpensDetails && handleRowClick(row, $event)
+                  "
                 >
                   <td
                     class="sticky left-0 z-20 group-hover:z-40 w-12 h-13 py-0 px-2.5 align-middle after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover"

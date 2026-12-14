@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, ref } from "vue";
 import type {
   Crumb,
   ITableSettings,
@@ -17,7 +17,6 @@ import BreadCrumbs from "../../../../../tailwind-components/app/components/Bread
 import PageHeader from "../../../../../tailwind-components/app/components/PageHeader.vue";
 import { getPrimaryKey } from "../../../../../tailwind-components/app/utils/getPrimaryKey";
 import { keySlug } from "../../../../../tailwind-components/app/utils/navigationUtils";
-import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import constants from "../../../../../tailwind-components/app/utils/constants";
 import {
   columnOrderFromUrlParam,
@@ -171,17 +170,6 @@ const enableFilters = true;
       :isRowLevel="isRowLevel"
       :userRoles="userRoles"
       @view-details="handleViewRowRequest"
-    >
-      <template #additional-row-actions="{ row }">
-        <Button
-          :id="useId()"
-          :icon-only="true"
-          type="inline"
-          icon="info"
-          label="view row details"
-          @click="handleViewRowRequest(row)"
-        />
-      </template>
-    </TableEMX2>
+    />
   </Container>
 </template>

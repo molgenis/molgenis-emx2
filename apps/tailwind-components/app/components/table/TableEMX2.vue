@@ -17,6 +17,7 @@
       showDraftColumn: showDraftColumn,
       showRolesColumn: showRolesColumn,
       hasMoreActions: canDelete,
+      rowClickOpensDetails: true,
     }"
     :filters="filters"
     :permissions="{
@@ -37,6 +38,7 @@
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
     @cellClicked="handleCellClicked"
+    @rowClicked="emit('view-details', $event)"
   >
     <template #buttons>
       <Button
