@@ -58,8 +58,6 @@ interface ICubePivotPanel {
   query: (query: string, signal: AbortSignal) => Promise<unknown>;
   resolve: ResolveDimension;
   nodes: IDimensionNode[];
-  rowOffset?: number;
-  columnOffset?: number;
 }
 
 interface ILevel {
@@ -78,16 +76,11 @@ interface IPivotData {
   levels: Map<string, ILevel>;
 }
 
-const props = withDefaults(defineProps<ICubePivotPanel>(), {
-  rowOffset: 0,
-  columnOffset: 0,
-});
+const props = defineProps<ICubePivotPanel>();
 
 const emit = defineEmits<{
   "update:panel": [panel: PivotPanel];
   expandNode: [path: string[]];
-  "update:rowOffset": [offset: number];
-  "update:columnOffset": [offset: number];
   labels: [part: "rows" | "columns", labels: Record<string, string>];
 }>();
 
@@ -103,10 +96,9 @@ const rootTableId = computed(() => props.panel.rows.rootTableId);
 const rootLabel = computed(() => tableLabel(rootTableId.value));
 
 const title = ref("");
-const levelOffsets = ref<{ dataKey: string; at: Record<string, number> }>({
-  dataKey: "",
-  at: {},
-});
+const rowOffsets = ref<Record<string, number>>({});
+const columnOffset = ref(0);
+const TOP: At = [];
 
 const atKey = (at: At) => JSON.stringify(at);
 const under = (entry: At, at: At) => at.every((id, i) => entry[i] === id);
@@ -132,7 +124,7 @@ function expansionAt(at: At) {
   return props.panel.expanded.find((entry) => atKey(entry.at) === atKey(at));
 }
 
-function load(rowOffset: number, columnOffset: number) {
+function load() {
   return run(async (ask) => {
     const root = rootTableId.value;
     const filter = props.filter;
@@ -243,7 +235,7 @@ function load(rowOffset: number, columnOffset: number) {
 
     const [total, columnAxis] = await Promise.all([
       countOf(buildTotalQuery(root, filter)),
-      columnColumns ? readAxis(columnColumns, columnOffset) : null,
+      columnColumns ? readAxis(columnColumns, columnOffset.value) : null,
     ]);
     const topColumns = columnAxis
       ? columnAxis.groups
@@ -253,7 +245,7 @@ function load(rowOffset: number, columnOffset: number) {
       return parents ? [{ entry, parents }] : [];
     });
     const levels = await Promise.all([
-      loadLevel([], rowColumns, [], topColumns, rowOffset),
+      loadLevel(TOP, rowColumns, [], topColumns, offsetOf(TOP)),
       ...expansions.map(({ entry, parents }) =>
         loadLevel(
           entry.at,
@@ -276,29 +268,25 @@ function load(rowOffset: number, columnOffset: number) {
   });
 }
 
-const dataKey = computed(() =>
-  JSON.stringify([props.filter, props.panel.rows, props.panel.columns])
-);
 watchCube(
-  () => dataKey.value,
-  () => [props.panel.expanded, levelOffsets.value],
-  () => [props.rowOffset, props.columnOffset],
+  () => JSON.stringify([props.filter, props.panel.rows, props.panel.columns]),
+  () => [props.panel.expanded, rowOffsets.value, columnOffset.value],
   () => {
     cache.clear();
-    if (props.rowOffset !== 0) emit("update:rowOffset", 0);
-    if (props.columnOffset !== 0) emit("update:columnOffset", 0);
+    rowOffsets.value = {};
+    columnOffset.value = 0;
   },
-  ([rowOffset, columnOffset]) => load(rowOffset ?? 0, columnOffset ?? 0)
+  load
 );
 
-const topLevel = computed(() => data.value?.levels.get(atKey([])));
+const topLevel = computed(() => data.value?.levels.get(atKey(TOP)));
 
 const axes = computed(() => [
   ...(topLevel.value
-    ? [{ axis: "row" as const, noun: "Rows", ...topLevel.value.axis }]
+    ? [{ at: TOP, noun: "Rows", ...topLevel.value.axis }]
     : []),
   ...(data.value?.columns
-    ? [{ axis: "column" as const, noun: "Columns", ...data.value.columns }]
+    ? [{ at: undefined, noun: "Columns", ...data.value.columns }]
     : []),
 ]);
 
@@ -453,33 +441,24 @@ function selectColumn(key: string) {
   }
 }
 
-function step(axis: "row" | "column", by: number) {
+const offsetOf = (at: At) => rowOffsets.value[atKey(at)] ?? 0;
+
+function step(by: number, at?: At) {
   if (loading.value) return;
-  if (axis === "row") {
-    emit("update:rowOffset", Math.max(0, props.rowOffset + by));
+  if (at) {
+    rowOffsets.value = {
+      ...rowOffsets.value,
+      [atKey(at)]: Math.max(0, offsetOf(at) + by),
+    };
   } else {
-    emit("update:columnOffset", Math.max(0, props.columnOffset + by));
+    columnOffset.value = Math.max(0, columnOffset.value + by);
   }
-}
-
-const levelAt = () =>
-  levelOffsets.value.dataKey === dataKey.value ? levelOffsets.value.at : {};
-const offsetOf = (at: At) => levelAt()[atKey(at)] ?? 0;
-
-function stepLevel(at: At, by: number) {
-  if (loading.value) return;
-  levelOffsets.value = {
-    dataKey: dataKey.value,
-    at: { ...levelAt(), [atKey(at)]: Math.max(0, offsetOf(at) + by) },
-  };
 }
 
 function pageRow(key: string, by: number) {
   const level =
     rowIndex.value.controls.get(key) ?? rowIndex.value.index.get(key)?.level;
-  if (!level) return;
-  if (level.at.length === 0) step("row", by);
-  else stepLevel(level.at, by);
+  if (level) step(by, level.at);
 }
 
 function atOf(key: string): At | null {
@@ -490,12 +469,11 @@ function atOf(key: string): At | null {
 }
 
 function forgetOffsetsUnder(at: At) {
-  levelOffsets.value = {
-    dataKey: dataKey.value,
-    at: Object.fromEntries(
-      Object.entries(levelAt()).filter(([key]) => !under(JSON.parse(key), at))
-    ),
-  };
+  rowOffsets.value = Object.fromEntries(
+    Object.entries(rowOffsets.value).filter(
+      ([key]) => !under(JSON.parse(key), at)
+    )
+  );
 }
 
 function collapseRow(key: string) {
@@ -550,8 +528,8 @@ function pickDimension(key: string, path: string[]) {
         than the total.
       </p>
       <div
-        v-for="{ axis, noun, whole } in axes.filter((a) => a.whole !== null)"
-        :key="axis"
+        v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
+        :key="noun"
         class="flex items-center gap-4 mb-2"
       >
         <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
@@ -560,7 +538,7 @@ function pickDimension(key: string, path: string[]) {
           size="small"
           :label="`Back to previous ${noun.toLowerCase()}`"
           :disabled="loading"
-          @click="step(axis, -CUBE_PAGE_SIZE)"
+          @click="step(-CUBE_PAGE_SIZE, at)"
         />
       </div>
       <PivotTable
@@ -575,7 +553,7 @@ function pickDimension(key: string, path: string[]) {
         @collapseRow="collapseRow"
         @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
         @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
-        @zoomColumn="step('column', CUBE_PAGE_SIZE)"
+        @zoomColumn="step(CUBE_PAGE_SIZE)"
       >
         <template #pick="{ rowKey, close }">
           <DimensionTree
@@ -589,14 +567,14 @@ function pickDimension(key: string, path: string[]) {
         </template>
       </PivotTable>
       <div class="flex gap-4 mt-2">
-        <template v-for="{ axis, noun, hasMore } in axes" :key="axis">
+        <template v-for="{ at, noun, hasMore } in axes" :key="noun">
           <Button
             v-if="hasMore"
             type="text"
             size="small"
             :label="`Show more ${noun.toLowerCase()}`"
             :disabled="loading"
-            @click="step(axis, CUBE_PAGE_SIZE)"
+            @click="step(CUBE_PAGE_SIZE, at)"
           />
         </template>
       </div>

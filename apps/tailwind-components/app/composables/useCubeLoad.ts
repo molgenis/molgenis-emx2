@@ -91,23 +91,20 @@ export function useCubeLoad<T>(query: () => CubeQuery) {
 export function watchCube(
   dataKey: () => string,
   state: () => unknown,
-  offsets: () => number[],
   reset: () => void,
-  load: (offsets: number[]) => void
+  load: () => void
 ) {
   let loadedData: string | null = null;
   let loadedKey: string | null = null;
   watch(
-    [dataKey, () => JSON.stringify([state(), offsets()])],
+    [dataKey, () => JSON.stringify(state())],
     () => {
-      const changed = loadedData !== null && loadedData !== dataKey();
+      if (loadedData !== null && loadedData !== dataKey()) reset();
       loadedData = dataKey();
-      if (changed) reset();
-      const used = changed ? offsets().map(() => 0) : offsets();
-      const key = JSON.stringify([dataKey(), state(), used]);
+      const key = JSON.stringify([dataKey(), state()]);
       if (key === loadedKey) return;
       loadedKey = key;
-      load(used);
+      load();
     },
     { immediate: true }
   );
