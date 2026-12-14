@@ -47,7 +47,7 @@ const headedRows = computed(() =>
           :alt="plainValue(row, heading.title)"
           class="float-right ml-4 mb-2 max-h-16 max-w-[40%] object-contain"
         />
-        <h2 class="font-extrabold text-record-heading">
+        <h4 class="font-extrabold text-record-heading">
           <NuxtLink
             v-if="linkTo"
             :to="linkTo(row)"
@@ -64,7 +64,7 @@ const headedRows = computed(() =>
             :metadata="heading.title"
             :data="row[heading.title.id]"
           />
-        </h2>
+        </h4>
         <span
           v-if="heading.subtitle"
           class="mt-1.5 block md:inline text-record-value"

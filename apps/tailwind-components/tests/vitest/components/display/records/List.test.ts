@@ -218,7 +218,7 @@ describe("records/List.vue", () => {
     });
 
     const item = wrapper.findAll("li")[0];
-    expect(item.find("h2").text()).toBe("3");
+    expect(item.find("h4").text()).toBe("3");
     const subtitle = item.find("span.mt-1\\.5");
     expect(subtitle.exists()).toBe(true);
     expect(subtitle.text()).toBe("Tweety");
@@ -233,7 +233,7 @@ describe("records/List.vue", () => {
       .findAllComponents(ValueEMX2)
       .find((cell) => cell.props("metadata").id === "age")!;
     expect(titleCell.props("data")).toBe(3);
-    expect(wrapper.find("h2").text()).toBe("3");
+    expect(wrapper.find("h4").text()).toBe("3");
   });
 
   it("promotes the subtitle into the title slot, and renders no subtitle element, for a row whose title is empty", () => {
@@ -249,9 +249,9 @@ describe("records/List.vue", () => {
     });
 
     const [promoted, plain] = wrapper.findAll("li");
-    expect(promoted?.find("h2").text()).toBe("Tweety");
+    expect(promoted?.find("h4").text()).toBe("Tweety");
     expect(promoted?.find("span.mt-1\\.5").exists()).toBe(false);
-    expect(plain?.find("h2").text()).toBe("Syl");
+    expect(plain?.find("h4").text()).toBe("Syl");
     expect(plain?.find("span.mt-1\\.5").text()).toBe("Sylvester");
   });
 });

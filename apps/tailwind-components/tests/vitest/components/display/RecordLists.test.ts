@@ -508,7 +508,7 @@ describe("DisplayRecord nested lists", () => {
       const wrapper = mountVisits(visitColumns);
       await flushPromises();
 
-      expect(wrapper.findComponent(RecordsList).find("h2").text()).toBe("A/1");
+      expect(wrapper.findComponent(RecordsList).find("h4").text()).toBe("A/1");
     });
 
     it("is the TITLE display column when the table has one, not the refLabel", async () => {
@@ -519,7 +519,7 @@ describe("DisplayRecord nested lists", () => {
       );
       await flushPromises();
 
-      expect(wrapper.findComponent(RecordsList).find("h2").text()).toBe(
+      expect(wrapper.findComponent(RecordsList).find("h4").text()).toBe(
         "Tweety"
       );
     });
@@ -532,7 +532,6 @@ describe("DisplayRecord nested lists", () => {
     await flushPromises();
 
     const section = wrapper.get("section");
-    expect(section.find("h4").exists()).toBe(false);
     expect(section.find("dl").exists()).toBe(false);
     expect(section.findComponent(RecordsList).text()).toContain("Bird 0");
   });
