@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import type { columnValue } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension } from "../../../types/cube";
 import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
 import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
+import InputSelect from "../input/Select.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
-import DimensionTree from "./DimensionTree.vue";
+import DimensionPicker from "./DimensionPicker.vue";
 
 type Kind = "chart" | "pivot";
 
@@ -28,7 +30,7 @@ const emit = defineEmits<{
 }>();
 
 const chosenKind = ref<string | undefined>(props.change?.kind);
-const root = ref<string | undefined>(props.change?.rootTableId);
+const root = ref<string>(props.change?.rootTableId ?? "");
 const picks = ref<string[][]>([]);
 
 const kind = computed<Kind | undefined>(() =>
@@ -49,16 +51,13 @@ const prompt = computed(() => {
     ? "Pick the row dimension."
     : "Pick a column dimension, or add the panel with rows only.";
 });
-const rootOptions = computed(() =>
-  props.rootTables.map((table) => ({ value: table }))
-);
 
 watch(
   visible,
   (open) => {
     if (!open) return;
     chosenKind.value = props.change?.kind;
-    root.value = props.change?.rootTableId;
+    root.value = props.change?.rootTableId ?? "";
     picks.value = [];
     if (root.value) emit("pickRoot", root.value);
   },
@@ -83,6 +82,10 @@ function labelOf(path: string[]): string {
       return node?.label ?? id;
     })
     .join(" > ");
+}
+
+function setRoot(value: columnValue) {
+  root.value = typeof value === "string" ? value : "";
 }
 
 function pick(path: string[]) {
@@ -121,14 +124,17 @@ function submit() {
         />
       </fieldset>
 
-      <fieldset v-if="kind && !change">
-        <legend class="font-bold mb-2">Root table</legend>
-        <InputRadioGroup
+      <div v-if="kind && !change">
+        <label for="cube-panel-root" class="block font-bold mb-2"
+          >Root table</label
+        >
+        <InputSelect
           id="cube-panel-root"
-          :options="rootOptions"
-          v-model="root"
+          :options="rootTables"
+          :modelValue="root"
+          @update:modelValue="setRoot"
         />
-      </fieldset>
+      </div>
 
       <section v-if="kind && root" aria-label="Dimensions">
         <h3 class="font-bold mb-2">
@@ -164,9 +170,10 @@ function submit() {
               @click="emit('pickRoot', root)"
             />
           </div>
-          <DimensionTree
+          <DimensionPicker
             v-else-if="nodes"
             :nodes="nodes"
+            :rootLabel="root"
             @select="pick"
             @expand="emit('expand', root, $event)"
           />
