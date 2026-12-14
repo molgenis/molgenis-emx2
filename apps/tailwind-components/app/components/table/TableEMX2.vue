@@ -1,4 +1,13 @@
 <template>
+  <Message
+    v-if="data?.errorMessage"
+    :id="`table-emx2-${schemaId}-${tableId}-error`"
+    invalid
+    class="mb-4"
+  >
+    {{ data.errorMessage }}
+  </Message>
+
   <TableInteractive
     v-if="tableMetadata"
     :features="{
@@ -7,6 +16,7 @@
       showStickyHeader: !!useStickyHeader,
       showDraftColumn: showDraftColumn,
       showRolesColumn: showRolesColumn,
+      hasMoreActions: canDelete,
     }"
     :filters="filters"
     :permissions="{
@@ -29,23 +39,26 @@
     @cellClicked="handleCellClicked"
   >
     <template #buttons>
-      <div class="flex gap-[10px]">
-        <Button
-          v-if="canInsert"
-          type="primary"
-          size="medium"
-          icon="add-circle"
-          @click="onAddRowClicked"
-        >
-          Add
-        </Button>
+      <Button
+        v-if="canInsert"
+        type="primary"
+        size="medium"
+        icon="add-circle"
+        label="Add"
+        :responsive-label="true"
+        @click="onAddRowClicked"
+      />
 
+      <!-- on compact toolbars these move into the "more" menu -->
+      <div class="hidden @5xl/toolbar:flex gap-[10px]">
         <TableControlColumns
-          :columns="sortedColumns"
+          ref="columnsControl"
+          :columns="orderedColumns"
           @update:columns="handleColumnsUpdate"
         />
 
         <Download
+          ref="downloadControl"
           :schemaId="schemaId"
           :tableId="tableId"
           :filters="filters"
@@ -53,23 +66,46 @@
           :visibleColumns="sortedVisibleColumns"
           :selectedRowKeys="[...selectedRows.values()]"
         />
-
-        <Truncate
-          v-if="canDelete"
-          v-slot="{ showConfirmationModal }"
-          :metadata="tableMetadata"
-          @update:truncated="afterRowDeleted"
-        >
-          <Button
-            type="outline"
-            size="medium"
-            @click="showConfirmationModal"
-            :disabled="!rows.length"
-          >
-            Truncate
-          </Button>
-        </Truncate>
       </div>
+
+      <Truncate
+        v-if="canDelete"
+        ref="truncateControl"
+        :metadata="tableMetadata"
+        :showButton="false"
+        @update:truncated="afterRowDeleted"
+      />
+    </template>
+
+    <template #more-actions="{ hide, isCompact }">
+      <template v-if="isCompact">
+        <ActionMenuItem
+          icon="columns"
+          label="Columns"
+          @click="
+            hide();
+            columnsControl?.open();
+          "
+        />
+        <ActionMenuItem
+          icon="download"
+          label="Download"
+          @click="
+            hide();
+            downloadControl?.open();
+          "
+        />
+      </template>
+      <ActionMenuItem
+        v-if="canDelete"
+        icon="delete-sweep"
+        label="Truncate"
+        :disabled="!rows.length"
+        @click="
+          hide();
+          truncateControl?.showConfirmationModal();
+        "
+      />
     </template>
 
     <template #row-action="{ row }">
@@ -199,14 +235,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import type {
   IColumn,
   IRow,
   ITableMetaData,
   TableRow,
 } from "../../../../metadata-utils/src/types";
-import type { cellPayload, ITableSettings } from "../../../types/types";
+import type {
+  cellPayload,
+  TableColumn,
+  ITableSettings,
+} from "../../../types/types";
 import { sortColumns } from "../../utils/sortColumns";
 
 import fetchTableData, {
@@ -226,12 +266,21 @@ import { useAsyncData } from "nuxt/app";
 import { useSession } from "../../composables/useSession";
 import constants from "../../utils/constants";
 import Button from "../Button.vue";
+import Message from "../Message.vue";
 import EditModalHeader from "../form/EditModalHeader.vue";
 import CellDetailModal from "./cellDetail/CellDetailModal.vue";
+import ActionMenuItem from "./control/ActionMenuItem.vue";
 import TableControlColumns from "./control/Columns.vue";
 import DeleteRows from "./control/DeleteRows.vue";
 import Download from "./control/Download.vue";
 import Truncate from "./control/Truncate.vue";
+
+const columnsControl =
+  useTemplateRef<InstanceType<typeof TableControlColumns>>("columnsControl");
+const downloadControl =
+  useTemplateRef<InstanceType<typeof Download>>("downloadControl");
+const truncateControl =
+  useTemplateRef<InstanceType<typeof Truncate>>("truncateControl");
 
 const props = withDefaults(
   defineProps<{
@@ -307,6 +356,7 @@ const { data, refresh } = useAsyncData(
       props.schemaId,
       props.tableId
     );
+    let errorMessage = "";
     const tableData: ITableDataResponse = await fetchTableData(
       props.schemaId,
       props.tableId,
@@ -321,7 +371,8 @@ const { data, refresh } = useAsyncData(
         searchTerms: settings.value.search,
         filter: effectiveFilter.value,
       }
-    ).catch(() => {
+    ).catch((error) => {
+      errorMessage = error.message;
       return { rows: [], count: 0 };
     });
 
@@ -331,10 +382,21 @@ const { data, refresh } = useAsyncData(
       tableMetadata,
       rows,
       count: tableData.count,
+      errorMessage,
     };
   },
   { watch: [fetchSettingsKey] }
 );
+
+watch(data, () => {
+  const lastPage = Math.max(
+    1,
+    Math.ceil((data.value?.count ?? 0) / settings.value.pageSize)
+  );
+  if (settings.value.page > lastPage) {
+    settings.value.page = lastPage;
+  }
+});
 
 const columns = computed<IColumn[]>(
   () =>
@@ -350,33 +412,48 @@ const defaultSortedColumns = computed<IColumn[]>(() =>
   sortColumns([...columns.value])
 );
 
-const sortedColumns = computed<IColumn[]>(() => {
-  const backEndSortedColumns = [...defaultSortedColumns.value];
-  const visibleIds = settings.value.orderedVisibleColumnsIds;
-
-  if (visibleIds?.length) {
-    // mark hidden columns, so the column selection reflects the current table
-    return backEndSortedColumns
-      .sort((a, b) => visibleIds.indexOf(a.id) - visibleIds.indexOf(b.id))
-      .map((column) =>
-        visibleIds.includes(column.id)
-          ? column
-          : { ...column, visible: "false" }
-      );
+const orderedColumns = computed<TableColumn[]>(() => {
+  const defaultColumns = defaultSortedColumns.value;
+  const columnById = new Map(
+    defaultColumns.map((column) => [column.id, column])
+  );
+  const columnsInSavedOrder = (settings.value.orderedColumns ?? []).flatMap(
+    ({ id, visible }) => {
+      const column = columnById.get(id);
+      return column ? [{ column, visible }] : [];
+    }
+  );
+  if (!columnsInSavedOrder.length) {
+    return defaultColumns.map((column) => ({ column, visible: true }));
   }
-
-  return backEndSortedColumns;
+  return addMissingColumnsHiddenAfterPredecessor(
+    columnsInSavedOrder,
+    defaultColumns
+  );
 });
 
-const sortedVisibleColumns = computed<IColumn[]>(() => {
-  if (!settings.value.orderedVisibleColumnsIds) {
-    return sortedColumns.value;
-  } else {
-    return sortedColumns.value.filter(
-      (col) => settings.value.orderedVisibleColumnsIds?.indexOf(col.id) !== -1
-    );
-  }
-});
+function addMissingColumnsHiddenAfterPredecessor(
+  columnsInSavedOrder: TableColumn[],
+  defaultColumns: IColumn[]
+): TableColumn[] {
+  const columnsInOrder = [...columnsInSavedOrder];
+  defaultColumns.forEach((column, index) => {
+    if (columnsInOrder.some((item) => item.column === column)) {
+      return;
+    }
+    const predecessor = defaultColumns[index - 1];
+    const insertAt =
+      columnsInOrder.findIndex((item) => item.column === predecessor) + 1;
+    columnsInOrder.splice(insertAt, 0, { column, visible: false });
+  });
+  return columnsInOrder;
+}
+
+const sortedVisibleColumns = computed<IColumn[]>(() =>
+  orderedColumns.value
+    .filter(({ visible }) => visible)
+    .map(({ column }) => column)
+);
 
 const filters: UseFilters | null = props.enableFilters
   ? useFilters(columns, {
@@ -477,8 +554,11 @@ const hasRightsToModifySelectedRows = computed(
       .every((row) => rowMatchesUserRole(row, props.userRoles))
 );
 
-function handleColumnsUpdate(newColumns: IColumn[]) {
-  settings.value.orderedVisibleColumnsIds = newColumns.map((col) => col.id);
+function handleColumnsUpdate(newColumns: TableColumn[]) {
+  settings.value.orderedColumns = newColumns.map(({ column, visible }) => ({
+    id: column.id,
+    visible,
+  }));
 }
 
 function handleToggleRowSelection(row: TableRow) {

@@ -1,13 +1,8 @@
-// @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import Picker from "../../../../app/components/filter/Picker.vue";
 import type { IColumn } from "../../../../../metadata-utils/src/types";
-
-vi.mock("#app", () => ({
-  createError: (e: unknown) => e,
-}));
 
 vi.mock("../../../../app/components/BaseIcon.vue", () => ({
   default: {

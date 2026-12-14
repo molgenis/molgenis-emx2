@@ -442,9 +442,8 @@ test("it should be able to fill out all input types", async ({ page }) => {
     .click();
   await page
     .locator(
-      ".absolute > .pl-4 > .text-search-filter-group-title > li:nth-child(4) > .flex.justify-start > .text-body-base > .w-\\[20px\\] > .fill-input"
+      '[id="type test-Types-ontologyLargeArrayType-form-field-input-ontology"] fieldset > ul > li:nth-child(4) > div:nth-child(2) > label'
     )
-    .first()
     .click();
   await page
     .locator(
@@ -495,9 +494,8 @@ test("it should be able to fill out all input types", async ({ page }) => {
     .click();
   await page
     .locator(
-      ".text-search-filter-group-title.pb-2.pl-4 > li:nth-child(3) > div:nth-child(2) > .text-body-base > .w-\\[20px\\] > .fill-input"
+      '[id="type test-Types-ontologySmallTreeArrayType-form-field-input-ontology"] fieldset > ul > li:nth-child(3) > div:nth-child(2) > label'
     )
-    .first()
     .click();
   await page
     .locator(

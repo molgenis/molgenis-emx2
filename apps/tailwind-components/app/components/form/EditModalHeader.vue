@@ -18,6 +18,7 @@ const { formValues, tableId, schemaId } = defineProps<{
 }>();
 
 const session = await useSession(schemaId);
+await session.loadSchemaPermissions();
 
 const roles = computed<string[]>(() => session.rowLevelRoles.value);
 const showRoles = computed(() => session.showRolesForTable(tableId));

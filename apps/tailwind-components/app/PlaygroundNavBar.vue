@@ -37,7 +37,7 @@
             id="default-theme"
             type="radio"
             v-model="theme"
-            value=""
+            value="light"
             name="theme"
           />
           <label class="hover:cursor-pointer" for="default-theme">
@@ -120,13 +120,12 @@
 </template>
 
 <script setup lang="ts">
-import { useCookie, useHead } from "#app";
+import { useHead } from "#app";
 import { ref } from "vue";
 import BaseIcon from "./components/BaseIcon.vue";
+import { useColorMode } from "./composables/useColorMode";
 
-const theme = useCookie("theme", {
-  default: () => "",
-});
+const { activeTheme: theme } = useColorMode();
 
 useHead({
   title: "Tailwind components",
@@ -136,9 +135,6 @@ useHead({
       content: "Components",
     },
   ],
-  htmlAttrs: {
-    "data-theme": theme,
-  },
 });
 
 const emit = defineEmits(["menuIsOpen"]);

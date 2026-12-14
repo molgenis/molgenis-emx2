@@ -60,7 +60,7 @@
     "golar": "0.1.10",
     "http-server": "14.1.1",
     "if-env": "1.0.4",
-    "nuxt": "4.5.1",
+    "nuxt": "4.7.1",
     "nuxt-monaco-editor": "1.4.0",
     "playwright-core": "1.62.0",
     "prettier": "2.8.8",

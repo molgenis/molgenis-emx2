@@ -384,6 +384,31 @@ describe("useFilters — URL sync", () => {
     expect(visibleFilterIds.value).toContain("active");
   });
 
+  it("shows every filter from mg_filters, without a maximum", () => {
+    const manyColumns = Array.from(
+      { length: 30 },
+      (_, index): IColumn => ({
+        id: `column${index}`,
+        label: `column ${index}`,
+        columnType: "STRING",
+      })
+    );
+    makeUrlSync({
+      [MG_FILTERS_PARAM]: manyColumns.map((column) => column.id).join(","),
+    });
+    const { visibleFilterIds, toggleFilter } = useFilters(ref(manyColumns), {
+      schemaId: "test",
+      tableId: "table1",
+      urlSync: true,
+    });
+    expect(visibleFilterIds.value).toHaveLength(30);
+
+    toggleFilter("column29");
+    toggleFilter("column29");
+    expect(visibleFilterIds.value).toHaveLength(30);
+    expect(visibleFilterIds.value).toContain("column29");
+  });
+
   it("clearFilters removes filter params from URL", () => {
     const { replaceCalls } = makeUrlSync({ status: "active" });
     const columns = ref<IColumn[]>([ontologyColumn]);

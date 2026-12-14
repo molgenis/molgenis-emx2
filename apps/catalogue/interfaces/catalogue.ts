@@ -1817,7 +1817,7 @@ export interface IVariables extends IMgTableClass {
   description?: string;
   originalLanguageDescription?: string;
   collectionEvent?: ICollectionEvents[];
-  format?: IOntologyNode;
+  format?: string;
   unit?: IOntologyNode;
   sinceVersion?: string;
   untilVersion?: string;

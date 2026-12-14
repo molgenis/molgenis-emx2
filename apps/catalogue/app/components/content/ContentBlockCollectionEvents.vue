@@ -1,7 +1,7 @@
 <script setup>
 import BaseIcon from "../../../../tailwind-components/app/components/BaseIcon.vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
-import ButtonGroup from "../../../../tailwind-components/app/components/ButtonGroup.vue";
+import ButtonGroup from "../ButtonGroup.vue";
 import Table from "../../../../tailwind-components/app/components/Table.vue";
 import TableHead from "../../../../tailwind-components/app/components/TableHead.vue";
 import TableHeadRow from "../../../../tailwind-components/app/components/TableHeadRow.vue";

@@ -3,6 +3,7 @@ package org.molgenis.emx2.sql;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.Migrations.executeMigrationFile;
@@ -11,14 +12,25 @@ import static org.molgenis.emx2.sql.Migrations.migration5addMgTableclassUpdateTr
 import java.util.Collections;
 import java.util.List;
 import org.jooq.DSLContext;
+import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.TablePermission;
+import org.molgenis.emx2.Username;
 
 public class TestMigration {
+
+  private static final String MIGRATION38_SCHEMA = TestMigration.class.getSimpleName() + "38";
+  private static final Username MIGRATION38_USER = new Username("migration38_user");
+  private static final Username MIGRATION38_MANAGER = new Username("migration38_manager");
 
   static Database database;
 
@@ -141,5 +153,80 @@ public class TestMigration {
     executeMigrationFile(database, "migration37.sql", "index mg_changelog on stamp");
 
     assertEquals(1, jooq.fetch(indexQuery).size());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Exists", "Range", "Aggregator", "Count", "Viewer", "Editor"})
+  void migration38RevokesChangelogReadFromSystemRolesBelowManager(String role) {
+    Schema schema = createSchemaWithLoggedChange();
+    schema.addMember(MIGRATION38_USER, role);
+
+    assertMigration38RevokesChangelogRead();
+  }
+
+  @Test
+  void migration38RevokesChangelogReadFromCustomRowLevelRole() {
+    Schema schema = createSchemaWithLoggedChange();
+    schema.createRole("Nurse");
+    schema.grant("Nurse", new TablePermission("Patient").select(true).rowLevel(true));
+    schema.addMember(MIGRATION38_USER, "Nurse");
+
+    assertMigration38RevokesChangelogRead();
+  }
+
+  private static void assertMigration38RevokesChangelogRead() {
+    grantChangelogReadLikeMigrations10And21And35();
+    assertEquals(1, countChangesAs(MIGRATION38_USER));
+
+    executeMigrationFile(database, "migration38.sql", "only Manager and up can read mg_changelog");
+
+    assertThrows(DataAccessException.class, () -> countChangesAs(MIGRATION38_USER));
+    assertEquals(1, countChangesAs(MIGRATION38_MANAGER));
+  }
+
+  /** The manager enables the changelog, so the table is owned by that user and not by admin. */
+  private static Schema createSchemaWithLoggedChange() {
+    database.becomeAdmin();
+    for (Username user : List.of(MIGRATION38_USER, MIGRATION38_MANAGER)) {
+      if (!database.hasUser(user)) {
+        database.addUser(user);
+      }
+    }
+    Schema schema = database.dropCreateSchema(MIGRATION38_SCHEMA);
+    schema.create(table("Patient", column("id").setPkey()));
+    schema.addMember(MIGRATION38_MANAGER, "Manager");
+    try {
+      database.setActiveUser(MIGRATION38_MANAGER);
+      Schema managerSchema = database.getSchema(MIGRATION38_SCHEMA);
+      managerSchema
+          .getMetadata()
+          .setSetting(Constants.IS_CHANGELOG_ENABLED, Boolean.TRUE.toString());
+      managerSchema.getTable("Patient").insert(new Row().set("id", "p1"));
+    } finally {
+      database.becomeAdmin();
+    }
+    return database.getSchema(MIGRATION38_SCHEMA);
+  }
+
+  private static void grantChangelogReadLikeMigrations10And21And35() {
+    for (String role : List.of("Aggregator", "Exists", "Member")) {
+      ((SqlDatabase) database)
+          .getJooq()
+          .execute(
+              "GRANT SELECT ON {0} TO {1}",
+              name(MIGRATION38_SCHEMA, Constants.CHANGELOG_TABLE),
+              name(Constants.MG_ROLE_PREFIX + MIGRATION38_SCHEMA + "/" + role));
+    }
+  }
+
+  private static int countChangesAs(Username user) {
+    try {
+      database.setActiveUser(user);
+      return ((SqlDatabase) database)
+          .getJooq()
+          .fetchCount(DSL.table(name(MIGRATION38_SCHEMA, Constants.CHANGELOG_TABLE)));
+    } finally {
+      database.becomeAdmin();
+    }
   }
 }

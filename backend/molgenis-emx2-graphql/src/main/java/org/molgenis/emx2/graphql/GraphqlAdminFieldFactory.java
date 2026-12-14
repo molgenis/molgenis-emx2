@@ -279,15 +279,15 @@ public final class GraphqlAdminFieldFactory {
             db.setUserPassword(userName, password);
           }
 
-          List<Map<String, String>> roles = (List<Map<String, String>>) updatedUser.get(ROLES);
-          if (roles != null && roles.iterator().hasNext()) {
-            db.updateRoles(userName, roles);
-          }
-
           List<Map<String, String>> revokedRoles =
               (List<Map<String, String>>) updatedUser.get("revokedRoles");
           if (revokedRoles != null && revokedRoles.iterator().hasNext()) {
             db.revokeRoles(userName, revokedRoles);
+          }
+
+          List<Map<String, String>> roles = (List<Map<String, String>>) updatedUser.get(ROLES);
+          if (roles != null && roles.iterator().hasNext()) {
+            db.updateRoles(userName, roles);
           }
 
           Boolean enabled = (Boolean) updatedUser.get(ENABLED);

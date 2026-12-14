@@ -1,6 +1,12 @@
-import { $fetch } from "ofetch";
+import { $fetch, FetchError } from "ofetch";
+import { errorToMessage } from "../../../tailwind-components/app/utils/errorToMessage";
+import type { TablePermission } from "../../../tailwind-components/types/types";
 import type {
+  BackendCustomRole,
   BackendUser,
+  CustomRole,
+  CustomRoleUpdate,
+  NewCustomRole,
   Role,
   SchemaInfo,
   UpdateUser,
@@ -9,6 +15,20 @@ import type {
 
 const GRAPHQL = "/graphql";
 const API_GRAPHQL = "/api/graphql";
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+export const SYSTEM_ROLE_NAMES = [
+  "Exists",
+  "Range",
+  "Aggregator",
+  "Count",
+  "Viewer",
+  "Editor",
+  "Manager",
+  "Owner",
+  "Member",
+] as const;
 
 export async function deleteUser(user: User) {
   return $fetch(API_GRAPHQL, {
@@ -23,51 +43,56 @@ export async function deleteUser(user: User) {
 }
 
 export async function updateUser(user: UpdateUser) {
-  return $fetch(API_GRAPHQL, {
+  const response = await $fetch<MutationResponse<"updateUser">>(API_GRAPHQL, {
     method: "post",
     body: {
       query: `mutation updateUser($updateUser:InputUpdateUser) {updateUser(updateUser:$updateUser){status, message}}`,
       variables: { updateUser: user },
     },
-  }).catch((error) => {
-    handleError("Error updating user: ", error.value);
   });
+  assertMutationSucceeded(response.data?.updateUser, "Error saving user");
 }
 
-export async function createUser(newUserName: string, newPassword: string) {
-  if (!newUserName || !newPassword) return;
-
-  return $fetch(API_GRAPHQL, {
-    method: "post",
-    body: {
-      query: `mutation{changePassword(email: "${newUserName}", password: "${newPassword}"){status,message}}`,
-    },
-  }).catch((error) => {
-    handleError("Error creating/updating user: ", error);
-  });
+export async function createUser(email: string, password: string) {
+  const response = await $fetch<MutationResponse<"changePassword">>(
+    API_GRAPHQL,
+    {
+      method: "post",
+      body: {
+        query: `mutation createUser($email:String,$password:String){changePassword(email:$email,password:$password){status,message}}`,
+        variables: { email, password },
+      },
+    }
+  );
+  assertMutationSucceeded(response.data?.changePassword, "Error creating user");
 }
 
-export async function getRoles(schemas: SchemaInfo[]): Promise<string[]> {
-  if (!schemas.length || !schemas[0]) return [];
+function assertMutationSucceeded(
+  result: MutationResult | undefined,
+  fallbackMessage: string
+) {
+  if (result?.status !== "SUCCESS") {
+    throw new Error(result?.message || fallbackMessage);
+  }
+}
 
-  const gqlUrl = "../../" + schemas[0].id + GRAPHQL;
-  return $fetch<{
+export function getAdminErrorMessage(error: unknown, fallbackMessage: string) {
+  const isPlainError = error instanceof Error && !(error instanceof FetchError);
+  return errorToMessage(error, isPlainError ? error.message : fallbackMessage);
+}
+
+export function isSystemRole(role: string): boolean {
+  return SYSTEM_ROLE_NAMES.some((systemRole) => systemRole === role);
+}
+
+export async function getSchemaRoleNames(schemaId: string): Promise<string[]> {
+  const response = await $fetch<{
     data: { _schema: { roles: { name: string }[] } };
-  }>(gqlUrl, {
+  }>(schemaGraphqlUrl(schemaId), {
     method: "post",
     body: { query: "{_schema{roles{name}}}" },
-  })
-    .then((response) => {
-      return (
-        response.data._schema.roles.map(
-          (role: { name: string }) => role.name
-        ) || []
-      );
-    })
-    .catch((error) => {
-      handleError("Error getting roles: ", error);
-      return [];
-    });
+  });
+  return response.data._schema.roles.map((role) => role.name);
 }
 
 export async function getSchemas() {
@@ -110,10 +135,13 @@ export async function getUsers(): Promise<{
     .then((response) => {
       const loadedUsers = response?.data._admin.users || [];
       const newUsers = mapBackendUserToUser(loadedUsers);
-      const newRolesByUser = loadedUsers.reduce((acc, user) => {
-        acc[user.email] = user.roles || [];
-        return acc;
-      }, {} as Record<string, Role[]>);
+      const newRolesByUser = loadedUsers.reduce(
+        (acc: Record<string, Role[]>, user) => {
+          acc[user.email] = user.roles || [];
+          return acc;
+        },
+        {}
+      );
 
       return { newUsers, newRolesByUser };
     })
@@ -123,7 +151,7 @@ export async function getUsers(): Promise<{
     });
 }
 
-function mapBackendUserToUser(dataUsers: BackendUser[]): User[] {
+export function mapBackendUserToUser(dataUsers: BackendUser[]): User[] {
   return dataUsers.map((user) => {
     return {
       email: user.email,
@@ -156,13 +184,206 @@ function handleError(message: string, error: any) {
 }
 
 export function isValidPassword(password1: string, password2: string) {
-  return password1.length > 7 && password1 === password2;
+  return password1.length >= MIN_PASSWORD_LENGTH && password1 === password2;
 }
+
+export function getPasswordError(password: string): string {
+  return password && password.length < MIN_PASSWORD_LENGTH
+    ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
+    : "";
+}
+
+export function getRepeatPasswordError(
+  password: string,
+  repeat: string
+): string {
+  return repeat && password !== repeat ? "Passwords do not match" : "";
+}
+
+export async function loadCustomRoles(): Promise<{
+  customRoles: CustomRole[];
+  permissions: Record<string, TablePermission[]>;
+}> {
+  const query = `query customRoles{
+    _admin {
+      customRoles {
+        schemaId, 
+        role, 
+        users, 
+        permissions { 
+          table, select, insert, update, delete, isRowLevel 
+        }
+      }
+    }
+  }`;
+  return $fetch<AdminResponse>(API_GRAPHQL, {
+    method: "post",
+    body: {
+      query,
+    },
+  })
+    .then((response) => {
+      return mapBackendCustomRolesToFrontEnd(response.data._admin.customRoles);
+    })
+    .catch((error) => {
+      handleError("Error loading custom roles: ", error.value);
+      return { customRoles: [], permissions: {} };
+    });
+}
+
+export async function deleteCustomRoles(customRoles: CustomRole[]) {
+  if (!customRoles.length) return;
+
+  return $fetch(API_GRAPHQL, {
+    method: "post",
+    body: {
+      query: `mutation dropRoles($roles:[DropRoleInput]){drop(roles:$roles){status,message}}`,
+      variables: {
+        roles: customRoles.map((customRole) => ({
+          schemaId: customRole.schemaId,
+          roles: customRole.role,
+        })),
+      },
+    },
+  });
+}
+
+export async function getRootTableNames(schemaId: string): Promise<string[]> {
+  const response = await $fetch<{
+    data: {
+      _schema: { tables: { name: string; inheritName?: string | null }[] };
+    };
+  }>(schemaGraphqlUrl(schemaId), {
+    method: "post",
+    body: { query: "{_schema{tables{name,inheritName}}}" },
+  });
+  return response.data._schema.tables
+    .filter((table) => !table.inheritName)
+    .map((table) => table.name);
+}
+
+export async function createCustomRole(newRole: NewCustomRole) {
+  return changeCustomRole(
+    newRole.schemaId,
+    newRole.role,
+    newRole.permissions,
+    newRole.users
+  );
+}
+
+export async function updateCustomRole(roleUpdate: CustomRoleUpdate) {
+  await changeCustomRole(
+    roleUpdate.schemaId,
+    roleUpdate.role,
+    roleUpdate.permissions,
+    roleUpdate.addedUsers
+  );
+  if (roleUpdate.removedUsers.length) {
+    await $fetch(schemaGraphqlUrl(roleUpdate.schemaId), {
+      method: "post",
+      body: {
+        query: `mutation dropMemberRoles($memberRoles:[MolgenisMembersInput]){drop(memberRoles:$memberRoles){status,message}}`,
+        variables: {
+          memberRoles: roleUpdate.removedUsers.map((email) => ({
+            email,
+            role: roleUpdate.role,
+          })),
+        },
+      },
+    });
+  }
+}
+
+function changeCustomRole(
+  schemaId: string,
+  role: string,
+  permissions: TablePermission[],
+  users: string[]
+) {
+  return $fetch(schemaGraphqlUrl(schemaId), {
+    method: "post",
+    body: {
+      query: `mutation changeRole($roles:[MolgenisRoleInput],$members:[MolgenisMembersInput]){change(roles:$roles,members:$members){status,message}}`,
+      variables: {
+        roles: [{ name: role, permissions }],
+        members: users.map((email) => ({ email, role })),
+      },
+    },
+  });
+}
+
+function schemaGraphqlUrl(schemaId: string) {
+  return `/${encodeURIComponent(schemaId)}${GRAPHQL}`;
+}
+
+export function mapBackendCustomRolesToFrontEnd(
+  backEndCustomRoles: BackendCustomRole[]
+): {
+  customRoles: CustomRole[];
+  permissions: Record<string, TablePermission[]>;
+} {
+  const customRoles =
+    backEndCustomRoles.map((customRole) => ({
+      schemaId: customRole.schemaId,
+      role: customRole.role,
+      users: customRole.users,
+      tables: (customRole.permissions || []).map(
+        (permission) => permission.table
+      ),
+      _rowId: { schemaId: customRole.schemaId, role: customRole.role },
+      _rowIdString: `${customRole.schemaId}-${customRole.role}`,
+    })) || [];
+  const permissions = backEndCustomRoles.reduce(
+    (accum: Record<string, TablePermission[]>, customRole) => {
+      accum[`${customRole.schemaId}-${customRole.role}`] =
+        customRole.permissions || [];
+      return accum;
+    },
+    {}
+  );
+  return { customRoles, permissions };
+}
+
+export function sortRows<T extends object>(
+  rows: T[],
+  column: string,
+  direction: "ASC" | "DESC"
+): T[] {
+  return [...rows].sort((a, b) => {
+    const aValue = JSON.stringify(a[column as keyof T]);
+    const bValue = JSON.stringify(b[column as keyof T]);
+    if (aValue === undefined || bValue === undefined) {
+      return 0;
+    }
+    return direction === "ASC"
+      ? aValue.localeCompare(bValue)
+      : bValue.localeCompare(aValue);
+  });
+}
+
+export function paginateRows<T>(
+  rows: T[],
+  page: number,
+  pageSize: number
+): T[] {
+  const startIndex = (page - 1) * pageSize;
+  return rows.slice(startIndex, startIndex + pageSize);
+}
+
+interface MutationResult {
+  status: string;
+  message: string;
+}
+
+type MutationResponse<Name extends string> = {
+  data?: Record<Name, MutationResult | undefined>;
+};
 
 interface AdminResponse {
   data: {
     _admin: {
       users: BackendUser[];
+      customRoles: BackendCustomRole[];
     };
   };
 }
