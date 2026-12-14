@@ -51,14 +51,18 @@ function parseCubeFields(introspection: {
 }
 
 async function toDimensionNodes(
+  schemaId: string,
   table: ITableMetaData,
   cubeFields: CubeFields
 ): Promise<IDimensionNode[]> {
   const nodes = await Promise.all(
     table.columns.map(async (column) => {
-      const node = toNode(column, cubeFields[column.id]);
-      return node?.kind === "dimension" && KEYED_TYPES.has(column.columnType)
-        ? { ...node, ...(await keysOf(column)) }
+      const cubeTypeName = cubeFields[column.id];
+      const node = toNode(column, cubeTypeName);
+      return cubeTypeName &&
+        node?.kind === "dimension" &&
+        KEYED_TYPES.has(column.columnType)
+        ? { ...node, ...(await keysOf(schemaId, column, cubeTypeName)) }
         : node;
     })
   );
@@ -66,22 +70,37 @@ async function toDimensionNodes(
 }
 
 const KEYED_TYPES = new Set<ColumnType>(["RADIO", "CHECKBOX"]);
+const STRING_KEY_TYPES = new Set<ColumnType>([
+  "STRING",
+  "TEXT",
+  "EMAIL",
+  "HYPERLINK",
+  "AUTO_ID",
+]);
 
 async function keysOf(
-  column: IColumn
+  schemaId: string,
+  column: IColumn,
+  cubeTypeName: string
 ): Promise<Pick<IDimensionLeaf, "keyIds" | "hasName">> {
   if (!column.refSchemaId || !column.refTableId) return {};
-  const target = await fetchTableMetadata(
-    column.refSchemaId,
-    column.refTableId
-  );
-  const keyIds = target.columns
-    .filter((entry) => entry.key === 1 && !entry.columnType.startsWith("REF"))
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    .map((entry) => entry.id);
-  const hasName = target.columns.some((entry) => entry.id === "name");
+  const [target, cubeFields] = await Promise.all([
+    fetchTableMetadata(column.refSchemaId, column.refTableId),
+    fetchCubeFields(schemaId, cubeTypeName),
+  ]);
+  const keys = target.columns
+    .filter((entry) => entry.key === 1)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  const keyIds = keys.map((entry) => entry.id);
   const isDefault = keyIds.length === 1 && keyIds[0] === "name";
-  return keyIds.length === 0 || isDefault ? {} : { keyIds, hasName };
+  const representable =
+    keys.length > 0 &&
+    keys.every(
+      (entry) =>
+        STRING_KEY_TYPES.has(entry.columnType) && entry.id in cubeFields
+    );
+  if (!representable || isDefault) return {};
+  return { keyIds, hasName: "name" in cubeFields };
 }
 
 function toNode(
@@ -132,7 +151,7 @@ export async function loadRootNodes(
     fetchTableMetadata(schemaId, rootTableId),
     fetchCubeFields(schemaId, `${rootTableId}_cube`),
   ]);
-  return toDimensionNodes(table, cubeFields);
+  return toDimensionNodes(schemaId, table, cubeFields);
 }
 
 export async function loadChildren(
@@ -143,5 +162,5 @@ export async function loadChildren(
     fetchTableMetadata(node.refSchemaId, node.refTableId),
     fetchCubeFields(schemaId, node.cubeTypeName),
   ]);
-  return toDimensionNodes(table, cubeFields);
+  return toDimensionNodes(schemaId, table, cubeFields);
 }

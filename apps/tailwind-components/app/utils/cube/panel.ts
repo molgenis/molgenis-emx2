@@ -1,0 +1,49 @@
+import type { ICubeDimension, ICubePanel } from "../../../types/cube";
+
+type Json = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isIds = (value: unknown): value is (string | null)[] =>
+  Array.isArray(value) &&
+  value.every((id) => id === null || typeof id === "string");
+
+const isDimension = (value: unknown): value is ICubeDimension =>
+  isObject(value) &&
+  typeof value.rootTableId === "string" &&
+  Array.isArray(value.path) &&
+  value.path.length > 0 &&
+  value.path.every((id) => typeof id === "string");
+
+function isPanel(value: unknown): value is ICubePanel {
+  if (!isObject(value) || typeof value.id !== "string") return false;
+  if (value.kind === "chart") {
+    return (
+      isDimension(value.dimension) &&
+      (value.view === "chart" || value.view === "table") &&
+      Array.isArray(value.drill) &&
+      isIds(value.selected)
+    );
+  }
+  return (
+    value.kind === "pivot" &&
+    isDimension(value.rows) &&
+    (value.columns === undefined || isDimension(value.columns)) &&
+    Array.isArray(value.expanded) &&
+    value.expanded.every(
+      (entry) => isObject(entry) && isIds(entry.at) && isDimension(entry.by)
+    ) &&
+    isObject(value.selected) &&
+    isIds(value.selected.rows) &&
+    isIds(value.selected.columns)
+  );
+}
+
+export function parsePanels(raw: unknown[]): ICubePanel[] {
+  return raw.filter((entry): entry is ICubePanel => {
+    if (isPanel(entry)) return true;
+    console.error("Dropped a cube panel that does not parse", entry);
+    return false;
+  });
+}

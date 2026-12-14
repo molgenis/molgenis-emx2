@@ -53,20 +53,26 @@ describe("group id from the key of the row, label from its name else its key", (
       { id: '["UMCG","A1"]', label: "UMCG A1" },
       { site: { org: { equals: "UMCG" }, code: { equals: "A1" } } },
     ],
+    [
+      "name inside a composite key is selected once",
+      radio(["name", "version"]),
+      "{_key_name:name _key_version:version}",
+      { _key_name: "Core", _key_version: "2" },
+      { id: '["Core","2"]', label: "Core 2" },
+      { site: { name: { equals: "Core" }, version: { equals: "2" } } },
+    ],
   ];
 
   it.each(table)("%s", (_, leaf, tail, row, group, filter) => {
-    expect(buildCubeQuery("Collections", [leaf])).toContain(
-      `site${tail} `.trimEnd()
-    );
+    expect(buildCubeQuery("Collections", [leaf])).toContain(`site${tail}`);
     const [mapped] = mapGroups([{ _count: 3, site: row }], ["site"]);
     expect(mapped).toMatchObject({ ...group, count: 3 });
     expect(groupFilter([leaf], group.id)).toEqual(filter);
   });
 
-  it("orders the top 10 ties by the first key", () => {
-    expect(buildCubeQuery("Collections", [radio(["code"])])).toContain(
-      "{site:{code:ASC}}"
+  it("orders the top 10 ties by every key", () => {
+    expect(buildCubeQuery("Collections", [radio(["org", "code"])])).toContain(
+      "{site:{org:ASC,code:ASC}}"
     );
   });
 });

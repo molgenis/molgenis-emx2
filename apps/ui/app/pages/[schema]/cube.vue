@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { useHead, useRoute, useRouter } from "nuxt/app";
+import { useHead } from "nuxt/app";
+import { useRoute, useRouter } from "#app/composables/router";
 import { computed, onMounted, ref } from "vue";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
 import CubePage from "../../../../tailwind-components/app/components/cube/CubePage.vue";
 import Message from "../../../../tailwind-components/app/components/Message.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
+import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
 import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
 import {
   loadChildren,
@@ -12,7 +14,7 @@ import {
   type INavigationNode,
 } from "../../../../tailwind-components/app/utils/cube/dimensionNodes";
 import type { ICubePanel } from "../../../../tailwind-components/types/cube";
-import { cubeQuery, decodePanels, encodePanels } from "../../util/cube";
+import { decodePanels, encodePanels } from "../../util/cube";
 
 const route = useRoute();
 const router = useRouter();
@@ -44,7 +46,8 @@ onMounted(async () => {
   }
 });
 
-const query = cubeQuery(schema);
+const query = (text: string, signal: AbortSignal) =>
+  fetchGraphql(schema, text, {}, { signal });
 const loadRoot = (rootTableId: string) => loadRootNodes(schema, rootTableId);
 const loadNodeChildren = (node: INavigationNode) => loadChildren(schema, node);
 </script>
