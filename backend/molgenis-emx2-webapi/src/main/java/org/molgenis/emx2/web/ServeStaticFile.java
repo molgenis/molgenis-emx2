@@ -14,6 +14,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.eclipse.jetty.http.MimeTypes;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.EnvironmentProperty;
@@ -41,9 +42,7 @@ public final class ServeStaticFile {
         parts.set(0, "apps");
       }
       String path = String.join("/", parts);
-      String mimeType = URLConnection.guessContentTypeFromName(path);
-
-      return new AppsPath(isFile, isUi, mimeType, path);
+      return new AppsPath(isFile, isUi, mimeTypeOf(path), path);
     }
   }
 
@@ -125,12 +124,7 @@ public final class ServeStaticFile {
     String resourcePath = convertWindowsPathToJarPath(resolved.toString());
 
     try (InputStream in = ServeStaticFile.class.getResourceAsStream(resourcePath)) {
-      String mimeType = URLConnection.guessContentTypeFromName(resourcePath);
-
-      if (mimeType == null) {
-        mimeType = Files.probeContentType(resolved);
-      }
-      send(ctx, in, mimeType);
+      send(ctx, in, mimeTypeOf(resourcePath));
     } catch (Exception e) {
       ctx.status(404).result(NOT_FOUND + ctx.path());
     }
@@ -206,6 +200,14 @@ public final class ServeStaticFile {
 
     // Tried out best to serve something, sadly nothing was found!
     ctx.status(404).result(NOT_FOUND + ctx.path());
+  }
+
+  private static String mimeTypeOf(String path) {
+    String mimeType = URLConnection.guessContentTypeFromName(path);
+    if (mimeType == null) {
+      mimeType = MimeTypes.getDefaultMimeByExtension(path);
+    }
+    return mimeType;
   }
 
   private static void send(Context ctx, InputStream in, String mimeType) {

@@ -2,6 +2,7 @@ package org.molgenis.emx2.fairmapper.postprocessing;
 
 import java.util.List;
 import org.molgenis.emx2.SchemaMetadata;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.fairmapper.client.GraphqlClient;
 import org.molgenis.emx2.fairmapper.postprocessing.ontologies.ResolveOntologyPostProcessor;
 import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
@@ -11,12 +12,17 @@ public class DCATPostProcessor implements PostProcessor {
   private final List<PostProcessor> postProcessors;
 
   public DCATPostProcessor(GraphqlClient client, SchemaMetadata schema) {
+    TableMetadata variables = schema.getTableMetadata("Variables");
     this.postProcessors =
         List.of(
             // Base id field off of acronym or name
             new CoalesceFieldPostProcessor("Collections", "id", false, "acronym", "name"),
             new CoalesceFieldPostProcessor("Catalogues", "id", false, "acronym", "name"),
             new CoalesceFieldPostProcessor("Organisations", "id", false, "organisation name"),
+
+            // Replace dateTime with datetime to match with our catalogue enum
+            new ReplaceColumnValuePostProcessor(
+                variables, variables.getColumn("format"), "dateTime", "datetime"),
 
             // Set type of collections to a hardcoded value
             new ResolveStaticFieldPostProcessor(
