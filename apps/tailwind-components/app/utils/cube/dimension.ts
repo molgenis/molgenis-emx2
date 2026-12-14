@@ -1,7 +1,7 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { BOOL_LABELS } from "../filterUtils";
 import { KEY_PREFIX, leafKind } from "./leaf";
-import type { CubeValue, ICubeRow } from "../../../types/cube";
+import type { CubeOrder, CubeValue, ICubeRow } from "../../../types/cube";
 
 export type PathKind = "split" | "overlap";
 export type ChartKind = "pie" | "bars" | "valueBars";
@@ -58,10 +58,12 @@ export function classifyPath(columns: IColumn[]): PathKind {
   return columns.some(isListColumn) ? "overlap" : "split";
 }
 
-export function chooseChart(columns: IColumn[]): ChartKind {
+export function chooseChart(columns: IColumn[], order: CubeOrder): ChartKind {
   const leaf = columns[columns.length - 1];
   if (leaf && leafKind(leaf.columnType) === "date") return "valueBars";
-  return classifyPath(columns) === "split" ? "pie" : "bars";
+  return order === "count" && classifyPath(columns) === "split"
+    ? "pie"
+    : "bars";
 }
 
 export function rangeLabel(range: { from: unknown; to: unknown }): string {
@@ -93,6 +95,7 @@ function groupOf(value: CubeValue): { id: string | null; label: string } {
     const label = rangeLabel(value);
     return { id: label, label };
   }
+  const named = value.label ?? value.name;
   const keys = Object.keys(value)
     .filter((field) => field.startsWith(KEY_PREFIX))
     .map((field) => value[field]);
@@ -100,14 +103,17 @@ function groupOf(value: CubeValue): { id: string | null; label: string } {
     const id = keys.length === 1 ? String(keys[0]) : JSON.stringify(keys);
     return {
       id,
-      label: typeof value.name === "string" ? value.name : keys.join(" "),
+      label: typeof named === "string" ? named : keys.join(" "),
     };
   }
   const name = value.name ?? firstScalar(value);
   if (typeof name !== "string") {
     throw new Error("A cube group has no name or key to use as its label");
   }
-  return { id: name, label: name };
+  return {
+    id: name,
+    label: typeof value.label === "string" ? value.label : name,
+  };
 }
 
 export function uniqueKey(taken: Set<string>, label: string): string {

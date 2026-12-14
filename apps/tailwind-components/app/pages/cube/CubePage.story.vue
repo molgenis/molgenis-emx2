@@ -19,6 +19,7 @@ const linked: ICubePanel[] = [
     dimension: { rootTableId: "Collections", path: ["status"] },
     view: "chart",
     drill: [],
+    order: "count",
     selected: ["Active"],
   },
   {
@@ -26,6 +27,7 @@ const linked: ICubePanel[] = [
     kind: "pivot",
     rows: { rootTableId: "Collections", path: ["design"] },
     columns: { rootTableId: "Collections", path: ["countries"] },
+    order: "count",
     expanded: [],
     selected: { rows: [], columns: [] },
   },

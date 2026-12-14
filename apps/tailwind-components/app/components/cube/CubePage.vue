@@ -211,6 +211,7 @@ function buildPanel(
         dimension: first,
         view: "chart",
         drill: [],
+        order: "count",
         selected: [],
       }
     : {
@@ -218,6 +219,7 @@ function buildPanel(
         kind,
         rows: first,
         ...(second ? { columns: second } : {}),
+        order: "count",
         expanded: [],
         selected: { rows: [], columns: [] },
       };

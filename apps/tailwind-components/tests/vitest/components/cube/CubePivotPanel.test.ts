@@ -15,6 +15,7 @@ const pivotPanel = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   kind: "pivot",
   rows: dimension("design"),
   columns: dimension("countries"),
+  order: "count",
   expanded: [],
   selected: { rows: [], columns: [] },
   ...over,
@@ -82,8 +83,9 @@ function fakeCube(over: IFake = {}) {
   const sent: string[] = [];
   const designList = over.designs ?? designs;
   const countryList = over.countries ?? countries;
-  const query: QueryFn = async (text) => {
-    sent.push(text);
+  const query: QueryFn = async (asked) => {
+    sent.push(asked);
+    const text = asked.replaceAll("label:ASC,", "");
     const cube = (rows: unknown[]) => ({ Collections_cube: rows });
     const named = (field: string, [name, count]: [string, number]) => ({
       _count: count,
@@ -120,7 +122,7 @@ function fakeCube(over: IFake = {}) {
       }
       return cube([{ _count: over.withValueCountry ?? 80 }]);
     }
-    if (text.includes("_count design{name}")) {
+    if (text.includes("_count design{name label}")) {
       const cell = (
         design: string | null,
         country: string | null,
@@ -172,7 +174,7 @@ function fakeCube(over: IFake = {}) {
         sub(null, "NL", 9, 0),
       ]);
     }
-    if (text.includes("_count status{name}")) {
+    if (text.includes("_count status{name label}")) {
       const cell = (status: string, n: number) => ({
         _count: n,
         status: { name: status },
@@ -313,6 +315,42 @@ describe("top level", () => {
       "C",
       "none (selected)",
     ]);
+  });
+});
+
+describe("label order", () => {
+  const labelCube = () =>
+    fakeCube({
+      designs: manyDesigns,
+      total: 105,
+      withValueDesign: 100,
+      withValueCountry: 105,
+    });
+  const labelPanel = () => pivotPanel({ order: "label" });
+
+  it("lists every group in label order with show more, no rest, none last", async () => {
+    const { sent, query } = labelCube();
+    const wrapper = mountPanel(query, { panel: labelPanel() });
+    await flushPromises();
+    const names = () => grid(wrapper).map((row) => row[0]);
+    expect(names()).toEqual([...letters.slice(0, 10), "none", "Total"]);
+    expect(
+      sent.some((text) =>
+        text.includes("orderby:[{design:{label:ASC,name:ASC}}]")
+      )
+    ).toBe(true);
+    expect(sent.some((text) => text.includes("_count:DESC"))).toBe(false);
+    await button(wrapper, "Show more rows").trigger("click");
+    await flushPromises();
+    expect(names()).toEqual([...letters, "none", "Total"]);
+    expect(wrapper.find("button[data-zoom]").exists()).toBe(false);
+  });
+
+  it("changes the order from the control on the panel", async () => {
+    const wrapper = mountPanel(labelCube().query);
+    await flushPromises();
+    await wrapper.find("select").setValue("label");
+    expect(wrapper.emitted("update:panel")).toEqual([[labelPanel()]]);
   });
 });
 
@@ -605,7 +643,7 @@ describe("nesting", () => {
       (text) =>
         text.includes("_count subpopulations(") && !text.includes("orderby")
     )!;
-    expect(subCells).toContain("countries{name}");
+    expect(subCells).toContain("countries{name label}");
     expect(subCells).toContain('design:{name:{equals:"A"}}');
   });
 

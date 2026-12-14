@@ -1,5 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { ICubeRow } from "../../../types/cube";
+import type { CubeOrder, ICubeRow } from "../../../types/cube";
 import {
   chooseChart,
   classifyPath,
@@ -47,6 +47,7 @@ export interface IAxisSpec {
   root: string;
   columns: IColumn[];
   filter?: CubeFilter;
+  order?: CubeOrder;
   parents?: ICubeParent[];
 }
 
@@ -105,10 +106,11 @@ export function planAxis(
   cache: PageCache
 ): IAxisPlan {
   const { root, columns, filter } = spec;
+  const order = spec.order ?? "count";
   const parents = spec.parents ?? [];
   const path = columns.map((column) => column.id);
-  const years = chooseChart(columns) === "valueBars";
-  const split = classifyPath(columns) === "split";
+  const years = chooseChart(columns, order) === "valueBars";
+  const split = order === "count" && classifyPath(columns) === "split";
   const listed = hasListNode(columns);
   const levelFilter = andFilters(filter, ...parentGroupFilters(parents));
   const pageOffsets = years
@@ -122,6 +124,7 @@ export function planAxis(
     name: `page${pageOffset}`,
     text: buildCubeQuery(root, columns, {
       filter,
+      order,
       parents,
       offset: pageOffset,
     }),

@@ -7,6 +7,7 @@ const chart = {
   dimension: { rootTableId: "Collections", path: ["status"] },
   view: "chart",
   drill: [],
+  order: "count",
   selected: ["Active", null],
 };
 const pivot = {
@@ -14,6 +15,7 @@ const pivot = {
   kind: "pivot",
   rows: { rootTableId: "Collections", path: ["design"] },
   columns: { rootTableId: "Collections", path: ["countries"] },
+  order: "label",
   expanded: [
     {
       at: ["Longitudinal"],
@@ -28,6 +30,20 @@ describe("parsePanels", () => {
 
   it("keeps a valid chart and a valid pivot as they are", () => {
     expect(parsePanels([chart, pivot])).toEqual([chart, pivot]);
+  });
+
+  it.each([
+    ["no order", undefined],
+    ["an order nobody offers yet", "ontology"],
+    ["an order that does not exist", "random"],
+  ])("gives a panel with %s the count order, and keeps it", (_, order) => {
+    const { order: _drop, ...rest } = chart;
+    expect(
+      parsePanels([
+        { ...rest, order },
+        { ...pivot, order },
+      ])
+    ).toEqual([chart, { ...pivot, order: "count" }]);
   });
 
   it("accepts a pivot without a column dimension", () => {

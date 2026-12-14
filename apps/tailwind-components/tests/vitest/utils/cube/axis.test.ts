@@ -379,6 +379,57 @@ describe("a list above the leaf", () => {
   });
 });
 
+describe("label order", () => {
+  const labelSpec = (path: string[]) => ({
+    ...spec(path),
+    order: "label" as const,
+  });
+  const respond = (pages: ICubeRow[][], withValue: number) => ({
+    total: count(100),
+    withValue: count(withValue),
+    ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, cube(p)])),
+  });
+
+  it("asks for each page ordered by label, never by count", () => {
+    const { queries } = planAxis(labelSpec(["status"]), 10, new Map());
+    expect(Object.keys(queries)).toEqual([
+      "total",
+      "withValue",
+      "page0",
+      "page10",
+    ]);
+    expect(queries.page10).toBe(
+      buildCubeQuery("Collections", cols("status"), {
+        offset: 10,
+        order: "label",
+      })
+    );
+    expect(queries.page0).not.toContain("_count:DESC");
+  });
+
+  it("on a dimension that splits the roots has no rest and no zoom: every page stays, then show more and none last", () => {
+    const axis = planAxis(labelSpec(["status"]), 10, new Map()).read(
+      respond([pageA, [...pageB, ...lookAhead]], 80)
+    );
+    expect(axis.groups.map((g) => g.kind)).toEqual([
+      ...Array(20).fill("group"),
+      "none",
+    ]);
+    expect(axis.groups.some((g) => g.hidden)).toBe(false);
+    expect(axis.groups.at(-1)).toMatchObject({ count: 20 });
+    expect(axis.hasMore).toBe(true);
+    expect(axis.whole).toBeNull();
+  });
+
+  it("offers no show more after a short page", () => {
+    const axis = planAxis(labelSpec(["status"]), 0, new Map()).read(
+      respond([pageA], 100)
+    );
+    expect(axis.hasMore).toBe(false);
+    expect(axis.groups).toHaveLength(10);
+  });
+});
+
 describe("years", () => {
   const year = (y: number, n: number): ICubeRow => ({
     _count: n,

@@ -23,6 +23,7 @@ import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
+import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
@@ -58,7 +59,7 @@ const { data, error, loading, log, run } = useCubeLoad<IPanelData>(
 );
 
 const rootTableId = computed(() => props.panel.dimension.rootTableId);
-const chartKind = computed(() => chooseChart(props.columns));
+const chartKind = computed(() => chooseChart(props.columns, props.panel.order));
 const overlaps = computed(() => classifyPath(props.columns) === "overlap");
 const chartId = computed(() =>
   `cube-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
@@ -71,7 +72,12 @@ function load() {
   return run(async (ask) => {
     const root = rootTableId.value;
     const plan = planAxis(
-      { root, columns: props.columns, filter: props.filter },
+      {
+        root,
+        columns: props.columns,
+        filter: props.filter,
+        order: props.panel.order,
+      },
       offset.value,
       cache
     );
@@ -92,6 +98,7 @@ watchCube(
       props.filter,
       props.columns.map((column) => column.id),
       rootTableId.value,
+      props.panel.order,
     ]),
   () => offset.value,
   () => {
@@ -138,6 +145,10 @@ const selectedLabels = computed(() =>
 
 function setView(view: ChartPanel["view"]) {
   emit("update:panel", { ...props.panel, view });
+}
+
+function setOrder(order: ChartPanel["order"]) {
+  emit("update:panel", { ...props.panel, order });
 }
 
 const pieData = computed<Record<string, number>>(() =>
@@ -194,6 +205,12 @@ function share(group: IAxisGroup): string {
   >
     <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2">
       <h3 class="text-record-heading font-bold mr-auto">{{ title }}</h3>
+      <CubeOrderSelect
+        v-if="data && chartKind !== 'valueBars'"
+        :id="`${chartId}-order`"
+        :modelValue="panel.order"
+        @update:modelValue="setOrder"
+      />
       <Button
         v-if="data"
         type="text"
