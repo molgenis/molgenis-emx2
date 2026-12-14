@@ -6,6 +6,8 @@
 
 Use of in-line code comments should be used sparingly. For example, when citing a source or to explain why a certain mechanism is implemented. For Java, the preferred solution is to split code into separate methods and use Javadoc instead of needing in-line comments (though exceptions can be made when deemed better).
 
+Try using more descriptive names first. Do not describe the format, the implementation or the callers: that goes out of date.
+
 ### Whenever possible, we split large code changes into multiple small PRs
 
 To ensure code reviewing stays clear and not too much work, we keep PRs small and split large code changes (whenever possible) over multiple PRs.
