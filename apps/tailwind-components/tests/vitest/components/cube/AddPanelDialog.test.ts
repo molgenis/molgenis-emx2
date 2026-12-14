@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import AddPanelDialog from "../../../../app/components/cube/AddPanelDialog.vue";
 import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
 import {
+  loadSampleChildren,
   loadSampleRoot,
   SAMPLE_ROOTS,
 } from "../../../../app/utils/cube/sampleCube";
@@ -47,6 +48,18 @@ const choose = async (label: string) => {
   await flushPromises();
 };
 
+const chooseRoot = async (table: string) => {
+  const select = dialog().querySelector<HTMLSelectElement>("select")!;
+  select.value = table;
+  select.dispatchEvent(new Event("change"));
+  await flushPromises();
+};
+
+const pick = async (label: string) => {
+  await press("Pick a dimension");
+  await press(label);
+};
+
 const hasButton = (label: string) =>
   [...dialog().querySelectorAll("button")].some(
     (entry) => entry.textContent?.trim() === label
@@ -65,12 +78,46 @@ describe("AddPanelDialog", () => {
     expect(dialog().textContent).not.toContain("Root table");
     await choose("Chart");
     expect(dialog().textContent).toContain("Root table");
+    const select = dialog().querySelector("select")!;
+    expect(select.id).toBe("cube-panel-root");
+    expect(
+      dialog().querySelector(`label[for="${select.id}"]`)?.textContent
+    ).toContain("Root table");
+    expect(
+      [...select.options].filter((o) => !o.disabled).map((o) => o.value)
+    ).toEqual(SAMPLE_ROOTS);
+    expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(2);
+  });
+
+  it("picks a dimension below a ref through the drill-in picker", async () => {
+    const wrapper = await mountDialog();
+    await choose("Chart");
+    await chooseRoot("Collections");
+    await press("Pick a dimension");
+    await press("Subpopulations");
+    expect(wrapper.emitted("expand")).toEqual([
+      ["Collections", ["subpopulations"]],
+    ]);
+    const ref = nodes.find((node) => node.id === "subpopulations")!;
+    if (ref.kind !== "navigation") throw new Error("expected a ref");
+    const children = await loadSampleChildren(ref);
+    await wrapper.setProps({
+      nodes: nodes.map((node) => (node === ref ? { ...ref, children } : node)),
+    });
+    await press("Countries");
+    await press("Add panel");
+    expect(wrapper.emitted("submit")).toEqual([
+      [
+        "chart",
+        [{ rootTableId: "Collections", path: ["subpopulations", "countries"] }],
+      ],
+    ]);
   });
 
   it("asks the page for the tree of the chosen root", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await choose("Subpopulations");
+    await chooseRoot("Subpopulations");
     expect(wrapper.emitted("pickRoot")).toEqual([["Subpopulations"]]);
   });
 
@@ -78,9 +125,9 @@ describe("AddPanelDialog", () => {
     const wrapper = await mountDialog();
     expect(addButton().disabled).toBe(true);
     await choose("Chart");
-    await choose("Collections");
-    await press("Status");
-    expect(hasButton("Design")).toBe(false);
+    await chooseRoot("Collections");
+    await pick("Status");
+    expect(hasButton("Pick a dimension")).toBe(false);
     expect(addButton().disabled).toBe(false);
     await press("Add panel");
     expect(wrapper.emitted("submit")).toEqual([
@@ -92,11 +139,11 @@ describe("AddPanelDialog", () => {
   it("takes rows and then an optional column dimension for a pivot table", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await choose("Collections");
-    await press("Design");
-    expect(hasButton("Countries")).toBe(true);
-    await press("Countries");
-    expect(hasButton("Status")).toBe(false);
+    await chooseRoot("Collections");
+    await pick("Design");
+    expect(hasButton("Pick a dimension")).toBe(true);
+    await pick("Countries");
+    expect(hasButton("Pick a dimension")).toBe(false);
     await press("Add panel");
     expect(wrapper.emitted("submit")).toEqual([
       [
@@ -112,8 +159,8 @@ describe("AddPanelDialog", () => {
   it("lets a pivot table go ahead with rows only", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await choose("Collections");
-    await press("Design");
+    await chooseRoot("Collections");
+    await pick("Design");
     await press("Add panel");
     expect(wrapper.emitted("submit")).toEqual([
       ["pivot", [{ rootTableId: "Collections", path: ["design"] }]],
@@ -127,7 +174,7 @@ describe("AddPanelDialog", () => {
     expect(dialog().textContent).not.toContain("Panel type");
     expect(dialog().textContent).not.toContain("Root table");
     expect(wrapper.emitted("pickRoot")).toEqual([["Collections"]]);
-    await press("Design");
+    await pick("Design");
     await press("Change");
     expect(wrapper.emitted("submit")).toEqual([
       ["chart", [{ rootTableId: "Collections", path: ["design"] }]],
@@ -137,7 +184,7 @@ describe("AddPanelDialog", () => {
   it("shows why the tree is missing and asks again on try again", async () => {
     const wrapper = await mountDialog({ nodes: null, error: "Table is busy" });
     await choose("Chart");
-    await choose("Collections");
+    await chooseRoot("Collections");
     expect(dialog().querySelector("[role=alert]")?.textContent).toContain(
       "Table is busy"
     );

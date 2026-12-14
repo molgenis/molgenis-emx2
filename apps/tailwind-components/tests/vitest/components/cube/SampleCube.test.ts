@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import CubePanel from "../../../../app/components/cube/CubePanel.vue";
 import CubePivotPanel from "../../../../app/components/cube/CubePivotPanel.vue";
-import DimensionTree from "../../../../app/components/cube/DimensionTree.vue";
+import DimensionPicker from "../../../../app/components/cube/DimensionPicker.vue";
 import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
 import {
   loadSampleChildren,
@@ -131,17 +131,21 @@ const mountChart = (path: string[], over: Partial<ChartPanel> = {}) =>
   );
 
 describe("sample page components", () => {
-  it("shows the dimension tree: a ref opens and is not selectable", async () => {
+  it("shows the dimension picker: a ref opens and is not selectable", async () => {
     const nodes = await loadSampleRoot("Collections");
-    const wrapper = track(mount(DimensionTree, { props: { nodes } }));
-    const labels = () => wrapper.findAll("button").map((b) => b.text());
+    const wrapper = track(
+      mount(DimensionPicker, {
+        props: { nodes, rootLabel: "Collections", alwaysOpen: true },
+      })
+    );
+    const labels = () => wrapper.findAll("li button").map((b) => b.text());
     expect(labels()).toEqual([
       "Status",
       "Design",
       "Countries",
       "Subpopulations",
     ]);
-    await wrapper.findAll("button")[3]!.trigger("click");
+    await wrapper.findAll("li button")[3]!.trigger("click");
     expect(wrapper.emitted("select")).toBeUndefined();
     expect(wrapper.emitted("expand")).toEqual([[["subpopulations"]]]);
     const ref = nodes[3]!;

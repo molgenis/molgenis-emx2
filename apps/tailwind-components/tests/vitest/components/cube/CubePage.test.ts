@@ -107,6 +107,13 @@ const radio = (label: string) =>
     .find((entry) => entry.textContent?.trim() === label)
     ?.querySelector("input");
 
+const chooseRoot = async (table: string) => {
+  const select = dialog().querySelector<HTMLSelectElement>("select")!;
+  select.value = table;
+  select.dispatchEvent(new Event("change"));
+  await settle();
+};
+
 async function addPanel(
   wrapper: VueWrapper,
   kind: string,
@@ -116,8 +123,11 @@ async function addPanel(
   await pageButton(wrapper, "Add panel").trigger("click");
   await settle();
   await click(radio(kind));
-  await click(radio(root));
-  for (const dimension of dimensions) await click(inDialog(dimension));
+  await chooseRoot(root);
+  for (const dimension of dimensions) {
+    await click(inDialog("Pick a dimension"));
+    await click(inDialog(dimension));
+  }
   await click(inDialog("Add panel"));
 }
 
@@ -308,6 +318,7 @@ describe("changing and removing panels", () => {
 
     await pageButton(wrapper, "Change dimension").trigger("click");
     await settle();
+    await click(inDialog("Pick a dimension"));
     await click(inDialog("Design"));
     await click(inDialog("Change"));
 
@@ -353,9 +364,12 @@ describe("loading the tree", () => {
     await pageButton(wrapper, "Add panel").trigger("click");
     await settle();
     await click(radio("Chart"));
-    await click(radio("Collections"));
+    await chooseRoot("Collections");
+    await click(inDialog("Pick a dimension"));
     await click(inDialog("Subpopulations"));
+    await click(inDialog("Collections"));
     await click(inDialog("Subpopulations"));
+    await click(inDialog("Collections"));
     await click(inDialog("Subpopulations"));
     release();
     await settle();
@@ -369,7 +383,8 @@ describe("loading the tree", () => {
     await pageButton(wrapper, "Add panel").trigger("click");
     await settle();
     await click(radio("Chart"));
-    await click(radio("Collections"));
+    await chooseRoot("Collections");
+    await click(inDialog("Pick a dimension"));
     await click(inDialog("Subpopulations"));
     expect(dialog().querySelector("[role=alert]")?.textContent).toContain(
       "Table is busy"

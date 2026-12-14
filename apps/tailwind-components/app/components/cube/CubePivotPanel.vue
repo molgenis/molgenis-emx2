@@ -48,7 +48,7 @@ import {
 } from "../../utils/cube/pivot";
 import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import Button from "../Button.vue";
-import DimensionTree from "./DimensionTree.vue";
+import DimensionPicker from "./DimensionPicker.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import Message from "../Message.vue";
 import PivotTable from "./PivotTable.vue";
@@ -574,8 +574,10 @@ function pickDimension(key: string, path: string[]) {
         @zoomColumn="step(CUBE_PAGE_SIZE)"
       >
         <template #pick="{ rowKey, close }">
-          <DimensionTree
+          <DimensionPicker
+            alwaysOpen
             :nodes="nodes"
+            :rootLabel="rootLabel"
             @select="
               pickDimension(rowKey, $event);
               close();
