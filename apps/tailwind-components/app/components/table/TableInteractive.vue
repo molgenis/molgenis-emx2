@@ -534,9 +534,7 @@ interface Permissions {
           </ScrollAreaHorizontal>
         </div>
 
-        <div
-          class="p-2.5 text-right font-normal align-middle text-title"
-        >
+        <div class="p-2.5 text-right font-normal align-middle text-title">
           {{ countMessage }}
         </div>
 
