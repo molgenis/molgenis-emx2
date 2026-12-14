@@ -29,7 +29,6 @@ const props = withDefaults(
     pageSize?: number;
     linkTo?: (row: IRow) => string;
     showEmpty?: boolean;
-    columns?: IColumn[];
     rowLabel?: RowLabel;
   }>(),
   {
@@ -98,9 +97,8 @@ const { data, error } = useAsyncData(
   asyncDataKey,
   async () => {
     latestRequestId++;
-    const columns =
-      props.columns ??
-      (await fetchTableMetadata(props.schemaId, props.tableId)).columns;
+    const columns = (await fetchTableMetadata(props.schemaId, props.tableId))
+      .columns;
     const paginated = layoutMeta.value.paginated;
     const limit = paginated ? props.pageSize : layoutMeta.value.batchSize;
     const offset = paginated ? (currentPage.value - 1) * props.pageSize : 0;

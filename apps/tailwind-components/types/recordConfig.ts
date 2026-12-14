@@ -19,7 +19,6 @@ export interface RecordList {
   tableId: string;
   filter: Record<string, unknown>;
   pageSize: number;
-  columns?: IColumn[];
   rowLabel?: RowLabel;
   linkTo?: (row: IRow) => string;
 }

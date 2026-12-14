@@ -91,7 +91,6 @@ const lists = computed(() => {
         tableId: column.refTableId,
         filter: nestedFilter(column, table),
         pageSize: NESTED_LIST_LIMIT,
-        columns: listTable(column)?.columns,
         rowLabel: rowLabel(column),
         linkTo: listLink(column),
       };

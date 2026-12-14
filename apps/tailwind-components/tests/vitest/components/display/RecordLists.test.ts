@@ -463,6 +463,7 @@ describe("DisplayRecord nested lists", () => {
     ];
 
     function mountVisits(columns: IColumn[]) {
+      fetchTableMetadataMock.mockResolvedValue({ id: "Visit", columns });
       return mount(DisplayRecord, {
         props: {
           columns: [
