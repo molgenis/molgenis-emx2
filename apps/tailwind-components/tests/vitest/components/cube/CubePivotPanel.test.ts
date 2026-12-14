@@ -485,35 +485,43 @@ describe("paging inside a sub-level", () => {
     { length: 11 },
     (_, i) => [`C${i + 1}`, 20 - i] as [string, number]
   );
+  const overlapUnder = (...ats: string[]): PivotPanel["expanded"] =>
+    ats.map((at) => ({ at: [at], by: dimension("countries") }));
+  const inTable = (wrapper: VueWrapper, label: string) =>
+    wrapper
+      .findAll("tbody button")
+      .filter((entry) => entry.text().startsWith(label));
 
-  it("shows more sub-rows of an overlap level, in memory, under that parent only", async () => {
+  it("shows more sub-rows of an overlap level as a row after them, in memory, for that parent only", async () => {
     const { sent, query } = fakeCube({ countries: eleven });
     const wrapper = mountPanel(query, {
       panel: pivotPanel({
         columns: undefined,
-        expanded: [{ at: ["A"], by: dimension("countries") }],
+        expanded: overlapUnder("A", "B"),
       }),
     });
     await flushPromises();
     expect(wrapper.find("table").text()).not.toContain("C11");
-    await button(wrapper, "Show more rows under A").trigger("click");
+    const more = inTable(wrapper, "Show more");
+    expect(more).toHaveLength(2);
+    await more[0]!.trigger("click");
     await flushPromises();
     expect(wrapper.find("table").text()).toContain("C11");
-    expect(
+    const paged = (design: string) =>
       sent.some(
         (text) =>
-          text.includes('design:{name:{equals:"A"}}') &&
+          text.includes(`design:{name:{equals:"${design}"}}`) &&
           text.includes("{countries:{name:ASC}}") &&
           text.includes("offset:10")
-      )
-    ).toBe(true);
+      );
+    expect(paged("A")).toBe(true);
+    expect(paged("B")).toBe(false);
     expect(wrapper.emitted("update:rowOffset")).toBeUndefined();
     expect(wrapper.emitted("update:panel")).toBeUndefined();
   });
 
-  it("zooms into the rest of a split level and goes back", async () => {
-    const { query } = fakeCube();
-    const wrapper = mountPanel(query, {
+  it("zooms into the rest of a split level and goes back, from rows of that level", async () => {
+    const wrapper = mountPanel(fakeCube().query, {
       panel: pivotPanel({
         columns: undefined,
         expanded: [{ at: ["A"], by: dimension("status") }],
@@ -525,9 +533,56 @@ describe("paging inside a sub-level", () => {
     await zoom[0]!.trigger("click");
     await flushPromises();
     expect(wrapper.find("table").text()).toContain("S11");
-    await button(wrapper, "Back to previous rows under A").trigger("click");
+    await inTable(wrapper, "Back to previous")[0]!.trigger("click");
     await flushPromises();
     expect(wrapper.find("table").text()).not.toContain("S11");
+    expect(inTable(wrapper, "Back to previous")).toHaveLength(0);
+  });
+
+  it("offers no paging for a level whose parent row the top-level zoom hides", async () => {
+    const wrapper = mountPanel(
+      fakeCube({ designs: manyDesigns, total: 105, countries: eleven }).query,
+      {
+        rowOffset: 10,
+        panel: pivotPanel({
+          columns: undefined,
+          expanded: overlapUnder("A"),
+        }),
+      }
+    );
+    await flushPromises();
+    expect(
+      wrapper.findAll("tbody th").some((th) => th.text().endsWith("K"))
+    ).toBe(true);
+    expect(inTable(wrapper, "Show more")).toHaveLength(0);
+    expect(inTable(wrapper, "Back to previous")).toHaveLength(0);
+  });
+
+  it("asks for no stale page after a filter change that clears a paged level", async () => {
+    const { sent, query } = fakeCube({
+      designs: manyDesigns,
+      total: 105,
+      countries: eleven,
+    });
+    const wrapper = mountPanel(query, {
+      panel: pivotPanel({ columns: undefined, expanded: overlapUnder("A") }),
+    });
+    await flushPromises();
+    await inTable(wrapper, "Show more")[0]!.trigger("click");
+    await flushPromises();
+    await wrapper.setProps({ rowOffset: 10 });
+    await flushPromises();
+    const before = sent.length;
+    await wrapper.setProps({ filter: { status: { name: { equals: "X" } } } });
+    await flushPromises();
+    expect(
+      sent
+        .slice(before)
+        .filter(
+          (text) =>
+            text.includes("{design:{name:ASC}}") && /offset:10/.test(text)
+        )
+    ).toEqual([]);
   });
 });
 

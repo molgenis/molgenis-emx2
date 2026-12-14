@@ -53,6 +53,7 @@ export interface IPivotRow {
   selected: boolean;
   canExpand: boolean;
   zoom: boolean;
+  control?: "more" | "back";
   expanded: boolean;
   cells: (string | null)[];
   total: string | null;
