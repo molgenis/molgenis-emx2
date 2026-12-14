@@ -270,7 +270,7 @@ describe("getRowErrors", () => {
 
   test("it should return no error for a valid hyperlink array", () => {
     const rowData = {
-      hyperlink: ["https://google.com", "https://molgenis.org"],
+      hyperlink: ["hhttp://localhost:8080", "https://molgenis.org", "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()"],
     };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK_ARRAY" }],
@@ -280,7 +280,7 @@ describe("getRowErrors", () => {
   });
 
   test("it should return an error for an invalid hyperlink array ", () => {
-    const rowData = { hyperlink: ["google"] };
+    const rowData = { hyperlink: ["test", "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()"] };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK_ARRAY" }],
     } as ITableMetaData;
