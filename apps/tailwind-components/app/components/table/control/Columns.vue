@@ -4,7 +4,7 @@
     icon="columns"
     label="Columns"
     :responsive-label="true"
-    @click="showModal = true"
+    @click="open"
     class="h-50px"
   />
   <Modal
@@ -87,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref } from "vue";
 import type { ITableColumn } from "../../../../types/types";
 import BaseIcon from "../../BaseIcon.vue";
 import Modal from "../../Modal.vue";
@@ -111,15 +111,15 @@ const emits = defineEmits<{
 
 const showModal = ref(false);
 
-defineExpose({
-  open: () => {
-    showModal.value = true;
-  },
-});
 const columnsInColumnsSelectModal = ref<ITableColumn[]>([]);
 const selectedSortMethod = ref<SortMethod>("Default");
 
-watch(() => props.columns, initializeColumns, { immediate: true });
+defineExpose({ open });
+
+function open() {
+  initializeColumns();
+  showModal.value = true;
+}
 
 function initializeColumns() {
   columnsInColumnsSelectModal.value = props.columns.map((item) => ({
@@ -169,7 +169,6 @@ function startOrderEvent() {
 }
 
 function handleCancel() {
-  initializeColumns();
   showModal.value = false;
 }
 
