@@ -11,7 +11,7 @@ public class TestColumnTypeValidation {
     try {
       EMAIL.validate("test");
     } catch (MolgenisException e) {
-      assertEquals("Validation failed: test is not valid EMAIL", e.getMessage());
+      assertEquals("Validation failed: 'test' is not valid EMAIL", e.getMessage());
     }
 
     EMAIL.validate("c.stroomberg@rug.com");
@@ -57,7 +57,7 @@ public class TestColumnTypeValidation {
     try {
       NON_NEGATIVE_INT.validate(-1);
     } catch (MolgenisException e) {
-      assertEquals("Validation failed: -1 is not valid NON_NEGATIVE_INT", e.getMessage());
+      assertEquals("Validation failed: '-1' is not valid NON_NEGATIVE_INT", e.getMessage());
     }
 
     NON_NEGATIVE_INT.validate(0);
