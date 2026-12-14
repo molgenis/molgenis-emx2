@@ -1,17 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { buildLabelMap } from "../../../app/composables/useFilters";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { CountedOption } from "../../../app/utils/fetchCounts";
 
-const boolColumn: IColumn = { id: "active", columnType: "BOOL" };
-const ontologyColumn: IColumn = { id: "type", columnType: "ONTOLOGY" };
-const ontologyArrayColumn: IColumn = {
+const boolColumn: ColumnMetadata = { id: "active", columnType: "BOOL" };
+const ontologyColumn: ColumnMetadata = { id: "type", columnType: "ONTOLOGY" };
+const ontologyArrayColumn: ColumnMetadata = {
   id: "types",
   columnType: "ONTOLOGY_ARRAY",
 };
-const radioColumn: IColumn = { id: "status", columnType: "RADIO" };
-const checkboxColumn: IColumn = { id: "tags", columnType: "CHECKBOX" };
-const stringColumn: IColumn = { id: "name", columnType: "STRING" };
+const radioColumn: ColumnMetadata = { id: "status", columnType: "RADIO" };
+const checkboxColumn: ColumnMetadata = { id: "tags", columnType: "CHECKBOX" };
+const stringColumn: ColumnMetadata = { id: "name", columnType: "STRING" };
 
 describe("buildLabelMap — BOOL", () => {
   it("returns BOOL_LABELS regardless of counted being undefined", () => {

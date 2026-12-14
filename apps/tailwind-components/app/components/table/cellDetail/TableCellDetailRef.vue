@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   IRefColumn,
   IRow,
   ITableMetaData,
@@ -96,7 +96,7 @@ interface ICellDetailSection {
   fields: {
     key: string;
     value: columnValue;
-    metadata: IColumn;
+    metadata: ColumnMetadata;
   }[];
 }
 </script>

@@ -92,7 +92,7 @@ import Client from "../../client/client";
 import RowButtonAdd from "./RowButtonAdd.vue";
 import RowButtonEdit from "./RowButtonEdit.vue";
 import RowButtonDelete from "./RowButtonDelete.vue";
-import { IColumn, ITableMetaData } from "metadata-utils";
+import { ColumnMetadata, ITableMetaData } from "metadata-utils";
 import { IRow } from "../../Interfaces/IRow";
 
 export default {
@@ -159,7 +159,7 @@ export default {
     },
     columnsVisible() {
       return this.tableMetadata?.columns.filter(
-        (column: IColumn) =>
+        (column: ColumnMetadata) =>
           (this.showColumns == null && !column.id.startsWith("mg_")) ||
           (this.showColumns != null && this.showColumns.includes(column.id))
       );

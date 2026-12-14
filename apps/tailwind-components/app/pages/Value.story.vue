@@ -61,11 +61,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import ValueEMX2 from "../components/value/EMX2.vue";
-import type { ColumnType, IColumn } from "../../../metadata-utils/src/types";
+import type {
+  ColumnType,
+  ColumnMetadata,
+} from "../../../metadata-utils/src/types";
 
 interface Case {
   data: unknown;
-  column?: Partial<IColumn>;
+  column?: Partial<ColumnMetadata>;
 }
 
 const itemCount = ref<number | string>(8);

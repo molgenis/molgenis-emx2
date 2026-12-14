@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../../metadata-utils/src/types";
 import { columnValueToString } from "../../../utils/columnValueToString";
 import ValueEMX2 from "../../value/EMX2.vue";
 import Table from "../../Table.vue";
@@ -11,7 +14,7 @@ import TableHead from "../../TableHead.vue";
 const props = defineProps<{
   rows: IRow[];
   titleTemplate: string;
-  columns: IColumn[];
+  columns: ColumnMetadata[];
   linkTo?: (row: IRow) => string;
 }>();
 

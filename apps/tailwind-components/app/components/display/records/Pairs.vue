@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../../metadata-utils/src/types";
 import ValueEMX2 from "../../value/EMX2.vue";
 
 const props = defineProps<{
-  columns: IColumn[];
+  columns: ColumnMetadata[];
   row: IRow;
   wide?: boolean;
   showEmpty?: boolean;
@@ -20,7 +23,7 @@ const NARROW_DETAIL_TYPES = new Set([
   "UUID",
 ]);
 
-function isNarrowType(column: IColumn): boolean {
+function isNarrowType(column: ColumnMetadata): boolean {
   return NARROW_DETAIL_TYPES.has(column.columnType);
 }
 

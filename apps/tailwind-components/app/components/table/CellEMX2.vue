@@ -36,7 +36,7 @@
 import { nextTick, onMounted, onUnmounted, ref } from "vue";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
 } from "../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../types/types";
 import Button from "../Button.vue";
@@ -45,7 +45,7 @@ import ValueEMX2 from "../value/EMX2.vue";
 const CELL_RENDER_LIMIT = 10;
 
 const props = defineProps<{
-  metadata?: IColumn;
+  metadata?: ColumnMetadata;
   data?: columnValue;
 }>();
 

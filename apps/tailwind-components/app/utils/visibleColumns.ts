@@ -1,4 +1,4 @@
-import type { IColumn } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../metadata-utils/src/types";
 
 export interface VisibleColumnsOptions {
   term?: string;
@@ -6,9 +6,9 @@ export interface VisibleColumnsOptions {
 }
 
 export function visibleColumns(
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   options: VisibleColumnsOptions = {}
-): IColumn[] {
+): ColumnMetadata[] {
   const term = options.term?.trim().toLowerCase();
   return columns.filter((column) => {
     if (column.columnType === "HEADING" || column.columnType === "SECTION") {

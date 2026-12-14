@@ -5,7 +5,7 @@ import {
   isSingleRefType,
   isMultiValuedType,
 } from "../../../../metadata-utils/src";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../types/types";
 import { toRefColumn } from "../../utils/typeUtils";
 import ValueBool from "./Bool.vue";
@@ -26,7 +26,7 @@ import ValueText from "./Text.vue";
 
 const props = withDefaults(
   defineProps<{
-    metadata: IColumn;
+    metadata: ColumnMetadata;
     data: any;
     hideListSeparator?: boolean;
     maxLines?: number;

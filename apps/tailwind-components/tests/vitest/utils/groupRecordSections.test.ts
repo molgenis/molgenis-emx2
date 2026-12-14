@@ -1,12 +1,16 @@
 import { describe, expect, test } from "vitest";
 import type {
   ColumnType,
-  IColumn,
+  ColumnMetadata,
   IRow,
 } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../../app/utils/groupRecordSections";
 
-function column(id: string, columnType: ColumnType, label?: string): IColumn {
+function column(
+  id: string,
+  columnType: ColumnType,
+  label?: string
+): ColumnMetadata {
   return { id, label: label ?? id, columnType };
 }
 

@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import { computeDefaultFilters } from "../../../app/utils/filterUtils";
 
 describe("computeDefaultFilters logic", () => {
   it("returns all ontology columns", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "ont1", label: "Ont 1", columnType: "ONTOLOGY" },
       { id: "ont2", label: "Ont 2", columnType: "ONTOLOGY_ARRAY" },
       { id: "ont3", label: "Ont 3", columnType: "ONTOLOGY" },
@@ -18,7 +18,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("returns RADIO, SELECT, ENUM and ENUM_ARRAY as default filters", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "ont1", label: "Ont 1", columnType: "ONTOLOGY" },
       { id: "ont2", label: "Ont 2", columnType: "ONTOLOGY_ARRAY" },
       { id: "radio1", label: "Radio 1", columnType: "RADIO" },
@@ -39,7 +39,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("excludes REF, REF_ARRAY, REFBACK, BOOL, CHECKBOX, MULTISELECT from defaults (regression guard)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "ref1", label: "Ref 1", columnType: "REF" },
       { id: "ref2", label: "Ref 2", columnType: "REF_ARRAY" },
       { id: "refback1", label: "Refback 1", columnType: "REFBACK" },
@@ -53,7 +53,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("only ONTOLOGY/ONTOLOGY_ARRAY/RADIO/SELECT are auto-defaulted in a mixed list", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "ont1", label: "Ont 1", columnType: "ONTOLOGY" },
       { id: "ont2", label: "Ont 2", columnType: "ONTOLOGY_ARRAY" },
       { id: "ref1", label: "Ref 1", columnType: "REF" },
@@ -71,7 +71,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("excludes HEADING and SECTION columns", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "heading1", label: "Heading", columnType: "HEADING" },
       { id: "section1", label: "Section", columnType: "SECTION" },
       { id: "ont1", label: "Ont 1", columnType: "ONTOLOGY" },
@@ -82,7 +82,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("excludes FILE columns", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "file1", label: "File", columnType: "FILE" },
       { id: "ont1", label: "Ont 1", columnType: "ONTOLOGY" },
     ];
@@ -92,7 +92,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("excludes mg_* columns", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "mg_internal", label: "Internal", columnType: "ONTOLOGY" },
       { id: "ont1", label: "Ont 1", columnType: "ONTOLOGY" },
     ];
@@ -102,7 +102,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("excludes STRING, INT, DATE and other non-default types", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "str1", label: "String", columnType: "STRING" },
       { id: "int1", label: "Int", columnType: "INT" },
       { id: "date1", label: "Date", columnType: "DATE" },
@@ -113,7 +113,7 @@ describe("computeDefaultFilters logic", () => {
   });
 
   it("excludes all string-like types (TEXT, EMAIL, HYPERLINK, UUID, AUTO_ID) and BOOL from mixed list", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "text1", label: "Text", columnType: "TEXT" },
       { id: "email1", label: "Email", columnType: "EMAIL" },
       { id: "link1", label: "Link", columnType: "HYPERLINK" },

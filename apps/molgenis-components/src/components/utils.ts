@@ -1,5 +1,5 @@
 import type {
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
 } from "../../../metadata-utils/src/types";
 import Client from "../client/client";
@@ -58,7 +58,10 @@ export async function convertRowToPrimaryKey(
     throw new Error("Empty columns in metadata");
   } else {
     return await tableMetadata.columns.reduce(
-      async (accumPromise: Promise<IRow>, column: IColumn): Promise<IRow> => {
+      async (
+        accumPromise: Promise<IRow>,
+        column: ColumnMetadata
+      ): Promise<IRow> => {
         let accum: IRow = await accumPromise;
         const cellValue = row[column.id];
         if (column.key === 1 && (cellValue || cellValue === 0)) {
@@ -77,7 +80,7 @@ export async function convertRowToPrimaryKey(
 
 export async function getKeyValue(
   cellValue: any,
-  column: IColumn,
+  column: ColumnMetadata,
   schemaId?: string
 ) {
   if (typeof cellValue === "string" || typeof cellValue === "number") {
@@ -201,24 +204,27 @@ function isObject(object: Record<string, any> | null): object is Object {
 
 export function applyComputed(rows: IRow[], tableMetadata: ITableMetaData) {
   return rows?.map((row) => {
-    return tableMetadata.columns.reduce((accum: IRow, column: IColumn) => {
-      if (column.computed && column.columnType !== AUTO_ID) {
-        try {
-          accum[column.id] = executeExpression(
-            column.computed,
-            row,
-            tableMetadata
-          );
-        } catch (error) {
-          console.log("Computed expression failed: ", error);
-          accum[column.id] = "error: could not compute value: " + error;
+    return tableMetadata.columns.reduce(
+      (accum: IRow, column: ColumnMetadata) => {
+        if (column.computed && column.columnType !== AUTO_ID) {
+          try {
+            accum[column.id] = executeExpression(
+              column.computed,
+              row,
+              tableMetadata
+            );
+          } catch (error) {
+            console.log("Computed expression failed: ", error);
+            accum[column.id] = "error: could not compute value: " + error;
+          }
+        } else if (row.hasOwnProperty(column.id)) {
+          accum[column.id] = row[column.id];
+        } else {
+          // don't add empty property that didn't exist before
         }
-      } else if (row.hasOwnProperty(column.id)) {
-        accum[column.id] = row[column.id];
-      } else {
-        // don't add empty property that didn't exist before
-      }
-      return accum;
-    }, {});
+        return accum;
+      },
+      {}
+    );
   });
 }

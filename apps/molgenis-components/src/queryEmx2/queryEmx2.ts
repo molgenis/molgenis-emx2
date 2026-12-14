@@ -3,7 +3,7 @@
  */
 
 import { request } from "graphql-request";
-import { IColumn, ITableMetaData } from "../../../metadata-utils/src";
+import { ColumnMetadata, ITableMetaData } from "../../../metadata-utils/src";
 
 class QueryEMX2 {
   tableId = "";
@@ -158,7 +158,7 @@ class QueryEMX2 {
     return this._schemaTablesInformation
       .find((table: ITableMetaData) => table.id === tableId)
       .columns.filter(
-        (column: IColumn) =>
+        (column: ColumnMetadata) =>
           !column.columnType.includes("REF") &&
           !column.columnType.includes("ONTOLOGY")
       );
@@ -170,7 +170,7 @@ class QueryEMX2 {
 
     return this._schemaTablesInformation
       .find((table: ITableMetaData) => table.id === tableId)
-      .columns.map((column: IColumn) => ({
+      .columns.map((column: ColumnMetadata) => ({
         id: column.id,
         columnType: column.columnType,
       }));

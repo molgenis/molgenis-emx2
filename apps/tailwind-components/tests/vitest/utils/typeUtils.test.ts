@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
 } from "../../../../metadata-utils/src/types";
 import {
@@ -270,7 +270,7 @@ describe("reference helpers", () => {
     columnType: "REF",
     refTableId: "birds",
     refSchemaId: "petstore",
-  } as IColumn;
+  } as ColumnMetadata;
 
   const rowValue = { id: "bird-1" };
 
@@ -281,7 +281,7 @@ describe("reference helpers", () => {
 
   it("rejects invalid reference columns", () => {
     expect(() =>
-      assertRefColumn({ id: "bird", columnType: "REF" } as IColumn)
+      assertRefColumn({ id: "bird", columnType: "REF" } as ColumnMetadata)
     ).toThrow("Column is not a valid reference column");
   });
 

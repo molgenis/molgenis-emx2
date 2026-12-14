@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { IColumn, IRow } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata, IRow } from "../../../metadata-utils/src/types";
 import { LAYOUTS, type DisplayConfig, type Layout } from "../types/display";
 import { resolveDisplay } from "../utils/displayUtils";
 import fetchMetadata from "../composables/fetchMetadata";
 import fetchTableMetadata from "../composables/fetchTableMetadata";
 import type { IValueLabel } from "../../types/types";
 
-const fixtureColumns: IColumn[] = [
+const fixtureColumns: ColumnMetadata[] = [
   {
     id: "acronym",
     label: "Acronym",
@@ -276,7 +276,7 @@ const schemaId = ref("pet store");
 const tableId = ref("Pet");
 const schemaIds = ref<string[]>([]);
 const tableIds = ref<string[]>([]);
-const liveColumns = ref<IColumn[]>([]);
+const liveColumns = ref<ColumnMetadata[]>([]);
 
 async function loadSchemaIds() {
   const { data } = await $fetch<{ data: { _schemas: { id: string }[] } }>(

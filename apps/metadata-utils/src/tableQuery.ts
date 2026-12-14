@@ -7,7 +7,7 @@ import {
 import type {
   ISchemaMetaData,
   ITableMetaData,
-  IColumn,
+  ColumnMetadata,
   KeyObject,
 } from "./types";
 
@@ -31,7 +31,7 @@ export const buildRecordDetailsQueryFields = (
     ?.filter((c) => !c.id.startsWith("mg_"))
     .filter((c) => !["HEADING", "SECTION"].includes(c.columnType));
 
-  const refTableQueryFields = (refColumn: IColumn): string => {
+  const refTableQueryFields = (refColumn: ColumnMetadata): string => {
     const refSchema = schemas[refColumn.refSchemaId || schemaId];
     if (!refSchema || !refSchema.tables) {
       throw new Error(
@@ -178,7 +178,7 @@ const buildKeyFields = (
   const tableMetaData = getTableMetaData(schemaMetaData, tableId);
 
   const keyFields = tableMetaData.columns.reduce(
-    (acc: any, column: IColumn) => {
+    (acc: any, column: ColumnMetadata) => {
       if (column.key === 1) {
         if (isValueType(column)) {
           acc.push(column.id);
@@ -226,7 +226,7 @@ export const extractExternalSchemas = (schemaMetaData: ISchemaMetaData) => {
   return [
     ...new Set(
       schemaMetaData.tables.reduce((acc: string[], table: ITableMetaData) => {
-        table.columns.forEach((column: IColumn) => {
+        table.columns.forEach((column: ColumnMetadata) => {
           if (column.refSchemaId) {
             acc.push(column.refSchemaId);
           }
@@ -252,43 +252,46 @@ export const extractKeyFromRecord = (
   }
   const tableMetaData = getTableMetaData(schemaMetaData, tableId);
 
-  const key = tableMetaData.columns.reduce((acc: any, column: IColumn) => {
-    if (column.key === 1 && record[column.id]) {
-      if (isValueType(column)) {
-        acc[column.id] = record[column.id];
-      } else if (isRefType(column)) {
-        if (!column.refTableId) {
-          throw new Error(
-            "refTable is undefined for refColumn with id " +
-              column.id +
-              " in table " +
-              tableId +
-              ""
+  const key = tableMetaData.columns.reduce(
+    (acc: any, column: ColumnMetadata) => {
+      if (column.key === 1 && record[column.id]) {
+        if (isValueType(column)) {
+          acc[column.id] = record[column.id];
+        } else if (isRefType(column)) {
+          if (!column.refTableId) {
+            throw new Error(
+              "refTable is undefined for refColumn with id " +
+                column.id +
+                " in table " +
+                tableId +
+                ""
+            );
+          } else {
+            acc[column.id] = extractKeyFromRecord(
+              record[column.id],
+              column.refTableId,
+              column.refSchemaId || schemaId,
+              schemas
+            );
+          }
+        } else if (isMultiValuedType(column.columnType)) {
+          console.log(
+            "TODO: extractKeyFromRecord, key column is multi-valued, skip for now"
+          );
+        } else if (isFileType(column.columnType)) {
+          console.log(
+            "TODO: extractKeyFromRecord, key column isFileType, skip for now"
           );
         } else {
-          acc[column.id] = extractKeyFromRecord(
-            record[column.id],
-            column.refTableId,
-            column.refSchemaId || schemaId,
-            schemas
+          console.log(
+            "TODO: extractKeyFromRecord, key column is unknown type, skip for now"
           );
         }
-      } else if (isMultiValuedType(column.columnType)) {
-        console.log(
-          "TODO: extractKeyFromRecord, key column is multi-valued, skip for now"
-        );
-      } else if (isFileType(column.columnType)) {
-        console.log(
-          "TODO: extractKeyFromRecord, key column isFileType, skip for now"
-        );
-      } else {
-        console.log(
-          "TODO: extractKeyFromRecord, key column is unknown type, skip for now"
-        );
       }
-    }
-    return acc;
-  }, {});
+      return acc;
+    },
+    {}
+  );
   return key || {};
 };
 

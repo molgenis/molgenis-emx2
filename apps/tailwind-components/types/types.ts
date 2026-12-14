@@ -1,6 +1,6 @@
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   IRefColumn,
 } from "../../metadata-utils/src/types";
 
@@ -126,12 +126,12 @@ export interface ITableSettings {
 }
 
 export interface ISectionField {
-  meta: IColumn;
+  meta: ColumnMetadata;
   value: any;
 }
 
 export interface ISection {
-  meta: IColumn;
+  meta: ColumnMetadata;
   fields: ISectionField[];
 }
 
@@ -191,12 +191,12 @@ export interface RefPayload {
 }
 
 export interface ColumnPayload {
-  metadata: IColumn;
+  metadata: ColumnMetadata;
   data: columnValue;
 }
 
 export interface ListPayload {
-  metadata: IColumn;
+  metadata: ColumnMetadata;
   data: columnValue[];
 }
 
@@ -207,7 +207,7 @@ export interface Section {
   fields: {
     key: string;
     value: columnValue;
-    metadata: IColumn;
+    metadata: ColumnMetadata;
   }[];
 }
 

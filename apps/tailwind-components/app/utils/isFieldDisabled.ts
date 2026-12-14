@@ -1,8 +1,11 @@
-import type { columnValue, IColumn } from "../../../metadata-utils/src/types";
+import type {
+  columnValue,
+  ColumnMetadata,
+} from "../../../metadata-utils/src/types";
 
 export function isFieldDisabled(
   rowKey: Record<string, columnValue>,
-  column: IColumn
+  column: ColumnMetadata
 ) {
   const hasPkey = rowKey && rowKey[column.id] && column.key === 1;
   return (

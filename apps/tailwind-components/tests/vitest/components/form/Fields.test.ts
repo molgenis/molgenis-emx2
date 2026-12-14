@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ref } from "vue";
 import Fields from "../../../../app/components/form/Fields.vue";
 import type { UseForm } from "../../../../app/composables/useForm";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 
-function formWith(columns: IColumn[]) {
+function formWith(columns: ColumnMetadata[]) {
   return {
     visibleColumns: ref(columns),
     metadata: ref({ schemaId: "s", id: "t" }),
@@ -16,7 +16,7 @@ function formWith(columns: IColumn[]) {
 
 describe("Fields.vue", () => {
   it("shows formLabel for sections and headings, falling back to label", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         id: "GeneralSection",
         label: "GeneralSection",

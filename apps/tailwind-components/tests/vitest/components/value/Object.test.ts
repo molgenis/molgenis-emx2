@@ -2,9 +2,9 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import CustomTooltip from "../../../../app/components/CustomTooltip.vue";
 import ValueObject from "../../../../app/components/value/Object.vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 
-const ontology: IColumn = {
+const ontology: ColumnMetadata = {
   id: "disease",
   label: "Disease",
   columnType: "ONTOLOGY",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { UseFilters, NestedColumnMeta } from "../../../types/filters";
 import BaseIcon from "../BaseIcon.vue";
 import Skeleton from "../Skeleton.vue";
@@ -10,7 +10,7 @@ import ColumnLabel from "./ColumnLabel.vue";
 
 const props = defineProps<{
   filters: UseFilters;
-  columns: IColumn[];
+  columns: ColumnMetadata[];
   schemaId: string;
   tableId: string;
 }>();

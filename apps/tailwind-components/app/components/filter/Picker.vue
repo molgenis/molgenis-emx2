@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from "vue";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import Modal from "../Modal.vue";
 import InputSearch from "../input/Search.vue";
 import Button from "../Button.vue";
@@ -25,12 +25,12 @@ interface PickerNode {
   selectable: boolean;
   expandable: boolean;
   depth: number;
-  column: IColumn;
+  column: ColumnMetadata;
 }
 
 const props = defineProps<{
   modelValue: boolean;
-  columns: IColumn[];
+  columns: ColumnMetadata[];
   visibleFilterIds: Set<string>;
   schemaId: string;
   tableId: string;
@@ -45,7 +45,7 @@ const emit = defineEmits<{
 
 const searchQuery = ref("");
 const localSelection = ref<Set<string>>(new Set());
-const refColumnsCache = ref<Map<string, IColumn[]>>(new Map());
+const refColumnsCache = ref<Map<string, ColumnMetadata[]>>(new Map());
 const expandedRefs = ref<Set<string>>(new Set());
 const loadingRefs = ref<Set<string>>(new Set());
 
@@ -65,7 +65,10 @@ watch(
   { immediate: true }
 );
 
-async function loadRefColumns(col: IColumn, path: string): Promise<void> {
+async function loadRefColumns(
+  col: ColumnMetadata,
+  path: string
+): Promise<void> {
   if (refColumnsCache.value.has(path)) return;
   if (!col.refTableId) return;
 
@@ -104,7 +107,7 @@ function toggleExpand(node: PickerNode) {
 }
 
 function buildRefPickerNode(
-  col: IColumn,
+  col: ColumnMetadata,
   path: string,
   depth: number
 ): PickerNode {
@@ -120,7 +123,7 @@ function buildRefPickerNode(
 }
 
 function buildNodes(
-  cols: IColumn[],
+  cols: ColumnMetadata[],
   parentTableId: string,
   parentPath: string,
   depth: number

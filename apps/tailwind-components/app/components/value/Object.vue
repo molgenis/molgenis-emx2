@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { flattenObject } from "../../utils/flattenObject";
 import { computed } from "vue";
-import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../metadata-utils/src/types";
 import type { ColumnPayload } from "../../../types/types";
 import CustomTooltip from "../CustomTooltip.vue";
 
 const props = defineProps<{
-  metadata: IColumn;
+  metadata: ColumnMetadata;
   data?: IRow | null;
 }>();
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { IOntologyTreeItem } from "../../../types/types";
 import fetchOntologyAncestry from "../../composables/fetchOntologyAncestry";
 import { buildOntologyTree } from "../../utils/buildOntologyTree";
@@ -12,7 +12,7 @@ import OntologyRow from "./OntologyRow.vue";
 const props = withDefaults(
   defineProps<{
     value: IOntologyTreeItem | IOntologyTreeItem[];
-    metadata?: IColumn;
+    metadata?: ColumnMetadata;
     collapseAll?: boolean;
     maxItems?: number;
     itemStep?: number;

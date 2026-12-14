@@ -5,10 +5,10 @@ import ShowMore from "../../../../app/components/ShowMore.vue";
 import ValueEMX2 from "../../../../app/components/value/EMX2.vue";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
 } from "../../../../../metadata-utils/src/types";
 
-const arrayColumn: IColumn = {
+const arrayColumn: ColumnMetadata = {
   id: "tags",
   label: "Tags",
   columnType: "STRING_ARRAY",
@@ -54,12 +54,12 @@ describe("table/CellEMX2.vue", () => {
   });
 
   it("renders an ontology term as a link that opens it, as a ref does", async () => {
-    const cases: [IColumn["columnType"], columnValue][] = [
+    const cases: [ColumnMetadata["columnType"], columnValue][] = [
       ["ONTOLOGY", { name: "herbivorous mammals" }],
       ["ONTOLOGY_ARRAY", [{ name: "herbivorous mammals" }]],
     ];
     for (const [columnType, data] of cases) {
-      const metadata: IColumn = {
+      const metadata: ColumnMetadata = {
         id: "tags",
         label: "Tags",
         columnType,

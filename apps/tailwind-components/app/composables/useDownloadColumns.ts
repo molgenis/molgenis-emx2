@@ -1,5 +1,5 @@
 import { computed, type Ref } from "vue";
-import type { IColumn } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../metadata-utils/src/types";
 
 /**
  * Derives the `columns` query param of a csv/excel table download from the
@@ -11,8 +11,8 @@ import type { IColumn } from "../../../metadata-utils/src/types";
  *
  */
 export function useDownloadColumns(
-  allColumns: Ref<IColumn[]>,
-  visibleColumns: Ref<IColumn[]>
+  allColumns: Ref<ColumnMetadata[]>,
+  visibleColumns: Ref<ColumnMetadata[]>
 ) {
   const columnIds = computed(() => visibleColumns.value.map((col) => col.id));
 

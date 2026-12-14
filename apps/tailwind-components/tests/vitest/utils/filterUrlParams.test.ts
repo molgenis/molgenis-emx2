@@ -6,7 +6,7 @@ import {
   parseFiltersFromUrl,
 } from "../../../app/utils/filterUrlParams";
 import { buildGraphQLFilter } from "../../../app/utils/buildGqlFilter";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { IFilterValue } from "../../../types/filters";
 
 describe("serializeFilterValue", () => {
@@ -78,11 +78,11 @@ describe("serializeFilterValue", () => {
 });
 
 describe("parseFilterValue", () => {
-  const stringColumn: IColumn = { id: "name", columnType: "STRING" };
-  const intColumn: IColumn = { id: "age", columnType: "INT" };
-  const dateColumn: IColumn = { id: "birth", columnType: "DATE" };
-  const refColumn: IColumn = { id: "category", columnType: "REF" };
-  const uuidColumn: IColumn = { id: "id", columnType: "UUID" };
+  const stringColumn: ColumnMetadata = { id: "name", columnType: "STRING" };
+  const intColumn: ColumnMetadata = { id: "age", columnType: "INT" };
+  const dateColumn: ColumnMetadata = { id: "birth", columnType: "DATE" };
+  const refColumn: ColumnMetadata = { id: "category", columnType: "REF" };
+  const uuidColumn: ColumnMetadata = { id: "id", columnType: "UUID" };
 
   it("parses simple string as a like list of one", () => {
     const result = parseFilterValue("John", stringColumn);
@@ -102,7 +102,7 @@ describe("parseFilterValue", () => {
   ] as const)(
     "splits pipe separated %s values into a like list",
     (columnType) => {
-      const column: IColumn = { id: "c", columnType };
+      const column: ColumnMetadata = { id: "c", columnType };
       expect(parseFilterValue("dog|cat", column)).toEqual({
         operator: "like",
         value: ["dog", "cat"],
@@ -113,7 +113,7 @@ describe("parseFilterValue", () => {
   it.each(["BOOL_ARRAY"] as const)(
     "reads %s as an equals list, one value or many",
     (columnType) => {
-      const column: IColumn = { id: "c", columnType };
+      const column: ColumnMetadata = { id: "c", columnType };
       expect(parseFilterValue("a", column)).toEqual({
         operator: "equals",
         value: ["a"],
@@ -247,19 +247,25 @@ describe("parseFilterValue", () => {
   });
 
   it("parses ontology value as plain string array (not object array)", () => {
-    const ontologyColumn: IColumn = { id: "tags", columnType: "ONTOLOGY" };
+    const ontologyColumn: ColumnMetadata = {
+      id: "tags",
+      columnType: "ONTOLOGY",
+    };
     const result = parseFilterValue("Adult", ontologyColumn);
     expect(result).toEqual({ operator: "equals", value: ["Adult"] });
   });
 
   it("parses pipe-separated ontology values as plain string array", () => {
-    const ontologyColumn: IColumn = { id: "tags", columnType: "ONTOLOGY" };
+    const ontologyColumn: ColumnMetadata = {
+      id: "tags",
+      columnType: "ONTOLOGY",
+    };
     const result = parseFilterValue("Adult|Child", ontologyColumn);
     expect(result).toEqual({ operator: "equals", value: ["Adult", "Child"] });
   });
 
   it("parses ONTOLOGY_ARRAY value as plain string array", () => {
-    const ontologyArrayColumn: IColumn = {
+    const ontologyArrayColumn: ColumnMetadata = {
       id: "tags",
       columnType: "ONTOLOGY_ARRAY",
     };
@@ -269,7 +275,7 @@ describe("parseFilterValue", () => {
 });
 
 describe("serializeFiltersToUrl", () => {
-  const columns: IColumn[] = [
+  const columns: ColumnMetadata[] = [
     { id: "name", columnType: "STRING" },
     { id: "age", columnType: "INT" },
     { id: "category", columnType: "REF" },
@@ -362,7 +368,7 @@ describe("serializeFiltersToUrl", () => {
 });
 
 describe("parseFiltersFromUrl", () => {
-  const columns: IColumn[] = [
+  const columns: ColumnMetadata[] = [
     { id: "name", columnType: "STRING" },
     { id: "age", columnType: "INT" },
     { id: "category", columnType: "REF" },
@@ -490,8 +496,8 @@ describe("extractStringKey (via serializeFilterValue)", () => {
 });
 
 describe("REF filter URL round-trip", () => {
-  const refColumn: IColumn = { id: "type", columnType: "REF" };
-  const columns: IColumn[] = [refColumn];
+  const refColumn: ColumnMetadata = { id: "type", columnType: "REF" };
+  const columns: ColumnMetadata[] = [refColumn];
 
   it("single REF value: URL → parse → serialize → same URL", () => {
     const query = { "type.name": "Cohort study" };
@@ -525,17 +531,17 @@ describe("REF filter URL round-trip", () => {
 });
 
 describe("BOOL/RADIO/CHECKBOX URL round-trip", () => {
-  const boolColumn: IColumn = {
+  const boolColumn: ColumnMetadata = {
     id: "mainCatalogue",
     columnType: "BOOL",
     label: "Main catalogue",
   };
-  const radioColumn: IColumn = {
+  const radioColumn: ColumnMetadata = {
     id: "gender",
     columnType: "RADIO",
     label: "Gender",
   };
-  const checkboxColumn: IColumn = {
+  const checkboxColumn: ColumnMetadata = {
     id: "options",
     columnType: "CHECKBOX",
     label: "Options",
@@ -576,7 +582,7 @@ describe("BOOL/RADIO/CHECKBOX URL round-trip", () => {
   });
 
   it("BOOL round-trip: serialize then parse returns same value", () => {
-    const columns: IColumn[] = [boolColumn];
+    const columns: ColumnMetadata[] = [boolColumn];
     const original: IFilterValue = { operator: "equals", value: ["true"] };
     const serialized = serializeFilterValue(original);
     const { filters } = parseFiltersFromUrl(
@@ -605,7 +611,7 @@ describe("RADIO flat URL serialization", () => {
   it("RADIO serializes with flat key (no .name suffix)", () => {
     const columns = [
       { id: "status", columnType: "RADIO", refTableId: "Status" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("status", {
       operator: "equals",
@@ -620,7 +626,7 @@ describe("RADIO flat URL serialization", () => {
   it("RADIO roundtrips through URL with plain strings", () => {
     const columns = [
       { id: "status", columnType: "RADIO", refTableId: "Status" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const original = new Map<string, IFilterValue>();
     original.set("status", { operator: "equals", value: ["active"] });
 
@@ -632,7 +638,7 @@ describe("RADIO flat URL serialization", () => {
   it("RADIO with non-name pk key objects serializes with dotted key", () => {
     const columns = [
       { id: "radioType", columnType: "RADIO", refTableId: "Options" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("radioType", {
       operator: "equals",
@@ -647,7 +653,7 @@ describe("RADIO flat URL serialization", () => {
   it("RADIO with non-name pk key objects roundtrips through URL", () => {
     const columns = [
       { id: "radioType", columnType: "RADIO", refTableId: "Options" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const original = new Map<string, IFilterValue>();
     original.set("radioType", {
       operator: "equals",
@@ -662,7 +668,7 @@ describe("RADIO flat URL serialization", () => {
   it("CHECKBOX with non-name pk key objects serializes with dotted key", () => {
     const columns = [
       { id: "options", columnType: "CHECKBOX", refTableId: "Options" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("options", {
       operator: "equals",
@@ -679,7 +685,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("REF serializes with flat key when value is plain strings (no .name suffix)", () => {
     const columns = [
       { id: "category", columnType: "REF", refTableId: "Category" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("category", {
       operator: "equals",
@@ -694,7 +700,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("REF roundtrips flat single-key through URL", () => {
     const columns = [
       { id: "category", columnType: "REF", refTableId: "Category" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const original = new Map<string, IFilterValue>();
     original.set("category", { operator: "equals", value: ["Cohort study"] });
 
@@ -706,7 +712,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("REF_ARRAY serializes flat (same as RADIO)", () => {
     const columns = [
       { id: "tags", columnType: "REF_ARRAY", refTableId: "Tag" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("tags", { operator: "equals", value: ["human", "mouse"] });
 
@@ -718,7 +724,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("REFBACK serializes flat (same as RADIO)", () => {
     const columns = [
       { id: "events", columnType: "REFBACK", refTableId: "Event" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("events", { operator: "equals", value: ["eventA"] });
 
@@ -730,7 +736,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("SELECT serializes flat (same as REF)", () => {
     const columns = [
       { id: "contactPoint", columnType: "SELECT", refTableId: "Persons" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("contactPoint", {
       operator: "equals",
@@ -745,7 +751,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("SELECT roundtrips flat single-key through URL", () => {
     const columns = [
       { id: "contactPoint", columnType: "SELECT", refTableId: "Persons" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const original = new Map<string, IFilterValue>();
     original.set("contactPoint", { operator: "equals", value: ["Alice"] });
 
@@ -757,7 +763,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("MULTISELECT serializes flat (same as REF_ARRAY)", () => {
     const columns = [
       { id: "tags", columnType: "MULTISELECT", refTableId: "Tag" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const filters = new Map<string, IFilterValue>();
     filters.set("tags", { operator: "equals", value: ["human", "mouse"] });
 
@@ -769,7 +775,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
   it("MULTISELECT roundtrips flat single-key through URL", () => {
     const columns = [
       { id: "tags", columnType: "MULTISELECT", refTableId: "Tag" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const original = new Map<string, IFilterValue>();
     original.set("tags", { operator: "equals", value: ["human"] });
 
@@ -780,13 +786,13 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
 });
 
 describe("nested REF like filter URL round-trip", () => {
-  const refArrayColumn: IColumn = {
+  const refArrayColumn: ColumnMetadata = {
     id: "collectionEvents",
     columnType: "REF_ARRAY",
     refTableId: "CollectionEvent",
     label: "Collection events",
   };
-  const columns: IColumn[] = [refArrayColumn];
+  const columns: ColumnMetadata[] = [refArrayColumn];
 
   it("like filter on nested REF text column round-trips without losing operator", () => {
     const original = new Map<string, IFilterValue>([
@@ -820,7 +826,7 @@ describe("nested REF like filter URL round-trip", () => {
 });
 
 describe("string filter round-trip (type → URL → parse → buildFilter)", () => {
-  const stringColumn: IColumn = {
+  const stringColumn: ColumnMetadata = {
     id: "name",
     label: "Name",
     columnType: "STRING",
@@ -844,7 +850,7 @@ describe("string filter round-trip (type → URL → parse → buildFilter)", ()
 });
 
 describe("multi-value filters through the whole URL", () => {
-  const columns: IColumn[] = [
+  const columns: ColumnMetadata[] = [
     { id: "name", columnType: "STRING" },
     { id: "age", columnType: "INT" },
     { id: "tags", columnType: "STRING_ARRAY" },
@@ -905,7 +911,11 @@ describe("parseFilterValue for enum columns", () => {
   it.each(["ENUM", "ENUM_ARRAY"] as const)(
     "reads a pipe separated %s value back as an equals filter",
     (columnType) => {
-      const column: IColumn = { id: "status", label: "Status", columnType };
+      const column: ColumnMetadata = {
+        id: "status",
+        label: "Status",
+        columnType,
+      };
       expect(parseFilterValue("open|closed", column)).toEqual({
         operator: "equals",
         value: ["open", "closed"],

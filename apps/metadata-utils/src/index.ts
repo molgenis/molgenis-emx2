@@ -12,7 +12,7 @@ export {
 } from "./tableQuery";
 
 export type {
-  IColumn,
+  ColumnMetadata,
   ISetting,
   ISchemaMetaData,
   ITableMetaData,

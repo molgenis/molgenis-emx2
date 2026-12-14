@@ -3,7 +3,7 @@ import fetchTableMetadata from "./fetchTableMetadata";
 import { getRowFilter } from "../utils/getRowFilter";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   IRow,
 } from "../../../metadata-utils/src/types";
 
@@ -11,7 +11,7 @@ export default async (
   schemaId: string,
   tableId: string,
   rowId: IRow,
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   expandLevel: number = 2
 ): Promise<Record<string, columnValue>> => {
   const metadata = await fetchTableMetadata(schemaId, tableId);

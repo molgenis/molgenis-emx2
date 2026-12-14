@@ -3,7 +3,7 @@ import { useDebounceFn, useElementSize } from "@vueuse/core";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
   TableRow,
 } from "../../../../metadata-utils/src/types.ts";
@@ -36,7 +36,7 @@ const props = withDefaults(
     settings: ITableSettings;
     searchPlaceholder?: string;
     selectedRows?: Map<string, Record<string, columnValue>>;
-    sortedVisibleColumns?: IColumn[];
+    sortedVisibleColumns?: ColumnMetadata[];
     tableMetadata: ITableMetaData;
   }>(),
   {

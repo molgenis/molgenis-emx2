@@ -2,9 +2,9 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import ShowMore from "../../../../app/components/ShowMore.vue";
 import ValueList from "../../../../app/components/value/List.vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 
-const metadata: IColumn = {
+const metadata: ColumnMetadata = {
   id: "tags",
   label: "Tags",
   columnType: "STRING_ARRAY",

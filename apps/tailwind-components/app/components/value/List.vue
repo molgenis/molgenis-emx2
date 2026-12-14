@@ -4,7 +4,7 @@ import { isRefbackType } from "../../../../metadata-utils/src";
 import ShowMore from "../ShowMore.vue";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
 } from "../../../../metadata-utils/src/types";
 import type { ListPayload } from "../../../types/types";
 import {
@@ -26,7 +26,7 @@ import ValueString from "./String.vue";
 
 const props = withDefaults(
   defineProps<{
-    metadata: IColumn;
+    metadata: ColumnMetadata;
     data?: columnValue[] | null;
     hideListSeparator?: boolean;
     maxLines?: number;

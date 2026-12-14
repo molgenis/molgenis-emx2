@@ -1,13 +1,13 @@
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   IRow,
 } from "../../../metadata-utils/src/types";
 import { columnValueToString } from "./columnValueToString";
 import { flattenObject } from "./flattenObject";
 
 export function recordTitle(
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   rowData: IRow | null,
   template?: string
 ): string {

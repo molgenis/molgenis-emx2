@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import FileValue from "../../../../app/components/value/File.vue";
 import type {
   fileValue,
-  IColumn,
+  ColumnMetadata,
 } from "../../../../../metadata-utils/src/types";
 
-const metadata: IColumn = {
+const metadata: ColumnMetadata = {
   id: "attachment",
   label: "Attachment",
   columnType: "FILE",

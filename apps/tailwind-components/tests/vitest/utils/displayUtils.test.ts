@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import { resolveDisplay } from "../../../app/utils/displayUtils";
 
-function column(overrides: Partial<IColumn> & Pick<IColumn, "id">): IColumn {
+function column(
+  overrides: Partial<ColumnMetadata> & Pick<ColumnMetadata, "id">
+): ColumnMetadata {
   return {
     columnType: "STRING",
     label: overrides.id,
@@ -12,7 +14,7 @@ function column(overrides: Partial<IColumn> & Pick<IColumn, "id">): IColumn {
 
 describe("resolveDisplay", () => {
   test("with no config, builds every slot from structural metadata alone", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       column({ id: "lastName", key: 1, position: 2 }),
       column({ id: "firstName", key: 1, position: 1 }),
       column({ id: "bio", columnType: "TEXT", position: 3 }),
@@ -34,7 +36,7 @@ describe("resolveDisplay", () => {
 
   test("descriptionColumn defaults to the first TEXT column, returned as a column", () => {
     const bioColumn = column({ id: "bio", columnType: "TEXT", position: 2 });
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       column({ id: "id", key: 1, position: 1 }),
       bioColumn,
     ];
@@ -45,7 +47,7 @@ describe("resolveDisplay", () => {
   });
 
   test("a config that sets one slot keeps the defaults for the rest", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       column({ id: "acronym", key: 1, position: 1 }),
       column({ id: "name", position: 2 }),
       column({ id: "description", columnType: "TEXT", position: 3 }),
@@ -63,7 +65,7 @@ describe("resolveDisplay", () => {
   });
 
   test("an explicit titleTemplate, subtitleTemplate and descriptionColumn override the defaults", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       column({ id: "acronym", key: 1, position: 1 }),
       column({ id: "name", position: 2 }),
       column({ id: "description", columnType: "TEXT", position: 3 }),
@@ -82,7 +84,7 @@ describe("resolveDisplay", () => {
   });
 
   test("an explicit detailColumns list is resolved to columns, in the given order", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       column({ id: "id", key: 1, position: 1 }),
       column({ id: "a", position: 2 }),
       column({ id: "b", position: 3 }),
@@ -107,7 +109,9 @@ describe("resolveDisplay", () => {
   });
 
   test("a table whose only column is its key has a title and no detail columns", () => {
-    const columns: IColumn[] = [column({ id: "id", key: 1, position: 1 })];
+    const columns: ColumnMetadata[] = [
+      column({ id: "id", key: 1, position: 1 }),
+    ];
 
     const result = resolveDisplay(columns);
 
@@ -116,7 +120,7 @@ describe("resolveDisplay", () => {
   });
 
   test("a table with no TEXT column has no descriptionColumn", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       column({ id: "id", key: 1, position: 1 }),
       column({ id: "name", position: 2 }),
     ];
@@ -127,7 +131,7 @@ describe("resolveDisplay", () => {
   });
 
   test("a table with more than five non-key columns caps detailColumns at five, and excludes key, layout and mg_ columns", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       column({ id: "id", key: 1, position: 1 }),
       column({ id: "mg_insertedOn", position: 2 }),
       column({ id: "heading1", columnType: "HEADING", position: 3 }),

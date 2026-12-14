@@ -1,9 +1,22 @@
 import { describe, expect, test } from "vitest";
-import type { IColumn, ColumnType } from "../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  ColumnType,
+} from "../../../../metadata-utils/src/types";
 import { visibleColumns } from "../../../app/utils/visibleColumns";
 
-function column(id: string, columnType: ColumnType, label: string): IColumn {
-  return { id, columnType, label, position: 0, tableId: "Pet" } as IColumn;
+function column(
+  id: string,
+  columnType: ColumnType,
+  label: string
+): ColumnMetadata {
+  return {
+    id,
+    columnType,
+    label,
+    position: 0,
+    tableId: "Pet",
+  } as ColumnMetadata;
 }
 
 const columns = [
@@ -14,7 +27,7 @@ const columns = [
   column("mg_draft", "BOOL", "Mg draft"),
 ];
 
-const idsOf = (result: IColumn[]) => result.map((c) => c.id);
+const idsOf = (result: ColumnMetadata[]) => result.map((c) => c.id);
 
 describe("visibleColumns", () => {
   test("hides the mg_ columns unless asked", () => {

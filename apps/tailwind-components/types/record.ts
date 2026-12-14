@@ -1,9 +1,12 @@
-import type { columnValue, IColumn } from "../../metadata-utils/src/types";
+import type {
+  columnValue,
+  ColumnMetadata,
+} from "../../metadata-utils/src/types";
 
 export interface RecordField {
   id: string;
   label: string;
-  metadata: IColumn;
+  metadata: ColumnMetadata;
   value: columnValue;
 }
 

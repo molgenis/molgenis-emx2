@@ -55,7 +55,7 @@ export type CellValueType =
   | "ENUM_ARRAY";
 
 export type ColumnType = CellValueType | HeadingType;
-export interface IColumn {
+export interface ColumnMetadata {
   columnType: ColumnType;
   id: columnId;
   label: string;
@@ -86,7 +86,7 @@ export interface IColumn {
   allowedValues?: string[];
 }
 
-export interface IRefColumn extends IColumn {
+export interface IRefColumn extends ColumnMetadata {
   refTableId: string;
   refSchemaId: string;
   refLabel?: string;
@@ -102,7 +102,7 @@ export interface ITableMetaData {
   rowLabelTemplate?: string;
   description?: string;
   tableType: TableType;
-  columns: IColumn[];
+  columns: ColumnMetadata[];
   semantics?: string[];
   settings?: ISetting[];
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   isFileValue,
-  type IColumn,
+  type ColumnMetadata,
   type IRow,
 } from "../../../../../metadata-utils/src/types";
 import { resolveTitleAndSubtitle } from "../../../utils/displayUtils";
@@ -14,9 +14,9 @@ const props = defineProps<{
   rows: IRow[];
   titleTemplate: string;
   subtitleTemplate?: string;
-  descriptionColumn?: IColumn;
-  detailColumns?: IColumn[];
-  logoColumn?: IColumn;
+  descriptionColumn?: ColumnMetadata;
+  detailColumns?: ColumnMetadata[];
+  logoColumn?: ColumnMetadata;
   linkTo?: (row: IRow) => string;
 }>();
 

@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
   TableRow,
 } from "../../../../metadata-utils/src/types";
@@ -22,7 +22,7 @@ import TableControlColumns from "../../components/table/control/Columns.vue";
 import Button from "../../components/Button.vue";
 import Checkbox from "../../components/input/Checkbox.vue";
 
-const columns: IColumn[] = [
+const columns: ColumnMetadata[] = [
   { id: "id", label: "Id", columnType: "STRING", key: 1, position: 0 },
   { id: "name", label: "Name", columnType: "STRING", position: 1 },
   { id: "birthDate", label: "Birth date", columnType: "DATE", position: 2 },
@@ -152,10 +152,10 @@ const settings = ref<ITableSettings>({
 
 const selectedRows = ref<Map<string, Record<string, columnValue>>>(new Map());
 
-const sortedVisibleColumns = computed<IColumn[] | undefined>(() =>
+const sortedVisibleColumns = computed<ColumnMetadata[] | undefined>(() =>
   settings.value.orderedVisibleColumnsIds
     ?.map((id) => columns.find((column) => column.id === id))
-    .filter((column): column is IColumn => !!column)
+    .filter((column): column is ColumnMetadata => !!column)
 );
 
 const filterColumns = columns.filter((column) =>
@@ -256,7 +256,7 @@ const filters: UseFilters = {
   visibleColumns: computed(() =>
     visibleFilterIds.value
       .map((id) => filterColumns.find((column) => column.id === id))
-      .filter((column): column is IColumn => !!column)
+      .filter((column): column is ColumnMetadata => !!column)
   ),
   toggleFilter,
   resetFilters: () => {
@@ -362,7 +362,7 @@ function handleUpdateSettings(value: ITableSettings) {
   log(`update:settings ${JSON.stringify(value)}`);
 }
 
-function handleColumnsUpdate(visibleColumns: IColumn[]) {
+function handleColumnsUpdate(visibleColumns: ColumnMetadata[]) {
   settings.value = {
     ...settings.value,
     orderedVisibleColumnsIds: visibleColumns.map((column) => column.id),

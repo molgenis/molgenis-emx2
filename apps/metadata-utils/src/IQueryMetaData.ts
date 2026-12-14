@@ -1,4 +1,4 @@
-import type { IColumn } from "./types";
+import type { ColumnMetadata } from "./types";
 
 export interface IQueryMetaData {
   limit?: number;
@@ -7,5 +7,5 @@ export interface IQueryMetaData {
   filter?: Object;
   orderby?: Record<string, string>;
   expandLevel?: number;
-  columns?: IColumn[];
+  columns?: ColumnMetadata[];
 }

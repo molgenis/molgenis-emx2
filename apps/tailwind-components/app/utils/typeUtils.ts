@@ -1,6 +1,9 @@
 import type { Link, LinkType, Menu, MgError } from "../../types/types";
 import { LINK_TYPES } from "../../types/types";
-import type { IColumn, ITableMetaData } from "../../../metadata-utils/src";
+import type {
+  ColumnMetadata,
+  ITableMetaData,
+} from "../../../metadata-utils/src";
 import type {
   columnValue,
   columnValueObject,
@@ -12,7 +15,7 @@ import { executeExpression } from "../../../molgenis-components/src/components/f
 
 export function getInitialFormValues(metadata: ITableMetaData) {
   return metadata.columns.reduce(
-    (accum: Record<string, any>, column: IColumn) => {
+    (accum: Record<string, any>, column: ColumnMetadata) => {
       if (column.defaultValue !== undefined) {
         if (column.defaultValue.startsWith("=")) {
           try {
@@ -141,7 +144,9 @@ export function assertListValue(
   return value as columnValue[];
 }
 
-export function assertRefColumn(column: IColumn): asserts column is IRefColumn {
+export function assertRefColumn(
+  column: ColumnMetadata
+): asserts column is IRefColumn {
   if (
     !(
       column.refTableId &&
@@ -210,7 +215,7 @@ export function assertMenu(menu: unknown): asserts menu is Menu {
   });
 }
 
-export function toRefColumn(column: IColumn): IRefColumn {
+export function toRefColumn(column: ColumnMetadata): IRefColumn {
   assertRefColumn(column);
   return column;
 }

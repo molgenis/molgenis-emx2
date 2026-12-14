@@ -15,7 +15,7 @@ import { simplePostClient } from "../../../metadata-utils/src/simplePostClient";
 import type {
   columnId,
   columnValue,
-  IColumn,
+  ColumnMetadata,
   IRow,
   ITableMetaData,
   LegendSection,
@@ -61,7 +61,7 @@ export default function useForm(
   }
 
   // initialize form values with all columns to prevent reference errors in expressions
-  metadata.value.columns.forEach((column: IColumn) => {
+  metadata.value.columns.forEach((column: ColumnMetadata) => {
     if (
       !formValues.value.hasOwnProperty(column.id) &&
       column.columnType !== "SECTION" &&
@@ -202,17 +202,17 @@ export default function useForm(
 
   const errorMap = ref<Record<columnId, string>>({});
   const lastScrollTo = ref<columnId>();
-  const currentErrorField = ref<IColumn | undefined>(undefined);
+  const currentErrorField = ref<ColumnMetadata | undefined>(undefined);
 
   // fields shown in the form, also used to decide whether their section or heading is shown
-  const isFieldVisible = (column: IColumn) =>
+  const isFieldVisible = (column: ColumnMetadata) =>
     visibilityMap[column.id]?.value === true &&
     // only show AUTO_ID columns when they have a value
     (column.columnType !== "AUTO_ID" ||
       formValues.value[column.id] !== undefined);
 
   // Fields.vue does not render columns that have a constant value
-  const isFieldRendered = (column: IColumn) =>
+  const isFieldRendered = (column: ColumnMetadata) =>
     isFieldVisible(column) &&
     !Object.keys(toValue(constantValues) || {}).includes(column.id);
 
@@ -324,7 +324,7 @@ export default function useForm(
 
   const requiredFields = computed(() => {
     return metadata.value?.columns.filter(
-      (column: IColumn) =>
+      (column: ColumnMetadata) =>
         visibilityMap[column.id]?.value === true &&
         requiredMap[column.id]?.value === true &&
         // sections and headings hold no value, so they can never be filled
@@ -334,7 +334,7 @@ export default function useForm(
 
   const emptyRequiredFields = computed(() => {
     return (
-      requiredFields.value?.filter((column: IColumn) => {
+      requiredFields.value?.filter((column: ColumnMetadata) => {
         if (column.columnType === "BOOL") {
           //boolean required fields are considered filled when they are either true or false
           return (
@@ -367,7 +367,7 @@ export default function useForm(
       : "";
   });
 
-  const currentRequiredField = ref<IColumn | null>(null);
+  const currentRequiredField = ref<ColumnMetadata | null>(null);
   const gotoNextRequiredField = () => {
     if (!emptyRequiredFields.value || emptyRequiredFields.value.length === 0) {
       return;
@@ -437,7 +437,7 @@ export default function useForm(
     });
   };
 
-  const validateColumn = (column: IColumn) => {
+  const validateColumn = (column: ColumnMetadata) => {
     const error = getColumnError(
       column,
       getValuesWithComputed(),
@@ -552,12 +552,12 @@ export default function useForm(
     );
   };
 
-  const onBlurColumn = (column: IColumn) => {
+  const onBlurColumn = (column: ColumnMetadata) => {
     blurredFields.value.add(column.id);
     validateColumn(column);
   };
 
-  const onUpdateColumn = (column: IColumn) => {
+  const onUpdateColumn = (column: ColumnMetadata) => {
     dirtyFields.value.add(column.id);
     //only update error map if error already shown so it is removed
     if (errorMap.value[column.id]) {
@@ -567,11 +567,11 @@ export default function useForm(
 
   const visibleColumnIds = ref<Set<string>>(new Set<string>());
 
-  const onViewColumn = (column: IColumn) => {
+  const onViewColumn = (column: ColumnMetadata) => {
     visibleColumnIds.value.add(column.id);
   };
 
-  const onLeaveViewColumn = (column: IColumn) => {
+  const onLeaveViewColumn = (column: ColumnMetadata) => {
     visibleColumnIds.value.delete(column.id);
   };
 
@@ -781,8 +781,8 @@ export interface UseForm {
   resetRowKey: () => Promise<Record<string, columnValue>>;
 
   /* ───────────── Required field state ───────────── */
-  requiredFields: ComputedRef<IColumn[]>;
-  emptyRequiredFields: ComputedRef<IColumn[]>;
+  requiredFields: ComputedRef<ColumnMetadata[]>;
+  emptyRequiredFields: ComputedRef<ColumnMetadata[]>;
   requiredMessage: ComputedRef<string>;
 
   /* ───────────── Error state ───────────── */
@@ -803,11 +803,11 @@ export interface UseForm {
   lastScrollTo: Ref<string | undefined>; // debug
 
   /* ───────────── Visibility ───────────── */
-  visibleColumns: ComputedRef<IColumn[]>;
+  visibleColumns: ComputedRef<ColumnMetadata[]>;
   visibleColumnIds: Ref<Set<string>>;
 
-  onViewColumn: (column: IColumn) => void;
-  onLeaveViewColumn: (column: IColumn) => void;
+  onViewColumn: (column: ColumnMetadata) => void;
+  onLeaveViewColumn: (column: ColumnMetadata) => void;
 
   /* ───────────── Sections / layout ───────────── */
   sections: Ref<LegendSection[]>;
@@ -819,8 +819,8 @@ export interface UseForm {
   isValid: () => boolean;
   isDraftValid: () => boolean;
 
-  onUpdateColumn: (column: IColumn) => void;
-  onBlurColumn: (column: IColumn) => void;
+  onUpdateColumn: (column: ColumnMetadata) => void;
+  onBlurColumn: (column: ColumnMetadata) => void;
 
   /* ───────────── Persistence ───────────── */
   insertInto: () => Promise<any>;

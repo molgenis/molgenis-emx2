@@ -12,7 +12,10 @@ import RecordsCards from "../../../../app/components/display/records/Cards.vue";
 import RecordsList from "../../../../app/components/display/records/List.vue";
 import RecordsLinks from "../../../../app/components/display/records/Links.vue";
 import RecordsBullets from "../../../../app/components/display/records/Bullets.vue";
-import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../../metadata-utils/src/types";
 import type { DisplayConfig } from "../../../../app/types/display";
 
 const fetchTableDataMock = vi.fn();
@@ -26,20 +29,20 @@ vi.mock("../../../../app/composables/fetchTableMetadata", () => ({
   default: (...args: unknown[]) => fetchTableMetadataMock(...args),
 }));
 
-const nameColumn: IColumn = {
+const nameColumn: ColumnMetadata = {
   id: "name",
   label: "Name",
   columnType: "STRING",
   key: 1,
 };
 
-const ageColumn: IColumn = {
+const ageColumn: ColumnMetadata = {
   id: "age",
   label: "Age",
   columnType: "INT",
 };
 
-const refColumn: IColumn = {
+const refColumn: ColumnMetadata = {
   id: "owner",
   label: "Owner",
   columnType: "REF",
@@ -48,7 +51,7 @@ const refColumn: IColumn = {
   refLabelDefault: "${label}",
 };
 
-const columns: IColumn[] = [nameColumn, ageColumn];
+const columns: ColumnMetadata[] = [nameColumn, ageColumn];
 
 function makeRows(count: number): IRow[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -278,20 +281,21 @@ describe("Records.vue", () => {
     });
 
     it("discards a stale metadata response so headers don't flip back after tableId changes", async () => {
-      const weightColumn: IColumn = {
+      const weightColumn: ColumnMetadata = {
         id: "weight",
         label: "Weight",
         columnType: "INT",
       };
       let resolvePetMetadata: (value: {
         id: string;
-        columns: IColumn[];
+        columns: ColumnMetadata[];
       }) => void;
-      const petMetadata = new Promise<{ id: string; columns: IColumn[] }>(
-        (resolve) => {
-          resolvePetMetadata = resolve;
-        }
-      );
+      const petMetadata = new Promise<{
+        id: string;
+        columns: ColumnMetadata[];
+      }>((resolve) => {
+        resolvePetMetadata = resolve;
+      });
       fetchTableMetadataMock
         .mockReturnValueOnce(petMetadata)
         .mockResolvedValueOnce({ id: "other", columns: [weightColumn] });

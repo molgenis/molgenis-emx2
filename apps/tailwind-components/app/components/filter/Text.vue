@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useDebounceFn } from "@vueuse/core";
 import type {
-  IColumn,
+  ColumnMetadata,
   columnValue,
 } from "../../../../metadata-utils/src/types";
 import type { IFilterValue } from "../../../types/filters";
@@ -11,7 +11,7 @@ import { TEXT_FILTER_TYPES, trimmedTerms } from "../../utils/filterUtils";
 import InputArray from "../input/Array.vue";
 import InputSearch from "../input/Search.vue";
 
-const props = defineProps<{ column: IColumn }>();
+const props = defineProps<{ column: ColumnMetadata }>();
 const model = defineModel<IFilterValue | undefined>({ required: true });
 
 const label = computed(() => props.column.label || props.column.id);

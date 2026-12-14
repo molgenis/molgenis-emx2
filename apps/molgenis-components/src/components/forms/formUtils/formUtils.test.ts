@@ -16,7 +16,7 @@ import {
 } from "./formUtils";
 import {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types.js";
 const { AUTO_ID, HEADING } = constants;
@@ -573,14 +573,14 @@ describe("removeKeyColumns", () => {
 
 describe("filterVisibleColumns", () => {
   test("it should return the columns if no visisble columns are defined", () => {
-    const columns = [{ id: "col1" }, { id: "col2" }] as IColumn[];
+    const columns = [{ id: "col1" }, { id: "col2" }] as ColumnMetadata[];
     const visibleColumns = undefined;
     const result = filterVisibleColumns(columns, visibleColumns);
     expect(result).to.deep.equal(columns);
   });
 
   test("it should return only the visible columns", () => {
-    const columns = [{ id: "col1" }, { id: "col2" }] as IColumn[];
+    const columns = [{ id: "col1" }, { id: "col2" }] as ColumnMetadata[];
     const visibleColumns = ["col2"];
     const result = filterVisibleColumns(columns, visibleColumns);
     expect(result).to.deep.equal([{ id: "col2" }]);
@@ -595,7 +595,7 @@ describe("splitColumnIdsByHeadings", () => {
       { id: "heading2", columnType: HEADING },
       { id: "string2", columnType: "STRING" },
       { id: "string3", columnType: "STRING" },
-    ] as IColumn[];
+    ] as ColumnMetadata[];
     const result = splitColumnIdsByHeadings(columns);
     const expectedResult = [
       ["heading1", "string1"],
@@ -754,34 +754,34 @@ describe("buildGraphqlFilter", () => {
   const defaultFilter = {};
 
   test("it should return no filter for no filters", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "STRING",
         id: "noConditions",
         conditions: undefined,
-      } as IColumn,
+      } as ColumnMetadata,
     ];
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
     expect(result).toEqual({});
   });
 
   test("it should set a like filter for a STRING,TEXT, or JSON filter", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "STRING",
         id: "stringColumn",
         conditions: ["string"],
-      } as IColumn,
+      } as ColumnMetadata,
       {
         columnType: "TEXT",
         id: "textColumn",
         conditions: ["text"],
-      } as IColumn,
+      } as ColumnMetadata,
       {
         columnType: "JSON",
         id: "jsonColumn",
         conditions: ["{id: 'json'}"],
-      } as IColumn,
+      } as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -793,12 +793,12 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set an equals filter for a boolean filter", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "BOOL",
         id: "booleanColumn",
         conditions: ["true"],
-      } as IColumn,
+      } as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -808,17 +808,17 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set an equals filter for a ref or ontology filter", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "REF",
         id: "refColumn",
         conditions: ["{}"],
-      } as IColumn,
+      } as ColumnMetadata,
       {
         columnType: "ONTOLOGY",
         id: "ontologyColumn",
         conditions: ["{}"],
-      } as IColumn,
+      } as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -829,17 +829,17 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set a between filter with number for INT or DECIMAL", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "INT",
         id: "intColumn",
         conditions: ["1", "10"],
-      } as IColumn,
+      } as ColumnMetadata,
       {
         columnType: "DECIMAL",
         id: "decimalColumn",
         conditions: ["1.1", "10.1"],
-      } as IColumn,
+      } as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -850,17 +850,17 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set a between filter with LONG, or DATE formats ", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "LONG",
         id: "longColumn",
         conditions: ["1", "10"],
-      } as IColumn,
+      } as ColumnMetadata,
       {
         columnType: "DATE",
         id: "dateColumn",
         conditions: ["2023-01-01", "2023-12-31"],
-      } as IColumn,
+      } as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -871,12 +871,12 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set an equals filter for a RADIO filter", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "RADIO",
         id: "radioColumn",
         conditions: ["option1"],
-      } as IColumn,
+      } as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -886,12 +886,12 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set a like filter for an AUTO_ID column", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "AUTO_ID",
         id: "autoIdColumn",
         conditions: ["123e4567-e89b-12d3-a456-426614174000"],
-      } as IColumn,
+      } as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -901,12 +901,12 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set an equals filter for a multi select column", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "MULTISELECT",
         id: "multiSelectColumn",
         conditions: ["option1", "option2"],
-      } as unknown as IColumn,
+      } as unknown as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -916,12 +916,12 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set an equals filter for a select column", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "SELECT",
         id: "selectColumn",
         conditions: ["option1"],
-      } as unknown as IColumn,
+      } as unknown as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -931,12 +931,12 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should set an equals filter for a checkbox column", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "CHECKBOX",
         id: "checkboxColumn",
         conditions: ["option1"],
-      } as unknown as IColumn,
+      } as unknown as ColumnMetadata,
     ];
 
     const result = buildGraphqlFilter(defaultFilter, columns, errorCallback);
@@ -946,12 +946,12 @@ describe("buildGraphqlFilter", () => {
   });
 
   test("it should call the error callback for invalid column types", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         columnType: "INVALID_TYPE",
         id: "invalidColumn",
         conditions: ["value"],
-      } as unknown as IColumn,
+      } as unknown as ColumnMetadata,
     ];
 
     const errorCallbackMock = vi.fn();

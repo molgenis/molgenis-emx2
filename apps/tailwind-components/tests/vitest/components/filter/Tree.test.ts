@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { nextTick } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 import type { CountedOption } from "../../../../app/utils/fetchCounts";
 import type { IFilterValue } from "../../../../types/filters";
 import FilterTree from "../../../../app/components/filter/Tree.vue";
@@ -21,12 +21,12 @@ global.IntersectionObserver = vi
   .fn()
   .mockImplementation(() => createMockObserver());
 
-function ontologyColumn(): IColumn {
+function ontologyColumn(): ColumnMetadata {
   return {
     id: "category",
     label: "Category",
     columnType: "ONTOLOGY",
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
 const sampleOptions: CountedOption[] = [
@@ -35,7 +35,7 @@ const sampleOptions: CountedOption[] = [
 ];
 
 function mountTree(
-  column: IColumn,
+  column: ColumnMetadata,
   options: CountedOption[] = [],
   modelValue: IFilterValue | undefined = undefined,
   loading = false,
@@ -60,7 +60,11 @@ describe("FilterTree", () => {
     it.each(["ENUM", "ENUM_ARRAY"] as const)(
       "lists every %s value, with no count and none hidden",
       (columnType) => {
-        const col = { id: "status", label: "Status", columnType } as IColumn;
+        const col = {
+          id: "status",
+          label: "Status",
+          columnType,
+        } as ColumnMetadata;
         const wrapper = mountTree(col, [
           { name: "open", count: 0 },
           { name: "closed", count: 0 },
@@ -158,7 +162,7 @@ describe("FilterTree", () => {
         id: "status",
         label: "Status",
         columnType: "RADIO",
-      } as IColumn;
+      } as ColumnMetadata;
       const radioOptions: CountedOption[] = [
         { name: "A, 1", count: 5, keyObject: { id: "A", code: "1" } },
         { name: "B, 2", count: 3, keyObject: { id: "B", code: "2" } },
@@ -180,7 +184,7 @@ describe("FilterTree", () => {
         id: "status",
         label: "Status",
         columnType: "RADIO",
-      } as IColumn;
+      } as ColumnMetadata;
       const radioOptions: CountedOption[] = [
         { name: "active", count: 5, keyObject: { name: "active" } },
         { name: "inactive", count: 3, keyObject: { name: "inactive" } },
@@ -202,7 +206,7 @@ describe("FilterTree", () => {
         id: "status",
         label: "Status",
         columnType: "RADIO",
-      } as IColumn;
+      } as ColumnMetadata;
       const radioOptions: CountedOption[] = [
         { name: "A, 1", count: 5, keyObject: { id: "A", code: "1" } },
       ];
@@ -788,11 +792,11 @@ describe("FilterTree — delta display counts", () => {
 
 describe("H3: type routing (FilterTree)", () => {
   it("H3: CHECKBOX renders Tree (countable), not text search fallback", () => {
-    const col: IColumn = {
+    const col: ColumnMetadata = {
       id: "tags",
       label: "Tags",
       columnType: "CHECKBOX",
-    } as IColumn;
+    } as ColumnMetadata;
     const opts: CountedOption[] = [
       { name: "a", count: 3 },
       { name: "b", count: 1 },
@@ -806,11 +810,11 @@ describe("H3: type routing (FilterTree)", () => {
   });
 
   it("H3: CHECKBOX emits equals filter on tree selection", async () => {
-    const col: IColumn = {
+    const col: ColumnMetadata = {
       id: "tags",
       label: "Tags",
       columnType: "CHECKBOX",
-    } as IColumn;
+    } as ColumnMetadata;
     const opts: CountedOption[] = [
       { name: "a", count: 3 },
       { name: "b", count: 1 },
@@ -967,8 +971,8 @@ describe("FilterTree for BOOL and BOOL_ARRAY", () => {
     { name: "_null_", label: "Not set", count: 7, overlap: 0 },
   ];
 
-  function boolColumn(columnType: "BOOL" | "BOOL_ARRAY"): IColumn {
-    return { id: "active", label: "Active", columnType } as IColumn;
+  function boolColumn(columnType: "BOOL" | "BOOL_ARRAY"): ColumnMetadata {
+    return { id: "active", label: "Active", columnType } as ColumnMetadata;
   }
 
   it.each(["BOOL", "BOOL_ARRAY"] as const)(
