@@ -24,6 +24,7 @@
         v-if="isEllipsisActive"
         type="text"
         size="tiny"
+        class="hover:!bg-transparent"
         @click="handleShowMore"
       >
         More
