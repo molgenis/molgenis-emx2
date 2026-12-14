@@ -1,0 +1,56 @@
+import { mount } from "@vue/test-utils";
+import { describe, expect, it } from "vitest";
+import ActiveFilterBar from "../../../../app/components/cube/ActiveFilterBar.vue";
+
+const groups = [
+  {
+    id: "Collections",
+    label: "Collections",
+    filters: [
+      { key: "a", label: "Status: Active" },
+      { key: "b", label: "Countries: none" },
+    ],
+  },
+  {
+    id: "Subpopulations",
+    label: "Subpopulations",
+    filters: [{ key: "c", label: "Status: Open" }],
+  },
+];
+
+const mountBar = () => mount(ActiveFilterBar, { props: { groups } });
+
+describe("ActiveFilterBar", () => {
+  it("shows one chip per selection, grouped per root", () => {
+    const wrapper = mountBar();
+    expect(wrapper.findAll("h3").map((h) => h.text())).toEqual([
+      "Collections",
+      "Subpopulations",
+    ]);
+    expect(wrapper.findAll("ul").map((ul) => ul.findAll("li").length)).toEqual([
+      2, 1,
+    ]);
+  });
+
+  it("emits the key of the chip that was clicked, and no other", async () => {
+    const wrapper = mountBar();
+    await wrapper.findAll("button")[1]!.trigger("click");
+    expect(wrapper.emitted("remove")).toEqual([["b"]]);
+  });
+
+  it("names each chip with its visible text first, and says it removes", () => {
+    const names = mountBar()
+      .findAll("button")
+      .map((button) => button.text());
+    expect(names).toEqual([
+      "Status: Active , remove filter",
+      "Countries: none , remove filter",
+      "Status: Open , remove filter",
+    ]);
+  });
+
+  it("renders nothing when no filter is active", () => {
+    const wrapper = mount(ActiveFilterBar, { props: { groups: [] } });
+    expect(wrapper.html()).toBe("<!--v-if-->");
+  });
+});
