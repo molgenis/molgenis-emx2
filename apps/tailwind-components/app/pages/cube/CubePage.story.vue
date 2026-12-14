@@ -61,39 +61,45 @@ const spec = `
 </script>
 
 <template>
-  <Story title="CubePage" :spec="spec">
-    <div class="flex flex-col gap-4">
-      <div class="flex gap-2">
-        <Button
-          type="secondary"
-          size="small"
-          label="Start empty"
-          @click="panels = []"
-        />
-        <Button
-          type="secondary"
-          size="small"
-          label="Load two linked panels"
-          @click="loadLinked"
-        />
-      </div>
-      <CubePage
-        v-model:panels="panels"
-        :query="sampleQuery"
-        :rootTables="SAMPLE_ROOTS"
-        :loadRoot="loadSampleRoot"
-        :loadChildren="loadSampleChildren"
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap gap-2">
+      <Button
+        type="secondary"
+        size="small"
+        label="Start empty"
+        @click="panels = []"
       />
-      <details>
-        <summary class="cursor-pointer text-record-label">
-          URL state, the panels key
-        </summary>
-        <pre
-          data-url-state
-          class="whitespace-pre-wrap break-all text-sm text-record-value"
-          >{{ JSON.stringify(panels) }}</pre
-        >
-      </details>
+      <Button
+        type="secondary"
+        size="small"
+        label="Load two linked panels"
+        @click="loadLinked"
+      />
     </div>
-  </Story>
+    <CubePage
+      v-model:panels="panels"
+      :query="sampleQuery"
+      :rootTables="SAMPLE_ROOTS"
+      :loadRoot="loadSampleRoot"
+      :loadChildren="loadSampleChildren"
+    />
+    <details>
+      <summary class="cursor-pointer text-record-label">
+        URL state, the panels key
+      </summary>
+      <pre
+        data-url-state
+        class="whitespace-pre-wrap break-all text-sm text-record-value"
+        >{{ JSON.stringify(panels) }}</pre
+      >
+    </details>
+    <details>
+      <summary class="cursor-pointer text-record-label">
+        Spec and test checklist
+      </summary>
+      <pre class="whitespace-pre-wrap text-sm text-record-value">{{
+        spec
+      }}</pre>
+    </details>
+  </div>
 </template>

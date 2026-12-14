@@ -39,6 +39,7 @@ interface IPanelData {
 }
 
 const BAR_COLOR = categoricalColors[1]!;
+const UNSELECTED_ALPHA = "66";
 
 const props = withDefaults(defineProps<ICubePanelProps>(), { offset: 0 });
 
@@ -156,7 +157,9 @@ const pieColors = computed<Record<string, string>>(() =>
       const color = colorOf(group.key);
       return [
         group.key,
-        anySelected.value && !isSelected(group) ? mutedColor : color,
+        anySelected.value && !isSelected(group)
+          ? `${color}${UNSELECTED_ALPHA}`
+          : color,
       ];
     })
   )
@@ -183,16 +186,16 @@ function share(group: IAxisGroup): string {
     :aria-label="title"
     :aria-busy="loading"
   >
-    <header class="flex items-center gap-2 mb-2">
-      <h3 class="text-record-heading font-bold">{{ title }}</h3>
+    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2">
+      <h3 class="text-record-heading font-bold mr-auto">{{ title }}</h3>
       <Button
         v-if="data"
-        class="ml-auto"
         type="text"
         size="small"
         :label="panel.view === 'chart' ? 'Show table' : 'Show chart'"
         @click="setView(panel.view === 'chart' ? 'table' : 'chart')"
       />
+      <slot name="actions" />
     </header>
 
     <div v-if="error" role="alert">
@@ -247,7 +250,8 @@ function share(group: IAxisGroup): string {
           v-if="chartKind === 'pie'"
           :id="chartId"
           :title="title"
-          :margins="40"
+          :margins="25"
+          :labelGap="18"
           :showLabels="false"
           :height="320"
           :data="pieData"

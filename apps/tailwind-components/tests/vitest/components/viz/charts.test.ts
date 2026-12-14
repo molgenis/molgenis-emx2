@@ -47,6 +47,54 @@ describe("PieChart events", () => {
   });
 });
 
+describe("PieChart labelGap", () => {
+  const smallSlices = { Big: 100, A: 1, B: 1, C: 1, D: 1, E: 1 };
+
+  function labelYs(wrapper: ReturnType<typeof attach>, anchor: string) {
+    return wrapper
+      .findAll("g.pie-group text")
+      .filter((text) => text.attributes("text-anchor") === anchor)
+      .map((text) => Number(text.attributes("y")))
+      .sort((a, b) => a - b);
+  }
+
+  test("without it, small slices' labels sit on their own centroids and collide", async () => {
+    const wrapper = attach(PieChart, {
+      id: "pie-no-gap",
+      title: "t",
+      data: smallSlices,
+    });
+    await nextTick();
+
+    const ys = labelYs(wrapper, "end");
+    const gaps = ys.slice(1).map((y, i) => y - ys[i]!);
+    expect(Math.min(...gaps)).toBeLessThan(18);
+  });
+
+  test("labels on one side keep at least the gap between them, and the line ends at its label", async () => {
+    const wrapper = attach(PieChart, {
+      id: "pie-gap",
+      title: "t",
+      data: smallSlices,
+      labelGap: 18,
+    });
+    await nextTick();
+
+    for (const anchor of ["start", "end"]) {
+      const ys = labelYs(wrapper, anchor);
+      ys.slice(1).forEach((y, i) =>
+        expect(y - ys[i]!).toBeGreaterThanOrEqual(17.999)
+      );
+    }
+    wrapper.findAll("g.pie-group").forEach((group) => {
+      const end = group.find("polyline").attributes("points")!.split(",");
+      expect(Number(end[end.length - 1])).toBeCloseTo(
+        Number(group.find("text").attributes("y"))
+      );
+    });
+  });
+});
+
 describe("PieChart palette", () => {
   test("12 groups get 12 distinct fill colours", async () => {
     const wrapper = attach(PieChart, {

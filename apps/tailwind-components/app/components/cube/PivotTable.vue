@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { useResizeObserver } from "@vueuse/core";
+import { computed, nextTick, ref, watch } from "vue";
 import type {
   IPivotColumn,
   IPivotRow,
@@ -57,6 +58,37 @@ function toggleMenu(id: string, picking = false) {
   menu.value = menu.value?.id === id && !picking ? null : { id, picking };
 }
 
+const scroller = ref<HTMLElement | null>(null);
+const hidden = ref({ left: false, right: false });
+
+function measure() {
+  const el = scroller.value;
+  if (!el) return;
+  hidden.value = {
+    left: el.scrollLeft > 0,
+    right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+  };
+}
+
+useResizeObserver(scroller, measure);
+watch([visibleRows, visibleColumns], () => nextTick(measure));
+
+const fadeEdges = computed(
+  () =>
+    (["left", "right"] as const)
+      .filter((edge) => hidden.value[edge])
+      .join(" ") || undefined
+);
+
+const fade = computed(() => {
+  const { left, right } = hidden.value;
+  if (!left && !right) return undefined;
+  const mask = `linear-gradient(to right, ${
+    left ? "transparent, black 3rem" : "black"
+  }, ${right ? "black calc(100% - 3rem), transparent" : "black"})`;
+  return { maskImage: mask, WebkitMaskImage: mask };
+});
+
 function closeMenu(id: string) {
   menu.value = null;
   document.getElementById(`${id}-trigger`)?.focus();
@@ -69,7 +101,16 @@ function closeMenu(id: string) {
       <input v-model="hideEmpty" type="checkbox" />
       Hide empty rows and columns
     </label>
-    <div class="overflow-x-auto">
+    <div
+      ref="scroller"
+      class="overflow-x-auto"
+      :style="fade"
+      :data-fade="fadeEdges"
+      :tabindex="hidden.left || hidden.right ? 0 : undefined"
+      role="region"
+      :aria-label="caption"
+      @scroll="measure"
+    >
       <table class="w-full text-left border-collapse">
         <caption class="sr-only">
           {{
@@ -85,7 +126,7 @@ function closeMenu(id: string) {
               v-for="{ column } in visibleColumns"
               :key="column.key"
               scope="col"
-              class="p-2 border border-theme align-top"
+              class="p-2 border border-theme align-top whitespace-nowrap"
               :class="{ 'bg-hover': column.selected }"
               @keydown.esc="closeMenu(menuId('column', column.key))"
             >
@@ -230,11 +271,14 @@ function closeMenu(id: string) {
             <td
               v-for="{ index } in visibleColumns"
               :key="index"
-              class="p-2 border border-theme align-top"
+              class="p-2 border border-theme align-top whitespace-nowrap"
             >
               {{ row.cells[index] ?? EMPTY }}
             </td>
-            <td v-if="totals" class="p-2 border border-theme align-top">
+            <td
+              v-if="totals"
+              class="p-2 border border-theme align-top whitespace-nowrap"
+            >
               {{ row.total ?? EMPTY }}
             </td>
           </tr>
@@ -248,16 +292,23 @@ function closeMenu(id: string) {
             <td
               v-for="{ index } in visibleColumns"
               :key="index"
-              class="p-2 border border-theme align-top"
+              class="p-2 border border-theme align-top whitespace-nowrap"
             >
               {{ totals.cells[index] ?? EMPTY }}
             </td>
-            <td class="p-2 border border-theme align-top">
+            <td class="p-2 border border-theme align-top whitespace-nowrap">
               {{ totals.total ?? EMPTY }}
             </td>
           </tr>
         </tbody>
       </table>
     </div>
+    <p
+      v-if="hidden.left || hidden.right"
+      class="mt-1 text-sm"
+      aria-hidden="true"
+    >
+      Scroll sideways for more columns
+    </p>
   </div>
 </template>

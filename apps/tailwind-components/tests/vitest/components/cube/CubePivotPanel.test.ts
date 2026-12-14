@@ -253,6 +253,17 @@ describe("top level", () => {
     expect(wrapper.text()).not.toContain("Rows within");
   });
 
+  it("renders the actions slot inside the panel's header", async () => {
+    const wrapper = mount(CubePivotPanel, {
+      props: { panel: pivotPanel(), query: fakeCube().query, resolve, nodes },
+      slots: { actions: '<button type="button">Remove panel</button>' },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    await flushPromises();
+    expect(wrapper.find("section header").text()).toContain("Remove panel");
+  });
+
   it("selects a row and a column through the label menu", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();

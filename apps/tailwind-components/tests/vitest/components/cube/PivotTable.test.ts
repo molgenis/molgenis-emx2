@@ -54,6 +54,32 @@ const grid = (wrapper: ReturnType<typeof mountTable>) =>
       ...tr.findAll("td").map((td) => td.text()),
     ]);
 
+describe("horizontal overflow", () => {
+  it("fits: a plain region with no fade, no tab stop and no hint", () => {
+    const wrapper = mountTable();
+    const region = wrapper.get('[role="region"]');
+    expect(region.attributes("aria-label")).toBe("Design by countries");
+    expect(region.attributes("tabindex")).toBeUndefined();
+    expect(region.attributes("data-fade")).toBeUndefined();
+    expect(wrapper.text()).not.toContain("Scroll sideways");
+  });
+
+  it("overflows: the region fades the hidden edge, takes focus and says it scrolls", async () => {
+    const wrapper = mountTable();
+    const region = wrapper.get('[role="region"]');
+    Object.defineProperty(region.element, "scrollWidth", { value: 900 });
+    Object.defineProperty(region.element, "clientWidth", { value: 300 });
+    await region.trigger("scroll");
+    expect(region.attributes("tabindex")).toBe("0");
+    expect(region.attributes("data-fade")).toBe("right");
+    expect(wrapper.text()).toContain("Scroll sideways for more columns");
+
+    Object.defineProperty(region.element, "scrollLeft", { value: 600 });
+    await region.trigger("scroll");
+    expect(region.attributes("data-fade")).toBe("left");
+  });
+});
+
 describe("cells", () => {
   it("shows the cell text and a dash for an empty cell", () => {
     expect(grid(mountTable())).toEqual([

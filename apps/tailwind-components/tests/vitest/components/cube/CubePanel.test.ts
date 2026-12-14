@@ -377,7 +377,7 @@ describe("selection", () => {
     ]);
   });
 
-  it("highlights the selection: the selected slice keeps its colour, the others go muted, and the text names it", async () => {
+  it("highlights the selection: every slice keeps its own colour, the unselected ones at 40% alpha, and the text names it", async () => {
     const wrapper = mountPanel(statusCube().query, {
       panel: chartPanel({ selected: ["Status 2"] }),
     });
@@ -391,15 +391,28 @@ describe("selection", () => {
         ])
     );
     expect(fills["Status 2"]).toBe(categoricalColors[1]);
-    expect(
-      Object.entries(fills)
-        .filter(([key]) => key !== "Status 2")
-        .every(([, fill]) => fill === mutedColor)
-    ).toBe(true);
+    const others = Object.entries(fills).filter(([key]) => key !== "Status 2");
+    others.forEach(([, fill]) => expect(fill).toMatch(/^#[0-9a-f]{6}66$/i));
+    expect(new Set(others.map(([, fill]) => fill)).size).toBe(others.length);
     expect(wrapper.text()).toContain("Selected: Status 2");
   });
 
-  it("highlights the selected bar the same way", async () => {
+  it("renders the actions slot inside the panel's header", async () => {
+    const wrapper = mount(CubePanel, {
+      props: {
+        panel: chartPanel(),
+        query: statusCube().query,
+        columns: [columnsOf.status!],
+      },
+      slots: { actions: '<button type="button">Remove panel</button>' },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    await flushPromises();
+    expect(wrapper.find("section header").text()).toContain("Remove panel");
+  });
+
+  it("highlights the selected bar with the muted colour on the others", async () => {
     const wrapper = mountPanel(
       countriesCube().query,
       { panel: { ...countriesPanel(), selected: ["Land 2"] } },

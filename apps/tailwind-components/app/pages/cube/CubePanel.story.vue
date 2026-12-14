@@ -285,7 +285,7 @@ const spec = `
 </script>
 
 <template>
-  <Story title="CubePanel" :spec="spec">
+  <div class="flex flex-col gap-4">
     <div class="grid gap-4 grid-cols-1">
       <CubePanel
         :panel="pie"
@@ -327,5 +327,13 @@ const spec = `
         @update:panel="broken = $event"
       />
     </div>
-  </Story>
+    <details>
+      <summary class="cursor-pointer text-record-label">
+        Spec and test checklist
+      </summary>
+      <pre class="whitespace-pre-wrap text-sm text-record-value">{{
+        spec
+      }}</pre>
+    </details>
+  </div>
 </template>
