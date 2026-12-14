@@ -1,6 +1,6 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeRow } from "../../../types/cube";
-import { isReal, type IAxisGroup, type IRealGroup } from "./axis";
+import { isReal, sum, type IAxisGroup, type IRealGroup } from "./axis";
 import { groupId, readDimensionValue } from "./dimension";
 import {
   andFilters,
@@ -54,6 +54,7 @@ export interface IPivotRow {
   canExpand: boolean;
   zoom: boolean;
   control?: "more" | "back";
+  under?: string;
   expanded: boolean;
   cells: (string | null)[];
   total: string | null;
@@ -138,8 +139,6 @@ export function nodePaths(
 export function tableLabel(tableId: string): string {
   return tableId.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 }
-
-const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
 
 export function readCells(
   cubeRowList: ICubeRow[],

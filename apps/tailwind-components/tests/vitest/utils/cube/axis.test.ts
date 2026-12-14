@@ -116,6 +116,25 @@ describe("which queries an axis needs", () => {
   });
 });
 
+describe("a parent on the list above the dimension", () => {
+  it("asks for a value in the same member that the parent picks", () => {
+    const parents = [
+      { columns: cols("subpopulations", "countries"), id: "NL" },
+    ];
+    const { queries } = planAxis(
+      spec(["subpopulations", "ageGroups"], parents),
+      0,
+      new Map()
+    );
+    expect(queries.total).toBe(
+      '{Collections_cube(filter:{subpopulations:{countries:{name:{equals:"NL"}}}}){_count}}'
+    );
+    expect(queries.withValue).toBe(
+      '{Collections_cube(filter:{subpopulations:{_and:[{countries:{name:{equals:"NL"}}},{ageGroups:{_is_null:false}}]}}){_count}}'
+    );
+  });
+});
+
 describe("a dimension that splits the roots", () => {
   const first = { total: 200, withValue: 180 };
   const respond = (pages: ICubeRow[][], totals = first) => ({

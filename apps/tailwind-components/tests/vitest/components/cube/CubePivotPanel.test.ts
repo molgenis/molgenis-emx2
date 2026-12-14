@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import CubePivotPanel from "../../../../app/components/cube/CubePivotPanel.vue";
+import { NONE_HINT } from "../../../../app/utils/cube/axis";
 import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
 import type { ICubePanel } from "../../../../types/cube";
 import { dimension, resolve } from "../../utils/cube/fixtures";
@@ -265,6 +266,22 @@ describe("top level", () => {
     expect(wrapper.text()).not.toContain("Rows within");
   });
 
+  it("loads again from Try again in the error", async () => {
+    const cube = fakeCube().query;
+    let failing = true;
+    const query: QueryFn = async (text, signal) => {
+      if (failing) throw new Error("Query timed out after 10 s");
+      return cube(text, signal);
+    };
+    const wrapper = mountPanel(query);
+    await flushPromises();
+    failing = false;
+    await button(wrapper, "Try again").trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Total: 100");
+  });
+
   it("selects a row and a column through the label menu", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
@@ -453,6 +470,10 @@ describe("paging inside a sub-level", () => {
     expect(wrapper.find("table").text()).not.toContain("C11");
     const more = inTable(wrapper, "Show more");
     expect(more).toHaveLength(2);
+    expect(more.map((entry) => entry.text())).toEqual([
+      "Show more under A",
+      "Show more under B",
+    ]);
     await more[0]!.trigger("click");
     await flushPromises();
     expect(wrapper.find("table").text()).toContain("C11");
@@ -568,7 +589,7 @@ describe("nesting", () => {
         "–",
         "10 collections",
       ],
-      ["none", "–", "–", "–", "10 collections"],
+      [`none ${NONE_HINT}`, "–", "–", "–", "10 collections"],
       ["B", "10 collections", "–", "8 collections", "30 collections"],
     ]);
     const parent = wrapper.find("tbody tr th");
@@ -588,16 +609,14 @@ describe("nesting", () => {
     expect(subCells).toContain('design:{name:{equals:"A"}}');
   });
 
-  it("shows none under a list as text with a title, so it cannot be selected or expanded", async () => {
+  it("shows none under a list as text with the reason in view, so it cannot be selected or expanded", async () => {
     const wrapper = mountPanel(fakeCube().query, {
       panel: pivotPanel({ expanded: expandA }),
     });
     await flushPromises();
     const none = wrapper.findAll("tbody tr")[3]!;
     expect(none.find("th button").exists()).toBe(false);
-    expect(none.find("th [title]").attributes("title")).toMatch(
-      /Cannot be selected/
-    );
+    expect(none.find("th").text()).toMatch(/Cannot be selected/);
   });
 
   it("gives a sub-level that splits its roots a rest and none, with cells from the level's own column totals", async () => {

@@ -295,7 +295,7 @@ describe("none on a path through a list", () => {
       ...over,
     });
 
-  it("is shown in the table with a title that says why, and has no button", async () => {
+  it("is shown in the table with the reason in view, and has no button", async () => {
     const wrapper = mount(CubePanel, {
       props: {
         panel: nestedPanel({ view: "table" }),
@@ -308,12 +308,10 @@ describe("none on a path through a list", () => {
     await flushPromises();
     const row = wrapper
       .findAll("tbody tr")
-      .find((tr) => tr.find("td").text() === "none")!;
+      .find((tr) => tr.find("td").text().startsWith("none"))!;
     expect(row.findAll("td")[1]!.text()).toBe("30");
     expect(row.find("button").exists()).toBe(false);
-    expect(row.find("[title]").attributes("title")).toMatch(
-      /Cannot be selected/
-    );
+    expect(row.find("td").text()).toMatch(/Cannot be selected/);
   });
 
   it("does not select when its bar is clicked", async () => {
@@ -554,6 +552,25 @@ describe("errors and cancelling", () => {
     );
     expect(healthy.find('[role="alert"]').exists()).toBe(false);
     expect(healthy.text()).toContain("Total: 100");
+  });
+
+  it("loads again from Try again in the error", async () => {
+    const cube = statusCube().query;
+    let failing = true;
+    const query: QueryFn = async (text, signal) => {
+      if (failing) throw new Error("Query timed out after 10 s");
+      return cube(text, signal);
+    };
+    const wrapper = mountPanel(query);
+    await flushPromises();
+    failing = false;
+    await wrapper
+      .findAll('[role="alert"] button')
+      .find((button) => button.text() === "Try again")!
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Total: 100");
   });
 
   it("drops the late response of a query a filter change replaced", async () => {

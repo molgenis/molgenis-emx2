@@ -11,7 +11,7 @@ import {
 import {
   andFilters,
   hasListNode,
-  hasValueFilter,
+  withValueFilters,
   parentGroupFilters,
   type CubeFilter,
   type ICubeParent,
@@ -97,7 +97,7 @@ export function cubeRows(response: unknown, root: string): ICubeRow[] {
 export const cubeCount = (response: unknown, root: string): number =>
   cubeRows(response, root)[0]?._count ?? 0;
 
-const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
+export const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
 
 export function planAxis(
   spec: IAxisSpec,
@@ -133,7 +133,7 @@ export function planAxis(
         total: buildTotalQuery(root, levelFilter),
         withValue: buildTotalQuery(
           root,
-          andFilters(levelFilter, hasValueFilter(columns))
+          andFilters(filter, ...withValueFilters(columns, parents))
         ),
       };
   for (const page of pages) {

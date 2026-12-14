@@ -2,7 +2,11 @@
 import { computed, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
-import { useCubeLoad, watchCube } from "../../composables/useCubeLoad";
+import {
+  useCubeLoad,
+  watchCube,
+  type CubeQuery,
+} from "../../composables/useCubeLoad";
 import {
   canSelect,
   cubeCount,
@@ -55,7 +59,7 @@ type At = (string | null)[];
 interface ICubePivotPanel {
   panel: PivotPanel;
   filter?: CubeFilter;
-  query: (query: string, signal: AbortSignal) => Promise<unknown>;
+  query: CubeQuery;
   resolve: ResolveDimension;
   nodes: IDimensionNode[];
 }
@@ -310,7 +314,11 @@ const rowIndex = computed(() => {
   const index = new Map<string, { level: ILevel; row: IAxisGroup }>();
   const controls = new Map<string, ILevel>();
   const current = data.value;
-  const walk = (level: ILevel | undefined, depth: number): IPivotRow[] => {
+  const walk = (
+    level: ILevel | undefined,
+    depth: number,
+    under?: string
+  ): IPivotRow[] => {
     if (!level || !current) return [];
     const columns = level.columns.filter((column) => !column.hidden);
     const control = (kind: "more" | "back", label: string): IPivotRow => {
@@ -325,6 +333,7 @@ const rowIndex = computed(() => {
         canExpand: false,
         zoom: false,
         control: kind,
+        under,
         expanded: false,
         cells: [],
         total: null,
@@ -362,7 +371,9 @@ const rowIndex = computed(() => {
         };
         return [
           mine,
-          ...(open && at ? walk(current.levels.get(atKey(at)), depth + 1) : []),
+          ...(open && at
+            ? walk(current.levels.get(atKey(at)), depth + 1, row.label)
+            : []),
         ];
       });
     if (level.at.length === 0) return rows;
@@ -519,6 +530,13 @@ function pickDimension(key: string, path: string[]) {
 
     <div v-if="error" role="alert">
       <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
+      <button
+        type="button"
+        class="text-link hover:underline focus-visible:underline"
+        @click="load()"
+      >
+        Try again
+      </button>
     </div>
 
     <template v-else-if="data">

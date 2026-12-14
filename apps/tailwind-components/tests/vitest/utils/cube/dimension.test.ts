@@ -57,6 +57,8 @@ describe("classifyPath", () => {
   const table: [string, string[], "split" | "overlap"][] = [
     ["single ontology", ["status"], "split"],
     ["ontology array", ["countries"], "overlap"],
+    ["date array", ["startDates"], "overlap"],
+    ["datetime array", ["issuedDates"], "overlap"],
     ["refback then ontology array", ["subpopulations", "countries"], "overlap"],
     ["refback then ontology", ["subpopulations", "status"], "overlap"],
     ["ref_array then ontology", ["dataSources", "status"], "overlap"],
