@@ -47,7 +47,7 @@ const items = computed(() => {
     },
     {
       label: "Format",
-      content: variable.value?.format?.name || "-",
+      content: variable.value?.format || "-",
     },
     {
       label: "Repeated for",

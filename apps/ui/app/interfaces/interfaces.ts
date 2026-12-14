@@ -1,14 +1,19 @@
 import type { ISetting } from "../../../metadata-utils/src";
+import type { TableRow } from "../../../metadata-utils/src/types";
+import type { TablePermission } from "../../../tailwind-components/types/types";
 
-export interface User {
-  //TODO split into communication and internal interface
+export type User = {
+  email: string;
+  enabled: boolean;
+  roles?: string[];
+  tokens?: string[];
+} & TableRow;
+
+export interface BackendUser {
   email: string;
   settings: ISetting[];
   enabled: boolean;
-  tokens?: string[];
   roles?: Role[];
-  revokedRoles?: Role[];
-  password?: string;
 }
 
 export interface SchemaInfo {
@@ -20,3 +25,31 @@ export interface Role {
   schemaId: string;
   role: string;
 }
+
+export interface UpdateUser {
+  email: string;
+  enabled?: boolean;
+  password?: string;
+  roles?: Role[];
+  revokedRoles: Role[];
+}
+
+type abstractRole = { schemaId: string; role: string; users: string[] };
+
+export type BackendCustomRole = abstractRole & {
+  permissions: TablePermission[];
+};
+
+export type CustomRole = abstractRole & TableRow & { tables: string[] };
+
+export type NewCustomRole = abstractRole & { permissions: TablePermission[] };
+
+export type RoleModalMode = "create" | "edit" | "copy";
+
+export type CustomRoleUpdate = {
+  schemaId: string;
+  role: string;
+  permissions: TablePermission[];
+  addedUsers: string[];
+  removedUsers: string[];
+};

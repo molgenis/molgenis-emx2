@@ -135,7 +135,7 @@ public class SqlQuery extends QueryBean {
 
     // if empty selection, we will add the default selection here, incl File and Refback
     // will generally be all you need
-    if (select == null || select.getColumnNames().isEmpty()) {
+    if (select.getColumnNames().isEmpty()) {
       for (Column c :
           table.getColumns().stream()
               .filter(
@@ -231,19 +231,19 @@ public class SqlQuery extends QueryBean {
           fields.add(field(name(alias(tableAlias), column.getName())));
         }
         if (select.has("contents")) {
-          fields.add(field(name(alias(tableAlias), column.getName() + "_contents")));
+          fields.add(field(name(alias(tableAlias), column.getName() + FILE_CONTENTS)));
         }
         if (select.has("size")) {
-          fields.add(field(name(alias(tableAlias), column.getName() + "_size")));
+          fields.add(field(name(alias(tableAlias), column.getName() + FILE_SIZE)));
         }
         if (select.has("mimetype")) {
-          fields.add(field(name(alias(tableAlias), column.getName() + "_mimetype")));
+          fields.add(field(name(alias(tableAlias), column.getName() + FILE_MIMETYPE)));
         }
         if (select.has("filename")) {
-          fields.add(field(name(alias(tableAlias), column.getName() + "_filename")));
+          fields.add(field(name(alias(tableAlias), column.getName() + FILE_FILENAME)));
         }
         if (select.has("extension")) {
-          fields.add(field(name(alias(tableAlias), column.getName() + "_extension")));
+          fields.add(field(name(alias(tableAlias), column.getName() + FILE_EXTENSION)));
         }
       } else if (column.isRef() || column.isRefArray()) {
         checkNotExpandedBeyondPkey(select, column);
@@ -1266,9 +1266,9 @@ public class SqlQuery extends QueryBean {
       case TEXT_SEARCH:
         return whereColumnTextSearch(columnName, columnType.isArray(), (String[]) values);
       case NOT_BETWEEN:
-        return not(whereColumnBetween(columnName, values));
+        return not(whereColumnBetween(columnName, columnType.isArray(), values));
       case BETWEEN:
-        return whereColumnBetween(columnName, values);
+        return whereColumnBetween(columnName, columnType.isArray(), values);
       case MATCH_ANY_INCLUDING_PARENTS:
         return whereColumnMatchAnyIncludingParents(column, columnName, values);
       case SEARCH_INCLUDING_PARENTS:
@@ -1436,17 +1436,14 @@ public class SqlQuery extends QueryBean {
 
   private static @NotNull Condition whereColumnLike(
       Name columnName, boolean isArray, Object[] values) {
-    if (isArray) {
-      return or(
-          Arrays.stream(values)
-              .map(value -> condition("{0} ILIKE ANY({1})", "%" + value + "%", field(columnName)))
-              .toList());
-    } else {
-      return or(
-          Arrays.stream(values)
-              .map(value -> field(columnName).likeIgnoreCase("%" + value + "%"))
-              .toList());
+    Field<Object> field = isArray ? field(name("like_element", "v")) : field(columnName);
+    Condition terms =
+        or(Arrays.stream(values).map(value -> field.likeIgnoreCase("%" + value + "%")).toList());
+    if (!isArray) {
+      return terms;
     }
+    return condition(
+        "exists (select 1 from unnest({0}) as like_element(v) where {1})", columnName, terms);
   }
 
   private static @NotNull Condition whereContainsAnyOrEquals(
@@ -1593,7 +1590,8 @@ public class SqlQuery extends QueryBean {
         .where(refBackFilter);
   }
 
-  private static Condition whereColumnBetween(Name columnName, Object[] values) {
+  private static Condition whereColumnBetween(Name columnName, boolean isArray, Object[] values) {
+    Field<Object> field = isArray ? field(name("between_element", "v")) : field(columnName);
     List<Condition> conditions = new ArrayList<>();
     for (int i = 0; i < values.length; i++) {
       if (i + 1 > values.length) {
@@ -1601,15 +1599,20 @@ public class SqlQuery extends QueryBean {
             QUERY_FAILED + BETWEEN_ERROR_MESSAGE, TypeUtils.toString(values));
       }
       if (values[i] != null && values[i + 1] != null) {
-        conditions.add(field(columnName).between(values[i], values[i + 1]));
+        conditions.add(field.between(values[i], values[i + 1]));
       } else if (values[i] != null && values[i + 1] == null) {
-        conditions.add(field(columnName).greaterOrEqual(values[i]));
+        conditions.add(field.greaterOrEqual(values[i]));
       } else if (values[i] == null && values[i + 1] != null) {
-        conditions.add(field(columnName).lessOrEqual(values[i + 1]));
+        conditions.add(field.lessOrEqual(values[i + 1]));
       }
       i++; // NOSONAR
     }
-    return or(conditions);
+    Condition ranges = or(conditions);
+    if (!isArray || conditions.isEmpty()) {
+      return ranges;
+    }
+    return condition(
+        "exists (select 1 from unnest({0}) as between_element(v) where {1})", columnName, ranges);
   }
 
   private Condition whereConditionSearch(
@@ -1808,11 +1811,11 @@ public class SqlQuery extends QueryBean {
         if (c.isFile()
             && columnName.startsWith(c.getName())
             && (columnName.equals(c.getName())
-                || columnName.endsWith("_mimetype")
-                || columnName.endsWith("_filename")
-                || columnName.endsWith("_extension")
-                || columnName.endsWith("_size")
-                || columnName.endsWith("_contents"))) {
+                || columnName.endsWith(FILE_MIMETYPE)
+                || columnName.endsWith(FILE_FILENAME)
+                || columnName.endsWith(FILE_EXTENSION)
+                || columnName.endsWith(FILE_SIZE)
+                || columnName.endsWith(FILE_CONTENTS))) {
           return new Column(table, columnName);
         }
       }

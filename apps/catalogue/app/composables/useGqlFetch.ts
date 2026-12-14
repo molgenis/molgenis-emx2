@@ -3,9 +3,18 @@ import type { DocumentNode } from "graphql";
 import { logError, useRuntimeConfig, useFetch } from "#imports";
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import { type Ref, isRef } from "vue";
-import type { UseFetchOptions } from "#app";
+import type { KeysOf, UseFetchOptions } from "#app";
 
-interface UseGqlFetchOptions<T> extends UseFetchOptions<T> {
+type PostFetchOptions<T> = UseFetchOptions<
+  T,
+  T,
+  KeysOf<T>,
+  undefined,
+  string,
+  "POST"
+>;
+
+interface UseGqlFetchOptions<T> extends PostFetchOptions<T> {
   variables?: object;
   schemaId?: string;
 }
@@ -33,7 +42,7 @@ export function useGqlFetch<T, E>(
   const config = useRuntimeConfig();
   const schema = options.schemaId ?? (config.public.schema as string);
   const url = `/${schema}/graphql`;
-  const defaults: UseFetchOptions<T> = {
+  const defaults: PostFetchOptions<T> = {
     method: "POST",
     key: `gql-${url}-${queryString}`,
     body,

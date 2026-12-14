@@ -556,7 +556,7 @@ public class GraphqlSchemaFieldFactory {
       // add members
       List<Map<String, String>> members = new ArrayList<>();
       for (Member m : schema.getMembers()) {
-        members.add(Map.of("email", m.getUser(), "role", m.getRole()));
+        members.add(Map.of("email", m.getUsername().value(), "role", m.getRole()));
       }
       result.put(MEMBERS, members);
 
@@ -586,6 +586,7 @@ public class GraphqlSchemaFieldFactory {
                 Schema s = db.getSchema(schema.getName());
                 dropTables(s, dataFetchingEnvironment, message);
                 dropMembers(s, dataFetchingEnvironment, message);
+                dropMemberRoles(s, dataFetchingEnvironment, message);
                 dropRoles(s, dataFetchingEnvironment, message);
                 dropColumns(s, dataFetchingEnvironment, message);
                 dropSettings(s, dataFetchingEnvironment, message);
@@ -719,12 +720,34 @@ public class GraphqlSchemaFieldFactory {
     }
   }
 
+  private static void dropMemberRoles(
+      Schema schema, DataFetchingEnvironment dataFetchingEnvironment, StringBuilder message) {
+    List<Map<String, String>> memberRoles = dataFetchingEnvironment.getArgument(MEMBER_ROLES);
+    if (memberRoles == null) {
+      return;
+    }
+    for (Map<String, String> memberRole : memberRoles) {
+      String email = memberRole.get(EMAIL);
+      String role = memberRole.get(ROLE);
+      if (email == null || role == null) {
+        throw new GraphqlException("Drop member role failed: both email and role are required");
+      }
+      schema.removeMembers(new Member(new Username(email), role));
+      message
+          .append("Dropped member '")
+          .append(email)
+          .append("' from role '")
+          .append(role)
+          .append("'\n");
+    }
+  }
+
   private static void dropMembers(
       Schema schema, DataFetchingEnvironment dataFetchingEnvironment, StringBuilder message) {
     List<String> members = dataFetchingEnvironment.getArgument(MEMBERS);
     if (members != null) {
       for (String name : members) {
-        schema.removeMember(name);
+        schema.removeMember(new Username(name));
         message.append("Dropped member '" + name + "'\n");
       }
     }
@@ -925,7 +948,7 @@ public class GraphqlSchemaFieldFactory {
     List<Map<String, String>> members = dataFetchingEnvironment.getArgument(MEMBERS);
     if (members != null) {
       for (Map<String, String> m : members) {
-        schema.addMember(m.get(EMAIL), m.get(ROLE));
+        schema.addMember(new Username(m.get(EMAIL)), m.get(ROLE));
       }
     }
   }
@@ -987,6 +1010,10 @@ public class GraphqlSchemaFieldFactory {
             GraphQLArgument.newArgument()
                 .name(MEMBERS)
                 .type(GraphQLList.list(Scalars.GraphQLString)))
+        .argument(
+            GraphQLArgument.newArgument()
+                .name(MEMBER_ROLES)
+                .type(GraphQLList.list(inputMembersMetadataType)))
         .argument(
             GraphQLArgument.newArgument().name(COLUMNS).type(GraphQLList.list(inputDropColumnType)))
         .argument(

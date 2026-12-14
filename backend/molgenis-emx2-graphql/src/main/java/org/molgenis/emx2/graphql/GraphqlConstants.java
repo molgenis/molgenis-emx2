@@ -16,6 +16,7 @@ public final class GraphqlConstants {
   public static final String FILTER_ARGUMENT = "filter";
   public static final String KEY = "key";
   public static final String PASSWORD = "password";
+  public static final String OLD_PASSWORD = "oldPassword";
   public static final String ENABLED = "enabled";
   public static final String ADMIN = "admin";
   public static final String EMAIL = "email";
@@ -37,6 +38,7 @@ public final class GraphqlConstants {
   public static final String FILTER_IS_NULL = "_is_null";
   public static final String TABLES = "tables";
   public static final String MEMBERS = "members";
+  public static final String MEMBER_ROLES = "memberRoles";
   public static final String TYPE = "type";
   public static final String VALUE = "value";
   public static final String FILTER_EQUALS = "equals";

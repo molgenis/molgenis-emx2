@@ -5,9 +5,8 @@ import static org.jooq.impl.SQLDataType.CHAR;
 import static org.jooq.impl.SQLDataType.JSON;
 import static org.jooq.impl.SQLDataType.TIMESTAMP;
 import static org.jooq.impl.SQLDataType.VARCHAR;
-import static org.molgenis.emx2.Privileges.EDITOR;
 import static org.molgenis.emx2.Privileges.MANAGER;
-import static org.molgenis.emx2.Privileges.VIEWER;
+import static org.molgenis.emx2.Privileges.MEMBER;
 import static org.molgenis.emx2.sql.SqlSchemaMetadataExecutor.getRolePrefix;
 
 import java.sql.Timestamp;
@@ -24,6 +23,7 @@ import org.molgenis.emx2.Schema;
 public final class ChangeLogExecutor {
 
   static final int CHANGELOG_LIMIT_CAP = 1000;
+  static final String STAMP_INDEX = "mg_changelog_stamp_idx";
 
   private static final Field<String> OPERATION =
       field(name(Constants.CHANGELOG_OPERATION), CHAR(1).nullable(false));
@@ -51,18 +51,15 @@ public final class ChangeLogExecutor {
         .createTableIfNotExists(changelogTable)
         .columns(OPERATION, STAMP, USERID, TABLENAME, OLD, NEW)
         .execute();
+    createStampIndex(db.getJooq(), schema.getName());
 
     // Grant rights to all to insert into change log, only admin and owner can read
     final String schemaName = schema.getName();
-    final String member = getRolePrefix(schemaName) + VIEWER;
-    final String editor = getRolePrefix(schemaName) + EDITOR;
+    final String member = getRolePrefix(schemaName) + MEMBER;
     final String manager = getRolePrefix(schemaName) + MANAGER;
 
-    db.getJooq()
-        .execute(
-            "GRANT INSERT ON {0} TO {1}, {2}, {3}",
-            changelogTable, name(editor), name(manager), name(member));
-    db.getJooq().execute("GRANT SELECT ON {0} TO {1}", changelogTable, name(manager));
+    db.getJooq().grant(privilege("INSERT")).on(changelogTable).to(role(name(member))).execute();
+    db.getJooq().grant(privilege("SELECT")).on(changelogTable).to(role(name(manager))).execute();
 
     // Setup trigger for each table in schema
     for (TableMetadata table : schema.getTables()) {
@@ -78,6 +75,12 @@ public final class ChangeLogExecutor {
       db.getJooq()
           .execute(ChangeLogUtils.buildAuditTrigger(schema.getName(), table.getTableName()));
     }
+  }
+
+  static void createStampIndex(DSLContext jooq, String schemaName) {
+    jooq.createIndexIfNotExists(name(STAMP_INDEX))
+        .on(name(schemaName, Constants.CHANGELOG_TABLE), name(Constants.CHANGELOG_STAMP))
+        .execute();
   }
 
   static void executeDropChangeLogTableForSchema(SqlDatabase db, Schema schema) {

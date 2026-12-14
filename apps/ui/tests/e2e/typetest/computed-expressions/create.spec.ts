@@ -46,7 +46,7 @@ test.beforeEach(async ({ page }) => {
 test("the full name is computed from the first and last name and saved", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Add ComputedExpressions" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
 
   const fullName = page.getByRole("textbox", { name: "full name Required" });
   await expect(fullName).toBeDisabled();

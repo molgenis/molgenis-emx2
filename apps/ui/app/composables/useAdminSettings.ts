@@ -1,42 +1,116 @@
 import { reactive, ref } from "vue";
-import type { User } from "../interfaces/interfaces";
-import { createUser, deleteUser, getUsers } from "../util/adminUtils";
+import type { TablePermission } from "../../../tailwind-components/types/types.ts";
+import type {
+  CustomRole,
+  CustomRoleUpdate,
+  NewCustomRole,
+  Role,
+  SchemaInfo,
+  User,
+} from "../interfaces/interfaces.ts";
+import {
+  createCustomRole,
+  createUser,
+  deleteCustomRoles,
+  deleteUser,
+  getSchemas,
+  getUsers,
+  loadCustomRoles,
+  updateCustomRole,
+} from "../util/adminUtils";
 
-const LIMIT = 100;
+const rolesByUser = ref<Record<string, Role[]>>({});
+const schemas = ref<SchemaInfo[]>([]);
+const totalUserPages = ref(0);
+const users = ref<User[]>([]);
+const loaded = ref(false);
+const customRoles = ref<CustomRole[]>();
+const customRolePermissions = ref<Record<string, TablePermission[]>>({});
 
-export default function useAdminSettings() {
-  const users = ref<User[]>([]);
-  const userCount = ref(0);
-  const totalUserPages = ref(0);
+export default async function useAdminSettings() {
+  await loadAdminData();
 
-  retrieveUsers();
+  async function loadAdminData() {
+    if (loaded.value) {
+      return;
+    }
 
-  async function retrieveUsers(currentPage: number = 1) {
-    const offset = (currentPage - 1) * LIMIT;
-    const { newUsers, newUserCount } = await getUsers(offset, LIMIT);
+    const { newUsers, newRolesByUser } = await getUsers();
     users.value = newUsers;
-    userCount.value = newUserCount;
-    const divided = userCount.value / LIMIT;
-    totalUserPages.value =
-      userCount.value % LIMIT > 0 ? Math.floor(divided) + 1 : divided;
+    rolesByUser.value = newRolesByUser;
+
+    schemas.value = await getSchemas();
+    loaded.value = true;
+  }
+
+  function reloadAdminData() {
+    loaded.value = false;
+    return loadAdminData();
   }
 
   async function addUser(userName: string, password: string) {
     await createUser(userName, password);
-    retrieveUsers();
+    await reloadAdminData();
   }
 
-  async function removeUser(user: User) {
-    await deleteUser(user);
-    await retrieveUsers();
+  async function removeUsers(users: User[]) {
+    await Promise.all(users.map((user) => deleteUser(user)));
+    await reloadAdminData();
+  }
+
+  function getRolesForUser(email: string): Role[] {
+    return rolesByUser.value[email] || [];
+  }
+
+  async function getCustomRoles() {
+    if (!customRoles.value) {
+      const { customRoles: newRoles, permissions: newPermissions } =
+        await loadCustomRoles();
+      customRoles.value = newRoles;
+      customRolePermissions.value = newPermissions;
+    }
+    return customRoles.value;
+  }
+
+  function reloadCustomRoles() {
+    customRoles.value = undefined;
+    return getCustomRoles();
+  }
+
+  async function addCustomRole(newRole: NewCustomRole) {
+    await createCustomRole(newRole);
+    await Promise.all([reloadCustomRoles(), reloadAdminData()]);
+  }
+
+  async function editCustomRole(roleUpdate: CustomRoleUpdate) {
+    await updateCustomRole(roleUpdate);
+    await Promise.all([reloadCustomRoles(), reloadAdminData()]);
+  }
+
+  async function removeCustomRoles(rolesToRemove: CustomRole[]) {
+    await deleteCustomRoles(rolesToRemove);
+    await Promise.all([reloadCustomRoles(), reloadAdminData()]);
+  }
+
+  function getPermissionsForCustomRole(role: CustomRole): TablePermission[] {
+    return customRolePermissions.value[role._rowIdString] || [];
   }
 
   return reactive({
+    rolesByUser,
+    schemas,
     users,
-    userCount,
+    customRoles,
     totalUserPages,
     addUser,
-    removeUser,
-    retrieveUsers,
+    getCustomRoles,
+    reloadCustomRoles,
+    addCustomRole,
+    editCustomRole,
+    removeCustomRoles,
+    getPermissionsForCustomRole,
+    getRolesForUser,
+    reloadAdminData,
+    removeUsers,
   });
 }

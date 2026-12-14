@@ -9,13 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.Constants.*;
-import static org.molgenis.emx2.Constants.ANONYMOUS;
+import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.datamodels.DataModels.Profile.PET_STORE;
 import static org.molgenis.emx2.sql.SqlDatabase.*;
+import static org.molgenis.emx2.sql.SqlDatabase.ANONYMOUS;
 import static org.molgenis.emx2.web.Constants.*;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -32,6 +33,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.io.tablestore.TableStore;
@@ -54,9 +57,9 @@ class WebApiSmokeTests extends ApiTestBase {
   private static final String ADMIN_PASS =
       (String) EnvironmentProperty.getParameter(MOLGENIS_ADMIN_PW, ADMIN_PW_DEFAULT, STRING);
 
-  public static final String PET_SHOP_OWNER = "pet_shop_owner";
-  public static final String PET_SHOP_VIEWER = "shopviewer";
-  public static final String PET_SHOP_MANAGER = "shopmanager";
+  public static final Username PET_SHOP_OWNER = new Username("pet_shop_owner");
+  public static final Username PET_SHOP_VIEWER = new Username("shopviewer");
+  public static final Username PET_SHOP_MANAGER = new Username("shopmanager");
 
   public static final String SYSTEM_PREFIX = "/" + SYSTEM_SCHEMA;
   public static final String TABLE_WITH_SPACES = "table with spaces";
@@ -77,9 +80,9 @@ class WebApiSmokeTests extends ApiTestBase {
     schema = database.getSchema(PET_STORE_SCHEMA);
 
     // grant a user permission
-    database.setUserPassword(PET_SHOP_OWNER, PET_SHOP_OWNER);
-    database.setUserPassword(PET_SHOP_VIEWER, PET_SHOP_VIEWER);
-    database.setUserPassword(PET_SHOP_MANAGER, PET_SHOP_MANAGER);
+    database.setUserPassword(PET_SHOP_OWNER, PET_SHOP_OWNER.value());
+    database.setUserPassword(PET_SHOP_VIEWER, PET_SHOP_VIEWER.value());
+    database.setUserPassword(PET_SHOP_MANAGER, PET_SHOP_MANAGER.value());
     schema.addMember(PET_SHOP_MANAGER, Privileges.MANAGER.toString());
     schema.addMember(PET_SHOP_VIEWER, Privileges.VIEWER.toString());
     schema.addMember(PET_SHOP_OWNER, Privileges.OWNER.toString());
@@ -155,7 +158,7 @@ class WebApiSmokeTests extends ApiTestBase {
                     given().sessionId(sessionId).body(sessionQuery).post("/api/graphql").asString();
 
                 assertFalse(
-                    sessionResult.contains(ADMIN_USER),
+                    sessionResult.contains(ADMIN_USER.value()),
                     "ADMIN_USER present in thread: " + Thread.currentThread().getName());
 
                 try {
@@ -482,7 +485,7 @@ class WebApiSmokeTests extends ApiTestBase {
             .filter(sessionFilter)
             .body(
                 "{\"query\":\"mutation{signin(email:\\\""
-                    + database.getAdminUserName()
+                    + database.getAdminUserName().value()
                     + "\\\",password:\\\""
                     + ADMIN_PASS
                     + "\\\"){message}}\"}")
@@ -498,7 +501,7 @@ class WebApiSmokeTests extends ApiTestBase {
             .when()
             .post(path)
             .asString();
-    assertTrue(result.contains(database.getAdminUserName()));
+    assertTrue(result.contains(database.getAdminUserName().value()));
 
     // if admin then should  be able to see users
     result =
@@ -585,7 +588,7 @@ class WebApiSmokeTests extends ApiTestBase {
         given()
             .body(
                 "{\"query\":\"mutation{signin(email:\\\""
-                    + database.getAdminUserName()
+                    + database.getAdminUserName().value()
                     + "\\\",password:\\\""
                     + ADMIN_PASS
                     + "\\\"){message}}\"}")
@@ -754,6 +757,49 @@ class WebApiSmokeTests extends ApiTestBase {
     when().get("/robots.txt").then().statusCode(200).body(equalTo("User-agent: *\nAllow: /"));
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/api/rdf?schemas=pet store",
+        "/api/rdf?shacls",
+        "/pet store/api/rdf",
+        "/pet store/api/rdf/Pet",
+        "/pet store/api/rdf/Pet/name=pooky",
+        "/pet store/api/rdf/Pet/column/weight",
+        "/pet store/api/ttl",
+        "/pet store/api/jsonld"
+      })
+  void testRdfApiRequestMethods(String endpoint) {
+    final String url = "http://localhost:" + port + endpoint;
+
+    for (String method : List.of("GET", "HEAD")) {
+      given()
+          .when()
+          .request(method, url)
+          .then()
+          .statusCode(200)
+          .header("Allow", "GET, HEAD, OPTIONS");
+    }
+
+    given().when().options(url).then().statusCode(204).header("Allow", "GET, HEAD, OPTIONS");
+
+    for (String method : List.of("POST", "PUT", "PATCH", "DELETE", "TRACE")) {
+      given()
+          .when()
+          .request(method, url)
+          .then()
+          .statusCode(405)
+          .header("Allow", "GET, HEAD, OPTIONS");
+    }
+  }
+
+  @Test
+  void testRdfApiRequestMethodsOnError() {
+    final String url = "http://localhost:" + port + "/pet store/api/rdf/doesnotexist";
+
+    given().when().get(url).then().statusCode(400).header("Allow", "GET, HEAD, OPTIONS");
+  }
+
   @Test
   void testRdfApiRequest() {
     final String urlPrefix = "http://localhost:" + port;
@@ -882,7 +928,7 @@ class WebApiSmokeTests extends ApiTestBase {
         given()
             .sessionId(sessionId)
             .when()
-            .get("http://localhost:" + port + "/pet store/api/jsonld?validate=hri-v2.0.2")
+            .get("http://localhost:" + port + "/pet store/api/jsonld?validate=hri-v2.1.0")
             .getBody()
             .asString();
 
@@ -906,7 +952,7 @@ class WebApiSmokeTests extends ApiTestBase {
                       version: 3.0.0
                       sources:
                       - https://semiceu.github.io/DCAT-AP/releases/3.0.0/#validation-of-dcat-ap
-                    - id: hri-v2.0.2""")),
+                    - id: hri-v2.1.0""")),
         () ->
             assertTrue(
                 resultShaclNonTurtleSucceed.contains(

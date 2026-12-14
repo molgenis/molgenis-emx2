@@ -1,4 +1,4 @@
-// Generated (on: 2026-11-04T10:24:32.666949) from Generator.java for schema: cms
+// Generated (on: 2026-11-26T14:37:52.883995) from Generator.java for schema: cms
 
 export interface IMgTableClass {
   mg_tableclass?: string;
@@ -46,13 +46,13 @@ export interface IBlocks extends IMgTableClass {
   components?: IComponents[];
   componentOrder?: IComponentOrders[];
   id: string;
+  columns?: number;
+  applyShadedBackground?: boolean;
   title?: string;
   subtitle?: string;
   backgroundImage?: any;
   titleIsCentered?: boolean;
   pageHeaderHeight?: IOntologyNode;
-  columns?: number;
-  applyShadedBackground?: boolean;
 }
 
 export interface IBlocks_agg {
@@ -121,6 +121,7 @@ export interface ICharts extends IMgTableClass {
   legendPosition?: IOntologyNode;
   legendIsHorizontal?: boolean;
   legendMarkerType?: IOntologyNode;
+  showValuesOnLegendHoverEvent?: boolean;
   fillColor?: string;
   strokeColor?: string;
   hoverFillColor?: string;
@@ -154,6 +155,23 @@ export interface ICharts extends IMgTableClass {
 }
 
 export interface ICharts_agg {
+  count: number;
+}
+
+export interface ICmsAggregationTypes extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICmsAggregationTypes;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICmsAggregationTypes[];
+}
+
+export interface ICmsAggregationTypes_agg {
   count: number;
 }
 
@@ -205,6 +223,15 @@ export interface IComponentOrders_agg {
 export interface IComponents extends IMgTableClass {
   inBlock?: any;
   id: string;
+  highlightLabel: string;
+  retrieveValueFromTable?: boolean;
+  highlightValue?: number;
+  highlightWidth?: IOntologyNode;
+  highlightValueSchema?: string;
+  highlightValueTable?: string;
+  highlightValueColumn?: string;
+  highlightValueFilter?: string;
+  highlightValueAggregationType?: IOntologyNode;
   fileIsAnExternalLink?: boolean;
   file?: IFile;
   linkToExternalFile?: string;
@@ -227,6 +254,7 @@ export interface IComponents extends IMgTableClass {
   buttonType?: string;
   buttonSize?: string;
   buttonIsCentered?: boolean;
+  showFilesWithTag?: string;
   unorderedItems?: string[];
   chartType: IOntologyNode;
   chartTitle: string;
@@ -236,6 +264,7 @@ export interface IComponents extends IMgTableClass {
   legendPosition?: IOntologyNode;
   legendIsHorizontal?: boolean;
   legendMarkerType?: IOntologyNode;
+  showValuesOnLegendHoverEvent?: boolean;
   fillColor?: string;
   strokeColor?: string;
   hoverFillColor?: string;
@@ -270,7 +299,6 @@ export interface IComponents extends IMgTableClass {
   urlLabel?: string;
   urlIsExternal?: boolean;
   navigationCardWidth?: IOntologyNode;
-  showFilesWithTag?: string;
 }
 
 export interface IComponents_agg {
@@ -291,8 +319,6 @@ export interface IConfigurablePages_agg {
 export interface IContainers extends IMgTableClass {
   name: string;
   description?: string;
-  blocks?: IBlocks[];
-  blockOrder?: IBlockOrders[];
   html?: string;
   css?: string;
   javascript?: string;
@@ -300,9 +326,29 @@ export interface IContainers extends IMgTableClass {
   enableBaseStyles?: boolean;
   enableButtonStyles?: boolean;
   enableFullScreen?: boolean;
+  blocks?: IBlocks[];
+  blockOrder?: IBlockOrders[];
 }
 
 export interface IContainers_agg {
+  count: number;
+}
+
+export interface IDataHighlights extends IMgTableClass {
+  highlightLabel: string;
+  retrieveValueFromTable?: boolean;
+  highlightValue?: number;
+  highlightWidth?: IOntologyNode;
+  highlightValueSchema?: string;
+  highlightValueTable?: string;
+  highlightValueColumn?: string;
+  highlightValueFilter?: string;
+  highlightValueAggregationType?: IOntologyNode;
+  inBlock?: any;
+  id: string;
+}
+
+export interface IDataHighlights_agg {
   count: number;
 }
 
@@ -596,6 +642,7 @@ export interface IStatisticalCharts extends IMgTableClass {
   legendPosition?: IOntologyNode;
   legendIsHorizontal?: boolean;
   legendMarkerType?: IOntologyNode;
+  showValuesOnLegendHoverEvent?: boolean;
   fillColor?: string;
   strokeColor?: string;
   hoverFillColor?: string;

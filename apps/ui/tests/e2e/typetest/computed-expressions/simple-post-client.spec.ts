@@ -92,7 +92,7 @@ test.beforeEach(async ({ page }) => {
 test("a computed expression can look up a value using simplePostClient", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Add ComputedExpressions" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
 
   const countryCode = page.getByRole("textbox", { name: "country code" });
   const countryName = page.getByRole("textbox", { name: "country name" });

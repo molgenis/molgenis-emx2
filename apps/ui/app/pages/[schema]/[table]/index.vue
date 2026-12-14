@@ -58,18 +58,32 @@ const orderbyDirection = computed(() =>
 
 const search = computed(() => route.query.search as string);
 
-const tableSettings = ref<ITableSettings>({
-  page: currentPage.value,
-  pageSize: currentPageSize.value,
-  orderby: {
-    column: orderbyColumn.value,
-    direction: orderbyDirection.value,
-  },
-  search: search.value || "",
-  orderedVisibleColumnsIds: route.query.columns
-    ? (route.query.columns as string).split(",")
-    : undefined,
-});
+function settingsFromRoute(): ITableSettings {
+  return {
+    page: currentPage.value,
+    pageSize: currentPageSize.value,
+    orderby: {
+      column: orderbyColumn.value,
+      direction: orderbyDirection.value,
+    },
+    search: search.value || "",
+    orderedVisibleColumnsIds: route.query.columns
+      ? (route.query.columns as string).split(",")
+      : undefined,
+  };
+}
+
+const tableSettings = ref<ITableSettings>(settingsFromRoute());
+
+watch(
+  () => route.query,
+  () => {
+    const routeSettings = settingsFromRoute();
+    if (JSON.stringify(routeSettings) !== JSON.stringify(tableSettings.value)) {
+      tableSettings.value = routeSettings;
+    }
+  }
+);
 
 const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 

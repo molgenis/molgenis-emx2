@@ -27,9 +27,7 @@ export default gql`
       }
       repeatMin
       repeatMax
-      format {
-        name
-      }
+      format
       mappings ${moduleToString(mappingsFragment)}
     }
     Resources(orderby: { id: ASC }, filter: $resourcesFilter) {

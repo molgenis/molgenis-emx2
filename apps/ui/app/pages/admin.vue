@@ -1,32 +1,83 @@
 <script setup lang="ts">
-import { useRoute } from "#app/composables/router";
-import { computed, ref } from "vue";
-import PageHeader from "../../../tailwind-components/app/components/PageHeader.vue";
+import { definePageMeta } from "#imports";
+import { useRoute } from "nuxt/app";
+import { computed } from "vue";
+import Button from "../../../tailwind-components/app/components/Button.vue";
+import ButtonBar from "../../../tailwind-components/app/components/ButtonBar.vue";
 import Container from "../../../tailwind-components/app/components/Container.vue";
-import Tab from "../../../tailwind-components/app/components/Tab.vue";
-import users from "./admin/users.vue";
+import ContentBlock from "../../../tailwind-components/app/components/content/ContentBlock.vue";
+import PageHeader from "../../../tailwind-components/app/components/PageHeader.vue";
+import Users from "./admin/users.vue";
+
+const ADMIN_SECTIONS = [
+  {
+    id: "users",
+    label: "Users",
+    to: "/admin/users",
+    title: "User management",
+    description: "",
+  },
+  {
+    id: "roles",
+    label: "Roles",
+    to: "/admin/roles",
+    title: "Role management",
+    description: "",
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    to: "/admin/settings",
+    title: "Settings management",
+    description: "",
+  },
+] as const;
+
+definePageMeta({
+  middleware: "admin-only",
+});
 
 const route = useRoute();
 
-const activeTab = computed(() => {
-  if (route.path.includes("users")) return "users";
-  if (route.path.includes("settings")) return "settings";
-  return "users";
-});
+const activeSection = computed(
+  () =>
+    ADMIN_SECTIONS.find((section) => route.path.includes(section.id)) ??
+    ADMIN_SECTIONS[0]
+);
 </script>
 
 <template>
-  <PageHeader title="Admin Tools" />
-  <Container class="flex flex-col items-center">
-    <div class="flex flex-nowrap w-full">
-      <NuxtLink to="/admin/users"
-        ><Tab :active="activeTab === 'users'">Users</Tab></NuxtLink
-      >
-      <NuxtLink to="/admin/settings"
-        ><Tab :active="activeTab === 'settings'">Settings</Tab></NuxtLink
-      >
-    </div>
-    <users v-if="activeTab === 'users'" />
-    <NuxtPage v-else />
+  <Container>
+    <PageHeader title="Admin Tools" />
+    <nav aria-label="Admin sections" class="mb-3">
+      <ButtonBar>
+        <NuxtLink
+          v-for="section in ADMIN_SECTIONS"
+          :key="section.id"
+          :to="section.to"
+          custom
+          v-slot="{ href, navigate }"
+        >
+          <Button
+            :id="`admin-section-${section.id}`"
+            :href="href ?? undefined"
+            :type="activeSection.id === section.id ? 'primary' : 'outline'"
+            size="small"
+            :aria-current="activeSection.id === section.id ? 'page' : undefined"
+            @click="navigate"
+          >
+            {{ section.label }}
+          </Button>
+        </NuxtLink>
+      </ButtonBar>
+    </nav>
+    <ContentBlock
+      class="w-full"
+      :title="activeSection.title"
+      :description="activeSection.description"
+    >
+      <Users v-if="activeSection.id === 'users'" />
+      <NuxtPage v-else />
+    </ContentBlock>
   </Container>
 </template>

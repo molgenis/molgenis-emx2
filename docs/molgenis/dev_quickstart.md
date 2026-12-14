@@ -77,6 +77,12 @@ Requires postgresql, gradle and [https://npmpkg.com/](https://www.npmjs.com)
   cd molgenis-emx2/apps
   pnpm install
   ```
+- For `ui` and `catalogue`: generate the Nuxt types of `tailwind-components` (once per checkout)
+  ```console
+  cd molgenis-emx2/apps/tailwind-components
+  npx nuxt prepare
+  ```
+  Both apps extend `tailwind-components`, and its `postinstall` only runs `nuxt prepare` on CI. Without this step their dev server fails with `Failed to load tsconfig '../tailwind-components/.nuxt/tsconfig.app.json'`.
 - Start molgenis 'headless' (i.e. without apps) using gradle (restart on java changes)
   ```console
   cd molgenis-emx2
@@ -122,7 +128,7 @@ MOLGENIS_POSTGRES_PASS=molgenis
 MOLGENIS_HTTP_PORT=8083
 ```
 
-Every Gradle task in this checkout — `run`, `dev`, `cleandb` and the test tasks — now targets that instance with no extra flags, and every app dev server proxies to `http://localhost:8083`. Start the stack as above: `./gradlew dev` plus a `pnpm dev` per app.
+Every Gradle task in this checkout — `run`, `dev`, `cleandb` and the test tasks — now targets that instance with no extra flags, and every app dev server proxies to `http://localhost:8083`. Start the stack as above: `./gradlew dev` plus a `pnpm dev` per app. A new worktree is a fresh checkout, so it needs its own `pnpm install` and, for `ui` or `catalogue`, the `nuxt prepare` step from [Build one 'app'](#build-one-app).
 
 ### Which backend a dev server talks to
 
