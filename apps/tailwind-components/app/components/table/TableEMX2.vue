@@ -33,6 +33,8 @@
     :selectedRows="selectedRows"
     :sortedVisibleColumns="sortedVisibleColumns"
     :tableMetadata="tableMetadata"
+    :rowDetailsLink="rowDetailsLink"
+    :detailsLinkColumnId="detailsLinkColumnId"
     @update:settings="handleUpdateSettings"
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
@@ -154,7 +156,11 @@
         >
           {{ row._rowIdString }}
         </Button>
-        <slot name="additional-row-actions" :row="row" />
+        <slot
+          name="additional-row-actions"
+          :row="row"
+          :hasDetailsLink="!!detailsLinkColumnId"
+        />
       </div>
     </template>
   </TableInteractive>
@@ -248,6 +254,7 @@ import type {
   ITableSettings,
 } from "../../../types/types";
 import { sortColumns } from "../../utils/sortColumns";
+import { isRefType } from "../../../../metadata-utils/src/fieldHelpers";
 
 import fetchTableData, {
   type ITableDataResponse,
@@ -295,6 +302,7 @@ const props = withDefaults(
     hideSearch?: boolean;
     enableFilters?: boolean;
     useStickyHeader?: boolean;
+    rowDetailsLink?: (row: TableRow) => string;
   }>(),
   {
     canInsert: () => false,
@@ -453,6 +461,17 @@ const sortedVisibleColumns = computed<IColumn[]>(() =>
   orderedColumns.value
     .filter(({ visible }) => visible)
     .map(({ column }) => column)
+);
+
+const detailsLinkColumnId = computed<string | undefined>(() =>
+  props.rowDetailsLink
+    ? sortedVisibleColumns.value.find(
+        (column) =>
+          column.key === 1 &&
+          !isRefType(column) &&
+          !column.columnType.endsWith("_ARRAY")
+      )?.id
+    : undefined
 );
 
 const filters: UseFilters | null = props.enableFilters

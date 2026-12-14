@@ -38,6 +38,8 @@ const props = withDefaults(
     selectedRows?: Map<string, Record<string, columnValue>>;
     sortedVisibleColumns?: IColumn[];
     tableMetadata: ITableMetaData;
+    rowDetailsLink?: (row: TableRow) => string;
+    detailsLinkColumnId?: string;
   }>(),
   {
     searchPlaceholder: "Search",
@@ -512,7 +514,15 @@ interface Permissions {
                     :metadata="column"
                     :data="row[column.id]"
                     @cellClicked="handleCellClick"
-                  />
+                  >
+                    <NuxtLink
+                      v-if="rowDetailsLink && column.id === detailsLinkColumnId"
+                      class="underline text-link"
+                      :to="rowDetailsLink(row)"
+                    >
+                      {{ row[column.id] }}
+                    </NuxtLink>
+                  </TableCellEMX2>
 
                   <!-- Matches the filler column in the header -->
                   <td

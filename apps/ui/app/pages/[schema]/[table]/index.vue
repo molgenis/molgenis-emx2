@@ -25,7 +25,7 @@ import {
 } from "../../../../../tailwind-components/app/utils/columnOrderParam";
 import { definePageMeta } from "#imports";
 import Container from "../../../../../tailwind-components/app/components/Container.vue";
-import type { IRow } from "../../../../../metadata-utils/src/types";
+import type { IRow, TableRow } from "../../../../../metadata-utils/src/types";
 
 const route = useRoute();
 const router = useRouter();
@@ -115,6 +115,11 @@ function handleSettingsUpdate() {
   router.push({ query });
 }
 
+function rowDetailsLink(row: TableRow): string {
+  const query = new URLSearchParams({ keys: JSON.stringify(row._rowId) });
+  return `/${schemaId}/${tableId}/${keySlug(row._rowId)}?${query}`;
+}
+
 async function handleViewRowRequest(row: IRow) {
   const primaryKeys = await getPrimaryKey(row, tableId, schemaId);
 
@@ -170,10 +175,12 @@ const enableFilters = true;
       :canDelete="canDelete"
       :isRowLevel="isRowLevel"
       :userRoles="userRoles"
+      :rowDetailsLink="rowDetailsLink"
       @view-details="handleViewRowRequest"
     >
-      <template #additional-row-actions="{ row }">
+      <template #additional-row-actions="{ row, hasDetailsLink }">
         <Button
+          v-if="!hasDetailsLink"
           :id="useId()"
           :icon-only="true"
           type="inline"
