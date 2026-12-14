@@ -162,21 +162,6 @@ describe("sample page components", () => {
     expect(wrapper.text()).toContain("Total: 60");
   });
 
-  it("shows horizontal bars with show more for the overlapping countries", async () => {
-    const wrapper = mountChart(["countries"]);
-    await flushPromises();
-    const bars = wrapper
-      .findAll("g.rect-group")
-      .map((group) => group.attributes("data-x"));
-    expect(bars).toHaveLength(11);
-    expect(bars).toContain("Netherlands");
-    expect(bars).toContain("none");
-    expect(wrapper.text()).toContain("more than 100%");
-    expect(
-      wrapper.findAll("button").some((b) => b.text() === "Show more")
-    ).toBe(true);
-  });
-
   it("toggles to the table and opens the query log with the queries sent", async () => {
     const wrapper = mountChart(["status"], { view: "table" });
     await flushPromises();

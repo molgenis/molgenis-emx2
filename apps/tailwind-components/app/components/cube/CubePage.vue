@@ -29,12 +29,6 @@ interface ICubePage {
   loadChildren: (node: INavigationNode) => Promise<IDimensionNode[]>;
 }
 
-interface IOffsets {
-  chart: number;
-  rows: number;
-  columns: number;
-}
-
 type DialogState =
   | { open: false }
   | { open: true; panelId: string | null; rootTableId: string | null };
@@ -47,7 +41,6 @@ const trees = ref<Record<string, IDimensionNode[]>>({});
 const rootErrors = ref<Record<string, string>>({});
 const pending = ref(0);
 const dialog = ref<DialogState>({ open: false });
-const offsets = ref<Record<string, IOffsets>>({});
 
 const started = new Map<string, Promise<void>>();
 
@@ -245,7 +238,6 @@ function replace(panel: ICubePanel) {
 
 function remove(id: string) {
   panels.value = panels.value.filter((panel) => panel.id !== id);
-  delete offsets.value[id];
 }
 
 function submit(kind: Kind, dimensions: ICubeDimension[]) {
@@ -254,7 +246,6 @@ function submit(kind: Kind, dimensions: ICubeDimension[]) {
     panels.value = [...panels.value, buildPanel(nextId(), kind, dimensions)];
     return;
   }
-  delete offsets.value[target];
   replace(buildPanel(target, kind, dimensions));
 }
 
@@ -296,14 +287,6 @@ const dialogError = computed(() => {
   const root = dialog.value.open ? dialog.value.rootTableId : null;
   return root ? rootErrors.value[root] : undefined;
 });
-
-function offsetsOf(id: string): IOffsets {
-  return offsets.value[id] ?? { chart: 0, rows: 0, columns: 0 };
-}
-
-function setOffset(id: string, part: Part, offset: number) {
-  offsets.value[id] = { ...offsetsOf(id), [part]: offset };
-}
 
 interface ITarget {
   panelId: string;
@@ -434,9 +417,7 @@ function titleOf(panel: ICubePanel): string {
           :filter="filters[panel.id]"
           :query="query"
           :columns="resolve(panel.dimension)"
-          :offset="offsetsOf(panel.id).chart"
           @update:panel="replace"
-          @update:offset="setOffset(panel.id, 'chart', $event)"
           @labels="setLabels(panel.id, 'chart', $event)"
         >
           <template #actions>
@@ -461,12 +442,8 @@ function titleOf(panel: ICubePanel): string {
           :query="query"
           :resolve="resolve"
           :nodes="trees[panel.rows.rootTableId] ?? []"
-          :rowOffset="offsetsOf(panel.id).rows"
-          :columnOffset="offsetsOf(panel.id).columns"
           @update:panel="replace"
-          @update:rowOffset="setOffset(panel.id, 'rows', $event)"
           @labels="(part, found) => setLabels(panel.id, part, found)"
-          @update:columnOffset="setOffset(panel.id, 'columns', $event)"
           @expandNode="expand(panel.rows.rootTableId, $event)"
         >
           <template #actions>

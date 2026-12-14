@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubePanel } from "../../../types/cube";
 import { useCubeLoad, watchCube } from "../../composables/useCubeLoad";
@@ -30,27 +30,25 @@ interface ICubePanelProps {
   filter?: Record<string, unknown>;
   query: (query: string, signal: AbortSignal) => Promise<unknown>;
   columns: IColumn[];
-  offset?: number;
 }
 
 interface IPanelData {
   total: number;
   axis: IAxis;
-  offset: number;
 }
 
 const BAR_COLOR = categoricalColors[1]!;
 const UNSELECTED_ALPHA = "66";
 
-const props = withDefaults(defineProps<ICubePanelProps>(), { offset: 0 });
+const props = defineProps<ICubePanelProps>();
 
 const emit = defineEmits<{
   "update:panel": [panel: ChartPanel];
-  "update:offset": [offset: number];
   labels: [labels: Record<string, string>];
 }>();
 
 const cache: PageCache = new Map();
+const offset = ref(0);
 const { data, error, loading, log, run } = useCubeLoad<IPanelData>(
   () => props.query
 );
@@ -65,12 +63,12 @@ const title = computed(() =>
   props.columns.map((column) => column.label ?? column.id).join(" > ")
 );
 
-function load(offset: number) {
+function load() {
   return run(async (ask) => {
     const root = rootTableId.value;
     const plan = planAxis(
       { root, columns: props.columns, filter: props.filter },
-      offset,
+      offset.value,
       cache
     );
     const responses = await ask({
@@ -80,27 +78,23 @@ function load(offset: number) {
     return {
       total: cubeCount(responses.root, root),
       axis: plan.read(responses),
-      offset,
     };
   });
 }
 
-const filterKey = computed(() =>
-  JSON.stringify([
-    props.filter,
-    props.columns.map((column) => column.id),
-    rootTableId.value,
-  ])
-);
 watchCube(
-  () => filterKey.value,
-  () => null,
-  () => [props.offset],
+  () =>
+    JSON.stringify([
+      props.filter,
+      props.columns.map((column) => column.id),
+      rootTableId.value,
+    ]),
+  () => offset.value,
   () => {
     cache.clear();
-    if (props.offset !== 0) emit("update:offset", 0);
+    offset.value = 0;
   },
-  ([offset]) => load(offset ?? 0)
+  load
 );
 
 const groups = computed(
@@ -131,7 +125,7 @@ function pick(key: string) {
 
 function page(step: number) {
   if (!data.value || loading.value) return;
-  emit("update:offset", Math.max(0, data.value.offset + step));
+  offset.value = Math.max(0, offset.value + step);
 }
 
 const selectedLabels = computed(() =>

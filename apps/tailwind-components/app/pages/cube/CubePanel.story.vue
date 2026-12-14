@@ -235,7 +235,6 @@ async function pivotQuery(text: string): Promise<unknown> {
   );
 }
 
-const pivotOffsets = ref({ rows: 0, columns: 0 });
 const pivot = ref<PivotPanel>({
   id: "pivot",
   kind: "pivot",
@@ -254,7 +253,6 @@ const pie = ref<ChartPanel>(chart("pie", status));
 const bars = ref<ChartPanel>(chart("bars", countries));
 const table = ref<ChartPanel>({ ...chart("table", status), view: "table" });
 const broken = ref<ChartPanel>(chart("broken", status));
-const offsets = ref<Record<string, number>>({});
 
 const spec = `
 ## Features
@@ -270,7 +268,6 @@ const spec = `
 | filter | cube filter | none |
 | query | (query, signal) => Promise | |
 | columns | IColumn[] | |
-| offset | number | 0 |
 | resolve | (dimension) => IColumn[] | pivot only |
 | nodes | IDimensionNode[] | pivot only |
 
@@ -291,17 +288,13 @@ const spec = `
         :panel="pie"
         :query="cannedQuery"
         :columns="[status]"
-        :offset="offsets.pie"
         @update:panel="pie = $event"
-        @update:offset="offsets.pie = $event"
       />
       <CubePanel
         :panel="bars"
         :query="cannedQuery"
         :columns="[countries]"
-        :offset="offsets.bars"
         @update:panel="bars = $event"
-        @update:offset="offsets.bars = $event"
       />
       <CubePanel
         :panel="table"
@@ -314,10 +307,6 @@ const spec = `
         :query="pivotQuery"
         :resolve="resolve"
         :nodes="nodes"
-        :rowOffset="pivotOffsets.rows"
-        :columnOffset="pivotOffsets.columns"
-        @update:rowOffset="pivotOffsets.rows = $event"
-        @update:columnOffset="pivotOffsets.columns = $event"
         @update:panel="pivot = $event"
       />
       <CubePanel

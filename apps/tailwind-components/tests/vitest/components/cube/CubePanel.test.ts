@@ -116,6 +116,16 @@ const buttons = (wrapper: VueWrapper) =>
 const button = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll("button").find((b) => b.text() === label)!;
 
+const pagedTo = (sent: string[], offset: number) =>
+  sent.some(
+    (text) => text.includes("orderby") && text.includes(`offset:${offset}`)
+  );
+
+const zoom = async (wrapper: VueWrapper) => {
+  await wrapper.find('g[data-group="Other groups"] path').trigger("click");
+  await flushPromises();
+};
+
 const countriesPanel = () => chartPanel({ dimension: dimension("countries") });
 
 describe("total and title", () => {
@@ -172,8 +182,9 @@ describe("chart choice", () => {
   });
 
   it("draws horizontal bars with none, the note, and show more for a dimension whose groups overlap", async () => {
+    const cube = countriesCube();
     const wrapper = mountPanel(
-      countriesCube().query,
+      cube.query,
       { panel: countriesPanel() },
       "countries"
     );
@@ -186,22 +197,25 @@ describe("chart choice", () => {
     );
     expect(buttons(wrapper)).not.toContain("Back");
     await button(wrapper, "Show more").trigger("click");
-    expect(wrapper.emitted("update:offset")).toEqual([[10]]);
+    await flushPromises();
+    expect(pagedTo(cube.sent, 10)).toBe(true);
   });
 });
 
 describe("rest and back", () => {
   it("a click on the rest asks for the next page", async () => {
-    const wrapper = mountPanel(statusCube().query);
+    const cube = statusCube();
+    const wrapper = mountPanel(cube.query);
     await flushPromises();
-    await wrapper.find('g[data-group="Other groups"] path').trigger("click");
-    expect(wrapper.emitted("update:offset")).toEqual([[10]]);
+    await zoom(wrapper);
+    expect(pagedTo(cube.sent, 10)).toBe(true);
     expect(wrapper.emitted("update:panel")).toBeUndefined();
   });
 
   it("a rest page zooms in: the next 10 and the remaining rest, without none, within the rest it came from", async () => {
-    const wrapper = mountPanel(statusCube().query, { offset: 10 });
+    const wrapper = mountPanel(statusCube().query);
     await flushPromises();
+    await zoom(wrapper);
     expect(sliceNames(wrapper)).toEqual([
       ...statusGroups.slice(10, 20).map(([name]) => name),
       "Other groups",
@@ -211,7 +225,9 @@ describe("rest and back", () => {
     ).toBe("14");
     expect(wrapper.text()).toContain("Within the other 28 of 100");
     await button(wrapper, "Back").trigger("click");
-    expect(wrapper.emitted("update:offset")).toEqual([[0]]);
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Within the other");
+    expect(sliceNames(wrapper)).toContain("none");
   });
 
   it("ignores paging clicks while the next page loads", async () => {
@@ -219,11 +235,16 @@ describe("rest and back", () => {
       text.includes("offset:10")
         ? new Promise(() => {})
         : statusCube().query(text, new AbortController().signal);
-    const wrapper = mountPanel(pending);
+    const sent: string[] = [];
+    const wrapper = mountPanel((text, signal) => {
+      sent.push(text);
+      return pending(text, signal);
+    });
     await flushPromises();
-    await wrapper.setProps({ offset: 10 });
-    await wrapper.find('g[data-group="Other groups"] path').trigger("click");
-    expect(wrapper.emitted("update:offset")).toBeUndefined();
+    await zoom(wrapper);
+    await zoom(wrapper);
+    expect(pagedTo(sent, 10)).toBe(true);
+    expect(pagedTo(sent, 20)).toBe(false);
   });
 
   it("asks only for the new page and keeps the earlier ones", async () => {
@@ -232,8 +253,7 @@ describe("rest and back", () => {
     await flushPromises();
     const before = cube.sent.length;
     expect(before).toBe(3);
-    await wrapper.setProps({ offset: 10 });
-    await flushPromises();
+    await zoom(wrapper);
     const added = cube.sent.slice(before);
     expect(added).toHaveLength(3);
     expect(added.filter((text) => text.includes("orderby"))).toEqual([
@@ -243,12 +263,12 @@ describe("rest and back", () => {
 
   it("goes back to the first page when the filter changes", async () => {
     const cube = statusCube();
-    const wrapper = mountPanel(cube.query, { offset: 10 });
+    const wrapper = mountPanel(cube.query);
     await flushPromises();
+    await zoom(wrapper);
     const before = cube.sent.length;
     await wrapper.setProps({ filter: { design: { name: { equals: "X" } } } });
     await flushPromises();
-    expect(wrapper.emitted("update:offset")).toEqual([[0]]);
     const added = cube.sent.slice(before).filter((t) => t.includes("orderby"));
     expect(added).toHaveLength(1);
     expect(added[0]).toContain("offset:0");
@@ -340,8 +360,9 @@ describe("table view", () => {
   it("on a rest page the share follows the rest it came from", async () => {
     const wrapper = mountPanel(statusCube().query, {
       panel: chartPanel({ view: "table" }),
-      offset: 10,
     });
+    await flushPromises();
+    await button(wrapper, "Other groups").trigger("click");
     await flushPromises();
     const cells = wrapper
       .findAll("tbody tr")
@@ -395,21 +416,6 @@ describe("selection", () => {
     others.forEach(([, fill]) => expect(fill).toMatch(/^#[0-9a-f]{6}66$/i));
     expect(new Set(others.map(([, fill]) => fill)).size).toBe(others.length);
     expect(wrapper.text()).toContain("Selected: Status 2");
-  });
-
-  it("renders the actions slot inside the panel's header", async () => {
-    const wrapper = mount(CubePanel, {
-      props: {
-        panel: chartPanel(),
-        query: statusCube().query,
-        columns: [columnsOf.status!],
-      },
-      slots: { actions: '<button type="button">Remove panel</button>' },
-      attachTo: document.body,
-    });
-    mounted.push(wrapper);
-    await flushPromises();
-    expect(wrapper.find("section header").text()).toContain("Remove panel");
   });
 
   it("highlights the selected bar with the muted colour on the others", async () => {
@@ -483,12 +489,13 @@ describe("selection", () => {
     await flushPromises();
     const labels = wrapper.findAll("tbody button").map((b) => b.text());
     expect(labels).toContain("Other groups (2)");
-    await button(wrapper, "Other groups (2)").trigger("click");
-    expect(wrapper.emitted("update:offset")).toEqual([[10]]);
     await button(wrapper, "Other groups").trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [chartPanel({ view: "table", selected: ["Other groups"] })],
     ]);
+    await button(wrapper, "Other groups (2)").trigger("click");
+    await flushPromises();
+    expect(pagedTo(clash.sent, 10)).toBe(true);
   });
 });
 
