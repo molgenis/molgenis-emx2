@@ -75,7 +75,7 @@ class Transform:
             os.rename(self.path + 'Organisations.csv', self.path + 'Organisation roles.csv')
 
         df_organisation_roles = pd.read_csv(self.path + 'Organisation roles.csv', dtype='object', keep_default_na=False)
-        df_organisation_roles.rename(columns={'other organisations': 'organisation not in ROR'}, inplace=True)
+        df_organisation_roles.rename(columns={'other organisation': 'organisation not in ROR'}, inplace=True)
         df_agents = pd.read_csv(self.path + 'Agents.csv', dtype='object', keep_default_na=False)
         if not len(df_agents) == 0:
             df_organisation_roles = pd.concat([df_agents, df_organisation_roles], ignore_index=True)
