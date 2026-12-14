@@ -8,7 +8,7 @@ import type {
   columnValueObject,
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
-import DraftLabel from "~/components/label/DraftLabel.vue";
+import DraftLabel from "../../label/DraftLabel.vue";
 
 const props = withDefaults(
   defineProps<{
