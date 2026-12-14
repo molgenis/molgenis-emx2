@@ -480,6 +480,57 @@ describe("show more on an axis whose groups overlap", () => {
   });
 });
 
+describe("paging inside a sub-level", () => {
+  const eleven: Groups = Array.from(
+    { length: 11 },
+    (_, i) => [`C${i + 1}`, 20 - i] as [string, number]
+  );
+
+  it("shows more sub-rows of an overlap level, in memory, under that parent only", async () => {
+    const { sent, query } = fakeCube({ countries: eleven });
+    const wrapper = mountPanel(query, {
+      panel: pivotPanel({
+        columns: undefined,
+        expanded: [{ at: ["A"], by: dimension("countries") }],
+      }),
+    });
+    await flushPromises();
+    expect(wrapper.find("table").text()).not.toContain("C11");
+    await button(wrapper, "Show more rows under A").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("table").text()).toContain("C11");
+    expect(
+      sent.some(
+        (text) =>
+          text.includes('design:{name:{equals:"A"}}') &&
+          text.includes("{countries:{name:ASC}}") &&
+          text.includes("offset:10")
+      )
+    ).toBe(true);
+    expect(wrapper.emitted("update:rowOffset")).toBeUndefined();
+    expect(wrapper.emitted("update:panel")).toBeUndefined();
+  });
+
+  it("zooms into the rest of a split level and goes back", async () => {
+    const { query } = fakeCube();
+    const wrapper = mountPanel(query, {
+      panel: pivotPanel({
+        columns: undefined,
+        expanded: [{ at: ["A"], by: dimension("status") }],
+      }),
+    });
+    await flushPromises();
+    const zoom = wrapper.findAll("tbody button[data-zoom]");
+    expect(zoom).toHaveLength(1);
+    await zoom[0]!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("table").text()).toContain("S11");
+    await button(wrapper, "Back to previous rows under A").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("table").text()).not.toContain("S11");
+  });
+});
+
 describe("nesting", () => {
   it("shows sub-rows indented under the parent with the node counts and none, keeping the parent's columns", async () => {
     const { sent, query } = fakeCube();
@@ -558,7 +609,7 @@ describe("nesting", () => {
       ["Other groups", "2 collections", "–", "–", "1 collection"],
       ["none", "–", "–", "–", "2 collections"],
     ]);
-    expect(wrapper.findAll("tbody button[data-zoom]")).toHaveLength(0);
+    expect(wrapper.findAll("tbody button[data-zoom]")).toHaveLength(1);
   });
 
   it("offers a sub-row only the dimension picker, because its selection has no place in the panel", async () => {
