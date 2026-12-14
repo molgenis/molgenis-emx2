@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
-  parseColumnOrder,
-  serializeColumnOrder,
+  columnOrderFromUrlParam,
+  columnOrderToUrlParam,
 } from "../../../app/utils/columnOrderParam";
 
 describe("columnOrderParam", () => {
   it("marks ids with a leading '-' as hidden", () => {
-    expect(parseColumnOrder("category,-orders,name")).toEqual([
+    expect(columnOrderFromUrlParam("category,-orders,name")).toEqual([
       { id: "category", visible: true },
       { id: "orders", visible: false },
       { id: "name", visible: true },
@@ -14,7 +14,7 @@ describe("columnOrderParam", () => {
   });
 
   it("reads an old param without hidden ids as all visible", () => {
-    expect(parseColumnOrder("name,category")).toEqual([
+    expect(columnOrderFromUrlParam("name,category")).toEqual([
       { id: "name", visible: true },
       { id: "category", visible: true },
     ]);
@@ -22,7 +22,7 @@ describe("columnOrderParam", () => {
 
   it("writes hidden columns with a leading '-' and keeps the order", () => {
     expect(
-      serializeColumnOrder([
+      columnOrderToUrlParam([
         { id: "category", visible: true },
         { id: "orders", visible: false },
         { id: "name", visible: true },

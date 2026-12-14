@@ -20,8 +20,8 @@ import { keySlug } from "../../../../../tailwind-components/app/utils/navigation
 import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import constants from "../../../../../tailwind-components/app/utils/constants";
 import {
-  parseColumnOrder,
-  serializeColumnOrder,
+  columnOrderFromUrlParam,
+  columnOrderToUrlParam,
 } from "../../../../../tailwind-components/app/utils/columnOrderParam";
 import { definePageMeta } from "#imports";
 import Container from "../../../../../tailwind-components/app/components/Container.vue";
@@ -72,7 +72,7 @@ function settingsFromRoute(): ITableSettings {
     },
     search: search.value || "",
     orderedColumns: route.query.columns
-      ? parseColumnOrder(route.query.columns as string)
+      ? columnOrderFromUrlParam(route.query.columns as string)
       : undefined,
   };
 }
@@ -105,7 +105,7 @@ function handleSettingsUpdate() {
     page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
     columns:
       tableSettings.value.orderedColumns &&
-      serializeColumnOrder(tableSettings.value.orderedColumns),
+      columnOrderToUrlParam(tableSettings.value.orderedColumns),
     pagesize:
       tableSettings.value.pageSize === constants.PAGE_SIZE_DEFAULT
         ? undefined
