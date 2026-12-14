@@ -20,7 +20,7 @@ import {
   type IAxisGroup,
   type PageCache,
 } from "../../utils/cube/axis";
-import { classifyPath } from "../../utils/cube/dimension";
+import { chooseChart, classifyPath } from "../../utils/cube/dimension";
 import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
 import {
   andFilters,
@@ -294,6 +294,17 @@ watchCube(
   load
 );
 
+const ordersAxes = computed(() =>
+  [
+    props.panel.rows,
+    ...(props.panel.columns ? [props.panel.columns] : []),
+    ...props.panel.expanded.map((entry) => entry.by),
+  ].some(
+    (dimension) =>
+      chooseChart(props.resolve(dimension), props.panel.order) !== "valueBars"
+  )
+);
+
 const topLevel = computed(() => data.value?.levels.get(atKey(TOP)));
 
 const axes = computed(() => [
@@ -537,7 +548,7 @@ function pickDimension(key: string, path: string[]) {
         {{ title }}
       </h3>
       <CubeOrderSelect
-        v-if="data"
+        v-if="data && ordersAxes"
         :id="`${panelId}-order`"
         :modelValue="panel.order"
         @update:modelValue="emit('update:panel', { ...panel, order: $event })"

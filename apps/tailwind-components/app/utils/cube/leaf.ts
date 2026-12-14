@@ -78,7 +78,14 @@ const isOntology = (leaf: IColumn) =>
 
 export function termOrder(leaf: ICubeColumn, byLabel: boolean): string {
   const ids = leaf.keyIds ?? ["name"];
-  const fields = byLabel && isOntology(leaf) ? ["label", ...ids] : ids;
+  const lead = !byLabel
+    ? []
+    : isOntology(leaf)
+    ? ["label"]
+    : leaf.hasName && !ids.includes("name")
+    ? ["name"]
+    : [];
+  const fields = [...lead, ...ids];
   return `{${fields.map((id) => `${id}:ASC`).join(",")}}`;
 }
 

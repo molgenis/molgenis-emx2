@@ -2,7 +2,6 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { CubeOrder, ICubeRow } from "../../../types/cube";
 import {
   chooseChart,
-  classifyPath,
   mapGroups,
   NONE_LABEL,
   readDimensionValue,
@@ -110,7 +109,7 @@ export function planAxis(
   const parents = spec.parents ?? [];
   const path = columns.map((column) => column.id);
   const years = chooseChart(columns, order) === "valueBars";
-  const split = order === "count" && classifyPath(columns) === "split";
+  const split = chooseChart(columns, order) === "pie";
   const listed = hasListNode(columns);
   const levelFilter = andFilters(filter, ...parentGroupFilters(parents));
   const pageOffsets = years

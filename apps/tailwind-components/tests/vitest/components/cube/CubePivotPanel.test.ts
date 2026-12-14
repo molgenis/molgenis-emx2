@@ -346,6 +346,15 @@ describe("label order", () => {
     expect(wrapper.find("button[data-zoom]").exists()).toBe(false);
   });
 
+  it("offers no order when every axis is a year, which stays in value order", async () => {
+    const wrapper = mountPanel(labelCube().query, {
+      panel: pivotPanel({ rows: dimension("startDate"), columns: undefined }),
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Total:");
+    expect(wrapper.find("select").exists()).toBe(false);
+  });
+
   it("changes the order from the control on the panel", async () => {
     const wrapper = mountPanel(labelCube().query);
     await flushPromises();
@@ -446,6 +455,12 @@ describe("paging into the rest", () => {
     await restarts({ filter: { status: { name: { equals: "X" } } } });
     await zoomRows(wrapper);
     await restarts({ panel: pivotPanel({ rows: dimension("status") }) });
+    await restarts({
+      panel: pivotPanel({ rows: dimension("status"), order: "label" }),
+    });
+    expect(sent.some((t) => t.includes("{status:{label:ASC,name:ASC}}"))).toBe(
+      true
+    );
   });
 
   it("does not highlight the rest when none is selected", async () => {
