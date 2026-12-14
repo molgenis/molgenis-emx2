@@ -43,13 +43,14 @@ function mountPage(
   loaders: {
     loadRoot?: (root: string) => Promise<IDimensionNode[]>;
     loadChildren?: (node: INavigationNode) => Promise<IDimensionNode[]>;
+    query?: (text: string, signal: AbortSignal) => Promise<unknown>;
   } = {}
 ) {
   const wrapper: VueWrapper = mount(CubePage, {
     props: {
       panels: initial,
       "onUpdate:panels": (panels: ICubePanel[]) => wrapper.setProps({ panels }),
-      query: sampleQuery,
+      query: loaders.query ?? sampleQuery,
       rootTables: SAMPLE_ROOTS,
       loadRoot: loaders.loadRoot ?? loadSampleRoot,
       loadChildren: loaders.loadChildren ?? loadSampleChildren,
@@ -225,6 +226,48 @@ describe("active filters", () => {
       "Status: Planned , remove filter",
       "Status: Open , remove filter",
     ]);
+  });
+
+  it("shows the label of a keyed group", async () => {
+    const keyed = async (text: string, signal: AbortSignal) =>
+      text.includes("{status:{name:ASC}}")
+        ? {
+            Collections_cube: [
+              {
+                _count: 5,
+                status: { _key_code: "NL", name: "Netherlands" },
+              },
+            ],
+          }
+        : sampleQuery(text, signal);
+    const wrapper = mountPage([chart({ selected: ["NL"] })], { query: keyed });
+    const chips = () =>
+      wrapper.findAll("section[aria-label='Active filters'] li");
+    await settle();
+    expect(chips().map((li) => li.text())).toEqual([
+      "Status: Netherlands , remove filter",
+    ]);
+  });
+
+  it("shows the label of a keyed pivot row", async () => {
+    const keyed = async (text: string, signal: AbortSignal) =>
+      text.includes("{design:{name:ASC}}")
+        ? {
+            Collections_cube: [
+              { _count: 5, design: { _key_code: "LG", name: "Longitudinal" } },
+            ],
+          }
+        : sampleQuery(text, signal);
+    const wrapper = mountPage(
+      [pivot({ selected: { rows: ["LG"], columns: [] } })],
+      { query: keyed }
+    );
+    await settle();
+    expect(
+      wrapper
+        .findAll("section[aria-label='Active filters'] li")
+        .map((li) => li.text())
+    ).toEqual(["Design: Longitudinal , remove filter"]);
   });
 
   it("clears the selection when its chip is removed, and only that one", async () => {

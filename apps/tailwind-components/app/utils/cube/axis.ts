@@ -71,6 +71,13 @@ export const canSelect = (group: IAxisGroup): boolean =>
 export const isPicked = (group: IAxisGroup, ids: (string | null)[]): boolean =>
   group.kind !== "rest" && ids.includes(group.id);
 
+export const labelsOf = (groups: IAxisGroup[]): Record<string, string> =>
+  Object.fromEntries(
+    groups.flatMap((group) =>
+      group.kind === "group" ? [[group.id, group.label]] : []
+    )
+  );
+
 export const hintOf = (group: IAxisGroup): string | undefined =>
   group.kind === "none" && !group.selectable ? NONE_HINT : undefined;
 
