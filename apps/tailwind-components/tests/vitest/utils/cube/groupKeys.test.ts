@@ -63,6 +63,17 @@ describe("group id from the key of the row, label from its name else its key", (
     ],
   ];
 
+  it("label order sorts a keyed term by its name before its keys, when it has a name", () => {
+    expect(
+      buildCubeQuery("Collections", [radio(["code"])], { order: "label" })
+    ).toContain("orderby:[{site:{name:ASC,code:ASC}}]");
+    expect(
+      buildCubeQuery("Collections", [radio(["code"], false)], {
+        order: "label",
+      })
+    ).toContain("orderby:[{site:{code:ASC}}]");
+  });
+
   it.each(table)("%s", (_, leaf, tail, row, group, filter) => {
     expect(buildCubeQuery("Collections", [leaf])).toContain(`site${tail}`);
     const [mapped] = mapGroups([{ _count: 3, site: row }], ["site"]);

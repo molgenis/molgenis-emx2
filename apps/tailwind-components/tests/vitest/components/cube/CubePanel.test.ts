@@ -314,6 +314,19 @@ describe("label order", () => {
     expect(wrapper.emitted("update:panel")).toEqual([[labelPanel()]]);
   });
 
+  it("reloads in the new order when the order changes on a mounted panel", async () => {
+    const cube = statusCube();
+    const wrapper = mountPanel(cube.query);
+    await flushPromises();
+    const before = cube.sent.length;
+    await wrapper.setProps({ panel: chartPanel({ order: "label" }) });
+    await flushPromises();
+    const added = cube.sent.slice(before).filter((t) => t.includes("orderby"));
+    expect(added).toHaveLength(1);
+    expect(added[0]).toContain("offset:0");
+    expect(added[0]).not.toContain("_count:DESC");
+  });
+
   it("offers no order for years, which stay in value order", async () => {
     const wrapper = mountPanel(
       async () => ({ Collections_cube: [{ _count: 3 }] }),
