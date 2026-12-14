@@ -5,7 +5,7 @@ const HIDDEN_PREFIX = "-";
 export function parseColumnOrder(param: string): IColumnOrderItem[] {
   return param
     .split(",")
-    .filter(Boolean)
+    .filter((part) => part !== "")
     .map((part) =>
       part.startsWith(HIDDEN_PREFIX)
         ? { id: part.slice(HIDDEN_PREFIX.length), visible: false }
