@@ -116,6 +116,12 @@ describe("deriveRecordQuery", () => {
     expect(query()).toContain("owner { name city { name } }");
   });
 
+  test("selects the refLabel paths of a ref whose display names a row part, not a list", () => {
+    expect(query({ Pet: { owner: { display: "DETAIL" } } })).toContain(
+      "owner { name city { name } }"
+    );
+  });
+
   test("selects only the key for a ref with no refLabel", () => {
     expect(query()).toContain("plain { name }");
   });

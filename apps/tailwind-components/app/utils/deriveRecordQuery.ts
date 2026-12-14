@@ -1,7 +1,8 @@
-import type {
-  IColumn,
-  ISchemaMetaData,
-  ITableMetaData,
+import {
+  isListDisplay,
+  type IColumn,
+  type ISchemaMetaData,
+  type ITableMetaData,
 } from "../../../metadata-utils/src/types";
 
 export const NESTED_LIST_LIMIT = 10;
@@ -36,7 +37,11 @@ function selectableColumns(columns: IColumn[]): IColumn[] {
 }
 
 function rootSelection(schema: ISchemaMetaData, column: IColumn): string {
-  if (!column.display || !column.refTableId || isForeign(schema, column)) {
+  if (
+    !isListDisplay(column.display) ||
+    !column.refTableId ||
+    isForeign(schema, column)
+  ) {
     return columnSelection(schema, column);
   }
   const keyFields = selectableColumns(
