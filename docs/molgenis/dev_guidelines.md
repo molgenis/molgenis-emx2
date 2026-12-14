@@ -167,6 +167,10 @@ defineProps<{ options: readonly string[] }>();
 
 Do not copy or cast a value only to make the types fit. Change the type where it is declared.
 
+### 10. Equivalent user actions take the same code path
+
+When users can do the same thing in more than one way, every way calls the same function and has the same result. For example, a modal can be closed with its Cancel button, the close icon, the Escape key or a click outside it: all of these discard unsaved changes in the same way. A component that offers such an action emits one event for it, whatever way the user chose.
+
 ### Which e2e suites run in CI
 
 CI runs the Playwright suites in the `test-e2e` job of [`.circleci/config.yml`](https://github.com/molgenis/molgenis-emx2/blob/master/.circleci/config.yml). To see what a suite runs against, check `webServer` and `baseURL` in its `playwright.config.ts`. Only the catalogue suite ([`apps/catalogue/playwright.config.ts`](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/playwright.config.ts)) starts the real SSR server, so use it for changes on the SSR path.
