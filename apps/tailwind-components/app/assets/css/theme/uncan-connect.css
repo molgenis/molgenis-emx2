@@ -193,4 +193,5 @@
   --border-radius-form-required: var(--border-radius-base);
   --background-color-form-required-btn-hover: var(--uncan-bg-alt);
   --border-color-form-required: var(--uncan-bg-alt);
+  --text-color-form-required-btn: var(--uncan-fg);
 }
