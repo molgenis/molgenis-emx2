@@ -152,6 +152,27 @@ describe("row label menu", () => {
     await pick.trigger("click");
     expect(wrapper.find("[data-pick]").text()).toBe("the tree");
   });
+
+  it("scrolls a long pick list inside the row, so the row stays short", async () => {
+    const wrapper = mount(PivotTable, {
+      props: {
+        id: "t",
+        caption: "c",
+        rowHeader: "design",
+        columns: [column("NL")],
+        rows: [row("A", [null])],
+      },
+      slots: { pick: '<p data-pick="">the tree</p>' },
+    });
+    await wrapper.find("tbody th button[aria-haspopup]").trigger("click");
+    await wrapper
+      .findAll("tbody th button")
+      .find((button) => button.text() === "Pick a dimension")!
+      .trigger("click");
+    const scroller = wrapper.find("[data-pick]").element.parentElement!;
+    expect(scroller.classList.contains("overflow-y-auto")).toBe(true);
+    expect(scroller.classList.contains("max-h-64")).toBe(true);
+  });
 });
 
 describe("rest", () => {

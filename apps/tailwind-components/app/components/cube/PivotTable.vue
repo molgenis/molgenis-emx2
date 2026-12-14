@@ -259,7 +259,7 @@ function closeMenu(id: string) {
                 >
                   Pick a dimension
                 </button>
-                <div v-if="menu.picking" class="mt-1">
+                <div v-if="menu.picking" class="mt-1 max-h-64 overflow-y-auto">
                   <slot
                     name="pick"
                     :rowKey="row.key"
