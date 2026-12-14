@@ -333,8 +333,20 @@ function selectionsOf(
   ];
 }
 
-function valueLabel(columns: IColumn[], id: string | null): string {
+const labels = ref<Record<string, Record<string, string>>>({});
+
+function setLabels(panelId: string, part: Part, found: Record<string, string>) {
+  const key = JSON.stringify([panelId, part]);
+  labels.value[key] = { ...labels.value[key], ...found };
+}
+
+function valueLabel(
+  columns: IColumn[],
+  id: string | null,
+  known: Record<string, string> = {}
+): string {
   if (id === null) return "none";
+  if (known[id] !== undefined) return known[id];
   const leaf = columns[columns.length - 1];
   if (leaf?.columnType.startsWith("BOOL")) return id === "true" ? "Yes" : "No";
   return id;
@@ -361,7 +373,11 @@ const activeFilters = computed(() => {
         };
         group.filters.push({
           key,
-          label: `${dimensionLabel}: ${valueLabel(columns, id)}`,
+          label: `${dimensionLabel}: ${valueLabel(
+            columns,
+            id,
+            labels.value[JSON.stringify([panel.id, part])]
+          )}`,
         });
         groups.set(rootTableId, group);
       }
@@ -421,6 +437,7 @@ function titleOf(panel: ICubePanel): string {
           :offset="offsetsOf(panel.id).chart"
           @update:panel="replace"
           @update:offset="setOffset(panel.id, 'chart', $event)"
+          @labels="setLabels(panel.id, 'chart', $event)"
         >
           <template #actions>
             <Button
@@ -448,6 +465,7 @@ function titleOf(panel: ICubePanel): string {
           :columnOffset="offsetsOf(panel.id).columns"
           @update:panel="replace"
           @update:rowOffset="setOffset(panel.id, 'rows', $event)"
+          @labels="(part, found) => setLabels(panel.id, part, found)"
           @update:columnOffset="setOffset(panel.id, 'columns', $event)"
           @expandNode="expand(panel.rows.rootTableId, $event)"
         >

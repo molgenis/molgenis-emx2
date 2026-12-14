@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubePanel } from "../../../types/cube";
 import { useCubeLoad, watchCube } from "../../composables/useCubeLoad";
@@ -8,6 +8,7 @@ import {
   cubeCount,
   hintOf,
   isPicked,
+  labelsOf,
   planAxis,
   type IAxis,
   type IAxisGroup,
@@ -46,6 +47,7 @@ const props = withDefaults(defineProps<ICubePanelProps>(), { offset: 0 });
 const emit = defineEmits<{
   "update:panel": [panel: ChartPanel];
   "update:offset": [offset: number];
+  labels: [labels: Record<string, string>];
 }>();
 
 const cache: PageCache = new Map();
@@ -104,6 +106,10 @@ watchCube(
 const groups = computed(
   () => data.value?.axis.groups.filter((group) => !group.hidden) ?? []
 );
+
+watch(groups, () => emit("labels", labelsOf(groups.value)), {
+  immediate: true,
+});
 
 const isSelected = (group: IAxisGroup) => isPicked(group, props.panel.selected);
 

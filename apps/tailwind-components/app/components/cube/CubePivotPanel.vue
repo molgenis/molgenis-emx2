@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 import { useCubeLoad, watchCube } from "../../composables/useCubeLoad";
@@ -10,6 +10,7 @@ import {
   hintOf,
   isPicked,
   isReal,
+  labelsOf,
   planAxis,
   type IAxis,
   type IAxisGroup,
@@ -87,6 +88,7 @@ const emit = defineEmits<{
   expandNode: [path: string[]];
   "update:rowOffset": [offset: number];
   "update:columnOffset": [offset: number];
+  labels: [part: "rows" | "columns", labels: Record<string, string>];
 }>();
 
 const cache: PageCache = new Map();
@@ -311,6 +313,17 @@ const axes = computed(() => [
       ]
     : []),
 ]);
+
+watch(
+  () => topLevel.value?.rows,
+  (rows) => emit("labels", "rows", labelsOf(rows ?? [])),
+  { immediate: true }
+);
+watch(
+  () => data.value?.columns?.groups,
+  (columns) => emit("labels", "columns", labelsOf(columns ?? [])),
+  { immediate: true }
+);
 
 const zoomed = computed(() => ({
   rows: topLevel.value?.axis.whole ?? null,
