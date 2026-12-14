@@ -273,7 +273,7 @@ describe("getRowErrors", () => {
   test("it should return no error for a valid hyperlink array", () => {
     const rowData = {
       hyperlink: [
-        "hhttp://localhost:8080",
+        "http://localhost:8080",
         "https://molgenis.org",
         "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()",
       ],
