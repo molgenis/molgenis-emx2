@@ -1,0 +1,339 @@
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
+import CubePage from "../../../../app/components/cube/CubePage.vue";
+import type {
+  IDimensionNode,
+  INavigationNode,
+} from "../../../../app/utils/cube/dimensionNodes";
+import {
+  loadSampleChildren,
+  loadSampleRoot,
+  sampleQuery,
+  SAMPLE_ROOTS,
+} from "../../../../app/utils/cube/sampleCube";
+import type { ICubePanel } from "../../../../types/cube";
+
+type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
+type PivotPanel = Extract<ICubePanel, { kind: "pivot" }>;
+
+const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
+  id: "p1",
+  kind: "chart",
+  dimension: { rootTableId: "Collections", path: ["status"] },
+  view: "table",
+  drill: [],
+  selected: [],
+  ...over,
+});
+
+const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
+  id: "p2",
+  kind: "pivot",
+  rows: { rootTableId: "Collections", path: ["design"] },
+  columns: { rootTableId: "Collections", path: ["countries"] },
+  expanded: [],
+  selected: { rows: [], columns: [] },
+  ...over,
+});
+
+const mounted: VueWrapper[] = [];
+
+function mountPage(
+  initial: ICubePanel[],
+  loaders: {
+    loadRoot?: (root: string) => Promise<IDimensionNode[]>;
+    loadChildren?: (node: INavigationNode) => Promise<IDimensionNode[]>;
+  } = {}
+) {
+  const wrapper: VueWrapper = mount(CubePage, {
+    props: {
+      panels: initial,
+      "onUpdate:panels": (panels: ICubePanel[]) => wrapper.setProps({ panels }),
+      query: sampleQuery,
+      rootTables: SAMPLE_ROOTS,
+      loadRoot: loaders.loadRoot ?? loadSampleRoot,
+      loadChildren: loaders.loadChildren ?? loadSampleChildren,
+    },
+    attachTo: document.body,
+  });
+  mounted.push(wrapper);
+  return wrapper;
+}
+
+afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  document.body.innerHTML = "";
+});
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await flushPromises();
+};
+
+const lastPanels = (wrapper: VueWrapper) =>
+  wrapper.emitted("update:panels")!.at(-1)![0] as ICubePanel[];
+
+const componentEvents = (wrapper: VueWrapper) =>
+  Object.keys(wrapper.emitted()).filter((name) => name !== "click");
+
+const totalOf = (wrapper: VueWrapper, title: string): number => {
+  const section = wrapper
+    .findAll("section")
+    .find(
+      (entry) =>
+        entry.attributes("aria-label") === title ||
+        entry.find("h3").text() === title
+    );
+  return Number(/Total: (\d+)/.exec(section?.text() ?? "")?.[1]);
+};
+
+const click = async (element: Element | undefined | null) => {
+  element?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await settle();
+};
+
+const pageButton = (wrapper: VueWrapper, label: string) =>
+  wrapper.findAll("button").find((button) => button.text() === label)!;
+
+const dialog = () => document.querySelector('[role="dialog"]')!;
+
+const inDialog = (label: string) =>
+  [...dialog().querySelectorAll("button")]
+    .filter((button) => button.textContent?.trim() === label)
+    .at(-1);
+
+const radio = (label: string) =>
+  [...dialog().querySelectorAll("label")]
+    .find((entry) => entry.textContent?.trim() === label)
+    ?.querySelector("input");
+
+async function addPanel(
+  wrapper: VueWrapper,
+  kind: string,
+  root: string,
+  dimensions: string[]
+) {
+  await pageButton(wrapper, "Add panel").trigger("click");
+  await settle();
+  await click(radio(kind));
+  await click(radio(root));
+  for (const dimension of dimensions) await click(inDialog(dimension));
+  await click(inDialog("Add panel"));
+}
+
+describe("adding panels", () => {
+  it("adds a chart and a pivot table on one root through the dialog", async () => {
+    const wrapper = mountPage([]);
+    await addPanel(wrapper, "Chart", "Collections", ["Status"]);
+    await addPanel(wrapper, "Pivot table", "Collections", [
+      "Design",
+      "Countries",
+    ]);
+    expect(lastPanels(wrapper)).toEqual([chart({ view: "chart" }), pivot()]);
+    expect(totalOf(wrapper, "Status")).toBe(60);
+    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+  });
+
+  it("emits only the panels key, and keeps the zoom offset out of it", async () => {
+    const wrapper = mountPage([chart({ view: "chart" })]);
+    await settle();
+    await click(wrapper.find('g[data-group="Other groups"] path').element);
+    expect(wrapper.text()).toContain("Back");
+    expect(componentEvents(wrapper)).toEqual([]);
+
+    await click(wrapper.find('g[data-group="Lost"] path').element);
+    expect(componentEvents(wrapper)).toEqual(["update:panels"]);
+    expect(lastPanels(wrapper)).toEqual([
+      chart({ view: "chart", selected: ["Lost"] }),
+    ]);
+  });
+
+  it("shows a dimension that sits behind a ref when the URL holds one", async () => {
+    const wrapper = mountPage([
+      chart({
+        dimension: {
+          rootTableId: "Collections",
+          path: ["subpopulations", "status"],
+        },
+      }),
+    ]);
+    await settle();
+    expect(totalOf(wrapper, "Subpopulations > Status")).toBe(60);
+  });
+});
+
+describe("linked panels", () => {
+  it("counts a panel within the other panels' selections, both ways", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+
+    await click(
+      wrapper.findAll("table button").find((b) => b.text() === "Active")!
+        .element
+    );
+    expect(totalOf(wrapper, "Design by Countries")).toBe(12);
+    expect(totalOf(wrapper, "Status")).toBe(60);
+
+    await click(
+      wrapper
+        .findAll("button[aria-haspopup]")
+        .find((b) => b.text() === "Cohort")!.element
+    );
+    await click(
+      wrapper.findAll("button").find((b) => b.text() === "Select")!.element
+    );
+    expect(totalOf(wrapper, "Status")).toBe(24);
+    expect(totalOf(wrapper, "Design by Countries")).toBe(12);
+  });
+
+  it("does not link panels on another root", async () => {
+    const wrapper = mountPage([
+      chart({ selected: ["Active"] }),
+      chart({
+        id: "p3",
+        dimension: { rootTableId: "Subpopulations", path: ["status"] },
+      }),
+    ]);
+    await settle();
+    expect(totalOf(wrapper, "Status")).toBe(60);
+    const subpopulations = wrapper
+      .findAll("section[aria-label='Status']")
+      .at(1)!
+      .text();
+    expect(subpopulations).toContain("Total: 90");
+  });
+});
+
+describe("active filters", () => {
+  it("shows one removable chip per selection, grouped per root", async () => {
+    const wrapper = mountPage([
+      chart({ selected: ["Active", "Planned"] }),
+      chart({
+        id: "p3",
+        dimension: { rootTableId: "Subpopulations", path: ["status"] },
+        selected: ["Open"],
+      }),
+    ]);
+    await settle();
+    const bar = wrapper.find("section[aria-label='Active filters']");
+    expect(bar.findAll("h3").map((h) => h.text())).toEqual([
+      "Collections",
+      "Subpopulations",
+    ]);
+    expect(bar.findAll("li").map((li) => li.text())).toEqual([
+      "Status: Active , remove filter",
+      "Status: Planned , remove filter",
+      "Status: Open , remove filter",
+    ]);
+  });
+
+  it("clears the selection when its chip is removed, and only that one", async () => {
+    const wrapper = mountPage([
+      chart({ selected: ["Active", "Planned"] }),
+      pivot(),
+    ]);
+    await settle();
+    expect(totalOf(wrapper, "Design by Countries")).toBe(20);
+
+    await click(
+      wrapper
+        .findAll("section[aria-label='Active filters'] button")
+        .find((b) => b.text().startsWith("Status: Active"))!.element
+    );
+    expect(lastPanels(wrapper)).toEqual([
+      chart({ selected: ["Planned"] }),
+      pivot(),
+    ]);
+    expect(totalOf(wrapper, "Design by Countries")).toBe(8);
+
+    await click(
+      wrapper.find("section[aria-label='Active filters'] button").element
+    );
+    expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
+    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+    expect(wrapper.find("section[aria-label='Active filters']").exists()).toBe(
+      false
+    );
+  });
+});
+
+describe("changing and removing panels", () => {
+  it("drops the panel's own selections when its dimension changes", async () => {
+    const wrapper = mountPage([chart({ selected: ["Active"] }), pivot()]);
+    await settle();
+    expect(totalOf(wrapper, "Design by Countries")).toBe(12);
+
+    await pageButton(wrapper, "Change dimension").trigger("click");
+    await settle();
+    await click(inDialog("Design"));
+    await click(inDialog("Change"));
+
+    expect(lastPanels(wrapper)).toEqual([
+      chart({
+        dimension: { rootTableId: "Collections", path: ["design"] },
+        view: "chart",
+      }),
+      pivot(),
+    ]);
+    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+  });
+
+  it("removes a panel", async () => {
+    const wrapper = mountPage([chart(), pivot()]);
+    await settle();
+    await pageButton(wrapper, "Remove panel").trigger("click");
+    expect(lastPanels(wrapper)).toEqual([pivot()]);
+    expect(wrapper.findAll("section[aria-label='Status']")).toHaveLength(0);
+  });
+});
+
+describe("loading the tree", () => {
+  const children =
+    (calls: { count: number }, failFirst: boolean) =>
+    async (node: INavigationNode) => {
+      calls.count++;
+      if (failFirst && calls.count === 1) throw new Error("Table is busy");
+      return loadSampleChildren(node);
+    };
+
+  it("loads a ref once, however often it is opened", async () => {
+    const calls = { count: 0 };
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const wrapper = mountPage([], {
+      loadChildren: async (node) => {
+        calls.count++;
+        await held;
+        return loadSampleChildren(node);
+      },
+    });
+    await pageButton(wrapper, "Add panel").trigger("click");
+    await settle();
+    await click(radio("Chart"));
+    await click(radio("Collections"));
+    await click(inDialog("Subpopulations"));
+    await click(inDialog("Subpopulations"));
+    await click(inDialog("Subpopulations"));
+    release();
+    await settle();
+    expect(calls.count).toBe(1);
+    expect(dialog().textContent).toContain("Status");
+  });
+
+  it("shows the failure on the ref and loads again on try again", async () => {
+    const calls = { count: 0 };
+    const wrapper = mountPage([], { loadChildren: children(calls, true) });
+    await pageButton(wrapper, "Add panel").trigger("click");
+    await settle();
+    await click(radio("Chart"));
+    await click(radio("Collections"));
+    await click(inDialog("Subpopulations"));
+    expect(dialog().querySelector("[role=alert]")?.textContent).toContain(
+      "Table is busy"
+    );
+    await click(inDialog("Try again"));
+    expect(calls.count).toBe(2);
+    expect(dialog().querySelector("[role=alert]")).toBeNull();
+    expect(dialog().textContent).toContain("Status");
+  });
+});
