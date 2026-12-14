@@ -25,25 +25,25 @@ public class TestColumnTypeValidation {
     try {
       HYPERLINK.validate("test");
     } catch (MolgenisException e) {
-      assertEquals("Validation failed: test is not valid HYPERLINK", e.getMessage());
+      assertEquals("Validation failed: 'test' is not valid HYPERLINK", e.getMessage());
     }
     try {
       HYPERLINK.validate("test.com/");
     } catch (MolgenisException e) {
-      assertEquals("Validation failed: test.com/ is not valid HYPERLINK", e.getMessage());
+      assertEquals("Validation failed: 'test.com/' is not valid HYPERLINK", e.getMessage());
     }
     try {
       HYPERLINK.validate("https://test.com/{invalid_brackets}");
     } catch (MolgenisException e) {
       assertEquals(
-          "Validation failed: https://test.com/{invalid_brackets} is not valid HYPERLINK",
+          "Validation failed: 'https://test.com/{invalid_brackets}' is not valid HYPERLINK",
           e.getMessage());
     }
     try {
       HYPERLINK.validate("https://test.com/no space allowed");
     } catch (MolgenisException e) {
       assertEquals(
-          "Validation failed: https://test.com/no space allowed is not valid HYPERLINK",
+          "Validation failed: 'https://test.com/no space allowed' is not valid HYPERLINK",
           e.getMessage());
     }
 
