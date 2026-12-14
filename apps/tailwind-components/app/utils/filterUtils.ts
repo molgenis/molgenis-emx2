@@ -1,4 +1,7 @@
-import type { IColumn, columnValue } from "../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  columnValue,
+} from "../../../metadata-utils/src/types";
 import type { IFilterValue } from "../../types/filters";
 import type { CountedOption } from "./fetchCounts";
 
@@ -117,17 +120,17 @@ export function navDepth(ct: string): 1 | 2 {
 }
 
 export function shouldExcludeSelfRef(
-  col: IColumn,
+  col: ColumnMetadata,
   parentTableId: string
 ): boolean {
   return col.refTableId === parentTableId;
 }
 
-export function isExcludedColumn(col: IColumn): boolean {
+export function isExcludedColumn(col: ColumnMetadata): boolean {
   return EXCLUDED_COLUMN_TYPES.has(col.columnType) || col.id.startsWith("mg_");
 }
 
-export function computeDefaultFilters(columns: IColumn[]): string[] {
+export function computeDefaultFilters(columns: ColumnMetadata[]): string[] {
   return columns
     .filter(
       (col) =>
@@ -138,7 +141,7 @@ export function computeDefaultFilters(columns: IColumn[]): string[] {
 
 export function treeSelectionToFilterValue(
   selected: string[],
-  column: IColumn,
+  column: ColumnMetadata,
   options: CountedOption[]
 ): IFilterValue | undefined {
   if (selected.length === 0) return undefined;

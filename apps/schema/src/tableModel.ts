@@ -1,6 +1,6 @@
-import type { IColumn } from "metadata-utils";
+import type { ColumnMetadata } from "metadata-utils";
 
-export interface EditorColumn extends Omit<Partial<IColumn>, "table"> {
+export interface EditorColumn extends Omit<Partial<ColumnMetadata>, "table"> {
   table: string;
 }
 

@@ -1,6 +1,6 @@
 import { expect, it, describe } from "vitest";
 import { isFieldDisabled } from "../../../app/utils/isFieldDisabled";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 
 describe("isFieldDisabled", () => {
   it("should return true if column is readonly", () => {
@@ -11,7 +11,7 @@ describe("isFieldDisabled", () => {
       key: 0,
       columnType: "TEXT",
       label: "col label",
-    } as IColumn;
+    } as ColumnMetadata;
     expect(isFieldDisabled(rowKey, column)).toBe(true);
   });
 
@@ -23,7 +23,7 @@ describe("isFieldDisabled", () => {
       key: 0,
       columnType: "AUTO_ID",
       label: "col label",
-    } as IColumn;
+    } as ColumnMetadata;
     expect(isFieldDisabled(rowKey, column)).toBe(true);
   });
 
@@ -36,7 +36,7 @@ describe("isFieldDisabled", () => {
       columnType: "STRING",
       label: "col label",
       computed: "firstName + ' ' + lastName",
-    } as IColumn;
+    } as ColumnMetadata;
     expect(isFieldDisabled(rowKey, column)).toBe(true);
   });
 
@@ -48,7 +48,7 @@ describe("isFieldDisabled", () => {
       key: 1,
       columnType: "TEXT",
       label: "col label",
-    } as IColumn;
+    } as ColumnMetadata;
     expect(isFieldDisabled(rowKey, column)).toBe(true);
   });
 
@@ -60,7 +60,7 @@ describe("isFieldDisabled", () => {
       key: 0,
       columnType: "TEXT",
       label: "col label",
-    } as IColumn;
+    } as ColumnMetadata;
     expect(isFieldDisabled(rowKey, column)).toBe(false);
   });
 
@@ -72,7 +72,7 @@ describe("isFieldDisabled", () => {
       key: 1,
       columnType: "TEXT",
       label: "col label",
-    } as IColumn;
+    } as ColumnMetadata;
     expect(isFieldDisabled(rowKey, column)).toBe(false);
   });
 });

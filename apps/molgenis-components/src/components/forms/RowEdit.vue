@@ -30,7 +30,7 @@
 </template>
 
 <script lang="ts">
-import { IColumn, ITableMetaData } from "metadata-utils";
+import { ColumnMetadata, ITableMetaData } from "metadata-utils";
 import constants from "../constants.js";
 import { deepClone } from "../utils";
 import FormInput from "./FormInput.vue";
@@ -119,7 +119,7 @@ export default {
     shownColumnsWithoutMeta() {
       const columnsWithoutMeta = this?.tableMetaData?.columns
         ? this.tableMetaData.columns.filter(
-            (column: IColumn) =>
+            (column: ColumnMetadata) =>
               !column.id?.startsWith("mg_") && column.id !== "_mg_top_of_form"
           )
         : [];
@@ -127,7 +127,7 @@ export default {
     },
   },
   methods: {
-    showColumn(column: IColumn) {
+    showColumn(column: ColumnMetadata) {
       if (column.refLinkId) {
         return this.internalValues[column.refLinkId];
       } else {
@@ -141,7 +141,7 @@ export default {
         );
       }
     },
-    isVisible(column: IColumn) {
+    isVisible(column: ColumnMetadata) {
       try {
         return isColumnVisible(
           column,
@@ -155,7 +155,7 @@ export default {
       }
     },
     applyComputed() {
-      this.tableMetaData.columns.forEach((column: IColumn) => {
+      this.tableMetaData.columns.forEach((column: ColumnMetadata) => {
         if (column.computed && column.columnType !== AUTO_ID) {
           try {
             this.internalValues[column.id] = executeExpression(
@@ -172,9 +172,9 @@ export default {
       });
     },
     //update reflink filters and reset values if reflink changes
-    async updateRefLinks(changedColumn: IColumn) {
+    async updateRefLinks(changedColumn: ColumnMetadata) {
       const refLinkColumns = this.tableMetaData.columns.filter(
-        (col: IColumn) =>
+        (col: ColumnMetadata) =>
           this.internalValues[changedColumn.id] &&
           col.refLinkId === changedColumn.id
       );
@@ -183,7 +183,7 @@ export default {
           (table: ITableMetaData) => table.id === refLinkColumn.refTableId
         );
         const overlappingRefColumns = refTable.columns.filter(
-          (col: IColumn) =>
+          (col: ColumnMetadata) =>
             col.key === 1 && col.refTableId === changedColumn.refTableId
         );
         for (const overlappingKey of overlappingRefColumns) {
@@ -202,7 +202,7 @@ export default {
         }
       }
     },
-    handleModelValueUpdate(newValue: any, column: IColumn) {
+    handleModelValueUpdate(newValue: any, column: ColumnMetadata) {
       this.internalValues[column.id] = newValue;
       this.updateRefLinks(column);
       this.onValuesUpdate();
@@ -221,7 +221,7 @@ export default {
     },
   },
   created() {
-    this.tableMetaData.columns.forEach((column: IColumn) => {
+    this.tableMetaData.columns.forEach((column: ColumnMetadata) => {
       if (
         this.applyDefaultValues &&
         column.defaultValue &&

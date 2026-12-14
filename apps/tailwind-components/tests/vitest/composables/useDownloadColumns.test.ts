@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ref } from "vue";
 import { useDownloadColumns } from "../../../app/composables/useDownloadColumns";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 
-function col(id: string, extra: Partial<IColumn> = {}): IColumn {
-  return { id, label: id, columnType: "STRING", ...extra } as IColumn;
+function col(id: string, extra: Partial<ColumnMetadata> = {}): ColumnMetadata {
+  return { id, label: id, columnType: "STRING", ...extra } as ColumnMetadata;
 }
 
 const pet = col("petName");

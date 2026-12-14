@@ -1,6 +1,6 @@
 import gql from "graphql-tag";
 import { deepClone } from "molgenis-components";
-import type { IColumn, ITableMetaData } from "metadata-utils";
+import type { ColumnMetadata, ITableMetaData } from "metadata-utils";
 import { isCrossSchemaSubclass, isRootTable } from "./inheritSchema";
 
 export const schemaQuery = gql`
@@ -180,7 +180,7 @@ export function convertToPascalCase(string: string): string {
 }
 
 export function getLocalizedLabel(
-  tableOrColumnMetadata: ITableMetaData | IColumn,
+  tableOrColumnMetadata: ITableMetaData | ColumnMetadata,
   locale?: string
 ): string {
   let label;
@@ -201,7 +201,7 @@ export function getLocalizedLabel(
 }
 
 export function getLocalizedDescription(
-  tableOrColumnMetadata: ITableMetaData | IColumn,
+  tableOrColumnMetadata: ITableMetaData | ColumnMetadata,
   locale: string
 ): string | undefined {
   if (tableOrColumnMetadata.descriptions) {

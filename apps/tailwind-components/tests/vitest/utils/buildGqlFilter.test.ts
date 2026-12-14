@@ -1,16 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { buildGraphQLFilter } from "../../../app/utils/buildGqlFilter";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { IFilterValue } from "../../../types/filters";
 import { stringColumn as nameColumn, makeColumn } from "../fixtures/columns";
 
-const orderColumn: IColumn = makeColumn({
+const orderColumn: ColumnMetadata = makeColumn({
   id: "order",
   columnType: "REF",
   label: "Order",
   refTableId: "Order",
 });
-const userColumn: IColumn = makeColumn({
+const userColumn: ColumnMetadata = makeColumn({
   id: "user",
   columnType: "REF",
   label: "User",
@@ -19,7 +19,7 @@ const userColumn: IColumn = makeColumn({
 
 describe("buildGraphQLFilter", () => {
   it("builds nested filter for 3-level path", () => {
-    const columns: IColumn[] = [orderColumn];
+    const columns: ColumnMetadata[] = [orderColumn];
     const filters = new Map<string, IFilterValue>([
       ["order.pet.category", { operator: "equals", value: { name: "dogs" } }],
     ]);
@@ -30,7 +30,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("builds nested filter for 2-level path", () => {
-    const columns: IColumn[] = [orderColumn];
+    const columns: ColumnMetadata[] = [orderColumn];
     const filters = new Map<string, IFilterValue>([
       ["order.status", { operator: "like", value: ["active"] }],
     ]);
@@ -41,7 +41,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("builds nested filter for 4-level path", () => {
-    const columns: IColumn[] = [userColumn];
+    const columns: ColumnMetadata[] = [userColumn];
     const filters = new Map<string, IFilterValue>([
       [
         "user.address.city.country",
@@ -59,7 +59,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("combines multiple nested filters at different depths", () => {
-    const columns: IColumn[] = [orderColumn, userColumn];
+    const columns: ColumnMetadata[] = [orderColumn, userColumn];
     const filters = new Map<string, IFilterValue>([
       ["order.pet.category", { operator: "equals", value: { name: "dogs" } }],
       ["user.name", { operator: "like", value: ["John"] }],
@@ -72,7 +72,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("handles nested filters with between operator", () => {
-    const columns: IColumn[] = [orderColumn];
+    const columns: ColumnMetadata[] = [orderColumn];
     const filters = new Map<string, IFilterValue>([
       ["order.price", { operator: "between", value: [[10, 100]] }],
     ]);
@@ -83,7 +83,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("handles nested filters with equals operator for ref arrays", () => {
-    const columns: IColumn[] = [orderColumn];
+    const columns: ColumnMetadata[] = [orderColumn];
     const filters = new Map<string, IFilterValue>([
       [
         "order.pet.category",
@@ -102,7 +102,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("ignores filters for unknown root columns", () => {
-    const columns: IColumn[] = [orderColumn];
+    const columns: ColumnMetadata[] = [orderColumn];
     const filters = new Map<string, IFilterValue>([
       ["unknown.pet.category", { operator: "equals", value: { name: "dogs" } }],
     ]);
@@ -111,7 +111,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("builds simple filter without nesting", () => {
-    const columns: IColumn[] = [nameColumn];
+    const columns: ColumnMetadata[] = [nameColumn];
     const filters = new Map<string, IFilterValue>([
       ["name", { operator: "like", value: ["John"] }],
     ]);
@@ -122,7 +122,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("includes search in filter", () => {
-    const columns: IColumn[] = [nameColumn];
+    const columns: ColumnMetadata[] = [nameColumn];
     const filters = new Map<string, IFilterValue>([
       ["name", { operator: "like", value: ["John"] }],
     ]);
@@ -173,7 +173,7 @@ describe("buildGraphQLFilter", () => {
     ["notNull", { name: { is_null: false } }],
     ["isNull", { name: { is_null: true } }],
   ] as const)("builds %s filter", (operator, expected) => {
-    const columns: IColumn[] = [nameColumn];
+    const columns: ColumnMetadata[] = [nameColumn];
     const filters = new Map<string, IFilterValue>([
       ["name", { operator, value: null }],
     ]);
@@ -182,7 +182,9 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("passes UUID equals filter through", () => {
-    const columns: IColumn[] = [{ id: "id", columnType: "UUID", label: "ID" }];
+    const columns: ColumnMetadata[] = [
+      { id: "id", columnType: "UUID", label: "ID" },
+    ];
     const filters = new Map<string, IFilterValue>([
       ["id", { operator: "equals", value: "550e8400" }],
     ]);
@@ -191,7 +193,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("unwraps ref objects for 'equals' operator with array of objects", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "type", columnType: "REF", label: "Type", refTableId: "Type" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -205,7 +207,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("keeps plain string values for 'equals' operator with array of strings", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "type", columnType: "STRING", label: "Type" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -216,7 +218,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("unwraps ref object for 'equals' operator", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         id: "category",
         columnType: "REF",
@@ -232,7 +234,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("uses _match_any_including_children for ONTOLOGY columns", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         id: "tags",
         columnType: "ONTOLOGY_ARRAY",
@@ -250,7 +252,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("uses _match_any_including_children for multiple ONTOLOGY values", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         id: "tags",
         columnType: "ONTOLOGY",
@@ -280,7 +282,7 @@ describe("buildGraphQLFilter", () => {
       value: ["All ages"],
     });
 
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       {
         id: "collectionEvents",
         columnType: "REF_ARRAY",
@@ -301,7 +303,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("converts BOOL string 'true' to boolean equals true", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "active", columnType: "BOOL", label: "Active" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -312,7 +314,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("converts BOOL string 'false' to boolean equals false", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "active", columnType: "BOOL", label: "Active" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -323,7 +325,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("converts BOOL '_null_' to isNull filter", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "active", columnType: "BOOL", label: "Active" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -334,7 +336,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("combines BOOL values and null into root-level _or filter", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "active", columnType: "BOOL", label: "Active" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -347,7 +349,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("combines BOOL true and false into equals array", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "active", columnType: "BOOL", label: "Active" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -369,7 +371,7 @@ describe("buildGraphQLFilter", () => {
   ])(
     "BOOL_ARRAY %s builds the same shape as BOOL",
     (_name, chosen, expected) => {
-      const columns: IColumn[] = [
+      const columns: ColumnMetadata[] = [
         { id: "active", columnType: "BOOL_ARRAY", label: "Active" },
       ];
       const filters = new Map<string, IFilterValue>([
@@ -380,7 +382,7 @@ describe("buildGraphQLFilter", () => {
   );
 
   it("uses equals with name key for RADIO with refTableId and plain string values", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "status",
         columnType: "RADIO",
@@ -398,7 +400,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("uses equals with name key for CHECKBOX with refTableId and plain string values", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "color",
         columnType: "CHECKBOX",
@@ -416,7 +418,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("uses _or for RADIO with composite key objects (multi-value)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "status",
         columnType: "RADIO",
@@ -448,7 +450,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("uses _or for RADIO with composite key objects (single-value)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "category",
         columnType: "RADIO",
@@ -474,7 +476,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("uses _or for CHECKBOX with composite key objects", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "tags",
         columnType: "CHECKBOX",
@@ -500,7 +502,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("uses _match_any for nested RADIO path", () => {
-    const columns: IColumn[] = [orderColumn];
+    const columns: ColumnMetadata[] = [orderColumn];
     const columnTypeMap = new Map([["order.status", "RADIO"]]);
     const filters = new Map<string, IFilterValue>([
       ["order.status", { operator: "equals", value: ["active"] }],
@@ -512,7 +514,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("generates equals filter for RADIO with refTableId", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "category",
         columnType: "RADIO",
@@ -529,7 +531,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("generates equals filter for CHECKBOX with refTableId", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "colors",
         columnType: "CHECKBOX",
@@ -546,7 +548,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("generates _match_any filter for RADIO without refTableId", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({ id: "status", columnType: "RADIO" }),
     ];
     const filters = new Map<string, IFilterValue>([
@@ -557,7 +559,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("nested REF text path like: collectionEvents.name produces no double-name", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "collectionEvents",
         columnType: "REF_ARRAY",
@@ -574,7 +576,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("nested REF text path equals: collectionEvents.name produces no double-name", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "collectionEvents",
         columnType: "REF_ARRAY",
@@ -594,7 +596,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("REF single-key plain string uses equals with name key (mirrors RADIO)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "category",
         columnType: "REF",
@@ -612,7 +614,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("REF composite key objects use _or (mirrors RADIO composite)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "category",
         columnType: "REF",
@@ -644,7 +646,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("REF_ARRAY single-key plain string uses equals with name key (mirrors RADIO)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "tags",
         columnType: "REF_ARRAY",
@@ -662,7 +664,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("REFBACK single-key plain string uses equals with name key (mirrors RADIO)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "events",
         columnType: "REFBACK",
@@ -715,7 +717,7 @@ describe("buildGraphQLFilter", () => {
   ] as const)(
     "between: %s send one flat even list",
     (_name, ranges, expected) => {
-      const columns: IColumn[] = [
+      const columns: ColumnMetadata[] = [
         { id: "age", columnType: "INT", label: "Age" },
       ];
       const filters = new Map<string, IFilterValue>([
@@ -731,7 +733,9 @@ describe("buildGraphQLFilter", () => {
   );
 
   it("between with no ranges produces no filter entry", () => {
-    const columns: IColumn[] = [{ id: "age", columnType: "INT", label: "Age" }];
+    const columns: ColumnMetadata[] = [
+      { id: "age", columnType: "INT", label: "Age" },
+    ];
     const filters = new Map<string, IFilterValue>([
       ["age", { operator: "between", value: [] }],
     ]);
@@ -739,7 +743,9 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("between with [null, null] produces no filter entry", () => {
-    const columns: IColumn[] = [{ id: "age", columnType: "INT", label: "Age" }];
+    const columns: ColumnMetadata[] = [
+      { id: "age", columnType: "INT", label: "Age" },
+    ];
     const filters = new Map<string, IFilterValue>([
       ["age", { operator: "between", value: [[null, null]] }],
     ]);
@@ -748,7 +754,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("equals with empty array produces { equals: [] }", () => {
-    const columns: IColumn[] = [nameColumn];
+    const columns: ColumnMetadata[] = [nameColumn];
     const filters = new Map<string, IFilterValue>([
       ["name", { operator: "equals", value: [] }],
     ]);
@@ -757,7 +763,9 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("H3: INT between [1, 10] produces { age: { between: [1, 10] } }", () => {
-    const columns: IColumn[] = [{ id: "age", columnType: "INT", label: "Age" }];
+    const columns: ColumnMetadata[] = [
+      { id: "age", columnType: "INT", label: "Age" },
+    ];
     const filters = new Map<string, IFilterValue>([
       ["age", { operator: "between", value: [[1, 10]] }],
     ]);
@@ -766,7 +774,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("H3: NON_NEGATIVE_INT between [0, 100] produces { count: { between: [0, 100] } }", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "count", columnType: "NON_NEGATIVE_INT", label: "Count" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -777,7 +785,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("H3: DATETIME between two ISO strings produces { between: [min, max] }", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "createdAt", columnType: "DATETIME", label: "Created At" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -798,7 +806,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("H3: between with only min [2, null] produces 2-element array { between: [2, null] } (regression: open-ended range must not collapse to 1-element [2])", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "score", columnType: "DECIMAL", label: "Score" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -809,7 +817,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("H3: between with only max [null, 5] produces 2-element array { between: [null, 5] }", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "score", columnType: "DECIMAL", label: "Score" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -820,7 +828,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("H3: STRING_ARRAY like filter produces { tags: { like: ['a', 'b'] } }", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "tags", columnType: "STRING_ARRAY", label: "Tags" },
     ];
     const filters = new Map<string, IFilterValue>([
@@ -831,7 +839,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("SELECT single-key plain string uses equals with name key (mirrors REF)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "contactPoint",
         columnType: "SELECT",
@@ -849,7 +857,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("MULTISELECT single-key plain string uses equals with name key (mirrors REF_ARRAY)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "tags",
         columnType: "MULTISELECT",
@@ -867,7 +875,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("SELECT composite key objects use _or (mirrors REF composite)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "contactPoint",
         columnType: "SELECT",
@@ -899,7 +907,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("SELECT single-key non-name pk objects use equals with key objects (bug fix: non-name pk)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "selectType",
         columnType: "SELECT",
@@ -923,7 +931,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("MULTISELECT single-key non-name pk objects use equals with key objects (bug fix)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "tags",
         columnType: "MULTISELECT",
@@ -941,7 +949,7 @@ describe("buildGraphQLFilter", () => {
   });
 
   it("RADIO single-key non-name pk objects use _or (existing object branch)", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       makeColumn({
         id: "radioType",
         columnType: "RADIO",

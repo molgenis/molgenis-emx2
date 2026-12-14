@@ -1,6 +1,6 @@
-import type { IColumn } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../metadata-utils/src/types";
 
-export function isRefLikeDetail(cellDetailColumn: IColumn) {
+export function isRefLikeDetail(cellDetailColumn: ColumnMetadata) {
   const type = cellDetailColumn.columnType;
   return (
     type === "REF" ||

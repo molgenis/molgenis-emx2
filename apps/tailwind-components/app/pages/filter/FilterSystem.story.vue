@@ -47,7 +47,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type {
   UseFilters,
   IFilterValue,
@@ -62,7 +62,7 @@ import { buildGraphQLFilter } from "../../utils/buildGqlFilter";
 import { formatFilterValue } from "../../utils/formatFilterValue";
 import { buildLabelMap } from "../../composables/useFilters";
 
-const columns: IColumn[] = [
+const columns: ColumnMetadata[] = [
   {
     id: "species",
     name: "species",
@@ -70,7 +70,7 @@ const columns: IColumn[] = [
     columnType: "ONTOLOGY",
     table: "Samples",
     position: 1,
-  } as IColumn,
+  } as ColumnMetadata,
   {
     id: "available",
     name: "available",
@@ -78,7 +78,7 @@ const columns: IColumn[] = [
     columnType: "BOOL",
     table: "Samples",
     position: 2,
-  } as IColumn,
+  } as ColumnMetadata,
   {
     id: "status",
     name: "status",
@@ -86,7 +86,7 @@ const columns: IColumn[] = [
     columnType: "CHECKBOX",
     table: "Samples",
     position: 3,
-  } as IColumn,
+  } as ColumnMetadata,
   {
     id: "age",
     name: "age",
@@ -94,7 +94,7 @@ const columns: IColumn[] = [
     columnType: "INT",
     table: "Samples",
     position: 4,
-  } as IColumn,
+  } as ColumnMetadata,
   {
     id: "name",
     name: "name",
@@ -102,7 +102,7 @@ const columns: IColumn[] = [
     columnType: "STRING",
     table: "Samples",
     position: 5,
-  } as IColumn,
+  } as ColumnMetadata,
   {
     id: "owner",
     name: "owner",
@@ -111,7 +111,7 @@ const columns: IColumn[] = [
     refTableId: "Persons",
     table: "Samples",
     position: 6,
-  } as IColumn,
+  } as ColumnMetadata,
 ];
 
 const mockCounts: Record<string, CountedOption[]> = {
@@ -210,7 +210,7 @@ const visibleFilterIdsRef = ref<string[]>([
   "age",
   "name",
 ]);
-const columnsRef = ref<IColumn[]>(columns);
+const columnsRef = ref<ColumnMetadata[]>(columns);
 
 const gqlFilter = computed<IGraphQLFilter>(() =>
   buildGraphQLFilter(filterStatesRef.value, columns, searchValueRef.value)
@@ -225,7 +225,7 @@ const activeFilters = computed<ActiveFilter[]>(() => {
       column?.label ?? column?.id ?? columnId,
     ];
     const effectiveColumn =
-      column ?? ({ id: columnId, columnType: "STRING" } as IColumn);
+      column ?? ({ id: columnId, columnType: "STRING" } as ColumnMetadata);
     const optionLabels = buildLabelMap(effectiveColumn, null);
     const { displayValue, values } = formatFilterValue(
       filterValue,
@@ -291,7 +291,7 @@ function isCountLoading(columnId: string) {
 const collapsedRef = ref(new Set<string>());
 const showCountError = ref(false);
 
-const visibleColumns = computed<IColumn[]>(() =>
+const visibleColumns = computed<ColumnMetadata[]>(() =>
   visibleFilterIdsRef.value.map((id) => {
     const flat = columnsRef.value.find((col) => col.id === id);
     if (flat) return flat;
@@ -300,10 +300,11 @@ const visibleColumns = computed<IColumn[]>(() =>
       id,
       name: id,
       label: nested?.labelParts?.join(" / ") ?? id,
-      columnType: (nested?.columnType ?? "STRING") as IColumn["columnType"],
+      columnType: (nested?.columnType ??
+        "STRING") as ColumnMetadata["columnType"],
       table: "Samples",
       position: 0,
-    } as IColumn;
+    } as ColumnMetadata;
   })
 );
 

@@ -129,7 +129,7 @@
 </style>
 
 <script setup lang="ts">
-import type { IColumn } from "metadata-utils";
+import type { ColumnMetadata } from "metadata-utils";
 import { computed, ref } from "vue";
 import Client from "../../client/client";
 import { INewClient } from "../../client/IClient";
@@ -144,7 +144,7 @@ const props = withDefaults(
   defineProps<{
     canView: boolean;
     schemaId: string;
-    allColumns: IColumn[];
+    allColumns: ColumnMetadata[];
     tableId: string;
     minimumValue?: number;
     graphqlFilter?: Record<string, any>;
@@ -172,17 +172,20 @@ const client = ref<INewClient>(Client.newClient(props.schemaId));
 
 const sumFieldOptions = computed(() => {
   return props.allColumns
-    .filter((column: IColumn) => {
+    .filter((column: ColumnMetadata) => {
       return AGG_FIELD_TYPES.includes(column.columnType);
     })
-    .map((column: IColumn) => column.id);
+    .map((column: ColumnMetadata) => column.id);
 });
 
 const optionsById = computed(() => {
-  return props.allColumns.reduce((accum: Record<string, IColumn>, column) => {
-    accum[column.id] = column;
-    return accum;
-  }, {});
+  return props.allColumns.reduce(
+    (accum: Record<string, ColumnMetadata>, column) => {
+      accum[column.id] = column;
+      return accum;
+    },
+    {}
+  );
 });
 
 initialize();
@@ -237,7 +240,7 @@ async function fetchData() {
     });
 }
 
-async function getPrimaryKeyColumn(column: IColumn) {
+async function getPrimaryKeyColumn(column: ColumnMetadata) {
   if (column.columnType.startsWith("ONTOLOGY")) {
     return "name";
   }
@@ -289,7 +292,7 @@ function addItem(item: Record<string, any>) {
   }
 }
 
-function getLabel(column: IColumn, item: Record<string, any>) {
+function getLabel(column: ColumnMetadata, item: Record<string, any>) {
   const result = item[column.id];
   if (!result) {
     return "not specified";
@@ -303,7 +306,7 @@ function getLabel(column: IColumn, item: Record<string, any>) {
 function initialize() {
   if (props.allColumns.length > 0) {
     refColumns.value = getRefTypeColumns(
-      props.allColumns as IColumn[],
+      props.allColumns as ColumnMetadata[],
       props.canView
     );
   }
@@ -314,16 +317,19 @@ function initialize() {
   }
 }
 
-function getRefTypeColumns(columns: IColumn[], canView: boolean): string[] {
+function getRefTypeColumns(
+  columns: ColumnMetadata[],
+  canView: boolean
+): string[] {
   return columns
-    .filter((column: IColumn) => {
+    .filter((column: ColumnMetadata) => {
       return (
         (column.columnType.startsWith("REF") && canView) ||
         column.columnType.startsWith("ONTOLOGY") ||
         (column.columnType === "RADIO" && canView)
       );
     })
-    .map((column: IColumn) => column.id);
+    .map((column: ColumnMetadata) => column.id);
 }
 </script>
 

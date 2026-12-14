@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import { type UseForm } from "../../composables/useForm";
 import { isFieldDisabled } from "../../utils/isFieldDisabled";
 import Field from "../Field.vue";
 
 const props = defineProps<{
   form: UseForm;
-  column: IColumn;
+  column: ColumnMetadata;
 }>();
 
 const isRequiredColumn = computed(

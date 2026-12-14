@@ -4,15 +4,15 @@ import {
   treeSelectionToFilterValue,
 } from "../../../app/utils/filterUtils";
 import type { IFilterValue } from "../../../types/filters";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { CountedOption } from "../../../app/utils/fetchCounts";
 
-const ontologyColumn: IColumn = {
+const ontologyColumn: ColumnMetadata = {
   columnType: "ONTOLOGY",
   id: "disease",
   label: "Disease",
 };
-const radioColumn: IColumn = {
+const radioColumn: ColumnMetadata = {
   columnType: "RADIO",
   id: "status",
   label: "Status",
@@ -105,7 +105,7 @@ describe("treeSelectionToFilterValue", () => {
   });
 
   it("returns keyObject array for REF column with single-key keyObjects where key is not name (bug fix)", () => {
-    const selectColumn: IColumn = {
+    const selectColumn: ColumnMetadata = {
       columnType: "SELECT",
       id: "selectType",
       label: "Select Type",
@@ -126,7 +126,7 @@ describe("treeSelectionToFilterValue", () => {
   });
 
   it("returns keyObject for RADIO with single-key non-name pk (bug fix)", () => {
-    const radioColumnWithRef: IColumn = {
+    const radioColumnWithRef: ColumnMetadata = {
       columnType: "RADIO",
       id: "radioType",
       label: "Radio Type",

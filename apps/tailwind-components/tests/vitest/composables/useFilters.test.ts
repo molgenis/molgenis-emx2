@@ -2,7 +2,7 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { reactive, ref, nextTick } from "vue";
 import { flushPromises } from "@vue/test-utils";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 
 vi.mock("../../../app/composables/fetchGraphql", () => ({
   default: vi.fn().mockResolvedValue({}),
@@ -42,31 +42,31 @@ import {
 } from "../../../app/composables/useFilters";
 import { computeDefaultFilters } from "../../../app/utils/filterUtils";
 
-const ontologyColumn: IColumn = {
+const ontologyColumn: ColumnMetadata = {
   id: "status",
   label: "Status",
   columnType: "ONTOLOGY",
 };
 
-const intColumn: IColumn = {
+const intColumn: ColumnMetadata = {
   id: "age",
   label: "Age",
   columnType: "INT",
 };
 
-const stringColumn: IColumn = {
+const stringColumn: ColumnMetadata = {
   id: "name",
   label: "Name",
   columnType: "STRING",
 };
 
-const boolColumn: IColumn = {
+const boolColumn: ColumnMetadata = {
   id: "active",
   label: "Active",
   columnType: "BOOL",
 };
 
-const allColumns: IColumn[] = [
+const allColumns: ColumnMetadata[] = [
   ontologyColumn,
   intColumn,
   stringColumn,
@@ -204,8 +204,8 @@ describe("useFilters — activeFilters computation", () => {
   });
 
   it("falls back to columnId as labelParts when column has no label", () => {
-    const columns = ref<IColumn[]>([
-      { id: "status", columnType: "ONTOLOGY" } as IColumn,
+    const columns = ref<ColumnMetadata[]>([
+      { id: "status", columnType: "ONTOLOGY" } as ColumnMetadata,
     ]);
     const { activeFilters, setFilter } = useFilters(columns, {
       schemaId: "test",
@@ -247,21 +247,21 @@ describe("useFilters — gqlFilter computation", () => {
   });
 });
 
-const refColumn: IColumn = {
+const refColumn: ColumnMetadata = {
   id: "category",
   label: "Category",
   columnType: "REF",
   refTableId: "Category",
 };
 
-const selectColumn: IColumn = {
+const selectColumn: ColumnMetadata = {
   id: "contactPoint",
   label: "Contact Point",
   columnType: "SELECT",
   refTableId: "Persons",
 };
 
-const multiselectColumn: IColumn = {
+const multiselectColumn: ColumnMetadata = {
   id: "tags",
   label: "Tags",
   columnType: "MULTISELECT",
@@ -349,7 +349,7 @@ describe("useFilters — visibility management", () => {
 describe("useFilters — URL sync", () => {
   it("reads initial filters from URL", () => {
     makeUrlSync({ status: "active" });
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { filterStates } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -360,7 +360,7 @@ describe("useFilters — URL sync", () => {
 
   it("setFilter updates URL", () => {
     const { replaceCalls } = makeUrlSync();
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { setFilter } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -386,7 +386,7 @@ describe("useFilters — URL sync", () => {
 
   it("clearFilters removes filter params from URL", () => {
     const { replaceCalls } = makeUrlSync({ status: "active" });
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { clearFilters } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -402,7 +402,7 @@ describe("useFilters — URL sync", () => {
       page: "3",
       sort: "name",
     });
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { setFilter } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -416,7 +416,7 @@ describe("useFilters — URL sync", () => {
 
   it("setSearch writes mg_search to URL", () => {
     const { replaceCalls } = makeUrlSync();
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { setSearch } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -457,12 +457,12 @@ describe("useFilters — defaultFilters option", () => {
 
 describe("useFilters — visibleColumns synthesis", () => {
   it("returns real column for direct id and synthesized column for nested meta id", () => {
-    const countryColumn: IColumn = {
+    const countryColumn: ColumnMetadata = {
       id: "country",
       label: "Country",
       columnType: "ONTOLOGY",
     };
-    const columns = ref<IColumn[]>([countryColumn]);
+    const columns = ref<ColumnMetadata[]>([countryColumn]);
     const { visibleColumns, toggleFilter, registerNestedColumn } = useFilters(
       columns,
       {
@@ -524,12 +524,12 @@ describe("useFilters — nested column meta", () => {
   });
 
   it("gqlFilter for nested ontology uses columnTypeMap to produce _match_any_including_children", () => {
-    const refColumn: IColumn = {
+    const refColumn: ColumnMetadata = {
       id: "publisher",
       label: "Publisher",
       columnType: "REF",
       refTableId: "Organisation",
-    } as IColumn;
+    } as ColumnMetadata;
     const columns = ref([...allColumns, refColumn]);
     const { gqlFilter, setFilter, registerNestedColumn } = useFilters(columns, {
       schemaId: "test",
@@ -554,17 +554,17 @@ describe("useFilters — hydrateNestedFilters", () => {
     const { default: fetchTableMetadata } = await import(
       "../../../app/composables/fetchTableMetadata"
     );
-    const refColumn: IColumn = {
+    const refColumn: ColumnMetadata = {
       id: "publisher",
       label: "Publisher",
       columnType: "REF",
       refTableId: "Organisation",
-    } as IColumn;
-    const orgCountryColumn: IColumn = {
+    } as ColumnMetadata;
+    const orgCountryColumn: ColumnMetadata = {
       id: "country",
       label: "Country",
       columnType: "ONTOLOGY",
-    } as IColumn;
+    } as ColumnMetadata;
     vi.mocked(fetchTableMetadata).mockResolvedValue({
       columns: [orgCountryColumn],
     } as any);
@@ -589,14 +589,14 @@ describe("useFilters — hydrateNestedFilters", () => {
     );
     vi.mocked(fetchTableMetadata).mockClear();
 
-    const parentCol: IColumn = {
+    const parentCol: ColumnMetadata = {
       id: "a",
       label: "A",
       columnType: "REF",
       refTableId: "ATable",
-    } as IColumn;
+    } as ColumnMetadata;
 
-    const rawColumns = ref<IColumn[]>([]);
+    const rawColumns = ref<ColumnMetadata[]>([]);
     const { registerNestedColumn } = useFilters(rawColumns, {
       schemaId: "test",
       tableId: "table1",
@@ -617,17 +617,17 @@ describe("useFilters — hydrateNestedFilters", () => {
     const { default: fetchTableMetadata } = await import(
       "../../../app/composables/fetchTableMetadata"
     );
-    const subpopulationsColumn: IColumn = {
+    const subpopulationsColumn: ColumnMetadata = {
       id: "subpopulations",
       label: "Subpopulations",
       columnType: "REF",
       refTableId: "Subpopulations",
-    } as IColumn;
-    const ageGroupsColumn: IColumn = {
+    } as ColumnMetadata;
+    const ageGroupsColumn: ColumnMetadata = {
       id: "ageGroups",
       label: "Age Groups",
       columnType: "ONTOLOGY",
-    } as IColumn;
+    } as ColumnMetadata;
     vi.mocked(fetchTableMetadata).mockResolvedValue({
       columns: [ageGroupsColumn],
     } as any);
@@ -635,7 +635,7 @@ describe("useFilters — hydrateNestedFilters", () => {
     makeUrlSync({
       [MG_FILTERS_PARAM]: "subpopulations.ageGroups",
     });
-    const rawColumns = ref<IColumn[]>([]);
+    const rawColumns = ref<ColumnMetadata[]>([]);
 
     const { nestedColumnMeta } = useFilters(rawColumns, {
       schemaId: "catalogue-demo",
@@ -660,17 +660,17 @@ describe("useFilters — hydrateNestedFilters", () => {
     const { default: fetchTableMetadata } = await import(
       "../../../app/composables/fetchTableMetadata"
     );
-    const parentColumn: IColumn = {
+    const parentColumn: ColumnMetadata = {
       id: "parent",
       label: "Parent",
       columnType: "REF",
       refTableId: "ParentTable",
-    } as IColumn;
-    const refLeafColumn: IColumn = {
+    } as ColumnMetadata;
+    const refLeafColumn: ColumnMetadata = {
       id: "someRef",
       label: "Some Ref",
       columnType: "REF",
-    } as IColumn;
+    } as ColumnMetadata;
     vi.mocked(fetchTableMetadata).mockResolvedValue({
       columns: [refLeafColumn],
     } as any);
@@ -678,7 +678,7 @@ describe("useFilters — hydrateNestedFilters", () => {
     makeUrlSync({
       [MG_FILTERS_PARAM]: "parent.someRef",
     });
-    const rawColumns = ref<IColumn[]>([]);
+    const rawColumns = ref<ColumnMetadata[]>([]);
 
     const { nestedColumnMeta } = useFilters(rawColumns, {
       schemaId: "test",
@@ -701,17 +701,17 @@ describe("useFilters — hydrateNestedFilters", () => {
     const { default: fetchTableMetadata } = await import(
       "../../../app/composables/fetchTableMetadata"
     );
-    const parentColumn: IColumn = {
+    const parentColumn: ColumnMetadata = {
       id: "parent",
       label: "Parent",
       columnType: "REF",
       refTableId: "ParentTable",
-    } as IColumn;
-    const dateLeafColumn: IColumn = {
+    } as ColumnMetadata;
+    const dateLeafColumn: ColumnMetadata = {
       id: "someDate",
       label: "Some Date",
       columnType: "DATE",
-    } as IColumn;
+    } as ColumnMetadata;
     vi.mocked(fetchTableMetadata).mockResolvedValue({
       columns: [dateLeafColumn],
     } as any);
@@ -719,7 +719,7 @@ describe("useFilters — hydrateNestedFilters", () => {
     makeUrlSync({
       [MG_FILTERS_PARAM]: "parent.someDate",
     });
-    const rawColumns = ref<IColumn[]>([]);
+    const rawColumns = ref<ColumnMetadata[]>([]);
 
     const { nestedColumnMeta } = useFilters(rawColumns, {
       schemaId: "test",
@@ -762,7 +762,7 @@ describe("useFilters — AbortController per column", () => {
       }
     );
 
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -786,13 +786,13 @@ describe("useFilters — AbortController per column", () => {
 
 describe("useFilters — count integration", () => {
   it("getCountedOptions offers the values of an enum column without a query", () => {
-    const enumColumn: IColumn = {
+    const enumColumn: ColumnMetadata = {
       id: "status",
       label: "Status",
       columnType: "ENUM",
       allowedValues: ["open", "closed"],
     };
-    const columns = ref<IColumn[]>([enumColumn]);
+    const columns = ref<ColumnMetadata[]>([enumColumn]);
     const { getCountedOptions } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -804,7 +804,7 @@ describe("useFilters — count integration", () => {
   });
 
   it("getCountedOptions offers the values of an enum column reached through a ref", () => {
-    const columns = ref<IColumn[]>([intColumn]);
+    const columns = ref<ColumnMetadata[]>([intColumn]);
     const { getCountedOptions, registerNestedColumn } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -821,7 +821,7 @@ describe("useFilters — count integration", () => {
   });
 
   it("getCountedOptions returns empty array initially", () => {
-    const columns = ref<IColumn[]>([intColumn]);
+    const columns = ref<ColumnMetadata[]>([intColumn]);
     const { getCountedOptions } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -831,7 +831,7 @@ describe("useFilters — count integration", () => {
   });
 
   it("isCountLoading returns false for non-countable column type", () => {
-    const columns = ref<IColumn[]>([intColumn]);
+    const columns = ref<ColumnMetadata[]>([intColumn]);
     const { isCountLoading } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -843,7 +843,7 @@ describe("useFilters — count integration", () => {
 describe("useFilters — collapsed state", () => {
   it("first 5 visible filters are not collapsed by default", () => {
     const ids = ["a", "b", "c", "d", "e"];
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { isCollapsed } = useFilters(columns, {
@@ -857,7 +857,7 @@ describe("useFilters — collapsed state", () => {
 
   it("filters beyond index 5 are collapsed by default", () => {
     const ids = ["a", "b", "c", "d", "e", "f", "g"];
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { isCollapsed } = useFilters(columns, {
@@ -872,7 +872,7 @@ describe("useFilters — collapsed state", () => {
   it("filters beyond index 5 with active filter state are not collapsed", () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
     makeUrlSync({ f: "something" });
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { isCollapsed } = useFilters(columns, {
@@ -885,7 +885,7 @@ describe("useFilters — collapsed state", () => {
   });
 
   it("toggleCollapse collapses an expanded section", () => {
-    const columns = ref<IColumn[]>([
+    const columns = ref<ColumnMetadata[]>([
       { id: "a", label: "a", columnType: "ONTOLOGY" },
     ]);
     const { isCollapsed, toggleCollapse } = useFilters(columns, {
@@ -900,7 +900,7 @@ describe("useFilters — collapsed state", () => {
 
   it("toggleCollapse expands a collapsed section", () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { isCollapsed, toggleCollapse } = useFilters(columns, {
@@ -915,7 +915,7 @@ describe("useFilters — collapsed state", () => {
 
   it("defaultCollapsed option overrides auto-collapse rule", () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { isCollapsed } = useFilters(columns, {
@@ -934,7 +934,7 @@ describe("useFilters — collapsed state", () => {
   it("reads mg_collapsed from sessionStorage on init", () => {
     const ids = ["a", "b", "c"];
     sessionStorage.setItem("mg_collapsed:test:table1", "a,c");
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { isCollapsed } = useFilters(columns, {
@@ -950,7 +950,7 @@ describe("useFilters — collapsed state", () => {
 
   it("toggleCollapse persists to sessionStorage", () => {
     const ids = ["a", "b", "c"];
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { toggleCollapse } = useFilters(columns, {
@@ -966,7 +966,7 @@ describe("useFilters — collapsed state", () => {
   it("removes mg_collapsed from sessionStorage when all sections expanded", () => {
     const ids = ["a"];
     sessionStorage.setItem("mg_collapsed:test:table1", "a");
-    const columns = ref<IColumn[]>([
+    const columns = ref<ColumnMetadata[]>([
       { id: "a", label: "a", columnType: "ONTOLOGY" },
     ]);
     const { toggleCollapse } = useFilters(columns, {
@@ -984,7 +984,7 @@ describe("useFilters — collapsed state", () => {
       page: "2",
       sort: "name",
     });
-    const columns = ref<IColumn[]>([
+    const columns = ref<ColumnMetadata[]>([
       { id: "a", label: "a", columnType: "ONTOLOGY" },
     ]);
     const { toggleCollapse } = useFilters(columns, {
@@ -1001,7 +1001,7 @@ describe("useFilters — collapsed state", () => {
 
   it("applies first-5 rule when sessionStorage has no collapsed entry", () => {
     const ids = ["a", "b", "c", "d", "e", "f", "g"];
-    const columns = ref<IColumn[]>(
+    const columns = ref<ColumnMetadata[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
     const { isCollapsed } = useFilters(columns, {
@@ -1019,7 +1019,7 @@ describe("useFilters — H5 regression: Reset and Clear URL behavior", () => {
     const { replaceCalls } = makeUrlSync({
       [MG_FILTERS_PARAM]: "status,name",
     });
-    const columns = ref<IColumn[]>([ontologyColumn, stringColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn, stringColumn]);
 
     const { resetFilters, visibleFilterIds } = useFilters(columns, {
       schemaId: "test",
@@ -1039,7 +1039,7 @@ describe("useFilters — H5 regression: Reset and Clear URL behavior", () => {
 
   it("Clear when not customised does not write mg_filters to URL", () => {
     const { replaceCalls } = makeUrlSync({});
-    const columns = ref<IColumn[]>([ontologyColumn, stringColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn, stringColumn]);
 
     const { clearFilters, setFilter } = useFilters(columns, {
       schemaId: "test",
@@ -1056,7 +1056,7 @@ describe("useFilters — H5 regression: Reset and Clear URL behavior", () => {
 
   it("visibleFilterIds watcher does not write empty mg_filters when all visible filters removed", async () => {
     const { replaceCalls } = makeUrlSync({});
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
 
     const { toggleFilter } = useFilters(columns, {
       schemaId: "test",
@@ -1079,7 +1079,7 @@ describe("useFilters — H5 regression: Reset and Clear URL behavior", () => {
 describe("useFilters — H1 regression: mg_filters survives setFilter after customise", () => {
   it("updateUrl includes mg_filters immediately when userHasCustomized and no mg_filters in URL yet (regression: H1)", async () => {
     const { replaceCalls } = makeUrlSync({});
-    const columns = ref<IColumn[]>([ontologyColumn, stringColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn, stringColumn]);
 
     const { toggleFilter, setFilter } = useFilters(columns, {
       schemaId: "test",
@@ -1131,13 +1131,13 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
       "../../../app/composables/fetchGraphql"
     );
 
-    const ageGroupColumn: IColumn = {
+    const ageGroupColumn: ColumnMetadata = {
       id: "ageGroup",
       label: "Age Group",
       columnType: "ONTOLOGY_ARRAY",
-    } as unknown as IColumn;
+    } as unknown as ColumnMetadata;
 
-    const columns = ref<IColumn[]>([ageGroupColumn]);
+    const columns = ref<ColumnMetadata[]>([ageGroupColumn]);
     const { setFilter } = useFilters(columns, {
       schemaId: "test",
       tableId: "Patient",
@@ -1172,13 +1172,13 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
       "../../../app/composables/fetchGraphql"
     );
 
-    const ageGroupColumn: IColumn = {
+    const ageGroupColumn: ColumnMetadata = {
       id: "ageGroup",
       label: "Age Group",
       columnType: "ONTOLOGY_ARRAY",
-    } as unknown as IColumn;
+    } as unknown as ColumnMetadata;
 
-    const columns = ref<IColumn[]>([ageGroupColumn]);
+    const columns = ref<ColumnMetadata[]>([ageGroupColumn]);
     useFilters(columns, {
       schemaId: "test",
       tableId: "Patient",
@@ -1199,10 +1199,10 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
 
 describe("useFilters — H4: Picker adds filters in selection order", () => {
   it("H4: filters added via Picker preserve selection order", () => {
-    const columns = ref<IColumn[]>([
-      { id: "alpha", label: "Alpha", columnType: "INT" } as IColumn,
-      { id: "beta", label: "Beta", columnType: "INT" } as IColumn,
-      { id: "gamma", label: "Gamma", columnType: "INT" } as IColumn,
+    const columns = ref<ColumnMetadata[]>([
+      { id: "alpha", label: "Alpha", columnType: "INT" } as ColumnMetadata,
+      { id: "beta", label: "Beta", columnType: "INT" } as ColumnMetadata,
+      { id: "gamma", label: "Gamma", columnType: "INT" } as ColumnMetadata,
     ]);
     const { visibleFilterIds, toggleFilter } = useFilters(columns, {
       schemaId: "test",
@@ -1228,11 +1228,11 @@ describe("useFilters — async columns: count fetch fires when columns load afte
 
     vi.mocked(fetchGraphql).mockClear();
 
-    const ontologyCol: IColumn = {
+    const ontologyCol: ColumnMetadata = {
       id: "status",
       label: "Status",
       columnType: "ONTOLOGY",
-    } as IColumn;
+    } as ColumnMetadata;
 
     vi.mocked(fetchGraphql).mockResolvedValue({
       Resources_groupBy: [
@@ -1240,7 +1240,7 @@ describe("useFilters — async columns: count fetch fires when columns load afte
       ],
     });
 
-    const rawColumns = ref<IColumn[]>([]);
+    const rawColumns = ref<ColumnMetadata[]>([]);
     useFilters(rawColumns, {
       schemaId: "catalogue-demo",
       tableId: "Resources",
@@ -1291,19 +1291,19 @@ describe("useFilters — URL-load cross-filter refetch", () => {
       "continents.0": "Oceania",
     });
 
-    const continentsColumn: IColumn = {
+    const continentsColumn: ColumnMetadata = {
       id: "continents",
       label: "Continents",
       columnType: "ONTOLOGY",
-    } as IColumn;
+    } as ColumnMetadata;
 
-    const countriesColumn: IColumn = {
+    const countriesColumn: ColumnMetadata = {
       id: "countries",
       label: "Countries",
       columnType: "ONTOLOGY",
-    } as IColumn;
+    } as ColumnMetadata;
 
-    const rawColumns = ref<IColumn[]>([]);
+    const rawColumns = ref<ColumnMetadata[]>([]);
     useFilters(rawColumns, {
       schemaId: "catalogue-demo",
       tableId: "Resources",
@@ -1346,17 +1346,17 @@ describe("useFilters — H5 regression: resetFilters re-applies count>0 pruning"
       "../../../app/composables/fetchGraphql"
     );
 
-    const zeroCountColumn: IColumn = {
+    const zeroCountColumn: ColumnMetadata = {
       id: "registry",
       label: "Registry",
       columnType: "ONTOLOGY",
-    } as IColumn;
+    } as ColumnMetadata;
 
-    const nonZeroColumn: IColumn = {
+    const nonZeroColumn: ColumnMetadata = {
       id: "status",
       label: "Status",
       columnType: "ONTOLOGY",
-    } as IColumn;
+    } as ColumnMetadata;
 
     vi.mocked(fetchGraphql).mockImplementation(
       (_schema: string, query: string) => {
@@ -1374,7 +1374,7 @@ describe("useFilters — H5 regression: resetFilters re-applies count>0 pruning"
       }
     );
 
-    const columns = ref<IColumn[]>([zeroCountColumn, nonZeroColumn]);
+    const columns = ref<ColumnMetadata[]>([zeroCountColumn, nonZeroColumn]);
     const { visibleFilterIds, toggleFilter, resetFilters } = useFilters(
       columns,
       {
@@ -1403,7 +1403,7 @@ describe("useFilters — H5 regression: resetFilters re-applies count>0 pruning"
 describe("useFilters — reference stability / no-redundant-navigation loop guard", () => {
   it("filterStates returns the same Map reference after router.replace with identical query params", async () => {
     const { mockQuery } = makeUrlSync({ status: "active" });
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { filterStates } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -1422,7 +1422,7 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
 
   it("filterStates ref stays stable when a non-filter query param (page) is added", async () => {
     const { mockQuery } = makeUrlSync({ status: "active" });
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { filterStates } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -1439,7 +1439,7 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
 
   it("gqlFilter ref stays stable when a non-filter query param (page) is added", async () => {
     const { mockQuery } = makeUrlSync({ status: "active" });
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { gqlFilter } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -1456,7 +1456,7 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
 
   it("setting the same filter value a second time does not emit an additional router.replace", async () => {
     const { replaceCalls } = makeUrlSync({});
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { setFilter } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",
@@ -1475,7 +1475,7 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
 });
 
 describe("preserveExternalQueryParams", () => {
-  const cols: IColumn[] = [
+  const cols: ColumnMetadata[] = [
     { id: "status", label: "Status", columnType: "ONTOLOGY" },
     { id: "country", label: "Country", columnType: "ONTOLOGY" },
   ];
@@ -1582,7 +1582,7 @@ describe("useFilters — count error surfacing", () => {
 
     vi.mocked(fetchGraphql).mockRejectedValue(new Error("network failure"));
 
-    const columns = ref<IColumn[]>([ontologyColumn]);
+    const columns = ref<ColumnMetadata[]>([ontologyColumn]);
     const { hasCountError } = useFilters(columns, {
       schemaId: "test",
       tableId: "table1",

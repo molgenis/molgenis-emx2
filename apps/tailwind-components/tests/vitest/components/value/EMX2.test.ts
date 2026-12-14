@@ -4,33 +4,33 @@ import EMX2Value from "../../../../app/components/value/EMX2.vue";
 import ValueList from "../../../../app/components/value/List.vue";
 import ValueOntology from "../../../../app/components/value/Ontology.vue";
 import ValueText from "../../../../app/components/value/Text.vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 
-const ontologyArray: IColumn = {
+const ontologyArray: ColumnMetadata = {
   id: "diseases",
   label: "Diseases",
   columnType: "ONTOLOGY_ARRAY",
 };
 
-const ontology: IColumn = {
+const ontology: ColumnMetadata = {
   id: "disease",
   label: "Disease",
   columnType: "ONTOLOGY",
 };
 
-const stringArray: IColumn = {
+const stringArray: ColumnMetadata = {
   id: "aliases",
   label: "Aliases",
   columnType: "STRING_ARRAY",
 };
 
-const singleString: IColumn = {
+const singleString: ColumnMetadata = {
   id: "name",
   label: "Name",
   columnType: "STRING",
 };
 
-const singleText: IColumn = {
+const singleText: ColumnMetadata = {
   id: "description",
   label: "Description",
   columnType: "TEXT",
@@ -79,7 +79,7 @@ describe("value/EMX2.vue", () => {
   });
 
   it("routes a refback through the list, so it is bounded like any other", () => {
-    const refback: IColumn = {
+    const refback: ColumnMetadata = {
       id: "visits",
       label: "Visits",
       columnType: "REFBACK",

@@ -1,7 +1,7 @@
 import { fetchMetadata } from "#imports";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   IRow,
   ITableMetaData,
   nonEmptyColumnValue,
@@ -25,7 +25,10 @@ export async function getPrimaryKey(
     throw new Error("Empty columns in metadata");
   } else {
     return await tableMetadata.columns.reduce(
-      async (accumPromise: Promise<IRow>, column: IColumn): Promise<IRow> => {
+      async (
+        accumPromise: Promise<IRow>,
+        column: ColumnMetadata
+      ): Promise<IRow> => {
         let accum: IRow = await accumPromise;
         const cellValue = row[column.id];
         if (column.key === 1 && hasValue(cellValue)) {
@@ -47,7 +50,7 @@ export async function getPrimaryKey(
 
   async function getKeyValue(
     cellValue: any,
-    column: IColumn,
+    column: ColumnMetadata,
     schemaId: string
   ) {
     if (typeof cellValue === "object" && column.refTableId) {

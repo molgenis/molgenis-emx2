@@ -1,4 +1,4 @@
-import type { IColumn } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../metadata-utils/src/types";
 import type { IFilterValue, IGraphQLFilter } from "../../types/filters";
 import { isBoolColumnType, nonEmptyRanges, trimmedTerms } from "./filterUtils";
 
@@ -46,7 +46,7 @@ export function equalsForBool(
 
 export function equalsForDirectRef(
   arr: any[],
-  column: IColumn,
+  column: ColumnMetadata,
   isDirectColumn: boolean,
   isRefType: boolean
 ): any {
@@ -124,7 +124,7 @@ export function equalsForNestedRef(
 
 export function buildGraphQLFilter(
   filterStates: Map<string, IFilterValue>,
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   searchValue?: string,
   columnTypeMap?: Map<string, string>
 ): IGraphQLFilter {

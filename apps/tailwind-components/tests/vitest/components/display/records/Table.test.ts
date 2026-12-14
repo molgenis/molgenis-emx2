@@ -2,9 +2,12 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import Table from "../../../../../app/components/display/records/Table.vue";
 import ValueEMX2 from "../../../../../app/components/value/EMX2.vue";
-import type { IColumn, IRow } from "../../../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../../../metadata-utils/src/types";
 
-const ageColumn: IColumn = {
+const ageColumn: ColumnMetadata = {
   id: "age",
   label: "Age",
   columnType: "INT",

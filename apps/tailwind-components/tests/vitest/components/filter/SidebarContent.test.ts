@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { ref, computed } from "vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 import type {
   UseFilters,
   IFilterValue,
@@ -47,7 +47,7 @@ vi.mock("../../../../app/components/BaseIcon.vue", () => ({
 function synthesizeMockColumn(
   id: string,
   nestedMeta: Map<string, NestedColumnMeta>
-): IColumn {
+): ColumnMetadata {
   const nested = nestedMeta.get(id);
   return {
     id,
@@ -57,7 +57,7 @@ function synthesizeMockColumn(
     columnType: nested?.columnType ?? "ONTOLOGY",
     table: "TestTable",
     position: 0,
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
 function makeCountedOptions(names: string[]): CountedOption[] {
@@ -113,7 +113,7 @@ function makeFilters(
   };
 }
 
-function makeColumns(ids: string[]): IColumn[] {
+function makeColumns(ids: string[]): ColumnMetadata[] {
   return ids.map((id) => ({
     id,
     label: `Label ${id}`,

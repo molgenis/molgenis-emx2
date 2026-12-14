@@ -30,7 +30,7 @@ import { fetchTableMetadata } from "#imports";
 import type { ITableDataResponse } from "../../composables/fetchTableData";
 import type { IInputProps } from "../../../types/types";
 import type {
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
   columnValueObject,
   recordValue,
@@ -152,7 +152,7 @@ async function loadOptions(filter: IQueryMetaData) {
   }
 }
 
-const optionColumns = computed<IColumn[]>(() =>
+const optionColumns = computed<ColumnMetadata[]>(() =>
   visibleColumns(tableMetadata.value?.columns ?? [], {
     showMgColumns: props.showMgColumns,
   })

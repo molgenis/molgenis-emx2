@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import BaseIcon from "../BaseIcon.vue";
 defineProps<{
-  metadata: IColumn;
+  metadata: ColumnMetadata;
   data?: string | null;
 }>();
 </script>

@@ -2,7 +2,10 @@
 import { createError, showError, useAsyncData } from "#app";
 import { useRoute, useRouter } from "#app/composables/router";
 import { computed, ref, useId, watch } from "vue";
-import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../../metadata-utils/src/types";
 import BreadCrumbs from "../../../../../tailwind-components/app/components/BreadCrumbs.vue";
 import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import DisplayRecord from "../../../../../tailwind-components/app/components/display/Record.vue";
@@ -159,7 +162,7 @@ function handleCellClick(event: cellPayload) {
   showModal.value = true;
 }
 
-const recordColumns = computed<IColumn[]>(() =>
+const recordColumns = computed<ColumnMetadata[]>(() =>
   visibleColumns(recordTable.value.columns, {
     term: filterValue.value,
     showMgColumns: isAdmin.value,

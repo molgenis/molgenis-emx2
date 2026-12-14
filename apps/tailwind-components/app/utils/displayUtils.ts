@@ -1,4 +1,4 @@
-import type { IColumn, IRow } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata, IRow } from "../../../metadata-utils/src/types";
 import type { DisplayConfig, Layout, ResolvedDisplay } from "../types/display";
 
 import { columnValueToString } from "./columnValueToString";
@@ -11,7 +11,7 @@ export function resolveLayout(settings?: DisplayConfig): Layout {
 }
 
 export function resolveDisplay(
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   settings?: DisplayConfig
 ): ResolvedDisplay {
   const titleColumns = defaultTitleColumns(columns);
@@ -38,20 +38,22 @@ export function resolveDisplay(
   };
 }
 
-function defaultTitleColumns(columns: IColumn[]): IColumn[] {
+function defaultTitleColumns(columns: ColumnMetadata[]): ColumnMetadata[] {
   return columns
     .filter((column) => column.key === 1)
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 }
 
-function defaultDescriptionColumn(columns: IColumn[]): IColumn | undefined {
+function defaultDescriptionColumn(
+  columns: ColumnMetadata[]
+): ColumnMetadata | undefined {
   return columns.find((column) => column.columnType === "TEXT");
 }
 
 function defaultDetailColumns(
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   usedColumnIds: Set<string>
-): IColumn[] {
+): ColumnMetadata[] {
   return columns
     .filter(
       (column) =>
@@ -64,13 +66,16 @@ function defaultDetailColumns(
     .slice(0, MAX_DETAIL_COLUMNS);
 }
 
-function findColumnsByIds(columns: IColumn[], ids: string[]): IColumn[] {
+function findColumnsByIds(
+  columns: ColumnMetadata[],
+  ids: string[]
+): ColumnMetadata[] {
   return ids
     .map((id) => columns.find((column) => column.id === id))
-    .filter((column): column is IColumn => column !== undefined);
+    .filter((column): column is ColumnMetadata => column !== undefined);
 }
 
-function asTemplate(columns: IColumn[]): string {
+function asTemplate(columns: ColumnMetadata[]): string {
   return columns.map((column) => `\${${column.id}}`).join(" ");
 }
 

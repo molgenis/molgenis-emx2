@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
 } from "../../../../../metadata-utils/src/types";
 import type { UseFilters } from "../../../../types/filters";
 import Button from "../../Button.vue";
@@ -14,8 +14,8 @@ const props = withDefaults(
     schemaId: string;
     tableId: string;
     filters: UseFilters | null;
-    columns?: IColumn[];
-    visibleColumns?: IColumn[];
+    columns?: ColumnMetadata[];
+    visibleColumns?: ColumnMetadata[];
     selectedRowKeys?: Record<string, columnValue>[];
   }>(),
   {

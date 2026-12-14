@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 import type { CountedOption } from "../../../../app/utils/fetchCounts";
 import type { IFilterValue } from "../../../../types/filters";
 import Column from "../../../../app/components/filter/Column.vue";
@@ -29,52 +29,52 @@ global.IntersectionObserver = vi
   .fn()
   .mockImplementation(() => createMockObserver());
 
-function ontologyColumn(): IColumn {
+function ontologyColumn(): ColumnMetadata {
   return {
     id: "category",
     label: "Category",
     columnType: "ONTOLOGY",
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
-function intColumn(): IColumn {
+function intColumn(): ColumnMetadata {
   return {
     id: "age",
     label: "Age",
     columnType: "INT",
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
-function stringColumn(): IColumn {
+function stringColumn(): ColumnMetadata {
   return {
     id: "name",
     label: "Name",
     columnType: "STRING",
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
-function boolColumn(): IColumn {
+function boolColumn(): ColumnMetadata {
   return {
     id: "active",
     label: "Active",
     columnType: "BOOL",
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
-function dateColumn(): IColumn {
+function dateColumn(): ColumnMetadata {
   return {
     id: "birthdate",
     label: "Birth Date",
     columnType: "DATE",
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
-function datetimeColumn(): IColumn {
+function datetimeColumn(): ColumnMetadata {
   return {
     id: "createdAt",
     label: "Created At",
     columnType: "DATETIME",
-  } as IColumn;
+  } as ColumnMetadata;
 }
 
 const sampleOptions: CountedOption[] = [
@@ -83,7 +83,7 @@ const sampleOptions: CountedOption[] = [
 ];
 
 function mountColumn(
-  column: IColumn,
+  column: ColumnMetadata,
   options: CountedOption[] = [],
   modelValue: IFilterValue | undefined = undefined,
   loading = false,
@@ -99,7 +99,11 @@ describe("Column dispatcher", () => {
     it.each(["ENUM", "ENUM_ARRAY"] as const)(
       "renders FilterTree for %s column type",
       (columnType) => {
-        const col = { id: "status", label: "Status", columnType } as IColumn;
+        const col = {
+          id: "status",
+          label: "Status",
+          columnType,
+        } as ColumnMetadata;
         const wrapper = mountColumn(col, [{ name: "open", count: 0 }]);
         expect(wrapper.findComponent(FilterTree).exists()).toBe(true);
         expect(wrapper.findComponent(FilterText).exists()).toBe(false);
@@ -114,12 +118,12 @@ describe("Column dispatcher", () => {
     });
 
     it("renders FilterTree for REF column type", () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "category",
         label: "Category",
         columnType: "REF",
         refTableId: "Category",
-      } as IColumn;
+      } as ColumnMetadata;
       const wrapper = mountColumn(col, sampleOptions);
       expect(wrapper.findComponent(FilterTree).exists()).toBe(true);
       expect(wrapper.findComponent(FilterRange).exists()).toBe(false);
@@ -127,12 +131,12 @@ describe("Column dispatcher", () => {
     });
 
     it("renders FilterTree for REF_ARRAY column type", () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "tags",
         label: "Tags",
         columnType: "REF_ARRAY",
         refTableId: "Tag",
-      } as IColumn;
+      } as ColumnMetadata;
       const wrapper = mountColumn(col, sampleOptions);
       expect(wrapper.findComponent(FilterTree).exists()).toBe(true);
       expect(wrapper.findComponent(FilterRange).exists()).toBe(false);
@@ -140,12 +144,12 @@ describe("Column dispatcher", () => {
     });
 
     it("renders FilterTree for REFBACK column type", () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "events",
         label: "Events",
         columnType: "REFBACK",
         refTableId: "Event",
-      } as IColumn;
+      } as ColumnMetadata;
       const wrapper = mountColumn(col, sampleOptions);
       expect(wrapper.findComponent(FilterTree).exists()).toBe(true);
       expect(wrapper.findComponent(FilterRange).exists()).toBe(false);
@@ -153,12 +157,12 @@ describe("Column dispatcher", () => {
     });
 
     it("REF single-key emits plain string array wrapped in equals operator", async () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "category",
         label: "Category",
         columnType: "REF",
         refTableId: "Category",
-      } as IColumn;
+      } as ColumnMetadata;
       const singleKeyOptions: CountedOption[] = [
         { name: "dogs", keyObject: { name: "dogs" }, count: 5, overlap: 0 },
         { name: "cats", keyObject: { name: "cats" }, count: 3, overlap: 0 },
@@ -172,12 +176,12 @@ describe("Column dispatcher", () => {
     });
 
     it("REF composite-key emits keyObjects in equals operator", async () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "category",
         label: "Category",
         columnType: "REF",
         refTableId: "Category",
-      } as IColumn;
+      } as ColumnMetadata;
       const compositeKeyOptions: CountedOption[] = [
         {
           name: "A, 1",
@@ -204,11 +208,11 @@ describe("Column dispatcher", () => {
     });
 
     it("STRING_ARRAY renders the multi-row text filter, not the tree", () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "tags",
         label: "Tags",
         columnType: "STRING_ARRAY",
-      } as IColumn;
+      } as ColumnMetadata;
       const wrapper = mountColumn(col, []);
       expect(wrapper.findComponent(FilterText).exists()).toBe(true);
       expect(wrapper.findComponent(FilterTree).exists()).toBe(false);
@@ -216,12 +220,12 @@ describe("Column dispatcher", () => {
     });
 
     it("renders FilterTree for SELECT column type", () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "contactPoint",
         label: "Contact Point",
         columnType: "SELECT",
         refTableId: "Persons",
-      } as IColumn;
+      } as ColumnMetadata;
       const wrapper = mountColumn(col, sampleOptions);
       expect(wrapper.findComponent(FilterTree).exists()).toBe(true);
       expect(wrapper.findComponent(FilterRange).exists()).toBe(false);
@@ -229,12 +233,12 @@ describe("Column dispatcher", () => {
     });
 
     it("renders FilterTree for MULTISELECT column type", () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "tags",
         label: "Tags",
         columnType: "MULTISELECT",
         refTableId: "Tag",
-      } as IColumn;
+      } as ColumnMetadata;
       const wrapper = mountColumn(col, sampleOptions);
       expect(wrapper.findComponent(FilterTree).exists()).toBe(true);
       expect(wrapper.findComponent(FilterRange).exists()).toBe(false);
@@ -274,11 +278,11 @@ describe("Column dispatcher", () => {
     });
 
     it("H3: NON_NEGATIVE_INT renders FilterRange", () => {
-      const col: IColumn = {
+      const col: ColumnMetadata = {
         id: "count",
         label: "Count",
         columnType: "NON_NEGATIVE_INT",
-      } as IColumn;
+      } as ColumnMetadata;
       const wrapper = mountColumn(col);
       expect(wrapper.findComponent(FilterRange).exists()).toBe(true);
       expect(wrapper.findComponent(FilterTree).exists()).toBe(false);

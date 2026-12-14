@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ref } from "vue";
 import FormField from "../../../../app/components/form/FormField.vue";
 import type { UseForm } from "../../../../app/composables/useForm";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 
-function formFor(column: IColumn, value: unknown) {
+function formFor(column: ColumnMetadata, value: unknown) {
   const values = ref({ [column.id]: value });
   return {
     values,
@@ -26,7 +26,7 @@ describe("FormField.vue", () => {
   ] as const)(
     "renders the values of an %s column",
     (columnType, multiselectable) => {
-      const column: IColumn = {
+      const column: ColumnMetadata = {
         id: "status",
         label: "Status",
         columnType,

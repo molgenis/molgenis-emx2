@@ -97,7 +97,7 @@
 
 <script setup lang="ts">
 import type {
-  IColumn,
+  ColumnMetadata,
   ISchemaMetaData,
   ISetting,
   ITableMetaData,
@@ -196,7 +196,7 @@ const columnsSplitByHeadings = computed(() => {
     visibleColumns
   );
   const filteredByVisibilityExpressions = filteredByVisibilityFilters.filter(
-    (column: IColumn) => {
+    (column: ColumnMetadata) => {
       if (tableMetadata.value) {
         try {
           return isColumnVisible(column, rowData.value, tableMetadata.value);
@@ -208,7 +208,7 @@ const columnsSplitByHeadings = computed(() => {
     }
   );
   const withoutMetadataColumns = filteredByVisibilityExpressions.filter(
-    (column: IColumn) => !column.id.startsWith("mg_")
+    (column: ColumnMetadata) => !column.id.startsWith("mg_")
   );
   const splitByHeadings = splitColumnIdsByHeadings(withoutMetadataColumns);
   const filteredEmptyHeadings = splitByHeadings.filter(
@@ -327,7 +327,7 @@ function getDataWithoutRefbacks(
     return formData;
   } else {
     let dataCopy = { ...formData };
-    tableMetadata.columns.forEach((column: IColumn) => {
+    tableMetadata.columns.forEach((column: ColumnMetadata) => {
       if (column.columnType === "REFBACK") {
         delete dataCopy[column.id];
       }
@@ -373,7 +373,7 @@ function checkForErrors() {
 
 function getHeadingLabel(headingId: string) {
   const column = tableMetadata.value?.columns.find(
-    (column: IColumn) => column.id === headingId
+    (column: ColumnMetadata) => column.id === headingId
   );
   return column?.label || column?.id || headingId;
 }

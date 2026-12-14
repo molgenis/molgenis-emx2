@@ -2,16 +2,20 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, test } from "vitest";
 import type {
   ColumnType,
-  IColumn,
+  ColumnMetadata,
   IRow,
 } from "../../../../../metadata-utils/src/types";
 import RecordAccordion from "../../../../app/components/display/RecordAccordion.vue";
 
-function column(id: string, columnType: ColumnType, label?: string): IColumn {
+function column(
+  id: string,
+  columnType: ColumnType,
+  label?: string
+): ColumnMetadata {
   return { id, label: label ?? id, columnType };
 }
 
-const columns: IColumn[] = [
+const columns: ColumnMetadata[] = [
   { ...column("name", "STRING", "Name"), key: 1 },
   column("about", "SECTION", "About"),
   column("diet", "STRING", "Diet"),

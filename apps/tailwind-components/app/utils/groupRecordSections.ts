@@ -1,6 +1,6 @@
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   IRow,
 } from "../../../metadata-utils/src/types";
 import type { RecordHeading, RecordSectionGroup } from "../../types/record";
@@ -8,7 +8,7 @@ import type { RecordHeading, RecordSectionGroup } from "../../types/record";
 const TOP_SECTION_ID = "mg_top_of_form";
 
 export function groupRecordSections(
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   row: IRow
 ): RecordSectionGroup[] {
   let section = newSection(TOP_SECTION_ID, "");

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { fileValue, IColumn } from "../../../../metadata-utils/src/types";
+import type {
+  fileValue,
+  ColumnMetadata,
+} from "../../../../metadata-utils/src/types";
 
 const props = defineProps<{
-  metadata: IColumn;
+  metadata: ColumnMetadata;
   data?: fileValue | null;
 }>();
 

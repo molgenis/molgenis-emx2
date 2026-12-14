@@ -35,11 +35,11 @@ import MessageError from "../forms/MessageError.vue";
 import Spinner from "../layout/Spinner.vue";
 import RefTable from "./RefTable.vue";
 import SideModal from "./SideModal.vue";
-import type { IColumn } from "metadata-utils";
+import type { ColumnMetadata } from "metadata-utils";
 
 const props = withDefaults(
   defineProps<{
-    column: IColumn;
+    column: ColumnMetadata;
     rows?: IRow[];
     schema?: string;
     showDataOwner?: boolean;
@@ -101,7 +101,7 @@ async function handleRefCellClicked({
   refColumn,
   refTableRow,
 }: {
-  refColumn: IColumn;
+  refColumn: ColumnMetadata;
   refTableRow: IRow;
 }): Promise<void> {
   const refTableId = refColumn.refTableId;

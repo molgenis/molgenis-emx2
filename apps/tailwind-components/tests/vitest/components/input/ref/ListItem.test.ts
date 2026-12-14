@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, test } from "vitest";
 import type {
   ColumnType,
   columnValueObject,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
 } from "../../../../../../metadata-utils/src/types";
 import InputRefListItem from "../../../../../app/components/input/ref/ListItem.vue";
 
-function column(id: string, columnType: ColumnType, label: string): IColumn {
+function column(
+  id: string,
+  columnType: ColumnType,
+  label: string
+): ColumnMetadata {
   return { id, label, columnType };
 }
 

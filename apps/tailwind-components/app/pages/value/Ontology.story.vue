@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type {
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
 } from "../../../../metadata-utils/src/types";
 import DemoDataControls from "../../DemoDataControls.vue";
@@ -131,7 +131,7 @@ watch(
   { immediate: true }
 );
 
-const ontologyColumn = computed<IColumn>(() => ({
+const ontologyColumn = computed<ColumnMetadata>(() => ({
   id: "all-terms",
   label: "All terms",
   columnType: "ONTOLOGY_ARRAY",

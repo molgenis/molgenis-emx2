@@ -11,7 +11,7 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "#imports";
 import { useDebounceFn } from "@vueuse/core";
-import type { IColumn } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../metadata-utils/src/types";
 import type {
   ActiveFilter,
   IFilterValue,
@@ -71,7 +71,7 @@ function queryParamsEqual(
 
 export function preserveExternalQueryParams(
   query: RouteQuery,
-  cols: IColumn[]
+  cols: ColumnMetadata[]
 ): Record<string, unknown> {
   const columnIds = new Set(cols.map((c) => c.id));
   const preserved: Record<string, unknown> = {};
@@ -84,11 +84,14 @@ export function preserveExternalQueryParams(
   return preserved;
 }
 
-function filterColumns(rawColumns: IColumn[]): IColumn[] {
+function filterColumns(rawColumns: ColumnMetadata[]): ColumnMetadata[] {
   return rawColumns.filter((c) => !isExcludedColumn(c));
 }
 
-function buildNestedMeta(labelParts: string[], col: IColumn): NestedColumnMeta {
+function buildNestedMeta(
+  labelParts: string[],
+  col: ColumnMetadata
+): NestedColumnMeta {
   return {
     labelParts,
     columnType: col.columnType,
@@ -121,7 +124,7 @@ function mergeWithBaseCounts(
 }
 
 export function useFilters(
-  rawColumns: Ref<IColumn[]>,
+  rawColumns: Ref<ColumnMetadata[]>,
   options: UseFiltersOptions
 ) {
   const { debounceMs = 300 } = options;
@@ -201,7 +204,7 @@ export function useFilters(
 
   const nestedColumnMeta = ref<Map<string, NestedColumnMeta>>(new Map());
 
-  const visibleColumns = computed<IColumn[]>(() =>
+  const visibleColumns = computed<ColumnMetadata[]>(() =>
     visibleFilterIds.value.map((id) => {
       const found = columns.value.find((col) => col.id === id);
       if (found) return found;
@@ -212,7 +215,7 @@ export function useFilters(
         columnType: nested?.columnType ?? "STRING",
         table: tableId.value,
         position: 0,
-      } as IColumn;
+      } as ColumnMetadata;
     })
   );
 
@@ -224,7 +227,7 @@ export function useFilters(
     return map;
   });
 
-  function resolveColumn(columnId: string): IColumn | null {
+  function resolveColumn(columnId: string): ColumnMetadata | null {
     const direct = columns.value.find((c) => c.id === columnId);
     if (direct) return direct;
     const nested = nestedColumnMeta.value.get(columnId);
@@ -237,7 +240,7 @@ export function useFilters(
       refSchemaId: nested.refSchemaId ?? undefined,
       refLabel: nested.refLabel ?? undefined,
       allowedValues: nested.allowedValues,
-    } as IColumn;
+    } as ColumnMetadata;
   }
 
   const countsMap = shallowRef<Map<string, CountedOption[]>>(new Map());
@@ -468,7 +471,7 @@ export function useFilters(
     );
   }
 
-  async function initializeCountsForColumns(cols: IColumn[]) {
+  async function initializeCountsForColumns(cols: ColumnMetadata[]) {
     if (cols.length === 0 || baseCounts.value.size > 0) return;
     if (!userHasCustomized.value && visibleFilterIds.value.length === 0) {
       visibleFilterIds.value = [...defaultFilterIds.value];
@@ -683,7 +686,7 @@ export function useFilters(
   async function fetchTableColumns(
     sId: string,
     tId: string
-  ): Promise<IColumn[]> {
+  ): Promise<ColumnMetadata[]> {
     try {
       const meta = await fetchTableMetadata(sId, tId);
       return meta.columns ?? [];
@@ -697,7 +700,7 @@ export function useFilters(
     id: string,
     segments: string[]
   ): Promise<void> {
-    let currentCols: IColumn[] = rawColumns.value;
+    let currentCols: ColumnMetadata[] = rawColumns.value;
     let currentSchemaId = schemaId.value;
     const labelParts: string[] = [];
 
@@ -828,7 +831,7 @@ export function useFilters(
 }
 
 export function buildLabelMap(
-  column: IColumn,
+  column: ColumnMetadata,
   counted: CountedOption[] | undefined | null
 ): Record<string, string> {
   if (isBoolColumnType(column.columnType)) {

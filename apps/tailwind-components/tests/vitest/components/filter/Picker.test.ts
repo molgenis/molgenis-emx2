@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import Picker from "../../../../app/components/filter/Picker.vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 
 vi.mock("../../../../app/components/BaseIcon.vue", () => ({
   default: {
@@ -12,74 +12,74 @@ vi.mock("../../../../app/components/BaseIcon.vue", () => ({
   },
 }));
 
-const ontologyCol: IColumn = {
+const ontologyCol: ColumnMetadata = {
   id: "status",
   label: "Status",
   columnType: "ONTOLOGY",
   table: "MyTable",
   position: 0,
-} as IColumn;
+} as ColumnMetadata;
 
-const stringCol: IColumn = {
+const stringCol: ColumnMetadata = {
   id: "notes",
   label: "Notes",
   columnType: "STRING",
   table: "MyTable",
   position: 1,
-} as IColumn;
+} as ColumnMetadata;
 
-const boolCol: IColumn = {
+const boolCol: ColumnMetadata = {
   id: "active",
   label: "Active",
   columnType: "BOOL",
   table: "MyTable",
   position: 2,
-} as IColumn;
+} as ColumnMetadata;
 
-const refCol: IColumn = {
+const refCol: ColumnMetadata = {
   id: "category",
   label: "Category",
   columnType: "REF",
   table: "MyTable",
   refTableId: "Category",
   position: 3,
-} as IColumn;
+} as ColumnMetadata;
 
-const selectCol: IColumn = {
+const selectCol: ColumnMetadata = {
   id: "contactPoint",
   label: "Contact Point",
   columnType: "SELECT",
   table: "MyTable",
   refTableId: "Persons",
   position: 4,
-} as IColumn;
+} as ColumnMetadata;
 
-const multiselectCol: IColumn = {
+const multiselectCol: ColumnMetadata = {
   id: "tags",
   label: "Tags",
   columnType: "MULTISELECT",
   table: "MyTable",
   refTableId: "Tag",
   position: 5,
-} as IColumn;
+} as ColumnMetadata;
 
-const headingCol: IColumn = {
+const headingCol: ColumnMetadata = {
   id: "section1",
   label: "Section",
   columnType: "HEADING",
   table: "MyTable",
   position: 6,
-} as IColumn;
+} as ColumnMetadata;
 
-const mgCol: IColumn = {
+const mgCol: ColumnMetadata = {
   id: "mg_insertedOn",
   label: "Inserted on",
   columnType: "DATETIME",
   table: "MyTable",
   position: 7,
-} as IColumn;
+} as ColumnMetadata;
 
-const allColumns: IColumn[] = [
+const allColumns: ColumnMetadata[] = [
   ontologyCol,
   stringCol,
   boolCol,
@@ -93,7 +93,7 @@ const allColumns: IColumn[] = [
 function mountPicker(
   overrides: {
     modelValue?: boolean;
-    columns?: IColumn[];
+    columns?: ColumnMetadata[];
     visibleFilterIds?: Set<string>;
   } = {}
 ) {

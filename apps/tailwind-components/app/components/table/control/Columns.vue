@@ -88,7 +88,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 import { sortColumns } from "../../../utils/sortColumns";
 import BaseIcon from "../../BaseIcon.vue";
 import Modal from "../../Modal.vue";
@@ -101,12 +101,12 @@ import { UseSortable } from "@vueuse/integrations/useSortable/component";
 const SORTING_METHODS = ["Default", "Ascending", "Descending", "Custom"];
 
 const props = defineProps<{
-  columns: IColumn[];
+  columns: ColumnMetadata[];
   tableId?: string;
 }>();
 
 const emits = defineEmits<{
-  (event: "update:columns", columns: IColumn[]): void;
+  (event: "update:columns", columns: ColumnMetadata[]): void;
 }>();
 
 const showModal = ref(false);
@@ -151,7 +151,7 @@ function handleSave() {
     );
   }
 
-  const updated = props.columns.map((column: IColumn) => {
+  const updated = props.columns.map((column: ColumnMetadata) => {
     const columnConfig = columnsInColumnsSelectModal.value.find(
       (col) => col.id === column.id
     );
@@ -171,7 +171,7 @@ function handleSave() {
   showModal.value = false;
 }
 
-function columnToColumnConfig(column: IColumn): IColumnConfig {
+function columnToColumnConfig(column: ColumnMetadata): IColumnConfig {
   return {
     id: column.id,
     label: column.label || column.id,

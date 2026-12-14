@@ -2,7 +2,7 @@
 import { definePageMeta } from "#imports";
 import { computed, ref } from "vue";
 import type {
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
   TableRow,
 } from "../../../../metadata-utils/src/types.ts";
@@ -48,7 +48,7 @@ const ROLES_TABLE_PERMISSIONS = {
   isRowLevel: false,
 } as const;
 
-const COLUMNS: IColumn[] = [
+const COLUMNS: ColumnMetadata[] = [
   { label: "Schema", id: "schemaId", columnType: "STRING" },
   { label: "Role Name", id: "role", columnType: "STRING" },
   { label: "Tables", id: "tables", columnType: "STRING_ARRAY" },

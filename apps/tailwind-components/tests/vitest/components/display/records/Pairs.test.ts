@@ -2,10 +2,21 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import Pairs from "../../../../../app/components/display/records/Pairs.vue";
 import ValueEMX2 from "../../../../../app/components/value/EMX2.vue";
-import type { IColumn, IRow } from "../../../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../../../metadata-utils/src/types";
 
-const ageColumn: IColumn = { id: "age", label: "Age", columnType: "INT" };
-const bioColumn: IColumn = { id: "bio", label: "Bio", columnType: "TEXT" };
+const ageColumn: ColumnMetadata = {
+  id: "age",
+  label: "Age",
+  columnType: "INT",
+};
+const bioColumn: ColumnMetadata = {
+  id: "bio",
+  label: "Bio",
+  columnType: "TEXT",
+};
 
 const row: IRow = { name: "Tweety", age: 3, bio: "A canary" };
 

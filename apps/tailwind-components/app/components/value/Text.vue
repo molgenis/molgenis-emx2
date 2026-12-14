@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import ShowMore from "../ShowMore.vue";
 defineProps<{
-  metadata: IColumn;
+  metadata: ColumnMetadata;
   data?: string | null;
   maxLines?: number;
   truncate?: boolean;

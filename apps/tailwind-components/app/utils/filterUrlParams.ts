@@ -1,4 +1,4 @@
-import type { IColumn } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../metadata-utils/src/types";
 import type { IFilterValue } from "../../types/filters";
 import {
   nonEmptyRanges,
@@ -91,7 +91,7 @@ export function serializeFilterValue(value: IFilterValue): string | null {
 
 export function parseFilterValue(
   urlValue: string,
-  column: IColumn,
+  column: ColumnMetadata,
   refField: string | null = null
 ): IFilterValue | null {
   if (!urlValue) return null;
@@ -184,7 +184,7 @@ export function parseFilterValue(
 export function serializeFiltersToUrl(
   filterStates: Map<string, IFilterValue>,
   searchValue: string,
-  columns: IColumn[]
+  columns: ColumnMetadata[]
 ): Record<string, string> {
   const params: Record<string, string> = {};
 
@@ -247,7 +247,7 @@ export function parseFiltersFromUrl(
     string,
     string | string[] | (string | null)[] | null | undefined
   >,
-  columns: IColumn[]
+  columns: ColumnMetadata[]
 ): { filters: Map<string, IFilterValue>; search: string } {
   const filters = new Map<string, IFilterValue>();
   let search = "";

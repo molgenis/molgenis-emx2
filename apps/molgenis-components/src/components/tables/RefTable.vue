@@ -70,7 +70,7 @@ import { isRefType } from "../utils";
 import DataDisplayCell from "./DataDisplayCell.vue";
 import ObjectDisplay from "./cellTypes/ObjectDisplay.vue";
 import Client from "../../client/client";
-import type { IColumn, ITableMetaData } from "metadata-utils";
+import type { ColumnMetadata, ITableMetaData } from "metadata-utils";
 
 const props = defineProps<{
   reference: IRow;
@@ -85,7 +85,7 @@ const emit = defineEmits<{
   (
     e: "refCellClicked",
     data: {
-      refColumn: IColumn;
+      refColumn: ColumnMetadata;
       refTableRow: IRow;
     }
   ): void;
@@ -115,11 +115,12 @@ function getFilteredRow(reference: IRow): IRow {
   return filtered;
 }
 
-function metadataOfCell(key: string | number): IColumn {
+function metadataOfCell(key: string | number): ColumnMetadata {
   const metadata = reference.value.metadata;
   if (isMetadata(metadata) && metadata.columns) {
     return (
-      metadata.columns.find((column) => column.id === key) || ({} as IColumn)
+      metadata.columns.find((column) => column.id === key) ||
+      ({} as ColumnMetadata)
     );
   } else {
     throw "Error: Metadata for RefTable not found";
@@ -134,9 +135,11 @@ function isMetadata(
 
 function onCellClick(cellName: string): void {
   const refTableRow: IRow = reference.value;
-  const refColumn = refTableRow.metadata.columns?.find((column: IColumn) => {
-    return column.id === cellName;
-  });
+  const refColumn = refTableRow.metadata.columns?.find(
+    (column: ColumnMetadata) => {
+      return column.id === cellName;
+    }
+  );
 
   if (refColumn && isRefType(refColumn.columnType)) {
     emit("refCellClicked", {

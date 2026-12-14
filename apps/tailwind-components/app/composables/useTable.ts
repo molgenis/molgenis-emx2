@@ -1,7 +1,7 @@
 import { SessionExpiredError } from "../utils/sessionExpiredError";
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
   TaskStatus,
   TruncateStatus,
@@ -95,7 +95,7 @@ export const useTable = (schemaId: string, tableId: string) => {
         .filter((table) => table.id !== tableId && !found[table.id])
         .filter((table: ITableMetaData) => {
           return table.columns.find(
-            (column: IColumn) =>
+            (column: ColumnMetadata) =>
               column.refTableId === tableId &&
               (column.columnType === "REF" ||
                 column.columnType === "SELECT" ||

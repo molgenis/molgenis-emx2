@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type {
-  IColumn,
+  ColumnMetadata,
   IRow,
   LegendHeading,
   LegendSection,
@@ -21,7 +21,7 @@ import DisplayRecordSection from "./RecordSection.vue";
 
 const props = withDefaults(
   defineProps<{
-    columns: IColumn[];
+    columns: ColumnMetadata[];
     row: IRow;
     showTableOfContents?: boolean;
     layout?: RecordLayout;

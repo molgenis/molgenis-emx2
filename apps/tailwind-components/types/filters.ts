@@ -1,5 +1,8 @@
 import type { Ref, ComputedRef } from "vue";
-import type { columnValue, IColumn } from "../../metadata-utils/src/types";
+import type {
+  columnValue,
+  ColumnMetadata,
+} from "../../metadata-utils/src/types";
 import type { CountedOption } from "../app/utils/fetchCounts";
 
 export interface ActiveFilter {
@@ -69,9 +72,9 @@ export interface UseFilters {
   setSearch: (value: string) => void;
   clearFilters: () => void;
   removeFilter: (columnId: string) => void;
-  columns: Ref<IColumn[]>;
+  columns: Ref<ColumnMetadata[]>;
   visibleFilterIds: Ref<string[]>;
-  visibleColumns: ComputedRef<IColumn[]>;
+  visibleColumns: ComputedRef<ColumnMetadata[]>;
   toggleFilter: (columnId: string) => void;
   resetFilters: () => void;
   getCountedOptions: (columnId: string) => ComputedRef<CountedOption[]>;

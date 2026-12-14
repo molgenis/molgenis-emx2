@@ -3,16 +3,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { nextTick } from "vue";
 import type {
   ColumnType,
-  IColumn,
+  ColumnMetadata,
   IRow,
 } from "../../../../../metadata-utils/src/types";
 import DisplayRecord from "../../../../app/components/display/Record.vue";
 
-function column(id: string, columnType: ColumnType, label?: string): IColumn {
+function column(
+  id: string,
+  columnType: ColumnType,
+  label?: string
+): ColumnMetadata {
   return { id, label: label ?? id, columnType };
 }
 
-const twoSections: IColumn[] = [
+const twoSections: ColumnMetadata[] = [
   column("about", "SECTION", "About"),
   column("name", "STRING", "Name"),
   column("size", "HEADING", "Size"),
@@ -433,7 +437,7 @@ describe("DisplayRecord", () => {
   });
 
   test("titles the legend with the titleTemplate prop", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { ...column("name", "STRING", "Name"), key: 1 },
       column("status", "STRING", "Status"),
       column("details", "HEADING", "Details"),
@@ -452,7 +456,7 @@ describe("DisplayRecord", () => {
   });
 
   describe("falls back to the key values when the titleTemplate cannot give a short title", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { ...column("name", "STRING", "Name"), key: 1 },
       column("status", "STRING", "Status"),
       column("details", "HEADING", "Details"),

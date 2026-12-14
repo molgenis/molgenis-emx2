@@ -1,6 +1,6 @@
 import type {
   columnValue,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
   recordValue,
 } from "../../../../../metadata-utils/src/types";
@@ -36,7 +36,7 @@ export function getRowErrors(
   rowData: Record<string, columnValue>
 ): Record<string, string> {
   return tableMetaData.columns.reduce(
-    (accum: Record<string, string>, column: IColumn) => {
+    (accum: Record<string, string>, column: ColumnMetadata) => {
       const error = getColumnError(column, rowData, tableMetaData);
       if (error) {
         accum[column.id] = error;
@@ -48,7 +48,7 @@ export function getRowErrors(
 }
 
 export function getColumnError(
-  column: IColumn,
+  column: ColumnMetadata,
   rowData: recordValue | undefined,
   tableMetaData: ITableMetaData
 ): string | undefined {
@@ -332,7 +332,7 @@ export function executeExpression(
 ) {
   //make sure all columns have keys to prevent reference errors
   const copy: Record<string, columnValue> = deepClone(values);
-  tableMetaData.columns.forEach((column: IColumn) => {
+  tableMetaData.columns.forEach((column: ColumnMetadata) => {
     if (!copy.hasOwnProperty(column.id)) {
       copy[column.id] = null;
     }
@@ -413,16 +413,16 @@ export function isJsonObjectOrArray(parsedJson: columnValue) {
 
 export function removeKeyColumns(tableMetaData: ITableMetaData, rowData: IRow) {
   const keyColumnsIds = tableMetaData?.columns
-    ?.filter((column: IColumn) => column.key === 1)
-    .map((column: IColumn) => column.id);
+    ?.filter((column: ColumnMetadata) => column.key === 1)
+    .map((column: ColumnMetadata) => column.id);
 
   return filterObject(rowData, (key) => !keyColumnsIds?.includes(key));
 }
 
 export function filterVisibleColumns(
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   visibleColumns?: string[]
-): IColumn[] {
+): ColumnMetadata[] {
   if (!visibleColumns) {
     return columns;
   } else {
@@ -431,7 +431,7 @@ export function filterVisibleColumns(
 }
 
 export function isColumnVisible(
-  column: IColumn,
+  column: ColumnMetadata,
   values: recordValue | undefined,
   tableMetadata: ITableMetaData
 ): boolean {
@@ -447,7 +447,9 @@ export function isColumnVisible(
   }
 }
 
-export function splitColumnIdsByHeadings(columns: IColumn[]): string[][] {
+export function splitColumnIdsByHeadings(
+  columns: ColumnMetadata[]
+): string[][] {
   return columns.reduce((accum, column) => {
     if (column.columnType === "HEADING") {
       accum.push([column.id]);
@@ -483,7 +485,7 @@ export function getSaveDisabledMessage(
 }
 export function buildGraphqlFilter(
   defaultFilter: Record<string, unknown>,
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   errorCallback: (error: string) => void
 ) {
   let filter = deepClone(defaultFilter);

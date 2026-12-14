@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import { recordTitle } from "../../../app/utils/recordTitle";
 
 describe("recordTitle", () => {
   test("joins every key column's value", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "name", label: "Name", columnType: "STRING", key: 1 },
       { id: "category", label: "Category", columnType: "STRING", key: 1 },
       { id: "diet", label: "Diet", columnType: "STRING" },
@@ -20,7 +20,7 @@ describe("recordTitle", () => {
   });
 
   test("flattens a ref key value into text", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "category", label: "Category", columnType: "REF", key: 1 },
     ];
 
@@ -28,7 +28,7 @@ describe("recordTitle", () => {
   });
 
   test("is empty when the row carries no key value", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "name", label: "Name", columnType: "STRING", key: 1 },
     ];
 
@@ -37,7 +37,7 @@ describe("recordTitle", () => {
   });
 
   test("a key value of 0 or false still renders", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "rank", label: "Rank", columnType: "INT", key: 1 },
       { id: "active", label: "Active", columnType: "BOOL", key: 1 },
     ];
@@ -46,7 +46,7 @@ describe("recordTitle", () => {
   });
 
   test("renders an interpolated template when one is given", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "name", label: "Name", columnType: "STRING", key: 1 },
     ];
 
@@ -56,7 +56,7 @@ describe("recordTitle", () => {
   });
 
   test("renders empty, not undefined, when the template fails to interpolate", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "id", label: "Id", columnType: "STRING", key: 1 },
     ];
 
@@ -64,7 +64,7 @@ describe("recordTitle", () => {
   });
 
   test("a plain-text template renders literally; one with a stray backtick throws and falls through to the flattened row", () => {
-    const columns: IColumn[] = [
+    const columns: ColumnMetadata[] = [
       { id: "breed", label: "Breed", columnType: "STRING" },
     ];
 

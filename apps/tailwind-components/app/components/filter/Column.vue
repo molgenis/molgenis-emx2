@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type {
-  IColumn,
+  ColumnMetadata,
   CellValueType,
   columnValue,
 } from "../../../../metadata-utils/src/types";
@@ -19,7 +19,7 @@ import FilterRange from "./Range.vue";
 import FilterText from "./Text.vue";
 
 const props = defineProps<{
-  column: IColumn;
+  column: ColumnMetadata;
   options: CountedOption[];
   modelValue: IFilterValue | undefined;
   loading: boolean;

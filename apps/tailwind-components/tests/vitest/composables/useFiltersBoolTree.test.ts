@@ -2,7 +2,7 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { describe, it, expect, vi } from "vitest";
 import { reactive, ref } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 
 vi.mock("../../../app/composables/fetchGraphql", () => ({
   default: vi.fn(),
@@ -67,7 +67,7 @@ describe("sidebar BOOL and BOOL_ARRAY filter when a count request is aborted by 
             });
           })
       );
-      const columns = ref<IColumn[]>([]);
+      const columns = ref<ColumnMetadata[]>([]);
       const filters = useFilters(columns, {
         schemaId: "pet store",
         tableId: "Order",
@@ -88,8 +88,8 @@ describe("sidebar BOOL and BOOL_ARRAY filter when a count request is aborted by 
           label: "Pet",
           columnType: "REF",
           refTableId: "Pet",
-        } as IColumn,
-        { id: "complete", label: "Complete", columnType } as IColumn,
+        } as ColumnMetadata,
+        { id: "complete", label: "Complete", columnType } as ColumnMetadata,
       ];
       await new Promise((resolve) => setTimeout(resolve, 5));
       columns.value = [...columns.value];

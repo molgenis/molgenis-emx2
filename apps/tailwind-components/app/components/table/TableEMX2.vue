@@ -237,7 +237,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from "vue";
 import type {
-  IColumn,
+  ColumnMetadata,
   IRow,
   ITableMetaData,
   TableRow,
@@ -394,21 +394,21 @@ watch(data, () => {
   }
 });
 
-const columns = computed<IColumn[]>(
+const columns = computed<ColumnMetadata[]>(
   () =>
     tableMetadata.value?.columns.filter(
-      (column: IColumn) =>
+      (column: ColumnMetadata) =>
         !column.id.startsWith("mg") &&
         !["HEADING", "SECTION"].includes(column.columnType)
     ) ?? []
 );
 
 // all columns in backend order, i.e. what a download without column selection gives
-const defaultSortedColumns = computed<IColumn[]>(() =>
+const defaultSortedColumns = computed<ColumnMetadata[]>(() =>
   sortColumns([...columns.value])
 );
 
-const sortedColumns = computed<IColumn[]>(() => {
+const sortedColumns = computed<ColumnMetadata[]>(() => {
   const backEndSortedColumns = [...defaultSortedColumns.value];
   const visibleIds = settings.value.orderedVisibleColumnsIds;
 
@@ -426,7 +426,7 @@ const sortedColumns = computed<IColumn[]>(() => {
   return backEndSortedColumns;
 });
 
-const sortedVisibleColumns = computed<IColumn[]>(() => {
+const sortedVisibleColumns = computed<ColumnMetadata[]>(() => {
   if (!settings.value.orderedVisibleColumnsIds) {
     return sortedColumns.value;
   } else {
@@ -535,7 +535,7 @@ const hasRightsToModifySelectedRows = computed(
       .every((row) => rowMatchesUserRole(row, props.userRoles))
 );
 
-function handleColumnsUpdate(newColumns: IColumn[]) {
+function handleColumnsUpdate(newColumns: ColumnMetadata[]) {
   settings.value.orderedVisibleColumnsIds = newColumns.map((col) => col.id);
 }
 
@@ -612,7 +612,7 @@ function onShowEditModal(row: TableRow, isCopyMode = false) {
   delete clone._rowId;
   delete clone._rowIdString;
   if (isCopyMode) {
-    data.value?.tableMetadata?.columns.forEach((column: IColumn) => {
+    data.value?.tableMetadata?.columns.forEach((column: ColumnMetadata) => {
       if (column.key === 1) {
         delete clone[column.id];
       }

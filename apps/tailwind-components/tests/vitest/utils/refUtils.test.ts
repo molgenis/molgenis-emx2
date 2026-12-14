@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isRefLikeDetail } from "../../../app/utils/refUtils";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 
 const createColumn = (columnType?: string) =>
-  ({ columnType } as unknown as IColumn);
+  ({ columnType } as unknown as ColumnMetadata);
 
 describe("isRefLikeDetail", () => {
   it("returns true for reference-like column types", () => {

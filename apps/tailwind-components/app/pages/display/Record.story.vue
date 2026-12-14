@@ -92,7 +92,7 @@ import { computed, ref, watch } from "vue";
 import type {
   columnId,
   columnValue,
-  IColumn,
+  ColumnMetadata,
   ITableMetaData,
 } from "../../../../metadata-utils/src/types";
 import DisplayRecord from "../../components/display/Record.vue";
@@ -116,7 +116,7 @@ const showMgColumns = ref(false);
 const filterTerm = ref("");
 const titleTemplate = ref("");
 
-const storyColumns = computed<IColumn[]>(() =>
+const storyColumns = computed<ColumnMetadata[]>(() =>
   (metadata.value?.columns ?? []).filter((column) => {
     if (column.columnType === "HEADING" || column.columnType === "SECTION") {
       return true;

@@ -1,4 +1,4 @@
-import type { ColumnType, IColumn } from "./types";
+import type { ColumnType, ColumnMetadata } from "./types";
 
 const SINGLE_REF_TYPES = new Set<string>([
   "REF",
@@ -67,7 +67,7 @@ export const isEmpty = (obj: object) => {
   return true;
 };
 
-export const isValueType = (column: IColumn) => {
+export const isValueType = (column: ColumnMetadata) => {
   return (
     column.columnType === "STRING" ||
     column.columnType === "TEXT" ||
@@ -84,7 +84,7 @@ export const isValueType = (column: IColumn) => {
   );
 };
 
-export const isRefType = (column: IColumn) => {
+export const isRefType = (column: ColumnMetadata) => {
   return (
     column.columnType === "REF" ||
     column.columnType === "REFBACK" ||
@@ -111,7 +111,7 @@ export const isMultiValuedType = (columnType: string): boolean =>
 
 // columnType can be missing, so guard here rather than loosening
 // isMultiValuedType's own type.
-export const isArrayLikeDetail = (column: IColumn): boolean =>
+export const isArrayLikeDetail = (column: ColumnMetadata): boolean =>
   !!column.columnType && isMultiValuedType(column.columnType);
 
 export const isFileType = (columnType: string): boolean =>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 import type { CountedOption } from "../../utils/fetchCounts";
 import type { IFilterValue } from "../../../types/filters";
 import type {
@@ -22,7 +22,7 @@ const SHOW_MORE_THRESHOLD = 15;
 const SHOW_MORE_STEP = 50;
 
 const props = defineProps<{
-  column: IColumn;
+  column: ColumnMetadata;
   options: CountedOption[];
   modelValue: IFilterValue | undefined;
   loading: boolean;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { fieldTypes, isArrayLikeDetail } from "../src/fieldHelpers";
-import type { IColumn } from "../src/types";
+import type { ColumnMetadata } from "../src/types";
 
 const createColumn = (columnType?: string) =>
-  ({ columnType } as unknown as IColumn);
+  ({ columnType } as unknown as ColumnMetadata);
 
 describe("isArrayLikeDetail", () => {
   it("returns true for array-like column types", () => {

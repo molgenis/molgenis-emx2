@@ -2,7 +2,7 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { describe, it, expect, vi } from "vitest";
 import { reactive, ref } from "vue";
 import { flushPromises } from "@vue/test-utils";
-import type { IColumn } from "../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../metadata-utils/src/types";
 
 vi.mock("../../../app/composables/fetchGraphql", () => ({
   default: vi.fn(),
@@ -47,9 +47,9 @@ function setup(
 ) {
   mockSetup.query = query;
   mockCounts();
-  const columns = ref<IColumn[]>([
-    { id: "name", label: "Name", columnType: "STRING" } as IColumn,
-    { id: "complete", label: "Complete", columnType } as IColumn,
+  const columns = ref<ColumnMetadata[]>([
+    { id: "name", label: "Name", columnType: "STRING" } as ColumnMetadata,
+    { id: "complete", label: "Complete", columnType } as ColumnMetadata,
   ]);
   return useFilters(columns, {
     schemaId: "pet store",

@@ -2,7 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ValueOntology from "../../../../app/components/value/Ontology.vue";
 import CustomTooltip from "../../../../app/components/CustomTooltip.vue";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 import type { IOntologyTreeItem } from "../../../../types/types";
 
 vi.mock("../../../../app/composables/fetchGraphql", () => ({
@@ -54,7 +54,7 @@ describe("value/Ontology.vue ancestors", () => {
         { name: "Medicine", parent: null },
       ],
     });
-    const metadata: IColumn = {
+    const metadata: ColumnMetadata = {
       id: "diagnosis",
       label: "Diagnosis",
       columnType: "ONTOLOGY",
@@ -74,7 +74,7 @@ describe("value/Ontology.vue ancestors", () => {
   });
 
   it("renders the term as it is when the column has no ref table, and fetches nothing", async () => {
-    const metadata: IColumn = {
+    const metadata: ColumnMetadata = {
       id: "diagnosis",
       label: "Diagnosis",
       columnType: "ONTOLOGY",

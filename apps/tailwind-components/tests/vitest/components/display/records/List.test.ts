@@ -3,15 +3,18 @@ import { describe, expect, it } from "vitest";
 import RecordsList from "../../../../../app/components/display/records/List.vue";
 import Pairs from "../../../../../app/components/display/records/Pairs.vue";
 import ValueEMX2 from "../../../../../app/components/value/EMX2.vue";
-import type { IColumn, IRow } from "../../../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../../../metadata-utils/src/types";
 
-const ageColumn: IColumn = {
+const ageColumn: ColumnMetadata = {
   id: "age",
   label: "Age",
   columnType: "INT",
 };
 
-const bioColumn: IColumn = {
+const bioColumn: ColumnMetadata = {
   id: "bio",
   label: "Bio",
   columnType: "TEXT",
@@ -90,7 +93,7 @@ describe("records/List.vue", () => {
   });
 
   it("renders the logo image with the record's title as alt when logoColumn resolves to a file value", () => {
-    const logoColumn: IColumn = {
+    const logoColumn: ColumnMetadata = {
       id: "logo",
       label: "Logo",
       columnType: "FILE",
@@ -121,7 +124,7 @@ describe("records/List.vue", () => {
   });
 
   it("renders no logo when logoColumn does not resolve to a file value", () => {
-    const logoColumn: IColumn = {
+    const logoColumn: ColumnMetadata = {
       id: "logo",
       label: "Logo",
       columnType: "STRING",
@@ -156,7 +159,7 @@ describe("records/List.vue", () => {
   });
 
   it("hides empty details by default, and shows them when showEmpty is set", () => {
-    const bColumn: IColumn = { id: "b", label: "B", columnType: "INT" };
+    const bColumn: ColumnMetadata = { id: "b", label: "B", columnType: "INT" };
     const omittedWrapper = mount(RecordsList, {
       props: {
         rows,

@@ -1,5 +1,5 @@
 import type { IQueryMetaData } from "../../../metadata-utils/src/IQueryMetaData";
-import type { IColumn, IRow } from "../../../metadata-utils/src/types";
+import type { ColumnMetadata, IRow } from "../../../metadata-utils/src/types";
 import { createError } from "nuxt/app";
 import { FetchError } from "ofetch";
 import {
@@ -91,7 +91,7 @@ export const getColumnIds = async (
   tableId: string,
   //allows expansion of ref fields to add their next layer of details.
   expandLevel: number,
-  columnFilter: IColumn[] = [],
+  columnFilter: ColumnMetadata[] = [],
   rootLevel = true
 ) => {
   const metadata = await fetchMetadata(schemaId);

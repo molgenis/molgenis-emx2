@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
-import type { IColumn } from "../../../../../metadata-utils/src/types";
+import type { ColumnMetadata } from "../../../../../metadata-utils/src/types";
 import type { IFilterValue } from "../../../../types/filters";
 import FilterText from "../../../../app/components/filter/Text.vue";
 
-function column(columnType: IColumn["columnType"] = "STRING"): IColumn {
-  return { id: "name", label: "Name", columnType } as IColumn;
+function column(
+  columnType: ColumnMetadata["columnType"] = "STRING"
+): ColumnMetadata {
+  return { id: "name", label: "Name", columnType } as ColumnMetadata;
 }
 
 function mountText(
-  col: IColumn,
+  col: ColumnMetadata,
   modelValue: IFilterValue | undefined = undefined
 ) {
   return mount(FilterText, { props: { column: col, modelValue } });

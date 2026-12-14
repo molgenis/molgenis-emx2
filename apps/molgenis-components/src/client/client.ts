@@ -1,7 +1,7 @@
 import axios from "axios";
 import type { AxiosError, AxiosResponse } from "axios";
 import type {
-  IColumn,
+  ColumnMetadata,
   ISchemaMetaData,
   ISetting,
   ITableMetaData,
@@ -55,7 +55,7 @@ const client: IClient = {
             .filter((table) => table.id !== tableId && !found[table.id])
             .filter((table: ITableMetaData) => {
               return table.columns.find(
-                (column: IColumn) =>
+                (column: ColumnMetadata) =>
                   column.refTableId === tableId &&
                   (column.columnType === "REF" ||
                     column.columnType === "SELECT" ||
@@ -107,8 +107,8 @@ const client: IClient = {
           (table: ITableMetaData) => table.id === tableId
         );
         const filter = tableMetaData?.columns
-          ?.filter((column: IColumn) => column.key === 1)
-          .reduce((accum: any, column: IColumn) => {
+          ?.filter((column: ColumnMetadata) => column.key === 1)
+          .reduce((accum: any, column: ColumnMetadata) => {
             accum[column.id] = { equals: rowId[column.id] };
             return accum;
           }, {});
@@ -460,7 +460,10 @@ async function convertRowToPrimaryKey(
     throw new Error("Empty columns in metadata");
   } else {
     return await tableMetadata.columns.reduce(
-      async (accumPromise: Promise<IRow>, column: IColumn): Promise<IRow> => {
+      async (
+        accumPromise: Promise<IRow>,
+        column: ColumnMetadata
+      ): Promise<IRow> => {
         let accum: IRow = await accumPromise;
         const cellValue = row[column.id];
         if (column.key === 1 && (cellValue || cellValue === 0)) {

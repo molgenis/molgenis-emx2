@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
+import type {
+  ColumnMetadata,
+  IRow,
+} from "../../../../metadata-utils/src/types";
 import { recordTitle } from "../../utils/recordTitle";
 import Accordion from "../Accordion.vue";
 import Record from "./Record.vue";
 
 const props = withDefaults(
   defineProps<{
-    columns: IColumn[];
+    columns: ColumnMetadata[];
     row: IRow;
     titleTemplate?: string;
     openByDefault?: boolean;

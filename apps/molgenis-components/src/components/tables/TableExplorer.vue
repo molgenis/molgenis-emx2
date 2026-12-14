@@ -420,7 +420,7 @@
 </style>
 
 <script lang="ts">
-import { IColumn, ISetting, ITableMetaData } from "metadata-utils";
+import { ColumnMetadata, ISetting, ITableMetaData } from "metadata-utils";
 import Client from "../../client/client";
 import FilterSidebar from "../filters/FilterSidebar.vue";
 import FilterWells from "../filters/FilterWells.vue";
@@ -502,7 +502,7 @@ export default {
     return {
       cardTemplate: "",
       client: null as any,
-      columns: [] as IColumn[],
+      columns: [] as ColumnMetadata[],
       count: 0,
       dataRows: [],
       editMode: "add", // add, edit, clone
@@ -747,7 +747,7 @@ export default {
       this.$emit("updateShowView", button.id, this.limit);
       this.reload();
     },
-    onColumnClick(column: IColumn) {
+    onColumnClick(column: ColumnMetadata) {
       const oldOrderByColumn = this.orderByColumn;
       let order = this.order;
       if (oldOrderByColumn !== column.id) {
@@ -807,7 +807,7 @@ export default {
       this.loading = false;
     },
     setTableMetadata(newTableMetadata: ITableMetaData) {
-      this.columns = newTableMetadata.columns.map((column: IColumn) => {
+      this.columns = newTableMetadata.columns.map((column: ColumnMetadata) => {
         const showColumn = this.showColumns.length
           ? this.showColumns.includes(column.id)
           : !column.id.startsWith("mg_");
@@ -881,7 +881,7 @@ export default {
 };
 
 function getColumnIds(
-  columns: IColumn[],
+  columns: ColumnMetadata[],
   property: "showColumn" | "showFilter"
 ) {
   return columns
