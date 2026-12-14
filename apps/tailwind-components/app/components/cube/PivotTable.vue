@@ -34,7 +34,8 @@ const menu = ref<{ id: string; picking: boolean } | null>(null);
 
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
-    hideEmpty.value && props.rows.every((row) => row.cells[index] === null)
+    hideEmpty.value &&
+    props.rows.every((row) => row.control || row.cells[index] === null)
       ? []
       : [{ column, index }]
   )
@@ -42,7 +43,9 @@ const visibleColumns = computed(() =>
 
 const visibleRows = computed(() =>
   hideEmpty.value
-    ? props.rows.filter((row) => row.cells.some((cell) => cell !== null))
+    ? props.rows.filter(
+        (row) => row.control || row.cells.some((cell) => cell !== null)
+      )
     : props.rows
 );
 
@@ -169,7 +172,14 @@ function closeMenu(id: string) {
                 {{ column.label }}
                 <span class="sr-only">Show the next 10</span>
               </button>
-              <span v-else :title="column.hint">{{ column.label }}</span>
+              <span v-else>
+                {{ column.label }}
+                <span
+                  v-if="column.hint"
+                  class="block text-sm whitespace-normal max-w-48"
+                  >{{ column.hint }}</span
+                >
+              </span>
             </th>
             <th
               v-if="totals"
@@ -246,9 +256,17 @@ function closeMenu(id: string) {
                       : emit('zoomRow', row.key)
                   "
                 >
-                  {{ row.label }}
+                  {{ row.label
+                  }}<span v-if="row.under" class="sr-only">
+                    under {{ row.under }}</span
+                  >
                 </button>
-                <span v-else :title="row.hint">{{ row.label }}</span>
+                <span v-else>
+                  {{ row.label }}
+                  <span v-if="row.hint" class="block text-sm">{{
+                    row.hint
+                  }}</span>
+                </span>
               </div>
               <div
                 v-if="menu && isOpen('row', row.key)"

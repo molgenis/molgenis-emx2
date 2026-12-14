@@ -8,8 +8,10 @@ import type {
 } from "../../utils/cube/dimensionNodes";
 import {
   buildRootFilter,
+  rootOf,
   type ResolveDimension,
 } from "../../utils/cube/filter";
+import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
 import type { ICubeColumn } from "../../utils/cube/leaf";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -23,7 +25,7 @@ type Part = "chart" | "rows" | "columns";
 type Selected = (string | null)[];
 
 interface ICubePage {
-  query: (query: string, signal: AbortSignal) => Promise<unknown>;
+  query: CubeQuery;
   rootTables: string[];
   loadRoot: (rootTableId: string) => Promise<IDimensionNode[]>;
   loadChildren: (node: INavigationNode) => Promise<IDimensionNode[]>;
@@ -43,10 +45,6 @@ const pending = ref(0);
 const dialog = ref<DialogState>({ open: false });
 
 const started = new Map<string, Promise<void>>();
-
-function describeError(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
-}
 
 function once(
   key: string,
@@ -121,12 +119,6 @@ function dimensionsOf(panel: ICubePanel): ICubeDimension[] {
         ...(panel.columns ? [panel.columns] : []),
         ...panel.expanded.map((entry) => entry.by),
       ];
-}
-
-function rootOf(panel: ICubePanel): string {
-  return panel.kind === "chart"
-    ? panel.dimension.rootTableId
-    : panel.rows.rootTableId;
 }
 
 async function prepare(panel: ICubePanel) {
@@ -210,7 +202,8 @@ function buildPanel(
   kind: Kind,
   dimensions: ICubeDimension[]
 ): ICubePanel {
-  const [first, second] = dimensions as [ICubeDimension, ICubeDimension?];
+  const [first, second] = dimensions;
+  if (!first) throw new Error("A panel needs a dimension");
   return kind === "chart"
     ? {
         id,
@@ -393,7 +386,7 @@ function removeFilter(key: string) {
 }
 
 function titleOf(panel: ICubePanel): string {
-  return dimensionsOf(panel)[0]!.path.join(" > ");
+  return dimensionsOf(panel)[0]?.path.join(" > ") ?? "";
 }
 </script>
 

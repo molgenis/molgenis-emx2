@@ -72,21 +72,23 @@ const countryPool = spread<string>([
 ]);
 const subpopulationStatuses = ["Open", "Closed", "Planned"];
 
+function at<T>(list: T[], index: number): T {
+  const item = list[index % list.length];
+  if (item === undefined) throw new Error("The sample list is empty");
+  return item;
+}
+
 const collections = Array.from({ length: 60 }, (_, i) => ({
-  design: designs[(i * 7) % designs.length]!,
-  status: statuses[(i * 11) % statuses.length]!,
+  design: at(designs, i * 7),
+  status: at(statuses, i * 11),
   countries:
     i % 17 === 0
       ? []
       : [
           ...new Set([
-            countryPool[(i * 13) % countryPool.length]!,
-            ...(i % 2 === 0
-              ? [countryPool[(i * 13 + 59) % countryPool.length]!]
-              : []),
-            ...(i % 5 === 0
-              ? [countryPool[(i * 13 + 83) % countryPool.length]!]
-              : []),
+            at(countryPool, i * 13),
+            ...(i % 2 === 0 ? [at(countryPool, i * 13 + 59)] : []),
+            ...(i % 5 === 0 ? [at(countryPool, i * 13 + 83)] : []),
           ]),
         ],
   subpopulations: Array.from({ length: i % 4 }, (_, k) => ({

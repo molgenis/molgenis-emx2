@@ -13,7 +13,7 @@ export interface ICubeLogEntry {
   response: string;
 }
 
-function describeError(reason: unknown): string {
+export function describeError(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 

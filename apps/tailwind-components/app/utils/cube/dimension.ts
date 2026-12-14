@@ -21,6 +21,8 @@ const LIST_TYPES = new Set<string>([
   "CHECKBOX",
   "ENUM_ARRAY",
   "BOOL_ARRAY",
+  "DATE_ARRAY",
+  "DATETIME_ARRAY",
 ]);
 export const NONE_LABEL = "none";
 
@@ -79,7 +81,10 @@ function firstScalar(row: ICubeRow): CubeValue | undefined {
 function groupOf(value: CubeValue): { id: string | null; label: string } {
   if (value === null) return { id: null, label: NONE_LABEL };
   if (typeof value === "boolean") {
-    return { id: String(value), label: BOOL_LABELS[String(value)] as string };
+    return {
+      id: String(value),
+      label: BOOL_LABELS[String(value)] ?? String(value),
+    };
   }
   if (typeof value !== "object") {
     return { id: String(value), label: String(value) };

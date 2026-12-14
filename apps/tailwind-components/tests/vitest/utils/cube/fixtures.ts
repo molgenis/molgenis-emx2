@@ -18,6 +18,8 @@ export const columnsOf: Record<string, IColumn> = Object.fromEntries(
     column("collectionEvents", "REFBACK"),
     column("dataSources", "REF_ARRAY"),
     column("startDate", "DATE"),
+    column("startDates", "DATE_ARRAY"),
+    column("issuedDates", "DATETIME_ARRAY"),
     column("issued", "DATETIME"),
     column("ageGroups", "ONTOLOGY_ARRAY"),
     column("multipleEntries", "BOOL"),

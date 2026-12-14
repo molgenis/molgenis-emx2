@@ -74,9 +74,9 @@ export function parentTopFilters(
   const held = (parent: ICubeParent) =>
     paths.some((columns) =>
       columns.some(
-        (_, depth) =>
+        (column, depth) =>
           depth < columns.length - 1 &&
-          isListColumn(columns[depth]!) &&
+          isListColumn(column) &&
           parentNodeFilters(columns, depth, [parent]).length > 0
       )
     );
@@ -94,6 +94,31 @@ export function parentNodeFilters(
       node.every((column, i) => parent.columns[i]?.id === column.id)
     )
     .map((parent) => groupFilter(parent.columns.slice(node.length), parent.id));
+}
+
+export function withValueFilters(
+  columns: IColumn[],
+  parents: ICubeParent[]
+): CubeFilter[] {
+  const depth = columns.findIndex(
+    (column, at) =>
+      at < columns.length - 1 &&
+      isListColumn(column) &&
+      parentNodeFilters(columns, at, parents).length > 0
+  );
+  if (depth < 0)
+    return [...parentGroupFilters(parents), hasValueFilter(columns)];
+  const member = andFilters(
+    ...parentNodeFilters(columns, depth, parents),
+    hasValueFilter(columns.slice(depth + 1))
+  );
+  return [
+    ...parentTopFilters(parents, [columns]),
+    nestedFilter(
+      columns.slice(0, depth + 1).map((column) => column.id),
+      member ?? {}
+    ),
+  ];
 }
 
 export function buildRootFilter(
@@ -149,7 +174,7 @@ function yearBounds(leaf: IColumn, id: string): [string, string] {
   return [`${id}-01-01`, `${id}-12-31`];
 }
 
-function rootOf(panel: ICubePanel): string {
+export function rootOf(panel: ICubePanel): string {
   return panel.kind === "chart"
     ? panel.dimension.rootTableId
     : panel.rows.rootTableId;

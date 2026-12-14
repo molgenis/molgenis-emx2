@@ -2,7 +2,11 @@
 import { computed, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubePanel } from "../../../types/cube";
-import { useCubeLoad, watchCube } from "../../composables/useCubeLoad";
+import {
+  useCubeLoad,
+  watchCube,
+  type CubeQuery,
+} from "../../composables/useCubeLoad";
 import {
   canSelect,
   cubeCount,
@@ -28,7 +32,7 @@ type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
 interface ICubePanelProps {
   panel: ChartPanel;
   filter?: Record<string, unknown>;
-  query: (query: string, signal: AbortSignal) => Promise<unknown>;
+  query: CubeQuery;
   columns: IColumn[];
 }
 
@@ -145,7 +149,9 @@ const groupColors = new Map<string, string>();
 function colorOf(key: string): string {
   let color = groupColors.get(key);
   if (color === undefined) {
-    color = categoricalColors[groupColors.size % categoricalColors.length]!;
+    color =
+      categoricalColors[groupColors.size % categoricalColors.length] ??
+      "currentColor";
     groupColors.set(key, color);
   }
   return color;
@@ -200,6 +206,13 @@ function share(group: IAxisGroup): string {
 
     <div v-if="error" role="alert">
       <Message :id="`${chartId}-error`" invalid>{{ error }}</Message>
+      <button
+        type="button"
+        class="text-link hover:underline focus-visible:underline"
+        @click="load()"
+      >
+        Try again
+      </button>
     </div>
 
     <template v-else-if="data">
@@ -237,7 +250,12 @@ function share(group: IAxisGroup): string {
               >
                 {{ group.label }}
               </button>
-              <span v-else :title="hintOf(group)">{{ group.label }}</span>
+              <span v-else>
+                {{ group.label }}
+                <span v-if="hintOf(group)" class="block text-sm">{{
+                  hintOf(group)
+                }}</span>
+              </span>
             </td>
             <td>{{ group.count }}</td>
             <td>{{ share(group) }}</td>
@@ -258,7 +276,7 @@ function share(group: IAxisGroup): string {
           :colorPalette="pieColors"
           :showValuesAsPercentages="false"
           :clickEventsAreEnabled="true"
-          @slice-clicked="pick(Object.keys($event)[0]!)"
+          @slice-clicked="pick(Object.keys($event)[0] ?? '')"
         />
         <ColumnChart
           v-else

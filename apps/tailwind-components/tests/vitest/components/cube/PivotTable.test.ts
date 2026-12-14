@@ -97,6 +97,28 @@ describe("cells", () => {
       "NL",
     ]);
   });
+
+  it("keeps a control row and still hides the empty columns when asked", async () => {
+    const wrapper = mountTable({
+      rows: [
+        row("A", ["2 collections", null]),
+        row("more", [], {
+          control: "more",
+          label: "Show more",
+          selectable: false,
+          canExpand: false,
+        }),
+      ],
+    });
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
+      "design",
+      "NL",
+    ]);
+    expect(wrapper.findAll("tbody th").map((th) => th.text())).toContain(
+      "Show more"
+    );
+  });
 });
 
 describe("row label menu", () => {
@@ -226,7 +248,7 @@ describe("expand and collapse", () => {
     expect(expand!.attributes("aria-controls")).toBeUndefined();
   });
 
-  it("a row that cannot be selected shows its hint as a title and has no button", () => {
+  it("a row that cannot be selected shows its hint in view and has no button", () => {
     const wrapper = mountTable({
       rows: [
         row("none", [null, null], {
@@ -240,10 +262,8 @@ describe("expand and collapse", () => {
       ],
     });
     expect(wrapper.findAll("tbody button")).toEqual([]);
-    expect(wrapper.find("tbody th [title]").attributes("title")).toBe(
-      "Cannot be selected"
-    );
-    expect(wrapper.find("thead [title]").attributes("title")).toBe(
+    expect(wrapper.find("tbody th").text()).toContain("Cannot be selected");
+    expect(wrapper.find("thead th:nth-child(2)").text()).toContain(
       "Cannot be selected"
     );
   });
