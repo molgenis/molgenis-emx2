@@ -65,11 +65,11 @@ Component interfaces should have a clear and unique name.
 
 ```vue
 <script setup lang="ts">
-interface IComponent {
+interface CounterProps {
   count: number;
 }
 
-const props = withDefaults(defineProps<IComponent>(), {
+const props = withDefaults(defineProps<CounterProps>(), {
   count: 0,
 });
 </script>
@@ -116,10 +116,10 @@ There are additional things to consider. Please refer to the [Accessibility guid
 export type TableRow = { _rowId: string };
 ```
 
-**Interfaces: `I` prefix.** (House style; the broader TypeScript ecosystem has dropped this prefix.)
+**Interfaces: no `I` prefix.** New interfaces get a name without the `I` prefix, as in the rest of the TypeScript ecosystem. Existing interfaces keep the prefix until they are renamed.
 
 ```ts
-interface ITableSettings { ... }
+interface TableSettings { ... }
 ```
 
 **Prop and event bindings: camelCase.** Kebab-case only for HTML-native attributes such as `aria-*` and `data-*`.
