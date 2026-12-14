@@ -10,6 +10,7 @@ import {
   buildRootFilter,
   type ResolveDimension,
 } from "../../utils/cube/filter";
+import type { ICubeColumn } from "../../utils/cube/leaf";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
 import ActiveFilterBar from "./ActiveFilterBar.vue";
@@ -150,7 +151,7 @@ watch(
   { immediate: true }
 );
 
-function toColumn(node: IDimensionNode): IColumn {
+function toColumn(node: IDimensionNode): ICubeColumn {
   const { id, label, columnType } = node;
   return node.kind === "navigation"
     ? {
@@ -160,7 +161,7 @@ function toColumn(node: IDimensionNode): IColumn {
         refSchemaId: node.refSchemaId,
         refTableId: node.refTableId,
       }
-    : { id, label, columnType };
+    : { id, label, columnType, keyIds: node.keyIds, hasName: node.hasName };
 }
 
 function resolveColumns(dimension: ICubeDimension): IColumn[] | null {

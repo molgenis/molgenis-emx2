@@ -15,6 +15,8 @@ interface IDimensionNodeBase {
 
 export interface IDimensionLeaf extends IDimensionNodeBase {
   kind: "dimension";
+  keyIds?: string[];
+  hasName?: boolean;
 }
 
 export interface INavigationNode extends IDimensionNodeBase {
@@ -48,14 +50,38 @@ function parseCubeFields(introspection: {
   );
 }
 
-function toDimensionNodes(
+async function toDimensionNodes(
   table: ITableMetaData,
   cubeFields: CubeFields
-): IDimensionNode[] {
-  return table.columns.flatMap((column) => {
-    const node = toNode(column, cubeFields[column.id]);
-    return node ? [node] : [];
-  });
+): Promise<IDimensionNode[]> {
+  const nodes = await Promise.all(
+    table.columns.map(async (column) => {
+      const node = toNode(column, cubeFields[column.id]);
+      return node?.kind === "dimension" && KEYED_TYPES.has(column.columnType)
+        ? { ...node, ...(await keysOf(column)) }
+        : node;
+    })
+  );
+  return nodes.filter((node) => node !== undefined);
+}
+
+const KEYED_TYPES = new Set<ColumnType>(["RADIO", "CHECKBOX"]);
+
+async function keysOf(
+  column: IColumn
+): Promise<Pick<IDimensionLeaf, "keyIds" | "hasName">> {
+  if (!column.refSchemaId || !column.refTableId) return {};
+  const target = await fetchTableMetadata(
+    column.refSchemaId,
+    column.refTableId
+  );
+  const keyIds = target.columns
+    .filter((entry) => entry.key === 1 && !entry.columnType.startsWith("REF"))
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .map((entry) => entry.id);
+  const hasName = target.columns.some((entry) => entry.id === "name");
+  const isDefault = keyIds.length === 1 && keyIds[0] === "name";
+  return keyIds.length === 0 || isDefault ? {} : { keyIds, hasName };
 }
 
 function toNode(

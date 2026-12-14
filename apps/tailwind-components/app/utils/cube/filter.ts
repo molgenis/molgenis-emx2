@@ -1,6 +1,13 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { isListColumn } from "./dimension";
-import { leafKind, nestedFilter, nullOperator, splitLeaf } from "./leaf";
+import {
+  keyValues,
+  leafKind,
+  nestedFilter,
+  nullOperator,
+  splitLeaf,
+  type ICubeColumn,
+} from "./leaf";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 
 export type CubeFilter = Record<string, unknown>;
@@ -103,13 +110,13 @@ export function buildRootFilter(
   return andFilters(...perPanel);
 }
 
-function leafFilter(leaf: IColumn, id: string, drillTerm?: string) {
+function leafFilter(leaf: ICubeColumn, id: string, drillTerm?: string) {
   switch (leafKind(leaf.columnType)) {
     case "term": {
       const classifiedFurther = drillTerm !== undefined && id !== drillTerm;
       return classifiedFurther
         ? { _match_any_including_children: [id] }
-        : { name: { equals: id } };
+        : termFilter(leaf, id);
     }
     case "bool":
       return { equals: id === "true" };
@@ -122,6 +129,14 @@ function leafFilter(leaf: IColumn, id: string, drillTerm?: string) {
         `Column ${leaf.id} of type ${leaf.columnType} cannot be selected as a cube group`
       );
   }
+}
+
+function termFilter(leaf: ICubeColumn, id: string) {
+  if (!leaf.keyIds) return { name: { equals: id } };
+  const values = keyValues(leaf.keyIds, id);
+  return Object.fromEntries(
+    leaf.keyIds.map((key, i) => [key, { equals: values[i] }])
+  );
 }
 
 function yearBounds(leaf: IColumn, id: string): [string, string] {
