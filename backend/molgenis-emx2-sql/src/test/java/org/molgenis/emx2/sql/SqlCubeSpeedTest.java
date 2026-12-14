@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
@@ -309,6 +310,120 @@ class SqlCubeSpeedTest {
     assertEquals(
         "{\"Tagged_cube\":[" + "{\"_count\":2,\"tags\":\"a\"}," + "{\"_count\":1,\"tags\":\"b\"}]}",
         schema.cube("Tagged").select(s(COUNT), s("tags")).retrieveJSON());
+  }
+
+  @Test
+  void refbackOverARefArray_joinsTheUnnestedArrayOnEquality() {
+    String schemaName = SCHEMA_NAME + "_refbackarray";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table("Tags", column(ID).setPkey()),
+        table(
+            "Items", column(ID).setPkey(), column("tags").setType(REF_ARRAY).setRefTable("Tags")));
+    schema
+        .getTable("Tags")
+        .getMetadata()
+        .add(column("items").setType(REFBACK).setRefTable("Items").setRefBack("tags"));
+    schema.getTable("Tags").insert(row(ID, "t1"), row(ID, "t2"), row(ID, "t3"));
+    schema.getTable("Items").insert(row(ID, "i1", "tags", "t1,t2"), row(ID, "i2", "tags", "t1,t1"));
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube("Tags").select(s(COUNT), s("items", s(COUNT), s(ID))));
+    assertEquals(
+        "{\"Tags_cube\":["
+            + "{\"_count\":2,\"items\":{\"_count\":1,\"id\":\"i1\"}},"
+            + "{\"_count\":1,\"items\":{\"_count\":1,\"id\":\"i2\"}},"
+            + "{\"_count\":1,\"items\":null}]}",
+        json);
+    String sql = String.join("\n", captured.all(schemaName));
+    assertFalse(sql.contains("ANY"), sql);
+  }
+
+  @Test
+  void refArrayDimension_isUnnestedAndTheTermTableIsOnlyReadForLabels() {
+    String schemaName = SCHEMA_NAME + "_arraydimension";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table("Tags", column(ID).setPkey()),
+        table(
+            PATIENTS, column(ID).setPkey(), column("tags").setType(REF_ARRAY).setRefTable("Tags")));
+    schema.getTable("Tags").insert(row(ID, "t1"), row(ID, "t2"));
+    schema
+        .getTable(PATIENTS)
+        .insert(row(ID, "P1", "tags", "t1,t1"), row(ID, "P2", "tags", "t1,t2"), row(ID, "P3"));
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube(PATIENTS).select(s(COUNT), s("tags", s(ID))));
+    assertEquals(
+        "{\"Patients_cube\":["
+            + "{\"_count\":2,\"tags\":{\"id\":\"t1\"}},"
+            + "{\"_count\":1,\"tags\":{\"id\":\"t2\"}},"
+            + "{\"_count\":1,\"tags\":null}]}",
+        json);
+    String sql = String.join("\n", captured.all(schemaName));
+    assertFalse(sql.contains("ANY"), sql);
+    assertTrue(sql.contains("unnest"), sql);
+  }
+
+  @Test
+  void nodeFilterEqualToTheTopFilter_needsNoExistsAndNoOuterJoinToTheMembers() {
+    String schemaName = SCHEMA_NAME + "_implied";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table(PATIENTS, column(ID).setPkey(), column("alive").setType(BOOL)),
+        table(
+            "Visits",
+            column(ID).setPkey(),
+            column(PATIENT).setType(REF).setRefTable(PATIENTS),
+            column("kind").setType(ENUM).setAllowedValues("x", "y")));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column("visits").setType(REFBACK).setRefTable("Visits").setRefBack(PATIENT));
+    schema
+        .getTable(PATIENTS)
+        .insert(
+            row(ID, "P1", "alive", true),
+            row(ID, "P2", "alive", true),
+            row(ID, "P3", "alive", false),
+            row(ID, "P4", "alive", false));
+    schema
+        .getTable("Visits")
+        .insert(
+            row(ID, "v1", PATIENT, "P1", "kind", "x"),
+            row(ID, "v2", PATIENT, "P1", "kind", "y"),
+            row(ID, "v3", PATIENT, "P2", "kind", "y"),
+            row(ID, "v4", PATIENT, "P3", "kind", "x"));
+    CapturedSql captured = new CapturedSql();
+    String json =
+        captured.run(
+            schema
+                .cube(PATIENTS)
+                .select(
+                    s(COUNT),
+                    s("alive"),
+                    s("visits", s(COUNT), s("kind")).where(f("kind", EQUALS, "x")))
+                .where(f("visits", f("kind", EQUALS, "x"))));
+    assertEquals(
+        "{\"Patients_cube\":["
+            + "{\"_count\":1,\"alive\":false,\"visits\":{\"_count\":1,\"kind\":\"x\"}},"
+            + "{\"_count\":1,\"alive\":true,\"visits\":{\"_count\":1,\"kind\":\"x\"}}]}",
+        json);
+    String sql = String.join("\n", captured.all(schemaName)).toLowerCase();
+    assertFalse(sql.contains("exists"), sql);
+    assertFalse(sql.contains("left outer join"), sql);
+    CapturedSql soloCaptured = new CapturedSql();
+    String solo =
+        soloCaptured.run(
+            schema
+                .cube(PATIENTS)
+                .select(s(COUNT), s("visits", s(COUNT), s("kind")).where(f("kind", EQUALS, "x")))
+                .where(f("visits", f("kind", EQUALS, "x"))));
+    assertEquals(
+        "{\"Patients_cube\":[{\"_count\":2,\"visits\":{\"_count\":2,\"kind\":\"x\"}}]}", solo);
+    String soloSql = String.join("\n", soloCaptured.all(schemaName)).toLowerCase();
+    assertFalse(soloSql.contains("exists"), soloSql);
   }
 
   @Test

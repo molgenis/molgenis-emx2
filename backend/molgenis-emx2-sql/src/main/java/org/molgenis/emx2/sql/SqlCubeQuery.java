@@ -29,7 +29,9 @@ import org.jooq.conf.ParamType;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
+import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.QueryBean;
@@ -82,6 +84,7 @@ public class SqlCubeQuery extends QueryBean {
   private static final String SET_PREFIX = "s_";
   private static final String MEMBER_KEYS = "member_keys";
   private static final String MEMBER_KEY = "f";
+  private static final String ARRAY_KEY = "array_key";
 
   /**
    * COUNT, SUM and AVG are never returned by {@link #kindOf(Column)}; they mark the {@code _count},
@@ -369,6 +372,8 @@ public class SqlCubeQuery extends QueryBean {
     boolean count;
     boolean joined;
     boolean splits;
+    boolean arrayDimension;
+    Reference arrayBack;
     Key presence;
     final List<Key> identity = new ArrayList<>();
     final List<String> identityTargets = new ArrayList<>();
@@ -468,6 +473,8 @@ public class SqlCubeQuery extends QueryBean {
     final PerVariable perVariable;
     final List<Node> counted;
     final List<Node> merged;
+    final List<Node> implied;
+    final Filter rootFilter;
     int unnests;
 
     Plan(SqlTableMetadata rootTable) {
@@ -475,6 +482,8 @@ public class SqlCubeQuery extends QueryBean {
       this.root = parse(rootTable, getSelect(), null, null);
       this.perVariable = generic ? null : perVariable();
       this.solo = perVariable == null && !generic ? soloBranch() : null;
+      this.implied = perVariable == null && !generic ? impliedLists() : List.of();
+      this.rootFilter = withoutImplied(getFilter(), implied);
       assign(root);
       this.counted = nodes.stream().filter(Node::isMeasured).toList();
       this.merged = mergedNodes();
@@ -662,6 +671,11 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     void assign(Node node) {
+      node.arrayDimension = isArrayDimension(node);
+      node.arrayBack = arrayBackReference(node);
+      if (node.arrayDimension || node.arrayBack != null) {
+        unnests++;
+      }
       definePk(node);
       if (node.parent != null && node.splits) {
         if (node.hasKind(Kind.LABEL)) {
@@ -718,6 +732,12 @@ public class SqlCubeQuery extends QueryBean {
           node.pkColumns.add(ref.getColumnName());
           node.identityTargets.add(ref.getReferencedColumnName());
         }
+      } else if (node.arrayDimension) {
+        node.pkOwner = node;
+        Reference ref = node.link.getReferences().get(0);
+        node.pk.add(field(name(node.alias, UNNEST_VALUE)));
+        node.pkColumns.add(ref.getReferencedColumnName());
+        node.identityTargets.add(ref.getReferencedColumnName());
       } else if (node.joined) {
         node.pkOwner = node;
         for (Field<?> pkField : node.table.getPrimaryKeyFields()) {
@@ -815,7 +835,7 @@ public class SqlCubeQuery extends QueryBean {
 
     private org.jooq.Table<Record> rootRows() {
       return new SqlQuery(schema, tableName)
-          .filteredRows(rootTable, root.alias, getFilter(), getSearchTerms())
+          .filteredRows(rootTable, root.alias, rootFilter, getSearchTerms())
           .asTable(root.alias);
     }
 
@@ -898,10 +918,58 @@ public class SqlCubeQuery extends QueryBean {
 
     private boolean rootsAreSelected() {
       Schema own = schema.getDatabase().getSchema(rootTable.getSchemaName());
-      return !getFilter().getSubfilters().isEmpty()
+      return !rootFilter.getSubfilters().isEmpty()
           || getSearchTerms().length > 0
           || rootTable.getInheritedTable() != null
           || PermissionEvaluator.isRowLevelRestricted(own, rootTable);
+    }
+
+    /**
+     * The lists of the root whose node filter is also a top filter on the same link. Their roots
+     * are the roots with a member, so the top filter need not select them a second time.
+     */
+    private List<Node> impliedLists() {
+      return root.items.stream()
+          .map(item -> item.child)
+          .filter(
+              child ->
+                  child != null
+                      && child.isFiltered()
+                      && isRefbackByRef(child)
+                      && getFilter().getSubfilters().stream()
+                          .anyMatch(top -> isTopFilterOf(top, child)))
+          .toList();
+    }
+
+    private static boolean isTopFilterOf(Filter top, Node list) {
+      return list.link.getName().equals(top.getColumn())
+          && top.getOperator() == null
+          && sameFilters(top.getSubfilters(), list.filter.getSubfilters());
+    }
+
+    private Filter withoutImplied(Filter top, List<Node> lists) {
+      List<Filter> kept =
+          top.getSubfilters().stream()
+              .filter(sub -> lists.stream().noneMatch(list -> isTopFilterOf(sub, list)))
+              .toList();
+      return kept.size() == top.getSubfilters().size()
+          ? top
+          : new FilterBean(Operator.AND, kept.toArray(Filter[]::new));
+    }
+
+    private static boolean sameFilters(Collection<Filter> left, Collection<Filter> right) {
+      if (left.size() != right.size()) {
+        return false;
+      }
+      Iterator<Filter> other = right.iterator();
+      return left.stream().allMatch(filter -> sameFilter(filter, other.next()));
+    }
+
+    private static boolean sameFilter(Filter left, Filter right) {
+      return Objects.equals(left.getColumn(), right.getColumn())
+          && left.getOperator() == right.getOperator()
+          && Arrays.deepEquals(left.getValues(), right.getValues())
+          && sameFilters(left.getSubfilters(), right.getSubfilters());
     }
 
     /**
@@ -926,17 +994,92 @@ public class SqlCubeQuery extends QueryBean {
       if (node.parent != null && node.joined) {
         Node branch = insideBranch ? null : branchOf(node);
         if (branch == null) {
-          return itemJoins(
-              node,
-              from.leftJoin(memberRows(node))
-                  .on(
-                      SqlQuery.refJoinCondition(
-                          node.link, node.parent.alias, node.alias, UnaryOperator.identity())),
-              insideBranch);
+          return itemJoins(node, joinMembers(node, from), insideBranch);
+        }
+        if (implied.contains(node)) {
+          return from.join(reducedBranch(node)).on(branchJoin(node));
         }
         return from.leftJoin(reducedBranch(node)).on(branchJoin(node));
       }
       return itemJoins(node, from, insideBranch);
+    }
+
+    /**
+     * Joins the rows of a list or a term table to its parent. An array of keys is unnested so the
+     * join is on equality, which Postgres hashes, where {@code = ANY(array)} is a nested loop.
+     */
+    private SelectJoinStep<Record> joinMembers(Node node, SelectJoinStep<Record> from) {
+      if (node.arrayDimension) {
+        return from.leftJoin(
+                table("lateral unnest({0})", field(name(node.parent.alias, node.link.getName())))
+                    .as(node.alias, UNNEST_VALUE))
+            .on(field(name(node.alias, UNNEST_VALUE)).isNotNull());
+      }
+      if (node.arrayBack == null) {
+        return from.leftJoin(memberRows(node))
+            .on(
+                SqlQuery.refJoinCondition(
+                    node.link, node.parent.alias, node.alias, UnaryOperator.identity()));
+      }
+      return from.leftJoin(unnestedMembers(node)).on(unnestedMembersJoin(node));
+    }
+
+    private org.jooq.Table<Record> unnestedMembers(Node node) {
+      Field<Object> key =
+          field(
+              "unnest({0})", Object.class, field(name(node.alias, node.arrayBack.getColumnName())));
+      return jooq.select(asterisk(), key.as(ARRAY_KEY)).from(memberRows(node)).asTable(node.alias);
+    }
+
+    private Condition unnestedMembersJoin(Node node) {
+      List<Condition> same = new ArrayList<>();
+      for (Reference ref : node.link.getRefBackColumn().getReferences()) {
+        Field<Object> parentKey = field(name(node.parent.alias, ref.getReferencedColumnName()));
+        boolean array = ref.getColumnName().equals(node.arrayBack.getColumnName());
+        String memberColumn = array ? ARRAY_KEY : ref.getColumnName();
+        same.add(parentKey.eq(field(name(node.alias, memberColumn))));
+      }
+      return and(same);
+    }
+
+    /**
+     * The one reference of a refback over a ref_array that holds the array of keys, when the join
+     * can unnest it: a ref_array holding two arrays pairs its elements and cannot.
+     */
+    private Reference arrayBackReference(Node node) {
+      if (generic || perVariable != null || node.parent == null || !isRefbackOverArray(node)) {
+        return null;
+      }
+      List<Reference> arrays =
+          node.link.getRefBackColumn().getReferences().stream()
+              .filter(ref -> !ref.isOverlappingRef())
+              .toList();
+      return arrays.size() == 1 ? arrays.get(0) : null;
+    }
+
+    private boolean isRefbackOverArray(Node node) {
+      return node.isList()
+          && node.link.isRefback()
+          && node.link.getRefBackColumn().isRefArray()
+          && node.table.getInheritedTable() == null
+          && node.table.getSubclassTables().isEmpty();
+    }
+
+    /**
+     * A ref_array or ontology_array that is only a dimension: the stored term is the group key, so
+     * the array is unnested and the term table is read for labels after the grouping.
+     */
+    private boolean isArrayDimension(Node node) {
+      if (generic || perVariable != null || node.parent == null || node.isFiltered()) {
+        return false;
+      }
+      Schema own = schema.getDatabase().getSchema(node.table.getSchemaName());
+      return node.link.isRefArray()
+          && node.link.getReferences().size() == 1
+          && node.measures.isEmpty()
+          && node.items.stream()
+              .allMatch(item -> item.kind == Kind.LABEL || item.kind == Kind.COUNT)
+          && !PermissionEvaluator.isRowLevelRestricted(own, node.table);
     }
 
     private SelectJoinStep<Record> itemJoins(
@@ -1082,7 +1225,7 @@ public class SqlCubeQuery extends QueryBean {
       SelectJoinStep<Record> outer = jooq.select(outerSelect).from(from);
       List<Field<?>> ordered = followIndexes(group);
       Select<Record> measured = ordered.isEmpty() ? outer : outer.groupBy(ordered);
-      if (node == root && solo != null) {
+      if (node == root && solo != null && !implied.contains(solo)) {
         measured = measured.unionAll(rootsWithoutMembers(alongside));
       }
       return measured.asTable(node.measureAlias());

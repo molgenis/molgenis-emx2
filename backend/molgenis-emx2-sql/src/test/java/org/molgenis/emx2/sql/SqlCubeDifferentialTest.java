@@ -90,6 +90,8 @@ class SqlCubeDifferentialTest {
   private static final String PERSON = "person";
   private static final String SAMPLE = "sample";
   private static final String MALIGNANT = "malignant";
+  private static final String LABELS = "labels";
+  private static final String VARIABLES_LIST = "variables";
 
   private static Database database;
 
@@ -136,7 +138,8 @@ class SqlCubeDifferentialTest {
             column(WEIGHT).setType(INT),
             column("score").setType(DECIMAL),
             column(MARKS).setType(BOOL_ARRAY),
-            column(COLLECTED).setType(DATE)));
+            column(COLLECTED).setType(DATE),
+            column(LABELS).setType(REF_ARRAY).setRefTable(TYPES)));
     schema.create(
         table(
             "Aliquots",
@@ -209,7 +212,9 @@ class SqlCubeDifferentialTest {
                 MARKS,
                 "true,true",
                 COLLECTED,
-                "2020-03-01"),
+                "2020-03-01",
+                LABELS,
+                "tumour,tumour"),
             row(
                 ID,
                 "s2",
@@ -224,7 +229,9 @@ class SqlCubeDifferentialTest {
                 MARKS,
                 "true,false",
                 COLLECTED,
-                "2020-05-01"),
+                "2020-05-01",
+                LABELS,
+                "tumour,normal"),
             row(
                 ID,
                 "s3",
@@ -239,9 +246,23 @@ class SqlCubeDifferentialTest {
                 MARKS,
                 "false",
                 COLLECTED,
-                "2021-01-01"),
+                "2021-01-01",
+                LABELS,
+                "normal"),
             row(ID, "s4", PERSON, "P2", TYPE, TUMOUR),
-            row(ID, "s5", PERSON, "P3", WEIGHT, 3, MARKS, "true", COLLECTED, "2021-06-01"),
+            row(
+                ID,
+                "s5",
+                PERSON,
+                "P3",
+                WEIGHT,
+                3,
+                MARKS,
+                "true",
+                COLLECTED,
+                "2021-06-01",
+                LABELS,
+                "tumour"),
             row(ID, "sA", PERSON, "A", TYPE, "ancestorOnly", WEIGHT, 1),
             row(ID, "sO1", TYPE, "orphanOnly", WEIGHT, 2, MARKS, "true"),
             row(ID, "sO2", TYPE, TUMOUR));
@@ -569,13 +590,28 @@ class SqlCubeDifferentialTest {
     return new Case(name, COMPOSITE, PARTICIPANTS, shape, build);
   }
 
+  private static Case instruments(String name, Shape shape, UnaryOperator<Query> build) {
+    return new Case(name, VARIABLES, INSTRUMENTS, shape, build);
+  }
+
+  private static Case compositeInstruments(String name, Shape shape, UnaryOperator<Query> build) {
+    return new Case(name, COMPOSITE, INSTRUMENTS, shape, build);
+  }
+
   private static Case shared(String name, Shape shape, UnaryOperator<Query> build) {
     return new Case(name, SHARED, PARTICIPANTS, shape, build);
   }
 
   static Stream<Case> cubes() {
     return Stream.of(
-            soloCubes(), directAndGenericCubes(), branchCubes(), keyCubes(), variableCubes())
+            soloCubes(),
+            directAndGenericCubes(),
+            branchCubes(),
+            keyCubes(),
+            variableCubes(),
+            refbackArrayCubes(),
+            arrayDimensionCubes(),
+            impliedFilterCubes())
         .flatMap(Arrays::stream);
   }
 
@@ -677,8 +713,8 @@ class SqlCubeDifferentialTest {
           Shape.DIRECT,
           q -> q.select(s(COUNT), s(ALIVE), s(SUM, s(AGE)), s(AVG, s(AGE)))),
       clinic(
-          "direct: a ref_array with duplicate elements as a dimension",
-          Shape.DIRECT,
+          "generic: a ref_array with duplicate elements as a dimension",
+          Shape.GENERIC,
           q -> q.select(s(COUNT), s(TAGS, s(COUNT), s(NAME)))),
       clinic(
           "generic: a bool_array with duplicate elements on the root",
@@ -929,6 +965,130 @@ class SqlCubeDifferentialTest {
           "per variable, composite keys: top filter",
           Shape.PER_VARIABLE,
           q -> q.select(s(COUNT), variablesOf()).where(f(FEMALE, EQUALS, true))),
+    };
+  }
+
+  private static Case[] refbackArrayCubes() {
+    return new Case[] {
+      instruments(
+          "refback over a ref_array: members per root, a repeated element and roots without members",
+          Shape.GENERIC,
+          q -> q.select(s(COUNT), s(VARIABLES_LIST, s(COUNT), s(NAME)))),
+      instruments(
+          "refback over a ref_array: top filter and node filter",
+          Shape.GENERIC,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(VARIABLES_LIST, s(COUNT), s(NAME)).where(f(NAME, EQUALS, "V1", "V4")))
+                  .where(f(NAME, EQUALS, "a", "b", "c"))),
+      compositeInstruments(
+          "refback over a ref_array: a key column shared with the root key",
+          Shape.GENERIC,
+          q -> q.select(s(COUNT), s(VARIABLES_LIST, s(COUNT), s(NAME)))),
+    };
+  }
+
+  private static Case[] arrayDimensionCubes() {
+    return new Case[] {
+      clinic(
+          "branch: a ref_array dimension of the list, with repeated elements and empty arrays",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(LABELS, s(NAME))))),
+      clinic(
+          "solo: a ref_array dimension of the list, counted on its own",
+          Shape.SOLO,
+          q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(LABELS, s(COUNT), s(NAME))))),
+      clinic(
+          "branch: a ref_array whose term table is read for a value stays joined",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(LABELS, s(MALIGNANT))))),
+      clinic(
+          "direct: a ref_array with a node filter stays joined",
+          Shape.DIRECT,
+          q -> q.select(s(COUNT), s(TAGS, s(COUNT), s(NAME)).where(f(NAME, EQUALS, TUMOUR)))),
+    };
+  }
+
+  private static Case[] impliedFilterCubes() {
+    return new Case[] {
+      clinic(
+          "solo: node filter equal to the top filter",
+          Shape.SOLO,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
+                  .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
+      clinic(
+          "solo: node filter equal to the top filter, and another top filter on the root",
+          Shape.SOLO,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
+                  .where(f(ID, EQUALS, "P1", "P3"), f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
+      clinic(
+          "branch: node filter equal to the top filter",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
+                  .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
+      clinic(
+          "branch: node filter equal to the top filter, and another top filter on the root",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
+                  .where(f(ID, EQUALS, "P1", "P3"), f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
+      clinic(
+          "branch: node filter narrower than the top filter keeps the roots without a match",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(NAME, EQUALS, NORMAL))))
+                  .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR, NORMAL))))),
+      clinic(
+          "branch: one list under two aliases, only the first equal to the top filter",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .as("first")
+                          .where(f(TYPE, f(NAME, EQUALS, TUMOUR))),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .as("second")
+                          .where(f(TYPE, f(NAME, EQUALS, NORMAL))))
+                  .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
+      keys(
+          "weighted: composite key list, node filter equal to the top filter",
+          Shape.WEIGHTED,
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
+                  .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
+      variables(
+          "per variable: node filter equal to the top filter",
+          Shape.PER_VARIABLE,
+          q ->
+              q.select(s(COUNT), variablesOf().where(f(EVENT, EQUALS, "e1")))
+                  .where(f(RECORDS, f(EVENT, EQUALS, "e1")))),
     };
   }
 
