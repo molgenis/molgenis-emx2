@@ -14,7 +14,7 @@ import type {
 } from "../../../types/filters";
 import type {
   cellPayload,
-  ITableColumn,
+  TableColumn,
   ITableSettings,
 } from "../../../types/types";
 import type { CountedOption } from "../../utils/fetchCounts";
@@ -153,7 +153,7 @@ const settings = ref<ITableSettings>({
 
 const selectedRows = ref<Map<string, Record<string, columnValue>>>(new Map());
 
-const orderedColumns = ref<ITableColumn[]>(
+const orderedColumns = ref<TableColumn[]>(
   columns.map((column) => ({ column, visible: column.id !== "notes" }))
 );
 

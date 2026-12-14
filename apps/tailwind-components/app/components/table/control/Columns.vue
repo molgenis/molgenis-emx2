@@ -88,7 +88,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import type { ITableColumn } from "../../../../types/types";
+import type { TableColumn } from "../../../../types/types";
 import BaseIcon from "../../BaseIcon.vue";
 import Modal from "../../Modal.vue";
 import InputSelect from "../../input/Select.vue";
@@ -101,17 +101,17 @@ const SORT_METHODS = ["Default", "Ascending", "Descending", "Custom"] as const;
 type SortMethod = (typeof SORT_METHODS)[number];
 
 const props = defineProps<{
-  columns: ITableColumn[];
+  columns: TableColumn[];
   tableId?: string;
 }>();
 
 const emits = defineEmits<{
-  (event: "update:columns", columns: ITableColumn[]): void;
+  (event: "update:columns", columns: TableColumn[]): void;
 }>();
 
 const showModal = ref(false);
 
-const columnsInColumnsSelectModal = ref<ITableColumn[]>([]);
+const columnsInColumnsSelectModal = ref<TableColumn[]>([]);
 const selectedSortMethod = ref<SortMethod>("Default");
 
 defineExpose({ open });
@@ -128,7 +128,7 @@ function initializeColumns() {
   selectedSortMethod.value = sortMethodOf(columnsInColumnsSelectModal.value);
 }
 
-function labelOf({ column }: ITableColumn): string {
+function labelOf({ column }: TableColumn): string {
   return column.label || column.id;
 }
 
@@ -136,8 +136,8 @@ function isSortMethod(value: unknown): value is SortMethod {
   return SORT_METHODS.some((method) => method === value);
 }
 
-function sortMethodOf(columns: ITableColumn[]): SortMethod {
-  const ids = (list: ITableColumn[]) =>
+function sortMethodOf(columns: TableColumn[]): SortMethod {
+  const ids = (list: TableColumn[]) =>
     list.map(({ column }) => column.id).join();
   return (
     SORT_METHODS.find(
@@ -148,8 +148,8 @@ function sortMethodOf(columns: ITableColumn[]): SortMethod {
 
 function orderColumns(
   method: SortMethod,
-  columns: ITableColumn[]
-): ITableColumn[] {
+  columns: TableColumn[]
+): TableColumn[] {
   switch (method) {
     case "Default":
       return [...columns].sort(

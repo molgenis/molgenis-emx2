@@ -244,7 +244,7 @@ import type {
 } from "../../../../metadata-utils/src/types";
 import type {
   cellPayload,
-  ITableColumn,
+  TableColumn,
   ITableSettings,
 } from "../../../types/types";
 import { sortColumns } from "../../utils/sortColumns";
@@ -412,7 +412,7 @@ const defaultSortedColumns = computed<IColumn[]>(() =>
   sortColumns([...columns.value])
 );
 
-const orderedColumns = computed<ITableColumn[]>(() => {
+const orderedColumns = computed<TableColumn[]>(() => {
   const defaultColumns = defaultSortedColumns.value;
   const columnById = new Map(
     defaultColumns.map((column) => [column.id, column])
@@ -433,9 +433,9 @@ const orderedColumns = computed<ITableColumn[]>(() => {
 });
 
 function addMissingColumnsHiddenAfterPredecessor(
-  columnsInSavedOrder: ITableColumn[],
+  columnsInSavedOrder: TableColumn[],
   defaultColumns: IColumn[]
-): ITableColumn[] {
+): TableColumn[] {
   const columnsInOrder = [...columnsInSavedOrder];
   defaultColumns.forEach((column, index) => {
     if (columnsInOrder.some((item) => item.column === column)) {
@@ -554,7 +554,7 @@ const hasRightsToModifySelectedRows = computed(
       .every((row) => rowMatchesUserRole(row, props.userRoles))
 );
 
-function handleColumnsUpdate(newColumns: ITableColumn[]) {
+function handleColumnsUpdate(newColumns: TableColumn[]) {
   settings.value.orderedColumns = newColumns.map(({ column, visible }) => ({
     id: column.id,
     visible,

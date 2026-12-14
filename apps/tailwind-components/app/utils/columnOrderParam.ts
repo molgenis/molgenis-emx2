@@ -1,8 +1,8 @@
-import type { IColumnOrderItem } from "../../types/types";
+import type { ColumnOrderItem } from "../../types/types";
 
 const HIDDEN_PREFIX = "-";
 
-export function parseColumnOrder(param: string): IColumnOrderItem[] {
+export function parseColumnOrder(param: string): ColumnOrderItem[] {
   return param
     .split(",")
     .filter((part) => part !== "")
@@ -13,7 +13,7 @@ export function parseColumnOrder(param: string): IColumnOrderItem[] {
     );
 }
 
-export function serializeColumnOrder(columns: IColumnOrderItem[]): string {
+export function serializeColumnOrder(columns: ColumnOrderItem[]): string {
   return columns
     .map(({ id, visible }) => (visible ? id : `${HIDDEN_PREFIX}${id}`))
     .join(",");

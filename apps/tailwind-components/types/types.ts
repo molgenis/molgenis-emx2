@@ -121,16 +121,16 @@ export interface ITableSettings {
     column: string;
     direction: sortDirection;
   };
-  orderedColumns?: IColumnOrderItem[];
+  orderedColumns?: ColumnOrderItem[];
   search?: string;
 }
 
-export interface IColumnOrderItem {
+export interface ColumnOrderItem {
   id: string;
   visible: boolean;
 }
 
-export interface ITableColumn {
+export interface TableColumn {
   column: IColumn;
   visible: boolean;
 }
