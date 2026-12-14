@@ -44,12 +44,9 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const mountPicker = (
-  nodes: IDimensionNode[],
-  props: { alwaysOpen?: boolean } = {}
-) => {
+const mountPicker = (nodes: IDimensionNode[]) => {
   const wrapper = mount(DimensionPicker, {
-    props: { nodes, rootLabel: "Collections", ...props },
+    props: { nodes, rootLabel: "Collections" },
     attachTo: document.body,
   });
   mounted.push(wrapper);
@@ -137,7 +134,7 @@ describe("DimensionPicker", () => {
     expect(wrapper.find("nav").exists()).toBe(false);
   });
 
-  it("moves focus to the new list after a drill-in and back", async () => {
+  it("moves focus to the new list after a drill-in", async () => {
     const wrapper = await open(
       mountPicker([ref("subpopulations", [countries])])
     );
@@ -190,18 +187,18 @@ describe("DimensionPicker", () => {
     );
   });
 
+  it("gives focus back to the trigger after a pick, because the list is gone", async () => {
+    const wrapper = await open(mountPicker([status]));
+    await button(wrapper, "Status").trigger("click");
+    expect(document.activeElement).toBe(
+      button(wrapper, "Pick a dimension").element
+    );
+  });
+
   it("closes on a click outside", async () => {
     const wrapper = await open(mountPicker([status]));
     document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     await nextTick();
     expect(items(wrapper)).toEqual([]);
-  });
-
-  it("shows the list with no trigger when always open, as in a menu", () => {
-    const wrapper = mountPicker([status], { alwaysOpen: true });
-    expect(
-      wrapper.findAll("button").some((b) => b.text() === "Pick a dimension")
-    ).toBe(false);
-    expect(items(wrapper)).toEqual(["Status"]);
   });
 });

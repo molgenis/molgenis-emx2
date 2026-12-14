@@ -122,7 +122,7 @@ describe("cells", () => {
 });
 
 describe("row label menu", () => {
-  it("opens with select, and pick a dimension for a row only", async () => {
+  it("opens with select for a row", async () => {
     const wrapper = mountTable();
     const label = wrapper.find("tbody th button[aria-haspopup]");
     expect(label.attributes("aria-expanded")).toBe("false");
@@ -133,10 +133,7 @@ describe("row label menu", () => {
       `#${label.attributes("aria-controls")} button`
     );
     expect(items.length).toBeGreaterThan(0);
-    expect(items.map((item) => item.text())).toEqual([
-      "Select",
-      "Pick a dimension",
-    ]);
+    expect(items.map((item) => item.text())).toEqual(["Select"]);
     await items[0]!.trigger("click");
     expect(wrapper.emitted("selectRow")).toEqual([["A"]]);
   });
@@ -155,7 +152,7 @@ describe("row label menu", () => {
     expect(wrapper.emitted("selectColumn")).toEqual([["NL"]]);
   });
 
-  it("shows the pick slot after pick a dimension", async () => {
+  it("shows the pick slot in the menu of a row that can expand", async () => {
     const wrapper = mount(PivotTable, {
       props: {
         id: "t",
@@ -164,36 +161,11 @@ describe("row label menu", () => {
         columns: [column("NL")],
         rows: [row("A", [null])],
       },
-      slots: { pick: '<p data-pick="">the tree</p>' },
+      slots: { pick: '<p data-pick="">the picker</p>' },
     });
-    await wrapper.find("tbody th button[aria-haspopup]").trigger("click");
     expect(wrapper.find("[data-pick]").exists()).toBe(false);
-    const pick = wrapper
-      .findAll("tbody th button")
-      .find((button) => button.text() === "Pick a dimension")!;
-    await pick.trigger("click");
-    expect(wrapper.find("[data-pick]").text()).toBe("the tree");
-  });
-
-  it("scrolls a long pick list inside the row, so the row stays short", async () => {
-    const wrapper = mount(PivotTable, {
-      props: {
-        id: "t",
-        caption: "c",
-        rowHeader: "design",
-        columns: [column("NL")],
-        rows: [row("A", [null])],
-      },
-      slots: { pick: '<p data-pick="">the tree</p>' },
-    });
     await wrapper.find("tbody th button[aria-haspopup]").trigger("click");
-    await wrapper
-      .findAll("tbody th button")
-      .find((button) => button.text() === "Pick a dimension")!
-      .trigger("click");
-    const scroller = wrapper.find("[data-pick]").element.parentElement!;
-    expect(scroller.classList.contains("overflow-y-auto")).toBe(true);
-    expect(scroller.classList.contains("max-h-64")).toBe(true);
+    expect(wrapper.find("[data-pick]").text()).toBe("the picker");
   });
 });
 

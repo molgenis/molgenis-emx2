@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { columnValue } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension } from "../../../types/cube";
 import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
@@ -8,6 +8,7 @@ import InputRadioGroup from "../input/RadioGroup.vue";
 import InputSelect from "../input/Select.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
+import { tableLabel } from "../../utils/cube/pivot";
 import DimensionPicker from "./DimensionPicker.vue";
 
 type Kind = "chart" | "pivot";
@@ -32,6 +33,7 @@ const emit = defineEmits<{
 const chosenKind = ref<string | undefined>(props.change?.kind);
 const root = ref<string>(props.change?.rootTableId ?? "");
 const picks = ref<string[][]>([]);
+const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton");
 
 const kind = computed<Kind | undefined>(() =>
   chosenKind.value === "chart" || chosenKind.value === "pivot"
@@ -88,8 +90,11 @@ function setRoot(value: columnValue) {
   root.value = typeof value === "string" ? value : "";
 }
 
-function pick(path: string[]) {
+async function pick(path: string[]) {
   picks.value = [...picks.value, path];
+  if (picks.value.length < maxPicks.value) return;
+  await nextTick();
+  addButton.value?.$el.focus();
 }
 
 function clearFrom(index: number) {
@@ -172,8 +177,9 @@ function submit() {
           </div>
           <DimensionPicker
             v-else-if="nodes"
+            :key="root"
             :nodes="nodes"
-            :rootLabel="root"
+            :rootLabel="tableLabel(root)"
             @select="pick"
             @expand="emit('expand', root, $event)"
           />
@@ -186,6 +192,7 @@ function submit() {
       <div class="py-4 flex justify-end gap-4">
         <Button type="secondary" label="Cancel" @click="visible = false" />
         <Button
+          ref="addButton"
           :label="change ? 'Change' : 'Add panel'"
           :disabled="picks.length === 0"
           @click="submit"

@@ -30,7 +30,7 @@ const emit = defineEmits<{
 const EMPTY = "–";
 
 const hideEmpty = ref(false);
-const menu = ref<{ id: string; picking: boolean } | null>(null);
+const menu = ref<string | null>(null);
 
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
@@ -53,13 +53,13 @@ const menuId = (kind: "row" | "column", key: string) =>
   `${props.id}-${kind}-${key}`.replace(/[^\w-]/g, "_");
 
 const isOpen = (kind: "row" | "column", key: string) =>
-  menu.value?.id === menuId(kind, key);
+  menu.value === menuId(kind, key);
 
 const controls = (kind: "row" | "column", key: string) =>
   isOpen(kind, key) ? menuId(kind, key) : undefined;
 
-function toggleMenu(id: string, picking = false) {
-  menu.value = menu.value?.id === id && !picking ? null : { id, picking };
+function toggleMenu(id: string) {
+  menu.value = menu.value === id ? null : id;
 }
 
 const scroller = ref<HTMLElement | null>(null);
@@ -216,7 +216,7 @@ function closeMenu(id: string) {
                   class="text-link hover:underline focus-visible:underline"
                   :aria-expanded="isOpen('row', row.key)"
                   :aria-controls="controls('row', row.key)"
-                  @click="toggleMenu(menuId('row', row.key), true)"
+                  @click="toggleMenu(menuId('row', row.key))"
                 >
                   <span aria-hidden="true">+</span>
                   <span class="sr-only">Expand {{ row.label }}</span>
@@ -269,7 +269,7 @@ function closeMenu(id: string) {
                 </span>
               </div>
               <div
-                v-if="menu && isOpen('row', row.key)"
+                v-if="isOpen('row', row.key)"
                 :id="menuId('row', row.key)"
                 class="mt-1 flex flex-col items-start"
               >
@@ -281,22 +281,12 @@ function closeMenu(id: string) {
                 >
                   {{ row.selected ? "Remove selection" : "Select" }}
                 </button>
-                <button
+                <slot
                   v-if="row.canExpand"
-                  type="button"
-                  class="text-link hover:underline focus-visible:underline"
-                  :aria-expanded="menu?.picking"
-                  @click="menu = { id: menu.id, picking: !menu.picking }"
-                >
-                  Pick a dimension
-                </button>
-                <div v-if="menu.picking" class="mt-1 max-h-64 overflow-y-auto">
-                  <slot
-                    name="pick"
-                    :rowKey="row.key"
-                    :close="() => (menu = null)"
-                  />
-                </div>
+                  name="pick"
+                  :rowKey="row.key"
+                  :close="() => closeMenu(menuId('row', row.key))"
+                />
               </div>
             </th>
             <td

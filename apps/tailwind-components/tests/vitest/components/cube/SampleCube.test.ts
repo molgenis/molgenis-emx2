@@ -135,9 +135,10 @@ describe("sample page components", () => {
     const nodes = await loadSampleRoot("Collections");
     const wrapper = track(
       mount(DimensionPicker, {
-        props: { nodes, rootLabel: "Collections", alwaysOpen: true },
+        props: { nodes, rootLabel: "Collections" },
       })
     );
+    await wrapper.find("button").trigger("click");
     const labels = () => wrapper.findAll("li button").map((b) => b.text());
     expect(labels()).toEqual([
       "Status",
