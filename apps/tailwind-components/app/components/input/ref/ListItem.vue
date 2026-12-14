@@ -8,6 +8,7 @@ import type {
   columnValueObject,
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
+import DraftLabel from "~/components/label/DraftLabel.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -47,6 +48,9 @@ function toLabel(row: columnValueObject) {
       :title-template="refLabel"
       @expand="emits('expand', refData)"
     >
+      <template v-if="refData.mg_draft" #labelPostfix>
+        <DraftLabel />
+      </template>
       <template #toolbar>
         <div
           class="flex items-center gap-2 text-button-text"
