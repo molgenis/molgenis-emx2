@@ -249,9 +249,9 @@ describe("records/List.vue", () => {
     });
 
     const [promoted, plain] = wrapper.findAll("li");
-    expect(promoted.find("h2").text()).toBe("Tweety");
-    expect(promoted.find("span.mt-1\\.5").exists()).toBe(false);
-    expect(plain.find("h2").text()).toBe("Syl");
-    expect(plain.find("span.mt-1\\.5").text()).toBe("Sylvester");
+    expect(promoted?.find("h2").text()).toBe("Tweety");
+    expect(promoted?.find("span.mt-1\\.5").exists()).toBe(false);
+    expect(plain?.find("h2").text()).toBe("Syl");
+    expect(plain?.find("span.mt-1\\.5").text()).toBe("Sylvester");
   });
 });

@@ -26,9 +26,9 @@ describe("records/Pairs.vue", () => {
     const definitions = wrapper.findAll("dl > dd");
     expect(terms.length).toBe(2);
     expect(definitions.length).toBe(2);
-    expect(terms[0].text()).toBe("Age");
-    expect(definitions[0].text()).toBe("3");
-    expect(definitions[0].classes()).toContain("@xs:col-span-2");
+    expect(terms[0]?.text()).toBe("Age");
+    expect(definitions[0]?.text()).toBe("3");
+    expect(definitions[0]?.classes()).toContain("@xs:col-span-2");
 
     const cellComponents = wrapper.findAllComponents(ValueEMX2);
     expect(cellComponents.length).toBe(2);

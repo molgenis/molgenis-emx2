@@ -11,7 +11,14 @@ import {
 } from "../../../app/utils/recordPath";
 
 function table(id: string, columns: IColumn[]): ITableMetaData {
-  return { id, label: id, tableType: "DATA", schemaId: "demo", columns };
+  return {
+    id,
+    name: id,
+    label: id,
+    tableType: "DATA",
+    schemaId: "demo",
+    columns,
+  };
 }
 
 const petsColumn: IColumn = {

@@ -44,6 +44,7 @@ const schema: ISchemaMetaData = {
     {
       id: "Pet",
       label: "Pet",
+      name: "Pet",
       tableType: "DATA",
       schemaId: "demo",
       columns: petColumns,
@@ -51,6 +52,7 @@ const schema: ISchemaMetaData = {
     {
       id: "Visit",
       label: "Visit",
+      name: "Visit",
       tableType: "DATA",
       schemaId: "demo",
       columns: visitColumns,

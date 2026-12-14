@@ -53,8 +53,8 @@ describe("records/Table.vue", () => {
       .findAllComponents(ValueEMX2)
       .filter((cell) => cell.props("metadata").id === "age");
     expect(ageCells.length).toBe(2);
-    expect(ageCells[0].props("metadata")).toEqual(ageColumn);
-    expect(ageCells[0].props("data")).toBe(3);
+    expect(ageCells[0]?.props("metadata")).toEqual(ageColumn);
+    expect(ageCells[0]?.props("data")).toBe(3);
   });
 
   it("links the title to linkTo's route, navigating client-side", async () => {
@@ -100,9 +100,9 @@ describe("records/Table.vue", () => {
 
     const headers = wrapper.find("thead").findAll("th");
     expect(headers.map((th) => th.text())).toEqual(["Age"]);
-    const cells = wrapper.find("tbody").findAll("tr")[0].findAll("td");
+    const cells = wrapper.find("tbody tr").findAll("td");
     expect(cells.length).toBe(1);
-    expect(cells[0].text()).toContain("Age");
+    expect(cells[0]?.text()).toContain("Age");
     expect(wrapper.find("tbody tr td a").exists()).toBe(false);
   });
 
@@ -121,7 +121,7 @@ describe("records/Table.vue", () => {
         .findAll("th")
         .map((th) => th.text())
     ).toEqual(["Name", "Age"]);
-    expect(wrapper.find("tbody").findAll("tr")[0].findAll("td").length).toBe(2);
+    expect(wrapper.find("tbody tr").findAll("td").length).toBe(2);
   });
 
   it("falls back to the column id as header when the title column has no label", () => {
@@ -133,7 +133,7 @@ describe("records/Table.vue", () => {
       },
     });
 
-    expect(wrapper.find("thead").findAll("th")[0].text()).toBe("name");
+    expect(wrapper.find("thead th").text()).toBe("name");
   });
 
   it("renders the title cell through value/EMX2.vue", () => {
@@ -141,7 +141,7 @@ describe("records/Table.vue", () => {
       props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
     });
 
-    const titleCell = wrapper.findAllComponents(ValueEMX2)[0];
+    const titleCell = wrapper.findComponent(ValueEMX2);
     expect(titleCell.props("metadata")).toEqual(nameColumn);
     expect(titleCell.props("data")).toBe("Tweety");
   });
@@ -151,9 +151,9 @@ describe("records/Table.vue", () => {
       props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
     });
 
-    const firstDataRow = wrapper.find("tbody").findAll("tr")[0];
+    const firstDataRow = wrapper.find("tbody tr");
     const cells = firstDataRow.findAll("td");
-    expect(cells[0].text()).toContain("Name");
+    expect(cells[0]?.text()).toContain("Name");
     expect(cells[1].text()).toContain("Age");
   });
 });
