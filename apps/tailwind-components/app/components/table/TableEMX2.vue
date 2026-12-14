@@ -109,9 +109,7 @@
     </template>
 
     <template #row-action="{ row }">
-      <div
-        class="absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1"
-      >
+      <div class="flex flex-row items-center flex-nowrap gap-1">
         <Button
           v-if="canDeleteRow(row)"
           :id="`delete-button-${row._rowIdString}`"
