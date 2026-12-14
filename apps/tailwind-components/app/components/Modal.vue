@@ -60,18 +60,16 @@ onBeforeUnmount(() => {
 let unregister: (() => void) | undefined;
 
 onMounted(() => {
-  unregister = registerModal(() => {
-    visible.value = false;
-    emit("closed");
-  });
+  unregister = registerModal(close);
 });
 
 onUnmounted(() => {
   unregister?.();
 });
 
-function hide() {
+function close() {
   visible.value = false;
+  emit("closed");
 }
 </script>
 
@@ -96,7 +94,7 @@ function hide() {
               <div
                 v-if="!backgroundAccessible"
                 id="backdrop"
-                @click="visible = false"
+                @click="close"
                 class="w-full h-full absolute left-0 bg-black/60 overscroll-contain"
                 tabindex="-1"
               />
@@ -131,7 +129,7 @@ function hide() {
                     </h2>
 
                     <button
-                      @click="visible = false"
+                      @click="close"
                       aria-label="Close modal"
                       class="absolute top-7 right-8 p-1"
                     >
@@ -156,7 +154,7 @@ function hide() {
                     },
                   ]"
                 >
-                  <slot name="footer" :hide="hide" />
+                  <slot name="footer" :hide="close" />
                 </footer>
               </div>
             </div>
