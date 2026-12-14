@@ -47,7 +47,7 @@
   --text-color-button-text: var(--color-white);
   --text-color-title: var(--color-white);
   --text-color-title-contrast: var(--color-black);
-  --text-color-form-header: var(--text-color-title);
+  --text-color-form-header: var(--text-color-title-contrast);
   --text-color-breadcrumb: var(--text-color-title);
   --text-color-breadcrumb-arrow: var(--text-color-title);
   --text-color-search-results-view-tabs: var(--color-blue-300);
@@ -61,7 +61,7 @@
 
   --border-width-theme: 0px;
 
-  --text-color-input-description: var(--color-white);
+  --text-color-input-description: var(--color-black);
   --border-color-button-primary: var(--color-orange-500);
   --border-color-button-primary-hover: var(--color-orange-200);
   --background-color-input-focused: var(--color-orange-500);
