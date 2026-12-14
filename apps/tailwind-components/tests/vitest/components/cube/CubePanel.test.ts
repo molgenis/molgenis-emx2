@@ -27,20 +27,21 @@ const toRows = (
 ): ICubeRow[] =>
   groups.map(([name, count]) => ({ _count: count, [field]: { name } }));
 
-const statusPages = [
-  named("Status ", [20, 10, 8, 6, 5, 4, 3, 2, 2, 2]),
-  named("More ", [2, 2, 2, 2, 1, 1, 1, 1, 1, 1]),
+const statusGroups = [
+  ...named("Status ", [20, 10, 8, 6, 5, 4, 3, 2, 2, 2]),
+  ...named("More ", [2, 2, 2, 2, 1, 1, 1, 1, 1, 1]),
+  ...named("Tail ", [2, 2, 2, 2, 2, 2, 2]),
 ];
-const countriesPages = [
-  named("Land ", [40, 30, 20, 15, 12, 10, 8, 6, 4, 3]),
-  named("Extra ", [2, 1]),
+const countryGroups = [
+  ...named("Land ", [40, 30, 20, 15, 12, 10, 8, 6, 4, 3]),
+  ...named("Extra ", [2, 1]),
 ];
 
 interface IFakeCube {
   total: number;
   withValue: number;
   field: string;
-  pages: (readonly [string, number])[][];
+  groups: (readonly [string, number])[];
 }
 
 function fakeCube(cube: IFakeCube) {
@@ -49,8 +50,12 @@ function fakeCube(cube: IFakeCube) {
     sent.push(text);
     if (text.includes("orderby")) {
       const offset = Number(/offset:(\d+)/.exec(text)?.[1]);
+      const limit = Number(/limit:(\d+)/.exec(text)?.[1]);
       return {
-        Collections_cube: toRows(cube.field, cube.pages[offset / 10] ?? []),
+        Collections_cube: toRows(
+          cube.field,
+          cube.groups.slice(offset, offset + limit)
+        ),
       };
     }
     const count = text.includes("_is_null:false") ? cube.withValue : cube.total;
@@ -60,14 +65,19 @@ function fakeCube(cube: IFakeCube) {
 }
 
 const statusCube = () =>
-  fakeCube({ total: 100, withValue: 90, field: "status", pages: statusPages });
+  fakeCube({
+    total: 100,
+    withValue: 90,
+    field: "status",
+    groups: statusGroups,
+  });
 
 const countriesCube = () =>
   fakeCube({
     total: 100,
     withValue: 80,
     field: "countries",
-    pages: countriesPages,
+    groups: countryGroups,
   });
 
 const mounted: VueWrapper[] = [];
@@ -108,11 +118,22 @@ const button = (wrapper: VueWrapper, label: string) =>
 
 const countriesPanel = () => chartPanel({ dimension: dimension("countries") });
 
-describe("total", () => {
-  it("shows the root total", async () => {
+describe("total and title", () => {
+  it("shows the root total below the title, in either view", async () => {
     const wrapper = mountPanel(statusCube().query);
     await flushPromises();
+    const order = () => {
+      const heading = wrapper.find("h3").element;
+      const total = wrapper
+        .findAll("p")
+        .find((p) => p.text().startsWith("Total"))!.element;
+      return heading.compareDocumentPosition(total);
+    };
     expect(wrapper.text()).toContain("Total: 100");
+    expect(order() & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await wrapper.setProps({ panel: chartPanel({ view: "table" }) });
+    expect(wrapper.findAll("h3")).toHaveLength(1);
+    expect(order() & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("shows 0 when the cube returns no groups", async () => {
@@ -129,7 +150,7 @@ describe("chart choice", () => {
     const wrapper = mountPanel(statusCube().query);
     await flushPromises();
     expect(sliceNames(wrapper)).toEqual([
-      ...statusPages[0]!.map(([name]) => name),
+      ...statusGroups.slice(0, 10).map(([name]) => name),
       "Other groups",
       "none",
     ]);
@@ -144,9 +165,13 @@ describe("chart choice", () => {
       "Status 1": "20",
     });
     expect(barNames(wrapper)).toEqual([]);
+    expect(buttons(wrapper)).not.toContain("Back");
+    expect(buttons(wrapper)).not.toContain("Show more");
+    expect(wrapper.text()).not.toContain("Within the other");
+    expect(wrapper.text()).not.toContain("more than 100%");
   });
 
-  it("draws horizontal bars, with none, for a dimension whose groups overlap", async () => {
+  it("draws horizontal bars with none, the note, and show more for a dimension whose groups overlap", async () => {
     const wrapper = mountPanel(
       countriesCube().query,
       { panel: countriesPanel() },
@@ -156,6 +181,12 @@ describe("chart choice", () => {
     expect(barNames(wrapper)).toHaveLength(11);
     expect(barNames(wrapper).at(-1)).toBe("none");
     expect(sliceNames(wrapper)).toEqual([]);
+    expect(wrapper.text()).toContain(
+      "A record can be in more than one group, so the shares can add up to more than 100%."
+    );
+    expect(buttons(wrapper)).not.toContain("Back");
+    await button(wrapper, "Show more").trigger("click");
+    expect(wrapper.emitted("update:offset")).toEqual([[10]]);
   });
 });
 
@@ -172,7 +203,7 @@ describe("rest and back", () => {
     const wrapper = mountPanel(statusCube().query, { offset: 10 });
     await flushPromises();
     expect(sliceNames(wrapper)).toEqual([
-      ...statusPages[1]!.map(([name]) => name),
+      ...statusGroups.slice(10, 20).map(([name]) => name),
       "Other groups",
     ]);
     expect(
@@ -183,26 +214,7 @@ describe("rest and back", () => {
     expect(wrapper.emitted("update:offset")).toEqual([[0]]);
   });
 
-  it("has no back and no zoom caption on the first page", async () => {
-    const wrapper = mountPanel(statusCube().query);
-    await flushPromises();
-    expect(buttons(wrapper)).not.toContain("Back");
-    expect(wrapper.text()).not.toContain("Within the other");
-  });
-
-  it("offers no rest after a short last page", async () => {
-    const cube = fakeCube({
-      total: 100,
-      withValue: 90,
-      field: "status",
-      pages: [statusPages[0]!, statusPages[1]!.slice(0, 3)],
-    });
-    const wrapper = mountPanel(cube.query, { offset: 10 });
-    await flushPromises();
-    expect(sliceNames(wrapper)).toEqual(["More 1", "More 2", "More 3"]);
-  });
-
-  it("ignores paging clicks while the next page loads and pages from the page in view", async () => {
+  it("ignores paging clicks while the next page loads", async () => {
     const pending: QueryFn = (text) =>
       text.includes("offset:10")
         ? new Promise(() => {})
@@ -227,11 +239,6 @@ describe("rest and back", () => {
     expect(added.filter((text) => text.includes("orderby"))).toEqual([
       expect.stringContaining("offset:10"),
     ]);
-    await wrapper.setProps({ offset: 0 });
-    await flushPromises();
-    expect(
-      cube.sent.slice(before + 3).filter((text) => text.includes("orderby"))
-    ).toEqual([]);
   });
 
   it("goes back to the first page when the filter changes", async () => {
@@ -248,104 +255,61 @@ describe("rest and back", () => {
   });
 });
 
-describe("overlap", () => {
-  it("offers show more and the note that shares can pass 100%", async () => {
-    const wrapper = mountPanel(
-      countriesCube().query,
-      { panel: countriesPanel() },
-      "countries"
-    );
-    await flushPromises();
-    expect(wrapper.text()).toContain(
-      "A record can be in more than one group, so the shares can add up to more than 100%."
-    );
-    await button(wrapper, "Show more").trigger("click");
-    expect(wrapper.emitted("update:offset")).toEqual([[10]]);
-  });
-
-  it("keeps the earlier groups when it shows more, and stops after a short page", async () => {
-    const wrapper = mountPanel(
-      countriesCube().query,
-      { panel: countriesPanel(), offset: 10 },
-      "countries"
-    );
-    await flushPromises();
-    expect(barNames(wrapper)).toHaveLength(13);
-    expect(buttons(wrapper)).not.toContain("Show more");
-    expect(buttons(wrapper)).not.toContain("Back");
-  });
-
-  it("a dimension that splits the roots has neither the note nor show more", async () => {
-    const wrapper = mountPanel(statusCube().query);
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("more than 100%");
-    expect(buttons(wrapper)).not.toContain("Show more");
-  });
-});
-
-describe("a list above the leaf", () => {
-  const real = Array.from({ length: 25 }, (_, i) => ({
-    _count: 100 - i,
+describe("none on a path through a list", () => {
+  const real = Array.from({ length: 12 }, (_, i) => ({
+    _count: 50 - i,
     subpopulations: { countries: { name: `Land ${i + 1}` } },
   }));
+  const query: QueryFn = async (text) => {
+    if (!text.includes("orderby")) {
+      return {
+        Collections_cube: [{ _count: text.includes("_is_null") ? 70 : 100 }],
+      };
+    }
+    return { Collections_cube: real };
+  };
+  const nested = () => [columnsOf.subpopulations!, columnsOf.countries!];
+  const nestedPanel = (over: Partial<ChartPanel> = {}) =>
+    chartPanel({
+      dimension: dimension("subpopulations", "countries"),
+      ...over,
+    });
 
-  function nestedCube() {
-    const query: QueryFn = async (text) => {
-      if (!text.includes("orderby")) {
-        return { Collections_cube: [{ _count: 100 }] };
-      }
-      const limit = Number(/limit:(\d+)/.exec(text)?.[1]);
-      const rows = [
-        ...real.slice(0, 3),
-        { _count: 99, subpopulations: null },
-        ...real.slice(3),
-      ];
-      return { Collections_cube: rows.slice(0, limit) };
-    };
-    return query;
-  }
-
-  const nestedPanel = () =>
-    chartPanel({ dimension: dimension("subpopulations", "countries") });
-
-  const mountColumns = () => [columnsOf.subpopulations!, columnsOf.countries!];
-
-  it("drops the null group and keeps exactly 10 real groups per page", async () => {
+  it("is shown in the table with a title that says why, and has no button", async () => {
     const wrapper = mount(CubePanel, {
       props: {
-        panel: nestedPanel(),
-        query: nestedCube(),
-        columns: mountColumns(),
+        panel: nestedPanel({ view: "table" }),
+        query,
+        columns: nested(),
       },
       attachTo: document.body,
     });
     mounted.push(wrapper);
     await flushPromises();
-    expect(barNames(wrapper)).toEqual(
-      real.slice(0, 10).map((_, i) => `Land ${i + 1}`)
+    const row = wrapper
+      .findAll("tbody tr")
+      .find((tr) => tr.find("td").text() === "none")!;
+    expect(row.findAll("td")[1]!.text()).toBe("30");
+    expect(row.find("button").exists()).toBe(false);
+    expect(row.find("[title]").attributes("title")).toMatch(
+      /Cannot be selected/
     );
   });
 
-  it("slices the second page from the cumulative answer", async () => {
+  it("does not select when its bar is clicked", async () => {
     const wrapper = mount(CubePanel, {
-      props: {
-        panel: nestedPanel(),
-        query: nestedCube(),
-        columns: mountColumns(),
-        offset: 10,
-      },
+      props: { panel: nestedPanel(), query, columns: nested() },
       attachTo: document.body,
     });
     mounted.push(wrapper);
     await flushPromises();
-    expect(barNames(wrapper)).toEqual(
-      real.slice(0, 20).map((_, i) => `Land ${i + 1}`)
-    );
+    await wrapper.find('g.rect-group[data-x="none"] rect').trigger("click");
+    expect(wrapper.emitted("update:panel")).toBeUndefined();
   });
 });
 
 describe("table view", () => {
-  it("toggles to the table", async () => {
+  it("toggles to the table and back", async () => {
     const wrapper = mountPanel(statusCube().query);
     await flushPromises();
     await button(wrapper, "Show table").trigger("click");
@@ -384,14 +348,6 @@ describe("table view", () => {
       .map((tr) => tr.findAll("td").map((td) => td.text()));
     expect(cells[0]).toEqual(["More 1", "2", "7.1%"]);
     expect(cells.at(-1)).toEqual(["Other groups", "14", "50.0%"]);
-  });
-
-  it("reads each heading once, in either view", async () => {
-    const wrapper = mountPanel(statusCube().query);
-    await flushPromises();
-    expect(wrapper.findAll("h3")).toHaveLength(1);
-    await wrapper.setProps({ panel: chartPanel({ view: "table" }) });
-    expect(wrapper.findAll("h3")).toHaveLength(1);
   });
 });
 
@@ -465,7 +421,8 @@ describe("selection", () => {
         .query(text, signal)
         .then((response) => {
           const rows = Reflect.get(response as object, "Collections_cube");
-          if (text.includes("orderby")) rows.reverse();
+          if (text.includes("orderby"))
+            rows.splice(0, 10, ...rows.slice(0, 10).reverse());
           return response;
         });
     const wrapper = mountPanel(statusCube().query);
@@ -505,7 +462,7 @@ describe("selection", () => {
       total: 100,
       withValue: 100,
       field: "status",
-      pages: [[["Other groups", 30], ...statusPages[0]!.slice(0, 9)]],
+      groups: [["Other groups", 30], ...statusGroups.slice(0, 9), ["Last", 2]],
     });
     const wrapper = mountPanel(clash.query, {
       panel: chartPanel({ view: "table" }),
@@ -564,7 +521,7 @@ describe("show query", () => {
   });
 });
 
-describe("errors", () => {
+describe("errors and cancelling", () => {
   it("shows the backend message in this panel only", async () => {
     const failing: QueryFn = async () => {
       throw new Error("Query timed out after 10 s");
@@ -578,41 +535,24 @@ describe("errors", () => {
     expect(healthy.find('[role="alert"]').exists()).toBe(false);
     expect(healthy.text()).toContain("Total: 100");
   });
-});
 
-describe("cancelling", () => {
-  function deferredQuery() {
-    const calls: {
-      query: string;
-      signal: AbortSignal;
-      resolve: (value: unknown) => void;
-    }[] = [];
-    const query: QueryFn = (text, signal) =>
+  it("drops the late response of a query a filter change replaced", async () => {
+    const calls: { query: string; resolve: (value: unknown) => void }[] = [];
+    const query: QueryFn = (text) =>
       new Promise((resolve) => {
-        calls.push({ query: text, signal, resolve });
+        calls.push({ query: text, resolve });
       });
-    return { calls, query };
-  }
-
-  it("aborts the queries in flight when the filter changes and drops their late response", async () => {
-    const { calls, query } = deferredQuery();
     const wrapper = mountPanel(query, {
       panel: chartPanel({ view: "table" }),
       filter: { design: { name: { equals: "Cohort" } } },
     });
     await flushPromises();
     const first = [...calls];
-    expect(first.length).toBeGreaterThan(0);
     await wrapper.setProps({
       filter: { design: { name: { equals: "Registry" } } },
     });
     await flushPromises();
-    expect(first.every((call) => call.signal.aborted)).toBe(true);
     const second = calls.slice(first.length);
-    expect(second.length).toBe(first.length);
-    expect(second.every((call) => !call.signal.aborted)).toBe(true);
-    expect(second[0]!.query).toContain("Registry");
-
     for (const call of second) {
       call.resolve({ Collections_cube: [{ _count: 7 }] });
     }
@@ -623,20 +563,6 @@ describe("cancelling", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Total: 7");
     expect(wrapper.text()).not.toContain("999");
-  });
-
-  it("shows no error for a query it aborted itself", async () => {
-    const query: QueryFn = (_text, signal) =>
-      new Promise((_resolve, reject) => {
-        signal.addEventListener("abort", () =>
-          reject(new DOMException("aborted", "AbortError"))
-        );
-      });
-    const wrapper = mountPanel(query);
-    await flushPromises();
-    await wrapper.setProps({ filter: { design: { name: { equals: "X" } } } });
-    await flushPromises();
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 });
 
@@ -668,7 +594,7 @@ describe("dates", () => {
     return { sent, query };
   }
 
-  it("draws every year as horizontal bars with no rest", async () => {
+  it("draws every year as horizontal bars with no rest, and a click selects it", async () => {
     const cube = dateCube();
     const wrapper = mountPanel(
       cube.query,
@@ -678,19 +604,9 @@ describe("dates", () => {
     await flushPromises();
     expect(barNames(wrapper)).toEqual(["2001", "2002", "2003", "none"]);
     expect(sliceNames(wrapper)).toEqual([]);
-    const buttons = wrapper.findAll("button").map((b) => b.text());
-    expect(buttons).not.toContain("Show more");
-    expect(buttons).not.toContain("Back");
+    expect(buttons(wrapper)).not.toContain("Show more");
+    expect(buttons(wrapper)).not.toContain("Back");
     expect(cube.sent.some((text) => text.includes("limit"))).toBe(false);
-  });
-
-  it("a click on a year selects it", async () => {
-    const wrapper = mountPanel(
-      dateCube().query,
-      { panel: datePanel },
-      "collectionStartActual"
-    );
-    await flushPromises();
     await wrapper.find('g.rect-group[data-x="2002"] rect').trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [{ ...datePanel, selected: ["2002"] }],

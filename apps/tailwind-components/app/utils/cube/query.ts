@@ -1,20 +1,20 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import {
   andFilters,
-  nullFilter,
+  hasValueFilter,
   hasListNode,
   parentTopFilters,
   parentNodeFilters,
+  type CubeFilter,
   type ICubeParent,
 } from "./filter";
-import { isListColumn, readDimensionValue } from "./dimension";
-import type { ICubeRow } from "../../../types/cube";
-import { leafKind, splitLeaf } from "./leaf";
+import { isListColumn } from "./dimension";
+import { leafKind, leafTail, splitLeaf } from "./leaf";
 
 export const CUBE_PAGE_SIZE = 10;
 
 export interface ICubeQueryOptions {
-  filter?: Record<string, unknown>;
+  filter?: CubeFilter;
   offset?: number;
   parents?: ICubeParent[];
 }
@@ -36,50 +36,44 @@ export function buildCubeQuery(
   options: ICubeQueryOptions = {}
 ): string {
   const { leaf } = splitLeaf(columns);
+  const tail = leafTail(leaf);
+  const years = leafKind(leaf.columnType) === "date";
   const parents = options.parents ?? [];
+  const selection = newSelection();
+  addPath(selection, columns, tail, (depth) => [
+    years ? undefined : hasValueFilter(columns.slice(depth + 1)),
+    ...parentNodeFilters(columns, depth, parents),
+  ]);
+  const body = `_count ${renderSelection(selection, false)}`;
   const parentFilters = parentTopFilters(parents, [columns]);
-  const ids = columns.map((column) => column.id);
-  const kind = leafKind(leaf.columnType);
-  if (kind === "date") {
+  if (years) {
     return cube(
       rootTableId,
       andFilters(options.filter, ...parentFilters),
       "",
-      `_count ${select(columns, "{from to}", false, parents)}`
+      body
     );
   }
-  const named = kind === "term";
-  if (!named && kind !== "bool" && kind !== "enum") {
-    throw new Error(
-      `Column ${leaf.id} of type ${leaf.columnType} cannot be a cube dimension`
-    );
-  }
-  const selection = select(columns, named ? "{name}" : "", true, parents);
-  const tiebreak = order(ids, named ? "{name:ASC}" : "ASC");
+  const listed = hasListNode(columns);
   const filter = andFilters(
     options.filter,
     ...parentFilters,
-    hasListNode(columns) ? undefined : nullFilter(columns, false)
+    listed ? undefined : hasValueFilter(columns)
   );
   const offset = options.offset ?? 0;
-  const paging = hasListNode(columns)
-    ? `orderby:[{_count:DESC},${tiebreak}],limit:${
-        offset + CUBE_PAGE_SIZE + 1
-      },offset:0`
-    : `orderby:[{_count:DESC},${tiebreak}],limit:${CUBE_PAGE_SIZE},offset:${offset}`;
-  return cube(rootTableId, filter, paging, `_count ${selection}`);
-}
-
-export function pageGroupRows(
-  rows: ICubeRow[],
-  columns: IColumn[],
-  offset: number
-): ICubeRow[] {
-  if (!hasListNode(columns)) return rows;
-  const path = columns.map((column) => column.id);
-  return rows
-    .filter((row) => readDimensionValue(row, path) !== null)
-    .slice(offset, offset + CUBE_PAGE_SIZE);
+  const tiebreak = order(
+    columns.map((column) => column.id),
+    tail ? "{name:ASC}" : "ASC"
+  );
+  const window = listed
+    ? `limit:${offset + CUBE_PAGE_SIZE + 2},offset:0`
+    : `limit:${CUBE_PAGE_SIZE + 1},offset:${offset}`;
+  return cube(
+    rootTableId,
+    filter,
+    `orderby:[{_count:DESC},${tiebreak}],${window}`,
+    body
+  );
 }
 
 export function buildTotalQuery(
@@ -89,43 +83,54 @@ export function buildTotalQuery(
   return cube(rootTableId, filter, "", "_count");
 }
 
-export function buildWithValueQuery(
-  rootTableId: string,
-  columns: IColumn[],
-  filter?: Record<string, unknown>
-): string {
-  return buildTotalQuery(
-    rootTableId,
-    andFilters(filter, nullFilter(columns, false))
-  );
+interface ISelectionNode {
+  children: Map<string, ISelectionNode>;
+  filters: Map<string, CubeFilter>;
+  tail: string | null;
 }
 
-function select(
+export const newSelection = (): ISelectionNode => ({
+  children: new Map(),
+  filters: new Map(),
+  tail: null,
+});
+
+export function addPath(
+  top: ISelectionNode,
   columns: IColumn[],
-  leafTail: string,
-  limitMembers: boolean,
-  parents: ICubeParent[],
-  depth = 0
+  tail: string,
+  listFilters: (depth: number) => (CubeFilter | undefined)[]
+) {
+  let node = top;
+  columns.forEach((column, depth) => {
+    const child = node.children.get(column.id) ?? newSelection();
+    node.children.set(column.id, child);
+    if (depth === columns.length - 1) {
+      child.tail = tail;
+      return;
+    }
+    if (isListColumn(column)) {
+      for (const filter of listFilters(depth)) {
+        if (filter) child.filters.set(JSON.stringify(filter), filter);
+      }
+    }
+    node = child;
+  });
+}
+
+export function renderSelection(
+  node: ISelectionNode,
+  counted: boolean
 ): string {
-  const head = columns[depth];
-  if (!head) return "";
-  if (depth === columns.length - 1) return `${head.id}${leafTail}`;
-  const memberFilter = isListColumn(head)
-    ? andFilters(
-        limitMembers ? nullFilter(columns.slice(depth + 1), false) : undefined,
-        ...parentNodeFilters(columns, depth, parents)
-      )
-    : undefined;
-  const members = memberFilter
-    ? `(filter:${toGraphqlLiteral(memberFilter)})`
-    : "";
-  return `${head.id}${members}{${select(
-    columns,
-    leafTail,
-    limitMembers,
-    parents,
-    depth + 1
-  )}}`;
+  return [...node.children]
+    .map(([id, child]) => {
+      if (child.tail !== null) return `${id}${child.tail}`;
+      const filter = andFilters(...child.filters.values());
+      const args = filter ? `(filter:${toGraphqlLiteral(filter)})` : "";
+      const inner = renderSelection(child, counted);
+      return `${id}${args}{${counted ? "_count " : ""}${inner}}`;
+    })
+    .join(" ");
 }
 
 function order(ids: string[], leafOrder: string): string {

@@ -47,6 +47,12 @@ const visibleRows = computed(() =>
 const menuId = (kind: "row" | "column", key: string) =>
   `${props.id}-${kind}-${key}`.replace(/[^\w-]/g, "_");
 
+const isOpen = (kind: "row" | "column", key: string) =>
+  menu.value?.id === menuId(kind, key);
+
+const controls = (kind: "row" | "column", key: string) =>
+  isOpen(kind, key) ? menuId(kind, key) : undefined;
+
 function toggleMenu(id: string, picking = false) {
   menu.value = menu.value?.id === id && !picking ? null : { id, picking };
 }
@@ -90,15 +96,15 @@ function closeMenu(id: string) {
                   class="text-link hover:underline focus-visible:underline text-left"
                   :class="{ 'font-bold': column.selected }"
                   aria-haspopup="true"
-                  :aria-expanded="menu?.id === menuId('column', column.key)"
-                  :aria-controls="menuId('column', column.key)"
+                  :aria-expanded="isOpen('column', column.key)"
+                  :aria-controls="controls('column', column.key)"
                   @click="toggleMenu(menuId('column', column.key))"
                 >
                   {{ column.label }}
                   <span v-if="column.selected" class="sr-only">(selected)</span>
                 </button>
                 <div
-                  v-if="menu?.id === menuId('column', column.key)"
+                  v-if="isOpen('column', column.key)"
                   :id="menuId('column', column.key)"
                   class="mt-1 flex flex-col items-start"
                 >
@@ -121,7 +127,7 @@ function closeMenu(id: string) {
                 {{ column.label }}
                 <span class="sr-only">Show the next 10</span>
               </button>
-              <template v-else>{{ column.label }}</template>
+              <span v-else :title="column.hint">{{ column.label }}</span>
             </th>
             <th
               v-if="totals"
@@ -146,6 +152,7 @@ function closeMenu(id: string) {
                   v-if="row.expanded"
                   type="button"
                   class="text-link hover:underline focus-visible:underline"
+                  aria-expanded="true"
                   @click="emit('collapseRow', row.key)"
                 >
                   <span aria-hidden="true">−</span>
@@ -155,8 +162,8 @@ function closeMenu(id: string) {
                   v-else-if="row.canExpand"
                   type="button"
                   class="text-link hover:underline focus-visible:underline"
-                  :aria-expanded="menu?.id === menuId('row', row.key)"
-                  :aria-controls="menuId('row', row.key)"
+                  :aria-expanded="isOpen('row', row.key)"
+                  :aria-controls="controls('row', row.key)"
                   @click="toggleMenu(menuId('row', row.key), true)"
                 >
                   <span aria-hidden="true">+</span>
@@ -169,8 +176,8 @@ function closeMenu(id: string) {
                     class="text-link hover:underline focus-visible:underline text-left"
                     :class="{ 'font-bold': row.selected }"
                     aria-haspopup="true"
-                    :aria-expanded="menu?.id === menuId('row', row.key)"
-                    :aria-controls="menuId('row', row.key)"
+                    :aria-expanded="isOpen('row', row.key)"
+                    :aria-controls="controls('row', row.key)"
                     @click="toggleMenu(menuId('row', row.key))"
                   >
                     {{ row.label }}
@@ -187,10 +194,10 @@ function closeMenu(id: string) {
                   {{ row.label }}
                   <span class="sr-only">Show the next 10</span>
                 </button>
-                <span v-else>{{ row.label }}</span>
+                <span v-else :title="row.hint">{{ row.label }}</span>
               </div>
               <div
-                v-if="menu?.id === menuId('row', row.key)"
+                v-if="menu && isOpen('row', row.key)"
                 :id="menuId('row', row.key)"
                 class="mt-1 flex flex-col items-start"
               >

@@ -9,7 +9,8 @@ export type ChartKind = "pie" | "bars" | "valueBars";
 export interface ICubeGroup {
   key: string;
   label: string;
-  count: number | null;
+  id: string | null;
+  count: number;
 }
 
 const LIST_TYPES = new Set<string>([
@@ -68,20 +69,6 @@ export function rangeLabel(range: { from: unknown; to: unknown }): string {
   return `${range.from}–${range.to}`;
 }
 
-export function computeRest(
-  kind: PathKind,
-  total: number,
-  shown: number[],
-  none: number
-): number | null {
-  if (kind === "overlap") return null;
-  return total - shown.reduce((sum, count) => sum + count, 0) - none;
-}
-
-export function computeNone(total: number, withValue: number): number {
-  return total - withValue;
-}
-
 function firstScalar(row: ICubeRow): CubeValue | undefined {
   const key = Object.keys(row).find(
     (field) => !field.startsWith("_") && typeof row[field] === "string"
@@ -108,18 +95,22 @@ function groupOf(value: CubeValue): { id: string | null; label: string } {
   return { id: name, label: name };
 }
 
-export function mapGroups(
-  rows: ICubeRow[],
-  path: string[]
-): { groups: ICubeGroup[]; idByKey: Map<string, string | null> } {
-  const groups: ICubeGroup[] = [];
-  const idByKey = new Map<string, string | null>();
-  for (const row of rows) {
+export function uniqueKey(taken: Set<string>, label: string): string {
+  let key = label;
+  for (let n = 2; taken.has(key); n++) key = `${label} (${n})`;
+  taken.add(key);
+  return key;
+}
+
+export function groupId(row: ICubeRow, path: string[]): string | null {
+  return groupOf(readDimensionValue(row, path)).id;
+}
+
+export function mapGroups(rows: ICubeRow[], path: string[]): ICubeGroup[] {
+  const taken = new Set<string>();
+  return rows.map((row) => {
     const { id, label } = groupOf(readDimensionValue(row, path));
-    let key = label;
-    for (let n = 2; idByKey.has(key); n++) key = `${label} (${n})`;
-    idByKey.set(key, id);
-    groups.push({ key, label: key, count: row._count ?? null });
-  }
-  return { groups, idByKey };
+    const key = uniqueKey(taken, label);
+    return { key, label: key, id, count: row._count ?? 0 };
+  });
 }
