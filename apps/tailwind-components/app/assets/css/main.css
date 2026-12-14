@@ -31,6 +31,7 @@
   .surface-content {
     --text-color-button-text: var(--text-color-title-contrast);
     --text-color-icon-neutral: var(--text-color-title-contrast);
+    --text-color-button-inline: var(--text-color-title-contrast);
   }
 
   :root {
@@ -176,6 +177,7 @@
     --text-color-button-disabled: var(--color-gray-400);
     --text-color-button-text-disabled: var(--text-color-button-disabled);
     --text-color-button-inline-disabled: var(--text-color-button-disabled);
+    --text-color-button-inline-hover: var(--text-color-button-secondary);
     --text-color-button-disabled-hover: var(--color-gray-600);
     --text-color-button-filter: var(--color-blue-800);
     --text-color-button-tree-node-toggle: var(--color-blue-800);

@@ -61,7 +61,7 @@ const COLOR_MAPPING: Record<ButtonType, string> = {
   filterWell:
     "whitespace-nowrap bg-button-filter rounded-alt text-button-filter border-button-filter hover:bg-button-filter-hover hover:border-button-filter-hover focus:bg-button-filter-hover focus:border-button-filter-hover",
   inline:
-    "tracking-widest bg-none text-button-inline border-none hover:text-button-secondary rounded-full hover:bg-button-inline-hover disabled:text-button-inline-disabled disabled:border-0 disabled:hover:bg-transparent disabled:hover:text-button-inline-disabled",
+    "tracking-widest bg-none text-button-inline border-none hover:text-button-inline-hover rounded-full hover:bg-button-inline-hover disabled:text-button-inline-disabled disabled:border-0 disabled:hover:bg-transparent disabled:hover:text-button-inline-disabled",
 };
 
 const TEXT_STYLING = "text-button-text hover:bg-hover hover:text-link-hover";
