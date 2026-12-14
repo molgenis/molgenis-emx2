@@ -106,7 +106,7 @@ export async function useLayoutMenu(
   });
 
   const userMenuItems = computed(() =>
-    filterMenuForUser(menuItems.value, session.value)
+    filterMenuForUser(menuItems.value, session.value, schema.value)
   );
 
   const mobileMenuItems = computed(() =>
@@ -115,7 +115,8 @@ export async function useLayoutMenu(
         ...item,
         linkType: resolveLinkType(item),
       })),
-      session.value
+      session.value,
+      schema.value
     )
   );
 
@@ -128,21 +129,20 @@ export async function useLayoutMenu(
 
 export function filterMenuForUser(
   items: MenuItem[],
-  session: ISession | null
+  session: ISession | null,
+  schemaId: string | undefined
 ): MenuItem[] {
   const isAdmin = session?.admin === true;
   if (isAdmin) {
     return items;
   }
+  const schemaRoles = schemaId ? session?.roles?.[schemaId] ?? [] : [];
 
   const isVisibleToUser = (item: MenuItem): boolean => {
     if (!item.role) {
       return true;
     }
-    if (session?.roles && Array.isArray(session.roles)) {
-      return session.roles.includes(item.role);
-    }
-    return false;
+    return schemaRoles.includes(item.role);
   };
 
   const removeInvisibleItems = (menu: MenuItem[]): MenuItem[] =>

@@ -8,7 +8,9 @@ import { useLayoutMenu } from "./useLayoutMenu";
 export async function useLayoutState() {
   const route = useRoute();
   const schema = computed(() => route.params.schema as string);
-  const { session, signOut } = await useSession(schema.value);
+  const { session, signOut, loadPermissionsForSchema } = await useSession(
+    schema.value
+  );
   const logoUrl = ref<string | undefined>(undefined);
 
   watch(
@@ -18,6 +20,14 @@ export async function useLayoutState() {
     },
     { immediate: true }
   );
+
+  watch(schema, (currentSchema) => {
+    if (currentSchema) {
+      loadPermissionsForSchema(currentSchema).catch((error) => {
+        console.error("Error loading permissions for schema", error);
+      });
+    }
+  });
 
   useLayoutHead(route);
 

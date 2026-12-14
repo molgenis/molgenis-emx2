@@ -118,6 +118,29 @@ export const useSession = async (schemaId?: string) => {
     }
   }
 
+  /**
+   * Loads the roles and table permissions for a schema the session has none for yet,
+   * for example after client-side navigation to another schema.
+   */
+  async function loadPermissionsForSchema(otherSchemaId: string): Promise<void> {
+    if (!session.value || session.value.roles?.[otherSchemaId] !== undefined) {
+      return;
+    }
+    const permissionsResult = await fetchPermissions(otherSchemaId);
+    if (!session.value) {
+      return;
+    }
+    session.value.roles = {
+      ...session.value.roles,
+      [otherSchemaId]: permissionsResult?.data?._session?.roles ?? [],
+    };
+    session.value.tablePermissions = {
+      ...session.value.tablePermissions,
+      [otherSchemaId]:
+        permissionsResult?.data?._session?.tablePermissions ?? [],
+    };
+  }
+
   async function reload() {
     session.value = null;
 
@@ -241,6 +264,7 @@ export const useSession = async (schemaId?: string) => {
     tablePermissionsForSession,
 
     getTablePermissionForSession,
+    loadPermissionsForSchema,
     loadSchemaPermissions,
     reload,
     hasSessionTimeout,
