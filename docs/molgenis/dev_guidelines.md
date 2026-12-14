@@ -155,6 +155,16 @@ When a plain string (for example from a route query or setting) must be narrowed
 Unit tests, run by Vitest use the `.test.ts` extension.
 End-to-end / Integration tests are run by Playwright and use `.spec.ts`.
 
+### 9. Props that a component only reads are typed as read-only
+
+A component does not change its props. When a prop is an array, type it as `readonly`, so that a caller can pass a read-only value, such as a list defined `as const`, without making a copy:
+
+```ts
+defineProps<{ options: readonly string[] }>();
+```
+
+Do not copy or cast a value only to make the types fit. Change the type where it is declared.
+
 ### Which e2e suites run in CI
 
 CI runs the Playwright suites in the `test-e2e` job of [`.circleci/config.yml`](https://github.com/molgenis/molgenis-emx2/blob/master/.circleci/config.yml). To see what a suite runs against, check `webServer` and `baseURL` in its `playwright.config.ts`. Only the catalogue suite ([`apps/catalogue/playwright.config.ts`](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/playwright.config.ts)) starts the real SSR server, so use it for changes on the SSR path.
