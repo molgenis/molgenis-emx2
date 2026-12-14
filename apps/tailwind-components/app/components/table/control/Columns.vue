@@ -35,7 +35,7 @@
         label="Sort by"
         class="mb-5"
         :modelValue="selectedSortMethod"
-        :options="[...SORT_METHODS]"
+        :options="SORT_METHODS"
         @update:modelValue="handleSortMethodChanged"
       />
 
