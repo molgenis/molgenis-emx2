@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 
 public final class Migrations {
   // version the current software needs to work
-  private static final int SOFTWARE_DATABASE_VERSION = 41;
+  private static final int SOFTWARE_DATABASE_VERSION = 42;
   public static final int MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS = 180;
   private static Logger logger = LoggerFactory.getLogger(Migrations.class);
 
@@ -257,6 +257,11 @@ public final class Migrations {
           if (version < 41) {
             executeMigrationFile(
                 tdb, "migration40.sql", "add table_metadata.table_cube_indexes for cube indexes");
+          }
+
+          if (version < 42) {
+            executeMigrationFile(
+                tdb, "migration41.sql", "add column_metadata.cubeBins for cube bins");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION

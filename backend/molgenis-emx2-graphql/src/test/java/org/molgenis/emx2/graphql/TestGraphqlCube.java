@@ -622,7 +622,7 @@ class TestGraphqlCube {
   private static org.molgenis.emx2.Row aliquot(String sample, String id, String assay) {
     return row(
         "sample.patient",
-        sample.equals("S1") ? "P1" : "P2",
+        "S1".equals(sample) ? "P1" : "P2",
         "sample.sampleId",
         sample,
         "aliquotId",
@@ -647,6 +647,9 @@ class TestGraphqlCube {
             column("alive").setType(BOOL),
             column("tags").setType(ENUM_ARRAY).setAllowedValues("a", "b"),
             column("age").setType(INT),
+            column("weight").setType(DECIMAL).setCubeBins("60.5"),
+            column("rank").setType(INT).setCubeBins("3"),
+            column("visits").setType(LONG).setCubeBins("100"),
             column("ats").setType(DATETIME_ARRAY)),
         table(
             BOOKS,
@@ -679,6 +682,12 @@ class TestGraphqlCube {
                 "a,b",
                 "age",
                 40,
+                "weight",
+                70.5,
+                "rank",
+                5,
+                "visits",
+                5000000000L,
                 "ats",
                 "2001-03-03T10:00:00"),
             row(
@@ -695,7 +704,11 @@ class TestGraphqlCube {
                 "tags",
                 "a",
                 "age",
-                50),
+                50,
+                "weight",
+                55,
+                "rank",
+                1),
             row("id", "a3", "born", "2003-01-01"));
     schema
         .getTable(BOOKS)
@@ -855,6 +868,65 @@ class TestGraphqlCube {
     assertEquals("a", tags.at("/0/tags").asText());
     assertEquals(1, tags.at("/1/_count").asInt());
     assertEquals("b", tags.at("/1/tags").asText());
+  }
+
+  @Test
+  void binnedNumberColumns_returnFromAndToTypedAsTheColumn_andColumnWithoutBinsIsNoField()
+      throws IOException {
+    List<String> authors = fieldNames(dimsGraphql, AUTHORS_CUBE);
+    assertTrue(authors.containsAll(List.of("weight", "rank", "visits")));
+    assertFalse(authors.contains("age"));
+    JsonNode types =
+        execute(dimsGraphql, "{__type(name:\"Authors_cube\"){fields{name type{name}}}}")
+            .get("__type")
+            .get("fields");
+    assertEquals("CubeDecimalRange", fieldType(types, "weight"));
+    assertEquals("CubeIntRange", fieldType(types, "rank"));
+    assertEquals("CubeLongRange", fieldType(types, "visits"));
+
+    JsonNode weights =
+        execute(dimsGraphql, "{Authors_cube{_count weight{from to}}}").get(AUTHORS_CUBE);
+    assertEquals(3, weights.size());
+    assertTrue(isNothing(weights.at("/0/weight/from")));
+    assertEquals(60.5, weights.at("/0/weight/to").asDouble());
+    assertEquals(60.5, weights.at("/1/weight/from").asDouble());
+    assertTrue(isNothing(weights.at("/1/weight/to")));
+    assertTrue(isNothing(weights.at("/2/weight")));
+
+    JsonNode ranks = execute(dimsGraphql, "{Authors_cube{rank{from to}}}").get(AUTHORS_CUBE);
+    assertTrue(ranks.at("/1/rank/from").isIntegralNumber());
+    assertEquals(3, ranks.at("/1/rank/from").asInt());
+    JsonNode visits = execute(dimsGraphql, "{Authors_cube{visits{from to}}}").get(AUTHORS_CUBE);
+    assertEquals(100L, visits.at("/0/visits/from").asLong());
+    assertTrue(visits.at("/0/visits/from").isIntegralNumber());
+  }
+
+  private static String fieldType(JsonNode fields, String name) {
+    for (JsonNode field : fields) {
+      if (name.equals(field.get(NAME).asText())) {
+        return field.at("/type/name").asText();
+      }
+    }
+    return null;
+  }
+
+  @Test
+  void levelOnAnOntology_rollsTermsUpToTheirAncestorAndIsNoArgumentOnAPlainRef()
+      throws IOException {
+    JsonNode top =
+        execute(filterGraphql, "{Participants_cube{_count diagnoses(level:1){name}}}")
+            .get(PARTICIPANTS_CUBE);
+    assertEquals(3, top.size());
+    assertDiagnosisGroup(top.get(0), "cardio", 3);
+    assertDiagnosisGroup(top.get(1), "diabetes", 2);
+    assertDiagnosisGroup(top.get(2), null, 1);
+
+    assertThrows(
+        MolgenisException.class,
+        () -> execute(dimsGraphql, "{Authors_cube{_count country(level:1){name}}}"));
+    assertThrows(
+        MolgenisException.class,
+        () -> execute(filterGraphql, "{Participants_cube{diagnoses(level:0){name}}}"));
   }
 
   @Test

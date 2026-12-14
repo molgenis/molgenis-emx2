@@ -40,6 +40,7 @@ public final class Emx2 {
   private static final String TABLE_TYPE = "tableType";
   private static final String PROFILES = "profiles";
   private static final String CUBE_INDEXES = "cubeIndexes";
+  private static final String CUBE_BINS = "cubeBins";
   private static final String COLUMN_FORM_LABEL = "formLabel";
   private static final String CASCADE_DELETE = "cascadeDelete";
 
@@ -178,6 +179,9 @@ public final class Emx2 {
           if (row.notEmpty(PROFILES)) {
             column.setProfiles(row.getStringArray(PROFILES));
           }
+          if (row.notEmpty(CUBE_BINS)) {
+            column.setCubeBins(row.getString(CUBE_BINS));
+          }
           if (row.notEmpty(REF_JS_TEMPLATE)) {
             column.setRefLabel(row.getString(REF_JS_TEMPLATE));
           }
@@ -259,7 +263,8 @@ public final class Emx2 {
                 SEMANTICS,
                 ALLOWED_VALUES,
                 PROFILES,
-                CUBE_INDEXES));
+                CUBE_INDEXES,
+                CUBE_BINS));
     // add label locales that are used
     schema
         .getLocales()
@@ -417,6 +422,9 @@ public final class Emx2 {
         }
         if (column.getProfiles() != null) {
           row.set(PROFILES, column.getProfiles());
+        }
+        if (column.getCubeBins() != null) {
+          row.set(CUBE_BINS, column.getCubeBins());
         }
         for (Map.Entry<String, String> label : column.getLabels().entrySet()) {
           if ("en".equals(label.getKey())) {

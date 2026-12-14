@@ -28,6 +28,7 @@ import org.jooq.WithStep;
 import org.jooq.conf.ParamType;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
@@ -85,6 +86,9 @@ public class SqlCubeQuery extends QueryBean {
   private static final String MEMBER_KEYS = "member_keys";
   private static final String MEMBER_KEY = "f";
   private static final String ARRAY_KEY = "array_key";
+  private static final String PARENT = "parent";
+  private static final String ANCESTOR = "anc";
+  private static final String TERM = "name";
 
   /**
    * COUNT, SUM and AVG are never returned by {@link #kindOf(Column)}; they mark the {@code _count},
@@ -93,8 +97,9 @@ public class SqlCubeQuery extends QueryBean {
   public enum Kind {
     LINK,
     VALUE,
-    YEAR_DATE,
-    YEAR_DATETIME,
+    BIN_DATE,
+    BIN_DATETIME,
+    BIN_NUMBER,
     LABEL,
     NONE,
     COUNT,
@@ -150,8 +155,10 @@ public class SqlCubeQuery extends QueryBean {
     }
     return switch (column.getColumnType()) {
       case ENUM, ENUM_ARRAY, BOOL, BOOL_ARRAY -> Kind.VALUE;
-      case DATE, DATE_ARRAY -> Kind.YEAR_DATE;
-      case DATETIME, DATETIME_ARRAY -> Kind.YEAR_DATETIME;
+      case DATE, DATE_ARRAY -> Kind.BIN_DATE;
+      case DATETIME, DATETIME_ARRAY -> Kind.BIN_DATETIME;
+      case INT, NON_NEGATIVE_INT, LONG, DECIMAL ->
+          CubeBins.of(column) == null ? Kind.NONE : Kind.BIN_NUMBER;
       case STRING, TEXT, EMAIL, HYPERLINK, AUTO_ID -> Kind.LABEL;
       default -> Kind.NONE;
     };
@@ -332,6 +339,7 @@ public class SqlCubeQuery extends QueryBean {
     final Node child;
     final String alias;
     Key key;
+    CubeBins bins;
     String unnestAlias;
     String labelAlias;
 
@@ -346,8 +354,8 @@ public class SqlCubeQuery extends QueryBean {
       this(kind, column, child, null);
     }
 
-    boolean isYear() {
-      return kind == Kind.YEAR_DATE || kind == Kind.YEAR_DATETIME;
+    boolean isBin() {
+      return kind == Kind.BIN_DATE || kind == Kind.BIN_DATETIME || kind == Kind.BIN_NUMBER;
     }
 
     String outName() {
@@ -373,6 +381,7 @@ public class SqlCubeQuery extends QueryBean {
     boolean joined;
     boolean splits;
     boolean arrayDimension;
+    Integer level;
     Reference arrayBack;
     Key presence;
     final List<Key> identity = new ArrayList<>();
@@ -411,8 +420,8 @@ public class SqlCubeQuery extends QueryBean {
       return parent == null || count || !measures.isEmpty();
     }
 
-    boolean hasYear() {
-      return items.stream().anyMatch(Item::isYear);
+    boolean hasBin() {
+      return items.stream().anyMatch(Item::isBin);
     }
 
     String countAlias() {
@@ -425,6 +434,10 @@ public class SqlCubeQuery extends QueryBean {
 
     String labelTableAlias() {
       return alias("lb" + index, name());
+    }
+
+    String ancestorAlias() {
+      return alias("lv" + index, name());
     }
 
     String branchAlias() {
@@ -559,6 +572,7 @@ public class SqlCubeQuery extends QueryBean {
     Node parse(TableMetadata table, SelectColumn select, Column link, Node parent) {
       checkViewable(table);
       Node node = new Node(nodes.size(), table, link, parent, select.getFilter());
+      node.level = checkedLevel(link, select.getLevel());
       nodes.add(node);
       for (SelectColumn sub : select.getSubselect()) {
         node.items.add(parseItem(node, sub));
@@ -569,15 +583,44 @@ public class SqlCubeQuery extends QueryBean {
               || node.isList()
               || node.isFiltered()
               || node.hasKind(Kind.VALUE)
-              || node.hasYear()
+              || node.hasBin()
               || node.hasKind(Kind.LINK)
               || !node.measures.isEmpty();
       node.splits =
           node.hasKind(Kind.VALUE)
-              || node.hasYear()
+              || node.hasBin()
               || node.hasKind(Kind.LABEL)
               || node.items.stream().anyMatch(item -> item.child != null && item.child.splits);
       return node;
+    }
+
+    /**
+     * The level of an ontology link, which needs an ontology table that names each term's parent.
+     */
+    private Integer checkedLevel(Column link, Integer level) {
+      if (level == null) {
+        return null;
+      }
+      boolean ontology =
+          link != null
+              && (link.getColumnType() == ColumnType.ONTOLOGY
+                  || link.getColumnType() == ColumnType.ONTOLOGY_ARRAY);
+      if (!ontology) {
+        throw new MolgenisException(
+            "Cube failed: level can only be set on an ontology or ontology_array column");
+      }
+      if (level < 1) {
+        throw new MolgenisException(
+            "Cube failed: level of " + link.getName() + " must be 1 or more, found: " + level);
+      }
+      TableMetadata terms = link.getRefTable();
+      if (terms.getColumn(PARENT) == null || terms.getPrimaryKeyColumns().size() != 1) {
+        throw new MolgenisException(
+            "Cube failed: level needs ontology table "
+                + terms.getTableName()
+                + " to have a parent column and one primary key");
+      }
+      return level;
     }
 
     private org.jooq.Table<Record> memberRows(Node node) {
@@ -612,12 +655,15 @@ public class SqlCubeQuery extends QueryBean {
                 + " unknown in table "
                 + node.table.getTableName());
       }
+      if (kindOf(column) != Kind.LINK) {
+        checkedLevel(null, sub.getLevel());
+      }
       return switch (kindOf(column)) {
         case LINK ->
             new Item(
                 Kind.LINK, column, parse(column.getRefTable(), sub, column, node), sub.getAlias());
         case VALUE -> new Item(Kind.VALUE, column, null);
-        case YEAR_DATE, YEAR_DATETIME -> new Item(kindOf(column), column, null);
+        case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> binItem(kindOf(column), column);
         case LABEL -> labelItem(node, column);
         case NONE, COUNT, SUM, AVG ->
             throw new MolgenisException(
@@ -627,6 +673,12 @@ public class SqlCubeQuery extends QueryBean {
                     + column.getColumnType()
                     + " cannot be a dimension");
       };
+    }
+
+    private Item binItem(Kind kind, Column column) {
+      Item item = new Item(kind, column, null);
+      item.bins = CubeBins.of(column);
+      return item;
     }
 
     private Item measureItem(Node node, SelectColumn sub) {
@@ -680,9 +732,13 @@ public class SqlCubeQuery extends QueryBean {
       if (node.parent != null && node.splits) {
         if (node.hasKind(Kind.LABEL)) {
           for (int i = 0; i < node.pk.size(); i++) {
+            Key key =
+                newKey(
+                    node, identityExpr(node, i), false, node.name(), node.identityTargets.get(i));
             node.identity.add(
-                newKey(node, node.pk.get(i), false, node.name(), node.identityTargets.get(i))
-                    .from(node.pkOwner, node.pkColumns.get(i), node.link.getName()));
+                node.level == null
+                    ? key.from(node.pkOwner, node.pkColumns.get(i), node.link.getName())
+                    : key);
           }
         } else {
           node.presence =
@@ -690,7 +746,7 @@ public class SqlCubeQuery extends QueryBean {
         }
       }
       for (Item item : node.items) {
-        if (item.kind == Kind.VALUE || item.isYear()) {
+        if (item.kind == Kind.VALUE || item.isBin()) {
           item.key =
               newKey(
                   node,
@@ -710,6 +766,16 @@ public class SqlCubeQuery extends QueryBean {
       }
     }
 
+    /** The term, or its ancestor at the node's level when the term is below that depth. */
+    private Field<?> identityExpr(Node node, int position) {
+      if (node.level == null) {
+        return node.pk.get(position);
+      }
+      return field(
+          "coalesce({0}, {1})",
+          Object.class, col(node.ancestorAlias(), ANCESTOR), node.pk.get(position));
+    }
+
     private Field<?> valueExpr(Node node, Item item) {
       Column column = item.column;
       Field<?> value = field(name(node.alias, column.getName()));
@@ -718,8 +784,8 @@ public class SqlCubeQuery extends QueryBean {
         unnests++;
         value = field(name(item.unnestAlias, UNNEST_VALUE));
       }
-      if (item.isYear()) {
-        return field("cast(extract(year from {0}) as integer)", Integer.class, value);
+      if (item.isBin()) {
+        return item.bins.index(value);
       }
       return value;
     }
@@ -994,14 +1060,48 @@ public class SqlCubeQuery extends QueryBean {
       if (node.parent != null && node.joined) {
         Node branch = insideBranch ? null : branchOf(node);
         if (branch == null) {
-          return itemJoins(node, joinMembers(node, from), insideBranch);
+          return itemJoins(node, withAncestors(node, joinMembers(node, from)), insideBranch);
         }
         if (implied.contains(node)) {
           return from.join(reducedBranch(node)).on(branchJoin(node));
         }
         return from.leftJoin(reducedBranch(node)).on(branchJoin(node));
       }
-      return itemJoins(node, from, insideBranch);
+      return itemJoins(node, withAncestors(node, from), insideBranch);
+    }
+
+    /**
+     * Joins the ancestor of each term at the node's level, so a key reads the ancestor and keeps
+     * the term itself when no ancestor is found.
+     */
+    private SelectJoinStep<Record> withAncestors(Node node, SelectJoinStep<Record> from) {
+      if (node.level == null || !node.hasKind(Kind.LABEL)) {
+        return from;
+      }
+      return from.leftJoin(ancestorRows(node))
+          .on(col(node.ancestorAlias(), TERM).eq(node.pk.get(0)));
+    }
+
+    /**
+     * The terms of an ontology with the ancestor each has at the node's depth, top terms being 1.
+     * Terms above that depth are their own ancestor.
+     */
+    private org.jooq.Table<Record> ancestorRows(Node node) {
+      return table(
+              "(with recursive t(term, depth, anc) as (select o.{1}, 1, o.{1} from {0} o"
+                  + " where o.{2} is null union all select c.{1}, t.depth + 1,"
+                  + " case when t.depth + 1 <= "
+                  + node.level
+                  + " then c.{1} else t.anc end from {0} c join t on c.{2} = t.term)"
+                  + " select term as "
+                  + TERM
+                  + ", anc as "
+                  + ANCESTOR
+                  + " from t)",
+              table(name(node.table.getSchemaName(), node.table.getTableName())),
+              name(node.identityTargets.get(0)),
+              name(PARENT))
+          .as(node.ancestorAlias());
     }
 
     /**
@@ -1258,6 +1358,7 @@ public class SqlCubeQuery extends QueryBean {
               && list.items.stream().allMatch(item -> isMemberDimension(item, ref))
               && variables.hasKind(Kind.LABEL)
               && variables.items.stream().allMatch(item -> item.kind == Kind.LABEL)
+              && nodes.stream().noneMatch(node -> node.level != null)
               && variables.link.isRefback()
               && variables.link.getRefBackColumn().isRefArray()
               && variables
@@ -1310,7 +1411,7 @@ public class SqlCubeQuery extends QueryBean {
           .flatMap(node -> node.items.stream())
           .anyMatch(
               item ->
-                  (item.kind == Kind.VALUE || item.isYear())
+                  (item.kind == Kind.VALUE || item.isBin())
                       && item.column.getColumnType().isArray());
     }
 
@@ -2201,8 +2302,8 @@ public class SqlCubeQuery extends QueryBean {
       return switch (item.kind) {
         case COUNT -> countValue(node, row);
         case VALUE -> row.get(item.key.alias);
-        case YEAR_DATE, YEAR_DATETIME ->
-            yearRange(item.kind, row.root.get(item.key.alias, Integer.class));
+        case BIN_DATE, BIN_DATETIME, BIN_NUMBER ->
+            item.bins.range(row.root.get(item.key.alias, Integer.class));
         case LABEL -> row.get(item.labelAlias);
         case SUM -> measureValues(node, row, true);
         case AVG -> measureValues(node, row, false);
@@ -2233,17 +2334,6 @@ public class SqlCubeQuery extends QueryBean {
       }
       return node.identity.isEmpty()
           || node.identity.stream().anyMatch(key -> row.get(key.alias) != null);
-    }
-
-    private Map<String, Object> yearRange(Kind kind, Integer year) {
-      if (year == null) {
-        return null;
-      }
-      String suffix = kind == Kind.YEAR_DATETIME ? "T00:00:00" : "";
-      Map<String, Object> range = new LinkedHashMap<>();
-      range.put("from", String.format("%04d-01-01%s", year, suffix));
-      range.put("to", String.format("%04d-01-01%s", year + 1, suffix));
-      return range;
     }
 
     private Field<Object> col(String table, String column) {

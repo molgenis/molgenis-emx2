@@ -48,8 +48,17 @@ public class GraphqlTableFieldFactory {
               GraphQLFieldDefinition.newFieldDefinition().name("url").type(Scalars.GraphQLString))
           .build();
   private static final String CUBE_ORDERBY_SUFFIX = "_cubeOrderby";
-  private static final GraphQLObjectType CUBE_DATE_RANGE = cubeRangeType("CubeDateRange");
-  private static final GraphQLObjectType CUBE_DATETIME_RANGE = cubeRangeType("CubeDateTimeRange");
+  private static final String LEVEL_ARGUMENT = "level";
+  private static final GraphQLObjectType CUBE_DATE_RANGE =
+      cubeRangeType("CubeDateRange", Scalars.GraphQLString);
+  private static final GraphQLObjectType CUBE_DATETIME_RANGE =
+      cubeRangeType("CubeDateTimeRange", Scalars.GraphQLString);
+  private static final GraphQLObjectType CUBE_INT_RANGE =
+      cubeRangeType("CubeIntRange", Scalars.GraphQLInt);
+  private static final GraphQLObjectType CUBE_LONG_RANGE =
+      cubeRangeType("CubeLongRange", GraphQLLong);
+  private static final GraphQLObjectType CUBE_DECIMAL_RANGE =
+      cubeRangeType("CubeDecimalRange", Scalars.GraphQLFloat);
   private static final List<String> AGG_FIELDS = List.of("max", "min", SUM_FIELD, "avg");
   private final Schema schema;
 
@@ -316,12 +325,20 @@ public class GraphqlTableFieldFactory {
         .build();
   }
 
-  private static GraphQLObjectType cubeRangeType(String name) {
+  private static GraphQLObjectType cubeRangeType(String name, GraphQLScalarType scalar) {
     return GraphQLObjectType.newObject()
         .name(name)
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("from").type(Scalars.GraphQLString))
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("to").type(Scalars.GraphQLString))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name("from").type(scalar))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name("to").type(scalar))
         .build();
+  }
+
+  private static GraphQLObjectType cubeNumberRange(Column col) {
+    return switch (col.getColumnType().getBaseType()) {
+      case LONG -> CUBE_LONG_RANGE;
+      case DECIMAL -> CUBE_DECIMAL_RANGE;
+      default -> CUBE_INT_RANGE;
+    };
   }
 
   private GraphQLNamedOutputType createTableCubeType(TableMetadata table) {
@@ -387,8 +404,9 @@ public class GraphqlTableFieldFactory {
                       || col.getColumnType().getBaseType() == ColumnType.BOOL_ARRAY
                   ? Scalars.GraphQLBoolean
                   : Scalars.GraphQLString;
-          case YEAR_DATE -> CUBE_DATE_RANGE;
-          case YEAR_DATETIME -> CUBE_DATETIME_RANGE;
+          case BIN_DATE -> CUBE_DATE_RANGE;
+          case BIN_DATETIME -> CUBE_DATETIME_RANGE;
+          case BIN_NUMBER -> cubeNumberRange(col);
           case LABEL -> Scalars.GraphQLString;
           case NONE, COUNT, SUM, AVG -> null;
         };
@@ -398,6 +416,9 @@ public class GraphqlTableFieldFactory {
     GraphQLFieldDefinition.Builder field =
         GraphQLFieldDefinition.newFieldDefinition().name(col.getIdentifier()).type(type);
     if (SqlCubeQuery.kindOf(col) == SqlCubeQuery.Kind.LINK) {
+      if (isOntology(col)) {
+        field.argument(GraphQLArgument.newArgument().name(LEVEL_ARGUMENT).type(Scalars.GraphQLInt));
+      }
       field
           .argument(
               GraphQLArgument.newArgument()
@@ -409,6 +430,11 @@ public class GraphqlTableFieldFactory {
                       .get(environment.getField().getResultKey()));
     }
     builder.field(field);
+  }
+
+  private static boolean isOntology(Column col) {
+    return col.getColumnType() == ColumnType.ONTOLOGY
+        || col.getColumnType() == ColumnType.ONTOLOGY_ARRAY;
   }
 
   private boolean isCubeLink(Column col) {
@@ -442,7 +468,7 @@ public class GraphqlTableFieldFactory {
     GraphQLInputType type =
         switch (SqlCubeQuery.kindOf(col)) {
           case LINK -> isCubeLink(col) ? createTableCubeOrderByInputType(col.getRefTable()) : null;
-          case VALUE, YEAR_DATE, YEAR_DATETIME, LABEL -> orderByEnum;
+          case VALUE, BIN_DATE, BIN_DATETIME, BIN_NUMBER, LABEL -> orderByEnum;
           case NONE, COUNT, SUM, AVG -> null;
         };
     if (type != null) {
@@ -506,6 +532,7 @@ public class GraphqlTableFieldFactory {
     if (filter != null) {
       link.where(convertMapToFilterArray(refTable, filter));
     }
+    link.level((Integer) field.getArguments().get(LEVEL_ARGUMENT));
     if (!field.getResultKey().equals(field.getName())) {
       link.as(field.getResultKey());
     }

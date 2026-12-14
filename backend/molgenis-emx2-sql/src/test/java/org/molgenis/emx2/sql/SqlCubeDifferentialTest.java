@@ -7,6 +7,8 @@ import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
 import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.DECIMAL;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
@@ -34,6 +36,7 @@ import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.SqlCubeQuery.Shape;
 
 /**
@@ -92,6 +95,13 @@ class SqlCubeDifferentialTest {
   private static final String MALIGNANT = "malignant";
   private static final String LABELS = "labels";
   private static final String VARIABLES_LIST = "variables";
+  private static final String DISEASES_TABLE = "Diseases";
+  private static final String DISEASE = "disease";
+  private static final String DISEASES = "diseases";
+  private static final String DX = "dx";
+  private static final String DXS = "dxs";
+  private static final String SEEN = "seen";
+  private static final String RECEIVED = "received";
 
   private static Database database;
 
@@ -121,11 +131,14 @@ class SqlCubeDifferentialTest {
     schema.create(
         table(TYPES, column(NAME).setPkey(), column(MALIGNANT).setType(BOOL)),
         table("Wards", column(NAME).setPkey()),
+        table(DISEASES_TABLE).setTableType(TableType.ONTOLOGIES),
         table(PERSONS, column(ID).setPkey()),
         table(
                 PATIENTS,
                 column(ALIVE).setType(BOOL),
-                column(AGE).setType(INT),
+                column(AGE).setType(INT).setCubeBins("18,35"),
+                column(DISEASE).setType(ONTOLOGY).setRefTable(DISEASES_TABLE),
+                column(DISEASES).setType(ONTOLOGY_ARRAY).setRefTable(DISEASES_TABLE),
                 column(WARD).setType(REF).setRefTable("Wards"),
                 column(TAGS).setType(REF_ARRAY).setRefTable(TYPES),
                 column("flags").setType(BOOL_ARRAY))
@@ -139,6 +152,10 @@ class SqlCubeDifferentialTest {
             column("score").setType(DECIMAL),
             column(MARKS).setType(BOOL_ARRAY),
             column(COLLECTED).setType(DATE),
+            column(SEEN).setType(DATE).setCubeBins("2020-04-01,2021-03-01"),
+            column(RECEIVED).setType(DATE).setCubeBins("2 years"),
+            column(DX).setType(ONTOLOGY).setRefTable(DISEASES_TABLE),
+            column(DXS).setType(ONTOLOGY_ARRAY).setRefTable(DISEASES_TABLE),
             column(LABELS).setType(REF_ARRAY).setRefTable(TYPES)));
     schema.create(
         table(
@@ -162,6 +179,17 @@ class SqlCubeDifferentialTest {
             row(NAME, "ancestorOnly", MALIGNANT, true),
             row(NAME, "orphanOnly", MALIGNANT, false));
     schema.getTable("Wards").insert(row(NAME, "w1"), row(NAME, "w2"));
+    schema
+        .getTable(DISEASES_TABLE)
+        .insert(row(NAME, "cardio"), row(NAME, "diabetes"), row(NAME, "tumour"));
+    schema
+        .getTable(DISEASES_TABLE)
+        .insert(row(NAME, "heart", "parent", "cardio"), row(NAME, "vessel", "parent", "cardio"));
+    schema
+        .getTable(DISEASES_TABLE)
+        .insert(
+            row(NAME, "arrhythmia", "parent", "heart"),
+            row(NAME, "hypertension", "parent", "heart"));
     schema.getTable(PERSONS).insert(row(ID, "A"));
     schema
         .getTable(PATIENTS)
@@ -275,6 +303,31 @@ class SqlCubeDifferentialTest {
             row(ID, "a4", SAMPLE, "s2"),
             row(ID, "a5", FROZEN, true),
             row(ID, "a6", SAMPLE, "sA", FROZEN, false));
+    addDiagnosesAndDates(schema);
+  }
+
+  private static void addDiagnosesAndDates(Schema schema) {
+    schema
+        .getTable(PATIENTS)
+        .update(
+            row(ID, "P1", DISEASE, "arrhythmia", DISEASES, "arrhythmia,hypertension"),
+            row(ID, "P2", DISEASE, "cardio", DISEASES, "cardio,vessel"),
+            row(ID, "P3", DISEASE, "vessel", DISEASES, "diabetes"),
+            row(ID, "P5", DISEASE, "hypertension"));
+    schema
+        .getTable(SAMPLES_TABLE)
+        .update(
+            row(ID, "s1", DX, "arrhythmia", DXS, "arrhythmia,heart", SEEN, "2020-03-01"),
+            row(ID, "s2", DX, "hypertension", DXS, "vessel,diabetes", SEEN, "2020-04-01"),
+            row(ID, "s3", DX, "cardio", DXS, "cardio", SEEN, "2021-03-01"),
+            row(ID, "s5", DX, "diabetes", SEEN, "2022-01-01"),
+            row(ID, "sA", DXS, "tumour"));
+    schema
+        .getTable(SAMPLES_TABLE)
+        .update(
+            row(ID, "s1", RECEIVED, "2020-12-31"),
+            row(ID, "s2", RECEIVED, "2021-01-01"),
+            row(ID, "s3", RECEIVED, "2023-06-01"));
   }
 
   private static void createKeys() {
@@ -325,7 +378,7 @@ class SqlCubeDifferentialTest {
     Schema schema = database.createSchema(VARIABLES);
     schema.create(
         table(INSTRUMENTS, column(NAME).setPkey()),
-        table(PHASES, column(NAME).setPkey()),
+        table(PHASES).setTableType(TableType.ONTOLOGIES),
         table(
             VARIABLES_TABLE,
             column(NAME).setPkey(),
@@ -340,7 +393,7 @@ class SqlCubeDifferentialTest {
             column(ID).setPkey(),
             column(PARTICIPANT).setType(REF).setRefTable(PARTICIPANTS),
             column(INSTRUMENT).setType(REF).setRefTable(INSTRUMENTS),
-            column(PHASE).setType(REF).setRefTable(PHASES).setRequired(true),
+            column(PHASE).setType(ONTOLOGY).setRefTable(PHASES).setRequired(true),
             column(STAGE).setType(REF).setRefTable(PHASES),
             column(EVENT)));
     schema
@@ -358,7 +411,9 @@ class SqlCubeDifferentialTest {
     schema
         .getTable(INSTRUMENTS)
         .insert(row(NAME, "a"), row(NAME, "b"), row(NAME, "c"), row(NAME, "d"), row(NAME, "e"));
-    schema.getTable(PHASES).insert(row(NAME, "p1"), row(NAME, "p2"), row(NAME, "p3"));
+    schema.getTable(PHASES).insert(row(NAME, "p1"));
+    schema.getTable(PHASES).insert(row(NAME, "p2", "parent", "p1"));
+    schema.getTable(PHASES).insert(row(NAME, "p3", "parent", "p2"));
     schema
         .getTable(VARIABLES_TABLE)
         .insert(
@@ -611,7 +666,9 @@ class SqlCubeDifferentialTest {
             variableCubes(),
             refbackArrayCubes(),
             arrayDimensionCubes(),
-            impliedFilterCubes())
+            impliedFilterCubes(),
+            binCubes(),
+            levelCubes())
         .flatMap(Arrays::stream);
   }
 
@@ -860,6 +917,16 @@ class SqlCubeDifferentialTest {
     return new Case[] {
       variables("per variable: plain", Shape.PER_VARIABLE, q -> q.select(s(COUNT), variablesOf())),
       variables(
+          "solo: level 2 on a dimension of a list that would otherwise be per variable",
+          Shape.SOLO,
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(
+                      RECORDS,
+                      s(PHASE, s(NAME)).level(2),
+                      s(INSTRUMENT, s(VARIABLES_LIST, s(NAME)))))),
+      variables(
           "per variable: root dimension",
           Shape.PER_VARIABLE,
           q -> q.select(s(COUNT), s(FEMALE), variablesOf())),
@@ -1007,6 +1074,78 @@ class SqlCubeDifferentialTest {
           "direct: a ref_array with a node filter stays joined",
           Shape.DIRECT,
           q -> q.select(s(COUNT), s(TAGS, s(COUNT), s(NAME)).where(f(NAME, EQUALS, TUMOUR)))),
+    };
+  }
+
+  private static Case[] binCubes() {
+    return new Case[] {
+      clinic(
+          "direct: a number bin on the root",
+          Shape.DIRECT,
+          q -> q.select(s(COUNT), s(AGE), s(ALIVE))),
+      clinic(
+          "branch: a number bin on the root next to a list",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(AGE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
+      clinic(
+          "solo: a date boundary bin and a date period bin on the list",
+          Shape.SOLO,
+          q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(SEEN), s(RECEIVED)))),
+      clinic(
+          "branch: a date boundary bin on the list next to a root bin",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(AGE), s(SAMPLES, s(COUNT), s(SEEN)))),
+      clinic(
+          "branch: bins ordered descending with a limit",
+          Shape.BRANCH,
+          q ->
+              q.select(s(COUNT), s(AGE), s(SAMPLES, s(COUNT), s(RECEIVED)))
+                  .orderBy(orderBy(AGE, Order.DESC, "samples.received", Order.DESC))
+                  .limit(4)),
+    };
+  }
+
+  private static Case[] levelCubes() {
+    return new Case[] {
+      clinic(
+          "direct: level 2 on a ref of the root, with terms above and below it",
+          Shape.DIRECT,
+          q -> q.select(s(COUNT), s(DISEASE, s(NAME)).level(2))),
+      clinic(
+          "direct: level 1 on a ref of the root next to another ref",
+          Shape.DIRECT,
+          q -> q.select(s(COUNT), s(DISEASE, s(NAME)).level(1), s(WARD, s(NAME)))),
+      clinic(
+          "generic: level 2 on an ontology_array of the root, two terms under one ancestor",
+          Shape.GENERIC,
+          q -> q.select(s(COUNT), s(DISEASES, s(NAME)).level(2))),
+      clinic(
+          "generic: level 2 on a filtered ontology_array stays joined and counts a root once",
+          Shape.GENERIC,
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(DISEASES, s(COUNT), s(NAME))
+                      .level(2)
+                      .where(f(NAME, EQUALS, "arrhythmia", "hypertension")))),
+      clinic(
+          "branch: level 2 on the root next to a list",
+          Shape.BRANCH,
+          q ->
+              q.select(
+                  s(COUNT), s(DISEASE, s(NAME)).level(2), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
+      clinic(
+          "solo: level 2 on a ref of the list",
+          Shape.SOLO,
+          q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(DX, s(NAME)).level(2)))),
+      clinic(
+          "solo: level 2 on an ontology_array of the list, read for its label only",
+          Shape.SOLO,
+          q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(DXS, s(COUNT), s(NAME)).level(2)))),
+      clinic(
+          "branch: level 2 on an ontology_array of the list with a root dimension",
+          Shape.BRANCH,
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(DXS, s(NAME)).level(2)))),
     };
   }
 

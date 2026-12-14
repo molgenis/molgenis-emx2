@@ -141,6 +141,24 @@ public class TestMigration {
   }
 
   @Test
+  void migration41AddsCubeBinsColumnAndRerunIsHarmless() {
+    SqlDatabase sqlDatabase = (SqlDatabase) TestDatabaseFactory.getTestDatabase();
+    DSLContext jooq = sqlDatabase.getJooq();
+
+    executeMigrationFile(sqlDatabase, "migration41.sql", "add column_metadata.cubeBins");
+    executeMigrationFile(sqlDatabase, "migration41.sql", "add column_metadata.cubeBins");
+
+    assertEquals(
+        List.of("character varying"),
+        jooq.resultQuery(
+                "SELECT data_type FROM information_schema.columns"
+                    + " WHERE table_schema = 'MOLGENIS' AND table_name = 'column_metadata'"
+                    + " AND column_name = 'cubeBins'")
+            .fetch()
+            .getValues("data_type", String.class));
+  }
+
+  @Test
   void migration37RestoresDroppedChangelogStampIndex() {
     Schema schema = database.dropCreateSchema("TestMigration37");
     schema.getMetadata().setSetting(Constants.IS_CHANGELOG_ENABLED, Boolean.TRUE.toString());
