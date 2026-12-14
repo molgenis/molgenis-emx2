@@ -88,7 +88,8 @@ const totalOf = (wrapper: VueWrapper, title: string): number => {
 };
 
 const click = async (element: Element | undefined | null) => {
-  element?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  if (!element) throw new Error("click: element not found");
+  element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await settle();
 };
 
@@ -367,9 +368,9 @@ describe("loading the tree", () => {
     await chooseRoot("Collections");
     await click(inDialog("Pick a dimension"));
     await click(inDialog("Subpopulations"));
-    await click(inDialog("Collections"));
+    await click(inDialog("collections"));
     await click(inDialog("Subpopulations"));
-    await click(inDialog("Collections"));
+    await click(inDialog("collections"));
     await click(inDialog("Subpopulations"));
     release();
     await settle();

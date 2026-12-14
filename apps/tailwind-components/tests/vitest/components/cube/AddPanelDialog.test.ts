@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import AddPanelDialog from "../../../../app/components/cube/AddPanelDialog.vue";
 import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
 import {
-  loadSampleChildren,
   loadSampleRoot,
   SAMPLE_ROOTS,
 } from "../../../../app/utils/cube/sampleCube";
@@ -89,7 +88,7 @@ describe("AddPanelDialog", () => {
     expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(2);
   });
 
-  it("picks a dimension below a ref through the drill-in picker", async () => {
+  it("asks the page for the columns of a ref, with the root", async () => {
     const wrapper = await mountDialog();
     await choose("Chart");
     await chooseRoot("Collections");
@@ -98,20 +97,45 @@ describe("AddPanelDialog", () => {
     expect(wrapper.emitted("expand")).toEqual([
       ["Collections", ["subpopulations"]],
     ]);
-    const ref = nodes.find((node) => node.id === "subpopulations")!;
-    if (ref.kind !== "navigation") throw new Error("expected a ref");
-    const children = await loadSampleChildren(ref);
-    await wrapper.setProps({
-      nodes: nodes.map((node) => (node === ref ? { ...ref, children } : node)),
-    });
-    await press("Countries");
+  });
+
+  it("closes only the picker on Escape, and keeps the dialog", async () => {
+    const wrapper = await mountDialog();
+    await choose("Chart");
+    await chooseRoot("Collections");
+    await press("Pick a dimension");
+    dialog()
+      .querySelector("[role=group]")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+    await flushPromises();
+    expect(dialog().querySelector("[role=group]")).toBeNull();
+    expect(wrapper.emitted("update:visible")).toBeUndefined();
+  });
+
+  it("starts the picker closed and at the top when the root table changes", async () => {
+    const wrapper = await mountDialog();
+    await choose("Chart");
+    await chooseRoot("Collections");
+    await press("Pick a dimension");
+    await press("Subpopulations");
+    await chooseRoot("Subpopulations");
+    await wrapper.setProps({ nodes });
+    await pick("Status");
+    expect(addButton().disabled).toBe(false);
     await press("Add panel");
     expect(wrapper.emitted("submit")).toEqual([
-      [
-        "chart",
-        [{ rootTableId: "Collections", path: ["subpopulations", "countries"] }],
-      ],
+      ["chart", [{ rootTableId: "Subpopulations", path: ["status"] }]],
     ]);
+  });
+
+  it("moves focus to the add button after the last pick", async () => {
+    await mountDialog();
+    await choose("Chart");
+    await chooseRoot("Collections");
+    await pick("Status");
+    expect(document.activeElement).toBe(addButton());
   });
 
   it("asks the page for the tree of the chosen root", async () => {

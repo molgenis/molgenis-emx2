@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import { useClickOutside } from "../../composables/useClickOutside";
 import type {
   IDimensionNode,
@@ -11,12 +11,10 @@ import Button from "../Button.vue";
 interface IDimensionPicker {
   nodes: IDimensionNode[];
   rootLabel?: string;
-  alwaysOpen?: boolean;
 }
 
 const props = withDefaults(defineProps<IDimensionPicker>(), {
   rootLabel: "Table",
-  alwaysOpen: false,
 });
 
 const emit = defineEmits<{
@@ -25,7 +23,7 @@ const emit = defineEmits<{
 }>();
 
 const listId = useId();
-const expanded = ref(props.alwaysOpen);
+const expanded = ref(false);
 const trail = ref<string[]>([]);
 const wrapper = useTemplateRef<HTMLElement>("wrapper");
 const list = useTemplateRef<HTMLElement>("list");
@@ -33,9 +31,7 @@ const trigger = useTemplateRef<{ $el: HTMLElement }>("trigger");
 
 watch(trail, () => list.value?.focus(), { flush: "post" });
 
-useClickOutside(wrapper, () => {
-  if (!props.alwaysOpen) close();
-});
+useClickOutside(wrapper, close);
 
 const tables = computed(() => {
   const found: INavigationNode[] = [];
@@ -76,13 +72,12 @@ function enter(node: INavigationNode) {
 
 function pick(node: IDimensionNode) {
   emit("select", [...trail.value, node.id]);
-  if (!props.alwaysOpen) close();
+  close();
+  trigger.value?.$el.focus();
 }
 
-async function escape() {
-  if (props.alwaysOpen) return;
+function escape() {
   close();
-  await nextTick();
   trigger.value?.$el.focus();
 }
 </script>
@@ -90,14 +85,12 @@ async function escape() {
 <template>
   <div ref="wrapper">
     <Button
-      v-if="!alwaysOpen"
       ref="trigger"
       type="outline"
       size="small"
       label="Pick a dimension"
       icon="caret-down"
       iconPosition="right"
-      aria-haspopup="true"
       :aria-expanded="expanded"
       :aria-controls="listId"
       @click="expanded ? close() : (expanded = true)"
@@ -110,36 +103,34 @@ async function escape() {
       tabindex="-1"
       :aria-label="here?.label ?? rootLabel"
       class="mt-1 max-h-64 overflow-y-auto border border-theme rounded-base bg-input text-input p-2 outline-none"
-      @keydown.esc="escape"
+      @keydown.esc.stop="escape"
     >
-      <template v-if="trail.length">
-        <nav aria-label="Path" class="mb-2">
-          <ol class="flex flex-wrap items-center gap-1 list-none m-0 p-0">
-            <li
-              v-for="(crumb, depth) in crumbs"
-              :key="depth"
-              class="flex items-center gap-1"
+      <nav v-if="trail.length" aria-label="Path" class="mb-2">
+        <ol class="flex flex-wrap items-center gap-1 list-none m-0 p-0">
+          <li
+            v-for="(crumb, depth) in crumbs"
+            :key="depth"
+            class="flex items-center gap-1"
+          >
+            <button
+              v-if="depth < trail.length"
+              type="button"
+              class="text-link hover:underline focus-visible:underline"
+              @click="goTo(depth)"
             >
-              <button
-                v-if="depth < trail.length"
-                type="button"
-                class="text-link hover:underline focus-visible:underline"
-                @click="goTo(depth)"
-              >
-                {{ crumb }}
-              </button>
-              <span v-else aria-current="location" class="font-bold">{{
-                crumb
-              }}</span>
-              <BaseIcon
-                v-if="depth < trail.length"
-                name="caret-right"
-                :width="12"
-              />
-            </li>
-          </ol>
-        </nav>
-      </template>
+              {{ crumb }}
+            </button>
+            <span v-else aria-current="location" class="font-bold">{{
+              crumb
+            }}</span>
+            <BaseIcon
+              v-if="depth < trail.length"
+              name="caret-right"
+              :width="12"
+            />
+          </li>
+        </ol>
+      </nav>
       <template v-if="columns">
         <p v-if="columns.length === 0">
           No dimensions to pick here. You may not be allowed to see counts for

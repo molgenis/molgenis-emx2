@@ -652,10 +652,11 @@ describe("nesting", () => {
     expect(menu.map((item) => item.text())).toEqual(["Pick a dimension"]);
   });
 
-  it("opens the dimension tree from + and expands the row through the picked dimension", async () => {
+  it("opens the dimension picker from + and expands the row through the picked dimension", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
     await wrapper.find("tbody th button").trigger("click");
+    await button(wrapper, "Pick a dimension").trigger("click");
     await button(wrapper, "Subpopulations").trigger("click");
     await button(wrapper, "Status").trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
