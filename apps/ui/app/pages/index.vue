@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useFetch } from "#app/composables/fetch";
 import { computed, ref } from "vue";
-import type { Resp } from "../../../tailwind-components/types/types";
 import { navigateTo } from "#app/composables/router";
+import { useSession } from "../../../tailwind-components/app/composables/useSession";
 import PageHeader from "../../../tailwind-components/app/components/PageHeader.vue";
 import Container from "../../../tailwind-components/app/components/Container.vue";
 
@@ -21,15 +21,50 @@ interface Schema {
   description: string;
 }
 
+interface ILastUpdate {
+  schemaName: string;
+  tableName: string;
+  stamp: string;
+}
+
+interface IDatabasesResponse {
+  data: {
+    _schemas: Schema[];
+    _lastUpdate?: ILastUpdate[];
+  };
+}
+
 definePageMeta({
   middleware: ["system-landing-page"],
 });
 
-const { data } = await useFetch<Resp<Schema>>("/graphql", {
+const { isAdmin } = await useSession();
+
+const lastUpdateFragment = "_lastUpdate { schemaName, tableName, stamp }";
+
+const { data } = await useFetch<IDatabasesResponse>("/graphql", {
   key: "databases",
   method: "POST",
-  body: { query: `{ _schemas { id,label,description } }` },
+  body: computed(() => ({
+    query: `{ _schemas { id,label,description } ${
+      isAdmin.value ? lastUpdateFragment : ""
+    } }`,
+  })),
 });
+
+const lastUpdateBySchema = computed(
+  () =>
+    new Map(
+      (data.value?.data?._lastUpdate ?? []).map((lastUpdate) => [
+        lastUpdate.schemaName,
+        lastUpdate,
+      ])
+    )
+);
+
+function toDate(stamp: string) {
+  return stamp.substring(0, 10);
+}
 
 function filterDatabases(database: Schema) {
   return (
@@ -68,6 +103,7 @@ const filter = ref("");
           <TableHeadRow stacked>
             <TableHead>name</TableHead>
             <TableHead>description</TableHead>
+            <TableHead v-if="isAdmin">last updated</TableHead>
           </TableHeadRow>
         </template>
         <template #body>
@@ -89,6 +125,12 @@ const filter = ref("");
             <TableCell stacked label="description">{{
               database.description
             }}</TableCell>
+            <TableCell v-if="isAdmin" stacked label="last updated">
+              <template v-if="lastUpdateBySchema.get(database.id)">
+                {{ toDate(lastUpdateBySchema.get(database.id)!.stamp) }}
+                ({{ lastUpdateBySchema.get(database.id)!.tableName }})
+              </template>
+            </TableCell>
           </TableRow>
         </template>
       </Table>
