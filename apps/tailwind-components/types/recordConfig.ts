@@ -1,14 +1,11 @@
 import type { RowLabel } from "../app/utils/displayUtils";
 import type {
-  ColumnDisplay,
-  ColumnRole,
+  ColumnListDisplay,
   IColumn,
   IRow,
 } from "../../metadata-utils/src/types";
 
 export interface ColumnConfig {
-  role?: ColumnRole;
-  display?: ColumnDisplay;
   route?: string;
 }
 
@@ -16,19 +13,13 @@ export interface TableConfig {
   columns?: Record<string, ColumnConfig>;
 }
 
-export interface ListSeed {
-  columns: IColumn[];
-  rows: IRow[];
-  count: number;
-}
-
 export interface RecordList {
-  layout: ColumnDisplay;
+  layout: ColumnListDisplay;
   schemaId: string;
   tableId: string;
   filter: Record<string, unknown>;
   pageSize: number;
-  seed?: ListSeed;
+  columns?: IColumn[];
   rowLabel?: RowLabel;
   linkTo?: (row: IRow) => string;
 }

@@ -18,10 +18,10 @@ test.describe(
     test("it should update the model value when a field is filled out", async ({
       page,
     }) => {
-      await page.getByLabel("name Required", { exact: true }).click();
-      await page.getByLabel("name Required", { exact: true }).fill("test");
+      await page.getByLabel("Name Required", { exact: true }).click();
+      await page.getByLabel("Name Required", { exact: true }).fill("test");
       await expect(
-        page.getByLabel("name Required", { exact: true })
+        page.getByLabel("Name Required", { exact: true })
       ).toHaveValue("test");
     });
   }

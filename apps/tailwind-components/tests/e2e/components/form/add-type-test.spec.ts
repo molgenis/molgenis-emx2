@@ -83,7 +83,7 @@ test("it should be able to fill out all input types", async ({ page }) => {
     .fill("http://www.google.com");
 
   // Integer
-  await page.getByRole("textbox", { name: "int type", exact: true }).fill("-5");
+  await page.getByRole("textbox", { name: "Int type", exact: true }).fill("-5");
 
   // Integer array
   await page
@@ -148,12 +148,12 @@ test("it should be able to fill out all input types", async ({ page }) => {
     .fill("1337");
 
   // Enum
-  await page.getByRole("combobox", { name: "enum type", exact: true }).click();
+  await page.getByRole("combobox", { name: "Enum type", exact: true }).click();
   await page.getByRole("option", { name: "no", exact: true }).click();
 
   // Enum array
   await page
-    .getByRole("combobox", { name: "enum array type", exact: true })
+    .getByRole("combobox", { name: "Enum array type", exact: true })
     .click();
   for (const name of ["red", "blue"]) {
     await page.getByRole("option", { name, exact: true }).click();
@@ -268,7 +268,7 @@ test("it should be able to fill out all input types", async ({ page }) => {
 
   // Select
   await page
-    .getByRole("combobox", { name: "select type", exact: true })
+    .getByRole("combobox", { name: "Select type", exact: true })
     .click();
   await page.getByRole("option", { name: "FR", exact: true }).click();
 
@@ -280,7 +280,7 @@ test("it should be able to fill out all input types", async ({ page }) => {
 
   // Select Label
   await page
-    .getByRole("combobox", { name: "select type Label", exact: true })
+    .getByRole("combobox", { name: "Select type Label", exact: true })
     .click();
   await page.getByRole("option", { name: "Belgium", exact: true }).click();
 
@@ -348,7 +348,7 @@ test("it should be able to fill out all input types", async ({ page }) => {
 
   // Multiselect
   await page
-    .getByRole("combobox", { name: "multiselect type", exact: true })
+    .getByRole("combobox", { name: "Multiselect type", exact: true })
     .click();
   for (const name of ["CY", "ES", "LT"]) {
     await page.getByRole("option", { name, exact: true }).click();

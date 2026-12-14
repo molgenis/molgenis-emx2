@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type {
-  ColumnDisplay,
-  ColumnRole,
+  ColumnListDisplay,
+  ColumnRowDisplay,
   IColumn,
   IRow,
 } from "../../../metadata-utils/src/types";
@@ -367,13 +367,19 @@ const logoColumnSelectOptions = computed<IValueLabel[]>(() =>
   }))
 );
 
-const LAYOUTS: ColumnDisplay[] = ["TABLE", "CARDS", "LIST", "LINKS", "BULLETS"];
+const LAYOUTS: ColumnListDisplay[] = [
+  "TABLE",
+  "CARDS",
+  "LIST",
+  "LINKS",
+  "BULLETS",
+];
 const LAYOUT_FILTER_OPTIONS: string[] = ["All", ...LAYOUTS];
 const layoutFilter = ref<string>("All");
-const visibleLayouts = computed<ColumnDisplay[]>(() =>
-  layoutFilter.value === "All"
-    ? [...LAYOUTS]
-    : [layoutFilter.value as ColumnDisplay]
+const visibleLayouts = computed<ColumnListDisplay[]>(() =>
+  LAYOUTS.filter(
+    (layout) => layoutFilter.value === "All" || layout === layoutFilter.value
+  )
 );
 
 const titleColumn = ref("");
@@ -410,14 +416,14 @@ const parsedFilter = computed<{
 const filter = computed(() => parsedFilter.value.value);
 const filterError = computed(() => parsedFilter.value.error);
 
-const roledFixtureColumns = computed<IColumn[]>(() =>
+const displayedFixtureColumns = computed<IColumn[]>(() =>
   fixtureColumns.map((column) => {
-    const role = roleOf(column.id);
-    return role ? { ...column, role } : column;
+    const display = displayOf(column.id);
+    return display ? { ...column, display } : column;
   })
 );
 
-function roleOf(columnId: string): ColumnRole | undefined {
+function displayOf(columnId: string): ColumnRowDisplay | undefined {
   if (columnId === titleColumn.value) return "TITLE";
   if (columnId === subtitleColumn.value) return "SUBTITLE";
   if (columnId === descriptionColumnId.value) return "DESCRIPTION";
@@ -430,11 +436,11 @@ function linkTo(row: IRow): string {
 }
 
 const resolvedFixtureDisplay = computed(() =>
-  resolveDisplay(roledFixtureColumns.value)
+  resolveDisplay(displayedFixtureColumns.value)
 );
 
 function panelTestId(
-  layout: ColumnDisplay,
+  layout: ColumnListDisplay,
   surface: "content" | "footer" | "transparent"
 ): string {
   return `panel-${layout.toLowerCase()}-${surface}`;
@@ -485,7 +491,7 @@ const SURFACES: SurfaceDemo[] = [
 
       <div v-if="!isLiveMode" class="flex flex-col gap-1">
         <label class="text-title-contrast" for="ddl-title-column">
-          TITLE role
+          TITLE display
         </label>
         <InputListbox
           id="ddl-title-column"
@@ -501,7 +507,7 @@ const SURFACES: SurfaceDemo[] = [
 
       <div v-if="!isLiveMode" class="flex flex-col gap-1">
         <label class="text-title-contrast" for="ddl-subtitle-column">
-          SUBTITLE role
+          SUBTITLE display
         </label>
         <InputListbox
           id="ddl-subtitle-column"
@@ -533,7 +539,7 @@ const SURFACES: SurfaceDemo[] = [
       </div>
 
       <fieldset v-if="!isLiveMode" class="flex flex-col gap-1 border-0 p-0 m-0">
-        <legend class="text-title-contrast p-0">DETAIL role</legend>
+        <legend class="text-title-contrast p-0">DETAIL display</legend>
         <div class="w-56 max-h-24 overflow-y-auto border border-theme p-1">
           <InputCheckboxGroup
             id="ddl-detail-columns"

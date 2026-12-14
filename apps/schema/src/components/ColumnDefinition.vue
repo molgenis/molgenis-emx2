@@ -22,6 +22,7 @@
   </span>
   <span v-if="column.refLabel"> refLabel='{{ column.refLabel }}' </span>
   <span v-if="column.computed"> computed="{{ column.computed }}"</span>
+  <span v-if="column.display"> display={{ column.display }}</span>
 </template>
 
 <script>
