@@ -30,7 +30,9 @@ const visible = defineModel<boolean>("visible", { default: false });
 const emit = defineEmits<{ closed: [] }>();
 
 watch(visible, (isVisible) => {
-  if (!isVisible) emit("closed");
+  if (!isVisible) {
+    emit("closed");
+  }
 });
 </script>
 
