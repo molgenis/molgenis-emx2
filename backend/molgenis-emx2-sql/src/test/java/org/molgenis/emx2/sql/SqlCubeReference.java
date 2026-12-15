@@ -477,6 +477,8 @@ public class SqlCubeReference extends QueryBean {
       node.joined =
           parent == null
               || node.isList()
+              || PermissionEvaluator.isRowLevelRestricted(
+                  schema.getDatabase().getSchema(node.table.getSchemaName()), node.table)
               || node.isFiltered()
               || node.hasKind(Kind.VALUE)
               || node.hasBin()

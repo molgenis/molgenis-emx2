@@ -1579,6 +1579,64 @@ class SqlCubeDifferentialTest {
     }
   }
 
+  @Test
+  void aLabelOnlyRefToARowLevelRowTheUserCannotSee_countsAsAbsent() {
+    Schema schema = createAbsentRefs();
+    Username user = new Username("sqlcubedifferential_teama");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
+    schema.addMember(user, TEAM);
+    SelectColumn variant = s(VARIANT, s(ID));
+    try {
+      database.setActiveUser(user);
+      Schema asUser = database.getSchema(ABSENT);
+      String json = asUser.cube("Calls").select(s(COUNT), variant).retrieveJSON();
+      assertEquals(
+          SqlCubeReference.of(asUser, "Calls").select(s(COUNT), variant).retrieveJSON(), json);
+      assertEquals(
+          "{\"Calls_cube\":[{\"_count\":1,\"variant\":{\"id\":\"v1\"}},"
+              + "{\"_count\":1,\"variant\":{\"id\":\"v3\"}},"
+              + "{\"_count\":1,\"variant\":null}]}",
+          json);
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  @Test
+  void searchNeedsViewer_andOrderByCountNeedsCount() {
+    Schema schema = createAbsentRefs();
+    Username user = new Username("sqlcubedifferential_levels");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
+    try {
+      schema.addMember(user, "Count");
+      database.setActiveUser(user);
+      Schema asCount = database.getSchema(ABSENT);
+      assertThrows(
+          MolgenisException.class,
+          () -> asCount.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON());
+      assertEquals(
+          1, asCount.cube("Samples").select(s(COUNT)).retrieveJSON().split("_count").length - 1);
+      database.becomeAdmin();
+      schema.addMember(user, "Aggregator");
+      database.setActiveUser(user);
+      Schema asAggregator = database.getSchema(ABSENT);
+      assertThrows(
+          MolgenisException.class,
+          () ->
+              asAggregator
+                  .cube("Samples")
+                  .select(s(COUNT))
+                  .orderBy(COUNT, Order.DESC)
+                  .retrieveJSON());
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
   private static final String CELLS_RLS = BASE + "_cellsRls";
 
   private static Schema createCellsRls() {

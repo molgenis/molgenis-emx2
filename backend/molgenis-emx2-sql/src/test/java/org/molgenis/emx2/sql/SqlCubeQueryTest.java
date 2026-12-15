@@ -33,7 +33,8 @@ class SqlCubeQueryTest {
   private static final String COUNT = "_count";
   private static final String LINKED_SCHEMA = SCHEMA_NAME + "_linked";
   private static final String CROSS_USER = "SqlCubeQueryTestCrossUser";
-  private static final String VIEWER_REQUIRED = "VIEWER";
+  private static final String SAMPLES_ONLY_ROLE = "SamplesOnly";
+  private static final String SAMPLES_READER = "SqlCubeQueryTestSamplesReader";
 
   private static Database database;
 
@@ -41,7 +42,7 @@ class SqlCubeQueryTest {
   static void setup() {
     database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
-    for (String user : new String[] {COUNTER, ROOT_READER, CROSS_USER}) {
+    for (String user : new String[] {COUNTER, ROOT_READER, CROSS_USER, SAMPLES_READER}) {
       if (!database.hasUser(new Username(user))) {
         database.addUser(new Username(user));
       }
@@ -76,6 +77,9 @@ class SqlCubeQueryTest {
     schema.createRole(ROOT_ONLY_ROLE);
     schema.grant(ROOT_ONLY_ROLE, new TablePermission(PATIENTS).select(true));
     schema.addMember(new Username(ROOT_READER), ROOT_ONLY_ROLE);
+    schema.createRole(SAMPLES_ONLY_ROLE);
+    schema.grant(SAMPLES_ONLY_ROLE, new TablePermission("Samples").select(true));
+    schema.addMember(new Username(SAMPLES_READER), SAMPLES_ONLY_ROLE);
   }
 
   @Test
@@ -98,14 +102,19 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void cubeBelowViewer_isRejected() {
+  void cubeOnATableWithoutAnyLevel_isRejected() {
     MolgenisException exception =
-        assertThrows(MolgenisException.class, () -> cubeJsonAs(COUNTER, s(COUNT)));
-    assertTrue(exception.getMessage().contains(VIEWER_REQUIRED));
+        assertThrows(MolgenisException.class, () -> cubeJsonAs(SAMPLES_READER, s(COUNT)));
+    assertTrue(exception.getMessage().contains("EXISTS"));
   }
 
   @Test
-  void cubeNeedsViewerOnEveryTableItReaches_notOnlyTheRoot() {
+  void cubeAtCount_countsExact() {
+    assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", cubeJsonAs(COUNTER, s(COUNT)));
+  }
+
+  @Test
+  void linkToATableWithoutAnyLevel_isRejected() {
     assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", cubeJsonAs(ROOT_READER, s(COUNT)));
     MolgenisException exception =
         assertThrows(
@@ -114,23 +123,19 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void linkedTableInAnotherSchema_needsViewerInThatSchema() {
-    MolgenisException exception =
-        assertThrows(
-            MolgenisException.class,
-            () -> {
-              try {
-                database.setActiveUser(new Username(CROSS_USER));
-                database
-                    .getSchema(SCHEMA_NAME)
-                    .cube("Paints")
-                    .select(s("colour", s(COUNT)))
-                    .retrieveJSON();
-              } finally {
-                database.becomeAdmin();
-              }
-            });
-    assertTrue(exception.getMessage().contains("Colours"));
+  void linkedTableInAnotherSchema_followsTheUsersLevelInThatSchema() {
+    try {
+      database.setActiveUser(new Username(CROSS_USER));
+      assertEquals(
+          "{\"Paints_cube\":[{\"colour\":{\"_count\":1}}]}",
+          database
+              .getSchema(SCHEMA_NAME)
+              .cube("Paints")
+              .select(s("colour", s(COUNT)))
+              .retrieveJSON());
+    } finally {
+      database.becomeAdmin();
+    }
   }
 
   @Test

@@ -12,7 +12,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
@@ -37,8 +39,10 @@ class TestGraphqlCube {
   private static final String ROOT_READER = "TestGraphqlCubeRootReader";
   private static final String ROOT_ONLY_ROLE = "RootOnly";
   private static final String COUNTER = "TestGraphqlCubeCounter";
+  private static final String NO_LEVEL_ROLE = "NoLevel";
   private static final String CUBE_PATIENTS = "Patients_cube";
   private static final String COUNT = "_count";
+  private static final String SEARCH_ARGUMENT = "search";
   private static final String NAME = "name";
   private static final String SAMPLES = "samples";
   private static final String PATIENTS = "Patients";
@@ -70,6 +74,7 @@ class TestGraphqlCube {
     longNamesGraphql = new GraphqlExecutor(createLongNamesSchema());
     measuresGraphql = new GraphqlExecutor(createMeasuresSchema());
     filterGraphql = new GraphqlExecutor(createFilterSchema());
+    createRolesSchema();
   }
 
   private static Schema createFilterSchema() {
@@ -930,14 +935,15 @@ class TestGraphqlCube {
   }
 
   @Test
-  void roleBelowViewer_hasNoCubeField() throws IOException {
+  void roleWithoutAnyAggregateLevel_hasNoCubeField() throws IOException {
     JsonNode viewerSchemaFields =
         execute(patientsGraphql, "{__schema{queryType{fields{name}}}}")
             .at("/__schema/queryType/fields");
     assertTrue(containsField(viewerSchemaFields, CUBE_PATIENTS));
 
     Schema schema = database.getSchema(SCHEMA_NAME);
-    schema.addMember(new Username(COUNTER), "Count");
+    schema.createRole(NO_LEVEL_ROLE);
+    schema.addMember(new Username(COUNTER), NO_LEVEL_ROLE);
     try {
       database.setActiveUser(new Username(COUNTER));
       GraphqlExecutor counter = new GraphqlExecutor(database.getSchema(SCHEMA_NAME));
@@ -1028,7 +1034,8 @@ class TestGraphqlCube {
   }
 
   @Test
-  void crossSchemaLinkWithOnlyCountInTheLinkedSchema_isAbsent() throws IOException {
+  void crossSchemaLinkWithOnlyCountInTheLinkedSchema_offersOnlyTheKeyAndTheRefLabel()
+      throws IOException {
     Schema linked = database.getSchema(SCHEMA_NAME_CROSS_1);
     Schema root = database.getSchema(SCHEMA_NAME_CROSS_2);
     linked.addMember(new Username(CROSS_USER), "Count");
@@ -1038,7 +1045,11 @@ class TestGraphqlCube {
       GraphqlExecutor user = new GraphqlExecutor(database.getSchema(SCHEMA_NAME_CROSS_2));
       List<String> fields = fieldNames(user, "Child_cube");
       assertTrue(fields.contains(COUNT));
-      assertFalse(fields.contains("parent"));
+      assertTrue(fields.contains("parent"));
+      String parentType = linkTypeName(user, "Child_cube", "parent");
+      List<String> parentFields = fieldNames(user, parentType);
+      assertEquals(
+          List.of("_count", "_exists", "_range", "name"), parentFields.stream().sorted().toList());
     } finally {
       database.becomeAdmin();
     }
@@ -1076,6 +1087,357 @@ class TestGraphqlCube {
     assertEquals(1, species.at("/0/_count").asInt());
     assertEquals("dog", species.at("/1/pets/species").asText());
     assertEquals(1, species.at("/1/_count").asInt());
+  }
+
+  private static final String SCHEMA_NAME_ROLES = SCHEMA_NAME + "_roles";
+  private static final String ANIMALS = "Animals";
+  private static final String ANIMALS_CUBE = "Animals_cube";
+  private static final String VISITS = "Visits";
+  private static final String VISITS_READER = "VisitsReader";
+  private static final String ANIMALS_READER = "AnimalsReader";
+  private static final String KIND = "kind";
+  private static final String EXISTS = "_exists";
+  private static final String RANGE = "_range";
+  private static final String SUM = "_sum";
+  private static final String AVG = "_avg";
+  private static final String USER_EXISTS = "TestGraphqlCubeExistsUser";
+  private static final String USER_RANGE = "TestGraphqlCubeRangeUser";
+  private static final String USER_AGGREGATOR = "TestGraphqlCubeAggregatorUser";
+  private static final String USER_COUNT = "TestGraphqlCubeCountUser";
+  private static final String USER_VIEWER = "TestGraphqlCubeViewerUser";
+  private static final String USER_AGGREGATOR_VISITS = "TestGraphqlCubeAggregatorVisitsUser";
+  private static final String USER_AGGREGATOR_ANIMALS = "TestGraphqlCubeAggregatorAnimalsUser";
+  private static final String USER_COUNT_VISITS = "TestGraphqlCubeCountVisitsUser";
+  private static final String BIRD = "bird";
+  private static final String CAT = "cat";
+  private static final String DOG = "dog";
+  private static final String FISH = "fish";
+
+  /**
+   * Animals in groups of 3 cats, 10 dogs, 14 birds and 27 fish. Birds have a weight for only 9 of
+   * their 14. Visits: 6 for the cats, 10 for the dogs, 5 for the birds, none for the fish.
+   */
+  private static void createRolesSchema() {
+    database.becomeAdmin();
+    database.dropSchemaIfExists(SCHEMA_NAME_ROLES);
+    Schema schema = database.createSchema(SCHEMA_NAME_ROLES);
+    schema.create(
+        table(
+            ANIMALS,
+            column("id").setPkey(),
+            column(KIND).setType(ENUM).setAllowedValues(BIRD, CAT, DOG, FISH),
+            column("weight").setType(INT),
+            column(NAME),
+            column("nickname")),
+        table(
+            VISITS,
+            column("id").setPkey(),
+            column("animal").setType(REF).setRefTable(ANIMALS).setRefLabel("${name}"),
+            column("reason")));
+    schema
+        .getTable(ANIMALS)
+        .getMetadata()
+        .add(column("visits").setType(REFBACK).setRefTable(VISITS).setRefBack("animal"));
+    List<org.molgenis.emx2.Row> animals = new ArrayList<>();
+    List<org.molgenis.emx2.Row> visits = new ArrayList<>();
+    addAnimals(animals, visits, CAT, 3, 1, 2, 3);
+    addAnimals(animals, visits, DOG, 10, 3, 1, 10);
+    addAnimals(animals, visits, BIRD, 14, 2, 1, 5);
+    addAnimals(animals, visits, FISH, 27, 2, 0, 0);
+    schema.getTable(ANIMALS).insert(animals);
+    schema.getTable(VISITS).insert(visits);
+    schema.createRole(VISITS_READER);
+    schema.grant(VISITS_READER, new TablePermission(VISITS).select(true));
+    schema.createRole(ANIMALS_READER);
+    schema.grant(ANIMALS_READER, new TablePermission(ANIMALS).select(true));
+    schema.addMember(new Username(USER_EXISTS), "Exists");
+    schema.addMember(new Username(USER_RANGE), "Range");
+    schema.addMember(new Username(USER_AGGREGATOR), "Aggregator");
+    schema.addMember(new Username(USER_COUNT), "Count");
+    schema.addMember(new Username(USER_VIEWER), "Viewer");
+    schema.addMember(new Username(USER_AGGREGATOR_VISITS), "Aggregator");
+    schema.addMember(new Username(USER_AGGREGATOR_VISITS), VISITS_READER);
+    schema.addMember(new Username(USER_AGGREGATOR_ANIMALS), "Aggregator");
+    schema.addMember(new Username(USER_AGGREGATOR_ANIMALS), ANIMALS_READER);
+    schema.addMember(new Username(USER_COUNT_VISITS), "Count");
+    schema.addMember(new Username(USER_COUNT_VISITS), VISITS_READER);
+  }
+
+  private static void addAnimals(
+      List<org.molgenis.emx2.Row> animals,
+      List<org.molgenis.emx2.Row> visits,
+      String kind,
+      int size,
+      int weight,
+      int visitsPerAnimal,
+      int animalsWithVisits) {
+    for (int i = 0; i < size; i++) {
+      String id = kind + i;
+      org.molgenis.emx2.Row animal =
+          row("id", id, KIND, kind, NAME, "name-" + id, "nickname", "nick-" + id);
+      if (!BIRD.equals(kind) || i < 9) {
+        animal.set("weight", weight);
+      }
+      animals.add(animal);
+      for (int v = 0; i < animalsWithVisits && v < visitsPerAnimal; v++) {
+        visits.add(row("id", id + "-v" + v, "animal", id, "reason", "reason-" + id));
+      }
+    }
+  }
+
+  @FunctionalInterface
+  private interface AsUser {
+    void run(GraphqlExecutor graphql) throws IOException;
+  }
+
+  private static void asUser(String user, AsUser body) throws IOException {
+    try {
+      database.setActiveUser(new Username(user));
+      body.run(new GraphqlExecutor(database.getSchema(SCHEMA_NAME_ROLES)));
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  private static Map<String, JsonNode> byKind(JsonNode groups) {
+    Map<String, JsonNode> result = new LinkedHashMap<>();
+    groups.forEach(group -> result.put(group.get(KIND).asText(), group));
+    return result;
+  }
+
+  private static String linkTypeName(GraphqlExecutor graphql, String typeName, String field)
+      throws IOException {
+    JsonNode fields =
+        execute(graphql, "{__type(name:\"" + typeName + "\"){fields{name type{name}}}}")
+            .at("/__type/fields");
+    return fieldType(fields, field);
+  }
+
+  private static List<String> argumentNames(GraphqlExecutor graphql, String field)
+      throws IOException {
+    List<String> result = new ArrayList<>();
+    for (JsonNode candidate :
+        execute(graphql, "{__schema{queryType{fields{name args{name}}}}}")
+            .at("/__schema/queryType/fields")) {
+      if (field.equals(candidate.get(NAME).asText())) {
+        candidate.get("args").forEach(arg -> result.add(arg.get(NAME).asText()));
+      }
+    }
+    return result;
+  }
+
+  private static void assertRootFields(GraphqlExecutor graphql, String... present)
+      throws IOException {
+    List<String> fields = fieldNames(graphql, ANIMALS_CUBE);
+    for (String measure : List.of(EXISTS, RANGE, COUNT, SUM, AVG)) {
+      assertEquals(
+          List.of(present).contains(measure), fields.contains(measure), measure + " in " + fields);
+    }
+    assertTrue(fields.contains(KIND));
+  }
+
+  private static void assertRange(JsonNode group, int from, int to) {
+    assertEquals(from, group.at("/_range/from").asInt());
+    assertEquals(to, group.at("/_range/to").asInt());
+  }
+
+  @Test
+  void existsRole_getsOnlyExistsAndTheEnumDimension() throws IOException {
+    asUser(
+        USER_EXISTS,
+        graphql -> {
+          assertRootFields(graphql, EXISTS);
+          Map<String, JsonNode> groups =
+              byKind(execute(graphql, "{Animals_cube{kind _exists}}").get(ANIMALS_CUBE));
+          assertEquals(List.of(BIRD, CAT, DOG, FISH), List.copyOf(groups.keySet()));
+          groups.values().forEach(group -> assertTrue(group.get(EXISTS).asBoolean()));
+          assertEquals(
+              List.of(EXISTS), fieldNames(graphql, linkTypeName(graphql, ANIMALS_CUBE, "visits")));
+          assertFalse(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
+        });
+  }
+
+  @Test
+  void rangeRole_getsRangesInStepsOfTenAndAGroupUnderTenAsOneToTen() throws IOException {
+    asUser(
+        USER_RANGE,
+        graphql -> {
+          assertRootFields(graphql, EXISTS, RANGE);
+          Map<String, JsonNode> groups =
+              byKind(
+                  execute(graphql, "{Animals_cube{kind _exists _range{from to}}}")
+                      .get(ANIMALS_CUBE));
+          assertEquals(4, groups.size());
+          assertRange(groups.get(CAT), 1, 10);
+          assertRange(groups.get(DOG), 1, 10);
+          assertRange(groups.get(BIRD), 11, 20);
+          assertRange(groups.get(FISH), 21, 30);
+          assertThrows(
+              MolgenisException.class, () -> execute(graphql, "{Animals_cube{kind _count}}"));
+        });
+  }
+
+  @Test
+  void aggregatorRole_getsCountSumAndAverageNullUnderTenAndLeavesOutGroupsWithoutAnyMeasure()
+      throws IOException {
+    asUser(
+        USER_AGGREGATOR,
+        graphql -> {
+          assertRootFields(graphql, EXISTS, RANGE, COUNT, SUM, AVG);
+          assertFalse(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
+
+          Map<String, JsonNode> counted =
+              byKind(execute(graphql, "{Animals_cube{kind _count}}").get(ANIMALS_CUBE));
+          assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(counted.keySet()));
+          assertEquals(14, counted.get(BIRD).get(COUNT).asInt());
+          assertEquals(10, counted.get(DOG).get(COUNT).asInt());
+          assertEquals(27, counted.get(FISH).get(COUNT).asInt());
+
+          Map<String, JsonNode> all =
+              byKind(
+                  execute(graphql, "{Animals_cube{kind _count _range{from to}}}")
+                      .get(ANIMALS_CUBE));
+          assertEquals(4, all.size());
+          assertTrue(isNothing(all.get(CAT).get(COUNT)));
+          assertRange(all.get(CAT), 1, 10);
+
+          Map<String, JsonNode> sums =
+              byKind(
+                  execute(graphql, "{Animals_cube{kind _sum{weight} _avg{weight}}}")
+                      .get(ANIMALS_CUBE));
+          assertEquals(List.of(DOG, FISH), List.copyOf(sums.keySet()));
+          assertEquals(30, sums.get(DOG).at("/_sum/weight").asInt());
+          assertEquals(3.0, sums.get(DOG).at("/_avg/weight").asDouble());
+          assertEquals(54, sums.get(FISH).at("/_sum/weight").asInt());
+          assertEquals(2.0, sums.get(FISH).at("/_avg/weight").asDouble());
+
+          Map<String, JsonNode> birds =
+              byKind(
+                  execute(graphql, "{Animals_cube{kind _count _sum{weight}}}").get(ANIMALS_CUBE));
+          assertEquals(14, birds.get(BIRD).get(COUNT).asInt());
+          assertTrue(isNothing(birds.get(BIRD).at("/_sum/weight")));
+
+          JsonNode paged =
+              execute(graphql, "{Animals_cube(limit:2,offset:1){kind _count}}").get(ANIMALS_CUBE);
+          assertEquals(2, paged.size());
+          assertEquals(DOG, paged.get(0).get(KIND).asText());
+          assertEquals(FISH, paged.get(1).get(KIND).asText());
+
+          assertEquals(
+              0,
+              execute(graphql, "{Animals_cube(filter:{kind:{equals:\"cat\"}}){_count}}")
+                  .get(ANIMALS_CUBE)
+                  .size());
+          assertEquals(
+              1,
+              execute(
+                      graphql,
+                      "{Animals_cube(filter:{kind:{equals:\"cat\"}}){_count _range{from to}}}")
+                  .get(ANIMALS_CUBE)
+                  .size());
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Animals_cube(orderby:[{_count:DESC}]){kind _count}}"));
+        });
+  }
+
+  @Test
+  void countAndViewerRoles_getExactNumbersForEveryGroup() throws IOException {
+    for (String user : List.of(USER_COUNT, USER_VIEWER)) {
+      asUser(
+          user,
+          graphql -> {
+            assertRootFields(graphql, EXISTS, RANGE, COUNT, SUM, AVG);
+            Map<String, JsonNode> groups =
+                byKind(
+                    execute(
+                            graphql,
+                            "{Animals_cube(orderby:[{_count:DESC}]){kind _count _sum{weight}"
+                                + " _avg{weight}}}")
+                        .get(ANIMALS_CUBE));
+            assertEquals(List.of(FISH, BIRD, DOG, CAT), List.copyOf(groups.keySet()));
+            assertEquals(3, groups.get(CAT).get(COUNT).asInt());
+            assertEquals(3, groups.get(CAT).at("/_sum/weight").asInt());
+            assertEquals(10, groups.get(DOG).get(COUNT).asInt());
+            assertEquals(14, groups.get(BIRD).get(COUNT).asInt());
+            assertEquals(18, groups.get(BIRD).at("/_sum/weight").asInt());
+            assertEquals(2.0, groups.get(BIRD).at("/_avg/weight").asDouble());
+            assertEquals(27, groups.get(FISH).get(COUNT).asInt());
+            assertEquals(54, groups.get(FISH).at("/_sum/weight").asInt());
+          });
+    }
+  }
+
+  @Test
+  void searchAndLabels_needViewer() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          assertFalse(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
+          List<String> visits = fieldNames(graphql, linkTypeName(graphql, ANIMALS_CUBE, "visits"));
+          assertFalse(visits.contains("reason"));
+        });
+    asUser(
+        USER_VIEWER,
+        graphql -> {
+          assertTrue(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
+          assertTrue(fieldNames(graphql, "Visits_cube").contains("reason"));
+          assertEquals(
+              1,
+              execute(graphql, "{Animals_cube(search:\"name-cat1\"){_count}}")
+                  .get(ANIMALS_CUBE)
+                  .size());
+        });
+  }
+
+  @Test
+  void aTableWithOtherPermissionThanTheRoot_masksByItsOwnLevel() throws IOException {
+    asUser(
+        USER_AGGREGATOR_VISITS,
+        graphql -> {
+          Map<String, JsonNode> groups =
+              byKind(
+                  execute(graphql, "{Animals_cube{kind _count visits{_count}}}").get(ANIMALS_CUBE));
+          assertEquals(4, groups.size());
+          assertTrue(isNothing(groups.get(CAT).get(COUNT)));
+          assertEquals(6, groups.get(CAT).at("/visits/_count").asInt());
+          assertEquals(10, groups.get(DOG).at("/visits/_count").asInt());
+          assertEquals(5, groups.get(BIRD).at("/visits/_count").asInt());
+          assertEquals(0, groups.get(FISH).at("/visits/_count").asInt());
+        });
+    asUser(
+        USER_AGGREGATOR_ANIMALS,
+        graphql -> {
+          Map<String, JsonNode> groups =
+              byKind(
+                  execute(graphql, "{Animals_cube{kind _count visits{_count}}}").get(ANIMALS_CUBE));
+          assertEquals(List.of(BIRD, CAT, DOG, FISH), List.copyOf(groups.keySet()));
+          assertEquals(3, groups.get(CAT).get(COUNT).asInt());
+          assertTrue(isNothing(groups.get(CAT).at("/visits/_count")));
+          assertEquals(10, groups.get(DOG).at("/visits/_count").asInt());
+          assertTrue(isNothing(groups.get(BIRD).at("/visits/_count")));
+          assertTrue(isNothing(groups.get(FISH).at("/visits/_count")));
+        });
+  }
+
+  @Test
+  void aRefFromViewerToATableBelowViewer_offersTheKeyAndTheRefLabelColumnsOnly()
+      throws IOException {
+    asUser(
+        USER_COUNT_VISITS,
+        graphql -> {
+          String animalType = linkTypeName(graphql, "Visits_cube", "animal");
+          List<String> fields = fieldNames(graphql, animalType);
+          assertTrue(fields.containsAll(List.of("id", NAME, COUNT)));
+          assertFalse(fields.contains("nickname"));
+          assertFalse(fields.contains(KIND));
+          JsonNode groups =
+              execute(graphql, "{Visits_cube{_count animal{id name}}}").get("Visits_cube");
+          assertEquals(18, groups.size());
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Visits_cube{_count animal{nickname}}}"));
+        });
   }
 
   private static boolean isNothing(JsonNode node) {
