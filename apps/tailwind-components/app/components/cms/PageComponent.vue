@@ -18,6 +18,7 @@ import EditableNavigationCard from "./navigationCard/EditableNavigationCard.vue"
 import EditableColumnChart from "./columnChart/EditableColumnChart.vue";
 import EditableButton from "./button/EditableButton.vue";
 import EditableDataHighlights from "./dataHighlights/EditableDataHighlights.vue";
+import EditablePieChart from "./pieChart/EditablePieChart.vue";
 
 import EditModal from "../form/EditModal.vue";
 
@@ -373,6 +374,18 @@ function inlineSave() {
       ['Column chart', 'Grouped column chart'].includes(
         component.chartType?.name
       )
+    "
+    v-bind="component"
+    :isEditable="editingIsEnabled"
+    @add="onAdd"
+    @edit="onShowEdit"
+    @delete="onDelete"
+    @move="handleMoveEvent"
+  />
+  <EditablePieChart
+    v-else-if="
+      mg_tableclass.endsWith('.Statistical charts') &&
+      component.chartType.name === 'Pie chart'
     "
     v-bind="component"
     :isEditable="editingIsEnabled"

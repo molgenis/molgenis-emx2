@@ -1,5 +1,6 @@
 import {
   ref,
+  readonly,
   shallowRef,
   computed,
   watch,
@@ -43,7 +44,6 @@ import fetchTableMetadata from "./fetchTableMetadata";
 import fetchGraphql from "./fetchGraphql";
 
 export const MG_FILTERS_PARAM = "mg_filters";
-export const MAX_VISIBLE_FILTERS = 25;
 export const FILTER_DEBOUNCE = 500;
 type RouteQuery = Record<
   string,
@@ -188,8 +188,7 @@ export function useFilters(
       return urlParam
         .split(",")
         .map((id) => id.trim())
-        .filter(Boolean)
-        .slice(0, MAX_VISIBLE_FILTERS);
+        .filter(Boolean);
     }
     return [...defaultFilterIds.value];
   }
@@ -313,6 +312,8 @@ export function useFilters(
         refLabel,
         fullFilter
       );
+
+      if (controller.signal.aborted) return;
 
       if (fetchFailed) {
         countErrors.value = new Set(countErrors.value).add(columnId);
@@ -550,7 +551,7 @@ export function useFilters(
         (id) => id !== columnId
       );
       removeFilter(columnId);
-    } else if (visibleFilterIds.value.length < MAX_VISIBLE_FILTERS) {
+    } else {
       visibleFilterIds.value = [...visibleFilterIds.value, columnId];
       fetchMissingCounts([columnId]);
     }
@@ -811,6 +812,7 @@ export function useFilters(
     removeFilter,
     columns,
     visibleFilterIds,
+    userHasCustomized: readonly(userHasCustomized),
     visibleColumns,
     toggleFilter,
     resetFilters,
