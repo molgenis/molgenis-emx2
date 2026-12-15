@@ -492,6 +492,26 @@ describe("Records.vue", () => {
       }
     );
 
+    it("orders every load-more batch by the key columns, so a batch boundary never repeats or skips a row", async () => {
+      fetchTableMetadataMock.mockResolvedValue({
+        id: "pet",
+        columns: [nameColumn, ageColumn],
+      });
+      fetchTableDataMock.mockResolvedValue({ rows: makeRows(50), count: 130 });
+      const wrapper = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", layout: "LINKS" },
+      });
+      await flushPromises();
+
+      await wrapper.find("button").trigger("click");
+      await flushPromises();
+
+      const orders = fetchTableDataMock.mock.calls.map(
+        ([, , options]) => options.orderby
+      );
+      expect(orders).toEqual([{ name: "ASC" }, { name: "ASC" }]);
+    });
+
     it("shows remaining in the load-more control, advances offset on click, and drops the control at zero", async () => {
       const layout = "LINKS";
       fetchTableDataMock
