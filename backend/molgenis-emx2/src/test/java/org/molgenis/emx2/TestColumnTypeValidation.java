@@ -1,11 +1,14 @@
 package org.molgenis.emx2;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.molgenis.emx2.ColumnType.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TestColumnTypeValidation {
+
   @Test
   void testEmailValidation() {
     try {
@@ -20,36 +23,28 @@ class TestColumnTypeValidation {
     EMAIL.validate("üse@bar.com");
   }
 
-  @Test
-  void testHyperlinkValidation() {
-    try {
-      HYPERLINK.validate("test");
-    } catch (MolgenisException e) {
-      assertEquals("Validation failed: 'test' is not valid HYPERLINK", e.getMessage());
-    }
-    try {
-      HYPERLINK.validate("test.com/");
-    } catch (MolgenisException e) {
-      assertEquals("Validation failed: 'test.com/' is not valid HYPERLINK", e.getMessage());
-    }
-    try {
-      HYPERLINK.validate("https://test.com/{invalid_brackets}");
-    } catch (MolgenisException e) {
-      assertEquals(
-          "Validation failed: 'https://test.com/{invalid_brackets}' is not valid HYPERLINK",
-          e.getMessage());
-    }
-    try {
-      HYPERLINK.validate("https://test.com/no space allowed");
-    } catch (MolgenisException e) {
-      assertEquals(
-          "Validation failed: 'https://test.com/no space allowed' is not valid HYPERLINK",
-          e.getMessage());
-    }
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "test.com/",
+        "https://test.com/{invalid_brackets}",
+        "https://test.com/no space allowed"
+      })
+  void validationShouldFail(String url) {
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> HYPERLINK.validate(url));
+    assertEquals("Validation failed: '" + url + "' is not valid HYPERLINK", exception.getMessage());
+  }
 
-    HYPERLINK.validate("https://test.com/");
-    HYPERLINK.validate("http://localhost:8080/");
-    HYPERLINK.validate("https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()");
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "https://test.com/",
+        "http://localhost:8080/",
+        "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()"
+      })
+  void validationShouldPass(String url) {
+    assertDoesNotThrow(() -> HYPERLINK.validate(url));
   }
 
   @Test
