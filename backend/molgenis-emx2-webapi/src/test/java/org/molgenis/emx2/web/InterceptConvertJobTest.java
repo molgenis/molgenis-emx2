@@ -60,7 +60,7 @@ class InterceptConvertJobTest extends ApiTestBase {
     for (String name : List.of(STAGING, TARGET, TARGET_CONFLICT, CATALOGUE)) {
       database.dropSchemaIfExists(name);
     }
-    taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, MolgenisWebservice.hostUrl);
+    taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, () -> MolgenisWebservice.hostUrl);
     DataModels.Profile.INTERCEPT_STAGING
         .getImportTask(database, STAGING, "INTERCEPT staging", true)
         .run();
@@ -78,10 +78,11 @@ class InterceptConvertJobTest extends ApiTestBase {
         database
             .getSchema(SYSTEM_SCHEMA)
             .query("Scripts")
-            .select(s("name"), s("extraFile", s("contents")))
+            .select(s("name"), s("parameters"), s("extraFile", s("contents")))
             .where(f("name", Operator.EQUALS, name))
             .retrieveRows();
     assertEquals(1, rows.size());
+    assertTrue(rows.get(0).getString("parameters").startsWith("--source "));
     List<String> entries = new ArrayList<>();
     try (ZipInputStream in =
         new ZipInputStream(new ByteArrayInputStream(rows.get(0).getBinary("extraFile_contents")))) {
