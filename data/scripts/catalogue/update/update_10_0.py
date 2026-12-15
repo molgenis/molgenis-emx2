@@ -49,7 +49,7 @@ class Transform:
     def update_settings(self):
         """Get the rights settings form the repository
         """
-        if not self.profile == 'DataCatalogueFlat':
+        if not self.profile in ['DataCatalogueFlat']:
             if 'molgenis_settings.csv' in os.listdir(self.path):
                 os.remove(self.path + 'molgenis_settings.csv')
 
