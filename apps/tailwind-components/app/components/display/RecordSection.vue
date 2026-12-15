@@ -25,13 +25,13 @@ const props = withDefaults(
   }
 );
 
-const headingNamesLoneField = computed(
-  () => props.section.fields.length === 1 && Boolean(props.section.label)
+const loneField = computed(() =>
+  props.section.fields.length === 1 && props.section.label
+    ? props.section.fields[0]
+    : undefined
 );
 const singleList = computed(() =>
-  headingNamesLoneField.value
-    ? props.lists[props.section.fields[0]?.id ?? ""]
-    : undefined
+  loneField.value ? props.lists[loneField.value.id] : undefined
 );
 
 const wrapper = computed(() =>
@@ -76,9 +76,21 @@ useIntersectionObserver(
     </h3>
 
     <DisplayRecords v-if="singleList" v-bind="singleList" />
+    <div v-else-if="loneField">
+      <slot name="value" :field="loneField">
+        <ValueEMX2
+          :metadata="loneField.metadata"
+          :data="loneField.value"
+          @valueClick="$emit('valueClick', $event)"
+        />
+      </slot>
+    </div>
     <DefinitionList v-else :compact="false">
       <template v-for="field in section.fields" :key="field.id">
-        <div v-if="headingNamesLoneField" class="md:col-span-3">
+        <DefinitionListTerm>
+          <span>{{ field.label }}</span>
+        </DefinitionListTerm>
+        <DefinitionListDefinition>
           <slot name="value" :field="field">
             <ValueEMX2
               :metadata="field.metadata"
@@ -86,21 +98,7 @@ useIntersectionObserver(
               @valueClick="$emit('valueClick', $event)"
             />
           </slot>
-        </div>
-        <template v-else>
-          <DefinitionListTerm>
-            <span>{{ field.label }}</span>
-          </DefinitionListTerm>
-          <DefinitionListDefinition>
-            <slot name="value" :field="field">
-              <ValueEMX2
-                :metadata="field.metadata"
-                :data="field.value"
-                @valueClick="$emit('valueClick', $event)"
-              />
-            </slot>
-          </DefinitionListDefinition>
-        </template>
+        </DefinitionListDefinition>
       </template>
     </DefinitionList>
   </component>

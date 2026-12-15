@@ -545,6 +545,7 @@ describe("DisplayRecord", () => {
 
     expect(single.find("nav").exists()).toBe(false);
     expect(single.get("#about").text()).toContain("spike");
+    expect(single.get("#about").find("dl").exists()).toBe(false);
   });
 
   test("renders each box as a plain heading and list, with no card and no lg:gap-2.5, when the layout is PLAIN", () => {
