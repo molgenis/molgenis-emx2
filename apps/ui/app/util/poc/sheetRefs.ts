@@ -41,7 +41,9 @@ export function joinRefs(keys: string[]): string {
 /** Fields of a reference label such as `${firstName} ${lastName}`, without running it. */
 function templateFields(template: string | undefined): string[] {
   if (!template) return [];
-  return [...template.matchAll(/\$\{\s*([A-Za-z_][\w.]*)\s*\}/g)].map((match) => match[1]!);
+  return [...template.matchAll(/\$\{\s*([A-Za-z_][\w.]*)\s*\}/g)].map(
+    (match) => match[1]!
+  );
 }
 
 function selection(target: IRefTarget): string {
@@ -53,18 +55,30 @@ function selection(target: IRefTarget): string {
     if (rest.length === 0) flat.add(head!);
     else nested.set(head!, (nested.get(head!) ?? new Set()).add(rest[0]!));
   }
-  return [...flat, ...[...nested].map(([head, fields]) => `${head}{${[...fields].join(" ")}}`)].join(" ");
+  return [
+    ...flat,
+    ...[...nested].map(([head, fields]) => `${head}{${[...fields].join(" ")}}`),
+  ].join(" ");
 }
 
 function valueAt(row: Record<string, any>, path: string): string {
-  const value = path.split(".").reduce<any>((current, part) => current?.[part], row);
+  const value = path
+    .split(".")
+    .reduce<any>((current, part) => current?.[part], row);
   return value === null || value === undefined ? "" : String(value);
 }
 
 /** Fills in a reference label; only field names are allowed, nothing is evaluated. */
-function applyLabel(template: string | undefined, row: Record<string, any>): string {
+function applyLabel(
+  template: string | undefined,
+  row: Record<string, any>
+): string {
   if (!template) return "";
-  return template.replace(/\$\{\s*([A-Za-z_][\w.]*)\s*\}/g, (_, path: string) => valueAt(row, path)).trim();
+  return template
+    .replace(/\$\{\s*([A-Za-z_][\w.]*)\s*\}/g, (_, path: string) =>
+      valueAt(row, path)
+    )
+    .trim();
 }
 
 function toOption(target: IRefTarget, row: Record<string, any>): IRefOption {
@@ -73,7 +87,8 @@ function toOption(target: IRefTarget, row: Record<string, any>): IRefOption {
     return {
       key,
       label: row.label || key,
-      detail: [row.parent?.name, row.code].filter(Boolean).join(" · ") || undefined,
+      detail:
+        [row.parent?.name, row.code].filter(Boolean).join(" · ") || undefined,
     };
   }
   const label = applyLabel(target.labelTemplate, row);
@@ -84,12 +99,20 @@ function rank(option: IRefOption, lower: string): number {
   const texts = [option.label.toLowerCase(), option.key.toLowerCase()];
   if (texts.some((text) => text === lower)) return 0;
   if (texts.some((text) => text.startsWith(lower))) return 1;
-  if (texts.some((text) => text.split(/[\s,()/-]+/).some((word) => word.startsWith(lower)))) return 2;
+  if (
+    texts.some((text) =>
+      text.split(/[\s,()/-]+/).some((word) => word.startsWith(lower))
+    )
+  )
+    return 2;
   return 3;
 }
 
 /** Puts the best matches first: exact, then starts with, then a word starts with, then the rest. */
-export function byRelevance(options: IRefOption[], terms: string): IRefOption[] {
+export function byRelevance(
+  options: IRefOption[],
+  terms: string
+): IRefOption[] {
   const lower = terms.trim().toLowerCase();
   return options
     .map((option, index) => ({ option, score: rank(option, lower), index }))
@@ -119,9 +142,11 @@ export class RefLookup {
     if (!this.counts.has(id)) {
       this.counts.set(
         id,
-        fetchGraphql(target.schemaId, `{${target.tableId}_agg{count}}`, {}).then(
-          (data) => data[`${target.tableId}_agg`].count as number
-        )
+        fetchGraphql(
+          target.schemaId,
+          `{${target.tableId}_agg{count}}`,
+          {}
+        ).then((data) => data[`${target.tableId}_agg`].count as number)
       );
     }
     return this.counts.get(id)!;
@@ -132,8 +157,12 @@ export class RefLookup {
     if (!this.smallLists.has(id)) {
       this.smallLists.set(
         id,
-        fetchGraphql(target.schemaId, `{${target.tableId}(limit:${SMALL_LIST}){${selection(target)}}}`, {}).then(
-          (data) => (data[target.tableId] ?? []).map((row: any) => toOption(target, row))
+        fetchGraphql(
+          target.schemaId,
+          `{${target.tableId}(limit:${SMALL_LIST}){${selection(target)}}}`,
+          {}
+        ).then((data) =>
+          (data[target.tableId] ?? []).map((row: any) => toOption(target, row))
         )
       );
     }
@@ -141,19 +170,33 @@ export class RefLookup {
   }
 
   /** Options for the editor: all of a small list, or the best matches of a large one. */
-  async search(target: IRefTarget, terms: string): Promise<{ options: IRefOption[]; total: number; isSmall: boolean }> {
+  async search(
+    target: IRefTarget,
+    terms: string
+  ): Promise<{ options: IRefOption[]; total: number; isSmall: boolean }> {
     const total = await this.count(target);
     if (total <= SMALL_LIST) {
       const lower = terms.trim().toLowerCase();
       const options = (await this.all(target)).filter(
-        (option) => !lower || option.key.toLowerCase().includes(lower) || option.label.toLowerCase().includes(lower)
+        (option) =>
+          !lower ||
+          option.key.toLowerCase().includes(lower) ||
+          option.label.toLowerCase().includes(lower)
       );
-      return { options: lower ? byRelevance(options, lower) : options, total: options.length, isSmall: true };
+      return {
+        options: lower ? byRelevance(options, lower) : options,
+        total: options.length,
+        isSmall: true,
+      };
     }
     if (!terms.trim()) return { options: [], total, isSmall: false };
     const data = await fetchGraphql(
       target.schemaId,
-      `query($s:String){${target.tableId}(search:$s,limit:${SEARCH_FETCH}){${selection(target)}} ${target.tableId}_agg(search:$s){count}}`,
+      `query($s:String){${
+        target.tableId
+      }(search:$s,limit:${SEARCH_FETCH}){${selection(target)}} ${
+        target.tableId
+      }_agg(search:$s){count}}`,
       { s: terms.trim() }
     );
     return {
@@ -175,17 +218,25 @@ export class RefLookup {
    * term) in a few common spellings, then a case-insensitive match among the search results.
    */
   async resolve(target: IRefTarget, texts: string[]): Promise<void> {
-    const todo = [...new Set(texts)].filter((text) => !this.cached(target, text));
+    const todo = [...new Set(texts)].filter(
+      (text) => !this.cached(target, text)
+    );
     if (todo.length === 0) return;
     const store = (text: string, resolution: IResolution) =>
       this.resolved.set(`${this.id(target)}|${text}`, resolution);
     const decide = (text: string, options: IRefOption[]): boolean => {
       const lower = text.toLowerCase();
-      const byKey = options.filter((option) => option.key.toLowerCase() === lower);
-      const byLabel = options.filter((option) => option.label.toLowerCase() === lower);
+      const byKey = options.filter(
+        (option) => option.key.toLowerCase() === lower
+      );
+      const byLabel = options.filter(
+        (option) => option.label.toLowerCase() === lower
+      );
       const matches = byKey.length ? byKey : byLabel;
-      if (matches.length === 1) store(text, { status: "ok", key: matches[0]!.key });
-      else if (matches.length > 1) store(text, { status: "ambiguous", options: matches });
+      if (matches.length === 1)
+        store(text, { status: "ok", key: matches[0]!.key });
+      else if (matches.length > 1)
+        store(text, { status: "ambiguous", options: matches });
       return matches.length > 0;
     };
 
@@ -196,17 +247,30 @@ export class RefLookup {
       : { [target.keyId]: equals };
     const exact = await fetchGraphql(
       target.schemaId,
-      `query($f:${target.tableId}Filter){${target.tableId}(filter:$f,limit:${spellings.length * 2}){${selection(target)}}}`,
+      `query($f:${target.tableId}Filter){${target.tableId}(filter:$f,limit:${
+        spellings.length * 2
+      }){${selection(target)}}}`,
       { f: filter }
     );
-    const exactOptions: IRefOption[] = (exact[target.tableId] ?? []).map((row: any) => toOption(target, row));
+    const exactOptions: IRefOption[] = (exact[target.tableId] ?? []).map(
+      (row: any) => toOption(target, row)
+    );
     const rest = todo.filter((text) => !decide(text, exactOptions));
 
     for (let start = 0; start < rest.length; start += RESOLVE_BATCH) {
       const batch = rest.slice(start, start + RESOLVE_BATCH);
-      const variables = Object.fromEntries(batch.map((text, index) => [`s${index}`, text]));
-      const query = `query(${batch.map((_, index) => `$s${index}:String`).join(",")}){${batch
-        .map((_, index) => `r${index}:${target.tableId}(search:$s${index},limit:${SEARCH_FETCH}){${selection(target)}}`)
+      const variables = Object.fromEntries(
+        batch.map((text, index) => [`s${index}`, text])
+      );
+      const query = `query(${batch
+        .map((_, index) => `$s${index}:String`)
+        .join(",")}){${batch
+        .map(
+          (_, index) =>
+            `r${index}:${
+              target.tableId
+            }(search:$s${index},limit:${SEARCH_FETCH}){${selection(target)}}`
+        )
         .join(" ")}}`;
       const data = await fetchGraphql(target.schemaId, query, variables);
       batch.forEach((text, index) => {
@@ -215,7 +279,10 @@ export class RefLookup {
           text
         );
         if (!decide(text, options)) {
-          store(text, { status: "none", suggestions: options.slice(0, 3).map((option) => option.label) });
+          store(text, {
+            status: "none",
+            suggestions: options.slice(0, 3).map((option) => option.label),
+          });
         }
       });
     }

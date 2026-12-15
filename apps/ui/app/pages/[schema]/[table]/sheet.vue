@@ -46,7 +46,9 @@ for (const otherSchemaId of referredSchemaIds(tableMetadata)) {
   try {
     tablesBySchema[otherSchemaId] = (await fetchMetadata(otherSchemaId)).tables;
   } catch {
-    console.warn(`Cannot read schema ${otherSchemaId}; its references stay read-only.`);
+    console.warn(
+      `Cannot read schema ${otherSchemaId}; its references stay read-only.`
+    );
   }
 }
 const columns = sheetColumns(tableMetadata, tablesBySchema);
@@ -67,12 +69,15 @@ const message = ref<string>("");
 const messageIsError = ref<boolean>(false);
 const busy = ref<boolean>(false);
 const versions = shallowRef<Record<string, string>>({});
-const keyColumn = columns.filter((column) => column.key).length === 1
-  ? columns.find((column) => column.key)!
-  : undefined;
+const keyColumn =
+  columns.filter((column) => column.key).length === 1
+    ? columns.find((column) => column.key)!
+    : undefined;
 
 function toTextRow(row: JsonRow): TextRow {
-  return Object.fromEntries(columns.map((column) => [column.id, toCellText(row[column.id], column)]));
+  return Object.fromEntries(
+    columns.map((column) => [column.id, toCellText(row[column.id], column)])
+  );
 }
 
 function emptyTextRow(): TextRow {
@@ -85,14 +90,18 @@ function isNew(rowIndex: number): boolean {
 
 function isChanged(rowIndex: number, columnId: string): boolean {
   const text = gridRows.value[rowIndex]?.[columnId] ?? "";
-  return isNew(rowIndex) ? text !== "" : text !== originalTexts.value[rowIndex]?.[columnId];
+  return isNew(rowIndex)
+    ? text !== ""
+    : text !== originalTexts.value[rowIndex]?.[columnId];
 }
 
 const changedRowIndexes = computed<number[]>(() => {
   version.value;
   return gridRows.value
     .map((_, rowIndex) => rowIndex)
-    .filter((rowIndex) => columns.some((column) => isChanged(rowIndex, column.id)));
+    .filter((rowIndex) =>
+      columns.some((column) => isChanged(rowIndex, column.id))
+    );
 });
 
 /** The row as the JSON rows API expects it: the original row with the edited cells parsed. */
@@ -101,7 +110,10 @@ function toJsonRow(rowIndex: number): { row: JsonRow; errors: CellErrors } {
   const errors: CellErrors = {};
   for (const column of columns) {
     if (column.kind === "complex" || !isChanged(rowIndex, column.id)) continue;
-    const parsed = parseCell(column, gridRows.value[rowIndex]![column.id] ?? "");
+    const parsed = parseCell(
+      column,
+      gridRows.value[rowIndex]![column.id] ?? ""
+    );
     row[column.id] = parsed.value;
     if (parsed.error) errors[column.id] = parsed.error;
   }
@@ -109,16 +121,25 @@ function toJsonRow(rowIndex: number): { row: JsonRow; errors: CellErrors } {
 }
 
 function refParts(column: ISheetColumn, text: string): string[] {
-  return column.kind === "refs" ? splitRefs(text) : text.trim() ? [text.trim()] : [];
+  return column.kind === "refs"
+    ? splitRefs(text)
+    : text.trim()
+    ? [text.trim()]
+    : [];
 }
 
-function refErrorOrPending(column: ISheetColumn, text: string): string | "pending" | undefined {
+function refErrorOrPending(
+  column: ISheetColumn,
+  text: string
+): string | "pending" | undefined {
   const messages: string[] = [];
   for (const part of refParts(column, text)) {
     const resolution = lookup.cached(column.refTarget!, part);
     if (!resolution) return "pending";
     if (resolution.status === "none") {
-      const hint = resolution.suggestions.length ? ` Did you mean: ${resolution.suggestions.join(", ")}?` : "";
+      const hint = resolution.suggestions.length
+        ? ` Did you mean: ${resolution.suggestions.join(", ")}?`
+        : "";
       messages.push(`'${part}' is not in ${column.refTarget!.tableId}.${hint}`);
     } else if (resolution.status === "ambiguous") {
       const choices = resolution.options.map((option) => option.key).join(", ");
@@ -134,7 +155,13 @@ const pendingRefCells = computed<number>(() => {
   for (const rowIndex of changedRowIndexes.value) {
     for (const column of refColumns) {
       if (!isChanged(rowIndex, column.id)) continue;
-      if (refErrorOrPending(column, gridRows.value[rowIndex]![column.id] ?? "") === "pending") pending++;
+      if (
+        refErrorOrPending(
+          column,
+          gridRows.value[rowIndex]![column.id] ?? ""
+        ) === "pending"
+      )
+        pending++;
     }
   }
   return pending;
@@ -149,7 +176,9 @@ async function resolveChangedRefs() {
   for (const column of refColumns) {
     const texts = changed
       .filter((rowIndex) => isChanged(rowIndex, column.id))
-      .flatMap((rowIndex) => refParts(column, gridRows.value[rowIndex]![column.id] ?? ""));
+      .flatMap((rowIndex) =>
+        refParts(column, gridRows.value[rowIndex]![column.id] ?? "")
+      );
     if (texts.length) await lookup.resolve(column.refTarget!, texts);
   }
   let rewritten = false;
@@ -194,7 +223,10 @@ const clientErrors = computed<Record<number, CellErrors>>(() => {
     const { row, errors } = toJsonRow(rowIndex);
     for (const column of refColumns) {
       if (!isChanged(rowIndex, column.id)) continue;
-      const error = refErrorOrPending(column, gridRows.value[rowIndex]![column.id] ?? "");
+      const error = refErrorOrPending(
+        column,
+        gridRows.value[rowIndex]![column.id] ?? ""
+      );
       if (error && error !== "pending") errors[column.id] = error;
     }
     for (const column of columns) {
@@ -208,7 +240,10 @@ const clientErrors = computed<Record<number, CellErrors>>(() => {
 });
 
 function errorOf(rowIndex: number, columnId: string): string | undefined {
-  return clientErrors.value[rowIndex]?.[columnId] ?? serverErrors.value[rowIndex]?.[columnId];
+  return (
+    clientErrors.value[rowIndex]?.[columnId] ??
+    serverErrors.value[rowIndex]?.[columnId]
+  );
 }
 
 const errorList = computed(() => {
@@ -219,7 +254,10 @@ const errorList = computed(() => {
   ]);
   for (const index of rowIndexes) {
     const rowIndex = Number(index);
-    const errors = { ...serverErrors.value[rowIndex], ...clientErrors.value[rowIndex] };
+    const errors = {
+      ...serverErrors.value[rowIndex],
+      ...clientErrors.value[rowIndex],
+    };
     for (const [column, error] of Object.entries(errors)) {
       list.push({ rowIndex, column, message: error });
     }
@@ -237,12 +275,20 @@ const gridColumns = computed(() => {
   serverErrors.value;
   return columns.map((column, columnIndex) => ({
     prop: column.id,
-    name: `${column.label}${column.key ? " 🔑" : ""}${column.required ? " *" : ""}${column.refTarget ? " ⌕" : ""}`,
+    name: `${column.label}${column.key ? " 🔑" : ""}${
+      column.required ? " *" : ""
+    }${column.refTarget ? " ⌕" : ""}`,
     size: column.kind === "complex" || column.kind === "refs" ? 220 : 150,
     ...(column.refTarget
-      ? { editor: "ref", sheetColumn: column, lookup, usedValues: () => usedValues(column) }
+      ? {
+          editor: "ref",
+          sheetColumn: column,
+          lookup,
+          usedValues: () => usedValues(column),
+        }
       : {}),
-    readonly: ({ rowIndex }: { rowIndex: number }) => isReadonly(columnIndex, rowIndex),
+    readonly: ({ rowIndex }: { rowIndex: number }) =>
+      isReadonly(columnIndex, rowIndex),
     cellProperties: ({ rowIndex }: { rowIndex: number }) => {
       const error = errorOf(rowIndex, column.id);
       return {
@@ -253,7 +299,10 @@ const gridColumns = computed(() => {
           "poc-pending":
             !!column.refTarget &&
             isChanged(rowIndex, column.id) &&
-            refErrorOrPending(column, gridRows.value[rowIndex]?.[column.id] ?? "") === "pending",
+            refErrorOrPending(
+              column,
+              gridRows.value[rowIndex]?.[column.id] ?? ""
+            ) === "pending",
         },
         title: error ?? "",
       };
@@ -280,7 +329,9 @@ interface IRowVersion {
  * Reads when each row was last changed, keyed by the text of its key.
  * Only for tables with a single, non-reference key column.
  */
-async function fetchRowVersions(rows: JsonRow[]): Promise<Record<string, IRowVersion>> {
+async function fetchRowVersions(
+  rows: JsonRow[]
+): Promise<Record<string, IRowVersion>> {
   if (!keyColumn || keyColumn.kind === "ref" || rows.length === 0) return {};
   const keys = rows.map((row) => row[keyColumn.id]);
   const data = await fetchGraphql(
@@ -291,7 +342,10 @@ async function fetchRowVersions(rows: JsonRow[]): Promise<Record<string, IRowVer
   return Object.fromEntries(
     (data[tableId] ?? []).map((row: JsonRow) => [
       String(row[keyColumn.id]),
-      { updatedOn: String(row.mg_updatedOn), updatedBy: String(row.mg_updatedBy) },
+      {
+        updatedOn: String(row.mg_updatedOn),
+        updatedBy: String(row.mg_updatedBy),
+      },
     ])
   );
 }
@@ -299,21 +353,30 @@ async function fetchRowVersions(rows: JsonRow[]): Promise<Record<string, IRowVer
 async function fetchVersions(rows: JsonRow[]): Promise<Record<string, string>> {
   const rowVersions = await fetchRowVersions(rows);
   return Object.fromEntries(
-    Object.entries(rowVersions).map(([key, version]) => [key, version.updatedOn])
+    Object.entries(rowVersions).map(([key, version]) => [
+      key,
+      version.updatedOn,
+    ])
   );
 }
 
 /** Rows that someone else changed after this page loaded them. */
-async function findConflicts(indexes: number[]): Promise<Record<number, CellErrors>> {
+async function findConflicts(
+  indexes: number[]
+): Promise<Record<number, CellErrors>> {
   if (!keyColumn) return {};
   const existing = indexes.filter((index) => !isNew(index));
-  const current = await fetchRowVersions(existing.map((index) => originals.value[index]!));
+  const current = await fetchRowVersions(
+    existing.map((index) => originals.value[index]!)
+  );
   const conflicts: Record<number, CellErrors> = {};
   for (const index of existing) {
     const key = String(originals.value[index]![keyColumn.id]);
     const now = current[key];
     if (!now) {
-      conflicts[index] = { [ROW_ERROR]: "This row was deleted by someone else." };
+      conflicts[index] = {
+        [ROW_ERROR]: "This row was deleted by someone else.",
+      };
     } else if (now.updatedOn !== versions.value[key]) {
       conflicts[index] = {
         [ROW_ERROR]: `Changed by ${now.updatedBy} at ${now.updatedOn}, after you loaded the page.`,
@@ -333,14 +396,23 @@ async function load() {
       offset: String(offset.value),
     });
     if (search.value) params.set("search", search.value);
-    originals.value = await $fetch<JsonRow[]>(`/${schemaId}/api/json/${tableId}?${params}`, {
-      baseURL: "/",
-    });
+    originals.value = await $fetch<JsonRow[]>(
+      `/${schemaId}/api/json/${tableId}?${params}`,
+      {
+        baseURL: "/",
+      }
+    );
     originalTexts.value = originals.value.map(toTextRow);
     versions.value = await fetchVersions(originals.value);
     gridRows.value = originals.value.map(toTextRow);
-    const searchArgument = search.value ? `(search:${JSON.stringify(search.value)})` : "";
-    const data = await fetchGraphql(schemaId, `{${tableId}_agg${searchArgument}{count}}`, {});
+    const searchArgument = search.value
+      ? `(search:${JSON.stringify(search.value)})`
+      : "";
+    const data = await fetchGraphql(
+      schemaId,
+      `{${tableId}_agg${searchArgument}{count}}`,
+      {}
+    );
     count.value = data[`${tableId}_agg`].count;
   } catch (error) {
     showMessage(`Could not load the rows: ${(error as Error).message}`, true);
@@ -357,7 +429,10 @@ function confirmDiscard(): boolean {
 }
 
 function addRows(number: number) {
-  gridRows.value = [...gridRows.value, ...Array.from({ length: number }, emptyTextRow)];
+  gridRows.value = [
+    ...gridRows.value,
+    ...Array.from({ length: number }, emptyTextRow),
+  ];
   version.value++;
 }
 
@@ -372,7 +447,8 @@ function discard() {
 async function check() {
   await resolveChangedRefs();
   const indexes = changedRowIndexes.value;
-  if (indexes.length === 0) return showMessage("There are no changes to check.");
+  if (indexes.length === 0)
+    return showMessage("There are no changes to check.");
   busy.value = true;
   try {
     const start = performance.now();
@@ -388,7 +464,10 @@ async function check() {
       const rowIndex = indexes[error.row]!;
       errors[rowIndex] = {
         ...errors[rowIndex],
-        [error.column ?? ROW_ERROR]: error.message.replace(/^Upsert into table '[^']+' failed: /, ""),
+        [error.column ?? ROW_ERROR]: error.message.replace(
+          /^Upsert into table '[^']+' failed: /,
+          ""
+        ),
       };
     }
     serverErrors.value = errors;
@@ -400,7 +479,10 @@ async function check() {
       result.errors.length > 0
     );
   } catch (error) {
-    showMessage(`Could not check the changes: ${(error as Error).message}`, true);
+    showMessage(
+      `Could not check the changes: ${(error as Error).message}`,
+      true
+    );
   }
   busy.value = false;
 }
@@ -419,21 +501,28 @@ async function save() {
       serverErrors.value = conflicts;
       busy.value = false;
       return showMessage(
-        `Nothing is saved: ${Object.keys(conflicts).length} rows were changed by someone else after you loaded them. Copy your changes, reload, and apply them again.`,
+        `Nothing is saved: ${
+          Object.keys(conflicts).length
+        } rows were changed by someone else after you loaded them. Copy your changes, reload, and apply them again.`,
         true
       );
     }
-    const result = await $fetch<{ message: string }>(`/${schemaId}/api/json/${tableId}`, {
-      baseURL: "/",
-      method: "PUT",
-      body: indexes.map((index) => toJsonRow(index).row),
-    });
+    const result = await $fetch<{ message: string }>(
+      `/${schemaId}/api/json/${tableId}`,
+      {
+        baseURL: "/",
+        method: "PUT",
+        body: indexes.map((index) => toJsonRow(index).row),
+      }
+    );
     await load();
     showMessage(`Saved: ${result.message}`);
   } catch (error) {
     const data = (error as { data?: { errors?: { message: string }[] } }).data;
     showMessage(
-      `Nothing is saved: ${data?.errors?.[0]?.message ?? (error as Error).message}. Use Check to see every error.`,
+      `Nothing is saved: ${
+        data?.errors?.[0]?.message ?? (error as Error).message
+      }. Use Check to see every error.`,
       true
     );
   }
@@ -456,13 +545,19 @@ function goTo(newOffset: number) {
 
 const crumbs: Crumb[] = [
   { label: schemaId, url: `/${schemaId}` },
-  { label: tableMetadata.label || tableMetadata.id, url: `/${schemaId}/${tableId}` },
+  {
+    label: tableMetadata.label || tableMetadata.id,
+    url: `/${schemaId}/${tableId}`,
+  },
 ];
 </script>
 
 <template>
   <Container :wide="true">
-    <PageHeader :title="`${tableMetadata.label ?? tableId} (sheet)`" align="left">
+    <PageHeader
+      :title="`${tableMetadata.label ?? tableId} (sheet)`"
+      align="left"
+    >
       <template #prefix>
         <BreadCrumbs align="left" :crumbs="crumbs" current="sheet" />
       </template>
@@ -471,26 +566,77 @@ const crumbs: Crumb[] = [
     <div class="flex flex-wrap items-center gap-4 mb-4 text-title">
       <label class="flex items-center gap-2">
         Search
-        <input v-model.lazy="search" class="border rounded px-2 py-1 text-black" type="search" />
+        <input
+          v-model.lazy="search"
+          class="border rounded px-2 py-1 text-black"
+          type="search"
+        />
       </label>
-      <Button type="secondary" size="small" label="Previous" :disabled="offset === 0" @click="goTo(offset - PAGE_SIZE)" />
+      <Button
+        type="secondary"
+        size="small"
+        label="Previous"
+        :disabled="offset === 0"
+        @click="goTo(offset - PAGE_SIZE)"
+      />
       <span>
-        Rows {{ count === 0 ? 0 : offset + 1 }}–{{ Math.min(offset + PAGE_SIZE, count) }} of {{ count }}
+        Rows {{ count === 0 ? 0 : offset + 1 }}–{{
+          Math.min(offset + PAGE_SIZE, count)
+        }}
+        of {{ count }}
       </span>
-      <Button type="secondary" size="small" label="Next" :disabled="offset + PAGE_SIZE >= count" @click="goTo(offset + PAGE_SIZE)" />
+      <Button
+        type="secondary"
+        size="small"
+        label="Next"
+        :disabled="offset + PAGE_SIZE >= count"
+        @click="goTo(offset + PAGE_SIZE)"
+      />
       <span class="text-body-sm">loaded in {{ loadMillis }} ms</span>
     </div>
 
     <div class="flex flex-wrap items-center gap-4 mb-4 text-title">
-      <span id="poc-change-count">{{ changedRowIndexes.length }} changed rows</span>
-      <span v-if="pendingRefCells" class="text-body-sm">looking up {{ pendingRefCells }} references…</span>
-      <Button type="secondary" size="small" label="Add 20 rows" @click="addRows(20)" />
-      <Button type="secondary" size="small" label="Discard changes" :disabled="busy" @click="discard" />
-      <Button type="secondary" size="small" label="Check" :disabled="busy" @click="check" />
-      <Button type="primary" size="small" label="Save" :disabled="busy" @click="save" />
+      <span id="poc-change-count"
+        >{{ changedRowIndexes.length }} changed rows</span
+      >
+      <span v-if="pendingRefCells" class="text-body-sm"
+        >looking up {{ pendingRefCells }} references…</span
+      >
+      <Button
+        type="secondary"
+        size="small"
+        label="Add 20 rows"
+        @click="addRows(20)"
+      />
+      <Button
+        type="secondary"
+        size="small"
+        label="Discard changes"
+        :disabled="busy"
+        @click="discard"
+      />
+      <Button
+        type="secondary"
+        size="small"
+        label="Check"
+        :disabled="busy"
+        @click="check"
+      />
+      <Button
+        type="primary"
+        size="small"
+        label="Save"
+        :disabled="busy"
+        @click="save"
+      />
     </div>
 
-    <p v-if="message" id="poc-message" :class="messageIsError ? 'text-invalid' : 'text-valid'" class="mb-4">
+    <p
+      v-if="message"
+      id="poc-message"
+      :class="messageIsError ? 'text-invalid' : 'text-valid'"
+      class="mb-4"
+    >
       {{ message }}
     </p>
 
@@ -509,10 +655,17 @@ const crumbs: Crumb[] = [
     </div>
 
     <ul v-if="errorList.length" id="poc-errors" class="mt-4 text-invalid">
-      <li v-for="error in errorList.slice(0, 50)" :key="`${error.rowIndex}-${error.column}`">
-        Row {{ error.rowIndex + 1 }}, {{ error.column === ROW_ERROR ? "whole row" : error.column }}: {{ error.message }}
+      <li
+        v-for="error in errorList.slice(0, 50)"
+        :key="`${error.rowIndex}-${error.column}`"
+      >
+        Row {{ error.rowIndex + 1 }},
+        {{ error.column === ROW_ERROR ? "whole row" : error.column }}:
+        {{ error.message }}
       </li>
-      <li v-if="errorList.length > 50">… and {{ errorList.length - 50 }} more</li>
+      <li v-if="errorList.length > 50">
+        … and {{ errorList.length - 50 }} more
+      </li>
     </ul>
   </Container>
 </template>

@@ -5,7 +5,15 @@ import type {
 } from "../../../../metadata-utils/src/types";
 import { joinRefs, type IRefTarget } from "./sheetRefs";
 
-export type SheetCellKind = "text" | "number" | "bool" | "date" | "enum" | "ref" | "refs" | "complex";
+export type SheetCellKind =
+  | "text"
+  | "number"
+  | "bool"
+  | "date"
+  | "enum"
+  | "ref"
+  | "refs"
+  | "complex";
 
 export interface ISheetColumn {
   id: string;
@@ -18,11 +26,29 @@ export interface ISheetColumn {
   refTarget?: IRefTarget;
 }
 
-const NUMBER_TYPES: CellValueType[] = ["INT", "LONG", "DECIMAL", "NON_NEGATIVE_INT"];
+const NUMBER_TYPES: CellValueType[] = [
+  "INT",
+  "LONG",
+  "DECIMAL",
+  "NON_NEGATIVE_INT",
+];
 const DATE_TYPES: CellValueType[] = ["DATE", "DATETIME"];
-const TEXT_TYPES: CellValueType[] = ["STRING", "TEXT", "EMAIL", "HYPERLINK", "UUID", "AUTO_ID", "PERIOD"];
+const TEXT_TYPES: CellValueType[] = [
+  "STRING",
+  "TEXT",
+  "EMAIL",
+  "HYPERLINK",
+  "UUID",
+  "AUTO_ID",
+  "PERIOD",
+];
 const REF_TYPES: CellValueType[] = ["REF", "RADIO", "SELECT", "ONTOLOGY"];
-const REFS_TYPES: CellValueType[] = ["REF_ARRAY", "CHECKBOX", "MULTISELECT", "ONTOLOGY_ARRAY"];
+const REFS_TYPES: CellValueType[] = [
+  "REF_ARRAY",
+  "CHECKBOX",
+  "MULTISELECT",
+  "ONTOLOGY_ARRAY",
+];
 
 export function kindOf(column: IColumn): SheetCellKind {
   const type = column.columnType as CellValueType;
@@ -59,14 +85,19 @@ export function sheetColumns(
       required: column.required === true || column.required === "true",
     }))
     .map((sheetColumn) => {
-      if (sheetColumn.kind !== "ref" && sheetColumn.kind !== "refs") return sheetColumn;
+      if (sheetColumn.kind !== "ref" && sheetColumn.kind !== "refs")
+        return sheetColumn;
       const schemaId = sheetColumn.column.refSchemaId || table.schemaId;
       const refTable = tablesBySchema[schemaId]?.find(
         (candidate) => candidate.id === sheetColumn.column.refTableId
       );
       const keys = refTable?.columns.filter((column) => column.key === 1) ?? [];
       const onlyKey = keys.length === 1 ? keys[0] : undefined;
-      if (!refTable || !onlyKey || ["REF", "ONTOLOGY"].includes(onlyKey.columnType)) {
+      if (
+        !refTable ||
+        !onlyKey ||
+        ["REF", "ONTOLOGY"].includes(onlyKey.columnType)
+      ) {
         return { ...sheetColumn, kind: "complex" as const };
       }
       return {
@@ -77,7 +108,8 @@ export function sheetColumns(
           tableId: refTable.id,
           keyId: onlyKey.id,
           isOntology: refTable.tableType === "ONTOLOGIES",
-          labelTemplate: sheetColumn.column.refLabel || sheetColumn.column.refLabelDefault,
+          labelTemplate:
+            sheetColumn.column.refLabel || sheetColumn.column.refLabelDefault,
         },
       };
     });
@@ -88,7 +120,10 @@ export function referredSchemaIds(table: ITableMetaData): string[] {
     ...new Set(
       table.columns
         .map((column) => column.refSchemaId)
-        .filter((schemaId): schemaId is string => !!schemaId && schemaId !== table.schemaId)
+        .filter(
+          (schemaId): schemaId is string =>
+            !!schemaId && schemaId !== table.schemaId
+        )
     ),
   ];
 }
@@ -99,11 +134,14 @@ export function toCellText(value: unknown, column?: ISheetColumn): string {
   if (column?.kind === "refs" && Array.isArray(value)) {
     return joinRefs(value.map((item) => toCellText(item)));
   }
-  if (Array.isArray(value)) return value.map((item) => toCellText(item)).join(", ");
+  if (Array.isArray(value))
+    return value.map((item) => toCellText(item)).join(", ");
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     if ("filename" in record) return String(record.filename ?? "");
-    return Object.values(record).map((item) => toCellText(item)).join(" / ");
+    return Object.values(record)
+      .map((item) => toCellText(item))
+      .join(" / ");
   }
   return String(value);
 }

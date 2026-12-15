@@ -1,6 +1,14 @@
 import { parse, LineCounter, YAMLParseError } from "yaml";
-import type { IColumn, ITableMetaData } from "../../../../metadata-utils/src/types";
-import { ExpressionError, parseExpression, resolveField, type Expression } from "./formExpression";
+import type {
+  IColumn,
+  ITableMetaData,
+} from "../../../../metadata-utils/src/types";
+import {
+  ExpressionError,
+  parseExpression,
+  resolveField,
+  type Expression,
+} from "./formExpression";
 
 export const FORM_SETTING = "form";
 
@@ -35,7 +43,10 @@ export interface IParsedDefinition {
 }
 
 /** Turns the text of a form definition into steps, and reports problems in plain words. */
-export function parseFormDefinition(text: string, table: ITableMetaData): IParsedDefinition {
+export function parseFormDefinition(
+  text: string,
+  table: ITableMetaData
+): IParsedDefinition {
   const errors: IDefinitionProblem[] = [];
   const warnings: IDefinitionProblem[] = [];
   const lineCounter = new LineCounter();
@@ -43,22 +54,35 @@ export function parseFormDefinition(text: string, table: ITableMetaData): IParse
   try {
     raw = parse(text, { lineCounter, prettyErrors: true });
   } catch (error) {
-    const line = error instanceof YAMLParseError ? error.linePos?.[0]?.line : undefined;
+    const line =
+      error instanceof YAMLParseError ? error.linePos?.[0]?.line : undefined;
     return {
-      errors: [{ line, message: `The text is not valid YAML: ${(error as Error).message.split("\n")[0]}` }],
+      errors: [
+        {
+          line,
+          message: `The text is not valid YAML: ${
+            (error as Error).message.split("\n")[0]
+          }`,
+        },
+      ],
       warnings,
     };
   }
 
   const columns = table.columns.filter(
-    (column) => !["HEADING", "SECTION"].includes(column.columnType) && !column.id.startsWith("mg_")
+    (column) =>
+      !["HEADING", "SECTION"].includes(column.columnType) &&
+      !column.id.startsWith("mg_")
   );
   const lineOf = (needle: string) => {
     const index = text.indexOf(needle);
     return index < 0 ? undefined : lineCounter.linePos(index).line;
   };
 
-  const condition = (source: unknown, where: string): Expression | undefined => {
+  const condition = (
+    source: unknown,
+    where: string
+  ): Expression | undefined => {
     if (source === undefined || source === null) return undefined;
     try {
       return parseExpression(String(source), columns);
@@ -76,56 +100,77 @@ export function parseFormDefinition(text: string, table: ITableMetaData): IParse
 
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.steps)) {
     return {
-      errors: [{ message: 'A form definition needs a list "steps:". See the example.' }],
+      errors: [
+        {
+          message: 'A form definition needs a list "steps:". See the example.',
+        },
+      ],
       warnings,
     };
   }
 
   const used = new Set<string>();
-  const steps: IFormStep[] = raw.steps.map((rawStep: any, stepIndex: number) => {
-    const where = `Step ${stepIndex + 1}${rawStep?.title ? ` ("${rawStep.title}")` : ""}`;
-    if (!rawStep || typeof rawStep !== "object") {
-      errors.push({ message: `${where} must have a "title" and "fields".` });
-      return { title: `Step ${stepIndex + 1}`, fields: [] };
-    }
-    const fields: IFormField[] = (Array.isArray(rawStep.fields) ? rawStep.fields : [])
-      .map((rawField: any) => {
-        const field = typeof rawField === "string" ? { field: rawField } : rawField ?? {};
-        const name = String(field.field ?? "");
-        try {
-          const id = resolveField(name, 0, columns);
-          if (used.has(id)) {
-            warnings.push({ line: lineOf(name), message: `${where}: field "${name}" is already in an earlier step.` });
+  const steps: IFormStep[] = raw.steps.map(
+    (rawStep: any, stepIndex: number) => {
+      const where = `Step ${stepIndex + 1}${
+        rawStep?.title ? ` ("${rawStep.title}")` : ""
+      }`;
+      if (!rawStep || typeof rawStep !== "object") {
+        errors.push({ message: `${where} must have a "title" and "fields".` });
+        return { title: `Step ${stepIndex + 1}`, fields: [] };
+      }
+      const fields: IFormField[] = (
+        Array.isArray(rawStep.fields) ? rawStep.fields : []
+      )
+        .map((rawField: any) => {
+          const field =
+            typeof rawField === "string" ? { field: rawField } : rawField ?? {};
+          const name = String(field.field ?? "");
+          try {
+            const id = resolveField(name, 0, columns);
+            if (used.has(id)) {
+              warnings.push({
+                line: lineOf(name),
+                message: `${where}: field "${name}" is already in an earlier step.`,
+              });
+            }
+            used.add(id);
+            return {
+              id,
+              label: field.label,
+              help: field.help,
+              showIf: condition(field["show-if"], `${where}, field "${name}"`),
+            } as IFormField;
+          } catch (error) {
+            errors.push({
+              line: lineOf(name),
+              message: `${where}: ${(error as Error).message}`,
+            });
+            return undefined;
           }
-          used.add(id);
-          return {
-            id,
-            label: field.label,
-            help: field.help,
-            showIf: condition(field["show-if"], `${where}, field "${name}"`),
-          } as IFormField;
-        } catch (error) {
-          errors.push({ line: lineOf(name), message: `${where}: ${(error as Error).message}` });
-          return undefined;
-        }
-      })
-      .filter((field: IFormField | undefined): field is IFormField => !!field);
-    if (!Array.isArray(rawStep.fields) || fields.length === 0) {
-      warnings.push({ message: `${where} has no fields.` });
+        })
+        .filter(
+          (field: IFormField | undefined): field is IFormField => !!field
+        );
+      if (!Array.isArray(rawStep.fields) || fields.length === 0) {
+        warnings.push({ message: `${where} has no fields.` });
+      }
+      return {
+        title: String(rawStep.title ?? `Step ${stepIndex + 1}`),
+        intro: rawStep.intro,
+        showIf: condition(rawStep["show-if"], where),
+        fields,
+      };
     }
-    return {
-      title: String(rawStep.title ?? `Step ${stepIndex + 1}`),
-      intro: rawStep.intro,
-      showIf: condition(rawStep["show-if"], where),
-      fields,
-    };
-  });
+  );
 
   warnAboutRequiredFields(steps, columns, warnings);
   for (const column of columns) {
     if (!used.has(column.id) && isRequired(column)) {
       warnings.push({
-        message: `Field "${column.label || column.id}" is required in the data model but is not in the form, so the form can never be saved.`,
+        message: `Field "${
+          column.label || column.id
+        }" is required in the data model but is not in the form, so the form can never be saved.`,
       });
     }
   }
@@ -147,7 +192,11 @@ function warnAboutRequiredFields(
       const column = columns.find((candidate) => candidate.id === field.id)!;
       if (isRequired(column) && (field.showIf || step.showIf)) {
         warnings.push({
-          message: `Field "${column.label || column.id}" is required in the data model, but the form can hide it ("${step.title}"). When it is hidden, the answers cannot be saved.`,
+          message: `Field "${
+            column.label || column.id
+          }" is required in the data model, but the form can hide it ("${
+            step.title
+          }"). When it is hidden, the answers cannot be saved.`,
         });
       }
     }

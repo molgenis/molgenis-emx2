@@ -1,7 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+  ref,
+  watch,
+} from "vue";
 import type { ISheetColumn } from "../../util/poc/sheetColumns";
-import { joinRefs, splitRefs, type IRefOption, type RefLookup } from "../../util/poc/sheetRefs";
+import {
+  joinRefs,
+  splitRefs,
+  type IRefOption,
+  type RefLookup,
+} from "../../util/poc/sheetRefs";
 
 interface IRefGridColumn {
   sheetColumn: ISheetColumn;
@@ -32,7 +44,11 @@ const isSmall = ref<boolean>(true);
 const loading = ref<boolean>(false);
 const active = ref<number>(0);
 const input = ref<HTMLInputElement | null>(null);
-const position = ref<{ left: number; top: number; width: number }>({ left: 0, top: 0, width: 300 });
+const position = ref<{ left: number; top: number; width: number }>({
+  left: 0,
+  top: 0,
+  width: 300,
+});
 let request = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -55,10 +71,13 @@ const list = computed<IRefOption[]>(() => [
 const footer = computed<string>(() => {
   if (loading.value) return "Searching…";
   if (isSmall.value) return `${total.value} options`;
-  if (!terms.value.trim()) return `Type to search in ${total.value.toLocaleString()} options`;
+  if (!terms.value.trim())
+    return `Type to search in ${total.value.toLocaleString()} options`;
   if (total.value === 0) return "No matches. Enter keeps what you typed.";
   return total.value > options.value.length
-    ? `Showing ${options.value.length} of ${total.value.toLocaleString()}, type more to narrow down`
+    ? `Showing ${
+        options.value.length
+      } of ${total.value.toLocaleString()}, type more to narrow down`
     : `${total.value} matches`;
 });
 
@@ -84,12 +103,17 @@ function place() {
   const rect = cell?.getBoundingClientRect();
   if (!rect) return;
   const width = Math.max(rect.width, 320);
-  position.value = { left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: rect.bottom, width };
+  position.value = {
+    left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+    top: rect.bottom,
+    width,
+  };
 }
 
 function choose(option: IRefOption | undefined) {
   if (isMulti) {
-    if (option && !chips.value.includes(option.key)) chips.value.push(option.key);
+    if (option && !chips.value.includes(option.key))
+      chips.value.push(option.key);
     terms.value = "";
     input.value?.focus();
     return;
@@ -122,10 +146,16 @@ function onKeydown(event: KeyboardEvent) {
     else choose(list.value[active.value]);
   } else if (event.key === "Enter") {
     event.preventDefault();
-    if (isMulti && (event.metaKey || event.ctrlKey || !terms.value.trim())) finish();
+    if (isMulti && (event.metaKey || event.ctrlKey || !terms.value.trim()))
+      finish();
     else if (isMulti) choose(list.value[active.value]);
     else finish();
-  } else if (event.key === "Backspace" && isMulti && terms.value === "" && chips.value.length) {
+  } else if (
+    event.key === "Backspace" &&
+    isMulti &&
+    terms.value === "" &&
+    chips.value.length
+  ) {
     chips.value.pop();
   }
 }
@@ -149,7 +179,13 @@ onBeforeUnmount(() => {
   <div class="poc-ref-editor">
     <span v-for="(chip, index) in chips" :key="chip" class="poc-chip">
       {{ chip }}
-      <button type="button" :aria-label="`Remove ${chip}`" @mousedown.prevent="chips.splice(index, 1)">×</button>
+      <button
+        type="button"
+        :aria-label="`Remove ${chip}`"
+        @mousedown.prevent="chips.splice(index, 1)"
+      >
+        ×
+      </button>
     </span>
     <input
       ref="input"
@@ -165,12 +201,18 @@ onBeforeUnmount(() => {
       <div
         class="poc-ref-list"
         role="listbox"
-        :style="{ left: `${position.left}px`, top: `${position.top}px`, width: `${position.width}px` }"
+        :style="{
+          left: `${position.left}px`,
+          top: `${position.top}px`,
+          width: `${position.width}px`,
+        }"
         @mousedown.prevent
       >
         <div
           v-for="(option, index) in list"
-          :key="`${option.detail === 'used in this column' ? 'used' : 'option'}-${option.key}`"
+          :key="`${
+            option.detail === 'used in this column' ? 'used' : 'option'
+          }-${option.key}`"
           role="option"
           :aria-selected="index === active"
           class="poc-ref-option"
@@ -180,12 +222,18 @@ onBeforeUnmount(() => {
         >
           <span>{{ option.label }}</span>
           <small v-if="option.label !== option.key || option.detail">
-            {{ [option.label !== option.key ? option.key : "", option.detail].filter(Boolean).join(" · ") }}
+            {{
+              [option.label !== option.key ? option.key : "", option.detail]
+                .filter(Boolean)
+                .join(" · ")
+            }}
           </small>
         </div>
         <div class="poc-ref-footer">
           {{ footer }}
-          <template v-if="isMulti"> · Enter adds, Enter on empty or Tab saves, Esc cancels</template>
+          <template v-if="isMulti">
+            · Enter adds, Enter on empty or Tab saves, Esc cancels</template
+          >
         </div>
       </div>
     </Teleport>

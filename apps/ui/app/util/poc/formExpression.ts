@@ -39,7 +39,19 @@ type Token =
   | { type: "end"; text: ""; position: number };
 
 const SYMBOLS = ["<=", ">=", "!=", "=", "<", ">", "(", ")", ","];
-const KEYWORDS = ["and", "or", "not", "is", "empty", "in", "true", "false", "yes", "no", "null"];
+const KEYWORDS = [
+  "and",
+  "or",
+  "not",
+  "is",
+  "empty",
+  "in",
+  "true",
+  "false",
+  "yes",
+  "no",
+  "null",
+];
 
 function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
@@ -50,15 +62,30 @@ function tokenize(text: string): Token[] {
       i++;
     } else if (char === '"' || char === "'") {
       const end = text.indexOf(char, i + 1);
-      if (end < 0) throw new ExpressionError(`The text that starts here has no closing ${char}.`, i);
-      tokens.push({ type: "string", text: text.slice(i + 1, end), position: i });
+      if (end < 0)
+        throw new ExpressionError(
+          `The text that starts here has no closing ${char}.`,
+          i
+        );
+      tokens.push({
+        type: "string",
+        text: text.slice(i + 1, end),
+        position: i,
+      });
       i = end + 1;
     } else if (char === "`") {
       const end = text.indexOf("`", i + 1);
-      if (end < 0) throw new ExpressionError("The field name that starts here has no closing `.", i);
+      if (end < 0)
+        throw new ExpressionError(
+          "The field name that starts here has no closing `.",
+          i
+        );
       tokens.push({ type: "field", text: text.slice(i + 1, end), position: i });
       i = end + 1;
-    } else if (/[0-9]/.test(char) || (char === "-" && /[0-9]/.test(text[i + 1] ?? ""))) {
+    } else if (
+      /[0-9]/.test(char) ||
+      (char === "-" && /[0-9]/.test(text[i + 1] ?? ""))
+    ) {
       const match = /^-?[0-9]+(\.[0-9]+)?/.exec(text.slice(i))!;
       tokens.push({ type: "number", text: match[0], position: i });
       i += match[0].length;
@@ -86,12 +113,16 @@ export function parseExpression(text: string, columns: IColumn[]): Expression {
   let index = 0;
 
   const peek = () => tokens[index]!;
-  const isWord = (word: string) => peek().type === "word" && peek().text.toLowerCase() === word;
+  const isWord = (word: string) =>
+    peek().type === "word" && peek().text.toLowerCase() === word;
   const take = () => tokens[index++]!;
   const expectSymbol = (symbol: string) => {
     const token = take();
     if (token.type !== "symbol" || token.text !== symbol) {
-      throw new ExpressionError(`Expected "${symbol}" ${describe(token)}.`, token.position);
+      throw new ExpressionError(
+        `Expected "${symbol}" ${describe(token)}.`,
+        token.position
+      );
     }
   };
 
@@ -130,23 +161,40 @@ export function parseExpression(text: string, columns: IColumn[]): Expression {
     }
     const left = parseOperand();
     const token = peek();
-    if (token.type === "symbol" && ["=", "!=", "<", ">", "<=", ">="].includes(token.text)) {
+    if (
+      token.type === "symbol" &&
+      ["=", "!=", "<", ">", "<=", ">="].includes(token.text)
+    ) {
       take();
       if (peek().type === "symbol" && peek().text === "=") {
-        throw new ExpressionError(`Use "${token.text}" instead of "${token.text}=".`, token.position);
+        throw new ExpressionError(
+          `Use "${token.text}" instead of "${token.text}=".`,
+          token.position
+        );
       }
-      return { kind: "compare", operator: token.text as Operator, left, right: parseOperand() };
+      return {
+        kind: "compare",
+        operator: token.text as Operator,
+        left,
+        right: parseOperand(),
+      };
     }
     if (isWord("is")) {
       take();
       const negated = isWord("not") ? (take(), true) : false;
       if (!isWord("empty")) {
-        throw new ExpressionError(`Expected "empty" ${describe(peek())}.`, peek().position);
+        throw new ExpressionError(
+          `Expected "empty" ${describe(peek())}.`,
+          peek().position
+        );
       }
       take();
       return { kind: "empty", negated, field: left };
     }
-    if (isWord("in") || (isWord("not") && tokens[index + 1]?.text.toLowerCase() === "in")) {
+    if (
+      isWord("in") ||
+      (isWord("not") && tokens[index + 1]?.text.toLowerCase() === "in")
+    ) {
       const negated = isWord("not") ? (take(), true) : false;
       take();
       expectSymbol("(");
@@ -164,14 +212,20 @@ export function parseExpression(text: string, columns: IColumn[]): Expression {
   function parseOperand(): Operand {
     const token = take();
     if (token.type === "string") return { kind: "literal", value: token.text };
-    if (token.type === "number") return { kind: "literal", value: Number(token.text) };
+    if (token.type === "number")
+      return { kind: "literal", value: Number(token.text) };
     if (token.type === "word") {
       const lower = token.text.toLowerCase();
-      if (lower === "true" || lower === "yes") return { kind: "literal", value: true };
-      if (lower === "false" || lower === "no") return { kind: "literal", value: false };
+      if (lower === "true" || lower === "yes")
+        return { kind: "literal", value: true };
+      if (lower === "false" || lower === "no")
+        return { kind: "literal", value: false };
       if (lower === "null") return { kind: "literal", value: null };
       if (KEYWORDS.includes(lower)) {
-        throw new ExpressionError(`Expected a field or a value ${describe(token)}.`, token.position);
+        throw new ExpressionError(
+          `Expected a field or a value ${describe(token)}.`,
+          token.position
+        );
       }
     }
     if (token.type === "word") {
@@ -184,9 +238,15 @@ export function parseExpression(text: string, columns: IColumn[]): Expression {
       }
     }
     if (token.type === "word" || token.type === "field") {
-      return { kind: "field", id: resolveField(token.text, token.position, columns) };
+      return {
+        kind: "field",
+        id: resolveField(token.text, token.position, columns),
+      };
     }
-    throw new ExpressionError(`Expected a field or a value ${describe(token)}.`, token.position);
+    throw new ExpressionError(
+      `Expected a field or a value ${describe(token)}.`,
+      token.position
+    );
   }
 
   function nameWithSpaces(first: Token): string | undefined {
@@ -194,7 +254,10 @@ export function parseExpression(text: string, columns: IColumn[]): Expression {
     let name = first.text;
     for (let next = index; tokens[next]?.type === "word"; next++) {
       name = `${name} ${tokens[next]!.text}`;
-      if (columns.some((column) => column.label === name || column.name === name)) return name;
+      if (
+        columns.some((column) => column.label === name || column.name === name)
+      )
+        return name;
     }
     return undefined;
   }
@@ -202,7 +265,10 @@ export function parseExpression(text: string, columns: IColumn[]): Expression {
   const expression = parseOr();
   if (peek().type !== "end") {
     throw new ExpressionError(
-      `Did not expect ${describe(peek()).replace(/^but found /, "")}. Combine conditions with "and" or "or".`,
+      `Did not expect ${describe(peek()).replace(
+        /^but found /,
+        ""
+      )}. Combine conditions with "and" or "or".`,
       peek().position
     );
   }
@@ -210,22 +276,34 @@ export function parseExpression(text: string, columns: IColumn[]): Expression {
 }
 
 function describe(token: Token): string {
-  return token.type === "end" ? "but the condition ended" : `but found "${token.text}"`;
+  return token.type === "end"
+    ? "but the condition ended"
+    : `but found "${token.text}"`;
 }
 
-export function resolveField(text: string, position: number, columns: IColumn[]): string {
+export function resolveField(
+  text: string,
+  position: number,
+  columns: IColumn[]
+): string {
   const found = columns.find(
-    (column) => column.id === text || column.label === text || column.name === text
+    (column) =>
+      column.id === text || column.label === text || column.name === text
   );
   if (found) return found.id;
   const suggestion = closestColumn(text, columns);
   throw new ExpressionError(
-    `There is no field "${text}".${suggestion ? ` Did you mean "${suggestion}"?` : ""}`,
+    `There is no field "${text}".${
+      suggestion ? ` Did you mean "${suggestion}"?` : ""
+    }`,
     position
   );
 }
 
-export function closestColumn(text: string, columns: IColumn[]): string | undefined {
+export function closestColumn(
+  text: string,
+  columns: IColumn[]
+): string | undefined {
   let best: { name: string; distance: number } | undefined;
   for (const column of columns) {
     for (const name of [column.id, column.label]) {
@@ -234,7 +312,9 @@ export function closestColumn(text: string, columns: IColumn[]): string | undefi
       if (!best || distance < best.distance) best = { name, distance };
     }
   }
-  return best && best.distance <= Math.max(2, text.length / 3) ? best.name : undefined;
+  return best && best.distance <= Math.max(2, text.length / 3)
+    ? best.name
+    : undefined;
 }
 
 function editDistance(a: string, b: string): number {
@@ -244,7 +324,11 @@ function editDistance(a: string, b: string): number {
     row[0] = i;
     for (let j = 1; j <= b.length; j++) {
       const current = row[j]!;
-      row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row[j] = Math.min(
+        row[j]! + 1,
+        row[j - 1]! + 1,
+        previous + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
       previous = current;
     }
   }
@@ -264,7 +348,12 @@ function valueOf(operand: Operand, row: Record<string, unknown>): unknown {
 }
 
 function isEmpty(value: unknown): boolean {
-  return value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
+  return (
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
 }
 
 function equals(left: unknown, right: unknown): boolean {
@@ -276,7 +365,10 @@ function equals(left: unknown, right: unknown): boolean {
 }
 
 /** Evaluates a condition against the values of a row. Never runs code. */
-export function evaluate(expression: Expression, row: Record<string, unknown>): boolean {
+export function evaluate(
+  expression: Expression,
+  row: Record<string, unknown>
+): boolean {
   switch (expression.kind) {
     case "and":
       return evaluate(expression.left, row) && evaluate(expression.right, row);
@@ -288,7 +380,9 @@ export function evaluate(expression: Expression, row: Record<string, unknown>): 
       return isEmpty(valueOf(expression.field, row)) !== expression.negated;
     case "in": {
       const value = valueOf(expression.field, row);
-      const found = expression.values.some((operand) => equals(value, valueOf(operand, row)));
+      const found = expression.values.some((operand) =>
+        equals(value, valueOf(operand, row))
+      );
       return found !== expression.negated;
     }
     case "value":
@@ -303,9 +397,12 @@ export function evaluate(expression: Expression, row: Record<string, unknown>): 
           return !equals(left, right);
         default:
           if (isEmpty(left) || isEmpty(right)) return false;
-          if (expression.operator === "<") return (left as number) < (right as number);
-          if (expression.operator === ">") return (left as number) > (right as number);
-          if (expression.operator === "<=") return (left as number) <= (right as number);
+          if (expression.operator === "<")
+            return (left as number) < (right as number);
+          if (expression.operator === ">")
+            return (left as number) > (right as number);
+          if (expression.operator === "<=")
+            return (left as number) <= (right as number);
           return (left as number) >= (right as number);
       }
     }
@@ -324,9 +421,13 @@ function operandToJavaScript(operand: Operand): string {
 export function toJavaScript(expression: Expression): string {
   switch (expression.kind) {
     case "and":
-      return `(${toJavaScript(expression.left)} && ${toJavaScript(expression.right)})`;
+      return `(${toJavaScript(expression.left)} && ${toJavaScript(
+        expression.right
+      )})`;
     case "or":
-      return `(${toJavaScript(expression.left)} || ${toJavaScript(expression.right)})`;
+      return `(${toJavaScript(expression.left)} || ${toJavaScript(
+        expression.right
+      )})`;
     case "not":
       return `!(${toJavaScript(expression.operand)})`;
     case "empty": {
@@ -343,8 +444,14 @@ export function toJavaScript(expression: Expression): string {
       return `${operandToJavaScript(expression.operand)} === true`;
     case "compare": {
       const operator =
-        expression.operator === "=" ? "===" : expression.operator === "!=" ? "!==" : expression.operator;
-      return `${operandToJavaScript(expression.left)} ${operator} ${operandToJavaScript(expression.right)}`;
+        expression.operator === "="
+          ? "==="
+          : expression.operator === "!="
+          ? "!=="
+          : expression.operator;
+      return `${operandToJavaScript(
+        expression.left
+      )} ${operator} ${operandToJavaScript(expression.right)}`;
     }
   }
 }
