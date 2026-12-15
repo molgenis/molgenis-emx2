@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../../types/types";
-import ValueEMX2 from "../../value/EMX2.vue";
+import RowTitle from "./RowTitle.vue";
 
 withDefaults(
   defineProps<{
@@ -36,25 +36,13 @@ defineEmits<{
         :key="rowIndex"
         :class="inline ? 'inline' : undefined"
       >
-        <NuxtLink v-if="linkTo" :to="linkTo(row)" class="text-link underline">
-          <ValueEMX2
-            v-if="titleColumn"
-            :metadata="titleColumn"
-            :data="row[titleColumn.id]"
-          />
-        </NuxtLink>
-        <button
-          v-else-if="rowClick && titleColumn"
-          type="button"
-          class="underline text-left hover:cursor-pointer text-link"
-          @click="rowClick(row)"
-        >
-          <ValueEMX2 :metadata="titleColumn" :data="row[titleColumn.id]" />
-        </button>
-        <ValueEMX2
-          v-else-if="titleColumn"
-          :metadata="titleColumn"
-          :data="row[titleColumn.id]"
+        <RowTitle
+          v-if="titleColumn"
+          :row="row"
+          :column="titleColumn"
+          :linkTo="linkTo"
+          :rowClick="rowClick"
+          linkClass="text-link underline"
           @valueClick="$emit('valueClick', $event)"
         />
         <span v-if="inline && rowIndex < rows.length - 1">, </span>

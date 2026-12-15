@@ -10,6 +10,7 @@ import Pairs from "./Pairs.vue";
 import CardList from "../../CardList.vue";
 import CardListItem from "../../CardListItem.vue";
 import ValueEMX2 from "../../value/EMX2.vue";
+import RowTitle from "./RowTitle.vue";
 
 const props = defineProps<{
   rows: IRow[];
@@ -54,32 +55,13 @@ const headedRows = computed(() =>
           class="float-right ml-4 mb-2 max-h-16 max-w-[40%] object-contain"
         />
         <h4 class="font-extrabold text-record-heading">
-          <NuxtLink
-            v-if="linkTo"
-            :to="linkTo(row)"
-            class="text-link hover:underline hover:bg-link-hover"
-          >
-            <ValueEMX2
-              v-if="heading.title"
-              :metadata="heading.title"
-              :data="row[heading.title.id]"
-            />
-          </NuxtLink>
-          <button
-            v-else-if="rowClick && heading.title"
-            type="button"
-            class="text-left hover:cursor-pointer text-link hover:underline hover:bg-link-hover"
-            @click="rowClick(row)"
-          >
-            <ValueEMX2
-              :metadata="heading.title"
-              :data="row[heading.title.id]"
-            />
-          </button>
-          <ValueEMX2
-            v-else-if="heading.title"
-            :metadata="heading.title"
-            :data="row[heading.title.id]"
+          <RowTitle
+            v-if="heading.title"
+            :row="row"
+            :column="heading.title"
+            :linkTo="linkTo"
+            :rowClick="rowClick"
+            linkClass="text-link hover:underline hover:bg-link-hover"
             @valueClick="$emit('valueClick', $event)"
           />
         </h4>

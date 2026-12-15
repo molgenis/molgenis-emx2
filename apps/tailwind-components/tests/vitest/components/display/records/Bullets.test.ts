@@ -93,7 +93,7 @@ describe("records/Bullets.vue", () => {
     expect(items[0].text()).toBe("Tweety");
   });
 
-  it("renders no title text when no titleColumn is set", () => {
+  it("renders no title text and no empty link when no titleColumn is set", () => {
     const wrapper = mount(Bullets, {
       props: {
         rows: [{ name: "LL", year: "2006" }],
@@ -103,8 +103,7 @@ describe("records/Bullets.vue", () => {
     });
 
     const anchor = wrapper.find("li a");
-    expect(anchor.exists()).toBe(true);
-    expect(anchor.text()).toBe("");
+    expect(anchor.exists()).toBe(false);
     expect(wrapper.text()).not.toContain("LL");
     expect(wrapper.text()).not.toContain("2006");
   });

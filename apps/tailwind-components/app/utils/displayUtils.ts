@@ -91,7 +91,7 @@ export function plainValue(row: IRow, column?: IColumn): string {
   return typeof value === "object" || value == null ? "" : String(value);
 }
 
-function isEmptyValue(value: unknown): boolean {
+export function isEmptyValue(value: unknown): boolean {
   return (
     value == null || value === "" || (Array.isArray(value) && !value.length)
   );

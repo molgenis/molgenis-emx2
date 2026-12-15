@@ -611,17 +611,25 @@ describe("DisplayRecord nested lists", () => {
       return { wrapper, onValueClick };
     }
 
-    it("hands the clicked row to onValueClick with the list column", async () => {
-      const { wrapper, onValueClick } = mountClickable("LIST");
-      await flushPromises();
+    it.each(Object.keys(layouts))(
+      "hands the clicked row of a %s list to onValueClick with the list column",
+      async (layout) => {
+        const { wrapper, onValueClick } = mountClickable(
+          layout as ColumnDisplay
+        );
+        await flushPromises();
 
-      await wrapper.get("h4 button").trigger("click");
+        const title = wrapper
+          .findAll("button")
+          .find((button) => button.text() === "Bird 0");
+        await title?.trigger("click");
 
-      expect(onValueClick).toHaveBeenCalledWith({
-        metadata: expect.objectContaining({ id: "pets", display: "LIST" }),
-        data: expect.objectContaining({ name: "Bird 0" }),
-      });
-    });
+        expect(onValueClick).toHaveBeenCalledWith({
+          metadata: expect.objectContaining({ id: "pets", display: layout }),
+          data: expect.objectContaining({ name: "Bird 0" }),
+        });
+      }
+    );
 
     it("hands a ref inside a row to onValueClick", async () => {
       fetchTableMetadataMock.mockResolvedValue({

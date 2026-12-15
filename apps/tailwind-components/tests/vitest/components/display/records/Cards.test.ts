@@ -131,7 +131,7 @@ describe("records/Cards.vue", () => {
     expect(wrapper.find("img").exists()).toBe(false);
   });
 
-  it("renders no title text when no titleColumn is set", () => {
+  it("renders no title text and no empty link when no titleColumn is set", () => {
     const wrapper = mount(Cards, {
       props: {
         rows: [{ name: "LL", year: "2006" }],
@@ -142,8 +142,7 @@ describe("records/Cards.vue", () => {
 
     const card = wrapper.find("li");
     const anchor = card.find("a");
-    expect(anchor.exists()).toBe(true);
-    expect(anchor.text()).toBe("");
+    expect(anchor.exists()).toBe(false);
     expect(card.text()).not.toContain("LL");
     expect(card.text()).not.toContain("2006");
   });

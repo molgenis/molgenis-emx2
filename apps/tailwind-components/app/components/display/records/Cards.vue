@@ -8,6 +8,7 @@ import type { cellPayload } from "../../../../types/types";
 import { plainValue, rowHeading } from "../../../utils/displayUtils";
 import Pairs from "./Pairs.vue";
 import ValueEMX2 from "../../value/EMX2.vue";
+import RowTitle from "./RowTitle.vue";
 
 const DESCRIPTION_LINES = 4;
 
@@ -57,32 +58,13 @@ const headedRows = computed(() =>
           class="mb-3 block h-16 w-auto max-w-full object-contain object-left"
         />
         <h4 class="font-extrabold text-record-heading">
-          <NuxtLink
-            v-if="linkTo"
-            :to="linkTo(row)"
-            class="text-link hover:underline hover:bg-link-hover"
-          >
-            <ValueEMX2
-              v-if="heading.title"
-              :metadata="heading.title"
-              :data="row[heading.title.id]"
-            />
-          </NuxtLink>
-          <button
-            v-else-if="rowClick && heading.title"
-            type="button"
-            class="text-left hover:cursor-pointer text-link hover:underline hover:bg-link-hover"
-            @click="rowClick(row)"
-          >
-            <ValueEMX2
-              :metadata="heading.title"
-              :data="row[heading.title.id]"
-            />
-          </button>
-          <ValueEMX2
-            v-else-if="heading.title"
-            :metadata="heading.title"
-            :data="row[heading.title.id]"
+          <RowTitle
+            v-if="heading.title"
+            :row="row"
+            :column="heading.title"
+            :linkTo="linkTo"
+            :rowClick="rowClick"
+            linkClass="text-link hover:underline hover:bg-link-hover"
             @valueClick="$emit('valueClick', $event)"
           />
         </h4>

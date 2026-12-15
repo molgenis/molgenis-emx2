@@ -3,6 +3,7 @@ import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../../types/types";
 import { computed } from "vue";
 import ValueEMX2 from "../../value/EMX2.vue";
+import RowTitle from "./RowTitle.vue";
 import Table from "../../Table.vue";
 import TableRow from "../../TableRow.vue";
 import TableHeadRow from "../../TableHeadRow.vue";
@@ -48,25 +49,12 @@ const otherColumns = computed(() =>
             stacked
             :label="titleColumn.label || titleColumn.id"
           >
-            <NuxtLink
-              v-if="linkTo"
-              :to="linkTo(row)"
-              class="text-link underline"
-            >
-              <ValueEMX2 :metadata="titleColumn" :data="row[titleColumn.id]" />
-            </NuxtLink>
-            <button
-              v-else-if="rowClick"
-              type="button"
-              class="underline text-left hover:cursor-pointer text-link"
-              @click="rowClick(row)"
-            >
-              <ValueEMX2 :metadata="titleColumn" :data="row[titleColumn.id]" />
-            </button>
-            <ValueEMX2
-              v-else
-              :metadata="titleColumn"
-              :data="row[titleColumn.id]"
+            <RowTitle
+              :row="row"
+              :column="titleColumn"
+              :linkTo="linkTo"
+              :rowClick="rowClick"
+              linkClass="text-link underline"
               @valueClick="$emit('valueClick', $event)"
             />
           </TableCell>
