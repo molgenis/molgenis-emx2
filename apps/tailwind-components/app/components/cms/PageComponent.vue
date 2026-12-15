@@ -262,6 +262,13 @@ function updateListItems(item: { key: number; text: string }, field: string) {
 function inlineSave() {
   debouncedUpdateText.flush();
 }
+
+function setEditComponentModalTitle(value: string, chartType?: string): string {
+  const component =
+    value === "statistical chart" && chartType ? chartType : value;
+  const title = `Edit ${component}`;
+  return title;
+}
 </script>
 
 <template>
@@ -413,7 +420,12 @@ function inlineSave() {
     :metadata="componentMetadata"
     :formValues="(formComponentData as Record<string,any>)"
     :isInsert="false"
-    :title="`Edit ${componentDisplayName}`"
+    :title="
+      setEditComponentModalTitle(
+        componentDisplayName,
+        component.chartType?.name
+      )
+    "
     @update:updated="onEdited"
     v-model:visible="showEditModal"
   />
