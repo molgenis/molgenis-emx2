@@ -611,16 +611,20 @@ public class SqlCubeQuery extends QueryBean {
      */
     private CubeGrant.Touched touchedTables() {
       CubeGrant.Touched touched = new CubeGrant.Touched();
-      CubeGrant rootGrant = rootGrant(rootTable, CubeGrant.Level.VIEWER, touched);
-      filters.resolve(rootTable, getFilter(), rootGrant);
-      parse(rootTable, getSelect(), null, null, rootGrant);
+      try {
+        CubeGrant rootGrant = rootGrant(rootTable, CubeGrant.Level.VIEWER, touched);
+        filters.resolve(rootTable, getFilter(), rootGrant);
+        parse(rootTable, getSelect(), null, null, rootGrant);
+      } catch (MolgenisException e) {
+        throw new MolgenisException(e.getMessage() + touched.because());
+      }
       nodes.clear();
       return touched;
     }
 
     private void requireExactCountToOrder(CubeGrant.Touched touched) {
       for (String path : getOrderBy().keySet()) {
-        if (isCountPath(path) && !orderNode(path).grant.canOrderByCount()) {
+        if (isCountPath(path) && !orderNode(path).grant.isExact()) {
           throw new MolgenisException(
               "Cube failed: orderby '"
                   + path
@@ -659,7 +663,7 @@ public class SqlCubeQuery extends QueryBean {
         throw new MolgenisException(
             "Cannot retrieve cube: requires EXISTS permission for table: " + table.getTableName());
       }
-      if (getSearchTerms().length > 0 && !grant.canSearch()) {
+      if (getSearchTerms().length > 0 && !grant.isViewer()) {
         throw new MolgenisException(
             "Cannot search a cube: requires VIEWER permission for table: " + table.getTableName());
       }
@@ -738,9 +742,6 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private Item parseItem(Node node, SelectColumn sub) {
-      if (isMeasureField(sub.getColumn()) && !node.grant.offersMeasures()) {
-        throw notOffered(node, sub.getColumn());
-      }
       if (EXISTS_FIELD.equals(sub.getColumn())) {
         return new Item(Kind.EXISTS, null, null);
       }
@@ -770,13 +771,9 @@ public class SqlCubeQuery extends QueryBean {
                 + " unknown in table "
                 + node.table.getTableName());
       }
-      Kind kind = node.grant.kindAt(column);
+      Kind kind = kindOf(column);
       if (kind != Kind.LINK) {
         checkedLevel(null, sub.getLevel());
-      }
-      boolean isValue = kind == Kind.VALUE || kind.isBin();
-      if (isValue && !node.grant.offersValues()) {
-        throw notOffered(node, column.getName());
       }
       return switch (kind) {
         case LINK -> linkItem(node, column, sub);
@@ -791,10 +788,6 @@ public class SqlCubeQuery extends QueryBean {
                     + column.getColumnType()
                     + " cannot be a dimension");
       };
-    }
-
-    private static boolean isMeasureField(String name) {
-      return List.of(EXISTS_FIELD, RANGE_FIELD, COUNT_FIELD, SUM_FIELD, AVG_FIELD).contains(name);
     }
 
     private Item linkItem(Node node, Column column, SelectColumn sub) {

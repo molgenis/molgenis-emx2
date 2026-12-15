@@ -143,21 +143,21 @@ class SqlCubeQueryTest {
   void linkedTableInAnotherSchema_followsTheUsersLevelInThatSchema() {
     try {
       database.setActiveUser(new Username(CROSS_USER));
-      assertEquals(
-          "{\"Paints_cube\":[{\"colour\":{\"id\":\"red\"}}]}",
-          database
-              .getSchema(SCHEMA_NAME)
-              .cube("Paints")
-              .select(s("colour", s("id")))
-              .retrieveJSON());
       assertThrows(
           MolgenisException.class,
           () ->
               database
                   .getSchema(SCHEMA_NAME)
                   .cube("Paints")
-                  .select(s("colour", s(COUNT)))
+                  .select(s("colour", s("id")))
                   .retrieveJSON());
+      assertTrue(
+          database
+              .getSchema(SCHEMA_NAME)
+              .cube("Paints")
+              .select(s("colour", s(COUNT)))
+              .retrieveJSON()
+              .contains("\"_count\""));
     } finally {
       database.becomeAdmin();
     }
