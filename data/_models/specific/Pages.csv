@@ -83,7 +83,7 @@ Data highlights,,highlight value column,string,,"retrieveValueFromTable && highl
 Data highlights,,highlight value filter,string,,,,,,,retrieveValueFromTable,,,,,"An optional filter used to limit results. Must be in graphql format: {""category"":{""name"": {""equals"":[""cat""]}}}",pages
 Data highlights,,highlight width,ontology,,,,Cms component widths,,,,,,"={name:""full""}",,"Change the width of the component. By default, it will fill the space (width: 100%). Using a smaller width is useful if you have added one instance of the data highlight component to a page.",pages
 Charts,Components,,,,,,,,,,,,sio:SIO_000904,,Visualisations and configurations to be displayed on a page,pages
-Charts,,chart type,ontology,,TRUE,,Data viz chart types,,,,,,,sio:SIO_000904,"The visualisation to be displayed e.g., column chart, map, etc.",pages
+Charts,,chart type,ontology,,TRUE,,Data viz chart types,,,,,TRUE,,sio:SIO_000904,"The visualisation to be displayed e.g., column chart, map, etc.",pages
 Charts,,chart title,string,,TRUE,,,,,,,,,sio:SIO_000473,A title that summarises a visualisation,pages
 Charts,,chart description,text,,,,,,,,,,,sio:SIO_000474,Additional information about the visualisation to be placed below the title,pages
 Charts,,chart data,refback,,,,Chart data,displayed in chart,,false,,,,sio:SIO_000089,"Data to be displayed in a chart",pages

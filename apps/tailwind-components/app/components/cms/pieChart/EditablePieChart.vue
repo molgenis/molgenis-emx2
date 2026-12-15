@@ -41,14 +41,19 @@ const showMenu = ref<boolean>(false);
         @move="$emit('move', $event)"
       />
     </template>
-    <p v-if="!chartData" class="text-title">
-      No data available to build the chart. Go to
-      <a href="../../StatisticalChartData" class="underline">
-        Chart data table
-      </a>
-      to add data. Place labels in the <em>xValue</em> column and values go in
-      the <em>yValue</em> column.
-    </p>
+    <div
+      v-if="!chartData"
+      class="bg-neutral text-neutral rounded-base p-2.5"
+      role="status"
+    >
+      <p>
+        Data is not yet available to build a {{ chartType.name.toLowerCase() }}.
+        Go to the
+        <a href="../../StatisticalChartData" class="underline"> Chart data </a>
+        table to get started. When entering data, place labels in the
+        <em>xValue</em> column and the values in the <em>yValue</em> column.
+      </p>
+    </div>
     <div v-else class="group relative">
       <PieChart v-bind="props" class="mb-2.5">
         <template #additionalChartInfo>
