@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { useResizeObserver } from "@vueuse/core";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
+  headerKey,
   layoutRows,
+  type HeaderTarget,
   type IPivotColumn,
   type IPivotRow,
   type IPivotTotals,
@@ -18,6 +20,7 @@ interface IPivotTable {
   levels: string[];
   columnLabel?: string | null;
   paths?: IDimensionPath[];
+  busy?: boolean;
   columns: IPivotColumn[];
   rows: IPivotRow[];
   totals?: IPivotTotals | null;
@@ -36,40 +39,42 @@ const emit = defineEmits<{
   zoomRow: [key: string];
   backRow: [key: string];
   zoomColumn: [key: string];
-  changeLevel: [index: number, path: string[]];
-  addLevel: [path: string[]];
-  removeLevel: [index: number];
-  changeColumn: [path: string[]];
-  addColumn: [path: string[]];
-  removeColumn: [];
+  pick: [target: HeaderTarget, path: string[]];
+  remove: [target: Extract<HeaderTarget, { kind: "level" | "column" }>];
 }>();
 
-const picking = ref<string | null>(null);
-let pickedFrom = "";
+const root = useTemplateRef<HTMLElement>("root");
+const picking = ref<HeaderTarget | null>(null);
 
-function startPicking(key: string) {
-  picking.value = key;
-  pickedFrom = key;
+function focusHeader(target: HeaderTarget) {
+  root.value
+    ?.querySelector<HTMLElement>(`[data-header="${headerKey(target)}"]`)
+    ?.focus();
 }
 
-function picked(path: string[]) {
-  const key = picking.value ?? "";
-  closedPicker();
-  if (key.startsWith("level-")) {
-    emit("changeLevel", Number(key.slice(6)), path);
-  } else if (key === "add-level") {
-    emit("addLevel", path);
-  } else if (key === "column") {
-    emit("changeColumn", path);
-  } else {
-    emit("addColumn", path);
-  }
-}
+defineExpose({ focusHeader });
 
-async function closedPicker() {
-  picking.value = null;
-  await nextTick();
-  document.querySelector<HTMLElement>(`[data-header="${pickedFrom}"]`)?.focus();
+function control(target: HeaderTarget, icon: string, label: string) {
+  return {
+    id: `${props.id}-pick`,
+    header: headerKey(target),
+    icon,
+    label,
+    iconOnly: target.kind !== "addColumn",
+    picking: !!picking.value && headerKey(picking.value) === headerKey(target),
+    busy: props.busy,
+    paths: props.paths,
+    onStart: () => (picking.value = target),
+    onPick: (path: string[]) => {
+      picking.value = null;
+      emit("pick", target, path);
+    },
+    onClose: async () => {
+      picking.value = null;
+      await nextTick();
+      focusHeader(target);
+    },
+  };
 }
 
 const EMPTY = "–";
@@ -143,7 +148,7 @@ function closeMenu(id: string) {
 </script>
 
 <template>
-  <div class="text-record-value">
+  <div ref="root" class="text-record-value">
     <label class="flex items-center gap-2 mb-2">
       <InputCheckbox v-model="hideEmpty" />
       Hide empty rows and columns
@@ -169,55 +174,36 @@ function closeMenu(id: string) {
             <td :colspan="levels.length" class="border border-theme"></td>
             <th
               :colspan="visibleColumns.length"
-              scope="colgroup"
+              :aria-labelledby="
+                columnLabel !== null ? `${id}-column-name` : undefined
+              "
               class="p-2 border border-theme text-record-label align-top"
             >
               <div class="flex flex-wrap items-center">
                 <template v-if="columnLabel !== null">
-                  {{ columnLabel }}
+                  <span :id="`${id}-column-name`">{{ columnLabel }}</span>
                   <CubePathPicker
-                    v-if="picking === 'column'"
-                    :id="`${id}-pick`"
-                    :label="`Change ${columnLabel}`"
-                    :paths="paths"
-                    @pick="picked"
-                    @close="closedPicker"
-                  />
-                  <Button
-                    v-else
-                    type="text"
-                    size="tiny"
-                    icon="edit"
-                    iconOnly
-                    data-header="column"
-                    :label="`Change ${columnLabel}`"
-                    @click="startPicking('column')"
+                    v-bind="
+                      control(
+                        { kind: 'column' },
+                        'edit',
+                        `Change ${columnLabel}`
+                      )
+                    "
                   />
                   <Button
                     type="text"
                     size="tiny"
                     icon="cross"
                     iconOnly
+                    :disabled="busy"
                     :label="`Remove ${columnLabel}`"
-                    @click="emit('removeColumn')"
+                    @click="emit('remove', { kind: 'column' })"
                   />
                 </template>
                 <CubePathPicker
-                  v-else-if="picking === 'add-column'"
-                  :id="`${id}-pick`"
-                  label="Add column"
-                  :paths="paths"
-                  @pick="picked"
-                  @close="closedPicker"
-                />
-                <Button
                   v-else
-                  type="text"
-                  size="tiny"
-                  icon="plus"
-                  data-header="add-column"
-                  label="Add column"
-                  @click="startPicking('add-column')"
+                  v-bind="control({ kind: 'addColumn' }, 'plus', 'Add column')"
                 />
               </div>
             </th>
@@ -228,27 +214,15 @@ function closeMenu(id: string) {
               v-for="(level, index) in levels"
               :key="level"
               scope="col"
+              :aria-labelledby="`${id}-level-${index}-name`"
               class="p-2 border border-theme text-record-label align-top"
             >
               <div class="flex flex-wrap items-center">
-                {{ level }}
+                <span :id="`${id}-level-${index}-name`">{{ level }}</span>
                 <CubePathPicker
-                  v-if="picking === `level-${index}`"
-                  :id="`${id}-pick`"
-                  :label="`Change ${level}`"
-                  :paths="paths"
-                  @pick="picked"
-                  @close="closedPicker"
-                />
-                <Button
-                  v-else
-                  type="text"
-                  size="tiny"
-                  icon="edit"
-                  iconOnly
-                  :data-header="`level-${index}`"
-                  :label="`Change ${level}`"
-                  @click="startPicking(`level-${index}`)"
+                  v-bind="
+                    control({ kind: 'level', index }, 'edit', `Change ${level}`)
+                  "
                 />
                 <Button
                   v-if="levels.length > 1"
@@ -256,29 +230,16 @@ function closeMenu(id: string) {
                   size="tiny"
                   icon="cross"
                   iconOnly
+                  :disabled="busy"
                   :label="`Remove ${level}`"
-                  @click="emit('removeLevel', index)"
+                  @click="emit('remove', { kind: 'level', index })"
                 />
-                <template v-if="index === levels.length - 1">
-                  <CubePathPicker
-                    v-if="picking === 'add-level'"
-                    :id="`${id}-pick`"
-                    label="Add row level"
-                    :paths="paths"
-                    @pick="picked"
-                    @close="closedPicker"
-                  />
-                  <Button
-                    v-else
-                    type="text"
-                    size="tiny"
-                    icon="plus"
-                    iconOnly
-                    data-header="add-level"
-                    label="Add row level"
-                    @click="startPicking('add-level')"
-                  />
-                </template>
+                <CubePathPicker
+                  v-if="index === levels.length - 1"
+                  v-bind="
+                    control({ kind: 'addLevel' }, 'plus', 'Add row level')
+                  "
+                />
               </div>
             </th>
             <th
