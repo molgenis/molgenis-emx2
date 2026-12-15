@@ -52,7 +52,7 @@ class ParquetApiTest extends ApiTestBase {
     assertEquals(200, response.getStatusCode());
     assertEquals(ACCEPT_PARQUET, response.getContentType());
     assertEquals(
-        "attachment; filename=" + SCHEMA_NAME + "_" + TABLE_NAME + ".parquet",
+        "attachment; filename=\"" + TABLE_NAME + ".parquet\"",
         response.getHeader("Content-Disposition"));
 
     CompareTools.assertEquals(
