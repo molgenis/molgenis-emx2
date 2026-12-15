@@ -30,10 +30,10 @@ defineProps<{
       </span>
       <a
         class="text-link block hover:underline"
-        v-if="organisation.organisationWebsite"
-        :href="organisation.organisationWebsite"
+        v-if="organisation.organisation?.website"
+        :href="organisation.organisation?.website"
       >
-        {{ organisation.organisationWebsite }}
+        {{ organisation.organisation?.website }}
       </a>
 
       <div v-if="organisation.role" class="mt-3">
