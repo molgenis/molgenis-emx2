@@ -111,14 +111,28 @@ const filters = computed(() => {
   );
 });
 
+function labelOf({ rootTableId, path }: ICubeDimension): string {
+  const known = pathsByRoot.value[rootTableId] ?? [];
+  return path
+    .map((id, depth) => {
+      const prefix = path.slice(0, depth + 1).join("/");
+      const found = known.find(
+        (entry) => entry.path.slice(0, depth + 1).join("/") === prefix
+      );
+      return found?.columns[depth]?.label ?? id;
+    })
+    .join(" › ");
+}
+
 function problemOf(panel: ICubePanel): string {
   const root = rootOf(panel);
   const error = rootErrors.value[root];
-  return error
-    ? `Could not load the table ${root}. ${error}`
-    : `${titleOf(
-        panel
-      )} is no longer in ${root}. Remove the panel and add it again.`;
+  if (error) return `Could not load the table ${root}. ${error}`;
+  const missing = dimensionsOf(panel).find(
+    (dimension) => resolveColumns(dimension) === null
+  );
+  const name = missing ? labelOf(missing) : titleOf(panel);
+  return `${name} cannot be shown here. It may lie more than three tables deep, run round a link back to where it started, or be hidden from you. Remove the panel and add it again.`;
 }
 
 function nextId(): string {

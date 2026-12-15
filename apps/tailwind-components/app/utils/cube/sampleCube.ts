@@ -6,7 +6,11 @@ import {
   type SelectionSetNode,
 } from "graphql";
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
-import { toDimensionPath, type IDimensionPath } from "./dimensionNodes";
+import {
+  sortPaths,
+  toDimensionPath,
+  type IDimensionPath,
+} from "./dimensionNodes";
 
 type Term = string | null;
 type Value = Term | Value[] | IRow;
@@ -136,7 +140,7 @@ export async function loadSamplePaths(
           ...[...own, design].map((leaf) => toDimensionPath([], leaf)),
           ...own.map((leaf) => toDimensionPath([subpopulations], leaf)),
         ];
-  return paths.sort((a, b) => a.label.localeCompare(b.label));
+  return sortPaths(paths);
 }
 
 export async function sampleQuery(text: string): Promise<unknown> {

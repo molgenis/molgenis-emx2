@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 import {
@@ -441,7 +441,7 @@ const removeLevel = (index: number) =>
               @update:modelValue="
                 (option) => {
                   if (option) addLevel(option.path);
-                  close();
+                  nextTick(close);
                 }
               "
             />
