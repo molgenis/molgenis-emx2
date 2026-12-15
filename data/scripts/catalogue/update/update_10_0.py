@@ -49,22 +49,22 @@ class Transform:
     def update_settings(self):
         """Get the rights settings form the repository
         """
-        if not self.profile == 'DataCatalogueFlat':
+        if not bool(set(self.profile) & {'DataCatalogueFlat', 'Patient registry'}):
             if 'molgenis_settings.csv' in os.listdir(self.path):
                 os.remove(self.path + 'molgenis_settings.csv')
 
-        if self.profile in ['CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE']:
+        if bool(set(self.profile) & {'CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE'}):
             settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_cohortstaging',
                                                   'molgenis.csv')
-        elif self.profile == 'RWEStaging':
+        elif 'RWEStaging' in self.profile:
             settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_rwestaging',
                                                                                  'molgenis.csv')
-        elif self.profile == 'NetworksStaging':
+        elif 'NetworksStaging' in self.profile:
             settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_networkstaging',
                                                   'molgenis.csv')
 
-        if self.profile in ['CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE', 'RWEStaging',
-                            'NetworksStaging']:
+        if bool(set(self.profile) & {'CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE', 'RWEStaging',
+                            'NetworksStaging'}):
             shutil.copy(settings_path, self.path + 'molgenis_settings.csv')
 
     def transform_data(self):

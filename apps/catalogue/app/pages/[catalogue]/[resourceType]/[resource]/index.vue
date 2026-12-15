@@ -164,7 +164,6 @@ const resourceQuery = `
           name
         }
         organisation {
-          organisationName
           organisationNotInROR
           organisation {
             name
@@ -172,10 +171,8 @@ const resourceQuery = `
         }
         role ${moduleToString(ontologyFragment)}
       }
-      organisationsInvolved(orderby: {organisationName: ASC})  {
+      organisationsInvolved(orderby: {organisation: ASC})  {
         id
-        organisationName
-        organisationWebsite
         department
         isLeadOrganisation
         role ${moduleToString(ontologyFragment)}
@@ -183,6 +180,7 @@ const resourceQuery = `
         organisation {
           name
           acronym
+          website
           country {
             name
             order

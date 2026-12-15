@@ -7,15 +7,6 @@ const resource = { id: "r1", name: "R", type: [{ name: "Cohort" }] };
 
 const names = [
   {
-    case: "organisationName",
-    org: {
-      organisationName: "Own name",
-      organisation: { name: "ROR name" },
-      organisationNotInROR: "Not in ROR",
-    },
-    shown: "Own name",
-  },
-  {
     case: "the ROR name",
     org: {
       organisation: { name: "ROR name" },
@@ -43,7 +34,7 @@ describe.each(names)("organisation name is $case", ({ org, shown }) => {
     });
     expect(wrapper.text()).toContain(shown);
     expect(wrapper.text().replace(shown, "")).not.toMatch(
-      /Own name|ROR name|Not in ROR/
+      /ROR name|Not in ROR/
     );
   });
 
@@ -65,7 +56,7 @@ describe.each(names)("organisation name is $case", ({ org, shown }) => {
     });
     expect(wrapper.text()).toContain(shown);
     expect(wrapper.text().replace(shown, "")).not.toMatch(
-      /Own name|ROR name|Not in ROR/
+      /ROR name|Not in ROR/
     );
   });
 });
