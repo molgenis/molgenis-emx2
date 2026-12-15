@@ -353,7 +353,7 @@ onUnmounted(() => {
             v-else
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-1"
+            class="text-blue-200 absolute -top-[9px] -left-[5px]"
           />
         </template>
       </div>
@@ -455,7 +455,7 @@ onUnmounted(() => {
           <BaseIcon
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-1"
+            class="text-blue-200 absolute -top-[9px] -left-[5px]"
           />
         </template>
         <div class="ml-6 flex items-center gap-1">
@@ -492,7 +492,7 @@ onUnmounted(() => {
           <BaseIcon
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-1"
+            class="text-blue-200 absolute -top-[9px] -left-[5px]"
           />
         </template>
         <div class="ml-6 flex items-center gap-1">
