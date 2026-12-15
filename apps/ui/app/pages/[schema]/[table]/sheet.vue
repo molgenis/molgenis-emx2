@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { useRoute } from "#app/composables/router";
 import { definePageMeta } from "#imports";
 import { useHead } from "#app";
-import VGrid from "@revolist/vue3-datagrid";
+import VGrid, { VGridVueEditor } from "@revolist/vue3-datagrid";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
 import fetchMetadata from "../../../../../tailwind-components/app/composables/fetchMetadata";
 import fetchGraphql from "../../../../../tailwind-components/app/composables/fetchGraphql";
@@ -13,8 +13,15 @@ import BreadCrumbs from "../../../../../tailwind-components/app/components/Bread
 import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import type { Crumb } from "../../../../../tailwind-components/types/types";
 import { getColumnError } from "../../../../../molgenis-components/src/components/forms/formUtils/formUtils";
-import { sheetColumns, toCellText } from "../../../util/poc/sheetColumns";
+import {
+  referredSchemaIds,
+  sheetColumns,
+  toCellText,
+  type ISheetColumn,
+} from "../../../util/poc/sheetColumns";
 import { parseCell } from "../../../util/poc/sheetCells";
+import { joinRefs, RefLookup, splitRefs } from "../../../util/poc/sheetRefs";
+import RefCellEditor from "../../../components/poc/RefCellEditor.vue";
 
 definePageMeta({ layout: "wide" });
 
@@ -32,7 +39,20 @@ useHead({ title: `${tableId} sheet - ${schemaId} - Molgenis` });
 
 const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 const schemaMetadata = await fetchMetadata(schemaId);
-const columns = sheetColumns(tableMetadata, schemaMetadata.tables);
+const tablesBySchema: Record<string, typeof schemaMetadata.tables> = {
+  [tableMetadata.schemaId || schemaId]: schemaMetadata.tables,
+};
+for (const otherSchemaId of referredSchemaIds(tableMetadata)) {
+  try {
+    tablesBySchema[otherSchemaId] = (await fetchMetadata(otherSchemaId)).tables;
+  } catch {
+    console.warn(`Cannot read schema ${otherSchemaId}; its references stay read-only.`);
+  }
+}
+const columns = sheetColumns(tableMetadata, tablesBySchema);
+const refColumns = columns.filter((column) => column.refTarget);
+const lookup = new RefLookup();
+const editors = { ref: VGridVueEditor(RefCellEditor) };
 
 const originals = shallowRef<JsonRow[]>([]);
 const originalTexts = shallowRef<TextRow[]>([]);
@@ -52,7 +72,7 @@ const keyColumn = columns.filter((column) => column.key).length === 1
   : undefined;
 
 function toTextRow(row: JsonRow): TextRow {
-  return Object.fromEntries(columns.map((column) => [column.id, toCellText(row[column.id])]));
+  return Object.fromEntries(columns.map((column) => [column.id, toCellText(row[column.id], column)]));
 }
 
 function emptyTextRow(): TextRow {
@@ -88,10 +108,95 @@ function toJsonRow(rowIndex: number): { row: JsonRow; errors: CellErrors } {
   return { row, errors };
 }
 
+function refParts(column: ISheetColumn, text: string): string[] {
+  return column.kind === "refs" ? splitRefs(text) : text.trim() ? [text.trim()] : [];
+}
+
+function refErrorOrPending(column: ISheetColumn, text: string): string | "pending" | undefined {
+  const messages: string[] = [];
+  for (const part of refParts(column, text)) {
+    const resolution = lookup.cached(column.refTarget!, part);
+    if (!resolution) return "pending";
+    if (resolution.status === "none") {
+      const hint = resolution.suggestions.length ? ` Did you mean: ${resolution.suggestions.join(", ")}?` : "";
+      messages.push(`'${part}' is not in ${column.refTarget!.tableId}.${hint}`);
+    } else if (resolution.status === "ambiguous") {
+      const choices = resolution.options.map((option) => option.key).join(", ");
+      messages.push(`'${part}' matches more than one: ${choices}. Choose one.`);
+    }
+  }
+  return messages.length ? messages.join(" ") : undefined;
+}
+
+const pendingRefCells = computed<number>(() => {
+  version.value;
+  let pending = 0;
+  for (const rowIndex of changedRowIndexes.value) {
+    for (const column of refColumns) {
+      if (!isChanged(rowIndex, column.id)) continue;
+      if (refErrorOrPending(column, gridRows.value[rowIndex]![column.id] ?? "") === "pending") pending++;
+    }
+  }
+  return pending;
+});
+
+/**
+ * Looks up the references in the changed cells, and replaces a matched label or a different
+ * spelling by the key, so that the cell shows what will be saved.
+ */
+async function resolveChangedRefs() {
+  const changed = changedRowIndexes.value;
+  for (const column of refColumns) {
+    const texts = changed
+      .filter((rowIndex) => isChanged(rowIndex, column.id))
+      .flatMap((rowIndex) => refParts(column, gridRows.value[rowIndex]![column.id] ?? ""));
+    if (texts.length) await lookup.resolve(column.refTarget!, texts);
+  }
+  let rewritten = false;
+  for (const rowIndex of changed) {
+    for (const column of refColumns) {
+      const text = gridRows.value[rowIndex]![column.id] ?? "";
+      if (!isChanged(rowIndex, column.id) || !text) continue;
+      const keys = refParts(column, text).map((part) => {
+        const resolution = lookup.cached(column.refTarget!, part);
+        return resolution?.status === "ok" ? resolution.key : part;
+      });
+      const normalized = column.kind === "refs" ? joinRefs(keys) : keys[0]!;
+      if (normalized !== text) {
+        gridRows.value[rowIndex]![column.id] = normalized;
+        rewritten = true;
+      }
+    }
+  }
+  if (rewritten) gridRows.value = [...gridRows.value];
+  version.value++;
+}
+
+let resolveTimer: ReturnType<typeof setTimeout> | undefined;
+watch(pendingRefCells, (pending) => {
+  clearTimeout(resolveTimer);
+  if (pending) resolveTimer = setTimeout(resolveChangedRefs, 250);
+});
+
+function usedValues(column: ISheetColumn): string[] {
+  const counts = new Map<string, number>();
+  for (const row of gridRows.value) {
+    for (const part of refParts(column, row[column.id] ?? "")) {
+      counts.set(part, (counts.get(part) ?? 0) + 1);
+    }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([key]) => key);
+}
+
 const clientErrors = computed<Record<number, CellErrors>>(() => {
   const result: Record<number, CellErrors> = {};
   for (const rowIndex of changedRowIndexes.value) {
     const { row, errors } = toJsonRow(rowIndex);
+    for (const column of refColumns) {
+      if (!isChanged(rowIndex, column.id)) continue;
+      const error = refErrorOrPending(column, gridRows.value[rowIndex]![column.id] ?? "");
+      if (error && error !== "pending") errors[column.id] = error;
+    }
     for (const column of columns) {
       if (errors[column.id] || !CLIENT_VALIDATION) continue;
       const error = getColumnError(column.column, row as never, tableMetadata);
@@ -132,8 +237,11 @@ const gridColumns = computed(() => {
   serverErrors.value;
   return columns.map((column, columnIndex) => ({
     prop: column.id,
-    name: `${column.label}${column.key ? " 🔑" : ""}${column.required ? " *" : ""}`,
-    size: column.kind === "complex" ? 220 : 150,
+    name: `${column.label}${column.key ? " 🔑" : ""}${column.required ? " *" : ""}${column.refTarget ? " ⌕" : ""}`,
+    size: column.kind === "complex" || column.kind === "refs" ? 220 : 150,
+    ...(column.refTarget
+      ? { editor: "ref", sheetColumn: column, lookup, usedValues: () => usedValues(column) }
+      : {}),
     readonly: ({ rowIndex }: { rowIndex: number }) => isReadonly(columnIndex, rowIndex),
     cellProperties: ({ rowIndex }: { rowIndex: number }) => {
       const error = errorOf(rowIndex, column.id);
@@ -142,6 +250,10 @@ const gridColumns = computed(() => {
           "poc-changed": isChanged(rowIndex, column.id),
           "poc-invalid": !!error,
           "poc-readonly": isReadonly(columnIndex, rowIndex),
+          "poc-pending":
+            !!column.refTarget &&
+            isChanged(rowIndex, column.id) &&
+            refErrorOrPending(column, gridRows.value[rowIndex]?.[column.id] ?? "") === "pending",
         },
         title: error ?? "",
       };
@@ -258,6 +370,7 @@ function discard() {
 }
 
 async function check() {
+  await resolveChangedRefs();
   const indexes = changedRowIndexes.value;
   if (indexes.length === 0) return showMessage("There are no changes to check.");
   busy.value = true;
@@ -293,6 +406,7 @@ async function check() {
 }
 
 async function save() {
+  await resolveChangedRefs();
   const indexes = changedRowIndexes.value;
   if (indexes.length === 0) return showMessage("There are no changes to save.");
   if (Object.keys(clientErrors.value).length) {
@@ -369,6 +483,7 @@ const crumbs: Crumb[] = [
 
     <div class="flex flex-wrap items-center gap-4 mb-4 text-title">
       <span id="poc-change-count">{{ changedRowIndexes.length }} changed rows</span>
+      <span v-if="pendingRefCells" class="text-body-sm">looking up {{ pendingRefCells }} references…</span>
       <Button type="secondary" size="small" label="Add 20 rows" @click="addRows(20)" />
       <Button type="secondary" size="small" label="Discard changes" :disabled="busy" @click="discard" />
       <Button type="secondary" size="small" label="Check" :disabled="busy" @click="check" />
@@ -387,6 +502,7 @@ const crumbs: Crumb[] = [
         :resize="true"
         :row-headers="true"
         :use-clipboard="true"
+        :editors="editors"
         theme="compact"
         @afteredit="onAfterEdit"
       />
@@ -408,6 +524,10 @@ revo-grid .poc-changed {
 revo-grid .poc-invalid {
   background-color: #fde2e2;
   box-shadow: inset 0 0 0 1px #d33;
+}
+revo-grid .poc-pending {
+  font-style: italic;
+  color: #777;
 }
 revo-grid .poc-readonly {
   color: #777;

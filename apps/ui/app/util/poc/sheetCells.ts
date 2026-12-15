@@ -1,4 +1,5 @@
 import type { ISheetColumn } from "./sheetColumns";
+import { splitRefs } from "./sheetRefs";
 
 export interface IParsedCell {
   value: unknown;
@@ -45,6 +46,8 @@ export function parseCell(column: ISheetColumn, text: string): IParsedCell {
     }
     case "ref":
       return { value: { [column.refKeyId!]: trimmed } };
+    case "refs":
+      return { value: splitRefs(trimmed).map((key) => ({ [column.refKeyId!]: key })) };
     default:
       return { value: trimmed };
   }
