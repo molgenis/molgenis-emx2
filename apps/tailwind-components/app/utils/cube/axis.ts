@@ -240,7 +240,7 @@ export interface ILevelSpec {
   columns: IColumn[];
   above: IColumn[][];
   order: CubeOrder;
-  limit: number;
+  offsets: Record<string, number>;
 }
 
 export interface ILevelParent {
@@ -254,7 +254,7 @@ export function readLevel(
   pairs: ICubeRow[],
   valued: ICubeRow[]
 ): Map<string, IAxis> {
-  const { columns, order, limit } = spec;
+  const { columns, order } = spec;
   const path = columns.map((column) => column.id);
   const abovePaths = spec.above.map((level) => level.map((c) => c.id));
   const parentOf = (row: ICubeRow) =>
@@ -278,18 +278,24 @@ export function readLevel(
       const counts = sum(rows.map((row) => row._count ?? 0));
       const known =
         classifyPath(columns) === "split" ? counts : withValue.get(key) ?? 0;
-      const more = !years && rows.length > limit;
-      const shown = mapGroups(years ? rows : rows.slice(0, limit), path);
+      const offset = spec.offsets[key] ?? 0;
+      const end = offset + CUBE_PAGE_SIZE;
+      const more = !years && rows.length > end;
+      const shown = mapGroups(years ? rows : rows.slice(0, end), path);
+      const zoomed = split && offset > 0;
       const none = years ? 0 : count - known;
       const rest = split && more ? known - sum(shown.map((g) => g.count)) : 0;
       const groups = assemble(shown, {
         listed,
-        zoomed: false,
-        lastStart: 0,
+        zoomed,
+        lastStart: offset,
         rest,
         none,
       });
-      return [key, { groups, hasMore: !split && more, whole: null }];
+      const whole = zoomed
+        ? known - sum(shown.slice(0, offset).map((g) => g.count))
+        : null;
+      return [key, { groups, hasMore: !split && more, whole }];
     })
   );
 }

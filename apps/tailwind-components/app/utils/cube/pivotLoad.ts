@@ -26,7 +26,7 @@ import {
   type ICell,
   type INodePath,
 } from "./pivot";
-import { buildTotalQuery, CUBE_PAGE_SIZE } from "./query";
+import { buildTotalQuery } from "./query";
 
 export type At = (string | null)[];
 
@@ -52,7 +52,7 @@ export interface IPivotSpec {
   columns?: IColumn[];
   filter?: CubeFilter;
   order: CubeOrder;
-  offsets: number[];
+  offsets: Record<string, number>;
   columnOffset: number;
 }
 
@@ -80,6 +80,7 @@ export async function loadPivot(
 
   const axesAbove = (depth: number, parents: IParent[]) =>
     levels.slice(0, depth).map((columns, d) => ({
+      kind: "shown" as const,
       columns,
       shown: [...new Set(parents.map((parent) => parent.at[d] ?? null))],
     }));
@@ -91,15 +92,19 @@ export async function loadPivot(
       classifyPath(level) === "overlap" &&
       chooseChart(level, order) !== "valueBars";
     const answer = await ask({
-      pairs: buildCellQuery(root, [...above, { columns: level }], {
-        filter,
-        order,
-      }),
+      pairs: buildCellQuery(
+        root,
+        [...above, { kind: "groups", columns: level }],
+        {
+          filter,
+          order,
+        }
+      ),
       ...(needsValued
         ? {
             valued: buildCellQuery(
               root,
-              [...above, { columns: level, group: false }],
+              [...above, { kind: "valued", columns: level }],
               { filter }
             ),
           }
@@ -110,7 +115,7 @@ export async function loadPivot(
         columns: level,
         above: levels.slice(0, depth),
         order,
-        limit: CUBE_PAGE_SIZE + (spec.offsets[depth] ?? 0),
+        offsets: spec.offsets,
       },
       parents,
       cubeRows(answer.pairs, root),
@@ -134,7 +139,9 @@ export async function loadPivot(
   for (const [depth, level] of levels.entries()) {
     const axes =
       depth === 0
-        ? new Map([[atKey([]), await readAxis(level, spec.offsets[0] ?? 0)]])
+        ? new Map([
+            [atKey([]), await readAxis(level, spec.offsets[atKey([])] ?? 0)],
+          ])
         : await readLevelAxes(depth, parents);
     const nodes = nodePaths(level, columns);
     const shownRows = [
@@ -155,8 +162,16 @@ export async function loadPivot(
                     root,
                     [
                       ...axesAbove(depth, parents),
-                      { columns: level, shown: shownRows },
-                      ...(columns ? [{ columns, shown: shownColumns }] : []),
+                      { kind: "shown", columns: level, shown: shownRows },
+                      ...(columns
+                        ? [
+                            {
+                              kind: "shown" as const,
+                              columns,
+                              shown: shownColumns,
+                            },
+                          ]
+                        : []),
                     ],
                     { filter }
                   ),

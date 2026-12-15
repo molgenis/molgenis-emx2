@@ -572,29 +572,38 @@ describe("row levels", () => {
     ).toBe(false);
   });
 
-  it("pages a level for every parent at once, in label order, with no limit in the query, and starts again on a filter change", async () => {
+  const under = (wrapper: VueWrapper, parent: string) => {
+    const rows = wrapper.findAll("tbody tr");
+    const from = rows.findIndex((tr) => tr.find("th").text().includes(parent));
+    const found: { label: string; control: boolean }[] = [];
+    for (const tr of rows.slice(from + 1)) {
+      if (!tr.find("th").attributes("style")?.includes("2rem")) break;
+      found.push({
+        label: tr.find("th").text(),
+        control: tr.find("th button:not([data-zoom])").exists(),
+      });
+    }
+    return found;
+  };
+  const groupsUnder = (wrapper: VueWrapper, parent: string) =>
+    under(wrapper, parent)
+      .filter((row) => !row.label.startsWith("none") && !row.control)
+      .map((row) => row.label.replace(" Show the next 10", ""));
+
+  it("shows more of a level under one parent only, in label order, with no limit in the query, and starts again on a filter change", async () => {
     const { sent, wrapper } = await mountSample({
       rows: [dimension("design"), dimension("countries")],
       order: "label",
     });
-    const under = (parent: string) => {
-      const rows = wrapper.findAll("tbody tr");
-      const from = rows.findIndex((tr) =>
-        tr.find("th").text().includes(parent)
-      );
-      const labels: string[] = [];
-      for (const tr of rows.slice(from + 1)) {
-        if (!tr.find("th").attributes("style")?.includes("2rem")) break;
-        labels.push(tr.find("th").text());
-      }
-      return labels.filter((label) => !label.startsWith("none"));
-    };
-    expect(under("Cohort")).toHaveLength(10);
-    expect(under("Case-control")).toHaveLength(9);
-    await button(wrapper, "Show more countries").trigger("click");
+    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(10);
+    expect(groupsUnder(wrapper, "Case-control")).toHaveLength(9);
+    expect(
+      wrapper.findAll("button").filter((b) => b.text().startsWith("Show more"))
+    ).toHaveLength(1);
+    await button(wrapper, "Show more under Cohort").trigger("click");
     await flushPromises();
-    expect(under("Cohort")).toHaveLength(11);
-    expect(under("Case-control")).toHaveLength(9);
+    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(11);
+    expect(groupsUnder(wrapper, "Case-control")).toHaveLength(9);
     const level = sent.find(
       (text) => text.includes("countries") && text.includes("design{name")
     )!;
@@ -602,27 +611,99 @@ describe("row levels", () => {
     expect(level).not.toContain("limit");
     await wrapper.setProps({ filter: { design: { _is_null: false } } });
     await flushPromises();
-    expect(under("Cohort")).toHaveLength(10);
+    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(10);
   });
 
-  it("gives the rest of a level its parent's own count, with none from what the parent lacks", async () => {
+  it("zooms into the rest under one parent, leaves its siblings, and goes back", async () => {
     const { wrapper } = await mountSample({
       rows: [dimension("design"), dimension("status")],
     });
-    const parent = await countOf('{design:{name:{equals:"Cohort"}}}');
-    const withStatus = await countOf(
-      '{_and:[{design:{name:{equals:"Cohort"}}},{status:{_is_null:false}}]}'
+    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(11);
+    expect(groupsUnder(wrapper, "Case-control")).toHaveLength(10);
+    const rest = under(wrapper, "Cohort").find((row) =>
+      row.label.startsWith("Other groups")
     );
-    const rows = wrapper.findAll("tbody tr");
-    const from = rows.findIndex((tr) =>
-      tr.find("th").text().includes("Cohort")
+    expect(rest?.label).toBe("Other groups Show the next 10");
+    await wrapper
+      .findAll("tbody tr")
+      .find((tr) => tr.text().startsWith("Other groups"))!
+      .find("button[data-zoom]")
+      .trigger("click");
+    await flushPromises();
+    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(1);
+    expect(groupsUnder(wrapper, "Case-control")).toHaveLength(10);
+    await button(wrapper, "Back to previous under Cohort").trigger("click");
+    await flushPromises();
+    expect(groupsUnder(wrapper, "Cohort")).toHaveLength(11);
+  });
+
+  it("gives the rest under a parent its count and cells from the parent's own cell", async () => {
+    const { wrapper } = await mountSample({
+      rows: [dimension("design"), dimension("status")],
+    });
+    const groups = (
+      (await sampleQuery(
+        '{Collections_cube(filter:{design:{name:{equals:"Cohort"}}}){_count status{name}}}'
+      )) as { Collections_cube: { _count: number; status: unknown }[] }
+    ).Collections_cube.filter((row) => row.status !== null)
+      .map((row) => row._count)
+      .sort((a, b) => b - a);
+    const rest = groups.slice(10).reduce((a, b) => a + b, 0);
+    const row = wrapper
+      .findAll("tbody tr")
+      .find((tr) => tr.text().startsWith("Other groups"))!;
+    expect(rest).toBeGreaterThan(0);
+    expect(row.find("td").text()).toBe(
+      `${rest} collection${rest === 1 ? "" : "s"}`
     );
-    const none = rows
-      .slice(from + 1)
+  });
+
+  it("counts none under a list level from the roots with a value", async () => {
+    const { wrapper } = await mountSample({
+      rows: [dimension("design"), dimension("countries")],
+      columns: dimension("status"),
+    });
+    const all = await countOf('{design:{name:{equals:"Cohort"}}}');
+    const valued = await countOf(
+      '{_and:[{design:{name:{equals:"Cohort"}}},{countries:{_is_null:false}}]}'
+    );
+    const none = wrapper
+      .findAll("tbody tr")
+      .slice(1)
       .find((tr) => tr.find("th").text().startsWith("none"));
-    const lacking = parent - withStatus;
-    expect(none?.find("td").text()).toBe(
+    const lacking = all - valued;
+    expect(lacking).toBeGreaterThan(0);
+    expect(none?.findAll("td").at(-1)?.text()).toBe(
       `${lacking} collection${lacking === 1 ? "" : "s"}`
     );
+  });
+
+  it("refuses a level that is already a row level, with a message", async () => {
+    const { wrapper } = await mountSample();
+    await button(wrapper, "Add level").trigger("click");
+    await button(wrapper, "Pick a dimension").trigger("click");
+    await button(wrapper, "Subpopulations").trigger("click");
+    await button(wrapper, "Status").trigger("click");
+    expect(wrapper.emitted("update:panel")).toBeUndefined();
+    expect(wrapper.text()).toContain("already a row level");
+  });
+
+  it("opens every row again when a level is added or removed", async () => {
+    const { wrapper } = await mountSample();
+    const toggle = () =>
+      wrapper
+        .findAll("tbody tr")
+        .find((tr) => tr.find("th").text().includes("Cohort"))!
+        .find("th button");
+    await toggle().trigger("click");
+    expect(toggle().attributes("aria-expanded")).toBe("false");
+    await wrapper.setProps({
+      panel: pivotPanel({
+        rows: [dimension("design"), dimension("status")],
+        columns: undefined,
+      }),
+    });
+    await flushPromises();
+    expect(toggle().attributes("aria-expanded")).toBe("true");
   });
 });
