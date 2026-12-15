@@ -15,6 +15,7 @@ import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
 import type { ICubeColumn } from "../../utils/cube/leaf";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
+import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import ActiveFilterBar from "./ActiveFilterBar.vue";
 import AddPanelDialog from "./AddPanelDialog.vue";
 import CubePanel from "./CubePanel.vue";
@@ -399,9 +400,10 @@ function titleOf(panel: ICubePanel): string {
 
     <ActiveFilterBar :groups="activeFilters.groups" @remove="removeFilter" />
 
-    <p v-if="panels.length === 0" class="text-record-value">
-      No panels yet. Add a chart or a pivot table to start.
-    </p>
+    <TextNoResultsMessage
+      v-if="panels.length === 0"
+      label="No panels yet. Add a chart or a pivot table to start."
+    />
 
     <template v-for="panel in panels" :key="panel.id">
       <template v-if="isReady(panel)">

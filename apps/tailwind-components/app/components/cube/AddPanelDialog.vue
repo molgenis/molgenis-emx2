@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import type { columnValue } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension } from "../../../types/cube";
 import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
 import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
-import InputSelect from "../input/Select.vue";
+import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
 import { tableLabel } from "../../utils/cube/pivot";
@@ -86,8 +85,8 @@ function labelOf(path: string[]): string {
     .join(" > ");
 }
 
-function setRoot(value: columnValue) {
-  root.value = typeof value === "string" ? value : "";
+function setRoot(value: string | null | undefined) {
+  root.value = value ?? "";
 }
 
 async function pick(path: string[]) {
@@ -133,10 +132,10 @@ function submit() {
         <label for="cube-panel-root" class="block font-bold mb-2"
           >Root table</label
         >
-        <InputSelect
+        <InputListbox
           id="cube-panel-root"
           :options="rootTables"
-          :modelValue="root"
+          :modelValue="root || null"
           @update:modelValue="setRoot"
         />
       </div>

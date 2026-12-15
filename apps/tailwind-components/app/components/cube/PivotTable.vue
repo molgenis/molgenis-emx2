@@ -7,6 +7,7 @@ import type {
   IPivotTotals,
 } from "../../utils/cube/pivot";
 import Button from "../Button.vue";
+import InputCheckbox from "../input/Checkbox.vue";
 
 interface IPivotTable {
   id: string;
@@ -35,7 +36,7 @@ const emit = defineEmits<{
 
 const EMPTY = "–";
 
-const hideEmpty = ref(false);
+const hideEmpty = ref<string | boolean>(false);
 const menu = ref<string | null>(null);
 
 const visibleColumns = computed(() =>
@@ -108,7 +109,7 @@ function closeMenu(id: string) {
 <template>
   <div class="text-record-value">
     <label class="flex items-center gap-2 mb-2">
-      <input v-model="hideEmpty" type="checkbox" />
+      <InputCheckbox v-model="hideEmpty" />
       Hide empty rows and columns
     </label>
     <div
@@ -186,43 +187,44 @@ function closeMenu(id: string) {
               @keydown.esc="closeMenu(menuId('column', column.key))"
             >
               <template v-if="column.selectable">
-                <button
+                <Button
                   :id="`${menuId('column', column.key)}-trigger`"
-                  type="button"
-                  class="text-link hover:underline focus-visible:underline text-left"
+                  type="text"
+                  size="tiny"
+                  class="text-left"
                   :class="{ 'font-bold': column.selected }"
+                  :label="column.label"
                   aria-haspopup="true"
                   :aria-expanded="isOpen('column', column.key)"
                   :aria-controls="controls('column', column.key)"
                   @click="toggleMenu(menuId('column', column.key))"
                 >
-                  {{ column.label }}
                   <span v-if="column.selected" class="sr-only">(selected)</span>
-                </button>
+                </Button>
                 <div
                   v-if="isOpen('column', column.key)"
                   :id="menuId('column', column.key)"
                   class="mt-1 flex flex-col items-start"
                 >
-                  <button
-                    type="button"
-                    class="text-link hover:underline focus-visible:underline"
+                  <Button
+                    type="text"
+                    size="tiny"
+                    :label="column.selected ? 'Remove selection' : 'Select'"
                     @click="emit('selectColumn', column.key)"
-                  >
-                    {{ column.selected ? "Remove selection" : "Select" }}
-                  </button>
+                  />
                 </div>
               </template>
-              <button
+              <Button
                 v-else-if="column.zoom"
-                type="button"
+                type="text"
+                size="tiny"
+                class="text-left"
                 data-zoom
-                class="text-link hover:underline focus-visible:underline text-left"
+                :label="column.label"
                 @click="emit('zoomColumn', column.key)"
               >
-                {{ column.label }}
                 <span class="sr-only">Show the next 10</span>
-              </button>
+              </Button>
               <span v-else>
                 {{ column.label }}
                 <span

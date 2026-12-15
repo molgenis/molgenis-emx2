@@ -55,12 +55,16 @@ async function copyQueries() {
         }}
       </span>
       <template v-for="(entry, i) in log" :key="i">
-        <pre data-query class="whitespace-pre-wrap break-all text-sm">{{
-          entry.query
-        }}</pre>
-        <pre data-response class="whitespace-pre-wrap break-all text-sm mb-2">{{
-          entry.response
-        }}</pre>
+        <pre
+          data-query
+          class="whitespace-pre-wrap break-all text-sm p-2 bg-code-output text-code-output font-mono"
+          >{{ entry.query }}</pre
+        >
+        <pre
+          data-response
+          class="whitespace-pre-wrap break-all text-sm mb-2 p-2 bg-code-output text-code-output font-mono"
+          >{{ entry.response }}</pre
+        >
       </template>
     </div>
   </div>

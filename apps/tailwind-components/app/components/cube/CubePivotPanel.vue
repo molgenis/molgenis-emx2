@@ -383,13 +383,7 @@ const removeLevel = (index: number) =>
 
     <div v-if="error" role="alert">
       <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
-      <button
-        type="button"
-        class="text-link hover:underline focus-visible:underline"
-        @click="load()"
-      >
-        Try again
-      </button>
+      <Button type="text" size="small" label="Try again" @click="load()" />
     </div>
 
     <template v-else-if="data">
@@ -433,7 +427,6 @@ const removeLevel = (index: number) =>
       >
         <template #pick="{ close }">
           <DimensionPicker
-            alwaysOpen
             :nodes="nodes"
             :rootLabel="rootLabel"
             @select="
