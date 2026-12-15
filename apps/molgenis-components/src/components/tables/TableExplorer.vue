@@ -99,6 +99,28 @@
                   all rows
                 </ButtonAlt>
               </div>
+              <div>
+                <span class="fixed-width">parquet</span>
+                <ButtonAlt :href="'/' + schemaId + '/api/parquet/' + tableId">
+                  all rows
+                </ButtonAlt>
+
+                <span v-if="Object.keys(graphqlFilter).length > 0">
+                  |
+                  <ButtonAlt
+                    :href="
+                      '/' +
+                      schemaId +
+                      '/api/parquet/' +
+                      tableId +
+                      '?filter=' +
+                      JSON.stringify(graphqlFilter)
+                    "
+                  >
+                    filtered rows
+                  </ButtonAlt></span
+                >
+              </div>
             </div>
           </form>
         </ButtonDropdown>
