@@ -198,11 +198,11 @@ const activeSectionId = computed(() => {
 
 const legendGroups = computed<LegendSection[]>(() => {
   if (sections.value.length === 1) {
-    return recordSections.value
-      .filter((recordSection) => recordSection.label)
-      .map((recordSection) =>
-        legendSection(recordSection.id, recordSection.label as string)
-      );
+    return recordSections.value.flatMap((recordSection) =>
+      recordSection.label
+        ? [legendSection(recordSection.id, recordSection.label)]
+        : []
+    );
   }
   return sections.value.flatMap((section) => {
     if (section.label) {

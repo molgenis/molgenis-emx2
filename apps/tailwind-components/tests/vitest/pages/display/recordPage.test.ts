@@ -205,7 +205,7 @@ describe("record page", () => {
     ).toBe(true);
   });
 
-  it("shows a displayed list into another schema, fetched from that schema and not seeded from the record", async () => {
+  it("shows a displayed list into another schema, fetched from that schema", async () => {
     const withForeignList: ITableMetaData = {
       ...collections,
       columns: [
