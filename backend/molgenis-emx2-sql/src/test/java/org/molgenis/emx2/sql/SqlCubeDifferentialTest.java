@@ -7,7 +7,10 @@ import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
 import static org.molgenis.emx2.ColumnType.DATE;
+import static org.molgenis.emx2.ColumnType.DATE_ARRAY;
 import static org.molgenis.emx2.ColumnType.DECIMAL;
+import static org.molgenis.emx2.ColumnType.ENUM;
+import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
@@ -36,7 +39,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.molgenis.emx2.Column;
-import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
@@ -113,6 +115,11 @@ class SqlCubeDifferentialTest {
   private static final String DXS = "dxs";
   private static final String SEEN = "seen";
   private static final String RECEIVED = "received";
+  private static final String GRADE = "grade";
+  private static final String GRADES = "grades";
+  private static final String VISITS = "visits";
+  private static final String LOW = "low";
+  private static final String HIGH = "high";
 
   private static Database database;
 
@@ -190,7 +197,10 @@ class SqlCubeDifferentialTest {
                 column(DISEASES).setType(ONTOLOGY_ARRAY).setRefTable(DISEASES_TABLE),
                 column(WARD).setType(REF).setRefTable("Wards"),
                 column(TAGS).setType(REF_ARRAY).setRefTable(TYPES),
-                column("flags").setType(BOOL_ARRAY))
+                column("flags").setType(BOOL_ARRAY),
+                column(GRADE).setType(ENUM).setAllowedValues(LOW, HIGH),
+                column(GRADES).setType(ENUM_ARRAY).setAllowedValues(LOW, HIGH),
+                column(VISITS).setType(DATE_ARRAY).setCubeBins("2020-01-01"))
             .setInheritName(PERSONS),
         table(
             SAMPLES_TABLE,
@@ -205,7 +215,9 @@ class SqlCubeDifferentialTest {
             column(RECEIVED).setType(DATE).setCubeBins("2 years"),
             column(DX).setType(ONTOLOGY).setRefTable(DISEASES_TABLE),
             column(DXS).setType(ONTOLOGY_ARRAY).setRefTable(DISEASES_TABLE),
-            column(LABELS).setType(REF_ARRAY).setRefTable(TYPES)));
+            column(LABELS).setType(REF_ARRAY).setRefTable(TYPES),
+            column(GRADE).setType(ENUM).setAllowedValues(LOW, HIGH),
+            column(GRADES).setType(ENUM_ARRAY).setAllowedValues(LOW, HIGH)));
     schema.create(
         table(
             "Aliquots",
@@ -353,6 +365,24 @@ class SqlCubeDifferentialTest {
             row(ID, "a5", FROZEN, true),
             row(ID, "a6", SAMPLE, "sA", FROZEN, false));
     addDiagnosesAndDates(schema);
+    addEnumsAndVisits(schema);
+  }
+
+  private static void addEnumsAndVisits(Schema schema) {
+    schema
+        .getTable(PATIENTS)
+        .update(
+            row(ID, "P1", GRADE, LOW, GRADES, "low,low", VISITS, "2019-01-01,2019-06-01"),
+            row(ID, "P2", GRADE, HIGH, GRADES, "low,high", VISITS, "2019-03-01,2021-01-01"),
+            row(ID, "P3", GRADE, LOW),
+            row(ID, "P5", GRADE, HIGH, GRADES, HIGH, VISITS, "2022-01-01"));
+    schema
+        .getTable(SAMPLES_TABLE)
+        .update(
+            row(ID, "s1", GRADE, LOW, GRADES, "low,low"),
+            row(ID, "s2", GRADE, HIGH, GRADES, "high,low"),
+            row(ID, "s3", GRADE, LOW),
+            row(ID, "s5", GRADES, HIGH));
   }
 
   private static void addDiagnosesAndDates(Schema schema) {
@@ -724,7 +754,9 @@ class SqlCubeDifferentialTest {
             levelCubes(),
             repeatedMemberAndTypedKeyCubes(),
             expandedFilterCubes(),
-            uniqueRowCubes())
+            uniqueRowCubes(),
+            enumCubes(),
+            oneStatementCubes())
         .flatMap(Arrays::stream);
   }
 
@@ -1100,6 +1132,31 @@ class SqlCubeDifferentialTest {
               q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))
                   .where(f(SAMPLES, f(DX, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))),
       clinic(
+          "expanded terms: an ontology of the list in a node filter and in the top filter",
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(ALIVE),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(DX, MATCH_ANY_INCLUDING_CHILDREN, "heart")))
+                  .where(f(SAMPLES, f(DX, MATCH_ANY_INCLUDING_CHILDREN, "heart")))),
+      clinic(
+          "expanded terms: an ontology of the list in a node filter only",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME)))
+                      .where(f(DX, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))),
+      clinic(
+          "expanded terms: a root ontology in the top filter and a list ontology_array in a node filter",
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))
+                          .where(f(DXS, MATCH_ANY_INCLUDING_CHILDREN, "heart", "diabetes")))
+                  .where(f(DISEASE, MATCH_ANY_INCLUDING_CHILDREN, "cardio"))),
+      clinic(
           "foreign key: filter on the key of an ontology, and of a ref",
           q ->
               q.select(s(COUNT), s(ALIVE))
@@ -1325,6 +1382,103 @@ class SqlCubeDifferentialTest {
     };
   }
 
+  private static Case[] enumCubes() {
+    return new Case[] {
+      clinic(
+          "an enum on the root next to a list",
+          q -> q.select(s(COUNT), s(GRADE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
+      clinic(
+          "an enum on the list, with a null value and a root dimension",
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(GRADE)))),
+      clinic(
+          "an enum_array with duplicate elements on the root", q -> q.select(s(COUNT), s(GRADES))),
+      clinic(
+          "an enum_array with duplicate elements on the list",
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(GRADES)))),
+      clinic(
+          "an enum and an enum_array of the root next to an enum of a summed list",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(GRADE),
+                  s(GRADES),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(GRADE)))),
+    };
+  }
+
+  private static Case[] oneStatementCubes() {
+    return new Case[] {
+      clinic(
+          "root and list counted, the list summed, next to a root dimension",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(AVG, s("score")), s(TYPE, s(NAME))))),
+      clinic(
+          "root and list counted, the list summed, beside a level on the root",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(DISEASES, s(NAME)).level(1),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
+      clinic(
+          "root and list counted, the list summed, beside a ref_array body on the root",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(TAGS, s(MALIGNANT)),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
+      clinic(
+          "root and list counted, the list summed, beside a binned array on the root",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(VISITS),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
+      clinic(
+          "root, list and list below it counted and summed, next to a root dimension",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(
+                      SAMPLES,
+                      s(COUNT),
+                      s(SUM, s(WEIGHT)),
+                      s(TYPE, s(NAME)),
+                      s(ALIQUOTS, s(COUNT), s(FROZEN))))),
+      clinic(
+          "root and a list below a list counted, the list above it only summed, no root dimension",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(
+                      SAMPLES,
+                      s(SUM, s(WEIGHT)),
+                      s(TYPE, s(NAME)),
+                      s(ALIQUOTS, s(COUNT), s(FROZEN))))),
+      clinic(
+          "a counted and summed list with a ref_array body below it, next to a root dimension",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(LABELS, s(MALIGNANT))))),
+      clinic(
+          "a counted list beside a list without dimensions that is counted and summed",
+          q ->
+              q.select(
+                  s(COUNT),
+                  s(ALIVE),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))).as("typed"),
+                  s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT))).as("plain"))),
+    };
+  }
+
   @ParameterizedTest(name = "{0}")
   @MethodSource("cubes")
   void cubeAndReferenceGiveTheSameGroups(Case cube) {
@@ -1347,7 +1501,7 @@ class SqlCubeDifferentialTest {
         table(
             "Genes",
             column("symbol").setPkey(),
-            column("panel").setType(ColumnType.ENUM).setAllowedValues("a", "b")),
+            column("panel").setType(ENUM).setAllowedValues("a", "b")),
         table(VARIANTS, column(ID).setPkey(), column("gene").setType(REF).setRefTable("Genes")),
         table("Samples", column(ID).setPkey()),
         table(

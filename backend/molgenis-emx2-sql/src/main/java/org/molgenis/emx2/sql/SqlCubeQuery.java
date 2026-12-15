@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.jooq.DSLContext;
 import org.jooq.DataType;
 import org.jooq.Field;
@@ -72,6 +73,11 @@ import org.slf4j.LoggerFactory;
  * parent, dimensions below it), built from the deepest node up with inner joins on equality. A node
  * that may have no member also gives the groups where it has none, as one more branch of a union
  * all. The root's relation is then grouped on the dimensions and counted.
+ *
+ * <p>One statement counts the root and every counted list that can ride along: the list's members
+ * add their counts and measure values as partial sums at the member grain, and each level sums
+ * them. A counted node that cannot ride, because a level, a ref_array body or a binned array could
+ * put one root twice into a group, keeps a statement of its own, merged in Java by the group keys.
  */
 public class SqlCubeQuery extends QueryBean {
   public static final String CUBE_SUFFIX = "_cube";
@@ -543,6 +549,7 @@ public class SqlCubeQuery extends QueryBean {
     final Filter topFilter;
     final SqlCubeCells cells;
     final List<Node> counted;
+    final List<Node> riders;
     final List<Node> implied;
     final Filter rootFilter;
 
@@ -565,6 +572,7 @@ public class SqlCubeQuery extends QueryBean {
       this.implied = cells == null ? impliedLists() : List.of();
       this.rootFilter = withoutImplied(topFilter, implied);
       this.counted = nodes.stream().filter(Node::isMeasured).toList();
+      this.riders = cells == null ? counted.stream().filter(this::isRider).toList() : List.of();
     }
 
     private boolean anyRowLevelRestricted() {
@@ -814,7 +822,8 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     /**
-     * The root's relation first, then one statement per node that is counted in a pass of its own.
+     * The root's statement first. It counts the root and carries the counts and sums of every
+     * rider. Every other counted node has a statement of its own.
      */
     List<ResultQuery<Record>> units() {
       List<ResultQuery<Record>> units = new ArrayList<>();
@@ -823,6 +832,9 @@ public class SqlCubeQuery extends QueryBean {
             rootUnit(jooq.with(cells.ctes()).select(rootFields()).from(cells.measured())));
       }
       for (Node node : counted) {
+        if (riders.contains(node)) {
+          continue;
+        }
         Form form = new Form(node);
         units.add(
             node == root
@@ -926,84 +938,98 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     /**
+     * A counted list whose members the root's statement counts as partial sums: each member has one
+     * parent chain of refbacks to the root, no unnest repeats a row on that chain, and nothing in
+     * the cube can put one root twice into a group.
+     */
+    private boolean isRider(Node unit) {
+      if (unit == root || unit.access() != Access.BODY) {
+        return false;
+      }
+      for (Node step = unit; step != root; step = step.parent) {
+        if (!isRefbackByRef(step) || unnestsRows(step)) {
+          return false;
+        }
+      }
+      return !repeatsRoots(unit);
+    }
+
+    private boolean unnestsRows(Node step) {
+      return step.items.stream().anyMatch(item -> item.key != null && item.isArray())
+          || step.items.stream()
+              .map(item -> item.child)
+              .filter(child -> child != null && child.splits)
+              .anyMatch(
+                  child ->
+                      child.access() == Access.ARRAY
+                          || (child.access() == Access.BODY && child.link.isRefArray()));
+    }
+
+    /**
+     * A level or a body joined through an unnest, or a binned array, can put one root twice into a
+     * group, and partial counts would add its members twice.
+     */
+    private boolean repeatsRoots(Node unit) {
+      return nodes.stream().anyMatch(node -> node.level != null)
+          || nodes.stream()
+              .filter(node -> !isBelow(node, unit))
+              .anyMatch(
+                  node ->
+                      (node.access() == Access.BODY
+                              && !isBelow(unit, node)
+                              && node.link != null
+                              && node.link.isRefArray())
+                          || node.items.stream()
+                              .anyMatch(
+                                  item -> item.key != null && item.isArray() && item.isBin()));
+    }
+
+    /**
      * The statement of one counted node. Its relation holds, for each group of dimension values,
-     * the keys of that node once; the statement counts them. The path from the root to the node is
-     * present in every row; every other optional node also gives its groups without a member.
+     * the keys of that node once; the statement counts them. The root's statement also carries the
+     * riders: each rider adds, per member, one count and its measure values, and every level sums
+     * them. The path from the root to the node is present in every row; every other optional node
+     * also gives its groups without a member.
      */
     private final class Form {
       final Node unit;
+      final List<Node> rides;
       final Set<Node> path = new HashSet<>();
       final List<QueryPart> parts = new ArrayList<>();
       final Map<String, String> ctes = new LinkedHashMap<>();
       final Set<Node> deferred = new HashSet<>();
       final Set<String> literals = new HashSet<>();
-      final boolean partial;
 
       Form(Node unit) {
         this.unit = unit;
+        this.rides = unit == root ? riders : List.of();
         for (Node step = unit; step != null; step = step.parent) {
           path.add(step);
         }
-        this.partial = countsPerGroup();
       }
 
       /**
-       * True when every member of the unit has one parent chain to the root and no unnest repeats a
-       * row on that chain: each level then adds the counts and sums of its members, and the unit's
-       * keys are not carried up.
+       * The partial columns of a rider: its members, then the sum and the count of each measure.
        */
-      private boolean countsPerGroup() {
-        if (unit == root || unit.access() != Access.BODY) {
-          return false;
-        }
-        for (Node step = unit; step != root; step = step.parent) {
-          Kids kids = kids(step);
-          boolean unnested =
-              !kids.arrays().isEmpty()
-                  || step.items.stream().anyMatch(item -> item.key != null && item.isArray())
-                  || kids.bodies().stream().anyMatch(child -> child.link.isRefArray());
-          if (!isRefbackByRef(step) || unnested) {
-            return false;
-          }
-        }
-        return !repeatsRoots() && !isUnique(unit, kids(unit), false);
-      }
-
-      /**
-       * A level or a body joined through an unnest, or a binned array, can put one root twice into
-       * a group, and partial counts would add it twice.
-       */
-      private boolean repeatsRoots() {
-        return nodes.stream().anyMatch(node -> node.level != null)
-            || nodes.stream()
-                .filter(node -> !isBelow(node, unit))
-                .anyMatch(
-                    node ->
-                        (node.access() == Access.BODY
-                                && !isBelow(unit, node)
-                                && node.link != null
-                                && node.link.isRefArray())
-                            || node.items.stream()
-                                .anyMatch(
-                                    item -> item.key != null && item.isArray() && item.isBin()));
-      }
-
-      List<String> partialNames() {
-        List<String> names = new ArrayList<>(List.of("pn"));
-        for (int i = 0; i < unit.measures.size(); i++) {
-          names.add("ps" + i);
-          names.add("pc" + i);
+      List<String> partialNames(Node rider) {
+        List<String> names = new ArrayList<>(List.of("pn" + rider.index));
+        for (int i = 0; i < rider.measures.size(); i++) {
+          names.add("ps" + rider.index + "_" + i);
+          names.add("pc" + rider.index + "_" + i);
         }
         return names;
       }
 
-      /**
-       * The names of what the relation carries up for the unit: its keys, or its partial counts.
-       */
+      private boolean carriesPartials(Node node) {
+        return rides.stream().anyMatch(rider -> isBelow(rider, node));
+      }
+
+      private boolean isPartialName(String name) {
+        return rides.stream().anyMatch(rider -> partialNames(rider).contains(name));
+      }
+
+      /** The names of what the relation carries up for the unit: its keys and measure values. */
       List<String> carried() {
-        if (partial) {
-          return partialNames();
-        }
         List<String> carried = new ArrayList<>(unit.pkAliases);
         unit.measures.values().forEach(measure -> carried.add(measure.flatAlias));
         return carried;
@@ -1036,11 +1062,15 @@ public class SqlCubeQuery extends QueryBean {
           select.add(q("d", key.alias) + " as " + q(key.alias));
           keyNames.add(key.alias);
         }
-        select.add(countSelect());
-        int position = 0;
-        for (Measure measure : unit.measures.values()) {
-          select.addAll(measureSelect(measure, position));
-          position++;
+        select.add("count(*) as " + q(unit.countAlias()));
+        select.addAll(measureSelects(unit, false));
+        for (Node rider : rides) {
+          select.add(
+              "cast(sum("
+                  + q("d", "pn" + rider.index)
+                  + ") as bigint) as "
+                  + q(rider.countAlias()));
+          select.addAll(measureSelects(rider, true));
         }
         String sql =
             "select "
@@ -1053,33 +1083,34 @@ public class SqlCubeQuery extends QueryBean {
             : "with " + String.join(COLUMN_SEPARATOR, ctes.values()) + " " + sql;
       }
 
-      private String countSelect() {
-        String count = partial ? "cast(sum(" + q("d", "pn") + ") as bigint)" : "count(*)";
-        return count + " as " + q(unit.countAlias());
-      }
-
-      private List<String> measureSelect(Measure measure, int position) {
+      private List<String> measureSelects(Node owner, boolean partial) {
         List<String> select = new ArrayList<>();
-        String value = q("d", measure.flatAlias);
-        String sum = q("d", "ps" + position);
-        String have = q("d", "pc" + position);
-        if (measure.sum) {
-          select.add(
-              (partial ? "sum(" + sum + ")" : "sum(" + value + ")") + " as " + q(measure.sumAlias));
-        }
-        if (measure.avg) {
-          select.add(
-              (partial
-                      ? "sum("
-                          + sum
-                          + ")"
-                          + (integral(measure) ? "::numeric" : "")
-                          + " / nullif(sum("
-                          + have
-                          + "), 0)"
-                      : "avg(" + value + ")")
-                  + " as "
-                  + q(measure.avgAlias));
+        int position = 0;
+        for (Measure measure : owner.measures.values()) {
+          String value = q("d", measure.flatAlias);
+          String sum = q("d", "ps" + owner.index + "_" + position);
+          String have = q("d", "pc" + owner.index + "_" + position);
+          if (measure.sum) {
+            select.add(
+                (partial ? "sum(" + sum + ")" : "sum(" + value + ")")
+                    + " as "
+                    + q(measure.sumAlias));
+          }
+          if (measure.avg) {
+            select.add(
+                (partial
+                        ? "sum("
+                            + sum
+                            + ")"
+                            + (integral(measure) ? "::numeric" : "")
+                            + " / nullif(sum("
+                            + have
+                            + "), 0)"
+                        : "avg(" + value + ")")
+                    + " as "
+                    + q(measure.avgAlias));
+          }
+          position++;
         }
         return select;
       }
@@ -1137,10 +1168,8 @@ public class SqlCubeQuery extends QueryBean {
         }
         for (String name : carried()) {
           String column = q("d", name);
-          select.add((partial ? "sum(" + column + ")" : column) + " as " + q(name));
-          if (!partial) {
-            ordinals.add(String.valueOf(select.size()));
-          }
+          select.add(column + " as " + q(name));
+          ordinals.add(String.valueOf(select.size()));
         }
         return "select "
             + String.join(COLUMN_SEPARATOR, select)
@@ -1214,7 +1243,10 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       boolean isRelevant(Node node) {
-        return node.splits || path.contains(node) || implied.contains(node);
+        return node.splits
+            || path.contains(node)
+            || implied.contains(node)
+            || carriesPartials(node);
       }
 
       Kids kids(Node node) {
@@ -1276,14 +1308,14 @@ public class SqlCubeQuery extends QueryBean {
           }
         }
         String all = String.join(" union all ", branches);
-        if (isUnique(node, kids, !partial)) {
+        if (isUnique(node, kids)) {
           return new Relation(all, branches);
         }
-        if (!partial && isArrayStep(node)) {
+        if (rides.isEmpty() && isArrayStep(node)) {
           deferred.add(node);
           return new Relation(all, branches);
         }
-        if (partial && isBelow(unit, node)) {
+        if (carriesPartials(node)) {
           return new Relation(summed(all, names), List.of());
         }
         return new Relation(grouped(branches, names, literalSets), List.of());
@@ -1346,7 +1378,7 @@ public class SqlCubeQuery extends QueryBean {
 
       /** Groups on the keys and adds the partial counts of the members in each group. */
       private String summed(String all, List<String> names) {
-        int plain = names.size() - partialNames().size();
+        int plain = (int) names.stream().filter(name -> !isPartialName(name)).count();
         List<String> select = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) {
           String column = q("t", names.get(i));
@@ -1426,7 +1458,7 @@ public class SqlCubeQuery extends QueryBean {
        * keys): the node's primary key is among the columns the relation holds or an equality filter
        * pins, and no unnest multiplies a row.
        */
-      private boolean isUnique(Node node, Kids kids, boolean withCarry) {
+      private boolean isUnique(Node node, Kids kids) {
         boolean unnested =
             !kids.arrays().isEmpty()
                 || kids.bodies().stream().anyMatch(child -> !join(child, "x").sideFrom().isEmpty())
@@ -1436,13 +1468,13 @@ public class SqlCubeQuery extends QueryBean {
           return false;
         }
         if (node == root && unit != root) {
-          return withCarry && onlyPathKids(kids) && pathIsRefbackByRef();
+          return onlyPathKids(kids) && pathIsRefbackByRef();
         }
         Set<String> held = new HashSet<>(pinned(node));
         if (node.parent != null) {
           held.addAll(plainUp(node));
         }
-        if (withCarry && (node == unit || unit.parent == node && unit.access() == Access.INLINE)) {
+        if (node == unit || unit.parent == node && unit.access() == Access.INLINE) {
           held.addAll(unit.pkColumns);
         }
         for (Key key : keys) {
@@ -1759,7 +1791,7 @@ public class SqlCubeQuery extends QueryBean {
 
       private String nullSafeUnnest(String given, String lateral, String column) {
         String array =
-            partial
+            !rides.isEmpty()
                 ? "(select coalesce(array_agg(distinct u), '{}') from unnest(" + given + ") as u)"
                 : given;
         return CROSS_LATERAL
@@ -1782,7 +1814,7 @@ public class SqlCubeQuery extends QueryBean {
       private List<String> columns(
           Node node, List<Node> absent, Function<String, String> self, List<String> names) {
         List<String> select = new ArrayList<>();
-        if (node.parent != null && !isReadWithoutRoots(node)) {
+        if (node.parent != null) {
           Join own = join(node, "x");
           for (int i = 0; i < own.up().size(); i++) {
             add(select, names, UP + i, own.up().get(i));
@@ -1799,18 +1831,15 @@ public class SqlCubeQuery extends QueryBean {
             add(select, names, carried.get(i), carryExpr(node, self, i));
           }
         }
+        for (Node rider : rides) {
+          if (isBelow(rider, node)) {
+            List<String> partials = partialNames(rider);
+            for (int i = 0; i < partials.size(); i++) {
+              add(select, names, partials.get(i), partialExpr(node, rider, absent, i));
+            }
+          }
+        }
         return select;
-      }
-
-      /**
-       * The counts are summed per group and no root row is read: the key to the root is not needed.
-       */
-      private boolean isReadWithoutRoots(Node node) {
-        return partial
-            && node.parent == root
-            && !rootsAreSelected()
-            && kids(root).bodies().size() == 1
-            && canSkipRows(root, kids(root), List.of(node));
       }
 
       private void add(List<String> select, List<String> names, String name, String expr) {
@@ -1827,13 +1856,10 @@ public class SqlCubeQuery extends QueryBean {
       /** The unit's key or measure, read from its own row or from the relation below. */
       private String carryExpr(Node node, Function<String, String> self, int index) {
         int keyCount = unit.pkAliases.size();
-        if (node == unit && partial) {
-          return partialExpr(node, index);
-        }
         if (node == unit) {
           return index < keyCount
               ? self.apply(unit.pkColumns.get(index))
-              : q(node.alias, measureColumn(index - keyCount));
+              : q(node.alias, measureColumn(unit, index - keyCount).getName());
         }
         if (unit.parent == node && unit.access() != Access.BODY) {
           return unit.access() == Access.ARRAY
@@ -1845,19 +1871,37 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       /**
-       * What one member of the unit adds: itself, the value of each measure, and whether it has
-       * one.
+       * What a rider adds at a node: from its own row, itself, the value of each measure and
+       * whether it has one; from the relation below, the sums that relation holds, or none where it
+       * is absent.
        */
-      private String partialExpr(Node node, int index) {
+      private String partialExpr(Node node, Node rider, List<Node> absent, int index) {
+        Column measured = index == 0 ? null : measureColumn(rider, (index - 1) / 2);
+        if (node == rider) {
+          return leafPartial(node, measured, index);
+        }
+        Node child = childToward(node, rider);
+        if (!absent.contains(child)) {
+          return q(child.bodyAlias(), partialNames(rider).get(index));
+        }
+        boolean isSum = index % 2 == 1;
+        return isSum
+            ? "cast(null as "
+                + measured.getJooqField().getDataType().getCastTypeName(jooq.configuration())
+                + ")"
+            : "0";
+      }
+
+      private String leafPartial(Node node, Column measured, int index) {
         if (index == 0) {
           return "1";
         }
-        String column = q(node.alias, measureColumn((index - 1) / 2));
+        String column = q(node.alias, measured.getName());
         return index % 2 == 1 ? column : "case when " + column + " is null then 0 else 1 end";
       }
 
-      private String measureColumn(int position) {
-        return new ArrayList<>(unit.measures.values()).get(position).column.getName();
+      private Column measureColumn(Node owner, int position) {
+        return new ArrayList<>(owner.measures.values()).get(position).column;
       }
 
       private Node childToward(Node node, Node below) {
@@ -1943,13 +1987,15 @@ public class SqlCubeQuery extends QueryBean {
       for (Key key : keys) {
         fields.add(col(root.measureAlias(), key.alias).as(key.alias));
       }
-      fields.add(col(root.measureAlias(), root.countAlias()).as(root.countAlias()));
-      for (Measure measure : root.measures.values()) {
-        if (measure.sum) {
-          fields.add(col(root.measureAlias(), measure.sumAlias).as(measure.sumAlias));
-        }
-        if (measure.avg) {
-          fields.add(col(root.measureAlias(), measure.avgAlias).as(measure.avgAlias));
+      for (Node counter : Stream.concat(Stream.of(root), riders.stream()).toList()) {
+        fields.add(col(root.measureAlias(), counter.countAlias()).as(counter.countAlias()));
+        for (Measure measure : counter.measures.values()) {
+          if (measure.sum) {
+            fields.add(col(root.measureAlias(), measure.sumAlias).as(measure.sumAlias));
+          }
+          if (measure.avg) {
+            fields.add(col(root.measureAlias(), measure.avgAlias).as(measure.avgAlias));
+          }
         }
       }
       for (Node node : nodes) {

@@ -388,8 +388,8 @@ class SqlCubeSpeedTest {
             .retrieveJSON(),
         json);
     List<String> statements = captured.all(SCHEMA_NAME);
-    assertEquals(2, statements.size());
-    assertEquals(1, count(statements.get(1), GROUP_BY), statements.get(1));
+    assertEquals(1, statements.size());
+    assertEquals(1, count(statements.get(0), GROUP_BY), statements.get(0));
   }
 
   @Test
@@ -469,8 +469,40 @@ class SqlCubeSpeedTest {
             + "{\"_count\":1,\"records\":null}]}",
         json);
     List<String> statements = captured.all(SCHEMA_NAME);
-    assertEquals(2, statements.size());
-    assertEquals(1, count(statements.get(1), GROUP_BY), statements.get(1));
+    assertEquals(1, statements.size());
+    assertEquals(1, count(statements.get(0), GROUP_BY), statements.get(0));
+  }
+
+  @Test
+  void measuresOnTwoNodes_runOneStatement() {
+    CapturedSql captured = new CapturedSql();
+    SelectColumn[] select = {
+      s(COUNT), s("records", s(COUNT), s(INSTRUMENT, s(ID)), s(EVENT, s(ID)))
+    };
+    String json = captured.run(cube(SCHEMA_NAME, select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    assertEquals(1, captured.all(SCHEMA_NAME).size());
+  }
+
+  @Test
+  void measuresOnThreeNodesOfOnePath_runOneStatement() {
+    CapturedSql captured = new CapturedSql();
+    SelectColumn[] select = {
+      s(COUNT),
+      s("visits", s(COUNT), s("results", s(COUNT), s(WARD, s(NAME)))),
+      s(SAMPLES, s(COUNT), s(WARD, s(NAME)))
+    };
+    String json = captured.run(cube(REWRITE_SCHEMA_NAME, select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    assertEquals(1, captured.all(REWRITE_SCHEMA_NAME).size());
   }
 
   @Test
@@ -484,9 +516,8 @@ class SqlCubeSpeedTest {
             + "{\"_count\":1,\"records\":null}]}",
         json);
     List<String> statements = captured.all(SCHEMA_NAME);
-    assertEquals(2, statements.size());
-    assertTrue(count(statements.get(1), GROUP_BY) >= 2, statements.get(1));
-    assertFalse(statements.get(1).contains("\"up0\""), statements.get(1));
+    assertEquals(1, statements.size());
+    assertTrue(count(statements.get(0), GROUP_BY) >= 2, statements.get(0));
   }
 
   @Test
@@ -496,13 +527,13 @@ class SqlCubeSpeedTest {
     };
     CapturedSql plain = new CapturedSql();
     plain.run(cube(INDEXED_SCHEMA_NAME, eventFirst));
-    List<Integer> plainGroup = lastGroupOrdinals(plain.all(INDEXED_SCHEMA_NAME).get(1));
+    List<Integer> plainGroup = lastGroupOrdinals(plain.all(INDEXED_SCHEMA_NAME).get(0));
     assertTrue(plainGroup.indexOf(EVENT_POSITION) < plainGroup.indexOf(INSTRUMENT_POSITION));
 
     database.getSchema(INDEXED_SCHEMA_NAME).migrate(cubeIndexes("instrument,event,patient"));
     CapturedSql indexed = new CapturedSql();
     String json = indexed.run(cube(INDEXED_SCHEMA_NAME, eventFirst));
-    List<Integer> indexedGroup = lastGroupOrdinals(indexed.all(INDEXED_SCHEMA_NAME).get(1));
+    List<Integer> indexedGroup = lastGroupOrdinals(indexed.all(INDEXED_SCHEMA_NAME).get(0));
     assertTrue(indexedGroup.indexOf(INSTRUMENT_POSITION) < indexedGroup.indexOf(EVENT_POSITION));
     assertEquals(plainResult(), json);
   }
@@ -883,8 +914,8 @@ class SqlCubeSpeedTest {
   void listWithAllTheDimensions_isGroupedOnItsOwnTableBeforeItMeetsTheRoots() {
     CapturedSql captured = new CapturedSql();
     captured.run(cube(SCHEMA_NAME, recordsPerInstrumentAndEvent()));
-    String sql = captured.all(SCHEMA_NAME).get(1);
-    assertFalse(sql.contains(" join "), sql);
+    String sql = captured.only(SCHEMA_NAME);
+    assertFalse(sql.replace("left outer join", "").contains(" join "), sql);
     assertFalse(sql.toLowerCase().contains("distinct"), sql);
   }
 
@@ -917,7 +948,7 @@ class SqlCubeSpeedTest {
             "2 a:i1:3 b:e1:3"),
         found);
     List<String> statements = captured.all(SCHEMA_NAME);
-    assertEquals(3, statements.size());
+    assertEquals(1, statements.size());
     statements.forEach(
         sql -> {
           assertEquals(0, count(sql, SELECT_DISTINCT));
