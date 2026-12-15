@@ -184,6 +184,7 @@ module.exports = {
         "button-inline-hover": "var(--background-color-button-inline-hover)",
         "button-cart-remove": "var(--background-color-button-cart-remove)",
         "button-cart-count": "var(--background-color-button-cart-count)",
+        "tree-node-count": "var(--background-color-tree-node-count)",
         "search-button": "var(--background-color-search-button)",
         "search-button-hover": "var(--background-color-search-button-hover)",
         "navigation-dynamic": "var(--background-color-navigation-dynamic)",
@@ -273,6 +274,7 @@ module.exports = {
         "button-tree-node-toggle": "var(--text-color-button-tree-node-toggle)",
         "button-tree-node-toggle-hover":
           "var(--text-color-button-tree-node-toggle-hover)",
+        "tree-node-count": "var(--text-color-tree-node-count)",
         "button-remove": "var(--text-color-button-remove)",
         "button-cart-add": "var(--text-color-button-cart-add)",
         "button-cart-add-hover": "var(--text-color-button-cart-add-hover)",

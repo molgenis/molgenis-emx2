@@ -101,6 +101,7 @@ function cloneToState(node: ITreeNode): ITreeNodeState {
   const result: ITreeNodeState = {
     name: node.name,
     label: node.label,
+    count: node.count,
     description: node.description,
     visible: true,
     children: [] as ITreeNodeState[],
@@ -413,15 +414,19 @@ function countedOptionToTreeNode(
   showsTotal: Set<string>,
   withCount: boolean
 ): ITreeNode {
-  const text = option.label || option.name;
-  return {
+  const node: ITreeNode = {
     ...option,
-    label: withCount ? `${text} (${displayCount(option, showsTotal)})` : text,
+    label: option.label || option.name,
+    count: undefined,
     children:
       option.children?.map((child) =>
         countedOptionToTreeNode(child, showsTotal, withCount)
       ) ?? [],
   };
+  if (withCount) {
+    node.count = displayCount(option, showsTotal);
+  }
+  return node;
 }
 </script>
 

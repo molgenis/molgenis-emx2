@@ -408,6 +408,12 @@ onUnmounted(() => {
             :class="inverted ? 'text-title-contrast' : 'text-title'"
           >
             {{ node.label || node.name }}
+            <span
+              v-if="node.count !== undefined"
+              class="inline-flex items-center rounded-full px-2 ml-1 text-body-xs bg-tree-node-count text-tree-node-count"
+            >
+              {{ node.count }}
+            </span>
           </span>
         </InputLabel>
         <div

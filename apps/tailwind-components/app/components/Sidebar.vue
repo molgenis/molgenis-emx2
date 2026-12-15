@@ -25,12 +25,6 @@
           :width="20"
         />
       </button>
-      <span
-        v-if="activeFilterCount > 0"
-        class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-button-primary text-button-primary text-body-xs font-bold"
-      >
-        {{ activeFilterCount }}
-      </span>
     </div>
   </div>
 </template>

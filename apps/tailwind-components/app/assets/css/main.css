@@ -133,6 +133,7 @@
     --background-color-button-inline-hover: var(--color-gray-200);
     --background-color-button-cart-remove: var(--color-blue-500);
     --background-color-button-cart-count: var(--color-white);
+    --background-color-tree-node-count: var(--color-blue-50);
 
     --background-color-app-wrapper: var(--color-white);
     --background-color-content: var(--color-white);
@@ -180,6 +181,7 @@
     --text-color-button-filter: var(--color-blue-800);
     --text-color-button-tree-node-toggle: var(--color-blue-800);
     --text-color-button-tree-node-toggle-hover: var(--color-white);
+    --text-color-tree-node-count: var(--color-blue-800);
     --text-color-button-toggle-active: var(--text-color-button-secondary);
     --text-color-button-toggle-inactive: var(--color-blue-200);
     --text-color-button-remove: var(--color-red-500);

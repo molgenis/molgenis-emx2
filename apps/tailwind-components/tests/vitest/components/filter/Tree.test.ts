@@ -740,8 +740,8 @@ describe("FilterTree — delta display counts", () => {
     };
     const wrapper = mountTree(col, options, modelValue);
     expect(wrapper.text()).toContain("Adult");
-    expect(wrapper.text()).toContain("(4)");
-    expect(wrapper.text()).not.toContain("Adult (6)");
+    expect(wrapper.text()).toContain("Adult 4");
+    expect(wrapper.text()).not.toContain("Adult 6");
   });
 
   it("selected option shows solo count (not delta)", () => {
@@ -752,7 +752,7 @@ describe("FilterTree — delta display counts", () => {
     ];
     const modelValue: IFilterValue = { operator: "equals", value: ["Adult"] };
     const wrapper = mountTree(col, options, modelValue);
-    expect(wrapper.text()).toContain("Adult (6)");
+    expect(wrapper.text()).toContain("Adult 6");
   });
 
   it("parent ontology node unselected shows delta (count - overlap)", () => {
@@ -767,8 +767,8 @@ describe("FilterTree — delta display counts", () => {
       },
     ];
     const wrapper = mountTree(col, options, undefined);
-    expect(wrapper.text()).toContain("Age Group (7)");
-    expect(wrapper.text()).not.toContain("Age Group (10)");
+    expect(wrapper.text()).toContain("Age Group 7");
+    expect(wrapper.text()).not.toContain("Age Group 10");
   });
 
   it("partly selected parent shows its total count, not the delta", () => {
@@ -791,8 +791,8 @@ describe("FilterTree — delta display counts", () => {
       value: ["green", "blue"],
     };
     const wrapper = mountTree(col, options, modelValue);
-    expect(wrapper.text()).toContain("Colors (7)");
-    expect(wrapper.text()).toContain("Red (2)");
+    expect(wrapper.text()).toContain("Colors 7");
+    expect(wrapper.text()).toContain("Red 2");
   });
 
   it("partly selected parent keeps its total count while searching for an unselected child", async () => {
@@ -821,7 +821,7 @@ describe("FilterTree — delta display counts", () => {
       .find((w) => w.props("id")?.startsWith("filter-search-"));
     await searchInput!.vm.$emit("update:modelValue", "red");
     await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("Colors (7)");
+    expect(wrapper.text()).toContain("Colors 7");
   });
 
   it("selected Adolescent count stays stable when Adult is added to selection", async () => {
@@ -836,13 +836,13 @@ describe("FilterTree — delta display counts", () => {
     };
     const wrapper = mountTree(col, options, modelValueAdolescent);
 
-    expect(wrapper.text()).toContain("Adolescent (8)");
+    expect(wrapper.text()).toContain("Adolescent 8");
 
     await wrapper.setProps({
       modelValue: { operator: "equals", value: ["Adolescent", "Adult"] },
     });
 
-    expect(wrapper.text()).toContain("Adolescent (8)");
+    expect(wrapper.text()).toContain("Adolescent 8");
   });
 });
 
@@ -1038,7 +1038,7 @@ describe("FilterTree for BOOL and BOOL_ARRAY", () => {
       const labels = wrapper
         .findAll("label")
         .map((label) => label.text().replace(/\s+/g, " "));
-      expect(labels).toEqual(["Yes (4)", "No (2)", "Not set (7)"]);
+      expect(labels).toEqual(["Yes 4", "No 2", "Not set 7"]);
       expect(wrapper.findAllComponents(InputSearch)).toHaveLength(0);
       expect(wrapper.find("button").exists()).toBe(false);
     }

@@ -98,7 +98,7 @@ describe("sidebar BOOL and BOOL_ARRAY filter when a count request is aborted by 
       const labels = wrapper
         .findAll("label")
         .map((label) => label.text().replace(/\s+/g, " "));
-      expect(labels).toEqual(["spike (2)", "Yes (1)", "No (1)"]);
+      expect(labels).toEqual(["spike 2", "Yes 1", "No 1"]);
     }
   );
 });
