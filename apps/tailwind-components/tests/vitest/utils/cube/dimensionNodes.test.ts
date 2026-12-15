@@ -256,7 +256,7 @@ describe("loadDimensionPaths", () => {
     expect(paths.some((entry) => entry.path.includes("hidden"))).toBe(false);
   });
 
-  it("gives each path its type in plain words and the description of its column", async () => {
+  it("gives each path its MOLGENIS column type and the description of its column", async () => {
     const paths = await load("Collections");
     const byLabel = Object.fromEntries(
       paths.map((entry) => [entry.label, entry])
@@ -266,14 +266,14 @@ describe("loadDimensionPaths", () => {
       secondary: "ontology",
       description: "Where the collection stands",
     });
-    expect(byLabel["Start"]).toMatchObject({ secondary: "year" });
+    expect(byLabel["Start"]).toMatchObject({ secondary: "date" });
     expect(byLabel["Start"]).not.toHaveProperty("description");
     expect(byLabel["Subpopulations › Countries"]).toMatchObject({
       value: "subpopulations/countries",
-      secondary: "list of terms",
+      secondary: "ontology_array",
     });
     expect(byLabel["Subpopulations › Events › Kind"]).toMatchObject({
-      secondary: "choice",
+      secondary: "enum",
     });
   });
 

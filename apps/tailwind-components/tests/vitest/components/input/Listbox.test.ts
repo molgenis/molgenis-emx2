@@ -633,19 +633,14 @@ describe("Listbox, secondary text and description", () => {
     expect(toggle(wrapper).attributes("aria-expanded")).toBe("true");
   });
 
-  it("shows the description under the label of a hovered or focused option, and shows nothing extra on one without", () => {
+  it("keeps the description for screen readers only, behind the (i) on screen", () => {
     const wrapper = mountListbox({ options: DETAILED });
     const [first, second] = optionEls(wrapper);
 
     const description = first!.find('[id$="-description"]');
     expect(description.text()).toBe("The first group");
-    expect(description.classes()).toEqual(
-      expect.arrayContaining([
-        "sr-only",
-        "group-hover/item:not-sr-only",
-        "group-focus/item:not-sr-only",
-      ])
-    );
+    expect(description.classes()).toContain("sr-only");
+    expect(description.classes().join(" ")).not.toContain("not-sr-only");
     expect(second!.find('[id$="-description"]').exists()).toBe(false);
   });
 
