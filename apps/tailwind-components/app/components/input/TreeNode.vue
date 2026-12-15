@@ -327,7 +327,7 @@ onUnmounted(() => {
         <button
           v-if="node.children?.length"
           @click.stop="toggleExpand(node)"
-          class="-left-[15px] top-0 rounded-full hover:cursor-pointer h-6 w-6 flex items-center justify-center absolute z-20"
+          class="-left-[16.5px] top-0 rounded-full hover:cursor-pointer h-6 w-6 flex items-center justify-center absolute z-20"
           :class="{
             'text-title-contrast': inverted,
             'text-button-tree-node-toggle hover:bg-button-tree-node-toggle hover:text-button-tree-node-toggle-hover':
