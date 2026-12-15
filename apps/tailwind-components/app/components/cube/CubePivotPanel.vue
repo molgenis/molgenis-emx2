@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 import {
@@ -57,9 +57,9 @@ const emit = defineEmits<{
 }>();
 
 const cache: PageCache = new Map();
-const { data, error, loading, log, run } = useCubeLoad<IPivotData>(
-  () => props.query
-);
+const { data, error, loading, log, run } = useCubeLoad<
+  IPivotData & { levelLabels: string[] }
+>(() => props.query);
 
 const panelId = computed(() =>
   `cube-pivot-${props.panel.id}`.replace(/[^\w-]/g, "")
@@ -82,7 +82,8 @@ const levelLabels = computed(() =>
 );
 
 function load() {
-  return run((ask) => {
+  const levelLabelsAtLoad = levelLabels.value;
+  return run(async (ask) => {
     const columns = props.panel.columns
       ? props.resolve(props.panel.columns)
       : undefined;
@@ -92,7 +93,7 @@ function load() {
     ]
       .filter(Boolean)
       .join(" ");
-    return loadPivot(
+    const loaded = await loadPivot(
       ask,
       {
         root: rootTableId.value,
@@ -105,6 +106,7 @@ function load() {
       },
       cache
     );
+    return { ...loaded, levelLabels: levelLabelsAtLoad };
   });
 }
 
@@ -253,7 +255,7 @@ const tableColumns = computed<IPivotColumn[]>(() =>
 const totals = computed<IPivotTotals | null>(() => {
   const current = data.value;
   const top = topBlock.value;
-  if (!current?.columns || !top) return null;
+  if (!current || !top) return null;
   const rows = top.rows.filter((row) => !row.hidden);
   const columns = top.columns.filter((column) => !column.hidden);
   const root = (count: number) =>
@@ -269,7 +271,7 @@ const totals = computed<IPivotTotals | null>(() => {
         zoomedRows !== null ? sumRoots(top.cells, rows, [column]) : column.count
       )
     ),
-    total: root(grand),
+    ...(current.columns ? { total: root(grand) } : {}),
   };
 });
 
@@ -356,15 +358,26 @@ watch(
   }
 );
 
-async function removeLevel(index: number) {
+let focusAfterRemoval: number | null = null;
+
+function removeLevel(index: number) {
+  focusAfterRemoval = index;
   setRows(
     props.panel.rows.filter((_, i) => i !== index),
     index === 0
   );
-  await nextTick();
-  const buttons = levelsLine.value?.querySelectorAll("button") ?? [];
-  buttons[Math.min(index, buttons.length - 1)]?.focus();
 }
+
+watch(
+  () => props.panel.rows,
+  () => {
+    if (focusAfterRemoval === null) return;
+    const buttons = levelsLine.value?.querySelectorAll("button") ?? [];
+    buttons[Math.min(focusAfterRemoval, buttons.length - 1)]?.focus();
+    focusAfterRemoval = null;
+  },
+  { flush: "post" }
+);
 </script>
 
 <template>
@@ -424,7 +437,10 @@ async function removeLevel(index: number) {
         class="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2"
       >
         <span class="font-bold">Rows:</span>
-        <template v-for="(level, index) in levelLabels" :key="index">
+        <template
+          v-for="(level, index) in levelLabels"
+          :key="props.panel.rows[index]?.path.join('/')"
+        >
           <span v-if="index" aria-hidden="true">›</span>
           <span class="inline-flex items-center gap-1">
             {{ level }}
@@ -455,7 +471,7 @@ async function removeLevel(index: number) {
       <PivotTable
         :id="panelId"
         :caption="title"
-        :levels="levelLabels"
+        :levels="data.levelLabels"
         :columns="tableColumns"
         :rows="rowIndex.rows"
         :totals="totals"

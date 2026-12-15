@@ -233,6 +233,27 @@ describe("one column per row level", () => {
   });
 });
 
+describe("row headers", () => {
+  const nested = () =>
+    mountTable({
+      levels: ["a", "b", "c"],
+      rows: [
+        row("A", [null, null], { open: true }),
+        row("A1", [null, null], { depth: 1, open: true }),
+        row("A11", [null, null], { depth: 2 }),
+        row("A12", [null, null], { depth: 2 }),
+      ],
+    });
+
+  it("heads every row it spans with scope row, never rowgroup", () => {
+    const heads = nested().findAll("tbody th");
+    expect(heads.some((th) => th.attributes("rowspan"))).toBe(true);
+    expect(new Set(heads.map((th) => th.attributes("scope")))).toEqual(
+      new Set(["row"])
+    );
+  });
+});
+
 describe("rows without a menu", () => {
   it("a row that cannot be selected shows its hint in view and has no button", () => {
     const wrapper = mountTable({
