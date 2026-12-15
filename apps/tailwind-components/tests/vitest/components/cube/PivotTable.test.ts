@@ -26,8 +26,7 @@ const row = (
   selectable: true,
   selected: false,
   zoom: false,
-  canExpand: true,
-  expanded: false,
+  open: null,
   cells,
   total: null,
   ...over,
@@ -97,28 +96,6 @@ describe("cells", () => {
       "NL",
     ]);
   });
-
-  it("keeps a control row and still hides the empty columns when asked", async () => {
-    const wrapper = mountTable({
-      rows: [
-        row("A", ["2 collections", null]),
-        row("more", [], {
-          control: "more",
-          label: "Show more",
-          selectable: false,
-          canExpand: false,
-        }),
-      ],
-    });
-    await wrapper.find('input[type="checkbox"]').setValue(true);
-    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
-      "design",
-      "NL",
-    ]);
-    expect(wrapper.findAll("tbody th").map((th) => th.text())).toContain(
-      "Show more"
-    );
-  });
 });
 
 describe("row label menu", () => {
@@ -151,22 +128,6 @@ describe("row label menu", () => {
     await items[0]!.trigger("click");
     expect(wrapper.emitted("selectColumn")).toEqual([["NL"]]);
   });
-
-  it("shows the pick slot in the menu of a row that can expand", async () => {
-    const wrapper = mount(PivotTable, {
-      props: {
-        id: "t",
-        caption: "c",
-        rowHeader: "design",
-        columns: [column("NL")],
-        rows: [row("A", [null])],
-      },
-      slots: { pick: '<p data-pick="">the picker</p>' },
-    });
-    expect(wrapper.find("[data-pick]").exists()).toBe(false);
-    await wrapper.find("tbody th button[aria-haspopup]").trigger("click");
-    expect(wrapper.find("[data-pick]").text()).toBe("the picker");
-  });
 });
 
 describe("rest", () => {
@@ -179,7 +140,6 @@ describe("rest", () => {
       rows: [
         row("rest", [null, null], {
           selectable: false,
-          canExpand: false,
           zoom: true,
         }),
       ],
@@ -192,32 +152,84 @@ describe("rest", () => {
   });
 });
 
-describe("expand and collapse", () => {
-  it("names + and − by the row they act on", () => {
+describe("levels in the row header", () => {
+  const pick = { pick: '<p data-pick="">the picker</p>' };
+  const mountLevels = (levels: string[]) =>
+    mount(PivotTable, {
+      props: {
+        id: "t",
+        caption: "c",
+        rowHeader: "collections",
+        levels,
+        columns: [column("NL")],
+        rows: [row("A", [null])],
+      },
+      slots: pick,
+    });
+
+  it("lists each level with a remove button, once there is more than one", async () => {
+    const wrapper = mountLevels(["design", "subpopulations > countries"]);
+    const remove = wrapper
+      .findAll("thead li button")
+      .map((button) => button.text());
+    expect(remove).toEqual([
+      "Remove level design",
+      "Remove level subpopulations > countries",
+    ]);
+    await wrapper.findAll("thead li button")[1]!.trigger("click");
+    expect(wrapper.emitted("removeLevel")).toEqual([[1]]);
+  });
+
+  it("keeps the only level", () => {
+    expect(mountLevels(["design"]).findAll("thead li button")).toEqual([]);
+  });
+
+  it("opens the pick slot from Add level and closes it on Escape", async () => {
+    const wrapper = mountLevels(["design"]);
+    expect(wrapper.find("[data-pick]").exists()).toBe(false);
+    const add = wrapper.find("thead button[aria-haspopup]");
+    expect(add.text()).toBe("Add level");
+    await add.trigger("click");
+    expect(add.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.find("[data-pick]").text()).toBe("the picker");
+  });
+});
+
+describe("show and hide sub-rows", () => {
+  it("names the toggle by the row and its state", () => {
     const wrapper = mountTable({
       rows: [
-        row("A", [null, null], { expanded: true }),
-        row("B", [null, null]),
-        row("rest", [null, null], { selectable: false, canExpand: false }),
+        row("A", [null, null], { open: true }),
+        row("B", [null, null], { open: false }),
+        row("C", [null, null]),
       ],
     });
-    const names = wrapper
+    const toggles = wrapper
       .findAll("tbody tr")
-      .slice(0, 2)
-      .map((tr) => ({
-        glyph: tr.find("th button span[aria-hidden]").text(),
-        name: tr.find("th button .sr-only").text(),
-      }));
-    expect(names).toEqual([
-      { glyph: "−", name: "Collapse A" },
-      { glyph: "+", name: "Expand B" },
+      .map((tr) => tr.find("th button[aria-expanded]:not([aria-haspopup])"));
+    expect(toggles.map((toggle) => toggle.exists() && toggle.text())).toEqual([
+      "Collapse A",
+      "Expand B",
+      false,
     ]);
-    const [collapse, expand] = wrapper
-      .findAll("tbody tr")
-      .map((tr) => tr.find("th button"));
-    expect(collapse!.attributes("aria-expanded")).toBe("true");
-    expect(expand!.attributes("aria-expanded")).toBe("false");
-    expect(expand!.attributes("aria-controls")).toBeUndefined();
+    expect(toggles[0]!.attributes("aria-expanded")).toBe("true");
+    expect(toggles[1]!.attributes("aria-expanded")).toBe("false");
+  });
+
+  it("emits the toggle and indents a sub-row", async () => {
+    const wrapper = mountTable({
+      rows: [
+        row("A", [null, null], { open: true }),
+        row("A1", [null, null], { depth: 1 }),
+      ],
+    });
+    await wrapper
+      .find("tbody th button[aria-expanded]:not([aria-haspopup])")
+      .trigger("click");
+    expect(wrapper.emitted("toggleRow")).toEqual([["A"]]);
+    const [top, sub] = wrapper.findAll("tbody th");
+    expect(top!.attributes("style")).toContain("padding-left: 0.5rem");
+    expect(sub!.attributes("style")).toContain("padding-left: 2rem");
   });
 
   it("a row that cannot be selected shows its hint in view and has no button", () => {
@@ -225,7 +237,6 @@ describe("expand and collapse", () => {
       rows: [
         row("none", [null, null], {
           selectable: false,
-          canExpand: false,
           hint: "Cannot be selected",
         }),
       ],
@@ -238,29 +249,5 @@ describe("expand and collapse", () => {
     expect(wrapper.find("thead th:nth-child(2)").text()).toContain(
       "Cannot be selected"
     );
-  });
-
-  it("a rest row has no menu and no +", () => {
-    const wrapper = mountTable({
-      rows: [
-        row("rest", [null, null], { selectable: false, canExpand: false }),
-      ],
-    });
-    expect(wrapper.findAll("tbody button")).toEqual([]);
-    expect(wrapper.find("tbody th").text()).toBe("rest");
-  });
-
-  it("emits collapse from the − button and indents a sub-row", async () => {
-    const wrapper = mountTable({
-      rows: [
-        row("A", [null, null], { expanded: true }),
-        row("A1", [null, null], { depth: 1 }),
-      ],
-    });
-    await wrapper.find("tbody th button").trigger("click");
-    expect(wrapper.emitted("collapseRow")).toEqual([["A"]]);
-    const [top, sub] = wrapper.findAll("tbody th");
-    expect(top!.attributes("style")).toContain("padding-left: 0.5rem");
-    expect(sub!.attributes("style")).toContain("padding-left: 2rem");
   });
 });

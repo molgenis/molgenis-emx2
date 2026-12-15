@@ -195,15 +195,14 @@ describe("sample page components", () => {
     expect(wrapper.find("[data-response]").text()).toContain('"_count": 60');
   });
 
-  it("shows a pivot table of design by countries, nested through subpopulations", async () => {
+  it("shows a pivot table of design by countries, with a second row level through subpopulations", async () => {
     const nodes = await loadSampleRoot("Collections");
     const panel: PivotPanel = {
       id: "p2",
       kind: "pivot",
-      rows: dimension("design"),
+      rows: [dimension("design"), dimension("subpopulations", "status")],
       columns: dimension("countries"),
       order: "count",
-      expanded: [{ at: ["Cohort"], by: dimension("subpopulations", "status") }],
       selected: { rows: [], columns: [] },
     };
     const wrapper = track(

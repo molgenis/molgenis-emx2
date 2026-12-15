@@ -253,10 +253,9 @@ describe("buildRootFilter", () => {
     const pivot: ICubePanel = {
       id: "p",
       kind: "pivot",
-      rows: c.dimension("design"),
+      rows: [c.dimension("design")],
       columns: c.dimension("countries"),
       order: "count",
-      expanded: [],
       selected: {
         rows: ["Longitudinal", "Cross-sectional"],
         columns: ["Netherlands", null],
@@ -286,9 +285,8 @@ describe("buildRootFilter", () => {
     const pivot: ICubePanel = {
       id: "p",
       kind: "pivot",
-      rows: c.dimension("design"),
+      rows: [c.dimension("design")],
       order: "count",
-      expanded: [],
       selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
     };
     expect(
@@ -300,9 +298,8 @@ describe("buildRootFilter", () => {
     const pivot: ICubePanel = {
       id: "p",
       kind: "pivot",
-      rows: c.dimension("design"),
+      rows: [c.dimension("design")],
       order: "count",
-      expanded: [],
       selected: { rows: ["Longitudinal"], columns: [] },
     };
     expect(

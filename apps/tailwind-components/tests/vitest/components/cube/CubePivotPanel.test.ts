@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import CubePivotPanel from "../../../../app/components/cube/CubePivotPanel.vue";
 import { NONE_HINT } from "../../../../app/utils/cube/axis";
 import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
+import { sampleQuery } from "../../../../app/utils/cube/sampleCube";
 import type { ICubePanel } from "../../../../types/cube";
 import { dimension, resolve } from "../../utils/cube/fixtures";
 
@@ -13,17 +14,12 @@ type Groups = [string, number][];
 const pivotPanel = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   id: "p1",
   kind: "pivot",
-  rows: dimension("design"),
+  rows: [dimension("design")],
   columns: dimension("countries"),
   order: "count",
-  expanded: [],
   selected: { rows: [], columns: [] },
   ...over,
 });
-
-const expandA: PivotPanel["expanded"] = [
-  { at: ["A"], by: dimension("subpopulations", "status") },
-];
 
 const nodes: IDimensionNode[] = [
   {
@@ -91,15 +87,7 @@ function fakeCube(over: IFake = {}) {
       _count: count,
       [field]: { name },
     });
-    const underA = text.includes('design:{name:{equals:"A"}}');
-    const underB = text.includes('design:{name:{equals:"B"}}');
     if (text.includes("orderby")) {
-      if (text.includes("{subpopulations:{status:{name:ASC}}}")) {
-        return cube([
-          { _count: 20, subpopulations: { status: { name: "Open" } } },
-          { _count: 10, subpopulations: { status: { name: "Closed" } } },
-        ]);
-      }
       if (text.includes("{status:{name:ASC}}")) {
         return cube(window(statuses, text).map((g) => named("status", g)));
       }
@@ -111,10 +99,8 @@ function fakeCube(over: IFake = {}) {
       return cube(window(designList, text).map((g) => named("design", g)));
     }
     if (text.endsWith("{_count}}")) {
-      const total = underA ? 40 : underB ? 30 : over.total ?? 100;
+      const total = over.total ?? 100;
       if (!text.includes("_is_null:false")) return cube([{ _count: total }]);
-      if (text.includes("subpopulations:{status"))
-        return cube([{ _count: 30 }]);
       if (text.includes("status:{_is_null:false}"))
         return cube([{ _count: 28 }]);
       if (text.includes("design:{_is_null:false}")) {
@@ -153,25 +139,6 @@ function fakeCube(over: IFake = {}) {
         cell("C", null, 2),
         cell(null, "NL", 5),
         cell(null, "DE", 5),
-      ]);
-    }
-    if (text.includes("_count subpopulations(")) {
-      const sub = (
-        status: string | null,
-        country: string,
-        roots: number,
-        subs: number
-      ) => ({
-        _count: roots,
-        subpopulations:
-          status === null ? null : { _count: subs, status: { name: status } },
-        countries: { name: country },
-      });
-      return cube([
-        sub("Open", "NL", 3, 4),
-        sub("Open", "DE", 2, 2),
-        sub("Closed", "NL", 5, 9),
-        sub(null, "NL", 9, 0),
       ]);
     }
     if (text.includes("_count status{name label}")) {
@@ -233,13 +200,9 @@ describe("top level", () => {
   it("shows the top 10 of the rows and columns, none on both axes, and the totals", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
-    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
-      "collections",
-      "NL",
-      "DE",
-      "none",
-      "Total",
-    ]);
+    expect(
+      wrapper.findAll("thead th").map((th) => th.text().replace(/\s+/g, " "))
+    ).toEqual(["collections design Add level", "NL", "DE", "none", "Total"]);
     expect(grid(wrapper)).toEqual([
       [
         "A",
@@ -307,6 +270,7 @@ describe("top level", () => {
     expect(
       wrapper.findAll("[aria-haspopup]").map((button) => button.text())
     ).toEqual([
+      "Add level",
       "NL",
       "DE (selected)",
       "none",
@@ -348,7 +312,7 @@ describe("label order", () => {
 
   it("offers no order when every axis is a year, which stays in value order", async () => {
     const wrapper = mountPanel(labelCube().query, {
-      panel: pivotPanel({ rows: dimension("startDate"), columns: undefined }),
+      panel: pivotPanel({ rows: [dimension("startDate")], columns: undefined }),
     });
     await flushPromises();
     expect(wrapper.text()).toContain("Total:");
@@ -454,9 +418,9 @@ describe("paging into the rest", () => {
     };
     await restarts({ filter: { status: { name: { equals: "X" } } } });
     await zoomRows(wrapper);
-    await restarts({ panel: pivotPanel({ rows: dimension("status") }) });
+    await restarts({ panel: pivotPanel({ rows: [dimension("status")] }) });
     await restarts({
-      panel: pivotPanel({ rows: dimension("status"), order: "label" }),
+      panel: pivotPanel({ rows: [dimension("status")], order: "label" }),
     });
     expect(sent.some((t) => t.includes("{status:{label:ASC,name:ASC}}"))).toBe(
       true
@@ -483,7 +447,7 @@ describe("show more on an axis whose groups overlap", () => {
     ["columns", { columns: dimension("countries") }, "Show more columns"],
     [
       "rows",
-      { rows: dimension("countries"), columns: undefined },
+      { rows: [dimension("countries")], columns: undefined },
       "Show more rows",
     ],
   ];
@@ -499,252 +463,166 @@ describe("show more on an axis whose groups overlap", () => {
   });
 });
 
-describe("paging inside a sub-level", () => {
-  const eleven: Groups = Array.from(
-    { length: 11 },
-    (_, i) => [`C${i + 1}`, 20 - i] as [string, number]
-  );
-  const overlapUnder = (...ats: string[]): PivotPanel["expanded"] =>
-    ats.map((at) => ({ at: [at], by: dimension("countries") }));
-  const inTable = (wrapper: VueWrapper, label: string) =>
-    wrapper
-      .findAll("tbody button")
-      .filter((entry) => entry.text().startsWith(label));
+describe("row levels", () => {
+  const levels: PivotPanel["rows"] = [
+    dimension("design"),
+    dimension("subpopulations", "status"),
+  ];
 
-  it("shows more sub-rows of an overlap level as a row after them, in memory, for that parent only", async () => {
-    const { sent, query } = fakeCube({ countries: eleven });
+  async function mountSample(over: Partial<PivotPanel> = {}) {
+    const sent: string[] = [];
+    const query: QueryFn = async (text) => {
+      sent.push(text);
+      return sampleQuery(text);
+    };
     const wrapper = mountPanel(query, {
-      panel: pivotPanel({
-        columns: undefined,
-        expanded: overlapUnder("A", "B"),
-      }),
+      panel: pivotPanel({ rows: levels, columns: undefined, ...over }),
     });
     await flushPromises();
-    expect(wrapper.find("table").text()).not.toContain("C11");
-    const more = inTable(wrapper, "Show more");
-    expect(more).toHaveLength(2);
-    expect(more.map((entry) => entry.text())).toEqual([
-      "Show more under A",
-      "Show more under B",
-    ]);
-    await more[0]!.trigger("click");
-    await flushPromises();
-    expect(wrapper.find("table").text()).toContain("C11");
-    const paged = (design: string) =>
-      sent.some(
-        (text) =>
-          text.includes(`design:{name:{equals:"${design}"}}`) &&
-          text.includes("{countries:{name:ASC}}") &&
-          text.includes("offset:10")
-      );
-    expect(paged("A")).toBe(true);
-    expect(paged("B")).toBe(false);
+    return { sent, wrapper };
+  }
+
+  const countOf = async (filter: string) =>
+    (
+      (await sampleQuery(`{Collections_cube(filter:${filter}){_count}}`)) as {
+        Collections_cube: { _count: number }[];
+      }
+    ).Collections_cube[0]?._count ?? 0;
+
+  const subRow = (wrapper: VueWrapper, parent: string, label: string) => {
+    const rows = wrapper.findAll("tbody tr");
+    const from = rows.findIndex((tr) => tr.find("th").text().includes(parent));
+    return rows
+      .slice(from + 1)
+      .find((tr) => tr.find("th").text().startsWith(label));
+  };
+
+  it("shows the second level under every row of the first, from one query for the level", async () => {
+    const { sent, wrapper } = await mountSample();
+    const open = await countOf(
+      '{_and:[{design:{name:{equals:"Cohort"}}},{subpopulations:{status:{name:{equals:"Open"}}}}]}'
+    );
+    const closed = await countOf(
+      '{_and:[{design:{name:{equals:"Registry"}}},{subpopulations:{status:{name:{equals:"Closed"}}}}]}'
+    );
+    expect(open).toBeGreaterThan(0);
+    expect(subRow(wrapper, "Cohort", "Open")?.find("td").text()).toMatch(
+      new RegExp(`^${open} collections?`)
+    );
+    expect(subRow(wrapper, "Registry", "Closed")?.find("td").text()).toMatch(
+      new RegExp(`^${closed} collections?`)
+    );
+    const levelQueries = sent.filter(
+      (text) => text.includes("subpopulations") && text.includes("orderby")
+    );
+    expect(levelQueries).toHaveLength(1);
+    expect(levelQueries[0]).toContain("design{name label}");
+  });
+
+  it("hides and shows the sub-rows of one row without asking the cube again", async () => {
+    const { sent, wrapper } = await mountSample();
+    const before = sent.length;
+    const toggle = () =>
+      wrapper
+        .findAll("tbody tr")
+        .find((tr) => tr.find("th").text().includes("Cohort"))!
+        .find("th button");
+    expect(toggle().attributes("aria-expanded")).toBe("true");
+    await toggle().trigger("click");
+    expect(toggle().attributes("aria-expanded")).toBe("false");
+    expect(subRow(wrapper, "Cohort", "Open")?.text()).not.toContain("Cohort");
+    expect(subRow(wrapper, "Registry", "Closed")).toBeDefined();
+    await toggle().trigger("click");
+    expect(toggle().attributes("aria-expanded")).toBe("true");
+    expect(sent).toHaveLength(before);
     expect(wrapper.emitted("update:panel")).toBeUndefined();
   });
 
-  it("zooms into the rest of a split level and goes back, from rows of that level", async () => {
-    const wrapper = mountPanel(fakeCube().query, {
-      panel: pivotPanel({
-        columns: undefined,
-        expanded: [{ at: ["A"], by: dimension("status") }],
-      }),
-    });
-    await flushPromises();
-    const zoom = wrapper.findAll("tbody button[data-zoom]");
-    expect(zoom).toHaveLength(1);
-    await zoom[0]!.trigger("click");
-    await flushPromises();
-    expect(wrapper.find("table").text()).toContain("S11");
-    await inTable(wrapper, "Back to previous")[0]!.trigger("click");
-    await flushPromises();
-    expect(wrapper.find("table").text()).not.toContain("S11");
-    expect(inTable(wrapper, "Back to previous")).toHaveLength(0);
+  it("names each level in the header, and adds one from the picker", async () => {
+    const { wrapper } = await mountSample({ rows: [dimension("design")] });
+    await button(wrapper, "Add level").trigger("click");
+    await button(wrapper, "Pick a dimension").trigger("click");
+    await button(wrapper, "Subpopulations").trigger("click");
+    await button(wrapper, "Status").trigger("click");
+    expect(wrapper.emitted("update:panel")).toEqual([
+      [pivotPanel({ rows: levels, columns: undefined })],
+    ]);
   });
 
-  it("offers no paging for a level whose parent row the top-level zoom hides", async () => {
-    const wrapper = mountPanel(
-      fakeCube({
-        designs: manyDesigns,
-        total: 105,
-        withValueDesign: 100,
-        countries: eleven,
-      }).query,
-      {
-        panel: pivotPanel({
+  it("removes a level from its header, and keeps the last one", async () => {
+    const { wrapper } = await mountSample({
+      selected: { rows: ["Cohort"], columns: [] },
+    });
+    await button(wrapper, "Remove level design").trigger("click");
+    expect(wrapper.emitted("update:panel")).toEqual([
+      [
+        pivotPanel({
+          rows: [levels[1]!],
           columns: undefined,
-          expanded: overlapUnder("A"),
+          selected: { rows: [], columns: [] },
         }),
+      ],
+    ]);
+    await wrapper.setProps({
+      panel: pivotPanel({ rows: [levels[0]!], columns: undefined }),
+    });
+    await flushPromises();
+    expect(
+      wrapper.findAll("button").some((b) => b.text().startsWith("Remove level"))
+    ).toBe(false);
+  });
+
+  it("pages a level for every parent at once, in label order, with no limit in the query, and starts again on a filter change", async () => {
+    const { sent, wrapper } = await mountSample({
+      rows: [dimension("design"), dimension("countries")],
+      order: "label",
+    });
+    const under = (parent: string) => {
+      const rows = wrapper.findAll("tbody tr");
+      const from = rows.findIndex((tr) =>
+        tr.find("th").text().includes(parent)
+      );
+      const labels: string[] = [];
+      for (const tr of rows.slice(from + 1)) {
+        if (!tr.find("th").attributes("style")?.includes("2rem")) break;
+        labels.push(tr.find("th").text());
       }
+      return labels.filter((label) => !label.startsWith("none"));
+    };
+    expect(under("Cohort")).toHaveLength(10);
+    expect(under("Case-control")).toHaveLength(9);
+    await button(wrapper, "Show more countries").trigger("click");
+    await flushPromises();
+    expect(under("Cohort")).toHaveLength(11);
+    expect(under("Case-control")).toHaveLength(9);
+    const level = sent.find(
+      (text) => text.includes("countries") && text.includes("design{name")
+    )!;
+    expect(level).toContain("orderby:[{countries:{label:ASC,name:ASC}}]");
+    expect(level).not.toContain("limit");
+    await wrapper.setProps({ filter: { design: { _is_null: false } } });
+    await flushPromises();
+    expect(under("Cohort")).toHaveLength(10);
+  });
+
+  it("gives the rest of a level its parent's own count, with none from what the parent lacks", async () => {
+    const { wrapper } = await mountSample({
+      rows: [dimension("design"), dimension("status")],
+    });
+    const parent = await countOf('{design:{name:{equals:"Cohort"}}}');
+    const withStatus = await countOf(
+      '{_and:[{design:{name:{equals:"Cohort"}}},{status:{_is_null:false}}]}'
     );
-    await flushPromises();
-    await zoomRows(wrapper);
-    expect(
-      wrapper.findAll("tbody th").some((th) => th.text().endsWith("K"))
-    ).toBe(true);
-    expect(inTable(wrapper, "Show more")).toHaveLength(0);
-    expect(inTable(wrapper, "Back to previous")).toHaveLength(0);
-  });
-
-  it("asks for no stale page after a filter change that clears a paged level", async () => {
-    const { sent, query } = fakeCube({
-      designs: manyDesigns,
-      total: 105,
-      withValueDesign: 100,
-      countries: eleven,
-    });
-    const wrapper = mountPanel(query, {
-      panel: pivotPanel({ columns: undefined, expanded: overlapUnder("A") }),
-    });
-    await flushPromises();
-    await inTable(wrapper, "Show more")[0]!.trigger("click");
-    await flushPromises();
-    await zoomRows(wrapper);
-    const before = sent.length;
-    await wrapper.setProps({ filter: { status: { name: { equals: "X" } } } });
-    await flushPromises();
-    expect(
-      sent
-        .slice(before)
-        .filter(
-          (text) =>
-            text.includes("{design:{name:ASC}}") && /offset:10/.test(text)
-        )
-    ).toEqual([]);
-  });
-});
-
-describe("nesting", () => {
-  it("shows sub-rows indented under the parent with the node counts and none, keeping the parent's columns", async () => {
-    const { sent, query } = fakeCube();
-    const wrapper = mountPanel(query, {
-      panel: pivotPanel({ expanded: expandA }),
-    });
-    await flushPromises();
-    expect(grid(wrapper).slice(0, 5)).toEqual([
-      [
-        "A",
-        "25 collections",
-        "5 collections",
-        "10 collections",
-        "40 collections",
-      ],
-      [
-        "Open",
-        "3 collections · 4 subpopulations",
-        "2 collections · 2 subpopulations",
-        "–",
-        "20 collections",
-      ],
-      [
-        "Closed",
-        "5 collections · 9 subpopulations",
-        "–",
-        "–",
-        "10 collections",
-      ],
-      [`none ${NONE_HINT}`, "–", "–", "–", "10 collections"],
-      ["B", "10 collections", "–", "8 collections", "30 collections"],
-    ]);
-    const parent = wrapper.find("tbody tr th");
-    expect(parent.find("button .sr-only").text()).toBe("Collapse A");
-    expect(
-      wrapper.findAll("tbody tr")[1]!.find("th").attributes("style")
-    ).toContain("padding-left: 2rem");
-    const subTop = sent.find((text) =>
-      text.includes("{subpopulations:{status:{name:ASC}}}")
-    )!;
-    expect(subTop).toContain('design:{name:{equals:"A"}}');
-    const subCells = sent.find(
-      (text) =>
-        text.includes("_count subpopulations(") && !text.includes("orderby")
-    )!;
-    expect(subCells).toContain("countries{name label}");
-    expect(subCells).toContain('design:{name:{equals:"A"}}');
-  });
-
-  it("shows none under a list as text with the reason in view, so it cannot be selected or expanded", async () => {
-    const wrapper = mountPanel(fakeCube().query, {
-      panel: pivotPanel({ expanded: expandA }),
-    });
-    await flushPromises();
-    const none = wrapper.findAll("tbody tr")[3]!;
-    expect(none.find("th button").exists()).toBe(false);
-    expect(none.find("th").text()).toMatch(/Cannot be selected/);
-  });
-
-  it("gives a sub-level that splits its roots a rest and none, with cells from the level's own column totals", async () => {
-    const wrapper = mountPanel(fakeCube().query, {
-      panel: pivotPanel({
-        expanded: [{ at: ["B"], by: dimension("status") }],
-      }),
-    });
-    await flushPromises();
-    const rows = grid(wrapper);
-    expect(rows.slice(1, 4)).toEqual([
-      ["B", "10 collections", "–", "8 collections", "30 collections"],
-      ["S1", "6 collections", "–", "–", "6 collections"],
-      ["S2", "2 collections", "–", "–", "5 collections"],
-    ]);
-    expect(rows.slice(12, 14)).toEqual([
-      ["Other groups", "2 collections", "–", "–", "1 collection"],
-      ["none", "–", "–", "–", "2 collections"],
-    ]);
-    expect(wrapper.findAll("tbody button[data-zoom]")).toHaveLength(1);
-  });
-
-  it("offers a sub-row only the dimension picker, because its selection has no place in the panel", async () => {
-    const wrapper = mountPanel(fakeCube().query, {
-      panel: pivotPanel({ expanded: expandA }),
-    });
-    await flushPromises();
-    await wrapper
-      .findAll("tbody tr")[1]!
-      .find("button[aria-haspopup]")
-      .trigger("click");
-    const menu = wrapper.findAll("tbody tr")[1]!.findAll("th [id] button");
-    expect(menu.map((item) => item.text())).toEqual(["Pick a dimension"]);
-  });
-
-  it("opens the dimension picker from + and expands the row through the picked dimension", async () => {
-    const wrapper = mountPanel(fakeCube().query);
-    await flushPromises();
-    await wrapper.find("tbody th button").trigger("click");
-    await button(wrapper, "Pick a dimension").trigger("click");
-    await button(wrapper, "Subpopulations").trigger("click");
-    await button(wrapper, "Status").trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [pivotPanel({ expanded: expandA })],
-    ]);
-  });
-
-  const nested: PivotPanel["expanded"] = [
-    ...expandA,
-    { at: ["A", "Open"], by: dimension("subpopulations", "status") },
-    { at: ["B"], by: dimension("status") },
-  ];
-
-  it("collapses a row and its descendants from the − button", async () => {
-    const wrapper = mountPanel(fakeCube().query, {
-      panel: pivotPanel({ expanded: nested }),
-    });
-    await flushPromises();
-    await wrapper.find("tbody tr th button").trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [pivotPanel({ expanded: [nested[2]!] })],
-    ]);
-  });
-
-  it("drops the descendants of a row when a new dimension is picked for it", async () => {
-    const wrapper = mountPanel(fakeCube().query, {
-      panel: pivotPanel({ expanded: nested }),
-    });
-    await flushPromises();
-    await wrapper.find("tbody tr th button[aria-haspopup]").trigger("click");
-    await button(wrapper, "Pick a dimension").trigger("click");
-    await button(wrapper, "Subpopulations").trigger("click");
-    await button(wrapper, "Status").trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [pivotPanel({ expanded: [nested[2]!, nested[0]!] })],
-    ]);
+    const rows = wrapper.findAll("tbody tr");
+    const from = rows.findIndex((tr) =>
+      tr.find("th").text().includes("Cohort")
+    );
+    const none = rows
+      .slice(from + 1)
+      .find((tr) => tr.find("th").text().startsWith("none"));
+    const lacking = parent - withStatus;
+    expect(none?.find("td").text()).toBe(
+      `${lacking} collection${lacking === 1 ? "" : "s"}`
+    );
   });
 });

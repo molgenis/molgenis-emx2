@@ -4,10 +4,7 @@ import {
   andFilters,
   hasValueFilter,
   hasListNode,
-  parentTopFilters,
-  parentNodeFilters,
   type CubeFilter,
-  type ICubeParent,
 } from "./filter";
 import { isListColumn } from "./dimension";
 import { leafKind, leafTail, splitLeaf, termOrder } from "./leaf";
@@ -18,7 +15,6 @@ export interface ICubeQueryOptions {
   filter?: CubeFilter;
   offset?: number;
   order?: CubeOrder;
-  parents?: ICubeParent[];
 }
 
 export function toGraphqlLiteral(value: unknown): string {
@@ -40,39 +36,37 @@ export function buildCubeQuery(
   const { leaf } = splitLeaf(columns);
   const tail = leafTail(leaf);
   const years = leafKind(leaf.columnType) === "date";
-  const parents = options.parents ?? [];
   const selection = newSelection();
   addPath(selection, columns, tail, (depth) => [
     years ? undefined : hasValueFilter(columns.slice(depth + 1)),
-    ...parentNodeFilters(columns, depth, parents),
   ]);
   const body = `_count ${renderSelection(selection, false)}`;
-  const parentFilters = parentTopFilters(parents, [columns]);
-  if (years) {
-    return cube(
-      rootTableId,
-      andFilters(options.filter, ...parentFilters),
-      "",
-      body
-    );
-  }
+  if (years) return cube(rootTableId, options.filter, "", body);
   const listed = hasListNode(columns);
   const filter = andFilters(
     options.filter,
-    ...parentFilters,
     listed ? undefined : hasValueFilter(columns)
   );
   const offset = options.offset ?? 0;
-  const byLabel = options.order === "label";
-  const byValue = order(
-    columns.map((column) => column.id),
-    tail ? termOrder(leaf, byLabel) : "ASC"
-  );
-  const sort = byLabel ? byValue : `{_count:DESC},${byValue}`;
   const window = listed
     ? `limit:${offset + CUBE_PAGE_SIZE + 2},offset:0`
     : `limit:${CUBE_PAGE_SIZE + 1},offset:${offset}`;
-  return cube(rootTableId, filter, `orderby:[${sort}],${window}`, body);
+  return cube(
+    rootTableId,
+    filter,
+    `orderby:[${orderBy(columns, options.order)}],${window}`,
+    body
+  );
+}
+
+export function orderBy(columns: IColumn[], order: CubeOrder = "count") {
+  const { leaf } = splitLeaf(columns);
+  const byLabel = order === "label";
+  const byValue = nested(
+    columns.map((column) => column.id),
+    leafTail(leaf) ? termOrder(leaf, byLabel) : "ASC"
+  );
+  return byLabel ? byValue : `{_count:DESC},${byValue}`;
 }
 
 export function buildTotalQuery(
@@ -97,15 +91,17 @@ export const newSelection = (): ISelectionNode => ({
 export function addPath(
   top: ISelectionNode,
   columns: IColumn[],
-  tail: string,
+  tail: string | null,
   listFilters: (depth: number) => (CubeFilter | undefined)[]
 ) {
   let node = top;
-  columns.forEach((column, depth) => {
-    const child = node.children.get(column.id) ?? newSelection();
+  for (const [depth, column] of columns.entries()) {
+    const known = node.children.get(column.id);
+    if (tail === null && !known) return;
+    const child = known ?? newSelection();
     node.children.set(column.id, child);
     if (depth === columns.length - 1) {
-      child.tail = tail;
+      if (tail !== null) child.tail = tail;
       return;
     }
     if (isListColumn(column)) {
@@ -114,7 +110,7 @@ export function addPath(
       }
     }
     node = child;
-  });
+  }
 }
 
 export function renderSelection(
@@ -132,9 +128,9 @@ export function renderSelection(
     .join(" ");
 }
 
-function order(ids: string[], leafOrder: string): string {
+function nested(ids: string[], leafOrder: string): string {
   const [head, ...rest] = ids;
-  return `{${head}:${rest.length === 0 ? leafOrder : order(rest, leafOrder)}}`;
+  return `{${head}:${rest.length === 0 ? leafOrder : nested(rest, leafOrder)}}`;
 }
 
 function cube(

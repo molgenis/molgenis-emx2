@@ -15,10 +15,9 @@ const panels: ICubePanel[] = [
   {
     id: "p2",
     kind: "pivot",
-    rows: { rootTableId: "Collections", path: ["design"] },
+    rows: [{ rootTableId: "Collections", path: ["design"] }],
     columns: { rootTableId: "Collections", path: ["countries"] },
     order: "count",
-    expanded: [],
     selected: { rows: [], columns: ["Netherlands"] },
   },
 ];

@@ -25,10 +25,12 @@ const linked: ICubePanel[] = [
   {
     id: "p2",
     kind: "pivot",
-    rows: { rootTableId: "Collections", path: ["design"] },
+    rows: [
+      { rootTableId: "Collections", path: ["design"] },
+      { rootTableId: "Collections", path: ["subpopulations", "status"] },
+    ],
     columns: { rootTableId: "Collections", path: ["countries"] },
     order: "count",
-    expanded: [],
     selected: { rows: [], columns: [] },
   },
 ];

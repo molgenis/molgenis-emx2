@@ -13,15 +13,12 @@ const chart = {
 const pivot = {
   id: "p2",
   kind: "pivot",
-  rows: { rootTableId: "Collections", path: ["design"] },
+  rows: [
+    { rootTableId: "Collections", path: ["design"] },
+    { rootTableId: "Collections", path: ["subpopulations", "countries"] },
+  ],
   columns: { rootTableId: "Collections", path: ["countries"] },
   order: "label",
-  expanded: [
-    {
-      at: ["Longitudinal"],
-      by: { rootTableId: "Collections", path: ["subpopulations", "countries"] },
-    },
-  ],
   selected: { rows: [], columns: [null] },
 };
 
@@ -46,6 +43,23 @@ describe("parsePanels", () => {
     ).toEqual([chart, { ...pivot, order: "count" }]);
   });
 
+  it("opens a pivot from an older URL: one row dimension becomes one level, and expanded is dropped", () => {
+    const { rows: _, ...rest } = pivot;
+    const older = {
+      ...rest,
+      rows: { rootTableId: "Collections", path: ["design"] },
+      expanded: [
+        {
+          at: ["Longitudinal"],
+          by: { rootTableId: "Collections", path: ["subpopulations"] },
+        },
+      ],
+    };
+    expect(parsePanels([older])).toEqual([
+      { ...rest, rows: [{ rootTableId: "Collections", path: ["design"] }] },
+    ]);
+  });
+
   it("accepts a pivot without a column dimension", () => {
     const { columns: _, ...rows } = pivot;
     expect(parsePanels([rows])).toEqual([rows]);
@@ -61,10 +75,8 @@ describe("parsePanels", () => {
       { ...chart, dimension: { ...chart.dimension, path: [] } },
     ],
     ["a pivot without selected rows", { ...pivot, selected: {} }],
-    [
-      "a pivot with a broken expanded entry",
-      { ...pivot, expanded: [{ at: [] }] },
-    ],
+    ["a pivot with no row level", { ...pivot, rows: [] }],
+    ["a pivot with a broken row level", { ...pivot, rows: [{ path: [] }] }],
   ])("drops %s, keeps the valid panel beside it and reports", (_, bad) => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(parsePanels([bad, chart])).toEqual([chart]);
