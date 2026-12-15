@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.STRING;
+import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.Constants.MG_DRAFT;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -41,7 +42,7 @@ class ParquetApiTest extends ApiTestBase {
         .getTable(TABLE_NAME)
         .insert(row("name", "cat", "legs", 4), row("name", "bird", "legs", 2));
 
-    login("admin", "admin");
+    login(ADMIN_USER, "admin");
   }
 
   @Test
