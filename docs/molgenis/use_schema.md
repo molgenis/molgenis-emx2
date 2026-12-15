@@ -247,8 +247,9 @@ example as cards on the page of another record.
 
 When more than one column has the display `title`, the first by position is the title.
 
-When any column of a table has one of these values, a row of that table in a list shows only
-those columns. A table that sets only `title` loses the default description and detail
+When any column of a table has one of these values other than `hidden`, a row of that table in
+a list shows only those columns. A table that sets only `hidden` keeps the default columns, without
+the hidden ones. A table that sets only `title` loses the default description and detail
 columns, so set `description` and `detail` too.
 
 **The layout of a nested list.** These values apply to a `ref`, `ref_array`, `refback`,
