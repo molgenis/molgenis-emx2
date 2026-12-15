@@ -176,7 +176,7 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({});
   });
 
-  test("it should return no error for a valid hyperlink", () => {
+  test("it should return no error for localhost URL", () => {
     const rowData = { hyperlink: "http://localhost:8080/" };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
@@ -185,7 +185,7 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({});
   });
 
-  test("it should return no error for a valid hyperlink", () => {
+  test("it should return no error for hyperlink with valid characters", () => {
     const rowData = {
       hyperlink: "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()",
     };
@@ -196,7 +196,7 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({});
   });
 
-  test("it should return an error for an invalid hyperlink", () => {
+  test("it should return an error for a hyperlink without TLD", () => {
     const rowData = { hyperlink: "test" };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
@@ -205,7 +205,7 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({ hyperlink: "Invalid hyperlink" });
   });
 
-  test("it should return an error for an invalid hyperlink", () => {
+  test("it should return an error for a hyperlink with invalid characters", () => {
     const rowData = { hyperlink: "https://test.com/{invalid_brackets}" };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
@@ -214,7 +214,7 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({ hyperlink: "Invalid hyperlink" });
   });
 
-  test("it should return an error for an invalid hyperlink", () => {
+  test("it should return an error for a hyperlink with spaces", () => {
     const rowData = { hyperlink: "https://test.com/no space allowed" };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
@@ -223,7 +223,7 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({ hyperlink: "Invalid hyperlink" });
   });
 
-  test("it should return no error for a valid email address array array", () => {
+  test("it should return no error for a valid email address array", () => {
     const rowData = { email: ["blaat@blabla.bla", "bla2@blabla.bla"] };
     const metadata = {
       columns: [{ id: "email", columnType: "EMAIL_ARRAY" }],
