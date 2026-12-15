@@ -201,4 +201,66 @@ describe("DimensionPicker", () => {
     await nextTick();
     expect(items(wrapper)).toEqual([]);
   });
+
+  describe("search", () => {
+    const search = (wrapper: Picker) =>
+      wrapper.find<HTMLInputElement>("input[type=search]");
+
+    it("filters the columns shown by label, ignoring case", async () => {
+      const wrapper = await open(
+        mountPicker([status, countries, ref("subpopulations", [countries])])
+      );
+      await search(wrapper).setValue("COUN");
+      expect(items(wrapper)).toEqual(["Countries"]);
+    });
+
+    it("says so when no column matches", async () => {
+      const wrapper = await open(mountPicker([status]));
+      await search(wrapper).setValue("zzz");
+      expect(items(wrapper)).toEqual([]);
+      expect(wrapper.text()).toContain("No results found");
+    });
+
+    it("clears when the user goes into a ref and back through the breadcrumb", async () => {
+      const wrapper = await open(
+        mountPicker([status, ref("subpopulations", [countries, status])])
+      );
+      await search(wrapper).setValue("subp");
+      await button(wrapper, "Subpopulations").trigger("click");
+      expect(search(wrapper).element.value).toBe("");
+      expect(items(wrapper)).toContain("Countries");
+
+      await search(wrapper).setValue("coun");
+      await button(wrapper, "Collections").trigger("click");
+      expect(search(wrapper).element.value).toBe("");
+      expect(items(wrapper)).toEqual(["Status", "Subpopulations"]);
+    });
+  });
+
+  it("shows each column's type in plain words after its label", async () => {
+    const wrapper = await open(
+      mountPicker([
+        countries,
+        { ...status, columnType: "BOOL" },
+        { ...ref("subpopulations", [countries]), refTableId: "Subpopulations" },
+      ])
+    );
+    expect(wrapper.findAll("[role=group] li").map((li) => li.text())).toEqual([
+      expect.stringMatching(/^Countries\s+list of terms$/),
+      expect.stringMatching(/^Status\s+yes\/no$/),
+      expect.stringMatching(/^Subpopulations\s+links to Subpopulations$/),
+    ]);
+  });
+
+  it("offers a description behind an (i) only for a column that has one", async () => {
+    const wrapper = await open(
+      mountPicker([
+        { ...status, description: "Where the collection stands" },
+        countries,
+      ])
+    );
+    const rows = wrapper.findAll("[role=group] li");
+    expect(rows[0]!.find("button .sr-only").text()).toBe("Read more");
+    expect(rows[1]!.findAll("button")).toHaveLength(1);
+  });
 });
