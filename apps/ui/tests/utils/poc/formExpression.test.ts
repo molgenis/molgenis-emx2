@@ -29,7 +29,12 @@ function errorOf(text: string): string {
 
 describe("formExpression", () => {
   it("evaluates comparisons, and/or/not, in and empty", () => {
-    const row = { sex: "female", pregnant: true, weeks: 12, usesMedication: null };
+    const row = {
+      sex: "female",
+      pregnant: true,
+      weeks: 12,
+      usesMedication: null,
+    };
     expect(check('sex = "female" and pregnant = yes', row)).toBe(true);
     expect(check('sex = "FEMALE"', row)).toBe(true);
     expect(check("weeks > 10 and weeks <= 12", row)).toBe(true);
@@ -46,21 +51,29 @@ describe("formExpression", () => {
 
   it("explains mistakes in plain words", () => {
     expect(errorOf('sex == "female"')).toBe('Use "=" instead of "==".');
-    expect(errorOf("pregnant = yes && weeks > 0")).toContain('Use "and" or "or"');
+    expect(errorOf("pregnant = yes && weeks > 0")).toContain(
+      'Use "and" or "or"'
+    );
     expect(errorOf("uses medication = yes")).toBe(
       "Put a field name with spaces between backticks: `uses medication`."
     );
-    expect(errorOf("weks > 1")).toBe('There is no field "weks". Did you mean "weeks"?');
+    expect(errorOf("weks > 1")).toBe(
+      'There is no field "weks". Did you mean "weeks"?'
+    );
     expect(errorOf('sex = "female')).toContain("no closing");
-    expect(errorOf("sex =")).toBe("Expected a field or a value but the condition ended.");
+    expect(errorOf("sex =")).toBe(
+      "Expected a field or a value but the condition ended."
+    );
   });
 
   it("can be written as an EMX2 visible expression", () => {
-    expect(toJavaScript(parseExpression('sex = "female" and pregnant = yes', columns))).toBe(
-      '(sex === "female" && pregnant === true)'
-    );
-    expect(toJavaScript(parseExpression("`uses medication` = yes", columns))).toBe(
-      "usesMedication === true"
-    );
+    expect(
+      toJavaScript(
+        parseExpression('sex = "female" and pregnant = yes', columns)
+      )
+    ).toBe('(sex === "female" && pregnant === true)');
+    expect(
+      toJavaScript(parseExpression("`uses medication` = yes", columns))
+    ).toBe("usesMedication === true");
   });
 });

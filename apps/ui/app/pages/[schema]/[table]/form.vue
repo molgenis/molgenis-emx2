@@ -47,14 +47,20 @@ const formValues = ref<Record<string, any>>(getInitialFormValues(metadata));
 const form = useForm(metadata, formValues, () => ({}));
 
 const savedDefinitionText = ref<string>(await fetchDefinitionText());
-const definitionText = ref<string>(savedDefinitionText.value || (editMode ? EXAMPLE_DEFINITION : ""));
+const definitionText = ref<string>(
+  savedDefinitionText.value || (editMode ? EXAMPLE_DEFINITION : "")
+);
 const definitionMessage = ref<string>("");
 
 const parsed = computed(() =>
-  definitionText.value.trim() ? parseFormDefinition(definitionText.value, metadata) : undefined
+  definitionText.value.trim()
+    ? parseFormDefinition(definitionText.value, metadata)
+    : undefined
 );
 const definition = computed<IFormDefinition | undefined>(() =>
-  parsed.value && parsed.value.errors.length === 0 ? parsed.value.definition : undefined
+  parsed.value && parsed.value.errors.length === 0
+    ? parsed.value.definition
+    : undefined
 );
 
 const currentStepId = ref<string>("");
@@ -65,9 +71,19 @@ const saved = ref<boolean>(false);
 const saving = ref<boolean>(false);
 
 async function fetchDefinitionText(): Promise<string> {
-  const data = await fetchGraphql(schemaId, "{_schema{tables{id settings{key value}}}}", {});
-  const table = data._schema.tables.find((candidate: { id: string }) => candidate.id === tableId);
-  return table?.settings?.find((setting: { key: string }) => setting.key === FORM_SETTING)?.value ?? "";
+  const data = await fetchGraphql(
+    schemaId,
+    "{_schema{tables{id settings{key value}}}}",
+    {}
+  );
+  const table = data._schema.tables.find(
+    (candidate: { id: string }) => candidate.id === tableId
+  );
+  return (
+    table?.settings?.find(
+      (setting: { key: string }) => setting.key === FORM_SETTING
+    )?.value ?? ""
+  );
 }
 
 async function saveDefinition() {
@@ -76,12 +92,16 @@ async function saveDefinition() {
     await fetchGraphql(
       schemaId,
       "mutation($settings:[MolgenisSettingsInput]){change(settings:$settings){message}}",
-      { settings: [{ tableId, key: FORM_SETTING, value: definitionText.value }] }
+      {
+        settings: [{ tableId, key: FORM_SETTING, value: definitionText.value }],
+      }
     );
     savedDefinitionText.value = definitionText.value;
     definitionMessage.value = "The form definition is saved.";
   } catch (error) {
-    definitionMessage.value = `Could not save the form definition: ${(error as Error).message}`;
+    definitionMessage.value = `Could not save the form definition: ${
+      (error as Error).message
+    }`;
   }
 }
 
@@ -91,14 +111,19 @@ function isModelVisible(column: IColumn): boolean {
 
 function stepsFromSections(): IStepView[] {
   return form.sections.value.map((section) => {
-    const sectionColumn = metadata.columns.find((column) => column.id === section.id);
+    const sectionColumn = metadata.columns.find(
+      (column) => column.id === section.id
+    );
     return {
       id: section.id,
       title: section.id === "mg_top_of_form" ? metadata.label : section.label,
       intro: sectionColumn?.description,
       visible: unref(section.isVisible) !== false,
       fields: form.visibleColumns.value
-        .filter((column) => column.section === section.id && column.columnType !== "SECTION")
+        .filter(
+          (column) =>
+            column.section === section.id && column.columnType !== "SECTION"
+        )
         .map((column) => ({ column, hiddenByForm: false })),
     };
   });
@@ -109,8 +134,11 @@ function stepsFromDefinition(formDefinition: IFormDefinition): IStepView[] {
   return formDefinition.steps.map((step, index) => {
     const stepVisible = !step.showIf || evaluate(step.showIf, values);
     const fields = step.fields.map((field) => {
-      const column = metadata.columns.find((candidate) => candidate.id === field.id)!;
-      const hiddenByForm = !stepVisible || (!!field.showIf && !evaluate(field.showIf, values));
+      const column = metadata.columns.find(
+        (candidate) => candidate.id === field.id
+      )!;
+      const hiddenByForm =
+        !stepVisible || (!!field.showIf && !evaluate(field.showIf, values));
       return {
         column: {
           ...column,
@@ -124,7 +152,11 @@ function stepsFromDefinition(formDefinition: IFormDefinition): IStepView[] {
       id: `step-${index}`,
       title: step.title,
       intro: step.intro,
-      visible: stepVisible && fields.some((field) => !field.hiddenByForm && isModelVisible(field.column)),
+      visible:
+        stepVisible &&
+        fields.some(
+          (field) => !field.hiddenByForm && isModelVisible(field.column)
+        ),
       fields: fields.filter((field) => isModelVisible(field.column)),
     };
   });
@@ -133,21 +165,30 @@ function stepsFromDefinition(formDefinition: IFormDefinition): IStepView[] {
 const allSteps = computed<IStepView[]>(() =>
   definition.value ? stepsFromDefinition(definition.value) : stepsFromSections()
 );
-const steps = computed<IStepView[]>(() => allSteps.value.filter((step) => step.visible));
+const steps = computed<IStepView[]>(() =>
+  allSteps.value.filter((step) => step.visible)
+);
 
 const currentIndex = computed<number>(() => {
-  const index = steps.value.findIndex((step) => step.id === currentStepId.value);
+  const index = steps.value.findIndex(
+    (step) => step.id === currentStepId.value
+  );
   return index >= 0 ? index : 0;
 });
-const currentStep = computed<IStepView | undefined>(() => steps.value[currentIndex.value]);
-const isLastStep = computed<boolean>(() => currentIndex.value === steps.value.length - 1);
+const currentStep = computed<IStepView | undefined>(
+  () => steps.value[currentIndex.value]
+);
+const isLastStep = computed<boolean>(
+  () => currentIndex.value === steps.value.length - 1
+);
 const shownFields = computed<IStepField[]>(
   () => currentStep.value?.fields.filter((field) => !field.hiddenByForm) ?? []
 );
 
 function errorCount(step: IStepView): number {
   return step.fields.filter(
-    (field) => !field.hiddenByForm && form.visibleColumnErrors.value[field.column.id]
+    (field) =>
+      !field.hiddenByForm && form.visibleColumnErrors.value[field.column.id]
   ).length;
 }
 
@@ -198,13 +239,17 @@ async function submit() {
   if (!form.isValid()) {
     const invalid = Object.keys(form.visibleColumnErrors.value);
     const stepIndex = steps.value.findIndex((step) =>
-      step.fields.some((field) => !field.hiddenByForm && invalid.includes(field.column.id))
+      step.fields.some(
+        (field) => !field.hiddenByForm && invalid.includes(field.column.id)
+      )
     );
     if (stepIndex >= 0) {
       goTo(stepIndex);
       stepMessage.value = "Some answers in this step are not complete yet.";
     } else {
-      stepMessage.value = `The answers cannot be saved, because these fields are required but not in the form: ${invalid.join(", ")}. Ask the datamanager to fix the form.`;
+      stepMessage.value = `The answers cannot be saved, because these fields are required but not in the form: ${invalid.join(
+        ", "
+      )}. Ask the datamanager to fix the form.`;
     }
     return;
   }
@@ -221,7 +266,8 @@ async function submit() {
 
 function startAgain() {
   const initial = getInitialFormValues(metadata);
-  for (const key of Object.keys(form.values.value)) delete form.values.value[key];
+  for (const key of Object.keys(form.values.value))
+    delete form.values.value[key];
   Object.assign(form.values.value, initial);
   saved.value = false;
   visitedStepIds.value = new Set();
@@ -240,13 +286,19 @@ const serverEquivalents = computed<string[]>(() =>
 
 <template>
   <Container :wide="editMode">
-    <PageHeader :title="definition?.title ?? metadata.label ?? tableId" align="left" />
+    <PageHeader
+      :title="definition?.title ?? metadata.label ?? tableId"
+      align="left"
+    />
 
-    <div :class="editMode ? 'grid grid-cols-[minmax(24rem,2fr)_3fr] gap-8' : ''">
+    <div
+      :class="editMode ? 'grid grid-cols-[minmax(24rem,2fr)_3fr] gap-8' : ''"
+    >
       <section v-if="editMode" id="poc-definition-editor" class="text-title">
         <h2 class="font-display text-heading-3xl mb-2">Form definition</h2>
         <p class="text-body-sm mb-2">
-          Steps, conditions and help texts on top of the data model. The preview on the right updates while you type.
+          Steps, conditions and help texts on top of the data model. The preview
+          on the right updates while you type.
         </p>
         <textarea
           v-model="definitionText"
@@ -254,15 +306,29 @@ const serverEquivalents = computed<string[]>(() =>
           class="w-full h-[28rem] font-mono text-body-sm border rounded p-3 text-black"
           spellcheck="false"
         />
-        <ul v-if="parsed?.errors.length" id="poc-definition-errors" class="text-invalid my-2">
+        <ul
+          v-if="parsed?.errors.length"
+          id="poc-definition-errors"
+          class="text-invalid my-2"
+        >
           <li v-for="(problem, index) in parsed.errors" :key="index">
-            <span v-if="problem.line">Line {{ problem.line }}: </span>{{ problem.message }}
+            <span v-if="problem.line">Line {{ problem.line }}: </span
+            >{{ problem.message }}
           </li>
         </ul>
-        <ul v-if="parsed?.warnings.length" id="poc-definition-warnings" class="text-title my-2">
-          <li v-for="(problem, index) in parsed.warnings" :key="index">⚠ {{ problem.message }}</li>
+        <ul
+          v-if="parsed?.warnings.length"
+          id="poc-definition-warnings"
+          class="text-title my-2"
+        >
+          <li v-for="(problem, index) in parsed.warnings" :key="index">
+            ⚠ {{ problem.message }}
+          </li>
         </ul>
-        <p v-if="parsed && !parsed.errors.length && !parsed.warnings.length" class="text-valid my-2">
+        <p
+          v-if="parsed && !parsed.errors.length && !parsed.warnings.length"
+          class="text-valid my-2"
+        >
           No problems found.
         </p>
         <div class="flex gap-4 my-4">
@@ -270,12 +336,21 @@ const serverEquivalents = computed<string[]>(() =>
             type="primary"
             size="small"
             label="Save definition"
-            :disabled="!!parsed?.errors.length || definitionText === savedDefinitionText"
+            :disabled="
+              !!parsed?.errors.length || definitionText === savedDefinitionText
+            "
             @click="saveDefinition"
           />
-          <Button type="secondary" size="small" label="Use example" @click="definitionText = EXAMPLE_DEFINITION" />
+          <Button
+            type="secondary"
+            size="small"
+            label="Use example"
+            @click="definitionText = EXAMPLE_DEFINITION"
+          />
         </div>
-        <p v-if="definitionMessage" id="poc-definition-message">{{ definitionMessage }}</p>
+        <p v-if="definitionMessage" id="poc-definition-message">
+          {{ definitionMessage }}
+        </p>
         <details v-if="serverEquivalents.length" class="text-body-sm mt-4">
           <summary>Conditions as EMX2 expressions (for the server)</summary>
           <ul class="font-mono">
@@ -287,7 +362,11 @@ const serverEquivalents = computed<string[]>(() =>
       <div>
         <div v-if="saved" id="poc-form-saved" class="text-title">
           <p class="mb-6 text-heading-xl">Thank you. Your answers are saved.</p>
-          <Button type="primary" label="Fill in another one" @click="startAgain" />
+          <Button
+            type="primary"
+            label="Fill in another one"
+            @click="startAgain"
+          />
         </div>
 
         <div v-else class="grid grid-cols-[12rem_1fr] gap-8 text-title">
@@ -296,11 +375,16 @@ const serverEquivalents = computed<string[]>(() =>
               <button
                 class="text-left w-full px-3 py-2 rounded"
                 :class="{
-                  'bg-button-primary text-button-primary': index === currentIndex,
-                  'underline': index !== currentIndex && visitedStepIds.has(step.id),
-                  'opacity-60 cursor-default': index !== currentIndex && !visitedStepIds.has(step.id),
+                  'bg-button-primary text-button-primary':
+                    index === currentIndex,
+                  underline:
+                    index !== currentIndex && visitedStepIds.has(step.id),
+                  'opacity-60 cursor-default':
+                    index !== currentIndex && !visitedStepIds.has(step.id),
                 }"
-                :disabled="index !== currentIndex && !visitedStepIds.has(step.id)"
+                :disabled="
+                  index !== currentIndex && !visitedStepIds.has(step.id)
+                "
                 @click="goTo(index)"
               >
                 {{ index + 1 }}. {{ step.title }}
@@ -310,24 +394,55 @@ const serverEquivalents = computed<string[]>(() =>
           </ol>
 
           <section class="bg-content rounded p-10">
-            <p class="text-body-sm mb-2">Step {{ currentIndex + 1 }} of {{ steps.length }}</p>
-            <h2 class="font-display text-heading-4xl mb-2">{{ currentStep?.title }}</h2>
-            <p v-if="currentStep?.intro" id="poc-step-intro" class="mb-8">{{ currentStep.intro }}</p>
+            <p class="text-body-sm mb-2">
+              Step {{ currentIndex + 1 }} of {{ steps.length }}
+            </p>
+            <h2 class="font-display text-heading-4xl mb-2">
+              {{ currentStep?.title }}
+            </h2>
+            <p v-if="currentStep?.intro" id="poc-step-intro" class="mb-8">
+              {{ currentStep.intro }}
+            </p>
 
             <template v-for="field in shownFields" :key="field.column.id">
-              <h3 v-if="field.column.columnType === 'HEADING'" class="font-display text-heading-2xl pt-6 pb-4">
+              <h3
+                v-if="field.column.columnType === 'HEADING'"
+                class="font-display text-heading-2xl pt-6 pb-4"
+              >
                 {{ field.column.formLabel ?? field.column.label }}
               </h3>
               <FormField v-else :form="form" :column="field.column" />
             </template>
 
-            <p v-if="stepMessage" id="poc-step-message" class="text-invalid mb-4">{{ stepMessage }}</p>
+            <p
+              v-if="stepMessage"
+              id="poc-step-message"
+              class="text-invalid mb-4"
+            >
+              {{ stepMessage }}
+            </p>
             <p v-if="saveError" class="text-invalid mb-4">{{ saveError }}</p>
 
             <div class="flex justify-between mt-6">
-              <Button type="secondary" label="Back" :disabled="currentIndex === 0" @click="goTo(currentIndex - 1)" />
-              <Button v-if="!isLastStep" type="primary" label="Next" @click="next" />
-              <Button v-else type="primary" label="Submit" :disabled="saving || editMode" @click="submit" />
+              <Button
+                type="secondary"
+                label="Back"
+                :disabled="currentIndex === 0"
+                @click="goTo(currentIndex - 1)"
+              />
+              <Button
+                v-if="!isLastStep"
+                type="primary"
+                label="Next"
+                @click="next"
+              />
+              <Button
+                v-else
+                type="primary"
+                label="Submit"
+                :disabled="saving || editMode"
+                @click="submit"
+              />
             </div>
           </section>
         </div>
