@@ -213,7 +213,7 @@ onBeforeUnmount(() => stopMonitor?.());
       :success="success"
     />
 
-    <div v-if="importRunning && !progressVisible" class="mb-2">
+    <div v-if="importRunning" class="mb-2">
       <Message id="import-running">
         <span class="grow ml-2"
           >Import of {{ importFileName }} is running.</span
@@ -227,7 +227,7 @@ onBeforeUnmount(() => stopMonitor?.());
       </Message>
     </div>
 
-    <div v-else-if="importFinished && !progressVisible" class="mb-2">
+    <div v-else-if="importFinished" class="mb-2">
       <Message
         id="import-finished"
         :valid="!importFailed"
