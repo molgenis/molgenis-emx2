@@ -305,12 +305,9 @@ describe("label order", () => {
   it("is chosen from the order control, which offers count and label", async () => {
     const wrapper = mountPanel(statusCube().query);
     await flushPromises();
-    const select = wrapper.find("select");
-    expect(select.findAll("option").map((o) => o.text())).toEqual([
-      "Count",
-      "Label",
-    ]);
-    await select.setValue("label");
+    const offered = wrapper.findAll("[role=option]");
+    expect(offered.map((o) => o.text())).toEqual(["Count", "Label"]);
+    await offered[1]!.trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([[labelPanel()]]);
   });
 
@@ -334,7 +331,7 @@ describe("label order", () => {
       "startDate"
     );
     await flushPromises();
-    expect(wrapper.find("select").exists()).toBe(false);
+    expect(wrapper.find("[role=combobox]").exists()).toBe(false);
   });
 });
 
@@ -413,7 +410,7 @@ describe("table view", () => {
       ["Other groups", "28", "28.0%"],
       ["none", "10", "10.0%"],
     ]);
-    expect(wrapper.find("svg").exists()).toBe(false);
+    expect(wrapper.find(".chart").exists()).toBe(false);
     await button(wrapper, "Show chart").trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([[chartPanel()]]);
   });

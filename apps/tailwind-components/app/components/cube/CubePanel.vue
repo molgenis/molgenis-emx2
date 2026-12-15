@@ -23,6 +23,11 @@ import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
+import Table from "../Table.vue";
+import TableCell from "../TableCell.vue";
+import TableHead from "../TableHead.vue";
+import TableHeadRow from "../TableHeadRow.vue";
+import TableRow from "../TableRow.vue";
 import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
@@ -223,13 +228,7 @@ function share(group: IAxisGroup): string {
 
     <div v-if="error" role="alert">
       <Message :id="`${chartId}-error`" invalid>{{ error }}</Message>
-      <button
-        type="button"
-        class="text-link hover:underline focus-visible:underline"
-        @click="load()"
-      >
-        Try again
-      </button>
+      <Button type="text" size="small" label="Try again" @click="load()" />
     </div>
 
     <template v-else-if="data">
@@ -245,40 +244,39 @@ function share(group: IAxisGroup): string {
         Selected: {{ selectedLabels.join(", ") }}
       </p>
 
-      <table v-if="panel.view === 'table'" class="w-full text-left">
-        <thead>
-          <tr>
-            <th scope="col">Group</th>
-            <th scope="col">Count</th>
-            <th scope="col">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="group in groups" :key="group.key">
-            <td>
-              <button
+      <Table v-if="panel.view === 'table'">
+        <template #head>
+          <TableHeadRow>
+            <TableHead scope="col">Group</TableHead>
+            <TableHead scope="col">Count</TableHead>
+            <TableHead scope="col">Share</TableHead>
+          </TableHeadRow>
+        </template>
+        <template #body>
+          <TableRow v-for="group in groups" :key="group.key" disabled>
+            <TableCell>
+              <Button
                 v-if="group.kind === 'rest' || canSelect(group)"
-                type="button"
-                class="text-link hover:underline focus-visible:underline"
+                type="text"
+                size="tiny"
+                :label="group.label"
                 :aria-pressed="
                   group.kind === 'rest' ? undefined : isSelected(group)
                 "
                 @click="pick(group.key)"
-              >
-                {{ group.label }}
-              </button>
-              <span v-else>
+              />
+              <span v-else class="font-normal text-table-row">
                 {{ group.label }}
                 <span v-if="hintOf(group)" class="block text-sm">{{
                   hintOf(group)
                 }}</span>
               </span>
-            </td>
-            <td>{{ group.count }}</td>
-            <td>{{ share(group) }}</td>
-          </tr>
-        </tbody>
-      </table>
+            </TableCell>
+            <TableCell>{{ group.count }}</TableCell>
+            <TableCell>{{ share(group) }}</TableCell>
+          </TableRow>
+        </template>
+      </Table>
 
       <div v-else class="chart">
         <PieChart

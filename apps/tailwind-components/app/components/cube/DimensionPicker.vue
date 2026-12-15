@@ -7,6 +7,7 @@ import type {
 } from "../../utils/cube/dimensionNodes";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
+import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 
 interface IDimensionPicker {
   nodes: IDimensionNode[];
@@ -112,14 +113,13 @@ function escape() {
             :key="depth"
             class="flex items-center gap-1"
           >
-            <button
+            <Button
               v-if="depth < trail.length"
-              type="button"
-              class="text-link hover:underline focus-visible:underline"
+              type="text"
+              size="tiny"
+              :label="crumb"
               @click="goTo(depth)"
-            >
-              {{ crumb }}
-            </button>
+            />
             <span v-else aria-current="location" class="font-bold">{{
               crumb
             }}</span>
@@ -132,41 +132,39 @@ function escape() {
         </ol>
       </nav>
       <template v-if="columns">
-        <p v-if="columns.length === 0">
-          No dimensions to pick here. You may not be allowed to see counts for
-          this table.
-        </p>
+        <TextNoResultsMessage
+          v-if="columns.length === 0"
+          label="No dimensions to pick here. You may not be allowed to see counts for this table."
+        />
         <ul v-else class="list-none m-0 p-0">
           <li v-for="node in columns" :key="node.id" class="py-1">
-            <button
+            <Button
               v-if="node.kind === 'navigation'"
-              type="button"
-              class="flex items-center gap-1 text-link hover:underline focus-visible:underline text-left"
+              type="text"
+              size="tiny"
+              :label="node.label"
+              icon="caret-right"
+              iconPosition="right"
               @click="enter(node)"
-            >
-              {{ node.label }}
-              <BaseIcon name="caret-right" :width="16" />
-            </button>
-            <button
+            />
+            <Button
               v-else
-              type="button"
-              class="text-link hover:underline focus-visible:underline text-left"
+              type="text"
+              size="tiny"
+              :label="node.label"
               @click="pick(node)"
-            >
-              {{ node.label }}
-            </button>
+            />
           </li>
         </ul>
       </template>
       <div v-else-if="here?.error" class="text-invalid">
         <p role="alert">{{ here.error }}</p>
-        <button
-          type="button"
-          class="text-link hover:underline focus-visible:underline"
+        <Button
+          type="text"
+          size="small"
+          label="Try again"
           @click="emit('expand', trail)"
-        >
-          Try again
-        </button>
+        />
       </div>
       <p v-else role="status">Loading</p>
     </div>

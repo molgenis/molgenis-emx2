@@ -268,7 +268,7 @@ describe("top level", () => {
     });
     await flushPromises();
     expect(
-      wrapper.findAll("[aria-haspopup]").map((button) => button.text())
+      wrapper.findAll("[aria-haspopup=true]").map((button) => button.text())
     ).toEqual([
       "Add level",
       "NL",
@@ -316,13 +316,16 @@ describe("label order", () => {
     });
     await flushPromises();
     expect(wrapper.text()).toContain("Total:");
-    expect(wrapper.find("select").exists()).toBe(false);
+    expect(wrapper.find("[role=combobox]").exists()).toBe(false);
   });
 
   it("changes the order from the control on the panel", async () => {
     const wrapper = mountPanel(labelCube().query);
     await flushPromises();
-    await wrapper.find("select").setValue("label");
+    await wrapper
+      .findAll("[role=option]")
+      .find((option) => option.text() === "Label")!
+      .trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([[labelPanel()]]);
   });
 });

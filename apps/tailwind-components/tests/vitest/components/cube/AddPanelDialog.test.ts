@@ -48,9 +48,13 @@ const choose = async (label: string) => {
 };
 
 const chooseRoot = async (table: string) => {
-  const select = dialog().querySelector<HTMLSelectElement>("select")!;
-  select.value = table;
-  select.dispatchEvent(new Event("change"));
+  [
+    ...dialog().querySelectorAll<HTMLElement>(
+      "#listbox-cube-panel-root-options li"
+    ),
+  ]
+    .find((entry) => entry.textContent?.trim() === table)!
+    .click();
   await flushPromises();
 };
 
@@ -77,13 +81,15 @@ describe("AddPanelDialog", () => {
     expect(dialog().textContent).not.toContain("Root table");
     await choose("Chart");
     expect(dialog().textContent).toContain("Root table");
-    const select = dialog().querySelector("select")!;
-    expect(select.id).toBe("cube-panel-root");
+    const toggle = dialog().querySelector("#cube-panel-root")!;
+    expect(toggle.getAttribute("role")).toBe("combobox");
     expect(
-      dialog().querySelector(`label[for="${select.id}"]`)?.textContent
+      dialog().querySelector(`label[for="${toggle.id}"]`)?.textContent
     ).toContain("Root table");
     expect(
-      [...select.options].filter((o) => !o.disabled).map((o) => o.value)
+      [...dialog().querySelectorAll("#listbox-cube-panel-root-options li")].map(
+        (entry) => entry.textContent?.trim()
+      )
     ).toEqual(SAMPLE_ROOTS);
     expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(2);
   });

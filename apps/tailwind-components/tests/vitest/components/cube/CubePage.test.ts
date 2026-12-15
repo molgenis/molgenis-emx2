@@ -110,9 +110,13 @@ const radio = (label: string) =>
     ?.querySelector("input");
 
 const chooseRoot = async (table: string) => {
-  const select = dialog().querySelector<HTMLSelectElement>("select")!;
-  select.value = table;
-  select.dispatchEvent(new Event("change"));
+  [
+    ...dialog().querySelectorAll<HTMLElement>(
+      "#listbox-cube-panel-root-options li"
+    ),
+  ]
+    .find((entry) => entry.textContent?.trim() === table)!
+    .click();
   await settle();
 };
 
