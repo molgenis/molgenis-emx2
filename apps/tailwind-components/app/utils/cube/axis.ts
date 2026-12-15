@@ -2,18 +2,19 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { CubeOrder, ICubeRow } from "../../../types/cube";
 import {
   chooseChart,
+  classifyPath,
+  groupId,
   mapGroups,
   NONE_LABEL,
   readDimensionValue,
   uniqueKey,
+  type ICubeGroup,
 } from "./dimension";
 import {
   andFilters,
   hasListNode,
-  withValueFilters,
-  parentGroupFilters,
+  hasValueFilter,
   type CubeFilter,
-  type ICubeParent,
 } from "./filter";
 import { buildCubeQuery, buildTotalQuery, CUBE_PAGE_SIZE } from "./query";
 
@@ -47,7 +48,6 @@ export interface IAxisSpec {
   columns: IColumn[];
   filter?: CubeFilter;
   order?: CubeOrder;
-  parents?: ICubeParent[];
 }
 
 export interface IAxisPlan {
@@ -106,12 +106,10 @@ export function planAxis(
 ): IAxisPlan {
   const { root, columns, filter } = spec;
   const order = spec.order ?? "count";
-  const parents = spec.parents ?? [];
   const path = columns.map((column) => column.id);
   const years = chooseChart(columns, order) === "valueBars";
   const split = chooseChart(columns, order) === "pie";
   const listed = hasListNode(columns);
-  const levelFilter = andFilters(filter, ...parentGroupFilters(parents));
   const pageOffsets = years
     ? [0]
     : Array.from(
@@ -124,7 +122,6 @@ export function planAxis(
     text: buildCubeQuery(root, columns, {
       filter,
       order,
-      parents,
       offset: pageOffset,
     }),
   }));
@@ -132,10 +129,10 @@ export function planAxis(
   const queries: Record<string, string> = years
     ? {}
     : {
-        total: buildTotalQuery(root, levelFilter),
+        total: buildTotalQuery(root, filter),
         withValue: buildTotalQuery(
           root,
-          andFilters(filter, ...withValueFilters(columns, parents))
+          andFilters(filter, hasValueFilter(columns))
         ),
       };
   for (const page of pages) {
@@ -177,40 +174,13 @@ export function planAxis(
       found.flatMap((page) => page.rows),
       path
     );
-    const lastStart = shown.length - last.rows.length;
-    const taken = new Set(shown.map((group) => group.key));
-    const noneGroup = (
-      key: string,
-      count: number,
-      hidden: boolean
-    ): IAxisGroup => ({
-      key,
-      label: key,
-      count,
-      hidden,
-      kind: "none",
-      id: null,
-      selectable: !listed,
+    const groups = assemble(shown, {
+      listed,
+      zoomed,
+      lastStart: shown.length - last.rows.length,
+      rest: last.more ? rest : 0,
+      none,
     });
-    const groups = shown.map((group, i): IAxisGroup => {
-      const hidden = zoomed && i < lastStart;
-      return group.id === null
-        ? noneGroup(group.key, group.count, hidden)
-        : { ...group, hidden, kind: "group", id: group.id };
-    });
-    if (last.more && rest > 0) {
-      const key = uniqueKey(taken, REST_LABEL);
-      groups.push({
-        key,
-        label: key,
-        count: rest,
-        hidden: false,
-        kind: "rest",
-      });
-    }
-    if (none > 0) {
-      groups.push(noneGroup(uniqueKey(taken, NONE_LABEL), none, zoomed));
-    }
     return {
       groups,
       hasMore: !split && last.more,
@@ -219,4 +189,107 @@ export function planAxis(
   };
 
   return { queries, read };
+}
+
+interface IAssembly {
+  listed: boolean;
+  zoomed: boolean;
+  lastStart: number;
+  rest: number;
+  none: number;
+}
+
+function assemble(shown: ICubeGroup[], o: IAssembly): IAxisGroup[] {
+  const taken = new Set(shown.map((group) => group.key));
+  const noneGroup = (
+    key: string,
+    count: number,
+    hidden: boolean
+  ): IAxisGroup => ({
+    key,
+    label: key,
+    count,
+    hidden,
+    kind: "none",
+    id: null,
+    selectable: !o.listed,
+  });
+  const groups = shown.map((group, i): IAxisGroup => {
+    const hidden = o.zoomed && i < o.lastStart;
+    return group.id === null
+      ? noneGroup(group.key, group.count, hidden)
+      : { ...group, hidden, kind: "group", id: group.id };
+  });
+  if (o.rest > 0) {
+    const key = uniqueKey(taken, REST_LABEL);
+    groups.push({
+      key,
+      label: key,
+      count: o.rest,
+      hidden: false,
+      kind: "rest",
+    });
+  }
+  if (o.none > 0) {
+    groups.push(noneGroup(uniqueKey(taken, NONE_LABEL), o.none, o.zoomed));
+  }
+  return groups;
+}
+
+export interface ILevelSpec {
+  columns: IColumn[];
+  above: IColumn[][];
+  order: CubeOrder;
+  limit: number;
+}
+
+export interface ILevelParent {
+  at: (string | null)[];
+  count: number;
+}
+
+export function readLevel(
+  spec: ILevelSpec,
+  parents: ILevelParent[],
+  pairs: ICubeRow[],
+  valued: ICubeRow[]
+): Map<string, IAxis> {
+  const { columns, order, limit } = spec;
+  const path = columns.map((column) => column.id);
+  const abovePaths = spec.above.map((level) => level.map((c) => c.id));
+  const parentOf = (row: ICubeRow) =>
+    JSON.stringify(abovePaths.map((above) => groupId(row, above)));
+  const years = chooseChart(columns, order) === "valueBars";
+  const split = chooseChart(columns, order) === "pie";
+  const listed = hasListNode(columns);
+  const byParent = new Map<string, ICubeRow[]>();
+  for (const row of pairs) {
+    byParent.set(parentOf(row), [...(byParent.get(parentOf(row)) ?? []), row]);
+  }
+  const withValue = new Map(
+    valued.map((row) => [parentOf(row), row._count ?? 0])
+  );
+  return new Map(
+    parents.map(({ at, count }) => {
+      const key = JSON.stringify(at);
+      const rows = (byParent.get(key) ?? []).filter(
+        (row) => years || readDimensionValue(row, path) !== null
+      );
+      const counts = sum(rows.map((row) => row._count ?? 0));
+      const known =
+        classifyPath(columns) === "split" ? counts : withValue.get(key) ?? 0;
+      const more = !years && rows.length > limit;
+      const shown = mapGroups(years ? rows : rows.slice(0, limit), path);
+      const none = years ? 0 : count - known;
+      const rest = split && more ? known - sum(shown.map((g) => g.count)) : 0;
+      const groups = assemble(shown, {
+        listed,
+        zoomed: false,
+        lastStart: 0,
+        rest,
+        none,
+      });
+      return [key, { groups, hasMore: !split && more, whole: null }];
+    })
+  );
 }

@@ -1,33 +1,33 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { ICubeRow } from "../../../types/cube";
+import type { CubeOrder, ICubeRow } from "../../../types/cube";
 import { isReal, sum, type IAxisGroup, type IRealGroup } from "./axis";
 import { groupId, readDimensionValue } from "./dimension";
 import {
   andFilters,
   groupFilter,
-  orFilters,
   hasListNode,
-  parentNodeFilters,
-  parentTopFilters,
+  hasValueFilter,
+  orFilters,
   type CubeFilter,
-  type ICubeParent,
 } from "./filter";
-import { leafTail, splitLeaf } from "./leaf";
+import { leafKind, leafTail, splitLeaf } from "./leaf";
 import {
   addPath,
   newSelection,
+  orderBy,
   renderSelection,
   toGraphqlLiteral,
 } from "./query";
 
 export interface IPivotAxis {
   columns: IColumn[];
-  shown: (string | null)[];
+  shown?: (string | null)[];
+  group?: boolean;
 }
 
 export interface ICellQueryOptions {
   filter?: CubeFilter;
-  parents?: ICubeParent[];
+  order?: CubeOrder;
 }
 
 export interface ICell {
@@ -51,11 +51,8 @@ export interface IPivotRow {
   depth: number;
   selectable: boolean;
   selected: boolean;
-  canExpand: boolean;
   zoom: boolean;
-  control?: "more" | "back";
-  under?: string;
-  expanded: boolean;
+  open: boolean | null;
   cells: (string | null)[];
   total: string | null;
 }
@@ -81,20 +78,19 @@ export const ALL_COLUMN: IRealGroup = {
 
 export function buildCellQuery(
   rootTableId: string,
-  rows: IPivotAxis | undefined,
-  columns: IPivotAxis | undefined,
+  axes: IPivotAxis[],
   options: ICellQueryOptions = {}
 ): string {
-  const axes = [rows, columns].filter((axis) => axis !== undefined);
-  const parents = options.parents ?? [];
+  const years = (axis: IPivotAxis) =>
+    leafKind(splitLeaf(axis.columns).leaf.columnType) === "date";
+  const valueTest = (axis: IPivotAxis, depth: number) =>
+    years(axis) ? undefined : hasValueFilter(axis.columns.slice(depth));
   const filter = andFilters(
     options.filter,
-    ...parentTopFilters(
-      parents,
-      axes.map((axis) => axis.columns)
-    ),
     ...axes.map((axis) =>
-      hasListNode(axis.columns)
+      axis.shown === undefined
+        ? valueTest(axis, 0)
+        : hasListNode(axis.columns)
         ? undefined
         : orFilters(axis.shown.map((id) => groupFilter(axis.columns, id)))
     )
@@ -104,19 +100,27 @@ export function buildCellQuery(
     addPath(
       top,
       axis.columns,
-      leafTail(splitLeaf(axis.columns).leaf),
+      axis.group === false ? null : leafTail(splitLeaf(axis.columns).leaf),
       (depth) => [
-        orFilters(
-          axis.shown
-            .filter((id) => id !== null)
-            .map((id) => groupFilter(axis.columns.slice(depth + 1), id))
-        ),
-        ...parentNodeFilters(axis.columns, depth, parents),
+        axis.shown === undefined
+          ? valueTest(axis, depth + 1)
+          : orFilters(
+              axis.shown
+                .filter((id) => id !== null)
+                .map((id) => groupFilter(axis.columns.slice(depth + 1), id))
+            ),
       ]
     );
   }
-  const args = filter ? `(filter:${toGraphqlLiteral(filter)})` : "";
-  return `{${rootTableId}_cube${args}{_count ${renderSelection(top, true)}}}`;
+  const last = axes[axes.length - 1];
+  const sorted = options.order && last && !years(last) ? last : undefined;
+  const args = [
+    filter ? `filter:${toGraphqlLiteral(filter)}` : "",
+    sorted ? `orderby:[${orderBy(sorted.columns, options.order)}]` : "",
+  ].filter(Boolean);
+  return `{${rootTableId}_cube${
+    args.length ? `(${args.join(",")})` : ""
+  }{_count ${renderSelection(top, true)}}}`;
 }
 
 export function nodePaths(
@@ -142,56 +146,35 @@ export function tableLabel(tableId: string): string {
 
 export function readCells(
   cubeRowList: ICubeRow[],
-  rows: IColumn[],
+  levels: IColumn[][],
   columns: IColumn[] | undefined,
   nodes: INodePath[]
-): Map<string, ICell> {
-  const rowPath = rows.map((column) => column.id);
+): Map<string, Map<string, ICell>> {
+  const rowPaths = levels.map((level) => level.map((column) => column.id));
   const columnPath = columns?.map((column) => column.id);
-  const entries: [string, ICell][] = [];
+  const parents = new Map<string, Map<string, ICell>>();
   for (const row of cubeRowList) {
-    const rowId = groupId(row, rowPath);
+    const ids = rowPaths.map((path) => groupId(row, path));
     const columnId = columnPath ? groupId(row, columnPath) : ALL_COLUMN.id;
     const unreadable =
-      (rowId === null && hasListNode(rows)) ||
+      ids.some(
+        (id, depth) => id === null && hasListNode(levels[depth] ?? [])
+      ) ||
       (columnId === null && columns !== undefined && hasListNode(columns));
     if (unreadable) continue;
     const parts = nodes.map(({ path }) => {
       const count = readDimensionValue(row, [...path, "_count"]);
       return typeof count === "number" ? count : 0;
     });
-    entries.push([
-      JSON.stringify([rowId, columnId]),
-      { root: row._count ?? 0, parts },
-    ]);
+    const parent = JSON.stringify(ids.slice(0, -1));
+    const cells = parents.get(parent) ?? new Map<string, ICell>();
+    cells.set(JSON.stringify([ids[ids.length - 1] ?? null, columnId]), {
+      root: row._count ?? 0,
+      parts,
+    });
+    parents.set(parent, cells);
   }
-  return new Map(entries);
-}
-
-export function withLevelCounts(
-  top: IAxisGroup[],
-  cubeRowList: ICubeRow[],
-  columns: IColumn[],
-  total: number
-): IAxisGroup[] {
-  const path = columns.map((column) => column.id);
-  const counts = new Map(
-    cubeRowList.flatMap((row) => {
-      const id = groupId(row, path);
-      return id === null && hasListNode(columns)
-        ? []
-        : [[JSON.stringify(id), row._count ?? 0] as const];
-    })
-  );
-  const real = top.map((group) =>
-    isReal(group)
-      ? { ...group, count: counts.get(JSON.stringify(group.id)) ?? 0 }
-      : group
-  );
-  const taken = sum(real.filter(isReal).map((group) => group.count));
-  return real.map((group) =>
-    isReal(group) ? group : { ...group, count: total - taken }
-  );
+  return parents;
 }
 
 export function cellKey(row: IAxisGroup, column: IAxisGroup): string {

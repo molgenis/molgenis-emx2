@@ -114,11 +114,7 @@ async function ensureDimension(dimension: ICubeDimension) {
 function dimensionsOf(panel: ICubePanel): ICubeDimension[] {
   return panel.kind === "chart"
     ? [panel.dimension]
-    : [
-        panel.rows,
-        ...(panel.columns ? [panel.columns] : []),
-        ...panel.expanded.map((entry) => entry.by),
-      ];
+    : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
 }
 
 async function prepare(panel: ICubePanel) {
@@ -217,10 +213,9 @@ function buildPanel(
     : {
         id,
         kind,
-        rows: first,
+        rows: [first],
         ...(second ? { columns: second } : {}),
         order: "count",
-        expanded: [],
         selected: { rows: [], columns: [] },
       };
 }
@@ -298,7 +293,11 @@ function selectionsOf(
     ];
   }
   return [
-    { part: "rows", dimension: panel.rows, selected: panel.selected.rows },
+    {
+      part: "rows",
+      dimension: panel.rows[0],
+      selected: panel.selected.rows,
+    },
     ...(panel.columns
       ? [
           {
@@ -436,10 +435,10 @@ function titleOf(panel: ICubePanel): string {
           :filter="filters[panel.id]"
           :query="query"
           :resolve="resolve"
-          :nodes="trees[panel.rows.rootTableId] ?? []"
+          :nodes="trees[panel.rows[0].rootTableId] ?? []"
           @update:panel="replace"
           @labels="(part, found) => setLabels(panel.id, part, found)"
-          @expandNode="expand(panel.rows.rootTableId, $event)"
+          @expandNode="expand(panel.rows[0].rootTableId, $event)"
         >
           <template #actions>
             <Button

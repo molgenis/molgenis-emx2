@@ -11,10 +11,6 @@ import {
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 
 export type CubeFilter = Record<string, unknown>;
-export interface ICubeParent {
-  columns: IColumn[];
-  id: string | null;
-}
 export type ResolveDimension = (dimension: ICubeDimension) => IColumn[];
 
 export function groupFilter(
@@ -59,66 +55,8 @@ export function orFilters(filters: CubeFilter[]): CubeFilter | undefined {
   return combine("_or", filters);
 }
 
-export function parentGroupFilters(parents: ICubeParent[]): CubeFilter[] {
-  return parents.map((parent) => groupFilter(parent.columns, parent.id));
-}
-
 export function hasListNode(columns: IColumn[]): boolean {
   return columns.slice(0, -1).some(isListColumn);
-}
-
-export function parentTopFilters(
-  parents: ICubeParent[],
-  paths: IColumn[][]
-): CubeFilter[] {
-  const held = (parent: ICubeParent) =>
-    paths.some((columns) =>
-      columns.some(
-        (column, depth) =>
-          depth < columns.length - 1 &&
-          isListColumn(column) &&
-          parentNodeFilters(columns, depth, [parent]).length > 0
-      )
-    );
-  return parentGroupFilters(parents.filter((parent) => !held(parent)));
-}
-
-export function parentNodeFilters(
-  columns: IColumn[],
-  depth: number,
-  parents: ICubeParent[]
-): CubeFilter[] {
-  const node = columns.slice(0, depth + 1);
-  return parents
-    .filter((parent) =>
-      node.every((column, i) => parent.columns[i]?.id === column.id)
-    )
-    .map((parent) => groupFilter(parent.columns.slice(node.length), parent.id));
-}
-
-export function withValueFilters(
-  columns: IColumn[],
-  parents: ICubeParent[]
-): CubeFilter[] {
-  const depth = columns.findIndex(
-    (column, at) =>
-      at < columns.length - 1 &&
-      isListColumn(column) &&
-      parentNodeFilters(columns, at, parents).length > 0
-  );
-  if (depth < 0)
-    return [...parentGroupFilters(parents), hasValueFilter(columns)];
-  const member = andFilters(
-    ...parentNodeFilters(columns, depth, parents),
-    hasValueFilter(columns.slice(depth + 1))
-  );
-  return [
-    ...parentTopFilters(parents, [columns]),
-    nestedFilter(
-      columns.slice(0, depth + 1).map((column) => column.id),
-      member ?? {}
-    ),
-  ];
 }
 
 export function buildRootFilter(
@@ -177,7 +115,7 @@ function yearBounds(leaf: IColumn, id: string): [string, string] {
 export function rootOf(panel: ICubePanel): string {
   return panel.kind === "chart"
     ? panel.dimension.rootTableId
-    : panel.rows.rootTableId;
+    : panel.rows[0].rootTableId;
 }
 
 function selectionFilter(
@@ -192,7 +130,7 @@ function selectionFilter(
       panel.selected.map((id) => groupFilter(columns, id, term))
     );
   }
-  const rows = resolve(panel.rows);
+  const rows = resolve(panel.rows[0]);
   const columnDimension = panel.columns;
   return andFilters(
     combine(

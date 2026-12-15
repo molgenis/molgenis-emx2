@@ -5,6 +5,7 @@ import type { ICubeDimension, ICubePanel, ICubeRow } from "../../../types/cube";
 import CubePanel from "../../components/cube/CubePanel.vue";
 import CubePivotPanel from "../../components/cube/CubePivotPanel.vue";
 import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
+import { sampleQuery } from "../../utils/cube/sampleCube";
 
 type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
 
@@ -147,111 +148,15 @@ const nodes: IDimensionNode[] = [
   },
 ];
 
-const designCounts: [string, number][] = [
-  ["Cohort", 300],
-  ["Case-control", 200],
-  ["Cross-sectional", 120],
-  ["Registry", 90],
-  ["Trial", 70],
-  ["Survey", 50],
-  ["Biobank", 40],
-  ["Panel", 30],
-  ["Twin", 20],
-  ["Longitudinal", 15],
-  ["Pilot", 10],
-  ["Other", 5],
-];
-const countryCounts: [string, number][] = [
-  ["Netherlands", 500],
-  ["Germany", 300],
-  ["France", 200],
-  ["Belgium", 120],
-];
-const countryShare: Record<string, number> = {
-  Netherlands: 0.45,
-  Germany: 0.28,
-  France: 0.18,
-  Belgium: 0.08,
-};
-const noneByCountry: Record<string, number> = {
-  Netherlands: 30,
-  Germany: 10,
-  France: 10,
-};
-const cohortSubpopulations: Record<string, Record<string, [number, number]>> = {
-  Open: { Netherlands: [90, 140], Germany: [50, 70], France: [20, 25] },
-  Closed: { Netherlands: [60, 80], Germany: [30, 33] },
-};
-
-async function pivotQuery(text: string): Promise<unknown> {
-  const cube = (rows: unknown[]) => ({ Collections_cube: rows });
-  const named = (field: string, name: string, count: number) => ({
-    _count: count,
-    [field]: { name },
-  });
-  if (text.includes("orderby")) {
-    if (text.includes("{subpopulations:{status:{name:ASC}}}")) {
-      return cube([
-        { _count: 150, subpopulations: { status: { name: "Open" } } },
-        { _count: 90, subpopulations: { status: { name: "Closed" } } },
-      ]);
-    }
-    if (text.includes("{countries:{name:ASC}}")) {
-      return cube(countryCounts.map(([n, c]) => named("countries", n, c)));
-    }
-    const { offset, limit } = windowOf(text);
-    return cube(
-      designCounts
-        .slice(offset, offset + limit)
-        .map(([n, c]) => named("design", n, c))
-    );
-  }
-  if (text.endsWith("{_count}}")) {
-    const withValue = text.includes("_is_null:false");
-    if (text.includes('equals:"Cohort"')) {
-      return cube([{ _count: withValue ? 280 : 300 }]);
-    }
-    return cube([{ _count: withValue ? 950 : 1000 }]);
-  }
-  if (text.includes("_count design{name}")) {
-    return cube([
-      ...designCounts.flatMap(([name, count]) =>
-        countryCounts.map(([country]) => ({
-          _count: Math.round(count * (countryShare[country] ?? 0)),
-          design: { name },
-          countries: { name: country },
-        }))
-      ),
-      ...Object.entries(noneByCountry).map(([country, count]) => ({
-        _count: count,
-        design: null,
-        countries: { name: country },
-      })),
-    ]);
-  }
-  return cube(
-    Object.entries(cohortSubpopulations).flatMap(([name, countries]) =>
-      Object.entries(countries).map(([country, [roots, subs]]) => ({
-        _count: roots,
-        subpopulations: { _count: subs, status: { name } },
-        countries: { name: country },
-      }))
-    )
-  );
-}
-
 const pivot = ref<PivotPanel>({
   id: "pivot",
   kind: "pivot",
-  rows: { rootTableId: "Collections", path: ["design"] },
+  rows: [
+    { rootTableId: "Collections", path: ["design"] },
+    { rootTableId: "Collections", path: ["subpopulations", "status"] },
+  ],
   columns: { rootTableId: "Collections", path: ["countries"] },
   order: "count",
-  expanded: [
-    {
-      at: ["Cohort"],
-      by: { rootTableId: "Collections", path: ["subpopulations", "status"] },
-    },
-  ],
   selected: { rows: [], columns: [] },
 });
 
@@ -266,7 +171,7 @@ const spec = `
 - A dimension that splits the roots is a pie with a rest and none. One that overlaps is horizontal bars.
 - An order control: count order, or label order with every group in label order, 10 at a time. A pie shows only in count order.
 - Table view, Show query with the raw responses, and an error that stays in its own panel.
-- A pivot table of design by countries. Rows show the top 10, the rest and none, with a total row and column. A cell shows the root count and the count of each node on the paths, such as subpopulations. Cohort is expanded through subpopulations.
+- A pivot table of design by countries. Rows show the top 10, the rest and none, with a total row and column. A cell shows the root count and the count of each node on the paths, such as subpopulations. The second row level, subpopulations by status, applies to every design.
 
 ## Props
 | Prop | Type | Default |
@@ -284,7 +189,7 @@ const spec = `
 - [ ] Show more on the bars
 - [ ] Order: Label turns a pie into bars in alphabetical order, with Show more and none last
 - [ ] Toggle table and Show query
-- [ ] Pivot: click a row label for Select and Pick a dimension, click + to expand, click − to collapse
+- [ ] Pivot: click a row label for Select, Add level for a new row level, the cross to remove a level, the caret to show or hide sub-rows
 - [ ] Pivot: Hide empty rows and columns
 `;
 </script>
@@ -312,7 +217,7 @@ const spec = `
       />
       <CubePivotPanel
         :panel="pivot"
-        :query="pivotQuery"
+        :query="sampleQuery"
         :resolve="resolve"
         :nodes="nodes"
         @update:panel="pivot = $event"

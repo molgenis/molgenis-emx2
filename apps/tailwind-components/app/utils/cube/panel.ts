@@ -34,12 +34,10 @@ function isPanel(value: unknown): value is ICubePanel {
   }
   return (
     value.kind === "pivot" &&
-    isDimension(value.rows) &&
+    Array.isArray(value.rows) &&
+    value.rows.length > 0 &&
+    value.rows.every(isDimension) &&
     (value.columns === undefined || isDimension(value.columns)) &&
-    Array.isArray(value.expanded) &&
-    value.expanded.every(
-      (entry) => isObject(entry) && isIds(entry.at) && isDimension(entry.by)
-    ) &&
     isObject(value.selected) &&
     isIds(value.selected.rows) &&
     isIds(value.selected.columns)
@@ -51,10 +49,19 @@ const withOffered = (entry: unknown): unknown =>
     ? { ...entry, order: "count" }
     : entry;
 
+function withLevels(entry: unknown): unknown {
+  if (!isObject(entry) || !isDimension(entry.rows)) return entry;
+  const { expanded: _, ...rest } = entry;
+  return { ...rest, rows: [entry.rows] };
+}
+
 export function parsePanels(raw: unknown[]): ICubePanel[] {
-  return raw.map(withOffered).filter((entry): entry is ICubePanel => {
-    if (isPanel(entry)) return true;
-    console.error("Dropped a cube panel that does not parse", entry);
-    return false;
-  });
+  return raw
+    .map(withOffered)
+    .map(withLevels)
+    .filter((entry): entry is ICubePanel => {
+      if (isPanel(entry)) return true;
+      console.error("Dropped a cube panel that does not parse", entry);
+      return false;
+    });
 }

@@ -6,6 +6,7 @@ import {
   isPicked,
   NONE_HINT,
   planAxis,
+  readLevel,
   REST_LABEL,
   type IAxis,
   type IAxisGroup,
@@ -16,13 +17,9 @@ import type { ICubeRow } from "../../../../types/cube";
 import * as c from "./fixtures";
 
 const cols = (...path: string[]) => c.resolve(c.dimension(...path));
-const spec = (
-  path: string[],
-  parents: Parameters<typeof planAxis>[0]["parents"] = []
-) => ({
+const spec = (path: string[]) => ({
   root: "Collections",
   columns: cols(...path),
-  parents,
 });
 
 const rows = (field: string, prefix: string, counts: number[]): ICubeRow[] =>
@@ -101,36 +98,6 @@ describe("which queries an axis needs", () => {
     );
     expect(queries.withValue).toBe(
       "{Collections_cube(filter:{collectionEvents:{multipleEntries:{is_null:false}}}){_count}}"
-    );
-  });
-
-  it("counts the roots under every parent, held by a list node or not", () => {
-    const parents = [{ columns: cols("design"), id: "A" }];
-    const { queries } = planAxis(spec(["status"], parents), 0, new Map());
-    expect(queries.total).toBe(
-      '{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count}}'
-    );
-    expect(queries.withValue).toBe(
-      '{Collections_cube(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]}){_count}}'
-    );
-  });
-});
-
-describe("a parent on the list above the dimension", () => {
-  it("asks for a value in the same member that the parent picks", () => {
-    const parents = [
-      { columns: cols("subpopulations", "countries"), id: "NL" },
-    ];
-    const { queries } = planAxis(
-      spec(["subpopulations", "ageGroups"], parents),
-      0,
-      new Map()
-    );
-    expect(queries.total).toBe(
-      '{Collections_cube(filter:{subpopulations:{countries:{name:{equals:"NL"}}}}){_count}}'
-    );
-    expect(queries.withValue).toBe(
-      '{Collections_cube(filter:{subpopulations:{_and:[{countries:{name:{equals:"NL"}}},{ageGroups:{_is_null:false}}]}}){_count}}'
     );
   });
 });
@@ -516,5 +483,116 @@ describe("picking and hints", () => {
     expect(isPicked(entry, ids)).toBe(picked);
     expect(canSelect(entry)).toBe(selectable);
     expect(hintOf(entry)).toBe(hint);
+  });
+});
+
+describe("the groups of a level under each parent", () => {
+  const level = (
+    path: string[],
+    limit = 10,
+    order: "count" | "label" = "count"
+  ) => ({
+    columns: cols(...path),
+    above: [cols("design")],
+    order,
+    limit,
+  });
+  const pair = (parent: string, name: string, count: number): ICubeRow => ({
+    _count: count,
+    design: { name: parent },
+    status: { name },
+  });
+  const twelve = [20, 18, 15, 12, 10, 8, 6, 4, 3, 2, 1, 1].map((n, i) =>
+    pair("A", `S${i + 1}`, n)
+  );
+  const summary = (axis: IAxis | undefined) =>
+    axis?.groups.map((g) => [g.kind, g.label, g.count]);
+
+  it("takes the top 10 per parent, with the rest and none from the parent's own count", () => {
+    const parents = [
+      { at: ["A"], count: 105 },
+      { at: ["B"], count: 9 },
+    ];
+    const axes = readLevel(
+      level(["status"]),
+      parents,
+      [
+        ...twelve.slice(0, 6),
+        pair("B", "X", 4),
+        ...twelve.slice(6),
+        pair("B", "Y", 3),
+      ],
+      []
+    );
+    expect(summary(axes.get(JSON.stringify(["A"])))).toEqual([
+      ...twelve
+        .slice(0, 10)
+        .map((r) => ["group", (r.status as { name: string }).name, r._count]),
+      ["rest", REST_LABEL, 2],
+      ["none", "none", 5],
+    ]);
+    expect(summary(axes.get(JSON.stringify(["B"])))).toEqual([
+      ["group", "X", 4],
+      ["group", "Y", 3],
+      ["none", "none", 2],
+    ]);
+    expect(axes.get(JSON.stringify(["A"]))?.hasMore).toBe(false);
+  });
+
+  it("in label order shows 10 at a time with show more, no rest, and none last", () => {
+    const parents = [{ at: ["A"], count: 105 }];
+    const first = readLevel(
+      level(["status"], 10, "label"),
+      parents,
+      twelve,
+      []
+    ).get(JSON.stringify(["A"]));
+    expect(first?.groups.map((g) => g.label)).toEqual([
+      ...twelve.slice(0, 10).map((r) => (r.status as { name: string }).name),
+      "none",
+    ]);
+    expect(first?.hasMore).toBe(true);
+    const more = readLevel(
+      level(["status"], 20, "label"),
+      parents,
+      twelve,
+      []
+    ).get(JSON.stringify(["A"]));
+    expect(more?.groups).toHaveLength(13);
+    expect(more?.hasMore).toBe(false);
+  });
+
+  it("counts none under a list from the roots with a value under that parent, and has no rest", () => {
+    const parents = [{ at: ["A"], count: 30 }];
+    const listed = ["a", "b", "c"].map((name, i) => ({
+      _count: 9 - i,
+      design: { name: "A" },
+      subpopulations: { status: { name } },
+    }));
+    const axes = readLevel(
+      { ...level(["subpopulations", "status"], 2), order: "count" },
+      parents,
+      [...listed, { _count: 5, design: { name: "A" }, subpopulations: null }],
+      [{ _count: 20, design: { name: "A" } }]
+    );
+    const axis = axes.get(JSON.stringify(["A"]));
+    expect(summary(axis)).toEqual([
+      ["group", "a", 9],
+      ["group", "b", 8],
+      ["none", "none", 10],
+    ]);
+    expect(axis?.hasMore).toBe(true);
+  });
+
+  it("gives a parent with no pairs an empty axis", () => {
+    const axes = readLevel(
+      level(["status"]),
+      [{ at: ["Z"], count: 4 }],
+      twelve,
+      []
+    );
+    expect(summary(axes.get(JSON.stringify(["Z"])))).toEqual([
+      ["none", "none", 4],
+    ]);
   });
 });
