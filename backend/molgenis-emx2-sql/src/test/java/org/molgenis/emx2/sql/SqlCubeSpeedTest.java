@@ -489,6 +489,26 @@ class SqlCubeSpeedTest {
   }
 
   @Test
+  void countedListsWithoutDimensions_keepTheirOwnStatementAndAddNoUnionBranches() {
+    CapturedSql captured = new CapturedSql();
+    SelectColumn[] select = {
+      s(COUNT),
+      s("records", s(COUNT)).as("a"),
+      s("records", s(COUNT)).as("b"),
+      s("records", s(COUNT)).as("c")
+    };
+    String json = captured.run(cube(SCHEMA_NAME, select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    List<String> statements = captured.all(SCHEMA_NAME);
+    assertEquals(4, statements.size());
+    assertEquals(0, count(statements.get(0), "union all"), statements.get(0));
+  }
+
+  @Test
   void measuresOnThreeNodesOfOnePath_runOneStatement() {
     CapturedSql captured = new CapturedSql();
     SelectColumn[] select = {

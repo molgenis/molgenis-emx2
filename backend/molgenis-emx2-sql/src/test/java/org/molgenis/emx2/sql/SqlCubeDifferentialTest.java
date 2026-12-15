@@ -118,6 +118,7 @@ class SqlCubeDifferentialTest {
   private static final String GRADE = "grade";
   private static final String GRADES = "grades";
   private static final String VISITS = "visits";
+  private static final String TAKENS = "takens";
   private static final String LOW = "low";
   private static final String HIGH = "high";
 
@@ -217,7 +218,8 @@ class SqlCubeDifferentialTest {
             column(DXS).setType(ONTOLOGY_ARRAY).setRefTable(DISEASES_TABLE),
             column(LABELS).setType(REF_ARRAY).setRefTable(TYPES),
             column(GRADE).setType(ENUM).setAllowedValues(LOW, HIGH),
-            column(GRADES).setType(ENUM_ARRAY).setAllowedValues(LOW, HIGH)));
+            column(GRADES).setType(ENUM_ARRAY).setAllowedValues(LOW, HIGH),
+            column(TAKENS).setType(DATE_ARRAY).setCubeBins("2020-01-01")));
     schema.create(
         table(
             "Aliquots",
@@ -379,8 +381,8 @@ class SqlCubeDifferentialTest {
     schema
         .getTable(SAMPLES_TABLE)
         .update(
-            row(ID, "s1", GRADE, LOW, GRADES, "low,low"),
-            row(ID, "s2", GRADE, HIGH, GRADES, "high,low"),
+            row(ID, "s1", GRADE, LOW, GRADES, "low,low", TAKENS, "2020-02-01,2020-06-01"),
+            row(ID, "s2", GRADE, HIGH, GRADES, "high,low", TAKENS, "2021-03-01"),
             row(ID, "s3", GRADE, LOW),
             row(ID, "s5", GRADES, HIGH));
   }
@@ -1439,6 +1441,9 @@ class SqlCubeDifferentialTest {
                   s(ALIVE),
                   s(VISITS),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
+      clinic(
+          "root and list counted, the list beside a binned array holding two dates of one year",
+          q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TAKENS)))),
       clinic(
           "root, list and list below it counted and summed, next to a root dimension",
           q ->

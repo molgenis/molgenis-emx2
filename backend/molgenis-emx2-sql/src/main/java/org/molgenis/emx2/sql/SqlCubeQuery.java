@@ -938,12 +938,14 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     /**
-     * A counted list whose members the root's statement counts as partial sums: each member has one
-     * parent chain of refbacks to the root, no unnest repeats a row on that chain, and nothing in
-     * the cube can put one root twice into a group.
+     * A counted list whose members the root's statement counts as partial sums: it holds a
+     * dimension, so it is an optional child anyway; each member has one parent chain of refbacks to
+     * the root, no unnest repeats a row on that chain, and nothing in the cube can put one root
+     * twice into a group. A list without a dimension would double the union branches, so it keeps
+     * its own statement.
      */
     private boolean isRider(Node unit) {
-      if (unit == root || unit.access() != Access.BODY) {
+      if (unit == root || !unit.splits || unit.access() != Access.BODY) {
         return false;
       }
       for (Node step = unit; step != root; step = step.parent) {
@@ -2059,7 +2061,7 @@ public class SqlCubeQuery extends QueryBean {
       throw orderError(path);
     }
 
-    /** True for the count of a node that has its own statement, which the root's does not hold. */
+    /** True for the count of a counted node other than the root, whether it rides or not. */
     private boolean isSeparateCount(String path) {
       Node node = orderNode(path);
       String leaf = path.substring(path.lastIndexOf('.') + 1);
