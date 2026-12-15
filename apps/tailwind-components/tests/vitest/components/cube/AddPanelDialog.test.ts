@@ -172,7 +172,7 @@ describe("AddPanelDialog", () => {
       optionsOf().map(
         (entry) => entry.querySelector("[id$=-secondary]")?.textContent
       )
-    ).toContain("list of terms");
+    ).toContain("ontology_array");
     await search("countr");
     expect(
       optionsOf().map((entry) => entry.querySelector("span")?.textContent)

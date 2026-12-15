@@ -23,8 +23,8 @@ const detailedOptions: IListboxOption[] = [
     secondary: "ontology",
     description: "How the study collects its data, for example as a cohort.",
   },
-  { value: "countries", label: "Countries", secondary: "list of terms" },
-  { value: "open", label: "Open", secondary: "yes/no" },
+  { value: "countries", label: "Countries", secondary: "ontology_array" },
+  { value: "open", label: "Open", secondary: "bool" },
   { value: "plain", label: "An option with neither" },
 ];
 const detailedValue = ref<IListboxOption | null>(null);

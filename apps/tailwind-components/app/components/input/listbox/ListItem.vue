@@ -26,16 +26,10 @@
       }"
       :width="18"
     />
-    <div class="flex flex-col">
-      <span :id="`${id}-label`">{{ label }}</span>
-      <span
-        v-if="description"
-        :id="`${id}-description`"
-        class="sr-only group-hover/item:not-sr-only group-focus/item:not-sr-only text-body-sm"
-        :class="muted"
-        >{{ description }}</span
-      >
-    </div>
+    <span :id="`${id}-label`">{{ label }}</span>
+    <span v-if="description" :id="`${id}-description`" class="sr-only">{{
+      description
+    }}</span>
     <span
       v-if="secondary"
       :id="`${id}-secondary`"

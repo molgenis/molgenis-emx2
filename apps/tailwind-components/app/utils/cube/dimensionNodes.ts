@@ -2,7 +2,7 @@ import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import type { IListboxOption } from "../../../types/listbox";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import { columnTypeText, leafKind, type ICubeColumn } from "./leaf";
+import { leafKind, type ICubeColumn } from "./leaf";
 
 export interface IDimensionPath extends IListboxOption {
   value: string;
@@ -197,7 +197,7 @@ export function toDimensionPath(
     value: columns.map((column) => column.id).join("/"),
     path: columns.map((column) => column.id),
     label: columns.map((column) => column.label).join(" › "),
-    secondary: columnTypeText(leaf.columnType, leaf.refTableId),
+    secondary: leaf.columnType.toLowerCase(),
     ...(leaf.description ? { description: leaf.description } : {}),
     columns,
   };
