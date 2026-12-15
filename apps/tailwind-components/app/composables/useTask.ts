@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import type { ITask, TaskStatus } from "../../../metadata-utils/src/types";
+import type { Task, TaskStatus } from "../../../metadata-utils/src/types";
 
 const taskPollingFields =
   "{ id, description, status, subTasks { id, description, status } }";
@@ -57,17 +57,17 @@ export const useTask = (schemaId: string, taskId: string) => {
   }
 
   function monitor(
-    task: Ref<ITask | null>,
+    task: Ref<Task | null>,
     interval: number = 500
-  ): { stop: () => void; finished: Promise<ITask> } {
+  ): { stop: () => void; finished: Promise<Task> } {
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
 
-    const finished = new Promise<ITask>((resolve, reject) => {
+    const finished = new Promise<Task>((resolve, reject) => {
       const fetchTask = async () => {
         if (stopped) return;
         try {
-          const response = await $fetch<{ data: { _tasks: ITask[] } }>(
+          const response = await $fetch<{ data: { _tasks: Task[] } }>(
             `/${schemaId}/graphql`,
             {
               method: "POST",

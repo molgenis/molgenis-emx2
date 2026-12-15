@@ -222,11 +222,11 @@ export type TaskStatus =
   | "UNKNOWN"
   | "CANCELLED";
 
-export interface ITask {
+export interface Task {
   id?: string;
   description: string;
   status: TaskStatus;
-  subTasks?: ITask[];
+  subTasks?: Task[];
 }
 
 export interface TaskResponse {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { watch } from "vue";
-import type { ITask } from "../../../../metadata-utils/src/types";
+import type { Task } from "../../../../metadata-utils/src/types";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -11,7 +11,7 @@ withDefaults(
   defineProps<{
     id?: string;
     title?: string;
-    task: ITask | null;
+    task: Task | null;
     done: boolean;
     loadingText?: string;
     error?: string | null;

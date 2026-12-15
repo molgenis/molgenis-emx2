@@ -4,7 +4,7 @@ import { FetchError } from "ofetch";
 import { computed, onBeforeUnmount, ref } from "vue";
 import type {
   ITableMetaData,
-  ITask,
+  Task,
 } from "../../../../metadata-utils/src/types";
 import BreadCrumbs from "../../../../tailwind-components/app/components/BreadCrumbs.vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
@@ -33,14 +33,14 @@ const crumbs: Crumb[] = [
   { label: "up/download", url: "" },
 ];
 
-interface ISchemaResponse {
+interface SchemaResponse {
   data: {
     _schema: { id: string; label: string; tables: ITableMetaData[] };
   };
 }
 
 const { data: schemaData, refresh: refreshSchema } =
-  await useFetch<ISchemaResponse>(`/${schema}/graphql`, {
+  await useFetch<SchemaResponse>(`/${schema}/graphql`, {
     key: `updownload-tables-for-${schema}`,
     method: "POST",
     body: { query: `{_schema{id,label,tables{id,label,tableType}}}` },
@@ -91,24 +91,24 @@ const importFileName = ref("");
 const progressVisible = ref(false);
 const importRunning = ref(false);
 const importFinished = ref(false);
-const task = ref<ITask | null>(null);
+const task = ref<Task | null>(null);
 const error = ref<string | null>(null);
 const warning = ref<string | null>(null);
 const success = ref<string | null>(null);
 let stopMonitor: (() => void) | null = null;
 
-interface IUploadResponse {
+interface UploadResponse {
   id?: string;
   message?: string;
   warning?: string;
 }
 
-function createUploadRequest(upload: File): Promise<IUploadResponse> | null {
+function createUploadRequest(upload: File): Promise<UploadResponse> | null {
   const nameParts = upload.name.split(".");
   const extension = nameParts[nameParts.length - 1]?.toLowerCase() ?? "";
   if (TEXT_FORMATS.includes(extension)) {
     return upload.text().then((body) =>
-      $fetch<IUploadResponse>(`/${schema}/api/${extension}?async=true`, {
+      $fetch<UploadResponse>(`/${schema}/api/${extension}?async=true`, {
         baseURL: "/",
         method: "POST",
         body,
@@ -119,7 +119,7 @@ function createUploadRequest(upload: File): Promise<IUploadResponse> | null {
   if (BINARY_FORMATS[extension]) {
     const formData = new FormData();
     formData.append("file", upload);
-    return $fetch<IUploadResponse>(
+    return $fetch<UploadResponse>(
       `/${schema}/api/${BINARY_FORMATS[extension]}?async=true`,
       { baseURL: "/", method: "POST", body: formData }
     );

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { ITask, TaskStatus } from "../../../../metadata-utils/src/types";
+import type { Task, TaskStatus } from "../../../../metadata-utils/src/types";
 import BaseIcon from "../BaseIcon.vue";
 
 defineOptions({ name: "TaskProgress" });
 
 const props = defineProps<{
-  task: ITask;
+  task: Task;
 }>();
 
 const STATUS_ICON: Partial<Record<TaskStatus, string>> = {

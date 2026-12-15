@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
-import type { ITask } from "../../../../metadata-utils/src/types";
+import type { Task } from "../../../../metadata-utils/src/types";
 import TaskProgress from "../../components/task/Progress.vue";
 import Button from "../../components/Button.vue";
 import TaskProgressModal from "../../components/task/ProgressModal.vue";
 
-const allStatuses: ITask = {
+const allStatuses: Task = {
   description: "Import file 'pet store.xlsx' into schema 'pet store'",
   status: "ERROR",
   subTasks: [
@@ -24,7 +24,7 @@ const allStatuses: ITask = {
 
 const steps = ["Category", "Tag", "Pet", "Order", "User"];
 
-function createSimulatedTask(): ITask {
+function createSimulatedTask(): Task {
   return {
     description: "Import file 'pet store.zip'",
     status: "RUNNING",
@@ -46,7 +46,7 @@ function createSimulatedTask(): ITask {
   };
 }
 
-const simulatedTask = ref<ITask | null>(null);
+const simulatedTask = ref<Task | null>(null);
 const modalVisible = ref(false);
 const simulationDone = computed(
   () => simulatedTask.value?.status === "COMPLETED"
@@ -71,7 +71,7 @@ function startSimulation() {
 function advanceSimulation(tick: number) {
   const task = simulatedTask.value;
   if (!task?.subTasks) return;
-  const [metadata, data] = task.subTasks as [ITask, ITask];
+  const [metadata, data] = task.subTasks as [Task, Task];
   if (tick === 0) {
     metadata.subTasks?.push({
       description: "Created 5 tables",
