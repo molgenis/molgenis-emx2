@@ -33,7 +33,12 @@ const schemas: Record<string, ITableMetaData[]> = {
   "catalogue-demo": [
     table("catalogue-demo", "Collections", [
       { id: "name", label: "name", columnType: "STRING" },
-      { id: "status", label: "status", columnType: "ONTOLOGY" },
+      {
+        id: "status",
+        label: "status",
+        columnType: "ONTOLOGY",
+        description: "Where the collection stands",
+      },
       { id: "start", label: "start", columnType: "DATE" },
       { id: "hidden", label: "hidden", columnType: "ENUM" },
       ref("subpopulations", "REFBACK", "catalogue-demo", "Subpopulations"),
@@ -146,7 +151,11 @@ describe("loadRootNodes", () => {
   it("gives a radio or checkbox the whole key of its table, else the name grouping", async () => {
     const nodes = await loadRootNodes("catalogue-demo", "Visits");
     const byId = Object.fromEntries(nodes.map((node) => [node.id, node]));
-    expect(byId.site).toMatchObject({ keyIds: ["code"], hasName: true });
+    expect(byId.site).toMatchObject({
+      keyIds: ["code"],
+      hasName: true,
+      refTableId: "Sites",
+    });
     for (const id of ["lab", "room", "shelf", "part"]) {
       expect(byId[id], id).not.toHaveProperty("keyIds");
     }
@@ -159,6 +168,7 @@ describe("loadRootNodes", () => {
         label: "status",
         columnType: "ONTOLOGY",
         kind: "dimension",
+        description: "Where the collection stands",
       },
       { id: "start", label: "start", columnType: "DATE", kind: "dimension" },
       {

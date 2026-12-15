@@ -11,6 +11,8 @@ interface IDimensionNodeBase {
   id: string;
   label: string;
   columnType: ColumnType;
+  description?: string;
+  refTableId?: string;
 }
 
 export interface IDimensionLeaf extends IDimensionNodeBase {
@@ -108,22 +110,26 @@ function toNode(
   cubeTypeName: string | undefined
 ): IDimensionNode | undefined {
   if (!cubeTypeName) return undefined;
-  const { id, label, columnType } = column;
+  const { id, label, columnType, description, refTableId } = column;
   if (leafKind(columnType) !== "other") {
-    return { id, label, columnType, kind: "dimension" };
-  }
-  if (
-    NAVIGATION_TYPES.has(columnType) &&
-    column.refTableId &&
-    column.refSchemaId
-  ) {
     return {
       id,
       label,
       columnType,
+      description,
+      refTableId,
+      kind: "dimension",
+    };
+  }
+  if (NAVIGATION_TYPES.has(columnType) && refTableId && column.refSchemaId) {
+    return {
+      id,
+      label,
+      columnType,
+      description,
       kind: "navigation",
       refSchemaId: column.refSchemaId,
-      refTableId: column.refTableId,
+      refTableId,
       cubeTypeName,
       children: null,
     };

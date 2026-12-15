@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import { useClickOutside } from "../../composables/useClickOutside";
+import { columnTypeText } from "../../utils/cube/leaf";
 import type {
   IDimensionNode,
   INavigationNode,
 } from "../../utils/cube/dimensionNodes";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
+import CustomTooltip from "../CustomTooltip.vue";
+import InputLabel from "../input/Label.vue";
+import InputSearch from "../input/Search.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 
 interface IDimensionPicker {
@@ -24,13 +28,22 @@ const emit = defineEmits<{
 }>();
 
 const listId = useId();
+const searchId = useId();
+const query = ref("");
 const expanded = ref(false);
 const trail = ref<string[]>([]);
 const wrapper = useTemplateRef<HTMLElement>("wrapper");
 const list = useTemplateRef<HTMLElement>("list");
 const trigger = useTemplateRef<{ $el: HTMLElement }>("trigger");
 
-watch(trail, () => list.value?.focus(), { flush: "post" });
+watch(
+  trail,
+  () => {
+    query.value = "";
+    list.value?.focus();
+  },
+  { flush: "post" }
+);
 
 useClickOutside(wrapper, close);
 
@@ -52,6 +65,11 @@ const here = computed(() => tables.value.at(-1));
 const columns = computed(() =>
   here.value ? here.value.children : props.nodes
 );
+const shown = computed(() =>
+  columns.value?.filter((node) =>
+    node.label.toLowerCase().includes(query.value.toLowerCase())
+  )
+);
 const crumbs = computed(() => [
   props.rootLabel,
   ...tables.value.map((node) => node.label),
@@ -59,6 +77,7 @@ const crumbs = computed(() => [
 
 function close() {
   expanded.value = false;
+  query.value = "";
   trail.value = [];
 }
 
@@ -136,8 +155,23 @@ function escape() {
           v-if="columns.length === 0"
           label="No dimensions to pick here. You may not be allowed to see counts for this table."
         />
-        <ul v-else class="list-none m-0 p-0">
-          <li v-for="node in columns" :key="node.id" class="py-1">
+        <template v-else>
+          <InputLabel :for="searchId" hideLabel>Search columns</InputLabel>
+          <InputSearch
+            :id="searchId"
+            v-model="query"
+            size="small"
+            placeholder="Search columns"
+            class="mb-2"
+          />
+          <TextNoResultsMessage v-if="shown?.length === 0" />
+        </template>
+        <ul v-if="shown?.length" class="list-none m-0 p-0">
+          <li
+            v-for="node in shown"
+            :key="node.id"
+            class="py-1 flex items-center gap-2"
+          >
             <Button
               v-if="node.kind === 'navigation'"
               type="text"
@@ -153,6 +187,15 @@ function escape() {
               size="tiny"
               :label="node.label"
               @click="pick(node)"
+            />
+            <span class="text-body-sm text-input-description">{{
+              columnTypeText(node.columnType, node.refTableId)
+            }}</span>
+            <CustomTooltip
+              v-if="node.description"
+              label="Read more"
+              hoverColor="none"
+              :content="node.description"
             />
           </li>
         </ul>

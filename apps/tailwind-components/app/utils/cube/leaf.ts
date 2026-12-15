@@ -58,6 +58,45 @@ export function leafKind(columnType: ColumnType): LeafKind {
   }
 }
 
+export function columnTypeText(
+  columnType: ColumnType,
+  refTableId: string | undefined
+): string {
+  switch (columnType) {
+    case "ONTOLOGY":
+      return "ontology";
+    case "ONTOLOGY_ARRAY":
+      return "list of terms";
+    case "ENUM":
+      return "choice";
+    case "ENUM_ARRAY":
+      return "list of choices";
+    case "BOOL":
+      return "yes/no";
+    case "BOOL_ARRAY":
+      return "list of yes/no";
+    case "DATE":
+    case "DATETIME":
+      return "year";
+    case "DATE_ARRAY":
+    case "DATETIME_ARRAY":
+      return "list of years";
+    case "RADIO":
+      return `choice from ${refTableId}`;
+    case "CHECKBOX":
+      return `list from ${refTableId}`;
+    case "REF":
+    case "SELECT":
+      return `link to ${refTableId}`;
+    case "REF_ARRAY":
+    case "REFBACK":
+    case "MULTISELECT":
+      return `links to ${refTableId}`;
+    default:
+      return columnType.toLowerCase();
+  }
+}
+
 export function splitLeaf(columns: IColumn[]): {
   leaf: IColumn;
   above: string[];
