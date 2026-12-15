@@ -16,7 +16,10 @@ import {
   type PageCache,
 } from "../../utils/cube/axis";
 import { chooseChart } from "../../utils/cube/dimension";
-import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
+import {
+  matchingPaths,
+  type IDimensionPath,
+} from "../../utils/cube/dimensionNodes";
 import type { CubeFilter, ResolveDimension } from "../../utils/cube/filter";
 import {
   cellKey,
@@ -30,9 +33,9 @@ import {
 import { atKey, loadPivot, type IPivotData } from "../../utils/cube/pivotLoad";
 import { CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import Button from "../Button.vue";
-import DimensionPicker from "./DimensionPicker.vue";
 import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
+import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import PivotTable from "./PivotTable.vue";
 
@@ -43,14 +46,13 @@ interface ICubePivotPanel {
   filter?: CubeFilter;
   query: CubeQuery;
   resolve: ResolveDimension;
-  nodes: IDimensionNode[];
+  paths: IDimensionPath[];
 }
 
 const props = defineProps<ICubePivotPanel>();
 
 const emit = defineEmits<{
   "update:panel": [panel: PivotPanel];
-  expandNode: [path: string[]];
   labels: [part: "rows" | "columns", labels: Record<string, string>];
 }>();
 
@@ -70,6 +72,7 @@ const pages = ref<Record<string, number>>({});
 const notice = ref("");
 const columnOffset = ref(0);
 const closed = ref<string[]>([]);
+const searchTerm = ref("");
 
 const labelOf = (columns: IColumn[]) =>
   columns.map((column) => column.label ?? column.id).join(" > ");
@@ -426,15 +429,23 @@ const removeLevel = (index: number) =>
         @zoomColumn="step(CUBE_PAGE_SIZE)"
       >
         <template #pick="{ close }">
-          <DimensionPicker
-            :nodes="nodes"
-            :rootLabel="rootLabel"
-            @select="
-              addLevel($event);
-              close();
-            "
-            @expand="emit('expandNode', $event)"
-          />
+          <label :for="`${panelId}-level`" class="sr-only">Add level</label>
+          <div class="w-80 max-w-full">
+            <InputListbox
+              :id="`${panelId}-level`"
+              v-model:search="searchTerm"
+              placeholder="Pick a dimension"
+              enableSearch
+              :options="matchingPaths(paths, searchTerm)"
+              :modelValue="null"
+              @update:modelValue="
+                (option) => {
+                  if (option) addLevel(option.path);
+                  close();
+                }
+              "
+            />
+          </div>
         </template>
       </PivotTable>
       <div class="flex gap-4 mt-2">

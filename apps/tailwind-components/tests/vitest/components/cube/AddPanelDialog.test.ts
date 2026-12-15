@@ -1,17 +1,17 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import AddPanelDialog from "../../../../app/components/cube/AddPanelDialog.vue";
-import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
+import type { IDimensionPath } from "../../../../app/utils/cube/dimensionNodes";
 import {
-  loadSampleRoot,
+  loadSamplePaths,
   SAMPLE_ROOTS,
 } from "../../../../app/utils/cube/sampleCube";
 
-let nodes: IDimensionNode[];
+let paths: IDimensionPath[];
 const mounted: VueWrapper[] = [];
 
 beforeEach(async () => {
-  nodes = await loadSampleRoot("Collections");
+  paths = await loadSamplePaths("Collections");
 });
 
 afterEach(() => {
@@ -21,7 +21,7 @@ afterEach(() => {
 
 async function mountDialog(props: Record<string, unknown> = {}) {
   const wrapper = mount(AddPanelDialog, {
-    props: { visible: true, rootTables: SAMPLE_ROOTS, nodes, ...props },
+    props: { visible: true, rootTables: SAMPLE_ROOTS, paths, ...props },
     attachTo: document.body,
   });
   mounted.push(wrapper);
@@ -58,15 +58,37 @@ const chooseRoot = async (table: string) => {
   await flushPromises();
 };
 
-const pick = async (label: string) => {
-  await press("Pick a dimension");
-  await press(label);
+const optionsOf = () => [
+  ...dialog().querySelectorAll<HTMLElement>(
+    "#listbox-cube-panel-dimension-options li"
+  ),
+];
+
+const search = async (text: string) => {
+  const input = dialog().querySelector<HTMLInputElement>(
+    "#listbox-cube-panel-dimension-options-search"
+  )!;
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await flushPromises();
 };
 
-const hasButton = (label: string) =>
-  [...dialog().querySelectorAll("button")].some(
-    (entry) => entry.textContent?.trim() === label
-  );
+const openDimensions = async () => {
+  dialog().querySelector<HTMLElement>("#cube-panel-dimension")!.click();
+  await flushPromises();
+};
+
+const pick = async (label: string, typed = label) => {
+  await openDimensions();
+  await search(typed);
+  optionsOf()
+    .find((entry) => entry.querySelector("span")?.textContent === label)!
+    .click();
+  await flushPromises();
+};
+
+const hasDimensionList = () =>
+  dialog().querySelector("#cube-panel-dimension") !== null;
 
 const addButton = () =>
   [...dialog().querySelectorAll("button")].find(
@@ -94,40 +116,30 @@ describe("AddPanelDialog", () => {
     expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(2);
   });
 
-  it("asks the page for the columns of a ref, with the root", async () => {
-    const wrapper = await mountDialog();
-    await choose("Chart");
-    await chooseRoot("Collections");
-    await press("Pick a dimension");
-    await press("Subpopulations");
-    expect(wrapper.emitted("expand")).toEqual([
-      ["Collections", ["subpopulations"]],
-    ]);
-  });
-
   it("closes only the picker on Escape, and keeps the dialog", async () => {
     const wrapper = await mountDialog();
     await choose("Chart");
     await chooseRoot("Collections");
-    await press("Pick a dimension");
+    await openDimensions();
+    const toggle = dialog().querySelector("#cube-panel-dimension")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     dialog()
-      .querySelector("[role=group]")!
+      .querySelector("#listbox-cube-panel-dimension-options-search")!
       .dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
       );
     await flushPromises();
-    expect(dialog().querySelector("[role=group]")).toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(wrapper.emitted("update:visible")).toBeUndefined();
   });
 
-  it("starts the picker closed and at the top when the root table changes", async () => {
+  it("starts again when the root table changes", async () => {
     const wrapper = await mountDialog();
     await choose("Chart");
     await chooseRoot("Collections");
-    await press("Pick a dimension");
-    await press("Subpopulations");
+    await pick("Design");
     await chooseRoot("Subpopulations");
-    await wrapper.setProps({ nodes });
+    await wrapper.setProps({ paths });
     await pick("Status");
     expect(addButton().disabled).toBe(false);
     await press("Add panel");
@@ -144,11 +156,40 @@ describe("AddPanelDialog", () => {
     expect(document.activeElement).toBe(addButton());
   });
 
-  it("asks the page for the tree of the chosen root", async () => {
+  it("asks the page for the paths of the chosen root", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
     await chooseRoot("Subpopulations");
     expect(wrapper.emitted("pickRoot")).toEqual([["Subpopulations"]]);
+  });
+
+  it("lists every path with its type, and finds Subpopulations › Countries by searching", async () => {
+    const wrapper = await mountDialog();
+    await choose("Chart");
+    await chooseRoot("Collections");
+    await openDimensions();
+    expect(
+      optionsOf().map((entry) => entry.querySelectorAll("span")[1]?.textContent)
+    ).toContain("list of terms");
+    await search("countr");
+    expect(
+      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
+    ).toEqual(["Countries", "Subpopulations › Countries"]);
+    optionsOf()[1]!.click();
+    await flushPromises();
+    expect(dialog().textContent).toContain("Subpopulations › Countries");
+    await press("Add panel");
+    expect(wrapper.emitted("submit")).toEqual([
+      [
+        "chart",
+        [
+          {
+            rootTableId: "Collections",
+            path: ["subpopulations", "countries"],
+          },
+        ],
+      ],
+    ]);
   });
 
   it("takes one dimension for a chart and then offers no more", async () => {
@@ -157,7 +198,7 @@ describe("AddPanelDialog", () => {
     await choose("Chart");
     await chooseRoot("Collections");
     await pick("Status");
-    expect(hasButton("Pick a dimension")).toBe(false);
+    expect(hasDimensionList()).toBe(false);
     expect(addButton().disabled).toBe(false);
     await press("Add panel");
     expect(wrapper.emitted("submit")).toEqual([
@@ -171,9 +212,9 @@ describe("AddPanelDialog", () => {
     await choose("Pivot table");
     await chooseRoot("Collections");
     await pick("Design");
-    expect(hasButton("Pick a dimension")).toBe(true);
+    expect(hasDimensionList()).toBe(true);
     await pick("Countries");
-    expect(hasButton("Pick a dimension")).toBe(false);
+    expect(hasDimensionList()).toBe(false);
     await press("Add panel");
     expect(wrapper.emitted("submit")).toEqual([
       [
@@ -211,8 +252,8 @@ describe("AddPanelDialog", () => {
     ]);
   });
 
-  it("shows why the tree is missing and asks again on try again", async () => {
-    const wrapper = await mountDialog({ nodes: null, error: "Table is busy" });
+  it("shows why the paths are missing and asks again on try again", async () => {
+    const wrapper = await mountDialog({ paths: null, error: "Table is busy" });
     await choose("Chart");
     await chooseRoot("Collections");
     expect(dialog().querySelector("[role=alert]")?.textContent).toContain(

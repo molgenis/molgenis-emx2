@@ -4,8 +4,7 @@ import type { ICubePanel } from "../../../types/cube";
 import Button from "../../components/Button.vue";
 import CubePage from "../../components/cube/CubePage.vue";
 import {
-  loadSampleChildren,
-  loadSampleRoot,
+  loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
 } from "../../utils/cube/sampleCube";
@@ -42,7 +41,7 @@ function loadLinked() {
 const spec = `
 ## Features
 - The whole cube page with no backend. A small in-memory Collections table answers every query, so counts add up and a selection in one panel changes the others on the same root.
-- Add panel asks for the type, the root table and the dimensions. Collections and Subpopulations are the two roots.
+- Add panel asks for the type, the root table and the dimensions. Collections and Subpopulations are the two roots. The dimension is a searchable list of paths such as Subpopulations › Countries.
 - A selection shows as a removable filter, grouped per root. The panels value is the one URL key.
 
 ## Props
@@ -51,8 +50,7 @@ const spec = `
 | panels (v-model) | ICubePanel[] | [] |
 | query | (query, signal) => Promise | |
 | rootTables | string[] | |
-| loadRoot | (rootTableId) => Promise of dimension nodes | |
-| loadChildren | (node) => Promise of dimension nodes | |
+| loadPaths | (rootTableId) => Promise of dimension paths, up to three tables deep | |
 
 ## Test Checklist
 - [ ] Add a chart of Status and a pivot table of Design by Countries on Collections
@@ -84,8 +82,7 @@ const spec = `
       v-model:panels="panels"
       :query="sampleQuery"
       :rootTables="SAMPLE_ROOTS"
-      :loadRoot="loadSampleRoot"
-      :loadChildren="loadSampleChildren"
+      :loadPaths="loadSamplePaths"
     />
     <details>
       <summary class="cursor-pointer text-record-label">

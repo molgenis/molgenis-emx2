@@ -1,13 +1,9 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import CubePage from "../../../../app/components/cube/CubePage.vue";
-import type {
-  IDimensionNode,
-  INavigationNode,
-} from "../../../../app/utils/cube/dimensionNodes";
+import type { IDimensionPath } from "../../../../app/utils/cube/dimensionNodes";
 import {
-  loadSampleChildren,
-  loadSampleRoot,
+  loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
 } from "../../../../app/utils/cube/sampleCube";
@@ -42,8 +38,7 @@ const mounted: VueWrapper[] = [];
 function mountPage(
   initial: ICubePanel[],
   loaders: {
-    loadRoot?: (root: string) => Promise<IDimensionNode[]>;
-    loadChildren?: (node: INavigationNode) => Promise<IDimensionNode[]>;
+    loadPaths?: (root: string) => Promise<IDimensionPath[]>;
     query?: (text: string, signal: AbortSignal) => Promise<unknown>;
   } = {}
 ) {
@@ -53,8 +48,7 @@ function mountPage(
       "onUpdate:panels": (panels: ICubePanel[]) => wrapper.setProps({ panels }),
       query: loaders.query ?? sampleQuery,
       rootTables: SAMPLE_ROOTS,
-      loadRoot: loaders.loadRoot ?? loadSampleRoot,
-      loadChildren: loaders.loadChildren ?? loadSampleChildren,
+      loadPaths: loaders.loadPaths ?? loadSamplePaths,
     },
     attachTo: document.body,
   });
@@ -120,6 +114,15 @@ const chooseRoot = async (table: string) => {
   await settle();
 };
 
+const pickDimension = async (label: string) => {
+  await click(dialog().querySelector("#cube-panel-dimension"));
+  await click(
+    [
+      ...dialog().querySelectorAll("#listbox-cube-panel-dimension-options li"),
+    ].find((entry) => entry.querySelector("span")?.textContent === label)
+  );
+};
+
 async function addPanel(
   wrapper: VueWrapper,
   kind: string,
@@ -130,10 +133,7 @@ async function addPanel(
   await settle();
   await click(radio(kind));
   await chooseRoot(root);
-  for (const dimension of dimensions) {
-    await click(inDialog("Pick a dimension"));
-    await click(inDialog(dimension));
-  }
+  for (const dimension of dimensions) await pickDimension(dimension);
   await click(inDialog("Add panel"));
 }
 
@@ -324,8 +324,7 @@ describe("changing and removing panels", () => {
 
     await pageButton(wrapper, "Change dimension").trigger("click");
     await settle();
-    await click(inDialog("Pick a dimension"));
-    await click(inDialog("Design"));
+    await pickDimension("Design");
     await click(inDialog("Change"));
 
     expect(lastPanels(wrapper)).toEqual([
@@ -347,57 +346,48 @@ describe("changing and removing panels", () => {
   });
 });
 
-describe("loading the tree", () => {
-  const children =
-    (calls: { count: number }, failFirst: boolean) =>
-    async (node: INavigationNode) => {
-      calls.count++;
-      if (failFirst && calls.count === 1) throw new Error("Table is busy");
-      return loadSampleChildren(node);
-    };
-
-  it("loads a ref once, however often it is opened", async () => {
+describe("loading the paths of a root", () => {
+  it("loads a root once, however often the dialog asks", async () => {
     const calls = { count: 0 };
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    const wrapper = mountPage([], {
-      loadChildren: async (node) => {
+    const wrapper = mountPage([chart(), pivot()], {
+      loadPaths: async (root) => {
         calls.count++;
         await held;
-        return loadSampleChildren(node);
+        return loadSamplePaths(root);
       },
     });
     await pageButton(wrapper, "Add panel").trigger("click");
     await settle();
     await click(radio("Chart"));
     await chooseRoot("Collections");
-    await click(inDialog("Pick a dimension"));
-    await click(inDialog("Subpopulations"));
-    await click(inDialog("collections"));
-    await click(inDialog("Subpopulations"));
-    await click(inDialog("collections"));
-    await click(inDialog("Subpopulations"));
+    await chooseRoot("Subpopulations");
+    await chooseRoot("Collections");
     release();
     await settle();
-    expect(calls.count).toBe(1);
-    expect(dialog().textContent).toContain("Status");
+    expect(calls.count).toBe(2);
+    expect(totalOf(wrapper, "Status")).toBe(60);
   });
 
-  it("shows the failure on the ref and loads again on try again", async () => {
-    const calls = { count: 0 };
-    const wrapper = mountPage([], { loadChildren: children(calls, true) });
+  it("shows the failure in the dialog and loads again on try again", async () => {
+    let count = 0;
+    const wrapper = mountPage([], {
+      loadPaths: async (root) => {
+        if (++count === 1) throw new Error("Table is busy");
+        return loadSamplePaths(root);
+      },
+    });
     await pageButton(wrapper, "Add panel").trigger("click");
     await settle();
     await click(radio("Chart"));
     await chooseRoot("Collections");
-    await click(inDialog("Pick a dimension"));
-    await click(inDialog("Subpopulations"));
     expect(dialog().querySelector("[role=alert]")?.textContent).toContain(
       "Table is busy"
     );
     await click(inDialog("Try again"));
-    expect(calls.count).toBe(2);
+    expect(count).toBe(2);
     expect(dialog().querySelector("[role=alert]")).toBeNull();
-    expect(dialog().textContent).toContain("Status");
+    expect(dialog().querySelector("#cube-panel-dimension")).not.toBeNull();
   });
 });

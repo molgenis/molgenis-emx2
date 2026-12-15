@@ -5,12 +5,8 @@ import {
   type FieldNode,
   type SelectionSetNode,
 } from "graphql";
-import type { ColumnType } from "../../../../metadata-utils/src/types";
-import type {
-  IDimensionLeaf,
-  IDimensionNode,
-  INavigationNode,
-} from "./dimensionNodes";
+import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
+import { toDimensionPath, type IDimensionPath } from "./dimensionNodes";
 
 type Term = string | null;
 type Value = Term | Value[] | IRow;
@@ -103,35 +99,44 @@ const rootRows: Record<string, IRow[]> = {
   ),
 };
 
-const term = (
+const column = (
   id: string,
   label: string,
-  columnType: ColumnType = "ONTOLOGY"
-): IDimensionLeaf => ({ kind: "dimension", id, label, columnType });
+  columnType: ColumnType,
+  description?: string
+): IColumn => ({ id, label, columnType, description });
 
-export async function loadSampleRoot(
+const status = column("status", "Status", "ONTOLOGY");
+const design = column(
+  "design",
+  "Design",
+  "ONTOLOGY",
+  "How the study collects its data, for example as a cohort."
+);
+const countries = column(
+  "countries",
+  "Countries",
+  "ONTOLOGY_ARRAY",
+  "The countries where the participants live."
+);
+const subpopulations: IColumn = {
+  ...column("subpopulations", "Subpopulations", "REFBACK"),
+  refSchemaId: "catalogue-demo",
+  refTableId: "Subpopulations",
+};
+
+export async function loadSamplePaths(
   rootTableId: string
-): Promise<IDimensionNode[]> {
-  const status = term("status", "Status");
-  const countries = term("countries", "Countries", "ONTOLOGY_ARRAY");
-  if (rootTableId === "Subpopulations") return [status, countries];
-  const subpopulations: INavigationNode = {
-    kind: "navigation",
-    id: "subpopulations",
-    label: "Subpopulations",
-    columnType: "REFBACK",
-    refSchemaId: "catalogue-demo",
-    refTableId: "Subpopulations",
-    cubeTypeName: "Subpopulations_cube",
-    children: null,
-  };
-  return [status, term("design", "Design"), countries, subpopulations];
-}
-
-export async function loadSampleChildren(
-  node: INavigationNode
-): Promise<IDimensionNode[]> {
-  return loadSampleRoot(node.refTableId);
+): Promise<IDimensionPath[]> {
+  const own = [status, countries];
+  const paths =
+    rootTableId === "Subpopulations"
+      ? own.map((leaf) => toDimensionPath([], leaf))
+      : [
+          ...[...own, design].map((leaf) => toDimensionPath([], leaf)),
+          ...own.map((leaf) => toDimensionPath([subpopulations], leaf)),
+        ];
+  return paths.sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export async function sampleQuery(text: string): Promise<unknown> {

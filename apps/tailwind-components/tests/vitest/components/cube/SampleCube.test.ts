@@ -2,11 +2,9 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import CubePanel from "../../../../app/components/cube/CubePanel.vue";
 import CubePivotPanel from "../../../../app/components/cube/CubePivotPanel.vue";
-import DimensionPicker from "../../../../app/components/cube/DimensionPicker.vue";
-import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
+import InputListbox from "../../../../app/components/input/Listbox.vue";
 import {
-  loadSampleChildren,
-  loadSampleRoot,
+  loadSamplePaths,
   sampleQuery,
 } from "../../../../app/utils/cube/sampleCube";
 import type { ICubePanel, ICubeRow } from "../../../../types/cube";
@@ -144,28 +142,23 @@ const mountChart = (path: string[], over: Partial<ChartPanel> = {}) =>
   );
 
 describe("sample page components", () => {
-  it("shows the dimension picker: a ref opens and is not selectable", async () => {
-    const nodes = await loadSampleRoot("Collections");
+  it("shows the dimension picker: a Listbox of paths with their type and description", async () => {
+    const options = await loadSamplePaths("Collections");
     const wrapper = track(
-      mount(DimensionPicker, {
-        props: { nodes, rootLabel: "Collections" },
+      mount(InputListbox, {
+        props: { id: "paths", options, enableSearch: true },
       })
     );
-    await wrapper.find("button").trigger("click");
-    const labels = () => wrapper.findAll("li button").map((b) => b.text());
-    expect(labels()).toEqual([
-      "Status",
-      "Design",
+    const items = wrapper.findAll("li[role=option]");
+    expect(items.map((item) => item.find("span").text())).toEqual([
       "Countries",
-      "Subpopulations",
+      "Design",
+      "Status",
+      "Subpopulations › Countries",
+      "Subpopulations › Status",
     ]);
-    await wrapper.findAll("li button")[3]!.trigger("click");
-    expect(wrapper.emitted("select")).toBeUndefined();
-    expect(wrapper.emitted("expand")).toEqual([[["subpopulations"]]]);
-    const ref = nodes[3]!;
-    expect(
-      ref.kind === "navigation" && (await loadSampleChildren(ref)).length
-    ).toBe(2);
+    expect(items[1]!.find("button .sr-only").text()).toBe("Read more");
+    expect(items[2]!.find("button").exists()).toBe(false);
   });
 
   it("shows a pie of the top 10 statuses with the rest and none", async () => {
@@ -196,7 +189,7 @@ describe("sample page components", () => {
   });
 
   it("shows a pivot table of design by countries, with a second row level through subpopulations", async () => {
-    const nodes = await loadSampleRoot("Collections");
+    const paths = await loadSamplePaths("Collections");
     const panel: PivotPanel = {
       id: "p2",
       kind: "pivot",
@@ -207,7 +200,7 @@ describe("sample page components", () => {
     };
     const wrapper = track(
       mount(CubePivotPanel, {
-        props: { panel, query: sampleQuery, resolve, nodes },
+        props: { panel, query: sampleQuery, resolve, paths },
         attachTo: document.body,
       })
     );
@@ -222,18 +215,20 @@ describe("sample page components", () => {
   });
 });
 
-describe("sample tree", () => {
-  it("lists only the dimensions of each root", async () => {
-    const ids = (nodes: IDimensionNode[]) => nodes.map((node) => node.id);
-    expect(ids(await loadSampleRoot("Collections"))).toEqual([
-      "status",
-      "design",
-      "countries",
-      "subpopulations",
+describe("sample paths", () => {
+  it("lists only the dimensions of each root, as sorted breadcrumbs", async () => {
+    const labels = (paths: { label: string }[]) =>
+      paths.map((entry) => entry.label);
+    expect(labels(await loadSamplePaths("Collections"))).toEqual([
+      "Countries",
+      "Design",
+      "Status",
+      "Subpopulations › Countries",
+      "Subpopulations › Status",
     ]);
-    expect(ids(await loadSampleRoot("Subpopulations"))).toEqual([
-      "status",
-      "countries",
+    expect(labels(await loadSamplePaths("Subpopulations"))).toEqual([
+      "Countries",
+      "Status",
     ]);
   });
 });
