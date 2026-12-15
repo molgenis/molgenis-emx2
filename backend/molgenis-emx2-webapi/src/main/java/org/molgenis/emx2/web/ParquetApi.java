@@ -60,6 +60,6 @@ public final class ParquetApi {
   }
 
   private static String filename(Table table) {
-    return table.getSchema().getMetadata().getName() + "_" + table.getName() + PARQUET_EXTENSION;
+    return table.getName() + PARQUET_EXTENSION;
   }
 }
