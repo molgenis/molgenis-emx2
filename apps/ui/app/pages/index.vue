@@ -27,6 +27,10 @@ interface ILastUpdate {
   stamp: string;
 }
 
+interface IDatabase extends Schema {
+  lastUpdate?: ILastUpdate;
+}
+
 interface IDatabasesResponse {
   data: {
     _schemas: Schema[];
@@ -52,21 +56,11 @@ const { data } = await useFetch<IDatabasesResponse>("/graphql", {
   })),
 });
 
-const lastUpdateBySchema = computed(
-  () =>
-    new Map(
-      (data.value?.data?._lastUpdate ?? []).map((lastUpdate) => [
-        lastUpdate.schemaName,
-        lastUpdate,
-      ])
-    )
-);
-
 function toDate(stamp: string) {
   return stamp.substring(0, 10);
 }
 
-function filterDatabases(database: Schema) {
+function filterDatabases(database: IDatabase) {
   return (
     filter.value === "" ||
     database.label.toLowerCase().includes(filter.value.toLowerCase()) ||
@@ -74,11 +68,24 @@ function filterDatabases(database: Schema) {
   );
 }
 
-const databases = computed(() =>
-  (data.value?.data?._schemas ?? [])
+function withLastUpdate(schemas: Schema[], lastUpdates: ILastUpdate[]) {
+  return schemas.map((schema) => ({
+    ...schema,
+    lastUpdate: lastUpdates.find(
+      (lastUpdate) => lastUpdate.schemaName === schema.id
+    ),
+  }));
+}
+
+const databases = computed<IDatabase[]>(() =>
+  withLastUpdate(
+    data.value?.data?._schemas ?? [],
+    data.value?.data?._lastUpdate ?? []
+  )
     .filter(filterDatabases)
     .sort((a, b) => a.label.localeCompare(b.label))
 );
+
 const handleSearchRequest = (search: string) => {
   filter.value = search;
 };
@@ -126,9 +133,9 @@ const filter = ref("");
               database.description
             }}</TableCell>
             <TableCell v-if="isAdmin" stacked label="last updated">
-              <template v-if="lastUpdateBySchema.get(database.id)">
-                {{ toDate(lastUpdateBySchema.get(database.id)!.stamp) }}
-                ({{ lastUpdateBySchema.get(database.id)!.tableName }})
+              <template v-if="database.lastUpdate">
+                {{ toDate(database.lastUpdate.stamp) }}
+                ({{ database.lastUpdate.tableName }})
               </template>
             </TableCell>
           </TableRow>
