@@ -1,5 +1,6 @@
 import {
   ref,
+  readonly,
   shallowRef,
   computed,
   watch,
@@ -311,6 +312,8 @@ export function useFilters(
         refLabel,
         fullFilter
       );
+
+      if (controller.signal.aborted) return;
 
       if (fetchFailed) {
         countErrors.value = new Set(countErrors.value).add(columnId);
@@ -809,6 +812,7 @@ export function useFilters(
     removeFilter,
     columns,
     visibleFilterIds,
+    userHasCustomized: readonly(userHasCustomized),
     visibleColumns,
     toggleFilter,
     resetFilters,
