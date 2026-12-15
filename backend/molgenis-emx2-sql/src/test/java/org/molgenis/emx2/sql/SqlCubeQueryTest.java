@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_WORK_MEM_MB;
+import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
@@ -73,6 +76,16 @@ class SqlCubeQueryTest {
         .add(column(SAMPLES).setType(REFBACK).setRefTable("Samples").setRefBack("patient"));
     schema.getTable(PATIENTS).insert(row("id", "P1", "age", 3), row("id", "P2", "age", 4));
     schema.getTable("Samples").insert(row("id", "S1", "patient", "P1"));
+    schema.create(
+        table(
+            "Events",
+            column("id").setPkey(),
+            column("born").setType(DATE),
+            column("period").setType(DATE).setCubeBins("5 years"),
+            column("era").setType(DATE).setCubeBins("2000-01-01,2010-01-01")));
+    schema
+        .getTable("Events")
+        .insert(row("id", "E1", "born", "2001-01-01", "period", "2001-01-01", "era", "2001-01-01"));
     schema.addMember(new Username(COUNTER), "Count");
     schema.createRole(ROOT_ONLY_ROLE);
     schema.grant(ROOT_ONLY_ROLE, new TablePermission(PATIENTS).select(true));
@@ -127,12 +140,20 @@ class SqlCubeQueryTest {
     try {
       database.setActiveUser(new Username(CROSS_USER));
       assertEquals(
-          "{\"Paints_cube\":[{\"colour\":{\"_count\":1}}]}",
+          "{\"Paints_cube\":[{\"colour\":{\"id\":\"red\"}}]}",
           database
               .getSchema(SCHEMA_NAME)
               .cube("Paints")
-              .select(s("colour", s(COUNT)))
+              .select(s("colour", s("id")))
               .retrieveJSON());
+      assertThrows(
+          MolgenisException.class,
+          () ->
+              database
+                  .getSchema(SCHEMA_NAME)
+                  .cube("Paints")
+                  .select(s("colour", s(COUNT)))
+                  .retrieveJSON());
     } finally {
       database.becomeAdmin();
     }
@@ -145,6 +166,44 @@ class SqlCubeQueryTest {
             MolgenisException.class,
             () -> database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s("age")).retrieveJSON());
     assertTrue(exception.getMessage().contains("cannot be a dimension"));
+  }
+
+  @Test
+  void belowViewer_aDateRangeMustFallOnTheBinsOfTheColumn() {
+    assertRangeAccepted("born", "2000-01-01", "2001-01-01");
+    assertRangeAccepted("born", null, "2001-01-01");
+    assertRangeRejected("born", "2000-03-01", "2001-01-01", "1 January of any year");
+    assertRangeAccepted("period", "2000-01-01", "2005-01-01");
+    assertRangeRejected("period", "2003-01-01", "2005-01-01", "multiple of 5");
+    assertRangeAccepted("era", "2000-01-01", "2010-01-01");
+    assertRangeRejected("era", "2000-01-01", "2005-01-01", "2000-01-01, 2010-01-01");
+    assertRangeRejected("era", "2000-01-01", "2000-01-01", "2000-01-01, 2010-01-01");
+  }
+
+  private static void assertRangeAccepted(String column, String from, String to) {
+    String json = eventsCubeAs(column, from, to);
+    assertTrue(json.contains("\"_count\":1"), json);
+  }
+
+  private static void assertRangeRejected(String column, String from, String to, String allowed) {
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> eventsCubeAs(column, from, to));
+    assertTrue(exception.getMessage().contains("bin boundary"), exception.getMessage());
+    assertTrue(exception.getMessage().contains(allowed), exception.getMessage());
+  }
+
+  private static String eventsCubeAs(String column, String from, String to) {
+    try {
+      database.setActiveUser(new Username(COUNTER));
+      return database
+          .getSchema(SCHEMA_NAME)
+          .cube("Events")
+          .select(s(COUNT))
+          .where(f(column, Operator.BETWEEN, from, to))
+          .retrieveJSON();
+    } finally {
+      database.becomeAdmin();
+    }
   }
 
   private static String cubeJsonAs(String user, SelectColumn... columns) {

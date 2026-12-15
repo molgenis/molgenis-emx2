@@ -1074,7 +1074,11 @@ class SqlCubeSpeedTest {
     schema.getTable(PATIENTS).insert(patients);
     schema.getTable("Samples").insert(samples);
     String message = timeoutMessage(schema, s(COUNT), s("samples", s("taken")));
-    assertTrue(message.contains("No cubeIndexes entry applies."), message);
+    assertTrue(message.contains("did not finish within"), message);
+    assertTrue(
+        message.contains("No cubeIndexes entry applies.")
+            || message.contains("while it was planned"),
+        message);
     assertFalse(message.contains("taken"), message);
   }
 

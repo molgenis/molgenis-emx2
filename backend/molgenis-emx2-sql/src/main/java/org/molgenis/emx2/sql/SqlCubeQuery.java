@@ -564,6 +564,7 @@ public class SqlCubeQuery extends QueryBean {
   private final class Plan {
     final DSLContext jooq = schema.getJooq();
     final SqlCubeFilter filters = new SqlCubeFilter(jooq, schema.getDatabase());
+    final SqlCubeFilterGuard guard = new SqlCubeFilterGuard(schema.getDatabase());
     final List<Node> nodes = new ArrayList<>();
     final List<Key> keys = new ArrayList<>();
     final SqlTableMetadata rootTable;
@@ -577,6 +578,7 @@ public class SqlCubeQuery extends QueryBean {
 
     Plan(SqlTableMetadata rootTable) {
       this.rootTable = rootTable;
+      guard.check(rootTable, getFilter());
       this.topFilter = filters.resolve(rootTable, getFilter());
       this.root = parse(rootTable, getSelect(), null, null, rootGrant(rootTable));
       assign(root);
@@ -600,11 +602,15 @@ public class SqlCubeQuery extends QueryBean {
 
     private void requireExactCountToOrder() {
       for (String path : getOrderBy().keySet()) {
-        if (path.endsWith(COUNT_FIELD) && !orderNode(path).grant.isExact()) {
+        if (isCountPath(path) && !orderNode(path).grant.canOrderByCount()) {
           throw new MolgenisException(
               "Cube failed: orderby '" + path + "' needs Count permission, which this user lacks");
         }
       }
+    }
+
+    private static boolean isCountPath(String path) {
+      return COUNT_FIELD.equals(path) || path.endsWith("." + COUNT_FIELD);
     }
 
     private boolean anyRowLevelRestricted() {
@@ -643,6 +649,7 @@ public class SqlCubeQuery extends QueryBean {
 
     Node parse(
         TableMetadata table, SelectColumn select, Column link, Node parent, CubeGrant grant) {
+      guard.check(table, select.getFilter());
       Node node =
           new Node(
               nodes.size(), table, link, parent, filters.resolve(table, select.getFilter()), grant);
@@ -713,6 +720,9 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private Item parseItem(Node node, SelectColumn sub) {
+      if (isMeasureField(sub.getColumn()) && !node.grant.offersMeasures()) {
+        throw notOffered(node, sub.getColumn());
+      }
       if (EXISTS_FIELD.equals(sub.getColumn())) {
         return new Item(Kind.EXISTS, null, null);
       }
@@ -745,10 +755,15 @@ public class SqlCubeQuery extends QueryBean {
       if (kindOf(column) != Kind.LINK) {
         checkedLevel(null, sub.getLevel());
       }
-      return switch (kindOf(column)) {
+      Kind kind = kindOf(column);
+      boolean isValue = kind == Kind.VALUE || kind.name().startsWith("BIN_");
+      if (isValue && !node.grant.offersValues()) {
+        throw notOffered(node, column.getName());
+      }
+      return switch (kind) {
         case LINK -> linkItem(node, column, sub);
         case VALUE -> new Item(Kind.VALUE, column, null);
-        case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> binItem(kindOf(column), column);
+        case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> binItem(kind, column);
         case LABEL -> labelItem(node, column);
         case NONE, COUNT, SUM, AVG, EXISTS, RANGE ->
             throw new MolgenisException(
@@ -758,6 +773,10 @@ public class SqlCubeQuery extends QueryBean {
                     + column.getColumnType()
                     + " cannot be a dimension");
       };
+    }
+
+    private static boolean isMeasureField(String name) {
+      return List.of(EXISTS_FIELD, RANGE_FIELD, COUNT_FIELD, SUM_FIELD, AVG_FIELD).contains(name);
     }
 
     private Item linkItem(Node node, Column column, SelectColumn sub) {
@@ -787,6 +806,9 @@ public class SqlCubeQuery extends QueryBean {
                   + node.table.getTableName()
                   + ", found: "
                   + selected.getColumn());
+        }
+        if (!node.grant.offersMeasureOf(column)) {
+          throw notOffered(node, sub.getColumn() + " of " + column.getName());
         }
         Measure measure =
             node.measures.computeIfAbsent(column.getName(), name -> new Measure(node, column));

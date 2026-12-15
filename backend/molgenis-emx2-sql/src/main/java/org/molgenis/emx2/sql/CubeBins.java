@@ -28,6 +28,7 @@ final class CubeBins {
   private static final String TIME_PART = "T00:00:00";
   private static final String FROM = "from";
   private static final String TO = "to";
+  private static final int DATE_LENGTH = 10;
 
   private final ColumnType scalar;
   private final int years;
@@ -140,6 +141,47 @@ final class CubeBins {
       case DATETIME -> parsed + TIME_PART;
       default -> parsed.toString();
     };
+  }
+
+  /** Whether a bound of a range falls on the start of a bin, so the range holds whole bins. */
+  boolean isBoundary(Object bound) {
+    String text = String.valueOf(bound).trim();
+    try {
+      if (!isDate(scalar)) {
+        BigDecimal number = new BigDecimal(text);
+        return values.stream().anyMatch(v -> new BigDecimal(v.toString()).compareTo(number) == 0);
+      }
+      LocalDate date = LocalDate.parse(text.substring(0, Math.min(DATE_LENGTH, text.length())));
+      if (date.getDayOfYear() != 1 || !isMidnight(text)) {
+        return false;
+      }
+      if (years > 0) {
+        return date.getYear() % years == 0;
+      }
+      return values.stream().anyMatch(v -> date.toString().equals(dateOf(v)));
+    } catch (NumberFormatException | DateTimeParseException e) {
+      return false;
+    }
+  }
+
+  private static String dateOf(Object value) {
+    String text = value.toString();
+    return text.substring(0, Math.min(DATE_LENGTH, text.length()));
+  }
+
+  private static boolean isMidnight(String text) {
+    return text.length() <= DATE_LENGTH || text.substring(DATE_LENGTH + 1).startsWith("00:00:00");
+  }
+
+  /** The boundaries a range may use, in words for an error. */
+  String describeBoundaries() {
+    if (years > 1) {
+      return "1 January of a year that is a multiple of " + years;
+    }
+    if (years == 1) {
+      return "1 January of any year";
+    }
+    return String.join(", ", values.stream().map(Object::toString).toList());
   }
 
   /** The integer bin of a value, null for a null value. */

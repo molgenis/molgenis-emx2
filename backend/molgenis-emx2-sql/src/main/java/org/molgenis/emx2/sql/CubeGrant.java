@@ -8,6 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
@@ -19,10 +20,11 @@ import org.molgenis.emx2.TableMetadata;
  * ask this class and nothing else.
  *
  * <p>Viewer on the table gives every dimension and label. Below Viewer a node offers ontologies,
- * enums, booleans and bins, no label, and so never groups by row identity. A node reached by a
- * plain ref from a Viewer table, where the user is not Viewer on it, offers the same plus the
- * primary key and the columns that the ref's label names. A plain ref from a table below Viewer
- * leads to a node that offers values only, however high the user's level on the target is.
+ * enums, booleans and bins, no label, and so never groups by row identity. A node reached by a ref
+ * or ref_array from a Viewer table, where the user is not Viewer on it, offers only the primary key
+ * and the columns that the ref's label names, with no value and no measure. A refback from a Viewer
+ * table, and any link from a table below Viewer, leads to a node that offers values only, however
+ * high the user's level on the target is.
  */
 public final class CubeGrant {
   private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
@@ -114,12 +116,11 @@ public final class CubeGrant {
       return null;
     }
     String key = typeKey + "_" + link.getIdentifier();
+    if (mode == Mode.RESTRICTED) {
+      return restrictedChild(target, link, key);
+    }
     if (link.isOntology()) {
       return new CubeGrant(target, Mode.FULL, null, "");
-    }
-    Allowed next = mode == Mode.RESTRICTED ? allowed.links().get(link.getName()) : null;
-    if (next != null) {
-      return new CubeGrant(target, Mode.RESTRICTED, next, key);
     }
     if (mode != Mode.FULL || level != Level.VIEWER) {
       return new CubeGrant(target, Mode.VALUES, null, "_values");
@@ -127,15 +128,34 @@ public final class CubeGrant {
     return fullChild(target, link, key);
   }
 
+  private CubeGrant restrictedChild(Level target, Column link, String key) {
+    Allowed next = allowed.links().get(link.getName());
+    if (next == null || !keysAreInTheHoldingRow(link)) {
+      return null;
+    }
+    return new CubeGrant(target, Mode.RESTRICTED, next, key);
+  }
+
+  private static boolean keysAreInTheHoldingRow(Column link) {
+    return link.getColumnType() == ColumnType.REF || link.getColumnType() == ColumnType.REF_ARRAY;
+  }
+
   private CubeGrant fullChild(Level target, Column link, String key) {
     if (target == Level.VIEWER) {
       return new CubeGrant(target, Mode.FULL, null, "");
+    }
+    if (!keysAreInTheHoldingRow(link)) {
+      return new CubeGrant(target, Mode.VALUES, null, "_values");
     }
     return new CubeGrant(
         target,
         Mode.RESTRICTED,
         Allowed.of(link),
-        "_via_" + link.getTableName().replaceAll("\\W", "_") + key);
+        "_via_"
+            + link.getSchemaName().replaceAll("\\W", "_")
+            + "_"
+            + link.getTableName().replaceAll("\\W", "_")
+            + key);
   }
 
   /** Tells apart the GraphQL types of one table that offer different fields. */
@@ -158,6 +178,27 @@ public final class CubeGrant {
 
   public boolean isExact() {
     return level.isAtLeast(Level.COUNT);
+  }
+
+  /** A node that shows only a target's key and label has no measure, whatever the level. */
+  public boolean offersMeasures() {
+    return mode != Mode.RESTRICTED;
+  }
+
+  /** Enum, boolean and bin dimensions, and ontology links. */
+  public boolean offersValues() {
+    return mode != Mode.RESTRICTED;
+  }
+
+  public boolean canOrderByCount() {
+    return offersMeasures() && isExact();
+  }
+
+  /** Sum and average of a binned column give exact values, so they need Viewer. */
+  public boolean offersMeasureOf(Column column) {
+    return offersMeasures()
+        && column.getColumnType().isNumericType()
+        && (level == Level.VIEWER || CubeBins.of(column) == null);
   }
 
   public boolean canSearch() {
