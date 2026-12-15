@@ -168,7 +168,7 @@ describe("getRowErrors", () => {
   });
 
   test("it should return no error for a valid hyperlink", () => {
-    const rowData = { hyperlink: "https://google.com" };
+    const rowData = { hyperlink: "https://test.com" };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
     } as ITableMetaData;
@@ -176,8 +176,28 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({});
   });
 
-  test("it should return an error for an invalid hyperlink", () => {
-    const rowData = { hyperlink: "google" };
+  test("it should return no error for localhost URL", () => {
+    const rowData = { hyperlink: "http://localhost:8080/" };
+    const metadata = {
+      columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
+    } as ITableMetaData;
+    const result = getRowErrors(metadata, rowData);
+    expect(result).to.deep.equal({});
+  });
+
+  test("it should return no error for hyperlink with valid characters", () => {
+    const rowData = {
+      hyperlink: "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()",
+    };
+    const metadata = {
+      columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
+    } as ITableMetaData;
+    const result = getRowErrors(metadata, rowData);
+    expect(result).to.deep.equal({});
+  });
+
+  test("it should return an error for a hyperlink without TLD", () => {
+    const rowData = { hyperlink: "test" };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
     } as ITableMetaData;
@@ -185,7 +205,25 @@ describe("getRowErrors", () => {
     expect(result).to.deep.equal({ hyperlink: "Invalid hyperlink" });
   });
 
-  test("it should return no error for a valid email address array array", () => {
+  test("it should return an error for a hyperlink with invalid characters", () => {
+    const rowData = { hyperlink: "https://test.com/{invalid_brackets}" };
+    const metadata = {
+      columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
+    } as ITableMetaData;
+    const result = getRowErrors(metadata, rowData);
+    expect(result).to.deep.equal({ hyperlink: "Invalid hyperlink" });
+  });
+
+  test("it should return an error for a hyperlink with spaces", () => {
+    const rowData = { hyperlink: "https://test.com/no space allowed" };
+    const metadata = {
+      columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
+    } as ITableMetaData;
+    const result = getRowErrors(metadata, rowData);
+    expect(result).to.deep.equal({ hyperlink: "Invalid hyperlink" });
+  });
+
+  test("it should return no error for a valid email address array", () => {
     const rowData = { email: ["blaat@blabla.bla", "bla2@blabla.bla"] };
     const metadata = {
       columns: [{ id: "email", columnType: "EMAIL_ARRAY" }],
@@ -234,7 +272,11 @@ describe("getRowErrors", () => {
 
   test("it should return no error for a valid hyperlink array", () => {
     const rowData = {
-      hyperlink: ["https://google.com", "https://molgenis.org"],
+      hyperlink: [
+        "http://localhost:8080",
+        "https://molgenis.org",
+        "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()",
+      ],
     };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK_ARRAY" }],
@@ -244,7 +286,9 @@ describe("getRowErrors", () => {
   });
 
   test("it should return an error for an invalid hyperlink array ", () => {
-    const rowData = { hyperlink: ["google"] };
+    const rowData = {
+      hyperlink: ["test", "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()"],
+    };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK_ARRAY" }],
     } as ITableMetaData;

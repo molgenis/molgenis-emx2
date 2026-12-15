@@ -1,17 +1,20 @@
 package org.molgenis.emx2;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.molgenis.emx2.ColumnType.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-public class TestColumnTypeValidation {
+class TestColumnTypeValidation {
+
   @Test
-  public void testEmailValidation() {
+  void testEmailValidation() {
     try {
       EMAIL.validate("test");
     } catch (MolgenisException e) {
-      assertEquals("Validation failed: test is not valid EMAIL", e.getMessage());
+      assertEquals("Validation failed: 'test' is not valid EMAIL", e.getMessage());
     }
 
     EMAIL.validate("c.stroomberg@rug.com");
@@ -20,23 +23,36 @@ public class TestColumnTypeValidation {
     EMAIL.validate("üse@bar.com");
   }
 
-  @Test
-  public void testHyperlinkValidation() {
-    try {
-      HYPERLINK.validate("test");
-    } catch (MolgenisException e) {
-      assertEquals("Validation failed: test is not valid HYPERLINK", e.getMessage());
-    }
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "test.com/",
+        "https://test.com/{invalid_brackets}",
+        "https://test.com/no space allowed"
+      })
+  void validationShouldFail(String url) {
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> HYPERLINK.validate(url));
+    assertEquals("Validation failed: '" + url + "' is not valid HYPERLINK", exception.getMessage());
+  }
 
-    HYPERLINK.validate("http://test.com");
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "https://test.com/",
+        "http://localhost:8080/",
+        "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()"
+      })
+  void validationShouldPass(String url) {
+    assertDoesNotThrow(() -> HYPERLINK.validate(url));
   }
 
   @Test
-  public void testNonNegativeIntValidation() {
+  void testNonNegativeIntValidation() {
     try {
       NON_NEGATIVE_INT.validate(-1);
     } catch (MolgenisException e) {
-      assertEquals("Validation failed: -1 is not valid NON_NEGATIVE_INT", e.getMessage());
+      assertEquals("Validation failed: '-1' is not valid NON_NEGATIVE_INT", e.getMessage());
     }
 
     NON_NEGATIVE_INT.validate(0);
