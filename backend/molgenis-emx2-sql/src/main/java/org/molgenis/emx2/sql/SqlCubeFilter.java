@@ -16,9 +16,7 @@ import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
-import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Reference;
-import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
 
 /**
@@ -78,6 +76,8 @@ final class SqlCubeFilter {
       if (isRange(column, filter.getOperator())) {
         return halfOpen(filter);
       }
+    } else if (isLink(column) && grant.child(database, column) == null) {
+      throw refused(table, filter.getColumn());
     }
     if (filter.getOperator() != Operator.MATCH_ANY_INCLUDING_CHILDREN) {
       return filter;
@@ -92,10 +92,12 @@ final class SqlCubeFilter {
     return new FilterBean(column.getName(), Operator.MATCH_ANY, (Object[]) terms);
   }
 
+  private static boolean isLink(Column column) {
+    return column != null && SqlCubeQuery.kindOf(column) == SqlCubeQuery.Kind.LINK;
+  }
+
   private static boolean isRange(Column column, Operator operator) {
-    return column != null
-        && SqlCubeQuery.kindOf(column).name().startsWith("BIN_")
-        && RANGES.contains(operator);
+    return column != null && SqlCubeQuery.kindOf(column).isBin() && RANGES.contains(operator);
   }
 
   private static Filter halfOpen(Filter filter) {
@@ -116,12 +118,13 @@ final class SqlCubeFilter {
   }
 
   private boolean allowsLeaf(Column column, Operator operator, CubeGrant grant) {
-    return switch (SqlCubeQuery.kindOf(column)) {
+    return switch (grant.kindAt(column)) {
       case LINK ->
           (column.isOntology() || operator == Operator.IS_NULL)
               && grant.child(database, column) != null;
       case VALUE -> grant.offersValues();
-      case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> grant.offersValues() && RANGES.contains(operator);
+      case BIN_DATE, BIN_DATETIME, BIN_NUMBER ->
+          grant.offersValues() && (RANGES.contains(operator) || operator == Operator.IS_NULL);
       case LABEL -> grant.offersLabel(column);
       default -> false;
     };
@@ -206,14 +209,9 @@ final class SqlCubeFilter {
             && key.getSubfilters().isEmpty()
             && (key.getOperator() == Operator.EQUALS || key.getOperator() == Operator.MATCH_ANY)
             && key.getValues().length > 0;
-    if (!namesKey || isRowLevelRestricted(column.getRefTable())) {
+    if (!namesKey || CubeGrant.isRowLevelRestricted(database, column.getRefTable())) {
       return null;
     }
     return new FilterBean(column.getName(), Operator.MATCH_ANY, key.getValues());
-  }
-
-  private boolean isRowLevelRestricted(TableMetadata table) {
-    Schema own = database.getSchema(table.getSchemaName());
-    return own == null || PermissionEvaluator.isRowLevelRestricted(own, table);
   }
 }

@@ -47,11 +47,9 @@ import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
-import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.QueryBean;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.Row;
-import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.utils.EnvironmentProperty;
@@ -125,7 +123,11 @@ public class SqlCubeQuery extends QueryBean {
     SUM,
     AVG,
     EXISTS,
-    RANGE
+    RANGE;
+
+    public boolean isBin() {
+      return this == BIN_DATE || this == BIN_DATETIME || this == BIN_NUMBER;
+    }
   }
 
   private final SqlSchemaMetadata schema;
@@ -371,7 +373,7 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     boolean isBin() {
-      return kind == Kind.BIN_DATE || kind == Kind.BIN_DATETIME || kind == Kind.BIN_NUMBER;
+      return kind.isBin();
     }
 
     boolean isArray() {
@@ -417,6 +419,7 @@ public class SqlCubeQuery extends QueryBean {
     final Node parent;
     final Filter filter;
     final CubeGrant grant;
+    CubeGrant measureGrant;
     final List<Item> items = new ArrayList<>();
     final Map<String, Measure> measures = new LinkedHashMap<>();
     boolean count;
@@ -435,6 +438,7 @@ public class SqlCubeQuery extends QueryBean {
       this.index = index;
       this.filter = filter;
       this.grant = grant;
+      this.measureGrant = grant;
       this.table = table;
       this.link = link;
       this.parent = parent;
@@ -580,6 +584,7 @@ public class SqlCubeQuery extends QueryBean {
       CubeGrant rootGrant = rootGrant(rootTable);
       this.topFilter = filters.resolve(rootTable, getFilter(), rootGrant);
       this.root = parse(rootTable, getSelect(), null, null, rootGrant);
+      capMeasureGrants();
       assign(root);
       requireExactCountToOrder();
       this.cells =
@@ -599,9 +604,53 @@ public class SqlCubeQuery extends QueryBean {
       this.riders = cells == null ? counted.stream().filter(this::isRider).toList() : List.of();
     }
 
+    private static boolean hasDimension(Node node) {
+      return node.items.stream()
+          .anyMatch(
+              item -> item.kind == Kind.VALUE || item.kind == Kind.LABEL || item.kind.isBin());
+    }
+
+    /**
+     * A measure of a group shows no more than the lowest level among its own table and the tables
+     * of every dimension of the group.
+     */
+    private void capMeasureGrants() {
+      Node lowest =
+          nodes.stream()
+              .filter(Plan::hasDimension)
+              .min(Comparator.comparing(node -> node.grant.level()))
+              .orElse(null);
+      CubeGrant.Level cap = lowest == null ? CubeGrant.Level.VIEWER : lowest.grant.level();
+      for (Node node : nodes) {
+        node.measureGrant = node.grant.cappedAt(cap);
+        for (Item item : node.items) {
+          requireMeasureAtCap(node, item, lowest);
+        }
+      }
+    }
+
+    private void requireMeasureAtCap(Node node, Item item, Node lowest) {
+      boolean allowed =
+          switch (item.kind) {
+            case RANGE -> node.measureGrant.canRange();
+            case COUNT, SUM, AVG -> node.measureGrant.canCount();
+            default -> true;
+          };
+      if (!allowed) {
+        throw new MolgenisException(
+            "Cube failed: "
+                + item.outName()
+                + " of table "
+                + node.table.getTableName()
+                + " is not available together with the dimensions of table "
+                + lowest.table.getTableName()
+                + ", where your level is lower. Select only what the lowest level allows, such as _exists");
+      }
+    }
+
     private void requireExactCountToOrder() {
       for (String path : getOrderBy().keySet()) {
-        if (isCountPath(path) && !orderNode(path).grant.canOrderByCount()) {
+        if (isCountPath(path) && !orderNode(path).measureGrant.canOrderByCount()) {
           throw new MolgenisException(
               "Cube failed: orderby '" + path + "' needs Count permission, which this user lacks");
         }
@@ -614,10 +663,7 @@ public class SqlCubeQuery extends QueryBean {
 
     private boolean anyRowLevelRestricted() {
       return nodes.stream()
-          .anyMatch(
-              node ->
-                  PermissionEvaluator.isRowLevelRestricted(
-                      schema.getDatabase().getSchema(node.table.getSchemaName()), node.table));
+          .anyMatch(node -> CubeGrant.isRowLevelRestricted(schema.getDatabase(), node.table));
     }
 
     private static boolean hasInheritance(TableMetadata table) {
@@ -665,7 +711,7 @@ public class SqlCubeQuery extends QueryBean {
       node.joined =
           parent == null
               || node.isList()
-              || isRowLevelRestricted(node.table)
+              || CubeGrant.isRowLevelRestricted(schema.getDatabase(), node.table)
               || node.isFiltered()
               || node.hasKind(Kind.VALUE)
               || node.hasBin()
@@ -706,11 +752,6 @@ public class SqlCubeQuery extends QueryBean {
                 + " to have a parent column and one primary key");
       }
       return level;
-    }
-
-    private boolean isRowLevelRestricted(TableMetadata table) {
-      return PermissionEvaluator.isRowLevelRestricted(
-          schema.getDatabase().getSchema(table.getSchemaName()), table);
     }
 
     private MolgenisException notOffered(Node node, String name) {
@@ -755,11 +796,11 @@ public class SqlCubeQuery extends QueryBean {
                 + " unknown in table "
                 + node.table.getTableName());
       }
-      if (kindOf(column) != Kind.LINK) {
+      Kind kind = node.grant.kindAt(column);
+      if (kind != Kind.LINK) {
         checkedLevel(null, sub.getLevel());
       }
-      Kind kind = kindOf(column);
-      boolean isValue = kind == Kind.VALUE || kind.name().startsWith("BIN_");
+      boolean isValue = kind == Kind.VALUE || kind.isBin();
       if (isValue && !node.grant.offersValues()) {
         throw notOffered(node, column.getName());
       }
@@ -887,12 +928,11 @@ public class SqlCubeQuery extends QueryBean {
       if (node.parent == null || node.isFiltered()) {
         return false;
       }
-      Schema own = schema.getDatabase().getSchema(node.table.getSchemaName());
       return node.link.isRefArray()
           && node.link.getReferences().size() == 1
           && node.measures.isEmpty()
           && node.items.stream().allMatch(item -> item.kind == Kind.LABEL || item.needsCount())
-          && !PermissionEvaluator.isRowLevelRestricted(own, node.table);
+          && !CubeGrant.isRowLevelRestricted(schema.getDatabase(), node.table);
     }
 
     private void definePk(Node node) {
@@ -984,11 +1024,10 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private boolean rootsAreSelected(Filter filter) {
-      Schema own = schema.getDatabase().getSchema(rootTable.getSchemaName());
       return !filter.getSubfilters().isEmpty()
           || getSearchTerms().length > 0
           || rootTable.getInheritedTable() != null
-          || PermissionEvaluator.isRowLevelRestricted(own, rootTable);
+          || CubeGrant.isRowLevelRestricted(schema.getDatabase(), rootTable);
     }
 
     /**
@@ -1194,7 +1233,7 @@ public class SqlCubeQuery extends QueryBean {
           String value = q("d", measure.flatAlias);
           String sum = q("d", "ps" + owner.index + "_" + position);
           String have = q("d", "pc" + owner.index + "_" + position);
-          if (!owner.grant.isExact()) {
+          if (!owner.measureGrant.isExact()) {
             select.add(
                 (partial ? "cast(sum(" + have + ") as bigint)" : "count(" + value + ")")
                     + " as "
@@ -1343,12 +1382,11 @@ public class SqlCubeQuery extends QueryBean {
         if (node.access() == Access.ARRAY) {
           return true;
         }
-        Schema own = schema.getDatabase().getSchema(node.table.getSchemaName());
         boolean always =
             node.link.isRef()
                 && isDeclaredAbove(node)
                 && !node.isFiltered()
-                && !PermissionEvaluator.isRowLevelRestricted(own, node.table);
+                && !CubeGrant.isRowLevelRestricted(schema.getDatabase(), node.table);
         return !always;
       }
 
@@ -2106,7 +2144,7 @@ public class SqlCubeQuery extends QueryBean {
           if (measure.avg) {
             fields.add(col(root.measureAlias(), measure.avgAlias).as(measure.avgAlias));
           }
-          if (!counter.grant.isExact()) {
+          if (!counter.measureGrant.isExact()) {
             fields.add(
                 col(root.measureAlias(), measure.valueCountAlias).as(measure.valueCountAlias));
           }
@@ -2201,7 +2239,7 @@ public class SqlCubeQuery extends QueryBean {
           .anyMatch(
               node ->
                   node.items.stream().anyMatch(Item::isMeasure)
-                      && (node.grant.level() == CubeGrant.Level.AGGREGATOR
+                      && (node.measureGrant.level() == CubeGrant.Level.AGGREGATOR
                           || (node != root && node.hasKind(Kind.RANGE))));
     }
 
@@ -2361,7 +2399,7 @@ public class SqlCubeQuery extends QueryBean {
       return switch (item.kind) {
         case EXISTS -> count > 0;
         case RANGE -> count == 0 ? null : range(count);
-        case COUNT -> isShown(count, node.grant) ? count : null;
+        case COUNT -> isShown(count, node.measureGrant) ? count : null;
         case SUM, AVG -> sumOrAverage(node, row, item.kind == Kind.SUM);
         default -> throw new IllegalStateException("Not a measure: " + item.kind);
       };
@@ -2381,7 +2419,7 @@ public class SqlCubeQuery extends QueryBean {
         if (sum ? measure.sum : measure.avg) {
           Object value = row.get(sum ? measure.sumAlias : measure.avgAlias);
           boolean shown =
-              node.grant.isExact() || row.number(measure.valueCountAlias) >= MIN_VISIBLE;
+              node.measureGrant.isExact() || row.number(measure.valueCountAlias) >= MIN_VISIBLE;
           values.put(measure.column.getIdentifier(), shown ? value : null);
         }
       }

@@ -1102,6 +1102,11 @@ class TestGraphqlCube {
   private static final String HERD_COUNT = "herd_count";
   private static final String FLU = "flu";
   private static final String RABIES = "rabies";
+  private static final String USER_EXISTS_ANIMALS = "TestGraphqlCubeExistsAnimalsUser";
+  private static final String USER_ANIMALS_ONLY = "TestGraphqlCubeAnimalsOnlyUser";
+  private static final String SCHEMA_NAME_KEYS = SCHEMA_NAME + "_keys";
+  private static final String KEYS_READER = "KeysReader";
+  private static final String USER_KEYS = "TestGraphqlCubeKeysUser";
   private static final String USER_AGGREGATOR_ROUNDS = "TestGraphqlCubeAggregatorRoundsUser";
   private static final String ANIMALS_READER = "AnimalsReader";
   private static final String KIND = "kind";
@@ -1190,8 +1195,36 @@ class TestGraphqlCube {
     schema.addMember(new Username(USER_AGGREGATOR_ANIMALS), ANIMALS_READER);
     schema.addMember(new Username(USER_COUNT_VISITS), "Count");
     schema.addMember(new Username(USER_COUNT_VISITS), VISITS_READER);
+    schema.addMember(new Username(USER_EXISTS_ANIMALS), "Exists");
+    schema.addMember(new Username(USER_EXISTS_ANIMALS), ANIMALS_READER);
+    schema.addMember(new Username(USER_ANIMALS_ONLY), ANIMALS_READER);
+    createKeysSchema();
     schema.addMember(new Username(USER_AGGREGATOR_ROUNDS), "Aggregator");
     schema.addMember(new Username(USER_AGGREGATOR_ROUNDS), ROUNDS_READER);
+  }
+
+  private static void createKeysSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_KEYS);
+    Schema schema = database.createSchema(SCHEMA_NAME_KEYS);
+    schema.create(
+        table("Chips", column("code").setType(INT).setPkey()),
+        table("Things", column("id").setPkey(), column("chip").setType(REF).setRefTable("Chips")),
+        table("Owners", column("owner id").setPkey(), column("full name")),
+        table(
+            "Pets",
+            column("id").setPkey(),
+            column("owner").setType(REF).setRefTable("Owners").setRefLabel("${fullName}")));
+    schema.getTable("Chips").insert(row("code", 1), row("code", 2));
+    schema
+        .getTable("Things")
+        .insert(row("id", "t1", "chip", 1), row("id", "t2", "chip", 2), row("id", "t3", "chip", 1));
+    schema.getTable("Owners").insert(row("owner id", "o1", "full name", "Ann"));
+    schema.getTable("Pets").insert(row("id", "p1", "owner", "o1"));
+    schema.createRole(KEYS_READER);
+    schema.grant(KEYS_READER, new TablePermission("Things").select(true));
+    schema.grant(KEYS_READER, new TablePermission("Pets").select(true));
+    schema.addMember(new Username(USER_KEYS), "Aggregator");
+    schema.addMember(new Username(USER_KEYS), KEYS_READER);
   }
 
   private static void addAnimals(
@@ -1453,19 +1486,18 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aTableWithOtherPermissionThanTheRoot_masksByItsOwnLevel() throws IOException {
+  void aTableWithOtherPermissionThanTheRoot_masksByTheLowestLevelOfTheGroup() throws IOException {
     asUser(
         USER_AGGREGATOR_VISITS,
         graphql -> {
           Map<String, JsonNode> groups =
               byKind(
                   execute(graphql, "{Animals_cube{kind _count visits{_count}}}").get(ANIMALS_CUBE));
-          assertEquals(4, groups.size());
-          assertTrue(isNothing(groups.get(CAT).get(COUNT)));
-          assertEquals(6, groups.get(CAT).at("/visits/_count").asInt());
+          assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(groups.keySet()));
+          assertEquals(14, groups.get(BIRD).get(COUNT).asInt());
+          assertTrue(isNothing(groups.get(BIRD).at("/visits/_count")));
           assertEquals(10, groups.get(DOG).at("/visits/_count").asInt());
-          assertEquals(5, groups.get(BIRD).at("/visits/_count").asInt());
-          assertEquals(0, groups.get(FISH).at("/visits/_count").asInt());
+          assertTrue(isNothing(groups.get(FISH).at("/visits/_count")));
         });
     asUser(
         USER_AGGREGATOR_ANIMALS,
@@ -1631,7 +1663,7 @@ class TestGraphqlCube {
               "{Animals_cube{visits{id _exists}}}",
               "{Animals_cube{visits{animal{name}}}}");
           assertEquals(
-              3,
+              2,
               execute(graphql, "{Animals_cube{_count visits{urgency _count}}}")
                   .get(ANIMALS_CUBE)
                   .size());
@@ -1941,6 +1973,103 @@ class TestGraphqlCube {
                 + "]}}){_count}}")
         .at("/Animals_cube/0/_count")
         .asInt();
+  }
+
+  @Test
+  void aKeyOnlyNode_offersTheKeyWhateverItsTypeAndNameAndKeepsTheSchemaBuilding()
+      throws IOException {
+    try {
+      database.setActiveUser(new Username(USER_KEYS));
+      GraphqlExecutor graphql = new GraphqlExecutor(database.getSchema(SCHEMA_NAME_KEYS));
+      assertEquals(
+          List.of("code"), fieldNames(graphql, linkTypeName(graphql, "Things_cube", "chip")));
+      assertEquals(
+          List.of("fullName", "ownerId"),
+          fieldNames(graphql, linkTypeName(graphql, "Pets_cube", "owner")).stream()
+              .sorted()
+              .toList());
+      assertEquals(2, execute(graphql, "{Things_cube{chip{code}}}").get("Things_cube").size());
+      assertEquals(
+          "Ann",
+          execute(graphql, "{Pets_cube{owner{ownerId fullName}}}")
+              .at("/Pets_cube/0/owner/fullName")
+              .asText());
+      assertEquals(
+          1,
+          execute(graphql, "{Things_cube(filter:{chip:{code:{equals:1}}}){chip{code}}}")
+              .get("Things_cube")
+              .size());
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  @Test
+  void aLeafOperatorOnALink_isCheckedAgainstTheGrantOfTheLinkAtEveryNode() throws IOException {
+    asUser(
+        USER_ANIMALS_ONLY,
+        graphql ->
+            assertFilterRefused(
+                graphql,
+                "{Animals_cube(filter:{visits:{_is_null:false}}){kind _count}}",
+                "{Animals_cube(filter:{id:{equals:\"cat0\"}, visits:{_match_all:[\"cat0-v0\"]}}){_count}}"));
+    asUser(
+        USER_COUNT,
+        graphql ->
+            assertEquals(
+                3,
+                execute(graphql, "{Animals_cube(filter:{visits:{_is_null:false}}){kind _count}}")
+                    .get(ANIMALS_CUBE)
+                    .size()));
+  }
+
+  @Test
+  void aMeasureIsMaskedByTheLowestLevelOfTheTablesOfTheDimensionsOfItsGroup() throws IOException {
+    asUser(
+        USER_EXISTS_ANIMALS,
+        graphql -> {
+          assertRefused(
+              graphql,
+              "{Animals_cube{kind _count visits{urgency}}}",
+              "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_count visits{urgency}}}");
+          JsonNode exists =
+              execute(
+                      graphql,
+                      "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_exists visits{urgency}}}")
+                  .get(ANIMALS_CUBE);
+          assertTrue(exists.at("/0/_exists").asBoolean());
+        });
+    asUser(
+        USER_AGGREGATOR_ANIMALS,
+        graphql -> {
+          JsonNode groups =
+              execute(graphql, "{Animals_cube{_count visits{urgency}}}").get(ANIMALS_CUBE);
+          assertEquals(2, groups.size());
+          assertEquals(ROUTINE, groups.at("/0/visits/urgency").asText());
+          assertEquals(18, groups.at("/0/_count").asInt());
+          assertEquals(36, groups.at("/1/_count").asInt());
+          assertEquals(
+              0,
+              execute(
+                      graphql,
+                      "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_count visits{urgency}}}")
+                  .get(ANIMALS_CUBE)
+                  .size());
+        });
+  }
+
+  @Test
+  void belowViewer_isNullOnABinnedColumnIsAFilterBecauseTheNullBinIsAGroup() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          assertEquals(
+              54,
+              execute(graphql, "{Animals_cube(filter:{age:{is_null:false}}){_count}}")
+                  .at("/Animals_cube/0/_count")
+                  .asInt());
+          assertNotNull(execute(graphql, "{Animals_cube(filter:{age:{is_null:true}}){_count}}"));
+        });
   }
 
   @Test

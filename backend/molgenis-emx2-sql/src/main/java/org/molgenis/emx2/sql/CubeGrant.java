@@ -104,6 +104,12 @@ public final class CubeGrant {
     return Level.valueOf(aggregate.name());
   }
 
+  /** True when the user sees only some rows of the table; also when the schema is unknown. */
+  public static boolean isRowLevelRestricted(Database database, TableMetadata table) {
+    Schema own = database.getSchema(table.getSchemaName());
+    return own == null || PermissionEvaluator.isRowLevelRestricted(own, table);
+  }
+
   /** The grant on a root; null when the user may not even ask whether the table has rows. */
   public static CubeGrant root(Database database, TableMetadata table) {
     Level level = levelOf(database, table);
@@ -130,7 +136,7 @@ public final class CubeGrant {
   }
 
   private CubeGrant restrictedChild(Level target, Column link, String key) {
-    Allowed next = allowed.links().get(link.getName());
+    Allowed next = allowed.links().get(link.getIdentifier());
     if (next == null || !keysAreInTheHoldingRow(link)) {
       return null;
     }
@@ -226,10 +232,31 @@ public final class CubeGrant {
     return isUnrestricted();
   }
 
+  /** A key or label column of a key-only node, whatever its type; a ref column is never one. */
+  private boolean isOfferedKeyOrLabel(Column column) {
+    return !column.isReference()
+        && !column.isSystemColumn()
+        && (column.getKey() == 1 || allowed.labels().contains(column.getIdentifier()));
+  }
+
+  /** The kind a node reads a column as: a key-only node reads its key and labels as labels. */
+  public SqlCubeQuery.Kind kindAt(Column column) {
+    SqlCubeQuery.Kind kind = SqlCubeQuery.kindOf(column);
+    if (kind == SqlCubeQuery.Kind.NONE && mode == Mode.RESTRICTED && isOfferedKeyOrLabel(column)) {
+      return SqlCubeQuery.Kind.LABEL;
+    }
+    return kind;
+  }
+
+  /** The same grant with a level no higher than the given one, for the measures of a group. */
+  CubeGrant cappedAt(Level cap) {
+    return level.isAtLeast(cap) ? new CubeGrant(cap, mode, allowed, typeKey) : this;
+  }
+
   public boolean offersLabel(Column column) {
     return switch (mode) {
       case FULL -> level == Level.VIEWER;
-      case RESTRICTED -> allowed.labels().contains(column.getName());
+      case RESTRICTED -> isOfferedKeyOrLabel(column);
       case VALUES -> false;
     };
   }
