@@ -426,15 +426,13 @@ public class GraphqlTableFieldFactory {
         switch (SqlCubeQuery.kindOf(col)) {
           case LINK -> child == null ? null : createTableCubeType(col.getRefTable(), child);
           case VALUE ->
-              !grant.offersValue()
-                  ? null
-                  : col.getColumnType().getBaseType() == ColumnType.BOOL
-                          || col.getColumnType().getBaseType() == ColumnType.BOOL_ARRAY
-                      ? Scalars.GraphQLBoolean
-                      : Scalars.GraphQLString;
-          case BIN_DATE -> grant.offersValue() ? CUBE_DATE_RANGE : null;
-          case BIN_DATETIME -> grant.offersValue() ? CUBE_DATETIME_RANGE : null;
-          case BIN_NUMBER -> grant.offersValue() ? cubeNumberRange(col) : null;
+              col.getColumnType().getBaseType() == ColumnType.BOOL
+                      || col.getColumnType().getBaseType() == ColumnType.BOOL_ARRAY
+                  ? Scalars.GraphQLBoolean
+                  : Scalars.GraphQLString;
+          case BIN_DATE -> CUBE_DATE_RANGE;
+          case BIN_DATETIME -> CUBE_DATETIME_RANGE;
+          case BIN_NUMBER -> cubeNumberRange(col);
           case LABEL -> grant.offersLabel(col) ? Scalars.GraphQLString : null;
           case NONE, COUNT, SUM, AVG, EXISTS, RANGE -> null;
         };
@@ -509,8 +507,7 @@ public class GraphqlTableFieldFactory {
         switch (SqlCubeQuery.kindOf(col)) {
           case LINK ->
               child == null ? null : createTableCubeOrderByInputType(col.getRefTable(), child);
-          case VALUE, BIN_DATE, BIN_DATETIME, BIN_NUMBER ->
-              grant.offersValue() ? orderByEnum : null;
+          case VALUE, BIN_DATE, BIN_DATETIME, BIN_NUMBER -> orderByEnum;
           case LABEL -> grant.offersLabel(col) ? orderByEnum : null;
           case NONE, COUNT, SUM, AVG, EXISTS, RANGE -> null;
         };

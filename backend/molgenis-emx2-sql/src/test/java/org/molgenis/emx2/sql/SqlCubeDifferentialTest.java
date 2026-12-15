@@ -1605,7 +1605,7 @@ class SqlCubeDifferentialTest {
   }
 
   @Test
-  void searchNeedsViewer_andOrderByCountNeedsCount() {
+  void belowViewer_searchAndLabelsAreRejected_andOrderByCountNeedsCount() {
     Schema schema = createAbsentRefs();
     Username user = new Username("sqlcubedifferential_levels");
     if (!database.hasUser(user)) {
@@ -1618,6 +1618,9 @@ class SqlCubeDifferentialTest {
       assertThrows(
           MolgenisException.class,
           () -> asCount.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON());
+      assertThrows(
+          MolgenisException.class,
+          () -> asCount.cube("Samples").select(s("calls", s(ID))).retrieveJSON());
       assertEquals(
           1, asCount.cube("Samples").select(s(COUNT)).retrieveJSON().split("_count").length - 1);
       database.becomeAdmin();

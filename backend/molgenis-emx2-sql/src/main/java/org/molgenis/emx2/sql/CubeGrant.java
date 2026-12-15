@@ -18,10 +18,11 @@ import org.molgenis.emx2.TableMetadata;
  * and which columns of the table may be dimensions or labels. A cube, and the GraphQL type of one,
  * ask this class and nothing else.
  *
- * <p>Viewer on the table gives every dimension and label. Below Viewer a root offers only
- * ontologies, enums, booleans and bins. A node reached by a plain ref from a Viewer table, where
- * the user is not Viewer, offers the primary key and the columns that the ref's label names. A node
- * reached by a plain ref from a table below Viewer offers measures only.
+ * <p>Viewer on the table gives every dimension and label. Below Viewer a node offers ontologies,
+ * enums, booleans and bins, no label, and so never groups by row identity. A node reached by a
+ * plain ref from a Viewer table, where the user is not Viewer on it, offers the same plus the
+ * primary key and the columns that the ref's label names. A plain ref from a table below Viewer
+ * leads to a node that offers values only, however high the user's level on the target is.
  */
 public final class CubeGrant {
   private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
@@ -43,7 +44,7 @@ public final class CubeGrant {
   enum Mode {
     FULL,
     RESTRICTED,
-    MEASURES
+    VALUES
   }
 
   /** The columns of a node that a label may read, and the links among them with their own. */
@@ -113,23 +114,20 @@ public final class CubeGrant {
       return null;
     }
     String key = typeKey + "_" + link.getIdentifier();
-    return switch (mode) {
-      case MEASURES -> null;
-      case RESTRICTED -> {
-        Allowed next = allowed.links().get(link.getName());
-        yield next == null ? null : new CubeGrant(target, Mode.RESTRICTED, next, key);
-      }
-      case FULL -> fullChild(target, link, key);
-    };
-  }
-
-  private CubeGrant fullChild(Level target, Column link, String key) {
     if (link.isOntology()) {
       return new CubeGrant(target, Mode.FULL, null, "");
     }
-    if (level != Level.VIEWER) {
-      return new CubeGrant(target, Mode.MEASURES, null, "_measures");
+    Allowed next = mode == Mode.RESTRICTED ? allowed.links().get(link.getName()) : null;
+    if (next != null) {
+      return new CubeGrant(target, Mode.RESTRICTED, next, key);
     }
+    if (mode != Mode.FULL || level != Level.VIEWER) {
+      return new CubeGrant(target, Mode.VALUES, null, "_values");
+    }
+    return fullChild(target, link, key);
+  }
+
+  private CubeGrant fullChild(Level target, Column link, String key) {
     if (target == Level.VIEWER) {
       return new CubeGrant(target, Mode.FULL, null, "");
     }
@@ -166,16 +164,11 @@ public final class CubeGrant {
     return level == Level.VIEWER;
   }
 
-  /** An enum, a boolean or a bin of the node's own column. */
-  public boolean offersValue() {
-    return mode == Mode.FULL;
-  }
-
   public boolean offersLabel(Column column) {
     return switch (mode) {
       case FULL -> level == Level.VIEWER;
       case RESTRICTED -> allowed.labels().contains(column.getName());
-      case MEASURES -> false;
+      case VALUES -> false;
     };
   }
 }

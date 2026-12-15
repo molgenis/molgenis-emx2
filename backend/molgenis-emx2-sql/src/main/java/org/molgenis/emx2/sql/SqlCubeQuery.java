@@ -747,14 +747,8 @@ public class SqlCubeQuery extends QueryBean {
       }
       return switch (kindOf(column)) {
         case LINK -> linkItem(node, column, sub);
-        case VALUE -> {
-          requireValue(node, column);
-          yield new Item(Kind.VALUE, column, null);
-        }
-        case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> {
-          requireValue(node, column);
-          yield binItem(kindOf(column), column);
-        }
+        case VALUE -> new Item(Kind.VALUE, column, null);
+        case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> binItem(kindOf(column), column);
         case LABEL -> labelItem(node, column);
         case NONE, COUNT, SUM, AVG, EXISTS, RANGE ->
             throw new MolgenisException(
@@ -773,12 +767,6 @@ public class SqlCubeQuery extends QueryBean {
       }
       return new Item(
           Kind.LINK, column, parse(column.getRefTable(), sub, column, node, child), sub.getAlias());
-    }
-
-    private void requireValue(Node node, Column column) {
-      if (!node.grant.offersValue()) {
-        throw notOffered(node, column.getName());
-      }
     }
 
     private Item binItem(Kind kind, Column column) {

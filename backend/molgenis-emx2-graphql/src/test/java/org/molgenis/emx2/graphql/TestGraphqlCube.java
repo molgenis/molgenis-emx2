@@ -1112,6 +1112,9 @@ class TestGraphqlCube {
   private static final String CAT = "cat";
   private static final String DOG = "dog";
   private static final String FISH = "fish";
+  private static final String URGENCY = "urgency";
+  private static final String ROUTINE = "routine";
+  private static final String URGENT = "urgent";
 
   /**
    * Animals in groups of 3 cats, 10 dogs, 14 birds and 27 fish. Birds have a weight for only 9 of
@@ -1133,7 +1136,8 @@ class TestGraphqlCube {
             VISITS,
             column("id").setPkey(),
             column("animal").setType(REF).setRefTable(ANIMALS).setRefLabel("${name}"),
-            column("reason")));
+            column("reason"),
+            column(URGENCY).setType(ENUM).setAllowedValues(ROUTINE, URGENT)));
     schema
         .getTable(ANIMALS)
         .getMetadata()
@@ -1180,7 +1184,16 @@ class TestGraphqlCube {
       }
       animals.add(animal);
       for (int v = 0; i < animalsWithVisits && v < visitsPerAnimal; v++) {
-        visits.add(row("id", id + "-v" + v, "animal", id, "reason", "reason-" + id));
+        visits.add(
+            row(
+                "id",
+                id + "-v" + v,
+                "animal",
+                id,
+                "reason",
+                "reason-" + id,
+                URGENCY,
+                v == 0 ? ROUTINE : URGENT));
       }
     }
   }
@@ -1252,7 +1265,10 @@ class TestGraphqlCube {
           assertEquals(List.of(BIRD, CAT, DOG, FISH), List.copyOf(groups.keySet()));
           groups.values().forEach(group -> assertTrue(group.get(EXISTS).asBoolean()));
           assertEquals(
-              List.of(EXISTS), fieldNames(graphql, linkTypeName(graphql, ANIMALS_CUBE, "visits")));
+              List.of("_exists", "animal", URGENCY),
+              fieldNames(graphql, linkTypeName(graphql, ANIMALS_CUBE, "visits")).stream()
+                  .sorted()
+                  .toList());
           assertFalse(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
         });
   }
@@ -1376,6 +1392,7 @@ class TestGraphqlCube {
           assertFalse(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
           List<String> visits = fieldNames(graphql, linkTypeName(graphql, ANIMALS_CUBE, "visits"));
           assertFalse(visits.contains("reason"));
+          assertTrue(visits.contains(URGENCY));
         });
     asUser(
         USER_VIEWER,
@@ -1421,6 +1438,72 @@ class TestGraphqlCube {
   }
 
   @Test
+  void countRole_groupsRootsByAValueOfAPlainRefNodeWithExactCounts() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          JsonNode groups =
+              execute(graphql, "{Animals_cube{_count visits{urgency _count}}}").get(ANIMALS_CUBE);
+          assertEquals(3, groups.size());
+          assertEquals(ROUTINE, groups.at("/0/visits/urgency").asText());
+          assertEquals(18, groups.at("/0/_count").asInt());
+          assertEquals(18, groups.at("/0/visits/_count").asInt());
+          assertEquals(URGENT, groups.at("/1/visits/urgency").asText());
+          assertEquals(3, groups.at("/1/_count").asInt());
+          assertEquals(3, groups.at("/1/visits/_count").asInt());
+          assertEquals(36, groups.at("/2/_count").asInt());
+          assertTrue(isNothing(groups.at("/2/visits")));
+        });
+  }
+
+  @Test
+  void aggregatorRole_groupsByAValueOfAPlainRefNodeAndMasksTheCounts() throws IOException {
+    asUser(
+        USER_AGGREGATOR,
+        graphql -> {
+          JsonNode counted =
+              execute(graphql, "{Animals_cube{_count visits{urgency _count}}}").get(ANIMALS_CUBE);
+          assertEquals(2, counted.size());
+          assertEquals(ROUTINE, counted.at("/0/visits/urgency").asText());
+          assertEquals(18, counted.at("/0/_count").asInt());
+          assertEquals(18, counted.at("/0/visits/_count").asInt());
+          assertEquals(36, counted.at("/1/_count").asInt());
+
+          JsonNode ranged =
+              execute(graphql, "{Animals_cube{_count _range{from to} visits{urgency _count}}}")
+                  .get(ANIMALS_CUBE);
+          assertEquals(3, ranged.size());
+          assertEquals(URGENT, ranged.at("/1/visits/urgency").asText());
+          assertTrue(isNothing(ranged.at("/1/_count")));
+          assertTrue(isNothing(ranged.at("/1/visits/_count")));
+          assertEquals(1, ranged.at("/1/_range/from").asInt());
+          assertEquals(10, ranged.at("/1/_range/to").asInt());
+        });
+  }
+
+  @Test
+  void belowViewer_aNodeOffersNoLabelAndNoRowIdentity() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          List<String> visits = fieldNames(graphql, "Visits_cube");
+          assertFalse(visits.contains("id"));
+          assertFalse(visits.contains("reason"));
+          List<String> animals =
+              fieldNames(graphql, linkTypeName(graphql, "Visits_cube", "animal"));
+          assertTrue(animals.contains(KIND));
+          assertFalse(animals.contains("id"));
+          assertFalse(animals.contains(NAME));
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Animals_cube{_count visits{reason}}}"));
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Visits_cube{_count animal{name}}}"));
+        });
+  }
+
+  @Test
   void aRefFromViewerToATableBelowViewer_offersTheKeyAndTheRefLabelColumnsOnly()
       throws IOException {
     asUser(
@@ -1430,7 +1513,7 @@ class TestGraphqlCube {
           List<String> fields = fieldNames(graphql, animalType);
           assertTrue(fields.containsAll(List.of("id", NAME, COUNT)));
           assertFalse(fields.contains("nickname"));
-          assertFalse(fields.contains(KIND));
+          assertTrue(fields.contains(KIND));
           JsonNode groups =
               execute(graphql, "{Visits_cube{_count animal{id name}}}").get("Visits_cube");
           assertEquals(18, groups.size());
