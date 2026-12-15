@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useResizeObserver } from "@vueuse/core";
 import { computed, nextTick, ref, watch } from "vue";
+import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
   layoutRows,
   type IPivotColumn,
@@ -9,11 +10,14 @@ import {
 } from "../../utils/cube/pivot";
 import Button from "../Button.vue";
 import InputCheckbox from "../input/Checkbox.vue";
+import CubePathPicker from "./CubePathPicker.vue";
 
 interface IPivotTable {
   id: string;
   caption: string;
   levels: string[];
+  columnLabel?: string | null;
+  paths?: IDimensionPath[];
   columns: IPivotColumn[];
   rows: IPivotRow[];
   totals?: IPivotTotals | null;
@@ -21,6 +25,8 @@ interface IPivotTable {
 
 const props = withDefaults(defineProps<IPivotTable>(), {
   totals: null,
+  columnLabel: null,
+  paths: () => [],
 });
 
 const emit = defineEmits<{
@@ -30,7 +36,41 @@ const emit = defineEmits<{
   zoomRow: [key: string];
   backRow: [key: string];
   zoomColumn: [key: string];
+  changeLevel: [index: number, path: string[]];
+  addLevel: [path: string[]];
+  removeLevel: [index: number];
+  changeColumn: [path: string[]];
+  addColumn: [path: string[]];
+  removeColumn: [];
 }>();
+
+const picking = ref<string | null>(null);
+let pickedFrom = "";
+
+function startPicking(key: string) {
+  picking.value = key;
+  pickedFrom = key;
+}
+
+function picked(path: string[]) {
+  const key = picking.value ?? "";
+  closedPicker();
+  if (key.startsWith("level-")) {
+    emit("changeLevel", Number(key.slice(6)), path);
+  } else if (key === "add-level") {
+    emit("addLevel", path);
+  } else if (key === "column") {
+    emit("changeColumn", path);
+  } else {
+    emit("addColumn", path);
+  }
+}
+
+async function closedPicker() {
+  picking.value = null;
+  await nextTick();
+  document.querySelector<HTMLElement>(`[data-header="${pickedFrom}"]`)?.focus();
+}
 
 const EMPTY = "–";
 
@@ -126,13 +166,120 @@ function closeMenu(id: string) {
         </caption>
         <thead>
           <tr>
+            <td :colspan="levels.length" class="border border-theme"></td>
             <th
-              v-for="level in levels"
+              :colspan="visibleColumns.length"
+              scope="colgroup"
+              class="p-2 border border-theme text-record-label align-top"
+            >
+              <div class="flex flex-wrap items-center">
+                <template v-if="columnLabel !== null">
+                  {{ columnLabel }}
+                  <CubePathPicker
+                    v-if="picking === 'column'"
+                    :id="`${id}-pick`"
+                    :label="`Change ${columnLabel}`"
+                    :paths="paths"
+                    @pick="picked"
+                    @close="closedPicker"
+                  />
+                  <Button
+                    v-else
+                    type="text"
+                    size="tiny"
+                    icon="edit"
+                    iconOnly
+                    data-header="column"
+                    :label="`Change ${columnLabel}`"
+                    @click="startPicking('column')"
+                  />
+                  <Button
+                    type="text"
+                    size="tiny"
+                    icon="cross"
+                    iconOnly
+                    :label="`Remove ${columnLabel}`"
+                    @click="emit('removeColumn')"
+                  />
+                </template>
+                <CubePathPicker
+                  v-else-if="picking === 'add-column'"
+                  :id="`${id}-pick`"
+                  label="Add column"
+                  :paths="paths"
+                  @pick="picked"
+                  @close="closedPicker"
+                />
+                <Button
+                  v-else
+                  type="text"
+                  size="tiny"
+                  icon="plus"
+                  data-header="add-column"
+                  label="Add column"
+                  @click="startPicking('add-column')"
+                />
+              </div>
+            </th>
+            <td v-if="hasTotal" class="border border-theme"></td>
+          </tr>
+          <tr>
+            <th
+              v-for="(level, index) in levels"
               :key="level"
               scope="col"
               class="p-2 border border-theme text-record-label align-top"
             >
-              {{ level }}
+              <div class="flex flex-wrap items-center">
+                {{ level }}
+                <CubePathPicker
+                  v-if="picking === `level-${index}`"
+                  :id="`${id}-pick`"
+                  :label="`Change ${level}`"
+                  :paths="paths"
+                  @pick="picked"
+                  @close="closedPicker"
+                />
+                <Button
+                  v-else
+                  type="text"
+                  size="tiny"
+                  icon="edit"
+                  iconOnly
+                  :data-header="`level-${index}`"
+                  :label="`Change ${level}`"
+                  @click="startPicking(`level-${index}`)"
+                />
+                <Button
+                  v-if="levels.length > 1"
+                  type="text"
+                  size="tiny"
+                  icon="cross"
+                  iconOnly
+                  :label="`Remove ${level}`"
+                  @click="emit('removeLevel', index)"
+                />
+                <template v-if="index === levels.length - 1">
+                  <CubePathPicker
+                    v-if="picking === 'add-level'"
+                    :id="`${id}-pick`"
+                    label="Add row level"
+                    :paths="paths"
+                    @pick="picked"
+                    @close="closedPicker"
+                  />
+                  <Button
+                    v-else
+                    type="text"
+                    size="tiny"
+                    icon="plus"
+                    iconOnly
+                    data-header="add-level"
+                    label="Add row level"
+                    @click="startPicking('add-level')"
+                  />
+                </template>
+              </div>
             </th>
             <th
               v-for="{ column } in visibleColumns"

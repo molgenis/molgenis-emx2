@@ -5,7 +5,7 @@
     @focus="emit('focus')"
     @blur="emit('blur')"
   >
-    <div class="relative">
+    <div ref="anchor" class="relative">
       <div
         class="flex flex-wrap items-center gap-1 min-h-input border rounded-alt"
         :class="{
@@ -57,59 +57,66 @@
           </span>
         </InputListboxToggle>
       </div>
-      <div
-        :id="`listbox-${id}-panel`"
-        :tabindex="isExpanded ? 1 : 0"
-        class="absolute top-full w-full z-10 bg-input"
-        :class="{
-          hidden: disabled || !isExpanded,
-        }"
-        @keydown="onPanelKeyDown"
-      >
-        <template v-if="enableSearch">
-          <label :for="`listbox-${id}-options-search`" class="sr-only">
-            Search for items
-          </label>
-          <InputSearch
-            ref="search"
-            :id="`listbox-${id}-options-search`"
-            placeholder="Search"
-            v-model="searchTerm"
-            @update:model-value="emit('search', searchTerm)"
-            @keydown="onSearchKeyDown"
-          />
-        </template>
-        <div ref="scroller" class="max-h-56 overflow-y-auto bg-input border">
-          <ul
-            role="listbox"
-            :id="listboxId"
-            :aria-multiselectable="multiple ? 'true' : undefined"
-            @keydown="onListKeyDown"
-          >
-            <InputListboxListItem
-              v-for="option in listboxOptions"
-              ref="listbox-li"
-              :key="option.elemId"
-              :id="option.elemId"
-              :isSelected="isSelected(option)"
-              :multiple="multiple"
-              :label="option.label"
-              :secondary="option.secondary"
-              :description="option.description"
-              @click="choose(option)"
-              @blur="blurListOption(option)"
-              @keydown="(event: KeyboardEvent) => onOptionKeyDown(event, option)"
+      <Teleport to="body" :disabled="!teleport">
+        <div
+          :id="`listbox-${id}-panel`"
+          ref="panel"
+          :tabindex="isExpanded ? 1 : 0"
+          class="w-full bg-input"
+          :class="{
+            'absolute top-full z-10': !teleport,
+            'fixed z-50': teleport,
+            hidden: disabled || !isExpanded,
+          }"
+          :style="teleport ? panelStyle : undefined"
+          @mousedown="markInside"
+          @keydown="onPanelKeyDown"
+        >
+          <template v-if="enableSearch">
+            <label :for="`listbox-${id}-options-search`" class="sr-only">
+              Search for items
+            </label>
+            <InputSearch
+              ref="search"
+              :id="`listbox-${id}-options-search`"
+              placeholder="Search"
+              v-model="searchTerm"
+              @update:model-value="emit('search', searchTerm)"
+              @keydown="onSearchKeyDown"
             />
-          </ul>
-          <div
-            v-if="!listboxOptions.length"
-            class="flex justify-center items-center h-input pl-3 py-1 bg-input"
-          >
-            <TextNoResultsMessage />
+          </template>
+          <div ref="scroller" class="max-h-56 overflow-y-auto bg-input border">
+            <ul
+              role="listbox"
+              :id="listboxId"
+              :aria-multiselectable="multiple ? 'true' : undefined"
+              @keydown="onListKeyDown"
+            >
+              <InputListboxListItem
+                v-for="option in listboxOptions"
+                ref="listbox-li"
+                :key="option.elemId"
+                :id="option.elemId"
+                :isSelected="isSelected(option)"
+                :multiple="multiple"
+                :label="option.label"
+                :secondary="option.secondary"
+                :description="option.description"
+                @click="choose(option)"
+                @blur="blurListOption(option)"
+                @keydown="(event: KeyboardEvent) => onOptionKeyDown(event, option)"
+              />
+            </ul>
+            <div
+              v-if="!listboxOptions.length"
+              class="flex justify-center items-center h-input pl-3 py-1 bg-input"
+            >
+              <TextNoResultsMessage />
+            </div>
+            <div ref="sentinel" aria-hidden="true" class="h-px"></div>
           </div>
-          <div ref="sentinel" aria-hidden="true" class="h-px"></div>
         </div>
-      </div>
+      </Teleport>
     </div>
     <ButtonText
       v-if="showClearButton && selectedItems.length"
@@ -166,6 +173,7 @@ const props = withDefaults(
       enableSearch?: boolean;
       required?: boolean;
       showClearButton?: boolean;
+      teleport?: boolean;
     }
   >(),
   {
@@ -175,7 +183,7 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits(["blur", "focus", "search", "load-more"]);
+const emit = defineEmits(["blur", "focus", "search", "load-more", "close"]);
 
 const modelValue = defineModel<Model>();
 const searchTerm = defineModel<string>("search");
@@ -184,12 +192,20 @@ const root = useTemplateRef("root");
 const toggle =
   useTemplateRef<InstanceType<typeof InputListboxToggle>>("toggle");
 const search = useTemplateRef<InstanceType<typeof InputSearch>>("search");
+const anchor = useTemplateRef<HTMLDivElement>("anchor");
+const panel = useTemplateRef<HTMLDivElement>("panel");
 const scroller = useTemplateRef<HTMLDivElement>("scroller");
 const sentinel = useTemplateRef<HTMLDivElement>("sentinel");
 const liElemRefs = useTemplateRef<IListboxLiRef[]>("listbox-li");
 
 const isExpanded = ref<boolean>(false);
 const focusCounter = ref<number>(0);
+const panelStyle = ref<Record<string, string>>();
+let insidePanel = false;
+
+function markInside() {
+  insidePanel = props.teleport === true;
+}
 
 const listboxId = computed(() => `listbox-${props.id}-options`);
 
@@ -221,12 +237,49 @@ const toggleText = computed<string>(() => {
   return first === undefined ? props.placeholder : labelOf(first);
 });
 
-useClickOutside(root, () => (isExpanded.value = false));
+useClickOutside(root, () => {
+  if (insidePanel) {
+    insidePanel = false;
+    return;
+  }
+  isExpanded.value = false;
+});
 
-watch(isExpanded, () => {
+function place() {
+  const box = anchor.value?.getBoundingClientRect();
+  if (!box) return;
+  const below = window.innerHeight - box.bottom;
+  const up = (panel.value?.offsetHeight ?? 0) > below && box.top > below;
+  panelStyle.value = {
+    left: `${Math.max(0, Math.min(box.left, window.innerWidth - box.width))}px`,
+    width: `${box.width}px`,
+    ...(up
+      ? { bottom: `${window.innerHeight - box.top}px` }
+      : { top: `${box.bottom}px` }),
+  };
+}
+
+function follow(on: boolean) {
+  const method = on ? "addEventListener" : "removeEventListener";
+  window[method]("scroll", place, true);
+  window[method]("resize", place);
+}
+
+watch(isExpanded, async (open) => {
   searchTerm.value = "";
   emit("search", searchTerm.value);
+  if (!open) emit("close");
+  if (!props.teleport) return;
+  follow(open);
+  if (open) {
+    await nextTick();
+    place();
+  }
 });
+
+onBeforeUnmount(() => follow(false));
+
+defineExpose({ open: openPanel });
 
 let observer: IntersectionObserver | undefined;
 

@@ -1,5 +1,5 @@
-import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
 import PivotTable from "../../../../app/components/cube/PivotTable.vue";
 import type { IPivotColumn, IPivotRow } from "../../../../app/utils/cube/pivot";
 
@@ -34,6 +34,7 @@ const row = (
 
 function mountTable(props: Record<string, unknown> = {}) {
   return mount(PivotTable, {
+    attachTo: document.body,
     props: {
       id: "t",
       caption: "Design by countries",
@@ -91,10 +92,11 @@ describe("cells", () => {
     const wrapper = mountTable();
     await wrapper.find('input[type="checkbox"]').setValue(true);
     expect(grid(wrapper)).toEqual([["A", "2 collections"]]);
-    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
-      "design",
-      "NL",
-    ]);
+    expect(
+      wrapper
+        .findAll("thead tr:last-child th")
+        .map((th) => th.text().split(" ")[0])
+    ).toEqual(["design", "NL"]);
   });
 });
 
@@ -117,13 +119,13 @@ describe("row label menu", () => {
 
   it("opens a column menu with select only", async () => {
     const wrapper = mountTable();
-    const trigger = wrapper.find("thead button");
+    const trigger = wrapper.find("thead tr:last-child th:nth-child(2) button");
     expect(trigger.attributes("aria-controls")).toBeUndefined();
     await trigger.trigger("click");
     expect(
       wrapper.find(`#${trigger.attributes("aria-controls")}`).exists()
     ).toBe(true);
-    const items = wrapper.findAll("thead [id] button");
+    const items = wrapper.findAll("thead tr:last-child [id] button");
     expect(items.map((item) => item.text())).toEqual(["Select"]);
     await items[0]!.trigger("click");
     expect(wrapper.emitted("selectColumn")).toEqual([["NL"]]);
@@ -205,9 +207,9 @@ describe("one column per row level", () => {
   it("heads each level column with its dimension", () => {
     expect(
       mountLevels()
-        .findAll("thead th")
+        .findAll("thead tr:last-child th")
         .slice(0, 2)
-        .map((th) => th.text())
+        .map((th) => th.text().split(" ")[0])
     ).toEqual(["design", "status"]);
   });
 
@@ -269,8 +271,155 @@ describe("rows without a menu", () => {
     });
     expect(wrapper.findAll("tbody button")).toEqual([]);
     expect(wrapper.find("tbody th").text()).toContain("Cannot be selected");
-    expect(wrapper.find("thead th:nth-child(2)").text()).toContain(
-      "Cannot be selected"
+    expect(
+      wrapper.find("thead tr:last-child th:nth-child(2)").text()
+    ).toContain("Cannot be selected");
+  });
+});
+
+describe("headers that change the dimensions", () => {
+  const paths = [
+    { value: "design", label: "Design", path: ["design"], columns: [] },
+    { value: "status", label: "Status", path: ["status"], columns: [] },
+  ];
+  const mounted: ReturnType<typeof mountTable>[] = [];
+  const mountHeaders = (props: Record<string, unknown> = {}) => {
+    const wrapper = mountTable({
+      levels: ["design", "status"],
+      columnLabel: "countries",
+      paths,
+      ...props,
+    });
+    mounted.push(wrapper);
+    return wrapper;
+  };
+  afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+    document.body.innerHTML = "";
+  });
+  it("gives each row level a pencil and an ×, and the last one a +", () => {
+    const wrapper = mountHeaders();
+    const heads = wrapper.findAll("thead tr:last-child th");
+    expect(
+      heads.slice(0, 2).map((th) => th.findAll("button").map((b) => b.text()))
+    ).toEqual([
+      ["Change design", "Remove design"],
+      ["Change status", "Remove status", "Add row level"],
+    ]);
+  });
+
+  it("shows no × on a single row level", () => {
+    const wrapper = mountHeaders({ levels: ["design"] });
+    expect(
+      wrapper
+        .findAll("thead tr:last-child th")[0]!
+        .findAll("button")
+        .map((b) => b.text())
+    ).toEqual(["Change design", "Add row level"]);
+  });
+
+  it("names the column dimension above its members, with a pencil and an ×, over an empty corner", () => {
+    const wrapper = mountHeaders();
+    const [top] = wrapper.findAll("thead tr");
+    const cells = top!.findAll("th, td");
+    expect(cells[0]!.text()).toBe("");
+    expect(cells[0]!.attributes("colspan")).toBe("2");
+    expect(cells[1]!.text()).toContain("countries");
+    expect(cells[1]!.attributes("colspan")).toBe("2");
+    expect(cells[1]!.findAll("button").map((b) => b.text())).toEqual([
+      "Change countries",
+      "Remove countries",
+    ]);
+  });
+
+  it("offers + column when there is no column dimension", () => {
+    const wrapper = mountHeaders({ columnLabel: null });
+    expect(wrapper.findAll("thead tr")[0]!.text()).toContain("column");
+    expect(
+      wrapper
+        .findAll("thead tr")[0]!
+        .findAll("button")
+        .map((b) => b.text())
+    ).toEqual(["Add column"]);
+  });
+
+  it("opens the path list on the page body where the pencil was, and emits the pick", async () => {
+    const wrapper = mountHeaders();
+    await wrapper
+      .findAll("thead button")
+      .find((b) => b.text() === "Change status")!
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.find("thead [role=combobox]").exists()).toBe(true);
+    const options = [...document.body.querySelectorAll('li[role="option"]')];
+    expect(options.map((o) => o.textContent)).toEqual([
+      expect.stringContaining("Design"),
+      expect.stringContaining("Status"),
+    ]);
+    expect(wrapper.element.contains(options[0]!)).toBe(false);
+    options[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted("changeLevel")).toEqual([[1, ["design"]]]);
+    expect(wrapper.find("thead [role=combobox]").exists()).toBe(false);
+  });
+
+  it("emits add, remove and column picks from their own buttons", async () => {
+    const wrapper = mountHeaders();
+    const pickFirst = async (label: string) => {
+      await wrapper
+        .findAll("thead button")
+        .find((b) => b.text() === label)!
+        .trigger("click");
+      await flushPromises();
+      document.body
+        .querySelector('li[role="option"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await flushPromises();
+    };
+    await pickFirst("Add row level");
+    await pickFirst("Change countries");
+    await wrapper
+      .findAll("thead button")
+      .find((b) => b.text() === "Remove design")!
+      .trigger("click");
+    await wrapper
+      .findAll("thead button")
+      .find((b) => b.text() === "Remove countries")!
+      .trigger("click");
+    expect(wrapper.emitted("addLevel")).toEqual([[["design"]]]);
+    expect(wrapper.emitted("changeColumn")).toEqual([[["design"]]]);
+    expect(wrapper.emitted("removeLevel")).toEqual([[0]]);
+    expect(wrapper.emitted("removeColumn")).toHaveLength(1);
+    const bare = mountHeaders({ columnLabel: null });
+    await bare
+      .findAll("thead button")
+      .find((b) => b.text() === "Add column")!
+      .trigger("click");
+    await flushPromises();
+    document.body
+      .querySelector('li[role="option"]')!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(bare.emitted("addColumn")).toEqual([[["design"]]]);
+  });
+
+  it("closes the list on Escape and puts the focus back on the pencil", async () => {
+    const wrapper = mountHeaders();
+    await wrapper
+      .findAll("thead button")
+      .find((b) => b.text() === "Change design")!
+      .trigger("click");
+    await flushPromises();
+    document.body
+      .querySelector("#listbox-t-pick-panel")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+    await flushPromises();
+    expect(wrapper.find("thead [role=combobox]").exists()).toBe(false);
+    expect(document.activeElement).toBe(
+      wrapper.findAll("thead button").find((b) => b.text() === "Change design")!
+        .element
     );
   });
 });

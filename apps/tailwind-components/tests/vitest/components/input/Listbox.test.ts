@@ -652,3 +652,98 @@ describe("Listbox, secondary text and description", () => {
     expect(wrapper.emitted("update:modelValue")).toEqual([[DETAILED[1]]]);
   });
 });
+
+describe("Listbox, teleported", () => {
+  const rect = (over: Partial<DOMRect>) => () =>
+    ({
+      left: 100,
+      right: 300,
+      top: 50,
+      bottom: 90,
+      width: 200,
+      height: 40,
+      ...over,
+    } as DOMRect);
+  const panel = () => document.getElementById("listbox-lb-panel")!;
+
+  it("keeps the list inside the component when the prop is off", async () => {
+    const wrapper = mountListbox();
+    await open(wrapper);
+    expect(wrapper.element.contains(panel())).toBe(true);
+  });
+
+  it("opens the list under the toggle, as wide as it, on the page body", async () => {
+    const wrapper = mountListbox({ teleport: true });
+    vi.spyOn(
+      wrapper.element.querySelector(".relative")!,
+      "getBoundingClientRect"
+    ).mockImplementation(rect({}));
+    await open(wrapper);
+    expect(wrapper.element.contains(panel())).toBe(false);
+    expect(panel().parentElement).toBe(document.body);
+    expect(panel().style.top).toBe("90px");
+    expect(panel().style.left).toBe("100px");
+    expect(panel().style.width).toBe("200px");
+    expect(toggle(wrapper).attributes("aria-controls")).toBe(
+      document.querySelector('ul[role="listbox"]')!.id
+    );
+  });
+
+  it("follows a scroll, and flips up when there is no room below", async () => {
+    const wrapper = mountListbox({ teleport: true });
+    const anchor = wrapper.element.querySelector(".relative")!;
+    const box = vi
+      .spyOn(anchor, "getBoundingClientRect")
+      .mockImplementation(rect({}));
+    await open(wrapper);
+    box.mockImplementation(rect({ top: 120, bottom: 160 }));
+    window.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(panel().style.top).toBe("160px");
+    vi.spyOn(panel(), "offsetHeight", "get").mockReturnValue(300);
+    box.mockImplementation(
+      rect({ top: window.innerHeight - 100, bottom: window.innerHeight - 60 })
+    );
+    window.dispatchEvent(new Event("resize"));
+    await flushPromises();
+    expect(panel().style.bottom).toBe("100px");
+    expect(panel().style.top).toBe("");
+  });
+
+  it("slides back into the window when the toggle sits near its right edge", async () => {
+    const wrapper = mountListbox({ teleport: true });
+    vi.spyOn(
+      wrapper.element.querySelector(".relative")!,
+      "getBoundingClientRect"
+    ).mockImplementation(
+      rect({ left: window.innerWidth - 100, right: window.innerWidth + 100 })
+    );
+    await open(wrapper);
+    expect(panel().style.left).toBe(`${window.innerWidth - 200}px`);
+  });
+
+  it("does not close on a click inside the teleported list, and closes on one outside", async () => {
+    const wrapper = mountListbox({ teleport: true, enableSearch: true });
+    await open(wrapper);
+    panel()
+      .querySelector("input")!
+      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await flushPromises();
+    expect(toggle(wrapper).attributes("aria-expanded")).toBe("true");
+    document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await flushPromises();
+    expect(toggle(wrapper).attributes("aria-expanded")).toBe("false");
+  });
+
+  it("picks with the keyboard from the teleported list", async () => {
+    const wrapper = mountListbox({ teleport: true });
+    await open(wrapper);
+    document
+      .querySelectorAll('li[role="option"]')[1]!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    await flushPromises();
+    expect(wrapper.emitted("update:modelValue")).toEqual([[OPTIONS[1]]]);
+  });
+});
