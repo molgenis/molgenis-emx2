@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import CubePivotPanel from "../../../../app/components/cube/CubePivotPanel.vue";
 import { NONE_HINT } from "../../../../app/utils/cube/axis";
 import {
@@ -138,6 +138,11 @@ function fakeCube(over: IFake = {}) {
   return { sent, query };
 }
 
+const headName = (th: {
+  find: (s: string) => { exists: () => boolean; text: () => string };
+  text: () => string;
+}) => (th.find("span").exists() ? th.find("span").text() : th.text());
+
 const mounted: VueWrapper[] = [];
 
 async function pickLevel(
@@ -148,6 +153,11 @@ async function pickLevel(
 ) {
   await button(wrapper, opener).trigger("click");
   await flushPromises();
+  await vi.waitFor(() =>
+    expect(
+      document.body.querySelector('input[id$="-pick-options-search"]')
+    ).not.toBeNull()
+  );
   const search = document.body.querySelector<HTMLInputElement>(
     'input[id$="-pick-options-search"]'
   )!;
@@ -171,6 +181,7 @@ function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
 
 afterEach(() => {
   mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  document.body.innerHTML = "";
 });
 
 const grid = (wrapper: VueWrapper) =>
@@ -204,11 +215,13 @@ describe("top level", () => {
   it("shows the top 10 of the rows and columns, none on both axes, and the totals", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
-    expect(
-      wrapper
-        .findAll("thead tr:last-child th")
-        .map((th) => th.text().replace(/\s+/g, " ").split(" ")[0])
-    ).toEqual(["design", "NL", "DE", "none", "Total"]);
+    expect(wrapper.findAll("thead tr:last-child th").map(headName)).toEqual([
+      "design",
+      "NL",
+      "DE",
+      "none",
+      "Total",
+    ]);
     expect(grid(wrapper)).toEqual([
       [
         "A",
@@ -565,9 +578,12 @@ describe("row levels", () => {
     expect(wrapper.text()).not.toContain("Rows:");
   });
 
-  const lagging = (levelsOver: PivotPanel["rows"]) => {
+  const lagging = (
+    levelsOver: PivotPanel["rows"],
+    over: Partial<PivotPanel> = { columns: undefined }
+  ) => {
     const wrapper: VueWrapper = mountPanel(sampleQuery, {
-      panel: pivotPanel({ rows: levelsOver, columns: undefined }),
+      panel: pivotPanel({ rows: levelsOver, ...over }),
       "onUpdate:panel": async (panel: PivotPanel) => {
         await new Promise((done) => setTimeout(done, 20));
         await wrapper.setProps({ panel });
@@ -590,6 +606,7 @@ describe("row levels", () => {
     expect(document.activeElement).toBe(
       button(wrapper, "Change status").element
     );
+    button(wrapper, "Change status").element.blur();
     await button(wrapper, "Remove countries").trigger("click");
     await later();
     await flushPromises();
@@ -641,6 +658,93 @@ describe("row levels", () => {
     );
     expect(wrapper.emitted("update:panel")).toBeUndefined();
     expect(wrapper.text()).toContain("already a row level");
+  });
+
+  it("keeps the row levels as rows when the column dimension goes, with the page's async update", async () => {
+    const wrapper = lagging([dimension("design"), dimension("status")], {
+      columns: dimension("countries"),
+    });
+    await flushPromises();
+    await button(wrapper, "Remove countries").trigger("click");
+    await later();
+    await flushPromises();
+    const top = wrapper.findAll("thead tr")[0]!;
+    const bottom = wrapper.findAll("thead tr")[1]!.findAll("th").map(headName);
+    expect(top.text()).toContain("Add column");
+    expect(top.text()).not.toContain("status");
+    expect(bottom.slice(0, 3)).toEqual(["design", "status", "Count"]);
+    expect(wrapper.findAll("tbody tr")[0]!.findAll("th")).not.toHaveLength(0);
+  });
+
+  it("clears the row selections when level 0 changes, and keeps them when another level does", async () => {
+    const wrapper = lagging([dimension("design"), dimension("status")], {
+      columns: undefined,
+      selected: { rows: ["Cohort"], columns: [] },
+    });
+    await flushPromises();
+    await pickLevel(wrapper, "Change design", "Countries", "countries");
+    await later();
+    await flushPromises();
+    await pickLevel(wrapper, "Change status", "Design", "design");
+    const [first, second] = wrapper.emitted("update:panel")!;
+    expect((first![0] as PivotPanel).selected.rows).toEqual([]);
+    expect((second![0] as PivotPanel).rows).toHaveLength(2);
+  });
+
+  it("lets a level be changed to its own path without a refusal", async () => {
+    const { wrapper } = await mountSample();
+    await pickLevel(wrapper, "Change design", "Design", "design");
+    expect(wrapper.emitted("update:panel")).toHaveLength(1);
+    expect(wrapper.text()).not.toContain("already a row level");
+  });
+
+  it("announces a refusal in a status region", async () => {
+    const { wrapper } = await mountSample();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    await pickLevel(
+      wrapper,
+      "Change design",
+      "Subpopulations › Status",
+      "subpop"
+    );
+    expect(wrapper.find('[role="status"]').text()).toContain(
+      "already a row level"
+    );
+  });
+
+  it("ignores a second header action while the first one reloads the table", async () => {
+    let slow = false;
+    const wrapper: VueWrapper = mountPanel(
+      (text, signal) =>
+        slow
+          ? new Promise((done) => setTimeout(done, 150)).then(() =>
+              sampleQuery(text)
+            )
+          : sampleQuery(text),
+      {
+        panel: pivotPanel({
+          rows: [
+            dimension("design"),
+            dimension("status"),
+            dimension("countries"),
+          ],
+          columns: undefined,
+        }),
+        "onUpdate:panel": async (panel: PivotPanel) => {
+          slow = true;
+          await wrapper.setProps({ panel });
+        },
+      }
+    );
+    await flushPromises();
+    await button(wrapper, "Remove design").trigger("click");
+    await new Promise((done) => setTimeout(done, 30));
+    expect(
+      button(wrapper, "Remove status").attributes("disabled")
+    ).toBeDefined();
+    await button(wrapper, "Remove status").trigger("click");
+    await new Promise((done) => setTimeout(done, 250));
+    expect(wrapper.emitted("update:panel")).toHaveLength(1);
   });
 
   it("changes, adds and removes the column dimension from its header", async () => {
@@ -696,16 +800,16 @@ describe("row levels", () => {
     await flushPromises();
     const heads = wrapper
       .findAll("thead tr:last-child th")
-      .filter(
+      .filter((th) => th.attributes("aria-labelledby"))
+      .map(
         (th) =>
-          ["design", "subpopulations > status"].includes(
-            th.text().split(" ")[0]!
-          ) || th.text().startsWith("subpopulations > status")
+          document.getElementById(th.attributes("aria-labelledby")!)!
+            .textContent
       );
     const colspans = wrapper
       .findAll("tbody th[colspan]")
       .map((th) => Number(th.attributes("colspan")));
-    expect(heads).toHaveLength(2);
+    expect(heads).toEqual(["design", "subpopulations > status"]);
     expect(colspans.length).toBeGreaterThan(0);
     expect(Math.min(...colspans)).toBeGreaterThanOrEqual(1);
     expect(Math.max(...colspans)).toBeLessThanOrEqual(2);
@@ -725,17 +829,19 @@ describe("row levels", () => {
     ).toHaveLength(0);
   });
 
-  it("keeps focus on the header after a pick, so it does not fall to the page", async () => {
-    const { wrapper } = await mountSample({ rows: [dimension("design")] });
+  it("focuses the pencil of an added level, with the page's async update", async () => {
+    const wrapper = lagging([dimension("design")]);
+    await flushPromises();
     await pickLevel(
       wrapper,
       "Add row level",
       "Subpopulations › Status",
       "subpop"
     );
+    await later();
     await flushPromises();
     expect(document.activeElement).toBe(
-      button(wrapper, "Add row level").element
+      button(wrapper, "Change subpopulations > status").element
     );
   });
 

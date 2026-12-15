@@ -75,6 +75,15 @@ interface IPivotNode {
   children: IPivotNode[];
 }
 
+export type HeaderTarget =
+  | { kind: "level"; index: number }
+  | { kind: "addLevel" }
+  | { kind: "column" }
+  | { kind: "addColumn" };
+
+export const headerKey = (target: HeaderTarget) =>
+  target.kind === "level" ? `level-${target.index}` : target.kind;
+
 export interface IPivotTotals {
   cells: (string | null)[];
   total?: string | null;

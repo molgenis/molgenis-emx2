@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import PivotTable from "../../../../app/components/cube/PivotTable.vue";
 import type { IPivotColumn, IPivotRow } from "../../../../app/utils/cube/pivot";
 
@@ -31,6 +31,11 @@ const row = (
   total: null,
   ...over,
 });
+
+const headName = (th: {
+  find: (s: string) => { exists: () => boolean; text: () => string };
+  text: () => string;
+}) => (th.find("span").exists() ? th.find("span").text() : th.text());
 
 function mountTable(props: Record<string, unknown> = {}) {
   return mount(PivotTable, {
@@ -92,11 +97,10 @@ describe("cells", () => {
     const wrapper = mountTable();
     await wrapper.find('input[type="checkbox"]').setValue(true);
     expect(grid(wrapper)).toEqual([["A", "2 collections"]]);
-    expect(
-      wrapper
-        .findAll("thead tr:last-child th")
-        .map((th) => th.text().split(" ")[0])
-    ).toEqual(["design", "NL"]);
+    expect(wrapper.findAll("thead tr:last-child th").map(headName)).toEqual([
+      "design",
+      "NL",
+    ]);
   });
 });
 
@@ -206,10 +210,7 @@ describe("one column per row level", () => {
 
   it("heads each level column with its dimension", () => {
     expect(
-      mountLevels()
-        .findAll("thead tr:last-child th")
-        .slice(0, 2)
-        .map((th) => th.text().split(" ")[0])
+      mountLevels().findAll("thead tr:last-child th").slice(0, 2).map(headName)
     ).toEqual(["design", "status"]);
   });
 
@@ -293,6 +294,12 @@ describe("headers that change the dimensions", () => {
     mounted.push(wrapper);
     return wrapper;
   };
+  const settled = async () => {
+    await flushPromises();
+    await vi.waitFor(() =>
+      expect(document.querySelector('li[role="option"]')).not.toBeNull()
+    );
+  };
   afterEach(() => {
     mounted.splice(0).forEach((wrapper) => wrapper.unmount());
     document.body.innerHTML = "";
@@ -349,7 +356,7 @@ describe("headers that change the dimensions", () => {
       .findAll("thead button")
       .find((b) => b.text() === "Change status")!
       .trigger("click");
-    await flushPromises();
+    await settled();
     expect(wrapper.find("thead [role=combobox]").exists()).toBe(true);
     const options = [...document.body.querySelectorAll('li[role="option"]')];
     expect(options.map((o) => o.textContent)).toEqual([
@@ -359,7 +366,9 @@ describe("headers that change the dimensions", () => {
     expect(wrapper.element.contains(options[0]!)).toBe(false);
     options[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();
-    expect(wrapper.emitted("changeLevel")).toEqual([[1, ["design"]]]);
+    expect(wrapper.emitted("pick")).toEqual([
+      [{ kind: "level", index: 1 }, ["design"]],
+    ]);
     expect(wrapper.find("thead [role=combobox]").exists()).toBe(false);
   });
 
@@ -370,7 +379,7 @@ describe("headers that change the dimensions", () => {
         .findAll("thead button")
         .find((b) => b.text() === label)!
         .trigger("click");
-      await flushPromises();
+      await settled();
       document.body
         .querySelector('li[role="option"]')!
         .dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -386,21 +395,25 @@ describe("headers that change the dimensions", () => {
       .findAll("thead button")
       .find((b) => b.text() === "Remove countries")!
       .trigger("click");
-    expect(wrapper.emitted("addLevel")).toEqual([[["design"]]]);
-    expect(wrapper.emitted("changeColumn")).toEqual([[["design"]]]);
-    expect(wrapper.emitted("removeLevel")).toEqual([[0]]);
-    expect(wrapper.emitted("removeColumn")).toHaveLength(1);
+    expect(wrapper.emitted("pick")).toEqual([
+      [{ kind: "addLevel" }, ["design"]],
+      [{ kind: "column" }, ["design"]],
+    ]);
+    expect(wrapper.emitted("remove")).toEqual([
+      [{ kind: "level", index: 0 }],
+      [{ kind: "column" }],
+    ]);
     const bare = mountHeaders({ columnLabel: null });
     await bare
       .findAll("thead button")
       .find((b) => b.text() === "Add column")!
       .trigger("click");
-    await flushPromises();
+    await settled();
     document.body
       .querySelector('li[role="option"]')!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();
-    expect(bare.emitted("addColumn")).toEqual([[["design"]]]);
+    expect(bare.emitted("pick")).toEqual([[{ kind: "addColumn" }, ["design"]]]);
   });
 
   it("closes the list on Escape and puts the focus back on the pencil", async () => {
@@ -409,7 +422,7 @@ describe("headers that change the dimensions", () => {
       .findAll("thead button")
       .find((b) => b.text() === "Change design")!
       .trigger("click");
-    await flushPromises();
+    await settled();
     document.body
       .querySelector("#listbox-t-pick-panel")!
       .dispatchEvent(
@@ -421,5 +434,45 @@ describe("headers that change the dimensions", () => {
       wrapper.findAll("thead button").find((b) => b.text() === "Change design")!
         .element
     );
+  });
+
+  it("names a header cell by its dimension only, leaving the controls out of the name", () => {
+    const wrapper = mountHeaders();
+    const names = wrapper
+      .findAll("thead th[aria-labelledby]")
+      .map(
+        (th) =>
+          document.getElementById(th.attributes("aria-labelledby")!)!
+            .textContent
+      );
+    expect(names).toEqual(["countries", "design", "status"]);
+    expect(wrapper.find("thead th[scope=colgroup]").exists()).toBe(false);
+  });
+
+  it("puts the focus back on the pencil of its own table when two tables share the page", async () => {
+    const first = mountHeaders();
+    const second = mountTable({
+      id: "u",
+      levels: ["design"],
+      columnLabel: "countries",
+      paths,
+    });
+    mounted.push(second);
+    await second
+      .findAll("thead button")
+      .find((b) => b.text() === "Change design")!
+      .trigger("click");
+    await settled();
+    document.body
+      .querySelector("#listbox-u-pick-panel")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+    await flushPromises();
+    expect(document.activeElement).toBe(
+      second.findAll("thead button").find((b) => b.text() === "Change design")!
+        .element
+    );
+    expect(first.element.contains(document.activeElement)).toBe(false);
   });
 });
