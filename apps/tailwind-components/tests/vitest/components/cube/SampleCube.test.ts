@@ -157,7 +157,7 @@ describe("sample page components", () => {
       "Subpopulations › Countries",
       "Subpopulations › Status",
     ]);
-    expect(items[1]!.find("button .sr-only").text()).toBe("Read more");
+    expect(items[1]!.find(".sr-only").text()).toContain("How the study");
     expect(items[2]!.find("button").exists()).toBe(false);
   });
 

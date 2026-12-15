@@ -545,6 +545,14 @@ describe("row levels", () => {
     ]);
   });
 
+  it("keeps focus on the Add level button after a pick, so it does not fall to the page", async () => {
+    const { wrapper } = await mountSample({ rows: [dimension("design")] });
+    await button(wrapper, "Add level").trigger("click");
+    await pickLevel(wrapper, "Subpopulations › Status", "subpop");
+    await flushPromises();
+    expect(document.activeElement).toBe(button(wrapper, "Add level").element);
+  });
+
   it("removes a level from its header, and keeps the last one", async () => {
     const { wrapper } = await mountSample({
       selected: { rows: ["Cohort"], columns: [] },

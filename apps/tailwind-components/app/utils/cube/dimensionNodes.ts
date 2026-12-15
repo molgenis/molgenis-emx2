@@ -42,7 +42,22 @@ const STRING_KEY_TYPES = new Set<ColumnType>([
 // The backend refuses a second __Type.fields in one query, so one request takes every type.
 const CUBE_TYPES_QUERY = "{__schema{types{name fields{name type{name}}}}}";
 
-async function fetchCubeTypes(schemaId: string): Promise<CubeTypes> {
+const cubeTypesBySchema = new Map<string, Promise<CubeTypes>>();
+
+export function resetCubeTypes() {
+  cubeTypesBySchema.clear();
+}
+
+function fetchCubeTypes(schemaId: string): Promise<CubeTypes> {
+  const known = cubeTypesBySchema.get(schemaId);
+  if (known) return known;
+  const loading = readCubeTypes(schemaId);
+  cubeTypesBySchema.set(schemaId, loading);
+  loading.catch(() => cubeTypesBySchema.delete(schemaId));
+  return loading;
+}
+
+async function readCubeTypes(schemaId: string): Promise<CubeTypes> {
   const data: IIntrospection = await fetchGraphql(
     schemaId,
     CUBE_TYPES_QUERY,
@@ -68,6 +83,12 @@ export function matchingPaths(
   return paths.filter((entry) => entry.label.toLowerCase().includes(needle));
 }
 
+export function sortPaths(paths: IDimensionPath[]): IDimensionPath[] {
+  return paths.sort(
+    (a, b) => a.path.length - b.path.length || a.label.localeCompare(b.label)
+  );
+}
+
 export async function loadDimensionPaths(
   schemaId: string,
   rootTableId: string
@@ -83,7 +104,7 @@ export async function loadDimensionPaths(
     [],
     [`${schemaId}/${rootTableId}`]
   );
-  return found.sort((a, b) => a.label.localeCompare(b.label));
+  return sortPaths(found);
 }
 
 async function pathsIn(
@@ -94,7 +115,9 @@ async function pathsIn(
   seen: string[]
 ): Promise<IDimensionPath[]> {
   const found: IDimensionPath[] = [];
+  const before = trail.at(-1);
   for (const column of columns) {
+    if (before && mirrors(before, column)) continue;
     const fieldType = cubeType[column.id];
     if (!fieldType) continue;
     if (leafKind(column.columnType) !== "other") {
@@ -126,6 +149,13 @@ async function pathsIn(
     }
   }
   return found;
+}
+
+function mirrors(before: IColumn, next: IColumn): boolean {
+  return (
+    (before.columnType === "REFBACK" && before.refBackId === next.id) ||
+    (next.columnType === "REFBACK" && next.refBackId === before.id)
+  );
 }
 
 async function withKeys(

@@ -178,6 +178,24 @@ describe("adding panels", () => {
   });
 });
 
+describe("a dimension that cannot be shown", () => {
+  it("says so with the column labels, and names the dimension that is missing in a pivot", async () => {
+    const wrapper = mountPage([
+      pivot({
+        columns: {
+          rootTableId: "Collections",
+          path: ["subpopulations", "countries", "extra"],
+        },
+      }),
+    ]);
+    await settle();
+    expect(wrapper.text()).toContain(
+      "Subpopulations › Countries › extra cannot be shown here"
+    );
+    expect(wrapper.text()).not.toContain("no longer in");
+  });
+});
+
 describe("linked panels", () => {
   it("counts a panel within the other panels' selections, both ways", async () => {
     const wrapper = mountPage([chart(), pivot()]);

@@ -3,7 +3,10 @@ import type {
   IColumn,
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
-import { loadDimensionPaths } from "../../../../app/utils/cube/dimensionNodes";
+import {
+  loadDimensionPaths,
+  resetCubeTypes,
+} from "../../../../app/utils/cube/dimensionNodes";
 
 const table = (
   schemaId: string,
@@ -32,6 +35,18 @@ const ref = (
   refSchemaId: string,
   refTableId: string
 ): IColumn => column(id, columnType, { refSchemaId, refTableId });
+
+const resourceColumns = (inherited: boolean): IColumn[] =>
+  [
+    column("name", "STRING"),
+    column("design", "ONTOLOGY"),
+    {
+      ...ref("meetings", "REFBACK", "catalogue-demo", "Meetings"),
+      refBackId: "resource",
+    },
+    ref("funder", "REF", "catalogue-demo", "Funders"),
+    ref("sources", "REF_ARRAY", "catalogue-demo", "Resources"),
+  ].map((entry) => ({ ...entry, inherited }));
 
 const schemas: Record<string, ITableMetaData[]> = {
   "catalogue-demo": [
@@ -76,6 +91,22 @@ const schemas: Record<string, ITableMetaData[]> = {
     ]),
     table("catalogue-demo", "Labs", [column("name", "STRING", { key: 1 })]),
     table("catalogue-demo", "Secrets", [column("code", "ONTOLOGY")]),
+    table("catalogue-demo", "Resources", resourceColumns(false)),
+    table("catalogue-demo", "Cohorts", [
+      ...resourceColumns(true),
+      column("status", "ONTOLOGY"),
+    ]),
+    table("catalogue-demo", "Meetings", [
+      column("kind", "ENUM"),
+      ref("resource", "REF", "catalogue-demo", "Resources"),
+    ]),
+    table("catalogue-demo", "Funders", [
+      column("country", "ONTOLOGY"),
+      {
+        ...ref("resources", "REFBACK", "catalogue-demo", "Resources"),
+        refBackId: "funder",
+      },
+    ]),
   ],
   "other-schema": [
     table("other-schema", "Organisations", [column("country", "ONTOLOGY")]),
@@ -113,6 +144,28 @@ const cubeTypes: Record<string, Record<string, string>> = {
   Shelves_cube: { _count: "Int" },
   Parts_cube: { _count: "Int", name: "String" },
   otherschema_Organisations_cube: { _count: "Int", country: "Countries_cube" },
+  Cohorts_cube: {
+    _count: "Int",
+    name: "String",
+    design: "CatalogueOntologies_CohortDesigns_cube",
+    status: "CatalogueOntologies_StudyStatus_cube",
+    meetings: "Meetings_cube",
+    funder: "Funders_cube",
+    sources: "Resources_cube",
+  },
+  Resources_cube: {
+    _count: "Int",
+    design: "CatalogueOntologies_CohortDesigns_cube",
+    meetings: "Meetings_cube",
+    funder: "Funders_cube",
+    sources: "Resources_cube",
+  },
+  Meetings_cube: { _count: "Int", kind: "String", resource: "Resources_cube" },
+  Funders_cube: {
+    _count: "Int",
+    country: "CatalogueOntologies_Countries_cube",
+    resources: "Resources_cube",
+  },
 };
 
 const introspection = {
@@ -132,43 +185,45 @@ const introspection = {
 
 const requests: { schemaId: string; query: string }[] = [];
 
+type Answer = (url: string, options: { body: { query: string } }) => unknown;
+
+const answer: Answer = async (url, options) => {
+  const schemaId = url.split("/")[1]!;
+  const { query } = options.body;
+  requests.push({ schemaId, query });
+  if (query.includes("__schema")) {
+    if (schemaId !== "catalogue-demo") {
+      throw new Error(`cube types asked of ${url}`);
+    }
+    return { data: introspection };
+  }
+  return { data: { _schema: { id: schemaId, tables: schemas[schemaId] } } };
+};
+
 beforeEach(() => {
   requests.length = 0;
-  vi.stubGlobal(
-    "$fetch",
-    async (url: string, options: { body: { query: string } }) => {
-      const schemaId = url.split("/")[1]!;
-      const { query } = options.body;
-      requests.push({ schemaId, query });
-      if (query.includes("__schema")) {
-        if (schemaId !== "catalogue-demo") {
-          throw new Error(`cube types asked of ${url}`);
-        }
-        return { data: introspection };
-      }
-      return { data: { _schema: { id: schemaId, tables: schemas[schemaId] } } };
-    }
-  );
+  resetCubeTypes();
+  vi.stubGlobal("$fetch", answer);
 });
 
 const load = (rootTableId: string) =>
   loadDimensionPaths("catalogue-demo", rootTableId);
 
 describe("loadDimensionPaths", () => {
-  it("lists every path up to three tables deep, as breadcrumbs sorted by label", async () => {
+  it("lists every path up to three tables deep, as breadcrumbs: own columns first, then depth two, then three, each sorted by label", async () => {
     const paths = await load("Collections");
     expect(paths.map((entry) => entry.label)).toEqual([
-      "Publisher › Country",
       "Start",
       "Status",
+      "Publisher › Country",
       "Subpopulations › Countries",
       "Subpopulations › Design",
       "Subpopulations › Events › Kind",
     ]);
     expect(paths.map((entry) => entry.path)).toEqual([
-      ["publisher", "country"],
       ["start"],
       ["status"],
+      ["publisher", "country"],
       ["subpopulations", "countries"],
       ["subpopulations", "design"],
       ["subpopulations", "events", "kind"],
@@ -259,5 +314,41 @@ describe("loadDimensionPaths", () => {
 
   it("gives no paths for a table without a cube type", async () => {
     expect(await load("Secrets")).toEqual([]);
+  });
+
+  it("never steps back over the link it came through, a refback and its ref alike", async () => {
+    const paths = await load("Cohorts");
+    expect(paths.map((entry) => entry.label)).toEqual([
+      "Design",
+      "Status",
+      "Funder › Country",
+      "Meetings › Kind",
+      "Sources › Design",
+      "Sources › Funder › Country",
+      "Sources › Meetings › Kind",
+    ]);
+  });
+
+  it("asks for the cube types once per schema, however many roots it loads", async () => {
+    await load("Collections");
+    await load("Visits");
+    expect(
+      requests.filter(({ query }) => query.includes("__schema"))
+    ).toHaveLength(1);
+  });
+
+  it("asks again after a failed introspection", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "$fetch",
+      async (url: string, options: Parameters<Answer>[1]) => {
+        if (options.body.query.includes("__schema") && ++calls === 1) {
+          throw new Error("busy");
+        }
+        return answer(url, options);
+      }
+    );
+    await expect(load("Collections")).rejects.toThrow();
+    expect(await load("Collections")).not.toEqual([]);
   });
 });

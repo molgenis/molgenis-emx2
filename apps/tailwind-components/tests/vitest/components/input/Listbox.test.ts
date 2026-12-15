@@ -587,16 +587,40 @@ describe("Listbox, secondary text and description", () => {
     expect(third!.find(".text-input-description").exists()).toBe(false);
   });
 
-  it("shows a Read more button only on an option with a description", () => {
+  it("shows the (i) only on an option with a description, hidden from assistive technology", () => {
     const wrapper = mountListbox({ options: DETAILED });
     const [first, second, third] = optionEls(wrapper);
 
-    expect(first!.find("button .sr-only").text()).toBe("Read more");
+    expect(first!.find("button").exists()).toBe(true);
+    expect(
+      first!.find("button").element.closest("[aria-hidden=true]")
+    ).not.toBe(null);
+    expect(first!.text()).not.toContain("Read more");
     expect(second!.find("button").exists()).toBe(false);
     expect(third!.find("button").exists()).toBe(false);
   });
 
-  it("does not pick the option when its Read more button is pressed", async () => {
+  it("names an option by its label and describes it by its type and description", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const textOf = (
+      option: ReturnType<typeof optionEls>[number],
+      attribute: string
+    ) =>
+      option
+        .attributes(attribute)!
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(" ");
+    const [first, second, third] = optionEls(wrapper);
+
+    expect(textOf(first!, "aria-labelledby")).toBe("Group A");
+    expect(textOf(first!, "aria-describedby")).toBe("ontology The first group");
+    expect(textOf(second!, "aria-describedby")).toBe("yes/no");
+    expect(third!.attributes("aria-labelledby")).toBeUndefined();
+    expect(third!.attributes("aria-describedby")).toBeUndefined();
+  });
+
+  it("does not pick the option when its (i) is pressed", async () => {
     const wrapper = mountListbox({ options: DETAILED });
     await open(wrapper);
 
