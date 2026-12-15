@@ -20,6 +20,7 @@ import {
 } from "../../utils/cube/axis";
 import { chooseChart, classifyPath } from "../../utils/cube/dimension";
 import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
+import { countTitle } from "../../utils/cube/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -70,7 +71,9 @@ const chartId = computed(() =>
   `cube-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 const title = computed(() =>
-  props.columns.map((column) => column.label ?? column.id).join(" > ")
+  countTitle(rootTableId.value, [
+    props.columns.map((column) => column.label ?? column.id).join(" > "),
+  ])
 );
 
 function load() {

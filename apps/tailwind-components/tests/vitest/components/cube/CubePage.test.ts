@@ -146,8 +146,10 @@ describe("adding panels", () => {
       "Countries",
     ]);
     expect(lastPanels(wrapper)).toEqual([chart({ view: "chart" }), pivot()]);
-    expect(totalOf(wrapper, "Status")).toBe(60);
-    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(60);
   });
 
   it("emits only the panels key, and keeps the zoom offset out of it", async () => {
@@ -174,7 +176,12 @@ describe("adding panels", () => {
       }),
     ]);
     await settle();
-    expect(totalOf(wrapper, "Subpopulations > Status")).toBe(60);
+    expect(
+      totalOf(
+        wrapper,
+        "Count of collections grouped by Subpopulations > Status"
+      )
+    ).toBe(60);
   });
 });
 
@@ -220,14 +227,18 @@ describe("linked panels", () => {
   it("counts a panel within the other panels' selections, both ways", async () => {
     const wrapper = mountPage([chart(), pivot()]);
     await settle();
-    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(60);
 
     await click(
       wrapper.findAll("table button").find((b) => b.text() === "Active")!
         .element
     );
-    expect(totalOf(wrapper, "Design by Countries")).toBe(12);
-    expect(totalOf(wrapper, "Status")).toBe(60);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(12);
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
 
     await click(
       wrapper
@@ -237,8 +248,10 @@ describe("linked panels", () => {
     await click(
       wrapper.findAll("button").find((b) => b.text() === "Select")!.element
     );
-    expect(totalOf(wrapper, "Status")).toBe(24);
-    expect(totalOf(wrapper, "Design by Countries")).toBe(12);
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(24);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(12);
   });
 
   it("does not link panels on another root", async () => {
@@ -250,12 +263,10 @@ describe("linked panels", () => {
       }),
     ]);
     await settle();
-    expect(totalOf(wrapper, "Status")).toBe(60);
-    const subpopulations = wrapper
-      .findAll("section[aria-label='Status']")
-      .at(1)!
-      .text();
-    expect(subpopulations).toContain("Total: 90");
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
+    expect(totalOf(wrapper, "Count of subpopulations grouped by Status")).toBe(
+      90
+    );
   });
 });
 
@@ -330,7 +341,9 @@ describe("active filters", () => {
       pivot(),
     ]);
     await settle();
-    expect(totalOf(wrapper, "Design by Countries")).toBe(20);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(20);
 
     await click(
       wrapper
@@ -341,13 +354,17 @@ describe("active filters", () => {
       chart({ selected: ["Planned"] }),
       pivot(),
     ]);
-    expect(totalOf(wrapper, "Design by Countries")).toBe(8);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(8);
 
     await click(
       wrapper.find("section[aria-label='Active filters'] button").element
     );
     expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
-    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(60);
     expect(wrapper.find("section[aria-label='Active filters']").exists()).toBe(
       false
     );
@@ -358,7 +375,9 @@ describe("changing and removing panels", () => {
   it("drops the panel's own selections when its dimension changes", async () => {
     const wrapper = mountPage([chart({ selected: ["Active"] }), pivot()]);
     await settle();
-    expect(totalOf(wrapper, "Design by Countries")).toBe(12);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(12);
 
     await pageButton(wrapper, "Change dimension").trigger("click");
     await settle();
@@ -372,7 +391,9 @@ describe("changing and removing panels", () => {
       }),
       pivot(),
     ]);
-    expect(totalOf(wrapper, "Design by Countries")).toBe(60);
+    expect(
+      totalOf(wrapper, "Count of collections grouped by Design, Countries")
+    ).toBe(60);
   });
 
   it("removes a panel", async () => {
@@ -405,7 +426,7 @@ describe("loading the paths of a root", () => {
     release();
     await settle();
     expect(calls.count).toBe(2);
-    expect(totalOf(wrapper, "Status")).toBe(60);
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
   });
 
   it("shows the failure in the dialog and loads again on try again", async () => {

@@ -223,29 +223,11 @@ describe("top level", () => {
       "Total",
     ]);
     expect(grid(wrapper)).toEqual([
-      [
-        "A",
-        "25 collections",
-        "5 collections",
-        "10 collections",
-        "40 collections",
-      ],
-      ["B", "10 collections", "–", "8 collections", "30 collections"],
-      [
-        "C",
-        "10 collections",
-        "10 collections",
-        "2 collections",
-        "20 collections",
-      ],
-      ["none", "5 collections", "5 collections", "–", "10 collections"],
-      [
-        "Total",
-        "50 collections",
-        "20 collections",
-        "20 collections",
-        "100 collections",
-      ],
+      ["A", "25", "5", "10", "40"],
+      ["B", "10", "–", "8", "30"],
+      ["C", "10", "10", "2", "20"],
+      ["none", "5", "5", "–", "10"],
+      ["Total", "50", "20", "20", "100"],
     ]);
     expect(wrapper.text()).not.toContain("Rows within");
   });
@@ -363,9 +345,9 @@ describe("paging into the rest", () => {
     await flushPromises();
     const rows = grid(wrapper);
     expect(rows.slice(-3).map((row) => [row[0], row.at(-1)])).toEqual([
-      ["Other groups", "2 collections"],
-      ["none", "5 collections"],
-      ["Total", "105 collections"],
+      ["Other groups", "2"],
+      ["none", "5"],
+      ["Total", "105"],
     ]);
     await zoomRows(wrapper);
     expect(pagedTo(sent, "design", 10)).toBe(true);
@@ -377,9 +359,9 @@ describe("paging into the rest", () => {
     await flushPromises();
     await zoomRows(wrapper);
     expect(grid(wrapper)).toEqual([
-      ["K", "1 collection", "–", "1 collection"],
-      ["L", "1 collection", "–", "1 collection"],
-      ["Total", "2 collections", "–", "2 collections"],
+      ["K", "1", "–", "1"],
+      ["L", "1", "–", "1"],
+      ["Total", "2", "–", "2"],
     ]);
     expect(wrapper.text()).toContain("Rows within the other 2 of 105");
     expect(
@@ -528,10 +510,10 @@ describe("row levels", () => {
     );
     expect(open).toBeGreaterThan(0);
     expect(subRow(wrapper, "Cohort", "Open")?.find("td").text()).toMatch(
-      new RegExp(`^${open} collections?`)
+      new RegExp(`^${open}$`)
     );
     expect(subRow(wrapper, "Registry", "Closed")?.find("td").text()).toMatch(
-      new RegExp(`^${closed} collections?`)
+      new RegExp(`^${closed}$`)
     );
     const levelQueries = sent.filter(
       (text) => text.includes("subpopulations") && text.includes("orderby")
@@ -570,6 +552,13 @@ describe("row levels", () => {
     expect(wrapper.emitted("update:panel")).toEqual([
       [pivotPanel({ rows: levels, columns: undefined })],
     ]);
+  });
+
+  it("titles the panel with the count of the root table grouped by its levels and column", async () => {
+    const { wrapper } = await mountSample({ columns: dimension("countries") });
+    expect(wrapper.find("h3").text()).toBe(
+      "Count of collections grouped by design, subpopulations > status, countries"
+    );
   });
 
   it("has no levels line above the table", async () => {
@@ -821,9 +810,7 @@ describe("row levels", () => {
     expect(total.find("th").text()).toBe("Total");
     expect(total.find("th").attributes("colspan")).toBe("2");
     const everything = Number(/Total: (\d+)/.exec(wrapper.text())![1]);
-    expect(total.find("td").text()).toMatch(
-      new RegExp(`^${everything} collections?`)
-    );
+    expect(total.find("td").text()).toMatch(new RegExp(`^${everything}$`));
     expect(
       wrapper.findAll("thead th").filter((th) => th.text() === "Total")
     ).toHaveLength(0);
@@ -952,9 +939,7 @@ describe("row levels", () => {
       .findAll("tbody tr")
       .find((tr) => tr.text().startsWith("Other groups"))!;
     expect(rest).toBeGreaterThan(0);
-    expect(row.find("td").text()).toBe(
-      `${rest} collection${rest === 1 ? "" : "s"}`
-    );
+    expect(row.find("td").text()).toBe(String(rest));
   });
 
   it("counts none under a list level from the roots with a value", async () => {
@@ -972,9 +957,7 @@ describe("row levels", () => {
       .find((tr) => tr.find("th").text().startsWith("none"));
     const lacking = all - valued;
     expect(lacking).toBeGreaterThan(0);
-    expect(none?.findAll("td").at(-1)?.text()).toBe(
-      `${lacking} collection${lacking === 1 ? "" : "s"}`
-    );
+    expect(none?.findAll("td").at(-1)?.text()).toBe(String(lacking));
   });
 
   it("refuses a level that is already a row level, with a message", async () => {

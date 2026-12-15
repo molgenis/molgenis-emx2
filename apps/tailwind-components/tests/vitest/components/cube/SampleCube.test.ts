@@ -213,8 +213,13 @@ describe("sample page components", () => {
     const span = Number(rows[cohort]!.find("th").attributes("rowspan"));
     const total = rows[cohort + span - 1]!;
     expect(total.find("th").text()).toBe("Total");
-    expect(total.findAll("td").at(-1)!.text()).toBe("24 collections");
-    expect(wrapper.text()).toMatch(/\d+ collections · \d+ subpopulations/);
+    expect(total.findAll("td").at(-1)!.text()).toBe("24");
+    expect(
+      total
+        .findAll("td")
+        .map((td) => td.text())
+        .join(" ")
+    ).not.toMatch(/collection|·/);
     expect(wrapper.findAll("tbody tr").length).toBeGreaterThan(6);
   });
 });
