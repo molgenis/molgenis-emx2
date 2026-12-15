@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 import {
@@ -72,6 +72,7 @@ const pages = ref<Record<string, number>>({});
 const notice = ref("");
 const columnOffset = ref(0);
 const closed = ref<string[]>([]);
+const levelsLine = useTemplateRef<HTMLElement>("levelsLine");
 const searchTerm = ref("");
 
 const labelOf = (columns: IColumn[]) =>
@@ -355,11 +356,15 @@ watch(
   }
 );
 
-const removeLevel = (index: number) =>
+async function removeLevel(index: number) {
   setRows(
     props.panel.rows.filter((_, i) => i !== index),
     index === 0
   );
+  await nextTick();
+  const buttons = levelsLine.value?.querySelectorAll("button") ?? [];
+  buttons[Math.min(index, buttons.length - 1)]?.focus();
+}
 </script>
 
 <template>
@@ -412,10 +417,44 @@ const removeLevel = (index: number) =>
       <Message v-if="notice" :id="`${panelId}-notice`" invalid class="mb-2">{{
         notice
       }}</Message>
+      <div
+        ref="levelsLine"
+        role="group"
+        aria-label="Row levels"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2"
+      >
+        <span class="font-bold">Rows:</span>
+        <template v-for="(level, index) in levelLabels" :key="index">
+          <span v-if="index" aria-hidden="true">›</span>
+          <span class="inline-flex items-center gap-1">
+            {{ level }}
+            <Button
+              v-if="levelLabels.length > 1"
+              type="text"
+              size="tiny"
+              icon="cross"
+              iconOnly
+              :label="`Remove level ${level}`"
+              @click="removeLevel(index)"
+            />
+          </span>
+        </template>
+        <div class="w-80 max-w-full">
+          <label :for="`${panelId}-level`" class="sr-only">Add level</label>
+          <InputListbox
+            :id="`${panelId}-level`"
+            v-model:search="searchTerm"
+            placeholder="Add level"
+            enableSearch
+            :options="matchingPaths(paths, searchTerm)"
+            :modelValue="null"
+            @update:modelValue="(option) => option && addLevel(option.path)"
+          />
+        </div>
+      </div>
       <PivotTable
         :id="panelId"
         :caption="title"
-        :rowHeader="rootLabel"
         :levels="levelLabels"
         :columns="tableColumns"
         :rows="rowIndex.rows"
@@ -423,31 +462,10 @@ const removeLevel = (index: number) =>
         @selectRow="selectRow"
         @selectColumn="selectColumn"
         @toggleRow="toggleRow"
-        @removeLevel="removeLevel"
         @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
         @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
         @zoomColumn="step(CUBE_PAGE_SIZE)"
-      >
-        <template #pick="{ close }">
-          <label :for="`${panelId}-level`" class="sr-only">Add level</label>
-          <div class="w-80 max-w-full">
-            <InputListbox
-              :id="`${panelId}-level`"
-              v-model:search="searchTerm"
-              placeholder="Pick a dimension"
-              enableSearch
-              :options="matchingPaths(paths, searchTerm)"
-              :modelValue="null"
-              @update:modelValue="
-                (option) => {
-                  if (option) addLevel(option.path);
-                  nextTick(close);
-                }
-              "
-            />
-          </div>
-        </template>
-      </PivotTable>
+      />
       <div class="flex gap-4 mt-2">
         <template v-for="(axis, i) in axes" :key="i">
           <Button

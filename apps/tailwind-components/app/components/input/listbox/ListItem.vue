@@ -26,17 +26,23 @@
       }"
       :width="18"
     />
-    <span :id="`${id}-label`">{{ label }}</span>
+    <div class="flex flex-col">
+      <span :id="`${id}-label`">{{ label }}</span>
+      <span
+        v-if="description"
+        :id="`${id}-description`"
+        class="sr-only group-hover/item:not-sr-only group-focus/item:not-sr-only text-body-sm"
+        :class="muted"
+        >{{ description }}</span
+      >
+    </div>
     <span
       v-if="secondary"
       :id="`${id}-secondary`"
-      class="shrink-0 whitespace-nowrap text-body-sm group-hover/item:text-input-focused group-focus/item:text-input-focused"
-      :class="isSelected ? 'text-input-checked' : 'text-input-description'"
+      class="shrink-0 whitespace-nowrap text-body-sm"
+      :class="muted"
       >{{ secondary }}</span
     >
-    <span v-if="description" :id="`${id}-description`" class="sr-only">{{
-      description
-    }}</span>
     <CustomTooltip
       v-if="description"
       aria-hidden="true"
@@ -72,6 +78,12 @@ const describedBy = computed(() => {
   ].filter(Boolean);
   return ids.length ? ids.join(" ") : undefined;
 });
+
+const muted = computed(() => [
+  props.isSelected ? "text-input-checked" : "text-input-description",
+  "group-hover/item:text-input-focused",
+  "group-focus/item:text-input-focused",
+]);
 
 const li = useTemplateRef<HTMLLIElement>("li");
 defineExpose({

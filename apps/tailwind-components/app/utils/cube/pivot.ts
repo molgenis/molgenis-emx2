@@ -57,6 +57,24 @@ export interface IPivotRow {
   total: string | null;
 }
 
+export interface IPivotLead {
+  row: IPivotRow;
+  kind: "label" | "total" | "control";
+  rowSpan: number;
+  colSpan: number;
+}
+
+export interface IPivotLine {
+  key: string;
+  lead: IPivotLead[];
+  data: IPivotRow;
+}
+
+interface IPivotNode {
+  row: IPivotRow;
+  children: IPivotNode[];
+}
+
 export interface IPivotTotals {
   cells: (string | null)[];
   total: string | null;
@@ -245,4 +263,73 @@ export function formatCell(
     counted(cell.root, rootLabel),
     ...cell.parts.map((count, i) => counted(count, nodes[i]?.label ?? "")),
   ].join(" · ");
+}
+
+function nestRows(rows: IPivotRow[]): IPivotNode[] {
+  const top: IPivotNode[] = [];
+  const open: IPivotNode[] = [];
+  for (const row of rows) {
+    const node: IPivotNode = { row, children: [] };
+    open.length = Math.min(open.length, row.depth);
+    (open[row.depth - 1]?.children ?? top).push(node);
+    open[row.depth] = node;
+  }
+  return top;
+}
+
+function linesOf(
+  nodes: IPivotNode[],
+  levels: number,
+  depth: number,
+  hideEmpty: boolean
+): IPivotLine[] {
+  const shown = (node: IPivotNode): boolean =>
+    !hideEmpty ||
+    !!node.row.control ||
+    node.row.cells.some((cell) => cell !== null) ||
+    node.children.some(shown);
+  return nodes.filter(shown).flatMap(({ row, children }) => {
+    const left = levels - depth;
+    if (row.control) {
+      const lead: IPivotLead = {
+        row,
+        kind: "control",
+        rowSpan: 1,
+        colSpan: left,
+      };
+      return [{ key: row.key, lead: [lead], data: row }];
+    }
+    if (row.open === null) {
+      const lead: IPivotLead = {
+        row,
+        kind: "label",
+        rowSpan: 1,
+        colSpan: left,
+      };
+      return [{ key: row.key, lead: [lead], data: row }];
+    }
+    const below = linesOf(children, levels, depth + 1, hideEmpty);
+    const total: IPivotLine = {
+      key: `${row.key}-total`,
+      lead: [{ row, kind: "total", rowSpan: 1, colSpan: left - 1 }],
+      data: row,
+    };
+    const block = [...below, total];
+    const label: IPivotLead = {
+      row,
+      kind: "label",
+      rowSpan: block.length,
+      colSpan: 1,
+    };
+    const [first, ...others] = block;
+    return first ? [{ ...first, lead: [label, ...first.lead] }, ...others] : [];
+  });
+}
+
+export function layoutRows(
+  rows: IPivotRow[],
+  levels: number,
+  hideEmpty: boolean
+): IPivotLine[] {
+  return linesOf(nestRows(rows), levels, 0, hideEmpty);
 }

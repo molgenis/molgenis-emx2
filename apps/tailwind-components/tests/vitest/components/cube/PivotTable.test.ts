@@ -37,7 +37,7 @@ function mountTable(props: Record<string, unknown> = {}) {
     props: {
       id: "t",
       caption: "Design by countries",
-      rowHeader: "design",
+      levels: ["design"],
       columns: [column("NL"), column("DE")],
       rows: [row("A", ["2 collections", null]), row("B", [null, null])],
       ...props,
@@ -152,49 +152,6 @@ describe("rest", () => {
   });
 });
 
-describe("levels in the row header", () => {
-  const pick = { pick: '<p data-pick="">the picker</p>' };
-  const mountLevels = (levels: string[]) =>
-    mount(PivotTable, {
-      props: {
-        id: "t",
-        caption: "c",
-        rowHeader: "collections",
-        levels,
-        columns: [column("NL")],
-        rows: [row("A", [null])],
-      },
-      slots: pick,
-    });
-
-  it("lists each level with a remove button, once there is more than one", async () => {
-    const wrapper = mountLevels(["design", "subpopulations > countries"]);
-    const remove = wrapper
-      .findAll("thead li button")
-      .map((button) => button.text());
-    expect(remove).toEqual([
-      "Remove level design",
-      "Remove level subpopulations > countries",
-    ]);
-    await wrapper.findAll("thead li button")[1]!.trigger("click");
-    expect(wrapper.emitted("removeLevel")).toEqual([[1]]);
-  });
-
-  it("keeps the only level", () => {
-    expect(mountLevels(["design"]).findAll("thead li button")).toEqual([]);
-  });
-
-  it("opens the pick slot from Add level and closes it on Escape", async () => {
-    const wrapper = mountLevels(["design"]);
-    expect(wrapper.find("[data-pick]").exists()).toBe(false);
-    const add = wrapper.find("thead button[aria-haspopup]");
-    expect(add.text()).toBe("Add level");
-    await add.trigger("click");
-    expect(add.attributes("aria-expanded")).toBe("true");
-    expect(wrapper.find("[data-pick]").text()).toBe("the picker");
-  });
-});
-
 describe("show and hide sub-rows", () => {
   it("names the toggle by the row and its state", () => {
     const wrapper = mountTable({
@@ -216,22 +173,67 @@ describe("show and hide sub-rows", () => {
     expect(toggles[1]!.attributes("aria-expanded")).toBe("false");
   });
 
-  it("emits the toggle and indents a sub-row", async () => {
+  it("emits the toggle from the parent's spanning cell, which has no indent", async () => {
     const wrapper = mountTable({
       rows: [
-        row("A", [null, null], { open: true }),
-        row("A1", [null, null], { depth: 1 }),
+        row("A", ["5 collections", null], { open: true }),
+        row("A1", ["2 collections", null], { depth: 1 }),
+        row("B", ["1 collection", null], { open: false }),
       ],
     });
     await wrapper
       .find("tbody th button[aria-expanded]:not([aria-haspopup])")
       .trigger("click");
     expect(wrapper.emitted("toggleRow")).toEqual([["A"]]);
-    const [top, sub] = wrapper.findAll("tbody th");
-    expect(top!.attributes("style")).toContain("padding-left: 0.5rem");
-    expect(sub!.attributes("style")).toContain("padding-left: 2rem");
+    expect(wrapper.find("tbody th").attributes("style")).toBeUndefined();
+  });
+});
+
+describe("one column per row level", () => {
+  const mountLevels = () =>
+    mountTable({
+      levels: ["design", "status"],
+      rows: [
+        row("A", ["5 collections", null], { open: true }),
+        row("A1", ["2 collections", null], { depth: 1 }),
+        row("B", ["1 collection", null], { open: false }),
+        row("C", ["3 collections", null]),
+      ],
+      totals: { cells: ["9 collections", null], total: null },
+    });
+
+  it("heads each level column with its dimension", () => {
+    expect(
+      mountLevels()
+        .findAll("thead th")
+        .slice(0, 2)
+        .map((th) => th.text())
+    ).toEqual(["design", "status"]);
   });
 
+  it("spans a parent over its sub-rows and its Total row, and gives it the parent's own counts", () => {
+    const rows = mountLevels().findAll("tbody tr");
+    const spanning = rows[0]!.findAll("th");
+    expect(spanning[0]!.attributes("rowspan")).toBe("2");
+    expect(spanning[0]!.text()).toContain("A");
+    expect(spanning[1]!.text()).toBe("A1");
+    expect(rows[1]!.find("th").text()).toBe("Total");
+    expect(rows[1]!.find("td").text()).toBe("5 collections");
+  });
+
+  it("keeps only the Total row of a closed parent, and lets a leaf span the levels", () => {
+    const rows = mountLevels().findAll("tbody tr");
+    expect(rows[2]!.findAll("th").map((th) => th.text())).toEqual([
+      expect.stringContaining("B"),
+      "Total",
+    ]);
+    expect(rows[3]!.find("th").attributes("colspan")).toBe("2");
+    expect(rows[4]!.find("th").attributes("colspan")).toBe("2");
+    expect(rows[4]!.find("th").text()).toBe("Total");
+  });
+});
+
+describe("rows without a menu", () => {
   it("a row that cannot be selected shows its hint in view and has no button", () => {
     const wrapper = mountTable({
       rows: [
