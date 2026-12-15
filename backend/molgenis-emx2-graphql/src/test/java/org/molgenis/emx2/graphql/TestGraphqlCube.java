@@ -1049,7 +1049,7 @@ class TestGraphqlCube {
       String parentType = linkTypeName(user, "Child_cube", "parent");
       List<String> parentFields = fieldNames(user, parentType);
       assertEquals(List.of(NAME), parentFields);
-      assertTrue(parentType.contains(SCHEMA_NAME_CROSS_2));
+      assertTrue(parentType.contains(SCHEMA_NAME_CROSS_2.replace("_", "__")));
     } finally {
       database.becomeAdmin();
     }
@@ -1144,6 +1144,8 @@ class TestGraphqlCube {
             column(AGE).setType(INT).setCubeBins("5,10"),
             column(HERD_COUNT).setType(ENUM).setAllowedValues("small", "large"),
             column(DIAGNOSIS).setType(ONTOLOGY).setRefTable(DIAGNOSES),
+            column("seen").setType(DATETIME),
+            column("born").setType(DATE).setCubeBins("2000-06-01,2010-01-01"),
             column(NAME),
             column("nickname")),
         table(
@@ -1214,6 +1216,10 @@ class TestGraphqlCube {
               i % 2 == 0 ? "small" : "large",
               DIAGNOSIS,
               i == 0 ? RABIES : FLU,
+              "seen",
+              BIRD.equals(kind) ? "2002-03-05T10:00:00" : "2001-01-01T00:00:00",
+              "born",
+              "2005-03-03",
               NAME,
               "name-" + id,
               "nickname",
@@ -1549,7 +1555,7 @@ class TestGraphqlCube {
         USER_COUNT_VISITS,
         graphql -> {
           String animalType = linkTypeName(graphql, "Visits_cube", "animal");
-          assertTrue(animalType.contains(SCHEMA_NAME_ROLES));
+          assertTrue(animalType.contains(SCHEMA_NAME_ROLES.replace("_", "__")));
           assertEquals(
               List.of("id", NAME), fieldNames(graphql, animalType).stream().sorted().toList());
           JsonNode groups =
@@ -1716,24 +1722,110 @@ class TestGraphqlCube {
   }
 
   @Test
-  void belowViewer_filtersThroughALinkFollowTheLevelOfEachTableTheyPass() throws IOException {
+  void aFilterAtANode_mayNameOnlyWhatTheSelectionAtThatNodeMayName() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
           assertFilterRefused(
               graphql,
-              "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}",
-              "{Visits_cube(filter:{animal:{name:{like:\"cat\"}}}){_count}}");
-          assertEquals(
-              6,
-              execute(graphql, "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){_count}}")
-                  .at("/Visits_cube/0/_count")
-                  .asInt());
+              "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){animal{id} _count}}",
+              "{Visits_cube(filter:{animal:{diagnosis:{name:{equals:\"rabies\"}}}}){animal{id}}}",
+              "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}");
           assertEquals(
               1,
-              execute(graphql, "{Visits_cube(filter:{reason:{like:\"reason-cat1\"}}){_count}}")
+              execute(graphql, "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){animal{id}}}")
                   .get("Visits_cube")
                   .size());
+          assertEquals(
+              2,
+              execute(graphql, "{Visits_cube(filter:{reason:{like:\"reason-cat1\"}}){_count}}")
+                  .at("/Visits_cube/0/_count")
+                  .asInt());
+        });
+    asUser(
+        USER_AGGREGATOR_ROUNDS,
+        graphql ->
+            assertFilterRefused(
+                graphql,
+                "{Rounds_cube{animals(filter:{diagnosis:{name:{equals:\"rabies\"}}}){id} _exists}}",
+                "{Rounds_cube(filter:{animals:{kind:{equals:\"cat\"}}}){animals{id}}}"));
+  }
+
+  @Test
+  void aViewerTableBelowAPathThatShowsNoIdentity_takesValueFiltersOnly() throws IOException {
+    for (String user : List.of(USER_AGGREGATOR_VISITS, USER_COUNT_VISITS)) {
+      asUser(
+          user,
+          graphql -> {
+            assertFilterRefused(
+                graphql,
+                "{Animals_cube(filter:{visits:{id:{equals:\"cat1-v0\"}}}){kind _exists}}",
+                "{Animals_cube{kind visits(filter:{id:{equals:\"cat1-v0\"}}){_exists}}}",
+                "{Animals_cube{kind visits(filter:{_search:\"cat1-v0\"}){_exists}}}",
+                "{Animals_cube(filter:{visits:{reason:{like:\"cat1\"}}}){kind _exists}}");
+            assertFalse(
+                execute(
+                        graphql,
+                        "{Animals_cube(filter:{visits:{urgency:{equals:\"urgent\"}}}){kind _exists}}")
+                    .get(ANIMALS_CUBE)
+                    .isEmpty());
+          });
+    }
+  }
+
+  @Test
+  void belowViewer_aDatetimeBoundaryMustEqualABinStartExactly() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          assertEquals(54, seenFrom(graphql, "2001-01-01T00:00:00"));
+          assertEquals(54, seenFrom(graphql, "2001-01-01"));
+          assertRefused(
+              graphql,
+              seenQuery("2001-01-01T00:00:00.5"),
+              seenQuery("2001-01-01T00:00:00+05:00"),
+              seenQuery("2001-01-01T01:00:00"));
+        });
+  }
+
+  private static String seenQuery(String from) {
+    return "{Animals_cube(filter:{seen:{between:[\"" + from + "\",null]}}){_count}}";
+  }
+
+  private static int seenFrom(GraphqlExecutor graphql, String from) throws IOException {
+    return execute(graphql, seenQuery(from)).at("/Animals_cube/0/_count").asInt();
+  }
+
+  @Test
+  void belowViewer_aDeclaredDateBoundaryIsAllowedWhateverTheDay() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          assertEquals(
+              54,
+              execute(
+                      graphql,
+                      "{Animals_cube(filter:{born:{between:[\"2000-06-01\",\"2010-01-01\"]}}){_count}}")
+                  .at("/Animals_cube/0/_count")
+                  .asInt());
+          assertRefused(
+              graphql, "{Animals_cube(filter:{born:{between:[\"2000-06-02\",null]}}){_count}}");
+        });
+  }
+
+  @Test
+  void belowViewer_isNullOnAListIsAFilterBecauseTheNullGroupShowsIt() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          JsonNode with =
+              execute(graphql, "{Animals_cube(filter:{visits:{_is_null:false}}){kind _count}}")
+                  .get(ANIMALS_CUBE);
+          assertEquals(3, with.size());
+          JsonNode without =
+              execute(graphql, "{Animals_cube(filter:{visits:{_is_null:true}}){kind _count}}")
+                  .get(ANIMALS_CUBE);
+          assertEquals(2, without.size());
         });
   }
 

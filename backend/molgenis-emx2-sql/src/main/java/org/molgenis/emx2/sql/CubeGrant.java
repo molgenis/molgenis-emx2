@@ -27,6 +27,7 @@ import org.molgenis.emx2.TableMetadata;
  * high the user's level on the target is.
  */
 public final class CubeGrant {
+  private static final String SEPARATOR = "_0_";
   private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]+)}");
 
   /** The level of a user on a table; Viewer is above Count. */
@@ -115,7 +116,7 @@ public final class CubeGrant {
     if (!target.isAtLeast(Level.EXISTS)) {
       return null;
     }
-    String key = typeKey + "_" + link.getIdentifier();
+    String key = typeKey + SEPARATOR + safe(link.getIdentifier());
     if (mode == Mode.RESTRICTED) {
       return restrictedChild(target, link, key);
     }
@@ -136,6 +137,25 @@ public final class CubeGrant {
     return new CubeGrant(target, Mode.RESTRICTED, next, key);
   }
 
+  /**
+   * A GraphQL name part where no two names give the same text: underscores double, others escape.
+   */
+  private static String safe(String name) {
+    StringBuilder result = new StringBuilder();
+    name.codePoints()
+        .forEach(
+            code -> {
+              if (code == '_') {
+                result.append("__");
+              } else if (Character.isLetterOrDigit(code) && code < 128) {
+                result.appendCodePoint(code);
+              } else {
+                result.append("_x").append(Integer.toHexString(code)).append('_');
+              }
+            });
+    return result.toString();
+  }
+
   private static boolean keysAreInTheHoldingRow(Column link) {
     return link.getColumnType() == ColumnType.REF || link.getColumnType() == ColumnType.REF_ARRAY;
   }
@@ -151,11 +171,7 @@ public final class CubeGrant {
         target,
         Mode.RESTRICTED,
         Allowed.of(link),
-        "_via_"
-            + link.getSchemaName().replaceAll("\\W", "_")
-            + "_"
-            + link.getTableName().replaceAll("\\W", "_")
-            + key);
+        "_via_" + safe(link.getSchemaName()) + SEPARATOR + safe(link.getTableName()) + key);
   }
 
   /** Tells apart the GraphQL types of one table that offer different fields. */
@@ -201,8 +217,13 @@ public final class CubeGrant {
         && (level == Level.VIEWER || CubeBins.of(column) == null);
   }
 
+  /** Viewer on a node reached with all its dimensions: it takes any filter, also a search. */
+  public boolean isUnrestricted() {
+    return mode == Mode.FULL && level == Level.VIEWER;
+  }
+
   public boolean canSearch() {
-    return level == Level.VIEWER;
+    return isUnrestricted();
   }
 
   public boolean offersLabel(Column column) {

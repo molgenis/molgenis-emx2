@@ -7,12 +7,14 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jooq.DSLContext;
 import org.jooq.impl.SQLDataType;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.FilterBean;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Reference;
@@ -29,6 +31,7 @@ final class SqlCubeFilter {
   private static final String EXPAND_TERMS =
       "\"MOLGENIS\".get_terms_including_children({0},{1},{2})";
   private static final int MAX_BOUND_VALUES = 10_000;
+  private static final Set<Operator> RANGES = Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN);
 
   private final DSLContext jooq;
   private final Database database;
@@ -39,21 +42,25 @@ final class SqlCubeFilter {
     this.database = database;
   }
 
-  Filter resolve(TableMetadata table, Filter filter) {
+  /**
+   * Checks and rewrites a filter at a node. A filter may name what the selection at that node may
+   * name, so below the root it follows the same grants down the links as the selection does.
+   */
+  Filter resolve(TableMetadata table, Filter filter, CubeGrant grant) {
     if (filter == null) {
       return null;
     }
     if (filter.getColumn() == null) {
-      return copy(filter, resolveAll(table, filter));
+      return copy(filter, resolveAll(table, filter, grant));
     }
     if (filter.getOperator() != null) {
-      return resolveLeaf(table, filter);
+      return resolveLeaf(table, filter, grant);
     }
-    return resolveNested(table, filter);
+    return resolveNested(table, filter, grant);
   }
 
-  private List<Filter> resolveAll(TableMetadata table, Filter filter) {
-    return filter.getSubfilters().stream().map(sub -> resolve(table, sub)).toList();
+  private List<Filter> resolveAll(TableMetadata table, Filter filter, CubeGrant grant) {
+    return filter.getSubfilters().stream().map(sub -> resolve(table, sub, grant)).toList();
   }
 
   private static Filter copy(Filter filter, List<Filter> subfilters) {
@@ -64,18 +71,17 @@ final class SqlCubeFilter {
     return copy.addSubfilters(subfilters.toArray(Filter[]::new));
   }
 
-  private Filter resolveLeaf(TableMetadata table, Filter filter) {
-    if (isRangeBelowViewer(table, filter)) {
-      Operator halfOpen =
-          filter.getOperator() == Operator.BETWEEN
-              ? Operator.BETWEEN_HALF_OPEN
-              : Operator.NOT_BETWEEN_HALF_OPEN;
-      return new FilterBean(filter.getColumn(), halfOpen, filter.getValues());
+  private Filter resolveLeaf(TableMetadata table, Filter filter, CubeGrant grant) {
+    Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
+    if (!grant.isUnrestricted()) {
+      checkLeaf(table, column, filter, grant);
+      if (isRange(column, filter.getOperator())) {
+        return halfOpen(filter);
+      }
     }
     if (filter.getOperator() != Operator.MATCH_ANY_INCLUDING_CHILDREN) {
       return filter;
     }
-    Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
     if (column == null || !column.isOntology() || column.getReferences().size() != 1) {
       return filter;
     }
@@ -86,14 +92,73 @@ final class SqlCubeFilter {
     return new FilterBean(column.getName(), Operator.MATCH_ANY, (Object[]) terms);
   }
 
-  private boolean isRangeBelowViewer(TableMetadata table, Filter filter) {
-    if (filter.getOperator() != Operator.BETWEEN && filter.getOperator() != Operator.NOT_BETWEEN) {
-      return false;
-    }
-    Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
+  private static boolean isRange(Column column, Operator operator) {
     return column != null
-        && CubeBins.of(column) != null
-        && CubeGrant.levelOf(database, table) != CubeGrant.Level.VIEWER;
+        && SqlCubeQuery.kindOf(column).name().startsWith("BIN_")
+        && RANGES.contains(operator);
+  }
+
+  private static Filter halfOpen(Filter filter) {
+    Operator halfOpen =
+        filter.getOperator() == Operator.BETWEEN
+            ? Operator.BETWEEN_HALF_OPEN
+            : Operator.NOT_BETWEEN_HALF_OPEN;
+    return new FilterBean(filter.getColumn(), halfOpen, filter.getValues());
+  }
+
+  private void checkLeaf(TableMetadata table, Column column, Filter filter, CubeGrant grant) {
+    if (column == null || !allowsLeaf(column, filter.getOperator(), grant)) {
+      throw refused(table, filter.getColumn());
+    }
+    if (isRange(column, filter.getOperator())) {
+      checkBoundaries(table, column, filter.getValues());
+    }
+  }
+
+  private boolean allowsLeaf(Column column, Operator operator, CubeGrant grant) {
+    return switch (SqlCubeQuery.kindOf(column)) {
+      case LINK ->
+          (column.isOntology() || operator == Operator.IS_NULL)
+              && grant.child(database, column) != null;
+      case VALUE -> grant.offersValues();
+      case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> grant.offersValues() && RANGES.contains(operator);
+      case LABEL -> grant.offersLabel(column);
+      default -> false;
+    };
+  }
+
+  private static void checkBoundaries(TableMetadata table, Column column, Object[] values) {
+    CubeBins bins = CubeBins.of(column);
+    for (int i = 0; i + 1 < values.length; i += 2) {
+      boolean single =
+          values[i] != null
+              && values[i + 1] != null
+              && String.valueOf(values[i]).equals(String.valueOf(values[i + 1]));
+      for (int j = i; j <= i + 1; j++) {
+        if (single || (values[j] != null && !bins.isBoundary(values[j]))) {
+          throw new MolgenisException(
+              "Cube failed: below Viewer a range filter on "
+                  + column.getName()
+                  + " of table "
+                  + table.getTableName()
+                  + " must start and end on a bin boundary, or be open, and must hold more than one"
+                  + " value. The range is half-open like a bin: from is included, to is not."
+                  + " Allowed boundaries: "
+                  + bins.describeBoundaries());
+        }
+      }
+    }
+  }
+
+  private static MolgenisException refused(TableMetadata table, String what) {
+    return new MolgenisException(
+        "Cube failed: filter on "
+            + what
+            + " of table "
+            + table.getTableName()
+            + " needs Viewer permission. A filter may only name what the cube may show at that"
+            + " node: below Viewer an ontology, an enum, a boolean, a range of a binned column, or"
+            + " is_null on a link, and on a node that shows only a key, that key and its label");
   }
 
   private String[] expand(Column column, Object[] values) {
@@ -112,12 +177,16 @@ final class SqlCubeFilter {
                 .fetchOne(0, String[].class));
   }
 
-  private Filter resolveNested(TableMetadata table, Filter filter) {
+  private Filter resolveNested(TableMetadata table, Filter filter, CubeGrant grant) {
     Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
     if (column == null || !column.isReference()) {
       return filter;
     }
-    List<Filter> subfilters = resolveAll(column.getRefTable(), filter);
+    CubeGrant child = grant.child(database, column);
+    if (child == null) {
+      throw refused(table, filter.getColumn());
+    }
+    List<Filter> subfilters = resolveAll(column.getRefTable(), filter, child);
     Filter onKey = onForeignKey(column, subfilters);
     return onKey != null ? onKey : copy(filter, subfilters);
   }

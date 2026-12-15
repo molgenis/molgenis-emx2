@@ -4,6 +4,8 @@ import static org.jooq.impl.DSL.field;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -143,7 +145,7 @@ final class CubeBins {
     };
   }
 
-  /** Whether a bound of a range falls on the start of a bin, so the range holds whole bins. */
+  /** Whether a bound of a range equals the start of a bin, so the range holds whole bins. */
   boolean isBoundary(Object bound) {
     String text = String.valueOf(bound).trim();
     try {
@@ -151,26 +153,23 @@ final class CubeBins {
         BigDecimal number = new BigDecimal(text);
         return values.stream().anyMatch(v -> new BigDecimal(v.toString()).compareTo(number) == 0);
       }
-      LocalDate date = LocalDate.parse(text.substring(0, Math.min(DATE_LENGTH, text.length())));
-      if (date.getDayOfYear() != 1 || !isMidnight(text)) {
-        return false;
-      }
+      LocalDateTime moment = moment(text);
       if (years > 0) {
-        return date.getYear() % years == 0;
+        return LocalTime.MIDNIGHT.equals(moment.toLocalTime())
+            && moment.getDayOfYear() == 1
+            && moment.getYear() % years == 0;
       }
-      return values.stream().anyMatch(v -> date.toString().equals(dateOf(v)));
+      return values.stream().anyMatch(v -> moment.equals(moment(v.toString())));
     } catch (NumberFormatException | DateTimeParseException e) {
       return false;
     }
   }
 
-  private static String dateOf(Object value) {
-    String text = value.toString();
-    return text.substring(0, Math.min(DATE_LENGTH, text.length()));
-  }
-
-  private static boolean isMidnight(String text) {
-    return text.length() <= DATE_LENGTH || text.substring(DATE_LENGTH + 1).startsWith("00:00:00");
+  private static LocalDateTime moment(String text) {
+    if (text.length() <= DATE_LENGTH) {
+      return LocalDate.parse(text).atStartOfDay();
+    }
+    return LocalDateTime.parse(text.replace(' ', 'T'));
   }
 
   /** The boundaries a range may use, in words for an error. */
