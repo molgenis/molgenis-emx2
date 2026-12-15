@@ -75,6 +75,7 @@ class TestGraphqlCube {
     measuresGraphql = new GraphqlExecutor(createMeasuresSchema());
     filterGraphql = new GraphqlExecutor(createFilterSchema());
     createRolesSchema();
+    createOneLevelSchemas();
   }
 
   private static Schema createFilterSchema() {
@@ -1505,9 +1506,7 @@ class TestGraphqlCube {
           Map<String, JsonNode> groups =
               byKind(
                   execute(graphql, "{Animals_cube{kind _count visits{_count}}}").get(ANIMALS_CUBE));
-          assertEquals(List.of(BIRD, CAT, DOG, FISH), List.copyOf(groups.keySet()));
-          assertEquals(3, groups.get(CAT).get(COUNT).asInt());
-          assertTrue(isNothing(groups.get(CAT).at("/visits/_count")));
+          assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(groups.keySet()));
           assertEquals(10, groups.get(DOG).at("/visits/_count").asInt());
           assertTrue(isNothing(groups.get(BIRD).at("/visits/_count")));
           assertTrue(isNothing(groups.get(FISH).at("/visits/_count")));
@@ -2032,12 +2031,8 @@ class TestGraphqlCube {
               graphql,
               "{Animals_cube{kind _count visits{urgency}}}",
               "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_count visits{urgency}}}");
-          JsonNode exists =
-              execute(
-                      graphql,
-                      "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_exists visits{urgency}}}")
-                  .get(ANIMALS_CUBE);
-          assertTrue(exists.at("/0/_exists").asBoolean());
+          assertRefused(
+              graphql, "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_exists visits{urgency}}}");
         });
     asUser(
         USER_AGGREGATOR_ANIMALS,
@@ -2048,13 +2043,8 @@ class TestGraphqlCube {
           assertEquals(ROUTINE, groups.at("/0/visits/urgency").asText());
           assertEquals(18, groups.at("/0/_count").asInt());
           assertEquals(36, groups.at("/1/_count").asInt());
-          assertEquals(
-              0,
-              execute(
-                      graphql,
-                      "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_count visits{urgency}}}")
-                  .get(ANIMALS_CUBE)
-                  .size());
+          assertRefused(
+              graphql, "{Animals_cube(filter:{id:{equals:\"bird0\"}}){_count visits{urgency}}}");
         });
   }
 
@@ -2087,6 +2077,359 @@ class TestGraphqlCube {
           assertEquals(descending.at("/0/herd_count"), ascending.at("/1/herd_count"));
           assertNotEquals(descending.at("/0/herd_count"), descending.at("/1/herd_count"));
           assertRefused(graphql, "{Animals_cube(orderby:{_count:DESC}){herd_count _count}}");
+        });
+  }
+
+  private static final String SCHEMA_NAME_ONE = SCHEMA_NAME + "_one";
+  private static final String SCHEMA_NAME_PETS = SCHEMA_NAME + "_pets";
+  private static final String SCHEMA_NAME_OWNERS = SCHEMA_NAME + "_owners";
+  private static final String ONE_ANIMALS_ROLE = "OneAnimals";
+  private static final String ONE_ANIMALS_CLINICS_ROLE = "OneAnimalsClinics";
+  private static final String ONE_THINGS_ROLE = "OneThings";
+  private static final String ONE_AGG_ANIMALS = "TestGraphqlCubeOneAggAnimalsUser";
+  private static final String ONE_EXISTS_ANIMALS = "TestGraphqlCubeOneExistsAnimalsUser";
+  private static final String ONE_AGG_ANIMALS_CLINICS = "TestGraphqlCubeOneAggAnimalsClinicsUser";
+  private static final String ONE_AGG_THINGS = "TestGraphqlCubeOneAggThingsUser";
+  private static final String PETS_AGG_OWNERS_EXISTS = "TestGraphqlCubePetsAggOwnersExistsUser";
+  private static final String VISITS_FIELD = "visits";
+  private static final String THINGS_CUBE = "Things_cube";
+  private static final String AGGREGATOR = "Aggregator";
+
+  /**
+   * Three cats and twelve dogs, one visit each: cats urgent at clinic c1 (north), dogs routine at
+   * c2 (south). Things refer to key-only targets of every key type.
+   */
+  private static void createOneLevelSchemas() {
+    database.becomeAdmin();
+    database.dropSchemaIfExists(SCHEMA_NAME_ONE);
+    Schema schema = database.createSchema(SCHEMA_NAME_ONE);
+    schema.create(
+        table("Reasons").setTableType(TableType.ONTOLOGIES),
+        table(
+            "Clinics",
+            column("id").setPkey(),
+            column("region").setType(ENUM).setAllowedValues("north", "south")),
+        table(
+            ANIMALS,
+            column("id").setPkey(),
+            column(KIND).setType(ENUM).setAllowedValues(CAT, DOG),
+            column(NAME)),
+        table(
+            VISITS,
+            column("id").setPkey(),
+            column("animal").setType(REF).setRefTable(ANIMALS).setRefLabel("${name}"),
+            column("clinic").setType(REF).setRefTable("Clinics"),
+            column(URGENCY).setType(ENUM).setAllowedValues(ROUTINE, URGENT),
+            column("reason").setType(ONTOLOGY).setRefTable("Reasons")),
+        table("Days", column("day").setType(DATE).setPkey()),
+        table("Sizes", column("size").setType(ENUM).setAllowedValues("small", "large").setPkey()),
+        table("Codes", column("code").setType(INT).setPkey().setCubeBins("5,10")),
+        table(
+            "Beasts",
+            column("id").setPkey(),
+            column(NAME),
+            column(KIND).setType(ENUM).setAllowedValues(CAT, DOG),
+            column("born").setType(DATE),
+            column(AGE).setType(INT).setCubeBins("5,10"),
+            column("neutered").setType(BOOL)),
+        table(
+            "Things",
+            column("id").setPkey(),
+            column("day").setType(REF).setRefTable("Days"),
+            column("size").setType(REF).setRefTable("Sizes"),
+            column("code").setType(REF).setRefTable("Codes"),
+            column("beast")
+                .setType(REF)
+                .setRefTable("Beasts")
+                .setRefLabel("${name} ${kind} ${born} ${age} ${neutered}")));
+    schema
+        .getTable(ANIMALS)
+        .getMetadata()
+        .add(column(VISITS_FIELD).setType(REFBACK).setRefTable(VISITS).setRefBack("animal"));
+    schema.getTable("Reasons").insert(row(NAME, "bite"), row(NAME, "injury"), row(NAME, "checkup"));
+    schema
+        .getTable("Clinics")
+        .insert(row("id", "c1", "region", "north"), row("id", "c2", "region", "south"));
+    List<org.molgenis.emx2.Row> animals = new ArrayList<>();
+    List<org.molgenis.emx2.Row> visits = new ArrayList<>();
+    for (int i = 0; i < 15; i++) {
+      boolean cat = i < 3;
+      String id = (cat ? CAT : DOG) + i;
+      animals.add(row("id", id, KIND, cat ? CAT : DOG, NAME, "name-" + id));
+      visits.add(
+          row(
+              "id",
+              id + "-v0",
+              "animal",
+              id,
+              "clinic",
+              cat ? "c1" : "c2",
+              URGENCY,
+              cat ? URGENT : ROUTINE,
+              "reason",
+              cat ? (i == 0 ? "bite" : "injury") : "checkup"));
+    }
+    schema.getTable(ANIMALS).insert(animals);
+    schema.getTable(VISITS).insert(visits);
+    schema.getTable("Days").insert(row("day", "2020-01-01"), row("day", "2020-01-02"));
+    schema.getTable("Sizes").insert(row("size", "small"), row("size", "large"));
+    schema.getTable("Codes").insert(row("code", 1), row("code", 7));
+    schema
+        .getTable("Beasts")
+        .insert(
+            row("id", "b1", NAME, "Rex", KIND, CAT, "born", "2019-05-05", AGE, 3, "neutered", true),
+            row(
+                "id",
+                "b2",
+                NAME,
+                "Tom",
+                KIND,
+                DOG,
+                "born",
+                "2018-01-01",
+                AGE,
+                7,
+                "neutered",
+                false));
+    schema
+        .getTable("Things")
+        .insert(
+            row("id", "t1", "day", "2020-01-01", "size", "small", "code", 1, "beast", "b1"),
+            row("id", "t2", "day", "2020-01-02", "size", "large", "code", 7, "beast", "b1"),
+            row("id", "t3", "day", "2020-01-01", "size", "small", "code", 1, "beast", "b2"));
+    schema.createRole(ONE_ANIMALS_ROLE);
+    schema.grant(ONE_ANIMALS_ROLE, new TablePermission(ANIMALS).select(true));
+    schema.createRole(ONE_ANIMALS_CLINICS_ROLE);
+    schema.grant(ONE_ANIMALS_CLINICS_ROLE, new TablePermission(ANIMALS).select(true));
+    schema.grant(ONE_ANIMALS_CLINICS_ROLE, new TablePermission("Clinics").select(true));
+    schema.createRole(ONE_THINGS_ROLE);
+    schema.grant(ONE_THINGS_ROLE, new TablePermission("Things").select(true));
+    schema.addMember(new Username(ONE_AGG_ANIMALS), AGGREGATOR);
+    schema.addMember(new Username(ONE_AGG_ANIMALS), ONE_ANIMALS_ROLE);
+    schema.addMember(new Username(ONE_EXISTS_ANIMALS), "Exists");
+    schema.addMember(new Username(ONE_EXISTS_ANIMALS), ONE_ANIMALS_ROLE);
+    schema.addMember(new Username(ONE_AGG_ANIMALS_CLINICS), AGGREGATOR);
+    schema.addMember(new Username(ONE_AGG_ANIMALS_CLINICS), ONE_ANIMALS_CLINICS_ROLE);
+    schema.addMember(new Username(ONE_AGG_THINGS), AGGREGATOR);
+    schema.addMember(new Username(ONE_AGG_THINGS), ONE_THINGS_ROLE);
+    createPetsAndOwners();
+  }
+
+  private static void createPetsAndOwners() {
+    database.dropSchemaIfExists(SCHEMA_NAME_PETS);
+    database.dropSchemaIfExists(SCHEMA_NAME_OWNERS);
+    Schema owners = database.createSchema(SCHEMA_NAME_OWNERS);
+    owners.create(
+        table(
+            "Owners",
+            column("id").setPkey(),
+            column("tier").setType(ENUM).setAllowedValues("gold", "silver")));
+    owners
+        .getTable("Owners")
+        .insert(row("id", "o1", "tier", "gold"), row("id", "o2", "tier", "silver"));
+    Schema pets = database.createSchema(SCHEMA_NAME_PETS);
+    pets.create(
+        table(
+            "Pets",
+            column("id").setPkey(),
+            column(KIND).setType(ENUM).setAllowedValues(CAT, DOG),
+            column("owner")
+                .setType(REF)
+                .setRefSchemaName(SCHEMA_NAME_OWNERS)
+                .setRefTable("Owners")));
+    List<org.molgenis.emx2.Row> rows = new ArrayList<>();
+    for (int i = 0; i < 15; i++) {
+      rows.add(row("id", "p" + i, KIND, i < 3 ? CAT : DOG, "owner", i < 3 ? "o2" : "o1"));
+    }
+    pets.getTable("Pets").insert(rows);
+    pets.addMember(new Username(PETS_AGG_OWNERS_EXISTS), AGGREGATOR);
+    owners.addMember(new Username(PETS_AGG_OWNERS_EXISTS), "Exists");
+  }
+
+  private static void asOneUser(String user, AsUser body) throws IOException {
+    asUser(SCHEMA_NAME_ONE, user, body);
+  }
+
+  private static void asUser(String schemaName, String user, AsUser body) throws IOException {
+    try {
+      database.setActiveUser(new Username(user));
+      body.run(new GraphqlExecutor(database.getSchema(schemaName)));
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  private static void assertRefusedBecauseOf(
+      GraphqlExecutor graphql, String table, String level, String... queries) {
+    for (String query : queries) {
+      MolgenisException thrown =
+          assertThrows(MolgenisException.class, () -> execute(graphql, query), query);
+      assertTrue(thrown.getMessage().contains("reads table " + table), thrown.getMessage());
+      assertTrue(thrown.getMessage().contains("your level is " + level), thrown.getMessage());
+    }
+  }
+
+  @Test
+  void aLinkOnlyNode_countsItsTableForTheLevelOfTheCube() throws IOException {
+    asOneUser(
+        ONE_AGG_ANIMALS,
+        graphql -> {
+          JsonNode ontology =
+              execute(graphql, "{Animals_cube{_count visits{reason{name}}}}").get(ANIMALS_CUBE);
+          assertEquals(1, ontology.size());
+          assertEquals("checkup", ontology.at("/0/visits/reason/name").asText());
+          assertEquals(12, ontology.at("/0/_count").asInt());
+          assertRefusedBecauseOf(
+              graphql,
+              VISITS,
+              "AGGREGATOR",
+              "{Animals_cube(orderby:{_count:DESC}){_count visits{reason{name}}}}");
+        });
+    asOneUser(
+        ONE_AGG_ANIMALS_CLINICS,
+        graphql -> {
+          JsonNode link =
+              execute(graphql, "{Animals_cube{_count visits{clinic{region}}}}").get(ANIMALS_CUBE);
+          assertEquals(1, link.size());
+          assertEquals("south", link.at("/0/visits/clinic/region").asText());
+          assertRefusedBecauseOf(
+              graphql,
+              VISITS,
+              "AGGREGATOR",
+              "{Animals_cube(orderby:{_count:DESC}){_count visits{clinic{region}}}}");
+        });
+  }
+
+  @Test
+  void aFilterOnTheLowerTable_lowersTheLevelOfTheCube() throws IOException {
+    asOneUser(
+        ONE_AGG_ANIMALS,
+        graphql -> {
+          assertEquals(
+              0,
+              execute(
+                      graphql,
+                      "{Animals_cube(filter:{visits:{urgency:{equals:\"urgent\"}}}){_count}}")
+                  .get(ANIMALS_CUBE)
+                  .size());
+          assertRefusedBecauseOf(
+              graphql,
+              VISITS,
+              "AGGREGATOR",
+              "{Animals_cube(filter:{id:{equals:\"cat0\"}, visits:{urgency:{equals:\"urgent\"}}}){_count}}");
+        });
+    asOneUser(
+        ONE_EXISTS_ANIMALS,
+        graphql ->
+            assertRefusedBecauseOf(
+                graphql,
+                VISITS,
+                "EXISTS",
+                "{Animals_cube(filter:{visits:{urgency:{equals:\"urgent\"}}}){_count}}"));
+  }
+
+  @Test
+  void aLeafOperatorOnARefback_countsTheTargetTable() throws IOException {
+    for (String user : List.of(ONE_AGG_ANIMALS, ONE_EXISTS_ANIMALS)) {
+      asOneUser(
+          user,
+          graphql ->
+              assertRefusedBecauseOf(
+                  graphql,
+                  VISITS,
+                  ONE_AGG_ANIMALS.equals(user) ? "AGGREGATOR" : "EXISTS",
+                  "{Animals_cube(filter:{visits:{_match_all:[\"cat0-v0\"]}}){_count}}",
+                  "{Animals_cube(filter:{id:{equals:\"cat0\"}, visits:{_match_all:[\"cat0-v0\"]}}){_count}}"));
+    }
+  }
+
+  @Test
+  void aKeyOnlyNode_offersKeysAndLabelsOfEveryTypeAndLeavesTheLevelAlone() throws IOException {
+    asOneUser(
+        ONE_AGG_THINGS,
+        graphql -> {
+          assertEquals(
+              List.of("day"), fieldNames(graphql, linkTypeName(graphql, THINGS_CUBE, "day")));
+          assertEquals(
+              List.of("size"), fieldNames(graphql, linkTypeName(graphql, THINGS_CUBE, "size")));
+          assertEquals(
+              List.of("code"), fieldNames(graphql, linkTypeName(graphql, THINGS_CUBE, "code")));
+          assertEquals(
+              List.of("age", "born", "id", "kind", "name", "neutered"),
+              fieldNames(graphql, linkTypeName(graphql, THINGS_CUBE, "beast")).stream()
+                  .sorted()
+                  .toList());
+          JsonNode byDay = execute(graphql, "{Things_cube{_count day{day}}}").get(THINGS_CUBE);
+          assertEquals(2, byDay.size());
+          assertEquals(2, byDay.at("/0/_count").asInt());
+          assertEquals(
+              2,
+              execute(graphql, "{Things_cube(filter:{day:{day:{equals:\"2020-01-01\"}}}){_count}}")
+                  .at("/Things_cube/0/_count")
+                  .asInt());
+          assertEquals(
+              2,
+              execute(graphql, "{Things_cube(filter:{beast:{kind:{equals:\"cat\"}}}){_count}}")
+                  .at("/Things_cube/0/_count")
+                  .asInt());
+          assertEquals(
+              2,
+              execute(graphql, "{Things_cube{_count beast{kind born age neutered}}}")
+                  .get(THINGS_CUBE)
+                  .size());
+        });
+  }
+
+  @Test
+  void withoutAMeasure_theGroupDropFollowsTheLevelOfTheCube() throws IOException {
+    asUser(
+        SCHEMA_NAME_PETS,
+        PETS_AGG_OWNERS_EXISTS,
+        graphql -> {
+          assertEquals(2, execute(graphql, "{Pets_cube{owner{tier}}}").get("Pets_cube").size());
+          assertEquals(
+              2, execute(graphql, "{Pets_cube{kind owner{tier}}}").get("Pets_cube").size());
+          assertRefusedBecauseOf(graphql, "Owners", "EXISTS", "{Pets_cube{_count owner{tier}}}");
+        });
+    asOneUser(
+        ONE_AGG_ANIMALS,
+        graphql ->
+            assertEquals(
+                1,
+                execute(graphql, "{Animals_cube{kind visits{urgency}}}").get(ANIMALS_CUBE).size()));
+  }
+
+  @Test
+  void existsOnTheLowerTable_showsNoValuesOfOneRoot() throws IOException {
+    asOneUser(
+        ONE_EXISTS_ANIMALS,
+        graphql -> {
+          assertRefusedBecauseOf(
+              graphql,
+              VISITS,
+              "EXISTS",
+              "{Animals_cube(filter:{id:{equals:\"cat0\"}}){_exists visits{urgency reason{name} clinic{region}}}}");
+          assertEquals(
+              2,
+              execute(graphql, "{Animals_cube{_exists visits{urgency}}}").get(ANIMALS_CUBE).size());
+        });
+  }
+
+  @Test
+  void aCubeOnTheRootAlone_keepsTheLevelOfTheRoot() throws IOException {
+    asOneUser(
+        ONE_AGG_ANIMALS,
+        graphql -> {
+          assertEquals(
+              1,
+              execute(graphql, "{Animals_cube(filter:{id:{equals:\"cat0\"}}){_count}}")
+                  .at("/Animals_cube/0/_count")
+                  .asInt());
+          assertEquals(
+              1,
+              execute(graphql, "{Animals_cube(search:\"name-cat0\"){_count}}")
+                  .at("/Animals_cube/0/_count")
+                  .asInt());
         });
   }
 

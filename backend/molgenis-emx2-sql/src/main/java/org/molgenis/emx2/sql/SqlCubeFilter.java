@@ -71,12 +71,15 @@ final class SqlCubeFilter {
 
   private Filter resolveLeaf(TableMetadata table, Filter filter, CubeGrant grant) {
     Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
+    if (isLink(column) && !grant.touchLeaf(database, column)) {
+      throw refused(table, filter.getColumn());
+    }
     if (!grant.isUnrestricted()) {
       checkLeaf(table, column, filter, grant);
       if (isRange(column, filter.getOperator())) {
         return halfOpen(filter);
       }
-    } else if (isLink(column) && grant.child(database, column) == null) {
+    } else if (column == null && !grant.canSearch()) {
       throw refused(table, filter.getColumn());
     }
     if (filter.getOperator() != Operator.MATCH_ANY_INCLUDING_CHILDREN) {
@@ -119,9 +122,7 @@ final class SqlCubeFilter {
 
   private boolean allowsLeaf(Column column, Operator operator, CubeGrant grant) {
     return switch (grant.kindAt(column)) {
-      case LINK ->
-          (column.isOntology() || operator == Operator.IS_NULL)
-              && grant.child(database, column) != null;
+      case LINK -> column.isOntology() || operator == Operator.IS_NULL;
       case VALUE -> grant.offersValues();
       case BIN_DATE, BIN_DATETIME, BIN_NUMBER ->
           grant.offersValues() && (RANGES.contains(operator) || operator == Operator.IS_NULL);

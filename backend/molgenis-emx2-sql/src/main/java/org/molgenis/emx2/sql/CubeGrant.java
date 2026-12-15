@@ -13,18 +13,19 @@ import org.molgenis.emx2.Database;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.TableType;
 
 /**
- * What a user may read from one node of a cube: the measures their level on the node's table gives,
- * and which columns of the table may be dimensions or labels. A cube, and the GraphQL type of one,
- * ask this class and nothing else.
+ * What a user may read from one node of a cube. A cube answers at one level: the lowest of the
+ * user's levels on the tables it touches. A grant holds the level of its node's table, no higher
+ * than the cap it was made with, and a cube and the GraphQL type of one ask this class and nothing
+ * else.
  *
- * <p>Viewer on the table gives every dimension and label. Below Viewer a node offers ontologies,
- * enums, booleans and bins, no label, and so never groups by row identity. A node reached by a ref
- * or ref_array from a Viewer table, where the user is not Viewer on it, offers only the primary key
- * and the columns that the ref's label names, with no value and no measure. A refback from a Viewer
- * table, and any link from a table below Viewer, leads to a node that offers values only, however
- * high the user's level on the target is.
+ * <p>At Viewer a node offers every dimension and label. Below Viewer it offers ontologies, enums,
+ * booleans and bins, no label, and so never groups by row identity. The one exception is a ref or
+ * ref_array from a Viewer table to a table below Viewer: that node offers only the primary key and
+ * the columns that the ref's label names, with no value and no measure, and does not touch the
+ * target table.
  */
 public final class CubeGrant {
   private static final String SEPARATOR = "_0_";
@@ -44,10 +45,34 @@ public final class CubeGrant {
     }
   }
 
-  enum Mode {
-    FULL,
-    RESTRICTED,
-    VALUES
+  /** The lowest level among the tables a query touches, and the table that sets it. */
+  public static final class Touched {
+    private Level level = Level.VIEWER;
+    private String table;
+
+    void add(TableMetadata touched, Level own) {
+      if (own.ordinal() < level.ordinal()) {
+        level = own;
+        table = touched.getTableName();
+      }
+    }
+
+    public Level level() {
+      return level;
+    }
+
+    /** Why a cube answers below Viewer; empty when it does not. */
+    public String because() {
+      return level == Level.VIEWER
+          ? ""
+          : ". The cube answers at one level, the lowest of the tables it reads: here "
+              + level
+              + ", because it reads table "
+              + table
+              + ", where your level is "
+              + level
+              + ".";
+    }
   }
 
   /** The columns of a node that a label may read, and the links among them with their own. */
@@ -81,15 +106,20 @@ public final class CubeGrant {
   }
 
   private final Level level;
-  private final Mode mode;
+  private final Level cap;
   private final Allowed allowed;
   private final String typeKey;
+  private final boolean ontology;
+  private final Touched touched;
 
-  private CubeGrant(Level level, Mode mode, Allowed allowed, String typeKey) {
-    this.level = level;
-    this.mode = mode;
+  private CubeGrant(
+      Level own, Level cap, Allowed allowed, String typeKey, boolean ontology, Touched touched) {
+    this.level = own.isAtLeast(cap) ? cap : own;
+    this.cap = cap;
     this.allowed = allowed;
     this.typeKey = typeKey;
+    this.ontology = ontology;
+    this.touched = touched;
   }
 
   public static Level levelOf(Database database, TableMetadata table) {
@@ -110,37 +140,64 @@ public final class CubeGrant {
     return own == null || PermissionEvaluator.isRowLevelRestricted(own, table);
   }
 
-  /** The grant on a root; null when the user may not even ask whether the table has rows. */
+  /** The grant on a root at the user's own level, for the types of the GraphQL schema. */
   public static CubeGrant root(Database database, TableMetadata table) {
-    Level level = levelOf(database, table);
-    return level.isAtLeast(Level.EXISTS) ? new CubeGrant(level, Mode.FULL, null, "") : null;
+    return root(database, table, Level.VIEWER, new Touched());
   }
 
-  /** The grant on the node a link leads to; null when that link is not offered. */
+  /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
+  public static CubeGrant root(Database database, TableMetadata table, Level cap, Touched touched) {
+    Level own = levelOf(database, table);
+    if (!own.isAtLeast(Level.EXISTS)) {
+      return null;
+    }
+    touched.add(table, own);
+    return new CubeGrant(own, cap, null, "", isOntology(table), touched);
+  }
+
+  private static boolean isOntology(TableMetadata table) {
+    return table.getTableType() == TableType.ONTOLOGIES;
+  }
+
+  /** The tables the query reads through the grants made from this one, and their lowest level. */
+  public Touched touched() {
+    return touched;
+  }
+
+  /**
+   * The grant on the node a link leads to; null when that link is not offered. A node that reads
+   * the target's rows touches the target's table; a key-and-label node does not.
+   */
   public CubeGrant child(Database database, Column link) {
     Level target = levelOf(database, link.getRefTable());
     if (!target.isAtLeast(Level.EXISTS)) {
       return null;
     }
     String key = typeKey + SEPARATOR + safe(link.getIdentifier());
-    if (mode == Mode.RESTRICTED) {
-      return restrictedChild(target, link, key);
+    if (allowed != null) {
+      Allowed next = allowed.links().get(link.getIdentifier());
+      return next == null || !keysAreInTheHoldingRow(link)
+          ? null
+          : new CubeGrant(target, cap, next, key, false, touched);
     }
-    if (link.isOntology()) {
-      return new CubeGrant(target, Mode.FULL, null, "");
+    if (!link.isOntology()
+        && level == Level.VIEWER
+        && target != Level.VIEWER
+        && keysAreInTheHoldingRow(link)) {
+      String via = "_via_" + safe(link.getSchemaName()) + SEPARATOR + safe(link.getTableName());
+      return new CubeGrant(target, cap, Allowed.of(link), via + key, false, touched);
     }
-    if (mode != Mode.FULL || level != Level.VIEWER) {
-      return new CubeGrant(target, Mode.VALUES, null, "_values");
-    }
-    return fullChild(target, link, key);
+    touched.add(link.getRefTable(), target);
+    return new CubeGrant(target, cap, null, "", isOntology(link.getRefTable()), touched);
   }
 
-  private CubeGrant restrictedChild(Level target, Column link, String key) {
-    Allowed next = allowed.links().get(link.getIdentifier());
-    if (next == null || !keysAreInTheHoldingRow(link)) {
-      return null;
+  /** A leaf operator on a link reads the target's rows: false when the user may not. */
+  public boolean touchLeaf(Database database, Column link) {
+    Level target = levelOf(database, link.getRefTable());
+    if (target.isAtLeast(Level.EXISTS)) {
+      touched.add(link.getRefTable(), target);
     }
-    return new CubeGrant(target, Mode.RESTRICTED, next, key);
+    return target.isAtLeast(Level.EXISTS);
   }
 
   /**
@@ -164,20 +221,6 @@ public final class CubeGrant {
 
   private static boolean keysAreInTheHoldingRow(Column link) {
     return link.getColumnType() == ColumnType.REF || link.getColumnType() == ColumnType.REF_ARRAY;
-  }
-
-  private CubeGrant fullChild(Level target, Column link, String key) {
-    if (target == Level.VIEWER) {
-      return new CubeGrant(target, Mode.FULL, null, "");
-    }
-    if (!keysAreInTheHoldingRow(link)) {
-      return new CubeGrant(target, Mode.VALUES, null, "_values");
-    }
-    return new CubeGrant(
-        target,
-        Mode.RESTRICTED,
-        Allowed.of(link),
-        "_via_" + safe(link.getSchemaName()) + SEPARATOR + safe(link.getTableName()) + key);
   }
 
   /** Tells apart the GraphQL types of one table that offer different fields. */
@@ -204,12 +247,12 @@ public final class CubeGrant {
 
   /** A node that shows only a target's key and label has no measure, whatever the level. */
   public boolean offersMeasures() {
-    return mode != Mode.RESTRICTED;
+    return allowed == null;
   }
 
   /** Enum, boolean and bin dimensions, and ontology links. */
   public boolean offersValues() {
-    return mode != Mode.RESTRICTED;
+    return allowed == null;
   }
 
   public boolean canOrderByCount() {
@@ -223,13 +266,13 @@ public final class CubeGrant {
         && (level == Level.VIEWER || CubeBins.of(column) == null);
   }
 
-  /** Viewer on a node reached with all its dimensions: it takes any filter, also a search. */
+  /** Viewer on a node reached with all its dimensions: it takes any filter. */
   public boolean isUnrestricted() {
-    return mode == Mode.FULL && level == Level.VIEWER;
+    return allowed == null && (level == Level.VIEWER || ontology);
   }
 
   public boolean canSearch() {
-    return isUnrestricted();
+    return allowed == null && level == Level.VIEWER;
   }
 
   /** A key or label column of a key-only node, whatever its type; a ref column is never one. */
@@ -241,23 +284,13 @@ public final class CubeGrant {
 
   /** The kind a node reads a column as: a key-only node reads its key and labels as labels. */
   public SqlCubeQuery.Kind kindAt(Column column) {
-    SqlCubeQuery.Kind kind = SqlCubeQuery.kindOf(column);
-    if (kind == SqlCubeQuery.Kind.NONE && mode == Mode.RESTRICTED && isOfferedKeyOrLabel(column)) {
+    if (allowed != null && isOfferedKeyOrLabel(column)) {
       return SqlCubeQuery.Kind.LABEL;
     }
-    return kind;
-  }
-
-  /** The same grant with a level no higher than the given one, for the measures of a group. */
-  CubeGrant cappedAt(Level cap) {
-    return level.isAtLeast(cap) ? new CubeGrant(cap, mode, allowed, typeKey) : this;
+    return SqlCubeQuery.kindOf(column);
   }
 
   public boolean offersLabel(Column column) {
-    return switch (mode) {
-      case FULL -> level == Level.VIEWER;
-      case RESTRICTED -> isOfferedKeyOrLabel(column);
-      case VALUES -> false;
-    };
+    return allowed == null ? level == Level.VIEWER || ontology : isOfferedKeyOrLabel(column);
   }
 }
