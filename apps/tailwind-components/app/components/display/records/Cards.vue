@@ -4,6 +4,7 @@ import {
   type IRow,
 } from "../../../../../metadata-utils/src/types";
 import { computed } from "vue";
+import type { cellPayload } from "../../../../types/types";
 import { plainValue, rowHeading } from "../../../utils/displayUtils";
 import Pairs from "./Pairs.vue";
 import ValueEMX2 from "../../value/EMX2.vue";
@@ -18,6 +19,11 @@ const props = defineProps<{
   detailColumns?: IColumn[];
   logoColumn?: IColumn;
   linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
+}>();
+
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
 }>();
 
 const headedRows = computed(() =>
@@ -62,10 +68,22 @@ const headedRows = computed(() =>
               :data="row[heading.title.id]"
             />
           </NuxtLink>
+          <button
+            v-else-if="rowClick && heading.title"
+            type="button"
+            class="text-left hover:cursor-pointer text-link hover:underline hover:bg-link-hover"
+            @click="rowClick(row)"
+          >
+            <ValueEMX2
+              :metadata="heading.title"
+              :data="row[heading.title.id]"
+            />
+          </button>
           <ValueEMX2
             v-else-if="heading.title"
             :metadata="heading.title"
             :data="row[heading.title.id]"
+            @valueClick="$emit('valueClick', $event)"
           />
         </h4>
         <span
@@ -75,12 +93,14 @@ const headedRows = computed(() =>
           <ValueEMX2
             :metadata="heading.subtitle"
             :data="row[heading.subtitle.id]"
+            @valueClick="$emit('valueClick', $event)"
           />
         </span>
         <div v-if="descriptionColumn" class="mt-1 text-record-value">
           <ValueEMX2
             :metadata="descriptionColumn"
             :data="row[descriptionColumn.id]"
+            @valueClick="$emit('valueClick', $event)"
             :maxLines="DESCRIPTION_LINES"
           />
         </div>
@@ -88,6 +108,7 @@ const headedRows = computed(() =>
           v-if="detailColumns?.length"
           :columns="detailColumns"
           :row="row"
+          @valueClick="$emit('valueClick', $event)"
         />
       </li>
     </ul>

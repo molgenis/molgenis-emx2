@@ -40,16 +40,13 @@ const props = withDefaults(
     config?: TableConfig;
     recordPath?: string;
     schema?: ISchemaMetaData;
+    onValueClick?: (payload: cellPayload) => void;
   }>(),
   {
     showTableOfContents: true,
     layout: "CARDS",
   }
 );
-
-defineEmits<{
-  (e: "valueClick", payload: cellPayload): void;
-}>();
 
 const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
 
@@ -93,6 +90,7 @@ const lists = computed(() => {
         pageSize: NESTED_LIST_LIMIT,
         rowLabel: rowLabel(column),
         linkTo: listLink(column),
+        rowClick: rowClick(column),
       };
     }
   }
@@ -102,6 +100,13 @@ const lists = computed(() => {
 function rowLabel(column: IColumn): RowLabel | undefined {
   const template = column.refLabel ?? column.refLabelDefault;
   return template ? { template, label: column.label } : undefined;
+}
+
+function rowClick(column: IColumn): ((row: IRow) => void) | undefined {
+  const onValueClick = props.onValueClick;
+  return onValueClick
+    ? (row) => onValueClick({ metadata: column, data: row })
+    : undefined;
 }
 
 function listLink(column: IColumn): ((row: IRow) => string) | undefined {
@@ -300,7 +305,7 @@ const title = computed(() => {
           :layout="layout"
           :trackInView="hasTableOfContents"
           :lists="lists"
-          @valueClick="$emit('valueClick', $event)"
+          @valueClick="onValueClick?.($event)"
           @inView="reportedSectionId = recordSection.id"
         >
           <template v-if="$slots.value" #value="{ field }">

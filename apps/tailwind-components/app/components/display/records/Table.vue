@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
+import type { cellPayload } from "../../../../types/types";
 import { computed } from "vue";
 import ValueEMX2 from "../../value/EMX2.vue";
 import Table from "../../Table.vue";
@@ -13,6 +14,11 @@ const props = defineProps<{
   titleColumn?: IColumn;
   columns: IColumn[];
   linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
+}>();
+
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
 }>();
 
 const otherColumns = computed(() =>
@@ -49,10 +55,19 @@ const otherColumns = computed(() =>
             >
               <ValueEMX2 :metadata="titleColumn" :data="row[titleColumn.id]" />
             </NuxtLink>
+            <button
+              v-else-if="rowClick"
+              type="button"
+              class="underline text-left hover:cursor-pointer text-link"
+              @click="rowClick(row)"
+            >
+              <ValueEMX2 :metadata="titleColumn" :data="row[titleColumn.id]" />
+            </button>
             <ValueEMX2
               v-else
               :metadata="titleColumn"
               :data="row[titleColumn.id]"
+              @valueClick="$emit('valueClick', $event)"
             />
           </TableCell>
           <TableCell
@@ -61,7 +76,11 @@ const otherColumns = computed(() =>
             stacked
             :label="column.label || column.id"
           >
-            <ValueEMX2 :metadata="column" :data="row[column.id]" />
+            <ValueEMX2
+              :metadata="column"
+              :data="row[column.id]"
+              @valueClick="$emit('valueClick', $event)"
+            />
           </TableCell>
         </TableRow>
       </template>

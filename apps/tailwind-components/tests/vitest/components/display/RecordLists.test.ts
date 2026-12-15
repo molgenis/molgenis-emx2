@@ -585,4 +585,73 @@ describe("DisplayRecord nested lists", () => {
     expect(wrapper.get("dl").text()).toContain("Pets");
     expect(fetchTableDataMock).not.toHaveBeenCalled();
   });
+
+  describe("a click inside a nested list", () => {
+    const ownerColumn: IColumn = {
+      id: "owner",
+      label: "Owner",
+      columnType: "REF",
+      refTableId: "Owner",
+      refSchemaId: "test-schema",
+      refLabelDefault: "${name}",
+    };
+
+    function mountClickable(layout: ColumnDisplay) {
+      const onValueClick = vi.fn();
+      const wrapper = mount(DisplayRecord, {
+        props: {
+          columns: [nameColumn, { ...petsColumn, display: layout }],
+          row,
+          tableId: "Owner",
+          schema: schemaOf(),
+          showTableOfContents: false,
+          onValueClick,
+        },
+      });
+      return { wrapper, onValueClick };
+    }
+
+    it("hands the clicked row to onValueClick with the list column", async () => {
+      const { wrapper, onValueClick } = mountClickable("LIST");
+      await flushPromises();
+
+      await wrapper.get("h4 button").trigger("click");
+
+      expect(onValueClick).toHaveBeenCalledWith({
+        metadata: expect.objectContaining({ id: "pets", display: "LIST" }),
+        data: expect.objectContaining({ name: "Bird 0" }),
+      });
+    });
+
+    it("hands a ref inside a row to onValueClick", async () => {
+      fetchTableMetadataMock.mockResolvedValue({
+        id: "Pet",
+        columns: [...petColumns, ownerColumn],
+      });
+      fetchTableDataMock.mockResolvedValue({
+        rows: [{ name: "Bird 0", owner: { name: "Alice" } }],
+        count: 1,
+      });
+      const { wrapper, onValueClick } = mountClickable("TABLE");
+      await flushPromises();
+
+      const ownerButton = wrapper
+        .findAll("td button")
+        .find((button) => button.text() === "Alice");
+      await ownerButton?.trigger("click");
+
+      expect(onValueClick).toHaveBeenCalledWith({
+        metadata: expect.objectContaining({ id: "owner" }),
+        data: { name: "Alice" },
+      });
+    });
+
+    it("renders the row title as text when nobody listens for clicks", async () => {
+      const wrapper = mountRecord([nameColumn, petsColumn], row, "LIST");
+      await flushPromises();
+
+      expect(wrapper.get("h4").text()).toBe("Bird 0");
+      expect(wrapper.find("h4 button").exists()).toBe(false);
+    });
+  });
 });

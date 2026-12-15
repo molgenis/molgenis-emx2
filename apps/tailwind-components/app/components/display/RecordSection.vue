@@ -75,7 +75,11 @@ useIntersectionObserver(
       {{ section.label }}
     </h3>
 
-    <DisplayRecords v-if="singleList" v-bind="singleList" />
+    <DisplayRecords
+      v-if="singleList"
+      v-bind="singleList"
+      @valueClick="$emit('valueClick', $event)"
+    />
     <div v-else-if="loneField">
       <slot name="value" :field="loneField">
         <ValueEMX2

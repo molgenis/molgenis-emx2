@@ -8,6 +8,7 @@ import {
   resolveDisplay,
   type RowLabel,
 } from "../../utils/displayUtils";
+import type { cellPayload } from "../../../types/types";
 import { columnValueToString } from "../../utils/columnValueToString";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
@@ -28,6 +29,7 @@ const props = withDefaults(
     filter?: Record<string, unknown>;
     pageSize?: number;
     linkTo?: (row: IRow) => string;
+    rowClick?: (row: IRow) => void;
     showEmpty?: boolean;
     rowLabel?: RowLabel;
   }>(),
@@ -36,6 +38,10 @@ const props = withDefaults(
     pageSize: 10,
   }
 );
+
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
+}>();
 
 const currentPage = ref(1);
 
@@ -215,6 +221,8 @@ function onPageUpdate(page: number) {
       :titleColumn="resolvedDisplay.titleColumn"
       :columns="resolvedDisplay.detailColumns"
       :linkTo="linkTo"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
     />
     <RecordsCards
       v-else-if="layout === 'CARDS'"
@@ -225,6 +233,8 @@ function onPageUpdate(page: number) {
       :detailColumns="resolvedDisplay.detailColumns"
       :logoColumn="resolvedDisplay.logoColumn"
       :linkTo="linkTo"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
     />
     <RecordsList
       v-else-if="layout === 'LIST'"
@@ -235,6 +245,8 @@ function onPageUpdate(page: number) {
       :detailColumns="resolvedDisplay.detailColumns"
       :logoColumn="resolvedDisplay.logoColumn"
       :linkTo="linkTo"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
       :showEmpty="showEmpty"
     />
     <RecordsLinks
@@ -242,6 +254,8 @@ function onPageUpdate(page: number) {
       :rows="shownRows"
       :titleColumn="resolvedDisplay.titleColumn"
       :linkTo="linkTo"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
       :navLabel="tableId"
     />
     <RecordsBullets
@@ -249,6 +263,8 @@ function onPageUpdate(page: number) {
       :rows="shownRows"
       :titleColumn="resolvedDisplay.titleColumn"
       :linkTo="linkTo"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
       :navLabel="tableId"
     />
 

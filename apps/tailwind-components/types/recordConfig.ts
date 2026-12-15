@@ -1,9 +1,5 @@
 import type { RowLabel } from "../app/utils/displayUtils";
-import type {
-  ColumnListDisplay,
-  IColumn,
-  IRow,
-} from "../../metadata-utils/src/types";
+import type { ColumnListDisplay, IRow } from "../../metadata-utils/src/types";
 
 export interface ColumnConfig {
   route?: string;
@@ -21,4 +17,5 @@ export interface RecordList {
   pageSize: number;
   rowLabel?: RowLabel;
   linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
 }
