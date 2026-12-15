@@ -25,9 +25,11 @@ const props = withDefaults(
   }
 );
 
-const isSingleFieldSection = computed(() => props.section.fields.length === 1);
+const headingNamesLoneField = computed(
+  () => props.section.fields.length === 1 && Boolean(props.section.label)
+);
 const singleList = computed(() =>
-  isSingleFieldSection.value
+  headingNamesLoneField.value
     ? props.lists[props.section.fields[0]?.id ?? ""]
     : undefined
 );
@@ -76,7 +78,7 @@ useIntersectionObserver(
     <DisplayRecords v-if="singleList" v-bind="singleList" />
     <DefinitionList v-else :compact="false">
       <template v-for="field in section.fields" :key="field.id">
-        <div v-if="isSingleFieldSection" class="md:col-span-3">
+        <div v-if="headingNamesLoneField" class="md:col-span-3">
           <slot name="value" :field="field">
             <ValueEMX2
               :metadata="field.metadata"

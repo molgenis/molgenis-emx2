@@ -160,8 +160,18 @@ describe("DisplayRecord nested lists", () => {
     expect(blocks[0]?.text()).toContain("Alice");
     expect(blocks[1]?.get("h3").text()).toBe("Pets");
     expect(blocks[1]?.text()).toContain("Bird 0");
-    expect(blocks[2]?.text()).toContain("human");
     expect(blocks[2]?.find("h3").exists()).toBe(false);
+  });
+
+  it("labels a lone field in a block that no heading names", async () => {
+    const wrapper = mountRecord([nameColumn, petsColumn, speciesColumn], row);
+    await flushPromises();
+
+    const blocks = wrapper.findAll("section");
+    expect(blocks[0]?.get("dt").text()).toBe("Name");
+    expect(blocks[0]?.get("dd").text()).toContain("Alice");
+    expect(blocks[2]?.get("dt").text()).toBe("Species");
+    expect(blocks[2]?.get("dd").text()).toContain("human");
   });
 
   it("filters a REF_ARRAY list by every ref value of the record, past the page size", async () => {
