@@ -313,6 +313,8 @@ export function useFilters(
         fullFilter
       );
 
+      if (controller.signal.aborted) return;
+
       if (fetchFailed) {
         countErrors.value = new Set(countErrors.value).add(columnId);
       } else {
