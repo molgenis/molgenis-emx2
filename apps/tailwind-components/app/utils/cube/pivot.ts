@@ -77,7 +77,7 @@ interface IPivotNode {
 
 export interface IPivotTotals {
   cells: (string | null)[];
-  total: string | null;
+  total?: string | null;
 }
 
 export interface INodePath {

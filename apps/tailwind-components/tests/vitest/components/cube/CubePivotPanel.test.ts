@@ -574,20 +574,66 @@ describe("row levels", () => {
         ],
         columns: undefined,
       }),
-      "onUpdate:panel": (panel: PivotPanel) => wrapper.setProps({ panel }),
+      "onUpdate:panel": async (panel: PivotPanel) => {
+        await new Promise((done) => setTimeout(done, 20));
+        await wrapper.setProps({ panel });
+      },
     });
     await flushPromises();
     await button(wrapper, "Remove level design").trigger("click");
+    await new Promise((done) => setTimeout(done, 60));
     await flushPromises();
     expect(document.activeElement).toBe(
       button(wrapper, "Remove level status").element
     );
     await button(wrapper, "Remove level status").trigger("click");
+    await new Promise((done) => setTimeout(done, 60));
     await flushPromises();
     expect(
       wrapper.findAll("button").some((b) => b.text().startsWith("Remove level"))
     ).toBe(false);
     expect(document.activeElement).toBe(button(wrapper, "Add level").element);
+  });
+
+  it("keeps the table aligned while a removed level reloads", async () => {
+    let held = false;
+    const query: QueryFn = (text) =>
+      held ? new Promise(() => {}) : sampleQuery(text);
+    const wrapper = mountPanel(query, {
+      panel: pivotPanel({ rows: levels, columns: undefined }),
+    });
+    await flushPromises();
+    held = true;
+    await wrapper.setProps({
+      panel: pivotPanel({ rows: [levels[0]!], columns: undefined }),
+    });
+    await flushPromises();
+    const heads = wrapper
+      .findAll("thead th")
+      .filter((th) =>
+        ["design", "subpopulations > status"].includes(th.text())
+      );
+    const colspans = wrapper
+      .findAll("tbody th[colspan]")
+      .map((th) => Number(th.attributes("colspan")));
+    expect(heads).toHaveLength(2);
+    expect(colspans.length).toBeGreaterThan(0);
+    expect(Math.min(...colspans)).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...colspans)).toBeLessThanOrEqual(2);
+  });
+
+  it("shows a grand total row when there is no column dimension, spanning the level columns", async () => {
+    const { wrapper } = await mountSample();
+    const total = wrapper.findAll("tbody tr").at(-1)!;
+    expect(total.find("th").text()).toBe("Total");
+    expect(total.find("th").attributes("colspan")).toBe("2");
+    const everything = Number(/Total: (\d+)/.exec(wrapper.text())![1]);
+    expect(total.find("td").text()).toMatch(
+      new RegExp(`^${everything} collections?`)
+    );
+    expect(
+      wrapper.findAll("thead th").filter((th) => th.text() === "Total")
+    ).toHaveLength(0);
   });
 
   it("keeps focus on the Add level button after a pick, so it does not fall to the page", async () => {

@@ -50,6 +50,8 @@ const lines = computed(() =>
   layoutRows(props.rows, props.levels.length, !!hideEmpty.value)
 );
 
+const hasTotal = computed(() => props.totals?.total !== undefined);
+
 const menuId = (kind: "row" | "column", key: string) =>
   `${props.id}-${kind}-${key}`.replace(/[^\w-]/g, "_");
 
@@ -189,7 +191,7 @@ function closeMenu(id: string) {
               </span>
             </th>
             <th
-              v-if="totals"
+              v-if="hasTotal"
               scope="col"
               class="p-2 border border-theme text-record-label"
             >
@@ -199,7 +201,10 @@ function closeMenu(id: string) {
         </thead>
         <tbody>
           <tr v-for="line in lines" :key="line.key">
-            <template v-for="cell in line.lead" :key="cell.kind">
+            <template
+              v-for="cell in line.lead"
+              :key="`${cell.row.key}:${cell.kind}`"
+            >
               <th
                 v-if="cell.kind === 'total'"
                 scope="row"
@@ -210,7 +215,7 @@ function closeMenu(id: string) {
               </th>
               <th
                 v-else
-                :scope="cell.rowSpan > 1 ? 'rowgroup' : 'row'"
+                scope="row"
                 :rowspan="cell.rowSpan"
                 :colspan="cell.colSpan"
                 class="p-2 border border-theme align-top font-normal"
@@ -299,7 +304,7 @@ function closeMenu(id: string) {
               {{ line.data.control ? "" : line.data.cells[index] ?? EMPTY }}
             </td>
             <td
-              v-if="totals"
+              v-if="hasTotal"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
               {{ line.data.control ? "" : line.data.total ?? EMPTY }}
@@ -320,7 +325,10 @@ function closeMenu(id: string) {
             >
               {{ totals.cells[index] ?? EMPTY }}
             </td>
-            <td class="p-2 border border-theme align-top whitespace-nowrap">
+            <td
+              v-if="hasTotal"
+              class="p-2 border border-theme align-top whitespace-nowrap"
+            >
               {{ totals.total ?? EMPTY }}
             </td>
           </tr>
