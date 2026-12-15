@@ -1238,7 +1238,7 @@ public class SqlQuery extends QueryBean {
       String tableAlias, Column column, Operator operator, Object[] values) {
     Name columnName = name(alias(tableAlias), column.getName());
     ColumnType columnType = column.getColumnType();
-    if (!List.of(columnType.getOperators()).contains(operator)) {
+    if (!List.of(columnType.getOperators()).contains(declaredOperator(operator))) {
       throw new MolgenisException(
           "Operator="
               + operator
@@ -1288,9 +1288,13 @@ public class SqlQuery extends QueryBean {
       case TEXT_SEARCH:
         return whereColumnTextSearch(columnName, columnType.isArray(), (String[]) values);
       case NOT_BETWEEN:
-        return not(whereColumnBetween(columnName, columnType.isArray(), values));
+        return not(whereColumnBetween(columnName, columnType.isArray(), values, false));
       case BETWEEN:
-        return whereColumnBetween(columnName, columnType.isArray(), values);
+        return whereColumnBetween(columnName, columnType.isArray(), values, false);
+      case NOT_BETWEEN_HALF_OPEN:
+        return not(whereColumnBetween(columnName, columnType.isArray(), values, true));
+      case BETWEEN_HALF_OPEN:
+        return whereColumnBetween(columnName, columnType.isArray(), values, true);
       case MATCH_ANY_INCLUDING_PARENTS:
         return whereColumnMatchAnyIncludingParents(column, columnName, values);
       case SEARCH_INCLUDING_PARENTS:
@@ -1614,7 +1618,16 @@ public class SqlQuery extends QueryBean {
         .where(refBackFilter);
   }
 
-  private static Condition whereColumnBetween(Name columnName, boolean isArray, Object[] values) {
+  private static Operator declaredOperator(Operator operator) {
+    return switch (operator) {
+      case BETWEEN_HALF_OPEN -> BETWEEN;
+      case NOT_BETWEEN_HALF_OPEN -> NOT_BETWEEN;
+      default -> operator;
+    };
+  }
+
+  private static Condition whereColumnBetween(
+      Name columnName, boolean isArray, Object[] values, boolean halfOpen) {
     Field<Object> field = isArray ? field(name("between_element", "v")) : field(columnName);
     List<Condition> conditions = new ArrayList<>();
     for (int i = 0; i < values.length; i++) {
@@ -1623,11 +1636,14 @@ public class SqlQuery extends QueryBean {
             QUERY_FAILED + BETWEEN_ERROR_MESSAGE, TypeUtils.toString(values));
       }
       if (values[i] != null && values[i + 1] != null) {
-        conditions.add(field.between(values[i], values[i + 1]));
+        conditions.add(
+            halfOpen
+                ? field.greaterOrEqual(values[i]).and(field.lessThan(values[i + 1]))
+                : field.between(values[i], values[i + 1]));
       } else if (values[i] != null && values[i + 1] == null) {
         conditions.add(field.greaterOrEqual(values[i]));
       } else if (values[i] == null && values[i + 1] != null) {
-        conditions.add(field.lessOrEqual(values[i + 1]));
+        conditions.add(halfOpen ? field.lessThan(values[i + 1]) : field.lessOrEqual(values[i + 1]));
       }
       i++; // NOSONAR
     }

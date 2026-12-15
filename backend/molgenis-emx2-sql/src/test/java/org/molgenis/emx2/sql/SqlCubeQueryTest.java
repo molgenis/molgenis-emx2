@@ -14,6 +14,8 @@ import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
@@ -85,7 +87,9 @@ class SqlCubeQueryTest {
             column("era").setType(DATE).setCubeBins("2000-01-01,2010-01-01")));
     schema
         .getTable("Events")
-        .insert(row("id", "E1", "born", "2001-01-01", "period", "2001-01-01", "era", "2001-01-01"));
+        .insert(
+            row("id", "E1", "born", "2001-01-01", "period", "2001-01-01", "era", "2001-01-01"),
+            row("id", "E2", "born", "2020-01-01", "period", "2020-01-01", "era", "2010-01-01"));
     schema.addMember(new Username(COUNTER), "Count");
     schema.createRole(ROOT_ONLY_ROLE);
     schema.grant(ROOT_ONLY_ROLE, new TablePermission(PATIENTS).select(true));
@@ -170,14 +174,28 @@ class SqlCubeQueryTest {
 
   @Test
   void belowViewer_aDateRangeMustFallOnTheBinsOfTheColumn() {
-    assertRangeAccepted("born", "2000-01-01", "2001-01-01");
-    assertRangeAccepted("born", null, "2001-01-01");
+    assertRangeAccepted("born", "2000-01-01", "2002-01-01");
+    assertRangeAccepted("born", null, "2002-01-01");
     assertRangeRejected("born", "2000-03-01", "2001-01-01", "1 January of any year");
     assertRangeAccepted("period", "2000-01-01", "2005-01-01");
     assertRangeRejected("period", "2003-01-01", "2005-01-01", "multiple of 5");
     assertRangeAccepted("era", "2000-01-01", "2010-01-01");
     assertRangeRejected("era", "2000-01-01", "2005-01-01", "2000-01-01, 2010-01-01");
     assertRangeRejected("era", "2000-01-01", "2000-01-01", "2000-01-01, 2010-01-01");
+  }
+
+  @Test
+  void belowViewer_aDateRangeIsHalfOpen_soAdjacentRangesNeverShareAValue() {
+    assertEquals(1, eventsCount("era", null, "2010-01-01"));
+    assertEquals(1, eventsCount("era", "2010-01-01", null));
+    assertEquals(1, eventsCount("era", "2000-01-01", "2010-01-01"));
+    assertRangeRejected("era", "2000-01-01", "2005-01-01", "half-open");
+  }
+
+  private static int eventsCount(String column, String from, String to) {
+    Matcher matcher = Pattern.compile("\"_count\":(\\d+)").matcher(eventsCubeAs(column, from, to));
+    assertTrue(matcher.find());
+    return Integer.parseInt(matcher.group(1));
   }
 
   private static void assertRangeAccepted(String column, String from, String to) {

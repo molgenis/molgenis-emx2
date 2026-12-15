@@ -80,7 +80,8 @@ final class SqlCubeFilterGuard {
                   + " of table "
                   + table.getTableName()
                   + " must start and end on a bin boundary, or be open, and must hold more than one"
-                  + " value. Allowed boundaries: "
+                  + " value. The range is half-open like a bin: from is included, to is not."
+                  + " Allowed boundaries: "
                   + bins.describeBoundaries());
         }
       }

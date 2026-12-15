@@ -65,6 +65,13 @@ final class SqlCubeFilter {
   }
 
   private Filter resolveLeaf(TableMetadata table, Filter filter) {
+    if (isRangeBelowViewer(table, filter)) {
+      Operator halfOpen =
+          filter.getOperator() == Operator.BETWEEN
+              ? Operator.BETWEEN_HALF_OPEN
+              : Operator.NOT_BETWEEN_HALF_OPEN;
+      return new FilterBean(filter.getColumn(), halfOpen, filter.getValues());
+    }
     if (filter.getOperator() != Operator.MATCH_ANY_INCLUDING_CHILDREN) {
       return filter;
     }
@@ -77,6 +84,16 @@ final class SqlCubeFilter {
       return filter;
     }
     return new FilterBean(column.getName(), Operator.MATCH_ANY, (Object[]) terms);
+  }
+
+  private boolean isRangeBelowViewer(TableMetadata table, Filter filter) {
+    if (filter.getOperator() != Operator.BETWEEN && filter.getOperator() != Operator.NOT_BETWEEN) {
+      return false;
+    }
+    Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
+    return column != null
+        && CubeBins.of(column) != null
+        && CubeGrant.levelOf(database, table) != CubeGrant.Level.VIEWER;
   }
 
   private String[] expand(Column column, Object[] values) {

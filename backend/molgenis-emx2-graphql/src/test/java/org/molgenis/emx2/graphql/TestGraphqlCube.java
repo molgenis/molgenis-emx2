@@ -1812,6 +1812,46 @@ class TestGraphqlCube {
   }
 
   @Test
+  void belowViewer_aRangeOnABinnedColumnIsHalfOpen_andViewerKeepsItInclusive() throws IOException {
+    for (String user : List.of(USER_COUNT)) {
+      asUser(
+          user,
+          graphql -> {
+            int first = fishInRange(graphql, "between", 5, 10);
+            int second = fishInRange(graphql, "between", 10, null);
+            assertEquals(5, first);
+            assertEquals(17, second);
+            assertEquals(first + second, fishInRange(graphql, "between", 5, null));
+            assertEquals(22, fishInRange(graphql, "not_between", 5, 10));
+            MolgenisException misaligned =
+                assertThrows(MolgenisException.class, () -> fishInRange(graphql, "between", 5, 9));
+            assertTrue(misaligned.getMessage().contains("half-open"), misaligned.getMessage());
+          });
+    }
+    asUser(
+        USER_VIEWER,
+        graphql -> {
+          assertEquals(6, fishInRange(graphql, "between", 5, 10));
+          assertEquals(21, fishInRange(graphql, "not_between", 5, 10));
+        });
+  }
+
+  private static int fishInRange(GraphqlExecutor graphql, String operator, int from, Integer to)
+      throws IOException {
+    return execute(
+            graphql,
+            "{Animals_cube(filter:{kind:{equals:\"fish\"}, age:{"
+                + operator
+                + ":["
+                + from
+                + ","
+                + to
+                + "]}}){_count}}")
+        .at("/Animals_cube/0/_count")
+        .asInt();
+  }
+
+  @Test
   void aDimensionNamedLikeACount_staysOrderableBelowCount() throws IOException {
     asUser(
         USER_AGGREGATOR,
