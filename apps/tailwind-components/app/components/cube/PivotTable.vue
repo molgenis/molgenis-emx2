@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useResizeObserver } from "@vueuse/core";
 import { computed, nextTick, ref, watch } from "vue";
-import type {
-  IPivotColumn,
-  IPivotRow,
-  IPivotTotals,
+import {
+  layoutRows,
+  type IPivotColumn,
+  type IPivotRow,
+  type IPivotTotals,
 } from "../../utils/cube/pivot";
 import Button from "../Button.vue";
 import InputCheckbox from "../input/Checkbox.vue";
@@ -12,8 +13,7 @@ import InputCheckbox from "../input/Checkbox.vue";
 interface IPivotTable {
   id: string;
   caption: string;
-  rowHeader: string;
-  levels?: string[];
+  levels: string[];
   columns: IPivotColumn[];
   rows: IPivotRow[];
   totals?: IPivotTotals | null;
@@ -21,7 +21,6 @@ interface IPivotTable {
 
 const props = withDefaults(defineProps<IPivotTable>(), {
   totals: null,
-  levels: () => [],
 });
 
 const emit = defineEmits<{
@@ -31,7 +30,6 @@ const emit = defineEmits<{
   zoomRow: [key: string];
   backRow: [key: string];
   zoomColumn: [key: string];
-  removeLevel: [index: number];
 }>();
 
 const EMPTY = "–";
@@ -48,21 +46,17 @@ const visibleColumns = computed(() =>
   )
 );
 
-const visibleRows = computed(() =>
-  hideEmpty.value
-    ? props.rows.filter(
-        (row) => row.control || row.cells.some((cell) => cell !== null)
-      )
-    : props.rows
+const lines = computed(() =>
+  layoutRows(props.rows, props.levels.length, !!hideEmpty.value)
 );
 
-const menuId = (kind: "row" | "column" | "level", key: string) =>
+const menuId = (kind: "row" | "column", key: string) =>
   `${props.id}-${kind}-${key}`.replace(/[^\w-]/g, "_");
 
-const isOpen = (kind: "row" | "column" | "level", key: string) =>
+const isOpen = (kind: "row" | "column", key: string) =>
   menu.value === menuId(kind, key);
 
-const controls = (kind: "row" | "column" | "level", key: string) =>
+const controls = (kind: "row" | "column", key: string) =>
   isOpen(kind, key) ? menuId(kind, key) : undefined;
 
 function toggleMenu(id: string) {
@@ -82,7 +76,7 @@ function measure() {
 }
 
 useResizeObserver(scroller, measure);
-watch([visibleRows, visibleColumns], () => nextTick(measure));
+watch([lines, visibleColumns], () => nextTick(measure));
 
 const fadeEdges = computed(
   () =>
@@ -131,52 +125,12 @@ function closeMenu(id: string) {
         <thead>
           <tr>
             <th
+              v-for="level in levels"
+              :key="level"
               scope="col"
               class="p-2 border border-theme text-record-label align-top"
-              @keydown.esc="closeMenu(menuId('level', 'add'))"
             >
-              {{ rowHeader }}
-              <ol v-if="levels.length" class="font-normal text-record-value">
-                <li
-                  v-for="(level, index) in levels"
-                  :key="index"
-                  class="flex items-center gap-1"
-                >
-                  {{ level }}
-                  <Button
-                    v-if="levels.length > 1"
-                    type="text"
-                    size="tiny"
-                    icon="cross"
-                    iconOnly
-                    :label="`Remove level ${level}`"
-                    @click="emit('removeLevel', index)"
-                  />
-                </li>
-              </ol>
-              <template v-if="$slots.pick">
-                <Button
-                  :id="`${menuId('level', 'add')}-trigger`"
-                  type="text"
-                  size="tiny"
-                  icon="plus"
-                  label="Add level"
-                  aria-haspopup="true"
-                  :aria-expanded="isOpen('level', 'add')"
-                  :aria-controls="controls('level', 'add')"
-                  @click="toggleMenu(menuId('level', 'add'))"
-                />
-                <div
-                  v-if="isOpen('level', 'add')"
-                  :id="menuId('level', 'add')"
-                  class="mt-1 font-normal"
-                >
-                  <slot
-                    name="pick"
-                    :close="() => closeMenu(menuId('level', 'add'))"
-                  />
-                </div>
-              </template>
+              {{ level }}
             </th>
             <th
               v-for="{ column } in visibleColumns"
@@ -244,100 +198,117 @@ function closeMenu(id: string) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in visibleRows" :key="row.key">
-            <th
-              scope="row"
-              class="p-2 border border-theme align-top font-normal"
-              :class="{ 'bg-hover': row.selected }"
-              :style="{ paddingLeft: `${0.5 + row.depth * 1.5}rem` }"
-              @keydown.esc="closeMenu(menuId('row', row.key))"
-            >
-              <div class="flex items-start gap-1">
-                <Button
-                  v-if="row.open !== null"
-                  type="text"
-                  size="tiny"
-                  iconOnly
-                  :icon="row.open ? 'caret-down' : 'caret-right'"
-                  :label="`${row.open ? 'Collapse' : 'Expand'} ${row.label}`"
-                  :aria-expanded="row.open"
-                  @click="emit('toggleRow', row.key)"
-                />
-                <Button
-                  v-if="row.selectable"
-                  :id="`${menuId('row', row.key)}-trigger`"
-                  type="text"
-                  size="tiny"
-                  class="text-left"
-                  :label="row.label"
-                  :class="{ 'font-bold': row.selected }"
-                  aria-haspopup="true"
-                  :aria-expanded="isOpen('row', row.key)"
-                  :aria-controls="controls('row', row.key)"
-                  @click="toggleMenu(menuId('row', row.key))"
-                >
-                  <span v-if="row.selected" class="sr-only">(selected)</span>
-                </Button>
-                <Button
-                  v-else-if="row.zoom"
-                  type="text"
-                  size="tiny"
-                  class="text-left"
-                  data-zoom
-                  :label="row.label"
-                  @click="emit('zoomRow', row.key)"
-                >
-                  <span class="sr-only">Show the next 10</span>
-                </Button>
-                <Button
-                  v-else-if="row.control"
-                  type="text"
-                  size="tiny"
-                  class="text-left"
-                  :label="row.label"
-                  @click="
-                    row.control === 'back'
-                      ? emit('backRow', row.key)
-                      : emit('zoomRow', row.key)
-                  "
-                />
-                <span v-else>
-                  {{ row.label }}
-                  <span v-if="row.hint" class="block text-sm">{{
-                    row.hint
-                  }}</span>
-                </span>
-              </div>
-              <div
-                v-if="isOpen('row', row.key)"
-                :id="menuId('row', row.key)"
-                class="mt-1 flex flex-col items-start"
+          <tr v-for="line in lines" :key="line.key">
+            <template v-for="cell in line.lead" :key="cell.kind">
+              <th
+                v-if="cell.kind === 'total'"
+                scope="row"
+                :colspan="cell.colSpan"
+                class="p-2 border border-theme align-top font-normal text-record-label"
               >
-                <Button
-                  type="text"
-                  size="tiny"
-                  :label="row.selected ? 'Remove selection' : 'Select'"
-                  @click="emit('selectRow', row.key)"
-                />
-              </div>
-            </th>
+                Total
+              </th>
+              <th
+                v-else
+                :scope="cell.rowSpan > 1 ? 'rowgroup' : 'row'"
+                :rowspan="cell.rowSpan"
+                :colspan="cell.colSpan"
+                class="p-2 border border-theme align-top font-normal"
+                :class="{ 'bg-hover': cell.row.selected }"
+                @keydown.esc="closeMenu(menuId('row', cell.row.key))"
+              >
+                <div class="flex items-start gap-1">
+                  <Button
+                    v-if="cell.row.open !== null"
+                    type="text"
+                    size="tiny"
+                    iconOnly
+                    :icon="cell.row.open ? 'caret-down' : 'caret-right'"
+                    :label="`${cell.row.open ? 'Collapse' : 'Expand'} ${
+                      cell.row.label
+                    }`"
+                    :aria-expanded="cell.row.open"
+                    @click="emit('toggleRow', cell.row.key)"
+                  />
+                  <Button
+                    v-if="cell.row.selectable"
+                    :id="`${menuId('row', cell.row.key)}-trigger`"
+                    type="text"
+                    size="tiny"
+                    class="text-left"
+                    :label="cell.row.label"
+                    :class="{ 'font-bold': cell.row.selected }"
+                    aria-haspopup="true"
+                    :aria-expanded="isOpen('row', cell.row.key)"
+                    :aria-controls="controls('row', cell.row.key)"
+                    @click="toggleMenu(menuId('row', cell.row.key))"
+                  >
+                    <span v-if="cell.row.selected" class="sr-only"
+                      >(selected)</span
+                    >
+                  </Button>
+                  <Button
+                    v-else-if="cell.row.zoom"
+                    type="text"
+                    size="tiny"
+                    class="text-left"
+                    data-zoom
+                    :label="cell.row.label"
+                    @click="emit('zoomRow', cell.row.key)"
+                  >
+                    <span class="sr-only">Show the next 10</span>
+                  </Button>
+                  <Button
+                    v-else-if="cell.row.control"
+                    type="text"
+                    size="tiny"
+                    class="text-left"
+                    :label="cell.row.label"
+                    @click="
+                      cell.row.control === 'back'
+                        ? emit('backRow', cell.row.key)
+                        : emit('zoomRow', cell.row.key)
+                    "
+                  />
+                  <span v-else>
+                    {{ cell.row.label }}
+                    <span v-if="cell.row.hint" class="block text-sm">{{
+                      cell.row.hint
+                    }}</span>
+                  </span>
+                </div>
+                <div
+                  v-if="isOpen('row', cell.row.key)"
+                  :id="menuId('row', cell.row.key)"
+                  class="mt-1 flex flex-col items-start"
+                >
+                  <Button
+                    type="text"
+                    size="tiny"
+                    :label="cell.row.selected ? 'Remove selection' : 'Select'"
+                    @click="emit('selectRow', cell.row.key)"
+                  />
+                </div>
+              </th>
+            </template>
             <td
               v-for="{ index } in visibleColumns"
               :key="index"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
-              {{ row.control ? "" : row.cells[index] ?? EMPTY }}
+              {{ line.data.control ? "" : line.data.cells[index] ?? EMPTY }}
             </td>
             <td
               v-if="totals"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
-              {{ row.control ? "" : row.total ?? EMPTY }}
+              {{ line.data.control ? "" : line.data.total ?? EMPTY }}
             </td>
           </tr>
           <tr v-if="totals">
             <th
               scope="row"
+              :colspan="levels.length"
               class="p-2 border border-theme font-normal text-record-label"
             >
               Total

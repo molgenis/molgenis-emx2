@@ -206,10 +206,14 @@ describe("sample page components", () => {
     );
     await flushPromises();
     expect(wrapper.text()).toContain("Total: 60");
-    const cohort = wrapper
-      .findAll("tbody tr")
-      .find((tr) => tr.find("th").text().includes("Cohort"))!;
-    expect(cohort.findAll("td").at(-1)!.text()).toBe("24 collections");
+    const rows = wrapper.findAll("tbody tr");
+    const cohort = rows.findIndex((tr) =>
+      tr.find("th").text().includes("Cohort")
+    );
+    const span = Number(rows[cohort]!.find("th").attributes("rowspan"));
+    const total = rows[cohort + span - 1]!;
+    expect(total.find("th").text()).toBe("Total");
+    expect(total.findAll("td").at(-1)!.text()).toBe("24 collections");
     expect(wrapper.text()).toMatch(/\d+ collections · \d+ subpopulations/);
     expect(wrapper.findAll("tbody tr").length).toBeGreaterThan(6);
   });

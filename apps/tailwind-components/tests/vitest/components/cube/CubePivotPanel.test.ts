@@ -197,7 +197,7 @@ describe("top level", () => {
     await flushPromises();
     expect(
       wrapper.findAll("thead th").map((th) => th.text().replace(/\s+/g, " "))
-    ).toEqual(["collections design Add level", "NL", "DE", "none", "Total"]);
+    ).toEqual(["design", "NL", "DE", "none", "Total"]);
     expect(grid(wrapper)).toEqual([
       [
         "A",
@@ -265,7 +265,6 @@ describe("top level", () => {
     expect(
       wrapper.findAll("[aria-haspopup=true]").map((button) => button.text())
     ).toEqual([
-      "Add level",
       "NL",
       "DE (selected)",
       "none",
@@ -311,7 +310,7 @@ describe("label order", () => {
     });
     await flushPromises();
     expect(wrapper.text()).toContain("Total:");
-    expect(wrapper.find("[role=combobox]").exists()).toBe(false);
+    expect(wrapper.find("[role=combobox][id$=-order]").exists()).toBe(false);
   });
 
   it("changes the order from the control on the panel", async () => {
@@ -545,6 +544,52 @@ describe("row levels", () => {
     ]);
   });
 
+  it("names the row levels on a line above the table, each with a remove button and the Add level list", async () => {
+    const { wrapper } = await mountSample();
+    const line = wrapper.find('[aria-label="Row levels"]');
+    expect(line.element.closest("table")).toBeNull();
+    expect(line.text()).toContain("Rows:");
+    expect(line.text()).toContain("design");
+    expect(line.text()).toContain("subpopulations > status");
+    expect(
+      line
+        .findAll("button")
+        .map((b) => b.text())
+        .filter((text) => text)
+    ).toEqual([
+      "Remove level design",
+      "Remove level subpopulations > status",
+      "Add level",
+    ]);
+    expect(wrapper.find("table").text()).not.toContain("Add level");
+  });
+
+  it("moves focus to the next remove button after a removal, and to Add level after the last", async () => {
+    const wrapper: VueWrapper = mountPanel(sampleQuery, {
+      panel: pivotPanel({
+        rows: [
+          dimension("design"),
+          dimension("status"),
+          dimension("countries"),
+        ],
+        columns: undefined,
+      }),
+      "onUpdate:panel": (panel: PivotPanel) => wrapper.setProps({ panel }),
+    });
+    await flushPromises();
+    await button(wrapper, "Remove level design").trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(
+      button(wrapper, "Remove level status").element
+    );
+    await button(wrapper, "Remove level status").trigger("click");
+    await flushPromises();
+    expect(
+      wrapper.findAll("button").some((b) => b.text().startsWith("Remove level"))
+    ).toBe(false);
+    expect(document.activeElement).toBe(button(wrapper, "Add level").element);
+  });
+
   it("keeps focus on the Add level button after a pick, so it does not fall to the page", async () => {
     const { wrapper } = await mountSample({ rows: [dimension("design")] });
     await button(wrapper, "Add level").trigger("click");
@@ -578,16 +623,19 @@ describe("row levels", () => {
 
   const under = (wrapper: VueWrapper, parent: string) => {
     const rows = wrapper.findAll("tbody tr");
-    const from = rows.findIndex((tr) => tr.find("th").text().includes(parent));
-    const found: { label: string; control: boolean }[] = [];
-    for (const tr of rows.slice(from + 1)) {
-      if (!tr.find("th").attributes("style")?.includes("2rem")) break;
-      found.push({
-        label: tr.find("th").text(),
-        control: tr.find("th button:not([data-zoom])").exists(),
-      });
-    }
-    return found;
+    const from = rows.findIndex((tr) => {
+      const head = tr.find("th");
+      return head.text().includes(parent) && head.attributes("rowspan");
+    });
+    const span = Number(rows[from]!.find("th").attributes("rowspan"));
+    return rows
+      .slice(from, from + span)
+      .map((tr) => tr.findAll("th").at(-1)!)
+      .filter((th) => th.text() !== "Total")
+      .map((th) => ({
+        label: th.text(),
+        control: th.find("button:not([data-zoom])").exists(),
+      }));
   };
   const groupsUnder = (wrapper: VueWrapper, parent: string) =>
     under(wrapper, parent)

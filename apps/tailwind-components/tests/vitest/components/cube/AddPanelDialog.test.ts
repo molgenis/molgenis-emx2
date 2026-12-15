@@ -169,7 +169,9 @@ describe("AddPanelDialog", () => {
     await chooseRoot("Collections");
     await openDimensions();
     expect(
-      optionsOf().map((entry) => entry.querySelectorAll("span")[1]?.textContent)
+      optionsOf().map(
+        (entry) => entry.querySelector("[id$=-secondary]")?.textContent
+      )
     ).toContain("list of terms");
     await search("countr");
     expect(

@@ -580,11 +580,11 @@ describe("Listbox, secondary text and description", () => {
     const wrapper = mountListbox({ options: DETAILED });
     const [first, , third] = optionEls(wrapper);
 
-    expect(first!.find(".text-input-description").text()).toBe("ontology");
+    expect(first!.find("[id$=-secondary]").text()).toBe("ontology");
     expect(first!.text().indexOf("Group A")).toBeLessThan(
       first!.text().indexOf("ontology")
     );
-    expect(third!.find(".text-input-description").exists()).toBe(false);
+    expect(third!.find("[id$=-secondary]").exists()).toBe(false);
   });
 
   it("shows the (i) only on an option with a description, hidden from assistive technology", () => {
@@ -631,6 +631,22 @@ describe("Listbox, secondary text and description", () => {
 
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     expect(toggle(wrapper).attributes("aria-expanded")).toBe("true");
+  });
+
+  it("shows the description under the label of a hovered or focused option, and shows nothing extra on one without", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const [first, second] = optionEls(wrapper);
+
+    const description = first!.find('[id$="-description"]');
+    expect(description.text()).toBe("The first group");
+    expect(description.classes()).toEqual(
+      expect.arrayContaining([
+        "sr-only",
+        "group-hover/item:not-sr-only",
+        "group-focus/item:not-sr-only",
+      ])
+    );
+    expect(second!.find('[id$="-description"]').exists()).toBe(false);
   });
 
   it("returns the whole option, with its extra fields, when picked", async () => {
