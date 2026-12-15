@@ -28,6 +28,7 @@ const emit = defineEmits<{
   selectColumn: [key: string];
   toggleRow: [key: string];
   zoomRow: [key: string];
+  backRow: [key: string];
   zoomColumn: [key: string];
   removeLevel: [index: number];
 }>();
@@ -39,7 +40,8 @@ const menu = ref<string | null>(null);
 
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
-    hideEmpty.value && props.rows.every((row) => row.cells[index] === null)
+    hideEmpty.value &&
+    props.rows.every((row) => row.control || row.cells[index] === null)
       ? []
       : [{ column, index }]
   )
@@ -47,7 +49,9 @@ const visibleColumns = computed(() =>
 
 const visibleRows = computed(() =>
   hideEmpty.value
-    ? props.rows.filter((row) => row.cells.some((cell) => cell !== null))
+    ? props.rows.filter(
+        (row) => row.control || row.cells.some((cell) => cell !== null)
+      )
     : props.rows
 );
 
@@ -262,6 +266,7 @@ function closeMenu(id: string) {
                   :id="`${menuId('row', row.key)}-trigger`"
                   type="text"
                   size="tiny"
+                  class="text-left"
                   :label="row.label"
                   :class="{ 'font-bold': row.selected }"
                   aria-haspopup="true"
@@ -275,12 +280,25 @@ function closeMenu(id: string) {
                   v-else-if="row.zoom"
                   type="text"
                   size="tiny"
+                  class="text-left"
                   data-zoom
                   :label="row.label"
                   @click="emit('zoomRow', row.key)"
                 >
                   <span class="sr-only">Show the next 10</span>
                 </Button>
+                <Button
+                  v-else-if="row.control"
+                  type="text"
+                  size="tiny"
+                  class="text-left"
+                  :label="row.label"
+                  @click="
+                    row.control === 'back'
+                      ? emit('backRow', row.key)
+                      : emit('zoomRow', row.key)
+                  "
+                />
                 <span v-else>
                   {{ row.label }}
                   <span v-if="row.hint" class="block text-sm">{{
@@ -306,13 +324,13 @@ function closeMenu(id: string) {
               :key="index"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
-              {{ row.cells[index] ?? EMPTY }}
+              {{ row.control ? "" : row.cells[index] ?? EMPTY }}
             </td>
             <td
               v-if="totals"
               class="p-2 border border-theme align-top whitespace-nowrap"
             >
-              {{ row.total ?? EMPTY }}
+              {{ row.control ? "" : row.total ?? EMPTY }}
             </td>
           </tr>
           <tr v-if="totals">

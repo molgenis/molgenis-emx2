@@ -19,11 +19,10 @@ import {
   toGraphqlLiteral,
 } from "./query";
 
-export interface IPivotAxis {
-  columns: IColumn[];
-  shown?: (string | null)[];
-  group?: boolean;
-}
+export type IPivotAxis = { columns: IColumn[] } & (
+  | { kind: "shown"; shown: (string | null)[] }
+  | { kind: "groups" | "valued" }
+);
 
 export interface ICellQueryOptions {
   filter?: CubeFilter;
@@ -52,6 +51,7 @@ export interface IPivotRow {
   selectable: boolean;
   selected: boolean;
   zoom: boolean;
+  control?: "more" | "back";
   open: boolean | null;
   cells: (string | null)[];
   total: string | null;
@@ -88,7 +88,7 @@ export function buildCellQuery(
   const filter = andFilters(
     options.filter,
     ...axes.map((axis) =>
-      axis.shown === undefined
+      axis.kind !== "shown"
         ? valueTest(axis, 0)
         : hasListNode(axis.columns)
         ? undefined
@@ -100,9 +100,9 @@ export function buildCellQuery(
     addPath(
       top,
       axis.columns,
-      axis.group === false ? null : leafTail(splitLeaf(axis.columns).leaf),
+      axis.kind === "valued" ? null : leafTail(splitLeaf(axis.columns).leaf),
       (depth) => [
-        axis.shown === undefined
+        axis.kind !== "shown"
           ? valueTest(axis, depth + 1)
           : orFilters(
               axis.shown

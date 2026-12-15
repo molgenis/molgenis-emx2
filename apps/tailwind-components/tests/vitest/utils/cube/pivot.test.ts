@@ -5,6 +5,7 @@ import {
   cellKey,
   completeCells,
   formatCell,
+  type IPivotAxis,
   nodePaths,
   readCells,
   sumRoots,
@@ -14,11 +15,14 @@ import * as c from "./fixtures";
 const cols = (...path: string[]) => c.resolve(c.dimension(...path));
 const NL = '{countries:{name:{equals:"Netherlands"}}}';
 
-const axis = (path: string[], shown?: (string | null)[], group?: boolean) => ({
-  columns: cols(...path),
-  shown,
-  group,
-});
+const axis = (
+  path: string[],
+  shown?: (string | null)[],
+  valued?: boolean
+): IPivotAxis =>
+  shown
+    ? { kind: "shown", columns: cols(...path), shown }
+    : { kind: valued ? "valued" : "groups", columns: cols(...path) };
 
 describe("buildCellQuery for a level: one query groups by the level and every level above", () => {
   const table: [
@@ -73,7 +77,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
       "an ungrouped level counts the roots with a value under each parent, with no node of its own",
       [
         axis(["design"], ["A"]),
-        axis(["subpopulations", "status"], undefined, false),
+        axis(["subpopulations", "status"], undefined, true),
       ],
       {},
       '{Collections_cube(filter:{_and:[{design:{name:{equals:"A"}}},{subpopulations:{status:{_is_null:false}}}]}){_count design{name label}}}',
@@ -82,7 +86,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
       "an ungrouped level below a list a parent holds asks for the value in the same member",
       [
         axis(["subpopulations", "countries"], ["Netherlands"]),
-        axis(["subpopulations", "status"], undefined, false),
+        axis(["subpopulations", "status"], undefined, true),
       ],
       {},
       `{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}}){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){_count countries{name label}}}}`,
