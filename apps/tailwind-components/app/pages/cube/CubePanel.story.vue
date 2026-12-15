@@ -4,8 +4,7 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel, ICubeRow } from "../../../types/cube";
 import CubePanel from "../../components/cube/CubePanel.vue";
 import CubePivotPanel from "../../components/cube/CubePivotPanel.vue";
-import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
-import { sampleQuery } from "../../utils/cube/sampleCube";
+import { loadSamplePaths, sampleQuery } from "../../utils/cube/sampleCube";
 
 type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
 
@@ -121,32 +120,7 @@ const byId: Record<string, IColumn> = Object.fromEntries(
 const resolve = (dimension: ICubeDimension): IColumn[] =>
   dimension.path.map((id) => byId[id]!);
 
-const nodes: IDimensionNode[] = [
-  { kind: "dimension", id: "design", label: "Design", columnType: "ONTOLOGY" },
-  {
-    kind: "dimension",
-    id: "countries",
-    label: "Countries",
-    columnType: "ONTOLOGY_ARRAY",
-  },
-  {
-    kind: "navigation",
-    id: "subpopulations",
-    label: "Subpopulations",
-    columnType: "REFBACK",
-    refSchemaId: "catalogue-demo",
-    refTableId: "Subpopulations",
-    cubeTypeName: "Subpopulations_cube",
-    children: [
-      {
-        kind: "dimension",
-        id: "status",
-        label: "Status",
-        columnType: "ONTOLOGY",
-      },
-    ],
-  },
-];
+const paths = await loadSamplePaths("Collections");
 
 const pivot = ref<PivotPanel>({
   id: "pivot",
@@ -181,7 +155,7 @@ const spec = `
 | query | (query, signal) => Promise | |
 | columns | IColumn[] | |
 | resolve | (dimension) => IColumn[] | pivot only |
-| nodes | IDimensionNode[] | pivot only |
+| paths | IDimensionPath[] | pivot only |
 
 ## Test Checklist
 - [ ] Click a slice and a bar to select it
@@ -219,7 +193,7 @@ const spec = `
         :panel="pivot"
         :query="sampleQuery"
         :resolve="resolve"
-        :nodes="nodes"
+        :paths="paths"
         @update:panel="pivot = $event"
       />
       <CubePanel

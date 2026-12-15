@@ -8,11 +8,7 @@ import Message from "../../../../tailwind-components/app/components/Message.vue"
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
 import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
-import {
-  loadChildren,
-  loadRootNodes,
-  type INavigationNode,
-} from "../../../../tailwind-components/app/utils/cube/dimensionNodes";
+import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/cube/dimensionNodes";
 import type { ICubePanel } from "../../../../tailwind-components/types/cube";
 import { decodePanels, encodePanels } from "../../util/cube";
 
@@ -48,8 +44,8 @@ onMounted(async () => {
 
 const query = (text: string, signal: AbortSignal) =>
   fetchGraphql(schema, text, {}, { signal });
-const loadRoot = (rootTableId: string) => loadRootNodes(schema, rootTableId);
-const loadNodeChildren = (node: INavigationNode) => loadChildren(schema, node);
+const loadPaths = (rootTableId: string) =>
+  loadDimensionPaths(schema, rootTableId);
 </script>
 
 <template>
@@ -61,8 +57,7 @@ const loadNodeChildren = (node: INavigationNode) => loadChildren(schema, node);
         v-model:panels="panels"
         :query="query"
         :rootTables="rootTables"
-        :loadRoot="loadRoot"
-        :loadChildren="loadNodeChildren"
+        :loadPaths="loadPaths"
       />
     </ClientOnly>
   </Container>

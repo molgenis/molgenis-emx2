@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { ICubeDimension } from "../../../types/cube";
-import type { IDimensionNode } from "../../utils/cube/dimensionNodes";
+import {
+  matchingPaths,
+  type IDimensionPath,
+} from "../../utils/cube/dimensionNodes";
 import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
-import { tableLabel } from "../../utils/cube/pivot";
-import DimensionPicker from "./DimensionPicker.vue";
+import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 
 type Kind = "chart" | "pivot";
 
 interface IAddPanelDialog {
   rootTables: string[];
-  nodes: IDimensionNode[] | null;
+  paths: IDimensionPath[] | null;
   error?: string;
   change?: { kind: Kind; rootTableId: string };
 }
@@ -25,13 +27,13 @@ const visible = defineModel<boolean>("visible", { default: false });
 
 const emit = defineEmits<{
   pickRoot: [rootTableId: string];
-  expand: [rootTableId: string, path: string[]];
   submit: [kind: Kind, dimensions: ICubeDimension[]];
 }>();
 
 const chosenKind = ref<string | undefined>(props.change?.kind);
 const root = ref<string>(props.change?.rootTableId ?? "");
-const picks = ref<string[][]>([]);
+const picks = ref<IDimensionPath[]>([]);
+const searchTerm = ref("");
 const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton");
 
 const kind = computed<Kind | undefined>(() =>
@@ -74,23 +76,17 @@ watch(chosenKind, () => {
   picks.value = [];
 });
 
-function labelOf(path: string[]): string {
-  let nodes = props.nodes;
-  return path
-    .map((id) => {
-      const node = nodes?.find((entry) => entry.id === id);
-      nodes = node?.kind === "navigation" ? node.children : null;
-      return node?.label ?? id;
-    })
-    .join(" > ");
-}
+const shown = computed(() =>
+  matchingPaths(props.paths ?? [], searchTerm.value)
+);
 
 function setRoot(value: string | null | undefined) {
   root.value = value ?? "";
 }
 
-async function pick(path: string[]) {
-  picks.value = [...picks.value, path];
+async function pick(option: IDimensionPath | null | undefined) {
+  if (!option) return;
+  picks.value = [...picks.value, option];
   if (picks.value.length < maxPicks.value) return;
   await nextTick();
   addButton.value?.$el.focus();
@@ -106,7 +102,7 @@ function submit() {
   emit(
     "submit",
     kind.value,
-    picks.value.map((path) => ({ rootTableId, path }))
+    picks.value.map(({ path }) => ({ rootTableId, path }))
   );
   visible.value = false;
 }
@@ -146,14 +142,14 @@ function submit() {
         </h3>
         <ul v-if="picks.length" class="list-none m-0 p-0 mb-2">
           <li
-            v-for="(path, index) in picks"
-            :key="path.join('/')"
+            v-for="(picked, index) in picks"
+            :key="picked.value"
             class="flex items-center gap-2"
           >
             <span v-if="kind === 'pivot'">{{
               index ? "Columns" : "Rows"
             }}</span>
-            <span class="font-bold">{{ labelOf(path) }}</span>
+            <span class="font-bold">{{ picked.label }}</span>
             <Button
               type="text"
               size="small"
@@ -164,7 +160,9 @@ function submit() {
         </ul>
 
         <template v-if="picks.length < maxPicks">
-          <p class="mb-2">{{ prompt }}</p>
+          <label for="cube-panel-dimension" class="block mb-2">{{
+            prompt
+          }}</label>
           <div v-if="error" role="alert">
             <Message id="cube-panel-root-error" invalid>{{ error }}</Message>
             <Button
@@ -174,13 +172,19 @@ function submit() {
               @click="emit('pickRoot', root)"
             />
           </div>
-          <DimensionPicker
-            v-else-if="nodes"
-            :key="root"
-            :nodes="nodes"
-            :rootLabel="tableLabel(root)"
-            @select="pick"
-            @expand="emit('expand', root, $event)"
+          <TextNoResultsMessage
+            v-else-if="paths && paths.length === 0"
+            label="No dimensions to pick here. You may not be allowed to see counts for this table."
+          />
+          <InputListbox
+            v-else-if="paths"
+            id="cube-panel-dimension"
+            v-model:search="searchTerm"
+            placeholder="Pick a dimension"
+            enableSearch
+            :options="shown"
+            :modelValue="null"
+            @update:modelValue="pick"
           />
           <p v-else role="status">Loading</p>
         </template>

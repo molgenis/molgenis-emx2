@@ -2,17 +2,13 @@
 import { computed, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
-import type {
-  IDimensionNode,
-  INavigationNode,
-} from "../../utils/cube/dimensionNodes";
+import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
   buildRootFilter,
   rootOf,
   type ResolveDimension,
 } from "../../utils/cube/filter";
 import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
-import type { ICubeColumn } from "../../utils/cube/leaf";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
@@ -28,8 +24,7 @@ type Selected = (string | null)[];
 interface ICubePage {
   query: CubeQuery;
   rootTables: string[];
-  loadRoot: (rootTableId: string) => Promise<IDimensionNode[]>;
-  loadChildren: (node: INavigationNode) => Promise<IDimensionNode[]>;
+  loadPaths: (rootTableId: string) => Promise<IDimensionPath[]>;
 }
 
 type DialogState =
@@ -40,76 +35,30 @@ const props = defineProps<ICubePage>();
 
 const panels = defineModel<ICubePanel[]>("panels", { default: () => [] });
 
-const trees = ref<Record<string, IDimensionNode[]>>({});
+const pathsByRoot = ref<Record<string, IDimensionPath[]>>({});
 const rootErrors = ref<Record<string, string>>({});
 const pending = ref(0);
 const dialog = ref<DialogState>({ open: false });
 
 const started = new Map<string, Promise<void>>();
 
-function once(
-  key: string,
-  run: () => Promise<void>,
-  fail: (message: string) => void
-): Promise<void> {
-  const running = started.get(key);
-  if (running) return running;
-  const promise = run().catch((reason) => {
-    console.error(`Cube page could not load ${key}`, reason);
-    started.delete(key);
-    fail(describeError(reason));
-  });
-  started.set(key, promise);
-  return promise;
-}
-
 function ensureRoot(rootTableId: string): Promise<void> {
-  if (trees.value[rootTableId]) return Promise.resolve();
+  if (pathsByRoot.value[rootTableId]) return Promise.resolve();
+  const running = started.get(rootTableId);
+  if (running) return running;
   delete rootErrors.value[rootTableId];
-  return once(
-    rootTableId,
-    async () => {
-      trees.value[rootTableId] = await props.loadRoot(rootTableId);
-    },
-    (message) => {
-      rootErrors.value[rootTableId] = message;
-    }
-  );
-}
-
-function nodeAt(
-  rootTableId: string,
-  path: string[]
-): INavigationNode | undefined {
-  let nodes: IDimensionNode[] | null | undefined = trees.value[rootTableId];
-  let found: IDimensionNode | undefined;
-  for (const id of path) {
-    found = nodes?.find((node) => node.id === id);
-    nodes = found?.kind === "navigation" ? found.children : null;
-  }
-  return found?.kind === "navigation" ? found : undefined;
-}
-
-function expand(rootTableId: string, path: string[]): Promise<void> {
-  const node = nodeAt(rootTableId, path);
-  if (!node || node.children !== null) return Promise.resolve();
-  node.error = undefined;
-  return once(
-    `${rootTableId}/${path.join("/")}`,
-    async () => {
-      node.children = await props.loadChildren(node);
-    },
-    (message) => {
-      node.error = message;
-    }
-  );
-}
-
-async function ensureDimension(dimension: ICubeDimension) {
-  await ensureRoot(dimension.rootTableId);
-  for (let depth = 1; depth < dimension.path.length; depth++) {
-    await expand(dimension.rootTableId, dimension.path.slice(0, depth));
-  }
+  const promise = props
+    .loadPaths(rootTableId)
+    .then((loaded) => {
+      pathsByRoot.value[rootTableId] = loaded;
+    })
+    .catch((reason) => {
+      console.error(`Cube page could not load ${rootTableId}`, reason);
+      started.delete(rootTableId);
+      rootErrors.value[rootTableId] = describeError(reason);
+    });
+  started.set(rootTableId, promise);
+  return promise;
 }
 
 function dimensionsOf(panel: ICubePanel): ICubeDimension[] {
@@ -121,7 +70,9 @@ function dimensionsOf(panel: ICubePanel): ICubeDimension[] {
 async function prepare(panel: ICubePanel) {
   pending.value++;
   try {
-    await Promise.all(dimensionsOf(panel).map(ensureDimension));
+    await Promise.all(
+      dimensionsOf(panel).map(({ rootTableId }) => ensureRoot(rootTableId))
+    );
   } finally {
     pending.value--;
   }
@@ -133,32 +84,13 @@ watch(
   { immediate: true }
 );
 
-function toColumn(node: IDimensionNode): ICubeColumn {
-  const { id, label, columnType } = node;
-  return node.kind === "navigation"
-    ? {
-        id,
-        label,
-        columnType,
-        refSchemaId: node.refSchemaId,
-        refTableId: node.refTableId,
-      }
-    : { id, label, columnType, keyIds: node.keyIds, hasName: node.hasName };
-}
-
 function resolveColumns(dimension: ICubeDimension): IColumn[] | null {
-  const columns: IColumn[] = [];
-  let nodes: IDimensionNode[] | null | undefined =
-    trees.value[dimension.rootTableId];
-  for (const id of dimension.path) {
-    const node: IDimensionNode | undefined = nodes?.find(
-      (entry) => entry.id === id
-    );
-    if (!node) return null;
-    columns.push(toColumn(node));
-    nodes = node.kind === "navigation" ? node.children : null;
-  }
-  return columns;
+  const value = dimension.path.join("/");
+  return (
+    pathsByRoot.value[dimension.rootTableId]?.find(
+      (entry) => entry.value === value
+    )?.columns ?? null
+  );
 }
 
 const resolve: ResolveDimension = (dimension) => {
@@ -269,9 +201,9 @@ const dialogChange = computed(() => {
   return own ? { kind: own.kind, rootTableId: rootOf(own) } : undefined;
 });
 
-const dialogNodes = computed(() => {
+const dialogPaths = computed(() => {
   const root = dialog.value.open ? dialog.value.rootTableId : null;
-  return root ? trees.value[root] ?? null : null;
+  return root ? pathsByRoot.value[root] ?? null : null;
 });
 
 const dialogError = computed(() => {
@@ -437,10 +369,9 @@ function titleOf(panel: ICubePanel): string {
           :filter="filters[panel.id]"
           :query="query"
           :resolve="resolve"
-          :nodes="trees[panel.rows[0].rootTableId] ?? []"
+          :paths="pathsByRoot[panel.rows[0].rootTableId] ?? []"
           @update:panel="replace"
           @labels="(part, found) => setLabels(panel.id, part, found)"
-          @expandNode="expand(panel.rows[0].rootTableId, $event)"
         >
           <template #actions>
             <Button
@@ -492,11 +423,10 @@ function titleOf(panel: ICubePanel): string {
     <AddPanelDialog
       v-model:visible="dialogVisible"
       :rootTables="rootTables"
-      :nodes="dialogNodes"
+      :paths="dialogPaths"
       :error="dialogError"
       :change="dialogChange"
       @pickRoot="pickRoot"
-      @expand="expand"
       @submit="submit"
     />
   </div>

@@ -94,6 +94,8 @@
               :isSelected="isSelected(option)"
               :multiple="multiple"
               :label="option.label"
+              :secondary="option.secondary"
+              :description="option.description"
               @click="choose(option)"
               @blur="blurListOption(option)"
               @keydown="(event: KeyboardEvent) => onOptionKeyDown(event, option)"
@@ -125,7 +127,7 @@
 <script
   lang="ts"
   setup
-  generic="T extends IInputValue | IInputValueLabel, M extends boolean = false"
+  generic="T extends IInputValue | IListboxOption, M extends boolean = false"
 >
 import {
   computed,
@@ -136,13 +138,11 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
-import type {
-  IInputValue,
-  IInputValueLabel,
-} from "../../../../metadata-utils/src/types";
+import type { IInputValue } from "../../../../metadata-utils/src/types";
 import type {
   IInternalListboxOption,
   IListboxLiRef,
+  IListboxOption,
 } from "../../../types/listbox";
 import { type IInputProps } from "../../../types/types";
 import { useClickOutside } from "../../composables/useClickOutside";
@@ -198,6 +198,8 @@ const listboxOptions = computed<Option[]>(() =>
     item,
     value: valueOf(item),
     label: labelOf(item),
+    secondary: typeof item === "object" ? item.secondary : undefined,
+    description: typeof item === "object" ? item.description : undefined,
     index,
     elemId: `listbox-${props.id}-options-${index}`,
   }))
@@ -257,11 +259,11 @@ watch(
   }
 );
 
-function valueOf(item: IInputValue | IInputValueLabel) {
+function valueOf(item: IInputValue | IListboxOption) {
   return typeof item === "object" ? item.value : item;
 }
 
-function labelOf(item: IInputValue | IInputValueLabel): string {
+function labelOf(item: IInputValue | IListboxOption): string {
   return typeof item === "object"
     ? item.label || String(item.value ?? "")
     : String(item);

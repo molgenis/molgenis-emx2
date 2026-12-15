@@ -563,3 +563,57 @@ describe("Listbox, load-more", () => {
     expect(wrapper.emitted("load-more")).toBeUndefined();
   });
 });
+
+describe("Listbox, secondary text and description", () => {
+  const DETAILED = [
+    {
+      value: "a",
+      label: "Group A",
+      secondary: "ontology",
+      description: "The first group",
+    },
+    { value: "b", label: "Group B", secondary: "yes/no" },
+    { value: "c", label: "Group C" },
+  ];
+
+  it("shows the secondary text after the label, muted, and only when given", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const [first, , third] = optionEls(wrapper);
+
+    expect(first!.find(".text-input-description").text()).toBe("ontology");
+    expect(first!.text().indexOf("Group A")).toBeLessThan(
+      first!.text().indexOf("ontology")
+    );
+    expect(third!.find(".text-input-description").exists()).toBe(false);
+  });
+
+  it("shows a Read more button only on an option with a description", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const [first, second, third] = optionEls(wrapper);
+
+    expect(first!.find("button .sr-only").text()).toBe("Read more");
+    expect(second!.find("button").exists()).toBe(false);
+    expect(third!.find("button").exists()).toBe(false);
+  });
+
+  it("does not pick the option when its Read more button is pressed", async () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    await open(wrapper);
+
+    const button = optionEls(wrapper)[0]!.find("button");
+    await button.trigger("click");
+    await button.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(toggle(wrapper).attributes("aria-expanded")).toBe("true");
+  });
+
+  it("returns the whole option, with its extra fields, when picked", async () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    await open(wrapper);
+    await pick(wrapper, 1);
+
+    expect(wrapper.emitted("update:modelValue")).toEqual([[DETAILED[1]]]);
+  });
+});

@@ -1,76 +1,35 @@
-import type {
-  ColumnType,
-  IColumn,
-  ITableMetaData,
-} from "../../../../metadata-utils/src/types";
-import { leafKind } from "./leaf";
+import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
+import type { IListboxOption } from "../../../types/listbox";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
+import { columnTypeText, leafKind, type ICubeColumn } from "./leaf";
 
-interface IDimensionNodeBase {
-  id: string;
+export interface IDimensionPath extends IListboxOption {
+  value: string;
   label: string;
-  columnType: ColumnType;
-  description?: string;
-  refTableId?: string;
+  path: string[];
+  columns: ICubeColumn[];
 }
 
-export interface IDimensionLeaf extends IDimensionNodeBase {
-  kind: "dimension";
-  keyIds?: string[];
-  hasName?: boolean;
+type CubeTypes = Record<string, Record<string, string>>;
+
+interface IIntrospection {
+  __schema: {
+    types: {
+      name: string;
+      fields: { name: string; type: { name: string } }[] | null;
+    }[];
+  };
 }
 
-export interface INavigationNode extends IDimensionNodeBase {
-  kind: "navigation";
-  refSchemaId: string;
-  refTableId: string;
-  cubeTypeName: string;
-  children: IDimensionNode[] | null;
-  error?: string;
-}
-
-export type IDimensionNode = IDimensionLeaf | INavigationNode;
-
-export type CubeFields = Record<string, string>;
-
-const NAVIGATION_TYPES = new Set<ColumnType>([
+const MAX_TABLES = 3;
+const REF_TYPES = new Set<ColumnType>([
   "REF",
   "REF_ARRAY",
   "REFBACK",
   "SELECT",
   "MULTISELECT",
 ]);
-function parseCubeFields(introspection: {
-  __type: { fields: { name: string; type: { name: string } }[] } | null;
-}): CubeFields {
-  return Object.fromEntries(
-    (introspection.__type?.fields ?? []).map((field) => [
-      field.name,
-      field.type.name,
-    ])
-  );
-}
-
-async function toDimensionNodes(
-  schemaId: string,
-  table: ITableMetaData,
-  cubeFields: CubeFields
-): Promise<IDimensionNode[]> {
-  const nodes = await Promise.all(
-    table.columns.map(async (column) => {
-      const cubeTypeName = cubeFields[column.id];
-      const node = toNode(column, cubeTypeName);
-      return cubeTypeName &&
-        node?.kind === "dimension" &&
-        KEYED_TYPES.has(column.columnType)
-        ? { ...node, ...(await keysOf(schemaId, column, cubeTypeName)) }
-        : node;
-    })
-  );
-  return nodes.filter((node) => node !== undefined);
-}
-
 const KEYED_TYPES = new Set<ColumnType>(["RADIO", "CHECKBOX"]);
 const STRING_KEY_TYPES = new Set<ColumnType>([
   "STRING",
@@ -80,16 +39,110 @@ const STRING_KEY_TYPES = new Set<ColumnType>([
   "AUTO_ID",
 ]);
 
-async function keysOf(
+// The backend refuses a second __Type.fields in one query, so one request takes every type.
+const CUBE_TYPES_QUERY = "{__schema{types{name fields{name type{name}}}}}";
+
+async function fetchCubeTypes(schemaId: string): Promise<CubeTypes> {
+  const data: IIntrospection = await fetchGraphql(
+    schemaId,
+    CUBE_TYPES_QUERY,
+    {}
+  );
+  return Object.fromEntries(
+    data.__schema.types
+      .filter((type) => type.name.endsWith("_cube") && type.fields)
+      .map((type) => [
+        type.name,
+        Object.fromEntries(
+          (type.fields ?? []).map((field) => [field.name, field.type.name])
+        ),
+      ])
+  );
+}
+
+export function matchingPaths(
+  paths: IDimensionPath[],
+  term: string | undefined
+): IDimensionPath[] {
+  const needle = (term ?? "").toLowerCase();
+  return paths.filter((entry) => entry.label.toLowerCase().includes(needle));
+}
+
+export async function loadDimensionPaths(
   schemaId: string,
+  rootTableId: string
+): Promise<IDimensionPath[]> {
+  const cubeTypes = await fetchCubeTypes(schemaId);
+  const rootType = cubeTypes[`${rootTableId}_cube`];
+  if (!rootType) return [];
+  const root = await fetchTableMetadata(schemaId, rootTableId);
+  const found = await pathsIn(
+    cubeTypes,
+    root.columns,
+    rootType,
+    [],
+    [`${schemaId}/${rootTableId}`]
+  );
+  return found.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+async function pathsIn(
+  cubeTypes: CubeTypes,
+  columns: IColumn[],
+  cubeType: Record<string, string>,
+  trail: IColumn[],
+  seen: string[]
+): Promise<IDimensionPath[]> {
+  const found: IDimensionPath[] = [];
+  for (const column of columns) {
+    const fieldType = cubeType[column.id];
+    if (!fieldType) continue;
+    if (leafKind(column.columnType) !== "other") {
+      const exposed = cubeTypes[fieldType] ?? {};
+      found.push(toDimensionPath(trail, await withKeys(column, exposed)));
+      continue;
+    }
+    const { refSchemaId, refTableId } = column;
+    const refType = cubeTypes[fieldType];
+    const target = `${refSchemaId}/${refTableId}`;
+    if (
+      REF_TYPES.has(column.columnType) &&
+      refSchemaId &&
+      refTableId &&
+      refType &&
+      trail.length + 1 < MAX_TABLES &&
+      !seen.includes(target)
+    ) {
+      const table = await fetchTableMetadata(refSchemaId, refTableId);
+      found.push(
+        ...(await pathsIn(
+          cubeTypes,
+          table.columns,
+          refType,
+          [...trail, column],
+          [...seen, target]
+        ))
+      );
+    }
+  }
+  return found;
+}
+
+async function withKeys(
   column: IColumn,
-  cubeTypeName: string
-): Promise<Pick<IDimensionLeaf, "keyIds" | "hasName">> {
-  if (!column.refSchemaId || !column.refTableId) return {};
-  const [target, cubeFields] = await Promise.all([
-    fetchTableMetadata(column.refSchemaId, column.refTableId),
-    fetchCubeFields(schemaId, cubeTypeName),
-  ]);
+  exposed: Record<string, string>
+): Promise<ICubeColumn> {
+  if (
+    !KEYED_TYPES.has(column.columnType) ||
+    !column.refSchemaId ||
+    !column.refTableId
+  ) {
+    return column;
+  }
+  const target = await fetchTableMetadata(
+    column.refSchemaId,
+    column.refTableId
+  );
   const keys = target.columns
     .filter((entry) => entry.key === 1)
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
@@ -98,75 +151,24 @@ async function keysOf(
   const representable =
     keys.length > 0 &&
     keys.every(
-      (entry) =>
-        STRING_KEY_TYPES.has(entry.columnType) && entry.id in cubeFields
+      (entry) => STRING_KEY_TYPES.has(entry.columnType) && entry.id in exposed
     );
-  if (!representable || isDefault) return {};
-  return { keyIds, hasName: "name" in cubeFields };
+  return representable && !isDefault
+    ? { ...column, keyIds, hasName: "name" in exposed }
+    : column;
 }
 
-function toNode(
-  column: IColumn,
-  cubeTypeName: string | undefined
-): IDimensionNode | undefined {
-  if (!cubeTypeName) return undefined;
-  const { id, label, columnType, description, refTableId } = column;
-  if (leafKind(columnType) !== "other") {
-    return {
-      id,
-      label,
-      columnType,
-      description,
-      refTableId,
-      kind: "dimension",
-    };
-  }
-  if (NAVIGATION_TYPES.has(columnType) && refTableId && column.refSchemaId) {
-    return {
-      id,
-      label,
-      columnType,
-      description,
-      kind: "navigation",
-      refSchemaId: column.refSchemaId,
-      refTableId,
-      cubeTypeName,
-      children: null,
-    };
-  }
-  return undefined;
-}
-
-async function fetchCubeFields(
-  schemaId: string,
-  cubeTypeName: string
-): Promise<CubeFields> {
-  const data = await fetchGraphql(
-    schemaId,
-    `{__type(name:"${cubeTypeName}"){fields{name type{name}}}}`,
-    {}
-  );
-  return parseCubeFields(data);
-}
-
-export async function loadRootNodes(
-  schemaId: string,
-  rootTableId: string
-): Promise<IDimensionNode[]> {
-  const [table, cubeFields] = await Promise.all([
-    fetchTableMetadata(schemaId, rootTableId),
-    fetchCubeFields(schemaId, `${rootTableId}_cube`),
-  ]);
-  return toDimensionNodes(schemaId, table, cubeFields);
-}
-
-export async function loadChildren(
-  schemaId: string,
-  node: INavigationNode
-): Promise<IDimensionNode[]> {
-  const [table, cubeFields] = await Promise.all([
-    fetchTableMetadata(node.refSchemaId, node.refTableId),
-    fetchCubeFields(schemaId, node.cubeTypeName),
-  ]);
-  return toDimensionNodes(schemaId, table, cubeFields);
+export function toDimensionPath(
+  trail: IColumn[],
+  leaf: ICubeColumn
+): IDimensionPath {
+  const columns = [...trail, leaf];
+  return {
+    value: columns.map((column) => column.id).join("/"),
+    path: columns.map((column) => column.id),
+    label: columns.map((column) => column.label).join(" › "),
+    secondary: columnTypeText(leaf.columnType, leaf.refTableId),
+    ...(leaf.description ? { description: leaf.description } : {}),
+    columns,
+  };
 }

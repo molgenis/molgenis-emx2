@@ -2,8 +2,10 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import CubePivotPanel from "../../../../app/components/cube/CubePivotPanel.vue";
 import { NONE_HINT } from "../../../../app/utils/cube/axis";
-import type { IDimensionNode } from "../../../../app/utils/cube/dimensionNodes";
-import { sampleQuery } from "../../../../app/utils/cube/sampleCube";
+import {
+  loadSamplePaths,
+  sampleQuery,
+} from "../../../../app/utils/cube/sampleCube";
 import type { ICubePanel } from "../../../../types/cube";
 import { dimension, resolve } from "../../utils/cube/fixtures";
 
@@ -21,25 +23,7 @@ const pivotPanel = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   ...over,
 });
 
-const nodes: IDimensionNode[] = [
-  {
-    kind: "navigation",
-    id: "subpopulations",
-    label: "Subpopulations",
-    columnType: "REFBACK",
-    refSchemaId: "catalogue-demo",
-    refTableId: "Subpopulations",
-    cubeTypeName: "Subpopulations_cube",
-    children: [
-      {
-        kind: "dimension",
-        id: "status",
-        label: "Status",
-        columnType: "ONTOLOGY",
-      },
-    ],
-  },
-];
+const paths = await loadSamplePaths("Collections");
 
 const designs: Groups = [
   ["A", 40],
@@ -156,9 +140,20 @@ function fakeCube(over: IFake = {}) {
 
 const mounted: VueWrapper[] = [];
 
+async function pickLevel(wrapper: VueWrapper, label: string, typed: string) {
+  await wrapper.find('button[role="combobox"]').trigger("click");
+  await wrapper
+    .find<HTMLInputElement>('input[id$="-level-options-search"]')
+    .setValue(typed);
+  const option = wrapper
+    .findAll('li[role="option"]')
+    .find((entry) => entry.find("span").text() === label)!;
+  await option.trigger("click");
+}
+
 function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
   const wrapper = mount(CubePivotPanel, {
-    props: { panel: pivotPanel(), query, resolve, nodes, ...props },
+    props: { panel: pivotPanel(), query, resolve, paths, ...props },
     attachTo: document.body,
   });
   mounted.push(wrapper);
@@ -544,9 +539,7 @@ describe("row levels", () => {
   it("names each level in the header, and adds one from the picker", async () => {
     const { wrapper } = await mountSample({ rows: [dimension("design")] });
     await button(wrapper, "Add level").trigger("click");
-    await button(wrapper, "Pick a dimension").trigger("click");
-    await button(wrapper, "Subpopulations").trigger("click");
-    await button(wrapper, "Status").trigger("click");
+    await pickLevel(wrapper, "Subpopulations › Status", "subpop");
     expect(wrapper.emitted("update:panel")).toEqual([
       [pivotPanel({ rows: levels, columns: undefined })],
     ]);
@@ -684,9 +677,7 @@ describe("row levels", () => {
   it("refuses a level that is already a row level, with a message", async () => {
     const { wrapper } = await mountSample();
     await button(wrapper, "Add level").trigger("click");
-    await button(wrapper, "Pick a dimension").trigger("click");
-    await button(wrapper, "Subpopulations").trigger("click");
-    await button(wrapper, "Status").trigger("click");
+    await pickLevel(wrapper, "Subpopulations › Status", "subpop");
     expect(wrapper.emitted("update:panel")).toBeUndefined();
     expect(wrapper.text()).toContain("already a row level");
   });
