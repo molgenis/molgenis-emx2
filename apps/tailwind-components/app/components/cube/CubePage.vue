@@ -414,6 +414,7 @@ function titleOf(panel: ICubePanel): string {
           {{ problemOf(panel) }}
         </Message>
         <Button
+          v-if="panel.kind === 'chart'"
           type="text"
           size="small"
           label="Change dimension"

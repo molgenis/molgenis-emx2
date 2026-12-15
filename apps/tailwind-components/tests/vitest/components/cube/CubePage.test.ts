@@ -194,6 +194,26 @@ describe("a dimension that cannot be shown", () => {
     );
     expect(wrapper.text()).not.toContain("no longer in");
   });
+
+  it("offers a pivot only Remove panel, so a dialog cannot cut its row levels", async () => {
+    const wrapper = mountPage([
+      pivot({
+        rows: [
+          { rootTableId: "Collections", path: ["design"] },
+          { rootTableId: "Collections", path: ["status"] },
+        ],
+        columns: {
+          rootTableId: "Collections",
+          path: ["subpopulations", "countries", "extra"],
+        },
+      }),
+    ]);
+    await settle();
+    expect(
+      wrapper.findAll("button").map((button) => button.text())
+    ).not.toContain("Change dimension");
+    expect(wrapper.text()).toContain("Remove panel");
+  });
 });
 
 describe("linked panels", () => {
