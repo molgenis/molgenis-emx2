@@ -21,10 +21,7 @@ import {
   buildCellQuery,
   cellKey,
   completeCells,
-  nodePaths,
   readCells,
-  type ICell,
-  type INodePath,
 } from "./pivot";
 import { buildTotalQuery } from "./query";
 
@@ -35,8 +32,7 @@ export interface IBlock {
   axis: IAxis;
   rows: IAxisGroup[];
   columns: IAxisGroup[];
-  cells: Map<string, ICell>;
-  nodes: INodePath[];
+  cells: Map<string, number>;
 }
 
 export interface IPivotData {
@@ -143,7 +139,6 @@ export async function loadPivot(
             [atKey([]), await readAxis(level, spec.offsets[atKey([])] ?? 0)],
           ])
         : await readLevelAxes(depth, parents);
-    const nodes = nodePaths(level, columns);
     const shownRows = [
       ...new Set(
         [...axes.values()].flatMap((axis) =>
@@ -153,7 +148,7 @@ export async function loadPivot(
     ];
     const known =
       shownRows.length === 0 || shownColumns.length === 0
-        ? new Map<string, Map<string, ICell>>()
+        ? new Map<string, Map<string, number>>()
         : readCells(
             cubeRows(
               (
@@ -180,8 +175,7 @@ export async function loadPivot(
               root
             ),
             levels.slice(0, depth + 1),
-            columns,
-            nodes
+            columns
           );
     const next: IParent[] = [];
     for (const parent of parents) {
@@ -189,7 +183,7 @@ export async function loadPivot(
       if (!axis) continue;
       const parentCell = (column: IAxisGroup) =>
         parent.row
-          ? parent.block?.cells.get(cellKey(parent.row, column))?.root ?? 0
+          ? parent.block?.cells.get(cellKey(parent.row, column)) ?? 0
           : 0;
       const blockColumns = parent.row
         ? topColumns.map((column) =>
@@ -201,7 +195,6 @@ export async function loadPivot(
         axis,
         rows: axis.groups,
         columns: blockColumns,
-        nodes,
         cells: completeCells(
           axis.groups,
           blockColumns,

@@ -147,6 +147,14 @@ describe("total and title", () => {
     expect(order() & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("titles the panel with the count of the root table grouped by its dimension", async () => {
+    const wrapper = mountPanel(statusCube().query);
+    await flushPromises();
+    expect(wrapper.find("h3").text()).toBe(
+      "Count of collections grouped by status"
+    );
+  });
+
   it("shows 0 when the cube returns no groups", async () => {
     const query: QueryFn = async () => ({ Collections_cube: [] });
     const wrapper = mountPanel(query);

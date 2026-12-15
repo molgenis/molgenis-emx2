@@ -4,9 +4,8 @@ import {
   buildCellQuery,
   cellKey,
   completeCells,
-  formatCell,
+  formatCount,
   type IPivotAxis,
-  nodePaths,
   readCells,
   sumRoots,
 } from "../../../../app/utils/cube/pivot";
@@ -44,7 +43,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "status"]),
       ],
       { order: "count" },
-      `{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){_count countries{name label} status{name label}}}}`,
+      `{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){countries{name label} status{name label}}}}`,
     ],
     [
       "a parent on a list the level does not use is held by its own node, not at the top",
@@ -53,7 +52,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "status"]),
       ],
       { order: "count" },
-      '{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count collectionEvents(filter:{status:{name:{equals:"Open"}}}){_count status{name label}} subpopulations(filter:{status:{_is_null:false}}){_count status{name label}}}}',
+      '{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count collectionEvents(filter:{status:{name:{equals:"Open"}}}){status{name label}} subpopulations(filter:{status:{_is_null:false}}){status{name label}}}}',
     ],
     [
       "a none parent filters on null",
@@ -89,7 +88,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "status"], undefined, true),
       ],
       {},
-      `{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}}){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){_count countries{name label}}}}`,
+      `{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}}){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){countries{name label}}}}`,
     ],
   ];
   it.each(table)("%s", (_name, axes, options, expected) => {
@@ -120,13 +119,13 @@ describe("buildCellQuery", () => {
       '{Collections_cube(filter:{_and:[{status:{_is_null:false}},{design:{name:{equals:"A"}}}]}){_count design{name label}}}',
     ],
     [
-      "a list node gets its own _count and holds its shown members as node filter only, not at the top",
+      "a list node holds its shown members as node filter only, not at the top",
       [
         axis(["subpopulations", "countries"], ["Netherlands"]),
         axis(["design"], ["A"]),
       ],
       {},
-      `{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count subpopulations(filter:${NL}){_count countries{name label}} design{name label}}}`,
+      `{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count subpopulations(filter:${NL}){countries{name label}} design{name label}}}`,
     ],
     [
       "two dimensions through one list share the node and AND their members",
@@ -135,19 +134,19 @@ describe("buildCellQuery", () => {
         axis(["subpopulations", "status"], ["Open"]),
       ],
       {},
-      `{Collections_cube{_count subpopulations(filter:{_and:[${NL},{status:{name:{equals:"Open"}}}]}){_count countries{name label} status{name label}}}}`,
+      `{Collections_cube{_count subpopulations(filter:{_and:[${NL},{status:{name:{equals:"Open"}}}]}){countries{name label} status{name label}}}}`,
     ],
     [
       "none on a list-node axis is left out of the node filter, which can only keep members",
       [axis(["subpopulations", "countries"], ["Netherlands", null])],
       {},
-      `{Collections_cube{_count subpopulations(filter:${NL}){_count countries{name label}}}}`,
+      `{Collections_cube{_count subpopulations(filter:${NL}){countries{name label}}}}`,
     ],
     [
       "none on an axis with no list node is an OR over every step of the path",
       [axis(["organisation", "status"], ["A", null])],
       {},
-      '{Collections_cube(filter:{_or:[{organisation:{status:{name:{equals:"A"}}}},{_or:[{organisation:{_is_null:true}},{organisation:{status:{_is_null:true}}}]}]}){_count organisation{_count status{name label}}}}',
+      '{Collections_cube(filter:{_or:[{organisation:{status:{name:{equals:"A"}}}},{_or:[{organisation:{_is_null:true}},{organisation:{status:{_is_null:true}}}]}]}){_count organisation{status{name label}}}}',
     ],
     [
       "a year leaf selects its bounds",
@@ -188,13 +187,12 @@ describe("cells", () => {
       JSON.stringify(["B"]),
     ]);
     expect(
-      read.get(JSON.stringify(["B"]))?.get(JSON.stringify(["NL", "DE"]))?.root
+      read.get(JSON.stringify(["B"]))?.get(JSON.stringify(["NL", "DE"]))
     ).toBe(2);
   });
 
   const rows = cols("design");
   const columns = cols("subpopulations", "countries");
-  const nodes = nodePaths(rows, columns);
   const group = (
     key: string,
     kind: "group" | "rest" | "none",
@@ -202,16 +200,7 @@ describe("cells", () => {
     count: number
   ) => ({ key, label: key, kind, id, count, hidden: false } as IAxisGroup);
 
-  it("labels each distinct non-root node by its table, once", () => {
-    expect(nodes).toEqual([
-      { path: ["subpopulations"], label: "subpopulations" },
-    ]);
-    expect(
-      nodePaths(columns, cols("subpopulations", "status")).map((n) => n.path)
-    ).toEqual([["subpopulations"]]);
-  });
-
-  it("shows the root count and each node count, and a dash for no roots", () => {
+  it("reads the root count of a cell, ignoring the counts of nodes, and shows a dash for no roots", () => {
     const read = readCells(
       [
         {
@@ -221,17 +210,12 @@ describe("cells", () => {
         },
       ],
       [rows],
-      columns,
-      nodes
+      columns
     );
     const cell = read.get("[]")?.get(JSON.stringify(["A", "NL"]));
-    expect(formatCell(cell, "collections", nodes)).toBe(
-      "3 collections · 4 subpopulations"
-    );
-    expect(formatCell(undefined, "collections", nodes)).toBeNull();
-    expect(
-      formatCell({ root: 0, parts: [0] }, "collections", nodes)
-    ).toBeNull();
+    expect(formatCount(cell)).toBe("3");
+    expect(formatCount(undefined)).toBeNull();
+    expect(formatCount(0)).toBeNull();
   });
 
   it("ignores the null group of a list-node axis, which counts roots whose members were filtered out", () => {
@@ -250,28 +234,11 @@ describe("cells", () => {
         },
       ],
       [rows],
-      columns,
-      nodes
+      columns
     );
     expect([...(read.get("[]")?.keys() ?? [])]).toEqual([
       JSON.stringify(["A", "NL"]),
     ]);
-  });
-
-  const plural: [string, number, string, string][] = [
-    ["a count of 1 takes the singular", 1, "collections", "1 collection"],
-    ["a count of 2 keeps the label", 2, "collections", "2 collections"],
-    ["ies becomes y", 1, "studies", "1 study"],
-    [
-      "a label of two words singularises the last",
-      1,
-      "collection events",
-      "1 collection event",
-    ],
-    ["ss stays", 1, "address", "1 address"],
-  ];
-  it.each(plural)("%s", (_name, root, label, expected) => {
-    expect(formatCell({ root, parts: [] }, label, [])).toBe(expected);
   });
 
   it("sums the roots of the cells shown", () => {
@@ -279,8 +246,8 @@ describe("cells", () => {
     const b = group("B", "group", "B", 5);
     const n = group("NL", "group", "NL", 9);
     const cells = new Map([
-      [cellKey(a, n), { root: 4, parts: [] }],
-      [cellKey(b, n), { root: 3, parts: [] }],
+      [cellKey(a, n), 4],
+      [cellKey(b, n), 3],
     ]);
     expect(sumRoots(cells, [a, b], [n])).toBe(7);
     expect(sumRoots(cells, [a], [n])).toBe(4);
@@ -295,12 +262,10 @@ describe("cells", () => {
       group("NL", "group", "NL", 9),
       group("rest", "rest", null, 7),
     ];
-    const known = new Map([
-      [JSON.stringify(["A", "NL"]), { root: 4, parts: [] }],
-    ]);
+    const known = new Map([[JSON.stringify(["A", "NL"]), 4]]);
     const cells = completeCells(rowGroups, columnGroups, known);
     const at = (r: number, c: number) =>
-      cells.get(cellKey(rowGroups[r]!, columnGroups[c]!))?.root;
+      cells.get(cellKey(rowGroups[r]!, columnGroups[c]!));
     expect([at(0, 0), at(0, 1), at(1, 0), at(1, 1)]).toEqual([4, 6, 5, 1]);
   });
 });

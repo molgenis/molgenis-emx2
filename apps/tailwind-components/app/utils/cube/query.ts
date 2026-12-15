@@ -40,7 +40,7 @@ export function buildCubeQuery(
   addPath(selection, columns, tail, (depth) => [
     years ? undefined : hasValueFilter(columns.slice(depth + 1)),
   ]);
-  const body = `_count ${renderSelection(selection, false)}`;
+  const body = `_count ${renderSelection(selection)}`;
   if (years) return cube(rootTableId, options.filter, "", body);
   const listed = hasListNode(columns);
   const filter = andFilters(
@@ -113,17 +113,13 @@ export function addPath(
   }
 }
 
-export function renderSelection(
-  node: ISelectionNode,
-  counted: boolean
-): string {
+export function renderSelection(node: ISelectionNode): string {
   return [...node.children]
     .map(([id, child]) => {
       if (child.tail !== null) return `${id}${child.tail}`;
       const filter = andFilters(...child.filters.values());
       const args = filter ? `(filter:${toGraphqlLiteral(filter)})` : "";
-      const inner = renderSelection(child, counted);
-      return `${id}${args}{${counted ? "_count " : ""}${inner}}`;
+      return `${id}${args}{${renderSelection(child)}}`;
     })
     .join(" ");
 }

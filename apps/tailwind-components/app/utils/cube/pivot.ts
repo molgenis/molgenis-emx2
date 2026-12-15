@@ -29,11 +29,6 @@ export interface ICellQueryOptions {
   order?: CubeOrder;
 }
 
-export interface ICell {
-  root: number;
-  parts: number[];
-}
-
 export interface IPivotColumn {
   key: string;
   label: string;
@@ -89,11 +84,6 @@ export interface IPivotTotals {
   total?: string | null;
 }
 
-export interface INodePath {
-  path: string[];
-  label: string;
-}
-
 export const ALL_COLUMN: IRealGroup = {
   key: "all",
   label: "Count",
@@ -147,39 +137,27 @@ export function buildCellQuery(
   ].filter(Boolean);
   return `{${rootTableId}_cube${
     args.length ? `(${args.join(",")})` : ""
-  }{_count ${renderSelection(top, true)}}}`;
-}
-
-export function nodePaths(
-  rows: IColumn[],
-  columns: IColumn[] | undefined
-): INodePath[] {
-  const found = new Map<string, INodePath>();
-  [rows, columns ?? []].forEach((axis) => {
-    axis.slice(0, -1).forEach((column, depth) => {
-      const path = axis.slice(0, depth + 1).map((step) => step.id);
-      found.set(path.join("/"), {
-        path,
-        label: tableLabel(column.refTableId ?? column.id),
-      });
-    });
-  });
-  return [...found.values()];
+  }{_count ${renderSelection(top)}}}`;
 }
 
 export function tableLabel(tableId: string): string {
   return tableId.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 }
 
+export const countTitle = (rootTableId: string, dimensions: string[]) =>
+  `Count of ${tableLabel(rootTableId)} grouped by ${dimensions.join(", ")}`;
+
+export const formatCount = (count: number | undefined): string | null =>
+  count ? String(count) : null;
+
 export function readCells(
   cubeRowList: ICubeRow[],
   levels: IColumn[][],
-  columns: IColumn[] | undefined,
-  nodes: INodePath[]
-): Map<string, Map<string, ICell>> {
+  columns: IColumn[] | undefined
+): Map<string, Map<string, number>> {
   const rowPaths = levels.map((level) => level.map((column) => column.id));
   const columnPath = columns?.map((column) => column.id);
-  const parents = new Map<string, Map<string, ICell>>();
+  const parents = new Map<string, Map<string, number>>();
   for (const row of cubeRowList) {
     const ids = rowPaths.map((path) => groupId(row, path));
     const columnId = columnPath ? groupId(row, columnPath) : ALL_COLUMN.id;
@@ -189,16 +167,12 @@ export function readCells(
       ) ||
       (columnId === null && columns !== undefined && hasListNode(columns));
     if (unreadable) continue;
-    const parts = nodes.map(({ path }) => {
-      const count = readDimensionValue(row, [...path, "_count"]);
-      return typeof count === "number" ? count : 0;
-    });
     const parent = JSON.stringify(ids.slice(0, -1));
-    const cells = parents.get(parent) ?? new Map<string, ICell>();
-    cells.set(JSON.stringify([ids[ids.length - 1] ?? null, columnId]), {
-      root: row._count ?? 0,
-      parts,
-    });
+    const cells = parents.get(parent) ?? new Map<string, number>();
+    cells.set(
+      JSON.stringify([ids[ids.length - 1] ?? null, columnId]),
+      row._count ?? 0
+    );
     parents.set(parent, cells);
   }
   return parents;
@@ -211,13 +185,13 @@ export function cellKey(row: IAxisGroup, column: IAxisGroup): string {
 export function completeCells(
   rows: IAxisGroup[],
   columns: IAxisGroup[],
-  known: Map<string, ICell>
-): Map<string, ICell> {
-  const cells = new Map<string, ICell>();
+  known: Map<string, number>
+): Map<string, number> {
+  const cells = new Map<string, number>();
   const root = (row: IAxisGroup, column: IAxisGroup) =>
-    cells.get(cellKey(row, column))?.root ?? 0;
+    cells.get(cellKey(row, column)) ?? 0;
   const set = (row: IAxisGroup, column: IAxisGroup, value: number) => {
-    if (value > 0) cells.set(cellKey(row, column), { root: value, parts: [] });
+    if (value > 0) cells.set(cellKey(row, column), value);
   };
   const realRows = rows.filter(isReal);
   const realColumns = columns.filter(isReal);
@@ -245,33 +219,15 @@ export function completeCells(
 }
 
 export function sumRoots(
-  cells: Map<string, ICell>,
+  cells: Map<string, number>,
   rows: IAxisGroup[],
   columns: IAxisGroup[]
 ): number {
   return sum(
     rows.flatMap((row) =>
-      columns.map((column) => cells.get(cellKey(row, column))?.root ?? 0)
+      columns.map((column) => cells.get(cellKey(row, column)) ?? 0)
     )
   );
-}
-
-const singular = (label: string) =>
-  label.replace(/ies$/, "y").replace(/([^s])s$/, "$1");
-
-export const counted = (count: number, label: string) =>
-  `${count} ${count === 1 ? singular(label) : label}`;
-
-export function formatCell(
-  cell: ICell | undefined,
-  rootLabel: string,
-  nodes: INodePath[]
-): string | null {
-  if (!cell || cell.root === 0) return null;
-  return [
-    counted(cell.root, rootLabel),
-    ...cell.parts.map((count, i) => counted(count, nodes[i]?.label ?? "")),
-  ].join(" · ");
 }
 
 function nestRows(rows: IPivotRow[]): IPivotNode[] {

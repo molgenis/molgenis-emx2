@@ -20,9 +20,9 @@ import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import type { CubeFilter, ResolveDimension } from "../../utils/cube/filter";
 import {
   cellKey,
-  formatCell,
+  countTitle,
+  formatCount,
   sumRoots,
-  tableLabel,
   type HeaderTarget,
   type IPivotColumn,
   type IPivotRow,
@@ -62,7 +62,6 @@ const panelId = computed(() =>
   `cube-pivot-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 const rootTableId = computed(() => props.panel.rows[0].rootTableId);
-const rootLabel = computed(() => tableLabel(rootTableId.value));
 
 const title = ref("");
 const pages = ref<Record<string, number>>({});
@@ -86,12 +85,10 @@ function load() {
     const columns = props.panel.columns
       ? props.resolve(props.panel.columns)
       : undefined;
-    title.value = [
-      levelLabels.value.join(", "),
-      columns ? `by ${labelOf(columns)}` : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
+    title.value = countTitle(rootTableId.value, [
+      ...levelLabels.value,
+      ...(columns ? [labelOf(columns)] : []),
+    ]);
     const loaded = await loadPivot(
       ask,
       {
@@ -216,13 +213,9 @@ const rowIndex = computed(() => {
           zoom: row.kind === "rest",
           open,
           cells: columns.map((column) =>
-            formatCell(
-              block.cells.get(cellKey(row, column)),
-              rootLabel.value,
-              block.nodes
-            )
+            formatCount(block.cells.get(cellKey(row, column)))
           ),
-          total: formatCell({ root: rowTotal, parts: [] }, rootLabel.value, []),
+          total: formatCount(rowTotal),
         };
         return [
           mine,
@@ -261,8 +254,6 @@ const totals = computed<IPivotTotals | null>(() => {
   if (!current || !top) return null;
   const rows = top.rows.filter((row) => !row.hidden);
   const columns = top.columns.filter((column) => !column.hidden);
-  const root = (count: number) =>
-    formatCell({ root: count, parts: [] }, rootLabel.value, []);
   const { rows: zoomedRows, columns: zoomedColumns } = zoomed.value;
   const grand =
     zoomedRows !== null && zoomedColumns !== null
@@ -270,11 +261,11 @@ const totals = computed<IPivotTotals | null>(() => {
       : zoomedRows ?? zoomedColumns ?? current.total;
   return {
     cells: columns.map((column) =>
-      root(
+      formatCount(
         zoomedRows !== null ? sumRoots(top.cells, rows, [column]) : column.count
       )
     ),
-    ...(current.columns ? { total: root(grand) } : {}),
+    ...(current.columns ? { total: formatCount(grand) } : {}),
   };
 });
 

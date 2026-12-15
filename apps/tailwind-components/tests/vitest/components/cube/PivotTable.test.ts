@@ -45,7 +45,7 @@ function mountTable(props: Record<string, unknown> = {}) {
       caption: "Design by countries",
       levels: ["design"],
       columns: [column("NL"), column("DE")],
-      rows: [row("A", ["2 collections", null]), row("B", [null, null])],
+      rows: [row("A", ["2", null]), row("B", [null, null])],
       ...props,
     },
   });
@@ -88,7 +88,7 @@ describe("horizontal overflow", () => {
 describe("cells", () => {
   it("shows the cell text and a dash for an empty cell", () => {
     expect(grid(mountTable())).toEqual([
-      ["A", "2 collections", "–"],
+      ["A", "2", "–"],
       ["B", "–", "–"],
     ]);
   });
@@ -96,7 +96,7 @@ describe("cells", () => {
   it("hides the rows and columns that hold only dashes when asked", async () => {
     const wrapper = mountTable();
     await wrapper.find('input[type="checkbox"]').setValue(true);
-    expect(grid(wrapper)).toEqual([["A", "2 collections"]]);
+    expect(grid(wrapper)).toEqual([["A", "2"]]);
     expect(wrapper.findAll("thead tr:last-child th").map(headName)).toEqual([
       "design",
       "NL",
@@ -182,9 +182,9 @@ describe("show and hide sub-rows", () => {
   it("emits the toggle from the parent's spanning cell, which has no indent", async () => {
     const wrapper = mountTable({
       rows: [
-        row("A", ["5 collections", null], { open: true }),
-        row("A1", ["2 collections", null], { depth: 1 }),
-        row("B", ["1 collection", null], { open: false }),
+        row("A", ["5", null], { open: true }),
+        row("A1", ["2", null], { depth: 1 }),
+        row("B", ["1", null], { open: false }),
       ],
     });
     await wrapper
@@ -200,12 +200,12 @@ describe("one column per row level", () => {
     mountTable({
       levels: ["design", "status"],
       rows: [
-        row("A", ["5 collections", null], { open: true }),
-        row("A1", ["2 collections", null], { depth: 1 }),
-        row("B", ["1 collection", null], { open: false }),
-        row("C", ["3 collections", null]),
+        row("A", ["5", null], { open: true }),
+        row("A1", ["2", null], { depth: 1 }),
+        row("B", ["1", null], { open: false }),
+        row("C", ["3", null]),
       ],
-      totals: { cells: ["9 collections", null], total: null },
+      totals: { cells: ["9", null], total: null },
     });
 
   it("heads each level column with its dimension", () => {
@@ -221,7 +221,7 @@ describe("one column per row level", () => {
     expect(spanning[0]!.text()).toContain("A");
     expect(spanning[1]!.text()).toBe("A1");
     expect(rows[1]!.find("th").text()).toBe("Total");
-    expect(rows[1]!.find("td").text()).toBe("5 collections");
+    expect(rows[1]!.find("td").text()).toBe("5");
   });
 
   it("keeps only the Total row of a closed parent, and lets a leaf span the levels", () => {
