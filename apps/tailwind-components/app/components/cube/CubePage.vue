@@ -391,12 +391,6 @@ function titleOf(panel: ICubePanel): string {
             <Button
               type="text"
               size="small"
-              label="Change dimension"
-              @click="openDialog(panel.id)"
-            />
-            <Button
-              type="text"
-              size="small"
               label="Remove panel"
               @click="remove(panel.id)"
             />

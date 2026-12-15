@@ -29,6 +29,7 @@ const detailedOptions: IListboxOption[] = [
 ];
 const detailedValue = ref<IListboxOption | null>(null);
 const detailedSearch = ref<string>("");
+const teleportValue = ref<IListboxOption | null>(null);
 const detailedShown = computed(() =>
   detailedOptions.filter((option) =>
     (option.label ?? "")
@@ -217,6 +218,22 @@ onBeforeMount(() => {
     <output class="block w-full mt-6 border py-3 px-2 pl-6">
       <code>Picked: {{ detailedValue }}</code>
     </output>
+  </div>
+  <div class="mt-8 overflow-x-auto w-64 border p-2">
+    <h3 class="text-heading-lg mb-2">Opens on top of the page</h3>
+    <InputLabel
+      id="listbox-teleport-label"
+      for="listbox-teleport"
+      class="block mb-3 pl-0"
+    >
+      <span>The list is not clipped by this scrolling box</span>
+    </InputLabel>
+    <InputListbox
+      id="listbox-teleport"
+      v-model="teleportValue"
+      teleport
+      :options="detailedOptions"
+    />
   </div>
   <div class="mt-8">
     <h3 class="text-heading-lg mb-2">Component output</h3>

@@ -16,10 +16,7 @@ import {
   type PageCache,
 } from "../../utils/cube/axis";
 import { chooseChart } from "../../utils/cube/dimension";
-import {
-  matchingPaths,
-  type IDimensionPath,
-} from "../../utils/cube/dimensionNodes";
+import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import type { CubeFilter, ResolveDimension } from "../../utils/cube/filter";
 import {
   cellKey,
@@ -35,7 +32,6 @@ import { CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import Button from "../Button.vue";
 import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
-import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import PivotTable from "./PivotTable.vue";
 
@@ -58,7 +54,7 @@ const emit = defineEmits<{
 
 const cache: PageCache = new Map();
 const { data, error, loading, log, run } = useCubeLoad<
-  IPivotData & { levelLabels: string[] }
+  IPivotData & { levelLabels: string[]; columnLabel: string | null }
 >(() => props.query);
 
 const panelId = computed(() =>
@@ -72,8 +68,7 @@ const pages = ref<Record<string, number>>({});
 const notice = ref("");
 const columnOffset = ref(0);
 const closed = ref<string[]>([]);
-const levelsLine = useTemplateRef<HTMLElement>("levelsLine");
-const searchTerm = ref("");
+const section = useTemplateRef<HTMLElement>("section");
 
 const labelOf = (columns: IColumn[]) =>
   columns.map((column) => column.label ?? column.id).join(" > ");
@@ -83,6 +78,9 @@ const levelLabels = computed(() =>
 
 function load() {
   const levelLabelsAtLoad = levelLabels.value;
+  const columnLabelAtLoad = props.panel.columns
+    ? labelOf(props.resolve(props.panel.columns))
+    : null;
   return run(async (ask) => {
     const columns = props.panel.columns
       ? props.resolve(props.panel.columns)
@@ -106,7 +104,11 @@ function load() {
       },
       cache
     );
-    return { ...loaded, levelLabels: levelLabelsAtLoad };
+    return {
+      ...loaded,
+      levelLabels: levelLabelsAtLoad,
+      columnLabel: columnLabelAtLoad,
+    };
   });
 }
 
@@ -326,28 +328,86 @@ function toggleRow(key: string) {
     : [...closed.value, key];
 }
 
-function setRows(rows: ICubeDimension[], clearSelection = false) {
-  const [first, ...rest] = rows;
-  if (!first) return;
+function replaceDimensions(
+  change: Partial<Pick<PivotPanel, "rows" | "columns">>,
+  clear: { rows?: boolean; columns?: boolean }
+) {
   emit("update:panel", {
     ...props.panel,
-    rows: [first, ...rest],
-    selected: clearSelection
-      ? { ...props.panel.selected, rows: [] }
-      : props.panel.selected,
+    ...change,
+    selected: {
+      rows: clear.rows ? [] : props.panel.selected.rows,
+      columns: clear.columns ? [] : props.panel.selected.columns,
+    },
   });
 }
 
-function addLevel(path: string[]) {
+let focusAfter: string | null = null;
+
+function isTaken(path: string[], except?: ICubeDimension) {
   const used = [...props.panel.rows, props.panel.columns].some(
-    (dimension) => dimension?.path.join() === path.join()
+    (dimension) =>
+      dimension !== except && dimension?.path.join() === path.join()
   );
   notice.value = used
     ? `${path.join(" > ")} is already a row level or the column dimension.`
     : "";
-  if (!used) {
-    setRows([...props.panel.rows, { rootTableId: rootTableId.value, path }]);
-  }
+  return used;
+}
+
+function setLevels(rows: ICubeDimension[], focus: string, clearRows = false) {
+  const [first, ...rest] = rows;
+  if (!first) return;
+  focusAfter = focus;
+  replaceDimensions({ rows: [first, ...rest] }, { rows: clearRows });
+}
+
+function changeLevel(index: number, path: string[]) {
+  const old = props.panel.rows[index];
+  if (!old || isTaken(path, old)) return;
+  setLevels(
+    props.panel.rows.map((row, i) =>
+      i === index ? { rootTableId: rootTableId.value, path } : row
+    ),
+    `level-${index}`,
+    index === 0
+  );
+}
+
+function addLevel(path: string[]) {
+  if (isTaken(path)) return;
+  setLevels(
+    [...props.panel.rows, { rootTableId: rootTableId.value, path }],
+    `level-${props.panel.rows.length}`
+  );
+}
+
+function removeLevel(index: number) {
+  setLevels(
+    props.panel.rows.filter((_, i) => i !== index),
+    `level-${Math.min(index, props.panel.rows.length - 2)}`,
+    index === 0
+  );
+}
+
+function changeColumn(path: string[]) {
+  if (isTaken(path, props.panel.columns)) return;
+  focusAfter = "column";
+  replaceDimensions(
+    { columns: { rootTableId: rootTableId.value, path } },
+    { columns: true }
+  );
+}
+
+function removeColumn() {
+  focusAfter = "add-column";
+  replaceDimensions({ columns: undefined }, { columns: true });
+}
+
+function addColumn(path: string[]) {
+  if (isTaken(path)) return;
+  focusAfter = "column";
+  replaceDimensions({ columns: { rootTableId: rootTableId.value, path } }, {});
 }
 
 watch(
@@ -358,23 +418,14 @@ watch(
   }
 );
 
-let focusAfterRemoval: number | null = null;
-
-function removeLevel(index: number) {
-  focusAfterRemoval = index;
-  setRows(
-    props.panel.rows.filter((_, i) => i !== index),
-    index === 0
-  );
-}
-
 watch(
-  () => props.panel.rows,
+  data,
   () => {
-    if (focusAfterRemoval === null) return;
-    const buttons = levelsLine.value?.querySelectorAll("button") ?? [];
-    buttons[Math.min(focusAfterRemoval, buttons.length - 1)]?.focus();
-    focusAfterRemoval = null;
+    if (focusAfter === null) return;
+    section.value
+      ?.querySelector<HTMLElement>(`[data-header="${focusAfter}"]`)
+      ?.focus();
+    focusAfter = null;
   },
   { flush: "post" }
 );
@@ -382,6 +433,7 @@ watch(
 
 <template>
   <section
+    ref="section"
     class="border border-theme rounded-3px p-4 bg-content text-record-value"
     :aria-labelledby="`${panelId}-title`"
     :aria-busy="loading"
@@ -430,48 +482,12 @@ watch(
       <Message v-if="notice" :id="`${panelId}-notice`" invalid class="mb-2">{{
         notice
       }}</Message>
-      <div
-        ref="levelsLine"
-        role="group"
-        aria-label="Row levels"
-        class="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2"
-      >
-        <span class="font-bold">Rows:</span>
-        <template
-          v-for="(level, index) in levelLabels"
-          :key="props.panel.rows[index]?.path.join('/')"
-        >
-          <span v-if="index" aria-hidden="true">›</span>
-          <span class="inline-flex items-center gap-1">
-            {{ level }}
-            <Button
-              v-if="levelLabels.length > 1"
-              type="text"
-              size="tiny"
-              icon="cross"
-              iconOnly
-              :label="`Remove level ${level}`"
-              @click="removeLevel(index)"
-            />
-          </span>
-        </template>
-        <div class="w-80 max-w-full">
-          <label :for="`${panelId}-level`" class="sr-only">Add level</label>
-          <InputListbox
-            :id="`${panelId}-level`"
-            v-model:search="searchTerm"
-            placeholder="Add level"
-            enableSearch
-            :options="matchingPaths(paths, searchTerm)"
-            :modelValue="null"
-            @update:modelValue="(option) => option && addLevel(option.path)"
-          />
-        </div>
-      </div>
       <PivotTable
         :id="panelId"
         :caption="title"
         :levels="data.levelLabels"
+        :columnLabel="data.columnLabel"
+        :paths="paths"
         :columns="tableColumns"
         :rows="rowIndex.rows"
         :totals="totals"
@@ -481,6 +497,12 @@ watch(
         @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
         @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
         @zoomColumn="step(CUBE_PAGE_SIZE)"
+        @changeLevel="changeLevel"
+        @addLevel="addLevel"
+        @removeLevel="removeLevel"
+        @changeColumn="changeColumn"
+        @addColumn="addColumn"
+        @removeColumn="removeColumn"
       />
       <div class="flex gap-4 mt-2">
         <template v-for="(axis, i) in axes" :key="i">

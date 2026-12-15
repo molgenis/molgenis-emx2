@@ -140,15 +140,24 @@ function fakeCube(over: IFake = {}) {
 
 const mounted: VueWrapper[] = [];
 
-async function pickLevel(wrapper: VueWrapper, label: string, typed: string) {
-  await wrapper.find('button[role="combobox"]').trigger("click");
-  await wrapper
-    .find<HTMLInputElement>('input[id$="-level-options-search"]')
-    .setValue(typed);
-  const option = wrapper
-    .findAll('li[role="option"]')
-    .find((entry) => entry.find("span").text() === label)!;
-  await option.trigger("click");
+async function pickLevel(
+  wrapper: VueWrapper,
+  opener: string,
+  label: string,
+  typed: string
+) {
+  await button(wrapper, opener).trigger("click");
+  await flushPromises();
+  const search = document.body.querySelector<HTMLInputElement>(
+    'input[id$="-pick-options-search"]'
+  )!;
+  search.value = typed;
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  await flushPromises();
+  [...document.body.querySelectorAll('li[role="option"]')]
+    .find((entry) => entry.querySelector("span")?.textContent === label)!
+    .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await flushPromises();
 }
 
 function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
@@ -196,7 +205,9 @@ describe("top level", () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
     expect(
-      wrapper.findAll("thead th").map((th) => th.text().replace(/\s+/g, " "))
+      wrapper
+        .findAll("thead tr:last-child th")
+        .map((th) => th.text().replace(/\s+/g, " ").split(" ")[0])
     ).toEqual(["design", "NL", "DE", "none", "Total"]);
     expect(grid(wrapper)).toEqual([
       [
@@ -250,7 +261,7 @@ describe("top level", () => {
       await button(wrapper, "Select").trigger("click");
     };
     await pick("tbody th button[aria-haspopup]");
-    await pick("thead th:nth-child(3) button");
+    await pick("thead tr:last-child th:nth-child(3) button");
     expect(wrapper.emitted("update:panel")).toEqual([
       [pivotPanel({ selected: { rows: ["A"], columns: [] } })],
       [pivotPanel({ selected: { rows: [], columns: ["DE"] } })],
@@ -537,62 +548,137 @@ describe("row levels", () => {
 
   it("names each level in the header, and adds one from the picker", async () => {
     const { wrapper } = await mountSample({ rows: [dimension("design")] });
-    await button(wrapper, "Add level").trigger("click");
-    await pickLevel(wrapper, "Subpopulations › Status", "subpop");
+    await pickLevel(
+      wrapper,
+      "Add row level",
+      "Subpopulations › Status",
+      "subpop"
+    );
     expect(wrapper.emitted("update:panel")).toEqual([
       [pivotPanel({ rows: levels, columns: undefined })],
     ]);
   });
 
-  it("names the row levels on a line above the table, each with a remove button and the Add level list", async () => {
+  it("has no levels line above the table", async () => {
     const { wrapper } = await mountSample();
-    const line = wrapper.find('[aria-label="Row levels"]');
-    expect(line.element.closest("table")).toBeNull();
-    expect(line.text()).toContain("Rows:");
-    expect(line.text()).toContain("design");
-    expect(line.text()).toContain("subpopulations > status");
-    expect(
-      line
-        .findAll("button")
-        .map((b) => b.text())
-        .filter((text) => text)
-    ).toEqual([
-      "Remove level design",
-      "Remove level subpopulations > status",
-      "Add level",
-    ]);
-    expect(wrapper.find("table").text()).not.toContain("Add level");
+    expect(wrapper.find('[aria-label="Row levels"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Rows:");
   });
 
-  it("moves focus to the next remove button after a removal, and to Add level after the last", async () => {
+  const lagging = (levelsOver: PivotPanel["rows"]) => {
     const wrapper: VueWrapper = mountPanel(sampleQuery, {
-      panel: pivotPanel({
-        rows: [
-          dimension("design"),
-          dimension("status"),
-          dimension("countries"),
-        ],
-        columns: undefined,
-      }),
+      panel: pivotPanel({ rows: levelsOver, columns: undefined }),
       "onUpdate:panel": async (panel: PivotPanel) => {
         await new Promise((done) => setTimeout(done, 20));
         await wrapper.setProps({ panel });
       },
     });
+    return wrapper;
+  };
+  const later = () => new Promise((done) => setTimeout(done, 60));
+
+  it("moves focus to the pencil of the neighbouring level after a removal, with the page's async update", async () => {
+    const wrapper = lagging([
+      dimension("design"),
+      dimension("status"),
+      dimension("countries"),
+    ]);
     await flushPromises();
-    await button(wrapper, "Remove level design").trigger("click");
-    await new Promise((done) => setTimeout(done, 60));
+    await button(wrapper, "Remove design").trigger("click");
+    await later();
     await flushPromises();
     expect(document.activeElement).toBe(
-      button(wrapper, "Remove level status").element
+      button(wrapper, "Change status").element
     );
-    await button(wrapper, "Remove level status").trigger("click");
-    await new Promise((done) => setTimeout(done, 60));
+    await button(wrapper, "Remove countries").trigger("click");
+    await later();
     await flushPromises();
+    expect(document.activeElement).toBe(
+      button(wrapper, "Change status").element
+    );
     expect(
-      wrapper.findAll("button").some((b) => b.text().startsWith("Remove level"))
+      wrapper.findAll("button").some((b) => b.text().startsWith("Remove "))
     ).toBe(false);
-    expect(document.activeElement).toBe(button(wrapper, "Add level").element);
+  });
+
+  it("changes a level, keeps the levels below it, and focuses its pencil", async () => {
+    const wrapper = lagging([
+      dimension("design"),
+      dimension("status"),
+      dimension("countries"),
+    ]);
+    await flushPromises();
+    await pickLevel(
+      wrapper,
+      "Change status",
+      "Subpopulations › Status",
+      "subpop"
+    );
+    await later();
+    await flushPromises();
+    expect(wrapper.emitted("update:panel")![0]).toEqual([
+      pivotPanel({
+        rows: [
+          dimension("design"),
+          dimension("subpopulations", "status"),
+          dimension("countries"),
+        ],
+        columns: undefined,
+      }),
+    ]);
+    expect(document.activeElement).toBe(
+      button(wrapper, "Change subpopulations > status").element
+    );
+  });
+
+  it("refuses a change to a dimension another level already holds", async () => {
+    const { wrapper } = await mountSample();
+    await pickLevel(
+      wrapper,
+      "Change design",
+      "Subpopulations › Status",
+      "subpop"
+    );
+    expect(wrapper.emitted("update:panel")).toBeUndefined();
+    expect(wrapper.text()).toContain("already a row level");
+  });
+
+  it("changes, adds and removes the column dimension from its header", async () => {
+    const wrapper = mountPanel(sampleQuery, {
+      panel: pivotPanel({
+        rows: [dimension("design")],
+        columns: dimension("countries"),
+        selected: { rows: [], columns: ["Germany"] },
+      }),
+    });
+    await flushPromises();
+    await pickLevel(wrapper, "Change countries", "Status", "status");
+    await button(wrapper, "Remove countries").trigger("click");
+    const bare = mountPanel(sampleQuery, {
+      panel: pivotPanel({ rows: [dimension("design")], columns: undefined }),
+    });
+    await flushPromises();
+    await pickLevel(bare, "Add column", "Countries", "countries");
+    const base = { rows: [dimension("design")], order: "count" as const };
+    expect(wrapper.emitted("update:panel")).toEqual([
+      [
+        pivotPanel({
+          ...base,
+          columns: dimension("status"),
+          selected: { rows: [], columns: [] },
+        }),
+      ],
+      [
+        pivotPanel({
+          ...base,
+          columns: undefined,
+          selected: { rows: [], columns: [] },
+        }),
+      ],
+    ]);
+    expect(bare.emitted("update:panel")).toEqual([
+      [pivotPanel({ ...base, columns: dimension("countries") })],
+    ]);
   });
 
   it("keeps the table aligned while a removed level reloads", async () => {
@@ -609,9 +695,12 @@ describe("row levels", () => {
     });
     await flushPromises();
     const heads = wrapper
-      .findAll("thead th")
-      .filter((th) =>
-        ["design", "subpopulations > status"].includes(th.text())
+      .findAll("thead tr:last-child th")
+      .filter(
+        (th) =>
+          ["design", "subpopulations > status"].includes(
+            th.text().split(" ")[0]!
+          ) || th.text().startsWith("subpopulations > status")
       );
     const colspans = wrapper
       .findAll("tbody th[colspan]")
@@ -636,19 +725,25 @@ describe("row levels", () => {
     ).toHaveLength(0);
   });
 
-  it("keeps focus on the Add level button after a pick, so it does not fall to the page", async () => {
+  it("keeps focus on the header after a pick, so it does not fall to the page", async () => {
     const { wrapper } = await mountSample({ rows: [dimension("design")] });
-    await button(wrapper, "Add level").trigger("click");
-    await pickLevel(wrapper, "Subpopulations › Status", "subpop");
+    await pickLevel(
+      wrapper,
+      "Add row level",
+      "Subpopulations › Status",
+      "subpop"
+    );
     await flushPromises();
-    expect(document.activeElement).toBe(button(wrapper, "Add level").element);
+    expect(document.activeElement).toBe(
+      button(wrapper, "Add row level").element
+    );
   });
 
   it("removes a level from its header, and keeps the last one", async () => {
     const { wrapper } = await mountSample({
       selected: { rows: ["Cohort"], columns: [] },
     });
-    await button(wrapper, "Remove level design").trigger("click");
+    await button(wrapper, "Remove design").trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [
         pivotPanel({
@@ -663,7 +758,7 @@ describe("row levels", () => {
     });
     await flushPromises();
     expect(
-      wrapper.findAll("button").some((b) => b.text().startsWith("Remove level"))
+      wrapper.findAll("button").some((b) => b.text().startsWith("Remove "))
     ).toBe(false);
   });
 
@@ -778,8 +873,7 @@ describe("row levels", () => {
 
   it("refuses a level that is already a row level, with a message", async () => {
     const { wrapper } = await mountSample();
-    await button(wrapper, "Add level").trigger("click");
-    await pickLevel(wrapper, "Subpopulations › Status", "subpop");
+    await pickLevel(wrapper, "Add row level", "Design", "design");
     expect(wrapper.emitted("update:panel")).toBeUndefined();
     expect(wrapper.text()).toContain("already a row level");
   });
