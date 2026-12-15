@@ -55,7 +55,6 @@ update = Transform(schema_name=CATALOGUE_SCHEMA_NAME)
 # update data model file
 update.delete_data_model_file()
 update.update_data_model_file()
-update.update_settings()
 update.transform_data()
 zip_handling.zip_data()
 
