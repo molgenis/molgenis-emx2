@@ -210,7 +210,7 @@ export default {
       const splitFileName = this.file.name.split(".");
       const fileName = splitFileName[0];
       const type = splitFileName[splitFileName.length - 1];
-      if (["csv", "json", "yaml"].includes(type)) {
+      if (["csv", "json", "yaml", "parquet"].includes(type)) {
         const reader = new FileReader();
         reader.readAsText(this.file);
         reader.onload = () => {
