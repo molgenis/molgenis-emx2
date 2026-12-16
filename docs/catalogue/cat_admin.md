@@ -123,9 +123,9 @@ Before 9.5.0, single mode showed Collections alone. To keep that page, do nothin
 
 #### The server changed the CTA text settings
 
-The page no longer reads the settings that start with `CATALOGUE_LANDING_`, continue with `COHORTS`, `NETWORKS`, `VARIABLES` or `DATASOURCES`, and end with `_CTA` or `_TEXT`. For each setting you changed:
+The page no longer reads the settings that start with `CATALOGUE_LANDING_`, continue with `COHORTS`, `NETWORKS`, `VARIABLES` or `DATASOURCES`, and end with `_CTA` or `_TEXT`. The `DATASOURCES` settings were never shown on the page, so delete them without copying. For each setting you changed:
 
-1. Open the matching term in `Catalogue CTAs`. The settings for cohorts match the term `Collections`. The settings for networks and variables match `Networks` and `Variables`. The settings for data sources match `Data source`.
+1. Open the matching term in `Catalogue CTAs`. The settings for cohorts match the term `Collections`. The settings for networks and variables match `Networks` and `Variables`.
 2. Copy the `_CTA` value into the `label` of the term, and the `_TEXT` value into the `definition`. The label is both the card title and the button text.
 3. Delete the setting.
 
@@ -308,4 +308,4 @@ Note that the list only goes back to the most recent breaking change, i.e. the m
 | 9.2.0   | Edits to data model for hricore v2.1.0 compatbility. Add Provenance table and changes to semantics. Variables.format to enum. To update reload updated molgenis.csv to catalogue and staging schemas or update in schema editor                                                                                                                                                         |
 | 9.3.0   | Delete 'Contacts.statement of consent personal data', add a disclaimer note. To update download staging areas with UMCGCohortsStaging profile and reupload with updated molgenis.csv                                                                                                                                                         |
 | 9.4.0   | Add imaging metadata attributes and ontology look-ups. To update reload updated molgenis.csv to catalogue and staging schemas.                                                                                                                                                         |
-| 9.5.0   | Add 'Catalogues.cta1' to 'cta3' and the ontology 'Catalogue CTAs'. Add the resource types 'Data source' and 'Databank'. To update reload updated molgenis.csv to catalogue schemas or update in schema editor, then load 'Catalogue CTAs.csv' and 'Resource types.csv' into CatalogueOntologies. See [upgrade to 9.5.0](#upgrade-to-950-what-to-do-per-situation). |
+| 9.5.0   | Add 'Catalogues.cta1' to 'cta3' and the ontology 'Catalogue CTAs'. Add the resource types 'Data source' and 'Databank' again; 7.3.0 had merged them into 'Registry', and existing collections keep 'Registry'. To update reload updated molgenis.csv to catalogue schemas or update in schema editor, then load 'Catalogue CTAs.csv' and 'Resource types.csv' into CatalogueOntologies. See [upgrade to 9.5.0](#upgrade-to-950-what-to-do-per-situation). |
