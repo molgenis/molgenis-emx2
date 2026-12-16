@@ -57,6 +57,12 @@ withDefaults(defineProps<Props>(), {
         >
           {{ count }}
         </span>
+        <span
+          v-else
+          class="hidden md:flex invisible justify-center rounded-full px-3 py-1 font-bold text-heading-sm"
+          aria-hidden="true"
+          >&nbsp;</span
+        >
       </slot>
       <span
         class="md:hidden absolute right-0 mr-3 hover:text-blue-800 text-link"
