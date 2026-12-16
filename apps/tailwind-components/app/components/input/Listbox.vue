@@ -79,29 +79,30 @@
             @keydown="onSearchKeyDown"
           />
         </template>
-        <div ref="scroller" class="max-h-56 overflow-y-auto bg-input border">
+        <div ref="scroller" class="max-h-56 overflow-auto bg-input border">
           <div
             v-if="cellLabels?.length"
             aria-hidden="true"
-            class="sticky top-0 z-10 flex items-center gap-3 pl-3 py-1 bg-input border-b font-bold text-input"
+            class="sticky top-0 z-10 flex items-center gap-3 w-max min-w-full pl-3 py-1 bg-input border-b font-bold text-input"
           >
             <span
               :class="multiple ? 'w-[30px]' : 'w-[18px]'"
               class="shrink-0"
             />
             <span
-              class="grid gap-3 flex-1 min-w-0 pr-3"
+              class="grid gap-3 pr-3"
               :style="{
-                gridTemplateColumns: `repeat(${
-                  cellLabels.length + 1
-                }, minmax(0, 1fr))`,
+                gridTemplateColumns: `repeat(${cellLabels.length + 1}, 12rem)`,
               }"
             >
-              <span class="truncate">{{ labelHeader }}</span>
+              <span class="truncate" :title="labelHeader">{{
+                labelHeader
+              }}</span>
               <span
                 v-for="cellLabel in cellLabels"
                 :key="cellLabel"
                 class="truncate"
+                :title="cellLabel"
               >
                 {{ cellLabel }}
               </span>
@@ -110,6 +111,7 @@
           <ul
             role="listbox"
             :id="listboxId"
+            :class="{ 'w-max min-w-full': cellLabels?.length }"
             :aria-multiselectable="multiple ? 'true' : undefined"
             @keydown="onListKeyDown"
           >

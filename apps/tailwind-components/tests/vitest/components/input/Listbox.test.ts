@@ -616,6 +616,33 @@ describe("Listbox, options with cells", () => {
     expect(toggle(wrapper).text()).toBe("Bob");
   });
 
+  it("gives each column a fixed width, so the list scrolls sideways when the columns do not fit", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+
+    const header = wrapper.find('div[aria-hidden="true"].sticky');
+    const grids = [header, ...optionEls(wrapper)].map(
+      (row) => row.find("span.grid").attributes("style") ?? ""
+    );
+    expect(grids).toEqual(
+      Array(3).fill("grid-template-columns: repeat(3, 12rem);")
+    );
+    expect(header.classes()).toContain("w-max");
+    expect(wrapper.find('ul[role="listbox"]').classes()).toContain("w-max");
+    expect(wrapper.find(".overflow-auto").exists()).toBe(true);
+  });
+
+  it("shows the full text of a cell on hover", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+
+    expect(
+      optionEls(wrapper)[0]!
+        .findAll("span.truncate")
+        .map((cell) => cell.attributes("title"))
+    ).toEqual(["Alice", "1980-01-01", "Groningen"]);
+  });
+
   it("has no header and no aria-label without cells", async () => {
     const wrapper = mountListbox();
     await open(wrapper);

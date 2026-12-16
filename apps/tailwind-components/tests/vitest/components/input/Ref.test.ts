@@ -487,6 +487,49 @@ describe("Ref, details of an option in a radio or checkbox group", () => {
   });
 });
 
+describe("Ref, columns in the listbox", () => {
+  const headerCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('div[aria-hidden="true"].sticky span.truncate')
+      .map((cell) => cell.text());
+  const optionCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('ul[role="listbox"] li[role="option"]')
+      .map((option) =>
+        option.findAll("span.truncate").map((cell) => cell.text())
+      );
+
+  it("shows the label, then all columns that are not in the label", async () => {
+    refTable.metadata = {
+      id: "Patient",
+      label: "Patient",
+      columns: [
+        { id: "id", label: "Id", columnType: "STRING", key: 1 },
+        { id: "name", label: "Name", columnType: "STRING" },
+        { id: "birthDate", label: "Birth date", columnType: "DATE" },
+        { id: "city", label: "City", columnType: "STRING" },
+        { id: "mg_draft", label: "Draft", columnType: "BOOL" },
+      ],
+    };
+    tableRows = [
+      { id: "p1", name: "Alice", birthDate: "1980-01-01", city: "Groningen" },
+      { id: "p2", name: "Bob", birthDate: "1990-02-02", city: "Assen" },
+    ] as typeof ALL_ROWS;
+    const wrapper = await mountRef({ limit: 0 });
+
+    expect(headerCells(wrapper)).toEqual([
+      "Patient",
+      "Id",
+      "Birth date",
+      "City",
+    ]);
+    expect(optionCells(wrapper)).toEqual([
+      ["Alice", "p1", "1980-01-01", "Groningen"],
+      ["Bob", "p2", "1990-02-02", "Assen"],
+    ]);
+  });
+});
+
 describe("Ref, add a row to the referenced table", () => {
   const NEW_ROW = { id: "new", name: "New row" };
   const addButton = (wrapper: Wrapper) => wrapper.find("#r-add");

@@ -27,16 +27,16 @@
     />
     <span
       v-if="cells?.length"
-      class="grid gap-3 flex-1 min-w-0 pr-3"
+      class="grid gap-3 pr-3"
       :style="{
-        gridTemplateColumns: `repeat(${cells.length + 1}, minmax(0, 1fr))`,
+        gridTemplateColumns: `repeat(${cells.length + 1}, 12rem)`,
       }"
     >
-      <span class="truncate">{{ label }}</span>
+      <span class="truncate" :title="label">{{ label }}</span>
       <span :id="cellsId" class="contents">
         <template v-for="(cell, index) in cells" :key="index">
           <span v-if="index" class="sr-only">, </span>
-          <span class="truncate">{{ cell }}</span>
+          <span class="truncate" :title="cell">{{ cell }}</span>
         </template>
       </span>
     </span>
