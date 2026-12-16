@@ -37,9 +37,9 @@ import DisplayRecordSection from "./RecordSection.vue";
 
 const props = withDefaults(
   defineProps<{
+    tableId?: string;
     columns: IColumn[];
     row: IRow;
-    tableId?: string;
     showTableOfContents?: boolean;
     layout?: RecordLayout;
     titleTemplate?: string;
