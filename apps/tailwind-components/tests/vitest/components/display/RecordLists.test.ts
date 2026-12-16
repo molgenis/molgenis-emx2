@@ -235,6 +235,18 @@ describe("DisplayRecord nested lists", () => {
     expect(fetchTableDataMock).not.toHaveBeenCalled();
   });
 
+  it("shows a list field only once its list has loaded, never first as a plain value", async () => {
+    const wrapper = mountRecord([nameColumn, petsColumn], row);
+
+    expect(wrapper.text()).toContain("Alice");
+    expect(wrapper.text()).not.toContain("Pets");
+    expect(wrapper.text()).not.toContain("Bird 0");
+
+    await flushPromises();
+
+    expect(wrapper.findComponent(RecordsList).text()).toContain("Bird 0");
+  });
+
   it("refilters the nested list when the record shows another row", async () => {
     const wrapper = mountRecord([nameColumn, petsColumn], row);
     await flushPromises();

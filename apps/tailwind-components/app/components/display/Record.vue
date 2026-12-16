@@ -63,7 +63,7 @@ interface ILoadedList {
 
 // useId, not a random id: the key must match between server render and hydration.
 const instanceId = useId();
-const { data: loaded } = useAsyncData(
+const { data: loaded, status } = useAsyncData(
   () => `record-${instanceId}-${props.schemaId}-${props.tableId}`,
   async () => {
     const schemaId = props.schemaId;
@@ -171,8 +171,13 @@ async function isCompleteKey(key: IRow, table: ITableRef): Promise<boolean> {
 
 const ownTable = computed(() => loaded.value?.ownTable);
 
+// A list field waits for its list, so it never shows first as a plain value.
 const visibleColumns = computed(() =>
-  props.columns.filter((column) => column.display !== "HIDDEN")
+  props.columns.filter(
+    (column) =>
+      column.display !== "HIDDEN" &&
+      !(status.value === "pending" && isListDisplay(column.display))
+  )
 );
 
 const sections = computed(() =>
