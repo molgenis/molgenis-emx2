@@ -74,43 +74,75 @@ Description text or subtitle shown on landing page
 
 "Select one of the content categories listed below."
 
-### Landing page call-to-action (CTA) labels
+### Landing page call-to-action (CTA) buttons
 
 #### keys
 
-`CATALOGUE_LANDING_COHORTS_CTA`
-
-`CATALOGUE_LANDING_NETWORKS_CTA`
-
-`CATALOGUE_LANDING_VARIABLES_CTA`
+The columns `cta1`, `cta2` and `cta3` in the `Catalogues` table.
 
 #### description
 
-The label shown on landing CTA element for each of the main sections
+Each catalogue chooses up to three buttons for its landing page. Each column holds one term of the table `Catalogue CTAs` in the schema `CatalogueOntologies`. The page shows one card per filled slot, in slot order. A chosen button shows even when its listing has 0 rows.
+
+The `label` of a term is the card title and the button text. The `definition` of a term is the card text. To change the wording of a button, edit these two fields in the term.
+
+What a term does depends on its `name`:
+
+- `Collections`, `Networks` and `Variables` link to `/<catalogue>/collections`, `/<catalogue>/networks` and `/<catalogue>/variables`. The card shows the row count.
+- `Aggregates` opens `/Aggregates/aggregates/#/` in a new tab. The card shows no count.
+- A term named like a term of `Resource types` (for example `Cohort study`, `Data source` or `Databank`) links to the collections page, filtered on that type. The card shows the number of collections of that type in this catalogue.
+- Any other term renders the message "Unknown CTA option <name>" in place of a card.
+
+#### order
+
+The landing page picks its buttons in this order, and uses the first level that applies:
+
+1. The catalogue's own slots, if at least one of them is filled.
+2. The slots of the `Catalogues` row with `main catalogue` = true. If several rows have it, the first by `id` counts.
+3. Collections, Networks and Variables. Each shows only when its count is above 0.
+
+The page `/all` has no catalogue of its own, so it starts at level 2.
+
+#### single mode
+
+Single mode is on when the runtime config `cohortOnly` is true (environment variable `NUXT_PUBLIC_COHORT_ONLY`) or when the URL has `?cohort-only=true`. In single mode the landing page ignores the slots of the catalogue itself. It shows the slots of the main catalogue, or Collections alone when those are empty. Collections alone is hidden when it has 0 rows.
+
+`cohortOnly` still controls the header menu in the same way as before: it hides Networks, Variables, Other catalogues and Add data, and adds Introduction and About.
 
 #### default
 
-"Cohorts", "Networks", "Variables"
+Collections, Networks and Variables, each shown only when its count is above 0. The card texts are "Data & sample collections", "Networks & Consortia" and "Harmonised variables".
 
-### Landing page call-to-action (CTA) descriptions
+### Upgrade to 9.5.0: what to do per situation
 
-#### keys
+Update the model and load the ontologies in the same maintenance window as the app, as the version table below says. Then follow the steps that match your server.
 
-`CATALOGUE_LANDING_COHORTS_TEXT`
+#### The server uses cohortOnly
 
-`CATALOGUE_LANDING_NETWORKS_TEXT`
+Before 9.5.0, single mode showed Collections alone. To keep that page, do nothing, as long as no `Catalogues` row with `main catalogue` = true has `cta1` to `cta3` filled. To show other buttons in single mode, fill `cta1` to `cta3` on the main catalogue row. Slots on other catalogues have no effect in single mode.
 
-`CATALOGUE_LANDING_VARIABLES_TEXT`
+#### The server changed the CTA text settings
 
-#### description
+The page no longer reads the settings that start with `CATALOGUE_LANDING_`, continue with `COHORTS`, `NETWORKS`, `VARIABLES` or `DATASOURCES`, and end with `_CTA` or `_TEXT`. For each setting you changed:
 
-The descriptive text shown underneath each CTA element
+1. Open the matching term in `Catalogue CTAs`. The settings for cohorts match the term `Collections`. The settings for networks and variables match `Networks` and `Variables`. The settings for data sources match `Data source`.
+2. Copy the `_CTA` value into the `label` of the term, and the `_TEXT` value into the `definition`.
+3. Delete the setting.
 
-#### default
+#### The server has several catalogues and wants the same buttons on all of them
 
-- `CATALOGUE_LANDING_COHORTS_TEXT`: "A complete overview of all cohorts and biobanks."
-- `CATALOGUE_LANDING_NETWORKS_TEXT`: "Collaborations of multiple institutions and/or cohorts with a common objective."
-- `CATALOGUE_LANDING_VARIABLES_TEXT`: "A complete overview of available variables."
+Fill `cta1` to `cta3` on the row with `main catalogue` = true, and leave the slots of the other catalogues empty. A catalogue that fills its own slots overrides this choice.
+
+#### The server shows the FORCE-NEN catalogue
+
+The Aggregates button no longer depends on the id of the network. The data manager of FORCE-NEN sets `cta1` to Collections, `cta2` to Variables and `cta3` to Aggregates. Until then the Aggregates button does not show.
+
+#### The server has not updated its model
+
+The landing page asks for `cta1` to `cta3` only when the `Catalogues` table has all three columns. Without them, the page does not break and shows the default buttons: Collections, Networks and Variables, each when its count is above 0. Two things change at once:
+
+- The FORCE-NEN catalogue loses its Aggregates button until you update the model, load the ontologies and fill its slots.
+- A site that changed the CTA text settings loses that wording and shows the default text. The page no longer reads those settings.
 
 ### Landing page information cards
 
@@ -274,3 +306,4 @@ Note that the list only goes back to the most recent breaking change, i.e. the m
 | 9.2.0   | Edits to data model for hricore v2.1.0 compatbility. Add Provenance table and changes to semantics. Variables.format to enum. To update reload updated molgenis.csv to catalogue and staging schemas or update in schema editor                                                                                                                                                         |
 | 9.3.0   | Delete 'Contacts.statement of consent personal data', add a disclaimer note. To update download staging areas with UMCGCohortsStaging profile and reupload with updated molgenis.csv                                                                                                                                                         |
 | 9.4.0   | Add imaging metadata attributes and ontology look-ups. To update reload updated molgenis.csv to catalogue and staging schemas.                                                                                                                                                         |
+| 9.5.0   | Add 'Catalogues.cta1' to 'cta3' and the ontology 'Catalogue CTAs'. Add the resource types 'Data source' and 'Databank'. To update reload updated molgenis.csv to catalogue schemas or update in schema editor, then load 'Catalogue CTAs.csv' and 'Resource types.csv' into CatalogueOntologies. See [upgrade to 9.5.0](#upgrade-to-950-what-to-do-per-situation). |
