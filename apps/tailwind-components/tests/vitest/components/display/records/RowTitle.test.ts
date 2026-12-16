@@ -96,4 +96,23 @@ describe("records/RowTitle.vue", () => {
       expect(wrapper.find("a").exists()).toBe(false);
     }
   );
+  it.each<[IColumn["columnType"], IRow["v"]]>([
+    ["TEXT", "long text"],
+    ["STRING_ARRAY", ["a", "b"]],
+    ["ONTOLOGY", { name: "term" }],
+    ["HYPERLINK", "https://x.org"],
+    ["EMAIL", "a@b.org"],
+    ["FILE", { id: "f1" }],
+  ])(
+    "does not wrap a %s title, which may draw its own control",
+    (columnType, v) => {
+      const wrapper = mountTitle({
+        row: { v },
+        column: { id: "v", label: "V", columnType },
+        rowClick: vi.fn(),
+      });
+
+      expect(wrapper.find("button.text-link").exists()).toBe(false);
+    }
+  );
 });

@@ -1,10 +1,10 @@
 import {
   isListDisplay,
-  type columnValue,
   type IColumn,
   type IRow,
 } from "../../../metadata-utils/src/types";
 import type { RecordHeading, RecordSectionGroup } from "../../types/record";
+import { isEmptyValue } from "./displayUtils";
 
 const TOP_SECTION_ID = "mg_top_of_form";
 
@@ -69,11 +69,4 @@ function newSection(id: string, label: string): RecordSectionGroup {
     fields: [],
     headings: [],
   };
-}
-
-function isEmptyValue(value: columnValue): boolean {
-  if (value === null || value === undefined || value === "") {
-    return true;
-  }
-  return Array.isArray(value) && value.length === 0;
 }
