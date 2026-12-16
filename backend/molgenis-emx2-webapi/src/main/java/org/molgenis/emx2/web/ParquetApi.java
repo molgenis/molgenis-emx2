@@ -1,6 +1,5 @@
 package org.molgenis.emx2.web;
 
-import static org.molgenis.emx2.web.ApiUtils.*;
 import static org.molgenis.emx2.web.Constants.ACCEPT_PARQUET;
 
 import io.javalin.Javalin;
@@ -38,10 +37,12 @@ public final class ParquetApi {
     ctx.contentType(ACCEPT_PARQUET);
     ctx.header("Content-Disposition", "attachment; filename=\"" + filename(table) + "\"");
 
-    Query query = requestedTableQuery(ctx, table);
+    Query query = ApiUtils.requestedTableQuery(ctx, table);
     List<String> downloadColumns =
         DownloadColumns.resolve(
-            table.getMetadata(), requestedColumns(ctx), includeSystemColumns(ctx));
+            table.getMetadata(),
+            ApiUtils.requestedColumns(ctx),
+            ApiUtils.includeSystemColumns(ctx));
 
     try (TempFile tmp = new TempFile(table.getName() + PARQUET_EXTENSION)) {
       TableStore store =
