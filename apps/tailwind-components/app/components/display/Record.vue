@@ -216,7 +216,7 @@ const lists = computed(() => {
 
 function listTitle(column: IColumn): Partial<ITitle> {
   const titleTemplate = column.refLabel ?? column.refLabelDefault;
-  return titleTemplate ? { titleTemplate, titleLabel: column.label } : {};
+  return titleTemplate ? { titleTemplate, titleHeader: column.label } : {};
 }
 
 function rowClick(column: IColumn): ((row: IRow) => void) | undefined {

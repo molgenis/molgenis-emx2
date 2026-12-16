@@ -15,7 +15,7 @@ export interface RecordList {
   filter: Record<string, unknown>;
   pageSize: number;
   titleTemplate?: string;
-  titleLabel?: string;
+  titleHeader?: string;
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
 }

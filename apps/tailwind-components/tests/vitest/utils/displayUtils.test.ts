@@ -10,7 +10,7 @@ function column(overrides: Partial<IColumn> & Pick<IColumn, "id">): IColumn {
   };
 }
 
-const fallbackTitle: ITitle = { titleTemplate: "${id}", titleLabel: "Id" };
+const fallbackTitle: ITitle = { titleTemplate: "${id}", titleHeader: "Id" };
 
 describe("resolveDisplay", () => {
   test("with no config, builds every slot from structural metadata alone", () => {
@@ -65,7 +65,7 @@ describe("resolveDisplay", () => {
 
     expect(result).toMatchObject({
       titleTemplate: "${name}",
-      titleLabel: "name",
+      titleHeader: "name",
     });
     expect(result.subtitleColumn?.id).toEqual("tagline");
     expect(result.descriptionColumn?.id).toEqual("about");
@@ -100,7 +100,7 @@ describe("resolveDisplay", () => {
 
     expect(result).toMatchObject({
       titleTemplate: "${name}",
-      titleLabel: "name",
+      titleHeader: "name",
     });
     expect(result.descriptionColumn).toBeUndefined();
     expect(result.detailColumns).toEqual([]);
@@ -215,7 +215,7 @@ describe("resolveDisplay", () => {
   ])(
     "without a TITLE column, the title of a table with %s is the row label, not a key column",
     (_, columns) => {
-      const title = { titleTemplate: "${a}", titleLabel: "A" };
+      const title = { titleTemplate: "${a}", titleHeader: "A" };
       const result = resolveDisplay(columns, title);
 
       expect(result).toMatchObject(title);
@@ -238,12 +238,12 @@ describe("resolveDisplay", () => {
 
     expect(result).toMatchObject({
       titleTemplate: "${owner.firstName} ${owner.lastName}",
-      titleLabel: "Owner",
+      titleHeader: "Owner",
     });
   });
 
   test("a TITLE column of many values gives way to the row label", () => {
-    const title = { titleTemplate: "${tags}", titleLabel: "Tags" };
+    const title = { titleTemplate: "${tags}", titleHeader: "Tags" };
     const result = resolveDisplay(
       [column({ id: "tags", columnType: "REF_ARRAY", display: "TITLE" })],
       title

@@ -19,7 +19,7 @@ export interface ResolvedDisplay extends ITitle {
 
 export interface ITitle {
   titleTemplate: string;
-  titleLabel: string;
+  titleHeader: string;
 }
 
 const MAX_DETAIL_COLUMNS = 5;
@@ -58,7 +58,7 @@ export function titleOfColumns(columns: IColumn[]): ITitle | undefined {
   const column = columns.find((column) => column.display === "TITLE");
   const template = column && columnTemplate(column);
   return column && template
-    ? { titleTemplate: template, titleLabel: column.label || column.id }
+    ? { titleTemplate: template, titleHeader: column.label || column.id }
     : undefined;
 }
 

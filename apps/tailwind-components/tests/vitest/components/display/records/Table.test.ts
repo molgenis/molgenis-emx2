@@ -27,7 +27,7 @@ describe("records/Table.vue", () => {
       props: {
         rows,
         titleTemplate: "${name}",
-        titleLabel: "Name",
+        titleHeader: "Name",
         columns: [ageColumn],
       },
     });
@@ -43,7 +43,7 @@ describe("records/Table.vue", () => {
       props: {
         rows,
         titleTemplate: "${name}",
-        titleLabel: "Name",
+        titleHeader: "Name",
         columns: [ageColumn],
       },
     });
@@ -67,7 +67,7 @@ describe("records/Table.vue", () => {
       props: {
         rows,
         titleTemplate: "${name}",
-        titleLabel: "Name",
+        titleHeader: "Name",
         columns: [ageColumn],
         linkTo: (row: IRow) => `/records/${row.name}`,
       },
@@ -91,7 +91,7 @@ describe("records/Table.vue", () => {
       props: {
         rows,
         titleTemplate: "${name}",
-        titleLabel: "Name",
+        titleHeader: "Name",
         columns: [ageColumn],
       },
     });
@@ -104,7 +104,7 @@ describe("records/Table.vue", () => {
       props: {
         rows,
         titleTemplate: "${name}",
-        titleLabel: "Name",
+        titleHeader: "Name",
         columns: [ageColumn],
       },
     });

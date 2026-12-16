@@ -228,7 +228,7 @@ describe("Records.vue", () => {
         columns,
       };
       fetchTableMetadataMock.mockResolvedValue(table);
-      const title = { titleTemplate: "${name} (${age})", titleLabel: "Birds" };
+      const title = { titleTemplate: "${name} (${age})", titleHeader: "Birds" };
       const labelled = mount(Records, {
         props: { schemaId: "test-schema", tableId: "pet", ...title },
       });

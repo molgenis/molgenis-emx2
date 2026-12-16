@@ -438,7 +438,7 @@ function linkTo(row: IRow): string {
 const resolvedFixtureDisplay = computed(() =>
   resolveDisplay(displayedFixtureColumns.value, {
     titleTemplate: "${name}",
-    titleLabel: "Name",
+    titleHeader: "Name",
   })
 );
 
@@ -677,7 +677,7 @@ const SURFACES: SurfaceDemo[] = [
               v-if="layoutOption === 'TABLE'"
               :rows="fixtureRows"
               :titleTemplate="resolvedFixtureDisplay.titleTemplate"
-              :titleLabel="resolvedFixtureDisplay.titleLabel"
+              :titleHeader="resolvedFixtureDisplay.titleHeader"
               :columns="resolvedFixtureDisplay.detailColumns"
               :linkTo="linkTo"
             />

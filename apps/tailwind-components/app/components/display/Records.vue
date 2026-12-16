@@ -27,7 +27,7 @@ const props = withDefaults(
     rowClick?: (row: IRow) => void;
     showEmpty?: boolean;
     titleTemplate?: string;
-    titleLabel?: string;
+    titleHeader?: string;
   }>(),
   {
     display: "TABLE",
@@ -115,7 +115,7 @@ const { data, error } = useAsyncData(
       columns,
       tableTitle: {
         titleTemplate: table.rowLabelTemplate ?? "",
-        titleLabel: table.label,
+        titleHeader: table.label,
       },
       rows: response.rows,
       count: response.count,
@@ -138,8 +138,11 @@ const fetchedColumns = computed(() => data.value?.columns ?? []);
 // Before the table has loaded there are no rows to title.
 const title = computed<ITitle>(() =>
   props.titleTemplate
-    ? { titleTemplate: props.titleTemplate, titleLabel: props.titleLabel ?? "" }
-    : data.value?.tableTitle ?? { titleTemplate: "", titleLabel: "" }
+    ? {
+        titleTemplate: props.titleTemplate,
+        titleHeader: props.titleHeader ?? "",
+      }
+    : data.value?.tableTitle ?? { titleTemplate: "", titleHeader: "" }
 );
 
 const resolvedDisplay = computed(() =>
@@ -216,7 +219,7 @@ function onPageUpdate(page: number) {
       v-if="display === 'TABLE'"
       :rows="fetchedRows"
       :titleTemplate="resolvedDisplay.titleTemplate"
-      :titleLabel="resolvedDisplay.titleLabel"
+      :titleHeader="resolvedDisplay.titleHeader"
       :columns="resolvedDisplay.detailColumns"
       :linkTo="linkTo"
       :rowClick="rowClick"
