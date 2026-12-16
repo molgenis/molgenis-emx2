@@ -1,8 +1,5 @@
-import type { Ref } from "vue";
+import { ref, watch, type Ref } from "vue";
 import type { Task, TaskStatus } from "../../../metadata-utils/src/types";
-
-const taskPollingFields =
-  "{ id, description, status, subTasks { id, description, status } }";
 
 interface TaskPollingResponse {
   status: TaskStatus;
@@ -11,45 +8,30 @@ interface TaskPollingResponse {
 }
 
 export const useTask = (schemaId: string, taskId: string) => {
-  function pollStatus(
+  async function pollStatus(
     status: Ref<TaskStatus>,
     interval: number = 2000
   ): Promise<TaskPollingResponse> {
-    return new Promise((resolve, reject) => {
-      const checkStatus = async () => {
-        try {
-          const response = await $fetch(`/${schemaId}/graphql`, {
-            method: "POST",
-            body: {
-              query: `query { _tasks(id:"${taskId}") ${taskPollingFields} }`,
-            },
-          });
-
-          if (!response.data._tasks[0]?.status) {
-            status.value = "UNKNOWN";
-            reject(new Error("Task status not found"));
-            return;
-          } else {
-            status.value = response.data._tasks[0].status;
-          }
-
-          if (FINAL_STATUSES.includes(status.value)) {
-            resolve({
-              status: status.value,
-              description: response.data._tasks[0].description,
-            });
-          } else if (status.value === "RUNNING" || status.value === "WAITING") {
-            setTimeout(checkStatus, interval);
-          } else {
-            reject(new Error(`Task failed with status: ${status.value}`));
-          }
-        } catch (error) {
-          reject(error);
-        }
-      };
-
-      checkStatus();
-    });
+    const task = ref<Task | null>(null);
+    const stopSyncingStatus = watch(
+      task,
+      (current) => {
+        if (current) status.value = current.status;
+      },
+      { flush: "sync" }
+    );
+    try {
+      const finalTask = await monitor(task, interval).finished;
+      if (!FINAL_STATUSES.includes(finalTask.status)) {
+        throw new Error(`Task failed with status: ${finalTask.status}`);
+      }
+      return { status: finalTask.status, description: finalTask.description };
+    } catch (error) {
+      if (!task.value) status.value = "UNKNOWN";
+      throw error;
+    } finally {
+      stopSyncingStatus();
+    }
   }
 
   function monitor(
@@ -58,8 +40,10 @@ export const useTask = (schemaId: string, taskId: string) => {
   ): { stop: () => void; finished: Promise<Task> } {
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
+    let rejectFinished: (reason: Error) => void = () => {};
 
     const finished = new Promise<Task>((resolve, reject) => {
+      rejectFinished = reject;
       const fetchTask = async () => {
         if (stopped) return;
         try {
@@ -72,16 +56,17 @@ export const useTask = (schemaId: string, taskId: string) => {
               },
             }
           );
+          if (stopped) return;
           const current = response.data._tasks[0];
-          if (!current) {
+          if (!current?.status) {
             reject(new Error(`Task with id '${taskId}' not found`));
             return;
           }
           task.value = current;
-          if (FINAL_STATUSES.includes(current.status)) {
-            resolve(current);
-          } else if (!stopped) {
+          if (ACTIVE_STATUSES.includes(current.status)) {
             timeoutId = setTimeout(fetchTask, interval);
+          } else {
+            resolve(current);
           }
         } catch (error) {
           reject(error);
@@ -93,6 +78,7 @@ export const useTask = (schemaId: string, taskId: string) => {
     function stop() {
       stopped = true;
       if (timeoutId) clearTimeout(timeoutId);
+      rejectFinished(new Error(`Stopped monitoring task '${taskId}'`));
     }
 
     return { stop, finished };
@@ -104,6 +90,7 @@ export const useTask = (schemaId: string, taskId: string) => {
   };
 };
 
+const ACTIVE_STATUSES: TaskStatus[] = ["WAITING", "RUNNING"];
 const FINAL_STATUSES: TaskStatus[] = ["COMPLETED", "ERROR", "CANCELLED"];
 
 const taskTreeFields = buildTaskTreeFields(5);

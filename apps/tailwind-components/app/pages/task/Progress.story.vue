@@ -108,7 +108,9 @@ onBeforeUnmount(stopSimulation);
   <div class="flex flex-col gap-8">
     <section>
       <h3 class="text-heading-lg mb-2">All statuses</h3>
-      <TaskProgress :task="allStatuses" />
+      <ul class="list-none">
+        <TaskProgress :task="allStatuses" />
+      </ul>
     </section>
 
     <section>
@@ -121,10 +123,9 @@ onBeforeUnmount(stopSimulation);
         class="mb-4"
         @click="startSimulation"
       />
-      <TaskProgress
-        v-if="simulatedTask && !modalVisible"
-        :task="simulatedTask"
-      />
+      <ul v-if="simulatedTask && !modalVisible" class="list-none">
+        <TaskProgress :task="simulatedTask" />
+      </ul>
     </section>
 
     <section>

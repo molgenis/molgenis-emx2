@@ -111,6 +111,7 @@ function createUploadRequest(upload: File): Promise<UploadResponse> | null {
       $fetch<UploadResponse>(`/${schema}/api/${extension}?async=true`, {
         baseURL: "/",
         method: "POST",
+        responseType: "json",
         body,
         headers: { fileName: nameParts[0] ?? "" },
       })
@@ -213,47 +214,49 @@ onBeforeUnmount(() => stopMonitor?.());
       :success="success"
     />
 
-    <div v-if="importRunning" class="mb-2">
-      <Message id="import-running">
-        <span class="grow ml-2"
-          >Import of {{ importFileName }} is running.</span
-        >
-        <Button
-          type="outline"
-          size="tiny"
-          label="Show progress"
-          @click="progressVisible = true"
-        />
-      </Message>
-    </div>
-
-    <div v-else-if="importFinished" class="mb-2">
-      <Message
-        id="import-finished"
-        :valid="!importFailed"
-        :invalid="importFailed"
-      >
-        <span class="grow ml-2">
-          Import of {{ importFileName }}
-          {{ importFailed ? "failed" : "completed" }}.
-        </span>
-        <div class="flex items-center gap-2">
+    <div role="status">
+      <div v-if="importRunning" class="mb-2">
+        <Message id="import-running">
+          <span class="grow ml-2"
+            >Import of {{ importFileName }} is running.</span
+          >
           <Button
             type="outline"
             size="tiny"
-            label="Show details"
+            label="Show progress"
             @click="progressVisible = true"
           />
-          <Button
-            type="inline"
-            size="tiny"
-            icon="cross"
-            iconOnly
-            label="Dismiss"
-            @click="resetImport"
-          />
-        </div>
-      </Message>
+        </Message>
+      </div>
+
+      <div v-else-if="importFinished" class="mb-2">
+        <Message
+          id="import-finished"
+          :valid="!importFailed"
+          :invalid="importFailed"
+        >
+          <span class="grow ml-2">
+            Import of {{ importFileName }}
+            {{ importFailed ? "failed" : "completed" }}.
+          </span>
+          <div class="flex items-center gap-2">
+            <Button
+              type="outline"
+              size="tiny"
+              label="Show details"
+              @click="progressVisible = true"
+            />
+            <Button
+              type="inline"
+              size="tiny"
+              icon="cross"
+              iconOnly
+              label="Dismiss"
+              @click="resetImport"
+            />
+          </div>
+        </Message>
+      </div>
     </div>
 
     <ContentBlock class="mt-1" title="Upload">

@@ -49,7 +49,9 @@ watch(visible, (isVisible) => {
       <Message v-if="success" :id="`${id}-success`" valid>
         {{ success }}
       </Message>
-      <TaskProgress v-if="task" :task="task" />
+      <ul v-if="task" class="list-none">
+        <TaskProgress :task="task" />
+      </ul>
       <div v-else-if="!done" class="flex items-center gap-3" role="status">
         <BaseIcon name="progress-activity" class="animate-spin" />
         <span>{{ loadingText }}</span>
@@ -60,8 +62,7 @@ watch(visible, (isVisible) => {
         <Button
           type="primary"
           size="small"
-          :label="done ? 'Done' : 'Running...'"
-          :disabled="!done"
+          :label="done ? 'Done' : 'Close'"
           @click="visible = false"
         />
       </menu>

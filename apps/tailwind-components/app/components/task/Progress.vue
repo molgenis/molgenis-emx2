@@ -33,25 +33,23 @@ const statusClass = computed(
 </script>
 
 <template>
-  <ul class="list-none">
-    <li>
-      <div class="flex items-start gap-2 py-0.5" :class="statusClass">
-        <BaseIcon
-          :name="icon"
-          :width="18"
-          class="flex-none mt-0.5"
-          :class="{ 'animate-spin': task.status === 'RUNNING' }"
-        />
-        <span class="sr-only">{{ task.status.toLowerCase() }}:</span>
-        <span>{{ task.description }}</span>
-      </div>
-      <div v-if="task.subTasks?.length" class="pl-6">
-        <TaskProgress
-          v-for="(subTask, index) in task.subTasks"
-          :key="subTask.id ?? index"
-          :task="subTask"
-        />
-      </div>
-    </li>
-  </ul>
+  <li>
+    <div class="flex items-start gap-2 py-0.5" :class="statusClass">
+      <BaseIcon
+        :name="icon"
+        :width="18"
+        class="flex-none mt-0.5"
+        :class="{ 'animate-spin': task.status === 'RUNNING' }"
+      />
+      <span class="sr-only">{{ task.status.toLowerCase() }}:</span>
+      <span>{{ task.description }}</span>
+    </div>
+    <ul v-if="task.subTasks?.length" class="list-none pl-6">
+      <TaskProgress
+        v-for="(subTask, index) in task.subTasks"
+        :key="subTask.id ?? index"
+        :task="subTask"
+      />
+    </ul>
+  </li>
 </template>
