@@ -491,7 +491,7 @@ interface Permissions {
                       @update:modelValue="toggleRowSelection(row)"
                     />
                     <div
-                      class="[--text-color-button-inline:var(--text-color-table-row)] absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1"
+                      class="absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1 [&_button]:text-table-row"
                     >
                       <slot name="row-action" :row="row" />
                     </div>
