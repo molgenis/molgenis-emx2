@@ -3097,10 +3097,9 @@ class TestGraphqlCube {
             column("subpopulations").setType(REF_ARRAY).setRefTable("Subpopulations")),
         table(
             "Participant protocols",
-            column("id").setPkey(),
-            column("participant").setType(REF).setRefTable("Participants"),
-            column("protocol").setType(REF).setRefTable("Protocols"),
-            column("collection event").setType(REF).setRefTable("Collection events")));
+            column("participant").setType(REF).setRefTable("Participants").setPkey(),
+            column("protocol").setType(REF).setRefTable("Protocols").setPkey(),
+            column("collection event").setType(REF).setRefTable("Collection events").setPkey()));
     schema
         .getTable("Participants")
         .getMetadata()
@@ -3157,15 +3156,7 @@ class TestGraphqlCube {
 
   private static org.molgenis.emx2.Row participantProtocol(
       String participant, String protocol, String event) {
-    return row(
-        "id",
-        participant + "-" + protocol + "-" + event,
-        "participant",
-        participant,
-        "protocol",
-        protocol,
-        "collection event",
-        event);
+    return row("participant", participant, "protocol", protocol, "collection event", event);
   }
 
   private static Map<String, Integer> participantsPer(

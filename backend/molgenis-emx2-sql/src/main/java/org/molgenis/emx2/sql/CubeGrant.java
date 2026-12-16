@@ -268,22 +268,29 @@ public final class CubeGrant {
     return level == Level.VIEWER || isOpen() && isViewable(database, column.getTable());
   }
 
-  /** The key of a table that is not open is row identity: below Viewer it is never offered. */
+  /**
+   * The key of a table that is not open is row identity: below Viewer it is never offered. A key
+   * column that is a link is no identity: the table it leads to decides, as for any link.
+   */
   public boolean isIdentity(Column column) {
-    return column.isPrimaryKey() && !isOpen(column);
+    return column.isPrimaryKey()
+        && SqlCubeQuery.kindOf(column) != SqlCubeQuery.Kind.LINK
+        && !isOpen(column);
   }
 
   /**
-   * What a column is at this node. Decided in this order: a key is identity and reads as a label,
-   * whatever its type, except that at Viewer a key that is a link or an enum or boolean keeps its
-   * kind; then the kind of the column; an ontology table also offers its columns that have no kind.
+   * What a column is at this node. Decided in this order: a key that is no link is identity and
+   * reads as a label, whatever its type, except that at Viewer a key that is an enum or boolean
+   * keeps its kind; then the kind of the column; an ontology table also offers its columns that
+   * have no kind.
    */
   public SqlCubeQuery.Kind kindAt(Column column) {
     SqlCubeQuery.Kind kind = SqlCubeQuery.kindOf(column);
     if (!isOntology(column.getTable())
         && column.isPrimaryKey()
         && !column.isSystemColumn()
-        && (!isOpen(column) || kind != SqlCubeQuery.Kind.LINK && kind != SqlCubeQuery.Kind.VALUE)) {
+        && kind != SqlCubeQuery.Kind.LINK
+        && (!isOpen(column) || kind != SqlCubeQuery.Kind.VALUE)) {
       return SqlCubeQuery.Kind.LABEL;
     }
     if (kind == SqlCubeQuery.Kind.NONE

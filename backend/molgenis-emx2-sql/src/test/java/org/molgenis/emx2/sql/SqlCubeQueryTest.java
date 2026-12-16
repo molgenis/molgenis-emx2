@@ -259,7 +259,7 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void belowViewer_aKeyThatIsAnOntologyRefIsStillIdentityOfItsOwnTable() {
+  void belowViewer_aKeyThatIsAnOntologyRefIsALinkLikeAnyOther_andTheFloorHidesSingleRows() {
     String root =
         jsonAs(AGGREGATOR_USER, KEYS, "Sites", q -> q.select(s("code", s(NAME)), s("_count")));
     String viaRef =
@@ -276,12 +276,9 @@ class SqlCubeQueryTest {
             q ->
                 q.select(s("_count"), s("mode"))
                     .where(f("site", f("code", f(NAME, Operator.EQUALS, "k3")))));
-    assertTrue(root.startsWith(REFUSED), root);
-    assertTrue(viaRef.startsWith(REFUSED), viaRef);
-    assertTrue(inFilter.startsWith(REFUSED), inFilter);
-    assertFalse(
-        jsonAs(AGGREGATOR_USER, KEYS, "Trips", q -> q.select(s("_count"), s("mode")))
-            .startsWith(REFUSED));
+    assertEquals("{\"Sites_cube\":[]}", root);
+    assertTrue(viaRef.contains("k3") && !viaRef.contains("k1"), viaRef);
+    assertFalse(inFilter.startsWith(REFUSED), inFilter);
   }
 
   @Test
