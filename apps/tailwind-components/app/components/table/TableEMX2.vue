@@ -33,6 +33,7 @@
     :selectedRows="selectedRows"
     :sortedVisibleColumns="sortedVisibleColumns"
     :tableMetadata="tableMetadata"
+    :rowActions="rowActions"
     @update:settings="handleUpdateSettings"
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
@@ -106,56 +107,6 @@
           truncateControl?.showConfirmationModal();
         "
       />
-    </template>
-
-    <template #row-action="{ row }">
-      <div
-        class="absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1"
-      >
-        <Button
-          v-if="canDeleteRow(row)"
-          :id="`delete-button-${row._rowIdString}`"
-          :icon-only="true"
-          type="inline"
-          icon="trash"
-          label="delete"
-          @click="onShowDeleteModal(row)"
-          :aria-controls="`table-emx2-${schemaId}-${tableId}-modal-delete`"
-          aria-haspopup="dialog"
-          :aria-expanded="showDeleteModal"
-        >
-          {{ row._rowIdString }}
-        </Button>
-        <Button
-          v-if="canEditRow(row)"
-          :id="`edit-button-${row._rowIdString}`"
-          :icon-only="true"
-          type="inline"
-          icon="edit"
-          label="edit"
-          @click="onShowEditModal(row)"
-          :aria-controls="`table-emx2-${schemaId}-${tableId}-modal-edit`"
-          aria-haspopup="dialog"
-          :aria-expanded="showEditModal"
-        >
-          {{ row._rowIdString }}
-        </Button>
-        <Button
-          v-if="canCloneRow(row)"
-          :id="`copy-button-${row._rowIdString}`"
-          :icon-only="true"
-          type="inline"
-          icon="copy"
-          label="copy"
-          @click="onShowEditModal(row, true)"
-          :aria-controls="`table-emx2-${schemaId}-${tableId}-modal-copy`"
-          aria-haspopup="dialog"
-          :aria-expanded="showEditModal"
-        >
-          {{ row._rowIdString }}
-        </Button>
-        <slot name="additional-row-actions" :row="row" />
-      </div>
     </template>
   </TableInteractive>
 
@@ -244,6 +195,7 @@ import type {
 } from "../../../../metadata-utils/src/types";
 import type {
   cellPayload,
+  IRowActionItem,
   TableColumn,
   ITableSettings,
 } from "../../../types/types";
@@ -295,6 +247,7 @@ const props = withDefaults(
     hideSearch?: boolean;
     enableFilters?: boolean;
     useStickyHeader?: boolean;
+    additionalRowActions?: (row: TableRow) => IRowActionItem[];
   }>(),
   {
     canInsert: () => false,
@@ -622,6 +575,42 @@ function handleSearchRequest(search: string) {
 function handleCellClicked(payload: cellPayload) {
   cellDetailPayload.value = payload;
   showModal.value = true;
+}
+
+function rowActions(row: TableRow): IRowActionItem[] {
+  return [
+    ...(canEditRow(row)
+      ? [
+          {
+            id: `edit-button-${row._rowIdString}`,
+            label: "Edit",
+            icon: "edit",
+            onSelect: () => onShowEditModal(row),
+          },
+        ]
+      : []),
+    ...(canCloneRow(row)
+      ? [
+          {
+            id: `copy-button-${row._rowIdString}`,
+            label: "Copy",
+            icon: "copy",
+            onSelect: () => onShowEditModal(row, true),
+          },
+        ]
+      : []),
+    ...(props.additionalRowActions?.(row) ?? []),
+    ...(canDeleteRow(row)
+      ? [
+          {
+            id: `delete-button-${row._rowIdString}`,
+            label: "Delete",
+            icon: "trash",
+            onSelect: () => onShowDeleteModal(row),
+          },
+        ]
+      : []),
+  ];
 }
 
 function onShowDeleteModal(row: TableRow) {

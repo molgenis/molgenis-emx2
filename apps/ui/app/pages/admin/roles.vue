@@ -12,6 +12,7 @@ import TableInteractive from "../../../../tailwind-components/app/components/tab
 import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
 import type {
   cellPayload,
+  IRowActionItem,
   ITableSettings,
 } from "../../../../tailwind-components/types/types.ts";
 import DeleteRoleConfirmation from "../../components/DeleteRoleConfirmation.vue";
@@ -188,9 +189,28 @@ function rowToRole(row: TableRow): CustomRole {
   return row as CustomRole;
 }
 
-function roleDisplayName(row: TableRow): string {
+function roleRowActions(row: TableRow): IRowActionItem[] {
   const role = rowToRole(row);
-  return `${role.role} (${role.schemaId})`;
+  return [
+    {
+      id: `edit-role-${row._rowIdString}`,
+      label: "Edit role",
+      icon: "edit",
+      onSelect: () => openRoleModal("edit", role),
+    },
+    {
+      id: `copy-role-${row._rowIdString}`,
+      label: "Copy role",
+      icon: "copy",
+      onSelect: () => openRoleModal("copy", role),
+    },
+    {
+      id: `delete-role-${row._rowIdString}`,
+      label: "Delete role",
+      icon: "trash",
+      onSelect: () => showDeleteRoleConfirmation(role),
+    },
+  ];
 }
 </script>
 
@@ -203,39 +223,13 @@ function roleDisplayName(row: TableRow): string {
     :selectedRows="selectedRows"
     :settings="tableSettings"
     :tableMetadata="tableMetadata"
+    :rowActions="roleRowActions"
     searchPlaceholder="Search roles"
     @update:settings="handleUpdateSettings"
     @cellClicked="handleCellClicked"
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
   >
-    <template #row-action="{ row }">
-      <Button
-        :id="`edit-role-${row._rowIdString}`"
-        iconOnly
-        type="inline"
-        icon="edit"
-        :label="`Edit role: ${roleDisplayName(row)}`"
-        @click="openRoleModal('edit', rowToRole(row))"
-      />
-      <Button
-        :id="`copy-role-${row._rowIdString}`"
-        iconOnly
-        type="inline"
-        icon="copy"
-        :label="`Copy role: ${roleDisplayName(row)}`"
-        @click="openRoleModal('copy', rowToRole(row))"
-      />
-      <Button
-        :id="`delete-role-${row._rowIdString}`"
-        iconOnly
-        type="inline"
-        icon="trash"
-        :label="`Delete role: ${roleDisplayName(row)}`"
-        @click="showDeleteRoleConfirmation(rowToRole(row))"
-      />
-    </template>
-
     <template #buttons>
       <Button
         id="create-role"
