@@ -29,13 +29,17 @@ Creating another schema from the template replaces the script and the extra file
 ## Run by hand
 
 An admin opens the Scripts page of the tasks app and clicks Submit on a row.
-Without parameters, the rows read `intercept_staging` and write `intercept` and `catalogue`.
-To use other schemas, type them in the Parameters field:
+The Parameters field starts with the row's template:
 
 ```
 --source intercept_staging --target intercept
---source intercept_staging --catalogue catalogue
+--source intercept_staging --catalogue catalogue-demo
 ```
+
+`catalogue-demo` is the schema the catalogue app shows on a demo or preview server.
+On another server, change it to that server's catalogue schema.
+Text after `#` is a comment.
+Without parameters, the rows read `intercept_staging` and write `intercept` and `catalogue`.
 
 Type `--help` to get the list of parameters in the job log.
 

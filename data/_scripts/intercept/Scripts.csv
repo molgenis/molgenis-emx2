@@ -8,4 +8,4 @@ INTERCEPT catalogue convert,python,"# Parameters: --source <staging schema> --ca
 from intercept.job import main
 
 main(catalogue=""catalogue"")
-",requests>=2.31,csv,intercept.zip,--source intercept_staging --catalogue catalogue  # the catalogue schema must exist, created from the DATA_CATALOGUE template
+",requests>=2.31,csv,intercept.zip,--source intercept_staging --catalogue catalogue-demo  # the catalogue schema must exist, created from the DATA_CATALOGUE template
