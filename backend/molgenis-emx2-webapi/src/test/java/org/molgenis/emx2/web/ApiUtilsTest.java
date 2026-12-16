@@ -1,6 +1,7 @@
 package org.molgenis.emx2.web;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.molgenis.emx2.web.Constants.INCLUDE_SYSTEM_COLUMNS;
 
@@ -15,7 +16,7 @@ class ApiUtilsTest {
 
   @Test
   void includeSystemColumnsTest() {
-    Context ctx = Mockito.mock(Context.class);
+    Context ctx = mock(Context.class);
     when(ctx.queryParam(INCLUDE_SYSTEM_COLUMNS)).thenReturn("true");
     assertTrue(ApiUtils.includeSystemColumns(ctx));
   }
@@ -49,7 +50,7 @@ class ApiUtilsTest {
     }
 
     private static Context contextWithMode(String mode) {
-      Context ctx = Mockito.mock(Context.class);
+      Context ctx = mock(Context.class);
       when(ctx.queryParam("mode")).thenReturn(mode);
       return ctx;
     }
