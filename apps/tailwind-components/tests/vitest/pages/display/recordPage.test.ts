@@ -241,7 +241,13 @@ describe("record page", () => {
 
     beforeEach(() => {
       fetchGraphqlMock.mockResolvedValue({
-        Collections: [{ id: "c1", organisationsInvolved: [{ code: "umcg" }] }],
+        Collections: [
+          {
+            id: "c1",
+            subpopulations: [{ name: "s1" }],
+            organisationsInvolved: [{ code: "umcg" }],
+          },
+        ],
       });
     });
 
@@ -277,6 +283,11 @@ describe("record page", () => {
 
       expect(wrapper.find("#record-error").exists()).toBe(false);
       expect(wrapper.findAll("dt").map((term) => term.text())).toContain("id");
+      expect(fetchTableDataMock).toHaveBeenCalledWith(
+        "demo",
+        "Subpopulations",
+        expect.anything()
+      );
       expect(fetchTableDataMock).not.toHaveBeenCalledWith(
         "other",
         "Organisations",

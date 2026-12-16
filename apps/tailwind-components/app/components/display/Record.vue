@@ -4,7 +4,6 @@ import { useAsyncData } from "#app";
 import {
   isColumnValueObject,
   type columnValue,
-  type columnValueObject,
   type IColumn,
   type IRow,
   type ITableMetaData,
@@ -26,7 +25,7 @@ import { recordTitle } from "../../utils/recordTitle";
 import type { RowLabel } from "../../utils/displayUtils";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
 import fetchMetadata from "../../composables/fetchMetadata";
-import fetchListSchemas from "../../composables/fetchListSchemas";
+import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import Legend from "../Legend.vue";
 import SidebarLayout from "./SidebarLayout.vue";
 import DisplayRecordSection from "./RecordSection.vue";
@@ -52,71 +51,123 @@ const props = withDefaults(
 
 const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
 
+interface TableRef {
+  schemaId: string;
+  tableId: string;
+}
+
+interface LoadedList {
+  target?: ITableMetaData;
+  filter: Record<string, unknown>;
+}
+
 // useId, not a random id: the key must match between server render and hydration.
 const instanceId = useId();
-const { data: metadata } = useAsyncData(
+const { data: loaded } = useAsyncData(
   () => `record-${instanceId}-${props.schemaId}-${props.tableId}`,
   async () => {
-    if (!props.schemaId || !props.tableId) {
+    const schemaId = props.schemaId;
+    const tableId = props.tableId;
+    if (!schemaId || !tableId) {
       return null;
     }
-    const schema = await fetchMetadata(props.schemaId);
-    return {
-      schema,
-      listSchemas: await fetchListSchemas(schema, props.tableId),
-    };
-  }
+    const ownTable = await findTable({ schemaId, tableId });
+    const loadedLists = await Promise.all(
+      props.columns.map(
+        async (column): Promise<[string, LoadedList | undefined]> => [
+          column.id,
+          await loadList(column, { schemaId, tableId }),
+        ]
+      )
+    );
+    return { ownTable, lists: Object.fromEntries(loadedLists) };
+  },
+  { watch: [() => props.row] }
 );
-const schema = computed(() => metadata.value?.schema);
 
-const ownTable = computed(() =>
-  schema.value?.tables.find((table) => table.id === props.tableId)
-);
+async function findTable(ref: TableRef): Promise<ITableMetaData | undefined> {
+  const schema = await fetchMetadata(ref.schemaId);
+  return schema.tables.find((table) => table.id === ref.tableId);
+}
+
+async function loadList(
+  column: IColumn,
+  own: TableRef
+): Promise<LoadedList | undefined> {
+  if (
+    !isListDisplay(column.display) ||
+    !column.refTableId ||
+    !column.refSchemaId
+  ) {
+    return undefined;
+  }
+  const ref = { schemaId: column.refSchemaId, tableId: column.refTableId };
+  try {
+    return {
+      target: await findTable(ref),
+      filter: await listFilter(column, ref, own),
+    };
+  } catch {
+    // A schema the visitor cannot read leaves the list as a plain value.
+    return undefined;
+  }
+}
+
+async function listFilter(
+  column: IColumn,
+  ref: TableRef,
+  own: TableRef
+): Promise<Record<string, unknown>> {
+  if (column.columnType === "REFBACK" && column.refBackId) {
+    const key = await getPrimaryKey(props.row, own.tableId, own.schemaId);
+    return { [column.refBackId]: { equals: [key] } };
+  }
+  const value = props.row[column.id];
+  const values: columnValue[] = Array.isArray(value) ? value : [value];
+  return {
+    _or: await Promise.all(
+      values
+        .filter((item) => item != null)
+        .map(async (item) =>
+          equalsFilter(
+            isColumnValueObject(item)
+              ? await getPrimaryKey(item, ref.tableId, ref.schemaId)
+              : item
+          )
+        )
+    ),
+  };
+}
+
+const ownTable = computed(() => loaded.value?.ownTable);
 
 const visibleColumns = computed(() =>
   props.columns.filter((column) => column.display !== "HIDDEN")
 );
-
-function listTable(column: IColumn): ITableMetaData | undefined {
-  const listSchema = isOwnSchema(column)
-    ? schema.value
-    : metadata.value?.listSchemas.find(
-        (candidate) => candidate.id === column.refSchemaId
-      );
-  return listSchema?.tables.find(
-    (candidate) => candidate.id === column.refTableId
-  );
-}
-
-function isOwnSchema(column: IColumn): boolean {
-  return column.refSchemaId === props.schemaId;
-}
 
 const sections = computed(() =>
   groupRecordSections(visibleColumns.value, props.row)
 );
 
 const lists = computed(() => {
+  const loadedLists = loaded.value?.lists ?? {};
   const resolved: Record<string, RecordList> = {};
-  const table = ownTable.value;
-  if (!table) {
-    return resolved;
-  }
   for (const column of visibleColumns.value) {
+    const list = loadedLists[column.id];
     if (
+      list &&
       isListDisplay(column.display) &&
       column.refTableId &&
-      column.refSchemaId &&
-      (isOwnSchema(column) || listTable(column))
+      column.refSchemaId
     ) {
       resolved[column.id] = {
         layout: column.display,
         schemaId: column.refSchemaId,
         tableId: column.refTableId,
-        filter: nestedFilter(column, table),
+        filter: list.filter,
         pageSize: NESTED_LIST_LIMIT,
         rowLabel: rowLabel(column),
-        linkTo: listLink(column),
+        linkTo: listLink(column, list.target),
         rowClick: rowClick(column),
       };
     }
@@ -136,53 +187,15 @@ function rowClick(column: IColumn): ((row: IRow) => void) | undefined {
     : undefined;
 }
 
-function listLink(column: IColumn): ((row: IRow) => string) | undefined {
+function listLink(
+  column: IColumn,
+  target: ITableMetaData | undefined
+): ((row: IRow) => string) | undefined {
   const route = props.config?.columns?.[column.id]?.route;
-  const target = listTable(column);
   const recordPath = props.recordPath;
-  return route && target && recordPath && isOwnSchema(column)
+  return route && target && recordPath && column.refSchemaId === props.schemaId
     ? (row) => nestedRecordLink(recordPath, column, route, target, row)
     : undefined;
-}
-
-function nestedFilter(
-  column: IColumn,
-  table: ITableMetaData
-): Record<string, unknown> {
-  if (column.columnType === "REFBACK" && column.refBackId) {
-    return { [column.refBackId]: { equals: [keyOf(props.row, table)] } };
-  }
-  const value = props.row[column.id];
-  if (value == null) {
-    return { _or: [] };
-  }
-  const values: columnValue[] = Array.isArray(value) ? value : [value];
-  const target = listTable(column);
-  return {
-    _or: values.map((item) =>
-      equalsFilter(
-        target && isColumnValueObject(item) ? keyOf(item, target) : item
-      )
-    ),
-  };
-}
-
-function keyOf(
-  value: columnValueObject,
-  table: ITableMetaData
-): Record<string, columnValue> {
-  return Object.fromEntries(
-    table.columns
-      .filter((candidate) => candidate.key === 1 && candidate.id in value)
-      .map((candidate) => {
-        const part = value[candidate.id];
-        const target = listTable(candidate);
-        return [
-          candidate.id,
-          target && isColumnValueObject(part) ? keyOf(part, target) : part,
-        ];
-      })
-  );
 }
 
 const recordSections = computed<RecordSection[]>(() =>

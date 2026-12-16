@@ -153,7 +153,10 @@ describe("a row in a nested list", () => {
     const other: ISchemaMetaData = {
       id: "other",
       label: "other",
-      tables: [table("Visit", "other", visitColumns)],
+      tables: [
+        table("Visit", "other", visitColumns),
+        table("Pet", "other", columns),
+      ],
     };
     const wrapper = mount(DisplayRecord, {
       props: {

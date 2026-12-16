@@ -228,6 +228,22 @@ describe("DisplayRecord nested lists", () => {
     );
   });
 
+  it("refilters the nested list when the record shows another row", async () => {
+    const wrapper = mountRecord([nameColumn, petsColumn], row);
+    await flushPromises();
+
+    await wrapper.setProps({ row: { ...row, name: "Bob" } });
+    await flushPromises();
+
+    expect(fetchTableDataMock).toHaveBeenLastCalledWith(
+      "test-schema",
+      "Pet",
+      expect.objectContaining({
+        filter: { owner: { equals: [{ name: "Bob" }] } },
+      })
+    );
+  });
+
   it("hides a column with the HIDDEN display from the record, label and value", async () => {
     const wrapper = mountRecord(
       [nameColumn, { ...speciesColumn, display: "HIDDEN" }, petsColumn],
@@ -453,7 +469,7 @@ describe("DisplayRecord nested lists", () => {
           friends: [{ name: "Bird 0" }, { name: "Bird 1" }],
         },
         tableId: "Owner",
-        schemaId: serve(schemaOf()),
+        schemaId: serve(schemaOf(petTable)),
         showTableOfContents: false,
       },
     });
