@@ -119,7 +119,7 @@ final class SqlCubeFilter {
       throw noLevel(column);
     }
     if (!grant.isViewer()) {
-      if (!allows(table, column, filter.getOperator(), grant, target)) {
+      if (!allows(column, filter.getOperator(), grant, target)) {
         throw refused(table, filter.getColumn());
       }
       if (isRange(column, filter.getOperator())) {
@@ -171,7 +171,7 @@ final class SqlCubeFilter {
    * node, an ontology or a lookup, takes any operator on its own columns.
    */
   private static boolean allows(
-      TableMetadata table, Column column, Operator operator, CubeGrant grant, CubeGrant target) {
+      Column column, Operator operator, CubeGrant grant, CubeGrant target) {
     if (column == null) {
       return grant.isOpen();
     }

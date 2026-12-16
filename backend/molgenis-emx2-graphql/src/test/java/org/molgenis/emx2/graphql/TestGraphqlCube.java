@@ -2532,6 +2532,10 @@ class TestGraphqlCube {
         table("Terms").setTableType(TableType.ONTOLOGIES));
     schema.create(table("RareTerm", column(SECRET)).setInheritName("Terms"));
     schema.getTable("Terms").getMetadata().add(column("owner").setType(REF).setRefTable("Plain"));
+    schema
+        .getTable("Plain")
+        .getMetadata()
+        .add(column("terms").setType(REFBACK).setRefTable("Terms").setRefBack("owner"));
     schema.create(
         table(
             "Things",
@@ -2696,6 +2700,13 @@ class TestGraphqlCube {
           assertNotNull(execute(graphql, "{Things_cube{_exists term{name label}}}"));
           assertRefused(graphql, "{Things_cube{_exists term{name owner{grade}}}}");
         });
+  }
+
+  @Test
+  void anOntologyReachedThroughARefback_offersNoKey() throws IOException {
+    asOnto(
+        graphql ->
+            assertRefused(graphql, "{Plain_cube(filter:{terms:{name:{equals:\"t1\"}}}){_exists}}"));
   }
 
   @Test
@@ -3329,7 +3340,8 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aViewableTableThatLinksToATableYouCannotView_offersNoKey() throws IOException {
+  void aViewableTableThatLinksToATableYouCannotView_offersItsKey_butNotTheLinkedRow()
+      throws IOException {
     asUser(
         SCHEMA_NAME_LOOKUPS,
         USER_LOOKUP_CLINICS,
@@ -3337,9 +3349,11 @@ class TestGraphqlCube {
           assertThrows(
               MolgenisException.class,
               () -> execute(graphql, "{Appointments_cube{_count clinic{id director{sex}}}}"));
-          assertThrows(
-              MolgenisException.class,
-              () -> execute(graphql, "{Appointments_cube{_count clinic{id}}}"));
+          assertEquals(
+              2,
+              execute(graphql, "{Appointments_cube{_count clinic{id}}}")
+                  .get("Appointments_cube")
+                  .size());
         });
   }
 

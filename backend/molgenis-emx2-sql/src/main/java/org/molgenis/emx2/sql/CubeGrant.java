@@ -20,13 +20,12 @@ import org.molgenis.emx2.TableType;
  *
  * <p>At Viewer a node offers every dimension and label. Below Viewer it offers ontologies, enums,
  * booleans and bins, no label, and so never groups by row identity: a primary key is never a
- * dimension, a filter or a measure there. A column counts the table that owns it. An ontology table
- * never counts and offers all its columns at every level; a link out of it counts its target. A
- * lookup is open too: a table the user can view whole, reached through a ref, whose own links lead
- * only to tables the user can view, and that is not the root or a table reached through a refback
- * on the path. Its key and labels are offered at every level, because one of its rows is shared by
- * many roots and points at nothing the user cannot read. Below Viewer a link out of an ontology or
- * a lookup leads only to another ontology or lookup.
+ * dimension, a filter or a measure there. A column counts the table that owns it. A lookup is open:
+ * a table the user can view whole, reached through a ref, that is not the root or a table reached
+ * through a refback on the path. Permission decides, not table type: every user can view an
+ * ontology, so an ontology reached through a ref is a lookup. Its key and labels are offered at
+ * every level, because one of its rows is shared by many roots. Below Viewer a link out of a lookup
+ * leads only to another lookup.
  */
 public final class CubeGrant {
 
@@ -79,7 +78,6 @@ public final class CubeGrant {
   private final Level cap;
   private final Touched touched;
   private final List<TableMetadata> owned;
-  private final boolean ontology;
   private final boolean lookup;
 
   private CubeGrant(
@@ -88,14 +86,12 @@ public final class CubeGrant {
       Level cap,
       Touched touched,
       List<TableMetadata> owned,
-      boolean ontology,
       boolean lookup) {
     this.database = database;
     this.level = own.isAtLeast(cap) ? cap : own;
     this.cap = cap;
     this.touched = touched;
     this.owned = owned;
-    this.ontology = ontology;
     this.lookup = lookup;
   }
 
@@ -160,15 +156,8 @@ public final class CubeGrant {
     boolean lookup =
         throughRef
             && isViewable(database, table)
-            && owned.stream().noneMatch(each -> inherits(table, each) || inherits(each, table))
-            && linksOnlyToViewable(database, table);
-    return new CubeGrant(database, own, cap, touched, owned, isOntology(table), lookup);
-  }
-
-  private static boolean linksOnlyToViewable(Database database, TableMetadata table) {
-    return table.getColumns().stream()
-        .filter(column -> column.isReference() && column.getColumnType() != ColumnType.REFBACK)
-        .allMatch(column -> isViewable(database, column.getRefTable()));
+            && owned.stream().noneMatch(each -> inherits(table, each) || inherits(each, table));
+    return new CubeGrant(database, own, cap, touched, owned, lookup);
   }
 
   private static boolean isViewable(Database database, TableMetadata table) {
@@ -228,9 +217,9 @@ public final class CubeGrant {
     touched.add(owner, own);
   }
 
-  /** True at Viewer, at an ontology node and at a lookup: the permission on the node decides. */
+  /** True at Viewer and at a lookup: the permission on the node decides. */
   public boolean isOpen() {
-    return level == Level.VIEWER || ontology || lookup;
+    return level == Level.VIEWER || lookup;
   }
 
   /** A column of an open node is open when the user can also view the table that holds it. */
