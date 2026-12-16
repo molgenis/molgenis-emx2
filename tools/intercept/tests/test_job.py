@@ -181,17 +181,24 @@ def test_a_missing_environment_variable_is_named(monkeypatch, name):
         run_target(Server())
 
 
-def test_main_uses_the_row_default_unless_the_parameter_field_overrides_it():
+def test_main_takes_the_parameter_field_as_one_argument_or_as_separate_arguments():
     server = Server()
-    job.main([], send=server, target="intercept")
-    job.main(["--source intercept_staging --target other"], send=server)
+    job.main(["--source intercept_staging --target intercept"], send=server)
+    job.main(["--target", "other"], send=server)
     assert [p.url for p in server.posts()] == [f"{URL}/intercept/api/zip", f"{URL}/other/api/zip"]
+
+
+def test_main_without_parameters_names_what_is_missing_and_calls_nothing():
+    server = Server()
+    with pytest.raises(ConversionError, match="exactly one"):
+        job.main([""], send=server)
+    assert server.calls == []
 
 
 def test_main_help_lists_every_parameter_and_uploads_nothing(capsys):
     server = Server()
     with pytest.raises(SystemExit) as stop:
-        job.main(["--help"], send=server, target="intercept")
+        job.main(["--help"], send=server)
     assert stop.value.code == 0
     usage = capsys.readouterr().out
     assert all(name in usage for name in ("--source", "--target", "--catalogue"))

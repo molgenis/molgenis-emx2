@@ -17,7 +17,7 @@ This adds two rows to the table `Scripts` in the schema `_SYSTEM_`:
 - `INTERCEPT catalogue convert` fills the catalogue entry.
 
 Each row carries the converter as its extra file, built from `tools/intercept/src` with the server.
-Creating another schema from the template replaces the script and the extra file, and keeps `cron` and `cronUser`.
+Creating another schema from the template replaces the script, the extra file and `parameters`, and keeps `cron` and `cronUser`.
 
 ## Before the first run
 
@@ -39,14 +39,13 @@ The Parameters field starts with the row's template:
 `catalogue-demo` is the schema the catalogue app shows on a demo or preview server.
 On another server, change it to that server's catalogue schema.
 Text after `#` is a comment.
-Without parameters, the rows read `intercept_staging` and write `intercept` and `catalogue-demo`.
 
 Type `--help` to get the list of parameters in the job log.
 
 ## Run on a schedule
 
 To run a row on a schedule, fill in `cron`, for example `0 0 3 * * ?` for 03:00 every day, and fill in `cronUser`.
-A scheduled run gets no parameters, so it uses the schema names in the row's script text.
+A scheduled run uses the row's `parameters`. Without them the run ends in ERROR, because it does not know what to fill.
 
 - A cron run starts only when an admin or the `cronUser` last changed the row.
   Otherwise it ends in ERROR before the script starts.

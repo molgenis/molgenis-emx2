@@ -1,11 +1,9 @@
 name,type,script,dependencies,outputFileExtension,extraFile,parameters
-INTERCEPT convert,python,"# Parameters: --source <staging schema> --target <schema>. Submit with --help to see them all.
-from intercept.job import main
+INTERCEPT convert,python,"from intercept.job import main
 
-main(target=""intercept"")
+main()
 ",requests>=2.31,csv,intercept.zip,--source intercept_staging --target intercept  # creates the target schema if it is missing and you may create schemas
-INTERCEPT catalogue convert,python,"# Parameters: --source <staging schema> --catalogue <catalogue schema>. Submit with --help to see them all.
-from intercept.job import main
+INTERCEPT catalogue convert,python,"from intercept.job import main
 
-main(catalogue=""catalogue-demo"")
+main()
 ",requests>=2.31,csv,intercept.zip,--source intercept_staging --catalogue catalogue-demo  # the catalogue schema must exist, created from the DATA_CATALOGUE template
