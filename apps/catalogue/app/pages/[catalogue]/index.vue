@@ -4,9 +4,11 @@ import {
   useRuntimeConfig,
   useHead,
   useFetch,
+  useAsyncData,
   createError,
 } from "#app";
 import { computed } from "vue";
+import type { IOntologyRespItem } from "../../../interfaces/types";
 import type { ISetting } from "../../../../metadata-utils/src/types";
 import LayoutsLandingPage from "../../components/layouts/LandingPage.vue";
 import LandingPrimary from "../../components/landing/Primary.vue";
@@ -259,7 +261,7 @@ useHead({
   ],
 });
 
-function loadOntologyTerms(tableId: string) {
+function loadOntologyTerms(tableId: string): Promise<IOntologyRespItem[]> {
   return fetchOntology(tableId)
     .then((resp) => resp.data[tableId] ?? [])
     .catch((e) => {
@@ -268,12 +270,17 @@ function loadOntologyTerms(tableId: string) {
     });
 }
 
-const [resourceTypes, ctaTerms] = ctaFields
-  ? await Promise.all([
-      loadOntologyTerms("ResourceTypes"),
-      loadOntologyTerms("CatalogueCTAs"),
-    ])
-  : [[], []];
+const { data: ontologyTerms } = await useAsyncData<
+  [IOntologyRespItem[], IOntologyRespItem[]]
+>("landing-cta-ontologies", () =>
+  ctaFields
+    ? Promise.all([
+        loadOntologyTerms("ResourceTypes"),
+        loadOntologyTerms("CatalogueCTAs"),
+      ])
+    : Promise.resolve([[], []])
+);
+const [resourceTypes, ctaTerms] = ontologyTerms.value ?? [[], []];
 
 const landingCards = computed(() =>
   toLandingCards({
