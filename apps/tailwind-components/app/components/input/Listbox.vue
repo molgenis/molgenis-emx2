@@ -92,9 +92,12 @@
             <span
               class="grid gap-3 flex-1 min-w-0 pr-3"
               :style="{
-                gridTemplateColumns: `repeat(${cellLabels.length}, minmax(0, 1fr))`,
+                gridTemplateColumns: `repeat(${
+                  cellLabels.length + 1
+                }, minmax(0, 1fr))`,
               }"
             >
+              <span class="truncate">{{ labelHeader }}</span>
               <span
                 v-for="cellLabel in cellLabels"
                 :key="cellLabel"
@@ -192,6 +195,7 @@ const props = withDefaults(
       required?: boolean;
       showClearButton?: boolean;
       cellLabels?: string[];
+      labelHeader?: string;
     }
   >(),
   {

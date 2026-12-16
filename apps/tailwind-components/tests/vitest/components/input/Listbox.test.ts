@@ -566,46 +566,61 @@ describe("Listbox, load-more", () => {
 
 describe("Listbox, options with cells", () => {
   const CELL_OPTIONS = [
-    { value: "p1", label: "Alice", cells: ["Alice", "1980-01-01"] },
-    { value: "p2", label: "Bob", cells: ["Bob", "1990-02-02"] },
+    { value: "p1", label: "Alice", cells: ["1980-01-01", "Groningen"] },
+    { value: "p2", label: "Bob", cells: ["1990-02-02", "Assen"] },
   ];
-
-  it("shows a header with the cell labels and the cells of each option", async () => {
-    const wrapper = mountListbox({
+  const mountWithCells = () =>
+    mountListbox({
       options: CELL_OPTIONS,
-      cellLabels: ["Name", "Birth date"],
+      labelHeader: "Name",
+      cellLabels: ["Birth date", "City"],
     });
+
+  it("shows a header and the label followed by the cells of each option", async () => {
+    const wrapper = mountWithCells();
     await open(wrapper);
 
     const header = wrapper.find('div[aria-hidden="true"].sticky');
     expect(header.findAll("span.truncate").map((cell) => cell.text())).toEqual([
       "Name",
       "Birth date",
+      "City",
     ]);
     expect(
       optionEls(wrapper).map((option) =>
         option.findAll("span.truncate").map((cell) => cell.text())
       )
     ).toEqual([
-      ["Alice", "1980-01-01"],
-      ["Bob", "1990-02-02"],
+      ["Alice", "1980-01-01", "Groningen"],
+      ["Bob", "1990-02-02", "Assen"],
     ]);
   });
 
+  it("names each option by its label and describes it by its cells", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+
+    const option = optionEls(wrapper)[1]!;
+    expect(option.attributes("aria-label")).toBe("Bob");
+    const description = wrapper.find(
+      `[id="${option.attributes("aria-describedby")}"]`
+    );
+    expect(description.text()).toBe("1990-02-02, Assen");
+  });
+
   it("shows the label in the toggle after a pick", async () => {
-    const wrapper = mountListbox({
-      options: CELL_OPTIONS,
-      cellLabels: ["Name", "Birth date"],
-    });
+    const wrapper = mountWithCells();
     await open(wrapper);
     await pick(wrapper, 1);
 
     expect(toggle(wrapper).text()).toBe("Bob");
   });
 
-  it("has no header without cell labels", () => {
+  it("has no header and no aria-label without cells", async () => {
     const wrapper = mountListbox();
+    await open(wrapper);
 
     expect(wrapper.find('div[aria-hidden="true"].sticky').exists()).toBe(false);
+    expect(optionEls(wrapper)[0]!.attributes("aria-label")).toBeUndefined();
   });
 });
