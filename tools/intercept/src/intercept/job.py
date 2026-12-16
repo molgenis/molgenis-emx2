@@ -170,6 +170,15 @@ def run(source, target=None, catalogue=None, *, send=requests.request):
     call("POST", f"{schema}/api/zip", files={"file": (f"{schema}.zip", archive, "application/zip")})
     with open(output, "w", encoding="utf-8", newline="") as f:
         f.write(report_csv(report))
+    print(summary(schema, report))
+
+
+def summary(schema, report):
+    lines = [f"uploaded to {schema}:"]
+    lines += [f"  {r['table']}: {r['rows']} rows" for r in report if r["kind"] == "count"]
+    for kind in sorted({r["kind"] for r in report} - {"count"}):
+        lines.append(f"  {kind}: {sum(r['kind'] == kind for r in report)}, listed in the output file")
+    return "\n".join(lines)
 
 
 def main(argv=None, *, send=requests.request, **defaults):

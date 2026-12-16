@@ -218,3 +218,13 @@ def test_a_lost_answer_creates_no_target(monkeypatch):
     with pytest.raises(ConversionError):
         run_target(server)
     assert server.schemas == []
+
+
+def test_the_log_ends_with_the_row_count_of_each_uploaded_table(environment, capsys):
+    run_target(Server())
+    log = capsys.readouterr().out
+    counts = [r for r in report_rows(environment) if r["kind"] == "count"]
+    assert counts
+    for r in counts:
+        assert f"  {r['table']}: {r['rows']} rows" in log
+    assert "uploaded to intercept:" in log
