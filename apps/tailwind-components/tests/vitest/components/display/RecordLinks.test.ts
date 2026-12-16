@@ -34,7 +34,10 @@ vi.mock("../../../../app/composables/fetchTableData", () => ({
   default: (...args: unknown[]) => fetchTableDataMock(...args),
 }));
 vi.mock("../../../../app/composables/fetchTableMetadata", () => ({
-  default: () => Promise.resolve({ id: "Visit", columns: visitColumns }),
+  default: async (schemaId: string, tableId: string) => {
+    const schema: ISchemaMetaData = await fetchMetadataMock(schemaId);
+    return schema.tables.find((table) => table.id === tableId);
+  },
 }));
 
 const visitColumns: IColumn[] = [
@@ -125,8 +128,9 @@ describe("a row in a nested list", () => {
       id: "partners",
       label: "Partners",
       columnType: "REF_ARRAY",
-      refTableId: "Visit",
+      refTableId: "Org",
       refSchemaId: "other",
+      refLabel: "${code}",
       display: "LIST",
     };
     const columns: IColumn[] = [
@@ -154,16 +158,18 @@ describe("a row in a nested list", () => {
       id: "other",
       label: "other",
       tables: [
-        table("Visit", "other", visitColumns),
-        table("Pet", "other", columns),
+        table("Org", "other", [
+          { id: "code", label: "Code", columnType: "STRING", key: 1 },
+        ]),
       ],
     };
+    fetchTableDataMock.mockResolvedValue({ rows: [{ code: "o1" }], count: 1 });
     const wrapper = mount(DisplayRecord, {
       props: {
         columns,
         row: {
           name: "rex",
-          partners: [{ pet: { name: "rex" }, date: "2020-01-02", ward: "A,1" }],
+          partners: [{ code: "o1" }],
         },
         schemaId: serve(demo, other),
         tableId: "Pet",
@@ -181,9 +187,10 @@ describe("a row in a nested list", () => {
 
     expect(fetchTableDataMock).toHaveBeenCalledWith(
       "other",
-      "Visit",
+      "Org",
       expect.anything()
     );
+    expect(wrapper.text()).toContain("o1");
     expect(wrapper.find("a").exists()).toBe(false);
   });
 });

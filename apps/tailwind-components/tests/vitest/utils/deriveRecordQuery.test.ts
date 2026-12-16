@@ -92,7 +92,10 @@ function withColumns(
 }
 
 function query(patches: Parameters<typeof withColumns>[0] = {}) {
-  return deriveRecordQuery(withColumns(patches), "Pet").replace(/\s+/g, " ");
+  return deriveRecordQuery(withColumns(patches), "Pet", []).replace(
+    /\s+/g,
+    " "
+  );
 }
 
 describe("deriveRecordQuery", () => {

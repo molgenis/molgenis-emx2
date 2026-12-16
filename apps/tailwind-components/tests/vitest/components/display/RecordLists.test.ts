@@ -228,6 +228,13 @@ describe("DisplayRecord nested lists", () => {
     );
   });
 
+  it("shows no list when the record lacks part of its key, as the filter would match every row", async () => {
+    mountRecord([petsColumn], { species: row.species, pets: row.pets });
+    await flushPromises();
+
+    expect(fetchTableDataMock).not.toHaveBeenCalled();
+  });
+
   it("refilters the nested list when the record shows another row", async () => {
     const wrapper = mountRecord([nameColumn, petsColumn], row);
     await flushPromises();
@@ -573,6 +580,7 @@ describe("DisplayRecord nested lists", () => {
 
   it("renders a section whose only field is a list without the list label", async () => {
     const wrapper = mountRecord([petsColumn], {
+      name: row.name,
       pets: row.pets,
     });
     await flushPromises();

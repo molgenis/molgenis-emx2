@@ -51,12 +51,12 @@ const props = withDefaults(
 
 const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
 
-interface TableRef {
+interface ITableRef {
   schemaId: string;
   tableId: string;
 }
 
-interface LoadedList {
+interface ILoadedList {
   target?: ITableMetaData;
   filter: Record<string, unknown>;
 }
@@ -71,29 +71,34 @@ const { data: loaded } = useAsyncData(
     if (!schemaId || !tableId) {
       return null;
     }
-    const ownTable = await findTable({ schemaId, tableId });
+    const own = { schemaId, tableId };
     const loadedLists = await Promise.all(
       props.columns.map(
-        async (column): Promise<[string, LoadedList | undefined]> => [
+        async (column): Promise<[string, ILoadedList | undefined]> => [
           column.id,
-          await loadList(column, { schemaId, tableId }),
+          await loadList(column, own),
         ]
       )
     );
-    return { ownTable, lists: Object.fromEntries(loadedLists) };
+    return {
+      ownTable: await findTable(own),
+      lists: Object.fromEntries(loadedLists),
+    };
   },
   { watch: [() => props.row] }
 );
 
-async function findTable(ref: TableRef): Promise<ITableMetaData | undefined> {
-  const schema = await fetchMetadata(ref.schemaId);
-  return schema.tables.find((table) => table.id === ref.tableId);
+async function findTable(
+  table: ITableRef
+): Promise<ITableMetaData | undefined> {
+  const schema = await fetchMetadata(table.schemaId);
+  return schema.tables.find((candidate) => candidate.id === table.tableId);
 }
 
 async function loadList(
   column: IColumn,
-  own: TableRef
-): Promise<LoadedList | undefined> {
+  own: ITableRef
+): Promise<ILoadedList | undefined> {
   if (
     !isListDisplay(column.display) ||
     !column.refTableId ||
@@ -101,26 +106,25 @@ async function loadList(
   ) {
     return undefined;
   }
-  const ref = { schemaId: column.refSchemaId, tableId: column.refTableId };
+  const listed = { schemaId: column.refSchemaId, tableId: column.refTableId };
   try {
     return {
-      target: await findTable(ref),
-      filter: await listFilter(column, ref, own),
+      target: await findTable(listed),
+      filter: await listFilter(column, listed, own),
     };
   } catch {
-    // A schema the visitor cannot read leaves the list as a plain value.
+    // An unreadable schema or an incomplete key leaves the list as a plain value.
     return undefined;
   }
 }
 
 async function listFilter(
   column: IColumn,
-  ref: TableRef,
-  own: TableRef
+  listed: ITableRef,
+  own: ITableRef
 ): Promise<Record<string, unknown>> {
   if (column.columnType === "REFBACK" && column.refBackId) {
-    const key = await getPrimaryKey(props.row, own.tableId, own.schemaId);
-    return { [column.refBackId]: { equals: [key] } };
+    return { [column.refBackId]: { equals: [await keyOf(props.row, own)] } };
   }
   const value = props.row[column.id];
   const values: columnValue[] = Array.isArray(value) ? value : [value];
@@ -130,13 +134,39 @@ async function listFilter(
         .filter((item) => item != null)
         .map(async (item) =>
           equalsFilter(
-            isColumnValueObject(item)
-              ? await getPrimaryKey(item, ref.tableId, ref.schemaId)
-              : item
+            isColumnValueObject(item) ? await keyOf(item, listed) : item
           )
         )
     ),
   };
+}
+
+async function keyOf(row: IRow, table: ITableRef): Promise<IRow> {
+  const key = await getPrimaryKey(row, table.tableId, table.schemaId);
+  if (!(await isCompleteKey(key, table))) {
+    throw new Error(`Row lacks part of the key of ${table.tableId}`);
+  }
+  return key;
+}
+
+async function isCompleteKey(key: IRow, table: ITableRef): Promise<boolean> {
+  const metadata = await findTable(table);
+  const keyColumns = (metadata?.columns ?? []).filter(
+    (column) => column.key === 1
+  );
+  const checks = keyColumns.map(async (column) => {
+    const part = key[column.id];
+    if (part == null) {
+      return false;
+    }
+    return column.refTableId && isColumnValueObject(part)
+      ? isCompleteKey(part, {
+          schemaId: column.refSchemaId ?? table.schemaId,
+          tableId: column.refTableId,
+        })
+      : true;
+  });
+  return (await Promise.all(checks)).every(Boolean);
 }
 
 const ownTable = computed(() => loaded.value?.ownTable);

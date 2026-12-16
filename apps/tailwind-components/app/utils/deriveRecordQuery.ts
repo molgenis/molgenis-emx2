@@ -12,7 +12,7 @@ const FILE_FRAGMENT = "{ id, size, filename, extension, url }";
 export function deriveRecordQuery(
   schema: ISchemaMetaData,
   tableId: string,
-  listSchemas: ISchemaMetaData[] = []
+  listSchemas: ISchemaMetaData[]
 ): string {
   const fields = selectableColumns(findTable(schema, tableId).columns)
     .map((column) => rootSelection(schema, column, listSchemas))

@@ -112,7 +112,7 @@ describe("record page", () => {
 
     expect(fetchGraphqlMock).toHaveBeenCalledWith(
       "demo",
-      deriveRecordQuery(schema, "Collections"),
+      deriveRecordQuery(schema, "Collections", []),
       { filter: { id: { equals: "c1" } } }
     );
     expect(wrapper.text()).toContain("Cohort one");
@@ -279,10 +279,22 @@ describe("record page", () => {
         }
         return { ...schema, tables: [withForeignList, subpopulations] };
       });
+      fetchGraphqlMock.mockResolvedValue({
+        Collections: [
+          {
+            id: "c1",
+            subpopulations: [{ name: "s1" }],
+            organisationsInvolved: [{ name: "UMCG" }],
+          },
+        ],
+      });
       const wrapper = await mountAt("Collections/c1");
 
       expect(wrapper.find("#record-error").exists()).toBe(false);
-      expect(wrapper.findAll("dt").map((term) => term.text())).toContain("id");
+      expect(fetchGraphqlMock.mock.calls[0]?.[1]).toContain(
+        "organisationsInvolved { name }"
+      );
+      expect(wrapper.text()).toContain("UMCG");
       expect(fetchTableDataMock).toHaveBeenCalledWith(
         "demo",
         "Subpopulations",
