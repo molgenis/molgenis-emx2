@@ -173,7 +173,7 @@ final class SqlCubeFilter {
   private static boolean allows(
       TableMetadata table, Column column, Operator operator, CubeGrant grant, CubeGrant target) {
     if (column == null) {
-      return CubeGrant.isOntology(table);
+      return CubeGrant.isOntology(table) || grant.isOpen();
     }
     if (!isLink(column) && grant.isOpen(column)) {
       return true;

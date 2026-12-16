@@ -3231,7 +3231,9 @@ class TestGraphqlCube {
     database.dropSchemaIfExists(SCHEMA_NAME_LOOKUPS);
     Schema schema = database.createSchema(SCHEMA_NAME_LOOKUPS);
     schema.create(
-        table("Wards", column("id").setPkey()),
+        table("Regions", column("id").setPkey()),
+        table(
+            "Wards", column("id").setPkey(), column("region").setType(REF).setRefTable("Regions")),
         table(
             "Persons",
             column("id").setPkey(),
@@ -3261,14 +3263,22 @@ class TestGraphqlCube {
         .getMetadata()
         .add(column("staff").setType(REFBACK).setRefTable("Persons").setRefBack("ward"));
     schema
+        .getTable("Regions")
+        .getMetadata()
+        .add(column("manager").setType(REF).setRefTable("Persons"));
+    schema
         .getTable(ANIMALS)
         .getMetadata()
         .add(column(VISITS_FIELD).setType(REFBACK).setRefTable(VISITS).setRefBack("animal"));
-    schema.getTable("Wards").insert(row("id", "w1"), row("id", "w2"));
+    schema.getTable("Regions").insert(row("id", "r1"));
+    schema
+        .getTable("Wards")
+        .insert(row("id", "w1", "region", "r1"), row("id", "w2", "region", "r1"));
     schema
         .getTable("Persons")
         .insert(
             row("id", "p1", "sex", "f", "ward", "w1"), row("id", "p2", "sex", "m", "ward", "w2"));
+    schema.getTable("Regions").save(row("id", "r1", "manager", "p1"));
     schema
         .getTable("Clinics")
         .insert(row("id", "c1", "director", "p1"), row("id", "c2", "director", "p2"));
@@ -3288,6 +3298,7 @@ class TestGraphqlCube {
     schema.createRole("ClinicsWardsReader");
     schema.grant("ClinicsWardsReader", new TablePermission("Clinics").select(true));
     schema.grant("ClinicsWardsReader", new TablePermission("Wards").select(true));
+    schema.grant("ClinicsWardsReader", new TablePermission("Regions").select(true));
     schema.createRole("AnimalsVisitsReader");
     schema.grant("AnimalsVisitsReader", new TablePermission(ANIMALS).select(true));
     schema.grant("AnimalsVisitsReader", new TablePermission(VISITS).select(true));
@@ -3313,7 +3324,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aLinkOutOfALookupToATableYouCannotView_isRefused_andTheLookupStillGroups()
+  void aLinkOutOfALookupToATableThatIsNoLookup_isRefused_andTheLookupStillGroupsAndSearches()
       throws IOException {
     asUser(
         SCHEMA_NAME_LOOKUPS,
@@ -3322,6 +3333,14 @@ class TestGraphqlCube {
           assertThrows(
               MolgenisException.class,
               () -> execute(graphql, "{Appointments_cube{_count ward{id staff{sex}}}}"));
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Appointments_cube{_count ward{id region{manager{sex}}}}}"));
+          assertEquals(
+              12,
+              execute(graphql, "{Appointments_cube(filter:{ward:{_search:\"w1\"}}){_count}}")
+                  .at("/Appointments_cube/0/_count")
+                  .asInt());
           JsonNode wards =
               execute(graphql, "{Appointments_cube{_count ward{id}}}").get("Appointments_cube");
           assertEquals(2, wards.size());

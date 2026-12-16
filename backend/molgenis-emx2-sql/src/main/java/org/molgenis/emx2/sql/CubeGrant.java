@@ -26,7 +26,7 @@ import org.molgenis.emx2.TableType;
  * only to tables the user can view, and that is not the root or a table reached through a refback
  * on the path. Its key and labels are offered at every level, because one of its rows is shared by
  * many roots and points at nothing the user cannot read. Below Viewer a link out of a lookup leads
- * only to a table the user can view.
+ * only to another lookup.
  */
 public final class CubeGrant {
 
@@ -122,16 +122,17 @@ public final class CubeGrant {
   /** The grant on the node a link leads to, which touches its table; null when not offered. */
   public CubeGrant child(Database database, Column link) {
     TableMetadata target = link.getRefTable();
-    if (lookup && level != Level.VIEWER && !isViewable(database, target)) {
-      return null;
-    }
     boolean throughRef = link.getColumnType() != ColumnType.REFBACK;
     List<TableMetadata> path = owned;
     if (!throughRef) {
       path = new ArrayList<>(owned);
       path.add(target);
     }
-    return grant(database, target, cap, touched, path, throughRef);
+    CubeGrant child = grant(database, target, cap, touched, path, throughRef);
+    if (child != null && lookup && level != Level.VIEWER && !child.lookup) {
+      return null;
+    }
+    return child;
   }
 
   /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
