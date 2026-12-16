@@ -103,8 +103,8 @@ const { data, error } = useAsyncData(
   asyncDataKey,
   async () => {
     latestRequestId++;
-    const columns = (await fetchTableMetadata(props.schemaId, props.tableId))
-      .columns;
+    const table = await fetchTableMetadata(props.schemaId, props.tableId);
+    const columns = table.columns;
     const paginated = layoutMeta.value.paginated;
     const limit = paginated ? props.pageSize : layoutMeta.value.batchSize;
     const offset = paginated ? (currentPage.value - 1) * props.pageSize : 0;
@@ -117,6 +117,9 @@ const { data, error } = useAsyncData(
     });
     return {
       columns,
+      tableRowLabel: table.rowLabelTemplate
+        ? { template: table.rowLabelTemplate, label: table.label }
+        : undefined,
       rows: response.rows,
       count: response.count,
     };
@@ -135,8 +138,12 @@ const { data, error } = useAsyncData(
 
 const fetchedColumns = computed(() => data.value?.columns ?? []);
 
+const rowLabel = computed<RowLabel | undefined>(
+  () => props.rowLabel ?? data.value?.tableRowLabel
+);
+
 const resolvedDisplay = computed(() =>
-  resolveDisplay(fetchedColumns.value, props.rowLabel)
+  resolveDisplay(fetchedColumns.value, rowLabel.value)
 );
 
 const appendedRows = ref<IRow[]>([]);
@@ -157,7 +164,7 @@ const fetchedCount = computed(
 );
 
 const shownRows = computed(() => {
-  const label = props.rowLabel;
+  const label = rowLabel.value;
   return label && resolvedDisplay.value.titleColumn?.id === LABEL_COLUMN_ID
     ? fetchedRows.value.map((row) => ({
         ...row,

@@ -171,6 +171,64 @@ describe("Records.vue", () => {
       expect(headers).toEqual(["Name", "Age"]);
     });
 
+    it("titles each row with the table's row label when no column is a TITLE and the caller passes no label", async () => {
+      fetchTableMetadataMock.mockResolvedValue({
+        id: "pet",
+        label: "Pets",
+        rowLabelTemplate: "${name} ${ward}",
+        columns: [
+          nameColumn,
+          { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
+          { ...ageColumn, display: "DETAIL" },
+        ],
+      });
+      fetchTableDataMock.mockResolvedValue({
+        rows: [{ name: "Bird 0", ward: "north", age: 2 }],
+        count: 1,
+      });
+      const wrapper = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet" },
+      });
+      await flushPromises();
+
+      expect(wrapper.findAll("th").map((th) => th.text())).toEqual([
+        "Pets",
+        "Age",
+      ]);
+      expect(wrapper.get("tbody tr").text()).toContain("Bird 0 north");
+    });
+
+    it("titles each row with the caller's label over the table's own, and with a TITLE column over both", async () => {
+      const table = {
+        id: "pet",
+        label: "Pets",
+        rowLabelTemplate: "${name}",
+        columns,
+      };
+      fetchTableMetadataMock.mockResolvedValue(table);
+      const rowLabel = { template: "${name} (${age})", label: "Birds" };
+      const labelled = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", rowLabel },
+      });
+      await flushPromises();
+
+      expect(labelled.get("th").text()).toBe("Birds");
+      expect(labelled.get("tbody tr").text()).toContain("Bird 0 (0)");
+
+      clearNuxtData();
+      fetchTableMetadataMock.mockResolvedValue({
+        ...table,
+        columns: [{ ...nameColumn, display: "TITLE" }, ageColumn],
+      });
+      const titled = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", rowLabel },
+      });
+      await flushPromises();
+
+      expect(titled.get("th").text()).toBe("Name");
+      expect(titled.get("tbody tr").text()).not.toContain("(0)");
+    });
+
     it("hides empty details in LIST by default", async () => {
       fetchTableMetadataMock.mockResolvedValue({
         id: "pet",
