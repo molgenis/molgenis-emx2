@@ -74,13 +74,24 @@ final class SqlCubeFilter {
     if (filter == null) {
       return null;
     }
-    if (filter.getColumn() == null) {
+    if (filter.getColumn() == null || isGroup(filter.getOperator())) {
       return copy(filter, resolveAll(table, filter, grant));
     }
     if (filter.getOperator() != null) {
+      if (!filter.getSubfilters().isEmpty()) {
+        throw new MolgenisException(
+            "Cube failed: filter on "
+                + filter.getColumn()
+                + " has an operator and also subfilters. Write a link as a nested filter, for"
+                + " example site { name }");
+      }
       return resolveLeaf(table, filter, grant);
     }
     return resolveNested(table, filter, grant);
+  }
+
+  private static boolean isGroup(Operator operator) {
+    return operator == Operator.AND || operator == Operator.OR;
   }
 
   private List<Filter> resolveAll(TableMetadata table, Filter filter, CubeGrant grant) {
@@ -101,7 +112,7 @@ final class SqlCubeFilter {
       grant.readsSearch(database, table);
     }
     if (column == null && !isNamedByOperator(filter)) {
-      throw refused(table, filter.getColumn());
+      throw noColumn(table, filter.getColumn());
     }
     if (isLink(column) && grant.child(database, column) == null) {
       throw noLevel(column);
@@ -140,7 +151,10 @@ final class SqlCubeFilter {
   }
 
   private static boolean isRange(Column column, Operator operator) {
-    return column != null && SqlCubeQuery.kindOf(column).isBin() && RANGES.contains(operator);
+    return column != null
+        && !CubeGrant.isOntology(column.getTable())
+        && SqlCubeQuery.kindOf(column).isBin()
+        && RANGES.contains(operator);
   }
 
   private static Filter halfOpen(Filter filter) {
@@ -198,7 +212,7 @@ final class SqlCubeFilter {
   }
 
   private static MolgenisException noLevel(Column link) {
-    return new MolgenisException(
+    return new LevelRefusal(
         "Cube failed: filter on "
             + link.getName()
             + " leads to table "
@@ -206,8 +220,18 @@ final class SqlCubeFilter {
             + ", where you have no permission to ask if it has rows");
   }
 
-  private static MolgenisException refused(TableMetadata table, String what) {
+  private static MolgenisException noColumn(TableMetadata table, String name) {
     return new MolgenisException(
+        "Cube failed: filter on "
+            + name
+            + " of table "
+            + table.getTableName()
+            + " names no column of that table. To filter on a column of a linked table, use the"
+            + " nested form, for example site { name }");
+  }
+
+  private static MolgenisException refused(TableMetadata table, String what) {
+    return new LevelRefusal(
         "Cube failed: filter on "
             + what
             + " of table "
@@ -234,14 +258,26 @@ final class SqlCubeFilter {
 
   private Filter resolveNested(TableMetadata table, Filter filter, CubeGrant grant) {
     Column column = grant.column(database, table, filter.getColumn());
-    if (column == null || !column.isReference()) {
-      throw refused(table, filter.getColumn());
+    if (column == null) {
+      throw noColumn(table, filter.getColumn());
+    }
+    if (!column.isReference()) {
+      throw new MolgenisException(
+          "Cube failed: filter on "
+              + column.getName()
+              + " of table "
+              + table.getTableName()
+              + " is nested, but "
+              + column.getName()
+              + " is no link. Give it an operator, for example "
+              + column.getName()
+              + " { equals: ... }");
     }
     CubeGrant child = grant.child(database, column);
     if (child == null) {
       throw noLevel(column);
     }
-    if (!grant.isViewer() && grant.isIdentity(column)) {
+    if (grant.isIdentity(column)) {
       throw refused(table, filter.getColumn());
     }
     List<Filter> subfilters = resolveAll(column.getRefTable(), filter, child);

@@ -4,7 +4,6 @@ import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.Database;
-import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
@@ -100,17 +99,13 @@ public final class CubeGrant {
     return root(database, table, Level.VIEWER, new Touched());
   }
 
-  /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
-  public static CubeGrant root(Database database, TableMetadata table, Level cap, Touched touched) {
-    return of(database, table, cap, touched);
-  }
-
   /** The grant on the node a link leads to, which touches its table; null when not offered. */
   public CubeGrant child(Database database, Column link) {
-    return of(database, link.getRefTable(), cap, touched);
+    return root(database, link.getRefTable(), cap, touched);
   }
 
-  private static CubeGrant of(Database database, TableMetadata table, Level cap, Touched touched) {
+  /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
+  public static CubeGrant root(Database database, TableMetadata table, Level cap, Touched touched) {
     Level own = levelOf(database, table);
     if (!own.isAtLeast(Level.EXISTS)) {
       return null;
@@ -155,7 +150,7 @@ public final class CubeGrant {
     }
     Level own = levelOf(database, owner);
     if (!own.isAtLeast(Level.EXISTS)) {
-      throw new MolgenisException(
+      throw new LevelRefusal(
           "Cube failed: column "
               + what
               + " needs EXISTS permission on table "

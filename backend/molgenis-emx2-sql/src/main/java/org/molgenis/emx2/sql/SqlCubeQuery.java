@@ -577,7 +577,7 @@ public class SqlCubeQuery extends QueryBean {
         CubeGrant rootGrant = rootGrant(rootTable, touched.level(), new CubeGrant.Touched());
         this.topFilter = filters.resolve(rootTable, getFilter(), rootGrant);
         this.root = parse(rootTable, getSelect(), null, null, rootGrant);
-      } catch (MolgenisException e) {
+      } catch (LevelRefusal e) {
         throw new MolgenisException(e.getMessage() + touched.because());
       }
       assign(root);
@@ -608,7 +608,7 @@ public class SqlCubeQuery extends QueryBean {
         CubeGrant rootGrant = rootGrant(rootTable, CubeGrant.Level.VIEWER, touched);
         filters.resolve(rootTable, getFilter(), rootGrant);
         parse(rootTable, getSelect(), null, null, rootGrant);
-      } catch (MolgenisException e) {
+      } catch (LevelRefusal e) {
         throw new MolgenisException(e.getMessage() + touched.because());
       }
       nodes.clear();
@@ -653,14 +653,14 @@ public class SqlCubeQuery extends QueryBean {
         TableMetadata table, CubeGrant.Level cap, CubeGrant.Touched touched) {
       CubeGrant grant = CubeGrant.root(schema.getDatabase(), table, cap, touched);
       if (grant == null) {
-        throw new MolgenisException(
+        throw new LevelRefusal(
             "Cannot retrieve cube: requires EXISTS permission for table: " + table.getTableName());
       }
       if (getSearchTerms().length > 0) {
         grant.readsSearch(schema.getDatabase(), table);
       }
       if (getSearchTerms().length > 0 && !grant.isViewer()) {
-        throw new MolgenisException(
+        throw new LevelRefusal(
             "Cannot search a cube: requires VIEWER permission for table: " + table.getTableName());
       }
       return grant;
@@ -729,7 +729,7 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private MolgenisException notOffered(Node node, String name) {
-      return new MolgenisException(
+      return new LevelRefusal(
           "Cube failed: "
               + name
               + " of table "

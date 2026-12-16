@@ -3,6 +3,7 @@ package org.molgenis.emx2.sql;
 import static org.jooq.impl.DSL.field;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -150,7 +151,10 @@ final class CubeBins {
     String text = String.valueOf(bound).trim();
     try {
       if (!isDate(scalar)) {
-        BigDecimal number = new BigDecimal(text);
+        BigDecimal number =
+            scalar == ColumnType.DECIMAL
+                ? new BigDecimal(text)
+                : new BigDecimal(new BigInteger(text));
         return values.stream().anyMatch(v -> new BigDecimal(v.toString()).compareTo(number) == 0);
       }
       LocalDateTime moment = moment(text);
