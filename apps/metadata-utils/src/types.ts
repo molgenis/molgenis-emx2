@@ -199,6 +199,7 @@ export type IInputValue = string | number | boolean;
 export type IInputValueLabel = {
   value: IInputValue | IInputValue[] | null;
   label?: string;
+  cells?: string[];
 };
 
 export type IRow = Record<columnId, columnValue>;

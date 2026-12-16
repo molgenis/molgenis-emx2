@@ -23,7 +23,18 @@
       }"
       :width="18"
     />
-    <span>{{ label }}</span>
+    <span
+      v-if="cells?.length"
+      class="grid gap-3 flex-1 min-w-0 pr-3"
+      :style="{
+        gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))`,
+      }"
+    >
+      <span v-for="(cell, index) in cells" :key="index" class="truncate">
+        {{ cell }}
+      </span>
+    </span>
+    <span v-else>{{ label }}</span>
   </li>
 </template>
 
@@ -36,6 +47,7 @@ defineProps<{
   isSelected?: boolean;
   multiple?: boolean;
   label: string;
+  cells?: string[];
 }>();
 
 const li = useTemplateRef<HTMLLIElement>("li");

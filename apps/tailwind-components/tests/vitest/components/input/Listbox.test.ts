@@ -563,3 +563,49 @@ describe("Listbox, load-more", () => {
     expect(wrapper.emitted("load-more")).toBeUndefined();
   });
 });
+
+describe("Listbox, options with cells", () => {
+  const CELL_OPTIONS = [
+    { value: "p1", label: "Alice", cells: ["Alice", "1980-01-01"] },
+    { value: "p2", label: "Bob", cells: ["Bob", "1990-02-02"] },
+  ];
+
+  it("shows a header with the cell labels and the cells of each option", async () => {
+    const wrapper = mountListbox({
+      options: CELL_OPTIONS,
+      cellLabels: ["Name", "Birth date"],
+    });
+    await open(wrapper);
+
+    const header = wrapper.find('div[aria-hidden="true"].sticky');
+    expect(header.findAll("span.truncate").map((cell) => cell.text())).toEqual([
+      "Name",
+      "Birth date",
+    ]);
+    expect(
+      optionEls(wrapper).map((option) =>
+        option.findAll("span.truncate").map((cell) => cell.text())
+      )
+    ).toEqual([
+      ["Alice", "1980-01-01"],
+      ["Bob", "1990-02-02"],
+    ]);
+  });
+
+  it("shows the label in the toggle after a pick", async () => {
+    const wrapper = mountListbox({
+      options: CELL_OPTIONS,
+      cellLabels: ["Name", "Birth date"],
+    });
+    await open(wrapper);
+    await pick(wrapper, 1);
+
+    expect(toggle(wrapper).text()).toBe("Bob");
+  });
+
+  it("has no header without cell labels", () => {
+    const wrapper = mountListbox();
+
+    expect(wrapper.find('div[aria-hidden="true"].sticky').exists()).toBe(false);
+  });
+});
