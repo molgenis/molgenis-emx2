@@ -56,6 +56,17 @@ const selectColumnStyle = {
 };
 
 const sidebarCollapsed = ref(false);
+watch(
+  () =>
+    !props.filters?.userHasCustomized.value &&
+    props.filters?.visibleFilterIds.value.length === 0,
+  (noFiltersOnLoad) => {
+    if (noFiltersOnLoad) {
+      sidebarCollapsed.value = true;
+    }
+  },
+  { immediate: true }
+);
 const showStickyHeader = ref(false);
 const tableContainer = ref<HTMLElement | null>(null);
 const tableHeaderFixed = ref<HTMLElement | null>(null);
@@ -480,7 +491,7 @@ interface Permissions {
                       @update:modelValue="toggleRowSelection(row)"
                     />
                     <div
-                      class="absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1"
+                      class="absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1 [&_button]:text-table-row"
                     >
                       <slot name="row-action" :row="row" />
                     </div>
@@ -534,9 +545,7 @@ interface Permissions {
           </ScrollAreaHorizontal>
         </div>
 
-        <div
-          class="p-2.5 text-right font-normal align-middle text-table-column-header"
-        >
+        <div class="p-2.5 text-right font-normal align-middle text-title">
           {{ countMessage }}
         </div>
 
