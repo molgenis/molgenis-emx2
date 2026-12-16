@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import json
 import os
 import shlex
 import sys
@@ -123,6 +124,24 @@ def run(source, target=None, catalogue=None, *, send=requests.request):
     def read(path):
         return list(csv.DictReader(io.StringIO(call("GET", path))))
 
+    def graphql(query, variables=None):
+        body = json.loads(call("POST", "api/graphql", json={"query": query, "variables": variables or {}}))
+        if body.get("errors"):
+            raise ConversionError(f"POST {url}/api/graphql: {body['errors']}")
+        return body["data"]
+
+    def ensure_schema(name):
+        if name in {s["name"] for s in graphql("{_schemas{name}}")["_schemas"]}:
+            return
+        try:
+            graphql("mutation($name:String){createSchema(name:$name){message}}", {"name": name})
+        except ConversionError as error:
+            raise ConversionError(
+                f"schema {name} does not exist and this user may not create it. "
+                f"Ask an admin to create it, or name another --target. ({error})"
+            ) from None
+        print(f"created schema {name}")
+
     staging = {table: read(f"{source}/api/csv/{table}") for table in SOURCE_TABLES}
     if target:
         schema = target
@@ -132,6 +151,7 @@ def run(source, target=None, catalogue=None, *, send=requests.request):
         archive = build_zip(texts)
         check_answers(staging, model, archive)
         report = data.report
+        ensure_schema(target)
 
         def ours(row):
             return True

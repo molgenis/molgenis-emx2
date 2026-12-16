@@ -21,7 +21,7 @@ Creating another schema from the template replaces the script and the extra file
 
 ## Before the first run
 
-1. An admin creates the target schema, for example `intercept`. The first run makes its tables.
+1. If the target schema does not exist, the first run creates it and its tables. Only a user who may create schemas can start that run. For anyone else, the run stops before it changes anything and names the missing schema.
 2. For the catalogue row, an admin creates the schema `catalogue` from the template `DATA_CATALOGUE`.
 3. The server needs access to PyPI. Every run installs its dependencies from there.
 4. The server needs Python 3.9 or newer as `python3`.

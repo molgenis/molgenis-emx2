@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,18 +20,25 @@ CATALOGUE_FILES = {
 }
 
 
+to_json = json.dumps
+
+
 class Server:
-    def __init__(self, target_model=None, target_tables=None, fail=None):
+    def __init__(self, target_model=None, target_tables=None, fail=None, schemas=("intercept", "other"), may_create=True):
         self.calls = []
+        self.schemas = list(schemas)
+        self.may_create = may_create
         self.target_model = target_model or "tableName\n"
         self.target_tables = target_tables or {}
         self.fail = fail or {}
 
-    def __call__(self, method, url, headers=None, files=None, timeout=None):
-        self.calls.append(SimpleNamespace(method=method, url=url, headers=headers or {}, files=files))
+    def __call__(self, method, url, headers=None, files=None, json=None, timeout=None):
+        self.calls.append(SimpleNamespace(method=method, url=url, headers=headers or {}, files=files, json=json))
         for part, status in self.fail.items():
             if part in f"{method} {url}":
                 return SimpleNamespace(status_code=status, text="refused")
+        if url == f"{URL}/api/graphql":
+            return self.graphql(json)
         schema, _, rest = url.removeprefix(URL + "/").partition("/api/")
         if method == "POST":
             return SimpleNamespace(status_code=200, text="")
@@ -40,8 +48,16 @@ class Server:
             return SimpleNamespace(status_code=200, text=self.target_model)
         return SimpleNamespace(status_code=200, text=self.target_tables[unquote(rest.removeprefix("csv/"))])
 
+    def graphql(self, request):
+        if "createSchema" not in request["query"]:
+            return SimpleNamespace(status_code=200, text=to_json({"data": {"_schemas": [{"name": n} for n in self.schemas]}}))
+        if not self.may_create:
+            return SimpleNamespace(status_code=200, text=to_json({"errors": [{"message": "FieldUndefined: createSchema"}]}))
+        self.schemas.append(request["variables"]["name"])
+        return SimpleNamespace(status_code=200, text=to_json({"data": {"createSchema": {"message": "created"}}}))
+
     def posts(self):
-        return [c for c in self.calls if c.method == "POST"]
+        return [c for c in self.calls if c.method == "POST" and not c.url.endswith("/api/graphql")]
 
     def uploaded(self):
         (post,) = self.posts()
@@ -116,7 +132,7 @@ def test_a_lost_answer_stops_the_run_before_the_upload(monkeypatch):
     [
         ("GET http://emx2.test/intercept_staging/api/csv/users", 401, 0),
         ("GET http://emx2.test/intercept/api/csv", 403, 0),
-        ("POST", 401, 1),
+        ("POST http://emx2.test/intercept/api/zip", 401, 1),
     ],
 )
 def test_an_http_error_on_a_read_or_on_the_upload_raises(refused, status, uploads):
@@ -180,3 +196,25 @@ def test_main_help_lists_every_parameter_and_uploads_nothing(capsys):
     usage = capsys.readouterr().out
     assert all(name in usage for name in ("--source", "--target", "--catalogue"))
     assert server.posts() == []
+
+
+def test_a_missing_target_is_created_before_the_upload():
+    server = Server(schemas=())
+    run_target(server)
+    assert server.schemas == ["intercept"]
+    assert [p.url for p in server.posts()] == [f"{URL}/intercept/api/zip"]
+
+
+def test_a_missing_target_that_the_user_may_not_create_stops_the_run_before_the_upload():
+    server = Server(schemas=(), may_create=False)
+    with pytest.raises(ConversionError, match="may not create it"):
+        run_target(server)
+    assert server.posts() == []
+
+
+def test_a_lost_answer_creates_no_target(monkeypatch):
+    monkeypatch.setattr(job, "build_data", lose_an_answer)
+    server = Server(schemas=())
+    with pytest.raises(ConversionError):
+        run_target(server)
+    assert server.schemas == []

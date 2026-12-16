@@ -2,6 +2,7 @@ package org.molgenis.emx2.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Constants.ADMIN_USER;
 import static org.molgenis.emx2.Constants.SYSTEM_SCHEMA;
@@ -64,7 +65,6 @@ class InterceptConvertJobTest extends ApiTestBase {
     DataModels.Profile.INTERCEPT_STAGING
         .getImportTask(database, STAGING, "INTERCEPT staging", true)
         .run();
-    database.createSchema(TARGET);
     database.createSchema(TARGET_CONFLICT);
     DataModels.Profile.DATA_CATALOGUE
         .getImportTask(database, CATALOGUE, "INTERCEPT catalogue", false)
@@ -95,6 +95,7 @@ class InterceptConvertJobTest extends ApiTestBase {
 
   @Test
   void rerunningTheTargetRowLeavesTheTargetUnchanged() throws Exception {
+    assertNull(database.getSchema(TARGET));
     assertEquals(COMPLETED, runTarget(TARGET).getStatus());
     Map<String, String> afterFirst = snapshot(TARGET);
     assertFalse(afterFirst.isEmpty());
