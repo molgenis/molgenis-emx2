@@ -31,7 +31,6 @@
   .surface-content {
     --text-color-button-text: var(--text-color-title-contrast);
     --text-color-icon-neutral: var(--text-color-title-contrast);
-    --text-color-button-inline: var(--text-color-title-contrast);
   }
 
   :root {
