@@ -449,3 +449,32 @@ describe("Ref, details of an option in a radio or checkbox group", () => {
     expect(detailsButtons(wrapper)).toHaveLength(0);
   });
 });
+
+describe("Ref, columns in the listbox", () => {
+  const headerCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('div[aria-hidden="true"].sticky span.truncate')
+      .map((cell) => cell.text());
+  const optionCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('ul[role="listbox"] li[role="option"]')
+      .map((option) =>
+        option.findAll("span.truncate").map((cell) => cell.text())
+      );
+
+  it("shows the key columns of the referenced table", async () => {
+    refTable.metadata = {
+      id: "Patient",
+      label: "Patient",
+      columns: [
+        { id: "id", label: "Id", columnType: "STRING", key: 1 },
+        { id: "name", label: "Name", columnType: "STRING" },
+      ],
+    };
+    tableRows = ALL_ROWS.slice(0, 2);
+    const wrapper = await mountRef({ limit: 0 });
+
+    expect(headerCells(wrapper)).toEqual(["Id"]);
+    expect(optionCells(wrapper)).toEqual([["r1"], ["r2"]]);
+  });
+});
