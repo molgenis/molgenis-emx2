@@ -275,7 +275,7 @@ test("it should be able to fill out all input types", async ({ page }) => {
   // Radio
   await page
     .locator('[id="type test-Types-radioType-form-field-input-radio-group"]')
-    .getByText("HU")
+    .getByText("HU", { exact: true })
     .click();
 
   // Select Label
@@ -297,7 +297,7 @@ test("it should be able to fill out all input types", async ({ page }) => {
     .locator(
       '[id="type test-Types-refArrayType-form-field-input-checkbox-group"]'
     )
-    .getByText("CY")
+    .getByText("CY", { exact: true })
     .click();
   await page
     .locator(
@@ -331,19 +331,19 @@ test("it should be able to fill out all input types", async ({ page }) => {
     .locator(
       '[id="type test-Types-checkboxTypeLabel-form-field-input-checkbox-group"]'
     )
-    .getByText("Greece")
+    .getByText("Greece", { exact: true })
     .click();
   await page
     .locator(
       '[id="type test-Types-checkboxTypeLabel-form-field-input-checkbox-group"]'
     )
-    .getByText("France")
+    .getByText("France", { exact: true })
     .click();
   await page
     .locator(
       '[id="type test-Types-checkboxTypeLabel-form-field-input-checkbox-group"]'
     )
-    .getByText("Germany")
+    .getByText("Germany", { exact: true })
     .click();
 
   // Multiselect

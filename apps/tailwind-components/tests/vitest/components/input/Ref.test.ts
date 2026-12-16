@@ -2,8 +2,13 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 import InputRef from "../../../../app/components/input/Ref.vue";
+import InputRefRowDetailsModal from "../../../../app/components/input/ref/RowDetailsModal.vue";
 
 const fetchTableData = vi.hoisted(() => vi.fn());
+const refTable = vi.hoisted(() => ({
+  metadata: {} as Record<string, unknown>,
+}));
+
 const refTablePermission = vi.hoisted(() => ({ canInsert: false }));
 
 vi.mock("../../../../app/composables/useSession", () => ({
@@ -41,12 +46,7 @@ vi.mock("../../../../app/components/form/EditModal.vue", () => ({
 
 vi.mock("../../../../app/composables/fetchTableMetadata", () => {
   return {
-    default: async () => {
-      return {
-        id: "MockId",
-        label: "Mock label",
-      };
-    },
+    default: async () => refTable.metadata,
   };
 });
 
@@ -72,6 +72,7 @@ let tableRows = ALL_ROWS;
 
 beforeEach(() => {
   tableRows = ALL_ROWS;
+  refTable.metadata = { id: "MockId", label: "Mock label", columns: [] };
   refTablePermission.canInsert = false;
   fetchTableData.mockReset();
   fetchTableData.mockImplementation(async (_schema, _table, query) => {
@@ -440,6 +441,86 @@ describe("Ref, rows that share a label", () => {
     const remaining = [[[{ id: "d1" }, { id: "d2" }]]];
     expect(listbox.emitted("update:modelValue")).toEqual(remaining);
     expect(group.emitted("update:modelValue")).toEqual(remaining);
+  });
+});
+
+describe("Ref, details of an option in a radio or checkbox group", () => {
+  const detailsButtons = (wrapper: Wrapper) =>
+    wrapper.findAll('button[id^="r-details-"]');
+
+  it.each([
+    ["radio", false],
+    ["checkbox", true],
+  ])("%s group: every option has a details button", async (_, isArray) => {
+    tableRows = ALL_ROWS.slice(0, 3);
+    const wrapper = await mountRef({ isArray });
+
+    expect(detailsButtons(wrapper).map((button) => button.text())).toEqual([
+      "Show details of Row 1",
+      "Show details of Row 2",
+      "Show details of Row 3",
+    ]);
+  });
+
+  it.each([
+    ["radio", false],
+    ["checkbox", true],
+  ])(
+    "%s group: the details button opens the details of that row without selecting it",
+    async (_, isArray) => {
+      tableRows = ALL_ROWS.slice(0, 3);
+      const wrapper = await mountRef({ isArray });
+
+      await detailsButtons(wrapper)[1]!.trigger("click");
+
+      const modal = wrapper.findComponent(InputRefRowDetailsModal);
+      expect(modal.props("rowKey")).toEqual({ id: "r2" });
+      expect(modal.props("title")).toBe("Row 2");
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    }
+  );
+
+  it("the listbox has no details buttons", async () => {
+    const wrapper = await mountRef({ limit: 0 });
+
+    expect(detailsButtons(wrapper)).toHaveLength(0);
+  });
+});
+
+describe("Ref, columns in the listbox", () => {
+  const headerCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('div[aria-hidden="true"].sticky span.truncate')
+      .map((cell) => cell.text());
+  const optionCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('ul[role="listbox"] li[role="option"]')
+      .map((option) =>
+        option.findAll("span.truncate").map((cell) => cell.text())
+      );
+
+  it("shows the label, then those of the first three columns that are not in the label", async () => {
+    refTable.metadata = {
+      id: "Patient",
+      label: "Patient",
+      columns: [
+        { id: "id", label: "Id", columnType: "STRING", key: 1 },
+        { id: "name", label: "Name", columnType: "STRING" },
+        { id: "birthDate", label: "Birth date", columnType: "DATE" },
+        { id: "city", label: "City", columnType: "STRING" },
+      ],
+    };
+    tableRows = [
+      { id: "p1", name: "Alice", birthDate: "1980-01-01", city: "Groningen" },
+      { id: "p2", name: "Bob", birthDate: "1990-02-02", city: "Assen" },
+    ] as typeof ALL_ROWS;
+    const wrapper = await mountRef({ limit: 0 });
+
+    expect(headerCells(wrapper)).toEqual(["Patient", "Id", "Birth date"]);
+    expect(optionCells(wrapper)).toEqual([
+      ["Alice", "p1", "1980-01-01"],
+      ["Bob", "p2", "1990-02-02"],
+    ]);
   });
 });
 

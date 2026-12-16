@@ -4,6 +4,7 @@ export interface IInternalListboxOption<T> {
   item: T;
   value: IInputValueLabel["value"];
   label: string;
+  cells?: string[];
   index: number;
   elemId: string;
 }
