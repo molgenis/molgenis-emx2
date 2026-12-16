@@ -79,6 +79,7 @@ class TestGraphqlCube {
     createLifelinesSchema();
     createPalgaSchema();
     createCatalogueSchema();
+    createLookupsSchema();
   }
 
   private static Schema createFilterSchema() {
@@ -3215,6 +3216,129 @@ class TestGraphqlCube {
             assertThrows(
                 MolgenisException.class,
                 () -> execute(graphql, "{Participants_cube" + cart + "{_count}}")));
+  }
+
+  private static final String SCHEMA_NAME_LOOKUPS = SCHEMA_NAME + "_lookups";
+  private static final String USER_LOOKUP_CLINICS = "TestGraphqlCubeLookupClinicsUser";
+  private static final String USER_LOOKUP_ANIMALS = "TestGraphqlCubeLookupAnimalsUser";
+
+  /**
+   * Clinics link to their director in Persons; Wards hold no link but Persons link to their ward.
+   * 12 appointments at c1 in w1 and 12 at c2 in w2. 12 animals owned by p1, each with a first visit
+   * and a second visit whose previous is the first.
+   */
+  private static void createLookupsSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_LOOKUPS);
+    Schema schema = database.createSchema(SCHEMA_NAME_LOOKUPS);
+    schema.create(
+        table("Wards", column("id").setPkey()),
+        table(
+            "Persons",
+            column("id").setPkey(),
+            column("sex").setType(ENUM).setAllowedValues("f", "m"),
+            column("ward").setType(REF).setRefTable("Wards")),
+        table(
+            "Clinics",
+            column("id").setPkey(),
+            column("director").setType(REF).setRefTable("Persons")),
+        table(
+            "Appointments",
+            column("id").setPkey(),
+            column("clinic").setType(REF).setRefTable("Clinics"),
+            column("ward").setType(REF).setRefTable("Wards")),
+        table(
+            ANIMALS,
+            column("id").setPkey(),
+            column(KIND).setType(ENUM).setAllowedValues(CAT, DOG),
+            column("owner").setType(REF).setRefTable("Persons")),
+        table(
+            VISITS,
+            column("id").setPkey(),
+            column("animal").setType(REF).setRefTable(ANIMALS),
+            column("previous").setType(REF).setRefTable(VISITS)));
+    schema
+        .getTable("Wards")
+        .getMetadata()
+        .add(column("staff").setType(REFBACK).setRefTable("Persons").setRefBack("ward"));
+    schema
+        .getTable(ANIMALS)
+        .getMetadata()
+        .add(column(VISITS_FIELD).setType(REFBACK).setRefTable(VISITS).setRefBack("animal"));
+    schema.getTable("Wards").insert(row("id", "w1"), row("id", "w2"));
+    schema
+        .getTable("Persons")
+        .insert(
+            row("id", "p1", "sex", "f", "ward", "w1"), row("id", "p2", "sex", "m", "ward", "w2"));
+    schema
+        .getTable("Clinics")
+        .insert(row("id", "c1", "director", "p1"), row("id", "c2", "director", "p2"));
+    List<org.molgenis.emx2.Row> appointments = new ArrayList<>();
+    List<org.molgenis.emx2.Row> animals = new ArrayList<>();
+    List<org.molgenis.emx2.Row> visits = new ArrayList<>();
+    for (int i = 0; i < 12; i++) {
+      appointments.add(row("id", "x" + i, "clinic", "c1", "ward", "w1"));
+      appointments.add(row("id", "y" + i, "clinic", "c2", "ward", "w2"));
+      animals.add(row("id", "a" + i, KIND, CAT, "owner", "p1"));
+      visits.add(row("id", "a" + i + "-v0", "animal", "a" + i));
+      visits.add(row("id", "a" + i + "-v1", "animal", "a" + i, "previous", "a" + i + "-v0"));
+    }
+    schema.getTable("Appointments").insert(appointments);
+    schema.getTable(ANIMALS).insert(animals);
+    schema.getTable(VISITS).insert(visits);
+    schema.createRole("ClinicsWardsReader");
+    schema.grant("ClinicsWardsReader", new TablePermission("Clinics").select(true));
+    schema.grant("ClinicsWardsReader", new TablePermission("Wards").select(true));
+    schema.createRole("AnimalsVisitsReader");
+    schema.grant("AnimalsVisitsReader", new TablePermission(ANIMALS).select(true));
+    schema.grant("AnimalsVisitsReader", new TablePermission(VISITS).select(true));
+    schema.addMember(new Username(USER_LOOKUP_CLINICS), "Aggregator");
+    schema.addMember(new Username(USER_LOOKUP_CLINICS), "ClinicsWardsReader");
+    schema.addMember(new Username(USER_LOOKUP_ANIMALS), "Count");
+    schema.addMember(new Username(USER_LOOKUP_ANIMALS), "AnimalsVisitsReader");
+  }
+
+  @Test
+  void aViewableTableThatLinksToATableYouCannotView_offersNoKey() throws IOException {
+    asUser(
+        SCHEMA_NAME_LOOKUPS,
+        USER_LOOKUP_CLINICS,
+        graphql -> {
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Appointments_cube{_count clinic{id director{sex}}}}"));
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Appointments_cube{_count clinic{id}}}"));
+        });
+  }
+
+  @Test
+  void aLinkOutOfALookupToATableYouCannotView_isRefused_andTheLookupStillGroups()
+      throws IOException {
+    asUser(
+        SCHEMA_NAME_LOOKUPS,
+        USER_LOOKUP_CLINICS,
+        graphql -> {
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Appointments_cube{_count ward{id staff{sex}}}}"));
+          JsonNode wards =
+              execute(graphql, "{Appointments_cube{_count ward{id}}}").get("Appointments_cube");
+          assertEquals(2, wards.size());
+          assertEquals(12, wards.get(0).get(COUNT).asInt());
+        });
+  }
+
+  @Test
+  void aTableReachedThroughARefbackOnThePath_isNoLookupWhenReachedAgainThroughARef()
+      throws IOException {
+    asUser(
+        SCHEMA_NAME_LOOKUPS,
+        USER_LOOKUP_ANIMALS,
+        graphql ->
+            assertThrows(
+                MolgenisException.class,
+                () -> execute(graphql, "{Animals_cube{_count owner{sex} visits{previous{id}}}}")));
   }
 
   private static boolean isNothing(JsonNode node) {

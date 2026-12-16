@@ -1,5 +1,7 @@
 package org.molgenis.emx2.sql;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
@@ -20,8 +22,11 @@ import org.molgenis.emx2.TableType;
  * booleans and bins, no label, and so never groups by row identity: a primary key is never a
  * dimension, a filter or a measure there. A column counts the table that owns it. An ontology table
  * never counts and offers all its columns at every level; a link out of it counts its target. A
- * lookup is open too: a table the user can view whole, reached through a ref and not the root. Its
- * key and labels are offered at every level, because one of its rows is shared by many roots.
+ * lookup is open too: a table the user can view whole, reached through a ref, whose own links lead
+ * only to tables the user can view, and that is not the root or a table reached through a refback
+ * on the path. Its key and labels are offered at every level, because one of its rows is shared by
+ * many roots and points at nothing the user cannot read. Below Viewer a link out of a lookup leads
+ * only to a table the user can view.
  */
 public final class CubeGrant {
 
@@ -73,7 +78,7 @@ public final class CubeGrant {
   private final Level level;
   private final Level cap;
   private final Touched touched;
-  private final TableMetadata root;
+  private final List<TableMetadata> owned;
   private final boolean lookup;
 
   private CubeGrant(
@@ -81,13 +86,13 @@ public final class CubeGrant {
       Level own,
       Level cap,
       Touched touched,
-      TableMetadata root,
+      List<TableMetadata> owned,
       boolean lookup) {
     this.database = database;
     this.level = own.isAtLeast(cap) ? cap : own;
     this.cap = cap;
     this.touched = touched;
-    this.root = root;
+    this.owned = owned;
     this.lookup = lookup;
   }
 
@@ -116,18 +121,22 @@ public final class CubeGrant {
 
   /** The grant on the node a link leads to, which touches its table; null when not offered. */
   public CubeGrant child(Database database, Column link) {
-    return grant(
-        database,
-        link.getRefTable(),
-        cap,
-        touched,
-        root,
-        link.getColumnType() != ColumnType.REFBACK);
+    TableMetadata target = link.getRefTable();
+    if (lookup && level != Level.VIEWER && !isViewable(database, target)) {
+      return null;
+    }
+    boolean throughRef = link.getColumnType() != ColumnType.REFBACK;
+    List<TableMetadata> path = owned;
+    if (!throughRef) {
+      path = new ArrayList<>(owned);
+      path.add(target);
+    }
+    return grant(database, target, cap, touched, path, throughRef);
   }
 
   /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
   public static CubeGrant root(Database database, TableMetadata table, Level cap, Touched touched) {
-    return grant(database, table, cap, touched, table, false);
+    return grant(database, table, cap, touched, List.of(table), false);
   }
 
   private static CubeGrant grant(
@@ -135,7 +144,7 @@ public final class CubeGrant {
       TableMetadata table,
       Level cap,
       Touched touched,
-      TableMetadata root,
+      List<TableMetadata> owned,
       boolean throughRef) {
     Level own = levelOf(database, table);
     if (!own.isAtLeast(Level.EXISTS)) {
@@ -147,9 +156,15 @@ public final class CubeGrant {
     boolean lookup =
         throughRef
             && isViewable(database, table)
-            && !inherits(table, root)
-            && !inherits(root, table);
-    return new CubeGrant(database, own, cap, touched, root, lookup);
+            && owned.stream().noneMatch(each -> inherits(table, each) || inherits(each, table))
+            && linksOnlyToViewable(database, table);
+    return new CubeGrant(database, own, cap, touched, owned, lookup);
+  }
+
+  private static boolean linksOnlyToViewable(Database database, TableMetadata table) {
+    return table.getColumns().stream()
+        .filter(column -> column.isReference() && column.getColumnType() != ColumnType.REFBACK)
+        .allMatch(column -> isViewable(database, column.getRefTable()));
   }
 
   private static boolean isViewable(Database database, TableMetadata table) {

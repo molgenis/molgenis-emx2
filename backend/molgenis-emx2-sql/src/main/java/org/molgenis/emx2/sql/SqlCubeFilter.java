@@ -220,7 +220,8 @@ final class SqlCubeFilter {
             + link.getName()
             + " leads to table "
             + link.getRefTableName()
-            + ", where you have no permission to ask if it has rows");
+            + ", which this cube cannot read at your level: either you may not ask if it has rows,"
+            + " or it is reached from a lookup and you cannot view it");
   }
 
   private static MolgenisException noColumn(TableMetadata table, String name) {
