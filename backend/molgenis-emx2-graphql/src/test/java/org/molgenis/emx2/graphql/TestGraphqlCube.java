@@ -2569,6 +2569,22 @@ class TestGraphqlCube {
   }
 
   @Test
+  void anOntologyTable_offersOrderAsALabelThatOrderbyTakes() throws IOException {
+    for (String user : List.of(USER_COUNT, USER_EXISTS)) {
+      asUser(
+          user,
+          graphql -> {
+            JsonNode groups =
+                execute(
+                        graphql,
+                        "{Animals_cube(orderby:[{diagnosis:{order:DESC}}]){_exists diagnosis{name order}}}")
+                    .get(ANIMALS_CUBE);
+            assertEquals(USER_COUNT.equals(user) ? 2 : 1, groups.size(), user);
+          });
+    }
+  }
+
+  @Test
   void anOntologyTable_doesNotLowerTheLevelAtExists() throws IOException {
     asUser(
         USER_EXISTS,

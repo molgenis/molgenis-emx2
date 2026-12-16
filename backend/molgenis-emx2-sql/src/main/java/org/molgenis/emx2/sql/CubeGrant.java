@@ -151,7 +151,14 @@ public final class CubeGrant {
         && !isOntology(column.getTable())) {
       return SqlCubeQuery.Kind.LABEL;
     }
-    return SqlCubeQuery.kindOf(column);
+    SqlCubeQuery.Kind kind = SqlCubeQuery.kindOf(column);
+    if (kind == SqlCubeQuery.Kind.NONE
+        && !column.isSystemColumn()
+        && !column.getColumnType().isArray()
+        && isOntology(column.getTable())) {
+      return SqlCubeQuery.Kind.LABEL;
+    }
+    return kind;
   }
 
   public Level level() {
