@@ -4,7 +4,7 @@ import type {
 } from "../../../metadata-utils/src/types";
 
 export function refListColumns(metadata: ITableMetaData): IColumn[] {
-  return metadata.columns
+  return (metadata.columns ?? [])
     .filter((column) => (column.key ?? 0) > 0 && !column.id.startsWith("mg_"))
     .sort(
       (a, b) =>
