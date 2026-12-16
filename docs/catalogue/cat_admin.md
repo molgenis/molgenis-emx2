@@ -111,7 +111,7 @@ Single mode is on when the runtime config `cohortOnly` is true (environment vari
 
 #### default
 
-Collections, Networks and Variables, each shown only when its count is above 0. The card texts are "Data & sample collections", "Networks & Consortia" and "Harmonised variables".
+Collections, Networks and Variables, each shown only when its count is above 0. Their label and definition come from the terms of the same name in `Catalogue CTAs`. Without that ontology, the titles are "Collections", "Networks" and "Variables", and the card texts are "Data & sample collections", "Networks & Consortia" and "Harmonised variables".
 
 ### Upgrade to 9.5.0: what to do per situation
 
@@ -126,8 +126,10 @@ Before 9.5.0, single mode showed Collections alone. To keep that page, do nothin
 The page no longer reads the settings that start with `CATALOGUE_LANDING_`, continue with `COHORTS`, `NETWORKS`, `VARIABLES` or `DATASOURCES`, and end with `_CTA` or `_TEXT`. For each setting you changed:
 
 1. Open the matching term in `Catalogue CTAs`. The settings for cohorts match the term `Collections`. The settings for networks and variables match `Networks` and `Variables`. The settings for data sources match `Data source`.
-2. Copy the `_CTA` value into the `label` of the term, and the `_TEXT` value into the `definition`.
+2. Copy the `_CTA` value into the `label` of the term, and the `_TEXT` value into the `definition`. The label is both the card title and the button text.
 3. Delete the setting.
+
+This works whether or not any catalogue fills `cta1` to `cta3`: the default buttons read the same terms.
 
 #### The server has several catalogues and wants the same buttons on all of them
 
