@@ -274,6 +274,8 @@ module.exports = {
         "button-tree-node-toggle": "var(--text-color-button-tree-node-toggle)",
         "button-tree-node-toggle-hover":
           "var(--text-color-button-tree-node-toggle-hover)",
+        "form-required": "var(--text-color-form-required)",
+        "form-required-btn": "var(--text-color-form-required-btn)",
         "button-remove": "var(--text-color-button-remove)",
         "button-cart-add": "var(--text-color-button-cart-add)",
         "button-cart-add-hover": "var(--text-color-button-cart-add-hover)",

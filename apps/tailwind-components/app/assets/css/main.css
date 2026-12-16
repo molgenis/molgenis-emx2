@@ -293,6 +293,8 @@
     --background-color-form-required-btn-hover: var(--color-blue-50);
     --border-color-form-required: var(--color-gray-200);
     --border-radius-form-required: var(--border-radius-3px);
+    --text-color-form-required: var(--text-color-title);
+    --text-color-form-required-btn: var(--text-color-link);
 
     --padding-table-body-last-row-cell: 0.625rem;
 

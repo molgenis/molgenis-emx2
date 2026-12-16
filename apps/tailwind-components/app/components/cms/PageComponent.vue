@@ -18,6 +18,7 @@ import EditableNavigationCard from "./navigationCard/EditableNavigationCard.vue"
 import EditableColumnChart from "./columnChart/EditableColumnChart.vue";
 import EditableButton from "./button/EditableButton.vue";
 import EditableDataHighlights from "./dataHighlights/EditableDataHighlights.vue";
+import EditablePieChart from "./pieChart/EditablePieChart.vue";
 
 import EditModal from "../form/EditModal.vue";
 
@@ -262,6 +263,13 @@ function updateListItems(item: { key: number; text: string }, field: string) {
 function inlineSave() {
   debouncedUpdateText.flush();
 }
+
+function setEditComponentModalTitle(value: string, chartType?: string): string {
+  const component =
+    value === "statistical chart" && chartType ? chartType : value;
+  const title = `Edit ${component}`;
+  return title;
+}
 </script>
 
 <template>
@@ -381,6 +389,18 @@ function inlineSave() {
     @delete="onDelete"
     @move="handleMoveEvent"
   />
+  <EditablePieChart
+    v-else-if="
+      mg_tableclass.endsWith('.Statistical charts') &&
+      component.chartType.name === 'Pie chart'
+    "
+    v-bind="component"
+    :isEditable="editingIsEnabled"
+    @add="onAdd"
+    @edit="onShowEdit"
+    @delete="onDelete"
+    @move="handleMoveEvent"
+  />
   <EditableButton
     v-else-if="mg_tableclass.endsWith('.Buttons')"
     v-bind="component"
@@ -413,7 +433,12 @@ function inlineSave() {
     :metadata="componentMetadata"
     :formValues="(formComponentData as Record<string,any>)"
     :isInsert="false"
-    :title="`Edit ${componentDisplayName}`"
+    :title="
+      setEditComponentModalTitle(
+        componentDisplayName,
+        component.chartType?.name
+      )
+    "
     @update:updated="onEdited"
     v-model:visible="showEditModal"
   />
