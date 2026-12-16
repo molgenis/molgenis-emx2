@@ -76,6 +76,8 @@ class TestGraphqlCube {
     filterGraphql = new GraphqlExecutor(createFilterSchema());
     createRolesSchema();
     createOneLevelSchemas();
+    createLifelinesSchema();
+    createPalgaSchema();
   }
 
   private static Schema createFilterSchema() {
@@ -2735,6 +2737,280 @@ class TestGraphqlCube {
     asUser(
         USER_COUNT,
         graphql -> assertEquals(1, execute(graphql, dimensionless).get(ANIMALS_CUBE).size()));
+  }
+
+  private static final String SCHEMA_NAME_LIFELINES = SCHEMA_NAME + "_lifelines";
+  private static final String SCHEMA_NAME_PALGA = SCHEMA_NAME + "_palga";
+  private static final String USER_LIFELINES = "TestGraphqlCubeLifelinesUser";
+  private static final String USER_PALGA = "TestGraphqlCubePalgaUser";
+
+  /**
+   * Lifelines-shaped: 24 female, 12 male and 3 other participants, each with a BP record at 1a.
+   * Each woman also has a BMI record at 2a, aged 30 for the first 12 and 70 for the others. Five
+   * men have a waist record at 1a, the others a BMI record at 1a. Instruments and events are
+   * ontologies.
+   */
+  private static void createLifelinesSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_LIFELINES);
+    Schema schema = database.createSchema(SCHEMA_NAME_LIFELINES);
+    schema.create(
+        table("Instruments").setTableType(TableType.ONTOLOGIES),
+        table("Events").setTableType(TableType.ONTOLOGIES));
+    schema.getTable("Instruments").insert(row(NAME, "BP"), row(NAME, "anthropometry"));
+    schema
+        .getTable("Instruments")
+        .insert(
+            row(NAME, "BMI", "parent", "anthropometry"),
+            row(NAME, "waist", "parent", "anthropometry"));
+    schema.getTable("Events").insert(row(NAME, "1a"), row(NAME, "2a"));
+    schema.create(
+        table(
+            "Participants",
+            column("id").setPkey(),
+            column("sex").setType(ENUM).setAllowedValues("female", "male", "other")),
+        table(
+            "Records",
+            column("id").setPkey(),
+            column("participant").setType(REF).setRefTable("Participants"),
+            column("instrument").setType(ONTOLOGY).setRefTable("Instruments"),
+            column("event").setType(ONTOLOGY).setRefTable("Events"),
+            column(AGE).setType(INT).setCubeBins("18,65")));
+    schema
+        .getTable("Participants")
+        .getMetadata()
+        .add(column("records").setType(REFBACK).setRefTable("Records").setRefBack("participant"));
+    List<org.molgenis.emx2.Row> participants = new ArrayList<>();
+    List<org.molgenis.emx2.Row> records = new ArrayList<>();
+    for (String sex : List.of("female", "male", "other")) {
+      int size = Map.of("female", 24, "male", 12, "other", 3).get(sex);
+      for (int i = 0; i < size; i++) {
+        String id = sex + i;
+        participants.add(row("id", id, "sex", sex));
+        records.add(lifelinesRecord(id, "BP", "1a", 40));
+        if ("female".equals(sex)) {
+          records.add(lifelinesRecord(id, "BMI", "2a", i < 12 ? 30 : 70));
+        } else {
+          records.add(lifelinesRecord(id, "male".equals(sex) && i < 5 ? "waist" : "BMI", "1a", 40));
+        }
+      }
+    }
+    schema.getTable("Participants").insert(participants);
+    schema.getTable("Records").insert(records);
+    schema.addMember(new Username(USER_LIFELINES), "Aggregator");
+  }
+
+  private static org.molgenis.emx2.Row lifelinesRecord(
+      String participant, String instrument, String event, int age) {
+    return row(
+        "id",
+        participant + "-" + instrument,
+        "participant",
+        participant,
+        "instrument",
+        instrument,
+        "event",
+        event,
+        AGE,
+        age);
+  }
+
+  /**
+   * PALGA-shaped: 15 patients with a colon adenoma in 2005 and a colon carcinoma in 2012, the
+   * second excerpt naming two colon terms. 12 patients with only a colon adenoma, 3 with only a
+   * colon carcinoma, 20 with a skin naevus and 4 with a skin carcinoma. Topography and morphology
+   * are ontologies.
+   */
+  private static void createPalgaSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_PALGA);
+    Schema schema = database.createSchema(SCHEMA_NAME_PALGA);
+    schema.create(
+        table("Topography").setTableType(TableType.ONTOLOGIES),
+        table("Morphology").setTableType(TableType.ONTOLOGIES));
+    schema.getTable("Topography").insert(row(NAME, "colon"), row(NAME, "skin"));
+    schema
+        .getTable("Topography")
+        .insert(
+            row(NAME, "ascendens", "parent", "colon"), row(NAME, "descendens", "parent", "colon"));
+    schema
+        .getTable("Morphology")
+        .insert(row(NAME, "adenoma"), row(NAME, "carcinoma"), row(NAME, "naevus"));
+    schema.create(
+        table("Patients", column("id").setPkey()),
+        table(
+            "Excerpts",
+            column("id").setPkey(),
+            column("patient").setType(REF).setRefTable(PATIENTS),
+            column("year").setType(INT).setCubeBins("2000,2010,2020"),
+            column("topography").setType(ONTOLOGY_ARRAY).setRefTable("Topography"),
+            column("morphology").setType(ONTOLOGY_ARRAY).setRefTable("Morphology")));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column("excerpts").setType(REFBACK).setRefTable("Excerpts").setRefBack("patient"));
+    List<org.molgenis.emx2.Row> patients = new ArrayList<>();
+    List<org.molgenis.emx2.Row> excerpts = new ArrayList<>();
+    addPalgaPatients(patients, excerpts, "a", 15, "ascendens", "adenoma", 2005);
+    for (int i = 0; i < 15; i++) {
+      excerpts.add(palgaExcerpt("a" + i, 2, "ascendens,descendens", "carcinoma", 2012));
+    }
+    addPalgaPatients(patients, excerpts, "b", 12, "descendens", "adenoma", 2015);
+    addPalgaPatients(patients, excerpts, "c", 3, "descendens", "carcinoma", 2019);
+    addPalgaPatients(patients, excerpts, "d", 20, "skin", "naevus", 2008);
+    addPalgaPatients(patients, excerpts, "e", 4, "skin", "carcinoma", 2018);
+    schema.getTable(PATIENTS).insert(patients);
+    schema.getTable("Excerpts").insert(excerpts);
+    schema.addMember(new Username(USER_PALGA), "Aggregator");
+  }
+
+  private static void addPalgaPatients(
+      List<org.molgenis.emx2.Row> patients,
+      List<org.molgenis.emx2.Row> excerpts,
+      String prefix,
+      int size,
+      String topography,
+      String morphology,
+      int year) {
+    for (int i = 0; i < size; i++) {
+      patients.add(row("id", prefix + i));
+      excerpts.add(palgaExcerpt(prefix + i, 1, topography, morphology, year));
+    }
+  }
+
+  private static org.molgenis.emx2.Row palgaExcerpt(
+      String patient, int number, String topography, String morphology, int year) {
+    return row(
+        "id",
+        patient + "-" + number,
+        "patient",
+        patient,
+        "topography",
+        topography,
+        "morphology",
+        morphology,
+        "year",
+        year);
+  }
+
+  private static Map<String, JsonNode> byPaths(JsonNode groups, String... paths) {
+    Map<String, JsonNode> result = new LinkedHashMap<>();
+    for (JsonNode group : groups) {
+      List<String> key = new ArrayList<>();
+      for (String path : paths) {
+        key.add(group.at(path).asText());
+      }
+      result.put(String.join("/", key), group);
+    }
+    return result;
+  }
+
+  private static void assertRootsAndMembers(
+      Map<String, JsonNode> groups, String key, int roots, String node, int members) {
+    assertEquals(roots, groups.get(key).get(COUNT).asInt(), key);
+    assertEquals(members, groups.get(key).at("/" + node + "/_count").asInt(), key);
+  }
+
+  @Test
+  void lifelinesShaped_aggregatorGetsRecordsBySexAndInstrument_withoutGroupsUnderTenParticipants()
+      throws IOException {
+    String query = "{Participants_cube{sex _count records{instrument{name} _count}}}";
+    String[] paths = {"/sex", "/records/instrument/name"};
+    Map<String, JsonNode> manager =
+        byPaths(
+            execute(new GraphqlExecutor(database.getSchema(SCHEMA_NAME_LIFELINES)), query)
+                .get(PARTICIPANTS_CUBE),
+            paths);
+    assertEquals(
+        List.of(
+            "female/BMI",
+            "female/BP",
+            "male/BMI",
+            "male/BP",
+            "male/waist",
+            "other/BMI",
+            "other/BP"),
+        manager.keySet().stream().sorted().toList());
+    assertRootsAndMembers(manager, "male/BMI", 7, "records", 7);
+    assertRootsAndMembers(manager, "male/waist", 5, "records", 5);
+    assertRootsAndMembers(manager, "other/BP", 3, "records", 3);
+    asUser(
+        SCHEMA_NAME_LIFELINES,
+        USER_LIFELINES,
+        graphql -> {
+          Map<String, JsonNode> groups =
+              byPaths(execute(graphql, query).get(PARTICIPANTS_CUBE), paths);
+          assertEquals(
+              List.of("female/BMI", "female/BP", "male/BP"),
+              groups.keySet().stream().sorted().toList());
+          assertRootsAndMembers(groups, "female/BMI", 24, "records", 24);
+          assertRootsAndMembers(groups, "female/BP", 24, "records", 24);
+          assertRootsAndMembers(groups, "male/BP", 12, "records", 12);
+        });
+  }
+
+  @Test
+  void lifelinesShaped_aggregatorFiltersOnAnInstrumentSubtreeAndOnAgeBins() throws IOException {
+    asUser(
+        SCHEMA_NAME_LIFELINES,
+        USER_LIFELINES,
+        graphql -> {
+          Map<String, JsonNode> groups =
+              byPaths(
+                  execute(
+                          graphql,
+                          "{Participants_cube(filter:{sex:{equals:\"female\"},"
+                              + "records:{instrument:{_match_any_including_children:[\"anthropometry\"]}}})"
+                              + "{_count records(filter:{age:{between:[18,65]}})"
+                              + "{event{name} instrument{name} _count}}}")
+                      .get(PARTICIPANTS_CUBE),
+                  "/records/event/name",
+                  "/records/instrument/name");
+          assertEquals(List.of("1a/BP", "2a/BMI"), groups.keySet().stream().sorted().toList());
+          assertRootsAndMembers(groups, "1a/BP", 24, "records", 24);
+          assertRootsAndMembers(groups, "2a/BMI", 12, "records", 12);
+        });
+  }
+
+  @Test
+  void palgaShaped_aggregatorRollsTopographyUp_andCountsAnExcerptOncePerTerm() throws IOException {
+    asUser(
+        SCHEMA_NAME_PALGA,
+        USER_PALGA,
+        graphql -> {
+          Map<String, JsonNode> groups =
+              byPaths(
+                  execute(
+                          graphql,
+                          "{Patients_cube{_count excerpts{topography(level:1){name} _count}}}")
+                      .get(CUBE_PATIENTS),
+                  "/excerpts/topography/name");
+          assertEquals(List.of("colon", "skin"), groups.keySet().stream().sorted().toList());
+          assertRootsAndMembers(groups, "colon", 30, "excerpts", 45);
+          assertRootsAndMembers(groups, "skin", 24, "excerpts", 24);
+        });
+  }
+
+  @Test
+  void palgaShaped_aggregatorCountsPatientsWithBothAColonAdenomaAndAColonCarcinoma()
+      throws IOException {
+    String colon = "topography:{_match_any_including_children:[\"colon\"]}";
+    asUser(
+        SCHEMA_NAME_PALGA,
+        USER_PALGA,
+        graphql -> {
+          JsonNode both =
+              execute(
+                      graphql,
+                      "{Patients_cube(filter:{_and:["
+                          + "{excerpts:{"
+                          + colon
+                          + ",morphology:{name:{equals:\"adenoma\"}}}},"
+                          + "{excerpts:{"
+                          + colon
+                          + ",morphology:{name:{equals:\"carcinoma\"}}}}]}){_count}}")
+                  .get(CUBE_PATIENTS);
+          assertEquals(1, both.size());
+          assertEquals(15, both.get(0).get(COUNT).asInt());
+        });
   }
 
   private static boolean isNothing(JsonNode node) {
