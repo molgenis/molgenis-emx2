@@ -112,8 +112,8 @@ async function loadList(
       target: await findTable(listed),
       filter: await listFilter(column, listed, own),
     };
-  } catch {
-    // An unreadable schema or an incomplete key leaves the list as a plain value.
+  } catch (error) {
+    console.warn(`List ${column.id} shows as a plain value:`, error);
     return undefined;
   }
 }

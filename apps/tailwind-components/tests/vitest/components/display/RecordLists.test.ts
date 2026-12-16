@@ -229,10 +229,16 @@ describe("DisplayRecord nested lists", () => {
   });
 
   it("shows no list when the record lacks part of its key, as the filter would match every row", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     mountRecord([petsColumn], { species: row.species, pets: row.pets });
     await flushPromises();
 
     expect(fetchTableDataMock).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      "List pets shows as a plain value:",
+      expect.any(Error)
+    );
+    warn.mockRestore();
   });
 
   it("shows a list field only once its list has loaded, never first as a plain value", async () => {
