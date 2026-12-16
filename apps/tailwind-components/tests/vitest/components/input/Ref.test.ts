@@ -1,11 +1,47 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, ref } from "vue";
 import InputRef from "../../../../app/components/input/Ref.vue";
 import InputRefRowDetailsModal from "../../../../app/components/input/ref/RowDetailsModal.vue";
 
 const fetchTableData = vi.hoisted(() => vi.fn());
 const refTable = vi.hoisted(() => ({
   metadata: {} as Record<string, unknown>,
+}));
+
+const refTablePermission = vi.hoisted(() => ({ canInsert: false }));
+
+vi.mock("../../../../app/composables/useSession", () => ({
+  useSession: async (schemaId: string) => ({
+    session: ref({
+      email: "user@test.com",
+      admin: false,
+      tablePermissions: {
+        [schemaId]: [
+          { id: "test-table", name: "test-table", ...refTablePermission },
+        ],
+      },
+    }),
+  }),
+}));
+
+vi.mock("../../../../app/components/form/EditModal.vue", () => ({
+  default: defineComponent({
+    props: ["schemaId", "metadata", "isInsert"],
+    emits: ["update:addedFormValues"],
+    setup(props, { emit }) {
+      return () =>
+        h(
+          "button",
+          {
+            id: "save-added-row",
+            "data-schema": props.schemaId,
+            onClick: () => emit("update:addedFormValues", { id: "new" }),
+          },
+          "save"
+        );
+    },
+  }),
 }));
 
 vi.mock("../../../../app/composables/fetchTableMetadata", () => {
@@ -37,6 +73,7 @@ let tableRows = ALL_ROWS;
 beforeEach(() => {
   tableRows = ALL_ROWS;
   refTable.metadata = { id: "MockId", label: "Mock label", columns: [] };
+  refTablePermission.canInsert = false;
   fetchTableData.mockReset();
   fetchTableData.mockImplementation(async (_schema, _table, query) => {
     const keys = query?.filter?.equals;
@@ -496,5 +533,80 @@ describe("Ref, columns in the listbox", () => {
 
     expect(headerCells(wrapper)).toEqual([]);
     expect(optionTexts(wrapper)).toEqual(["Alice", "Bob"]);
+  });
+});
+
+describe("Ref, add a row to the referenced table", () => {
+  const NEW_ROW = { id: "new", name: "New row" };
+  const addButton = (wrapper: Wrapper) => wrapper.find("#r-add");
+
+  async function addRow(wrapper: Wrapper) {
+    tableRows = [...tableRows, NEW_ROW];
+    await addButton(wrapper).trigger("click");
+    await wrapper.find("#save-added-row").trigger("click");
+    await flushPromises();
+  }
+
+  it("offers no add button without insert permission on the referenced table", async () => {
+    const wrapper = await mountRef();
+
+    expect(addButton(wrapper).exists()).toBe(false);
+  });
+
+  it("offers no add button when the input is disabled", async () => {
+    refTablePermission.canInsert = true;
+    const wrapper = await mountRef({ disabled: true });
+
+    expect(addButton(wrapper).exists()).toBe(false);
+  });
+
+  it("opens the add form for the schema of the referenced table", async () => {
+    refTablePermission.canInsert = true;
+    const wrapper = await mountRef({ refSchemaId: "other-schema" });
+
+    expect(addButton(wrapper).text()).toBe("Add Mock label");
+    await addButton(wrapper).trigger("click");
+
+    expect(wrapper.find("#save-added-row").attributes("data-schema")).toBe(
+      "other-schema"
+    );
+  });
+
+  it("selects the added row in a single select", async () => {
+    refTablePermission.canInsert = true;
+    const wrapper = await mountRef({ limit: 5, modelValue: { id: "r2" } });
+
+    await addRow(wrapper);
+
+    expect(wrapper.emitted("update:modelValue")).toEqual([[{ id: "new" }]]);
+    expect(toggle(wrapper).text()).toBe("New row");
+    expect(wrapper.find("#save-added-row").exists()).toBe(false);
+  });
+
+  it("adds the added row to the selection of a multiple select", async () => {
+    refTablePermission.canInsert = true;
+    const wrapper = await mountRef({
+      isArray: true,
+      limit: 5,
+      modelValue: [{ id: "r2" }],
+    });
+
+    await addRow(wrapper);
+
+    expect(wrapper.emitted("update:modelValue")).toEqual([
+      [[{ id: "r2" }, { id: "new" }]],
+    ]);
+    expect(chipTexts(wrapper)).toEqual(["Row 2", "New row"]);
+  });
+
+  it("shows the added row as a checked option when the table had no rows", async () => {
+    refTablePermission.canInsert = true;
+    tableRows = [];
+    const wrapper = await mountRef({ isArray: false });
+
+    await addRow(wrapper);
+
+    const radio = wrapper.find('input[type="radio"]');
+    expect((radio.element as HTMLInputElement).checked).toBe(true);
   });
 });
