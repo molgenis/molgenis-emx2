@@ -34,9 +34,6 @@ public final class ParquetApi {
     List<Column> columns = table.getMetadata().getColumns();
     Database database = table.getSchema().getDatabase();
 
-    ctx.contentType(ACCEPT_PARQUET);
-    ctx.header("Content-Disposition", "attachment; filename=\"" + filename(table) + "\"");
-
     Query query = requestedTableQuery(ctx, table);
     List<String> downloadColumns =
         DownloadColumns.resolve(
@@ -55,6 +52,8 @@ public final class ParquetApi {
                     consumer.accept(row);
                   }));
 
+      ctx.contentType(ACCEPT_PARQUET);
+      ctx.header("Content-Disposition", "attachment; filename=\"" + filename(table) + "\"");
       tmp.streamTo(ctx.outputStream());
     }
   }

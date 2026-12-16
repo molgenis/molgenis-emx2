@@ -2,6 +2,7 @@ package org.molgenis.emx2.web;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.INT;
@@ -123,6 +124,7 @@ class ParquetApiTest extends ApiTestBase {
 
     assertEquals(400, response.getStatusCode());
     assertTrue(response.getBody().asString().contains("Unexpected end-of-input"));
+    assertNull(response.getHeader("Content-Disposition"));
   }
 
   @Test
