@@ -563,3 +563,91 @@ describe("Listbox, load-more", () => {
     expect(wrapper.emitted("load-more")).toBeUndefined();
   });
 });
+
+describe("Listbox, options with cells", () => {
+  const CELL_OPTIONS = [
+    { value: "p1", label: "Alice", cells: ["1980-01-01", "Groningen"] },
+    { value: "p2", label: "Bob", cells: ["1990-02-02", "Assen"] },
+  ];
+  const mountWithCells = () =>
+    mountListbox({
+      options: CELL_OPTIONS,
+      labelHeader: "Name",
+      cellLabels: ["Birth date", "City"],
+    });
+
+  it("shows a header and the label followed by the cells of each option", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+
+    const header = wrapper.find('div[aria-hidden="true"].sticky');
+    expect(header.findAll("span.truncate").map((cell) => cell.text())).toEqual([
+      "Name",
+      "Birth date",
+      "City",
+    ]);
+    expect(
+      optionEls(wrapper).map((option) =>
+        option.findAll("span.truncate").map((cell) => cell.text())
+      )
+    ).toEqual([
+      ["Alice", "1980-01-01", "Groningen"],
+      ["Bob", "1990-02-02", "Assen"],
+    ]);
+  });
+
+  it("names each option by its label and describes it by its cells", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+
+    const option = optionEls(wrapper)[1]!;
+    expect(option.attributes("aria-label")).toBe("Bob");
+    const description = wrapper.find(
+      `[id="${option.attributes("aria-describedby")}"]`
+    );
+    expect(description.text()).toBe("1990-02-02, Assen");
+  });
+
+  it("shows the label in the toggle after a pick", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+    await pick(wrapper, 1);
+
+    expect(toggle(wrapper).text()).toBe("Bob");
+  });
+
+  it("gives each column a fixed width, so the list scrolls sideways when the columns do not fit", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+
+    const header = wrapper.find('div[aria-hidden="true"].sticky');
+    const grids = [header, ...optionEls(wrapper)].map(
+      (row) => row.find("span.grid").attributes("style") ?? ""
+    );
+    expect(grids).toEqual(
+      Array(3).fill("grid-template-columns: repeat(3, 12rem);")
+    );
+    expect(header.classes()).toContain("w-max");
+    expect(wrapper.find('ul[role="listbox"]').classes()).toContain("w-max");
+    expect(wrapper.find(".overflow-auto").exists()).toBe(true);
+  });
+
+  it("shows the full text of a cell on hover", async () => {
+    const wrapper = mountWithCells();
+    await open(wrapper);
+
+    expect(
+      optionEls(wrapper)[0]!
+        .findAll("span.truncate")
+        .map((cell) => cell.attributes("title"))
+    ).toEqual(["Alice", "1980-01-01", "Groningen"]);
+  });
+
+  it("has no header and no aria-label without cells", async () => {
+    const wrapper = mountListbox();
+    await open(wrapper);
+
+    expect(wrapper.find('div[aria-hidden="true"].sticky').exists()).toBe(false);
+    expect(optionEls(wrapper)[0]!.attributes("aria-label")).toBeUndefined();
+  });
+});

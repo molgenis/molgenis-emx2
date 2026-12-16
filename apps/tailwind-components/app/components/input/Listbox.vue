@@ -79,10 +79,39 @@
             @keydown="onSearchKeyDown"
           />
         </template>
-        <div ref="scroller" class="max-h-56 overflow-y-auto bg-input border">
+        <div ref="scroller" class="max-h-56 overflow-auto bg-input border">
+          <div
+            v-if="cellLabels?.length"
+            aria-hidden="true"
+            class="sticky top-0 z-10 flex items-center gap-3 w-max min-w-full pl-3 py-1 bg-input border-b font-bold text-input"
+          >
+            <span
+              :class="multiple ? 'w-[30px]' : 'w-[18px]'"
+              class="shrink-0"
+            />
+            <span
+              class="grid gap-3 pr-3"
+              :style="{
+                gridTemplateColumns: `repeat(${cellLabels.length + 1}, 12rem)`,
+              }"
+            >
+              <span class="truncate" :title="labelHeader">{{
+                labelHeader
+              }}</span>
+              <span
+                v-for="cellLabel in cellLabels"
+                :key="cellLabel"
+                class="truncate"
+                :title="cellLabel"
+              >
+                {{ cellLabel }}
+              </span>
+            </span>
+          </div>
           <ul
             role="listbox"
             :id="listboxId"
+            :class="{ 'w-max min-w-full': cellLabels?.length }"
             :aria-multiselectable="multiple ? 'true' : undefined"
             @keydown="onListKeyDown"
           >
@@ -94,6 +123,7 @@
               :isSelected="isSelected(option)"
               :multiple="multiple"
               :label="option.label"
+              :cells="option.cells"
               @click="choose(option)"
               @blur="blurListOption(option)"
               @keydown="(event: KeyboardEvent) => onOptionKeyDown(event, option)"
@@ -166,6 +196,8 @@ const props = withDefaults(
       enableSearch?: boolean;
       required?: boolean;
       showClearButton?: boolean;
+      cellLabels?: string[];
+      labelHeader?: string;
     }
   >(),
   {
@@ -198,6 +230,7 @@ const listboxOptions = computed<Option[]>(() =>
     item,
     value: valueOf(item),
     label: labelOf(item),
+    cells: typeof item === "object" ? item.cells : undefined,
     index,
     elemId: `listbox-${props.id}-options-${index}`,
   }))
