@@ -13,34 +13,33 @@ const global = {
 };
 
 function mountTitle(props: {
-  row: IRow;
-  template: string;
+  text: string;
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
 }) {
   return mount(RowTitle, {
-    props: { linkClass: "text-link", ...props },
+    props: { row, linkClass: "text-link", ...props },
     global,
   });
 }
 
+const row = { name: "Tweety" };
+
 describe("records/RowTitle.vue", () => {
-  it("opens the row through a button around the filled-in template", async () => {
-    const row = { name: "Tweety", age: 2 };
+  it("opens the row through a button around its text", async () => {
     const rowClick = vi.fn();
-    const wrapper = mountTitle({ row, template: "${name} (${age})", rowClick });
+    const wrapper = mountTitle({ text: "Tweety", rowClick });
 
     await wrapper.get("button").trigger("click");
 
-    expect(wrapper.get("button").text()).toBe("Tweety (2)");
+    expect(wrapper.get("button").text()).toBe("Tweety");
     expect(rowClick).toHaveBeenCalledWith(row);
   });
 
   it("links the title when linkTo is set, also when a page listens", () => {
     const wrapper = mountTitle({
-      row: { name: "Tweety" },
-      template: "${name}",
-      linkTo: (row) => `/records/${row.name}`,
+      text: "Tweety",
+      linkTo: (linked) => `/records/${linked.name}`,
       rowClick: vi.fn(),
     });
 
@@ -49,14 +48,9 @@ describe("records/RowTitle.vue", () => {
     expect(wrapper.find("button").exists()).toBe(false);
   });
 
-  it.each<[string, IRow]>([
-    ["null", { name: null }],
-    ["empty", { name: "" }],
-    ["missing", {}],
-  ])("renders no text, no button and no link for a %s title", (_, row) => {
+  it("renders no button and no link for an empty title", () => {
     const wrapper = mountTitle({
-      row,
-      template: "${name}",
+      text: "",
       rowClick: vi.fn(),
       linkTo: () => "/records/x",
     });

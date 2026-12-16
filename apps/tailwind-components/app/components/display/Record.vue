@@ -23,11 +23,7 @@ import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
 import { NESTED_LIST_LIMIT } from "../../utils/deriveRecordQuery";
 import { recordTitle } from "../../utils/recordTitle";
-import {
-  titleOfColumns,
-  titleText,
-  type ITitle,
-} from "../../utils/displayUtils";
+import { titleOfColumns, titleText } from "../../utils/displayUtils";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
 import fetchMetadata from "../../composables/fetchMetadata";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
@@ -199,7 +195,8 @@ const lists = computed(() => {
         tableId: list.tableId,
         filter: list.filter,
         pageSize: NESTED_LIST_LIMIT,
-        ...listTitle(column),
+        titleTemplate: column.refLabel ?? column.refLabelDefault,
+        titleHeader: column.label,
         linkTo: listLink(column, list.target),
         rowClick: rowClick(column),
       };
@@ -207,11 +204,6 @@ const lists = computed(() => {
   }
   return resolved;
 });
-
-function listTitle(column: IColumn): Partial<ITitle> {
-  const titleTemplate = column.refLabel ?? column.refLabelDefault;
-  return titleTemplate ? { titleTemplate, titleHeader: column.label } : {};
-}
 
 function rowClick(column: IColumn): ((row: IRow) => void) | undefined {
   const onValueClick = props.onValueClick;

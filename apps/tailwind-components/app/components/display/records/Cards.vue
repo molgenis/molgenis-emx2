@@ -5,7 +5,7 @@ import {
 } from "../../../../../metadata-utils/src/types";
 import { computed } from "vue";
 import type { cellPayload } from "../../../../types/types";
-import { rowHeading, titleText } from "../../../utils/displayUtils";
+import { rowHeading } from "../../../utils/displayUtils";
 import Pairs from "./Pairs.vue";
 import ValueEMX2 from "../../value/EMX2.vue";
 import RowTitle from "./RowTitle.vue";
@@ -54,13 +54,13 @@ const headedRows = computed(() =>
         <img
           v-if="heading.logoUrl"
           :src="heading.logoUrl"
-          :alt="titleText(row, heading.template)"
+          :alt="heading.title"
           class="mb-3 block h-16 w-auto max-w-full object-contain object-left"
         />
         <h4 class="font-extrabold text-record-heading">
           <RowTitle
             :row="row"
-            :template="heading.template"
+            :text="heading.title"
             :linkTo="linkTo"
             :rowClick="rowClick"
             linkClass="text-link hover:underline hover:bg-link-hover"

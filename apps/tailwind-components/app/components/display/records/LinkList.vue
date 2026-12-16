@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { IRow } from "../../../../../metadata-utils/src/types";
+import { titleText } from "../../../utils/displayUtils";
 import RowTitle from "./RowTitle.vue";
 
 withDefaults(
@@ -33,7 +34,7 @@ withDefaults(
       >
         <RowTitle
           :row="row"
-          :template="titleTemplate"
+          :text="titleText(row, titleTemplate)"
           :linkTo="linkTo"
           :rowClick="rowClick"
           linkClass="text-link underline"

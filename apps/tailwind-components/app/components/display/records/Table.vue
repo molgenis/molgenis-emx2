@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../../types/types";
+import { titleText } from "../../../utils/displayUtils";
 import ValueEMX2 from "../../value/EMX2.vue";
 import RowTitle from "./RowTitle.vue";
 import Table from "../../Table.vue";
@@ -43,7 +44,7 @@ defineEmits<{
           <TableCell stacked :label="titleHeader">
             <RowTitle
               :row="row"
-              :template="titleTemplate"
+              :text="titleText(row, titleTemplate)"
               :linkTo="linkTo"
               :rowClick="rowClick"
               linkClass="text-link underline"

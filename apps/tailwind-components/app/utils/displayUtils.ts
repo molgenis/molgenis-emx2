@@ -10,7 +10,7 @@ import {
   isSingleRefType,
 } from "../../../metadata-utils/src/fieldHelpers";
 
-export interface ResolvedDisplay extends ITitle {
+export interface ResolvedDisplay {
   subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns: IColumn[];
@@ -24,19 +24,14 @@ export interface ITitle {
 
 const MAX_DETAIL_COLUMNS = 5;
 
-export function resolveDisplay(
-  allColumns: IColumn[],
-  fallbackTitle: ITitle
-): ResolvedDisplay {
+export function resolveDisplay(allColumns: IColumn[]): ResolvedDisplay {
   const columns = allColumns.filter((column) => column.display !== "HIDDEN");
-  const title = titleOfColumns(columns) ?? fallbackTitle;
   if (
     columns.some((column) => column.display && !isListDisplay(column.display))
   ) {
     const withDisplay = (display: ColumnRowDisplay) =>
       columns.find((column) => column.display === display);
     return {
-      ...title,
       subtitleColumn: withDisplay("SUBTITLE"),
       descriptionColumn: withDisplay("DESCRIPTION"),
       logoColumn: withDisplay("LOGO"),
@@ -45,7 +40,6 @@ export function resolveDisplay(
   }
   const descriptionColumn = defaultDescriptionColumn(columns);
   return {
-    ...title,
     descriptionColumn,
     detailColumns: defaultDetailColumns(
       columns,
@@ -103,7 +97,7 @@ export function isEmptyValue(value: unknown): boolean {
 }
 
 export interface RowHeading {
-  template: string;
+  title: string;
   subtitle?: IColumn;
   logoUrl?: string;
 }
@@ -130,13 +124,16 @@ export function rowHeading(
   const hasSubtitle = subtitleColumn && !isEmptyValue(row[subtitleColumn.id]);
   const logo = logoColumn ? row[logoColumn.id] : undefined;
   const logoUrl = isFileValue(logo) ? logo.url : undefined;
+  const title = titleText(row, template);
   const subtitleTemplate =
-    subtitleColumn && hasSubtitle ? columnTemplate(subtitleColumn) : undefined;
-  if (titleText(row, template) === "" && subtitleTemplate) {
-    return { template: subtitleTemplate, logoUrl };
+    subtitleColumn && hasSubtitle && !title
+      ? columnTemplate(subtitleColumn)
+      : undefined;
+  if (subtitleTemplate) {
+    return { title: titleText(row, subtitleTemplate), logoUrl };
   }
   return {
-    template,
+    title,
     subtitle: hasSubtitle ? subtitleColumn : undefined,
     logoUrl,
   };

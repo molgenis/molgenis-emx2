@@ -3,7 +3,11 @@ import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
 import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
 import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
-import { resolveDisplay, type ITitle } from "../../utils/displayUtils";
+import {
+  resolveDisplay,
+  titleOfColumns,
+  type ITitle,
+} from "../../utils/displayUtils";
 import type { cellPayload } from "../../../types/types";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
@@ -16,24 +20,21 @@ import RecordsList from "./records/List.vue";
 import RecordsLinks from "./records/Links.vue";
 import RecordsBullets from "./records/Bullets.vue";
 
-const props = withDefaults(
-  defineProps<{
-    schemaId: string;
-    tableId: string;
-    display?: ColumnListDisplay;
-    filter?: Record<string, unknown>;
-    pageSize?: number;
-    linkTo?: (row: IRow) => string;
-    rowClick?: (row: IRow) => void;
-    showEmpty?: boolean;
-    titleTemplate?: string;
-    titleHeader?: string;
-  }>(),
-  {
-    display: "TABLE",
-    pageSize: 10,
-  }
-);
+interface IRecords extends Partial<ITitle> {
+  schemaId: string;
+  tableId: string;
+  display?: ColumnListDisplay;
+  filter?: Record<string, unknown>;
+  pageSize?: number;
+  linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
+  showEmpty?: boolean;
+}
+
+const props = withDefaults(defineProps<IRecords>(), {
+  display: "TABLE",
+  pageSize: 10,
+});
 
 defineEmits<{
   (e: "valueClick", payload: cellPayload): void;
@@ -136,18 +137,18 @@ const { data, error } = useAsyncData(
 const fetchedColumns = computed(() => data.value?.columns ?? []);
 
 // Before the table has loaded there are no rows to title.
-const title = computed<ITitle>(() =>
-  props.titleTemplate
-    ? {
-        titleTemplate: props.titleTemplate,
-        titleHeader: props.titleHeader ?? "",
-      }
-    : data.value?.tableTitle ?? { titleTemplate: "", titleHeader: "" }
+const title = computed<ITitle>(
+  () =>
+    titleOfColumns(fetchedColumns.value) ??
+    (props.titleTemplate
+      ? {
+          titleTemplate: props.titleTemplate,
+          titleHeader: props.titleHeader ?? "",
+        }
+      : data.value?.tableTitle) ?? { titleTemplate: "", titleHeader: "" }
 );
 
-const resolvedDisplay = computed(() =>
-  resolveDisplay(fetchedColumns.value, title.value)
-);
+const resolvedDisplay = computed(() => resolveDisplay(fetchedColumns.value));
 
 const appendedRows = ref<IRow[]>([]);
 const appendedCount = ref<number>();
@@ -218,8 +219,8 @@ function onPageUpdate(page: number) {
     <RecordsTable
       v-if="display === 'TABLE'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
-      :titleHeader="resolvedDisplay.titleHeader"
+      :titleTemplate="title.titleTemplate"
+      :titleHeader="title.titleHeader"
       :columns="resolvedDisplay.detailColumns"
       :linkTo="linkTo"
       :rowClick="rowClick"
@@ -228,7 +229,7 @@ function onPageUpdate(page: number) {
     <RecordsCards
       v-else-if="display === 'CARDS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
+      :titleTemplate="title.titleTemplate"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -240,7 +241,7 @@ function onPageUpdate(page: number) {
     <RecordsList
       v-else-if="display === 'LIST'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
+      :titleTemplate="title.titleTemplate"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -253,7 +254,7 @@ function onPageUpdate(page: number) {
     <RecordsLinks
       v-else-if="display === 'LINKS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
+      :titleTemplate="title.titleTemplate"
       :linkTo="linkTo"
       :rowClick="rowClick"
       :navLabel="tableId"
@@ -261,7 +262,7 @@ function onPageUpdate(page: number) {
     <RecordsBullets
       v-else-if="display === 'BULLETS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
+      :titleTemplate="title.titleTemplate"
       :linkTo="linkTo"
       :rowClick="rowClick"
       :navLabel="tableId"

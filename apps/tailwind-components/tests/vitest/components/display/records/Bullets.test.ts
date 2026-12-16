@@ -1,7 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import Bullets from "../../../../../app/components/display/records/Bullets.vue";
-import type { IColumn, IRow } from "../../../../../../metadata-utils/src/types";
+import type { IRow } from "../../../../../../metadata-utils/src/types";
 
 const rows: IRow[] = [
   { name: "Tweety", age: 3 },

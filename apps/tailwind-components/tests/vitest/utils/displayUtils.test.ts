@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { IColumn } from "../../../../metadata-utils/src/types";
-import { resolveDisplay, type ITitle } from "../../../app/utils/displayUtils";
+import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
+import {
+  resolveDisplay,
+  titleOfColumns,
+  titleText,
+} from "../../../app/utils/displayUtils";
 
 function column(overrides: Partial<IColumn> & Pick<IColumn, "id">): IColumn {
   return {
@@ -9,8 +13,6 @@ function column(overrides: Partial<IColumn> & Pick<IColumn, "id">): IColumn {
     ...overrides,
   };
 }
-
-const fallbackTitle: ITitle = { titleTemplate: "${id}", titleHeader: "Id" };
 
 describe("resolveDisplay", () => {
   test("with no config, builds every slot from structural metadata alone", () => {
@@ -23,9 +25,8 @@ describe("resolveDisplay", () => {
       column({ id: "otherKey", key: 2, position: 6 }),
     ];
 
-    const result = resolveDisplay(columns, fallbackTitle);
+    const result = resolveDisplay(columns);
 
-    expect(result.titleTemplate).toBe(fallbackTitle.titleTemplate);
     expect(result.subtitleColumn).toBeUndefined();
     expect(result.descriptionColumn?.id).toEqual("bio");
     expect(result.detailColumns.map((c) => c.id)).toEqual(["email", "phone"]);
@@ -39,7 +40,7 @@ describe("resolveDisplay", () => {
       bioColumn,
     ];
 
-    const result = resolveDisplay(columns, fallbackTitle);
+    const result = resolveDisplay(columns);
 
     expect(result.descriptionColumn).toEqual(bioColumn);
   });
@@ -61,12 +62,8 @@ describe("resolveDisplay", () => {
       column({ id: "undisplayed", position: 8 }),
     ];
 
-    const result = resolveDisplay(columns, fallbackTitle);
+    const result = resolveDisplay(columns);
 
-    expect(result).toMatchObject({
-      titleTemplate: "${name}",
-      titleHeader: "name",
-    });
     expect(result.subtitleColumn?.id).toEqual("tagline");
     expect(result.descriptionColumn?.id).toEqual("about");
     expect(result.logoColumn?.id).toEqual("logo");
@@ -74,18 +71,15 @@ describe("resolveDisplay", () => {
   });
 
   test("a SUBTITLE display fills the subtitle slot, and a TITLE does not", () => {
-    const titleOnly = resolveDisplay(
-      [column({ id: "name", display: "TITLE" })],
-      fallbackTitle
-    );
-    const subtitleOnly = resolveDisplay(
-      [column({ id: "tagline", display: "SUBTITLE" })],
-      fallbackTitle
-    );
+    const titleOnly = resolveDisplay([
+      column({ id: "name", display: "TITLE" }),
+    ]);
+    const subtitleOnly = resolveDisplay([
+      column({ id: "tagline", display: "SUBTITLE" }),
+    ]);
 
     expect(titleOnly.subtitleColumn).toBeUndefined();
     expect(subtitleOnly.subtitleColumn?.id).toEqual("tagline");
-    expect(subtitleOnly.titleTemplate).toBe(fallbackTitle.titleTemplate);
   });
 
   test("once any column has a display, the structural defaults no longer apply", () => {
@@ -96,63 +90,48 @@ describe("resolveDisplay", () => {
       column({ id: "email", position: 4 }),
     ];
 
-    const result = resolveDisplay(columns, fallbackTitle);
+    const result = resolveDisplay(columns);
 
-    expect(result).toMatchObject({
-      titleTemplate: "${name}",
-      titleHeader: "name",
-    });
     expect(result.descriptionColumn).toBeUndefined();
     expect(result.detailColumns).toEqual([]);
   });
 
   test("a nested-list layout is not a slot, so the structural defaults still apply", () => {
     const bioColumn = column({ id: "bio", columnType: "TEXT", position: 2 });
-    const result = resolveDisplay(
-      [
-        column({ id: "id", key: 1, position: 1 }),
-        bioColumn,
-        column({ id: "pets", display: "CARDS", position: 3 }),
-      ],
-      fallbackTitle
-    );
+    const result = resolveDisplay([
+      column({ id: "id", key: 1, position: 1 }),
+      bioColumn,
+      column({ id: "pets", display: "CARDS", position: 3 }),
+    ]);
 
     expect(result.descriptionColumn).toEqual(bioColumn);
   });
 
   test("a HIDDEN column is in no slot, with displays or without", () => {
-    const withoutDisplays = resolveDisplay(
-      [
-        column({ id: "id", key: 1, display: "HIDDEN", position: 1 }),
-        column({
-          id: "bio",
-          columnType: "TEXT",
-          display: "HIDDEN",
-          position: 2,
-        }),
-        column({ id: "email", display: "HIDDEN", position: 3 }),
-        column({ id: "phone", position: 4 }),
-      ],
-      fallbackTitle
-    );
-    const withRoles = resolveDisplay(
-      [
-        column({ id: "name", display: "TITLE", position: 1 }),
-        column({ id: "secret", display: "HIDDEN", position: 2 }),
-      ],
-      fallbackTitle
-    );
+    const withoutDisplays = resolveDisplay([
+      column({ id: "id", key: 1, display: "HIDDEN", position: 1 }),
+      column({
+        id: "bio",
+        columnType: "TEXT",
+        display: "HIDDEN",
+        position: 2,
+      }),
+      column({ id: "email", display: "HIDDEN", position: 3 }),
+      column({ id: "phone", position: 4 }),
+    ]);
+    const withRoles = resolveDisplay([
+      column({ id: "name", display: "TITLE", position: 1 }),
+      column({ id: "secret", display: "HIDDEN", position: 2 }),
+    ]);
 
-    expect(withoutDisplays.titleTemplate).toBe(fallbackTitle.titleTemplate);
     expect(withoutDisplays.descriptionColumn).toBeUndefined();
     expect(withoutDisplays.detailColumns.map((c) => c.id)).toEqual(["phone"]);
     expect(withRoles.detailColumns).toEqual([]);
   });
 
-  test("an empty columns array still resolves, with no title and no other slots", () => {
-    const result = resolveDisplay([], fallbackTitle);
+  test("an empty columns array still resolves, with no slots", () => {
+    const result = resolveDisplay([]);
 
-    expect(result.titleTemplate).toBe(fallbackTitle.titleTemplate);
     expect(result.subtitleColumn).toBeUndefined();
     expect(result.descriptionColumn).toBeUndefined();
     expect(result.detailColumns).toEqual([]);
@@ -162,7 +141,7 @@ describe("resolveDisplay", () => {
   test("a table whose only column is its key has no detail columns", () => {
     const columns: IColumn[] = [column({ id: "id", key: 1, position: 1 })];
 
-    const result = resolveDisplay(columns, fallbackTitle);
+    const result = resolveDisplay(columns);
 
     expect(result.detailColumns).toEqual([]);
   });
@@ -173,7 +152,7 @@ describe("resolveDisplay", () => {
       column({ id: "name", position: 2 }),
     ];
 
-    const result = resolveDisplay(columns, fallbackTitle);
+    const result = resolveDisplay(columns);
 
     expect(result.descriptionColumn).toBeUndefined();
   });
@@ -192,7 +171,7 @@ describe("resolveDisplay", () => {
       column({ id: "c6", position: 10 }),
     ];
 
-    const result = resolveDisplay(columns, fallbackTitle);
+    const result = resolveDisplay(columns);
 
     expect(result.detailColumns.map((c) => c.id)).toEqual([
       "c1",
@@ -202,29 +181,27 @@ describe("resolveDisplay", () => {
       "c5",
     ]);
   });
+});
 
-  test.each([
-    ["a single key", [column({ id: "a", key: 1, position: 1 })]],
-    [
-      "a composite key",
-      [
-        column({ id: "a", key: 1, position: 1 }),
-        column({ id: "b", key: 1, position: 2 }),
-      ],
-    ],
-  ])(
-    "without a TITLE column, the title of a table with %s is the row label, not a key column",
-    (_, columns) => {
-      const title = { titleTemplate: "${a}", titleHeader: "A" };
-      const result = resolveDisplay(columns, title);
+describe("titleOfColumns", () => {
+  test("a TITLE column becomes a template of its value, headed by its label", () => {
+    expect(
+      titleOfColumns([
+        column({ id: "acronym", key: 1 }),
+        column({ id: "name", label: "Name", display: "TITLE" }),
+      ])
+    ).toEqual({ titleTemplate: "${name}", titleHeader: "Name" });
+  });
 
-      expect(result).toMatchObject(title);
-    }
-  );
+  test("without a TITLE column there is no column title, also not from the key", () => {
+    expect(
+      titleOfColumns([column({ id: "a", key: 1 }), column({ id: "b", key: 1 })])
+    ).toBeUndefined();
+  });
 
   test("a REF title reads its refLabel from inside the referenced row", () => {
-    const result = resolveDisplay(
-      [
+    expect(
+      titleOfColumns([
         column({
           id: "owner",
           label: "Owner",
@@ -232,23 +209,34 @@ describe("resolveDisplay", () => {
           refLabelDefault: "${firstName} ${ lastName }",
           display: "TITLE",
         }),
-      ],
-      fallbackTitle
-    );
-
-    expect(result).toMatchObject({
+      ])
+    ).toEqual({
       titleTemplate: "${owner.firstName} ${owner.lastName}",
       titleHeader: "Owner",
     });
   });
 
-  test("a TITLE column of many values gives way to the row label", () => {
-    const title = { titleTemplate: "${tags}", titleHeader: "Tags" };
-    const result = resolveDisplay(
-      [column({ id: "tags", columnType: "REF_ARRAY", display: "TITLE" })],
-      title
-    );
+  test("a TITLE column of many values gives no column title", () => {
+    expect(
+      titleOfColumns([
+        column({ id: "tags", columnType: "REF_ARRAY", display: "TITLE" }),
+      ])
+    ).toBeUndefined();
+  });
+});
 
-    expect(result).toMatchObject(title);
+describe("titleText", () => {
+  test("fills the template from the row", () => {
+    expect(titleText({ name: "Tweety", age: 2 }, "${name} (${age})")).toBe(
+      "Tweety (2)"
+    );
+  });
+
+  test.each<[string, IRow]>([
+    ["null", { name: null }],
+    ["empty", { name: "" }],
+    ["missing", {}],
+  ])("gives no text for a %s value, never another field", (_, row) => {
+    expect(titleText({ ...row, id: "x" }, "${name}")).toBe("");
   });
 });
