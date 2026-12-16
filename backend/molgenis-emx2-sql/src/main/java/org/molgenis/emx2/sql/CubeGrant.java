@@ -2,6 +2,7 @@ package org.molgenis.emx2.sql;
 
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.PermissionEvaluator;
@@ -125,10 +126,30 @@ public final class CubeGrant {
   }
 
   /**
-   * A column counts the table that owns it, which an inherited column does not share with its node.
+   * The one way a cube gets a column of a table by name: selection, filter at any depth and measure
+   * all call it, so every column the query reaches counts the table that owns it. The text search
+   * column counts every table whose text it holds. Null when the table has no such column.
    */
-  public void reads(Database database, Column column) {
-    TableMetadata owner = column.getTable();
+  public Column column(Database database, TableMetadata table, String name) {
+    if (Constants.TEXT_SEARCH_COLUMN_NAME.equals(name)) {
+      readsSearch(database, table);
+      return null;
+    }
+    Column column = table.getColumnByNameIncludingSubclasses(name);
+    if (column != null) {
+      touch(database, column.getTable(), column.getName());
+    }
+    return column;
+  }
+
+  /** Search matches the text of a table and of every table it inherits. */
+  public void readsSearch(Database database, TableMetadata table) {
+    for (TableMetadata owner = table; owner != null; owner = owner.getInheritedTable()) {
+      touch(database, owner, Constants.TEXT_SEARCH_COLUMN_NAME);
+    }
+  }
+
+  private void touch(Database database, TableMetadata owner, String what) {
     if (owner == null || isOntology(owner)) {
       return;
     }
@@ -136,22 +157,34 @@ public final class CubeGrant {
     if (!own.isAtLeast(Level.EXISTS)) {
       throw new MolgenisException(
           "Cube failed: column "
-              + column.getName()
+              + what
               + " needs EXISTS permission on table "
               + owner.getTableName());
     }
     touched.add(owner, own);
   }
 
-  /** Below Viewer a primary key is row identity, so it reads as a label, which needs Viewer. */
+  /**
+   * The key of a table that is not an ontology is row identity: below Viewer it is never offered.
+   */
+  public boolean isIdentity(Column column) {
+    return level != Level.VIEWER && column.isPrimaryKey() && !isOntology(column.getTable());
+  }
+
+  /**
+   * What a column is at this node. Decided in this order: a key is identity and reads as a label,
+   * whatever its type, except that at Viewer a key that is a link or an enum or boolean keeps its
+   * kind; then the kind of the column; an ontology table also offers its columns that have no kind.
+   */
   public SqlCubeQuery.Kind kindAt(Column column) {
-    if (level != Level.VIEWER
+    SqlCubeQuery.Kind kind = SqlCubeQuery.kindOf(column);
+    if (!isOntology(column.getTable())
         && column.isPrimaryKey()
-        && !column.isReference()
-        && !isOntology(column.getTable())) {
+        && !column.isSystemColumn()
+        && (level != Level.VIEWER
+            || kind != SqlCubeQuery.Kind.LINK && kind != SqlCubeQuery.Kind.VALUE)) {
       return SqlCubeQuery.Kind.LABEL;
     }
-    SqlCubeQuery.Kind kind = SqlCubeQuery.kindOf(column);
     if (kind == SqlCubeQuery.Kind.NONE
         && !column.isSystemColumn()
         && !column.getColumnType().isArray()
@@ -159,10 +192,6 @@ public final class CubeGrant {
       return SqlCubeQuery.Kind.LABEL;
     }
     return kind;
-  }
-
-  public Level level() {
-    return level;
   }
 
   public boolean canRange() {

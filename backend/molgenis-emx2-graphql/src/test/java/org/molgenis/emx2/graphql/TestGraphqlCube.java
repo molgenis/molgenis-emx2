@@ -1368,9 +1368,9 @@ class TestGraphqlCube {
                   execute(graphql, "{Animals_cube{kind _exists _range{from to}}}")
                       .get(ANIMALS_CUBE));
           assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(groups.keySet()));
-          assertRange(groups.get(DOG), 1, 10);
-          assertRange(groups.get(BIRD), 11, 20);
-          assertRange(groups.get(FISH), 21, 30);
+          assertRange(groups.get(DOG), 10, 19);
+          assertRange(groups.get(BIRD), 10, 19);
+          assertRange(groups.get(FISH), 20, 29);
           assertThrows(
               MolgenisException.class, () -> execute(graphql, "{Animals_cube{kind _count}}"));
         });
@@ -1397,7 +1397,7 @@ class TestGraphqlCube {
                   execute(graphql, "{Animals_cube{kind _count _range{from to}}}")
                       .get(ANIMALS_CUBE));
           assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(all.keySet()));
-          assertRange(all.get(BIRD), 11, 20);
+          assertRange(all.get(BIRD), 10, 19);
 
           Map<String, JsonNode> sums =
               byKind(
@@ -1554,8 +1554,8 @@ class TestGraphqlCube {
                   .get(ANIMALS_CUBE);
           assertEquals(2, ranged.size());
           assertEquals(ROUTINE, ranged.at("/0/visits/urgency").asText());
-          assertEquals(11, ranged.at("/0/_range/from").asInt());
-          assertEquals(20, ranged.at("/0/_range/to").asInt());
+          assertEquals(10, ranged.at("/0/_range/from").asInt());
+          assertEquals(19, ranged.at("/0/_range/to").asInt());
         });
   }
 

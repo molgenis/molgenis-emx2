@@ -656,6 +656,9 @@ public class SqlCubeQuery extends QueryBean {
         throw new MolgenisException(
             "Cannot retrieve cube: requires EXISTS permission for table: " + table.getTableName());
       }
+      if (getSearchTerms().length > 0) {
+        grant.readsSearch(schema.getDatabase(), table);
+      }
       if (getSearchTerms().length > 0 && !grant.isViewer()) {
         throw new MolgenisException(
             "Cannot search a cube: requires VIEWER permission for table: " + table.getTableName());
@@ -756,7 +759,7 @@ public class SqlCubeQuery extends QueryBean {
         }
         return measureItem(node, sub);
       }
-      Column column = node.table.getColumnByNameIncludingSubclasses(sub.getColumn());
+      Column column = node.grant.column(schema.getDatabase(), node.table, sub.getColumn());
       if (column == null) {
         throw new MolgenisException(
             "Cube failed: column "
@@ -764,7 +767,6 @@ public class SqlCubeQuery extends QueryBean {
                 + " unknown in table "
                 + node.table.getTableName());
       }
-      node.grant.reads(schema.getDatabase(), column);
       Kind kind = node.grant.kindAt(column);
       if (kind != Kind.LINK) {
         checkedLevel(null, sub.getLevel());
@@ -802,7 +804,7 @@ public class SqlCubeQuery extends QueryBean {
     private Item measureItem(Node node, SelectColumn sub) {
       boolean isSum = SUM_FIELD.equals(sub.getColumn());
       for (SelectColumn selected : sub.getSubselect()) {
-        Column column = node.table.getColumnByNameIncludingSubclasses(selected.getColumn());
+        Column column = node.grant.column(schema.getDatabase(), node.table, selected.getColumn());
         if (column == null || !column.getColumnType().isNumericType()) {
           throw new MolgenisException(
               "Cube failed: "
@@ -815,7 +817,6 @@ public class SqlCubeQuery extends QueryBean {
         if (!node.grant.offersMeasureOf(column)) {
           throw notOffered(node, sub.getColumn() + " of " + column.getName());
         }
-        node.grant.reads(schema.getDatabase(), column);
         Measure measure =
             node.measures.computeIfAbsent(column.getName(), name -> new Measure(node, column));
         measure.sum |= isSum;
@@ -2198,7 +2199,7 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private static boolean isShown(long count, CubeGrant grant) {
-      return grant.isExact() || count >= MIN_VISIBLE || !grant.canCount();
+      return grant.isExact() || count >= MIN_VISIBLE;
     }
 
     boolean ordersBySeparateCount() {
@@ -2337,8 +2338,8 @@ public class SqlCubeQuery extends QueryBean {
     private Object measureValue(Node node, Item item, Merged row) {
       long count = countOf(node, row);
       return switch (item.kind) {
-        case EXISTS -> count > 0;
-        case RANGE -> count == 0 ? null : range(count);
+        case EXISTS -> isShown(count, node.grant) ? count > 0 : null;
+        case RANGE -> isShown(count, node.grant) ? range(count) : null;
         case COUNT -> isShown(count, node.grant) ? count : null;
         case SUM, AVG -> sumOrAverage(node, row, item.kind == Kind.SUM);
         default -> throw new IllegalStateException("Not a measure: " + item.kind);
@@ -2346,10 +2347,10 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private static Map<String, Long> range(long count) {
-      long to = (count + MIN_VISIBLE - 1) / MIN_VISIBLE * MIN_VISIBLE;
+      long from = count / MIN_VISIBLE * MIN_VISIBLE;
       Map<String, Long> range = new LinkedHashMap<>();
-      range.put("from", to - MIN_VISIBLE + 1);
-      range.put("to", to);
+      range.put("from", from);
+      range.put("to", from + MIN_VISIBLE - 1);
       return range;
     }
 

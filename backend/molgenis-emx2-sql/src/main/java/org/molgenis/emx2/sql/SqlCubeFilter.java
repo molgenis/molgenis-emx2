@@ -70,14 +70,11 @@ final class SqlCubeFilter {
   }
 
   private Filter resolveLeaf(TableMetadata table, Filter filter, CubeGrant grant) {
-    Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
+    Column column = grant.column(database, table, filter.getColumn());
     if (isLink(column) && grant.child(database, column) == null) {
       throw refused(table, filter.getColumn());
     }
-    if (column != null) {
-      grant.reads(database, column);
-    }
-    if (!grant.isViewer() && !isOpen(table, column)) {
+    if (!grant.isViewer() && !isOpen(table, column, grant)) {
       checkLeaf(table, column, filter, grant);
       if (isRange(column, filter.getOperator())) {
         return halfOpen(filter);
@@ -96,11 +93,12 @@ final class SqlCubeFilter {
     return new FilterBean(column.getName(), Operator.MATCH_ANY, (Object[]) terms);
   }
 
-  private static boolean isOpen(TableMetadata table, Column column) {
+  private static boolean isOpen(TableMetadata table, Column column, CubeGrant grant) {
     if (column == null) {
       return CubeGrant.isOntology(table);
     }
-    return CubeGrant.isOntology(isLink(column) ? column.getRefTable() : column.getTable());
+    return !grant.isIdentity(column)
+        && CubeGrant.isOntology(isLink(column) ? column.getRefTable() : column.getTable());
   }
 
   private static boolean isLink(Column column) {
@@ -189,12 +187,12 @@ final class SqlCubeFilter {
   }
 
   private Filter resolveNested(TableMetadata table, Filter filter, CubeGrant grant) {
-    Column column = table.getColumnByNameIncludingSubclasses(filter.getColumn());
+    Column column = grant.column(database, table, filter.getColumn());
     if (column == null || !column.isReference()) {
       return filter;
     }
     CubeGrant child = grant.child(database, column);
-    if (child == null) {
+    if (child == null || !grant.isViewer() && grant.isIdentity(column)) {
       throw refused(table, filter.getColumn());
     }
     List<Filter> subfilters = resolveAll(column.getRefTable(), filter, child);
