@@ -120,7 +120,7 @@ final class SqlCubeFilter {
     }
     if (!grant.isViewer()) {
       if (!allows(column, filter.getOperator(), grant, target)) {
-        throw refused(table, filter.getColumn());
+        throw refused(table, filter.getColumn(), target == null ? grant : target);
       }
       if (isRange(column, filter.getOperator())) {
         checkBoundaries(table, column, filter.getValues());
@@ -180,10 +180,12 @@ final class SqlCubeFilter {
     }
     return switch (grant.kindAt(column)) {
       case LINK -> {
-        if (CubeGrant.isOntology(column.getRefTable())) {
-          yield ONTOLOGY_OPERATORS.contains(operator);
+        if (!target.isOpen()) {
+          yield operator == Operator.IS_NULL;
         }
-        yield target.isOpen() ? VALUE_OPERATORS.contains(operator) : operator == Operator.IS_NULL;
+        yield CubeGrant.isOntology(column.getRefTable())
+            ? ONTOLOGY_OPERATORS.contains(operator)
+            : VALUE_OPERATORS.contains(operator);
       }
       case VALUE -> VALUE_OPERATORS.contains(operator);
       case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> BIN_OPERATORS.contains(operator);
@@ -220,8 +222,7 @@ final class SqlCubeFilter {
             + link.getName()
             + " leads to table "
             + link.getRefTableName()
-            + ", which this cube cannot read at your level: either you may not ask if it has rows,"
-            + " or it is reached from a lookup and you cannot view it");
+            + ", where you may not ask whether it has rows");
   }
 
   private static MolgenisException noColumn(TableMetadata table, String name) {
@@ -234,14 +235,15 @@ final class SqlCubeFilter {
             + " nested form, for example site { name }");
   }
 
-  private static MolgenisException refused(TableMetadata table, String what) {
+  private static MolgenisException refused(TableMetadata table, String what, CubeGrant grant) {
     return new LevelRefusal(
         "Cube failed: filter on "
             + what
             + " of table "
             + table.getTableName()
             + " needs Viewer permission. Below Viewer a filter may only name an ontology, a lookup you"
-            + " can view, an enum, a boolean, a range of a binned column, or is_null on a link");
+            + " can view, an enum, a boolean, a range of a binned column, or is_null on a link"
+            + grant.whyClosed());
   }
 
   private String[] expand(Column column, Object[] values) {
@@ -282,7 +284,7 @@ final class SqlCubeFilter {
       throw noLevel(column);
     }
     if (grant.isIdentity(column)) {
-      throw refused(table, filter.getColumn());
+      throw refused(table, filter.getColumn(), grant);
     }
     List<Filter> subfilters = resolveAll(column.getRefTable(), filter, child);
     Filter onKey = onForeignKey(column, subfilters);

@@ -574,7 +574,7 @@ public class SqlCubeQuery extends QueryBean {
       this.rootTable = rootTable;
       CubeGrant.Touched touched = touchedTables();
       try {
-        CubeGrant rootGrant = rootGrant(rootTable, touched.level(), new CubeGrant.Touched());
+        CubeGrant rootGrant = rootGrant(rootTable, touched.level(), touched);
         this.topFilter = filters.resolve(rootTable, getFilter(), rootGrant);
         this.root = parse(rootTable, getSelect(), null, null, rootGrant);
       } catch (LevelRefusal e) {
@@ -600,7 +600,8 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     /**
-     * The lowest level among the tables the query reads, found with every grant at its own level.
+     * The lowest level among the tables the query reads, found with every grant at its own level,
+     * and the lookups the query closes. The answering pass needs both before it reads any key.
      */
     private CubeGrant.Touched touchedTables() {
       CubeGrant.Touched touched = new CubeGrant.Touched();
@@ -771,6 +772,17 @@ public class SqlCubeQuery extends QueryBean {
       if (kind != Kind.LINK) {
         checkedLevel(null, sub.getLevel());
       }
+      if (node.level != null && kind != Kind.LABEL) {
+        throw new MolgenisException(
+            "Cube failed: column "
+                + column.getName()
+                + " of "
+                + node.link.getName()
+                + "(level:"
+                + node.level
+                + ") is not available: at a level the node shows the ancestor term, so it offers"
+                + " only the labels of that term");
+      }
       return switch (kind) {
         case LINK -> linkItem(node, column, sub);
         case VALUE -> new Item(Kind.VALUE, column, null);
@@ -827,7 +839,8 @@ public class SqlCubeQuery extends QueryBean {
 
     private Item labelItem(Node node, Column column) {
       if (!node.grant.offersLabel(column)) {
-        throw notOffered(node, column.getName());
+        throw new LevelRefusal(
+            notOffered(node, column.getName()).getMessage() + node.grant.whyClosed());
       }
       if (node.parent == null) {
         throw new MolgenisException(

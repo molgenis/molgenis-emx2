@@ -1,7 +1,9 @@
 package org.molgenis.emx2.sql;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
@@ -24,8 +26,8 @@ import org.molgenis.emx2.TableType;
  * a table the user can view whole, reached through a ref, that is not the root or a table reached
  * through a refback on the path. Permission decides, not table type: every user can view an
  * ontology, so an ontology reached through a ref is a lookup. Its key and labels are offered at
- * every level, because one of its rows is shared by many roots. Below Viewer a link out of a lookup
- * leads only to another lookup.
+ * every level, because one of its rows is shared by many roots. A lookup with a table below it that
+ * is no lookup is closed in that query, so its key never stands beside a row the user cannot view.
  */
 public final class CubeGrant {
 
@@ -43,10 +45,14 @@ public final class CubeGrant {
     }
   }
 
-  /** The lowest level among the tables a query touches, and the table that sets it. */
+  /**
+   * The lowest level among the tables a query touches, the table that sets it, and the lookups
+   * closed by a table below them.
+   */
   public static final class Touched {
     private Level level = Level.VIEWER;
     private String table;
+    private final Map<String, String> closedBy = new HashMap<>();
 
     void add(TableMetadata touched, Level own) {
       if (own.ordinal() < level.ordinal()) {
@@ -57,6 +63,18 @@ public final class CubeGrant {
 
     public Level level() {
       return level;
+    }
+
+    private void close(TableMetadata lookup, TableMetadata below) {
+      closedBy.putIfAbsent(nameOf(lookup), below.getTableName());
+    }
+
+    private String closedBy(TableMetadata lookup) {
+      return closedBy.get(nameOf(lookup));
+    }
+
+    private static String nameOf(TableMetadata table) {
+      return table.getSchemaName() + "." + table.getTableName();
     }
 
     /** Why a cube answers below Viewer; empty when it does not. */
@@ -74,6 +92,8 @@ public final class CubeGrant {
   }
 
   private final Database database;
+  private final TableMetadata table;
+  private final CubeGrant parent;
   private final Level level;
   private final Level cap;
   private final Touched touched;
@@ -82,12 +102,16 @@ public final class CubeGrant {
 
   private CubeGrant(
       Database database,
+      TableMetadata table,
+      CubeGrant parent,
       Level own,
       Level cap,
       Touched touched,
       List<TableMetadata> owned,
       boolean lookup) {
     this.database = database;
+    this.table = table;
+    this.parent = parent;
     this.level = own.isAtLeast(cap) ? cap : own;
     this.cap = cap;
     this.touched = touched;
@@ -127,21 +151,26 @@ public final class CubeGrant {
       path = new ArrayList<>(owned);
       path.add(target);
     }
-    CubeGrant child = grant(database, target, cap, touched, path, throughRef);
-    if (child != null && isOpen() && level != Level.VIEWER && !child.isOpen()) {
-      return null;
+    CubeGrant child = grant(database, target, this, cap, touched, path, throughRef);
+    if (child != null && !child.lookup) {
+      for (CubeGrant above = this; above != null; above = above.parent) {
+        if (above.lookup) {
+          touched.close(above.table, target);
+        }
+      }
     }
     return child;
   }
 
   /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
   public static CubeGrant root(Database database, TableMetadata table, Level cap, Touched touched) {
-    return grant(database, table, cap, touched, List.of(table), false);
+    return grant(database, table, null, cap, touched, List.of(table), false);
   }
 
   private static CubeGrant grant(
       Database database,
       TableMetadata table,
+      CubeGrant parent,
       Level cap,
       Touched touched,
       List<TableMetadata> owned,
@@ -157,7 +186,7 @@ public final class CubeGrant {
         throughRef
             && isViewable(database, table)
             && owned.stream().noneMatch(each -> inherits(table, each) || inherits(each, table));
-    return new CubeGrant(database, own, cap, touched, owned, lookup);
+    return new CubeGrant(database, table, parent, own, cap, touched, owned, lookup);
   }
 
   private static boolean isViewable(Database database, TableMetadata table) {
@@ -217,9 +246,21 @@ public final class CubeGrant {
     touched.add(owner, own);
   }
 
-  /** True at Viewer and at a lookup: the permission on the node decides. */
+  /** True at Viewer and at a lookup that this query does not close. */
   public boolean isOpen() {
-    return level == Level.VIEWER || lookup;
+    return level == Level.VIEWER || lookup && touched.closedBy(table) == null;
+  }
+
+  /** Why this node is a closed lookup in this query; empty when it is not. */
+  public String whyClosed() {
+    String below = isOpen() || !lookup ? null : touched.closedBy(table);
+    return below == null
+        ? ""
+        : ". Table "
+            + table.getTableName()
+            + " is a lookup you can view, but this query also reads table "
+            + below
+            + " below it, which is no lookup for you. Ask for one of the two";
   }
 
   /** A column of an open node is open when the user can also view the table that holds it. */

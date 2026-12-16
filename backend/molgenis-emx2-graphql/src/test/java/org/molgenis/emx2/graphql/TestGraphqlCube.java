@@ -945,6 +945,16 @@ class TestGraphqlCube {
   }
 
   @Test
+  void levelOnAnOntology_offersOnlyTheLabelsOfTheAncestor() {
+    assertThrows(
+        MolgenisException.class,
+        () ->
+            execute(
+                filterGraphql,
+                "{Participants_cube{_count diagnoses(level:1){name parent{name}}}}"));
+  }
+
+  @Test
   void roleWithoutAnyAggregateLevel_hasNoCubeField() throws IOException {
     JsonNode viewerSchemaFields =
         execute(patientsGraphql, "{__schema{queryType{fields{name}}}}")
@@ -3358,7 +3368,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aLinkOutOfALookupToATableThatIsNoLookup_isRefused_andTheLookupStillGroupsAndSearches()
+  void aLookupWithATableBelowItThatIsNoLookup_offersNoKey_andTheQueryIsAnsweredWithoutIt()
       throws IOException {
     asUser(
         SCHEMA_NAME_LOOKUPS,
@@ -3367,9 +3377,33 @@ class TestGraphqlCube {
           assertThrows(
               MolgenisException.class,
               () -> execute(graphql, "{Appointments_cube{_count ward{id staff{sex}}}}"));
+          MolgenisException closed =
+              assertThrows(
+                  MolgenisException.class,
+                  () ->
+                      execute(
+                          graphql, "{Appointments_cube{_count ward{id region{manager{sex}}}}}"));
+          assertTrue(
+              closed.getMessage().contains("also reads table Persons below it"),
+              closed.getMessage());
           assertThrows(
               MolgenisException.class,
-              () -> execute(graphql, "{Appointments_cube{_count ward{id region{manager{sex}}}}}"));
+              () ->
+                  execute(
+                      graphql,
+                      "{Appointments_cube(filter:{ward:{equals:[{id:\"w1\"}]}}){_count ward{region{manager{sex}}}}}"));
+          assertEquals(
+              24,
+              execute(graphql, "{Appointments_cube{_count ward{region{manager{sex}}}}}")
+                  .at("/Appointments_cube/0/_count")
+                  .asInt());
+          assertEquals(
+              24,
+              execute(
+                      graphql,
+                      "{Appointments_cube(filter:{ward:{region:{manager:{sex:{equals:\"f\"}}}}}){_count}}")
+                  .at("/Appointments_cube/0/_count")
+                  .asInt());
           assertEquals(
               12,
               execute(graphql, "{Appointments_cube(filter:{ward:{_search:\"w1\"}}){_count}}")
