@@ -207,7 +207,8 @@ export function applyComputed(rows: IRow[], tableMetadata: ITableMetaData) {
           accum[column.id] = executeExpression(
             column.computed,
             row,
-            tableMetadata
+            tableMetadata,
+            false
           );
         } catch (error) {
           console.log("Computed expression failed: ", error);

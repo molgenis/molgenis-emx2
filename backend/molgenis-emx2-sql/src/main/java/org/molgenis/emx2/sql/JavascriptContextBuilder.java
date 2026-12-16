@@ -1,5 +1,7 @@
 package org.molgenis.emx2.sql;
 
+import static org.molgenis.emx2.Constants.MG_FORM;
+
 import java.util.*;
 import java.util.function.Supplier;
 import org.molgenis.emx2.Column;
@@ -37,6 +39,7 @@ public final class JavascriptContextBuilder {
       updateContext(context, row, column);
     }
 
+    context.put(MG_FORM, false);
     addJavaScriptBindings(context, database);
 
     return context;
