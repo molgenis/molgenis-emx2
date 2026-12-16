@@ -99,6 +99,8 @@ public final class MetadataUtils {
       field(name("defaultValue"), VARCHAR.nullable(true));
   private static final Field<String[]> COLUMN_ALLOWED_VALUES =
       field(name("allowedValues"), VARCHAR.nullable(true).getArrayType());
+  private static final Field<String[]> COLUMN_REF_COLUMNS =
+      field(name("refColumns"), VARCHAR.nullable(true).getArrayType());
 
   // users
   public static final Field<String> USER_NAME = field(name("username"), VARCHAR);
@@ -250,6 +252,7 @@ public final class MetadataUtils {
                         COLUMN_DESCRIPTION,
                         COLUMN_SEMANTICS,
                         COLUMN_ALLOWED_VALUES,
+                        COLUMN_REF_COLUMNS,
                         COLUMN_VISIBLE,
                         COLUMN_FORM_LABEL)
                     .constraints(
@@ -568,7 +571,8 @@ public final class MetadataUtils {
             COLUMN_DEFAULT,
             COLUMN_PROFILES,
             COLUMN_VISIBLE,
-            COLUMN_ALLOWED_VALUES)
+            COLUMN_ALLOWED_VALUES,
+            COLUMN_REF_COLUMNS)
         .values(
             column.getTable().getSchema().getName(),
             column.getTable().getTableName(),
@@ -594,7 +598,8 @@ public final class MetadataUtils {
             column.getDefaultValue(),
             column.getProfiles(),
             column.getVisible(),
-            column.getAllowedValues())
+            column.getAllowedValues(),
+            column.getRefColumns())
         .onConflict(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME)
         .doUpdate()
         .set(COLUMN_LABEL, column.getLabels())
@@ -619,6 +624,7 @@ public final class MetadataUtils {
         .set(COLUMN_VISIBLE, column.getVisible())
         .set(COLUMN_DEFAULT, column.getDefaultValue())
         .set(COLUMN_ALLOWED_VALUES, column.getAllowedValues())
+        .set(COLUMN_REF_COLUMNS, column.getRefColumns())
         .execute();
   }
 
@@ -661,6 +667,7 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
+    c.setRefColumns(col.get(COLUMN_REF_COLUMNS, String[].class));
     return c;
   }
 

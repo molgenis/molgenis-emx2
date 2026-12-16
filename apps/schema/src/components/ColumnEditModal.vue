@@ -98,6 +98,13 @@
                   label="refLabel"
                   description="(Optional) customize how ref values should be shown. E.g. '${name}' or '${firstName} ${lastName}'"
                 />
+                <ArrayInput
+                  id="column_refColumns"
+                  columnType="STRING_ARRAY"
+                  v-model="column.refColumns"
+                  label="refColumns"
+                  description="(Optional) columns of the referenced table to show when selecting from a long list, one column id per entry. E.g. 'name' and 'birthDate'"
+                />
                 <InputBoolean
                   v-if="
                     column.columnType === 'REF' ||

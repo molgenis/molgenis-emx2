@@ -84,6 +84,7 @@ export interface IColumn {
   inherited?: boolean;
   defaultValue?: string;
   allowedValues?: string[];
+  refColumns?: string[];
 }
 
 export interface IRefColumn extends IColumn {
@@ -199,6 +200,7 @@ export type IInputValue = string | number | boolean;
 export type IInputValueLabel = {
   value: IInputValue | IInputValue[] | null;
   label?: string;
+  cells?: string[];
 };
 
 export type IRow = Record<columnId, columnValue>;

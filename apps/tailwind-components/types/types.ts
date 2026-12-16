@@ -26,6 +26,7 @@ export interface INode {
 export interface IValueLabel {
   value: any;
   label?: string;
+  cells?: string[];
 }
 
 export interface ITreeNode extends INode {

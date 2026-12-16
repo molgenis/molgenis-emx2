@@ -49,6 +49,7 @@ public class Column {
   private String[] semantics = null;
   private String[] profiles = null;
   private String[] allowedValues = null;
+  private String[] refColumns = null;
 
   private boolean inherited = false;
 
@@ -123,6 +124,7 @@ public class Column {
             ? null
             : stream(column.getSemantics()).map(Semantic::toString).toArray(String[]::new);
     this.allowedValues = column.getAllowedValues();
+    this.refColumns = column.getRefColumns();
     this.visible = column.getVisible();
     this.computed = column.getComputed();
     this.profiles = column.getProfiles();
@@ -161,6 +163,7 @@ public class Column {
             .collect(Collectors.toMap(LanguageValue::locale, LanguageValue::value)));
     c.setSemantics(semantics);
     c.setAllowedValues(allowedValues);
+    c.setRefColumns(refColumns);
     c.setVisible(visible);
     c.setComputed(computed);
     c.setReadonly(readonly);
@@ -273,6 +276,14 @@ public class Column {
 
   public void setAllowedValues(String[] allowedValues) {
     this.allowedValues = allowedValues;
+  }
+
+  public String[] getRefColumns() {
+    return refColumns;
+  }
+
+  public void setRefColumns(String[] refColumns) {
+    this.refColumns = refColumns;
   }
 
   public String getRefLinkId() {
@@ -506,7 +517,8 @@ public class Column {
         && columnType == column.columnType
         && Objects.deepEquals(semantics, column.semantics)
         && Objects.deepEquals(profiles, column.profiles)
-        && Objects.deepEquals(allowedValues, column.allowedValues);
+        && Objects.deepEquals(allowedValues, column.allowedValues)
+        && Objects.deepEquals(refColumns, column.refColumns);
   }
 
   @Override
@@ -547,6 +559,7 @@ public class Column {
         Arrays.hashCode(semantics),
         Arrays.hashCode(profiles),
         Arrays.hashCode(allowedValues),
+        Arrays.hashCode(refColumns),
         inherited);
   }
 
@@ -647,6 +660,8 @@ public class Column {
         + Arrays.toString(profiles)
         + ", allowedValues="
         + Arrays.toString(allowedValues)
+        + ", refColumns="
+        + Arrays.toString(refColumns)
         + ", inherited="
         + inherited
         + '}';

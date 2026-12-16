@@ -47,6 +47,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   private Semantic[] semantics = null; // absolute IRI or prefixed name
   private String[] profiles = null; // comma-separated strings
   private String[] allowedValues = null; // permitted values of ENUM/ENUM_ARRAY, in order
+  private String[] refColumns = null;
 
   private Boolean readonly = false;
   private String defaultValue = null;
@@ -123,6 +124,15 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     return this;
   }
 
+  public String[] getRefColumns() {
+    return refColumns;
+  }
+
+  public Column setRefColumns(String... refColumns) {
+    this.refColumns = refColumns;
+    return this;
+  }
+
   @Override
   public SemanticPrefixes getSemanticPrefixes() {
     return getSchema().getSemanticPrefixes();
@@ -164,6 +174,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     profiles = column.profiles;
     visible = column.visible;
     allowedValues = column.allowedValues;
+    refColumns = column.refColumns;
   }
 
   public TableMetadata getTable() {

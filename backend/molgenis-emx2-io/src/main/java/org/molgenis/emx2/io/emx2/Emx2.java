@@ -36,6 +36,7 @@ public final class Emx2 {
   private static final String COMPUTED = "computed";
   private static final String SEMANTICS = "semantics";
   private static final String ALLOWED_VALUES = "allowedValues";
+  private static final String REF_COLUMNS = "refColumns";
   private static final String COLUMN_POSITION = "position";
   private static final String TABLE_TYPE = "tableType";
   private static final String PROFILES = "profiles";
@@ -176,6 +177,9 @@ public final class Emx2 {
           if (row.notEmpty(PROFILES)) {
             column.setProfiles(row.getStringArray(PROFILES));
           }
+          if (row.notEmpty(REF_COLUMNS)) {
+            column.setRefColumns(row.getStringArray(REF_COLUMNS));
+          }
           if (row.notEmpty(REF_JS_TEMPLATE)) {
             column.setRefLabel(row.getString(REF_JS_TEMPLATE));
           }
@@ -250,6 +254,7 @@ public final class Emx2 {
                 REF_BACK,
                 CASCADE_DELETE,
                 REF_JS_TEMPLATE,
+                REF_COLUMNS,
                 DEFAULT_VALUE,
                 VALIDATION,
                 VISIBLE,
@@ -386,6 +391,9 @@ public final class Emx2 {
         }
         if (column.getRefLabel() != null) {
           row.setString(REF_JS_TEMPLATE, column.getRefLabel());
+        }
+        if (column.getRefColumns() != null) {
+          row.set(REF_COLUMNS, column.getRefColumns());
         }
         for (Map.Entry<String, String> label : column.getDescriptions().entrySet()) {
           if ("en".equals(label.getKey())) {

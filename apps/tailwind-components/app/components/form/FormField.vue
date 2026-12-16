@@ -42,6 +42,7 @@ const fieldId = computed(
     :ref-schema-id="column.refSchemaId"
     :ref-table-id="column.refTableId"
     :ref-label="column.refLabel || column.refLabelDefault"
+    :refColumns="column.refColumns"
     :ref-back-id="column.refBackId"
     :allowedValues="column.allowedValues"
     :invalid="(form.visibleColumnErrors.value[column.id] || '').length > 0"
