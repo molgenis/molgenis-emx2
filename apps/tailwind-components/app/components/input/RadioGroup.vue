@@ -56,7 +56,7 @@ function resetModelValue() {
     @focus="emit('focus')"
     @blur="emit('blur')"
   >
-    <div v-for="option in options" class="flex flex-row">
+    <div v-for="option in options" class="flex flex-row items-center gap-1">
       <InputLabel
         :for="`${id}-radio-group-${option.value}`"
         class="group flex justify-start items-center gap-1 relative"
@@ -91,6 +91,7 @@ function resetModelValue() {
           {{ option.value }}
         </template>
       </InputLabel>
+      <slot name="append" :option="option" />
     </div>
     <ButtonText
       v-if="showClearButton && modelValue !== undefined"

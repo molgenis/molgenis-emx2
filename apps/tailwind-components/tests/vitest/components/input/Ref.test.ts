@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import InputRef from "../../../../app/components/input/Ref.vue";
+import InputRefRowDetailsModal from "../../../../app/components/input/ref/RowDetailsModal.vue";
 
 const fetchTableData = vi.hoisted(() => vi.fn());
 
@@ -404,5 +405,48 @@ describe("Ref, rows that share a label", () => {
     const remaining = [[[{ id: "d1" }, { id: "d2" }]]];
     expect(listbox.emitted("update:modelValue")).toEqual(remaining);
     expect(group.emitted("update:modelValue")).toEqual(remaining);
+  });
+});
+
+describe("Ref, details of an option in a radio or checkbox group", () => {
+  const detailsButtons = (wrapper: Wrapper) =>
+    wrapper.findAll('button[id^="r-details-"]');
+
+  it.each([
+    ["radio", false],
+    ["checkbox", true],
+  ])("%s group: every option has a details button", async (_, isArray) => {
+    tableRows = ALL_ROWS.slice(0, 3);
+    const wrapper = await mountRef({ isArray });
+
+    expect(detailsButtons(wrapper).map((button) => button.text())).toEqual([
+      "Show details of Row 1",
+      "Show details of Row 2",
+      "Show details of Row 3",
+    ]);
+  });
+
+  it.each([
+    ["radio", false],
+    ["checkbox", true],
+  ])(
+    "%s group: the details button opens the details of that row without selecting it",
+    async (_, isArray) => {
+      tableRows = ALL_ROWS.slice(0, 3);
+      const wrapper = await mountRef({ isArray });
+
+      await detailsButtons(wrapper)[1]!.trigger("click");
+
+      const modal = wrapper.findComponent(InputRefRowDetailsModal);
+      expect(modal.props("rowKey")).toEqual({ id: "r2" });
+      expect(modal.props("title")).toBe("Row 2");
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    }
+  );
+
+  it("the listbox has no details buttons", async () => {
+    const wrapper = await mountRef({ limit: 0 });
+
+    expect(detailsButtons(wrapper)).toHaveLength(0);
   });
 });

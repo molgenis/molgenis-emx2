@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  IColumn,
   ITableMetaData,
   columnValueObject,
   recordValue,
@@ -9,7 +10,9 @@ import type { ITableDataResponse } from "../../composables/fetchTableData";
 import { useDebounceFn } from "@vueuse/core";
 import { computed, onMounted, ref, watch } from "vue";
 import { type IInputProps, type IValueLabel } from "../../../types/types";
+import { cellText } from "../../utils/cellText";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
+import { refListColumns } from "../../utils/refListColumns";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
 import logger from "../../utils/logger";
@@ -20,6 +23,7 @@ import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import InputCheckboxGroup from "./CheckboxGroup.vue";
 import InputListbox from "./Listbox.vue";
 import InputRadioGroup from "./RadioGroup.vue";
+import InputRefRowDetailsModal from "./ref/RowDetailsModal.vue";
 
 const PAGE_SIZE = 20;
 
@@ -65,6 +69,26 @@ const selectedKeys = computed((): string[] =>
 );
 
 const displayAsSelect = computed(() => initialCount.value > props.limit);
+
+const listColumns = computed<IColumn[]>(() =>
+  tableMetadata.value ? refListColumns(tableMetadata.value) : []
+);
+const cellLabels = computed(() =>
+  listColumns.value.map((column) => column.label || column.id)
+);
+
+const detailsOption = ref<IValueLabel | null>(null);
+const detailsKey = computed(() =>
+  detailsOption.value ? JSON.parse(detailsOption.value.value) : null
+);
+const showDetails = computed({
+  get: () => detailsOption.value !== null,
+  set: (visible: boolean) => {
+    if (!visible) {
+      detailsOption.value = null;
+    }
+  },
+});
 
 watch(
   () => props.refSchemaId,
@@ -125,6 +149,9 @@ async function toEntry(row: recordValue): Promise<IValueLabel> {
   return {
     value: JSON.stringify(await extractPrimaryKey(row)),
     label: applyTemplate(props.refLabel, row),
+    cells: listColumns.value.length
+      ? listColumns.value.map((column) => cellText(column, row[column.id]))
+      : undefined,
   };
 }
 
@@ -216,6 +243,7 @@ const onBlur = useDebounceFn(() => {
     showClearButton
     :id="id"
     :options="options"
+    :cellLabels="cellLabels"
     :placeholder="placeholder"
     :invalid="invalid"
     :valid="valid"
@@ -236,6 +264,7 @@ const onBlur = useDebounceFn(() => {
     showClearButton
     :id="id"
     :options="options"
+    :cellLabels="cellLabels"
     :placeholder="placeholder"
     :invalid="invalid"
     :valid="valid"
@@ -280,7 +309,19 @@ const onBlur = useDebounceFn(() => {
             :invalid="invalid"
             :valid="valid"
             :disabled="disabled"
-          />
+          >
+            <template #append="{ option }">
+              <Button
+                :id="`${id}-details-${option.value}`"
+                type="inline"
+                size="tiny"
+                icon="info"
+                :iconOnly="true"
+                :label="`Show details of ${option.label}`"
+                @click="detailsOption = option"
+              />
+            </template>
+          </InputCheckboxGroup>
           <InputRadioGroup
             v-else
             :id="id"
@@ -291,7 +332,19 @@ const onBlur = useDebounceFn(() => {
             :invalid="invalid"
             :valid="valid"
             :disabled="disabled"
-          />
+          >
+            <template #append="{ option }">
+              <Button
+                :id="`${id}-details-${option.value}`"
+                type="inline"
+                size="tiny"
+                icon="info"
+                :iconOnly="true"
+                :label="`Show details of ${option.label}`"
+                @click="detailsOption = option"
+              />
+            </template>
+          </InputRadioGroup>
         </fieldset>
       </InputGroupContainer>
     </div>
@@ -312,4 +365,12 @@ const onBlur = useDebounceFn(() => {
   >
     <TextNoResultsMessage label="No options available" />
   </div>
+  <InputRefRowDetailsModal
+    v-if="detailsOption && detailsKey && tableMetadata"
+    v-model:visible="showDetails"
+    :schemaId="refSchemaId"
+    :metadata="tableMetadata"
+    :rowKey="detailsKey"
+    :title="detailsOption.label ?? detailsOption.value"
+  />
 </template>

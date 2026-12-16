@@ -49,7 +49,7 @@ function resetModelValue() {
     @focus="emit('focus')"
     @blur="emit('blur')"
   >
-    <div class="flex flex-row" v-for="option in options">
+    <div class="flex flex-row items-center gap-1" v-for="option in options">
       <InputLabel
         :for="`${id}-checkbox-group-${option.value}`"
         class="group flex justify-start items-center relative"
@@ -82,6 +82,7 @@ function resetModelValue() {
           {{ option.value }}
         </span>
       </InputLabel>
+      <slot name="append" :option="option" />
     </div>
     <ButtonText
       v-if="showClearButton"
