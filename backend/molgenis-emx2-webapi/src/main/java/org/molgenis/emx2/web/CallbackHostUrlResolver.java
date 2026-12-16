@@ -40,7 +40,9 @@ public class CallbackHostUrlResolver implements UrlResolver {
   }
 
   private void addBaseUrl(String baseUrl) {
-    if (baseUrl.isEmpty()) return;
+    if (baseUrl.isEmpty()) {
+      return;
+    }
     try {
       URI url = URI.create(baseUrl.replaceAll("/+$", ""));
       if (url.getScheme() == null || url.getHost() == null) {
