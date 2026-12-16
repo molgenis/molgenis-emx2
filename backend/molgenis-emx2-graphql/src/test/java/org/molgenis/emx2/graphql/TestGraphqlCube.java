@@ -1975,7 +1975,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aKeyOfATableBelowViewer_isOfferedOnlyWhenItIsAValueDimension() throws IOException {
+  void aKeyOfATableBelowViewer_isNeverOffered() throws IOException {
     try {
       database.setActiveUser(new Username(USER_KEYS));
       GraphqlExecutor graphql = new GraphqlExecutor(database.getSchema(SCHEMA_NAME_KEYS));
@@ -1993,11 +1993,19 @@ class TestGraphqlCube {
   void aLeafOperatorOnALink_isCheckedAgainstTheGrantOfTheLinkAtEveryNode() throws IOException {
     asUser(
         USER_ANIMALS_ONLY,
-        graphql ->
-            assertFilterRefused(
-                graphql,
-                "{Animals_cube(filter:{visits:{_is_null:false}}){kind _count}}",
-                "{Animals_cube(filter:{id:{equals:\"cat0\"}, visits:{_match_all:[\"cat0-v0\"]}}){_count}}"));
+        graphql -> {
+          for (String query :
+              List.of(
+                  "{Animals_cube(filter:{visits:{_is_null:false}}){kind _count}}",
+                  "{Animals_cube(filter:{id:{equals:\"cat0\"}, visits:{_match_all:[\"cat0-v0\"]}}){_count}}")) {
+            MolgenisException thrown =
+                assertThrows(MolgenisException.class, () -> execute(graphql, query), query);
+            assertTrue(
+                thrown.getMessage().contains("needs Viewer permission")
+                    || thrown.getMessage().contains("leads to table Visits"),
+                thrown.getMessage());
+          }
+        });
     asUser(
         USER_COUNT,
         graphql ->
@@ -2566,6 +2574,23 @@ class TestGraphqlCube {
           assertEquals(50, groups.at("/0/_count").asInt());
           assertEquals(4, groups.at("/1/_count").asInt());
         });
+  }
+
+  @Test
+  void belowViewer_aSearchOperatorOnAnyColumnIsRefused_inEveryPlaceAFilterCanStand()
+      throws IOException {
+    for (String user : List.of(USER_COUNT, USER_AGGREGATOR)) {
+      asUser(
+          user,
+          graphql ->
+              assertRefused(
+                  graphql,
+                  "{Animals_cube(filter:{kind:{text_search:\"x\"}}){_count}}",
+                  "{Animals_cube(filter:{kind:{trigram_search:\"x\"}}){_count}}",
+                  "{Animals_cube(filter:{_or:[{kind:{text_search:\"x\"}},{kind:{equals:\"cat\"}}]}){_count}}",
+                  "{Animals_cube(filter:{visits:{urgency:{text_search:\"x\"}}}){_count}}",
+                  "{Animals_cube{_count visits(filter:{urgency:{text_search:\"x\"}}){_count}}}"));
+    }
   }
 
   @Test

@@ -11,6 +11,7 @@ import java.util.Set;
 import org.jooq.DSLContext;
 import org.jooq.impl.SQLDataType;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.FilterBean;
@@ -30,6 +31,31 @@ final class SqlCubeFilter {
       "\"MOLGENIS\".get_terms_including_children({0},{1},{2})";
   private static final int MAX_BOUND_VALUES = 10_000;
   private static final Set<Operator> RANGES = Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN);
+  private static final Set<Operator> SEARCHES =
+      Set.of(Operator.TEXT_SEARCH, Operator.TRIGRAM_SEARCH);
+
+  /** Below Viewer an operator is refused unless it is listed here for the kind of its column. */
+  private static final Set<Operator> VALUE_OPERATORS =
+      Set.of(
+          Operator.EQUALS,
+          Operator.NOT_EQUALS,
+          Operator.IS_NULL,
+          Operator.MATCH_ANY,
+          Operator.MATCH_ALL);
+
+  private static final Set<Operator> ONTOLOGY_OPERATORS =
+      Set.of(
+          Operator.EQUALS,
+          Operator.NOT_EQUALS,
+          Operator.IS_NULL,
+          Operator.MATCH_ANY,
+          Operator.MATCH_ALL,
+          Operator.MATCH_ANY_INCLUDING_CHILDREN,
+          Operator.MATCH_ANY_INCLUDING_PARENTS,
+          Operator.MATCH_PATH);
+
+  private static final Set<Operator> BIN_OPERATORS =
+      Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN, Operator.IS_NULL);
 
   private final DSLContext jooq;
   private final Database database;
@@ -71,12 +97,21 @@ final class SqlCubeFilter {
 
   private Filter resolveLeaf(TableMetadata table, Filter filter, CubeGrant grant) {
     Column column = grant.column(database, table, filter.getColumn());
-    if (isLink(column) && grant.child(database, column) == null) {
+    if (SEARCHES.contains(filter.getOperator())) {
+      grant.readsSearch(database, table);
+    }
+    if (column == null && !isNamedByOperator(filter)) {
       throw refused(table, filter.getColumn());
     }
-    if (!grant.isViewer() && !isOpen(table, column, grant)) {
-      checkLeaf(table, column, filter, grant);
+    if (isLink(column) && grant.child(database, column) == null) {
+      throw noLevel(column);
+    }
+    if (!grant.isViewer()) {
+      if (!allows(table, column, filter.getOperator(), grant)) {
+        throw refused(table, filter.getColumn());
+      }
       if (isRange(column, filter.getOperator())) {
+        checkBoundaries(table, column, filter.getValues());
         return halfOpen(filter);
       }
     }
@@ -93,12 +128,11 @@ final class SqlCubeFilter {
     return new FilterBean(column.getName(), Operator.MATCH_ANY, (Object[]) terms);
   }
 
-  private static boolean isOpen(TableMetadata table, Column column, CubeGrant grant) {
-    if (column == null) {
-      return CubeGrant.isOntology(table);
-    }
-    return !grant.isIdentity(column)
-        && CubeGrant.isOntology(isLink(column) ? column.getRefTable() : column.getTable());
+  /** The search column and the filters that name an operator, not a column of the table. */
+  private static boolean isNamedByOperator(Filter filter) {
+    return Constants.TEXT_SEARCH_COLUMN_NAME.equals(filter.getColumn())
+        || filter.getOperator() != null
+            && filter.getOperator().getName().equals(filter.getColumn());
   }
 
   private static boolean isLink(Column column) {
@@ -117,22 +151,25 @@ final class SqlCubeFilter {
     return new FilterBean(filter.getColumn(), halfOpen, filter.getValues());
   }
 
-  private void checkLeaf(TableMetadata table, Column column, Filter filter, CubeGrant grant) {
-    if (column == null || !allowsLeaf(column, filter.getOperator(), grant)) {
-      throw refused(table, filter.getColumn());
+  /**
+   * Below Viewer a filter is allowed only by this list; what it does not name is refused. A table
+   * of type ontology is open: its own columns take any operator.
+   */
+  private static boolean allows(
+      TableMetadata table, Column column, Operator operator, CubeGrant grant) {
+    if (column == null) {
+      return CubeGrant.isOntology(table);
     }
-    if (isRange(column, filter.getOperator())) {
-      checkBoundaries(table, column, filter.getValues());
+    if (!isLink(column) && !grant.isIdentity(column) && CubeGrant.isOntology(column.getTable())) {
+      return true;
     }
-  }
-
-  private boolean allowsLeaf(Column column, Operator operator, CubeGrant grant) {
     return switch (grant.kindAt(column)) {
-      case LINK -> operator == Operator.IS_NULL;
-      case VALUE -> true;
-      case BIN_DATE, BIN_DATETIME, BIN_NUMBER ->
-          RANGES.contains(operator) || operator == Operator.IS_NULL;
-      case LABEL -> grant.offersLabel(column);
+      case LINK ->
+          CubeGrant.isOntology(column.getRefTable())
+              ? ONTOLOGY_OPERATORS.contains(operator)
+              : operator == Operator.IS_NULL;
+      case VALUE -> VALUE_OPERATORS.contains(operator);
+      case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> BIN_OPERATORS.contains(operator);
       default -> false;
     };
   }
@@ -158,6 +195,15 @@ final class SqlCubeFilter {
         }
       }
     }
+  }
+
+  private static MolgenisException noLevel(Column link) {
+    return new MolgenisException(
+        "Cube failed: filter on "
+            + link.getName()
+            + " leads to table "
+            + link.getRefTableName()
+            + ", where you have no permission to ask if it has rows");
   }
 
   private static MolgenisException refused(TableMetadata table, String what) {
@@ -189,10 +235,13 @@ final class SqlCubeFilter {
   private Filter resolveNested(TableMetadata table, Filter filter, CubeGrant grant) {
     Column column = grant.column(database, table, filter.getColumn());
     if (column == null || !column.isReference()) {
-      return filter;
+      throw refused(table, filter.getColumn());
     }
     CubeGrant child = grant.child(database, column);
-    if (child == null || !grant.isViewer() && grant.isIdentity(column)) {
+    if (child == null) {
+      throw noLevel(column);
+    }
+    if (!grant.isViewer() && grant.isIdentity(column)) {
       throw refused(table, filter.getColumn());
     }
     List<Filter> subfilters = resolveAll(column.getRefTable(), filter, child);

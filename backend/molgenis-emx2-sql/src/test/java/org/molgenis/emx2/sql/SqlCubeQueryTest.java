@@ -1,14 +1,18 @@
 package org.molgenis.emx2.sql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.ENUM;
+import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_WORK_MEM_MB;
@@ -17,8 +21,10 @@ import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -54,6 +60,8 @@ class SqlCubeQueryTest {
   private static final String KEYS = SCHEMA_NAME + "_keys";
   private static final String PARENT = SCHEMA_NAME + "_parent";
   private static final String CHILD = SCHEMA_NAME + "_child";
+  private static final String OPS = SCHEMA_NAME + "_ops";
+  private static final String THINGS_ONLY_USER = "SqlCubeQueryTestThingsOnly";
   private static final String INHERIT = SCHEMA_NAME + "_inherit";
   private static final String VIEWER_USER = "SqlCubeQueryTestViewer";
   private static final String AGGREGATOR_USER = "SqlCubeQueryTestAggregator";
@@ -80,6 +88,7 @@ class SqlCubeQueryTest {
           VIEWER_USER,
           AGGREGATOR_USER,
           EXISTS_USER,
+          THINGS_ONLY_USER,
           MIXED_USER
         }) {
       if (!database.hasUser(new Username(user))) {
@@ -126,6 +135,7 @@ class SqlCubeQueryTest {
             row("id", "E2", "born", "2020-01-01", "period", "2020-01-01", "era", "2010-01-01"));
     schema.addMember(new Username(COUNTER), "Count");
     createKeys();
+    createOperators();
     createInheritanceAcrossSchemas();
     createInheritanceInOneSchema();
     schema.createRole(ROOT_ONLY_ROLE);
@@ -241,7 +251,7 @@ class SqlCubeQueryTest {
       database.setActiveUser(new Username(user));
       return shape.apply(database.getSchema(schemaName).cube(table)).retrieveJSON();
     } catch (MolgenisException e) {
-      return REFUSED;
+      return REFUSED + ": " + e.getMessage();
     } finally {
       database.becomeAdmin();
     }
@@ -265,11 +275,12 @@ class SqlCubeQueryTest {
             q ->
                 q.select(s("_count"), s("mode"))
                     .where(f("site", f("code", f(NAME, Operator.EQUALS, "k3")))));
-    assertEquals(REFUSED, root);
-    assertEquals(REFUSED, viaRef);
-    assertEquals(REFUSED, inFilter);
-    assertNotEquals(
-        REFUSED, jsonAs(AGGREGATOR_USER, KEYS, "Trips", q -> q.select(s("_count"), s("mode"))));
+    assertTrue(root.startsWith(REFUSED), root);
+    assertTrue(viaRef.startsWith(REFUSED), viaRef);
+    assertTrue(inFilter.startsWith(REFUSED), inFilter);
+    assertFalse(
+        jsonAs(AGGREGATOR_USER, KEYS, "Trips", q -> q.select(s("_count"), s("mode")))
+            .startsWith(REFUSED));
   }
 
   @Test
@@ -326,8 +337,13 @@ class SqlCubeQueryTest {
     for (Map.Entry<String, UnaryOperator<Query>> form : forms.entrySet()) {
       String exact = jsonAs(VIEWER_USER, CHILD, "Employee", form.getValue());
       String lowered = jsonAs(MIXED_USER, CHILD, "Employee", form.getValue());
-      assertNotEquals(REFUSED, exact, form.getKey());
+      assertFalse(exact.startsWith(REFUSED), form.getKey());
       assertNotEquals(exact, lowered, form.getKey());
+      if (lowered.startsWith(REFUSED)) {
+        assertTrue(
+            lowered.contains("reads table Person, where your level is AGGREGATOR"),
+            form.getKey() + ": " + lowered);
+      }
     }
   }
 
@@ -338,6 +354,230 @@ class SqlCubeQueryTest {
     String exact = jsonAs(VIEWER_USER, INHERIT, "Codes", nested);
     assertTrue(exact.contains("true"), exact);
     assertEquals("{\"Codes_cube\":[]}", jsonAs(EXISTS_USER, INHERIT, "Codes", nested));
+  }
+
+  private static void createOperators() {
+    database.dropSchemaIfExists(OPS);
+    Schema ops = database.createSchema(OPS);
+    ops.create(table("Terms").setTableType(TableType.ONTOLOGIES));
+    ops.create(
+        table(
+            "Peers",
+            column("code").setPkey(),
+            column("region").setType(ENUM).setAllowedValues("n", "s")),
+        table("Sites", column("code").setPkey(), column(NAME).setPkey()));
+    ops.create(
+        table(
+            "Things",
+            column(ID).setPkey(),
+            column("note"),
+            column("a").setType(ENUM).setAllowedValues("a", "b"),
+            column("tags").setType(ENUM_ARRAY).setAllowedValues("a", "b"),
+            column("flag").setType(BOOL),
+            column("term").setType(ONTOLOGY).setRefTable("Terms"),
+            column("terms").setType(ONTOLOGY_ARRAY).setRefTable("Terms"),
+            column("friend").setType(REF).setRefTable("Peers"),
+            column("site").setType(REF).setRefTable("Sites"),
+            column("age").setType(INT).setCubeBins("5,10"),
+            column("born").setType(DATE).setCubeBins("2000-01-01,2010-01-01"),
+            column("weight").setType(INT)));
+    ops.getTable("Terms").insert(row(NAME, "t1"));
+    ops.getTable("Peers").insert(row("code", "p1", "region", "n"));
+    ops.getTable("Sites").insert(row("code", "c", NAME, "n1"));
+    ops.getTable("Things")
+        .insert(
+            row(
+                ID,
+                "x1",
+                "note",
+                "zebra",
+                "a",
+                "a",
+                "tags",
+                "a",
+                "flag",
+                true,
+                "term",
+                "t1",
+                "terms",
+                "t1",
+                "friend",
+                "p1",
+                "site.code",
+                "c",
+                "site.name",
+                "n1",
+                "age",
+                7,
+                "born",
+                "2001-01-01",
+                "weight",
+                3));
+    ops.addMember(new Username(COUNTER), "Count");
+    ops.addMember(new Username(AGGREGATOR_USER), "Aggregator");
+    ops.addMember(new Username(VIEWER_USER), "Viewer");
+    ops.createRole("ThingsOnly");
+    ops.grant("ThingsOnly", new TablePermission("Things").select(true));
+    ops.addMember(new Username(THINGS_ONLY_USER), "ThingsOnly");
+  }
+
+  private static final Map<String, Set<Operator>> ALLOWED_BELOW_VIEWER =
+      Map.ofEntries(
+          Map.entry("a", valueOperators()),
+          Map.entry("tags", valueOperators()),
+          Map.entry("flag", valueOperators()),
+          Map.entry("term", ontologyOperators()),
+          Map.entry("terms", ontologyOperators()),
+          Map.entry("friend", Set.of(Operator.IS_NULL)),
+          Map.entry("age", Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN, Operator.IS_NULL)),
+          Map.entry("born", Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN, Operator.IS_NULL)),
+          Map.entry("note", Set.of()),
+          Map.entry(ID, Set.of()),
+          Map.entry("weight", Set.of()));
+
+  private static Set<Operator> valueOperators() {
+    return Set.of(
+        Operator.EQUALS,
+        Operator.NOT_EQUALS,
+        Operator.IS_NULL,
+        Operator.MATCH_ANY,
+        Operator.MATCH_ALL);
+  }
+
+  private static Set<Operator> ontologyOperators() {
+    Set<Operator> operators = new HashSet<>(valueOperators());
+    operators.addAll(
+        Set.of(
+            Operator.MATCH_ANY_INCLUDING_CHILDREN,
+            Operator.MATCH_ANY_INCLUDING_PARENTS,
+            Operator.MATCH_PATH));
+    return operators;
+  }
+
+  private static Object[] sampleValues(String column, Operator operator) {
+    if (operator == Operator.IS_NULL) {
+      return new Object[] {true};
+    }
+    boolean range = operator.getName().contains("between");
+    if (range && "age".equals(column)) {
+      return new Object[] {5, 10};
+    }
+    if (range && "born".equals(column)) {
+      return new Object[] {"2000-01-01", "2010-01-01"};
+    }
+    if (range) {
+      return new Object[] {1, 2};
+    }
+    return switch (column) {
+      case "a", "tags" -> new Object[] {"a"};
+      case "flag" -> new Object[] {true};
+      case "term", "terms" -> new Object[] {"t1"};
+      case "friend" -> new Object[] {"p1"};
+      default -> new Object[] {"zebra"};
+    };
+  }
+
+  @Test
+  void belowViewer_onlyTheAllowListPassesForEveryOperatorAndEveryKindOfColumn() {
+    for (String user : List.of(COUNTER, AGGREGATOR_USER)) {
+      for (Map.Entry<String, Set<Operator>> entry : ALLOWED_BELOW_VIEWER.entrySet()) {
+        for (Operator operator : Operator.values()) {
+          if (operator == Operator.AND || operator == Operator.OR) {
+            continue;
+          }
+          String column = entry.getKey();
+          String json =
+              jsonAs(
+                  user,
+                  OPS,
+                  "Things",
+                  q ->
+                      q.select(s("_exists"))
+                          .where(f(column, operator, sampleValues(column, operator))));
+          boolean refusedByTheCube = json.startsWith(REFUSED) && json.contains("needs Viewer");
+          assertEquals(
+              !entry.getValue().contains(operator),
+              refusedByTheCube,
+              user + " " + column + " " + operator + ": " + json);
+        }
+      }
+    }
+  }
+
+  @Test
+  void belowViewer_aSearchOperatorOnAnyColumnIsRefused_inEveryPlaceAFilterCanStand() {
+    List<UnaryOperator<Query>> forms =
+        List.of(
+            q -> q.select(s("_count")).where(f("a", Operator.TEXT_SEARCH, "zebra")),
+            q -> q.select(s("_count")).where(f("a", Operator.TRIGRAM_SEARCH, "zebra")),
+            q -> q.select(s("_count")).where(f("tags", Operator.TEXT_SEARCH, "zebra")),
+            q -> q.select(s("_count")).where(f(ID, Operator.TEXT_SEARCH, "zebra")),
+            q -> q.select(s("_count")).where(f("term", Operator.TEXT_SEARCH, "zebra")),
+            q ->
+                q.select(s("_count"))
+                    .where(
+                        FilterBean.or(
+                            List.of(
+                                f("a", Operator.TEXT_SEARCH, "zebra"),
+                                f("a", Operator.EQUALS, "b")))),
+            q ->
+                q.select(s("_count"))
+                    .where(f("friend", f("region", Operator.TEXT_SEARCH, "zebra"))),
+            q ->
+                q.select(s("_count"), s("friend", s("region"))).where(f("a", Operator.EQUALS, "a")),
+            q ->
+                q.select(
+                    s("_count"),
+                    s("friend", s("_count")).where(f("region", Operator.TEXT_SEARCH, "zebra"))));
+    for (String user : List.of(COUNTER, AGGREGATOR_USER)) {
+      for (int i = 0; i < forms.size(); i++) {
+        String json = jsonAs(user, OPS, "Things", forms.get(i));
+        assertEquals(i == 7, !json.startsWith(REFUSED), user + " form " + i + ": " + json);
+      }
+    }
+  }
+
+  @Test
+  void aFilterNameThatIsNoColumnIsRefusedAtEveryLevel_andANestedFilterNeedsALink() {
+    assertTrue(
+        jsonAs(
+                VIEWER_USER,
+                OPS,
+                "Things",
+                q -> q.select(s("_count")).where(f("site.name", Operator.EQUALS, "n1")))
+            .startsWith(REFUSED));
+    assertFalse(
+        jsonAs(
+                VIEWER_USER,
+                OPS,
+                "Things",
+                q -> q.select(s("_count")).where(f("site", f(NAME, Operator.EQUALS, "n1"))))
+            .startsWith(REFUSED));
+    String nested =
+        jsonAs(
+            COUNTER,
+            OPS,
+            "Things",
+            q -> q.select(s("_count")).where(f("a", f("note", Operator.EQUALS, "zebra"))));
+    assertTrue(nested.startsWith(REFUSED) && !nested.contains("refTable"), nested);
+  }
+
+  @Test
+  void aLinkToATableWithoutALevel_namesThatTableInTheRefusal() {
+    String json =
+        jsonAs(
+            THINGS_ONLY_USER,
+            OPS,
+            "Things",
+            q -> q.select(s("_count")).where(f("friend", f("region", Operator.EQUALS, "n"))));
+    assertTrue(json.contains("Peers"), json);
+    String leaf =
+        jsonAs(
+            THINGS_ONLY_USER,
+            OPS,
+            "Things",
+            q -> q.select(s("_count")).where(f("friend", Operator.IS_NULL, true)));
+    assertTrue(leaf.contains("Peers"), leaf);
   }
 
   @Test
