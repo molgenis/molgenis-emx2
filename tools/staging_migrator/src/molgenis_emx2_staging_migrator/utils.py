@@ -58,7 +58,7 @@ def process_contacts(contacts: pd.DataFrame, resources: pd.DataFrame) -> pd.Data
         """
         return not (isinstance(row['email'], str) and ('@'  in row['email']))
 
-    # Remove rows without any data consent
+    # Remove rows without contact email
     contacts['mg_delete'] = contacts.apply(set_delete, axis=1)
     c_cols = ["resource", "first name", "last name"]
 
@@ -73,7 +73,7 @@ def process_contacts(contacts: pd.DataFrame, resources: pd.DataFrame) -> pd.Data
     if any(r_contacts["mg_delete"] == True):
         missing = r_contacts.loc[r_contacts["mg_delete"] == True]
         values = ', '.join(missing["key"].values)
-        raise MissingContactException(f"Cannot migrate resource due to missing email or consent "
+        raise MissingContactException(f"Cannot migrate resource due to missing email "
                                       f"for contact (Resource, first name, last name) = {values}.")
 
     contacts = contacts.drop(columns=["key"])

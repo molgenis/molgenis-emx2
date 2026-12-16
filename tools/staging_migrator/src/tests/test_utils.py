@@ -25,7 +25,7 @@ def test_process_contacts():
 
     with pytest.raises(MissingContactException) as e_info:
         process_contacts(contacts_df, resources_df)
-    assert e_info.value.msg == "Cannot migrate resource due to missing email or consent for contact (Resource, first name, last name) = (R3, A3, B3)."
+    assert e_info.value.msg == "Cannot migrate resource due to missing email for contact (Resource, first name, last name) = (R3, A3, B3)."
 
     resources_csv = ("""id,contact point.resource,contact point.first name,contact point.last name\n"""
                      """R1,R1,A1,B1\n"""
