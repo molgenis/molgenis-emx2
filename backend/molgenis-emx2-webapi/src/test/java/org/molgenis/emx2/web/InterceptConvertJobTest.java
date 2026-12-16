@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -51,6 +52,17 @@ class InterceptConvertJobTest extends ApiTestBase {
   private static final String CATALOGUE = SCHEMA_NAME + "_catalogue";
   private static final String TARGET_ROW = "INTERCEPT convert";
   private static final String CATALOGUE_ROW = "INTERCEPT catalogue convert";
+  private static final Set<String> ASSIGNMENT_COLUMNS =
+      Set.of(
+          "participant",
+          "country",
+          "status",
+          "availability date",
+          "due date",
+          "entered by",
+          "start date",
+          "end date",
+          "current group");
   private static final Duration RUN_TIMEOUT = Duration.ofMinutes(10);
 
   private static TaskServiceInDatabase taskService;
@@ -97,8 +109,8 @@ class InterceptConvertJobTest extends ApiTestBase {
   void rerunningTheTargetRowLeavesTheTargetUnchanged() throws Exception {
     assertNull(database.getSchema(TARGET));
     assertEquals(COMPLETED, runTarget(TARGET).getStatus());
+    assertEveryAssignmentSampleAndAnswerArrived(TARGET);
     Map<String, String> afterFirst = snapshot(TARGET);
-    assertFalse(afterFirst.isEmpty());
 
     assertEquals(COMPLETED, runTarget(TARGET).getStatus());
     assertEquals(afterFirst, snapshot(TARGET));
@@ -151,6 +163,31 @@ class InterceptConvertJobTest extends ApiTestBase {
       System.out.println(task);
     }
     return task;
+  }
+
+  private static void assertEveryAssignmentSampleAndAnswerArrived(String target) {
+    Schema staging = database.getSchema(STAGING);
+    Schema schema = database.getSchema(target);
+    List<String> questionnaires =
+        schema.getTableNames().stream().filter(name -> name.startsWith("Q_")).toList();
+    assertFalse(questionnaires.isEmpty());
+    int assignments = 0;
+    for (String name : questionnaires) {
+      List<Row> rows = schema.getTable(name).retrieveRows();
+      assignments += rows.size();
+      long answers =
+          rows.stream()
+              .flatMap(row -> row.getValueMap().entrySet().stream())
+              .filter(cell -> !cell.getKey().startsWith("mg_"))
+              .filter(cell -> !ASSIGNMENT_COLUMNS.contains(cell.getKey()))
+              .filter(cell -> cell.getValue() != null && !cell.getValue().toString().isEmpty())
+              .count();
+      assertTrue(answers > 0, name + " holds no answers");
+    }
+    assertEquals(staging.getTable("questionnaire_assignment").retrieveRows().size(), assignments);
+    assertEquals(
+        staging.getTable("sample").retrieveRows().size(),
+        schema.getTable("Samples").retrieveRows().size());
   }
 
   private static Map<String, String> snapshot(String schemaName) throws NoSuchAlgorithmException {
