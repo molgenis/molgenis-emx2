@@ -8,9 +8,10 @@ import { useLayoutMenu } from "./useLayoutMenu";
 export async function useLayoutState() {
   const route = useRoute();
   const schema = computed(() => route.params.schema as string);
-  const { session, signOut, loadPermissionsForSchema } = await useSession(
-    schema.value
-  );
+  const { session, signOut, loadPermissionsForSchema } = await useSession();
+  if (schema.value) {
+    await loadPermissionsForSchema(schema.value);
+  }
   const logoUrl = ref<string | undefined>(undefined);
 
   watch(
@@ -45,7 +46,7 @@ export async function useLayoutState() {
     menuItems,
     mobileMenuItems,
     session,
-    signOut,
+    signOut: () => signOut(schema.value),
     userMenuItems,
   };
 }

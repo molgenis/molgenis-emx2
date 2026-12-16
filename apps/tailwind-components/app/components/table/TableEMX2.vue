@@ -334,7 +334,8 @@ const settings = defineModel<ITableSettings>("settings", {
   }),
 });
 
-const { showRolesForTable } = await useSession(props.schemaId);
+const { showRolesForTable, loadPermissionsForSchema } = await useSession();
+await loadPermissionsForSchema(props.schemaId);
 
 const fetchSettingsKey = computed(() =>
   JSON.stringify({
@@ -513,7 +514,7 @@ const showDraftColumn = computed(() =>
 
 const showRolesColumn = computed(() => {
   return (
-    showRolesForTable(props.tableId) &&
+    showRolesForTable(props.schemaId, props.tableId) &&
     rows.value.some((row: TableRow) => row.mg_roles?.length)
   );
 });

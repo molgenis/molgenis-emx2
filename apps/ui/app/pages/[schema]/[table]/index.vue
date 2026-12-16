@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  assertString,
+  toStringValue,
+} from "../../../../../tailwind-components/app/utils/typeUtils";
 import { computed, ref, useId } from "vue";
 import type {
   Crumb,
@@ -25,8 +29,8 @@ import type { IRow } from "../../../../../metadata-utils/src/types";
 
 const route = useRoute();
 const router = useRouter();
-const schemaId = route.params.schema as string;
-const tableId = route.params.table as string;
+const schemaId = toStringValue(route.params.schema, "schema route parameter");
+const tableId = toStringValue(route.params.table, "table route parameter");
 
 useHead({ title: `${tableId} - ${schemaId}  - Molgenis` });
 
@@ -131,7 +135,8 @@ const currentBreadCrumb = computed(
 
 watch(tableSettings, handleSettingsUpdate, { deep: true });
 
-const { session } = await useSession(schemaId);
+const { session, loadPermissionsForSchema } = await useSession();
+await loadPermissionsForSchema(schemaId);
 const { canView, canInsert, canUpdate, canDelete, isRowLevel, userRoles } =
   useTablePermission(session, schemaId, tableId, tableMetadata.tableType);
 const enableFilters = true;

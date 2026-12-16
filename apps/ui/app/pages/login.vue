@@ -75,7 +75,7 @@ async function signin() {
     loading.value = false;
 
     if (signinResp?.data.signin.status === "SUCCESS") {
-      await (await useSession(route.query.schema as string)).reload();
+      await (await useSession()).reload(route.query.schema as string);
 
       // Send a message to the opener
       if (window && window.opener) {
