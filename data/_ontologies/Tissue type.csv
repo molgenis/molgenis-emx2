@@ -79,3 +79,4 @@ order,name,tags,codesystem,code,ontologyTermURI,definition
 78,Unspecified Tissue,"erdera,OGM",NCIT,NCIT_C132256,http://purl.obolibrary.org/obo/NCIT_C132256,A tissue specimen whose anatomic origin is not known or reported.
 79,Bone Marrow Sample,"erdera,OGM",NCIT,C164009,http://purl.obolibrary.org/obo/NCIT_C164009,Bone Marrow Sample
 80,Heart,"erdera,RNA",NCIT,NCIT_C12727,http://purl.obolibrary.org/obo/NCIT_C12727,Tissue of the heart.
+81,Lymphocyte,"erdera,RNA",NCIT,NCIT_C12535,http://purl.obolibrary.org/obo/NCIT_C12535,White blood cells formed in the body's lymphoid tissue.
