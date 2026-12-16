@@ -2,6 +2,7 @@ package org.molgenis.emx2.sql;
 
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.PermissionEvaluator;
@@ -18,7 +19,9 @@ import org.molgenis.emx2.TableType;
  * <p>At Viewer a node offers every dimension and label. Below Viewer it offers ontologies, enums,
  * booleans and bins, no label, and so never groups by row identity: a primary key is never a
  * dimension, a filter or a measure there. A column counts the table that owns it. An ontology table
- * never counts and offers all its columns at every level; a link out of it counts its target.
+ * never counts and offers all its columns at every level; a link out of it counts its target. A
+ * lookup is open too: a table the user can view whole, reached through a ref and not the root. Its
+ * key and labels are offered at every level, because one of its rows is shared by many roots.
  */
 public final class CubeGrant {
 
@@ -66,14 +69,26 @@ public final class CubeGrant {
     }
   }
 
+  private final Database database;
   private final Level level;
   private final Level cap;
   private final Touched touched;
+  private final TableMetadata root;
+  private final boolean lookup;
 
-  private CubeGrant(Level own, Level cap, Touched touched) {
+  private CubeGrant(
+      Database database,
+      Level own,
+      Level cap,
+      Touched touched,
+      TableMetadata root,
+      boolean lookup) {
+    this.database = database;
     this.level = own.isAtLeast(cap) ? cap : own;
     this.cap = cap;
     this.touched = touched;
+    this.root = root;
+    this.lookup = lookup;
   }
 
   public static Level levelOf(Database database, TableMetadata table) {
@@ -101,11 +116,27 @@ public final class CubeGrant {
 
   /** The grant on the node a link leads to, which touches its table; null when not offered. */
   public CubeGrant child(Database database, Column link) {
-    return root(database, link.getRefTable(), cap, touched);
+    return grant(
+        database,
+        link.getRefTable(),
+        cap,
+        touched,
+        root,
+        link.getColumnType() != ColumnType.REFBACK);
   }
 
   /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
   public static CubeGrant root(Database database, TableMetadata table, Level cap, Touched touched) {
+    return grant(database, table, cap, touched, table, false);
+  }
+
+  private static CubeGrant grant(
+      Database database,
+      TableMetadata table,
+      Level cap,
+      Touched touched,
+      TableMetadata root,
+      boolean throughRef) {
     Level own = levelOf(database, table);
     if (!own.isAtLeast(Level.EXISTS)) {
       return null;
@@ -113,7 +144,26 @@ public final class CubeGrant {
     if (!isOntology(table)) {
       touched.add(table, own);
     }
-    return new CubeGrant(own, cap, touched);
+    boolean lookup =
+        throughRef
+            && isViewable(database, table)
+            && !inherits(table, root)
+            && !inherits(root, table);
+    return new CubeGrant(database, own, cap, touched, root, lookup);
+  }
+
+  private static boolean isViewable(Database database, TableMetadata table) {
+    return levelOf(database, table) == Level.VIEWER && !isRowLevelRestricted(database, table);
+  }
+
+  private static boolean inherits(TableMetadata table, TableMetadata ancestor) {
+    for (TableMetadata each = table; each != null; each = each.getInheritedTable()) {
+      if (each.getSchemaName().equals(ancestor.getSchemaName())
+          && each.getTableName().equals(ancestor.getTableName())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public static boolean isOntology(TableMetadata table) {
@@ -159,11 +209,21 @@ public final class CubeGrant {
     touched.add(owner, own);
   }
 
-  /**
-   * The key of a table that is not an ontology is row identity: below Viewer it is never offered.
-   */
+  /** True at Viewer and at a lookup, whose key a link to it may name. */
+  public boolean isOpen() {
+    return level == Level.VIEWER || lookup;
+  }
+
+  /** True at Viewer, for a column of an ontology, and for a viewable column of a lookup. */
+  public boolean isOpen(Column column) {
+    return level == Level.VIEWER
+        || isOntology(column.getTable())
+        || lookup && isViewable(database, column.getTable());
+  }
+
+  /** The key of a table that is not open is row identity: below Viewer it is never offered. */
   public boolean isIdentity(Column column) {
-    return level != Level.VIEWER && column.isPrimaryKey() && !isOntology(column.getTable());
+    return column.isPrimaryKey() && !isOpen(column);
   }
 
   /**
@@ -176,8 +236,7 @@ public final class CubeGrant {
     if (!isOntology(column.getTable())
         && column.isPrimaryKey()
         && !column.isSystemColumn()
-        && (level != Level.VIEWER
-            || kind != SqlCubeQuery.Kind.LINK && kind != SqlCubeQuery.Kind.VALUE)) {
+        && (!isOpen(column) || kind != SqlCubeQuery.Kind.LINK && kind != SqlCubeQuery.Kind.VALUE)) {
       return SqlCubeQuery.Kind.LABEL;
     }
     if (kind == SqlCubeQuery.Kind.NONE
@@ -213,8 +272,8 @@ public final class CubeGrant {
     return level == Level.VIEWER;
   }
 
-  /** A label, a key and a string need Viewer, except in an ontology table. */
+  /** A label, a key and a string need Viewer, except in an ontology or a lookup. */
   public boolean offersLabel(Column column) {
-    return level == Level.VIEWER || isOntology(column.getTable());
+    return isOpen(column);
   }
 }

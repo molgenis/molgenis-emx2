@@ -78,6 +78,7 @@ class TestGraphqlCube {
     createOneLevelSchemas();
     createLifelinesSchema();
     createPalgaSchema();
+    createCatalogueSchema();
   }
 
   private static Schema createFilterSchema() {
@@ -2491,12 +2492,14 @@ class TestGraphqlCube {
         });
     asOneUser(
         ONE_VISITS_ANIMALS,
-        graphql ->
-            assertRefusedBecauseOf(
-                graphql,
-                "Clinics",
-                "AGGREGATOR",
-                "{Visits_cube{_count animal{id} clinic{region}}}"));
+        graphql -> {
+          assertEquals(
+              15, execute(graphql, "{Visits_cube{_count animal{id}}}").get("Visits_cube").size());
+          assertTrue(
+              execute(graphql, "{Visits_cube{_count animal{id} clinic{region}}}")
+                  .get("Visits_cube")
+                  .isEmpty());
+        });
     asOneUser(
         ONE_VIEWER_VISITS_CLINICS,
         graphql -> {
@@ -3011,6 +3014,207 @@ class TestGraphqlCube {
           assertEquals(1, both.size());
           assertEquals(15, both.get(0).get(COUNT).asInt());
         });
+  }
+
+  private static final String SCHEMA_NAME_CATALOGUE = SCHEMA_NAME + "_catalogue";
+  private static final String USER_CATALOGUE = "TestGraphqlCubeCatalogueUser";
+  private static final String USER_CATALOGUE_CLOSED = "TestGraphqlCubeCatalogueClosedUser";
+  private static final String METADATA_READER = "MetadataReader";
+  private static final String FEMALE = "{sex:{name:{equals:\"female\"}}}";
+
+  /**
+   * Shaped like the Lifelines catalogue: protocols list variables, and a participant protocol links
+   * a participant to a protocol at a collection event. Women 0-19 are pregnant and have the
+   * pregnancy protocol at T2; women 10-29 are mothers and have the respiratory protocol at T1;
+   * women 0-9 also have the respiratory protocol at T2. Men 0-11 have the respiratory protocol at
+   * T1. Smoking is in both protocols. Sex, age group and keywords are ontologies, the rest is data.
+   */
+  private static void createCatalogueSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_CATALOGUE);
+    Schema schema = database.createSchema(SCHEMA_NAME_CATALOGUE);
+    schema.create(
+        table("Sex").setTableType(TableType.ONTOLOGIES),
+        table("Keywords").setTableType(TableType.ONTOLOGIES));
+    schema.getTable("Sex").insert(row(NAME, "female"), row(NAME, "male"));
+    schema.getTable("Keywords").insert(row(NAME, "pregnancy"), row(NAME, "respiratory"));
+    schema.create(
+        table("Collection events", column(NAME).setPkey()),
+        table("Subpopulations", column(NAME).setPkey()),
+        table(
+            "Variables",
+            column(NAME).setPkey(),
+            column("keywords").setType(ONTOLOGY_ARRAY).setRefTable("Keywords")),
+        table(
+            "Protocols",
+            column(NAME).setPkey(),
+            column("variables").setType(REF_ARRAY).setRefTable("Variables")),
+        table(
+            "Participants",
+            column("id").setPkey(),
+            column("sex").setType(ONTOLOGY).setRefTable("Sex"),
+            column("subpopulations").setType(REF_ARRAY).setRefTable("Subpopulations")),
+        table(
+            "Participant protocols",
+            column("id").setPkey(),
+            column("participant").setType(REF).setRefTable("Participants"),
+            column("protocol").setType(REF).setRefTable("Protocols"),
+            column("collection event").setType(REF).setRefTable("Collection events")));
+    schema
+        .getTable("Participants")
+        .getMetadata()
+        .add(
+            column("records")
+                .setType(REFBACK)
+                .setRefTable("Participant protocols")
+                .setRefBack("participant"));
+    schema.getTable("Collection events").insert(row(NAME, "T1"), row(NAME, "T2"));
+    schema.getTable("Subpopulations").insert(row(NAME, "pregnant"), row(NAME, "mothers"));
+    schema
+        .getTable("Variables")
+        .insert(
+            row(NAME, "gestation", "keywords", "pregnancy"),
+            row(NAME, "parity", "keywords", "pregnancy"),
+            row(NAME, "wheeze", "keywords", "respiratory"),
+            row(NAME, "smoking", "keywords", "pregnancy,respiratory"));
+    schema
+        .getTable("Protocols")
+        .insert(
+            row(NAME, "pregnancy", "variables", "gestation,parity,smoking"),
+            row(NAME, "respiratory", "variables", "wheeze,smoking"));
+    List<org.molgenis.emx2.Row> participants = new ArrayList<>();
+    List<org.molgenis.emx2.Row> records = new ArrayList<>();
+    for (int i = 0; i < 30; i++) {
+      String id = "f" + i;
+      String subpopulations = i < 10 ? "pregnant" : i < 20 ? "pregnant,mothers" : "mothers";
+      participants.add(row("id", id, "sex", "female", "subpopulations", subpopulations));
+      if (i < 20) {
+        records.add(participantProtocol(id, "pregnancy", "T2"));
+      }
+      if (i >= 10) {
+        records.add(participantProtocol(id, "respiratory", "T1"));
+      }
+      if (i < 10) {
+        records.add(participantProtocol(id, "respiratory", "T2"));
+      }
+    }
+    for (int i = 0; i < 12; i++) {
+      participants.add(row("id", "m" + i, "sex", "male"));
+      records.add(participantProtocol("m" + i, "respiratory", "T1"));
+    }
+    schema.getTable("Participants").insert(participants);
+    schema.getTable("Participant protocols").insert(records);
+    schema.createRole(METADATA_READER);
+    for (String metadata :
+        List.of("Collection events", "Subpopulations", "Variables", "Protocols")) {
+      schema.grant(METADATA_READER, new TablePermission(metadata).select(true));
+    }
+    schema.addMember(new Username(USER_CATALOGUE), "Aggregator");
+    schema.addMember(new Username(USER_CATALOGUE), METADATA_READER);
+    schema.addMember(new Username(USER_CATALOGUE_CLOSED), "Aggregator");
+  }
+
+  private static org.molgenis.emx2.Row participantProtocol(
+      String participant, String protocol, String event) {
+    return row(
+        "id",
+        participant + "-" + protocol + "-" + event,
+        "participant",
+        participant,
+        "protocol",
+        protocol,
+        "collection event",
+        event);
+  }
+
+  private static Map<String, Integer> participantsPer(
+      GraphqlExecutor graphql, String filter, String records, String... paths) throws IOException {
+    Map<String, Integer> result = new java.util.TreeMap<>();
+    byPaths(
+            execute(graphql, "{Participants_cube" + filter + "{_count records" + records + "}}")
+                .get(PARTICIPANTS_CUBE),
+            paths)
+        .forEach((key, group) -> result.put(key, group.get(COUNT).asInt()));
+    return result;
+  }
+
+  @Test
+  void catalogueShaped_viewerOnTheMetadataTablesGroupsWomenByProtocolAndEvent_andBySubpopulation()
+      throws IOException {
+    String grid = "{protocol{name} collectionEvent{name}}";
+    String[] paths = {"/records/protocol/name", "/records/collectionEvent/name"};
+    asUser(
+        SCHEMA_NAME_CATALOGUE,
+        USER_CATALOGUE,
+        graphql -> {
+          assertEquals(
+              Map.of("pregnancy/T2", 20, "respiratory/T1", 20, "respiratory/T2", 10),
+              participantsPer(graphql, "(filter:" + FEMALE + ")", grid, paths));
+          String mothers =
+              "(filter:{_and:[" + FEMALE + ",{subpopulations:{name:{equals:[\"mothers\"]}}}]})";
+          assertEquals(
+              Map.of("pregnancy/T2", 10, "respiratory/T1", 20),
+              participantsPer(graphql, mothers, grid, paths));
+        });
+    asUser(
+        SCHEMA_NAME_CATALOGUE,
+        USER_CATALOGUE_CLOSED,
+        graphql ->
+            assertThrows(
+                MolgenisException.class,
+                () -> participantsPer(graphql, "(filter:" + FEMALE + ")", grid, paths)));
+  }
+
+  @Test
+  void catalogueShaped_aParticipantCountsOncePerVariableAndEvent_whateverTheProtocolsListingIt()
+      throws IOException {
+    asUser(
+        SCHEMA_NAME_CATALOGUE,
+        USER_CATALOGUE,
+        graphql ->
+            assertEquals(
+                Map.of(
+                    "T1/smoking", 20,
+                    "T1/wheeze", 20,
+                    "T2/gestation", 20,
+                    "T2/parity", 20,
+                    "T2/smoking", 20,
+                    "T2/wheeze", 10),
+                participantsPer(
+                    graphql,
+                    "(filter:" + FEMALE + ")",
+                    "{collectionEvent{name} protocol{variables{name}}}",
+                    "/records/collectionEvent/name",
+                    "/records/protocol/variables/name")));
+  }
+
+  @Test
+  void catalogueShaped_countsTheWomenWithAllCellsOfACart_andRefusesTheParticipantKey()
+      throws IOException {
+    String cart =
+        "(filter:{_and:["
+            + FEMALE
+            + ",{records:{collectionEvent:{name:{equals:\"T2\"}},"
+            + "protocol:{variables:{name:{equals:\"gestation\"}}}}},"
+            + "{records:{collectionEvent:{name:{equals:\"T1\"}},"
+            + "protocol:{variables:{name:{equals:\"wheeze\"}}}}}]})";
+    asUser(
+        SCHEMA_NAME_CATALOGUE,
+        USER_CATALOGUE,
+        graphql -> {
+          JsonNode total =
+              execute(graphql, "{Participants_cube" + cart + "{_count}}").get(PARTICIPANTS_CUBE);
+          assertEquals(10, total.get(0).get(COUNT).asInt());
+          assertThrows(
+              MolgenisException.class,
+              () -> execute(graphql, "{Participants_cube{_count records{participant{id}}}}"));
+        });
+    asUser(
+        SCHEMA_NAME_CATALOGUE,
+        USER_CATALOGUE_CLOSED,
+        graphql ->
+            assertThrows(
+                MolgenisException.class,
+                () -> execute(graphql, "{Participants_cube" + cart + "{_count}}")));
   }
 
   private static boolean isNothing(JsonNode node) {

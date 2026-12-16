@@ -114,11 +114,12 @@ final class SqlCubeFilter {
     if (column == null && !isNamedByOperator(filter)) {
       throw noColumn(table, filter.getColumn());
     }
-    if (isLink(column) && grant.child(database, column) == null) {
+    CubeGrant target = isLink(column) ? grant.child(database, column) : null;
+    if (isLink(column) && target == null) {
       throw noLevel(column);
     }
     if (!grant.isViewer()) {
-      if (!allows(table, column, filter.getOperator(), grant)) {
+      if (!allows(table, column, filter.getOperator(), grant, target)) {
         throw refused(table, filter.getColumn());
       }
       if (isRange(column, filter.getOperator())) {
@@ -166,22 +167,24 @@ final class SqlCubeFilter {
   }
 
   /**
-   * Below Viewer a filter is allowed only by this list; what it does not name is refused. A table
-   * of type ontology is open: its own columns take any operator.
+   * Below Viewer a filter is allowed only by this list; what it does not name is refused. An open
+   * node, an ontology or a lookup, takes any operator on its own columns.
    */
   private static boolean allows(
-      TableMetadata table, Column column, Operator operator, CubeGrant grant) {
+      TableMetadata table, Column column, Operator operator, CubeGrant grant, CubeGrant target) {
     if (column == null) {
       return CubeGrant.isOntology(table);
     }
-    if (!isLink(column) && !grant.isIdentity(column) && CubeGrant.isOntology(column.getTable())) {
+    if (!isLink(column) && grant.isOpen(column)) {
       return true;
     }
     return switch (grant.kindAt(column)) {
-      case LINK ->
-          CubeGrant.isOntology(column.getRefTable())
-              ? ONTOLOGY_OPERATORS.contains(operator)
-              : operator == Operator.IS_NULL;
+      case LINK -> {
+        if (CubeGrant.isOntology(column.getRefTable())) {
+          yield ONTOLOGY_OPERATORS.contains(operator);
+        }
+        yield target.isOpen() ? VALUE_OPERATORS.contains(operator) : operator == Operator.IS_NULL;
+      }
       case VALUE -> VALUE_OPERATORS.contains(operator);
       case BIN_DATE, BIN_DATETIME, BIN_NUMBER -> BIN_OPERATORS.contains(operator);
       default -> false;
@@ -236,8 +239,8 @@ final class SqlCubeFilter {
             + what
             + " of table "
             + table.getTableName()
-            + " needs Viewer permission. Below Viewer a filter may only name an ontology, an enum, a"
-            + " boolean, a range of a binned column, or is_null on a link");
+            + " needs Viewer permission. Below Viewer a filter may only name an ontology, a lookup you"
+            + " can view, an enum, a boolean, a range of a binned column, or is_null on a link");
   }
 
   private String[] expand(Column column, Object[] values) {
