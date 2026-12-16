@@ -1,7 +1,7 @@
 package org.molgenis.emx2.web;
 
+import static org.molgenis.emx2.web.ApiUtils.*;
 import static org.molgenis.emx2.web.Constants.ACCEPT_PARQUET;
-import static org.molgenis.emx2.web.DownloadApiUtils.*;
 
 import io.javalin.Javalin;
 import io.javalin.http.ContentType;

@@ -1,9 +1,9 @@
 package org.molgenis.emx2.web;
 
 import static org.molgenis.emx2.io.FileUtils.getTempFile;
+import static org.molgenis.emx2.web.ApiUtils.includeSystemColumns;
+import static org.molgenis.emx2.web.ApiUtils.requestedTableQuery;
 import static org.molgenis.emx2.web.CsvApi.getDownloadColumns;
-import static org.molgenis.emx2.web.DownloadApiUtils.includeSystemColumns;
-import static org.molgenis.emx2.web.DownloadApiUtils.requestedTableQuery;
 import static org.molgenis.emx2.web.MolgenisWebservice.getSchema;
 import static org.molgenis.emx2.web.ZipApi.generateReportsToStore;
 

@@ -6,19 +6,23 @@ import static org.molgenis.emx2.web.Constants.INCLUDE_SYSTEM_COLUMNS;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Table;
+import org.molgenis.emx2.UpdateMode;
 import org.molgenis.emx2.graphql.GraphqlConstants;
 
-public final class DownloadApiUtils {
+public final class ApiUtils {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final String MODE_PARAM = "mode";
 
-  private DownloadApiUtils() {
+  private ApiUtils() {
     throw new UnsupportedOperationException("This is a utility class and cannot be instantiated");
   }
 
@@ -47,5 +51,20 @@ public final class DownloadApiUtils {
               MAPPER.readValue(ctx.queryParam(GraphqlConstants.FILTER_ARGUMENT), Map.class)));
     }
     return query;
+  }
+
+  static UpdateMode getUpdateMode(Context ctx) {
+    String modeParam = ctx.queryParam(MODE_PARAM);
+    if (modeParam == null) {
+      return UpdateMode.DEFAULT_MODE;
+    }
+
+    String normalized = modeParam.trim().toUpperCase(Locale.ROOT);
+
+    try {
+      return UpdateMode.valueOf(normalized);
+    } catch (IllegalArgumentException e) {
+      throw new BadRequestResponse("Invalid mode: " + modeParam);
+    }
   }
 }
