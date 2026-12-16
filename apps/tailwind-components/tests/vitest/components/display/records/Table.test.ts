@@ -99,23 +99,6 @@ describe("records/Table.vue", () => {
     expect(wrapper.find("tbody tr td a").exists()).toBe(false);
   });
 
-  it("renders no title column when titleTemplate is not set", () => {
-    const wrapper = mount(Table, {
-      props: {
-        rows,
-        columns: [ageColumn],
-        linkTo: (row: IRow) => `/records/${row.name}`,
-      },
-    });
-
-    const headers = wrapper.find("thead").findAll("th");
-    expect(headers.map((th) => th.text())).toEqual(["Age"]);
-    const cells = wrapper.find("tbody tr").findAll("td");
-    expect(cells.length).toBe(1);
-    expect(cells[0]?.text()).toContain("Age");
-    expect(wrapper.find("tbody tr td a").exists()).toBe(false);
-  });
-
   it("repeats each column's label on its cell, for the stacked mobile layout", () => {
     const wrapper = mount(Table, {
       props: {

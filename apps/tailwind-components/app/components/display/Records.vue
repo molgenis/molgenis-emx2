@@ -112,9 +112,10 @@ const { data, error } = useAsyncData(
     });
     return {
       columns,
-      tableRowLabel: table.rowLabelTemplate
-        ? { template: table.rowLabelTemplate, label: table.label }
-        : undefined,
+      tableRowLabel: {
+        template: table.rowLabelTemplate ?? "",
+        label: table.label,
+      },
       rows: response.rows,
       count: response.count,
     };
@@ -133,8 +134,10 @@ const { data, error } = useAsyncData(
 
 const fetchedColumns = computed(() => data.value?.columns ?? []);
 
-const rowLabel = computed<RowLabel | undefined>(
-  () => props.rowLabel ?? data.value?.tableRowLabel
+// Before the table has loaded there are no rows to title.
+const rowLabel = computed<RowLabel>(
+  () =>
+    props.rowLabel ?? data.value?.tableRowLabel ?? { template: "", label: "" }
 );
 
 const resolvedDisplay = computed(() =>
@@ -210,8 +213,8 @@ function onPageUpdate(page: number) {
     <RecordsTable
       v-if="layout === 'TABLE'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title?.template"
-      :titleLabel="resolvedDisplay.title?.label"
+      :titleTemplate="resolvedDisplay.title.template"
+      :titleLabel="resolvedDisplay.title.label"
       :columns="resolvedDisplay.detailColumns"
       :linkTo="linkTo"
       :rowClick="rowClick"
@@ -220,7 +223,7 @@ function onPageUpdate(page: number) {
     <RecordsCards
       v-else-if="layout === 'CARDS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title?.template"
+      :titleTemplate="resolvedDisplay.title.template"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -232,7 +235,7 @@ function onPageUpdate(page: number) {
     <RecordsList
       v-else-if="layout === 'LIST'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title?.template"
+      :titleTemplate="resolvedDisplay.title.template"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -245,7 +248,7 @@ function onPageUpdate(page: number) {
     <RecordsLinks
       v-else-if="layout === 'LINKS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title?.template"
+      :titleTemplate="resolvedDisplay.title.template"
       :linkTo="linkTo"
       :rowClick="rowClick"
       :navLabel="tableId"
@@ -253,7 +256,7 @@ function onPageUpdate(page: number) {
     <RecordsBullets
       v-else-if="layout === 'BULLETS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title?.template"
+      :titleTemplate="resolvedDisplay.title.template"
       :linkTo="linkTo"
       :rowClick="rowClick"
       :navLabel="tableId"

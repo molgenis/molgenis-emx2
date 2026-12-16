@@ -143,22 +143,6 @@ describe("records/List.vue", () => {
     expect(wrapper.find("img").exists()).toBe(false);
   });
 
-  it("renders no title text and no empty link when no titleTemplate is set", () => {
-    const wrapper = mount(RecordsList, {
-      props: {
-        rows: [{ name: "LL", year: "2006" }],
-        linkTo: (row: IRow) => `/records/${row.name}`,
-      },
-      global,
-    });
-
-    const item = wrapper.find("li");
-    const anchor = item.find("a");
-    expect(anchor.exists()).toBe(false);
-    expect(item.text()).not.toContain("LL");
-    expect(item.text()).not.toContain("2006");
-  });
-
   it("hides empty details by default, and shows them when showEmpty is set", () => {
     const bColumn: IColumn = { id: "b", label: "B", columnType: "INT" };
     const omittedWrapper = mount(RecordsList, {

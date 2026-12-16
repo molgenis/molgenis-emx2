@@ -676,15 +676,15 @@ const SURFACES: SurfaceDemo[] = [
             <DisplayRecordsTable
               v-if="layoutOption === 'TABLE'"
               :rows="fixtureRows"
-              :titleTemplate="resolvedFixtureDisplay.title?.template"
-              :titleLabel="resolvedFixtureDisplay.title?.label"
+              :titleTemplate="resolvedFixtureDisplay.title.template"
+              :titleLabel="resolvedFixtureDisplay.title.label"
               :columns="resolvedFixtureDisplay.detailColumns"
               :linkTo="linkTo"
             />
             <DisplayRecordsCards
               v-else-if="layoutOption === 'CARDS'"
               :rows="fixtureRows"
-              :titleTemplate="resolvedFixtureDisplay.title?.template"
+              :titleTemplate="resolvedFixtureDisplay.title.template"
               :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
               :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
               :detailColumns="resolvedFixtureDisplay.detailColumns"
@@ -694,7 +694,7 @@ const SURFACES: SurfaceDemo[] = [
             <DisplayRecordsList
               v-else-if="layoutOption === 'LIST'"
               :rows="fixtureRows"
-              :titleTemplate="resolvedFixtureDisplay.title?.template"
+              :titleTemplate="resolvedFixtureDisplay.title.template"
               :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
               :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
               :detailColumns="resolvedFixtureDisplay.detailColumns"
@@ -704,13 +704,13 @@ const SURFACES: SurfaceDemo[] = [
             <DisplayRecordsLinks
               v-else-if="layoutOption === 'LINKS'"
               :rows="fixtureRows"
-              :titleTemplate="resolvedFixtureDisplay.title?.template"
+              :titleTemplate="resolvedFixtureDisplay.title.template"
               :linkTo="linkTo"
             />
             <DisplayRecordsBullets
               v-else-if="layoutOption === 'BULLETS'"
               :rows="fixtureRows"
-              :titleTemplate="resolvedFixtureDisplay.title?.template"
+              :titleTemplate="resolvedFixtureDisplay.title.template"
               :linkTo="linkTo"
             />
           </template>

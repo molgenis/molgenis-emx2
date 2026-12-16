@@ -408,7 +408,12 @@ describe("Records.vue", () => {
       );
       fetchTableMetadataMock
         .mockReturnValueOnce(petMetadata)
-        .mockResolvedValueOnce({ id: "other", columns: [weightColumn] });
+        .mockResolvedValueOnce({
+          id: "other",
+          label: "Other",
+          rowLabelTemplate: "${weight}",
+          columns: [weightColumn],
+        });
       fetchTableDataMock.mockResolvedValue({ rows: makeRows(1), count: 1 });
 
       const wrapper = mount(Records, {
@@ -423,7 +428,7 @@ describe("Records.vue", () => {
       await flushPromises();
 
       const headers = wrapper.findAll("th").map((th) => th.text());
-      expect(headers).toEqual(["Weight"]);
+      expect(headers).toEqual(["Other", "Weight"]);
     });
 
     it("discards a stale response when a newer request resolves later", async () => {

@@ -4,7 +4,7 @@ import LinkList from "./LinkList.vue";
 
 defineProps<{
   rows: IRow[];
-  titleTemplate?: string;
+  titleTemplate: string;
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
   navLabel?: string;

@@ -11,7 +11,7 @@ import {
 } from "../../../metadata-utils/src/fieldHelpers";
 
 export interface ResolvedDisplay {
-  title?: RowLabel;
+  title: RowLabel;
   subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns: IColumn[];
@@ -27,7 +27,7 @@ const MAX_DETAIL_COLUMNS = 5;
 
 export function resolveDisplay(
   allColumns: IColumn[],
-  rowLabel?: RowLabel
+  rowLabel: RowLabel
 ): ResolvedDisplay {
   const columns = allColumns.filter((column) => column.display !== "HIDDEN");
   const title = titleOfColumns(columns) ?? rowLabel;
@@ -104,14 +104,13 @@ export function isEmptyValue(value: unknown): boolean {
 }
 
 export interface RowHeading {
-  template?: string;
+  template: string;
   subtitle?: IColumn;
   logoUrl?: string;
 }
 
 // Unlike columnValueToString, an empty or missing value gives "", never another field of the row.
-export function titleText(row: IRow, template?: string): string {
-  if (!template) return "";
+export function titleText(row: IRow, template: string): string {
   const keys = Object.keys(row);
   const values = keys.map((key) => row[key] ?? "");
   try {
@@ -125,7 +124,7 @@ export function titleText(row: IRow, template?: string): string {
 
 export function rowHeading(
   row: IRow,
-  template?: string,
+  template: string,
   subtitleColumn?: IColumn,
   logoColumn?: IColumn
 ): RowHeading {

@@ -14,7 +14,7 @@ import RowTitle from "./RowTitle.vue";
 
 const props = defineProps<{
   rows: IRow[];
-  titleTemplate?: string;
+  titleTemplate: string;
   subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns?: IColumn[];
@@ -56,7 +56,6 @@ const headedRows = computed(() =>
         />
         <h4 class="font-extrabold text-record-heading">
           <RowTitle
-            v-if="heading.template"
             :row="row"
             :template="heading.template"
             :linkTo="linkTo"

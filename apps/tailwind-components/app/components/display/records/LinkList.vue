@@ -5,7 +5,7 @@ import RowTitle from "./RowTitle.vue";
 withDefaults(
   defineProps<{
     rows: IRow[];
-    titleTemplate?: string;
+    titleTemplate: string;
     linkTo?: (row: IRow) => string;
     rowClick?: (row: IRow) => void;
     navLabel?: string;
@@ -32,7 +32,6 @@ withDefaults(
         :class="inline ? 'inline' : undefined"
       >
         <RowTitle
-          v-if="titleTemplate"
           :row="row"
           :template="titleTemplate"
           :linkTo="linkTo"

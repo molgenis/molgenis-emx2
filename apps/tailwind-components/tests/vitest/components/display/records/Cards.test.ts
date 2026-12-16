@@ -131,22 +131,6 @@ describe("records/Cards.vue", () => {
     expect(wrapper.find("img").exists()).toBe(false);
   });
 
-  it("renders no title text and no empty link when no titleTemplate is set", () => {
-    const wrapper = mount(Cards, {
-      props: {
-        rows: [{ name: "LL", year: "2006" }],
-        linkTo: (row: IRow) => `/records/${row.name}`,
-      },
-      global,
-    });
-
-    const card = wrapper.find("li");
-    const anchor = card.find("a");
-    expect(anchor.exists()).toBe(false);
-    expect(card.text()).not.toContain("LL");
-    expect(card.text()).not.toContain("2006");
-  });
-
   it("borders every card with plain `border`, never `border-theme`", () => {
     const wrapper = mount(Cards, {
       props: { rows, titleTemplate: "${name}" },

@@ -11,8 +11,8 @@ import TableHead from "../../TableHead.vue";
 
 defineProps<{
   rows: IRow[];
-  titleTemplate?: string;
-  titleLabel?: string;
+  titleTemplate: string;
+  titleLabel: string;
   columns: IColumn[];
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
@@ -30,7 +30,7 @@ defineEmits<{
     <Table>
       <template #head>
         <TableHeadRow stacked>
-          <TableHead v-if="titleTemplate">
+          <TableHead>
             {{ titleLabel }}
           </TableHead>
           <TableHead v-for="column in columns" :key="column.id">
@@ -40,7 +40,7 @@ defineEmits<{
       </template>
       <template #body>
         <TableRow v-for="(row, rowIndex) in rows" :key="rowIndex" stacked>
-          <TableCell v-if="titleTemplate" stacked :label="titleLabel">
+          <TableCell stacked :label="titleLabel">
             <RowTitle
               :row="row"
               :template="titleTemplate"
