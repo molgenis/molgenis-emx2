@@ -145,7 +145,7 @@ class InterceptConvertJobTest extends ApiTestBase {
   }
 
   private static Task runCatalogue() throws InterruptedException {
-    return run(CATALOGUE_ROW, "--source " + STAGING + " --catalogue " + CATALOGUE);
+    return run(CATALOGUE_ROW, "--source " + STAGING + " --catalogue " + CATALOGUE + "  # a note");
   }
 
   private static Task run(String scriptName, String parameters) throws InterruptedException {

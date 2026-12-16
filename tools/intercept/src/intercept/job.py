@@ -192,6 +192,6 @@ def main(argv=None, *, send=requests.request, **defaults):
     parser.set_defaults(**defaults)
     argv = sys.argv[1:] if argv is None else argv
     # the server passes the whole parameter field as one argument
-    args = parser.parse_args(shlex.split(argv[0]) if len(argv) == 1 else argv)
+    args = parser.parse_args(shlex.split(argv[0], comments=True) if len(argv) == 1 else argv)
     print(f"source: {args.source}, target: {args.target or args.catalogue}")
     run(args.source, args.target, args.catalogue, send=send)

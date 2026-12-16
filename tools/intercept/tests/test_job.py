@@ -228,3 +228,9 @@ def test_the_log_ends_with_the_row_count_of_each_uploaded_table(environment, cap
     for r in counts:
         assert f"  {r['table']}: {r['rows']} rows" in log
     assert "uploaded to intercept:" in log
+
+
+def test_main_ignores_a_comment_after_the_parameters():
+    server = Server()
+    job.main(["--source intercept_staging --target other  # a note for the runner"], send=server)
+    assert [p.url for p in server.posts()] == [f"{URL}/other/api/zip"]
