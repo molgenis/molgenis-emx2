@@ -39,13 +39,18 @@ const showMenu = ref<boolean>(false);
         @move="$emit('move', $event)"
       />
     </template>
-    <p v-if="!chartData" class="text-title-contrast">
-      No data available to build the chart. Go to
-      <a href="../../StatisticalChartData" class="underline">
-        Chart data table
-      </a>
-      to add data.
-    </p>
+    <div
+      v-if="!chartData"
+      class="bg-neutral text-neutral rounded-base p-2.5"
+      role="status"
+    >
+      <p>
+        Data is not yet available to build a {{ chartType.name.toLowerCase() }}.
+        Go to the
+        <a href="../../StatisticalChartData" class="underline"> Chart data </a>
+        table to get started.
+      </p>
+    </div>
     <div v-else class="group relative">
       <ColumnChart v-bind="props">
         <template #additionalChartInfo>
