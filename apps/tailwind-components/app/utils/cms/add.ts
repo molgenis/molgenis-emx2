@@ -79,6 +79,9 @@ export async function createComponentType(
     case "FileList":
       await AddFileList(schema, id);
       break;
+    case "GroupedColumnChart":
+      await AddGroupedColumnChart(schema, id);
+      break;
     case "Heading":
       await AddHeading(schema, id);
       break;
@@ -87,6 +90,9 @@ export async function createComponentType(
       break;
     case "NavigationCards":
       await AddNavigationCard(schema, id);
+      break;
+    case "PieCharts":
+      await AddPieChart(schema, id);
       break;
     case "OrderedLists":
       await AddOrderedList(schema, id);
@@ -178,6 +184,27 @@ export async function AddFileList(schema: string, id: string) {
   await cmsFetch(schema, query, variables);
 }
 
+export async function AddGroupedColumnChart(schema: string, id: string) {
+  const query = `mutation insert($element: [StatisticalChartsInput]) {
+    insert(StatisticalCharts: $element) {
+      status
+      message
+    }
+  }`;
+
+  const variables = {
+    element: [
+      {
+        id: id,
+        chartType: { name: "Grouped column chart" },
+        chartTitle: "My grouped column chart",
+      },
+    ],
+  };
+
+  await cmsFetch(schema, query, variables);
+}
+
 export async function AddHeader(schema: string, id: string) {
   const query = `mutation insert($header:[HeadersInput]) {
     insert(Headers:$header) {
@@ -261,6 +288,27 @@ export async function AddNavigationCard(schema: string, id: string) {
         title: "Title",
         description: "A description about the link",
         url: "https://molgenis.org",
+      },
+    ],
+  };
+
+  await cmsFetch(schema, query, variables);
+}
+
+export async function AddPieChart(schema: string, id: string) {
+  const query = `mutation insert($element: [StatisticalChartsInput]) {
+    insert(StatisticalCharts: $element) {
+      status
+      message
+    }
+  }`;
+
+  const variables = {
+    element: [
+      {
+        id: id,
+        chartType: { name: "Pie chart" },
+        chartTitle: "My pie chart",
       },
     ],
   };
