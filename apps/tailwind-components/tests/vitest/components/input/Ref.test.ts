@@ -515,13 +515,13 @@ describe("Ref, columns in the listbox", () => {
     ] as typeof ALL_ROWS;
   });
 
-  it("shows the configured columns of the referenced table", async () => {
+  it("shows the label, then the configured columns that are not in the label", async () => {
     const wrapper = await mountRef({
       limit: 0,
       refColumns: ["name", "birthDate"],
     });
 
-    expect(headerCells(wrapper)).toEqual(["Name", "Birth date"]);
+    expect(headerCells(wrapper)).toEqual(["Patient", "Birth date"]);
     expect(optionCells(wrapper)).toEqual([
       ["Alice", "1980-01-01"],
       ["Bob", "1990-02-02"],
