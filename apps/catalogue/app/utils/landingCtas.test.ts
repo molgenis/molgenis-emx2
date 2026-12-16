@@ -39,8 +39,8 @@ describe("toLandingCards slot choice", () => {
     ["trio when neither has a slot", { own: {}, main: {} }, trio],
     ["trio when there is no main catalogue", {}, trio],
     [
-      "/all starts at main",
-      { catalogueId: "all", main },
+      "/all ignores own and starts at main",
+      { catalogueId: "all", own, main },
       ["Networks", "Collections"],
     ],
     [
@@ -58,11 +58,6 @@ describe("toLandingCards slot choice", () => {
         },
       },
       ["Networks", "Variables", "Collections"],
-    ],
-    [
-      "metadata without cta columns behaves as empty slots",
-      { own: undefined, main: undefined },
-      trio,
     ],
   ];
   it.each(cases)("%s", (_name, partial, expected) => {
@@ -96,6 +91,10 @@ describe("toLandingCards single mode", () => {
     expect(
       titles({ ...base, singleMode: true, main: {}, own: ownVariables })
     ).toEqual(["Collections"]);
+  });
+  it("shows no card when Collections is alone and has 0 rows", () => {
+    const counts = { ...base.counts, collections: 0 };
+    expect(titles({ ...base, counts, singleMode: true, main: {} })).toEqual([]);
   });
   it("shows Collections alone when there is no main catalogue", () => {
     expect(titles({ ...base, singleMode: true })).toEqual(["Collections"]);
@@ -154,8 +153,13 @@ describe("toLandingCards term mapping", () => {
     });
   });
 
-  it("a type with no rows still shows with count 0", () => {
-    expect(one("Databank")).toMatchObject({ kind: "link", count: 0 });
+  it("a type the backend omits for 0 rows still shows with count 0", () => {
+    const card = toLandingCards({
+      ...base,
+      counts: { ...base.counts, byType: {} },
+      own: { cta1: term("Databank") },
+    })[0];
+    expect(card).toMatchObject({ kind: "link", count: 0 });
   });
 
   it("an unknown term gives an error card", () => {
@@ -192,7 +196,7 @@ describe("toLandingCards term mapping", () => {
 });
 
 describe("ctaQueryFields", () => {
-  const columns = (...ids: string[]) => ids.map((id) => ({ id }));
+  const columns = (...names: string[]) => names;
   it("selects the three slots when all columns exist", () => {
     const fields = ctaQueryFields(
       columns("id", "cta1", "cta2", "cta3", "name")

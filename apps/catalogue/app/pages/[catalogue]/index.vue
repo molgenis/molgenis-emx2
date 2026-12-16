@@ -13,7 +13,7 @@ import LandingPrimary from "../../components/landing/Primary.vue";
 import LandingSecondary from "../../components/landing/Secondary.vue";
 import LandingCardPrimary from "../../components/landing/CardPrimary.vue";
 import LandingCardSecondary from "../../components/landing/CardSecondary.vue";
-import fetchMetadata from "../../composables/fetchMetadata";
+import { fetchOntology } from "../../composables/fetchOntology";
 import { ctaQueryFields, toLandingCards } from "../../utils/landingCtas";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import ShowMore from "../../../../tailwind-components/app/components/ShowMore.vue";
@@ -32,10 +32,16 @@ const cohortOnly = computed(() => {
   return routeSetting == "true" || config.public.cohortOnly;
 });
 
-const catalogueColumns =
-  (await fetchMetadata(schema)).tables.find(
-    (table) => table.id === "Catalogues"
-  )?.columns ?? [];
+const { data: catalogueType } = await useFetch<{
+  data?: { __type?: { fields: { name: string }[] } | null };
+}>(`/${schema}/graphql`, {
+  method: "POST",
+  key: "landing-catalogues-fields",
+  body: { query: '{__type(name:"Catalogues"){fields{name}}}' },
+});
+const catalogueColumns = (catalogueType.value?.data?.__type?.fields ?? []).map(
+  (field) => field.name
+);
 const ctaFields = ctaQueryFields(catalogueColumns);
 
 const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
@@ -69,9 +75,10 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesF
           design{name}
           count
         }
-        Type_groupBy: Collections_groupBy(filter:$collectionsFilter) {
-          type{name}
-          count
+        ${
+          ctaFields
+            ? "Type_groupBy: Collections_groupBy(filter:$collectionsFilter) { type{name} count }"
+            : ""
         }
         Subpopulations_agg(filter:{resource: $subpopulationsCollectionFilter}) {
           count
@@ -253,11 +260,8 @@ useHead({
 });
 
 const resourceTypes = ctaFields
-  ? await $fetch<{ data: { ResourceTypes: { name: string }[] } }>(
-      "/CatalogueOntologies/graphql",
-      { method: "POST", body: { query: "{ResourceTypes{name}}" } }
-    )
-      .then((resp) => resp.data.ResourceTypes)
+  ? await fetchOntology("ResourceTypes")
+      .then((resp) => resp.data.ResourceTypes ?? [])
       .catch((e) => {
         console.error("Error on resource types fetch", e);
         return [];
@@ -267,7 +271,7 @@ const resourceTypes = ctaFields
 const landingCards = computed(() =>
   toLandingCards({
     catalogueId: catalogueRouteParam,
-    own: scoped ? network.value : undefined,
+    own: network.value,
     main: data.value.data?.MainCatalogue?.[0],
     resourceTypes,
     counts: {
@@ -320,7 +324,12 @@ const aboutLink = `/${catalogueRouteParam}/networks/${catalogueRouteParam}`;
           :isExternalLink="card.external"
           :openLinkInNewTab="card.external"
         />
-        <p v-else class="text-invalid">{{ card.message }}</p>
+        <p
+          v-else
+          class="text-invalid md:flex-1 md:basis-0 md:min-w-0 max-w-sm text-center"
+        >
+          {{ card.message }}
+        </p>
       </template>
     </LandingPrimary>
 

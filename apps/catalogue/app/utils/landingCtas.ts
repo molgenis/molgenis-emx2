@@ -55,7 +55,10 @@ function chooseTerms(input: ILandingCtaInput): {
   hideEmpty: boolean;
 } {
   const mainTerms = filledTerms(input.main);
-  const ownTerms = input.singleMode ? [] : filledTerms(input.own);
+  const ownTerms =
+    input.singleMode || input.catalogueId === "all"
+      ? []
+      : filledTerms(input.own);
   if (ownTerms.length) return { terms: ownTerms, hideEmpty: false };
   if (mainTerms.length) return { terms: mainTerms, hideEmpty: false };
   return {
@@ -131,10 +134,8 @@ export function toLandingCards(input: ILandingCtaInput): LandingCard[] {
 
 const CTA_SLOTS = ["cta1", "cta2", "cta3"];
 
-export function ctaQueryFields(columns: { id: string }[]): string {
-  const hasAll = CTA_SLOTS.every((slot) =>
-    columns.some((column) => column.id === slot)
-  );
+export function ctaQueryFields(columnNames: string[]): string {
+  const hasAll = CTA_SLOTS.every((slot) => columnNames.includes(slot));
   return hasAll
     ? CTA_SLOTS.map((slot) => `${slot} {name label definition}`).join(" ")
     : "";

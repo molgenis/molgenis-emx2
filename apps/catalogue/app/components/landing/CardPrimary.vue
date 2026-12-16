@@ -85,7 +85,7 @@ withDefaults(defineProps<Props>(), {
     </div>
 
     <p
-      class="mt-1 mb-4 md:mb-0 text-left md:text-center lg:mb-5 text-body-lg text-sub-title-contrast h-full"
+      class="mt-1 mb-4 md:mb-5 text-left md:text-center text-body-lg text-sub-title-contrast h-full"
       v-if="description"
     >
       {{ description }}
