@@ -11,10 +11,11 @@ const FILE_FRAGMENT = "{ id, size, filename, extension, url }";
 
 export function deriveRecordQuery(
   schema: ISchemaMetaData,
-  tableId: string
+  tableId: string,
+  listSchemas: ISchemaMetaData[] = []
 ): string {
   const fields = selectableColumns(findTable(schema, tableId).columns)
-    .map((column) => rootSelection(schema, column))
+    .map((column) => rootSelection(schema, column, listSchemas))
     .join(" ");
   return `query ($filter: ${tableId}Filter) { ${tableId}(filter: $filter, limit: 1) { ${fields} } }`;
 }
@@ -36,19 +37,22 @@ function selectableColumns(columns: IColumn[]): IColumn[] {
   );
 }
 
-function rootSelection(schema: ISchemaMetaData, column: IColumn): string {
-  if (
-    !isListDisplay(column.display) ||
-    !column.refTableId ||
-    isForeign(schema, column)
-  ) {
+function rootSelection(
+  schema: ISchemaMetaData,
+  column: IColumn,
+  listSchemas: ISchemaMetaData[]
+): string {
+  const listSchema = isForeign(schema, column)
+    ? listSchemas.find((candidate) => candidate.id === column.refSchemaId)
+    : schema;
+  if (!isListDisplay(column.display) || !column.refTableId || !listSchema) {
     return columnSelection(schema, column);
   }
   const keyFields = selectableColumns(
-    findTable(schema, column.refTableId).columns
+    findTable(listSchema, column.refTableId).columns
   )
     .filter((candidate) => candidate.key === 1)
-    .map((candidate) => columnSelection(schema, candidate))
+    .map((candidate) => columnSelection(listSchema, candidate))
     .join(" ");
   const limit = column.columnType === "REFBACK" ? "(limit: 1)" : "";
   return `${column.id}${limit} { ${keyFields} }`;

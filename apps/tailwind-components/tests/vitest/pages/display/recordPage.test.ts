@@ -205,7 +205,7 @@ describe("record page", () => {
     ).toBe(true);
   });
 
-  it("shows a displayed list into another schema, fetched from that schema", async () => {
+  describe("a displayed list into another schema", () => {
     const withForeignList: ITableMetaData = {
       ...collections,
       columns: [
@@ -216,38 +216,72 @@ describe("record page", () => {
           columnType: "REF_ARRAY",
           refTableId: "Organisations",
           refSchemaId: "other",
-          refLabelDefault: "${name}",
+          refLabel: "${name}",
           display: "CARDS",
         },
       ],
     };
-    const organisations: ITableMetaData = {
-      id: "Organisations",
-      name: "Organisations",
-      label: "Organisations",
-      schemaId: "demo",
-      tableType: "DATA",
-      columns: [{ id: "name", label: "Name", columnType: "STRING", key: 1 }],
-    };
-    fetchMetadataMock.mockResolvedValue({
-      ...schema,
-      tables: [withForeignList, subpopulations, organisations],
-    });
-    fetchGraphqlMock.mockResolvedValue({
-      Collections: [
+    const other: ISchemaMetaData = {
+      id: "other",
+      label: "other",
+      tables: [
         {
-          id: "c1",
-          organisationsInvolved: [{ name: "UMCG" }],
+          id: "Organisations",
+          name: "Organisations",
+          label: "Organisations",
+          schemaId: "other",
+          tableType: "DATA",
+          columns: [
+            { id: "code", label: "Code", columnType: "STRING", key: 1 },
+            { id: "name", label: "Name", columnType: "STRING" },
+          ],
         },
       ],
-    });
-    const wrapper = await mountAt("Collections/c1");
+    };
 
-    expect(wrapper.find("#record-error").exists()).toBe(false);
-    expect(fetchTableDataMock).toHaveBeenCalledWith(
-      "other",
-      "Organisations",
-      expect.anything()
-    );
+    beforeEach(() => {
+      fetchGraphqlMock.mockResolvedValue({
+        Collections: [{ id: "c1", organisationsInvolved: [{ code: "umcg" }] }],
+      });
+    });
+
+    it("filters on the key fields of that schema, not on the label", async () => {
+      fetchMetadataMock.mockImplementation(async (schemaId: string) =>
+        schemaId === "other"
+          ? other
+          : { ...schema, tables: [withForeignList, subpopulations] }
+      );
+      const wrapper = await mountAt("Collections/c1");
+
+      expect(wrapper.find("#record-error").exists()).toBe(false);
+      expect(fetchGraphqlMock.mock.calls[0]?.[1]).toContain(
+        "organisationsInvolved { code }"
+      );
+      expect(fetchTableDataMock).toHaveBeenCalledWith(
+        "other",
+        "Organisations",
+        expect.objectContaining({
+          filter: { _or: [{ code: { equals: "umcg" } }] },
+        })
+      );
+    });
+
+    it("shows the list as a plain value when that schema cannot be read", async () => {
+      fetchMetadataMock.mockImplementation(async (schemaId: string) => {
+        if (schemaId === "other") {
+          throw new Error("no access");
+        }
+        return { ...schema, tables: [withForeignList, subpopulations] };
+      });
+      const wrapper = await mountAt("Collections/c1");
+
+      expect(wrapper.find("#record-error").exists()).toBe(false);
+      expect(wrapper.findAll("dt").map((term) => term.text())).toContain("id");
+      expect(fetchTableDataMock).not.toHaveBeenCalledWith(
+        "other",
+        "Organisations",
+        expect.anything()
+      );
+    });
   });
 });

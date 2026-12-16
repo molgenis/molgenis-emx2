@@ -160,6 +160,29 @@ describe("deriveRecordQuery", () => {
     );
   });
 
+  test("selects the key fields of a displayed ref into another schema when that schema's metadata is given", () => {
+    const other: ISchemaMetaData = {
+      id: "other",
+      label: "other",
+      tables: [
+        {
+          ...table("Org", [
+            column("code", "STRING", { key: 1 }),
+            column("name", "STRING"),
+          ]),
+          schemaId: "other",
+        },
+      ],
+    };
+    const text = deriveRecordQuery(
+      withColumns({ Pet: { sponsor: { display: "LIST" } } }),
+      "Pet",
+      [other]
+    ).replace(/\s+/g, " ");
+
+    expect(text).toContain("sponsor { code }");
+  });
+
   test("asks no limit and no count of an unconfigured refback", () => {
     const text = query();
     expect(text).toContain("toys { name }");

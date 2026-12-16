@@ -22,6 +22,24 @@ enableAutoUnmount(afterEach);
 const fetchTableDataMock = vi.fn();
 const fetchTableMetadataMock = vi.fn();
 
+const fetchMetadataMock = vi.fn();
+
+vi.mock("../../../../app/composables/fetchMetadata", () => ({
+  default: (...args: unknown[]) => fetchMetadataMock(...args),
+}));
+
+function serve(schema: ISchemaMetaData, ...others: ISchemaMetaData[]): string {
+  const schemas = [schema, ...others];
+  fetchMetadataMock.mockImplementation(async (schemaId: string) => {
+    const found = schemas.find((candidate) => candidate.id === schemaId);
+    if (!found) {
+      throw new Error(`no schema ${schemaId}`);
+    }
+    return found;
+  });
+  return schema.id;
+}
+
 vi.mock("../../../../app/composables/fetchTableData", () => ({
   default: (...args: unknown[]) => fetchTableDataMock(...args),
 }));
@@ -107,7 +125,7 @@ function mountRecord(
       ),
       row: recordRow,
       tableId: "Owner",
-      schema: schemaOf(),
+      schemaId: serve(schemaOf()),
       showTableOfContents: false,
     },
   });
@@ -195,7 +213,7 @@ describe("DisplayRecord nested lists", () => {
           friends: names.map((name) => ({ name })),
         },
         tableId: "Owner",
-        schema: schemaOf(petTable),
+        schemaId: serve(schemaOf(petTable)),
         showTableOfContents: false,
       },
     });
@@ -241,7 +259,7 @@ describe("DisplayRecord nested lists", () => {
       props: {
         columns: [speciesColumn, { ...petsColumn, display: "LIST" }],
         tableId: "Owner",
-        schema: {
+        schemaId: serve({
           id: "test-schema",
           label: "test",
           tables: [
@@ -254,7 +272,7 @@ describe("DisplayRecord nested lists", () => {
               columns: [nameColumn, speciesColumn, petsColumn],
             },
           ],
-        },
+        }),
         row,
         showTableOfContents: false,
       },
@@ -286,7 +304,7 @@ describe("DisplayRecord nested lists", () => {
           { ...petsColumn, display: "LIST" },
         ],
         tableId: "Owner",
-        schema: {
+        schemaId: serve({
           id: "test-schema",
           label: "test",
           tables: [
@@ -297,7 +315,7 @@ describe("DisplayRecord nested lists", () => {
             ]),
             table("Owner", [nameColumn, speciesColumn, petsColumn]),
           ],
-        },
+        }),
         row,
         showTableOfContents: false,
       },
@@ -334,7 +352,7 @@ describe("DisplayRecord nested lists", () => {
       props: {
         columns: [{ ...petsColumn, display: "LIST" }],
         tableId: "Owner",
-        schema: {
+        schemaId: serve({
           id: "test-schema",
           label: "test",
           tables: [
@@ -344,7 +362,7 @@ describe("DisplayRecord nested lists", () => {
             ]),
             table("Owner", [resourceColumn, nameColumn, petsColumn]),
           ],
-        },
+        }),
         row: {
           resource: { id: "r1", description: "long text" },
           name: "Alice",
@@ -403,7 +421,7 @@ describe("DisplayRecord nested lists", () => {
           ],
         },
         tableId: "Owner",
-        schema: schemaOf(petTable),
+        schemaId: serve(schemaOf(petTable)),
         showTableOfContents: false,
       },
     });
@@ -435,7 +453,7 @@ describe("DisplayRecord nested lists", () => {
           friends: [{ name: "Bird 0" }, { name: "Bird 1" }],
         },
         tableId: "Owner",
-        schema: schemaOf(),
+        schemaId: serve(schemaOf()),
         showTableOfContents: false,
       },
     });
@@ -494,14 +512,16 @@ describe("DisplayRecord nested lists", () => {
             visits: [{ ward: "A", bed: "1", nick: "Tweety" }],
           },
           tableId: "Owner",
-          schema: schemaOf({
-            id: "Visit",
-            name: "Visit",
-            label: "Visit",
-            schemaId: "test-schema",
-            tableType: "DATA",
-            columns,
-          }),
+          schemaId: serve(
+            schemaOf({
+              id: "Visit",
+              name: "Visit",
+              label: "Visit",
+              schemaId: "test-schema",
+              tableType: "DATA",
+              columns,
+            })
+          ),
           showTableOfContents: false,
         },
       });
@@ -603,7 +623,7 @@ describe("DisplayRecord nested lists", () => {
           columns: [nameColumn, { ...petsColumn, display: layout }],
           row,
           tableId: "Owner",
-          schema: schemaOf(),
+          schemaId: serve(schemaOf()),
           showTableOfContents: false,
           onValueClick,
         },

@@ -4,6 +4,7 @@ import { useAsyncData } from "#app";
 import { useRoute } from "vue-router";
 import fetchGraphql from "../../../../composables/fetchGraphql";
 import fetchMetadata from "../../../../composables/fetchMetadata";
+import fetchListSchemas from "../../../../composables/fetchListSchemas";
 import BreadCrumbs from "../../../../components/BreadCrumbs.vue";
 import DisplayRecord from "../../../../components/display/Record.vue";
 import Button from "../../../../components/Button.vue";
@@ -30,12 +31,15 @@ const { data, error } = await useAsyncData(
     }
     const response = await fetchGraphql(
       schemaId,
-      deriveRecordQuery(schema, path.tableId),
+      deriveRecordQuery(
+        schema,
+        path.tableId,
+        await fetchListSchemas(schema, path.tableId)
+      ),
       { filter: path.filter }
     );
     return {
       tableId: path.tableId,
-      schema,
       columns: table.columns,
       row: response[path.tableId]?.[0] ?? null,
       crumbs: path.crumbs,
@@ -68,7 +72,7 @@ const intro = computed(() => {
     :columns="data.columns"
     :row="data.row"
     :config="tableConfigs[data.tableId]"
-    :schema="data.schema"
+    :schemaId="schemaId"
     :tableId="data.tableId"
     :recordPath="data.crumbs[data.crumbs.length - 1]?.url"
   >

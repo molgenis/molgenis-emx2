@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
+import { useAsyncData } from "#app";
 import {
   isColumnValueObject,
   type columnValue,
   type columnValueObject,
   type IColumn,
   type IRow,
-  type ISchemaMetaData,
   type ITableMetaData,
   type LegendHeading,
   type LegendSection,
@@ -25,6 +25,8 @@ import { NESTED_LIST_LIMIT } from "../../utils/deriveRecordQuery";
 import { recordTitle } from "../../utils/recordTitle";
 import type { RowLabel } from "../../utils/displayUtils";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
+import fetchMetadata from "../../composables/fetchMetadata";
+import fetchListSchemas from "../../composables/fetchListSchemas";
 import Legend from "../Legend.vue";
 import SidebarLayout from "./SidebarLayout.vue";
 import DisplayRecordSection from "./RecordSection.vue";
@@ -39,7 +41,7 @@ const props = withDefaults(
     titleTemplate?: string;
     config?: TableConfig;
     recordPath?: string;
-    schema?: ISchemaMetaData;
+    schemaId?: string;
     onValueClick?: (payload: cellPayload) => void;
   }>(),
   {
@@ -50,8 +52,25 @@ const props = withDefaults(
 
 const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
 
+// useId, not a random id: the key must match between server render and hydration.
+const instanceId = useId();
+const { data: metadata } = useAsyncData(
+  () => `record-${instanceId}-${props.schemaId}-${props.tableId}`,
+  async () => {
+    if (!props.schemaId || !props.tableId) {
+      return null;
+    }
+    const schema = await fetchMetadata(props.schemaId);
+    return {
+      schema,
+      listSchemas: await fetchListSchemas(schema, props.tableId),
+    };
+  }
+);
+const schema = computed(() => metadata.value?.schema);
+
 const ownTable = computed(() =>
-  props.schema?.tables.find((table) => table.id === props.tableId)
+  schema.value?.tables.find((table) => table.id === props.tableId)
 );
 
 const visibleColumns = computed(() =>
@@ -59,11 +78,18 @@ const visibleColumns = computed(() =>
 );
 
 function listTable(column: IColumn): ITableMetaData | undefined {
-  return column.refSchemaId === props.schema?.id
-    ? props.schema?.tables.find(
-        (candidate) => candidate.id === column.refTableId
-      )
-    : undefined;
+  const listSchema = isOwnSchema(column)
+    ? schema.value
+    : metadata.value?.listSchemas.find(
+        (candidate) => candidate.id === column.refSchemaId
+      );
+  return listSchema?.tables.find(
+    (candidate) => candidate.id === column.refTableId
+  );
+}
+
+function isOwnSchema(column: IColumn): boolean {
+  return column.refSchemaId === props.schemaId;
 }
 
 const sections = computed(() =>
@@ -80,7 +106,8 @@ const lists = computed(() => {
     if (
       isListDisplay(column.display) &&
       column.refTableId &&
-      column.refSchemaId
+      column.refSchemaId &&
+      (isOwnSchema(column) || listTable(column))
     ) {
       resolved[column.id] = {
         layout: column.display,
@@ -113,7 +140,7 @@ function listLink(column: IColumn): ((row: IRow) => string) | undefined {
   const route = props.config?.columns?.[column.id]?.route;
   const target = listTable(column);
   const recordPath = props.recordPath;
-  return route && target && recordPath
+  return route && target && recordPath && isOwnSchema(column)
     ? (row) => nestedRecordLink(recordPath, column, route, target, row)
     : undefined;
 }
