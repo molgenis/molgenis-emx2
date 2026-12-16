@@ -4,15 +4,13 @@ import InputRef from "../../../../app/components/input/Ref.vue";
 import InputRefRowDetailsModal from "../../../../app/components/input/ref/RowDetailsModal.vue";
 
 const fetchTableData = vi.hoisted(() => vi.fn());
+const refTable = vi.hoisted(() => ({
+  metadata: {} as Record<string, unknown>,
+}));
 
 vi.mock("../../../../app/composables/fetchTableMetadata", () => {
   return {
-    default: async () => {
-      return {
-        id: "MockId",
-        label: "Mock label",
-      };
-    },
+    default: async () => refTable.metadata,
   };
 });
 
@@ -38,6 +36,7 @@ let tableRows = ALL_ROWS;
 
 beforeEach(() => {
   tableRows = ALL_ROWS;
+  refTable.metadata = { id: "MockId", label: "Mock label", columns: [] };
   fetchTableData.mockReset();
   fetchTableData.mockImplementation(async (_schema, _table, query) => {
     const keys = query?.filter?.equals;
