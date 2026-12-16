@@ -250,6 +250,13 @@ export type TaskStatus =
   | "UNKNOWN"
   | "CANCELLED";
 
+export interface Task {
+  id?: string;
+  description: string;
+  status: TaskStatus;
+  subTasks?: Task[];
+}
+
 export interface TaskResponse {
   data: {
     _tasks: {
