@@ -499,7 +499,7 @@ describe("Ref, columns in the listbox", () => {
         option.findAll("span.truncate").map((cell) => cell.text())
       );
 
-  it("shows the first three columns of the referenced table", async () => {
+  it("shows the label, then those of the first three columns that are not in the label", async () => {
     refTable.metadata = {
       id: "Patient",
       label: "Patient",
@@ -516,10 +516,10 @@ describe("Ref, columns in the listbox", () => {
     ] as typeof ALL_ROWS;
     const wrapper = await mountRef({ limit: 0 });
 
-    expect(headerCells(wrapper)).toEqual(["Id", "Name", "Birth date"]);
+    expect(headerCells(wrapper)).toEqual(["Patient", "Id", "Birth date"]);
     expect(optionCells(wrapper)).toEqual([
-      ["p1", "Alice", "1980-01-01"],
-      ["p2", "Bob", "1990-02-02"],
+      ["Alice", "p1", "1980-01-01"],
+      ["Bob", "p2", "1990-02-02"],
     ]);
   });
 });
