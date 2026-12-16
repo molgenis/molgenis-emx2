@@ -14,7 +14,6 @@ import org.quartz.utils.Key;
 public class TaskServiceScheduler {
   private static final String TASK_SERVICE = "taskService";
   protected final Scheduler quartzScheduler;
-  private static String EMPTY_PARAMETERSS = "";
 
   public TaskServiceScheduler(TaskService newTaskService) {
     try {
@@ -131,7 +130,6 @@ public class TaskServiceScheduler {
       try {
         taskService = (TaskService) context.getScheduler().getContext().get(TASK_SERVICE);
         ScriptTask scriptTask = taskService.getScript(name).asCronRun();
-        scriptTask.parameters(EMPTY_PARAMETERSS);
         molgenisTaskId = taskService.submit(scriptTask);
         // need to keep it in running state until complete so we can interupt if needed
         status = taskService.getTask(molgenisTaskId).getStatus();
