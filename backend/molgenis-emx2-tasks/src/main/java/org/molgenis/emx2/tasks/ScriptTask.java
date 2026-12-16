@@ -63,6 +63,7 @@ public class ScriptTask extends Task {
         .script(scriptMetadata.getString("script"))
         .outputFileExtension(scriptMetadata.getString("outputFileExtension"))
         .dependencies(scriptMetadata.getString("dependencies"))
+        .parameters(scriptMetadata.getString("parameters"))
         .extraFile(scriptMetadata)
         .cronExpression(scriptMetadata.getString("cron"))
         .cronUserName(scriptMetadata.getString("cronUser"))
@@ -247,7 +248,7 @@ public class ScriptTask extends Task {
     String installRequirementsCommand =
         "pip3 install -r requirements.txt --quiet"; // don't check upgrade
     String runScriptCommand = "python3 -u script.py";
-    String escapedParameters = " " + escapeXSI(this.parameters);
+    String escapedParameters = this.parameters == null ? "" : " " + escapeXSI(this.parameters);
 
     return createVenvCommand
         + " && "
