@@ -3,6 +3,7 @@ import { computed } from "vue";
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../../types/types";
 import { isEmptyValue } from "../../../utils/displayUtils";
+import { columnValueToString } from "../../../utils/columnValueToString";
 import ValueEMX2 from "../../value/EMX2.vue";
 
 const PLAIN_TEXT_TYPES = new Set([
@@ -23,7 +24,8 @@ const PLAIN_TEXT_TYPES = new Set([
 
 const props = defineProps<{
   row: IRow;
-  column: IColumn;
+  column?: IColumn;
+  template?: string;
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
   linkClass: string;
@@ -33,11 +35,15 @@ defineEmits<{
   (e: "valueClick", payload: cellPayload): void;
 }>();
 
-const value = computed(() => props.row[props.column.id]);
+const value = computed(() =>
+  props.template
+    ? columnValueToString(props.row, props.template)
+    : props.column && props.row[props.column.id]
+);
 
 // A TEXT title shows as plain text, so no show-more button sits inside the title's link or button.
-const titleColumn = computed<IColumn>(() =>
-  props.column.columnType === "TEXT"
+const titleColumn = computed<IColumn | undefined>(() =>
+  props.column?.columnType === "TEXT"
     ? { ...props.column, columnType: "STRING" }
     : props.column
 );
@@ -45,13 +51,16 @@ const titleColumn = computed<IColumn>(() =>
 // Other types render their own link or button, which cannot sit inside another one.
 const wrappable = computed(
   () =>
-    !isEmptyValue(value.value) && PLAIN_TEXT_TYPES.has(props.column.columnType)
+    !isEmptyValue(value.value) &&
+    (!!props.template ||
+      (!!props.column && PLAIN_TEXT_TYPES.has(props.column.columnType)))
 );
 </script>
 
 <template>
   <NuxtLink v-if="wrappable && linkTo" :to="linkTo(row)" :class="linkClass">
-    <ValueEMX2 :metadata="titleColumn" :data="value" />
+    <template v-if="template">{{ value }}</template>
+    <ValueEMX2 v-else-if="titleColumn" :metadata="titleColumn" :data="value" />
   </NuxtLink>
   <button
     v-else-if="wrappable && rowClick"
@@ -60,10 +69,12 @@ const wrappable = computed(
     :class="linkClass"
     @click="rowClick(row)"
   >
-    <ValueEMX2 :metadata="titleColumn" :data="value" />
+    <template v-if="template">{{ value }}</template>
+    <ValueEMX2 v-else-if="titleColumn" :metadata="titleColumn" :data="value" />
   </button>
+  <template v-else-if="template">{{ value }}</template>
   <ValueEMX2
-    v-else
+    v-else-if="column"
     :metadata="column"
     :data="value"
     @valueClick="$emit('valueClick', $event)"

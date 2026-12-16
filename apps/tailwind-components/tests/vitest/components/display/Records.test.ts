@@ -198,6 +198,24 @@ describe("Records.vue", () => {
       expect(wrapper.get("tbody tr").text()).toContain("Bird 0 north");
     });
 
+    it.each(["TABLE", "CARDS", "LIST", "LINKS", "BULLETS"] as const)(
+      "shows the row label as the title in %s",
+      async (layout) => {
+        fetchTableMetadataMock.mockResolvedValue({
+          id: "pet",
+          label: "Pets",
+          rowLabelTemplate: "${name}!",
+          columns: [nameColumn, { ...ageColumn, display: "DETAIL" }],
+        });
+        const wrapper = mount(Records, {
+          props: { schemaId: "test-schema", tableId: "pet", layout },
+        });
+        await flushPromises();
+
+        expect(wrapper.text()).toContain("Bird 0!");
+      }
+    );
+
     it("titles each row with the caller's label over the table's own, and with a TITLE column over both", async () => {
       const table = {
         id: "pet",

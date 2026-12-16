@@ -3,6 +3,7 @@ import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../../types/types";
 import { computed } from "vue";
 import ValueEMX2 from "../../value/EMX2.vue";
+import type { RowLabel } from "../../../utils/displayUtils";
 import RowTitle from "./RowTitle.vue";
 import Table from "../../Table.vue";
 import TableRow from "../../TableRow.vue";
@@ -13,6 +14,7 @@ import TableHead from "../../TableHead.vue";
 const props = defineProps<{
   rows: IRow[];
   titleColumn?: IColumn;
+  rowLabel?: RowLabel;
   columns: IColumn[];
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
@@ -21,6 +23,12 @@ const props = defineProps<{
 defineEmits<{
   (e: "valueClick", payload: cellPayload): void;
 }>();
+
+const titleLabel = computed(() =>
+  props.titleColumn
+    ? props.titleColumn.label || props.titleColumn.id
+    : props.rowLabel?.label
+);
 
 const otherColumns = computed(() =>
   props.columns.filter((column) => column.id !== props.titleColumn?.id)
@@ -34,8 +42,8 @@ const otherColumns = computed(() =>
     <Table>
       <template #head>
         <TableHeadRow stacked>
-          <TableHead v-if="titleColumn">
-            {{ titleColumn.label || titleColumn.id }}
+          <TableHead v-if="titleColumn || rowLabel">
+            {{ titleLabel }}
           </TableHead>
           <TableHead v-for="column in otherColumns" :key="column.id">
             {{ column.label || column.id }}
@@ -44,14 +52,11 @@ const otherColumns = computed(() =>
       </template>
       <template #body>
         <TableRow v-for="(row, rowIndex) in rows" :key="rowIndex" stacked>
-          <TableCell
-            v-if="titleColumn"
-            stacked
-            :label="titleColumn.label || titleColumn.id"
-          >
+          <TableCell v-if="titleColumn || rowLabel" stacked :label="titleLabel">
             <RowTitle
               :row="row"
               :column="titleColumn"
+              :template="rowLabel?.template"
               :linkTo="linkTo"
               :rowClick="rowClick"
               linkClass="text-link underline"

@@ -83,6 +83,35 @@ describe("records/RowTitle.vue", () => {
     });
   });
 
+  it("opens the row through a button or a link around a template title", async () => {
+    const row = { name: "Tweety", age: 2 };
+    const rowClick = vi.fn();
+    const clicked = mount(RowTitle, {
+      props: {
+        row,
+        template: "${name} (${age})",
+        rowClick,
+        linkClass: "text-link",
+      },
+      global,
+    });
+    await clicked.get("button").trigger("click");
+    expect(clicked.get("button").text()).toBe("Tweety (2)");
+    expect(rowClick).toHaveBeenCalledWith(row);
+
+    const linked = mount(RowTitle, {
+      props: {
+        row,
+        template: "${name}",
+        linkTo: () => "/records/Tweety",
+        linkClass: "text-link",
+      },
+      global,
+    });
+    expect(linked.get("a").attributes("href")).toBe("/records/Tweety");
+    expect(linked.get("a").text()).toBe("Tweety");
+  });
+
   it.each([null, ""])(
     "renders no button and no link for an empty title (%j)",
     (name) => {

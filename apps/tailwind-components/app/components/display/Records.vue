@@ -3,13 +3,8 @@ import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
 import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
 import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
-import {
-  LABEL_COLUMN_ID,
-  resolveDisplay,
-  type RowLabel,
-} from "../../utils/displayUtils";
+import { resolveDisplay, type RowLabel } from "../../utils/displayUtils";
 import type { cellPayload } from "../../../types/types";
-import { columnValueToString } from "../../utils/columnValueToString";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
 import Button from "../Button.vue";
@@ -163,16 +158,6 @@ const fetchedCount = computed(
   () => appendedCount.value ?? data.value?.count ?? 0
 );
 
-const shownRows = computed(() => {
-  const label = rowLabel.value;
-  return label && resolvedDisplay.value.titleColumn?.id === LABEL_COLUMN_ID
-    ? fetchedRows.value.map((row) => ({
-        ...row,
-        [LABEL_COLUMN_ID]: columnValueToString(row, label.template),
-      }))
-    : fetchedRows.value;
-});
-
 const remaining = computed(() =>
   Math.max(fetchedCount.value - fetchedRows.value.length, 0)
 );
@@ -224,8 +209,9 @@ function onPageUpdate(page: number) {
   <div v-else>
     <RecordsTable
       v-if="layout === 'TABLE'"
-      :rows="shownRows"
+      :rows="fetchedRows"
       :titleColumn="resolvedDisplay.titleColumn"
+      :rowLabel="resolvedDisplay.rowLabel"
       :columns="resolvedDisplay.detailColumns"
       :linkTo="linkTo"
       :rowClick="rowClick"
@@ -233,8 +219,9 @@ function onPageUpdate(page: number) {
     />
     <RecordsCards
       v-else-if="layout === 'CARDS'"
-      :rows="shownRows"
+      :rows="fetchedRows"
       :titleColumn="resolvedDisplay.titleColumn"
+      :rowLabel="resolvedDisplay.rowLabel"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -245,8 +232,9 @@ function onPageUpdate(page: number) {
     />
     <RecordsList
       v-else-if="layout === 'LIST'"
-      :rows="shownRows"
+      :rows="fetchedRows"
       :titleColumn="resolvedDisplay.titleColumn"
+      :rowLabel="resolvedDisplay.rowLabel"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -258,8 +246,9 @@ function onPageUpdate(page: number) {
     />
     <RecordsLinks
       v-else-if="layout === 'LINKS'"
-      :rows="shownRows"
+      :rows="fetchedRows"
       :titleColumn="resolvedDisplay.titleColumn"
+      :rowLabel="resolvedDisplay.rowLabel"
       :linkTo="linkTo"
       :rowClick="rowClick"
       @valueClick="$emit('valueClick', $event)"
@@ -267,8 +256,9 @@ function onPageUpdate(page: number) {
     />
     <RecordsBullets
       v-else-if="layout === 'BULLETS'"
-      :rows="shownRows"
+      :rows="fetchedRows"
       :titleColumn="resolvedDisplay.titleColumn"
+      :rowLabel="resolvedDisplay.rowLabel"
       :linkTo="linkTo"
       :rowClick="rowClick"
       @valueClick="$emit('valueClick', $event)"
