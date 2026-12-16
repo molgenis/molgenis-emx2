@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toStringValue } from "../../../../tailwind-components/app/utils/typeUtils";
 import { definePageMeta } from "#imports";
 import { navigateTo, useFetch, useHead, useRoute } from "nuxt/app";
 import { computed, ref } from "vue";
@@ -21,9 +22,7 @@ definePageMeta({
 });
 
 const route = useRoute();
-const schema = Array.isArray(route.params.schema)
-  ? route.params.schema[0]
-  : route.params.schema ?? "";
+const schema = toStringValue(route.params.schema, "schema route parameter");
 
 useHead({ title: `${schema}  - Molgenis` });
 
@@ -73,16 +72,20 @@ const ontologies = computed<ITableMetaData[]>(
       ) ?? []
 );
 
-const { tablePermissionsForSession, getTablePermissionForSession } =
-  await useSession(schema);
+const {
+  getTablePermissionsForSession,
+  getTablePermissionForSession,
+  loadPermissionsForSchema,
+} = await useSession();
+await loadPermissionsForSchema(schema);
 
 // no permissions at all means the backend did not supply them; fall back to
 // showing every table rather than ghosting the whole list
 // empty permissions means the user has no access to any tables, so ghost all but ontologies
 function canViewTable(table: ITableMetaData): boolean {
-  if (!tablePermissionsForSession.value) return true;
+  if (!getTablePermissionsForSession(schema)) return true;
   return (
-    getTablePermissionForSession(table.id)?.canView ||
+    getTablePermissionForSession(schema, table.id)?.canView ||
     table.tableType === "ONTOLOGIES"
   );
 }

@@ -11,7 +11,8 @@ const props = defineProps<{
   saving: boolean;
 }>();
 
-const { isAdmin, session } = await useSession(props.schema);
+const { isAdmin, session, loadPermissionsForSchema } = await useSession();
+await loadPermissionsForSchema(props.schema);
 const enableEditing = computed(() => {
   return (
     session.value?.roles?.[props.schema]?.includes("Manager") || isAdmin.value

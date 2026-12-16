@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { toStringValue } from "../../../../../tailwind-components/app/utils/typeUtils";
 import { ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import { useHead } from "#app";
@@ -36,9 +37,7 @@ import type {
 } from "../../../../../tailwind-components/types/CmsComponents.js";
 
 const route = useRoute();
-const schema = Array.isArray(route.params.schema)
-  ? (route.params.schema[0] as string)
-  : route.params.schema ?? "";
+const schema = toStringValue(route.params.schema, "schema route parameter");
 
 useHead({ title: `Pages - ${schema} - Molgenis` });
 
@@ -55,7 +54,8 @@ const visible = defineModel<boolean>("visible");
 const showStatusModal = ref<boolean>(false);
 const statusModalMessage = ref<string>();
 
-const { isAdmin, session } = await useSession(schema);
+const { isAdmin, session, loadPermissionsForSchema } = await useSession();
+await loadPermissionsForSchema(schema);
 const enableEditing = computed(() => {
   return (
     session.value?.roles?.[schema as string]?.includes("Manager") ||

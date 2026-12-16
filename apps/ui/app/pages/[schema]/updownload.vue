@@ -46,9 +46,13 @@ const { data: schemaData, refresh: refreshSchema } =
     body: { query: `{_schema{id,label,tables{id,label,tableType}}}` },
   });
 
-const { session, isAdmin, tablePermissionsForSession } = await useSession(
-  schema
-);
+const {
+  session,
+  isAdmin,
+  getTablePermissionsForSession,
+  loadPermissionsForSchema,
+} = await useSession();
+await loadPermissionsForSchema(schema);
 
 const roles = computed<string[]>(() => session.value?.roles?.[schema] ?? []);
 
@@ -56,7 +60,7 @@ const canUpload = computed(
   () =>
     isAdmin.value ||
     roles.value.includes("Editor") ||
-    tablePermissionsForSession.value.some(
+    getTablePermissionsForSession(schema).some(
       (permission) =>
         permission.canInsert || permission.canUpdate || permission.canDelete
     )
@@ -76,7 +80,7 @@ const visibleTables = computed<ITableMetaData[]>(() => {
   return tables.filter(
     (table) =>
       table.tableType === "ONTOLOGIES" ||
-      tablePermissionsForSession.value.some(
+      getTablePermissionsForSession(schema).some(
         (permission) => permission.id === table.id && permission.canView
       )
   );

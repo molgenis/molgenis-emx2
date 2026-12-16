@@ -17,11 +17,12 @@ const { formValues, tableId, schemaId } = defineProps<{
   isInsert: boolean;
 }>();
 
-const session = await useSession(schemaId);
-await session.loadSchemaPermissions();
+const session = await useSession();
+await session.loadPermissionsForSchema(schemaId);
+await session.loadSchemaPermissions(schemaId);
 
-const roles = computed<string[]>(() => session.rowLevelRoles.value);
-const showRoles = computed(() => session.showRolesForTable(tableId));
+const roles = computed<string[]>(() => session.getRowLevelRoles(schemaId));
+const showRoles = computed(() => session.showRolesForTable(schemaId, tableId));
 const selectedRole = ref<string>(getSelectedRole());
 
 function onUpdateSelectedRole(newRole?: IInputValue | IInputValueLabel | null) {

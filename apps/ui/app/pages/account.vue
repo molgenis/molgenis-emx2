@@ -8,9 +8,7 @@ import Button from "../../../tailwind-components/app/components/Button.vue";
 
 const route = useRoute();
 const router = useRouter();
-const { session, reload: reloadSession } = await useSession(
-  route.params.schema as string
-);
+const { session, reload: reloadSession } = await useSession();
 
 const errorMsg = ref("");
 async function signout() {
@@ -31,7 +29,7 @@ async function signout() {
   if (data.signout.status === "SUCCESS") {
     console.log(data.signout.message);
 
-    await reloadSession();
+    await reloadSession(route.params.schema as string);
     route.redirectedFrom ? router.go(-1) : navigateTo({ path: "/" });
   } else {
     console.log(data.signout.message);
