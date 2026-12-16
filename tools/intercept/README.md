@@ -39,7 +39,7 @@ The Parameters field starts with the row's template:
 `catalogue-demo` is the schema the catalogue app shows on a demo or preview server.
 On another server, change it to that server's catalogue schema.
 Text after `#` is a comment.
-Without parameters, the rows read `intercept_staging` and write `intercept` and `catalogue`.
+Without parameters, the rows read `intercept_staging` and write `intercept` and `catalogue-demo`.
 
 Type `--help` to get the list of parameters in the job log.
 

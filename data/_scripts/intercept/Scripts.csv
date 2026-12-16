@@ -7,5 +7,5 @@ main(target=""intercept"")
 INTERCEPT catalogue convert,python,"# Parameters: --source <staging schema> --catalogue <catalogue schema>. Submit with --help to see them all.
 from intercept.job import main
 
-main(catalogue=""catalogue"")
+main(catalogue=""catalogue-demo"")
 ",requests>=2.31,csv,intercept.zip,--source intercept_staging --catalogue catalogue-demo  # the catalogue schema must exist, created from the DATA_CATALOGUE template
