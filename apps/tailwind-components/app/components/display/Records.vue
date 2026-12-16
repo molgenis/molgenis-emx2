@@ -3,7 +3,7 @@ import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
 import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
 import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
-import { resolveDisplay, type RowLabel } from "../../utils/displayUtils";
+import { resolveDisplay, type ITitle } from "../../utils/displayUtils";
 import type { cellPayload } from "../../../types/types";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
@@ -20,16 +20,17 @@ const props = withDefaults(
   defineProps<{
     schemaId: string;
     tableId: string;
-    layout?: ColumnListDisplay;
+    display?: ColumnListDisplay;
     filter?: Record<string, unknown>;
     pageSize?: number;
     linkTo?: (row: IRow) => string;
     rowClick?: (row: IRow) => void;
     showEmpty?: boolean;
-    rowLabel?: RowLabel;
+    titleTemplate?: string;
+    titleLabel?: string;
   }>(),
   {
-    layout: "TABLE",
+    display: "TABLE",
     pageSize: 10,
   }
 );
@@ -41,11 +42,11 @@ defineEmits<{
 const currentPage = ref(1);
 
 function assertNever(value: never): never {
-  throw new Error(`Records: unhandled layout "${value}"`);
+  throw new Error(`Records: unhandled display "${value}"`);
 }
 
-const layoutMeta = computed(() => {
-  switch (props.layout) {
+const displayMeta = computed(() => {
+  switch (props.display) {
     case "TABLE":
       return { paginated: true, batchSize: undefined };
     case "CARDS":
@@ -57,7 +58,7 @@ const layoutMeta = computed(() => {
     case "BULLETS":
       return { paginated: false, batchSize: 20 };
     default:
-      return assertNever(props.layout);
+      return assertNever(props.display);
   }
 });
 
@@ -69,7 +70,7 @@ watch(
     props.tableId,
     filterKey.value,
     props.pageSize,
-    props.layout,
+    props.display,
   ],
   () => {
     currentPage.value = 1;
@@ -91,7 +92,7 @@ function keyOrder(columns: IColumn[]): Record<string, string> | undefined {
 const instanceId = useId();
 const asyncDataKey = computed(
   () =>
-    `records-${instanceId}-${props.schemaId}-${props.tableId}-${filterKey.value}-${props.layout}-${currentPage.value}`
+    `records-${instanceId}-${props.schemaId}-${props.tableId}-${filterKey.value}-${props.display}-${currentPage.value}`
 );
 
 const { data, error } = useAsyncData(
@@ -100,8 +101,8 @@ const { data, error } = useAsyncData(
     latestRequestId++;
     const table = await fetchTableMetadata(props.schemaId, props.tableId);
     const columns = table.columns;
-    const paginated = layoutMeta.value.paginated;
-    const limit = paginated ? props.pageSize : layoutMeta.value.batchSize;
+    const paginated = displayMeta.value.paginated;
+    const limit = paginated ? props.pageSize : displayMeta.value.batchSize;
     const offset = paginated ? (currentPage.value - 1) * props.pageSize : 0;
     const response = await fetchTableData(props.schemaId, props.tableId, {
       limit,
@@ -112,9 +113,9 @@ const { data, error } = useAsyncData(
     });
     return {
       columns,
-      tableRowLabel: {
-        template: table.rowLabelTemplate ?? "",
-        label: table.label,
+      tableTitle: {
+        titleTemplate: table.rowLabelTemplate ?? "",
+        titleLabel: table.label,
       },
       rows: response.rows,
       count: response.count,
@@ -126,7 +127,7 @@ const { data, error } = useAsyncData(
       () => props.tableId,
       filterKey,
       () => props.pageSize,
-      () => props.layout,
+      () => props.display,
       currentPage,
     ],
   }
@@ -135,13 +136,14 @@ const { data, error } = useAsyncData(
 const fetchedColumns = computed(() => data.value?.columns ?? []);
 
 // Before the table has loaded there are no rows to title.
-const rowLabel = computed<RowLabel>(
-  () =>
-    props.rowLabel ?? data.value?.tableRowLabel ?? { template: "", label: "" }
+const title = computed<ITitle>(() =>
+  props.titleTemplate
+    ? { titleTemplate: props.titleTemplate, titleLabel: props.titleLabel ?? "" }
+    : data.value?.tableTitle ?? { titleTemplate: "", titleLabel: "" }
 );
 
 const resolvedDisplay = computed(() =>
-  resolveDisplay(fetchedColumns.value, rowLabel.value)
+  resolveDisplay(fetchedColumns.value, title.value)
 );
 
 const appendedRows = ref<IRow[]>([]);
@@ -167,7 +169,7 @@ const remaining = computed(() =>
 const hasMore = computed(() => remaining.value > 0);
 
 async function loadMore() {
-  const batchSize = layoutMeta.value.batchSize;
+  const batchSize = displayMeta.value.batchSize;
   if (batchSize === undefined) {
     return;
   }
@@ -211,19 +213,19 @@ function onPageUpdate(page: number) {
   </Message>
   <div v-else>
     <RecordsTable
-      v-if="layout === 'TABLE'"
+      v-if="display === 'TABLE'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title.template"
-      :titleLabel="resolvedDisplay.title.label"
+      :titleTemplate="resolvedDisplay.titleTemplate"
+      :titleLabel="resolvedDisplay.titleLabel"
       :columns="resolvedDisplay.detailColumns"
       :linkTo="linkTo"
       :rowClick="rowClick"
       @valueClick="$emit('valueClick', $event)"
     />
     <RecordsCards
-      v-else-if="layout === 'CARDS'"
+      v-else-if="display === 'CARDS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title.template"
+      :titleTemplate="resolvedDisplay.titleTemplate"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -233,9 +235,9 @@ function onPageUpdate(page: number) {
       @valueClick="$emit('valueClick', $event)"
     />
     <RecordsList
-      v-else-if="layout === 'LIST'"
+      v-else-if="display === 'LIST'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title.template"
+      :titleTemplate="resolvedDisplay.titleTemplate"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -246,24 +248,24 @@ function onPageUpdate(page: number) {
       :showEmpty="showEmpty"
     />
     <RecordsLinks
-      v-else-if="layout === 'LINKS'"
+      v-else-if="display === 'LINKS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title.template"
+      :titleTemplate="resolvedDisplay.titleTemplate"
       :linkTo="linkTo"
       :rowClick="rowClick"
       :navLabel="tableId"
     />
     <RecordsBullets
-      v-else-if="layout === 'BULLETS'"
+      v-else-if="display === 'BULLETS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.title.template"
+      :titleTemplate="resolvedDisplay.titleTemplate"
       :linkTo="linkTo"
       :rowClick="rowClick"
       :navLabel="tableId"
     />
 
     <Pagination
-      v-if="layoutMeta.paginated && totalPages > 1"
+      v-if="displayMeta.paginated && totalPages > 1"
       :currentPage="currentPage"
       :totalPages="totalPages"
       class="pt-5 pb-[30px]"
@@ -274,7 +276,7 @@ function onPageUpdate(page: number) {
     </Button>
 
     <p
-      v-if="layoutMeta.paginated && totalPages > 1"
+      v-if="displayMeta.paginated && totalPages > 1"
       class="text-center text-pagination"
     >
       {{ rangeText }} of {{ fetchedCount }}

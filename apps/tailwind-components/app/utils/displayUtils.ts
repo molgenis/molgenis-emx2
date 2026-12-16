@@ -10,34 +10,33 @@ import {
   isSingleRefType,
 } from "../../../metadata-utils/src/fieldHelpers";
 
-export interface ResolvedDisplay {
-  title: RowLabel;
+export interface ResolvedDisplay extends ITitle {
   subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns: IColumn[];
   logoColumn?: IColumn;
 }
 
-export interface RowLabel {
-  template: string;
-  label: string;
+export interface ITitle {
+  titleTemplate: string;
+  titleLabel: string;
 }
 
 const MAX_DETAIL_COLUMNS = 5;
 
 export function resolveDisplay(
   allColumns: IColumn[],
-  rowLabel: RowLabel
+  fallbackTitle: ITitle
 ): ResolvedDisplay {
   const columns = allColumns.filter((column) => column.display !== "HIDDEN");
-  const title = titleOfColumns(columns) ?? rowLabel;
+  const title = titleOfColumns(columns) ?? fallbackTitle;
   if (
     columns.some((column) => column.display && !isListDisplay(column.display))
   ) {
     const withDisplay = (display: ColumnRowDisplay) =>
       columns.find((column) => column.display === display);
     return {
-      title,
+      ...title,
       subtitleColumn: withDisplay("SUBTITLE"),
       descriptionColumn: withDisplay("DESCRIPTION"),
       logoColumn: withDisplay("LOGO"),
@@ -46,7 +45,7 @@ export function resolveDisplay(
   }
   const descriptionColumn = defaultDescriptionColumn(columns);
   return {
-    title,
+    ...title,
     descriptionColumn,
     detailColumns: defaultDetailColumns(
       columns,
@@ -55,11 +54,11 @@ export function resolveDisplay(
   };
 }
 
-export function titleOfColumns(columns: IColumn[]): RowLabel | undefined {
+export function titleOfColumns(columns: IColumn[]): ITitle | undefined {
   const column = columns.find((column) => column.display === "TITLE");
   const template = column && columnTemplate(column);
   return column && template
-    ? { template, label: column.label || column.id }
+    ? { titleTemplate: template, titleLabel: column.label || column.id }
     : undefined;
 }
 

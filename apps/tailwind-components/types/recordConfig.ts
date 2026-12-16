@@ -1,4 +1,3 @@
-import type { RowLabel } from "../app/utils/displayUtils";
 import type { ColumnListDisplay, IRow } from "../../metadata-utils/src/types";
 
 export interface ColumnConfig {
@@ -10,12 +9,13 @@ export interface TableConfig {
 }
 
 export interface RecordList {
-  layout: ColumnListDisplay;
+  display: ColumnListDisplay;
   schemaId: string;
   tableId: string;
   filter: Record<string, unknown>;
   pageSize: number;
-  rowLabel?: RowLabel;
+  titleTemplate?: string;
+  titleLabel?: string;
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
 }

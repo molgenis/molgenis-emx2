@@ -512,7 +512,7 @@ describe("DisplayRecord nested lists", () => {
     );
   });
 
-  it("passes the ref column's display to the list as its layout", async () => {
+  it("passes the ref column's display to the list", async () => {
     const wrapper = mountRecord(
       [nameColumn, speciesColumn, petsColumn],
       row,
@@ -520,7 +520,7 @@ describe("DisplayRecord nested lists", () => {
     );
     await flushPromises();
 
-    expect(wrapper.findComponent(DisplayRecords).props("layout")).toEqual(
+    expect(wrapper.findComponent(DisplayRecords).props("display")).toEqual(
       "CARDS"
     );
   });

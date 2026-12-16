@@ -25,7 +25,7 @@ import { recordTitle } from "../../utils/recordTitle";
 import {
   titleOfColumns,
   titleText,
-  type RowLabel,
+  type ITitle,
 } from "../../utils/displayUtils";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
 import fetchMetadata from "../../composables/fetchMetadata";
@@ -200,12 +200,12 @@ const lists = computed(() => {
       column.refSchemaId
     ) {
       resolved[column.id] = {
-        layout: column.display,
+        display: column.display,
         schemaId: column.refSchemaId,
         tableId: column.refTableId,
         filter: list.filter,
         pageSize: NESTED_LIST_LIMIT,
-        rowLabel: rowLabel(column),
+        ...listTitle(column),
         linkTo: listLink(column, list.target),
         rowClick: rowClick(column),
       };
@@ -214,9 +214,9 @@ const lists = computed(() => {
   return resolved;
 });
 
-function rowLabel(column: IColumn): RowLabel | undefined {
-  const template = column.refLabel ?? column.refLabelDefault;
-  return template ? { template, label: column.label } : undefined;
+function listTitle(column: IColumn): Partial<ITitle> {
+  const titleTemplate = column.refLabel ?? column.refLabelDefault;
+  return titleTemplate ? { titleTemplate, titleLabel: column.label } : {};
 }
 
 function rowClick(column: IColumn): ((row: IRow) => void) | undefined {
@@ -337,7 +337,8 @@ function goToSection(id: string): void {
 const title = computed(() => {
   const columns = ownTable.value?.columns ?? props.columns;
   const titleColumn = titleOfColumns(columns);
-  const fromColumn = titleColumn && titleText(props.row, titleColumn.template);
+  const fromColumn =
+    titleColumn && titleText(props.row, titleColumn.titleTemplate);
   if (fromColumn) {
     return fromColumn;
   }
