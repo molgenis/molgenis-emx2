@@ -199,22 +199,32 @@ describe("titleOfColumns", () => {
     ).toBeUndefined();
   });
 
-  test("a REF title reads its refLabel from inside the referenced row", () => {
-    expect(
-      titleOfColumns([
+  test.each([
+    ["${firstName} ${ lastName }", "Ann Lee"],
+    ["${chartTitle || id}", "owner1"],
+    ['${firstName || "none"}', "Ann"],
+  ])(
+    "a REF title fills its refLabel %s inside the referenced row only",
+    (refLabel, expected) => {
+      const title = titleOfColumns([
         column({
           id: "owner",
           label: "Owner",
           columnType: "REF",
-          refLabelDefault: "${firstName} ${ lastName }",
+          refLabelDefault: refLabel,
           display: "TITLE",
         }),
-      ])
-    ).toEqual({
-      titleTemplate: "${owner.firstName} ${owner.lastName}",
-      titleHeader: "Owner",
-    });
-  });
+      ]);
+      const row = {
+        id: "pet1",
+        owner: { id: "owner1", firstName: "Ann", lastName: "Lee" },
+      };
+
+      expect(title?.titleHeader).toBe("Owner");
+      expect(titleText(row, title?.titleTemplate ?? "")).toBe(expected);
+      expect(titleText({ id: "pet1" }, title?.titleTemplate ?? "")).toBe("");
+    }
+  );
 
   test("a TITLE column of many values gives no column title", () => {
     expect(
@@ -238,5 +248,19 @@ describe("titleText", () => {
     ["missing", {}],
   ])("gives no text for a %s value, never another field", (_, row) => {
     expect(titleText({ ...row, id: "x" }, "${name}")).toBe("");
+  });
+
+  test("leaves out a missing part and keeps the rest", () => {
+    expect(titleText({ firstName: "Ann" }, "${firstName} ${lastName}")).toBe(
+      "Ann"
+    );
+  });
+
+  test("gives no text for a field of an empty reference", () => {
+    expect(titleText({ contact: null }, "${contact.name}")).toBe("");
+  });
+
+  test("reads a field whose name is also a global, such as name, from the row", () => {
+    expect(titleText({}, "${name}${top}${status}")).toBe("");
   });
 });

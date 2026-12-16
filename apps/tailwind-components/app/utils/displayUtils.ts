@@ -62,9 +62,9 @@ function columnTemplate(column: IColumn): string | undefined {
   if (isMultiValuedType(type)) return undefined;
   if (isSingleRefType(type) || isSingleOntologyType(type)) {
     const refLabel = column.refLabel ?? column.refLabelDefault;
-    return refLabel?.replace(
-      /\$\{\s*([^}]+?)\s*\}/g,
-      (_, path) => "${" + column.id + "." + path + "}"
+    return (
+      refLabel &&
+      "${__fill(" + column.id + ", " + JSON.stringify(refLabel) + ")}"
     );
   }
   return "${" + column.id + "}";
@@ -102,17 +102,28 @@ export interface RowHeading {
   logoUrl?: string;
 }
 
-// Unlike columnValueToString, an empty or missing value gives "", never another field of the row.
-export function titleText(row: IRow, template: string): string {
-  const keys = Object.keys(row);
-  const values = keys.map((key) => row[key] ?? "");
+// Every name reads from the row, so a missing or empty value fills in as "", never as another field or a global.
+export function titleText(row: unknown, template: string): string {
+  if (!row || typeof row !== "object") return "";
+  const fields = new Proxy(row as Record<string, unknown>, {
+    has: (_, key) => typeof key === "string" && !key.startsWith("__"),
+    get: (target, key) =>
+      typeof key === "string" ? target[key] ?? "" : undefined,
+  });
   try {
-    return String(
-      new Function(...keys, "return `" + template + "`;")(...values)
-    );
+    return new Function(
+      "fields",
+      "__tag",
+      "__fill",
+      "with (fields) { return __tag`" + template + "`; }"
+    )(fields, emptyForNull, titleText).trim();
   } catch {
     return "";
   }
+}
+
+function emptyForNull(strings: TemplateStringsArray, ...values: unknown[]) {
+  return String.raw(strings, ...values.map((value) => value ?? ""));
 }
 
 export function rowHeading(
