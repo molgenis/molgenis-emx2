@@ -174,7 +174,7 @@ class StagingMigrator(Client):
                     "UMCGCohortsStaging",
                     "UMCUCohorts",
                 ]:
-                    if table.id == "Organisations":
+                    if table.id == "Organisation roles":
                         updated_table = self.process_organisations(updated_table)
                     if table.id == "Contacts":
                         collections = load_table(
@@ -355,7 +355,7 @@ class StagingMigrator(Client):
     def process_organisations(self, source_orgs: pd.DataFrame) -> pd.DataFrame:
         """Processes the organisations table by combining information from CatalogueOntologies."""
         ontology_organisations = self.get(
-            "Organisations", schema="CatalogueOntologies", as_df=True
+            "ROR organisations", schema="CatalogueOntologies", as_df=True
         )
 
         def pid_func(org: str):
