@@ -2527,6 +2527,7 @@ class TestGraphqlCube {
             "Plain",
             column(NAME).setPkey(),
             column(SECRET),
+            column("grade").setType(ENUM).setAllowedValues("x", "y"),
             column("peer").setType(REF).setRefTable("Plain")),
         table("Terms").setTableType(TableType.ONTOLOGIES));
     schema.create(table("RareTerm", column(SECRET)).setInheritName("Terms"));
@@ -2537,14 +2538,19 @@ class TestGraphqlCube {
             column("id").setPkey(),
             column(KIND).setType(ENUM).setAllowedValues("a", "b"),
             column("plains").setType(ONTOLOGY_ARRAY).setRefTable("Plain"),
-            column("term").setType(ONTOLOGY).setRefTable("Terms")));
-    schema.getTable("Plain").insert(row(NAME, "n1", SECRET, "s1"), row(NAME, "n2", SECRET, "s2"));
+            column("term").setType(ONTOLOGY).setRefTable("Terms"),
+            column("rare").setType(REF).setRefTable("RareTerm")));
+    schema
+        .getTable("Plain")
+        .insert(
+            row(NAME, "n1", SECRET, "s1", "grade", "x"),
+            row(NAME, "n2", SECRET, "s2", "grade", "y"));
     schema.getTable("Terms").insert(row(NAME, "t1", "owner", "n1"));
     schema.getTable("RareTerm").insert(row(NAME, "rare1", SECRET, "top secret", "parent", "t1"));
     schema
         .getTable("Things")
         .insert(
-            row("id", "a", KIND, "a", "plains", "n1", "term", "t1"),
+            row("id", "a", KIND, "a", "plains", "n1", "term", "t1", "rare", "rare1"),
             row("id", "b", KIND, "b", "plains", "n2", "term", "t1"));
     schema.addMember(new Username(ONTO_EXISTS), "Exists");
   }
@@ -2681,6 +2687,20 @@ class TestGraphqlCube {
         graphql ->
             assertRefused(
                 graphql, "{Things_cube(filter:{plains:{_match_all:[\"n1\"]}}){_exists kind}}"));
+  }
+
+  @Test
+  void belowViewer_aLinkOutOfAnOntologyLeadsOnlyToAnotherOntologyOrLookup() throws IOException {
+    asOnto(
+        graphql -> {
+          assertNotNull(execute(graphql, "{Things_cube{_exists term{name label}}}"));
+          assertRefused(graphql, "{Things_cube{_exists term{name owner{grade}}}}");
+        });
+  }
+
+  @Test
+  void aDataSubclassOfAnOntology_offersItsKeyOnlyWhereYouCanViewIt() throws IOException {
+    asOnto(graphql -> assertRefused(graphql, "{Things_cube{_exists rare{name}}}"));
   }
 
   @Test
