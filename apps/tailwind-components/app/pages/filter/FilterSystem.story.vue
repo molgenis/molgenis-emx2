@@ -320,6 +320,7 @@ const mockFilters: UseFilters = {
   removeFilter,
   columns: columnsRef,
   visibleFilterIds: visibleFilterIdsRef,
+  userHasCustomized: ref(false),
   visibleColumns,
   toggleFilter,
   resetFilters,

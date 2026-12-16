@@ -34,6 +34,9 @@ const displayLabel = computed(
     :open-by-default="openByDefault"
     @click="$emit('expand')"
   >
+    <template #labelPostfix>
+      <slot name="labelPostfix" />
+    </template>
     <template #toolbar>
       <slot name="toolbar" />
     </template>

@@ -119,6 +119,16 @@ Give the worktree its **own Postgres instance** — a second server in Postgres.
 psql -p 5435 -f .circleci/initdb.sql
 ```
 
+No local Postgres? Start one in Docker, with the image of `docker-compose.yml` and a volume of its own, and seed it from inside the container:
+
+```console
+docker run -d --name molgenis-pg-5435 -p 5435:5432 \
+  -e POSTGRES_PASSWORD=postgres \
+  -v molgenis-pg-5435:/var/lib/postgresql/data \
+  postgres:15-alpine
+docker exec -i molgenis-pg-5435 psql -U postgres < .circleci/initdb.sql
+```
+
 Then declare the stack, picking ports nothing else on your machine uses — stay off `8080` (the default, so somebody else's checkout has it) and off `8081` (historically the webapi test port):
 
 ```
@@ -129,6 +139,18 @@ MOLGENIS_HTTP_PORT=8083
 ```
 
 Every Gradle task in this checkout — `run`, `dev`, `cleandb` and the test tasks — now targets that instance with no extra flags, and every app dev server proxies to `http://localhost:8083`. Start the stack as above: `./gradlew dev` plus a `pnpm dev` per app. A new worktree is a fresh checkout, so it needs its own `pnpm install` and, for `ui` or `catalogue`, the `nuxt prepare` step from [Build one 'app'](#build-one-app).
+
+### Demo data for the e2e suites
+
+The e2e suites expect the demo schemas that CI loads. By default a new database only gets `pet store` and `cms`. Start the backend with the flags of the `test-e2e` job in [`.circleci/config.yml`](https://github.com/molgenis/molgenis-emx2/blob/master/.circleci/config.yml):
+
+```console
+MOLGENIS_INCLUDE_CATALOGUE_DEMO=true MOLGENIS_INCLUDE_TYPE_TEST_DEMO=true \
+MOLGENIS_INCLUDE_PATIENT_REGISTRY_DEMO=true MOLGENIS_INCLUDE_DIRECTORY_DEMO=true \
+./gradlew dev
+```
+
+Each demo schema is imported at startup, only when it does not exist yet. Keep these flags out of `.env`: Gradle also passes `.env` to the test tasks, and a key that changes what the code does can give a cached pass (see `.env-example`).
 
 ### Which backend a dev server talks to
 
