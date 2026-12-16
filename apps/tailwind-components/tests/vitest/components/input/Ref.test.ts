@@ -499,7 +499,20 @@ describe("Ref, columns in the listbox", () => {
         option.findAll("span.truncate").map((cell) => cell.text())
       );
 
-  it("shows the key columns of the referenced table", async () => {
+  it("leaves out a key column that is already in the label", async () => {
+    refTable.metadata = {
+      id: "Patient",
+      label: "Patient",
+      columns: [{ id: "id", label: "Id", columnType: "STRING", key: 1 }],
+    };
+    tableRows = ALL_ROWS.slice(0, 2);
+    const wrapper = await mountRef({ limit: 0, refLabel: "${id}" });
+
+    expect(headerCells(wrapper)).toEqual([]);
+    expect(optionTexts(wrapper)).toEqual(["r1", "r2"]);
+  });
+
+  it("shows the label, then the key columns of the referenced table", async () => {
     refTable.metadata = {
       id: "Patient",
       label: "Patient",
@@ -511,8 +524,11 @@ describe("Ref, columns in the listbox", () => {
     tableRows = ALL_ROWS.slice(0, 2);
     const wrapper = await mountRef({ limit: 0 });
 
-    expect(headerCells(wrapper)).toEqual(["Id"]);
-    expect(optionCells(wrapper)).toEqual([["r1"], ["r2"]]);
+    expect(headerCells(wrapper)).toEqual(["Patient", "Id"]);
+    expect(optionCells(wrapper)).toEqual([
+      ["Row 1", "r1"],
+      ["Row 2", "r2"],
+    ]);
   });
 });
 
