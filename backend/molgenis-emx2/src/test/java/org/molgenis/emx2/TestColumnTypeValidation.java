@@ -41,7 +41,7 @@ class TestColumnTypeValidation {
       strings = {
         "https://test.com/",
         "http://localhost:8080/",
-        "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()"
+        "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=<>()"
       })
   void validationShouldPass(String url) {
     assertDoesNotThrow(() -> HYPERLINK.validate(url));

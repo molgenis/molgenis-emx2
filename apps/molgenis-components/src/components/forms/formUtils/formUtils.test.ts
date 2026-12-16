@@ -187,7 +187,7 @@ describe("getRowErrors", () => {
 
   test("it should return no error for hyperlink with valid characters", () => {
     const rowData = {
-      hyperlink: "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=()",
+      hyperlink: "https://test.com/-a-zA-Z0-9@:;%._+~#?!&//=<>()",
     };
     const metadata = {
       columns: [{ id: "hyperlink", columnType: "HYPERLINK" }],
