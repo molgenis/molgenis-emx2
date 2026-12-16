@@ -450,6 +450,33 @@ describe("DisplayRecord", () => {
     ).toBe("spike, a good dog");
   });
 
+  test("titles the legend with the TITLE column over the titleTemplate, at any length, and with the template when the TITLE is empty", () => {
+    const columns: IColumn[] = [
+      { ...column("name", "STRING", "Name"), key: 1 },
+      { ...column("fullName", "STRING", "Full name"), display: "TITLE" },
+      column("details", "HEADING", "Details"),
+      column("weight", "DECIMAL", "Weight"),
+    ];
+    const legendTitle = (row: IRow) =>
+      mount(DisplayRecord, {
+        props: { columns, row, titleTemplate: "${name}" },
+      })
+        .get("nav")
+        .get("h2")
+        .text();
+
+    expect(
+      legendTitle({
+        name: "spike",
+        fullName: "Spike the very good dog",
+        weight: 15.7,
+      })
+    ).toBe("Spike the very good dog");
+    expect(legendTitle({ name: "spike", fullName: null, weight: 15.7 })).toBe(
+      "spike"
+    );
+  });
+
   describe("falls back to the key values when the titleTemplate cannot give a short title", () => {
     const columns: IColumn[] = [
       { ...column("name", "STRING", "Name"), key: 1 },

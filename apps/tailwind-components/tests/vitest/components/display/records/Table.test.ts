@@ -12,12 +12,6 @@ const ageColumn: IColumn = {
   columnType: "INT",
 };
 
-const nameColumn: IColumn = {
-  id: "name",
-  label: "Name",
-  columnType: "STRING",
-};
-
 const rows: IRow[] = [
   { name: "Tweety", age: 3 },
   { name: "Sylvester", age: 5 },
@@ -30,7 +24,12 @@ describe("records/Table.vue", () => {
 
   it("renders one table row per record, with the title in the first cell", () => {
     const wrapper = mount(Table, {
-      props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
+      props: {
+        rows,
+        titleTemplate: "${name}",
+        titleLabel: "Name",
+        columns: [ageColumn],
+      },
     });
 
     const bodyRows = wrapper.find("tbody").findAll("tr");
@@ -41,7 +40,12 @@ describe("records/Table.vue", () => {
 
   it("renders columns as the remaining columns, through value/EMX2.vue", () => {
     const wrapper = mount(Table, {
-      props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
+      props: {
+        rows,
+        titleTemplate: "${name}",
+        titleLabel: "Name",
+        columns: [ageColumn],
+      },
     });
 
     const bodyRows = wrapper.find("tbody").findAll("tr");
@@ -62,7 +66,8 @@ describe("records/Table.vue", () => {
     const wrapper = await mountSuspended(Table, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
+        titleLabel: "Name",
         columns: [ageColumn],
         linkTo: (row: IRow) => `/records/${row.name}`,
       },
@@ -83,13 +88,18 @@ describe("records/Table.vue", () => {
 
   it("renders no anchor when linkTo is not passed", () => {
     const wrapper = mount(Table, {
-      props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
+      props: {
+        rows,
+        titleTemplate: "${name}",
+        titleLabel: "Name",
+        columns: [ageColumn],
+      },
     });
 
     expect(wrapper.find("tbody tr td a").exists()).toBe(false);
   });
 
-  it("renders no title column when titleColumn is not set", () => {
+  it("renders no title column when titleTemplate is not set", () => {
     const wrapper = mount(Table, {
       props: {
         rows,
@@ -106,49 +116,14 @@ describe("records/Table.vue", () => {
     expect(wrapper.find("tbody tr td a").exists()).toBe(false);
   });
 
-  it("heads the title column with that column's own label, and does not repeat it among the other columns", () => {
-    const wrapper = mount(Table, {
-      props: {
-        rows,
-        titleColumn: nameColumn,
-        columns: [nameColumn, ageColumn],
-      },
-    });
-
-    expect(
-      wrapper
-        .find("thead")
-        .findAll("th")
-        .map((th) => th.text())
-    ).toEqual(["Name", "Age"]);
-    expect(wrapper.find("tbody tr").findAll("td").length).toBe(2);
-  });
-
-  it("falls back to the column id as header when the title column has no label", () => {
-    const wrapper = mount(Table, {
-      props: {
-        rows,
-        titleColumn: { id: "name", columnType: "STRING" } as IColumn,
-        columns: [ageColumn],
-      },
-    });
-
-    expect(wrapper.find("thead th").text()).toBe("name");
-  });
-
-  it("renders the title cell through value/EMX2.vue", () => {
-    const wrapper = mount(Table, {
-      props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
-    });
-
-    const titleCell = wrapper.findComponent(ValueEMX2);
-    expect(titleCell.props("metadata")).toEqual(nameColumn);
-    expect(titleCell.props("data")).toBe("Tweety");
-  });
-
   it("repeats each column's label on its cell, for the stacked mobile layout", () => {
     const wrapper = mount(Table, {
-      props: { rows, titleColumn: nameColumn, columns: [ageColumn] },
+      props: {
+        rows,
+        titleTemplate: "${name}",
+        titleLabel: "Name",
+        columns: [ageColumn],
+      },
     });
 
     const firstDataRow = wrapper.find("tbody tr");

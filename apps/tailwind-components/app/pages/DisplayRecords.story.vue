@@ -676,16 +676,15 @@ const SURFACES: SurfaceDemo[] = [
             <DisplayRecordsTable
               v-if="layoutOption === 'TABLE'"
               :rows="fixtureRows"
-              :titleColumn="resolvedFixtureDisplay.titleColumn"
-              :rowLabel="resolvedFixtureDisplay.rowLabel"
+              :titleTemplate="resolvedFixtureDisplay.title?.template"
+              :titleLabel="resolvedFixtureDisplay.title?.label"
               :columns="resolvedFixtureDisplay.detailColumns"
               :linkTo="linkTo"
             />
             <DisplayRecordsCards
               v-else-if="layoutOption === 'CARDS'"
               :rows="fixtureRows"
-              :titleColumn="resolvedFixtureDisplay.titleColumn"
-              :rowLabel="resolvedFixtureDisplay.rowLabel"
+              :titleTemplate="resolvedFixtureDisplay.title?.template"
               :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
               :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
               :detailColumns="resolvedFixtureDisplay.detailColumns"
@@ -695,8 +694,7 @@ const SURFACES: SurfaceDemo[] = [
             <DisplayRecordsList
               v-else-if="layoutOption === 'LIST'"
               :rows="fixtureRows"
-              :titleColumn="resolvedFixtureDisplay.titleColumn"
-              :rowLabel="resolvedFixtureDisplay.rowLabel"
+              :titleTemplate="resolvedFixtureDisplay.title?.template"
               :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
               :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
               :detailColumns="resolvedFixtureDisplay.detailColumns"
@@ -706,15 +704,13 @@ const SURFACES: SurfaceDemo[] = [
             <DisplayRecordsLinks
               v-else-if="layoutOption === 'LINKS'"
               :rows="fixtureRows"
-              :titleColumn="resolvedFixtureDisplay.titleColumn"
-              :rowLabel="resolvedFixtureDisplay.rowLabel"
+              :titleTemplate="resolvedFixtureDisplay.title?.template"
               :linkTo="linkTo"
             />
             <DisplayRecordsBullets
               v-else-if="layoutOption === 'BULLETS'"
               :rows="fixtureRows"
-              :titleColumn="resolvedFixtureDisplay.titleColumn"
-              :rowLabel="resolvedFixtureDisplay.rowLabel"
+              :titleTemplate="resolvedFixtureDisplay.title?.template"
               :linkTo="linkTo"
             />
           </template>

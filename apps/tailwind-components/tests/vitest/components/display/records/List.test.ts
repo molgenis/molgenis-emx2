@@ -42,7 +42,7 @@ describe("records/List.vue", () => {
     const wrapper = mount(RecordsList, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         descriptionColumn: bioColumn,
         detailColumns: [ageColumn],
       },
@@ -62,7 +62,7 @@ describe("records/List.vue", () => {
 
   it("separates rows with a hairline rather than boxing each one, which is what makes a list a list and not a grid of cards", () => {
     const wrapper = mount(RecordsList, {
-      props: { rows, titleColumn: nameColumn },
+      props: { rows, titleTemplate: "${name}" },
     });
     const items = wrapper.findAll("li");
     expect(items.length).toBe(rows.length);
@@ -75,7 +75,7 @@ describe("records/List.vue", () => {
     const wrapper = mount(RecordsList, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         linkTo: (row: IRow) => `/records/${row.name}`,
       },
       global,
@@ -89,7 +89,7 @@ describe("records/List.vue", () => {
 
   it("renders no anchor when linkTo is not passed", () => {
     const wrapper = mount(RecordsList, {
-      props: { rows, titleColumn: nameColumn },
+      props: { rows, titleTemplate: "${name}" },
     });
 
     expect(wrapper.find("li a").exists()).toBe(false);
@@ -116,7 +116,7 @@ describe("records/List.vue", () => {
             },
           },
         ],
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         logoColumn,
       },
     });
@@ -135,7 +135,7 @@ describe("records/List.vue", () => {
     const wrapper = mount(RecordsList, {
       props: {
         rows: [{ name: "Tweety", age: 3, logo: "not-a-file" }],
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         logoColumn,
       },
     });
@@ -143,7 +143,7 @@ describe("records/List.vue", () => {
     expect(wrapper.find("img").exists()).toBe(false);
   });
 
-  it("renders no title text and no empty link when no titleColumn is set", () => {
+  it("renders no title text and no empty link when no titleTemplate is set", () => {
     const wrapper = mount(RecordsList, {
       props: {
         rows: [{ name: "LL", year: "2006" }],
@@ -164,7 +164,7 @@ describe("records/List.vue", () => {
     const omittedWrapper = mount(RecordsList, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         detailColumns: [ageColumn, bColumn],
       },
     });
@@ -173,7 +173,7 @@ describe("records/List.vue", () => {
     const disabledWrapper = mount(RecordsList, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         detailColumns: [ageColumn, bColumn],
         showEmpty: true,
       },
@@ -187,7 +187,7 @@ describe("records/List.vue", () => {
     const wrapper = mount(RecordsList, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         descriptionColumn: bioColumn,
       },
     });
@@ -201,7 +201,7 @@ describe("records/List.vue", () => {
 
   it("renders no subtitle element when subtitleColumn is not set", () => {
     const wrapper = mount(RecordsList, {
-      props: { rows, titleColumn: nameColumn },
+      props: { rows, titleTemplate: "${name}" },
     });
 
     expect(wrapper.find("li span.mt-1\\.5").exists()).toBe(false);
@@ -211,7 +211,7 @@ describe("records/List.vue", () => {
     const wrapper = mount(RecordsList, {
       props: {
         rows,
-        titleColumn: ageColumn,
+        titleTemplate: "${age}",
         subtitleColumn: nameColumn,
       },
     });
@@ -223,18 +223,6 @@ describe("records/List.vue", () => {
     expect(subtitle.text()).toBe("Tweety");
   });
 
-  it("renders the title through value/EMX2.vue with the named column's value", () => {
-    const wrapper = mount(RecordsList, {
-      props: { rows, titleColumn: ageColumn },
-    });
-
-    const titleCell = wrapper
-      .findAllComponents(ValueEMX2)
-      .find((cell) => cell.props("metadata").id === "age")!;
-    expect(titleCell.props("data")).toBe(3);
-    expect(wrapper.find("h4").text()).toBe("3");
-  });
-
   it("promotes the subtitle into the title slot, and renders no subtitle element, for a row whose title is empty", () => {
     const wrapper = mount(RecordsList, {
       props: {
@@ -242,7 +230,7 @@ describe("records/List.vue", () => {
           { name: "Tweety", nick: "" },
           { name: "Sylvester", nick: "Syl" },
         ],
-        titleColumn: { id: "nick", columnType: "STRING" } as IColumn,
+        titleTemplate: "${nick}",
         subtitleColumn: nameColumn,
       },
     });

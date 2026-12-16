@@ -5,11 +5,7 @@ import {
 } from "../../../../../metadata-utils/src/types";
 import { computed } from "vue";
 import type { cellPayload } from "../../../../types/types";
-import {
-  rowHeading,
-  titleText,
-  type RowLabel,
-} from "../../../utils/displayUtils";
+import { rowHeading, titleText } from "../../../utils/displayUtils";
 import Pairs from "./Pairs.vue";
 import ValueEMX2 from "../../value/EMX2.vue";
 import RowTitle from "./RowTitle.vue";
@@ -18,8 +14,7 @@ const DESCRIPTION_LINES = 4;
 
 const props = defineProps<{
   rows: IRow[];
-  titleColumn?: IColumn;
-  rowLabel?: RowLabel;
+  titleTemplate?: string;
   subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns?: IColumn[];
@@ -37,8 +32,7 @@ const headedRows = computed(() =>
     row,
     heading: rowHeading(
       row,
-      props.titleColumn,
-      props.rowLabel?.template,
+      props.titleTemplate,
       props.subtitleColumn,
       props.logoColumn
     ),
@@ -60,19 +54,17 @@ const headedRows = computed(() =>
         <img
           v-if="heading.logoUrl"
           :src="heading.logoUrl"
-          :alt="titleText(row, heading)"
+          :alt="titleText(row, heading.template)"
           class="mb-3 block h-16 w-auto max-w-full object-contain object-left"
         />
         <h4 class="font-extrabold text-record-heading">
           <RowTitle
-            v-if="heading.title || heading.template"
+            v-if="heading.template"
             :row="row"
-            :column="heading.title"
             :template="heading.template"
             :linkTo="linkTo"
             :rowClick="rowClick"
             linkClass="text-link hover:underline hover:bg-link-hover"
-            @valueClick="$emit('valueClick', $event)"
           />
         </h4>
         <span

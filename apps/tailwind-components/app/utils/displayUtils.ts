@@ -4,11 +4,14 @@ import type {
   IRow,
 } from "../../../metadata-utils/src/types";
 import { isFileValue, isListDisplay } from "../../../metadata-utils/src/types";
-import { columnValueToString } from "./columnValueToString";
+import {
+  isMultiValuedType,
+  isSingleOntologyType,
+  isSingleRefType,
+} from "../../../metadata-utils/src/fieldHelpers";
 
 export interface ResolvedDisplay {
-  titleColumn?: IColumn;
-  rowLabel?: RowLabel;
+  title?: RowLabel;
   subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns: IColumn[];
@@ -27,15 +30,14 @@ export function resolveDisplay(
   rowLabel?: RowLabel
 ): ResolvedDisplay {
   const columns = allColumns.filter((column) => column.display !== "HIDDEN");
+  const title = titleOfColumns(columns) ?? rowLabel;
   if (
     columns.some((column) => column.display && !isListDisplay(column.display))
   ) {
     const withDisplay = (display: ColumnRowDisplay) =>
       columns.find((column) => column.display === display);
-    const titleColumn = withDisplay("TITLE");
     return {
-      titleColumn,
-      rowLabel: titleColumn ? undefined : rowLabel,
+      title,
       subtitleColumn: withDisplay("SUBTITLE"),
       descriptionColumn: withDisplay("DESCRIPTION"),
       logoColumn: withDisplay("LOGO"),
@@ -44,13 +46,35 @@ export function resolveDisplay(
   }
   const descriptionColumn = defaultDescriptionColumn(columns);
   return {
-    rowLabel,
+    title,
     descriptionColumn,
     detailColumns: defaultDetailColumns(
       columns,
       new Set(descriptionColumn ? [descriptionColumn.id] : [])
     ),
   };
+}
+
+export function titleOfColumns(columns: IColumn[]): RowLabel | undefined {
+  const column = columns.find((column) => column.display === "TITLE");
+  const template = column && columnTemplate(column);
+  return column && template
+    ? { template, label: column.label || column.id }
+    : undefined;
+}
+
+// A column of many values has no single title text, so the row label stays the title.
+function columnTemplate(column: IColumn): string | undefined {
+  const type = column.columnType;
+  if (isMultiValuedType(type)) return undefined;
+  if (isSingleRefType(type) || isSingleOntologyType(type)) {
+    const refLabel = column.refLabel ?? column.refLabelDefault;
+    return refLabel?.replace(
+      /\$\{\s*([^}]+?)\s*\}/g,
+      (_, path) => "${" + column.id + "." + path + "}"
+    );
+  }
+  return "${" + column.id + "}";
 }
 
 function defaultDescriptionColumn(columns: IColumn[]): IColumn | undefined {
@@ -73,11 +97,6 @@ function defaultDetailColumns(
     .slice(0, MAX_DETAIL_COLUMNS);
 }
 
-export function plainValue(row: IRow, column?: IColumn): string {
-  const value = column ? row[column.id] : undefined;
-  return typeof value === "object" || value == null ? "" : String(value);
-}
-
 export function isEmptyValue(value: unknown): boolean {
   return (
     value == null || value === "" || (Array.isArray(value) && !value.length)
@@ -85,40 +104,42 @@ export function isEmptyValue(value: unknown): boolean {
 }
 
 export interface RowHeading {
-  title?: IColumn;
   template?: string;
   subtitle?: IColumn;
   logoUrl?: string;
 }
 
-export function titleText(row: IRow, heading: RowHeading): string {
-  return heading.template
-    ? columnValueToString(row, heading.template) ?? ""
-    : plainValue(row, heading.title);
+// Unlike columnValueToString, an empty or missing value gives "", never another field of the row.
+export function titleText(row: IRow, template?: string): string {
+  if (!template) return "";
+  const keys = Object.keys(row);
+  const values = keys.map((key) => row[key] ?? "");
+  try {
+    return String(
+      new Function(...keys, "return `" + template + "`;")(...values)
+    );
+  } catch {
+    return "";
+  }
 }
 
 export function rowHeading(
   row: IRow,
-  titleColumn?: IColumn,
   template?: string,
   subtitleColumn?: IColumn,
   logoColumn?: IColumn
 ): RowHeading {
-  const title = { title: titleColumn, template };
-  const hasTitle = template
-    ? titleText(row, title) !== ""
-    : titleColumn && !isEmptyValue(row[titleColumn.id]);
   const hasSubtitle = subtitleColumn && !isEmptyValue(row[subtitleColumn.id]);
   const logo = logoColumn ? row[logoColumn.id] : undefined;
   const logoUrl = isFileValue(logo) ? logo.url : undefined;
-  if (hasTitle) {
-    return {
-      ...title,
-      subtitle: hasSubtitle ? subtitleColumn : undefined,
-      logoUrl,
-    };
+  const subtitleTemplate =
+    subtitleColumn && hasSubtitle ? columnTemplate(subtitleColumn) : undefined;
+  if (titleText(row, template) === "" && subtitleTemplate) {
+    return { template: subtitleTemplate, logoUrl };
   }
-  return hasSubtitle
-    ? { title: subtitleColumn, logoUrl }
-    : { ...title, logoUrl };
+  return {
+    template,
+    subtitle: hasSubtitle ? subtitleColumn : undefined,
+    logoUrl,
+  };
 }

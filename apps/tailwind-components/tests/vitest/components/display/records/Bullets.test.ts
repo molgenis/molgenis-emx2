@@ -3,12 +3,6 @@ import { describe, expect, it } from "vitest";
 import Bullets from "../../../../../app/components/display/records/Bullets.vue";
 import type { IColumn, IRow } from "../../../../../../metadata-utils/src/types";
 
-const nameColumn: IColumn = {
-  id: "name",
-  label: "Name",
-  columnType: "STRING",
-};
-
 const rows: IRow[] = [
   { name: "Tweety", age: 3 },
   { name: "Sylvester", age: 5 },
@@ -28,7 +22,7 @@ describe("records/Bullets.vue", () => {
     const wrapper = mount(Bullets, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         linkTo: (row: IRow) => `/records/${row.name}`,
       },
       global,
@@ -52,7 +46,7 @@ describe("records/Bullets.vue", () => {
     const wrapper = mount(Bullets, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         linkTo: (row: IRow) => `/records/${row.name}`,
       },
       global,
@@ -69,7 +63,7 @@ describe("records/Bullets.vue", () => {
     const wrapper = mount(Bullets, {
       props: {
         rows,
-        titleColumn: nameColumn,
+        titleTemplate: "${name}",
         linkTo: (row: IRow) => `/records/${row.name}`,
         navLabel: "Related patients",
       },
@@ -83,7 +77,7 @@ describe("records/Bullets.vue", () => {
 
   it("renders no anchor and no nav when linkTo is not passed", () => {
     const wrapper = mount(Bullets, {
-      props: { rows, titleColumn: nameColumn },
+      props: { rows, titleTemplate: "${name}" },
       global,
     });
 
@@ -93,7 +87,7 @@ describe("records/Bullets.vue", () => {
     expect(items[0].text()).toBe("Tweety");
   });
 
-  it("renders no title text and no empty link when no titleColumn is set", () => {
+  it("renders no title text and no empty link when no titleTemplate is set", () => {
     const wrapper = mount(Bullets, {
       props: {
         rows: [{ name: "LL", year: "2006" }],

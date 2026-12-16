@@ -210,8 +210,8 @@ function onPageUpdate(page: number) {
     <RecordsTable
       v-if="layout === 'TABLE'"
       :rows="fetchedRows"
-      :titleColumn="resolvedDisplay.titleColumn"
-      :rowLabel="resolvedDisplay.rowLabel"
+      :titleTemplate="resolvedDisplay.title?.template"
+      :titleLabel="resolvedDisplay.title?.label"
       :columns="resolvedDisplay.detailColumns"
       :linkTo="linkTo"
       :rowClick="rowClick"
@@ -220,8 +220,7 @@ function onPageUpdate(page: number) {
     <RecordsCards
       v-else-if="layout === 'CARDS'"
       :rows="fetchedRows"
-      :titleColumn="resolvedDisplay.titleColumn"
-      :rowLabel="resolvedDisplay.rowLabel"
+      :titleTemplate="resolvedDisplay.title?.template"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -233,8 +232,7 @@ function onPageUpdate(page: number) {
     <RecordsList
       v-else-if="layout === 'LIST'"
       :rows="fetchedRows"
-      :titleColumn="resolvedDisplay.titleColumn"
-      :rowLabel="resolvedDisplay.rowLabel"
+      :titleTemplate="resolvedDisplay.title?.template"
       :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
@@ -247,21 +245,17 @@ function onPageUpdate(page: number) {
     <RecordsLinks
       v-else-if="layout === 'LINKS'"
       :rows="fetchedRows"
-      :titleColumn="resolvedDisplay.titleColumn"
-      :rowLabel="resolvedDisplay.rowLabel"
+      :titleTemplate="resolvedDisplay.title?.template"
       :linkTo="linkTo"
       :rowClick="rowClick"
-      @valueClick="$emit('valueClick', $event)"
       :navLabel="tableId"
     />
     <RecordsBullets
       v-else-if="layout === 'BULLETS'"
       :rows="fetchedRows"
-      :titleColumn="resolvedDisplay.titleColumn"
-      :rowLabel="resolvedDisplay.rowLabel"
+      :titleTemplate="resolvedDisplay.title?.template"
       :linkTo="linkTo"
       :rowClick="rowClick"
-      @valueClick="$emit('valueClick', $event)"
       :navLabel="tableId"
     />
 

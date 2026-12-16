@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
-import type { cellPayload } from "../../../../types/types";
-import type { RowLabel } from "../../../utils/displayUtils";
+import type { IRow } from "../../../../../metadata-utils/src/types";
 import RowTitle from "./RowTitle.vue";
 
 withDefaults(
   defineProps<{
     rows: IRow[];
-    titleColumn?: IColumn;
-    rowLabel?: RowLabel;
+    titleTemplate?: string;
     linkTo?: (row: IRow) => string;
     rowClick?: (row: IRow) => void;
     navLabel?: string;
@@ -19,10 +16,6 @@ withDefaults(
     inline: false,
   }
 );
-
-defineEmits<{
-  (e: "valueClick", payload: cellPayload): void;
-}>();
 </script>
 
 <template>
@@ -39,14 +32,12 @@ defineEmits<{
         :class="inline ? 'inline' : undefined"
       >
         <RowTitle
-          v-if="titleColumn || rowLabel"
+          v-if="titleTemplate"
           :row="row"
-          :column="titleColumn"
-          :template="rowLabel?.template"
+          :template="titleTemplate"
           :linkTo="linkTo"
           :rowClick="rowClick"
           linkClass="text-link underline"
-          @valueClick="$emit('valueClick', $event)"
         />
         <span v-if="inline && rowIndex < rows.length - 1">, </span>
       </li>

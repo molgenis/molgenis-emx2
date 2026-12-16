@@ -23,7 +23,7 @@ describe("resolveDisplay", () => {
 
     const result = resolveDisplay(columns);
 
-    expect(result.titleColumn).toBeUndefined();
+    expect(result.title).toBeUndefined();
     expect(result.subtitleColumn).toBeUndefined();
     expect(result.descriptionColumn?.id).toEqual("bio");
     expect(result.detailColumns.map((c) => c.id)).toEqual(["email", "phone"]);
@@ -61,7 +61,7 @@ describe("resolveDisplay", () => {
 
     const result = resolveDisplay(columns);
 
-    expect(result.titleColumn?.id).toEqual("name");
+    expect(result.title).toEqual({ template: "${name}", label: "name" });
     expect(result.subtitleColumn?.id).toEqual("tagline");
     expect(result.descriptionColumn?.id).toEqual("about");
     expect(result.logoColumn?.id).toEqual("logo");
@@ -78,7 +78,7 @@ describe("resolveDisplay", () => {
 
     expect(titleOnly.subtitleColumn).toBeUndefined();
     expect(subtitleOnly.subtitleColumn?.id).toEqual("tagline");
-    expect(subtitleOnly.titleColumn).toBeUndefined();
+    expect(subtitleOnly.title).toBeUndefined();
   });
 
   test("once any column has a display, the structural defaults no longer apply", () => {
@@ -91,7 +91,7 @@ describe("resolveDisplay", () => {
 
     const result = resolveDisplay(columns);
 
-    expect(result.titleColumn?.id).toEqual("name");
+    expect(result.title).toEqual({ template: "${name}", label: "name" });
     expect(result.descriptionColumn).toBeUndefined();
     expect(result.detailColumns).toEqual([]);
   });
@@ -119,7 +119,7 @@ describe("resolveDisplay", () => {
       column({ id: "secret", display: "HIDDEN", position: 2 }),
     ]);
 
-    expect(withoutDisplays.titleColumn).toBeUndefined();
+    expect(withoutDisplays.title).toBeUndefined();
     expect(withoutDisplays.descriptionColumn).toBeUndefined();
     expect(withoutDisplays.detailColumns.map((c) => c.id)).toEqual(["phone"]);
     expect(withRoles.detailColumns).toEqual([]);
@@ -128,7 +128,7 @@ describe("resolveDisplay", () => {
   test("an empty columns array still resolves, with no title and no other slots", () => {
     const result = resolveDisplay([]);
 
-    expect(result.titleColumn).toBeUndefined();
+    expect(result.title).toBeUndefined();
     expect(result.subtitleColumn).toBeUndefined();
     expect(result.descriptionColumn).toBeUndefined();
     expect(result.detailColumns).toEqual([]);
@@ -194,8 +194,34 @@ describe("resolveDisplay", () => {
       const rowLabel = { template: "${a}", label: "A" };
       const result = resolveDisplay(columns, rowLabel);
 
-      expect(result.titleColumn).toBeUndefined();
-      expect(result.rowLabel).toEqual(rowLabel);
+      expect(result.title).toEqual(rowLabel);
     }
   );
+
+  test("a REF title reads its refLabel from inside the referenced row", () => {
+    const result = resolveDisplay([
+      column({
+        id: "owner",
+        label: "Owner",
+        columnType: "REF",
+        refLabelDefault: "${firstName} ${ lastName }",
+        display: "TITLE",
+      }),
+    ]);
+
+    expect(result.title).toEqual({
+      template: "${owner.firstName} ${owner.lastName}",
+      label: "Owner",
+    });
+  });
+
+  test("a TITLE column of many values gives way to the row label", () => {
+    const rowLabel = { template: "${id}", label: "Id" };
+    const result = resolveDisplay(
+      [column({ id: "tags", columnType: "REF_ARRAY", display: "TITLE" })],
+      rowLabel
+    );
+
+    expect(result.title).toEqual(rowLabel);
+  });
 });

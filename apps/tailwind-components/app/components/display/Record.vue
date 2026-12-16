@@ -22,7 +22,11 @@ import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
 import { NESTED_LIST_LIMIT } from "../../utils/deriveRecordQuery";
 import { recordTitle } from "../../utils/recordTitle";
-import type { RowLabel } from "../../utils/displayUtils";
+import {
+  titleOfColumns,
+  titleText,
+  type RowLabel,
+} from "../../utils/displayUtils";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
 import fetchMetadata from "../../composables/fetchMetadata";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
@@ -332,6 +336,11 @@ function goToSection(id: string): void {
 
 const title = computed(() => {
   const columns = ownTable.value?.columns ?? props.columns;
+  const titleColumn = titleOfColumns(columns);
+  const fromColumn = titleColumn && titleText(props.row, titleColumn.template);
+  if (fromColumn) {
+    return fromColumn;
+  }
   const keyTitle = recordTitle(columns, props.row);
   if (!props.titleTemplate) {
     return keyTitle;

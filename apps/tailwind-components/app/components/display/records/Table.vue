@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../../types/types";
-import { computed } from "vue";
 import ValueEMX2 from "../../value/EMX2.vue";
-import type { RowLabel } from "../../../utils/displayUtils";
 import RowTitle from "./RowTitle.vue";
 import Table from "../../Table.vue";
 import TableRow from "../../TableRow.vue";
@@ -11,10 +9,10 @@ import TableHeadRow from "../../TableHeadRow.vue";
 import TableCell from "../../TableCell.vue";
 import TableHead from "../../TableHead.vue";
 
-const props = defineProps<{
+defineProps<{
   rows: IRow[];
-  titleColumn?: IColumn;
-  rowLabel?: RowLabel;
+  titleTemplate?: string;
+  titleLabel?: string;
   columns: IColumn[];
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
@@ -23,16 +21,6 @@ const props = defineProps<{
 defineEmits<{
   (e: "valueClick", payload: cellPayload): void;
 }>();
-
-const titleLabel = computed(() =>
-  props.titleColumn
-    ? props.titleColumn.label || props.titleColumn.id
-    : props.rowLabel?.label
-);
-
-const otherColumns = computed(() =>
-  props.columns.filter((column) => column.id !== props.titleColumn?.id)
-);
 </script>
 
 <template>
@@ -42,29 +30,27 @@ const otherColumns = computed(() =>
     <Table>
       <template #head>
         <TableHeadRow stacked>
-          <TableHead v-if="titleColumn || rowLabel">
+          <TableHead v-if="titleTemplate">
             {{ titleLabel }}
           </TableHead>
-          <TableHead v-for="column in otherColumns" :key="column.id">
+          <TableHead v-for="column in columns" :key="column.id">
             {{ column.label || column.id }}
           </TableHead>
         </TableHeadRow>
       </template>
       <template #body>
         <TableRow v-for="(row, rowIndex) in rows" :key="rowIndex" stacked>
-          <TableCell v-if="titleColumn || rowLabel" stacked :label="titleLabel">
+          <TableCell v-if="titleTemplate" stacked :label="titleLabel">
             <RowTitle
               :row="row"
-              :column="titleColumn"
-              :template="rowLabel?.template"
+              :template="titleTemplate"
               :linkTo="linkTo"
               :rowClick="rowClick"
               linkClass="text-link underline"
-              @valueClick="$emit('valueClick', $event)"
             />
           </TableCell>
           <TableCell
-            v-for="column in otherColumns"
+            v-for="column in columns"
             :key="column.id"
             stacked
             :label="column.label || column.id"
