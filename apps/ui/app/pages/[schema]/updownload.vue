@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useFetch, useHead, useRoute } from "#app";
+import { useFetch, useHead, useRoute } from "nuxt/app";
 import { FetchError } from "ofetch";
 import { computed, onBeforeUnmount, ref } from "vue";
 import type {
@@ -217,9 +217,9 @@ onBeforeUnmount(() => stopMonitor?.());
     <div role="status">
       <div v-if="importRunning" class="mb-2">
         <Message id="import-running">
-          <span class="grow ml-2"
-            >Import of {{ importFileName }} is running.</span
-          >
+          <span class="grow ml-2">
+            Import of {{ importFileName }} is running.
+          </span>
           <Button
             type="outline"
             size="tiny"
