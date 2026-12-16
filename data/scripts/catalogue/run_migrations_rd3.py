@@ -53,20 +53,18 @@ zip_handling.unzip_data()
 update = Transform(schema_name=RD3_SCHEMA_NAME)
 # update data model file
 update.delete_data_model_file()
-update.update_data_model_file()
-update.update_settings()
+# update.update_data_model_file()
 update.transform_data()
 zip_handling.zip_data()
 
 # download ID bank schema
 print('Extract data from Staging area ids')
-asyncio.run(source.export(filename='Staging area ids.zip'))
+asyncio.run(source.export(schema='Staging area ids', filename='Staging area ids.zip'))
 
 # instantiate Client for target server:
 target = Client(TARGET_SERVER_URL, schema=RD3_SCHEMA_NAME, token=TARGET_SERVER_TOKEN)
 # upload erdera data to target server
 asyncio.run(target.upload_file(file_path=RD3_SCHEMA_NAME + '_upload.zip', schema=RD3_SCHEMA_NAME))
-
 # upload ID bank schema
 asyncio.run(target.upload_file(file_path='Staging area ids.zip', schema='Staging area ids'))
 
@@ -74,7 +72,9 @@ asyncio.run(target.upload_file(file_path='Staging area ids.zip', schema='Staging
 for schema in source.get_schemas():
     schema_name = schema.get('name')
     schema_description = schema.get('description')
-    if schema_name not in ['CatalogueOntologies', RD3_SCHEMA_NAME, '_SYSTEM_', 'pet store', 'Aggregates', 'cms'] and schema_name not in target.schema_names:
+    # TODO: in list below include schema names that do not need migration on rd3 servers (e.g. ontology mapping)
+    if schema_name not in ['CatalogueOntologies', RD3_SCHEMA_NAME, 'Staging area ids', '_SYSTEM_', 'pet store',
+                           'Aggregates', 'cms'] and schema_name not in target.schema_names:
         # instantiate Client for source schema:
         source = Client(SOURCE_SERVER_URL, schema=schema_name, token=SOURCE_SERVER_TOKEN)
 
@@ -92,7 +92,7 @@ for schema in source.get_schemas():
         update = Transform(schema_name=schema_name)
         # update data model file
         update.delete_data_model_file()
-        update.update_data_model_file()
+        # update.update_data_model_file()
         update.transform_data()
         zip_handling.zip_data()
 
@@ -100,6 +100,7 @@ for schema in source.get_schemas():
         target = Client(TARGET_SERVER_URL, RD3_SCHEMA_NAME, token=TARGET_SERVER_TOKEN)
         # create new schema
         if schema_name not in target.schema_names:
-            asyncio.run(target.create_schema(name=schema_name, description=schema_description))
+            asyncio.run(target.create_schema(name=schema_name, description=schema_description,
+                                             template='PATIENT_REGISTRY_STAGING'))
         # upload zipped data to target server:
         asyncio.run(target.upload_file(file_path=schema_name + '_upload.zip', schema=schema_name))
