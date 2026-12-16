@@ -84,6 +84,7 @@ export interface IColumn {
   inherited?: boolean;
   defaultValue?: string;
   allowedValues?: string[];
+  refColumns?: string[];
 }
 
 export interface IRefColumn extends IColumn {

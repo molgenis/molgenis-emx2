@@ -157,6 +157,7 @@
     :refSchemaId="refSchemaId!"
     :refTableId="refTableId!"
     :refLabel="refLabel!"
+    :refColumns="refColumns"
     @focus="emit('focus')"
     @blur="emit('blur')"
     :isArray="false"
@@ -174,6 +175,7 @@
     :refSchemaId="refSchemaId!"
     :refTableId="refTableId!"
     :refLabel="refLabel!"
+    :refColumns="refColumns"
     @focus="emit('focus')"
     @blur="emit('blur')"
     :isArray="true"
@@ -191,6 +193,7 @@
     :refSchemaId="refSchemaId!"
     :refTableId="refTableId!"
     :refLabel="refLabel!"
+    :refColumns="refColumns"
     @focus="emit('focus')"
     @blur="emit('blur')"
     :isArray="false"
@@ -208,6 +211,7 @@
     :refSchemaId="refSchemaId!"
     :refTableId="refTableId!"
     :refLabel="refLabel!"
+    :refColumns="refColumns"
     @focus="emit('focus')"
     @blur="emit('blur')"
     :align="align"
@@ -349,6 +353,7 @@ const props = withDefaults(
       refSchemaId?: string;
       refTableId?: string;
       refLabel?: string;
+      refColumns?: string[];
       refBackColumn?: string;
       rowKey?: any;
       options?: IValueLabel[];

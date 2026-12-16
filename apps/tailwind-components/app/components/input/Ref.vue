@@ -33,6 +33,7 @@ const props = withDefaults(
       refSchemaId: string;
       refTableId: string;
       refLabel: string;
+      refColumns?: string[];
       //todo, replace isArray with type="select"|"radio"|"checkbox"|"multiselect" and also enable this in emx2 metadata model
       isArray?: boolean;
       limit?: number;
@@ -71,7 +72,9 @@ const selectedKeys = computed((): string[] =>
 const displayAsSelect = computed(() => initialCount.value > props.limit);
 
 const listColumns = computed<IColumn[]>(() =>
-  tableMetadata.value ? refListColumns(tableMetadata.value) : []
+  tableMetadata.value
+    ? refListColumns(tableMetadata.value, props.refColumns)
+    : []
 );
 const cellLabels = computed(() =>
   listColumns.value.map((column) => column.label || column.id)

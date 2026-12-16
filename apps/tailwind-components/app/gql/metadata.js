@@ -38,6 +38,7 @@ export default gql`
           visible
           validation
           allowedValues
+          refColumns
         }
       }
     }

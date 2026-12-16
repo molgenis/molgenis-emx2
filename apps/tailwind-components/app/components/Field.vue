@@ -20,6 +20,7 @@ withDefaults(
       refSchemaId?: string;
       refTableId?: string;
       refLabel?: string;
+      refColumns?: string[];
       refBackId?: string;
       rowKey?: any;
       options?: IValueLabel[];
@@ -70,6 +71,7 @@ const emit = defineEmits(["focus", "blur"]);
       :refSchemaId="(refSchemaId as string)"
       :refTableId="(refTableId as string)"
       :refLabel="(refLabel as string)"
+      :refColumns="refColumns"
       :refBackColumn="(refBackId as string)"
       :trueLabel="trueLabel"
       :falseLabel="falseLabel"

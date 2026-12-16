@@ -449,3 +449,52 @@ describe("Ref, details of an option in a radio or checkbox group", () => {
     expect(detailsButtons(wrapper)).toHaveLength(0);
   });
 });
+
+describe("Ref, columns in the listbox", () => {
+  const headerCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('div[aria-hidden="true"].sticky span.truncate')
+      .map((cell) => cell.text());
+  const optionCells = (wrapper: Wrapper) =>
+    wrapper
+      .findAll('ul[role="listbox"] li[role="option"]')
+      .map((option) =>
+        option.findAll("span.truncate").map((cell) => cell.text())
+      );
+
+  beforeEach(() => {
+    refTable.metadata = {
+      id: "Patient",
+      label: "Patient",
+      columns: [
+        { id: "id", label: "Id", columnType: "STRING", key: 1 },
+        { id: "name", label: "Name", columnType: "STRING" },
+        { id: "birthDate", label: "Birth date", columnType: "DATE" },
+      ],
+    };
+    tableRows = [
+      { id: "p1", name: "Alice", birthDate: "1980-01-01" },
+      { id: "p2", name: "Bob", birthDate: "1990-02-02" },
+    ] as typeof ALL_ROWS;
+  });
+
+  it("shows the configured columns of the referenced table", async () => {
+    const wrapper = await mountRef({
+      limit: 0,
+      refColumns: ["name", "birthDate"],
+    });
+
+    expect(headerCells(wrapper)).toEqual(["Name", "Birth date"]);
+    expect(optionCells(wrapper)).toEqual([
+      ["Alice", "1980-01-01"],
+      ["Bob", "1990-02-02"],
+    ]);
+  });
+
+  it("shows only the label when no columns are configured", async () => {
+    const wrapper = await mountRef({ limit: 0 });
+
+    expect(headerCells(wrapper)).toEqual([]);
+    expect(optionTexts(wrapper)).toEqual(["Alice", "Bob"]);
+  });
+});
