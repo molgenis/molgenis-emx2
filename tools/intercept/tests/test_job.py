@@ -16,7 +16,7 @@ DEMO = Path(__file__).resolve().parents[3] / "data" / "_demodata" / "application
 URL = "http://emx2.test"
 TOKEN = "t0ken"
 CATALOGUE_FILES = {
-    "Collections.csv", "Networks.csv", "Collection events.csv", "Tables.csv", "Variables.csv", "Variable values.csv"
+    "Collections.csv", "Networks.csv", "Subpopulations.csv", "Collection events.csv", "Tables.csv", "Variables.csv", "Variable values.csv"
 }
 
 

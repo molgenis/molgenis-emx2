@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from intercept.catalogue import build_catalogue
+from intercept.catalogue import build_catalogue, subpopulations
 from intercept.model import build_model
 from test_model import load_fixture
 
@@ -82,3 +82,38 @@ def test_keys_are_unique(catalogue):
     for table, key in keys.items():
         seen = [tuple(r[k] for k in key) for r in catalogue[table]]
         assert len(seen) == len(set(seen)), table
+
+
+def test_participants_are_counted_per_country_of_their_center():
+    staging = {
+        "roles": [{"id": "r1", "name": "PROBAND"}, {"id": "r2", "name": "PATIENT"}, {"id": "r3", "name": "HCP"}],
+        "clinical_center": [
+            {"id": "c1", "code": "CC_NL_01"},
+            {"id": "c2", "code": "CC_NL_02"},
+            {"id": "c3", "code": "CC_DE_01"},
+            {"id": "c4", "code": "CC_XA_01"},
+        ],
+        "users": [
+            {"id": "u1", "center_id": "c1"},
+            {"id": "u2", "center_id": "c2"},
+            {"id": "u3", "center_id": "c3"},
+            {"id": "u4", "center_id": "c1"},
+            {"id": "u5", "center_id": ""},
+            {"id": "u6", "center_id": "c4"},
+        ],
+        "users_roles": [
+            {"user_id": "u1", "roles_id": "r1"},
+            {"user_id": "u2", "roles_id": "r2"},
+            {"user_id": "u3", "roles_id": "r1"},
+            {"user_id": "u4", "roles_id": "r3"},
+            {"user_id": "u5", "roles_id": "r1"},
+            {"user_id": "u6", "roles_id": "r1"},
+        ],
+    }
+    rows = subpopulations(staging, "R")
+    assert [(r["name"], r["countries"], r["number of participants"]) for r in rows] == [
+        ("Germany", "Germany", "1"),
+        ("Netherlands (the)", "Netherlands (the)", "2"),
+        ("XA", "", "1"),
+    ]
+    assert {r["resource"] for r in rows} == {"R"}

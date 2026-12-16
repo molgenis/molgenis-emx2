@@ -1,18 +1,23 @@
 from __future__ import annotations
 
 import csv
+from collections import Counter
 from pathlib import Path
 
+from intercept.countries import NAMES as COUNTRY_NAMES
+from intercept.data import country_of
 from intercept.model import ordered_questions
 
 HAND = Path(__file__).resolve().parent / "catalogue_rows"
 KEYS = {
     "Resources": ("id",),
     "Collection events": ("resource", "name"),
+    "Subpopulations": ("resource", "name"),
     "Tables": ("resource", "name"),
     "Variables": ("resource", "table", "name"),
     "Variable values": ("resource", "table", "variable", "value"),
 }
+PARTICIPANT_ROLES = {"PROBAND", "PATIENT"}
 FORMATS = {"int": "integer", "decimal": "decimal", "date": "date", "ontology": "categorical", "ontology_array": "categorical"}
 
 
@@ -63,11 +68,32 @@ def build_catalogue(staging, model):
             )
     return {
         "Resources": resources,
+        "Subpopulations": subpopulations(staging, resource),
         "Collection events": events,
         "Tables": tables,
         "Variables": variables,
         "Variable values": values,
     }
+
+
+def subpopulations(staging, resource):
+    roles = {r["id"]: r["name"] for r in staging["roles"]}
+    role_of = {link["user_id"]: roles[link["roles_id"]] for link in staging["users_roles"]}
+    country = {c["id"]: country_of(c["code"]) for c in staging["clinical_center"]}
+    counts = Counter(
+        country[u["center_id"]]
+        for u in staging["users"]
+        if u["center_id"] and role_of.get(u["id"]) in PARTICIPANT_ROLES
+    )
+    return [
+        {
+            "resource": resource,
+            "name": COUNTRY_NAMES.get(code, code),
+            "countries": COUNTRY_NAMES.get(code, ""),
+            "number of participants": str(n),
+        }
+        for code, n in sorted(counts.items(), key=lambda item: COUNTRY_NAMES.get(item[0], item[0]))
+    ]
 
 
 def split_by_tableclass(table, rows):
