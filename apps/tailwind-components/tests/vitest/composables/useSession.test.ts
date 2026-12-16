@@ -248,4 +248,76 @@ describe("useSession", () => {
       });
     });
   });
+
+  describe("permissions for more than one schema", () => {
+    function sharedState() {
+      const state = new Map<string, ReturnType<typeof ref>>();
+      useStateMock.mockImplementation((key, init) => {
+        if (!state.has(key)) {
+          state.set(key, ref(init()));
+        }
+        return state.get(key);
+      });
+    }
+
+    function sessionDetails(email: string) {
+      return {
+        data: ref({ data: { _session: { email, admin: false } } }),
+        error: ref(null),
+        pending: ref(false),
+      };
+    }
+
+    function permissionsFor(tableId: string) {
+      return {
+        data: ref({
+          data: {
+            _session: {
+              roles: ["Editor"],
+              tablePermissions: [
+                { id: tableId, name: tableId, canInsert: true },
+              ],
+            },
+          },
+        }),
+        error: ref(null),
+        pending: ref(false),
+      };
+    }
+
+    it("keeps the permissions of a schema loaded before", async () => {
+      sharedState();
+      const details = sessionDetails("user@test.com");
+      useAsyncDataMock
+        .mockResolvedValueOnce(permissionsFor("Patient"))
+        .mockResolvedValueOnce(details)
+        .mockResolvedValueOnce(permissionsFor("Hospital"))
+        .mockResolvedValueOnce(details);
+
+      await useSession("patients");
+      const session = await useSession("hospitals");
+
+      expect(session.session.value?.roles).toEqual({
+        patients: ["Editor"],
+        hospitals: ["Editor"],
+      });
+      expect(
+        Object.keys(session.session.value?.tablePermissions ?? {})
+      ).toEqual(["patients", "hospitals"]);
+    });
+
+    it("drops the permissions of another user", async () => {
+      sharedState();
+      useAsyncDataMock
+        .mockResolvedValueOnce(permissionsFor("Patient"))
+        .mockResolvedValueOnce(sessionDetails("first@test.com"))
+        .mockResolvedValueOnce(permissionsFor("Hospital"))
+        .mockResolvedValueOnce(sessionDetails("second@test.com"));
+
+      await useSession("patients");
+      const session = await useSession("hospitals");
+
+      expect(session.session.value?.roles).toEqual({ hospitals: ["Editor"] });
+    });
+  });
 });

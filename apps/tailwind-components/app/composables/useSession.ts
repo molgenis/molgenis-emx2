@@ -105,16 +105,20 @@ export const useSession = async (schemaId?: string) => {
       console.error("Error fetching session", sessionResult.error.value);
     }
 
+    const previousSession = session.value;
     session.value = sessionResult.data.value?.data._session;
 
     if (session.value && schemaId && permissionsResult) {
-      session.value.roles = {};
-      session.value.tablePermissions = {};
-
-      session.value.roles[schemaId] =
-        permissionsResult?.data.value?.data?._session?.roles;
-      session.value.tablePermissions[schemaId] =
-        permissionsResult?.data.value?.data?._session?.tablePermissions;
+      const isSameUser = previousSession?.email === session.value.email;
+      session.value.roles = {
+        ...(isSameUser ? previousSession?.roles : {}),
+        [schemaId]: permissionsResult?.data.value?.data?._session?.roles,
+      };
+      session.value.tablePermissions = {
+        ...(isSameUser ? previousSession?.tablePermissions : {}),
+        [schemaId]:
+          permissionsResult?.data.value?.data?._session?.tablePermissions,
+      };
     }
   }
 
