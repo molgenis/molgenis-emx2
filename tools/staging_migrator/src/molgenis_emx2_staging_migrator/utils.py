@@ -53,7 +53,7 @@ def process_contacts(contacts: pd.DataFrame, resources: pd.DataFrame) -> pd.Data
     """
 
     def set_delete(row: pd.Series):
-        if row['email'] is None:
+        if not isinstance(row['email'], str) or ('@' not in row['email']):
             return True
         return False
 
