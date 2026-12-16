@@ -82,11 +82,17 @@ const selectedKeys = computed((): string[] =>
 const displayAsSelect = computed(() => initialCount.value > props.limit);
 
 const listColumns = computed<IColumn[]>(() =>
-  tableMetadata.value ? refListColumns(tableMetadata.value) : []
+  (tableMetadata.value ? refListColumns(tableMetadata.value) : []).filter(
+    (column) => !isShownInLabel(column)
+  )
 );
 const cellLabels = computed(() =>
   listColumns.value.map((column) => column.label || column.id)
 );
+
+function isShownInLabel(column: IColumn): boolean {
+  return new RegExp(`\\$\\{\\s*${column.id}\\b`).test(props.refLabel ?? "");
+}
 
 const detailsOption = ref<IValueLabel | null>(null);
 const detailsKey = computed(() =>
@@ -298,6 +304,7 @@ const onBlur = useDebounceFn(() => {
     :id="id"
     :options="options"
     :cellLabels="cellLabels"
+    :labelHeader="columnName"
     :placeholder="placeholder"
     :invalid="invalid"
     :valid="valid"
@@ -319,6 +326,7 @@ const onBlur = useDebounceFn(() => {
     :id="id"
     :options="options"
     :cellLabels="cellLabels"
+    :labelHeader="columnName"
     :placeholder="placeholder"
     :invalid="invalid"
     :valid="valid"
