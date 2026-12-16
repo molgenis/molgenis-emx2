@@ -259,14 +259,21 @@ useHead({
   ],
 });
 
-const resourceTypes = ctaFields
-  ? await fetchOntology("ResourceTypes")
-      .then((resp) => resp.data.ResourceTypes ?? [])
-      .catch((e) => {
-        console.error("Error on resource types fetch", e);
-        return [];
-      })
-  : [];
+function loadOntologyTerms(tableId: string) {
+  return fetchOntology(tableId)
+    .then((resp) => resp.data[tableId] ?? [])
+    .catch((e) => {
+      console.error(`Error on ${tableId} fetch`, e);
+      return [];
+    });
+}
+
+const [resourceTypes, ctaTerms] = ctaFields
+  ? await Promise.all([
+      loadOntologyTerms("ResourceTypes"),
+      loadOntologyTerms("CatalogueCTAs"),
+    ])
+  : [[], []];
 
 const landingCards = computed(() =>
   toLandingCards({
@@ -274,6 +281,7 @@ const landingCards = computed(() =>
     own: network.value,
     main: data.value.data?.MainCatalogue?.[0],
     resourceTypes,
+    ctaTerms,
     counts: {
       collections: data.value.data?.Collections_agg?.count ?? 0,
       networks: data.value.data?.Networks_agg?.count ?? 0,

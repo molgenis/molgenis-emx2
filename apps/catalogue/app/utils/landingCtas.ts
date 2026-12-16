@@ -14,6 +14,7 @@ export interface ILandingCtaInput {
     byType: Record<string, number>;
   };
   singleMode: boolean;
+  ctaTerms?: Pick<IOntologyNode, "name" | "label" | "definition">[];
 }
 
 export type LandingCard =
@@ -55,6 +56,8 @@ function chooseTerms(input: ILandingCtaInput): {
   hideEmpty: boolean;
 } {
   const mainTerms = filledTerms(input.main);
+  const loaded = (builtIn: Term): Term =>
+    input.ctaTerms?.find((term) => term.name === builtIn.name) ?? builtIn;
   const ownTerms =
     input.singleMode || input.catalogueId === "all"
       ? []
@@ -62,9 +65,10 @@ function chooseTerms(input: ILandingCtaInput): {
   if (ownTerms.length) return { terms: ownTerms, hideEmpty: false };
   if (mainTerms.length) return { terms: mainTerms, hideEmpty: false };
   return {
-    terms: input.singleMode
+    terms: (input.singleMode
       ? [COLLECTIONS]
-      : [COLLECTIONS, NETWORKS, VARIABLES],
+      : [COLLECTIONS, NETWORKS, VARIABLES]
+    ).map(loaded),
     hideEmpty: true,
   };
 }

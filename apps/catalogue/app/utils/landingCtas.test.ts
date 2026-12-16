@@ -195,6 +195,50 @@ describe("toLandingCards term mapping", () => {
   });
 });
 
+describe("toLandingCards default terms", () => {
+  const ctaTerms = [
+    term("Collections", "Browse collections", "Our collections"),
+    term("Networks", "Our networks", "Our networks text"),
+    term("Variables", "Our variables", "Our variables text"),
+  ];
+  const textOf = (input: ILandingCtaInput) =>
+    toLandingCards(input).map((c) =>
+      c.kind === "link" ? [c.title, c.callToAction, c.description] : [c.message]
+    );
+
+  it("the default trio takes label and definition from the loaded terms", () => {
+    expect(textOf({ ...base, ctaTerms })).toEqual([
+      ["Browse collections", "Browse collections", "Our collections"],
+      ["Our networks", "Our networks", "Our networks text"],
+      ["Our variables", "Our variables", "Our variables text"],
+    ]);
+  });
+
+  it("the default trio keeps the built-in text without loaded terms", () => {
+    expect(textOf(base)).toEqual([
+      ["Collections", "Collections", "Data & sample collections"],
+      ["Networks", "Networks", "Networks & Consortia"],
+      ["Variables", "Variables", "Harmonised variables"],
+    ]);
+  });
+
+  it("the lone Collections card of single mode takes the loaded term", () => {
+    expect(textOf({ ...base, ctaTerms, singleMode: true })).toEqual([
+      ["Browse collections", "Browse collections", "Our collections"],
+    ]);
+  });
+
+  it("a filled slot keeps its own term", () => {
+    expect(
+      textOf({
+        ...base,
+        ctaTerms,
+        own: { cta1: term("Variables", "Mine", "Mine text") },
+      })
+    ).toEqual([["Mine", "Mine", "Mine text"]]);
+  });
+});
+
 describe("ctaQueryFields", () => {
   const columns = (...names: string[]) => names;
   it("selects the three slots when all columns exist", () => {
