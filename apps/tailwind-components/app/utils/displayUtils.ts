@@ -42,26 +42,15 @@ export function resolveDisplay(
       detailColumns: columns.filter((column) => column.display === "DETAIL"),
     };
   }
-  const titleColumn = rowLabel ? undefined : defaultTitleColumn(columns);
   const descriptionColumn = defaultDescriptionColumn(columns);
   return {
-    titleColumn,
     rowLabel,
     descriptionColumn,
     detailColumns: defaultDetailColumns(
       columns,
-      new Set(
-        [titleColumn, descriptionColumn].flatMap((column) =>
-          column ? [column.id] : []
-        )
-      )
+      new Set(descriptionColumn ? [descriptionColumn.id] : [])
     ),
   };
-}
-
-function defaultTitleColumn(columns: IColumn[]): IColumn | undefined {
-  const keyColumns = columns.filter((column) => column.key === 1);
-  return keyColumns.length === 1 ? keyColumns[0] : undefined;
 }
 
 function defaultDescriptionColumn(columns: IColumn[]): IColumn | undefined {

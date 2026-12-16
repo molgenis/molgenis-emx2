@@ -104,7 +104,6 @@ describe("resolveDisplay", () => {
       column({ id: "pets", display: "CARDS", position: 3 }),
     ]);
 
-    expect(result.titleColumn?.id).toEqual("id");
     expect(result.descriptionColumn).toEqual(bioColumn);
   });
 
@@ -136,12 +135,11 @@ describe("resolveDisplay", () => {
     expect(result.logoColumn).toBeUndefined();
   });
 
-  test("a table whose only column is its key has that key as title and no detail columns", () => {
+  test("a table whose only column is its key has no detail columns", () => {
     const columns: IColumn[] = [column({ id: "id", key: 1, position: 1 })];
 
     const result = resolveDisplay(columns);
 
-    expect(result.titleColumn?.id).toEqual("id");
     expect(result.detailColumns).toEqual([]);
   });
 
@@ -181,22 +179,23 @@ describe("resolveDisplay", () => {
     ]);
   });
 
-  test("the default title is the only key=1 column, returned as a column", () => {
-    const idColumn = column({ id: "id", key: 1, position: 1 });
-    const result = resolveDisplay([
-      idColumn,
-      column({ id: "name", position: 2 }),
-    ]);
+  test.each([
+    ["a single key", [column({ id: "a", key: 1, position: 1 })]],
+    [
+      "a composite key",
+      [
+        column({ id: "a", key: 1, position: 1 }),
+        column({ id: "b", key: 1, position: 2 }),
+      ],
+    ],
+  ])(
+    "without a TITLE column, the title of a table with %s is the row label, not a key column",
+    (_, columns) => {
+      const rowLabel = { template: "${a}", label: "A" };
+      const result = resolveDisplay(columns, rowLabel);
 
-    expect(result.titleColumn).toEqual(idColumn);
-  });
-
-  test("a composite key has no default title", () => {
-    const result = resolveDisplay([
-      column({ id: "a", key: 1, position: 1 }),
-      column({ id: "b", key: 1, position: 2 }),
-    ]);
-
-    expect(result.titleColumn).toBeUndefined();
-  });
+      expect(result.titleColumn).toBeUndefined();
+      expect(result.rowLabel).toEqual(rowLabel);
+    }
+  );
 });

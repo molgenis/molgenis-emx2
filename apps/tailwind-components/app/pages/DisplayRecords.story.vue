@@ -436,7 +436,10 @@ function linkTo(row: IRow): string {
 }
 
 const resolvedFixtureDisplay = computed(() =>
-  resolveDisplay(displayedFixtureColumns.value)
+  resolveDisplay(displayedFixtureColumns.value, {
+    template: "${name}",
+    label: "Name",
+  })
 );
 
 function panelTestId(
@@ -674,6 +677,7 @@ const SURFACES: SurfaceDemo[] = [
               v-if="layoutOption === 'TABLE'"
               :rows="fixtureRows"
               :titleColumn="resolvedFixtureDisplay.titleColumn"
+              :rowLabel="resolvedFixtureDisplay.rowLabel"
               :columns="resolvedFixtureDisplay.detailColumns"
               :linkTo="linkTo"
             />
@@ -681,6 +685,7 @@ const SURFACES: SurfaceDemo[] = [
               v-else-if="layoutOption === 'CARDS'"
               :rows="fixtureRows"
               :titleColumn="resolvedFixtureDisplay.titleColumn"
+              :rowLabel="resolvedFixtureDisplay.rowLabel"
               :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
               :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
               :detailColumns="resolvedFixtureDisplay.detailColumns"
@@ -691,6 +696,7 @@ const SURFACES: SurfaceDemo[] = [
               v-else-if="layoutOption === 'LIST'"
               :rows="fixtureRows"
               :titleColumn="resolvedFixtureDisplay.titleColumn"
+              :rowLabel="resolvedFixtureDisplay.rowLabel"
               :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
               :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
               :detailColumns="resolvedFixtureDisplay.detailColumns"
@@ -701,12 +707,14 @@ const SURFACES: SurfaceDemo[] = [
               v-else-if="layoutOption === 'LINKS'"
               :rows="fixtureRows"
               :titleColumn="resolvedFixtureDisplay.titleColumn"
+              :rowLabel="resolvedFixtureDisplay.rowLabel"
               :linkTo="linkTo"
             />
             <DisplayRecordsBullets
               v-else-if="layoutOption === 'BULLETS'"
               :rows="fixtureRows"
               :titleColumn="resolvedFixtureDisplay.titleColumn"
+              :rowLabel="resolvedFixtureDisplay.rowLabel"
               :linkTo="linkTo"
             />
           </template>

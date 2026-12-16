@@ -70,6 +70,7 @@ const petsColumn: IColumn = {
   refTableId: "Pet",
   refSchemaId: "test-schema",
   refBackId: "owner",
+  refLabelDefault: "${name}",
 };
 
 const row: IRow = {

@@ -61,7 +61,11 @@ describe("Records.vue", () => {
     clearNuxtData();
     fetchTableDataMock.mockReset();
     fetchTableMetadataMock.mockReset();
-    fetchTableMetadataMock.mockResolvedValue({ id: "pet", columns });
+    fetchTableMetadataMock.mockResolvedValue({
+      id: "pet",
+      rowLabelTemplate: "${name}",
+      columns,
+    });
     fetchTableDataMock.mockResolvedValue({ rows: makeRows(3), count: 3 });
   });
 
