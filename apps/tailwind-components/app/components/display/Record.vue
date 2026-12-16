@@ -3,6 +3,7 @@ import { computed, ref, useId } from "vue";
 import { useAsyncData } from "#app";
 import {
   isColumnValueObject,
+  type ColumnListDisplay,
   type columnValue,
   type IColumn,
   type IRow,
@@ -60,7 +61,8 @@ interface ITableRef {
   tableId: string;
 }
 
-interface ILoadedList {
+interface ILoadedList extends ITableRef {
+  display: ColumnListDisplay;
   target?: ITableMetaData;
   filter: Record<string, unknown>;
 }
@@ -84,10 +86,7 @@ const { data: loaded, status } = useAsyncData(
         ]
       )
     );
-    return {
-      ownTable: await findTable(own),
-      lists: Object.fromEntries(loadedLists),
-    };
+    return { lists: Object.fromEntries(loadedLists) };
   },
   { watch: [() => props.row] }
 );
@@ -113,6 +112,8 @@ async function loadList(
   const listed = { schemaId: column.refSchemaId, tableId: column.refTableId };
   try {
     return {
+      ...listed,
+      display: column.display,
       target: await findTable(listed),
       filter: await listFilter(column, listed, own),
     };
@@ -173,8 +174,6 @@ async function isCompleteKey(key: IRow, table: ITableRef): Promise<boolean> {
   return (await Promise.all(checks)).every(Boolean);
 }
 
-const ownTable = computed(() => loaded.value?.ownTable);
-
 // A list field waits for its list, so it never shows first as a plain value.
 const visibleColumns = computed(() =>
   props.columns.filter(
@@ -193,16 +192,11 @@ const lists = computed(() => {
   const resolved: Record<string, RecordList> = {};
   for (const column of visibleColumns.value) {
     const list = loadedLists[column.id];
-    if (
-      list &&
-      isListDisplay(column.display) &&
-      column.refTableId &&
-      column.refSchemaId
-    ) {
+    if (list) {
       resolved[column.id] = {
-        display: column.display,
-        schemaId: column.refSchemaId,
-        tableId: column.refTableId,
+        display: list.display,
+        schemaId: list.schemaId,
+        tableId: list.tableId,
         filter: list.filter,
         pageSize: NESTED_LIST_LIMIT,
         ...listTitle(column),
@@ -335,18 +329,21 @@ function goToSection(id: string): void {
 }
 
 const title = computed(() => {
-  const columns = ownTable.value?.columns ?? props.columns;
-  const titleColumn = titleOfColumns(columns);
+  const titleColumn = titleOfColumns(props.columns);
   const fromColumn =
     titleColumn && titleText(props.row, titleColumn.titleTemplate);
   if (fromColumn) {
     return fromColumn;
   }
-  const keyTitle = recordTitle(columns, props.row);
+  const keyTitle = recordTitle(props.columns, props.row);
   if (!props.titleTemplate) {
     return keyTitle;
   }
-  const fromTemplate = recordTitle(columns, props.row, props.titleTemplate);
+  const fromTemplate = recordTitle(
+    props.columns,
+    props.row,
+    props.titleTemplate
+  );
   return fromTemplate && fromTemplate.length < MAX_TITLE_FROM_TEMPLATE_LENGTH
     ? fromTemplate
     : keyTitle;
