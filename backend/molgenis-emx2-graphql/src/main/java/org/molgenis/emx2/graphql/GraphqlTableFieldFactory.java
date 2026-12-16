@@ -379,10 +379,6 @@ public class GraphqlTableFieldFactory {
       for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
         createCubeField(col, grant, builder);
       }
-      if (builder.build().getFieldDefinitions().isEmpty()) {
-        tableCubeTypes.remove(cubeType);
-        return null;
-      }
       tableCubeTypes.put(cubeType, builder.build());
     }
     return tableCubeTypes.get(cubeType);
@@ -425,7 +421,7 @@ public class GraphqlTableFieldFactory {
   private void createCubeField(Column col, CubeGrant grant, GraphQLObjectType.Builder builder) {
     CubeGrant child = cubeChild(col, grant);
     GraphQLOutputType type =
-        switch (SqlCubeQuery.kindOf(col)) {
+        switch (grant.kindAt(col)) {
           case LINK -> child == null ? null : createTableCubeType(col.getRefTable(), child);
           case VALUE -> cubeValueType(col);
           case BIN_DATE -> CUBE_DATE_RANGE;
@@ -439,7 +435,7 @@ public class GraphqlTableFieldFactory {
     }
     GraphQLFieldDefinition.Builder field =
         GraphQLFieldDefinition.newFieldDefinition().name(col.getIdentifier()).type(type);
-    if (SqlCubeQuery.kindOf(col) == SqlCubeQuery.Kind.LINK) {
+    if (grant.kindAt(col) == SqlCubeQuery.Kind.LINK) {
       if (isOntology(col)) {
         field.argument(GraphQLArgument.newArgument().name(LEVEL_ARGUMENT).type(Scalars.GraphQLInt));
       }
@@ -519,7 +515,7 @@ public class GraphqlTableFieldFactory {
       Column col, CubeGrant grant, GraphQLInputObjectType.Builder builder) {
     CubeGrant child = cubeChild(col, grant);
     GraphQLInputType type =
-        switch (SqlCubeQuery.kindOf(col)) {
+        switch (grant.kindAt(col)) {
           case LINK ->
               child == null ? null : createTableCubeOrderByInputType(col.getRefTable(), child);
           case VALUE, BIN_DATE, BIN_DATETIME, BIN_NUMBER -> orderByEnum;

@@ -74,7 +74,10 @@ final class SqlCubeFilter {
     if (isLink(column) && grant.child(database, column) == null) {
       throw refused(table, filter.getColumn());
     }
-    if (!grant.isViewer()) {
+    if (column != null) {
+      grant.reads(database, column);
+    }
+    if (!grant.isViewer() && !isOpen(table, column)) {
       checkLeaf(table, column, filter, grant);
       if (isRange(column, filter.getOperator())) {
         return halfOpen(filter);
@@ -91,6 +94,13 @@ final class SqlCubeFilter {
       return filter;
     }
     return new FilterBean(column.getName(), Operator.MATCH_ANY, (Object[]) terms);
+  }
+
+  private static boolean isOpen(TableMetadata table, Column column) {
+    if (column == null) {
+      return CubeGrant.isOntology(table);
+    }
+    return CubeGrant.isOntology(isLink(column) ? column.getRefTable() : column.getTable());
   }
 
   private static boolean isLink(Column column) {
@@ -119,8 +129,8 @@ final class SqlCubeFilter {
   }
 
   private boolean allowsLeaf(Column column, Operator operator, CubeGrant grant) {
-    return switch (SqlCubeQuery.kindOf(column)) {
-      case LINK -> column.isOntology() || operator == Operator.IS_NULL;
+    return switch (grant.kindAt(column)) {
+      case LINK -> operator == Operator.IS_NULL;
       case VALUE -> true;
       case BIN_DATE, BIN_DATETIME, BIN_NUMBER ->
           RANGES.contains(operator) || operator == Operator.IS_NULL;
@@ -158,9 +168,8 @@ final class SqlCubeFilter {
             + what
             + " of table "
             + table.getTableName()
-            + " needs Viewer permission. A filter may only name what the cube may show at that"
-            + " node: below Viewer an ontology, an enum, a boolean, a range of a binned column, or"
-            + " is_null on a link, and on a node that shows only a key, that key and its label");
+            + " needs Viewer permission. Below Viewer a filter may only name an ontology, an enum, a"
+            + " boolean, a range of a binned column, or is_null on a link");
   }
 
   private String[] expand(Column column, Object[] values) {

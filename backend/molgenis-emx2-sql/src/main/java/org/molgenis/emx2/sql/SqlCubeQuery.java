@@ -380,13 +380,6 @@ public class SqlCubeQuery extends QueryBean {
       return column != null && column.getColumnType().isArray();
     }
 
-    boolean isMeasure() {
-      return switch (kind) {
-        case COUNT, SUM, AVG, EXISTS, RANGE -> true;
-        default -> false;
-      };
-    }
-
     boolean needsCount() {
       return kind == Kind.COUNT || kind == Kind.EXISTS || kind == Kind.RANGE;
     }
@@ -771,7 +764,8 @@ public class SqlCubeQuery extends QueryBean {
                 + " unknown in table "
                 + node.table.getTableName());
       }
-      Kind kind = kindOf(column);
+      node.grant.reads(schema.getDatabase(), column);
+      Kind kind = node.grant.kindAt(column);
       if (kind != Kind.LINK) {
         checkedLevel(null, sub.getLevel());
       }
@@ -821,6 +815,7 @@ public class SqlCubeQuery extends QueryBean {
         if (!node.grant.offersMeasureOf(column)) {
           throw notOffered(node, sub.getColumn() + " of " + column.getName());
         }
+        node.grant.reads(schema.getDatabase(), column);
         Measure measure =
             node.measures.computeIfAbsent(column.getName(), name -> new Measure(node, column));
         measure.sum |= isSum;
@@ -2193,28 +2188,13 @@ public class SqlCubeQuery extends QueryBean {
       return ordersBySeparateCount() || dropsGroups();
     }
 
-    private boolean hasMeasures() {
-      return nodes.stream().anyMatch(node -> node.items.stream().anyMatch(Item::isMeasure));
-    }
-
-    /** True when a group can have every selected measure null, which leaves it out. */
+    /** Below Count a group of fewer than 10 roots is left out, whatever is selected. */
     private boolean dropsGroups() {
-      return root.grant.level() == CubeGrant.Level.AGGREGATOR
-          || nodes.stream().anyMatch(node -> node != root && node.hasKind(Kind.RANGE));
+      return !root.grant.isExact();
     }
 
     private boolean isVisible(Merged row) {
-      if (!hasMeasures()) {
-        return isShown(countOf(root, row), root.grant);
-      }
-      for (Node node : nodes) {
-        for (Item item : node.items) {
-          if (item.isMeasure() && hasValue(measureValue(node, item, row))) {
-            return true;
-          }
-        }
-      }
-      return false;
+      return countOf(root, row) >= MIN_VISIBLE;
     }
 
     private static boolean isShown(long count, CubeGrant grant) {
@@ -2384,13 +2364,6 @@ public class SqlCubeQuery extends QueryBean {
         }
       }
       return values;
-    }
-
-    private static boolean hasValue(Object value) {
-      if (value instanceof Map<?, ?> map) {
-        return map.values().stream().anyMatch(Objects::nonNull);
-      }
-      return value != null;
     }
 
     private boolean isPresent(Node node, Merged row) {

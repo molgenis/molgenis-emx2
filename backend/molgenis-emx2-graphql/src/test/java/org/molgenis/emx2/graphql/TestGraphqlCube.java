@@ -1143,7 +1143,9 @@ class TestGraphqlCube {
     database.dropSchemaIfExists(SCHEMA_NAME_ROLES);
     Schema schema = database.createSchema(SCHEMA_NAME_ROLES);
     schema.create(table(DIAGNOSES).setTableType(TableType.ONTOLOGIES));
-    schema.getTable(DIAGNOSES).insert(row(NAME, FLU), row(NAME, RABIES));
+    schema
+        .getTable(DIAGNOSES)
+        .insert(row(NAME, FLU, "label", "Influenza"), row(NAME, RABIES, "label", "Rabies virus"));
     schema.create(
         table(
             ANIMALS,
@@ -1344,7 +1346,7 @@ class TestGraphqlCube {
           assertRootFields(graphql, EXISTS);
           Map<String, JsonNode> groups =
               byKind(execute(graphql, "{Animals_cube{kind _exists}}").get(ANIMALS_CUBE));
-          assertEquals(List.of(BIRD, CAT, DOG, FISH), List.copyOf(groups.keySet()));
+          assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(groups.keySet()));
           groups.values().forEach(group -> assertTrue(group.get(EXISTS).asBoolean()));
           assertEquals(
               List.of("_exists", "animal", URGENCY),
@@ -1356,7 +1358,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void rangeRole_getsRangesInStepsOfTenAndAGroupUnderTenAsOneToTen() throws IOException {
+  void rangeRole_getsRangesInStepsOfTenAndLeavesOutGroupsUnderTen() throws IOException {
     asUser(
         USER_RANGE,
         graphql -> {
@@ -1365,8 +1367,7 @@ class TestGraphqlCube {
               byKind(
                   execute(graphql, "{Animals_cube{kind _exists _range{from to}}}")
                       .get(ANIMALS_CUBE));
-          assertEquals(4, groups.size());
-          assertRange(groups.get(CAT), 1, 10);
+          assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(groups.keySet()));
           assertRange(groups.get(DOG), 1, 10);
           assertRange(groups.get(BIRD), 11, 20);
           assertRange(groups.get(FISH), 21, 30);
@@ -1376,7 +1377,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aggregatorRole_getsCountSumAndAverageNullUnderTenAndLeavesOutGroupsWithoutAnyMeasure()
+  void aggregatorRole_getsCountSumAndAverageNullUnderTenAndLeavesOutGroupsUnderTenRoots()
       throws IOException {
     asUser(
         USER_AGGREGATOR,
@@ -1395,15 +1396,15 @@ class TestGraphqlCube {
               byKind(
                   execute(graphql, "{Animals_cube{kind _count _range{from to}}}")
                       .get(ANIMALS_CUBE));
-          assertEquals(4, all.size());
-          assertTrue(isNothing(all.get(CAT).get(COUNT)));
-          assertRange(all.get(CAT), 1, 10);
+          assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(all.keySet()));
+          assertRange(all.get(BIRD), 11, 20);
 
           Map<String, JsonNode> sums =
               byKind(
                   execute(graphql, "{Animals_cube{kind _sum{weight} _avg{weight}}}")
                       .get(ANIMALS_CUBE));
-          assertEquals(List.of(DOG, FISH), List.copyOf(sums.keySet()));
+          assertEquals(List.of(BIRD, DOG, FISH), List.copyOf(sums.keySet()));
+          assertTrue(isNothing(sums.get(BIRD).at("/_sum/weight")));
           assertEquals(30, sums.get(DOG).at("/_sum/weight").asInt());
           assertEquals(3.0, sums.get(DOG).at("/_avg/weight").asDouble());
           assertEquals(54, sums.get(FISH).at("/_sum/weight").asInt());
@@ -1427,7 +1428,7 @@ class TestGraphqlCube {
                   .get(ANIMALS_CUBE)
                   .size());
           assertEquals(
-              1,
+              0,
               execute(
                       graphql,
                       "{Animals_cube(filter:{kind:{equals:\"cat\"}}){_count _range{from to}}}")
@@ -1490,7 +1491,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aTableWithOtherPermissionThanTheRoot_masksByTheLowestLevelOfTheGroup() throws IOException {
+  void aTableBelowTheRoot_setsTheLevelOfTheWholeCube() throws IOException {
     asUser(
         USER_AGGREGATOR_VISITS,
         graphql -> {
@@ -1551,12 +1552,10 @@ class TestGraphqlCube {
           JsonNode ranged =
               execute(graphql, "{Animals_cube{_count _range{from to} visits{urgency _count}}}")
                   .get(ANIMALS_CUBE);
-          assertEquals(3, ranged.size());
-          assertEquals(URGENT, ranged.at("/1/visits/urgency").asText());
-          assertTrue(isNothing(ranged.at("/1/_count")));
-          assertTrue(isNothing(ranged.at("/1/visits/_count")));
-          assertEquals(1, ranged.at("/1/_range/from").asInt());
-          assertEquals(10, ranged.at("/1/_range/to").asInt());
+          assertEquals(2, ranged.size());
+          assertEquals(ROUTINE, ranged.at("/0/visits/urgency").asText());
+          assertEquals(11, ranged.at("/0/_range/from").asInt());
+          assertEquals(20, ranged.at("/0/_range/to").asInt());
         });
   }
 
@@ -1782,7 +1781,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aViewerTableBelowAPathThatShowsNoIdentity_takesValueFiltersOnly() throws IOException {
+  void aViewerTableBelowALowerTable_takesValueFiltersOnly() throws IOException {
     for (String user : List.of(USER_AGGREGATOR_VISITS, USER_COUNT_VISITS)) {
       asUser(
           user,
@@ -1793,12 +1792,14 @@ class TestGraphqlCube {
                 "{Animals_cube{kind visits(filter:{id:{equals:\"cat1-v0\"}}){_exists}}}",
                 "{Animals_cube{kind visits(filter:{_search:\"cat1-v0\"}){_exists}}}",
                 "{Animals_cube(filter:{visits:{reason:{like:\"cat1\"}}}){kind _exists}}");
-            assertFalse(
-                execute(
-                        graphql,
-                        "{Animals_cube(filter:{visits:{urgency:{equals:\"urgent\"}}}){kind _exists}}")
-                    .get(ANIMALS_CUBE)
-                    .isEmpty());
+            if (USER_COUNT_VISITS.equals(user)) {
+              assertFalse(
+                  execute(
+                          graphql,
+                          "{Animals_cube(filter:{visits:{urgency:{equals:\"urgent\"}}}){_exists}}")
+                      .get(ANIMALS_CUBE)
+                      .isEmpty());
+            }
           });
     }
   }
@@ -1899,8 +1900,8 @@ class TestGraphqlCube {
           user,
           graphql -> {
             assertEquals(
-                3,
-                execute(graphql, "{Animals_cube(filter:{age:{between:[5,10]}}){kind _exists}}")
+                1,
+                execute(graphql, "{Animals_cube(filter:{age:{between:[5,10]}}){_exists}}")
                     .get(ANIMALS_CUBE)
                     .size());
             for (String query :
@@ -2008,7 +2009,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aMeasureIsMaskedByTheLowestLevelOfTheTablesOfTheDimensionsOfItsGroup() throws IOException {
+  void aTableBelowViewer_setsTheLevelOfTheWholeCube() throws IOException {
     asUser(
         USER_EXISTS_ANIMALS,
         graphql -> {
@@ -2081,6 +2082,7 @@ class TestGraphqlCube {
       "TestGraphqlCubeOneViewerVisitsClinicsUser";
   private static final String ONE_VISITS_ANIMALS_ROLE = "OneVisitsAnimals";
   private static final String ONE_VISITS_ANIMALS = "TestGraphqlCubeOneVisitsAnimalsUser";
+  private static final String ONE_COUNT = "TestGraphqlCubeOneCountUser";
   private static final String ONE_AGG_THINGS = "TestGraphqlCubeOneAggThingsUser";
   private static final String PETS_AGG_OWNERS_EXISTS = "TestGraphqlCubePetsAggOwnersExistsUser";
   private static final String VISITS_FIELD = "visits";
@@ -2113,6 +2115,10 @@ class TestGraphqlCube {
             column("clinic").setType(REF).setRefTable("Clinics"),
             column(URGENCY).setType(ENUM).setAllowedValues(ROUTINE, URGENT),
             column("reason").setType(ONTOLOGY).setRefTable("Reasons")),
+        table(
+            "Items",
+            column("nr").setType(INT).setPkey(),
+            column(KIND).setType(ENUM).setAllowedValues("a", "b")),
         table("Days", column("day").setType(DATE).setPkey()),
         table("Sizes", column("size").setType(ENUM).setAllowedValues("small", "large").setPkey()),
         table("Codes", column("code").setType(INT).setPkey().setCubeBins("5,10")),
@@ -2138,7 +2144,13 @@ class TestGraphqlCube {
         .getTable(ANIMALS)
         .getMetadata()
         .add(column(VISITS_FIELD).setType(REFBACK).setRefTable(VISITS).setRefBack("animal"));
-    schema.getTable("Reasons").insert(row(NAME, "bite"), row(NAME, "injury"), row(NAME, "checkup"));
+    schema.getTable("Reasons").insert(row(NAME, "trauma"), row(NAME, "care"));
+    schema
+        .getTable("Reasons")
+        .insert(
+            row(NAME, "bite", "parent", "trauma"),
+            row(NAME, "injury", "parent", "trauma"),
+            row(NAME, "checkup", "parent", "care"));
     schema
         .getTable("Clinics")
         .insert(row("id", "c1", "region", "north"), row("id", "c2", "region", "south"));
@@ -2163,6 +2175,10 @@ class TestGraphqlCube {
     }
     schema.getTable(ANIMALS).insert(animals);
     schema.getTable(VISITS).insert(visits);
+    schema
+        .getTable("Items")
+        .insert(row("nr", 4711, KIND, "a"), row("nr", 12, KIND, "b"), row("nr", 13, KIND, "b"));
+    schema.addMember(new Username(ONE_COUNT), "Count");
     schema.getTable("Days").insert(row("day", "2020-01-01"), row("day", "2020-01-02"));
     schema.getTable("Sizes").insert(row("size", "small"), row("size", "large"));
     schema.getTable("Codes").insert(row("code", 1), row("code", 7));
@@ -2219,6 +2235,8 @@ class TestGraphqlCube {
     schema.addMember(new Username(ONE_AGG_THINGS), AGGREGATOR);
     schema.addMember(new Username(ONE_AGG_THINGS), ONE_THINGS_ROLE);
     createPetsAndOwners();
+    createOntologyEdgeSchema();
+    createInheritanceAcrossSchemas();
   }
 
   private static void createPetsAndOwners() {
@@ -2350,41 +2368,36 @@ class TestGraphqlCube {
   }
 
   @Test
-  void belowViewer_aKeyOrLabelOfEveryTypeIsAValueDimensionOrAbsent() throws IOException {
+  void belowViewer_aKeyIsNeverADimensionWhateverItsType() throws IOException {
     asOneUser(
         ONE_AGG_THINGS,
         graphql -> {
-          assertEquals(
-              List.of("day"), dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, "day")));
-          assertEquals(
-              List.of("size"),
-              dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, "size")));
-          assertEquals(
-              List.of("code"),
-              dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, "code")));
+          for (String link : List.of("day", "size", "code")) {
+            assertEquals(
+                List.of(), dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, link)));
+          }
           assertEquals(
               List.of("age", "born", "kind", "neutered"),
               dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, "beast")).stream()
                   .sorted()
                   .toList());
           assertEquals(
-              1, execute(graphql, "{Things_cube{_exists day{day{from}}}}").get(THINGS_CUBE).size());
-          assertTrue(
+              0,
               execute(graphql, "{Things_cube(filter:{beast:{kind:{equals:\"cat\"}}}){_exists}}")
-                  .at("/Things_cube/0/_exists")
-                  .asBoolean());
+                  .get(THINGS_CUBE)
+                  .size());
         });
   }
 
   @Test
-  void withoutAMeasure_theGroupDropFollowsTheLevelOfTheCube() throws IOException {
+  void belowCount_aGroupUnderTenRootsIsLeftOutWhateverIsSelected() throws IOException {
     asUser(
         SCHEMA_NAME_PETS,
         PETS_AGG_OWNERS_EXISTS,
         graphql -> {
-          assertEquals(2, execute(graphql, "{Pets_cube{owner{tier}}}").get("Pets_cube").size());
+          assertEquals(1, execute(graphql, "{Pets_cube{owner{tier}}}").get("Pets_cube").size());
           assertEquals(
-              2, execute(graphql, "{Pets_cube{kind owner{tier}}}").get("Pets_cube").size());
+              1, execute(graphql, "{Pets_cube{kind owner{tier}}}").get("Pets_cube").size());
           assertRefusedBecauseOf(graphql, "Owners", "EXISTS", "{Pets_cube{_count owner{tier}}}");
         });
     asOneUser(
@@ -2406,7 +2419,7 @@ class TestGraphqlCube {
               "EXISTS",
               "{Animals_cube(filter:{id:{equals:\"cat0\"}}){_exists visits{urgency reason{name} clinic{region}}}}");
           assertEquals(
-              2,
+              1,
               execute(graphql, "{Animals_cube{_exists visits{urgency}}}").get(ANIMALS_CUBE).size());
         });
   }
@@ -2483,6 +2496,204 @@ class TestGraphqlCube {
           assertEquals(3, byClinic.at("/0/_count").asInt());
           assertEquals(12, byClinic.at("/1/_count").asInt());
         });
+  }
+
+  private static final String SCHEMA_NAME_ONTO = SCHEMA_NAME + "_onto";
+  private static final String SCHEMA_NAME_PARENT = SCHEMA_NAME + "_parent";
+  private static final String SCHEMA_NAME_CHILD = SCHEMA_NAME + "_child";
+  private static final String ONTO_EXISTS = "TestGraphqlCubeOntoExistsUser";
+  private static final String PARENT_AGG_CHILD_VIEWER = "TestGraphqlCubeParentAggChildViewerUser";
+  private static final String SECRET = "secret";
+
+  private static void createOntologyEdgeSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_ONTO);
+    Schema schema = database.createSchema(SCHEMA_NAME_ONTO);
+    schema.create(
+        table(
+            "Plain",
+            column(NAME).setPkey(),
+            column(SECRET),
+            column("peer").setType(REF).setRefTable("Plain")),
+        table("Terms").setTableType(TableType.ONTOLOGIES));
+    schema.create(table("RareTerm", column(SECRET)).setInheritName("Terms"));
+    schema.getTable("Terms").getMetadata().add(column("owner").setType(REF).setRefTable("Plain"));
+    schema.create(
+        table(
+            "Things",
+            column("id").setPkey(),
+            column(KIND).setType(ENUM).setAllowedValues("a", "b"),
+            column("plains").setType(ONTOLOGY_ARRAY).setRefTable("Plain"),
+            column("term").setType(ONTOLOGY).setRefTable("Terms")));
+    schema.getTable("Plain").insert(row(NAME, "n1", SECRET, "s1"), row(NAME, "n2", SECRET, "s2"));
+    schema.getTable("Terms").insert(row(NAME, "t1", "owner", "n1"));
+    schema.getTable("RareTerm").insert(row(NAME, "rare1", SECRET, "top secret", "parent", "t1"));
+    schema
+        .getTable("Things")
+        .insert(
+            row("id", "a", KIND, "a", "plains", "n1", "term", "t1"),
+            row("id", "b", KIND, "b", "plains", "n2", "term", "t1"));
+    schema.addMember(new Username(ONTO_EXISTS), "Exists");
+  }
+
+  private static void createInheritanceAcrossSchemas() {
+    database.dropSchemaIfExists(SCHEMA_NAME_CHILD);
+    database.dropSchemaIfExists(SCHEMA_NAME_PARENT);
+    Schema parent = database.createSchema(SCHEMA_NAME_PARENT);
+    Schema child = database.createSchema(SCHEMA_NAME_CHILD);
+    parent.create(
+        table(
+            "Person",
+            column("id").setPkey(),
+            column("sex").setType(ENUM).setAllowedValues("f", "m")));
+    child.create(
+        table("Employee", column("dept").setType(ENUM).setAllowedValues("x", "y"))
+            .setImportSchema(parent.getName())
+            .setInheritName("Person"));
+    child.getTable("Employee").insert(row("id", "e0", "sex", "f", "dept", "x"));
+    parent.addMember(new Username(PARENT_AGG_CHILD_VIEWER), AGGREGATOR);
+    child.addMember(new Username(PARENT_AGG_CHILD_VIEWER), "Viewer");
+  }
+
+  @Test
+  void anOntologyTable_givesExactCountsPerAnyOfItsColumnsAtCount() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          JsonNode groups =
+              execute(graphql, "{Animals_cube{_count diagnosis{name label}}}").get(ANIMALS_CUBE);
+          assertEquals(2, groups.size());
+          assertEquals("Influenza", groups.at("/0/diagnosis/label").asText());
+          assertEquals(50, groups.at("/0/_count").asInt());
+          assertEquals(4, groups.at("/1/_count").asInt());
+        });
+  }
+
+  @Test
+  void anOntologyTable_doesNotLowerTheLevelAtExists() throws IOException {
+    asUser(
+        USER_EXISTS,
+        graphql ->
+            assertEquals(
+                "Influenza",
+                execute(graphql, "{Animals_cube{_exists diagnosis{name label}}}")
+                    .at("/Animals_cube/0/diagnosis/label")
+                    .asText()));
+    asOnto(graphql -> assertNotNull(execute(graphql, "{Things_cube{_exists term{name label}}}")));
+  }
+
+  @Test
+  void aSubtreeOperator_worksInANodeFilterAtExists() throws IOException {
+    asOneUser(
+        ONE_EXISTS_ANIMALS,
+        graphql -> {
+          JsonNode terms =
+              execute(
+                      graphql,
+                      "{Visits_cube{_exists reason(filter:{_match_any_including_children:[\"care\"]}){name}}}")
+                  .get("Visits_cube");
+          assertTrue(terms.toString().contains("checkup"), terms.toString());
+          assertTrue(
+              execute(
+                      graphql,
+                      "{Visits_cube(filter:{reason:{_match_any_including_parents:[\"checkup\"]}}){_exists}}")
+                  .at("/Visits_cube/0/_exists")
+                  .asBoolean());
+        });
+  }
+
+  private static void asOnto(AsUser body) throws IOException {
+    asUser(SCHEMA_NAME_ONTO, ONTO_EXISTS, body);
+  }
+
+  @Test
+  void aColumnOfADataSubclassOfAnOntology_countsTheSubclass_inASelection() throws IOException {
+    asOnto(
+        graphql ->
+            assertRefusedBecauseOf(
+                graphql,
+                "RareTerm",
+                "EXISTS",
+                "{Terms_cube{_exists parent{name secret}}}",
+                "{Terms_cube{_exists children{name secret}}}"));
+  }
+
+  @Test
+  void aColumnOfADataSubclassOfAnOntology_countsTheSubclass_inAFilter() throws IOException {
+    asOnto(
+        graphql ->
+            assertRefusedBecauseOf(
+                graphql,
+                "RareTerm",
+                "EXISTS",
+                "{Terms_cube(filter:{secret:{like:\"top\"}}){_exists}}"));
+  }
+
+  @Test
+  void anOntologyColumnThatPointsAtADataTable_takesNoKeyFilterBelowViewer() throws IOException {
+    asOnto(
+        graphql ->
+            assertRefused(
+                graphql, "{Things_cube(filter:{plains:{_match_all:[\"n1\"]}}){_exists kind}}"));
+  }
+
+  @Test
+  void aLinkOutOfAnOntologyTable_touchesItsTarget() throws IOException {
+    asOnto(graphql -> assertRefused(graphql, "{Things_cube{_exists term{owner{name}}}}"));
+  }
+
+  @Test
+  void aColumnInheritedFromAnotherSchema_countsTheSuperclassTable() throws IOException {
+    asUser(
+        SCHEMA_NAME_CHILD,
+        PARENT_AGG_CHILD_VIEWER,
+        graphql ->
+            assertRefusedBecauseOf(
+                graphql,
+                "Person",
+                "AGGREGATOR",
+                "{Employee_cube(filter:{id:{equals:\"e0\"}}){_count sex}}"));
+  }
+
+  @Test
+  void belowViewer_aNumericKeyHasNoSumAndNoAverage() throws IOException {
+    asOneUser(
+        ONE_COUNT,
+        graphql -> {
+          assertRefused(
+              graphql, "{Items_cube{kind _count _sum{nr}}}", "{Items_cube{kind _count _avg{nr}}}");
+          assertEquals(2, execute(graphql, "{Items_cube{kind _count}}").get("Items_cube").size());
+        });
+  }
+
+  @Test
+  void belowViewer_anEnumKeyIsNeitherADimensionNorAFilter() throws IOException {
+    asOneUser(
+        ONE_COUNT,
+        graphql ->
+            assertRefused(
+                graphql,
+                "{Sizes_cube{_exists size}}",
+                "{Sizes_cube(filter:{size:{equals:\"small\"}}){_exists}}"));
+  }
+
+  @Test
+  void belowCount_aFilterThatLeavesFewerThanTenRoots_answersNothingWhateverIsSelected()
+      throws IOException {
+    String few = "{Animals_cube(filter:{kind:{equals:\"cat\"}}){_exists visits{urgency}}}";
+    String dimensionless = "{Animals_cube(filter:{kind:{equals:\"cat\"}}){_exists}}";
+    String ten = "{Animals_cube(filter:{kind:{equals:\"dog\"}}){_exists}}";
+    for (String user : List.of(USER_EXISTS, USER_RANGE, USER_AGGREGATOR)) {
+      asUser(
+          user,
+          graphql -> {
+            assertEquals(0, execute(graphql, few).get(ANIMALS_CUBE).size(), user);
+            assertEquals(0, execute(graphql, dimensionless).get(ANIMALS_CUBE).size(), user);
+            assertEquals(1, execute(graphql, ten).get(ANIMALS_CUBE).size(), user);
+          });
+    }
+    asUser(
+        USER_COUNT,
+        graphql -> assertEquals(1, execute(graphql, dimensionless).get(ANIMALS_CUBE).size()));
   }
 
   private static boolean isNothing(JsonNode node) {

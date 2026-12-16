@@ -3,6 +3,7 @@ package org.molgenis.emx2.sql;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
@@ -15,8 +16,9 @@ import org.molgenis.emx2.TableType;
  * the GraphQL type of one, ask this class and nothing else.
  *
  * <p>At Viewer a node offers every dimension and label. Below Viewer it offers ontologies, enums,
- * booleans and bins, no label, and so never groups by row identity. The term name of an ontology
- * table is a value dimension at every level.
+ * booleans and bins, no label, and so never groups by row identity: a primary key is never a
+ * dimension, a filter or a measure there. A column counts the table that owns it. An ontology table
+ * never counts and offers all its columns at every level; a link out of it counts its target.
  */
 public final class CubeGrant {
 
@@ -102,11 +104,6 @@ public final class CubeGrant {
     return of(database, table, cap, touched);
   }
 
-  /** The tables the query reads through the grants made from this one, and their lowest level. */
-  public Touched touched() {
-    return touched;
-  }
-
   /** The grant on the node a link leads to, which touches its table; null when not offered. */
   public CubeGrant child(Database database, Column link) {
     return of(database, link.getRefTable(), cap, touched);
@@ -117,8 +114,44 @@ public final class CubeGrant {
     if (!own.isAtLeast(Level.EXISTS)) {
       return null;
     }
-    touched.add(table, own);
+    if (!isOntology(table)) {
+      touched.add(table, own);
+    }
     return new CubeGrant(own, cap, touched);
+  }
+
+  public static boolean isOntology(TableMetadata table) {
+    return table.getTableType() == TableType.ONTOLOGIES;
+  }
+
+  /**
+   * A column counts the table that owns it, which an inherited column does not share with its node.
+   */
+  public void reads(Database database, Column column) {
+    TableMetadata owner = column.getTable();
+    if (owner == null || isOntology(owner)) {
+      return;
+    }
+    Level own = levelOf(database, owner);
+    if (!own.isAtLeast(Level.EXISTS)) {
+      throw new MolgenisException(
+          "Cube failed: column "
+              + column.getName()
+              + " needs EXISTS permission on table "
+              + owner.getTableName());
+    }
+    touched.add(owner, own);
+  }
+
+  /** Below Viewer a primary key is row identity, so it reads as a label, which needs Viewer. */
+  public SqlCubeQuery.Kind kindAt(Column column) {
+    if (level != Level.VIEWER
+        && column.isPrimaryKey()
+        && !column.isReference()
+        && !isOntology(column.getTable())) {
+      return SqlCubeQuery.Kind.LABEL;
+    }
+    return SqlCubeQuery.kindOf(column);
   }
 
   public Level level() {
@@ -141,7 +174,7 @@ public final class CubeGrant {
   /** Sum and average of a binned column give exact values, so they need Viewer. */
   public boolean offersMeasureOf(Column column) {
     return column.getColumnType().isNumericType()
-        && (level == Level.VIEWER || CubeBins.of(column) == null);
+        && (level == Level.VIEWER || CubeBins.of(column) == null && !column.isPrimaryKey());
   }
 
   /** Viewer takes any filter, also a search. */
@@ -149,9 +182,8 @@ public final class CubeGrant {
     return level == Level.VIEWER;
   }
 
-  /** A label, a key and a string need Viewer; the term name of an ontology is a dimension. */
+  /** A label, a key and a string need Viewer, except in an ontology table. */
   public boolean offersLabel(Column column) {
-    return level == Level.VIEWER
-        || column.getTable().getTableType() == TableType.ONTOLOGIES && column.getKey() == 1;
+    return level == Level.VIEWER || isOntology(column.getTable());
   }
 }
