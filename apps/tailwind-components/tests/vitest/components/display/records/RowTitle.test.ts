@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import RowTitle from "../../../../../app/components/display/records/RowTitle.vue";
+import ShowMore from "../../../../../app/components/ShowMore.vue";
 import type { IColumn, IRow } from "../../../../../../metadata-utils/src/types";
 
 const nameColumn: IColumn = {
@@ -96,8 +97,23 @@ describe("records/RowTitle.vue", () => {
       expect(wrapper.find("a").exists()).toBe(false);
     }
   );
+  it("opens the row through a button around a TEXT title, with no show-more button inside", async () => {
+    const rowClick = vi.fn();
+    const row = { v: "name for test network1" };
+    const wrapper = mountTitle({
+      row,
+      column: { id: "v", label: "V", columnType: "TEXT" },
+      rowClick,
+    });
+
+    expect(wrapper.findAll("button")).toHaveLength(1);
+    expect(wrapper.findComponent(ShowMore).exists()).toBe(false);
+    expect(wrapper.get("button").text()).toBe("name for test network1");
+    await wrapper.get("button").trigger("click");
+    expect(rowClick).toHaveBeenCalledWith(row);
+  });
+
   it.each<[IColumn["columnType"], IRow["v"]]>([
-    ["TEXT", "long text"],
     ["STRING_ARRAY", ["a", "b"]],
     ["ONTOLOGY", { name: "term" }],
     ["HYPERLINK", "https://x.org"],

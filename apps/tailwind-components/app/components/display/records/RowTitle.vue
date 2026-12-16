@@ -18,6 +18,7 @@ const PLAIN_TEXT_TYPES = new Set([
   "BOOL",
   "DATE",
   "DATETIME",
+  "TEXT",
 ]);
 
 const props = defineProps<{
@@ -34,6 +35,13 @@ defineEmits<{
 
 const value = computed(() => props.row[props.column.id]);
 
+// A TEXT title shows as plain text, so no show-more button sits inside the title's link or button.
+const titleColumn = computed<IColumn>(() =>
+  props.column.columnType === "TEXT"
+    ? { ...props.column, columnType: "STRING" }
+    : props.column
+);
+
 // Other types render their own link or button, which cannot sit inside another one.
 const wrappable = computed(
   () =>
@@ -43,7 +51,7 @@ const wrappable = computed(
 
 <template>
   <NuxtLink v-if="wrappable && linkTo" :to="linkTo(row)" :class="linkClass">
-    <ValueEMX2 :metadata="column" :data="value" />
+    <ValueEMX2 :metadata="titleColumn" :data="value" />
   </NuxtLink>
   <button
     v-else-if="wrappable && rowClick"
@@ -52,7 +60,7 @@ const wrappable = computed(
     :class="linkClass"
     @click="rowClick(row)"
   >
-    <ValueEMX2 :metadata="column" :data="value" />
+    <ValueEMX2 :metadata="titleColumn" :data="value" />
   </button>
   <ValueEMX2
     v-else
