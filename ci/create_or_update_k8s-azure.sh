@@ -76,7 +76,7 @@ helm upgrade --install ${NAME} ./helm-chart --namespace ${NAME} \
 --set oidc.client_secret=${OIDC_SECRET} \
 --set oidc.client_name=${NAME} \
 --set oidc.discovery_url=${OIDC_DISCOVERYURL} \
---set oidc.callback_url=https://${NAME}.dev.molgenis.org \
+--set oidc.callback_url="https://${NAME}.dev.molgenis.org\,https://${CATALOGUE}.dev.molgenis.org" \
 --set metrics.enabled=true \
 --set service.url=https://${NAME}.dev.molgenis.org \
 --set image.resourceLimitMemory=${IMAGE_RESOURCE_LIMIT_MEMORY} \
