@@ -61,6 +61,7 @@
 
   --border-width-theme: 0px;
 
+  --text-color-form-required: var(--text-color-title-contrast);
   --text-color-input-description: var(--color-black);
   --border-color-button-primary: var(--color-orange-500);
   --border-color-button-primary-hover: var(--color-orange-200);
