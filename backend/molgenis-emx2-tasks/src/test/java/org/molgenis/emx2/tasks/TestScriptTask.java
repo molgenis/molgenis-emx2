@@ -322,6 +322,49 @@ print('unreachable')
         runToEnd(taskService, taskService.getScript("adminNamesOther").asCronRun()).getStatus());
   }
 
+  @Test
+  void aScheduledRunGetsTheParametersOfItsRow() throws InterruptedException {
+    TaskServiceInDatabase taskService =
+        serviceWithPythonRow("_cronParameters", "--from row", "['--from row']");
+    assertEquals(COMPLETED, firstScheduledRun(taskService, "checksArguments"));
+  }
+
+  @Test
+  void aCronRunOfARowWithoutParametersGetsNoArgument() throws InterruptedException {
+    TaskServiceInDatabase taskService = serviceWithPythonRow("_cronNoParameters", null, "[]");
+    assertEquals(
+        COMPLETED,
+        runToEnd(taskService, taskService.getScript("checksArguments").asCronRun()).getStatus());
+  }
+
+  private static TaskServiceInDatabase serviceWithPythonRow(
+      String suffix, String parameters, String expectedArguments) {
+    String schemaName = TestScriptTask.class.getSimpleName() + suffix;
+    SqlDatabase database = new SqlDatabase(true);
+    database.becomeAdmin();
+    database.dropCreateSchema(schemaName);
+    TaskServiceInDatabase taskService = new TaskServiceInDatabase(schemaName, () -> null);
+    database.clearCache();
+    database
+        .getSchema(schemaName)
+        .getTable("Scripts")
+        .insert(
+            row(
+                "name",
+                "checksArguments",
+                "type",
+                "python",
+                "script",
+                "import sys\nsys.exit(0 if sys.argv[1:] == " + expectedArguments + " else 1)",
+                "parameters",
+                parameters,
+                "cronUser",
+                "admin",
+                "cron",
+                "0/1 * * * * ?"));
+    return taskService;
+  }
+
   private static TaskStatus firstScheduledRun(TaskServiceInDatabase taskService, String name)
       throws InterruptedException {
     TaskServiceScheduler scheduler = new TaskServiceScheduler(taskService);
