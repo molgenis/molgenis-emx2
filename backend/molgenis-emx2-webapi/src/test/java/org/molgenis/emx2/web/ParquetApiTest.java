@@ -31,6 +31,7 @@ class ParquetApiTest extends ApiTestBase {
 
   private static final String SCHEMA_NAME = ParquetApiTest.class.getSimpleName();
   private static final String TABLE_NAME = "Animals";
+  private static final Username VIEWER = new Username("parquetapi_viewer");
   private Schema schema;
 
   @TempDir Path downloadDir;
@@ -252,6 +253,43 @@ class ParquetApiTest extends ApiTestBase {
 
       assertEquals(400, response.getStatusCode());
       assertTrue(response.getBody().asString().contains("Schema " + SCHEMA_NAME + " unknown"));
+      CompareTools.assertEquals(
+          List.of(row("name", "cat", "legs", 4), row("name", "bird", "legs", 2)), storedRows());
+    }
+
+    @Test
+    void shouldKeepOmittedColumnsInUpdateMode() throws IOException {
+      Response response =
+          given()
+              .sessionId(sessionId)
+              .queryParam("mode", "update")
+              .body(parquetBytes(row("name", "bird")))
+              .when()
+              .post("/" + SCHEMA_NAME + "/api/parquet/" + TABLE_NAME);
+
+      assertEquals(200, response.getStatusCode());
+      CompareTools.assertEquals(
+          List.of(row("name", "cat", "legs", 4), row("name", "bird", "legs", 2)), storedRows());
+    }
+
+    @Test
+    void shouldRejectUploadLargerThanRequestLimit() {
+      byte[] body = new byte[Math.toIntExact(MolgenisWebservice.MAX_REQUEST_SIZE) + 1];
+
+      Response response = post("/" + SCHEMA_NAME + "/api/parquet/" + TABLE_NAME, body);
+
+      assertEquals(413, response.getStatusCode());
+    }
+
+    @Test
+    void shouldRejectUploadFromViewer() throws IOException {
+      database.setUserPassword(VIEWER, VIEWER.value());
+      schema.addMember(VIEWER, Privileges.VIEWER.toString());
+      login(VIEWER, VIEWER.value());
+
+      Response response = upload(row("name", "spider", "legs", 8));
+
+      assertEquals(400, response.getStatusCode());
       CompareTools.assertEquals(
           List.of(row("name", "cat", "legs", 4), row("name", "bird", "legs", 2)), storedRows());
     }

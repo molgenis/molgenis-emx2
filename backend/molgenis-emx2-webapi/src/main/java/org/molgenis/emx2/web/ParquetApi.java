@@ -68,10 +68,10 @@ public final class ParquetApi {
     Table table = MolgenisWebservice.getTableByIdOrName(ctx);
 
     try (TempFile tmp = new TempFile(table.getName() + PARQUET_EXTENSION)) {
-      Files.copy(ctx.bodyInputStream(), tmp.get());
+      Files.write(tmp.get(), ctx.bodyAsBytes());
       TableStore store =
           new TableStoreForParquet(tmp.get().getParent(), table.getSchema().getMetadata());
-      ImportTableTask task = new ImportTableTask(store, table, false, UpdateMode.DEFAULT_MODE);
+      ImportTableTask task = new ImportTableTask(store, table, false, ApiUtils.getUpdateMode(ctx));
       task.run();
 
       ctx.status(200);
