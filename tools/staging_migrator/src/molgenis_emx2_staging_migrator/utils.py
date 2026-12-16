@@ -53,9 +53,10 @@ def process_contacts(contacts: pd.DataFrame, resources: pd.DataFrame) -> pd.Data
     """
 
     def set_delete(row: pd.Series):
-        if not isinstance(row['email'], str) or ('@' not in row['email']):
-            return True
-        return False
+        """
+        Valid email address is a string and contains '@'. Set delete if false.
+        """
+        return not (isinstance(row['email'], str) and ('@'  in row['email']))
 
     # Remove rows without any data consent
     contacts['mg_delete'] = contacts.apply(set_delete, axis=1)
