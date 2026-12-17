@@ -45,7 +45,7 @@ function schemaRolesResponse() {
 let scope = effectScope();
 
 /** Runs the composable in a scope, like a component does, so its watchers stop after each test. */
-function useSchemaPermissions(schemaId: MaybeRefOrGetter<string>) {
+function useSchemaPermissions(schemaId: MaybeRefOrGetter<string | undefined>) {
   return scope.run(() => useSchemaPermissionsOutsideScope(schemaId))!;
 }
 
@@ -116,6 +116,14 @@ describe("useSchemaPermissions", () => {
 
     expect(permissions.canManage.value).toBe(true);
     expect(permissions.rowLevelRoles.value).toEqual(["DragonKeeper"]);
+  });
+
+  it("should provide no permissions without a schema", async () => {
+    const permissions = await useSchemaPermissions(undefined);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(permissions.roles.value).toEqual([]);
+    expect(permissions.tablePermissions.value).toEqual([]);
   });
 
   it("should share one request between callers of the same schema", async () => {

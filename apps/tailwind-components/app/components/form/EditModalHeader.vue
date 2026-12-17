@@ -6,7 +6,7 @@ import type {
   IInputValue,
   IInputValueLabel,
 } from "../../../../metadata-utils/src/types";
-import { useSession } from "../../composables/useSession";
+import { useSchemaPermissions } from "../../composables/useSchemaPermissions";
 
 const GLOBAL_ROLE: string = "Global";
 
@@ -17,12 +17,10 @@ const { formValues, tableId, schemaId } = defineProps<{
   isInsert: boolean;
 }>();
 
-const session = await useSession();
-await session.loadPermissionsForSchema(schemaId);
-await session.loadSchemaPermissions(schemaId);
-
-const roles = computed<string[]>(() => session.getRowLevelRoles(schemaId));
-const showRoles = computed(() => session.showRolesForTable(schemaId, tableId));
+const { rowLevelRoles: roles, showRolesForTable } = await useSchemaPermissions(
+  () => schemaId
+);
+const showRoles = computed(() => showRolesForTable(tableId));
 const selectedRole = ref<string>(getSelectedRole());
 
 function onUpdateSelectedRole(newRole?: IInputValue | IInputValueLabel | null) {

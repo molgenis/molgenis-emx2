@@ -27,6 +27,7 @@ import {
   addComponent,
 } from "../../../../../tailwind-components/app/utils/cms/add.ts";
 
+import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
 
 import type { Crumb } from "../../../../../tailwind-components/types/types";
@@ -54,13 +55,10 @@ const visible = defineModel<boolean>("visible");
 const showStatusModal = ref<boolean>(false);
 const statusModalMessage = ref<string>();
 
-const { isAdmin, session, loadPermissionsForSchema } = await useSession();
-await loadPermissionsForSchema(schema);
+const { isAdmin } = await useSession();
+const { hasRole } = await useSchemaPermissions(schema);
 const enableEditing = computed(() => {
-  return (
-    session.value?.roles?.[schema as string]?.includes("Manager") ||
-    isAdmin.value
-  );
+  return hasRole("Manager") || isAdmin.value;
 });
 
 const { data, refresh, error } = useAsyncData(

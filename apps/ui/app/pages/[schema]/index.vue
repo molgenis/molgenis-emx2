@@ -14,7 +14,7 @@ import TableCell from "../../../../tailwind-components/app/components/TableCell.
 import TableHead from "../../../../tailwind-components/app/components/TableHead.vue";
 import TableHeadRow from "../../../../tailwind-components/app/components/TableHeadRow.vue";
 import TableRow from "../../../../tailwind-components/app/components/TableRow.vue";
-import { useSession } from "../../../../tailwind-components/app/composables/useSession";
+import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
 import type { Crumb } from "../../../../tailwind-components/types/types";
 
 definePageMeta({
@@ -72,21 +72,12 @@ const ontologies = computed<ITableMetaData[]>(
       ) ?? []
 );
 
-const {
-  getTablePermissionsForSession,
-  getTablePermissionForSession,
-  loadPermissionsForSchema,
-} = await useSession();
-await loadPermissionsForSchema(schema);
+const { getTablePermission } = await useSchemaPermissions(schema);
 
-// no permissions at all means the backend did not supply them; fall back to
-// showing every table rather than ghosting the whole list
-// empty permissions means the user has no access to any tables, so ghost all but ontologies
+// without a permission for a table the user cannot view it, so ghost all but ontologies
 function canViewTable(table: ITableMetaData): boolean {
-  if (!getTablePermissionsForSession(schema)) return true;
   return (
-    getTablePermissionForSession(schema, table.id)?.canView ||
-    table.tableType === "ONTOLOGIES"
+    getTablePermission(table.id)?.canView || table.tableType === "ONTOLOGIES"
   );
 }
 

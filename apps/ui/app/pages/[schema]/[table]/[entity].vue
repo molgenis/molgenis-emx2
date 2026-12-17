@@ -19,6 +19,7 @@ import fetchRowData, {
   RowNotFoundError,
 } from "../../../../../tailwind-components/app/composables/fetchRowData";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
+import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
 import { DATA_NOT_FOUND_ERROR } from "../../../../../tailwind-components/app/utils/constants";
@@ -50,8 +51,8 @@ try {
   // If the query parameter is malformed JSON, fall back to an empty object
   entityKeysObject = {};
 }
-const { isAdmin, session, loadPermissionsForSchema } = await useSession();
-await loadPermissionsForSchema(schemaId);
+const { isAdmin } = await useSession();
+const schemaPermissions = await useSchemaPermissions(schemaId);
 
 async function fetchUrlRow(): Promise<IRow> {
   try {
@@ -145,8 +146,7 @@ function afterEditClosed() {
 }
 
 const { canUpdate, canDelete, isRowLevel, userRoles } = useTablePermission(
-  session,
-  schemaId,
+  schemaPermissions,
   tableId,
   urlTable.value.tableType
 );

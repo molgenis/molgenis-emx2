@@ -263,7 +263,7 @@ import DeleteModal from "../form/DeleteModal.vue";
 import EditModal from "../form/EditModal.vue";
 
 import { useAsyncData } from "nuxt/app";
-import { useSession } from "../../composables/useSession";
+import { useSchemaPermissions } from "../../composables/useSchemaPermissions";
 import constants from "../../utils/constants";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -338,8 +338,7 @@ const settings = defineModel<ITableSettings>("settings", {
   }),
 });
 
-const { showRolesForTable, loadPermissionsForSchema } = await useSession();
-await loadPermissionsForSchema(props.schemaId);
+const { showRolesForTable } = await useSchemaPermissions(() => props.schemaId);
 
 const fetchSettingsKey = computed(() =>
   JSON.stringify({
@@ -533,7 +532,7 @@ const showDraftColumn = computed(() =>
 
 const showRolesColumn = computed(() => {
   return (
-    showRolesForTable(props.schemaId, props.tableId) &&
+    showRolesForTable(props.tableId) &&
     rows.value.some((row: TableRow) => row.mg_roles?.length)
   );
 });

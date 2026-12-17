@@ -15,14 +15,22 @@ import {
  * when the schema changes or another user signs in.
  *
  * Components that ask for the same schema share one request and one result.
+ * Without a schema, for example on the list of databases, it provides no permissions.
  */
-export async function useSchemaPermissions(schemaId: MaybeRefOrGetter<string>) {
+export async function useSchemaPermissions(
+  schemaId: MaybeRefOrGetter<string | undefined>
+) {
   // read before any await, so that useAsyncData still has the component context
   const session = useState<ISession | null>("session", () => null);
 
   const { data, error, pending, refresh } = await useAsyncData(
-    () => `schema-permissions:${toValue(schemaId)}`,
-    () => fetchSchemaPermissions(toValue(schemaId)),
+    () => `schema-permissions:${toValue(schemaId) ?? ""}`,
+    () => {
+      const id = toValue(schemaId);
+      return id
+        ? fetchSchemaPermissions(id)
+        : Promise.resolve(emptySchemaPermissions());
+    },
     {
       default: emptySchemaPermissions,
       dedupe: "defer",
@@ -66,3 +74,7 @@ export async function useSchemaPermissions(schemaId: MaybeRefOrGetter<string>) {
     refresh,
   };
 }
+
+export type SchemaPermissions = Awaited<
+  ReturnType<typeof useSchemaPermissions>
+>;
