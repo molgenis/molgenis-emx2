@@ -13,7 +13,7 @@ services:
       - bash
       - -c
       - |
-        docker-entrypoint.sh postgres &
+        docker-entrypoint.sh postgres -c shared_buffers=256MB -c max_locks_per_transaction=1024 &
         until pg_isready -U postgres; do
           echo 'Waiting for PostgreSQL to be ready...';
           sleep 2;
@@ -22,7 +22,6 @@ services:
         psql -U postgres -d postgres -c "CREATE USER molgenis WITH LOGIN NOSUPERUSER INHERIT CREATEROLE ENCRYPTED PASSWORD 'molgenis';"
         psql -U postgres -d postgres -c "GRANT ALL PRIVILEGES ON DATABASE molgenis TO molgenis;"
         wait
-      - c 'shared_buffers=256MB' -c 'max_locks_per_transaction=1024'
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"]
       interval: 5s
