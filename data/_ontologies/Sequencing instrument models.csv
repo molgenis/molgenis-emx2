@@ -15,7 +15,7 @@ Illumina HiSeq 1000,,Illumina HiSeq 1000,OBI,2022,http://purl.obolibrary.org/obo
 Illumina HiSeq 2000,,Illumina HiSeq 2000,OBI,2001,http://purl.obolibrary.org/obo/OBI_0002001
 Illumina HiSeq 2500,,Illumina HiSeq 2500,OBI,2002,http://purl.obolibrary.org/obo/OBI_0002002
 Illumina HiSeq 3000,,Illumina HiSeq 3000,OBI,2048,http://purl.obolibrary.org/obo/OBI_0002048
-Illumina HiSeq 4000,,Illumina HiSeq 4000,OBI,2049,http://purl.obolibrary.org/obo/OBI_0002049
+Illumina HiSeq 4000,"erdera,RNA",Illumina HiSeq 4000,OBI,2049,http://purl.obolibrary.org/obo/OBI_0002049
 Illumina HiSeq Sequencer,,Illumina HiSeq Sequencer,GENEPIO,1939,http://purl.obolibrary.org/obo/GENEPIO_0001939
 Illumina HiSeq X Five,,Illumina HiSeq X Five,FG,4,https://w3id.org/fair-genomes/resource/FG_0000004
 Illumina HiSeq X Ten,,Illumina HiSeq X Ten,FG,5,https://w3id.org/fair-genomes/resource/FG_0000005
@@ -29,6 +29,7 @@ Illumina NextSeq 550,,Illumina NextSeq 550,FG,8,https://w3id.org/fair-genomes/re
 Illumina NextSeq 550Dx,,Illumina NextSeq 550Dx,FG,12,https://w3id.org/fair-genomes/resource/FG_0000012
 Illumina NovaSeq 6000,"erdera,RNA",Illumina NovaSeq 6000,FG,10,https://w3id.org/fair-genomes/resource/FG_0000010
 Illumina NovaSeq X,"erdera,RNA",Illumina NovaSeq X,OBI,OBI_0003663,http://purl.obolibrary.org/obo/OBI_0003663
+Illumina NovaSeq X Plus,"erdera,RNA",Illumina NovaSeq X Plus,OBI,OBI_0003664,http://purl.obolibrary.org/obo/OBI_0003664
 Ion Torrent PGM,,Ion Torrent PGM,GENEPIO,1935,http://purl.obolibrary.org/obo/GENEPIO_0001935
 IonTorrent,,,,,
 Li-Cor 4300 DNA Analysis System,,Li-Cor 4300 DNA Analysis System,OBI,710,http://purl.obolibrary.org/obo/OBI_0000710
