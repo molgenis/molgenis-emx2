@@ -11,7 +11,7 @@ import type {
 } from "../../../../../tailwind-components/types/types";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
 import { useRoute, useRouter } from "#app/composables/router";
-import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
+import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
 import Message from "../../../../../tailwind-components/app/components/Message.vue";
 import { watch } from "vue";
@@ -141,10 +141,9 @@ const currentBreadCrumb = computed(
 
 watch(tableSettings, handleSettingsUpdate, { deep: true });
 
-const { session, loadPermissionsForSchema } = await useSession();
-await loadPermissionsForSchema(schemaId);
+const schemaPermissions = await useSchemaPermissions(schemaId);
 const { canView, canInsert, canUpdate, canDelete, isRowLevel, userRoles } =
-  useTablePermission(session, schemaId, tableId, tableMetadata.tableType);
+  useTablePermission(schemaPermissions, tableId, tableMetadata.tableType);
 const enableFilters = true;
 </script>
 <template>

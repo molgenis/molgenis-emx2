@@ -9,6 +9,7 @@ import BreadCrumbs from "../../../../../../tailwind-components/app/components/Br
 import ConfigurablePage from "../../../../../../tailwind-components/app/components/cms/ConfigurablePage.vue";
 import { getPage } from "../../../../../../tailwind-components/app/utils/cms";
 
+import { useSchemaPermissions } from "../../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../../tailwind-components/app/composables/useSession";
 
 import type { Crumb } from "../../../../../../tailwind-components/types/types";
@@ -30,13 +31,10 @@ const crumbs: Crumb[] = [
   { label: "edit", url: "" },
 ];
 
-const { isAdmin, session, loadPermissionsForSchema } = await useSession();
-await loadPermissionsForSchema(schema);
+const { isAdmin } = await useSession();
+const { hasRole } = await useSchemaPermissions(schema);
 const enableEditing = computed(() => {
-  return (
-    session.value?.roles?.[schema as string]?.includes("Manager") ||
-    isAdmin.value
-  );
+  return hasRole("Manager") || isAdmin.value;
 });
 
 async function updatePage() {
@@ -52,8 +50,8 @@ async function updatePage() {
     <bread-crumbs align="left" :crumbs="crumbs" class="my-5" />
   </Container>
   <ConfigurablePage
-    :content="(pageData.page as IConfigurablePages)"
-    :metadata="(pageData.metadata as ITableMetaData[])"
+    :content="pageData.page as IConfigurablePages"
+    :metadata="pageData.metadata as ITableMetaData[]"
     :is-editable="enableEditing"
     :schema="schema || ''"
     @updatePage="updatePage"

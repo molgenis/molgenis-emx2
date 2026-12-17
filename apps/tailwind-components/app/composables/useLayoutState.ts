@@ -1,5 +1,6 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "#app/composables/router";
+import { useSchemaPermissions } from "../composables/useSchemaPermissions";
 import { useSession } from "../composables/useSession";
 import { useLogo } from "../composables/useLogo";
 import { useLayoutHead } from "./useLayoutHead";
@@ -8,10 +9,11 @@ import { useLayoutMenu } from "./useLayoutMenu";
 export async function useLayoutState() {
   const route = useRoute();
   const schema = computed(() => route.params.schema as string);
-  const { session, signOut, loadPermissionsForSchema } = await useSession();
-  if (schema.value) {
-    await loadPermissionsForSchema(schema.value);
-  }
+  // start both before awaiting, so that useAsyncData still has the component context
+  const [{ session, isAdmin, signOut }, { roles }] = await Promise.all([
+    useSession(),
+    useSchemaPermissions(schema),
+  ]);
   const logoUrl = ref<string | undefined>(undefined);
 
   watch(
@@ -22,14 +24,6 @@ export async function useLayoutState() {
     { immediate: true }
   );
 
-  watch(schema, (currentSchema) => {
-    if (currentSchema) {
-      loadPermissionsForSchema(currentSchema).catch((error) => {
-        console.error("Error loading permissions for schema", error);
-      });
-    }
-  });
-
   useLayoutHead(route);
 
   const isSignedIn = computed(
@@ -37,7 +31,8 @@ export async function useLayoutState() {
   );
   const { menuItems, userMenuItems, mobileMenuItems } = await useLayoutMenu(
     schema,
-    session
+    isAdmin,
+    roles
   );
 
   return {
