@@ -16,11 +16,8 @@ import org.molgenis.emx2.fuzz.model.FuzzColumn;
 import org.molgenis.emx2.fuzz.model.FuzzTable;
 
 /**
- * Generates rows that fit a table, with a unique, non-null value in the key column.
- *
- * <p>Values are generated per column, plus a separate row count, and only then turned into rows.
- * That way jqwik can shrink each column and the number of rows on their own: removing a column
- * keeps the values of the others, and fewer rows is just a smaller count.
+ * Generates rows per column plus a row count, so each shrinks on its own (see {@link
+ * FuzzCaseGenerator}). Key values are unique and never null.
  */
 public final class DataRowGenerator {
 
@@ -28,7 +25,7 @@ public final class DataRowGenerator {
   private static final int MAX_STRING_LENGTH = 50;
   private static final double NULL_PROBABILITY = 0.1;
 
-  // Strings leave out the NUL character, which PostgresSQL cannot store in text
+  // PostgreSQL cannot store the NUL character in text
   public static final char FORBIDDEN_CHAR = '\u0000';
 
   private DataRowGenerator() {}
@@ -48,12 +45,12 @@ public final class DataRowGenerator {
         .as((values, rowCount) -> toRows(table, values, rowCount));
   }
 
-  /** Unique, non-null values for a key column; as many as rows can have. */
+  /** Their number limits the number of rows. */
   static Arbitrary<List<Object>> keyValues(ColumnType type) {
     return nonNullValues(type, true).list().uniqueElements().ofMaxSize(maxRows(type));
   }
 
-  /** Values for a non-key column, some of them null; one for every possible row. */
+  /** One value per possible row, some of them null. */
   static Arbitrary<List<Object>> values(ColumnType type) {
     return nonNullValues(type, false).injectNull(NULL_PROBABILITY).list().ofSize(MAX_ROWS);
   }
@@ -62,10 +59,7 @@ public final class DataRowGenerator {
     return Arbitraries.integers().between(0, MAX_ROWS);
   }
 
-  /**
-   * Turns per-column values into rows. The first list belongs to the key column and limits the
-   * number of rows, because its values must be unique.
-   */
+  /** The key column's values come first. */
   static List<Map<String, Object>> toRows(
       FuzzTable table, List<List<Object>> columnValues, int rowCount) {
     int rows = Math.min(rowCount, columnValues.getFirst().size());

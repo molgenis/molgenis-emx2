@@ -9,9 +9,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Gives each fuzz run its own schema names, so a schema left broken by an earlier run cannot block
- * a new one. The suffix is chosen once per JVM and kept apart from jqwik's random source, so it
- * does not change which inputs a seed generates.
+ * Schema names per run, so a schema left broken by an earlier run cannot block the next. The suffix
+ * does not use jqwik's random source, so a seed keeps generating the same inputs.
  */
 public final class SchemaNamePerRun {
 

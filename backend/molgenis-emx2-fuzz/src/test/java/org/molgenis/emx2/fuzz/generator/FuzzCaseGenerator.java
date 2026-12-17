@@ -9,13 +9,10 @@ import org.molgenis.emx2.fuzz.model.FuzzCase;
 import org.molgenis.emx2.fuzz.model.FuzzTable;
 
 /**
- * Generates fuzz cases: a table from {@link SchemaGenerator} with rows from {@link
- * DataRowGenerator}.
- *
- * <p>The key column, the other columns and the row count are generated separately and combined
- * afterwards, each column with its own values. Generating the table first and then rows for it
- * would make jqwik generate all rows anew whenever it removes a column while shrinking, so a
- * finding would keep far more rows than needed.
+ * Generates a table with rows. The key column, the other columns and the row count are generated
+ * separately and then combined, so jqwik can shrink each on its own. Generating rows for a
+ * generated table would regenerate all rows whenever a column is removed, and findings would keep
+ * far more rows than needed.
  */
 public final class FuzzCaseGenerator {
 

@@ -16,9 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Writes a Markdown report to {@code build/fuzz-findings/} for every property that fails, and logs
- * one line pointing to it. The report holds what is needed to understand and rerun the failure
- * without the console output: the seed, the shrunk and original sample, and the error.
+ * Writes a report to {@code build/fuzz-findings/} for every failing property, and logs its path.
  */
 public class WriteFindingOnFailure implements AroundPropertyHook {
 
@@ -102,7 +100,6 @@ public class WriteFindingOnFailure implements AroundPropertyHook {
     return text.toString().strip();
   }
 
-  /** The start of the error message, short enough for one log line. */
   private static String cause(PropertyExecutionResult result) {
     String message = result.throwable().map(Throwable::getMessage).orElse("no message");
     String firstLine = message.lines().findFirst().orElse("");

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Only warnings, so EMX2's logging per try does not bury the jqwik report. Use -Dlog4j2.level=INFO to see everything. -->
+<!-- Warnings only, so EMX2's logging does not bury the jqwik report. -Dlog4j2.level=INFO shows everything. -->
 <Configuration status="warn">
     <Appenders>
         <Console name="Console" target="SYSTEM_OUT">

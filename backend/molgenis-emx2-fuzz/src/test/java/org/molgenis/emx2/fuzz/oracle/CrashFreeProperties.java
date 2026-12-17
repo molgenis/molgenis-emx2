@@ -18,8 +18,8 @@ import org.molgenis.emx2.fuzz.model.FuzzCase;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 /**
- * EMX2 either accepts a fuzz case or rejects it with its own error; it never fails with an
- * exception it did not handle. The text of error messages is not checked yet.
+ * EMX2 accepts or rejects every fuzz case without an unhandled exception. Error message texts are
+ * not checked yet.
  */
 @Tag("fuzz")
 class CrashFreeProperties {

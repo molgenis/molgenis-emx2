@@ -24,9 +24,9 @@ import org.molgenis.emx2.graphql.GraphqlSessionHandlerInterface;
 import org.molgenis.emx2.tasks.TaskServiceInMemory;
 
 /**
- * Writes fuzz cases to EMX2 and reads them back through GraphQL, in-process. It executes the
- * GraphQL object from {@link GraphqlFactory} directly instead of using {@link GraphqlExecutor},
- * because the executor turns every error into a new exception with only the message text.
+ * Writes fuzz cases to EMX2 and reads them back through GraphQL, in-process. Uses {@link
+ * GraphqlFactory} directly: {@link GraphqlExecutor} turns every error into a new exception with
+ * only its message.
  */
 public class GraphqlDriver {
 
@@ -57,7 +57,7 @@ public class GraphqlDriver {
     this.schemaName = requireNonNull(schemaName);
   }
 
-  /** Drops and recreates the schema with the given table, and builds GraphQL for it. */
+  /** Drops and recreates the schema with only this table. */
   public void createSchema(FuzzTable table) {
     Schema schema = database.dropCreateSchema(schemaName);
     schema.create(toTableMetadata(table));

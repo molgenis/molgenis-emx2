@@ -13,9 +13,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.fuzz.model.FuzzColumn;
 import org.molgenis.emx2.fuzz.model.FuzzTable;
 
-/**
- * A GraphQL request the driver sent, with its result. The request is kept for the finding report.
- */
+/** A GraphQL request and its result. The request is kept for finding reports. */
 public record GraphqlResponse(String query, Map<String, Object> variables, ExecutionResult result) {
 
   public GraphqlResponse {
@@ -33,8 +31,7 @@ public record GraphqlResponse(String query, Map<String, Object> variables, Execu
   }
 
   /**
-   * Exceptions EMX2 did not handle itself. graphql-java reports those as {@link
-   * ExceptionWhileDataFetching}; a {@code MolgenisException} arrives as a different error type.
+   * Exceptions EMX2 did not handle; graphql-java wraps those in {@link ExceptionWhileDataFetching}.
    */
   public List<Throwable> unhandledExceptions() {
     List<Throwable> exceptions = new ArrayList<>();
@@ -47,8 +44,7 @@ public record GraphqlResponse(String query, Map<String, Object> variables, Execu
   }
 
   /**
-   * The rows of a read, converted back to the Java types of the model. A column missing from a
-   * returned row becomes null, so every row has a value for every column.
+   * The rows read, in the model's Java types. A column missing from a returned row becomes null.
    */
   @SuppressWarnings("unchecked")
   public List<Map<String, Object>> rows(FuzzTable table) {

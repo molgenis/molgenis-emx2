@@ -5,7 +5,7 @@ import static org.molgenis.emx2.ColumnType.DATE;
 import java.time.LocalDate;
 import org.molgenis.emx2.ColumnType;
 
-/** Converts values between the Java types of the model and the values GraphQL sends and returns. */
+/** Converts values between the model's Java types and GraphQL. */
 final class GraphqlValues {
 
   private GraphqlValues() {}

@@ -20,9 +20,8 @@ import org.molgenis.emx2.fuzz.model.FuzzTable;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 /**
- * After one round trip through EMX2 the data is stable: writing the rows that were read back into a
- * fresh schema, and reading again, gives exactly the same rows. EMX2 may convert values on the
- * first write; it must not keep changing them.
+ * Writing the rows read back from EMX2 into a fresh schema, and reading again, gives the same rows.
+ * EMX2 may convert values on the first write, but must not keep changing them.
  */
 @Tag("fuzz")
 class StableRoundTripProperties {
@@ -48,7 +47,6 @@ class StableRoundTripProperties {
     assertEquals(firstRead, secondRead);
   }
 
-  /** Writes the rows into a freshly created schema and reads them back. */
   private static List<Map<String, Object>> roundTrip(
       FuzzTable table, List<Map<String, Object>> rows) {
     driver.createSchema(table);
