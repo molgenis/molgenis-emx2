@@ -4,9 +4,16 @@ import type {
   ISession,
   ITablePermission,
   SchemaPermission,
-  TablePermission,
 } from "../../types/types";
 import { openReAuthenticationWindow } from "../utils/openReAuthenticationWindow";
+import {
+  canManageSchema as canManage,
+  fetchSchemaPermissions,
+  fetchSchemaRoles,
+  findTablePermission,
+  getRowLevelRoles as getRowLevelRolesOf,
+  isTableRowLevel as isRowLevelIn,
+} from "../utils/schemaPermissions";
 
 export const useSession = async () => {
   const router = useRouter();
@@ -28,11 +35,7 @@ export const useSession = async () => {
   }
 
   function canManageSchema(schemaId: string): boolean {
-    return (
-      isAdmin.value ||
-      hasRole(schemaId, "Owner") ||
-      hasRole(schemaId, "Manager")
-    );
+    return canManage(isAdmin.value, session.value?.roles?.[schemaId] ?? []);
   }
 
   function getTablePermissionsForSession(schemaId: string): ITablePermission[] {
@@ -40,29 +43,12 @@ export const useSession = async () => {
   }
 
   function getRowLevelRoles(schemaId: string): string[] {
-    return getRolesForSchema(schemaPermissions.value[schemaId] ?? []);
+    return getRowLevelRolesOf(schemaPermissions.value[schemaId] ?? []);
   }
 
   async function loadSchemaPermissions(schemaId: string): Promise<void> {
     if (canManageSchema(schemaId)) {
-      const response = await $fetch(`/${schemaId}/graphql`, {
-        method: "POST",
-        body: JSON.stringify({
-          query: `query {
-                    _schema {
-                      roles {
-                        name
-                        permissions {
-                          table
-                          isRowLevel
-                        }
-                      }
-                    }
-                  }`,
-        }),
-      });
-      const schemaRoles: SchemaPermission[] =
-        response?.data?._schema?.roles || [];
+      const schemaRoles: SchemaPermission[] = await fetchSchemaRoles(schemaId);
       schemaPermissions.value = {
         ...schemaPermissions.value,
         [schemaId]: schemaRoles,
@@ -75,15 +61,6 @@ export const useSession = async () => {
       method: "POST",
       body: JSON.stringify({
         query: `{_session { email, admin, token }}`,
-      }),
-    });
-  }
-
-  async function fetchPermissions(schemaId: string) {
-    return $fetch(`/${schemaId}/graphql`, {
-      method: "POST",
-      body: JSON.stringify({
-        query: `{_session { roles, tablePermissions{ name, id, canView, canInsert, canUpdate, canDelete, isRowLevel } } }`,
       }),
     });
   }
@@ -108,23 +85,28 @@ export const useSession = async () => {
     if (!session.value) {
       return;
     }
-    if (session.value.roles?.[schemaId] === undefined) {
-      const permissionsResult = await fetchPermissions(schemaId);
-      if (!session.value) {
-        return;
-      }
-      session.value.roles = {
-        ...session.value.roles,
-        [schemaId]: permissionsResult?.data?._session?.roles ?? [],
-      };
-      session.value.tablePermissions = {
-        ...session.value.tablePermissions,
-        [schemaId]: permissionsResult?.data?._session?.tablePermissions ?? [],
-      };
+    if (
+      session.value.roles?.[schemaId] !== undefined &&
+      schemaPermissions.value[schemaId] !== undefined
+    ) {
+      return;
     }
-    if (schemaPermissions.value[schemaId] === undefined) {
-      await loadSchemaPermissions(schemaId);
+    const permissions = await fetchSchemaPermissions(schemaId);
+    if (!session.value) {
+      return;
     }
+    session.value.roles = {
+      ...session.value.roles,
+      [schemaId]: permissions.roles,
+    };
+    session.value.tablePermissions = {
+      ...session.value.tablePermissions,
+      [schemaId]: permissions.tablePermissions,
+    };
+    schemaPermissions.value = {
+      ...schemaPermissions.value,
+      [schemaId]: permissions.schemaRoles,
+    };
   }
 
   async function reload(schemaId?: string) {
@@ -214,19 +196,14 @@ export const useSession = async () => {
     schemaId: string,
     tableId: string
   ): ITablePermission | undefined {
-    return getTablePermissionsForSession(schemaId).find(
-      (permission) => permission.id === tableId || permission.name === tableId
+    return findTablePermission(
+      getTablePermissionsForSession(schemaId),
+      tableId
     );
   }
 
   function isTableRowLevel(schemaId: string, tableId: string): boolean {
-    return (schemaPermissions.value[schemaId] ?? []).some((schemaPermission) =>
-      schemaPermission.permissions.some(
-        (permission) =>
-          (permission.table === tableId || permission.table === "*") &&
-          permission.isRowLevel
-      )
-    );
+    return isRowLevelIn(schemaPermissions.value[schemaId] ?? [], tableId);
   }
 
   function showRolesForTable(schemaId: string, tableId: string): boolean {
@@ -250,15 +227,3 @@ export const useSession = async () => {
     showRolesForTable,
   };
 };
-
-function getRolesForSchema(roles: SchemaPermission[]): string[] {
-  return (
-    roles
-      .filter((role: SchemaPermission) =>
-        role.permissions.some(
-          (permission: TablePermission) => permission.isRowLevel
-        )
-      )
-      .map((role: SchemaPermission) => role.name) || []
-  );
-}
