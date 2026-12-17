@@ -78,6 +78,13 @@ questions:
     required: false
     default: ""
     group: "Provisioning"
+  - variable: ssrCatalogue.environment.privateCatalogue
+    label: Private catalogue
+    description: "Render the ssr catalogue in the browser only and show signed out visitors a welcome page"
+    type: boolean
+    required: false
+    default: false
+    group: "Provisioning"
   - variable: oidc.enabled
     label: OIDC enabled
     description: "Enabled OIDC"

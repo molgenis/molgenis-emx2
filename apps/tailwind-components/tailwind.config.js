@@ -268,6 +268,7 @@ module.exports = {
         "button-text-disabled": "var(--text-color-button-text-disabled)",
         "button-inline": "var(--text-color-button-inline)",
         "button-inline-disabled": "var(--text-color-button-inline-disabled)",
+        "button-inline-hover": "var(--text-color-button-inline-hover)",
         "button-icon": "var(--text-color-button-icon)",
         "button-icon-hover": "var(--text-color-button-icon-hover)",
         "button-tree-node-toggle": "var(--text-color-button-tree-node-toggle)",
