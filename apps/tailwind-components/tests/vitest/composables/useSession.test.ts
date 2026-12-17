@@ -1,10 +1,9 @@
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
-import { beforeEach, describe, expect, it, test, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 
 const useStateMock = vi.fn();
 const useAsyncDataMock = vi.fn();
-// only the session details go through useAsyncData, the permissions use $fetch directly
 const fetchMock = vi.fn();
 
 mockNuxtImport("useState", () => vi.fn((key, init) => useStateMock(key, init)));
@@ -13,186 +12,73 @@ vi.stubGlobal("$fetch", fetchMock);
 
 import { useSession } from "../../../app/composables/useSession";
 
-function schemaRolesResponse(
-  roles: {
-    name: string;
-    permissions: { table: string; isRowLevel: boolean }[];
-  }[]
-) {
-  return { data: { _schema: { roles } } };
+function sessionDetails(email: string, admin: boolean) {
+  return { data: { _session: { email, admin, token: "abc123" } } };
+}
+
+function mockSessionDetails(email: string, admin: boolean) {
+  useAsyncDataMock.mockResolvedValueOnce({
+    data: ref(sessionDetails(email, admin)),
+    error: ref(null),
+    pending: ref(false),
+  });
 }
 
 describe("useSession", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     useStateMock.mockImplementation((key, init) => ref(init()));
-    fetchMock.mockResolvedValue(schemaRolesResponse([]));
   });
 
-  describe("for non schema path", () => {
-    test("should fetch session details if session is empty", async () => {
-      useAsyncDataMock.mockResolvedValueOnce({
-        data: ref({
-          data: {
-            _session: {
-              email: "test@test.com",
-              admin: true,
-              token: "abc123",
-            },
-          },
-        }),
-        error: ref(null),
-        pending: ref(false),
-      });
+  it("should fetch the session details if the session is empty", async () => {
+    mockSessionDetails("test@test.com", true);
 
-      const session = await useSession();
+    const session = await useSession();
 
-      expect(session.isAdmin.value).toEqual(true);
-      expect(session.session.value).toEqual({
-        email: "test@test.com",
-        admin: true,
-        token: "abc123",
-      });
+    expect(session.isAdmin.value).toBe(true);
+    expect(session.session.value).toEqual({
+      email: "test@test.com",
+      admin: true,
+      token: "abc123",
     });
   });
 
-  describe("for schema path", () => {
-    function mockSessionDetails(admin: boolean) {
-      useAsyncDataMock.mockResolvedValueOnce({
-        data: ref({
-          data: {
-            _session: { email: "user@test.com", admin, token: "123" },
-          },
-        }),
-        error: ref(null),
-        pending: ref(false),
-      });
-    }
+  it("should not fetch the session details again if the session is loaded", async () => {
+    const loaded = ref({ email: "user@test.com", admin: false });
+    useStateMock.mockReturnValue(loaded);
 
-    function sessionPermissionsResponse(roles: string[]) {
-      return { data: { _session: { roles, tablePermissions: [] } } };
-    }
+    const session = await useSession();
 
-    test("should fetch the roles for the schema", async () => {
-      mockSessionDetails(true);
-      fetchMock.mockResolvedValueOnce(sessionPermissionsResponse(["Editor"]));
-
-      const session = await useSession();
-      await session.loadPermissionsForSchema("abc");
-
-      expect(session.session.value?.roles).toEqual({
-        abc: ["Editor"],
-      });
-    });
-
-    test("should load the row level roles after the roles of the schema", async () => {
-      mockSessionDetails(false);
-      fetchMock
-        .mockResolvedValueOnce(sessionPermissionsResponse(["Manager"]))
-        .mockResolvedValueOnce(
-          schemaRolesResponse([
-            {
-              name: "DragonKeeper",
-              permissions: [{ table: "Pet", isRowLevel: true }],
-            },
-            {
-              name: "Viewer",
-              permissions: [{ table: "Pet", isRowLevel: false }],
-            },
-          ])
-        );
-
-      const session = await useSession();
-      await session.loadPermissionsForSchema("abc");
-
-      expect(fetchMock).toHaveBeenCalledWith("/abc/graphql", expect.anything());
-      expect(session.getRowLevelRoles("abc")).toEqual(["DragonKeeper"]);
-      expect(session.getRowLevelRoles("other")).toEqual([]);
-      expect(session.showRolesForTable("abc", "Pet")).toBe(true);
-    });
-
-    test("should not fetch the row level roles without owner, manager or admin rights", async () => {
-      mockSessionDetails(false);
-      fetchMock.mockResolvedValueOnce(sessionPermissionsResponse(["Editor"]));
-
-      const session = await useSession();
-      await session.loadPermissionsForSchema("abc");
-
-      expect(session.getRowLevelRoles("abc")).toEqual([]);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
+    expect(useAsyncDataMock).not.toHaveBeenCalled();
+    expect(session.session.value).toBe(loaded.value);
+    expect(session.isAdmin.value).toBe(false);
   });
 
-  describe("permissions for a non schema path", () => {
-    it("should provide no permissions", async () => {
-      useAsyncDataMock.mockResolvedValueOnce({
-        data: ref({
-          data: {
-            _session: {
-              email: "anonymous",
-              admin: false,
-              schemas: ["pet store", "catalogue"],
-              settings: [],
-            },
-          },
-        }),
-        error: ref(null),
-        pending: ref(false),
-      });
+  it("should load the session of the new user on reload", async () => {
+    mockSessionDetails("anonymous", false);
+    fetchMock.mockResolvedValueOnce(sessionDetails("user@test.com", false));
 
-      const session = await useSession();
+    const session = await useSession();
+    await session.reload();
 
-      expect(session.session.value?.roles).toBeUndefined();
-      expect(session.session.value?.tablePermissions).toBeUndefined();
-      expect(session.isAdmin.value).toBe(false);
-    });
+    expect(session.session.value?.email).toBe("user@test.com");
+  });
 
-    describe("permissions for a schema path", () => {
-      it("should provide permissions for the specified schema and its tables", async () => {
-        const sessionResult = {
-          data: ref({
-            data: {
-              _session: {
-                email: "anonymous",
-                admin: false,
-                schemas: ["pet store", "catalogue"],
-                settings: [],
-              },
-            },
-          }),
-          error: ref(null),
-          pending: ref(false),
-        };
+  it("should detect that the session timed out when the backend has another user", async () => {
+    mockSessionDetails("user@test.com", false);
+    fetchMock.mockResolvedValueOnce(sessionDetails("anonymous", false));
 
-        const roles = ["Editor", "Viewer"];
-        const tablePermissions = [
-          {
-            id: "Pet",
-            name: "Pet",
-            canView: true,
-            canInsert: false,
-            canUpdate: false,
-            canDelete: false,
-            isRowLevel: false,
-          },
-        ];
-        useAsyncDataMock.mockResolvedValueOnce(sessionResult);
-        fetchMock.mockResolvedValueOnce({
-          data: { _session: { roles, tablePermissions } },
-        });
+    const session = await useSession();
 
-        const session = await useSession();
-        await session.loadPermissionsForSchema("pet store");
+    expect(await session.hasSessionTimeout()).toBe(true);
+  });
 
-        expect(session.session.value?.roles).toEqual({ "pet store": roles });
-        expect(session.session.value?.tablePermissions).toEqual({
-          "pet store": tablePermissions,
-        });
-        expect(
-          session.getTablePermissionForSession("pet store", "Pet")
-        ).toEqual(tablePermissions[0]);
-        expect(session.isAdmin.value).toBe(false);
-      });
-    });
+  it("should not detect a session time out when the backend has the same user", async () => {
+    mockSessionDetails("user@test.com", false);
+    fetchMock.mockResolvedValueOnce(sessionDetails("user@test.com", false));
+
+    const session = await useSession();
+
+    expect(await session.hasSessionTimeout()).toBe(false);
   });
 });

@@ -175,13 +175,9 @@ export interface IInputProps {
   disabled?: boolean | undefined;
 }
 
-export type schemaId = string;
-
 export interface ISession {
   email: string;
   admin: boolean;
-  roles?: Record<schemaId, string[]>;
-  tablePermissions?: Record<schemaId, ITablePermission[]>;
   schemas?: Schema[];
   token?: string;
 }

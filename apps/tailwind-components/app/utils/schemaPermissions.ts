@@ -46,9 +46,7 @@ export async function fetchSchemaPermissions(
   return { admin, roles, tablePermissions, schemaRoles };
 }
 
-export async function fetchSchemaRoles(
-  schemaId: string
-): Promise<SchemaPermission[]> {
+async function fetchSchemaRoles(schemaId: string): Promise<SchemaPermission[]> {
   const response = await $fetch(`/${schemaId}/graphql`, {
     method: "POST",
     body: JSON.stringify({ query: SCHEMA_ROLES_QUERY }),

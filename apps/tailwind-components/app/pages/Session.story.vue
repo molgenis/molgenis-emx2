@@ -89,14 +89,6 @@ async function signout() {
         <DefinitionListTerm
           class="text-definition-list-term text-body-base font-light capitalize"
         >
-          roles
-        </DefinitionListTerm>
-        <DefinitionListDefinition class="text-title-contrast">
-          {{ session?.roles || "none" }}
-        </DefinitionListDefinition>
-        <DefinitionListTerm
-          class="text-definition-list-term text-body-base font-light capitalize"
-        >
           token
         </DefinitionListTerm>
         <DefinitionListDefinition class="text-title-contrast">
