@@ -20,14 +20,14 @@
           </template>
         </slot>
       </div>
-      <button
+      <Button
         v-if="isEllipsisActive"
-        type="button"
-        class="text-left hover:cursor-pointer text-link p-2 text-heading-sm"
+        type="text"
+        size="tiny"
         @click="handleShowMore"
       >
         More
-      </button>
+      </Button>
     </div>
   </td>
 </template>
