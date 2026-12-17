@@ -29,10 +29,12 @@ class DataRowGeneratorProperties {
   void keyValuesAreUniqueAndNotNull(@ForAll("fuzzCases") FuzzCase fuzzCase) {
     String keyColumn = fuzzCase.table().keyColumn().name();
     Set<Object> keys = new HashSet<>();
+
     for (Map<String, Object> row : fuzzCase.rows()) {
       assertNotNull(row.get(keyColumn));
       keys.add(row.get(keyColumn));
     }
+
     assertEquals(fuzzCase.rows().size(), keys.size());
   }
 
@@ -40,8 +42,10 @@ class DataRowGeneratorProperties {
   void everyRowHasAValueOfTheRightTypeForEveryColumn(@ForAll("fuzzCases") FuzzCase fuzzCase) {
     for (Map<String, Object> row : fuzzCase.rows()) {
       assertEquals(fuzzCase.table().columns().size(), row.size());
+
       for (FuzzColumn column : fuzzCase.table().columns()) {
         assertTrue(row.containsKey(column.name()), column.name());
+
         Object value = row.get(column.name());
         if (value != null) {
           assertInstanceOf(javaType(column.type()), value);
@@ -56,8 +60,10 @@ class DataRowGeneratorProperties {
     if (keyColumn.type() != ColumnType.STRING) {
       return;
     }
+
     for (Map<String, Object> row : fuzzCase.rows()) {
-      assertFalse(((String) row.get(keyColumn.name())).isEmpty());
+      String key = (String) row.get(keyColumn.name());
+      assertFalse(key.isEmpty());
     }
   }
 
@@ -85,7 +91,9 @@ class DataRowGeneratorProperties {
 
   @Provide
   Arbitrary<List<Map<String, Object>>> rowsWithBooleanKey() {
-    FuzzTable table = new FuzzTable("Fuzz", List.of(new FuzzColumn("col1", BOOL, true)));
+    FuzzColumn booleanKey = new FuzzColumn("col1", BOOL, true);
+    FuzzTable table = new FuzzTable("Fuzz", List.of(booleanKey));
+
     return DataRowGenerator.rows(table);
   }
 

@@ -14,6 +14,7 @@ import net.jqwik.api.Arbitrary;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.fuzz.model.FuzzColumn;
 import org.molgenis.emx2.fuzz.model.FuzzTable;
 
@@ -29,6 +30,7 @@ class SchemaGeneratorProperties {
   void onlyTheFirstColumnIsAKey(@ForAll("tables") FuzzTable table) {
     List<FuzzColumn> columns = table.columns();
     assertTrue(columns.getFirst().key());
+
     for (FuzzColumn column : columns.subList(1, columns.size())) {
       assertFalse(column.key(), column.name());
     }
@@ -42,8 +44,10 @@ class SchemaGeneratorProperties {
 
   @Property
   void usesOnlyPhaseOneColumnTypes(@ForAll("tables") FuzzTable table) {
+    Set<ColumnType> phaseOneTypes = Set.of(STRING, INT, BOOL, DATE);
+
     for (FuzzColumn column : table.columns()) {
-      assertTrue(Set.of(STRING, INT, BOOL, DATE).contains(column.type()), column.type().name());
+      assertTrue(phaseOneTypes.contains(column.type()), column.type().name());
     }
   }
 

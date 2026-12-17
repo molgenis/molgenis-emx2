@@ -52,6 +52,7 @@ public final class DataRowGenerator {
     if (column.key()) {
       return values;
     }
+
     return values.injectNull(NULL_PROBABILITY);
   }
 
