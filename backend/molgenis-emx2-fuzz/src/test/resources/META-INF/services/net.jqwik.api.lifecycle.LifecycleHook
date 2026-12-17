@@ -1,1 +1,2 @@
 org.molgenis.emx2.fuzz.SeedFromSystemProperty
+org.molgenis.emx2.fuzz.finding.WriteFindingOnFailure
