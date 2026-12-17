@@ -2,6 +2,7 @@ package org.molgenis.emx2.fuzz.driver;
 
 import static java.util.Objects.requireNonNull;
 
+import graphql.ExceptionWhileDataFetching;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import java.util.ArrayList;
@@ -25,6 +26,24 @@ public record GraphqlResponse(String query, Map<String, Object> variables, Execu
 
   public List<GraphQLError> errors() {
     return result.getErrors();
+  }
+
+  public List<String> errorMessages() {
+    return errors().stream().map(GraphQLError::getMessage).toList();
+  }
+
+  /**
+   * Exceptions EMX2 did not handle itself. graphql-java reports those as {@link
+   * ExceptionWhileDataFetching}; a {@code MolgenisException} arrives as a different error type.
+   */
+  public List<Throwable> unhandledExceptions() {
+    List<Throwable> exceptions = new ArrayList<>();
+    for (GraphQLError error : errors()) {
+      if (error instanceof ExceptionWhileDataFetching unhandled) {
+        exceptions.add(unhandled.getException());
+      }
+    }
+    return exceptions;
   }
 
   /**

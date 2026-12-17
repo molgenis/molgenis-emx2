@@ -58,17 +58,23 @@ public final class DataRowGenerator {
 
   private static Arbitrary<?> nonNullValues(FuzzColumn column) {
     return switch (column.type()) {
-      case STRING ->
-          Arbitraries.strings()
-              .excludeChars(FORBIDDEN_CHAR)
-              // Key strings are never empty, because EMX2 may treat an empty string as null
-              .ofMinLength(column.key() ? 1 : 0)
-              .ofMaxLength(MAX_STRING_LENGTH);
+      case STRING -> strings(column);
       case INT -> Arbitraries.integers();
       case BOOL -> Arbitraries.of(true, false);
       case DATE -> Dates.dates();
       default -> throw new MolgenisException("No value generator for column type " + column.type());
     };
+  }
+
+  private static Arbitrary<String> strings(FuzzColumn column) {
+    Arbitrary<String> strings =
+        Arbitraries.strings().excludeChars(FORBIDDEN_CHAR).ofMaxLength(MAX_STRING_LENGTH);
+
+    if (column.key()) {
+      // EMX2 trims strings and stores a blank string as null, which a key does not allow
+      return strings.filter(text -> !text.trim().isEmpty());
+    }
+    return strings;
   }
 
   private static Map<String, Object> toRow(FuzzTable table, List<Object> values) {

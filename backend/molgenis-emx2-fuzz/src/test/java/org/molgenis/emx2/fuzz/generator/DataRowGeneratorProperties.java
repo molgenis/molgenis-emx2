@@ -55,7 +55,7 @@ class DataRowGeneratorProperties {
   }
 
   @Property
-  void keyStringsAreNotEmpty(@ForAll("fuzzCases") FuzzCase fuzzCase) {
+  void keyStringsAreNotBlankAfterTrimming(@ForAll("fuzzCases") FuzzCase fuzzCase) {
     FuzzColumn keyColumn = fuzzCase.table().keyColumn();
     if (keyColumn.type() != ColumnType.STRING) {
       return;
@@ -63,7 +63,7 @@ class DataRowGeneratorProperties {
 
     for (Map<String, Object> row : fuzzCase.rows()) {
       String key = (String) row.get(keyColumn.name());
-      assertFalse(key.isEmpty());
+      assertFalse(key.trim().isEmpty(), key);
     }
   }
 
