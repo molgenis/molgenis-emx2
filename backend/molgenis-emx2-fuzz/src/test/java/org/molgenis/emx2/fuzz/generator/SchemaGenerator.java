@@ -23,14 +23,22 @@ public final class SchemaGenerator {
   private SchemaGenerator() {}
 
   public static Arbitrary<FuzzTable> tables() {
-    return Arbitraries.of(COLUMN_TYPES)
-        .list()
-        .ofMinSize(1)
-        .ofMaxSize(MAX_COLUMNS)
-        .map(SchemaGenerator::toTable);
+    return columnTypes().list().ofMinSize(1).ofMaxSize(MAX_COLUMNS).map(SchemaGenerator::table);
   }
 
-  private static FuzzTable toTable(List<ColumnType> types) {
+  static Arbitrary<ColumnType> columnTypes() {
+    return Arbitraries.of(COLUMN_TYPES);
+  }
+
+  /** A list of up to seven columns to put next to the key column, for at most eight in total. */
+  static <T> Arbitrary<List<T>> nonKeyColumns(Arbitrary<T> column) {
+    return column.list().ofMaxSize(MAX_COLUMNS - 1);
+  }
+
+  /**
+   * A table with a column per type, named {@code col1}, {@code col2}, ...; the first is the key.
+   */
+  static FuzzTable table(List<ColumnType> types) {
     List<FuzzColumn> columns = new ArrayList<>();
     for (int i = 0; i < types.size(); i++) {
       columns.add(new FuzzColumn("col" + (i + 1), types.get(i), i == 0));

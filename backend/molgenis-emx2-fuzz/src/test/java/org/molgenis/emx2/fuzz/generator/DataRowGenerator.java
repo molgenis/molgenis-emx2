@@ -2,6 +2,7 @@ package org.molgenis.emx2.fuzz.generator;
 
 import static org.molgenis.emx2.ColumnType.BOOL;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,11 +10,18 @@ import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
 import net.jqwik.time.api.Dates;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.fuzz.model.FuzzColumn;
 import org.molgenis.emx2.fuzz.model.FuzzTable;
 
-/** Generates rows that fit a table, with a unique, non-null value in the key column. */
+/**
+ * Generates rows that fit a table, with a unique, non-null value in the key column.
+ *
+ * <p>Values are generated per column, plus a separate row count, and only then turned into rows.
+ * That way jqwik can shrink each column and the number of rows on their own: removing a column
+ * keeps the values of the others, and fewer rows is just a smaller count.
+ */
 public final class DataRowGenerator {
 
   private static final int MAX_ROWS = 20;
@@ -26,62 +34,84 @@ public final class DataRowGenerator {
   private DataRowGenerator() {}
 
   public static Arbitrary<List<Map<String, Object>>> rows(FuzzTable table) {
-    List<Arbitrary<Object>> columnValues =
-        table.columns().stream().map(DataRowGenerator::values).toList();
+    List<Arbitrary<List<Object>>> columns = new ArrayList<>();
+    for (FuzzColumn column : table.columns()) {
+      if (column.key()) {
+        columns.add(keyValues(column.type()));
+      } else {
+        columns.add(values(column.type()));
+      }
+    }
 
-    Arbitrary<Map<String, Object>> row =
-        Combinators.combine(columnValues).as(values -> toRow(table, values));
-    FuzzColumn keyColumn = table.keyColumn();
-
-    return row.list()
-        .ofMaxSize(maxRows(keyColumn))
-        .uniqueElements(generatedRow -> generatedRow.get(keyColumn.name()));
+    Arbitrary<List<List<Object>>> columnValues = Combinators.combine(columns).as(lists -> lists);
+    return Combinators.combine(columnValues, rowCounts())
+        .as((values, rowCount) -> toRows(table, values, rowCount));
   }
 
-  private static int maxRows(FuzzColumn keyColumn) {
+  /** Unique, non-null values for a key column; as many as rows can have. */
+  static Arbitrary<List<Object>> keyValues(ColumnType type) {
+    return nonNullValues(type, true).list().uniqueElements().ofMaxSize(maxRows(type));
+  }
+
+  /** Values for a non-key column, some of them null; one for every possible row. */
+  static Arbitrary<List<Object>> values(ColumnType type) {
+    return nonNullValues(type, false).injectNull(NULL_PROBABILITY).list().ofSize(MAX_ROWS);
+  }
+
+  static Arbitrary<Integer> rowCounts() {
+    return Arbitraries.integers().between(0, MAX_ROWS);
+  }
+
+  /**
+   * Turns per-column values into rows. The first list belongs to the key column and limits the
+   * number of rows, because its values must be unique.
+   */
+  static List<Map<String, Object>> toRows(
+      FuzzTable table, List<List<Object>> columnValues, int rowCount) {
+    int rows = Math.min(rowCount, columnValues.getFirst().size());
+
+    List<Map<String, Object>> result = new ArrayList<>();
+    for (int rowIndex = 0; rowIndex < rows; rowIndex++) {
+      Map<String, Object> row = new LinkedHashMap<>();
+      for (int columnIndex = 0; columnIndex < table.columns().size(); columnIndex++) {
+        String name = table.columns().get(columnIndex).name();
+        row.put(name, columnValues.get(columnIndex).get(rowIndex));
+      }
+
+      result.add(row);
+    }
+    return result;
+  }
+
+  private static int maxRows(ColumnType keyType) {
     // A boolean key has only two possible values, so it allows at most two rows
-    if (keyColumn.type() == BOOL) {
+    if (keyType == BOOL) {
       return 2;
     }
 
     return MAX_ROWS;
   }
 
-  private static Arbitrary<Object> values(FuzzColumn column) {
-    Arbitrary<Object> values = nonNullValues(column).map(Object.class::cast);
-    if (column.key()) {
-      return values;
-    }
-
-    return values.injectNull(NULL_PROBABILITY);
+  private static Arbitrary<Object> nonNullValues(ColumnType type, boolean key) {
+    Arbitrary<?> values =
+        switch (type) {
+          case STRING -> strings(key);
+          case INT -> Arbitraries.integers();
+          case BOOL -> Arbitraries.of(true, false);
+          case DATE -> Dates.dates();
+          default -> throw new MolgenisException("No value generator for column type " + type);
+        };
+    return values.map(Object.class::cast);
   }
 
-  private static Arbitrary<?> nonNullValues(FuzzColumn column) {
-    return switch (column.type()) {
-      case STRING -> strings(column);
-      case INT -> Arbitraries.integers();
-      case BOOL -> Arbitraries.of(true, false);
-      case DATE -> Dates.dates();
-      default -> throw new MolgenisException("No value generator for column type " + column.type());
-    };
-  }
-
-  private static Arbitrary<String> strings(FuzzColumn column) {
+  private static Arbitrary<String> strings(boolean key) {
     Arbitrary<String> strings =
         Arbitraries.strings().excludeChars(FORBIDDEN_CHAR).ofMaxLength(MAX_STRING_LENGTH);
 
-    if (column.key()) {
+    if (key) {
       // EMX2 trims strings and stores a blank string as null, which a key does not allow
       return strings.filter(text -> !text.trim().isEmpty());
     }
     return strings;
-  }
-
-  private static Map<String, Object> toRow(FuzzTable table, List<Object> values) {
-    Map<String, Object> row = new LinkedHashMap<>();
-    for (int i = 0; i < values.size(); i++) {
-      row.put(table.columns().get(i).name(), values.get(i));
-    }
-    return row;
   }
 }
