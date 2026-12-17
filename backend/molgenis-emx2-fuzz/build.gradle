@@ -1,0 +1,37 @@
+dependencies {
+    implementation project(':backend:molgenis-emx2')
+    implementation project(':backend:molgenis-emx2-sql')
+    implementation project(':backend:molgenis-emx2-graphql')
+
+    testImplementation libs.jqwik
+}
+
+test {
+    useJUnitPlatform {
+        excludeEngines 'jqwik'
+    }
+    failOnNoDiscoveredTests = false
+}
+
+tasks.register('fuzz', Test) {
+    description = 'Runs the fuzz properties. Use -Pseed=<seed> to rerun a finding and -Ptries=<n> to set the number of tries.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeEngines 'jqwik'
+    }
+    dependsOn ':backend:molgenis-emx2-sql:initDatabase'
+    outputs.upToDateWhen { false }
+    if (project.hasProperty('seed')) {
+        systemProperty 'fuzz.seed', project.property('seed')
+    }
+    if (project.hasProperty('tries')) {
+        systemProperty 'jqwik.tries.default', project.property('tries')
+    }
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat = "full"
+        showStandardStreams = true
+    }
+}
