@@ -168,7 +168,8 @@ export function treeSelectionToFilterValue(
 }
 
 export function filterValueToTreeSelection(
-  filterValue: IFilterValue | undefined
+  filterValue: IFilterValue | undefined,
+  options?: CountedOption[]
 ): string[] {
   if (!filterValue || filterValue.operator !== "equals") return [];
   const val = filterValue.value;
@@ -180,6 +181,12 @@ export function filterValueToTreeSelection(
     .filter((value) => value !== null && value !== undefined)
     .map((value) => {
       if (typeof value === "object" && value !== null) {
+        if (options) {
+          const matchingOption = options.find((option) =>
+            keyObjectsEqual(option.keyObject, value)
+          );
+          if (matchingOption) return matchingOption.name;
+        }
         const values = Object.values(value as Record<string, unknown>);
         return values.length === 1
           ? String(values[0])
@@ -187,4 +194,17 @@ export function filterValueToTreeSelection(
       }
       return String(value);
     });
+}
+
+function keyObjectsEqual(
+  first: Record<string, unknown> | undefined,
+  second: Record<string, unknown>
+): boolean {
+  if (!first) return false;
+  const firstEntries = Object.entries(first);
+  const secondEntries = Object.entries(second);
+  if (firstEntries.length !== secondEntries.length) return false;
+  return firstEntries.every(
+    ([key, value]) => Object.hasOwn(second, key) && second[key] === value
+  );
 }

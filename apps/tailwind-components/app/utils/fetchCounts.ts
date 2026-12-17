@@ -4,6 +4,7 @@ import type { ITreeNode } from "../../types/types";
 import { getColumnIds } from "../composables/fetchTableData";
 import { setNestedValue } from "./buildGqlFilter";
 import { BOOL_LABELS, isBoolColumnType } from "./filterUtils";
+import { getPrimaryKey } from "./getPrimaryKey";
 
 export interface CountedOption extends Omit<ITreeNode, "children"> {
   count: number;
@@ -71,11 +72,13 @@ export async function fetchCounts(
     columnType === "SELECT" ||
     columnType === "MULTISELECT"
   ) {
-    let keyExpansion: string | undefined;
+    let keyExpansion: IKeyFieldExpansion | undefined;
     if (refTableId) {
-      keyExpansion = (
-        await getColumnIds(refSchemaId ?? schemaId, refTableId, 0)
-      ).trim();
+      const keySchemaId = refSchemaId ?? schemaId;
+      const fields = (await getColumnIds(keySchemaId, refTableId, 1)).trim();
+      if (fields) {
+        keyExpansion = { fields, tableId: refTableId, schemaId: keySchemaId };
+      }
     }
     const { options, saturated } = await fetchFlatGroupBy(
       schemaId,
@@ -93,6 +96,12 @@ export async function fetchCounts(
 }
 
 const GROUP_BY_SATURATION_THRESHOLD = 500;
+
+interface IKeyFieldExpansion {
+  fields: string;
+  tableId: string;
+  schemaId: string;
+}
 
 // === STRATEGIES ===
 
@@ -138,7 +147,7 @@ async function fetchFlatGroupBy(
   columnId: string,
   crossFilter: IGraphQLFilter,
   fetcher: (schemaId: string, query: string, variables: any) => Promise<any>,
-  keyFieldExpansion?: string,
+  keyFieldExpansion?: IKeyFieldExpansion,
   refLabel?: string | null
 ): Promise<FetchCountsResult> {
   const filterArg = buildFilterArg(crossFilter);
@@ -146,7 +155,7 @@ async function fetchFlatGroupBy(
 
   let fieldSelection: string;
   if (keyFieldExpansion) {
-    const leaf = `{ ${keyFieldExpansion} }`;
+    const leaf = `{ ${keyFieldExpansion.fields} }`;
     fieldSelection =
       segments.length > 1
         ? buildNestedField(segments, leaf)
@@ -170,8 +179,8 @@ async function fetchFlatGroupBy(
   }
 
   const saturated = rows.length >= GROUP_BY_SATURATION_THRESHOLD;
-  const options = rows
-    .map((row) => {
+  const mappedOptions = await Promise.all(
+    rows.map(async (row): Promise<CountedOption | null> => {
       const val =
         segments.length > 1 ? getNestedValue(row, segments) : row[columnId];
       if (keyFieldExpansion) {
@@ -181,7 +190,11 @@ async function fetchFlatGroupBy(
           ([, v]) => v !== null && v !== undefined
         );
         if (entries.length === 0) return null;
-        const keyObject = Object.fromEntries(entries);
+        const keyObject = await getPrimaryKey(
+          val,
+          keyFieldExpansion.tableId,
+          keyFieldExpansion.schemaId
+        );
         const name = refLabel
           ? columnValueToString(val as any, refLabel) ?? ""
           : entries.length === 1
@@ -192,7 +205,10 @@ async function fetchFlatGroupBy(
       if (val === null || val === undefined) return null;
       return { name: String(val), count: row.count, overlap: 0 };
     })
-    .filter((item) => item !== null) as CountedOption[];
+  );
+  const options = mappedOptions.filter(
+    (option): option is CountedOption => option !== null
+  );
   return { options, saturated };
 }
 
