@@ -1,59 +1,20 @@
 import { useAsyncData, useRouter, useState } from "nuxt/app";
 import { computed, type Ref } from "vue";
-import type {
-  ISession,
-  ITablePermission,
-  SchemaPermission,
-} from "../../types/types";
+import type { ISession } from "../../types/types";
 import { openReAuthenticationWindow } from "../utils/openReAuthenticationWindow";
-import {
-  canManageSchema as canManage,
-  fetchSchemaPermissions,
-  fetchSchemaRoles,
-  findTablePermission,
-  getRowLevelRoles as getRowLevelRolesOf,
-  isTableRowLevel as isRowLevelIn,
-} from "../utils/schemaPermissions";
 
+/**
+ * The signed in user. For what the user may do in a schema, use useSchemaPermissions.
+ */
 export const useSession = async () => {
   const router = useRouter();
   const session = useState<ISession | null>("session", () => null);
-  const schemaPermissions = useState<Record<string, SchemaPermission[]>>(
-    "schemaPermissions",
-    () => ({})
-  );
   let messageHandler: ((event: MessageEvent) => void) | null = null;
 
   const isAdmin = computed(() => session.value?.admin || false);
 
   if (!session.value) {
     await loadSession();
-  }
-
-  function hasRole(schemaId: string, role: string): boolean {
-    return session.value?.roles?.[schemaId]?.includes(role) || false;
-  }
-
-  function canManageSchema(schemaId: string): boolean {
-    return canManage(isAdmin.value, session.value?.roles?.[schemaId] ?? []);
-  }
-
-  function getTablePermissionsForSession(schemaId: string): ITablePermission[] {
-    return session.value?.tablePermissions?.[schemaId] ?? [];
-  }
-
-  function getRowLevelRoles(schemaId: string): string[] {
-    return getRowLevelRolesOf(schemaPermissions.value[schemaId] ?? []);
-  }
-
-  async function loadSchemaPermissions(schemaId: string): Promise<void> {
-    if (canManageSchema(schemaId)) {
-      const schemaRoles: SchemaPermission[] = await fetchSchemaRoles(schemaId);
-      schemaPermissions.value = {
-        ...schemaPermissions.value,
-        [schemaId]: schemaRoles,
-      };
-    }
   }
 
   async function fetchSessionDetails() {
@@ -77,41 +38,8 @@ export const useSession = async () => {
     session.value = sessionResult.data.value?.data._session;
   }
 
-  /**
-   * Loads the roles and table permissions of the session for a schema, unless they are loaded already.
-   * For users who can manage the schema, also loads the row level permissions of the schema's roles.
-   */
-  async function loadPermissionsForSchema(schemaId: string): Promise<void> {
-    if (!session.value) {
-      return;
-    }
-    if (
-      session.value.roles?.[schemaId] !== undefined &&
-      schemaPermissions.value[schemaId] !== undefined
-    ) {
-      return;
-    }
-    const permissions = await fetchSchemaPermissions(schemaId);
-    if (!session.value) {
-      return;
-    }
-    session.value.roles = {
-      ...session.value.roles,
-      [schemaId]: permissions.roles,
-    };
-    session.value.tablePermissions = {
-      ...session.value.tablePermissions,
-      [schemaId]: permissions.tablePermissions,
-    };
-    schemaPermissions.value = {
-      ...schemaPermissions.value,
-      [schemaId]: permissions.schemaRoles,
-    };
-  }
-
-  async function reload(schemaId?: string) {
+  async function reload() {
     session.value = null;
-    schemaPermissions.value = {};
 
     const sessionResult = await fetchSessionDetails();
 
@@ -120,10 +48,6 @@ export const useSession = async () => {
     }
 
     session.value = sessionResult.data._session;
-
-    if (schemaId) {
-      await loadPermissionsForSchema(schemaId);
-    }
   }
 
   async function hasSessionTimeout() {
@@ -175,7 +99,7 @@ export const useSession = async () => {
     return messageHandler;
   }
 
-  async function signOut(schemaId?: string) {
+  async function signOut() {
     const { data, error } = await $fetch("/api/graphql", {
       method: "POST",
       headers: {
@@ -189,41 +113,16 @@ export const useSession = async () => {
       return;
     }
 
-    reload(schemaId);
-  }
-
-  function getTablePermissionForSession(
-    schemaId: string,
-    tableId: string
-  ): ITablePermission | undefined {
-    return findTablePermission(
-      getTablePermissionsForSession(schemaId),
-      tableId
-    );
-  }
-
-  function isTableRowLevel(schemaId: string, tableId: string): boolean {
-    return isRowLevelIn(schemaPermissions.value[schemaId] ?? [], tableId);
-  }
-
-  function showRolesForTable(schemaId: string, tableId: string): boolean {
-    return canManageSchema(schemaId) && isTableRowLevel(schemaId, tableId);
+    reload();
   }
 
   return {
     isAdmin,
     session,
 
-    getRowLevelRoles,
-    getTablePermissionForSession,
-    getTablePermissionsForSession,
-    hasRole,
-    loadPermissionsForSchema,
-    loadSchemaPermissions,
     reload,
     hasSessionTimeout,
     reAuthenticate,
     signOut,
-    showRolesForTable,
   };
 };

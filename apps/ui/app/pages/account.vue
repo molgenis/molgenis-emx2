@@ -29,7 +29,7 @@ async function signout() {
   if (data.signout.status === "SUCCESS") {
     console.log(data.signout.message);
 
-    await reloadSession(route.params.schema as string);
+    await reloadSession();
     route.redirectedFrom ? router.go(-1) : navigateTo({ path: "/" });
   } else {
     console.log(data.signout.message);

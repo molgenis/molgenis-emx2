@@ -41,7 +41,7 @@ export async function useLayoutState() {
     menuItems,
     mobileMenuItems,
     session,
-    signOut: () => signOut(schema.value),
+    signOut,
     userMenuItems,
   };
 }
