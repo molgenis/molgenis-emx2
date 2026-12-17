@@ -8,19 +8,19 @@ dependencies {
 
 test {
     useJUnitPlatform {
-        excludeEngines 'jqwik'
+        excludeTags 'fuzz'
     }
-    failOnNoDiscoveredTests = false
 }
 
 tasks.register('fuzz', Test) {
-    description = 'Runs the fuzz properties. Use -Pseed=<seed> to rerun a finding and -Ptries=<n> to set the number of tries.'
+    description = 'Runs the properties tagged fuzz. Use -Pseed=<seed> to rerun a finding and -Ptries=<n> to set the number of tries.'
     group = 'verification'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {
-        includeEngines 'jqwik'
+        includeTags 'fuzz'
     }
+    failOnNoDiscoveredTests = false
     dependsOn ':backend:molgenis-emx2-sql:initDatabase'
     outputs.upToDateWhen { false }
     if (project.hasProperty('seed')) {
