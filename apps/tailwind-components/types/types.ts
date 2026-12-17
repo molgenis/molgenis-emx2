@@ -261,6 +261,17 @@ export interface SchemaPermission {
   permissions: TablePermission[];
 }
 
+/**
+ * What the signed in user may do in one schema.
+ * schemaRoles is only filled for users who can manage the schema.
+ */
+export interface ISchemaPermissions {
+  admin: boolean;
+  roles: string[];
+  tablePermissions: ITablePermission[];
+  schemaRoles: SchemaPermission[];
+}
+
 export interface TablePermission {
   table: string;
   isRowLevel: boolean;
