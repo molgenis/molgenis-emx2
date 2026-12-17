@@ -9,6 +9,7 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.Tag;
 import net.jqwik.api.lifecycle.BeforeContainer;
+import org.molgenis.emx2.Database;
 import org.molgenis.emx2.fuzz.driver.GraphqlDriver;
 import org.molgenis.emx2.fuzz.driver.GraphqlResponse;
 import org.molgenis.emx2.fuzz.driver.SchemaNamePerRun;
@@ -23,13 +24,15 @@ import org.molgenis.emx2.sql.TestDatabaseFactory;
 @Tag("fuzz")
 class CrashFreeProperties {
 
-  private static final String SCHEMA_NAME = SchemaNamePerRun.of("FuzzCrashFree");
+  private static final String BASE_NAME = "FuzzCrashFree";
 
   private static GraphqlDriver driver;
 
   @BeforeContainer
   static void createDriver() {
-    driver = new GraphqlDriver(TestDatabaseFactory.getTestDatabase(), SCHEMA_NAME);
+    Database database = TestDatabaseFactory.getTestDatabase();
+    SchemaNamePerRun.dropEarlierRuns(database, BASE_NAME);
+    driver = new GraphqlDriver(database, SchemaNamePerRun.of(BASE_NAME));
   }
 
   @Property
