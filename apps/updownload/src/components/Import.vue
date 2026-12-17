@@ -91,8 +91,8 @@
             </p>
 
             <div v-if="visibleTables?.length" :key="tablesHash">
-              Export specific tables (json gives the first 1000 rows, csv and
-              excel give all rows):
+              Export specific tables (json gives the first 1000 rows, csv, excel
+              and parquet give all rows):
               <ul>
                 <li v-for="table in visibleTables" :key="table.id">
                   {{ table.label }}:
@@ -105,8 +105,9 @@
             </div>
 
             <p>
-              Note to programmers: the GET endpoints above also accept http POST
-              command for updates, and DELETE commands for deletions.
+              Note to programmers: the GET endpoints above, except parquet, also
+              accept http POST command for updates, and DELETE commands for
+              deletions.
             </p>
           </div>
         </div>
