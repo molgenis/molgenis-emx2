@@ -1,0 +1,22 @@
+# Local test setup: nginx on http://localhost, in front of the catalogue Nuxt
+# server (port 3000) and the EMX2 backend (port 8080), both running on the host.
+# Uses ../sample-nginx.conf; only its localhost:3000 targets are rewritten to
+# host.docker.internal, as localhost inside the container is the container.
+name: catalogue-local-nginx
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../sample-nginx.conf:/etc/nginx/sample-nginx.conf:ro
+      - ./server.conf:/etc/nginx/conf.d/default.conf:ro
+    command:
+      - sh
+      - -c
+      - >-
+        sed 's#http://localhost:3000#http://host.docker.internal:3000#'
+        /etc/nginx/sample-nginx.conf > /etc/nginx/catalogue-locations.conf
+        && exec nginx -g 'daemon off;'

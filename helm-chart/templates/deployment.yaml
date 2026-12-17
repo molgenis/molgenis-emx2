@@ -72,7 +72,7 @@ spec:
             - name: MOLGENIS_OIDC_DISCOVERY_URI
               value: {{ .Values.oidc.discovery_url }}
             - name: MOLGENIS_OIDC_CALLBACK_URL
-              value: {{ .Values.oidc.callback_url }}
+              value: {{ .Values.oidc.callback_url | quote }}
 {{- end }}
         - image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
           name: postgres
@@ -130,6 +130,8 @@ spec:
               value: {{ .Values.ssrCatalogue.environment.analyticsKey | quote }}
             - name: NUXT_PUBLIC_SCHEMA
               value: {{ .Values.ssrCatalogue.environment.schema | quote }}
+            - name: NUXT_PUBLIC_PRIVATE_CATALOGUE
+              value: {{ .Values.ssrCatalogue.environment.privateCatalogue | quote }}
       volumes:
         - name: postgres-initdb
           configMap:
