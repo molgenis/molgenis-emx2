@@ -174,7 +174,7 @@ class StagingMigrator(Client):
                     "UMCGCohortsStaging",
                     "UMCUCohorts",
                 ]:
-                    if table.id == "Organisation roles":
+                    if table.id == "OrganisationRoles":
                         updated_table = self.process_organisations(updated_table)
                     if table.id == "Contacts":
                         collections = load_table(
