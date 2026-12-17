@@ -200,11 +200,18 @@ function keyObjectsEqual(
   first: Record<string, unknown> | undefined,
   second: Record<string, unknown>
 ): boolean {
-  if (!first) return false;
+  if (!first) {
+    return false;
+  }
+
   const firstEntries = Object.entries(first);
   const secondEntries = Object.entries(second);
-  if (firstEntries.length !== secondEntries.length) return false;
-  return firstEntries.every(
-    ([key, value]) => Object.hasOwn(second, key) && second[key] === value
-  );
+
+  if (firstEntries.length !== secondEntries.length) {
+    return false;
+  } else {
+    return firstEntries.every(
+      ([key, value]) => Object.hasOwn(second, key) && second[key] === value
+    );
+  }
 }

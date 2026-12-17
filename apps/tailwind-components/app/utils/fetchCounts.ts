@@ -25,6 +25,12 @@ export interface FetchCountsResult {
   saturated: boolean;
 }
 
+interface KeyFieldExpansion {
+  fields: string;
+  tableId: string;
+  schemaId: string;
+}
+
 export async function fetchCounts(
   schemaId: string,
   tableId: string,
@@ -72,7 +78,7 @@ export async function fetchCounts(
     columnType === "SELECT" ||
     columnType === "MULTISELECT"
   ) {
-    let keyExpansion: IKeyFieldExpansion | undefined;
+    let keyExpansion: KeyFieldExpansion | undefined;
     if (refTableId) {
       const keySchemaId = refSchemaId ?? schemaId;
       const fields = (await getColumnIds(keySchemaId, refTableId, 1)).trim();
@@ -96,12 +102,6 @@ export async function fetchCounts(
 }
 
 const GROUP_BY_SATURATION_THRESHOLD = 500;
-
-interface IKeyFieldExpansion {
-  fields: string;
-  tableId: string;
-  schemaId: string;
-}
 
 // === STRATEGIES ===
 
@@ -147,7 +147,7 @@ async function fetchFlatGroupBy(
   columnId: string,
   crossFilter: IGraphQLFilter,
   fetcher: (schemaId: string, query: string, variables: any) => Promise<any>,
-  keyFieldExpansion?: IKeyFieldExpansion,
+  keyFieldExpansion?: KeyFieldExpansion,
   refLabel?: string | null
 ): Promise<FetchCountsResult> {
   const filterArg = buildFilterArg(crossFilter);
