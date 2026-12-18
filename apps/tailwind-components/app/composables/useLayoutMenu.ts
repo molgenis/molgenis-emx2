@@ -40,12 +40,12 @@ export async function useLayoutMenu(
     },
     {
       label: "SHACL",
-      location: `${schema.value}/shacl`,
+      location: `/${schema.value}/shacl`,
       role: "Viewer",
     },
     {
       label: "Up/Download",
-      location: `${schema.value}/updownload`,
+      location: `/${schema.value}/updownload`,
       role: "Viewer",
     },
     {
@@ -73,7 +73,7 @@ export async function useLayoutMenu(
     },
     {
       label: "Analytics",
-      location: `${schema.value}/analytics`,
+      location: `/${schema.value}/analytics`,
       role: "Manager",
     },
     {
