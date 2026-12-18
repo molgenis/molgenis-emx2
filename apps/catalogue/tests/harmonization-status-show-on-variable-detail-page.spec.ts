@@ -18,7 +18,7 @@ test("test hamonisation status is show in varaible on variable detail page", asy
   await goto("/", { waitUntil: "hydration" });
   await page
     .getByRole("row", { name: "ATHLETE Advancing Tools for" })
-    .getByRole("button")
+    .getByRole("link", { name: "ATHLETE" })
     .click();
   await page.getByRole("button", { name: "Variables" }).click();
   await page.getByPlaceholder("Type to search..").click();
