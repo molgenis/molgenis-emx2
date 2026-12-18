@@ -26,6 +26,18 @@ function speciesCheckbox(): HTMLInputElement {
   )!;
 }
 
+function nameCheckbox(): HTMLInputElement {
+  return document.querySelector<HTMLInputElement>(
+    "#column-checkbox-group-name"
+  )!;
+}
+
+function buttonNamed(name: string): HTMLButtonElement {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+    (button) => button.textContent?.trim() === name
+  )!;
+}
+
 async function open(wrapper: ReturnType<typeof mountColumns>) {
   wrapper.vm.open();
   await nextTick();
@@ -49,6 +61,22 @@ describe("table/control/Columns.vue", () => {
 
     expect(speciesCheckbox().checked).toBe(true);
     expect(wrapper.emitted("update:columns")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("selects all and deselects all columns before saving", async () => {
+    const wrapper = mountColumns();
+    await open(wrapper);
+
+    buttonNamed("Deselect all").click();
+    await nextTick();
+    expect(nameCheckbox().checked).toBe(false);
+    expect(speciesCheckbox().checked).toBe(false);
+
+    buttonNamed("Select all").click();
+    await nextTick();
+    expect(nameCheckbox().checked).toBe(true);
+    expect(speciesCheckbox().checked).toBe(true);
     wrapper.unmount();
   });
 });

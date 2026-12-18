@@ -39,6 +39,15 @@
         @update:modelValue="handleSortMethodChanged"
       />
 
+      <div class="flex mb-3">
+        <Button type="text" size="small" icon="checklist" @click="selectAll">
+          Select all
+        </Button>
+        <Button type="text" size="small" icon="trash" @click="deselectAll">
+          Deselect all
+        </Button>
+      </div>
+
       <UseSortable
         v-model="columnsInColumnsSelectModal"
         @start="startOrderEvent"
@@ -183,6 +192,18 @@ function resetToDefault() {
     columnsInColumnsSelectModal.value
   ).map((column) => ({ ...column, visible: true }));
   selectedSortMethod.value = "Default";
+}
+
+function selectAll() {
+  columnsInColumnsSelectModal.value = columnsInColumnsSelectModal.value.map(
+    (column) => ({ ...column, visible: true })
+  );
+}
+
+function deselectAll() {
+  columnsInColumnsSelectModal.value = columnsInColumnsSelectModal.value.map(
+    (column) => ({ ...column, visible: false })
+  );
 }
 
 function handleSortMethodChanged(value: unknown) {
