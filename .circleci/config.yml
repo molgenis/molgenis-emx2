@@ -523,6 +523,13 @@ jobs:
           - gradle-buildcache-data-v4-master-
 
     - run:
+        name: <tools/intercept> pytest
+        command: |
+          python3 -m venv /tmp/intercept-venv
+          /tmp/intercept-venv/bin/pip install --quiet ./tools/intercept[test]
+          /tmp/intercept-venv/bin/python -m pytest tools/intercept
+
+    - run:
         name: prepare sql test database
         command: psql -h 127.0.0.1 -p 5432 -U postgres < .circleci/initdb.sql
 
