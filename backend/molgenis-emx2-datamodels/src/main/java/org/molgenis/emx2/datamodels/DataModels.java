@@ -31,6 +31,7 @@ public final class DataModels {
     FAIR_DATA_POINT("_profiles/FAIRDataPoint.yaml"),
     BEACON_V2("_profiles/BeaconV2.yaml"),
     IMAGE_TEST("_profiles/ImageTest.yaml"),
+    OMOP_CDM_V5_4("_profiles/OMOP.yaml"),
     PET_STORE("_profiles/PetStore.yaml"),
     TYPE_TEST("_profiles/TypeTest.yaml"),
     UI_DASHBOARD("_profiles/DataViz.yaml"),
