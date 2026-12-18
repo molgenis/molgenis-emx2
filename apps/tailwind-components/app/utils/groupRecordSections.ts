@@ -1,9 +1,10 @@
-import type {
-  columnValue,
-  IColumn,
-  IRow,
+import {
+  isListDisplay,
+  type IColumn,
+  type IRow,
 } from "../../../metadata-utils/src/types";
 import type { RecordHeading, RecordSectionGroup } from "../../types/record";
+import { isEmptyValue } from "./displayUtils";
 
 const TOP_SECTION_ID = "mg_top_of_form";
 
@@ -36,7 +37,15 @@ export function groupRecordSections(
       metadata: column,
       value: row[column.id],
     };
-    if (heading) {
+    if (isListDisplay(column.display)) {
+      section.headings.push({
+        id: column.id,
+        label: column.label,
+        fields: [field],
+      });
+      heading = { id: `${column.id}-after`, label: "", fields: [] };
+      section.headings.push(heading);
+    } else if (heading) {
       heading.fields.push(field);
     } else {
       section.fields.push(field);
@@ -60,11 +69,4 @@ function newSection(id: string, label: string): RecordSectionGroup {
     fields: [],
     headings: [],
   };
-}
-
-function isEmptyValue(value: columnValue): boolean {
-  if (value === null || value === undefined || value === "") {
-    return true;
-  }
-  return Array.isArray(value) && value.length === 0;
 }

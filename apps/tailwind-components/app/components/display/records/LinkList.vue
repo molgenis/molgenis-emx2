@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { IRow } from "../../../../../metadata-utils/src/types";
-import { columnValueToString } from "../../../utils/columnValueToString";
+import { titleText } from "../../../utils/displayUtils";
+import RowTitle from "./RowTitle.vue";
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     rows: IRow[];
     titleTemplate: string;
     linkTo?: (row: IRow) => string;
+    rowClick?: (row: IRow) => void;
     navLabel?: string;
     inline?: boolean;
   }>(),
@@ -15,13 +17,6 @@ const props = withDefaults(
     inline: false,
   }
 );
-
-function titleText(row: IRow): string {
-  if (!props.titleTemplate) {
-    return "";
-  }
-  return columnValueToString(row, props.titleTemplate) ?? "";
-}
 </script>
 
 <template>
@@ -37,10 +32,13 @@ function titleText(row: IRow): string {
         :key="rowIndex"
         :class="inline ? 'inline' : undefined"
       >
-        <NuxtLink v-if="linkTo" :to="linkTo(row)" class="text-link underline">
-          {{ titleText(row) }}
-        </NuxtLink>
-        <span v-else>{{ titleText(row) }}</span>
+        <RowTitle
+          :row="row"
+          :text="titleText(row, titleTemplate)"
+          :linkTo="linkTo"
+          :rowClick="rowClick"
+          linkClass="text-link underline"
+        />
         <span v-if="inline && rowIndex < rows.length - 1">, </span>
       </li>
     </ul>

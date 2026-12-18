@@ -685,7 +685,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
     if (this.getLabels().get("en") != null && !"".equals(this.getLabels().get("en").trim())) {
       return this.getLabels().get("en");
     } else {
-      return this.getTableName();
+      return Column.capitalize(this.getTableName());
     }
   }
 

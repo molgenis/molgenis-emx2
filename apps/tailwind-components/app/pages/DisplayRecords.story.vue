@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { IColumn, IRow } from "../../../metadata-utils/src/types";
-import { LAYOUTS, type DisplayConfig, type Layout } from "../types/display";
-import { resolveDisplay } from "../utils/displayUtils";
+import type {
+  ColumnListDisplay,
+  ColumnRowDisplay,
+  IColumn,
+  IRow,
+} from "../../../metadata-utils/src/types";
+import { resolveDisplay, titleOfColumns } from "../utils/displayUtils";
 import fetchMetadata from "../composables/fetchMetadata";
 import fetchTableMetadata from "../composables/fetchTableMetadata";
 import type { IValueLabel } from "../../types/types";
@@ -15,7 +19,7 @@ const fixtureColumns: IColumn[] = [
     key: 1,
     position: 1,
   },
-  { id: "name", label: "Name", columnType: "STRING", key: 1, position: 2 },
+  { id: "name", label: "Name", columnType: "STRING", position: 2 },
   { id: "description", label: "Description", columnType: "TEXT" },
   { id: "website", label: "Website", columnType: "HYPERLINK" },
   { id: "logo", label: "Logo", columnType: "FILE" },
@@ -315,8 +319,8 @@ async function loadColumns() {
 }
 
 function resetColumnOverrides() {
-  titleTemplate.value = "";
-  subtitleTemplate.value = "";
+  titleColumn.value = "";
+  subtitleColumn.value = "";
   descriptionColumnId.value = "";
   detailColumnIds.value = [];
   logoColumnId.value = "";
@@ -363,24 +367,23 @@ const logoColumnSelectOptions = computed<IValueLabel[]>(() =>
   }))
 );
 
+const LAYOUTS: ColumnListDisplay[] = [
+  "TABLE",
+  "CARDS",
+  "LIST",
+  "LINKS",
+  "BULLETS",
+];
 const LAYOUT_FILTER_OPTIONS: string[] = ["All", ...LAYOUTS];
 const layoutFilter = ref<string>("All");
-const visibleLayouts = computed<Layout[]>(() =>
-  layoutFilter.value === "All" ? [...LAYOUTS] : [layoutFilter.value as Layout]
+const visibleLayouts = computed<ColumnListDisplay[]>(() =>
+  LAYOUTS.filter(
+    (layout) => layoutFilter.value === "All" || layout === layoutFilter.value
+  )
 );
 
-const defaultTitleTemplate = computed(
-  () => resolveDisplay(columns.value).titleTemplate
-);
-const titleTemplate = ref("");
-const titleTemplateModel = computed({
-  get: () => titleTemplate.value || defaultTitleTemplate.value,
-  set: (value: string) => {
-    titleTemplate.value = value;
-  },
-});
-
-const subtitleTemplate = ref("");
+const titleColumn = ref("");
+const subtitleColumn = ref("name");
 const descriptionColumnId = ref("");
 
 const detailColumnIds = ref<string[]>([
@@ -413,29 +416,39 @@ const parsedFilter = computed<{
 const filter = computed(() => parsedFilter.value.value);
 const filterError = computed(() => parsedFilter.value.error);
 
-function displayFor(layout: Layout): DisplayConfig {
-  return {
-    layout,
-    titleTemplate: titleTemplate.value || undefined,
-    subtitleTemplate: subtitleTemplate.value || undefined,
-    descriptionColumnId: descriptionColumnId.value || undefined,
-    detailColumnIds: detailColumnIds.value.length
-      ? detailColumnIds.value
-      : undefined,
-    logoColumnId: logoColumnId.value || undefined,
-  };
+const displayedFixtureColumns = computed<IColumn[]>(() =>
+  fixtureColumns.map((column) => {
+    const display = displayOf(column.id);
+    return display ? { ...column, display } : column;
+  })
+);
+
+function displayOf(columnId: string): ColumnRowDisplay | undefined {
+  if (columnId === titleColumn.value) return "TITLE";
+  if (columnId === subtitleColumn.value) return "SUBTITLE";
+  if (columnId === descriptionColumnId.value) return "DESCRIPTION";
+  if (columnId === logoColumnId.value) return "LOGO";
+  return detailColumnIds.value.includes(columnId) ? "DETAIL" : undefined;
 }
 
 function linkTo(row: IRow): string {
   return `#${encodeURIComponent(String(Object.values(row)[0] ?? ""))}`;
 }
 
-function resolvedFixtureDisplay(layout: Layout) {
-  return resolveDisplay(fixtureColumns, displayFor(layout));
-}
+const resolvedFixtureDisplay = computed(() =>
+  resolveDisplay(displayedFixtureColumns.value)
+);
+
+const fixtureTitle = computed(
+  () =>
+    titleOfColumns(displayedFixtureColumns.value) ?? {
+      titleTemplate: "${name}",
+      titleHeader: "Name",
+    }
+);
 
 function panelTestId(
-  layout: Layout,
+  layout: ColumnListDisplay,
   surface: "content" | "footer" | "transparent"
 ): string {
   return `panel-${layout.toLowerCase()}-${surface}`;
@@ -484,29 +497,39 @@ const SURFACES: SurfaceDemo[] = [
         />
       </div>
 
-      <div class="flex flex-col gap-1">
-        <label class="text-title-contrast" for="ddl-title-template">
-          titleTemplate
+      <div v-if="!isLiveMode" class="flex flex-col gap-1">
+        <label class="text-title-contrast" for="ddl-title-column">
+          TITLE display
         </label>
-        <InputString
-          id="ddl-title-template"
-          class="w-56"
-          v-model="titleTemplateModel"
+        <InputListbox
+          id="ddl-title-column"
+          class="w-40"
+          placeholder="(default)"
+          :options="columnOptions"
+          :key="`title-${tableId}-${isLiveMode}`"
+          @update:modelValue="
+            (value: any) => (titleColumn = value?.value ?? '')
+          "
         />
       </div>
 
-      <div class="flex flex-col gap-1">
-        <label class="text-title-contrast" for="ddl-subtitle-template">
-          subtitleTemplate
+      <div v-if="!isLiveMode" class="flex flex-col gap-1">
+        <label class="text-title-contrast" for="ddl-subtitle-column">
+          SUBTITLE display
         </label>
-        <InputString
-          id="ddl-subtitle-template"
-          class="w-56"
-          v-model="subtitleTemplate"
+        <InputListbox
+          id="ddl-subtitle-column"
+          class="w-40"
+          placeholder="(default)"
+          :options="columnOptions"
+          :key="`subtitle-${tableId}-${isLiveMode}`"
+          @update:modelValue="
+            (value: any) => (subtitleColumn = value?.value ?? '')
+          "
         />
       </div>
 
-      <div class="flex flex-col gap-1">
+      <div v-if="!isLiveMode" class="flex flex-col gap-1">
         <label class="text-title-contrast" for="ddl-summary-column">
           summary column
         </label>
@@ -523,10 +546,8 @@ const SURFACES: SurfaceDemo[] = [
         />
       </div>
 
-      <fieldset class="flex flex-col gap-1 border-0 p-0 m-0">
-        <legend class="text-title-contrast p-0">
-          detailColumns (order = pick order)
-        </legend>
+      <fieldset v-if="!isLiveMode" class="flex flex-col gap-1 border-0 p-0 m-0">
+        <legend class="text-title-contrast p-0">DETAIL display</legend>
         <div class="w-56 max-h-24 overflow-y-auto border border-theme p-1">
           <InputCheckboxGroup
             id="ddl-detail-columns"
@@ -536,7 +557,7 @@ const SURFACES: SurfaceDemo[] = [
         </div>
       </fieldset>
 
-      <div class="flex flex-col gap-1">
+      <div v-if="!isLiveMode" class="flex flex-col gap-1">
         <label class="text-title-contrast" for="ddl-logo-column">
           logoColumn (FILE columns only)
         </label>
@@ -651,7 +672,7 @@ const SURFACES: SurfaceDemo[] = [
             v-if="isLiveMode"
             :schemaId="schemaId"
             :tableId="tableId"
-            :displayConfig="displayFor(layoutOption)"
+            :display="layoutOption"
             :filter="filter"
             :pageSize="pageSize"
             :linkTo="linkTo"
@@ -660,62 +681,41 @@ const SURFACES: SurfaceDemo[] = [
             <DisplayRecordsTable
               v-if="layoutOption === 'TABLE'"
               :rows="fixtureRows"
-              :titleTemplate="
-                resolvedFixtureDisplay(layoutOption).titleTemplate
-              "
-              :columns="resolvedFixtureDisplay(layoutOption).detailColumns"
+              :titleTemplate="fixtureTitle.titleTemplate"
+              :titleHeader="fixtureTitle.titleHeader"
+              :columns="resolvedFixtureDisplay.detailColumns"
               :linkTo="linkTo"
             />
             <DisplayRecordsCards
               v-else-if="layoutOption === 'CARDS'"
               :rows="fixtureRows"
-              :titleTemplate="
-                resolvedFixtureDisplay(layoutOption).titleTemplate
-              "
-              :subtitleTemplate="
-                resolvedFixtureDisplay(layoutOption).subtitleTemplate
-              "
-              :descriptionColumn="
-                resolvedFixtureDisplay(layoutOption).descriptionColumn
-              "
-              :detailColumns="
-                resolvedFixtureDisplay(layoutOption).detailColumns
-              "
-              :logoColumn="resolvedFixtureDisplay(layoutOption).logoColumn"
+              :titleTemplate="fixtureTitle.titleTemplate"
+              :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
+              :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
+              :detailColumns="resolvedFixtureDisplay.detailColumns"
+              :logoColumn="resolvedFixtureDisplay.logoColumn"
               :linkTo="linkTo"
             />
             <DisplayRecordsList
               v-else-if="layoutOption === 'LIST'"
               :rows="fixtureRows"
-              :titleTemplate="
-                resolvedFixtureDisplay(layoutOption).titleTemplate
-              "
-              :subtitleTemplate="
-                resolvedFixtureDisplay(layoutOption).subtitleTemplate
-              "
-              :descriptionColumn="
-                resolvedFixtureDisplay(layoutOption).descriptionColumn
-              "
-              :detailColumns="
-                resolvedFixtureDisplay(layoutOption).detailColumns
-              "
-              :logoColumn="resolvedFixtureDisplay(layoutOption).logoColumn"
+              :titleTemplate="fixtureTitle.titleTemplate"
+              :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
+              :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
+              :detailColumns="resolvedFixtureDisplay.detailColumns"
+              :logoColumn="resolvedFixtureDisplay.logoColumn"
               :linkTo="linkTo"
             />
             <DisplayRecordsLinks
               v-else-if="layoutOption === 'LINKS'"
               :rows="fixtureRows"
-              :titleTemplate="
-                resolvedFixtureDisplay(layoutOption).titleTemplate
-              "
+              :titleTemplate="fixtureTitle.titleTemplate"
               :linkTo="linkTo"
             />
             <DisplayRecordsBullets
               v-else-if="layoutOption === 'BULLETS'"
               :rows="fixtureRows"
-              :titleTemplate="
-                resolvedFixtureDisplay(layoutOption).titleTemplate
-              "
+              :titleTemplate="fixtureTitle.titleTemplate"
               :linkTo="linkTo"
             />
           </template>

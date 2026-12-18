@@ -13,7 +13,6 @@ import RecordsList from "../../../../app/components/display/records/List.vue";
 import RecordsLinks from "../../../../app/components/display/records/Links.vue";
 import RecordsBullets from "../../../../app/components/display/records/Bullets.vue";
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
-import type { DisplayConfig } from "../../../../app/types/display";
 
 const fetchTableDataMock = vi.fn();
 const fetchTableMetadataMock = vi.fn();
@@ -62,7 +61,11 @@ describe("Records.vue", () => {
     clearNuxtData();
     fetchTableDataMock.mockReset();
     fetchTableMetadataMock.mockReset();
-    fetchTableMetadataMock.mockResolvedValue({ id: "pet", columns });
+    fetchTableMetadataMock.mockResolvedValue({
+      id: "pet",
+      rowLabelTemplate: "${name}",
+      columns,
+    });
     fetchTableDataMock.mockResolvedValue({ rows: makeRows(3), count: 3 });
   });
 
@@ -82,20 +85,45 @@ describe("Records.vue", () => {
       expect(wrapper.findAll("tbody tr").length).toBe(3);
     });
 
-    it("renders CARDS layout via displayConfig.layout", async () => {
-      const displayConfig: DisplayConfig = { layout: "CARDS" };
+    it("orders every page by the key columns, so a page boundary never repeats or skips a row", async () => {
+      const keyed: IColumn[] = [
+        { ...nameColumn },
+        { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
+        ageColumn,
+      ];
+      fetchTableMetadataMock.mockResolvedValue({ id: "pet", columns: keyed });
+      fetchTableDataMock.mockResolvedValue({ rows: makeRows(3), count: 25 });
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet", pageSize: 3 },
+      });
+      await flushPromises();
+
+      wrapper.findComponent(Pagination).vm.$emit("update", 2);
+      await flushPromises();
+
+      const orders = fetchTableDataMock.mock.calls.map(
+        ([, , options]) => options.orderby
+      );
+      expect(orders).toEqual([
+        { name: "ASC", ward: "ASC" },
+        { name: "ASC", ward: "ASC" },
+      ]);
+    });
+
+    it("renders CARDS layout via the display prop", async () => {
+      const display = "CARDS";
+      const wrapper = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", display },
       });
       await flushPromises();
 
       expect(wrapper.findComponent(RecordsCards).exists()).toBe(true);
     });
 
-    it("renders LIST layout via displayConfig.layout, not RecordsCards", async () => {
-      const displayConfig: DisplayConfig = { layout: "LIST" };
+    it("renders LIST layout via the display prop, not RecordsCards", async () => {
+      const display = "LIST";
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet", display },
       });
       await flushPromises();
 
@@ -103,20 +131,20 @@ describe("Records.vue", () => {
       expect(wrapper.findComponent(RecordsCards).exists()).toBe(false);
     });
 
-    it("renders LINKS layout via displayConfig.layout", async () => {
-      const displayConfig: DisplayConfig = { layout: "LINKS" };
+    it("renders LINKS layout via the display prop", async () => {
+      const display = "LINKS";
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet", display },
       });
       await flushPromises();
 
       expect(wrapper.findComponent(RecordsLinks).exists()).toBe(true);
     });
 
-    it("renders BULLETS layout via displayConfig.layout, not RecordsLinks", async () => {
-      const displayConfig: DisplayConfig = { layout: "BULLETS" };
+    it("renders BULLETS layout via the display prop, not RecordsLinks", async () => {
+      const display = "BULLETS";
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet", display },
       });
       await flushPromises();
 
@@ -124,18 +152,103 @@ describe("Records.vue", () => {
       expect(wrapper.findComponent(RecordsLinks).exists()).toBe(false);
     });
 
-    it("resolves displayConfig once and passes detailColumns down to the layout", async () => {
-      const displayConfig: DisplayConfig = {
-        layout: "TABLE",
-        detailColumnIds: ["age"],
-      };
+    it("takes title and detail columns from the displays of the fetched columns", async () => {
+      fetchTableMetadataMock.mockResolvedValue({
+        id: "pet",
+        columns: [
+          { ...nameColumn, display: "TITLE" },
+          { ...ageColumn, display: "DETAIL" },
+          {
+            id: "secret",
+            label: "Secret",
+            columnType: "STRING",
+            display: "HIDDEN",
+          },
+        ],
+      });
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet" },
       });
       await flushPromises();
 
       const headers = wrapper.findAll("th").map((th) => th.text());
-      expect(headers).toEqual(["Title", "Age"]);
+      expect(headers).toEqual(["Name", "Age"]);
+    });
+
+    it("titles each row with the table's row label when no column is a TITLE and the caller passes no label", async () => {
+      fetchTableMetadataMock.mockResolvedValue({
+        id: "pet",
+        label: "Pets",
+        rowLabelTemplate: "${name} ${ward}",
+        columns: [
+          nameColumn,
+          { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
+          { ...ageColumn, display: "DETAIL" },
+        ],
+      });
+      fetchTableDataMock.mockResolvedValue({
+        rows: [{ name: "Bird 0", ward: "north", age: 2 }],
+        count: 1,
+      });
+      const wrapper = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet" },
+      });
+      await flushPromises();
+
+      expect(wrapper.findAll("th").map((th) => th.text())).toEqual([
+        "Pets",
+        "Age",
+      ]);
+      expect(wrapper.get("tbody tr").text()).toContain("Bird 0 north");
+    });
+
+    it.each(["TABLE", "CARDS", "LIST", "LINKS", "BULLETS"] as const)(
+      "shows the row label as the title in %s",
+      async (display) => {
+        fetchTableMetadataMock.mockResolvedValue({
+          id: "pet",
+          label: "Pets",
+          rowLabelTemplate: "${name}!",
+          columns: [nameColumn, { ...ageColumn, display: "DETAIL" }],
+        });
+        const wrapper = mount(Records, {
+          props: { schemaId: "test-schema", tableId: "pet", display },
+        });
+        await flushPromises();
+
+        expect(wrapper.text()).toContain("Bird 0!");
+      }
+    );
+
+    it("titles each row with the caller's label over the table's own, and with a TITLE column over both", async () => {
+      const table = {
+        id: "pet",
+        label: "Pets",
+        rowLabelTemplate: "${name}",
+        columns,
+      };
+      fetchTableMetadataMock.mockResolvedValue(table);
+      const title = { titleTemplate: "${name} (${age})", titleHeader: "Birds" };
+      const labelled = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", ...title },
+      });
+      await flushPromises();
+
+      expect(labelled.get("th").text()).toBe("Birds");
+      expect(labelled.get("tbody tr").text()).toContain("Bird 0 (0)");
+
+      clearNuxtData();
+      fetchTableMetadataMock.mockResolvedValue({
+        ...table,
+        columns: [{ ...nameColumn, display: "TITLE" }, ageColumn],
+      });
+      const titled = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", ...title },
+      });
+      await flushPromises();
+
+      expect(titled.get("th").text()).toBe("Name");
+      expect(titled.get("tbody tr").text()).not.toContain("(0)");
     });
 
     it("hides empty details in LIST by default", async () => {
@@ -150,7 +263,7 @@ describe("Records.vue", () => {
         props: {
           schemaId: "test-schema",
           tableId: "pet",
-          displayConfig: { layout: "LIST" },
+          display: "LIST",
         },
       });
       await flushPromises();
@@ -159,12 +272,11 @@ describe("Records.vue", () => {
     });
 
     it("forwards showEmpty to the layout it renders", async () => {
-      const listDisplayConfig: DisplayConfig = { layout: "LIST" };
       const wrapper = mount(Records, {
         props: {
           schemaId: "test-schema",
           tableId: "pet",
-          displayConfig: listDisplayConfig,
+          display: "LIST",
           showEmpty: true,
         },
       });
@@ -177,7 +289,10 @@ describe("Records.vue", () => {
     it("shows a ref cell as its label, not an object", async () => {
       fetchTableMetadataMock.mockResolvedValue({
         id: "pet",
-        columns: [nameColumn, refColumn],
+        columns: [
+          { ...nameColumn, display: "TITLE" },
+          { ...refColumn, display: "DETAIL" },
+        ],
       });
       fetchTableDataMock.mockResolvedValue({
         rows: [{ name: "Tweety", owner: { label: "Morris" } }],
@@ -188,7 +303,6 @@ describe("Records.vue", () => {
         props: {
           schemaId: "test-schema",
           tableId: "pet",
-          displayConfig: { layout: "TABLE", detailColumnIds: ["owner"] },
         },
       });
       await flushPromises();
@@ -294,7 +408,12 @@ describe("Records.vue", () => {
       );
       fetchTableMetadataMock
         .mockReturnValueOnce(petMetadata)
-        .mockResolvedValueOnce({ id: "other", columns: [weightColumn] });
+        .mockResolvedValueOnce({
+          id: "other",
+          label: "Other",
+          rowLabelTemplate: "${weight}",
+          columns: [weightColumn],
+        });
       fetchTableDataMock.mockResolvedValue({ rows: makeRows(1), count: 1 });
 
       const wrapper = mount(Records, {
@@ -309,7 +428,7 @@ describe("Records.vue", () => {
       await flushPromises();
 
       const headers = wrapper.findAll("th").map((th) => th.text());
-      expect(headers).toEqual(["Title", "Weight"]);
+      expect(headers).toEqual(["Other", "Weight"]);
     });
 
     it("discards a stale response when a newer request resolves later", async () => {
@@ -341,11 +460,15 @@ describe("Records.vue", () => {
     });
 
     it("renders the range and the total itself, including the empty and floor cases", async () => {
+      fetchTableDataMock.mockResolvedValueOnce({
+        rows: makeRows(3),
+        count: 4,
+      });
       const wrapper = mount(Records, {
         props: { schemaId: "test-schema", tableId: "pet", pageSize: 3 },
       });
       await flushPromises();
-      expect(wrapper.find("p").text()).toBe("1 - 3 of 3");
+      expect(wrapper.find("p").text()).toBe("1 - 3 of 4");
       wrapper.unmount();
 
       fetchTableDataMock.mockResolvedValueOnce({ rows: [], count: 0 });
@@ -353,7 +476,7 @@ describe("Records.vue", () => {
         props: { schemaId: "test-schema", tableId: "pet", pageSize: 3 },
       });
       await flushPromises();
-      expect(empty.find("p").text()).toBe("0 of 0");
+      expect(empty.find("p").exists()).toBe(false);
     });
 
     it("clamps the end of a last page that is not full, after the next control advances", async () => {
@@ -372,6 +495,27 @@ describe("Records.vue", () => {
 
       expect(wrapper.find("p").text()).toBe("51 - 57 of 57");
     });
+
+    it.each([
+      [3, 3, false],
+      [0, 3, false],
+      [4, 3, true],
+    ])(
+      "with %s rows at page size %s, shows the pager and the range text: %s",
+      async (count, pageSize, shown) => {
+        fetchTableDataMock.mockResolvedValue({
+          rows: makeRows(Math.min(count, pageSize)),
+          count,
+        });
+        const wrapper = mount(Records, {
+          props: { schemaId: "test-schema", tableId: "pet", pageSize },
+        });
+        await flushPromises();
+
+        expect(wrapper.findComponent(Pagination).exists()).toBe(shown);
+        expect(wrapper.find("p").exists()).toBe(shown);
+      }
+    );
 
     it("adds no file under display/ or display/records/ named like a pagination component", () => {
       const displayDir = resolve(
@@ -396,10 +540,10 @@ describe("Records.vue", () => {
       ["BULLETS", false],
     ] as const)(
       "renders Pagination for %s only when the layout pages (paginated: %s)",
-      async (layout, paginated) => {
-        const displayConfig: DisplayConfig = { layout };
+      async (display, paginated) => {
+        fetchTableDataMock.mockResolvedValue({ rows: makeRows(10), count: 25 });
         const wrapper = mount(Records, {
-          props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+          props: { schemaId: "test-schema", tableId: "pet", display },
         });
         await flushPromises();
 
@@ -414,14 +558,13 @@ describe("Records.vue", () => {
       ["BULLETS", 20],
     ] as const)(
       "requests %s's own batch size on the first fetch, not pageSize",
-      async (layout, batchSize) => {
-        const displayConfig: DisplayConfig = { layout };
+      async (display, batchSize) => {
         mount(Records, {
           props: {
             schemaId: "test-schema",
             tableId: "pet",
             pageSize: 3,
-            displayConfig,
+            display,
           },
         });
         await flushPromises();
@@ -434,15 +577,35 @@ describe("Records.vue", () => {
       }
     );
 
+    it("orders every load-more batch by the key columns, so a batch boundary never repeats or skips a row", async () => {
+      fetchTableMetadataMock.mockResolvedValue({
+        id: "pet",
+        columns: [nameColumn, ageColumn],
+      });
+      fetchTableDataMock.mockResolvedValue({ rows: makeRows(50), count: 130 });
+      const wrapper = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", display: "LINKS" },
+      });
+      await flushPromises();
+
+      await wrapper.find("button").trigger("click");
+      await flushPromises();
+
+      const orders = fetchTableDataMock.mock.calls.map(
+        ([, , options]) => options.orderby
+      );
+      expect(orders).toEqual([{ name: "ASC" }, { name: "ASC" }]);
+    });
+
     it("shows remaining in the load-more control, advances offset on click, and drops the control at zero", async () => {
-      const displayConfig: DisplayConfig = { layout: "LINKS" };
+      const display = "LINKS";
       fetchTableDataMock
         .mockResolvedValueOnce({ rows: makeRows(50), count: 130 })
         .mockResolvedValueOnce({ rows: makeRows(50), count: 130 })
         .mockResolvedValueOnce({ rows: makeRows(30), count: 130 });
 
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet", display },
       });
       await flushPromises();
 
@@ -482,9 +645,9 @@ describe("Records.vue", () => {
         .mockReturnValueOnce(loadMoreResponse)
         .mockResolvedValueOnce({ rows: makeRows(1), count: 1 });
 
-      const displayConfig: DisplayConfig = { layout: "LINKS" };
+      const display = "LINKS";
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet", display },
       });
       await flushPromises();
 
@@ -500,29 +663,29 @@ describe("Records.vue", () => {
 
     it("renders no load-more control and no range line for LINKS while the fetch is still pending", () => {
       fetchTableDataMock.mockReturnValue(new Promise(() => {}));
-      const displayConfig: DisplayConfig = { layout: "LINKS" };
+      const display = "LINKS";
       const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", displayConfig },
+        props: { schemaId: "test-schema", tableId: "pet", display },
       });
 
       expect(wrapper.find("button").exists()).toBe(false);
       expect(wrapper.find("p.text-pagination").exists()).toBe(false);
     });
 
-    it("refetches with the new layout's own batch size when displayConfig.layout changes, and with pageSize again when it changes back", async () => {
+    it("refetches with the new layout's own batch size when the display prop changes, and with pageSize again when it changes back", async () => {
       fetchTableDataMock.mockResolvedValue({ rows: makeRows(3), count: 3 });
       const wrapper = mount(Records, {
         props: {
           schemaId: "test-schema",
           tableId: "pet",
           pageSize: 3,
-          displayConfig: { layout: "CARDS" },
+          display: "CARDS",
         },
       });
       await flushPromises();
       fetchTableDataMock.mockClear();
 
-      await wrapper.setProps({ displayConfig: { layout: "LINKS" } });
+      await wrapper.setProps({ display: "LINKS" });
       await flushPromises();
 
       expect(fetchTableDataMock).toHaveBeenCalledWith(
@@ -532,7 +695,7 @@ describe("Records.vue", () => {
       );
       fetchTableDataMock.mockClear();
 
-      await wrapper.setProps({ displayConfig: { layout: "TABLE" } });
+      await wrapper.setProps({ display: "TABLE" });
       await flushPromises();
 
       expect(fetchTableDataMock).toHaveBeenCalledWith(

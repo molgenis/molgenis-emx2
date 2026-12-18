@@ -156,7 +156,7 @@ test.describe("filter sidebar", () => {
       const item = nestedItems.nth(i);
       const text = await item.textContent();
       // Match "identifier" at the start of label (not "type")
-      if (text && /^identifier[A-Z]/.test(text)) {
+      if (text && /^Identifier[A-Z]/.test(text)) {
         identifierLeaf = item;
         break;
       }
@@ -262,7 +262,7 @@ test.describe("filter sidebar", () => {
     for (let i = 0; i < leafCount; i++) {
       const leaf = nestedLeaves.nth(i);
       const text = await leaf.textContent();
-      if (text && text.includes("option value")) {
+      if (text && text.includes("Option value")) {
         optionValueLeaf = leaf;
         break;
       }

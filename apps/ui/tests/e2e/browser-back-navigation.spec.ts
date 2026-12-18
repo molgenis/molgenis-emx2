@@ -40,7 +40,20 @@ test.describe("browser back button", () => {
     await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
     const pageInput = page.getByLabel("go to specific page");
     await expect(pageInput).toHaveValue("1", { timeout: 30000 });
-    const firstRowId = page.locator("tbody tr").first().locator("td").nth(2);
+    const headers = await page
+      .locator("thead")
+      .last()
+      .locator("th")
+      .allTextContents();
+    const idColumn = headers.findIndex(
+      (header) => header.trim().toLowerCase() === "id"
+    );
+    expect(idColumn).toBeGreaterThan(0);
+    const firstRowId = page
+      .locator("tbody tr")
+      .first()
+      .locator("td")
+      .nth(idColumn);
     await expect(firstRowId).toBeVisible();
     const firstPageRowId = await firstRowId.textContent();
     await markDocument(page);

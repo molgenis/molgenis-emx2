@@ -1,31 +1,48 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import type {
-  IColumn,
-  IRow,
-  LegendHeading,
-  LegendSection,
+import { computed, ref, useId } from "vue";
+import { useAsyncData } from "#app";
+import {
+  isColumnValueObject,
+  type ColumnListDisplay,
+  type columnValue,
+  type IColumn,
+  type IRow,
+  type ITableMetaData,
+  type LegendHeading,
+  type LegendSection,
 } from "../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../types/types";
+import type { TableConfig, RecordList } from "../../../types/recordConfig";
 import type {
   RecordHeading,
   RecordLayout,
   RecordSection,
   RecordSectionGroup,
 } from "../../../types/record";
+import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
+import { NESTED_LIST_LIMIT } from "../../utils/deriveRecordQuery";
 import { recordTitle } from "../../utils/recordTitle";
+import { titleOfColumns, titleText } from "../../utils/displayUtils";
+import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
+import fetchMetadata from "../../composables/fetchMetadata";
+import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import Legend from "../Legend.vue";
 import SidebarLayout from "./SidebarLayout.vue";
 import DisplayRecordSection from "./RecordSection.vue";
 
 const props = withDefaults(
   defineProps<{
+    tableId?: string;
     columns: IColumn[];
     row: IRow;
     showTableOfContents?: boolean;
     layout?: RecordLayout;
     titleTemplate?: string;
+    config?: TableConfig;
+    recordPath?: string;
+    schemaId?: string;
+    onValueClick?: (payload: cellPayload) => void;
   }>(),
   {
     showTableOfContents: true,
@@ -33,13 +50,178 @@ const props = withDefaults(
   }
 );
 
-defineEmits<{
-  (e: "valueClick", payload: cellPayload): void;
-}>();
-
 const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
 
-const sections = computed(() => groupRecordSections(props.columns, props.row));
+interface ITableRef {
+  schemaId: string;
+  tableId: string;
+}
+
+interface ILoadedList extends ITableRef {
+  display: ColumnListDisplay;
+  target?: ITableMetaData;
+  filter: Record<string, unknown>;
+}
+
+// useId, not a random id: the key must match between server render and hydration.
+const instanceId = useId();
+const { data: loaded, status } = useAsyncData(
+  () => `record-${instanceId}-${props.schemaId}-${props.tableId}`,
+  async () => {
+    const schemaId = props.schemaId;
+    const tableId = props.tableId;
+    if (!schemaId || !tableId) {
+      return null;
+    }
+    const own = { schemaId, tableId };
+    const loadedLists = await Promise.all(
+      props.columns.map(
+        async (column): Promise<[string, ILoadedList | undefined]> => [
+          column.id,
+          await loadList(column, own),
+        ]
+      )
+    );
+    return { lists: Object.fromEntries(loadedLists) };
+  },
+  { watch: [() => props.row] }
+);
+
+async function findTable(
+  table: ITableRef
+): Promise<ITableMetaData | undefined> {
+  const schema = await fetchMetadata(table.schemaId);
+  return schema.tables.find((candidate) => candidate.id === table.tableId);
+}
+
+async function loadList(
+  column: IColumn,
+  own: ITableRef
+): Promise<ILoadedList | undefined> {
+  if (
+    !isListDisplay(column.display) ||
+    !column.refTableId ||
+    !column.refSchemaId
+  ) {
+    return undefined;
+  }
+  const listed = { schemaId: column.refSchemaId, tableId: column.refTableId };
+  try {
+    return {
+      ...listed,
+      display: column.display,
+      target: await findTable(listed),
+      filter: await listFilter(column, listed, own),
+    };
+  } catch (error) {
+    console.warn(`List ${column.id} shows as a plain value:`, error);
+    return undefined;
+  }
+}
+
+async function listFilter(
+  column: IColumn,
+  listed: ITableRef,
+  own: ITableRef
+): Promise<Record<string, unknown>> {
+  if (column.columnType === "REFBACK" && column.refBackId) {
+    return { [column.refBackId]: { equals: [await keyOf(props.row, own)] } };
+  }
+  const value = props.row[column.id];
+  const values: columnValue[] = Array.isArray(value) ? value : [value];
+  return {
+    _or: await Promise.all(
+      values
+        .filter((item) => item != null)
+        .map(async (item) =>
+          equalsFilter(
+            isColumnValueObject(item) ? await keyOf(item, listed) : item
+          )
+        )
+    ),
+  };
+}
+
+async function keyOf(row: IRow, table: ITableRef): Promise<IRow> {
+  const key = await getPrimaryKey(row, table.tableId, table.schemaId);
+  if (!(await isCompleteKey(key, table))) {
+    throw new Error(`Row lacks part of the key of ${table.tableId}`);
+  }
+  return key;
+}
+
+async function isCompleteKey(key: IRow, table: ITableRef): Promise<boolean> {
+  const metadata = await findTable(table);
+  const keyColumns = (metadata?.columns ?? []).filter(
+    (column) => column.key === 1
+  );
+  const checks = keyColumns.map(async (column) => {
+    const part = key[column.id];
+    if (part == null) {
+      return false;
+    }
+    return column.refTableId && isColumnValueObject(part)
+      ? isCompleteKey(part, {
+          schemaId: column.refSchemaId ?? table.schemaId,
+          tableId: column.refTableId,
+        })
+      : true;
+  });
+  return (await Promise.all(checks)).every(Boolean);
+}
+
+// A list field waits for its list, so it never shows first as a plain value.
+const visibleColumns = computed(() =>
+  props.columns.filter(
+    (column) =>
+      column.display !== "HIDDEN" &&
+      !(status.value === "pending" && isListDisplay(column.display))
+  )
+);
+
+const sections = computed(() =>
+  groupRecordSections(visibleColumns.value, props.row)
+);
+
+const lists = computed(() => {
+  const loadedLists = loaded.value?.lists ?? {};
+  const resolved: Record<string, RecordList> = {};
+  for (const column of visibleColumns.value) {
+    const list = loadedLists[column.id];
+    if (list) {
+      resolved[column.id] = {
+        display: list.display,
+        schemaId: list.schemaId,
+        tableId: list.tableId,
+        filter: list.filter,
+        pageSize: NESTED_LIST_LIMIT,
+        titleTemplate: column.refLabel ?? column.refLabelDefault,
+        titleHeader: column.label,
+        linkTo: listLink(column, list.target),
+        rowClick: rowClick(column),
+      };
+    }
+  }
+  return resolved;
+});
+
+function rowClick(column: IColumn): ((row: IRow) => void) | undefined {
+  const onValueClick = props.onValueClick;
+  return onValueClick
+    ? (row) => onValueClick({ metadata: column, data: row })
+    : undefined;
+}
+
+function listLink(
+  column: IColumn,
+  target: ITableMetaData | undefined
+): ((row: IRow) => string) | undefined {
+  const route = props.config?.columns?.[column.id]?.route;
+  const recordPath = props.recordPath;
+  return route && target && recordPath && column.refSchemaId === props.schemaId
+    ? (row) => nestedRecordLink(recordPath, column, route, target, row)
+    : undefined;
+}
 
 const recordSections = computed<RecordSection[]>(() =>
   sections.value.flatMap((section) => [
@@ -86,11 +268,11 @@ const activeSectionId = computed(() => {
 
 const legendGroups = computed<LegendSection[]>(() => {
   if (sections.value.length === 1) {
-    return recordSections.value
-      .filter((recordSection) => recordSection.label)
-      .map((recordSection) =>
-        legendSection(recordSection.id, recordSection.label as string)
-      );
+    return recordSections.value.flatMap((recordSection) =>
+      recordSection.label
+        ? [legendSection(recordSection.id, recordSection.label)]
+        : []
+    );
   }
   return sections.value.flatMap((section) => {
     if (section.label) {
@@ -98,13 +280,13 @@ const legendGroups = computed<LegendSection[]>(() => {
         legendSection(
           section.id,
           section.label,
-          section.headings.map(legendHeading)
+          section.headings.filter((heading) => heading.label).map(legendHeading)
         ),
       ];
     }
-    return section.headings.map((heading) =>
-      legendSection(heading.id, heading.label)
-    );
+    return section.headings
+      .filter((heading) => heading.label)
+      .map((heading) => legendSection(heading.id, heading.label));
   });
 });
 
@@ -139,6 +321,12 @@ function goToSection(id: string): void {
 }
 
 const title = computed(() => {
+  const titleColumn = titleOfColumns(props.columns);
+  const fromColumn =
+    titleColumn && titleText(props.row, titleColumn.titleTemplate);
+  if (fromColumn) {
+    return fromColumn;
+  }
   const keyTitle = recordTitle(props.columns, props.row);
   if (!props.titleTemplate) {
     return keyTitle;
@@ -177,6 +365,9 @@ const title = computed(() => {
     </template>
 
     <template #main>
+      <div v-if="$slots.intro" class="mb-7.5">
+        <slot name="intro" />
+      </div>
       <div
         class="grid"
         :class="layout === 'CARDS' ? 'lg:gap-2.5 gap-0' : 'gap-7.5'"
@@ -187,7 +378,8 @@ const title = computed(() => {
           :section="recordSection"
           :layout="layout"
           :trackInView="hasTableOfContents"
-          @valueClick="$emit('valueClick', $event)"
+          :lists="lists"
+          @valueClick="onValueClick?.($event)"
           @inView="reportedSectionId = recordSection.id"
         >
           <template v-if="$slots.value" #value="{ field }">

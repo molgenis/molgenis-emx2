@@ -27,13 +27,13 @@ test("Can change order of columns", async ({ page }) => {
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "name",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "weight",
-    "orders",
+    "Name",
+    "Category",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Weight",
+    "Orders",
   ]);
   await page.getByRole("button", { name: "Columns" }).click();
   await page
@@ -43,13 +43,13 @@ test("Can change order of columns", async ({ page }) => {
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "name",
-    "weight",
-    "orders",
+    "Category",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Name",
+    "Weight",
+    "Orders",
   ]);
 });
 
@@ -74,13 +74,13 @@ test("Hidden column keeps its place in a custom order when shown again", async (
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "name",
-    "weight",
-    "orders",
+    "Category",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Name",
+    "Weight",
+    "Orders",
   ]);
 });
 
@@ -104,12 +104,12 @@ test("Custom order is kept when hiding a column after a reload", async ({
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "category",
-    "status",
-    "tags",
-    "name",
-    "weight",
-    "orders",
+    "Category",
+    "Status",
+    "Tags",
+    "Name",
+    "Weight",
+    "Orders",
   ]);
 });
 
@@ -132,13 +132,13 @@ test("Reset to default shows hidden columns in default order", async ({
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "name",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "weight",
-    "orders",
+    "Name",
+    "Category",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Weight",
+    "Orders",
   ]);
 });
 
@@ -148,13 +148,13 @@ test("Sort by Ascending orders columns by label and Cancel discards changes", as
   const ascending = [
     "",
     "Draft",
-    "category",
-    "name",
-    "orders",
-    "photoUrls",
-    "status",
-    "tags",
-    "weight",
+    "Category",
+    "Name",
+    "Orders",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Weight",
   ];
   await page.goto(`${route}pet%20store/Pet`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
@@ -213,13 +213,13 @@ test("Hidden columns keep their place in Ascending order", async ({ page }) => {
   await page.getByRole("button", { name: "Columns" }).click();
   await expect(page.locator("#column-sorting-select")).toHaveValue("Ascending");
   await expect(page.getByRole("dialog").locator("label")).toHaveText([
-    "category",
-    "name",
-    "orders",
-    "photoUrls",
-    "status",
-    "tags",
-    "weight",
+    "Category",
+    "Name",
+    "Orders",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Weight",
   ]);
 });
 
@@ -235,11 +235,11 @@ test("Choosing Default order keeps hidden columns hidden", async ({ page }) => {
   await expect(page.getByRole("columnheader")).toHaveText([
     "",
     "Draft",
-    "name",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "orders",
+    "Name",
+    "Category",
+    "PhotoUrls",
+    "Status",
+    "Tags",
+    "Orders",
   ]);
 });

@@ -15,5 +15,5 @@ test("View ref details", async ({ page }) => {
   // verify the ref details
   await expect(
     page.getByRole("dialog").getByRole("heading", { level: 2 })
-  ).toContainText("pet");
+  ).toContainText("Pet");
 });
