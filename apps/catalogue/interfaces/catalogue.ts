@@ -1,13 +1,14 @@
-// Generated (on: 2026-07-02T11:18:29.244578) from Generator.java for schema: catalogue-demo
+// Generated (on: 2026-12-15T23:37:28.646058) from Generator.java for schema: catalogue-demo
 
 export interface IMgTableClass {
-  mg_tableclass: string;
+  mg_tableclass?: string;
 }
 
 export interface IFile {
   id?: string;
   size?: number;
   extension?: string;
+  filename?: string;
   url?: string;
 }
 
@@ -20,6 +21,7 @@ export interface ITreeNode {
 }
 
 export interface IOntologyNode extends ITreeNode {
+  label?: string;
   code?: string;
   definition?: string;
   ontologyTermURI?: string;
@@ -152,6 +154,40 @@ export interface ICatalogueOntologies_Biospecimens_agg {
   count: number;
 }
 
+export interface ICatalogueOntologies_BodyParts extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_BodyParts;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_BodyParts[];
+}
+
+export interface ICatalogueOntologies_BodyParts_agg {
+  count: number;
+}
+
+export interface ICatalogueOntologies_CatalogueCTAs extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_CatalogueCTAs;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_CatalogueCTAs[];
+}
+
+export interface ICatalogueOntologies_CatalogueCTAs_agg {
+  count: number;
+}
+
 export interface ICatalogueOntologies_CatalogueTypes extends IMgTableClass {
   order?: number;
   name: string;
@@ -180,6 +216,9 @@ export interface ICatalogues extends IMgTableClass {
   acronym?: string;
   catalogueType?: IOntologyNode;
   mainCatalogue?: boolean;
+  cta1?: IOntologyNode;
+  cta2?: IOntologyNode;
+  cta3?: IOntologyNode;
   networkType?: IOntologyNode[];
   website?: string;
   description?: string;
@@ -306,6 +345,9 @@ export interface ICollectionEvents extends IMgTableClass {
   numberOfParticipants?: number;
   areasOfInformation?: IOntologyNode[];
   dataCategories?: IOntologyNode[];
+  imagingModalities?: IOntologyNode[];
+  imagingBodyParts?: IOntologyNode[];
+  manufacturer?: IOntologyNode[];
   sampleCategories?: IOntologyNode[];
   standardizedTools?: IOntologyNode[];
   standardizedToolsOther?: string;
@@ -394,6 +436,10 @@ export interface ICollections extends IMgTableClass {
   samplesets?: ISamplesets[];
   areasOfInformation?: IOntologyNode[];
   areasOfInformationRwd?: IOntologyNode[];
+  dataCategories?: IOntologyNode[];
+  imagingModalities?: IOntologyNode[];
+  imagingBodyParts?: IOntologyNode[];
+  manufacturer?: IOntologyNode[];
   qualityOfLifeOther?: string;
   causeOfDeathCodeOther?: string;
   indicationVocabularyOther?: string;
@@ -469,7 +515,7 @@ export interface ICollections extends IMgTableClass {
   fundingStatement?: string;
   citationRequirements?: string;
   acknowledgements?: string;
-  provenanceStatement?: string;
+  provenanceStatement?: IProvenance[];
   documentation?: IDocumentation[];
   supplementaryInformation?: string;
   theme?: IOntologyNode[];
@@ -735,23 +781,6 @@ export interface IExternalIdentifiers_agg {
   count: number;
 }
 
-export interface ICatalogueOntologies_Formats extends IMgTableClass {
-  order?: number;
-  name: string;
-  label?: string;
-  tags?: string[];
-  parent?: ICatalogueOntologies_Formats;
-  codesystem?: string;
-  code?: string;
-  ontologyTermURI?: string;
-  definition?: string;
-  children?: ICatalogueOntologies_Formats[];
-}
-
-export interface ICatalogueOntologies_Formats_agg {
-  count: number;
-}
-
 export interface ICatalogueOntologies_FundingTypes extends IMgTableClass {
   order?: number;
   name: string;
@@ -800,6 +829,41 @@ export interface ICatalogueOntologies_ICDOTopologies extends IMgTableClass {
 }
 
 export interface ICatalogueOntologies_ICDOTopologies_agg {
+  count: number;
+}
+
+export interface ICatalogueOntologies_ImagingManufacturers
+  extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_ImagingManufacturers;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_ImagingManufacturers[];
+}
+
+export interface ICatalogueOntologies_ImagingManufacturers_agg {
+  count: number;
+}
+
+export interface ICatalogueOntologies_ImagingModalities extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_ImagingModalities;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_ImagingModalities[];
+}
+
+export interface ICatalogueOntologies_ImagingModalities_agg {
   count: number;
 }
 
@@ -968,6 +1032,23 @@ export interface ILinkages_agg {
   count: number;
 }
 
+export interface ICatalogueOntologies_MappingMethod extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_MappingMethod;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_MappingMethod[];
+}
+
+export interface ICatalogueOntologies_MappingMethod_agg {
+  count: number;
+}
+
 export interface ICatalogueOntologies_MappingStatus extends IMgTableClass {
   order?: number;
   name: string;
@@ -1049,6 +1130,9 @@ export interface INetworks extends IMgTableClass {
   ldpMembershipRelation?: string;
   catalogueType?: IOntologyNode;
   mainCatalogue?: boolean;
+  cta1?: IOntologyNode;
+  cta2?: IOntologyNode;
+  cta3?: IOntologyNode;
   conformsTo?: string;
   hasMemberRelation?: string;
 }
@@ -1194,6 +1278,19 @@ export interface IProfiles extends IMgTableClass {
 }
 
 export interface IProfiles_agg {
+  count: number;
+}
+
+export interface IProvenance extends IMgTableClass {
+  resource: IResources;
+  id: string;
+  lineage?: string;
+  sourcePid?: string;
+  changesMade?: string;
+  date?: string;
+}
+
+export interface IProvenance_agg {
   count: number;
 }
 
@@ -1390,6 +1487,10 @@ export interface IResources extends IMgTableClass {
   populationNotCovered?: string;
   areasOfInformation?: IOntologyNode[];
   areasOfInformationRwd?: IOntologyNode[];
+  dataCategories?: IOntologyNode[];
+  imagingModalities?: IOntologyNode[];
+  imagingBodyParts?: IOntologyNode[];
+  manufacturer?: IOntologyNode[];
   qualityOfLifeOther?: string;
   causeOfDeathCodeOther?: string;
   indicationVocabularyOther?: string;
@@ -1456,7 +1557,7 @@ export interface IResources extends IMgTableClass {
   qualityValidationResults?: string;
   eTLStandardVocabularies?: IOntologyNode[];
   eTLStandardVocabulariesOther?: string;
-  provenanceStatement?: string;
+  provenanceStatement?: IProvenance[];
   theme?: IOntologyNode[];
   collectionStartPlanned?: string;
   collectionStartActual?: string;
@@ -1475,6 +1576,9 @@ export interface IResources extends IMgTableClass {
   ldpMembershipRelation?: string;
   catalogueType?: IOntologyNode;
   mainCatalogue?: boolean;
+  cta1?: IOntologyNode;
+  cta2?: IOntologyNode;
+  cta3?: IOntologyNode;
   conformsTo?: string;
   hasMemberRelation?: string;
 }
@@ -1695,8 +1799,10 @@ export interface ITables extends IMgTableClass {
   numberOfRows?: number;
   mappedTo?: ITableMappings[];
   mappedFrom?: ITableMappings[];
+  variables?: IVariables[];
   sinceVersion?: string;
   untilVersion?: string;
+  tableInTableGroup?: ITables;
 }
 
 export interface ITables_agg {
@@ -1791,6 +1897,21 @@ export interface ICatalogueOntologies_VariableRepeatUnits_agg {
   count: number;
 }
 
+export interface IVariableValueMappings extends IMgTableClass {
+  resource: IResources;
+  id: string;
+  source: IVariableValues;
+  target: IVariableValues;
+  mappingStatus?: IOntologyNode;
+  mappingMethod?: IOntologyNode;
+  reviewedBy?: string;
+  mappingDate?: string;
+}
+
+export interface IVariableValueMappings_agg {
+  count: number;
+}
+
 export interface IVariableValues extends IMgTableClass {
   resource: IResources;
   table: ITables;
@@ -1819,6 +1940,7 @@ export interface IVariables extends IMgTableClass {
   collectionEvent?: ICollectionEvents[];
   format?: string;
   unit?: IOntologyNode;
+  ontologyTermURI?: string;
   sinceVersion?: string;
   untilVersion?: string;
   reusedInResources?: IReusedVariables[];

@@ -4,15 +4,19 @@ import {
   useRuntimeConfig,
   useHead,
   useFetch,
+  useAsyncData,
   createError,
 } from "#app";
 import { computed } from "vue";
+import type { IOntologyRespItem } from "../../../interfaces/types";
 import type { ISetting } from "../../../../metadata-utils/src/types";
 import LayoutsLandingPage from "../../components/layouts/LandingPage.vue";
 import LandingPrimary from "../../components/landing/Primary.vue";
 import LandingSecondary from "../../components/landing/Secondary.vue";
 import LandingCardPrimary from "../../components/landing/CardPrimary.vue";
 import LandingCardSecondary from "../../components/landing/CardSecondary.vue";
+import { fetchOntology } from "../../composables/fetchOntology";
+import { ctaQueryFields, toLandingCards } from "../../utils/landingCtas";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import ShowMore from "../../../../tailwind-components/app/components/ShowMore.vue";
 
@@ -20,7 +24,7 @@ const route = useRoute();
 const config = useRuntimeConfig();
 const schema = config.public.schema as string;
 
-const catalogueRouteParam = route.params.catalogue;
+const catalogueRouteParam = String(route.params.catalogue);
 
 const scoped = route.params.catalogue !== "all";
 const catalogue = scoped ? route.params.catalogue : undefined;
@@ -30,6 +34,18 @@ const cohortOnly = computed(() => {
   return routeSetting == "true" || config.public.cohortOnly;
 });
 
+const { data: catalogueType } = await useFetch<{
+  data?: { __type?: { fields: { name: string }[] } | null };
+}>(`/${schema}/graphql`, {
+  method: "POST",
+  key: "landing-catalogues-fields",
+  body: { query: '{__type(name:"Catalogues"){fields{name}}}' },
+});
+const catalogueColumns = (catalogueType.value?.data?.__type?.fields ?? []).map(
+  (field) => field.name
+);
+const ctaFields = ctaQueryFields(catalogueColumns);
+
 const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
         Catalogues(filter:$catalogueFilter) {
               id,
@@ -37,7 +53,13 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesF
               name,
               description,
               logo {url}
+              ${ctaFields}
        }
+        ${
+          ctaFields
+            ? `MainCatalogue: Catalogues(filter:{mainCatalogue:{equals:true}}, orderby:{id:ASC}, limit:1) { ${ctaFields} }`
+            : ""
+        }
         Variables_agg(filter:$variablesFilter) {
           count
         }
@@ -55,6 +77,11 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesF
           design{name}
           count
         }
+        ${
+          ctaFields
+            ? "Type_groupBy: Collections_groupBy(filter:$collectionsFilter) { type{name} count }"
+            : ""
+        }
         Subpopulations_agg(filter:{resource: $subpopulationsCollectionFilter}) {
           count
         }
@@ -62,14 +89,6 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesF
           "NOTICE_SETTING_KEY"
           "CATALOGUE_LANDING_TITLE"
           "CATALOGUE_LANDING_DESCRIPTION"
-          "CATALOGUE_LANDING_COHORTS_CTA"
-          "CATALOGUE_LANDING_COHORTS_TEXT"
-          "CATALOGUE_LANDING_DATASOURCES_CTA"
-          "CATALOGUE_LANDING_DATASOURCES_TEXT"
-          "CATALOGUE_LANDING_NETWORKS_CTA"
-          "CATALOGUE_LANDING_NETWORKS_TEXT"
-          "CATALOGUE_LANDING_VARIABLES_CTA"
-          "CATALOGUE_LANDING_VARIABLES_TEXT"
           "CATALOGUE_LANDING_PARTICIPANTS_LABEL"
           "CATALOGUE_LANDING_PARTICIPANTS_TEXT"
           "CATALOGUE_LANDING_SAMPLES_LABEL"
@@ -242,8 +261,50 @@ useHead({
   ],
 });
 
-const collectionCount = computed(() => data.value.data?.Collections_agg?.count);
-const networkCount = computed(() => data.value.data?.Networks_agg?.count);
+function loadOntologyTerms(tableId: string): Promise<IOntologyRespItem[]> {
+  return fetchOntology(tableId)
+    .then((resp) => resp.data[tableId] ?? [])
+    .catch((e) => {
+      console.error(`Error on ${tableId} fetch`, e);
+      return [];
+    });
+}
+
+const { data: ontologyTerms } = await useAsyncData<
+  [IOntologyRespItem[], IOntologyRespItem[]]
+>("landing-cta-ontologies", () =>
+  ctaFields
+    ? Promise.all([
+        loadOntologyTerms("ResourceTypes"),
+        loadOntologyTerms("CatalogueCTAs"),
+      ])
+    : Promise.resolve([[], []])
+);
+const [resourceTypes, ctaTerms] = ontologyTerms.value ?? [[], []];
+
+const landingCards = computed(() =>
+  toLandingCards({
+    catalogueId: catalogueRouteParam,
+    own: network.value,
+    main: data.value.data?.MainCatalogue?.[0],
+    resourceTypes,
+    ctaTerms,
+    counts: {
+      collections: data.value.data?.Collections_agg?.count ?? 0,
+      networks: data.value.data?.Networks_agg?.count ?? 0,
+      variables: data.value.data?.Variables_agg?.count ?? 0,
+      byType: Object.fromEntries(
+        (data.value.data?.Type_groupBy ?? []).map(
+          (group: { type?: { name: string }; count: number }) => [
+            group.type?.name,
+            group.count,
+          ]
+        )
+      ),
+    },
+    singleMode: !!cohortOnly.value,
+  })
+);
 
 const aboutLink = `/${catalogueRouteParam}/networks/${catalogueRouteParam}`;
 </script>
@@ -266,59 +327,25 @@ const aboutLink = `/${catalogueRouteParam}/networks/${catalogueRouteParam}`;
       </template>
     </PageHeader>
     <LandingPrimary>
-      <LandingCardPrimary
-        v-if="collectionCount"
-        image="image-link"
-        title="Collections"
-        :description="
-          getSettingValue('CATALOGUE_LANDING_COHORTS_TEXT', settings) ||
-          'Data &amp; sample collections'
-        "
-        :callToAction="
-          getSettingValue('CATALOGUE_LANDING_COHORTS_CTA', settings) ||
-          'Collections'
-        "
-        :count="collectionCount"
-        :link="`/${catalogueRouteParam}/collections`"
-      />
-      <LandingCardPrimary
-        v-if="networkCount && !cohortOnly"
-        image="image-diagram"
-        title="Networks"
-        :description="
-          getSettingValue('CATALOGUE_LANDING_NETWORKS_TEXT', settings) ||
-          'Networks &amp; Consortia'
-        "
-        :callToAction="
-          getSettingValue('CATALOGUE_LANDING_NETWORKS_CTA', settings) ||
-          'Networks'
-        "
-        :count="networkCount"
-        :link="`/${catalogueRouteParam}/networks`"
-      />
-      <LandingCardPrimary
-        v-if="data.data.Variables_agg?.count > 0 && !cohortOnly"
-        image="image-diagram-2"
-        title="Variables"
-        :description="
-          getSettingValue('CATALOGUE_LANDING_VARIABLES_TEXT', settings) ||
-          'Harmonised variables'
-        "
-        :count="data.data.Variables_agg.count"
-        :callToAction="
-          getSettingValue('CATALOGUE_LANDING_VARIABLES_CTA', settings)
-        "
-        :link="`/${catalogueRouteParam}/variables`"
-      />
-      <LandingCardPrimary
-        v-if="!cohortOnly && scoped && network.id === 'FORCE-NEN collections'"
-        image="image-data-warehouse"
-        title="Aggregates"
-        callToAction="Aggregates"
-        link="/Aggregates/aggregates/#/"
-        :isExternalLink="true"
-        :openLinkInNewTab="true"
-      />
+      <template v-for="(card, index) in landingCards" :key="index">
+        <LandingCardPrimary
+          v-if="card.kind === 'link'"
+          :image="card.image"
+          :title="card.title"
+          :description="card.description"
+          :callToAction="card.callToAction"
+          :count="card.count"
+          :link="card.link"
+          :isExternalLink="card.external"
+          :openLinkInNewTab="card.external"
+        />
+        <p
+          v-else
+          class="text-invalid md:flex-1 md:basis-0 md:min-w-0 max-w-sm text-center"
+        >
+          {{ card.message }}
+        </p>
+      </template>
     </LandingPrimary>
 
     <div

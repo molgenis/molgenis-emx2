@@ -20,7 +20,9 @@ withDefaults(defineProps<Props>(), {
 });
 </script>
 <template>
-  <div class="flex flex-col items-center max-w-sm">
+  <div
+    class="flex flex-col items-center max-w-sm md:flex-1 md:basis-0 md:min-w-0"
+  >
     <div
       class="flex flex-row md:flex-col self-start md:self-center items-center max-w-sm"
     >
@@ -30,7 +32,7 @@ withDefaults(defineProps<Props>(), {
       <div class="relative">
         <a
           v-if="isExternalLink"
-          class="font-display md:text-heading-5xl text-heading-5xl text-title-contrast-pop px-3"
+          class="font-display md:text-heading-5xl text-heading-5xl text-title-contrast-pop px-3 break-words"
           :href="link"
           :target="openLinkInNewTab ? '_blank' : undefined"
         >
@@ -42,7 +44,7 @@ withDefaults(defineProps<Props>(), {
           :target="openLinkInNewTab ? '_blank' : undefined"
         >
           <h1
-            class="font-display md:text-heading-5xl text-heading-5xl text-title-contrast-pop px-3"
+            class="font-display md:text-heading-5xl text-heading-5xl text-title-contrast-pop px-3 break-words"
           >
             {{ title }}
           </h1>
@@ -55,6 +57,12 @@ withDefaults(defineProps<Props>(), {
         >
           {{ count }}
         </span>
+        <span
+          v-else
+          class="hidden md:flex invisible justify-center rounded-full px-3 py-1 font-bold text-heading-sm"
+          aria-hidden="true"
+          >&nbsp;</span
+        >
       </slot>
       <span
         class="md:hidden absolute right-0 mr-3 hover:text-blue-800 text-link"
@@ -77,7 +85,7 @@ withDefaults(defineProps<Props>(), {
     </div>
 
     <p
-      class="mt-1 mb-4 md:mb-0 text-left md:text-center lg:mb-5 text-body-lg text-sub-title-contrast h-full md:h-24"
+      class="mt-1 mb-4 md:mb-5 text-left md:text-center text-body-lg text-sub-title-contrast h-full"
       v-if="description"
     >
       {{ description }}
