@@ -10,17 +10,9 @@ import {
   isTableRowLevel,
 } from "../utils/schemaPermissions";
 
-/**
- * Loads what the signed in user may do in a schema, and keeps it up to date
- * when the schema changes or another user signs in.
- *
- * Components that ask for the same schema share one request and one result.
- * Without a schema, for example on the list of databases, it provides no permissions.
- */
 export async function useSchemaPermissions(
   schemaId: MaybeRefOrGetter<string | undefined>
 ) {
-  // read before any await, so that useAsyncData still has the component context
   const session = useState<ISession | null>("session", () => null);
 
   const { data, error, pending, refresh } = await useAsyncData(
