@@ -1,0 +1,13 @@
+vocabulary_id,vocabulary_name,vocabulary_concept_id
+None,None,0
+Gender,Gender,0
+Race,Race,0
+Ethnicity,Ethnicity,0
+Visit,Visit,0
+Type Concept,Type Concept,0
+UCUM,UCUM,0
+LOINC,LOINC,0
+SNOMED,SNOMED,0
+RxNorm,RxNorm,0
+CDM,CDM,0
+Domain,Domain,0
