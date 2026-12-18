@@ -3,11 +3,11 @@ package org.molgenis.emx2.rdf.generators;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.rdf.RdfMapData;
-import org.molgenis.emx2.rdf.mappers.OntologyIriMapper;
 import org.molgenis.emx2.rdf.writers.RdfWriter;
 
 /**
@@ -22,7 +22,7 @@ public class RootRdfGenerator extends RdfGenerator {
     emx2RdfGenerator = new Emx2RdfGenerator(writer, baseURL);
   }
 
-  public void generate(Collection<Schema> schemas) {
+  public void generate(Database database, Collection<Schema> schemas) {
     List<Schema> sortedSchemas =
         schemas.stream().sorted(Comparator.comparing(Schema::getName)).toList();
 
@@ -32,7 +32,7 @@ public class RootRdfGenerator extends RdfGenerator {
             .flatMap(Collection::stream)
             .filter(i -> i.getMetadata().getTableType() == TableType.DATA)
             .toList();
-    RdfMapData rdfMapData = new RdfMapData(getBaseURL(), new OntologyIriMapper(tables));
+    RdfMapData rdfMapData = getMapData(database, tables);
 
     generatePrefixes(sortedSchemas);
     sortedSchemas.forEach(this::generateCustomRdf);
