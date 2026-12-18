@@ -33,9 +33,7 @@ function nameCheckbox(): HTMLInputElement {
 }
 
 function selectAllCheckbox(): HTMLInputElement {
-  return document.querySelector<HTMLInputElement>(
-    "#select-all-columns"
-  )!;
+  return document.querySelector<HTMLInputElement>("#select-all-columns")!;
 }
 
 async function open(wrapper: ReturnType<typeof mountColumns>) {
