@@ -32,10 +32,10 @@ function nameCheckbox(): HTMLInputElement {
   )!;
 }
 
-function buttonNamed(name: string): HTMLButtonElement {
-  return Array.from(
-    document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((button) => button.textContent?.trim() === name)!;
+function selectAllCheckbox(): HTMLInputElement {
+  return document.querySelector<HTMLInputElement>(
+    "#select-all-columns"
+  )!;
 }
 
 async function open(wrapper: ReturnType<typeof mountColumns>) {
@@ -64,19 +64,29 @@ describe("table/control/Columns.vue", () => {
     wrapper.unmount();
   });
 
-  it("selects all and deselects all columns before saving", async () => {
+  it("selects all, deselects all, and shows a partial state", async () => {
     const wrapper = mountColumns();
     await open(wrapper);
 
-    buttonNamed("Deselect all").click();
+    expect(selectAllCheckbox().checked).toBe(true);
+    expect(selectAllCheckbox().indeterminate).toBe(false);
+
+    selectAllCheckbox().click();
     await nextTick();
     expect(nameCheckbox().checked).toBe(false);
     expect(speciesCheckbox().checked).toBe(false);
+    expect(selectAllCheckbox().checked).toBe(false);
+    expect(selectAllCheckbox().indeterminate).toBe(false);
 
-    buttonNamed("Select all").click();
+    selectAllCheckbox().click();
     await nextTick();
     expect(nameCheckbox().checked).toBe(true);
     expect(speciesCheckbox().checked).toBe(true);
+
+    speciesCheckbox().click();
+    await nextTick();
+    expect(selectAllCheckbox().checked).toBe(false);
+    expect(selectAllCheckbox().indeterminate).toBe(true);
     wrapper.unmount();
   });
 });

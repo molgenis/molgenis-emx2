@@ -39,14 +39,18 @@
         @update:modelValue="handleSortMethodChanged"
       />
 
-      <div class="flex mb-3">
-        <Button type="text" size="small" icon="checklist" @click="selectAll">
-          Select all
-        </Button>
-        <Button type="text" size="small" icon="trash" @click="deselectAll">
-          Deselect all
-        </Button>
-      </div>
+      <InputLabel
+        for="select-all-columns"
+        class="flex items-center gap-2 mb-3 text-title-contrast hover:cursor-pointer"
+      >
+        <Checkbox
+          id="select-all-columns"
+          :model-value="allColumnsSelected"
+          :indeterminate="someColumnsSelected"
+          @update:model-value="toggleAllColumns"
+        />
+        <span>(De-)select all</span>
+      </InputLabel>
 
       <UseSortable
         v-model="columnsInColumnsSelectModal"
@@ -96,13 +100,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { TableColumn } from "../../../../types/types";
 import BaseIcon from "../../BaseIcon.vue";
 import Modal from "../../Modal.vue";
 import InputSelect from "../../input/Select.vue";
 import InputLabel from "../../input/Label.vue";
 import InputCheckboxIcon from "../../input/CheckboxIcon.vue";
+import Checkbox from "../../input/Checkbox.vue";
 import Button from "../../Button.vue";
 import { UseSortable } from "@vueuse/integrations/useSortable/component";
 
@@ -122,6 +127,21 @@ const showModal = ref(false);
 
 const columnsInColumnsSelectModal = ref<TableColumn[]>([]);
 const selectedSortMethod = ref<SortMethod>("Default");
+
+const visibleColumnCount = computed(
+  () =>
+    columnsInColumnsSelectModal.value.filter(({ visible }) => visible).length
+);
+const allColumnsSelected = computed(
+  () =>
+    columnsInColumnsSelectModal.value.length > 0 &&
+    visibleColumnCount.value === columnsInColumnsSelectModal.value.length
+);
+const someColumnsSelected = computed(
+  () =>
+    visibleColumnCount.value > 0 &&
+    visibleColumnCount.value < columnsInColumnsSelectModal.value.length
+);
 
 defineExpose({ open });
 
@@ -194,15 +214,10 @@ function resetToDefault() {
   selectedSortMethod.value = "Default";
 }
 
-function selectAll() {
+function toggleAllColumns(selected: unknown) {
+  const visible = selected === true;
   columnsInColumnsSelectModal.value = columnsInColumnsSelectModal.value.map(
-    (column) => ({ ...column, visible: true })
-  );
-}
-
-function deselectAll() {
-  columnsInColumnsSelectModal.value = columnsInColumnsSelectModal.value.map(
-    (column) => ({ ...column, visible: false })
+    (column) => ({ ...column, visible })
   );
 }
 
