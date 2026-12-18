@@ -39,7 +39,10 @@ import {
   MG_FILTERS_PARAM,
   preserveExternalQueryParams,
 } from "../../../app/composables/useFilters";
-import { SEARCH_PARAM } from "../../../app/utils/filterUrlParams";
+import {
+  SEARCH_PARAM,
+  FILTERS_PARAM,
+} from "../../../app/utils/filterUrlParams";
 import { computeDefaultFilters } from "../../../app/utils/filterUtils";
 
 const ontologyColumn: IColumn = {
@@ -348,7 +351,7 @@ describe("useFilters — visibility management", () => {
 
 describe("useFilters — URL sync", () => {
   it("reads initial filters from URL", () => {
-    makeUrlSync({ status: "active" });
+    makeUrlSync({ filters: "status=active" });
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { filterStates } = useFilters(columns, {
       schemaId: "test",
@@ -410,7 +413,7 @@ describe("useFilters — URL sync", () => {
   });
 
   it("clearFilters removes filter params from URL", () => {
-    const { replaceCalls } = makeUrlSync({ status: "active" });
+    const { replaceCalls } = makeUrlSync({ filters: "status=active" });
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { clearFilters } = useFilters(columns, {
       schemaId: "test",
@@ -419,13 +422,13 @@ describe("useFilters — URL sync", () => {
     });
     clearFilters();
     const lastCall = replaceCalls[replaceCalls.length - 1];
-    expect(lastCall?.query?.["status"]).toBeUndefined();
+    expect(lastCall?.query?.["filters"]).toBeUndefined();
   });
 
   it("preserves non-filter URL params", () => {
     const { replaceCalls } = makeUrlSync({
-      _page: "3",
-      _sort: "name",
+      page: "3",
+      sort: "name",
     });
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { setFilter } = useFilters(columns, {
@@ -435,11 +438,11 @@ describe("useFilters — URL sync", () => {
     });
     setFilter("status", { operator: "equals", value: ["active"] });
     const lastCall = replaceCalls[replaceCalls.length - 1];
-    expect(lastCall?.query?.["_page"]).toBe("3");
-    expect(lastCall?.query?.["_sort"]).toBe("name");
+    expect(lastCall?.query?.["page"]).toBe("3");
+    expect(lastCall?.query?.["sort"]).toBe("name");
   });
 
-  it("setSearch writes _search to URL", () => {
+  it("setSearch writes search to URL", () => {
     const { replaceCalls } = makeUrlSync();
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { setSearch } = useFilters(columns, {
@@ -449,7 +452,7 @@ describe("useFilters — URL sync", () => {
     });
     setSearch("diabetes");
     const lastCall = replaceCalls[replaceCalls.length - 1];
-    expect(lastCall?.query?.["_search"]).toBe("diabetes");
+    expect(lastCall?.query?.["search"]).toBe("diabetes");
   });
 });
 
@@ -896,7 +899,7 @@ describe("useFilters — collapsed state", () => {
 
   it("filters beyond index 5 with active filter state are not collapsed", () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
-    makeUrlSync({ f: "something" });
+    makeUrlSync({ filters: "f=something" });
     const columns = ref<IColumn[]>(
       ids.map((id) => ({ id, label: id, columnType: "ONTOLOGY" }))
     );
@@ -1313,7 +1316,7 @@ describe("useFilters — URL-load cross-filter refetch", () => {
 
     makeUrlSync({
       [MG_FILTERS_PARAM]: "continents,countries",
-      "continents.0": "Oceania",
+      filters: "continents.0=Oceania",
     });
 
     const continentsColumn: IColumn = {
@@ -1427,7 +1430,7 @@ describe("useFilters — H5 regression: resetFilters re-applies count>0 pruning"
 
 describe("useFilters — reference stability / no-redundant-navigation loop guard", () => {
   it("filterStates returns the same Map reference after router.replace with identical query params", async () => {
-    const { mockQuery } = makeUrlSync({ status: "active" });
+    const { mockQuery } = makeUrlSync({ filters: "status=active" });
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { filterStates } = useFilters(columns, {
       schemaId: "test",
@@ -1437,7 +1440,7 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
 
     const refBefore = filterStates.value;
 
-    Object.assign(mockQuery, { status: "active" });
+    Object.assign(mockQuery, { filters: "status=active" });
     await nextTick();
 
     const refAfter = filterStates.value;
@@ -1446,7 +1449,7 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
   });
 
   it("filterStates ref stays stable when a non-filter query param (page) is added", async () => {
-    const { mockQuery } = makeUrlSync({ status: "active" });
+    const { mockQuery } = makeUrlSync({ filters: "status=active" });
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { filterStates } = useFilters(columns, {
       schemaId: "test",
@@ -1463,7 +1466,7 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
   });
 
   it("gqlFilter ref stays stable when a non-filter query param (page) is added", async () => {
-    const { mockQuery } = makeUrlSync({ status: "active" });
+    const { mockQuery } = makeUrlSync({ filters: "status=active" });
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { gqlFilter } = useFilters(columns, {
       schemaId: "test",
@@ -1500,56 +1503,17 @@ describe("useFilters — reference stability / no-redundant-navigation loop guar
 });
 
 describe("preserveExternalQueryParams", () => {
-  const cols: IColumn[] = [
-    { id: "status", label: "Status", columnType: "ONTOLOGY" },
-    { id: "country", label: "Country", columnType: "ONTOLOGY" },
-  ];
-
-  it("drops keys matching a column id directly", () => {
-    const result = preserveExternalQueryParams({ status: "active" }, cols);
-    expect(result["status"]).toBeUndefined();
+  it("drops the search and filters params", () => {
+    const result = preserveExternalQueryParams({
+      [SEARCH_PARAM]: "diabetes",
+      [FILTERS_PARAM]: "status=active",
+    });
+    expect(result).toEqual({});
   });
 
-  it("drops keys whose first dotted segment matches a column id (nested)", () => {
-    const result = preserveExternalQueryParams({ "country.name": "NL" }, cols);
-    expect(result["country.name"]).toBeUndefined();
-  });
-
-  it("drops the _search param key", () => {
-    const result = preserveExternalQueryParams(
-      { [SEARCH_PARAM]: "diabetes" },
-      cols
-    );
-    expect(result[SEARCH_PARAM]).toBeUndefined();
-  });
-
-  it("keeps table settings and drops a filter on a column named like a setting", () => {
-    const result = preserveExternalQueryParams(
-      { _columns: "status,country", _page: "2", columns: "status" },
-      [...cols, { id: "columns", label: "Columns", columnType: "STRING" }]
-    );
-    expect(result["_columns"]).toBe("status,country");
-    expect(result["_page"]).toBe("2");
-    expect(result["columns"]).toBeUndefined();
-  });
-
-  it("passes through unrelated external query keys", () => {
-    const result = preserveExternalQueryParams(
-      { page: "3", arbitrary: "value" },
-      cols
-    );
-    expect(result["page"]).toBe("3");
-    expect(result["arbitrary"]).toBe("value");
-  });
-
-  it("passes through external keys while dropping column keys in the same query", () => {
-    const result = preserveExternalQueryParams(
-      { page: "2", status: "active", sort: "name" },
-      cols
-    );
-    expect(result["page"]).toBe("2");
-    expect(result["sort"]).toBe("name");
-    expect(result["status"]).toBeUndefined();
+  it("keeps every other key, also one named like a column", () => {
+    const query = { status: "active", page: "2", sort: "name" };
+    expect(preserveExternalQueryParams(query)).toEqual(query);
   });
 });
 

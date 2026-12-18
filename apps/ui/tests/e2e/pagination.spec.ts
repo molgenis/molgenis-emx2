@@ -32,7 +32,7 @@ test("deleting the only row on the last page shows the new last page", async ({
   page,
 }) => {
   await signinAdmin(page.request, route);
-  await page.goto(`${route}${SCHEMA_PATH}/Tag?_pagesize=10`);
+  await page.goto(`${route}${SCHEMA_PATH}/Tag?pagesize=10`);
   await page.getByRole("link", { name: "Go to page 2" }).click();
   await expect(page.getByText("Showing 11 to 11 of 11 items")).toBeVisible();
 

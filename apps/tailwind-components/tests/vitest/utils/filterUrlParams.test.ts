@@ -9,6 +9,14 @@ import { buildGraphQLFilter } from "../../../app/utils/buildGqlFilter";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { IFilterValue } from "../../../types/filters";
 
+function filtersParam(params: Record<string, string>) {
+  return {
+    filters: Object.entries(params)
+      .map(([key, value]) => `${key}=${value}`)
+      .join(";"),
+  };
+}
+
 describe("serializeFilterValue", () => {
   it.each([
     [["John"], "John"],
@@ -280,9 +288,9 @@ describe("serializeFiltersToUrl", () => {
     expect(result).toEqual({});
   });
 
-  it("serializes search with the _search key", () => {
+  it("serializes search with the search key", () => {
     const result = serializeFiltersToUrl(new Map(), "test search", columns);
-    expect(result).toEqual({ _search: "test search" });
+    expect(result).toEqual({ search: "test search" });
   });
 
   it("serializes filters", () => {
@@ -291,7 +299,7 @@ describe("serializeFiltersToUrl", () => {
       ["age", { operator: "between", value: [[18, 65]] }],
     ]);
     const result = serializeFiltersToUrl(filters, "", columns);
-    expect(result).toEqual({ name: "John", age: "18..65" });
+    expect(result).toEqual(filtersParam({ name: "John", age: "18..65" }));
   });
 
   it("serializes both search and filters", () => {
@@ -299,7 +307,7 @@ describe("serializeFiltersToUrl", () => {
       ["name", { operator: "like", value: ["John"] }],
     ]);
     const result = serializeFiltersToUrl(filters, "test", columns);
-    expect(result).toEqual({ _search: "test", name: "John" });
+    expect(result).toEqual({ search: "test", filters: "name=John" });
   });
 
   it("skips unknown columns", () => {
@@ -318,7 +326,7 @@ describe("serializeFiltersToUrl", () => {
       ],
     ]);
     const result = serializeFiltersToUrl(filters, "", columns);
-    expect(result).toEqual({ "category.name": "Cat1|Cat2" });
+    expect(result).toEqual(filtersParam({ "category.name": "Cat1|Cat2" }));
   });
 
   it("serializes ref filters with non-name field", () => {
@@ -326,7 +334,7 @@ describe("serializeFiltersToUrl", () => {
       ["category", { operator: "equals", value: { id: "123" } }],
     ]);
     const result = serializeFiltersToUrl(filters, "", columns);
-    expect(result).toEqual({ "category.id": "123" });
+    expect(result).toEqual(filtersParam({ "category.id": "123" }));
   });
 
   it("serializes 3-level nested ref filter to URL", () => {
@@ -339,7 +347,7 @@ describe("serializeFiltersToUrl", () => {
       value: { name: "dogs" },
     });
     const result = serializeFiltersToUrl(filters, "", columns);
-    expect(result["order.pet.category.name"]).toBe("dogs");
+    expect(result).toEqual(filtersParam({ "order.pet.category.name": "dogs" }));
   });
 
   it("serializes nested ontology filter (plain string values) with .name suffix", () => {
@@ -357,7 +365,9 @@ describe("serializeFiltersToUrl", () => {
       value: ["Adult", "Child"],
     });
     const result = serializeFiltersToUrl(filters, "", columns);
-    expect(result["collectionEvents.ageGroups.name"]).toBe("Adult|Child");
+    expect(result).toEqual(
+      filtersParam({ "collectionEvents.ageGroups.name": "Adult|Child" })
+    );
   });
 });
 
@@ -374,15 +384,15 @@ describe("parseFiltersFromUrl", () => {
     expect(result.search).toBe("");
   });
 
-  it("parses search from the _search param", () => {
-    const result = parseFiltersFromUrl({ _search: "test" }, columns);
+  it("parses search from the search param", () => {
+    const result = parseFiltersFromUrl({ search: "test" }, columns);
     expect(result.search).toBe("test");
     expect(result.filters.size).toBe(0);
   });
 
   it("parses filters", () => {
     const result = parseFiltersFromUrl(
-      { name: "John", age: "18..65" },
+      filtersParam({ name: "John", age: "18..65" }),
       columns
     );
     expect(result.filters.size).toBe(2);
@@ -396,37 +406,58 @@ describe("parseFiltersFromUrl", () => {
     });
   });
 
-  it("skips reserved params (mg_*)", () => {
+  it("reads filters only from the filters param", () => {
     const result = parseFiltersFromUrl(
-      { _search: "test", mg_page: "2", mg_limit: "10" },
+      { search: "test", name: "John", mg_filters: "name" },
       columns
     );
     expect(result.search).toBe("test");
     expect(result.filters.size).toBe(0);
   });
 
-  it("skips table settings and reads a column named like a setting as a filter", () => {
+  it("reads a filter on a column named like a setting apart from that setting", () => {
     const result = parseFiltersFromUrl(
       {
-        _sort: "-name",
-        _page: "2",
-        _pagesize: "50",
-        _columns: "name,age",
-        page: "3",
+        search: "test",
+        page: "2",
+        ...filtersParam({ page: "3", search: "dog" }),
       },
-      [...columns, { id: "page", columnType: "INT" }]
+      [
+        ...columns,
+        { id: "page", columnType: "INT" },
+        { id: "search", columnType: "STRING" },
+      ]
     );
-    expect([...result.filters.keys()]).toEqual(["page"]);
+    expect(result.search).toBe("test");
+    expect(result.filters.get("page")).toEqual({
+      operator: "equals",
+      value: 3,
+    });
+    expect(result.filters.get("search")).toEqual({
+      operator: "like",
+      value: ["dog"],
+    });
+  });
+
+  it("keeps an equals sign inside a filter value", () => {
+    const result = parseFiltersFromUrl(filtersParam({ name: "a=b" }), columns);
+    expect(result.filters.get("name")).toEqual({
+      operator: "like",
+      value: ["a=b"],
+    });
   });
 
   it("skips unknown columns", () => {
-    const result = parseFiltersFromUrl({ unknown: "value" }, columns);
+    const result = parseFiltersFromUrl(
+      filtersParam({ unknown: "value" }),
+      columns
+    );
     expect(result.filters.size).toBe(0);
   });
 
   it("parses ref filters with dotted key syntax", () => {
     const result = parseFiltersFromUrl(
-      { "category.name": "Cat1|Cat2" },
+      filtersParam({ "category.name": "Cat1|Cat2" }),
       columns
     );
     expect(result.filters.get("category")).toEqual({
@@ -436,7 +467,10 @@ describe("parseFiltersFromUrl", () => {
   });
 
   it("parses ref filters with non-name field", () => {
-    const result = parseFiltersFromUrl({ "category.id": "123" }, columns);
+    const result = parseFiltersFromUrl(
+      filtersParam({ "category.id": "123" }),
+      columns
+    );
     expect(result.filters.get("category")).toEqual({
       operator: "equals",
       value: [{ id: "123" }],
@@ -444,7 +478,10 @@ describe("parseFiltersFromUrl", () => {
   });
 
   it("parses ref filters with backward compatibility (no dot)", () => {
-    const result = parseFiltersFromUrl({ category: "Cat1|Cat2" }, columns);
+    const result = parseFiltersFromUrl(
+      filtersParam({ category: "Cat1|Cat2" }),
+      columns
+    );
     expect(result.filters.get("category")).toEqual({
       operator: "equals",
       value: [{ name: "Cat1" }, { name: "Cat2" }],
@@ -456,7 +493,7 @@ describe("parseFiltersFromUrl", () => {
       { id: "order", columnType: "REF", label: "Order", refTableId: "Order" },
     ];
     const result = parseFiltersFromUrl(
-      { "order.pet.category.name": "dogs" },
+      filtersParam({ "order.pet.category.name": "dogs" }),
       columns
     );
     expect(result.filters.get("order.pet.category")).toEqual({
@@ -508,28 +545,28 @@ describe("REF filter URL round-trip", () => {
   const columns: IColumn[] = [refColumn];
 
   it("single REF value: URL → parse → serialize → same URL", () => {
-    const query = { "type.name": "Cohort study" };
+    const query = filtersParam({ "type.name": "Cohort study" });
     const { filters } = parseFiltersFromUrl(query, columns);
     const serialized = serializeFiltersToUrl(filters, "", columns);
-    expect(serialized).toEqual({ "type.name": "Cohort study" });
+    expect(serialized).toEqual(query);
   });
 
   it("multiple REF values: URL → parse → serialize → same URL", () => {
-    const query = { "type.name": "Cohort study|Registry" };
+    const query = filtersParam({ "type.name": "Cohort study|Registry" });
     const { filters } = parseFiltersFromUrl(query, columns);
     const serialized = serializeFiltersToUrl(filters, "", columns);
-    expect(serialized).toEqual({ "type.name": "Cohort study|Registry" });
+    expect(serialized).toEqual(query);
   });
 
   it("REF filter produces correct GraphQL filter", () => {
-    const query = { "type.name": "Cohort study" };
+    const query = filtersParam({ "type.name": "Cohort study" });
     const { filters } = parseFiltersFromUrl(query, columns);
     const gql = buildGraphQLFilter(filters, columns);
     expect(gql).toEqual({ type: { name: { equals: ["Cohort study"] } } });
   });
 
   it("multiple REF values produce correct GraphQL filter", () => {
-    const query = { "type.name": "Cohort study|Registry" };
+    const query = filtersParam({ "type.name": "Cohort study|Registry" });
     const { filters } = parseFiltersFromUrl(query, columns);
     const gql = buildGraphQLFilter(filters, columns);
     expect(gql).toEqual({
@@ -594,7 +631,7 @@ describe("BOOL/RADIO/CHECKBOX URL round-trip", () => {
     const original: IFilterValue = { operator: "equals", value: ["true"] };
     const serialized = serializeFilterValue(original);
     const { filters } = parseFiltersFromUrl(
-      { mainCatalogue: serialized! },
+      filtersParam({ mainCatalogue: serialized! }),
       columns
     );
     expect(filters.get("mainCatalogue")).toEqual(original);
@@ -627,8 +664,7 @@ describe("RADIO flat URL serialization", () => {
     });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("status", "active|inactive");
-    expect(params).not.toHaveProperty("status.name");
+    expect(params).toEqual(filtersParam({ status: "active|inactive" }));
   });
 
   it("RADIO roundtrips through URL with plain strings", () => {
@@ -654,8 +690,7 @@ describe("RADIO flat URL serialization", () => {
     });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("radioType.optionKey", "FR");
-    expect(params).not.toHaveProperty("radioType");
+    expect(params).toEqual(filtersParam({ "radioType.optionKey": "FR" }));
   });
 
   it("RADIO with non-name pk key objects roundtrips through URL", () => {
@@ -684,8 +719,7 @@ describe("RADIO flat URL serialization", () => {
     });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("options.optionKey", "A|B");
-    expect(params).not.toHaveProperty("options");
+    expect(params).toEqual(filtersParam({ "options.optionKey": "A|B" }));
   });
 });
 
@@ -701,8 +735,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
     });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("category", "Cohort study|Registry");
-    expect(params).not.toHaveProperty("category.name");
+    expect(params).toEqual(filtersParam({ category: "Cohort study|Registry" }));
   });
 
   it("REF roundtrips flat single-key through URL", () => {
@@ -725,8 +758,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
     filters.set("tags", { operator: "equals", value: ["human", "mouse"] });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("tags", "human|mouse");
-    expect(params).not.toHaveProperty("tags.name");
+    expect(params).toEqual(filtersParam({ tags: "human|mouse" }));
   });
 
   it("REFBACK serializes flat (same as RADIO)", () => {
@@ -737,8 +769,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
     filters.set("events", { operator: "equals", value: ["eventA"] });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("events", "eventA");
-    expect(params).not.toHaveProperty("events.name");
+    expect(params).toEqual(filtersParam({ events: "eventA" }));
   });
 
   it("SELECT serializes flat (same as REF)", () => {
@@ -752,8 +783,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
     });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("contactPoint", "Alice|Bob");
-    expect(params).not.toHaveProperty("contactPoint.name");
+    expect(params).toEqual(filtersParam({ contactPoint: "Alice|Bob" }));
   });
 
   it("SELECT roundtrips flat single-key through URL", () => {
@@ -776,8 +806,7 @@ describe("REF flat URL serialization (same path as RADIO/CHECKBOX)", () => {
     filters.set("tags", { operator: "equals", value: ["human", "mouse"] });
 
     const params = serializeFiltersToUrl(filters, "", columns);
-    expect(params).toHaveProperty("tags", "human|mouse");
-    expect(params).not.toHaveProperty("tags.name");
+    expect(params).toEqual(filtersParam({ tags: "human|mouse" }));
   });
 
   it("MULTISELECT roundtrips flat single-key through URL", () => {
@@ -819,8 +848,9 @@ describe("nested REF like filter URL round-trip", () => {
       ["collectionEvents.name", { operator: "like", value: ["Smith"] }],
     ]);
     const urlParams = serializeFiltersToUrl(original, "", columns);
-    expect(Object.keys(urlParams)).toContain("collectionEvents.name~like");
-    expect(urlParams["collectionEvents.name~like"]).toBe("Smith");
+    expect(urlParams).toEqual(
+      filtersParam({ "collectionEvents.name~like": "Smith" })
+    );
   });
 
   it("like filter on nested REF text column does not produce equals operator on parse", () => {
@@ -904,13 +934,20 @@ describe("multi-value filters through the whole URL", () => {
       { tags: "a|b" },
     ],
   ])("%s serializes and parses back", (_name, filters, query) => {
-    expect(serializeFiltersToUrl(filters, "", columns)).toEqual(query);
-    expect(parseFiltersFromUrl(query, columns).filters).toEqual(filters);
+    expect(serializeFiltersToUrl(filters, "", columns)).toEqual(
+      filtersParam(query)
+    );
+    expect(parseFiltersFromUrl(filtersParam(query), columns).filters).toEqual(
+      filters
+    );
   });
 
   it("a plus in the URL reads as a space inside a phrase", () => {
     expect(
-      parseFiltersFromUrl({ name: "cat+dog|bird" }, columns).filters.get("name")
+      parseFiltersFromUrl(
+        filtersParam({ name: "cat+dog|bird" }),
+        columns
+      ).filters.get("name")
     ).toEqual({ operator: "like", value: ["cat dog", "bird"] });
   });
 });

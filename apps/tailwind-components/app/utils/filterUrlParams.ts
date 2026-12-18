@@ -20,9 +20,9 @@ const REF_TYPES = new Set([
 ]);
 
 const MULTI_VALUE_SEPARATOR = "|";
-const RESERVED_PREFIX = "mg_";
-const TABLE_SETTING_PREFIX = "_";
-export const SEARCH_PARAM = `${TABLE_SETTING_PREFIX}search`;
+export const SEARCH_PARAM = "search";
+export const FILTERS_PARAM = "filters";
+const FILTER_SEPARATOR = ";";
 const LIKE_SUFFIX = "~like";
 
 function extractStringKey(v: unknown, depth = 0): string {
@@ -189,10 +189,6 @@ export function serializeFiltersToUrl(
 ): Record<string, string> {
   const params: Record<string, string> = {};
 
-  if (searchValue.trim()) {
-    params[SEARCH_PARAM] = searchValue.trim();
-  }
-
   for (const [key, value] of filterStates) {
     const firstSegment = key.split(".")[0];
     const column = columns.find((c) => c.id === firstSegment);
@@ -240,7 +236,35 @@ export function serializeFiltersToUrl(
     }
   }
 
-  return params;
+  return toQuery(params, searchValue.trim());
+}
+
+function toQuery(
+  filterParams: Record<string, string>,
+  search: string
+): Record<string, string> {
+  const query: Record<string, string> = {};
+  if (search) {
+    query[SEARCH_PARAM] = search;
+  }
+  const pairs = Object.entries(filterParams).map(
+    ([key, value]) => `${key}=${value}`
+  );
+  if (pairs.length > 0) {
+    query[FILTERS_PARAM] = pairs.join(FILTER_SEPARATOR);
+  }
+  return query;
+}
+
+function filterParamsFromQuery(filtersParam: unknown): [string, string][] {
+  if (typeof filtersParam !== "string") return [];
+  return filtersParam
+    .split(FILTER_SEPARATOR)
+    .filter((pair) => pair.includes("="))
+    .map((pair) => {
+      const separatorIndex = pair.indexOf("=");
+      return [pair.slice(0, separatorIndex), pair.slice(separatorIndex + 1)];
+    });
 }
 
 export function parseFiltersFromUrl(
@@ -251,26 +275,15 @@ export function parseFiltersFromUrl(
   columns: IColumn[]
 ): { filters: Map<string, IFilterValue>; search: string } {
   const filters = new Map<string, IFilterValue>();
-  let search = "";
+  const searchParam = query[SEARCH_PARAM];
+  const search =
+    typeof searchParam === "string" ? searchParam.replace(/\+/g, " ") : "";
 
-  for (const [key, value] of Object.entries(query)) {
-    if (key === SEARCH_PARAM && typeof value === "string") {
-      search = value.replace(/\+/g, " ");
-      continue;
-    }
-
-    if (
-      key.startsWith(RESERVED_PREFIX) ||
-      key.startsWith(TABLE_SETTING_PREFIX)
-    ) {
-      continue;
-    }
-
+  for (const [key, value] of filterParamsFromQuery(query[FILTERS_PARAM])) {
     const isLikeKey = key.endsWith(LIKE_SUFFIX);
     const resolvedKey = isLikeKey ? key.slice(0, -LIKE_SUFFIX.length) : key;
 
     if (isLikeKey) {
-      if (typeof value !== "string") continue;
       const decodedValue = value.replace(/\+/g, " ");
       const firstSeg = resolvedKey.split(".")[0]!;
       const column = columns.find((c) => c.id === firstSeg);
@@ -286,7 +299,7 @@ export function parseFiltersFromUrl(
     const firstSegment = segments[0]!;
 
     const column = columns.find((c) => c.id === firstSegment);
-    if (!column || typeof value !== "string") continue;
+    if (!column) continue;
     const decodedValue = value.replace(/\+/g, " ");
 
     let filterKey: string;

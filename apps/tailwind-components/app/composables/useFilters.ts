@@ -33,6 +33,7 @@ import {
   serializeFiltersToUrl,
   parseFiltersFromUrl,
   SEARCH_PARAM,
+  FILTERS_PARAM,
 } from "../utils/filterUrlParams";
 import {
   fetchCounts,
@@ -70,17 +71,11 @@ function queryParamsEqual(
 }
 
 export function preserveExternalQueryParams(
-  query: RouteQuery,
-  cols: IColumn[]
+  query: RouteQuery
 ): Record<string, unknown> {
-  const columnIds = new Set(cols.map((c) => c.id));
-  const preserved: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(query)) {
-    if (key === SEARCH_PARAM) continue;
-    const firstSegment = key.split(".")[0] ?? key;
-    if (columnIds.has(firstSegment)) continue;
-    preserved[key] = value;
-  }
+  const preserved: Record<string, unknown> = { ...query };
+  delete preserved[SEARCH_PARAM];
+  delete preserved[FILTERS_PARAM];
   return preserved;
 }
 
@@ -496,7 +491,7 @@ export function useFilters(
       newSearch,
       columns.value
     );
-    const preserved = preserveExternalQueryParams(route.query, columns.value);
+    const preserved = preserveExternalQueryParams(route.query);
     if (userHasCustomized.value) {
       preserved[MG_FILTERS_PARAM] = visibleFilterIds.value.join(",");
     } else {
