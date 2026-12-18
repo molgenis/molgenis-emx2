@@ -21,6 +21,10 @@ public final class RdfConfig {
   @SuppressWarnings("PMD.FinalFieldCouldBeStatic") // set by Jackson
   private final RdfApiGeneratorFactory rdfApiGeneratorFactory = RdfApiGeneratorFactory.SEMANTIC;
 
+  @JsonProperty("timezones")
+  @SuppressWarnings("PMD.FinalFieldCouldBeStatic") // set by Jackson
+  private final boolean timezones = Boolean.FALSE; // literal would ignore Jackson value
+
   private RdfConfig() {}
 
   public static RdfConfig getDefaults() {
@@ -33,5 +37,9 @@ public final class RdfConfig {
 
   public RdfApiGeneratorFactory getRdfApiGeneratorFactory() {
     return rdfApiGeneratorFactory;
+  }
+
+  public boolean hasTimezones() {
+    return timezones;
   }
 }

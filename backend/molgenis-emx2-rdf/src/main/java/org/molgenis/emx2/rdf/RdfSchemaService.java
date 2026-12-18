@@ -16,7 +16,7 @@ public class RdfSchemaService implements RdfService<RdfApiGenerator> {
   public RdfSchemaService(String baseUrl, Schema schema, RDFFormat format, OutputStream out) {
     this.config = RdfConfigReader.read(schema);
     this.writer = config.getWriterFactory().create(out, format);
-    this.generator = config.getRdfApiGeneratorFactory().create(writer, baseUrl);
+    this.generator = config.getRdfApiGeneratorFactory().create(config, writer, baseUrl);
   }
 
   @Override
