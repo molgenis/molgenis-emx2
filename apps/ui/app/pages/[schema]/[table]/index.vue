@@ -38,14 +38,14 @@ definePageMeta({
 });
 
 const currentPage = computed(() => {
-  const queryPageNumber = Number(route.query?._page);
+  const queryPageNumber = Number(route.query?.page);
   return !isNaN(queryPageNumber) && typeof queryPageNumber === "number"
     ? Math.round(queryPageNumber)
     : 1;
 });
 
 const currentPageSize = computed(() => {
-  const queryPageSizeNumber = Number(route.query?._pagesize);
+  const queryPageSizeNumber = Number(route.query?.pagesize);
   if (!constants.PAGE_SIZE_OPTIONS.includes(queryPageSizeNumber)) {
     return constants.PAGE_SIZE_DEFAULT;
   }
@@ -54,10 +54,10 @@ const currentPageSize = computed(() => {
     : constants.PAGE_SIZE_DEFAULT;
 });
 
-const search = computed(() => route.query._search as string);
+const search = computed(() => route.query.search as string);
 
 function sortFromRoute(): ITableSettings["orderby"] {
-  const sort = typeof route.query._sort === "string" ? route.query._sort : "";
+  const sort = typeof route.query.sort === "string" ? route.query.sort : "";
   return sort.startsWith("-")
     ? { column: sort.slice(1), direction: "DESC" }
     : { column: sort, direction: "ASC" };
@@ -76,8 +76,8 @@ function settingsFromRoute(): ITableSettings {
     pageSize: currentPageSize.value,
     orderby: sortFromRoute(),
     search: search.value || "",
-    orderedColumns: route.query._columns
-      ? columnOrderFromUrlParam(route.query._columns as string)
+    orderedColumns: route.query.columns
+      ? columnOrderFromUrlParam(route.query.columns as string)
       : undefined,
   };
 }
@@ -99,16 +99,16 @@ const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 function handleSettingsUpdate() {
   const query = {
     ...route.query,
-    _sort: sortToQuery(tableSettings.value.orderby),
-    _search:
+    sort: sortToQuery(tableSettings.value.orderby),
+    search:
       tableSettings.value.search === ""
         ? undefined
         : tableSettings.value.search,
-    _page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
-    _columns:
+    page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
+    columns:
       tableSettings.value.orderedColumns &&
       columnOrderToUrlParam(tableSettings.value.orderedColumns),
-    _pagesize:
+    pagesize:
       tableSettings.value.pageSize === constants.PAGE_SIZE_DEFAULT
         ? undefined
         : tableSettings.value.pageSize,
