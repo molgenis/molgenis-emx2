@@ -67,7 +67,6 @@ export function findTablePermission(
   );
 }
 
-/** The names of the schema roles that have row level permissions on any table. */
 export function getRowLevelRoles(schemaRoles: SchemaPermission[]): string[] {
   return schemaRoles
     .filter((role) =>
