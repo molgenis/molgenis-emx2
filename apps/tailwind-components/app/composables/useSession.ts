@@ -3,9 +3,6 @@ import { computed, type Ref } from "vue";
 import type { ISession } from "../../types/types";
 import { openReAuthenticationWindow } from "../utils/openReAuthenticationWindow";
 
-/**
- * The signed in user. For what the user may do in a schema, use useSchemaPermissions.
- */
 export const useSession = async () => {
   const router = useRouter();
   const session = useState<ISession | null>("session", () => null);
