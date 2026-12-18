@@ -1,0 +1,27 @@
+formatVersion: 1
+id: https://example.org/models/catalogue-ontologies
+version: 1.0.0
+description: Ontologies that the catalogue and the patient registry share.
+translations:
+  nl: translations/catalogue-ontologies.nl.yaml
+tables:
+  - name: Countries
+    tableType: ontology
+  - name: Resource types
+    tableType: ontology
+  - name: Cohort study types
+    tableType: ontology
+  - name: Clinical study types
+    tableType: ontology
+  - name: Datasource types
+    tableType: ontology
+  - name: Network types
+    tableType: ontology
+  - name: Gender at birth
+    tableType: ontology
+  - name: Visit type
+    tableType: ontology
+  - name: Diseases
+    tableType: ontology
+permissions:
+  Viewer: anonymous

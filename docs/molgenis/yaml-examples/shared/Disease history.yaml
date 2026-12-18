@@ -1,0 +1,16 @@
+name: Disease history
+description: Diagnoses of an individual at a point in time.
+unique:
+  - [part of clinical observation, clinical diagnosis]
+columns:
+  - name: part of clinical observation
+    type: ref
+    refTable: Clinical observations
+    required: true
+  - name: clinical diagnosis
+    type: ontology
+    refTable: CatalogueOntologies.Diseases
+  - name: age at diagnosis
+    type: period
+  - name: has family history
+    type: bool
