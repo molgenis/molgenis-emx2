@@ -203,7 +203,7 @@ public class SqlCubeQuery extends QueryBean {
       if (logger.isDebugEnabled()) {
         units.forEach(unit -> logger.debug(unit.getSQL(ParamType.INLINED)));
       }
-      List<Map<String, Object>> groups = plan.groups(fetch(units));
+      List<Map<String, Object>> groups = plan.groups(fetch(units, plan.hasListStep()));
       return MolgenisObjectMapper.PUBLIC
           .getWriter()
           .writeValueAsString(Map.of(getSelect().getColumn(), groups));
@@ -244,9 +244,10 @@ public class SqlCubeQuery extends QueryBean {
   /**
    * Runs the units one after the other in one read-only transaction, so they all see one snapshot.
    * Inside a caller's transaction it cannot switch, because the switch would stay for the rest of
-   * that transaction.
+   * that transaction. Sort is off only when a list step must deduplicate its rows: that forces a
+   * hash aggregate there, and without a list step it only takes good join plans away.
    */
-  private List<Result<Record>> fetch(List<ResultQuery<Record>> units) {
+  private List<Result<Record>> fetch(List<ResultQuery<Record>> units, boolean sortOff) {
     long deadline =
         System.nanoTime() + SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS * NANOS_PER_SECOND;
     if (((SqlDatabase) schema.getDatabase()).inTx()) {
@@ -259,7 +260,9 @@ public class SqlCubeQuery extends QueryBean {
               DSLContext ctx = using(configuration);
               ctx.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
               ctx.execute(workMemStatement());
-              ctx.execute("SET LOCAL enable_sort = off");
+              if (sortOff) {
+                ctx.execute("SET LOCAL enable_sort = off");
+              }
               return fetchAll(ctx, units, deadline);
             });
   }
@@ -2408,6 +2411,10 @@ public class SqlCubeQuery extends QueryBean {
         }
       }
       return List.of();
+    }
+
+    boolean hasListStep() {
+      return nodes.stream().anyMatch(Node::isList);
     }
 
     /** Names the list steps, the cubeIndexes entries that would serve them, and ways out. */
