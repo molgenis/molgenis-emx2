@@ -48,22 +48,18 @@ def resource_ref_cols(schema: Schema, table_name: str) -> list[str]:
 
 
 def process_contacts(contacts: pd.DataFrame, resources: pd.DataFrame) -> pd.DataFrame:
-    """Processes any statement of consent by modifying the rows in the table for which no consent is given.
+    """
     Checks whether the Resources table does not reference omitted contacts.
     """
-    statement = "statement of consent personal data"
 
     def set_delete(row: pd.Series):
-        if statement in row.index and not row[statement]:
-            return True
-        if row['email'] is None:
-            return True
-        return False
+        """
+        Valid email address is a string and contains '@'. Set delete if false.
+        """
+        return not (isinstance(row['email'], str) and ('@'  in row['email']))
 
-    # Remove rows without any data consent
+    # Remove rows without contact email
     contacts['mg_delete'] = contacts.apply(set_delete, axis=1)
-    if statement in contacts.columns:
-        contacts = contacts.drop(columns=[statement])
     c_cols = ["resource", "first name", "last name"]
 
     r_cols = [c for c in resources.columns if c.startswith("contact point")]
@@ -77,7 +73,7 @@ def process_contacts(contacts: pd.DataFrame, resources: pd.DataFrame) -> pd.Data
     if any(r_contacts["mg_delete"] == True):
         missing = r_contacts.loc[r_contacts["mg_delete"] == True]
         values = ', '.join(missing["key"].values)
-        raise MissingContactException(f"Cannot migrate resource due to missing email or consent "
+        raise MissingContactException(f"Cannot migrate resource due to missing email "
                                       f"for contact (Resource, first name, last name) = {values}.")
 
     contacts = contacts.drop(columns=["key"])
