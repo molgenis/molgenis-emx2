@@ -26,6 +26,16 @@ function speciesCheckbox(): HTMLInputElement {
   )!;
 }
 
+function nameCheckbox(): HTMLInputElement {
+  return document.querySelector<HTMLInputElement>(
+    "#column-checkbox-group-name"
+  )!;
+}
+
+function selectAllCheckbox(): HTMLInputElement {
+  return document.querySelector<HTMLInputElement>("#select-all-columns")!;
+}
+
 async function open(wrapper: ReturnType<typeof mountColumns>) {
   wrapper.vm.open();
   await nextTick();
@@ -49,6 +59,32 @@ describe("table/control/Columns.vue", () => {
 
     expect(speciesCheckbox().checked).toBe(true);
     expect(wrapper.emitted("update:columns")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("selects all, deselects all, and shows a partial state", async () => {
+    const wrapper = mountColumns();
+    await open(wrapper);
+
+    expect(selectAllCheckbox().checked).toBe(true);
+    expect(selectAllCheckbox().indeterminate).toBe(false);
+
+    selectAllCheckbox().click();
+    await nextTick();
+    expect(nameCheckbox().checked).toBe(false);
+    expect(speciesCheckbox().checked).toBe(false);
+    expect(selectAllCheckbox().checked).toBe(false);
+    expect(selectAllCheckbox().indeterminate).toBe(false);
+
+    selectAllCheckbox().click();
+    await nextTick();
+    expect(nameCheckbox().checked).toBe(true);
+    expect(speciesCheckbox().checked).toBe(true);
+
+    speciesCheckbox().click();
+    await nextTick();
+    expect(selectAllCheckbox().checked).toBe(false);
+    expect(selectAllCheckbox().indeterminate).toBe(true);
     wrapper.unmount();
   });
 });
