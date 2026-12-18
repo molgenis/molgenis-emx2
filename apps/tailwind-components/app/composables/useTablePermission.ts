@@ -4,10 +4,6 @@ import type { ITablePermission } from "../../types/types";
 import { findTablePermission } from "../utils/schemaPermissions";
 import type { SchemaPermissions } from "./useSchemaPermissions";
 
-/**
- * Derives the table level and row level permissions for a single table from
- * the permissions of the schema. Ontology tables are always viewable.
- */
 export function useTablePermission(
   schemaPermissions: Pick<SchemaPermissions, "roles" | "tablePermissions">,
   tableId: string,
