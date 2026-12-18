@@ -28,7 +28,9 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Privileges;
+import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Table;
 import org.molgenis.emx2.Username;
 
 class CsvApiTest extends ApiTestBase {
@@ -124,6 +126,39 @@ class CsvApiTest extends ApiTestBase {
     // Test async
     String response = acceptFileUpload(contentsOrderDataFile, schemaName, "Order", true);
     assertTrue(response.contains("id"));
+  }
+
+  @Test
+  void syncPostWithUppercaseHeaders_landsEveryValueInItsColumn() throws IOException {
+    Schema schema = database.getSchema(SCHEMA_NAME);
+    schema.create(
+        table("uppercase_import", column("id", STRING).setPkey(), column("label", STRING)));
+    File upload = createTempFile("ID,LABEL\nr1,first\n".getBytes(StandardCharsets.UTF_8), ".csv");
+
+    acceptFileUpload(upload, SCHEMA_NAME, "uppercase_import", false);
+
+    Row stored = schema.getTable("uppercase_import").retrieveRows().getFirst();
+    assertEquals("r1", stored.getString("id"));
+    assertEquals("first", stored.getString("label"));
+  }
+
+  @Test
+  void deleteWithUppercaseHeaders_removesTheRows() {
+    Schema schema = database.getSchema(SCHEMA_NAME);
+    Table table = schema.create(table("uppercase_delete", column("id", STRING).setPkey()));
+    table.save(List.of(row("id", "r1"), row("id", "r2")));
+
+    given()
+        .sessionId(sessionId)
+        .body("ID\nr1\n")
+        .when()
+        .delete("/" + SCHEMA_NAME + "/api/csv/uppercase_delete")
+        .then()
+        .statusCode(200);
+
+    List<Row> remaining = table.retrieveRows();
+    assertEquals(1, remaining.size());
+    assertEquals("r2", remaining.getFirst().getString("id"));
   }
 
   @Test
