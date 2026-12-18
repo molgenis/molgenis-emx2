@@ -169,6 +169,22 @@ For a test that simulates how visitors really arrive, see [page-renders-for-visi
 
 Within our code base we decided to not use the java 'var' syntax but always use explicity typing.
 
+### Test classes are named and placed after what they test
+
+The name of a test class ends with `Test`. We don't use a `Test` prefix or a `Tests` suffix: with the suffix, the name starts with what the test is about, so you find the test by typing that name.
+
+Choose the name and the module from what the test is about:
+
+| The test is about | Name | Module |
+|---|---|---|
+| One class | `<Class>Test`, in the same package as the class. For example `CsrfFilterTest`. | The module of the class. |
+| Schemas, tables, columns or rows, through the `Schema` API | The concept first, then the aspect, so tests about the same concept sort together. For example `TableRenameTest`, not `TestTableRename` or `RenameTableTest`. | `molgenis-emx2-sql`, because it holds the implementation of the `Schema` API. |
+| One API, such as GraphQL, CSV or RDF | `<Api>Test` or `<Api><Aspect>Test`. For example `CsvApiTest` and `CsvApiAuthorizationTest`. | The module of that API. If the test needs the running application, put it in `molgenis-emx2-webapi` and extend `ApiTestBase`. |
+
+Don't add new tests to `WebApiSmokeTests`. Put them in the test class of the API instead.
+
+Older tests don't all follow these rules yet; they're not a precedent.
+
 ### Test schemas use the name of the test class they are part of
 When creating a schema for running tests, use the test class name as schema name. If a test requires multiple schemas, use it as the base and add a suffix:
 ```java
