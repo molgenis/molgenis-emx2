@@ -51,6 +51,7 @@ const query = computed(() => {
       name
       acronym
       description
+      website
       catalogueType {
         name
       }
@@ -120,6 +121,10 @@ const mainCatalogue = computed<ICatalogues | null>(() => {
   return catalogues?.find((catalogue) => catalogue.mainCatalogue) ?? null;
 });
 
+const externalCatalogues = computed<ICatalogues[]>(() => {
+  return groupedCatalogues?.external ?? [];
+});
+
 const pageDescription = computed(
   () =>
     mainCatalogue.value?.description ||
@@ -179,6 +184,12 @@ useHead(() => ({
       title="Project and organisation catalogues"
       description="Catalogues maintained by organisations and individual research projects or consortia:"
       :catalogues="projectAndOrganisationCatalogues"
+    />
+    <ContentBlockCatalogues
+      v-if="externalCatalogues?.length"
+      title="External catalogues"
+      description="Catalogues from external sources:"
+      :catalogues="externalCatalogues"
     />
     <ContentBlock
       v-if="!catalogues?.length"
