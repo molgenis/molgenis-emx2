@@ -11,8 +11,8 @@ Variables,,collection event,ref_array,,,,Collection events,resource,,,,In case o
 Variables,,format,enum,,if(resource?.hricore === true) 'This field is mandatory for HRICore compatibility',,,,,,csvw:datatype,"Data type, e.g. string, integer, decimal, date, datetime, etc.","DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging,NetworksStaging,UMCGCohortsStaging,UMCUCohorts",,"binary,boolean,categorical,continuous,datetime,double,integer,string,date,decimal,text,character"
 Variables,,unit,ontology,,,CatalogueOntologies,Units,,,,,"In case of a continuous variable, the unit that the variable values are expressed in","DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging,NetworksStaging,UMCGCohortsStaging,UMCUCohorts",,
 Variables,,count,int,,,,,,,,,Count of available data points for this variable,"DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging",,
-Variables,,min,,,,,,,,,,"Minimum value for this variable, if applicable","DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging",,
-Variables,,max,,,,,,,,,,"Maximum value for this variable, if applicable","DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging",,
+Variables,,min,int,,,,,,,,,"Minimum value for this variable, if applicable","DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging",,
+Variables,,max,int,,,,,,,,,"Maximum value for this variable, if applicable","DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging",,
 Variables,,ontology term URI,hyperlink,,,,,,,,csvw:propertyUrl,Reference to ontology term that defines this variable,"DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging,NetworksStaging,UMCGCohortsStaging,UMCUCohorts",,
 Variables,,since version,,,,,,,,,,When this variable was introduced,"DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging,NetworksStaging,UMCGCohortsStaging,UMCUCohorts",,
 Variables,,until version,,,,,,,,,,"When this variable was removed, if applicable","DataCatalogueFlat,RWEStaging,CohortsStaging,StudiesStaging,NetworksStaging,UMCGCohortsStaging,UMCUCohorts",,
