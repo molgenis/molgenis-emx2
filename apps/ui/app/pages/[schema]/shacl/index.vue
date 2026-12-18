@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { toStringValue } from "../../../../../tailwind-components/app/utils/typeUtils";
 import { useFetch } from "#app/composables/fetch";
 import { useRoute } from "vue-router";
 import { useHead } from "#app";
@@ -24,11 +25,10 @@ import {
 import { isSuccess } from "../../../util/processUtils";
 
 const route = useRoute();
-const routeSchema = (
-  Array.isArray(route.params.schema)
-    ? route.params.schema[0]
-    : route.params.schema
-) as string;
+const routeSchema = toStringValue(
+  route.params.schema,
+  "schema route parameter"
+);
 
 useHead({ title: `SHACL - ${routeSchema}  - Molgenis` });
 

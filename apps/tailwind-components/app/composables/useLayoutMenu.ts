@@ -1,6 +1,6 @@
 import { computed, type Ref } from "vue";
 import { useMenu } from "../composables/useMenu";
-import type { ISession, MenuItem } from "../../types/types";
+import type { MenuItem } from "../../types/types";
 import { resolveLinkType } from "../utils/typeUtils";
 
 const DEFAULT_MAIN_MENU: MenuItem[] = [
@@ -26,7 +26,8 @@ const DEFAULT_MAIN_MENU: MenuItem[] = [
 
 export async function useLayoutMenu(
   schema: Ref<string>,
-  session: Ref<ISession | null>
+  isAdmin: Ref<boolean>,
+  schemaRoles: Ref<string[]>
 ) {
   const { menu, mobileMenu } = await useMenu();
 
@@ -106,7 +107,7 @@ export async function useLayoutMenu(
   });
 
   const userMenuItems = computed(() =>
-    filterMenuForUser(menuItems.value, session.value)
+    filterMenuForUser(menuItems.value, isAdmin.value, schemaRoles.value)
   );
 
   const mobileMenuItems = computed(() =>
@@ -115,7 +116,8 @@ export async function useLayoutMenu(
         ...item,
         linkType: resolveLinkType(item),
       })),
-      session.value
+      isAdmin.value,
+      schemaRoles.value
     )
   );
 
@@ -128,9 +130,9 @@ export async function useLayoutMenu(
 
 export function filterMenuForUser(
   items: MenuItem[],
-  session: ISession | null
+  isAdmin: boolean,
+  schemaRoles: string[]
 ): MenuItem[] {
-  const isAdmin = session?.admin === true;
   if (isAdmin) {
     return items;
   }
@@ -139,10 +141,7 @@ export function filterMenuForUser(
     if (!item.role) {
       return true;
     }
-    if (session?.roles && Array.isArray(session.roles)) {
-      return session.roles.includes(item.role);
-    }
-    return false;
+    return schemaRoles.includes(item.role);
   };
 
   const removeInvisibleItems = (menu: MenuItem[]): MenuItem[] =>

@@ -36,7 +36,7 @@ definePageMeta({
 });
 
 async function onSignedIn() {
-  await (await useSession(route.query.schema as string)).reload();
+  await (await useSession()).reload();
 
   // Send a message to the opener
   if (window && window.opener) {

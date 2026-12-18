@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { toStringValue } from "../../../../../tailwind-components/app/utils/typeUtils";
 import { useRoute } from "vue-router";
 import { useHead } from "#app";
 import Container from "../../../../../tailwind-components/app/components/Container.vue";
@@ -18,17 +19,15 @@ import {
 import { isSuccess } from "../../../util/processUtils";
 
 const route = useRoute();
-const routeSchema = (
-  Array.isArray(route.params.schema)
-    ? route.params.schema[0]
-    : route.params.schema
-) as string;
+const routeSchema = toStringValue(
+  route.params.schema,
+  "schema route parameter"
+);
 
-const routeShaclSet = (
-  Array.isArray(route.params.shaclSet)
-    ? route.params.shaclSet
-    : route.params.shaclSet
-) as string;
+const routeShaclSet = toStringValue(
+  route.params.shaclSet,
+  "shaclSet route parameter"
+);
 
 useHead({
   title: `${routeShaclSet} - SHACL - ${routeSchema}  - Molgenis`,
