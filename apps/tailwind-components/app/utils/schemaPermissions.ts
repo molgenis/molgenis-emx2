@@ -22,10 +22,6 @@ export function emptySchemaPermissions(): ISchemaPermissions {
   return { admin: false, roles: [], tablePermissions: [], schemaRoles: [] };
 }
 
-/**
- * Fetches what the signed in user may do in a schema.
- * The roles of the schema itself are only fetched for users who can manage the schema.
- */
 export async function fetchSchemaPermissions(
   schemaId: string
 ): Promise<ISchemaPermissions> {
