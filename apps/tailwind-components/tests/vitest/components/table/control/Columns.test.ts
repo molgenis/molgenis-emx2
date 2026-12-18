@@ -33,9 +33,9 @@ function nameCheckbox(): HTMLInputElement {
 }
 
 function buttonNamed(name: string): HTMLButtonElement {
-  return Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-    (button) => button.textContent?.trim() === name
-  )!;
+  return Array.from(
+    document.querySelectorAll<HTMLButtonElement>("button")
+  ).find((button) => button.textContent?.trim() === name)!;
 }
 
 async function open(wrapper: ReturnType<typeof mountColumns>) {
