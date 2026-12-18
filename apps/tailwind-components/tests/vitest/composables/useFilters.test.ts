@@ -37,9 +37,9 @@ mockNuxtImport("useAsyncData", () => mockSetup.useAsyncDataMock);
 import {
   useFilters,
   MG_FILTERS_PARAM,
-  MG_SEARCH_PARAM,
   preserveExternalQueryParams,
 } from "../../../app/composables/useFilters";
+import { SEARCH_PARAM } from "../../../app/utils/filterUrlParams";
 import { computeDefaultFilters } from "../../../app/utils/filterUtils";
 
 const ontologyColumn: IColumn = {
@@ -424,8 +424,8 @@ describe("useFilters — URL sync", () => {
 
   it("preserves non-filter URL params", () => {
     const { replaceCalls } = makeUrlSync({
-      page: "3",
-      sort: "name",
+      _page: "3",
+      _sort: "name",
     });
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { setFilter } = useFilters(columns, {
@@ -435,11 +435,11 @@ describe("useFilters — URL sync", () => {
     });
     setFilter("status", { operator: "equals", value: ["active"] });
     const lastCall = replaceCalls[replaceCalls.length - 1];
-    expect(lastCall?.query?.["page"]).toBe("3");
-    expect(lastCall?.query?.["sort"]).toBe("name");
+    expect(lastCall?.query?.["_page"]).toBe("3");
+    expect(lastCall?.query?.["_sort"]).toBe("name");
   });
 
-  it("setSearch writes mg_search to URL", () => {
+  it("setSearch writes _search to URL", () => {
     const { replaceCalls } = makeUrlSync();
     const columns = ref<IColumn[]>([ontologyColumn]);
     const { setSearch } = useFilters(columns, {
@@ -449,7 +449,7 @@ describe("useFilters — URL sync", () => {
     });
     setSearch("diabetes");
     const lastCall = replaceCalls[replaceCalls.length - 1];
-    expect(lastCall?.query?.["mg_search"]).toBe("diabetes");
+    expect(lastCall?.query?.["_search"]).toBe("diabetes");
   });
 });
 
@@ -1515,12 +1515,22 @@ describe("preserveExternalQueryParams", () => {
     expect(result["country.name"]).toBeUndefined();
   });
 
-  it("drops the mg_search param key", () => {
+  it("drops the _search param key", () => {
     const result = preserveExternalQueryParams(
-      { [MG_SEARCH_PARAM]: "diabetes" },
+      { [SEARCH_PARAM]: "diabetes" },
       cols
     );
-    expect(result[MG_SEARCH_PARAM]).toBeUndefined();
+    expect(result[SEARCH_PARAM]).toBeUndefined();
+  });
+
+  it("keeps table settings and drops a filter on a column named like a setting", () => {
+    const result = preserveExternalQueryParams(
+      { _columns: "status,country", _page: "2", columns: "status" },
+      [...cols, { id: "columns", label: "Columns", columnType: "STRING" }]
+    );
+    expect(result["_columns"]).toBe("status,country");
+    expect(result["_page"]).toBe("2");
+    expect(result["columns"]).toBeUndefined();
   });
 
   it("passes through unrelated external query keys", () => {
