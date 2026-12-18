@@ -269,3 +269,10 @@ export interface TablePermission {
   delete: boolean;
   select: boolean;
 }
+
+export interface IRowActionItem {
+  id: string;
+  label: string;
+  icon: string;
+  onSelect: () => void;
+}

@@ -12,6 +12,7 @@ import { errorToMessage } from "../../../../tailwind-components/app/utils/errorT
 import { useSession } from "../../../../tailwind-components/app/composables/useSession";
 import type {
   cellPayload,
+  IRowActionItem,
   ITableSettings,
 } from "../../../../tailwind-components/types/types.ts";
 import DeleteUserConfirmation from "../../components/DeleteUserConfirmation.vue";
@@ -248,6 +249,38 @@ function onDeleteUser(usersToDelete: User[]) {
 function rowToUser(row: TableRow): User {
   return row as User;
 }
+
+function userRowActions(row: TableRow): IRowActionItem[] {
+  const user = rowToUser(row);
+  return [
+    {
+      id: `edit-user-${user.email}`,
+      label: "Edit user",
+      icon: "edit",
+      onSelect: () => openEditUserModal(user),
+    },
+    ...(Array.isArray(row.tokens) && row.tokens.length
+      ? [
+          {
+            id: `manage-tokens-${user.email}`,
+            label: `Manage tokens (${row.tokens.length})`,
+            icon: "list",
+            onSelect: () => openManageTokensModal(user),
+          },
+        ]
+      : []),
+    ...(SYSTEM_USERS.includes(user.email)
+      ? []
+      : [
+          {
+            id: `delete-user-${user.email}`,
+            label: "Delete user",
+            icon: "trash",
+            onSelect: () => showDeleteUserConfirmation(user),
+          },
+        ]),
+  ];
+}
 </script>
 
 <template>
@@ -259,41 +292,13 @@ function rowToUser(row: TableRow): User {
     :selectedRows="selectedRows"
     :settings="tableSettings"
     :tableMetadata="tableMetadata"
+    :rowActions="userRowActions"
     searchPlaceholder="Search users"
     @update:settings="handleUpdateSettings"
     @cellClicked="handleCellClicked"
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
   >
-    <template #row-action="{ row }">
-      <Button
-        :id="`edit-user-${row.email}`"
-        iconOnly
-        type="inline"
-        icon="edit"
-        :label="`Edit user: ${row.email}`"
-        @click="openEditUserModal(rowToUser(row))"
-      />
-      <Button
-        v-if="!SYSTEM_USERS.includes(rowToUser(row).email)"
-        :id="`delete-user-${row.email}`"
-        iconOnly
-        type="inline"
-        icon="trash"
-        :label="`Delete user: ${row.email}`"
-        @click="showDeleteUserConfirmation(rowToUser(row))"
-      />
-      <Button
-        v-if="Array.isArray(row.tokens) && row.tokens.length"
-        :id="`manage-tokens-${row.email}`"
-        type="inline"
-        size="tiny"
-        @click="openManageTokensModal(rowToUser(row))"
-      >
-        {{ row.tokens?.length }} tokens
-      </Button>
-    </template>
-
     <template #buttons>
       <Button
         type="primary"
