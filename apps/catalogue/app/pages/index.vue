@@ -188,7 +188,7 @@ useHead(() => ({
     <ContentBlockCatalogues
       v-if="externalCatalogues?.length"
       title="External catalogues"
-      description="Catalogues from external sources:"
+      description="Links to external catalogues:"
       :catalogues="externalCatalogues"
     />
     <ContentBlock
