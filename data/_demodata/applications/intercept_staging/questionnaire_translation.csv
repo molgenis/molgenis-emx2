@@ -1,0 +1,78 @@
+id,entity_type,entity_code,language,field,text
+4687888d-cf80-5f33-a352-0a8b07e07443,questionnaire,Q_DEMO_PROBAND,en,title,Garden survey for the gardener
+aa6a5de3-2e55-5fef-b49f-144a59d0c76b,group,Q_DEMO_PROBAND_G1,en,title,About the garden
+2483e4ae-9085-5c7f-b6df-e7110d1c3951,question,Q_DEMO_PROBAND_GARDEN_SIZE,en,title,How large is your garden in square metres?
+f405fcd3-b0cb-549e-a943-bb8419106143,question,Q_DEMO_PROBAND_GARDEN_SIZE,en,description,Round to the nearest metre.
+736fcea4-3d8a-5354-a1c4-014888a4aded,question,Q_DEMO_PROBAND_GARDEN_TYPE,en,title,What kind of garden do you have?
+8ec1c81a-07a4-5eb3-92e0-81aaf6a1ac5c,question,Q_DEMO_PROBAND_HAS_POND,en,title,Does your garden have a pond?
+76fc77b1-1901-5d50-a546-300c153655d5,question,Q_DEMO_PROBAND_POND_DEPTH,en,title,How deep is the pond in metres?
+d2d02069-0045-5a29-86d9-92a266fed0ea,question,Q_DEMO_PROBAND_FIRST_PLANTED,en,title,In which year did you first plant the garden?
+a8fba91c-9f61-5ead-ae18-1453316771df,question,Q_DEMO_PROBAND_LAST_FROST,en,title,In which month did the last frost happen?
+4f36867b-97f4-55ee-9f2d-51861024ac7f,group,Q_DEMO_PROBAND_G2,en,title,Daily routine
+922b77a8-59b1-50a2-ba1f-5761807a2b94,question,Q_DEMO_PROBAND_WATERING_TIME,en,title,At what time do you water the plants?
+c8323fc2-e51c-5663-abda-aa4373e6ba20,question,Q_DEMO_PROBAND_TOOLS,en,title,Which tools do you use?
+23f01ae5-ce11-5ea8-847c-54ecb5f0e58d,question,Q_DEMO_PROBAND_TOOLS,en,description,Pick all that apply.
+ed92774d-373b-5471-8d5f-60ef5e364a19,question,Q_DEMO_PROBAND_SATISFACTION,en,title,How satisfied are you with the garden?
+6f554db1-7e53-587a-b6bc-ce1781ce13d5,question,Q_DEMO_PROBAND_HOURS_PER_WEEK,en,title,How many hours per week do you garden?
+e2a85f64-4ff6-59ea-9621-6d4cb85b280e,question,Q_DEMO_PROBAND_COMPOST,en,title,Do you make compost?
+ddc70452-245c-5e81-ba7d-005c8453b27d,question,Q_DEMO_PROBAND_COMPOST_BINS,en,title,How many compost bins do you have?
+31d4c35e-3d46-52c4-bbce-74cf278c367e,group,Q_DEMO_PROBAND_G3,en,title,Pests
+dab82c2e-152a-5e50-8d7f-19e9677e8b85,question,Q_DEMO_PROBAND_PESTS,en,title,Which pests have you seen?
+8a6dd648-118a-55ea-879a-fb4c571b77a6,question,Q_DEMO_PROBAND_PEST_COUNT,en,title,How many pests did you count last week?
+de50f4c9-5a5f-55c8-9ab1-1e28c7c57485,question,Q_DEMO_PROBAND_SPRAY,en,title,Do you spray against pests?
+8d500ceb-30df-562e-8752-d6bd7906a4f9,question,Q_DEMO_PROBAND_SPRAY_YEAR,en,title,In which year did you first spray?
+a8d6e5a5-ab6d-5f65-a927-6686e72b5e83,question,Q_DEMO_PROBAND_ADVICE_SOURCE,en,title,Where do you get gardening advice?
+e65f7b37-3cc1-5791-9194-a94bc2b857a7,question,Q_DEMO_PROBAND_REPOT_TIME,en,title,At what time do you repot plants?
+b3d51c6b-8900-578d-aac0-e20cb4068410,questionnaire,Q_DEMO_RELATIVE,en,title,Garden survey for a household member
+ba41cb58-5daf-5938-b657-a368990e30e1,group,Q_DEMO_RELATIVE_G1,en,title,About you
+e73cf563-d132-5032-ab4e-9d1ffdb7ddf9,question,Q_DEMO_RELATIVE_HELPS,en,title,Do you help in the garden?
+6c6b78f4-60c2-575e-acbb-794db9221b49,question,Q_DEMO_RELATIVE_HELP_DAYS,en,title,On how many days per week do you help?
+6aa5843f-66f5-56fd-be82-c88ee3b484ff,question,Q_DEMO_RELATIVE_FLOWER,en,title,Which flower do you like best?
+33b1e68d-a84d-5337-b06e-16bcc7abbe3c,question,Q_DEMO_RELATIVE_BIRTH_YEAR,en,title,In which year were you born?
+4a9a0e8d-1321-5495-bdc1-aabc43599906,question,Q_DEMO_RELATIVE_VISIT_MONTH,en,title,In which month did you last visit the garden?
+3f629991-20a2-59d3-b4a4-d7a0288fadd5,question,Q_DEMO_RELATIVE_VISIT_TIME,en,title,At what time do you usually visit?
+9e3cd0c2-6121-5b73-9b01-becb5ce93d61,group,Q_DEMO_RELATIVE_G2,en,title,Opinions
+cb970a22-a12d-5242-b87c-b61aac09ca60,question,Q_DEMO_RELATIVE_TASTE_SCORE,en,title,How do you rate the vegetables?
+43799c31-aa09-5fcd-85a1-72afc6efe8a9,question,Q_DEMO_RELATIVE_ALLERGIES,en,title,Which of these bother you?
+9146ec7f-cfb4-5121-91d3-044c943dceb4,question,Q_DEMO_RELATIVE_SNEEZE_DAYS,en,title,On how many days per month do you sneeze?
+6e3cd472-5f33-5730-a224-fa0f0f077e3b,question,Q_DEMO_RELATIVE_WALK_KM,en,title,How many kilometres do you walk in the garden per day?
+0ee1732e-9995-5a92-8721-75b49000c145,question,Q_DEMO_RELATIVE_ENJOY,en,title,Do you enjoy the garden?
+030ac5ef-785f-5e1e-97d0-eb8568b4695a,question,Q_DEMO_RELATIVE_ENJOY_SCORE,en,title,"How much do you enjoy it, from 1 to 10?"
+a1d26342-be6c-5d05-b618-04d63a4944f4,response_option,LAWN,en,title,Lawn
+dd2cfcfe-7e88-5770-9ce1-62ed866ec543,response_option,VEGETABLE,en,title,Vegetable patch
+3bbfda04-7c8e-5873-8bef-df7fa31bbe26,response_option,FLOWER,en,title,Flower bed
+95c91c25-c8e8-505b-b015-fb4cc02791d1,response_option,MIXED,en,title,Mixed
+203dd72f-8033-5e58-a28d-70b6928c0a17,response_option,YES,en,title,Yes
+7b37bb1c-fa3a-5d3d-bb38-e8c005fc2573,response_option,NO,en,title,No
+45d5a5a2-ccae-5e88-9a48-b635c717f6dc,response_option,SPADE,en,title,Spade
+c09a77aa-50cb-5b69-9601-14e6fac3c1b5,response_option,RAKE,en,title,Rake
+bef5c133-add0-5867-b18d-a1069e8db7d3,response_option,HOE,en,title,Hoe
+a9dda3b2-c741-53a9-80eb-284a0576c75d,response_option,SHEARS,en,title,Shears
+100ace9a-1e2d-5477-a935-ab9fe5a2e80a,response_option,HOSE,en,title,Hose
+cb8a00c4-78da-5cc8-8fc1-2ddfb58c9a96,response_option,GLOVES,en,title,Gloves
+c7486cfe-a7ac-5eed-9915-491a6c223ddc,response_option,WHEELBARROW,en,title,Wheelbarrow
+d7ade78d-bd3a-5f7f-9914-fb7979b2a0a0,response_option,TROWEL,en,title,Trowel
+1775164e-14c1-597c-8bf6-3fb6e0084844,response_option,RATE_1,en,title,Very low
+100fef24-3522-5b11-ab05-579798e9cc47,response_option,RATE_2,en,title,Low
+572f1938-6335-5123-9f73-267ccc7acc23,response_option,RATE_3,en,title,Medium
+75562787-b7ff-51f1-aecc-e2994b0c101f,response_option,RATE_4,en,title,High
+48d00d40-fde5-54fb-9f00-8c6673d1c64c,response_option,RATE_5,en,title,Very high
+aa96d718-5797-51ed-b32f-d4fb432333ec,response_option,APHIDS,en,title,Aphids
+4eb113f8-c21d-531b-8938-3f24ee5c57f5,response_option,SLUGS,en,title,Slugs
+055bc14e-8b5d-52ab-8710-069b2279c438,response_option,MOLES,en,title,Moles
+9997ad25-fcc6-5890-acab-bdda5d255d7f,response_option,SNAILS,en,title,Snails
+1bf2d0d5-c2e4-588e-b8ce-4c8fee26353d,response_option,NEVER,en,title,Never
+c6c8895b-9c16-50fc-8699-6174ee04fc0f,response_option,SOMETIMES,en,title,Sometimes
+b0ec5e4c-72f8-5eff-8bcb-fb355f7c3188,response_option,OFTEN,en,title,Often
+310ea988-dce1-513e-9111-8a59b8f4d01e,response_option,BOOK,en,title,A book
+b7a5eb12-da17-530a-9f83-691da91a116b,response_option,NEIGHBOUR,en,title,A neighbour
+a393fa51-0f98-585b-b05f-4e826b6aa4be,response_option,ONLINE,en,title,Online
+fc248756-b216-5eff-b0b9-9e25b22ff3ef,response_option,SHOP,en,title,The garden shop
+285a31d1-631d-5172-a767-209a1dbbd53a,response_option,ROSE,en,title,Rose
+997c363f-78c3-53ab-a400-50f26fa218e0,response_option,TULIP,en,title,Tulip
+63d8fb9d-839f-5e6f-bf14-0e02e8f9e77f,response_option,DAISY,en,title,Daisy
+3ddd7dcf-673a-54ec-9a03-2f38552291b5,response_option,OTHER,en,title,Other
+4c25eebf-1fa8-563f-a9ad-3411ff075f9f,response_option,POLLEN,en,title,Pollen
+0f7b1641-52d3-5901-b57f-1c58097df003,response_option,GRASS,en,title,Grass
+de3ac8ae-188c-597a-87cc-3f238b1e0075,response_option,BEES,en,title,Bees
+03fa20a0-cb91-5c80-81bc-44ed0f880949,response_option,NONE,en,title,None
