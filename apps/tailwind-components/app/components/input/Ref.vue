@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  IRow,
   ITableMetaData,
   columnValueObject,
   recordValue,
@@ -7,14 +8,24 @@ import type {
 import type { ITableDataResponse } from "../../composables/fetchTableData";
 
 import { useDebounceFn } from "@vueuse/core";
-import { computed, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  type ComputedRef,
+} from "vue";
 import { type IInputProps, type IValueLabel } from "../../../types/types";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
+import { useSession } from "../../composables/useSession";
+import { useTablePermission } from "../../composables/useTablePermission";
 import logger from "../../utils/logger";
 import BaseIcon from "../BaseIcon.vue";
 import Button from "../Button.vue";
+import EditModal from "../form/EditModal.vue";
 import InputGroupContainer from "../input/InputGroupContainer.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import InputCheckboxGroup from "./CheckboxGroup.vue";
@@ -66,6 +77,26 @@ const selectedKeys = computed((): string[] =>
 
 const displayAsSelect = computed(() => initialCount.value > props.limit);
 
+const canInsertRefRow = shallowRef<ComputedRef<boolean>>();
+const showAddModal = ref(false);
+const canAddRefRow = computed(
+  () =>
+    !props.disabled &&
+    !isInitLoading.value &&
+    Boolean(canInsertRefRow.value?.value)
+);
+
+loadInsertPermission();
+
+async function loadInsertPermission() {
+  const { session } = await useSession(props.refSchemaId);
+  canInsertRefRow.value = useTablePermission(
+    session,
+    props.refSchemaId,
+    props.refTableId
+  ).canInsert;
+}
+
 watch(
   () => props.refSchemaId,
   () => init
@@ -106,12 +137,16 @@ async function init() {
     selection.value = await Promise.all((data.rows ?? []).map(toEntry));
   }
 
+  await loadAllOptions();
+  isInitLoading.value = false;
+}
+
+async function loadAllOptions() {
   await loadOptions(false);
   if (count.value <= props.limit && loadedRows < count.value) {
     await loadOptions(true, count.value - loadedRows);
   }
   initialCount.value = count.value;
-  isInitLoading.value = false;
 }
 
 function applyTemplate(template: string, row: Record<string, any>): string {
@@ -177,11 +212,30 @@ async function loadMore() {
 
 function setSelection(keys: string[]) {
   const known = [...selection.value, ...options.value];
-  const next = keys.map((key) => known.find((entry) => entry.value === key)!);
-  selection.value = next;
-  const rows = next.map((entry) => JSON.parse(entry.value));
+  selection.value = keys.map(
+    (key) => known.find((entry) => entry.value === key)!
+  );
+  emitSelection();
+}
+
+function emitSelection() {
+  const rows = selection.value.map((entry) => JSON.parse(entry.value));
   emit("update:modelValue", props.isArray ? rows : rows[0] ?? null);
   onBlur();
+}
+
+async function selectAddedRow(addedFormValues: IRow) {
+  showAddModal.value = false;
+  const key = await extractPrimaryKey(addedFormValues as recordValue);
+  const data: ITableDataResponse = await fetchTableData(
+    props.refSchemaId,
+    props.refTableId,
+    { filter: { equals: [key] }, expandLevel: 1 }
+  );
+  const added = await Promise.all((data.rows ?? []).map(toEntry));
+  selection.value = props.isArray ? [...selection.value, ...added] : added;
+  emitSelection();
+  await loadAllOptions();
 }
 
 async function extractPrimaryKey(row: recordValue) {
@@ -312,4 +366,24 @@ const onBlur = useDebounceFn(() => {
   >
     <TextNoResultsMessage label="No options available" />
   </div>
+  <Button
+    v-if="canAddRefRow && tableMetadata"
+    :id="`${id}-add`"
+    class="my-2"
+    icon="plus"
+    type="text"
+    size="small"
+    @click="showAddModal = true"
+  >
+    Add {{ columnName }}
+  </Button>
+  <EditModal
+    v-if="showAddModal && tableMetadata"
+    :schemaId="refSchemaId"
+    :metadata="tableMetadata"
+    :isInsert="true"
+    :showButton="false"
+    @update:addedFormValues="selectAddedRow"
+    v-model:visible="showAddModal"
+  />
 </template>
