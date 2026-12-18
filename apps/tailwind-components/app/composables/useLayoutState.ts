@@ -9,7 +9,6 @@ import { useLayoutMenu } from "./useLayoutMenu";
 export async function useLayoutState() {
   const route = useRoute();
   const schema = computed(() => route.params.schema as string);
-  // start both before awaiting, so that useAsyncData still has the component context
   const [{ session, isAdmin, signOut }, { roles }] = await Promise.all([
     useSession(),
     useSchemaPermissions(schema),
