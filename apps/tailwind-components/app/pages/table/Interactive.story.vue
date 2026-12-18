@@ -12,7 +12,11 @@ import type {
   IGraphQLFilter,
   UseFilters,
 } from "../../../types/filters";
-import type { cellPayload, ITableSettings } from "../../../types/types";
+import type {
+  cellPayload,
+  TableColumn,
+  ITableSettings,
+} from "../../../types/types";
 import type { CountedOption } from "../../utils/fetchCounts";
 import { buildGraphQLFilter } from "../../utils/buildGqlFilter";
 import { formatFilterValue } from "../../utils/formatFilterValue";
@@ -145,17 +149,18 @@ const settings = ref<ITableSettings>({
   pageSize: 10,
   orderby: { column: "name", direction: "ASC" },
   search: "",
-  orderedVisibleColumnsIds: columns
-    .filter((column) => column.id !== "notes")
-    .map((column) => column.id),
 });
 
 const selectedRows = ref<Map<string, Record<string, columnValue>>>(new Map());
 
-const sortedVisibleColumns = computed<IColumn[] | undefined>(() =>
-  settings.value.orderedVisibleColumnsIds
-    ?.map((id) => columns.find((column) => column.id === id))
-    .filter((column): column is IColumn => !!column)
+const orderedColumns = ref<TableColumn[]>(
+  columns.map((column) => ({ column, visible: column.id !== "notes" }))
+);
+
+const sortedVisibleColumns = computed<IColumn[]>(() =>
+  orderedColumns.value
+    .filter(({ visible }) => visible)
+    .map(({ column }) => column)
 );
 
 const filterColumns = columns.filter((column) =>
@@ -163,6 +168,7 @@ const filterColumns = columns.filter((column) =>
 );
 const filterStates = ref<Map<string, IFilterValue>>(new Map());
 const visibleFilterIds = ref<string[]>(["hospital", "doctor", "insured"]);
+const userHasCustomized = ref(false);
 const collapsedFilterIds = ref(new Set<string>());
 const searchValue = computed(() => settings.value.search ?? "");
 
@@ -232,6 +238,7 @@ function clearFilters() {
 }
 
 function toggleFilter(columnId: string) {
+  userHasCustomized.value = true;
   if (visibleFilterIds.value.includes(columnId)) {
     visibleFilterIds.value = visibleFilterIds.value.filter(
       (id) => id !== columnId
@@ -253,6 +260,7 @@ const filters: UseFilters = {
   removeFilter: (columnId: string) => setFilter(columnId, null),
   columns: ref(filterColumns),
   visibleFilterIds,
+  userHasCustomized,
   visibleColumns: computed(() =>
     visibleFilterIds.value
       .map((id) => filterColumns.find((column) => column.id === id))
@@ -261,6 +269,7 @@ const filters: UseFilters = {
   toggleFilter,
   resetFilters: () => {
     clearFilters();
+    userHasCustomized.value = false;
     visibleFilterIds.value = ["hospital", "doctor", "insured"];
   },
   getCountedOptions: (columnId: string) =>
@@ -360,13 +369,6 @@ function log(message: string) {
 function handleUpdateSettings(value: ITableSettings) {
   settings.value = value;
   log(`update:settings ${JSON.stringify(value)}`);
-}
-
-function handleColumnsUpdate(visibleColumns: IColumn[]) {
-  settings.value = {
-    ...settings.value,
-    orderedVisibleColumnsIds: visibleColumns.map((column) => column.id),
-  };
 }
 
 function toggleRowSelection(row: TableRow) {
@@ -507,10 +509,7 @@ const permissionOptions = [
           >
             Add Patient
           </Button>
-          <TableControlColumns
-            :columns="columns"
-            @update:columns="handleColumnsUpdate"
-          />
+          <TableControlColumns v-model:columns="orderedColumns" />
         </div>
       </template>
 

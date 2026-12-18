@@ -5,7 +5,7 @@ const modelValue = defineModel<columnValue>();
 withDefaults(
   defineProps<
     IInputProps & {
-      options: string[] | number[];
+      options: readonly string[] | readonly number[];
     }
   >(),
   {

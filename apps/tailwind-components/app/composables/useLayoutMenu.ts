@@ -46,7 +46,6 @@ export async function useLayoutMenu(
     {
       label: "Up/Download",
       location: `${schema.value}/updownload`,
-      linkType: "internalPageLink",
       role: "Viewer",
     },
     {
