@@ -26,7 +26,7 @@ const props = withDefaults(
   }
 );
 
-type apiTypes = "csv" | "zip" | "excel" | "jsonld" | "ttl";
+type apiTypes = "csv" | "zip" | "excel" | "jsonld" | "ttl" | "parquet";
 
 const downloadHref = defineModel<string>("downloadHref");
 const selectedType = ref<apiTypes>("csv");
@@ -39,7 +39,7 @@ const applyColumnSelectionToDownload = ref(true);
 const applyRowSelectionToDownload = ref(true);
 
 const isFilteredApiType = computed(() =>
-  ["csv", "excel"].includes(selectedType.value)
+  ["csv", "excel", "parquet"].includes(selectedType.value)
 );
 
 const { isColumnSelectionActive, appendColumnsParam } = useDownloadColumns(
@@ -106,6 +106,7 @@ watch(
           { value: 'zip', label: 'Zip' },
           { value: 'jsonld', label: 'JSON LD' },
           { value: 'ttl', label: 'TTL' },
+          { value: 'parquet', label: 'Parquet' },
         ]"
       />
     </div>
