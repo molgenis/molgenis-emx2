@@ -74,7 +74,6 @@ const ontologies = computed<ITableMetaData[]>(
 
 const { getTablePermission } = await useSchemaPermissions(schema);
 
-// without a permission for a table the user cannot view it, so ghost all but ontologies
 function canViewTable(table: ITableMetaData): boolean {
   return (
     getTablePermission(table.id)?.canView || table.tableType === "ONTOLOGIES"
