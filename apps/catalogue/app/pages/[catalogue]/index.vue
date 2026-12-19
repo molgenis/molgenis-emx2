@@ -8,7 +8,6 @@ import {
   createError,
 } from "#app";
 import { computed } from "vue";
-import type { IOntologyRespItem } from "../../../interfaces/types";
 import type { ISetting } from "../../../../metadata-utils/src/types";
 import LayoutsLandingPage from "../../components/layouts/LandingPage.vue";
 import LandingPrimary from "../../components/landing/Primary.vue";
@@ -34,7 +33,7 @@ const cohortOnly = computed(() => {
   return routeSetting == "true" || config.public.cohortOnly;
 });
 
-const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$ownSettingsFilter:CatalogueSettingsFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
+const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$ownSettingsFilter:CatalogueSettingsFilter,$scoped:Boolean!,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
         Catalogues(filter:$catalogueFilter) {
               id,
               acronym,
@@ -42,7 +41,7 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$ownSetting
               description,
               logo {url}
        }
-        OwnSettings: CatalogueSettings(filter:$ownSettingsFilter) {
+        OwnSettings: CatalogueSettings(filter:$ownSettingsFilter) @include(if:$scoped) {
           cta1 {name label definition}
           cta2 {name label definition}
           cta3 {name label definition}
@@ -136,6 +135,7 @@ const { data, error } = await useFetch(`/${schema}/graphql`, {
     variables: {
       catalogueFilter,
       ownSettingsFilter,
+      scoped,
       collectionsFilter,
       subpopulationsCollectionFilter: scoped
         ? {
@@ -256,25 +256,26 @@ useHead({
   ],
 });
 
-function loadOntologyTerms(tableId: string): Promise<IOntologyRespItem[]> {
-  return fetchOntology(tableId)
-    .then((resp) => resp.data[tableId] ?? [])
-    .catch((e) => {
-      console.error(`Error on ${tableId} fetch`, e);
-      return [];
-    });
-}
-
-const { data: ontologyTerms } = await useAsyncData<
-  [IOntologyRespItem[], IOntologyRespItem[], IOntologyRespItem[]]
->("landing-cta-ontologies", () =>
-  Promise.all([
-    loadOntologyTerms("ResourceTypes"),
-    loadOntologyTerms("RWDTypes"),
-    loadOntologyTerms("CatalogueCTAs"),
-  ])
+const { data: ontologyTerms } = await useAsyncData(
+  "landing-cta-ontologies",
+  async () => {
+    const [resourceTypes, rwdTypes, ctaTerms] = await Promise.all([
+      fetchOntology("ResourceTypes"),
+      fetchOntology("RWDTypes"),
+      fetchOntology("CatalogueCTAs"),
+    ]);
+    return {
+      resourceTypes: resourceTypes.data.ResourceTypes ?? [],
+      rwdTypes: rwdTypes.data.RWDTypes ?? [],
+      ctaTerms: ctaTerms.data.CatalogueCTAs ?? [],
+    };
+  }
 );
-const [resourceTypes, rwdTypes, ctaTerms] = ontologyTerms.value ?? [[], [], []];
+const { resourceTypes, rwdTypes, ctaTerms } = ontologyTerms.value ?? {
+  resourceTypes: [],
+  rwdTypes: [],
+  ctaTerms: [],
+};
 
 const countsByName = (
   groups: { count: number; [column: string]: unknown }[] | undefined,
