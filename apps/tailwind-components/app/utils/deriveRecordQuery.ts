@@ -3,7 +3,8 @@ import {
   type IColumn,
   type ITableMetaData,
 } from "../../../metadata-utils/src/types";
-import fetchMetadata from "../composables/fetchMetadata";
+import fetchTableMetadata from "../composables/fetchTableMetadata";
+import { keyColumns } from "./keyColumns";
 
 const FILE_FRAGMENT = "{ id, size, filename, extension, url }";
 
@@ -16,23 +17,11 @@ export async function deriveRecordQuery(
   schemaId: string,
   tableId: string
 ): Promise<string> {
-  const table = await findTable(schemaId, tableId);
+  const table = await fetchTableMetadata(schemaId, tableId);
   const fields = await selections(table.columns, (column) =>
     rootSelection(schemaId, column)
   );
   return `query ($filter: ${tableId}Filter) { ${tableId}(filter: $filter, limit: 1) { ${fields} } }`;
-}
-
-async function findTable(
-  schemaId: string,
-  tableId: string
-): Promise<ITableMetaData> {
-  const schema = await fetchMetadata(schemaId);
-  const table = schema.tables.find((candidate) => candidate.id === tableId);
-  if (!table) {
-    throw new Error(`Table ${tableId} not in schema ${schemaId}`);
-  }
-  return table;
 }
 
 async function refTable(
@@ -46,7 +35,7 @@ async function refTable(
   try {
     return {
       schemaId: refSchemaId,
-      table: await findTable(refSchemaId, column.refTableId),
+      table: await fetchTableMetadata(refSchemaId, column.refTableId),
     };
   } catch {
     return undefined;
@@ -81,9 +70,8 @@ async function rootSelection(
   if (!target) {
     return columnSelection(schemaId, column);
   }
-  const keyFields = await selections(
-    target.table.columns.filter((candidate) => candidate.key === 1),
-    (candidate) => columnSelection(target.schemaId, candidate)
+  const keyFields = await selections(keyColumns(target.table), (candidate) =>
+    columnSelection(target.schemaId, candidate)
   );
   const limit = column.columnType === "REFBACK" ? "(limit: 1)" : "";
   return `${column.id}${limit} { ${keyFields} }`;

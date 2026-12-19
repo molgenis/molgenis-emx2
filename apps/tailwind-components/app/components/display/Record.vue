@@ -23,7 +23,8 @@ import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
 import { recordTitle } from "../../utils/recordTitle";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
-import fetchMetadata from "../../composables/fetchMetadata";
+import fetchTableMetadata from "../../composables/fetchTableMetadata";
+import { keyColumns } from "../../utils/keyColumns";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import Legend from "../Legend.vue";
 import SidebarLayout from "./SidebarLayout.vue";
@@ -83,13 +84,6 @@ const { data: loaded, status } = useAsyncData(
   { watch: [() => props.row] }
 );
 
-async function findTable(
-  table: ITableRef
-): Promise<ITableMetaData | undefined> {
-  const schema = await fetchMetadata(table.schemaId);
-  return schema.tables.find((candidate) => candidate.id === table.tableId);
-}
-
 async function loadList(
   column: IColumn,
   own: ITableRef
@@ -106,7 +100,7 @@ async function loadList(
     return {
       ...listed,
       display: column.display,
-      target: await findTable(listed),
+      target: await fetchTableMetadata(listed.schemaId, listed.tableId),
       filter: await listFilter(column, listed, own),
     };
   } catch (error) {
@@ -147,11 +141,8 @@ async function keyOf(row: IRow, table: ITableRef): Promise<IRow> {
 }
 
 async function isCompleteKey(key: IRow, table: ITableRef): Promise<boolean> {
-  const metadata = await findTable(table);
-  const keyColumns = (metadata?.columns ?? []).filter(
-    (column) => column.key === 1
-  );
-  const checks = keyColumns.map(async (column) => {
+  const metadata = await fetchTableMetadata(table.schemaId, table.tableId);
+  const checks = keyColumns(metadata).map(async (column) => {
     const part = key[column.id];
     if (part == null) {
       return false;

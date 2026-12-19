@@ -6,6 +6,7 @@ import {
   type ISchemaMetaData,
   type ITableMetaData,
 } from "../../../metadata-utils/src/types";
+import { keyColumns as tableKeyColumns } from "./keyColumns";
 import type { Crumb } from "../../types/types";
 import type { TableConfig } from "../../types/recordConfig";
 
@@ -92,8 +93,8 @@ function findTable(schema: ISchemaMetaData, tableId: string): ITableMetaData {
 
 function keyColumns(table: ITableMetaData, via?: IColumn): IColumn[] {
   const filled = via?.columnType === "REFBACK" ? via.refBackId : undefined;
-  const columns = table.columns.filter(
-    (column) => column.key === 1 && column.id !== filled
+  const columns = tableKeyColumns(table).filter(
+    (column) => column.id !== filled
   );
   const reference = columns.find((column) => column.refTableId);
   if (reference) {

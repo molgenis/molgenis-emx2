@@ -22,9 +22,6 @@ vi.mock("../../../../app/composables/fetchMetadata", () => ({
 vi.mock("../../../../app/composables/fetchTableData", () => ({
   default: (...args: unknown[]) => fetchTableDataMock(...args),
 }));
-vi.mock("../../../../app/composables/fetchTableMetadata", () => ({
-  default: () => Promise.resolve(subpopulations),
-}));
 
 const collections: ITableMetaData = {
   id: "Collections",

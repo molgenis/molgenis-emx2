@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
-import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
+import type {
+  IRow,
+  ITableMetaData,
+} from "../../../../metadata-utils/src/types";
 import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
 import {
   resolveDisplay,
@@ -12,6 +15,7 @@ import {
 import type { cellPayload } from "../../../types/types";
 import fetchTableData from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
+import { keyColumns } from "../../utils/keyColumns";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
 import Pagination from "../Pagination.vue";
@@ -83,8 +87,8 @@ watch(
 
 let latestRequestId = 0;
 
-function keyOrder(columns: IColumn[]): Record<string, string> | undefined {
-  const keys = columns.filter((column) => column.key === 1);
+function keyOrder(table?: ITableMetaData): Record<string, string> | undefined {
+  const keys = table ? keyColumns(table) : [];
   return keys.length
     ? Object.fromEntries(keys.map((column) => [column.id, "ASC"]))
     : undefined;
@@ -102,7 +106,6 @@ const { data, error } = useAsyncData(
   async () => {
     latestRequestId++;
     const table = await fetchTableMetadata(props.schemaId, props.tableId);
-    const columns = table.columns;
     const paginated = displayMeta.value.paginated;
     const limit = paginated ? props.pageSize : displayMeta.value.batchSize;
     const offset = paginated ? (currentPage.value - 1) * props.pageSize : 0;
@@ -110,15 +113,11 @@ const { data, error } = useAsyncData(
       limit,
       offset,
       filter: props.filter,
-      orderby: keyOrder(columns),
+      orderby: keyOrder(table),
       expandLevel: 1,
     });
     return {
-      columns,
-      tableTitle: {
-        titleTemplate: table.rowLabelTemplate ?? "",
-        titleHeader: table.label,
-      },
+      table,
       rows: response.rows,
       count: response.count,
     };
@@ -135,19 +134,18 @@ const { data, error } = useAsyncData(
   }
 );
 
-const fetchedColumns = computed(() => data.value?.columns ?? []);
+const fetchedColumns = computed(() => data.value?.table.columns ?? []);
 
 const title = computed<ITitle>(() => {
   const column = titleOfColumns(fetchedColumns.value);
-  const table = data.value?.tableTitle;
+  const table = data.value?.table;
   return {
     titleTemplate: firstTemplate([
       column?.titleTemplate,
       props.titleTemplate,
-      table?.titleTemplate,
+      table?.rowLabelTemplate,
     ]),
-    titleHeader:
-      column?.titleHeader ?? props.titleHeader ?? table?.titleHeader ?? "",
+    titleHeader: column?.titleHeader ?? props.titleHeader ?? table?.label ?? "",
   };
 });
 
@@ -186,7 +184,7 @@ async function loadMore() {
     limit: batchSize,
     offset,
     filter: props.filter,
-    orderby: keyOrder(fetchedColumns.value),
+    orderby: keyOrder(data.value?.table),
     expandLevel: 1,
   });
   if (requestId !== latestRequestId) {
