@@ -4,7 +4,7 @@ import devProxy from "../dev-proxy.config";
 
 export default defineConfig(({ command }) => ({
   plugins: [vue()],
-  base: command === "serve" ? "/" : "apps/schema/",
+  base: command === "serve" ? "/" : "./",
   server: {
     proxy: devProxy,
   },

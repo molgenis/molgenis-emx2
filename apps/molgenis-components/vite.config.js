@@ -43,6 +43,13 @@ let conf = {
         secure: false,
         configure: rewriteOrigin,
       },
+      "^/resources/webfonts/.*": {
+        target: `${BACKEND_LOCATION}`,
+        changeOrigin: true,
+        secure: false,
+        configure: rewriteOrigin,
+        rewrite: (path) => "/apps" + path,
+      },
     },
   },
   test: {
@@ -82,4 +89,6 @@ if (process.env.SHOW_CASE !== "on") {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig(conf);
+export default defineConfig(({ command }) =>
+  command === "serve" ? conf : { ...conf, base: "./" }
+);

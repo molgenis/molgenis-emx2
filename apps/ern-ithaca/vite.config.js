@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
         }  
     },
     plugins: [vue()],
-    base: ["development","serve"].includes(mode) ? "/" : "apps/ern-ithaca/",
+    base: ["development","serve"].includes(mode) ? "/" : "./",
     server: {
       proxy: devProxy
     },

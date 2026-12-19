@@ -12,7 +12,7 @@
     >
       <span class="navbar-toggler-icon"></span>
     </button>
-    <a v-if="logo" class="navbar-brand" href="/">
+    <a v-if="logo" class="navbar-brand" :href="siteRoot">
       <img :src="logo" alt="brand-logo" height="30" />
     </a>
     <div
@@ -63,6 +63,7 @@
 </template>
 
 <script>
+import { getSchemaSegment, withBasePath } from "metadata-utils";
 import ButtonDropdown from "../forms/ButtonDropdown.vue";
 
 /** You can use the slot to put a component in the right of menu, e.g. an 'Account' component */
@@ -86,9 +87,9 @@ export default {
     baseURL: {
       type: String,
       default: () => {
-        let path = window.location.pathname.split("/")[1];
+        let path = getSchemaSegment(window.location.pathname);
         //add trailing slash if path; when in root we return only /
-        return "/" + (path ? path + "/" : "");
+        return withBasePath("/" + (path ? path + "/" : ""));
       },
     },
   },
@@ -98,6 +99,9 @@ export default {
     };
   },
   computed: {
+    siteRoot() {
+      return withBasePath("/");
+    },
     permittedItems() {
       return this.items.filter(this.permitted);
     },

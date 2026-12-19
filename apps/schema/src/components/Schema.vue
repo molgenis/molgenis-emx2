@@ -18,14 +18,14 @@
             {{ showDiagram ? "Hide" : "Show" }} Diagram
           </ButtonAction>
           <ButtonAction
-            :href="`/${schema.name}/schema/#/print`"
+            :href="`${schemaRoot}/schema/#/print`"
             target="_blank"
             class="ml-2"
           >
             Show printable table
           </ButtonAction>
           <ButtonAction
-            :href="`/${schema.name}/schema/#/print-list`"
+            :href="`${schemaRoot}/schema/#/print-list`"
             target="_blank"
             class="ml-2"
           >
@@ -109,6 +109,7 @@ import {
   Spinner,
   deepClone,
   InputBoolean,
+  withBasePath,
 } from "molgenis-components";
 import VueScrollTo from "vue-scrollto";
 import {
@@ -151,6 +152,11 @@ export default {
       key: Date.now(),
       isManager: false,
     };
+  },
+  computed: {
+    schemaRoot() {
+      return withBasePath(`/${this.schema.name}`);
+    },
   },
   methods: {
     handleInput() {

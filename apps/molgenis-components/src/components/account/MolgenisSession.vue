@@ -63,7 +63,7 @@ import { useCookies } from "vue3-cookies";
 import { defineComponent } from "vue";
 import { request } from "../../client/client.js";
 import { IErrorMessage, IResponse, ISession } from "./Interfaces";
-import { ISetting } from "metadata-utils";
+import { ISetting, withBasePath } from "metadata-utils";
 
 const { cookies } = useCookies();
 const query = `{
@@ -118,7 +118,7 @@ export default defineComponent({
       const redirectParam = window?.location?.href
         ? `?redirect=${encodeURIComponent(window.location.href)}`
         : "";
-      return "/_login" + redirectParam;
+      return withBasePath("/_login") + redirectParam;
     },
     locales() {
       if (this.session?.settings?.locales) {
@@ -152,7 +152,7 @@ export default defineComponent({
 
       const responses: PromiseSettledResult<IResponse>[] =
         await Promise.allSettled([
-          request("/apps/central/graphql", query),
+          request(withBasePath("/apps/central/graphql"), query),
           request(this.graphql, query),
         ]);
       const dbSettings =

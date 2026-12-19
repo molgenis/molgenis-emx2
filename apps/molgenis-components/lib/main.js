@@ -144,9 +144,20 @@ import {
 
 import { getRowErrors } from "../src/components/forms/formUtils/formUtils";
 
+import {
+  getBasePath,
+  getSchemaSegment,
+  withBasePath,
+  withoutBasePath,
+} from "metadata-utils";
+
 import constants, { privacyConstants } from "../src/components/constants";
 
 export {
+  getBasePath,
+  getSchemaSegment,
+  withBasePath,
+  withoutBasePath,
   AggregateTable,
   ArrayInput,
   Breadcrumb,

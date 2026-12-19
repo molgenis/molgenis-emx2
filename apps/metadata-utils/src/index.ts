@@ -30,3 +30,10 @@ export {
   isMultiValuedType,
   isValueType,
 } from "./fieldHelpers";
+
+export {
+  getBasePath,
+  getSchemaSegment,
+  withBasePath,
+  withoutBasePath,
+} from "./basePath";

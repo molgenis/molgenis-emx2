@@ -1,3 +1,5 @@
+import { withBasePath } from "./basePath";
+
 /**
  * A simple, synchronous GraphQL client for use inside computed, visible,
  * required and validation expressions.
@@ -11,7 +13,7 @@ export function simplePostClient(
   const xmlHttp = new XMLHttpRequest();
   xmlHttp.open(
     "POST",
-    schemaId ? "/" + schemaId + "/graphql" : "graphql",
+    schemaId ? withBasePath("/" + schemaId + "/graphql") : "graphql",
     false
   );
   xmlHttp.send(JSON.stringify({ query, variables }));

@@ -25,6 +25,19 @@ describe("fetchTablePermissions", () => {
     );
   });
 
+  test("requests the schema under the base path", async () => {
+    (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH = "/a/b";
+    try {
+      await fetchTablePermissions("schema-base-path");
+    } finally {
+      delete (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH;
+    }
+    expect(axios.post).toHaveBeenCalledWith(
+      "/a/b/schema-base-path/graphql",
+      expect.anything()
+    );
+  });
+
   test("caches per schema so repeated calls hit the network once", async () => {
     await fetchTablePermissions("schema-cache");
     await fetchTablePermissions("schema-cache");

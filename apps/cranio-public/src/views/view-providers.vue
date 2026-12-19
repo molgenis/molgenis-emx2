@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { withBasePath } from "metadata-utils";
 // @ts-ignore
 import { Page, PageHeader, PageSection, MessageBox } from "molgenis-viz";
 import { ChevronRightIcon as LinkIcon } from "@heroicons/vue/24/outline";
@@ -71,7 +72,7 @@ loadData().catch((err: Error) => (error.value = err));
             <p>{{ provider.country }}</p>
           </div>
           <div class="provider-data link">
-            <a :href="`/${provider.schemaName}/`">
+            <a :href="withBasePath(`/${provider.schemaName}/`)">
               <span>View</span>
               <LinkIcon />
             </a>

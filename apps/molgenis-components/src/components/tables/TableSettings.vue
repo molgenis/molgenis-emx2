@@ -35,6 +35,7 @@
 </template>
 
 <script>
+import { withBasePath } from "metadata-utils";
 import { request } from "../../client/client.ts";
 import IconAction from "../forms/IconAction.vue";
 import InputText from "../forms/InputText.vue";
@@ -119,7 +120,9 @@ export default {
         };
       });
       const resp = await request(
-        this.schemaId ? "/" + this.schemaId + "/graphql" : "graphql",
+        this.schemaId
+          ? withBasePath("/" + this.schemaId + "/graphql")
+          : "graphql",
         `mutation change($settings:[MolgenisSettingsInput]){change(settings:$settings){message}}`,
         { settings: settings }
       ).catch((error) => {

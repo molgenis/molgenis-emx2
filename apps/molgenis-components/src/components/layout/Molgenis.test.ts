@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import Molgenis from "./Molgenis.vue";
 import { MenuItem } from "../../Interfaces/MenuItem";
@@ -82,5 +82,84 @@ describe("Molgenis component", () => {
         '<li class="nav-item dropdown"><a class="nav-link" href="/my-schema/pages/#/mypage" target="_self">Pages</a></li>',
       ]);
     });
+  });
+});
+
+describe("Molgenis component under a base path", () => {
+  const setBasePath = (basePath: string | undefined) => {
+    (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH = basePath;
+  };
+
+  afterEach(() => {
+    setBasePath(undefined);
+  });
+
+  test.each([
+    ["a path with two parts", "/a/b", "/a/b/pet%20store/tables/"],
+    ["the root", "", "/pet%20store/tables/"],
+    ["an absent value", undefined, "/pet%20store/tables/"],
+  ])(
+    "takes the schema from the address and puts the path before the menu links for %s",
+    (_name, basePath, expectedHref) => {
+      setBasePath(basePath);
+      vi.stubGlobal("location", {
+        pathname: `${basePath ?? ""}/pet%20store/tables/`,
+        search: "",
+        hash: "",
+      });
+
+      const wrapper = mount(Molgenis, {
+        props: {
+          menuItems: [{ label: "Tables", href: "tables", submenu: [] }],
+        },
+      });
+
+      expect(wrapper.find("a.nav-link").attributes("href")).toBe(expectedHref);
+    }
+  );
+
+  test("leaves the menu alone on an app page without a schema", () => {
+    setBasePath("/a/b");
+    vi.stubGlobal("location", {
+      pathname: "/a/b/apps/tables/",
+      search: "",
+      hash: "",
+    });
+
+    const wrapper = mount(Molgenis, {
+      props: {
+        menuItems: [{ label: "Tables", href: "tables", submenu: [] }],
+      },
+    });
+
+    expect(wrapper.find("a.nav-link").attributes("href")).toBe(
+      "/a/b/apps/tables"
+    );
+  });
+
+  test("shows the schema and app in the breadcrumb, without the parts of the path", () => {
+    setBasePath("/a/b");
+    vi.stubGlobal("location", {
+      pathname: "/a/b/pet%20store/tables/",
+      search: "",
+      hash: "",
+    });
+
+    const wrapper = mount(Molgenis, {
+      props: { menuItems: [] },
+    });
+
+    const crumbs = wrapper.findAll("li.breadcrumb-item > .atag > a");
+    expect(crumbs.map((crumb) => crumb.text())).toEqual([
+      "pet store",
+      "tables",
+    ]);
+    expect(crumbs[0]?.attributes("href")).toBe("/a/b/pet store/index");
+    expect(
+      wrapper
+        .findAll(".dropdown-item")
+        .find((item) => item.text() === "list all databases")
+        ?.attributes("href")
+    ).toBe("/a/b/apps/central/");
   });
 });

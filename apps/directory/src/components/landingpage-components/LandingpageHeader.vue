@@ -19,6 +19,8 @@
 </template>
 
 <script>
+import { withBasePath } from "molgenis-components";
+
 export default {
   props: {
     css: {
@@ -27,8 +29,9 @@ export default {
       default: () => ({
         pageHeader: {
           /* https://pixabay.com/illustrations/bacteria-illness-virus-infection-163711/ as default image */
-          backgroundStyle:
-            'background: url("/public_html/apps/directory/img/bacteria.jpg");background-size: cover;height: 30rem;width: 75%;border-radius: 1rem; color: #fff;',
+          backgroundStyle: `background: url("${withBasePath(
+            "/public_html/apps/directory/img/bacteria.jpg"
+          )}");background-size: cover;height: 30rem;width: 75%;border-radius: 1rem; color: #fff;`,
           linkStyle: "color: #fff;",
         },
       }),

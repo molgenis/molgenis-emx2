@@ -18,7 +18,7 @@ const opts = {
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command }) => ({
-  base: command === "serve" ? "/" : "apps/directory/",
+  base: command === "serve" ? "/" : "./",
   build: { sourcemap: true },
   plugins: [
     vue(),

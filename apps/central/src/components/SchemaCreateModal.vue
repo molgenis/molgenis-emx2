@@ -25,12 +25,12 @@
       <template v-slot:body>
         <MessageSuccess>{{ success }}</MessageSuccess>
         <div v-if="template">
-          Go to <a :href="'/' + schemaName">{{ schemaName }}</a
+          Go to <a :href="schemaUrl('')">{{ schemaName }}</a
           ><br />
         </div>
         <div v-else>
-          Go to edit <a :href="'/' + schemaName + '/schema/'">schema</a><br />
-          Go to upload <a :href="'/' + schemaName + '/updownload/'">files</a>
+          Go to edit <a :href="schemaUrl('/schema/')">schema</a><br />
+          Go to upload <a :href="schemaUrl('/updownload/')">files</a>
         </div>
       </template>
       <template v-slot:footer>
@@ -106,6 +106,7 @@ import {
   MessageSuccess,
   Spinner,
   Task,
+  withBasePath,
 } from "molgenis-components";
 
 export default {
@@ -167,10 +168,13 @@ export default {
       return "Create database";
     },
     endpoint() {
-      return "/api/graphql";
+      return withBasePath("/api/graphql");
     },
   },
   methods: {
+    schemaUrl(path) {
+      return withBasePath("/" + this.schemaName + path);
+    },
     validate(name) {
       const simpleName = constants.SCHEMA_NAME_REGEX;
       if (name === null) {

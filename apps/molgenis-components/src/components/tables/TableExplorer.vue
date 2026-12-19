@@ -41,25 +41,16 @@
             <div>
               <div>
                 <span class="fixed-width">zip</span>
-                <ButtonAlt :href="'/' + schemaId + '/api/zip/' + tableId">
-                  all rows
-                </ButtonAlt>
+                <ButtonAlt :href="apiUrl('zip')"> all rows </ButtonAlt>
               </div>
               <div>
                 <span class="fixed-width">csv</span>
-                <ButtonAlt :href="'/' + schemaId + '/api/csv/' + tableId">
-                  all rows
-                </ButtonAlt>
+                <ButtonAlt :href="apiUrl('csv')"> all rows </ButtonAlt>
                 <span v-if="Object.keys(graphqlFilter).length > 0">
                   |
                   <ButtonAlt
                     :href="
-                      '/' +
-                      schemaId +
-                      '/api/csv/' +
-                      tableId +
-                      '?filter=' +
-                      JSON.stringify(graphqlFilter)
+                      apiUrl('csv') + '?filter=' + JSON.stringify(graphqlFilter)
                     "
                   >
                     filtered rows
@@ -68,17 +59,12 @@
               </div>
               <div>
                 <span class="fixed-width">excel</span>
-                <ButtonAlt :href="'/' + schemaId + '/api/excel/' + tableId"
-                  >all rows
-                </ButtonAlt>
+                <ButtonAlt :href="apiUrl('excel')">all rows </ButtonAlt>
                 <span v-if="Object.keys(graphqlFilter).length > 0">
                   |
                   <ButtonAlt
                     :href="
-                      '/' +
-                      schemaId +
-                      '/api/excel/' +
-                      tableId +
+                      apiUrl('excel') +
                       '?filter=' +
                       JSON.stringify(graphqlFilter)
                     "
@@ -89,15 +75,11 @@
               </div>
               <div>
                 <span class="fixed-width">jsonld</span>
-                <ButtonAlt :href="'/' + schemaId + '/api/jsonld/' + tableId">
-                  all rows
-                </ButtonAlt>
+                <ButtonAlt :href="apiUrl('jsonld')"> all rows </ButtonAlt>
               </div>
               <div>
                 <span class="fixed-width">ttl</span>
-                <ButtonAlt :href="'/' + schemaId + '/api/ttl/' + tableId">
-                  all rows
-                </ButtonAlt>
+                <ButtonAlt :href="apiUrl('ttl')"> all rows </ButtonAlt>
               </div>
             </div>
           </form>
@@ -420,7 +402,12 @@
 </style>
 
 <script lang="ts">
-import { IColumn, ISetting, ITableMetaData } from "metadata-utils";
+import {
+  IColumn,
+  ISetting,
+  ITableMetaData,
+  withBasePath,
+} from "metadata-utils";
 import Client from "../../client/client";
 import FilterSidebar from "../filters/FilterSidebar.vue";
 import FilterWells from "../filters/FilterWells.vue";
@@ -646,6 +633,9 @@ export default {
     },
   },
   methods: {
+    apiUrl(format: string) {
+      return withBasePath(`/${this.schemaId}/api/${format}/${this.tableId}`);
+    },
     convertRowToPrimaryKey,
     rowMatchesUserRole(row: any): boolean {
       const mgRoles: string[] = row.mg_roles || [];

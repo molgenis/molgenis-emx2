@@ -56,6 +56,7 @@ import LayoutModal from "../layout/LayoutModal.vue";
 import Spinner from "../layout/Spinner.vue";
 
 import { defineComponent } from "vue";
+import { withBasePath } from "metadata-utils";
 import { request } from "../../client/client";
 
 export default defineComponent({
@@ -95,7 +96,7 @@ export default defineComponent({
         this.error = null;
         this.loading = true;
         request(
-          "/api/graphql",
+          withBasePath("/api/graphql"),
           `mutation{signup(email: "${this.email}", password: "${this.password}"){status,message}}`
         )
           .then((data: { signup: { status: string; message: string } }) => {

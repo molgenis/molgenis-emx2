@@ -10,7 +10,7 @@ export default defineConfig((command) => {
         languages: ["editorWorkerService", "html", "css", "typescript"],
     }),
   ],
-  base: command === "serve" ? "/" :"apps/pages/",
+  base: command === "serve" ? "/" :"./",
   server: {
     proxy: require("../dev-proxy.config"),
   },

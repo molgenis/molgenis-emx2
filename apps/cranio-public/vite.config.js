@@ -16,7 +16,7 @@ export default defineConfig(({ command }) => {
       },
     },
     plugins: [vue()],
-    base: ["dev","serve"].includes(command) ? "/" : "apps/cranio-public/",
+    base: ["dev","serve"].includes(command) ? "/" : "./",
     server: {
       proxy: devProxy,
     },
