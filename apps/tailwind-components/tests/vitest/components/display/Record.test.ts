@@ -477,7 +477,7 @@ describe("DisplayRecord", () => {
     );
   });
 
-  describe("falls back to the key values when the titleTemplate cannot give a short title", () => {
+  describe("falls back to the key values when the titleTemplate gives no title", () => {
     const columns: IColumn[] = [
       { ...column("name", "STRING", "Name"), key: 1 },
       column("status", "STRING", "Status"),
@@ -491,12 +491,10 @@ describe("DisplayRecord", () => {
         .get("h2")
         .text();
 
-    test("keeps a template title of 19 characters", () => {
-      expect(legendTitle("${name}, a good dog!!")).toBe("spike, a good dog!!");
-    });
-
-    test("uses the key values once the template title reaches 20 characters", () => {
-      expect(legendTitle("${name}, a good dog!!!")).toBe("spike");
+    test("keeps a template title of any length", () => {
+      expect(legendTitle("${name}, a good dog, the best of all")).toBe(
+        "spike, a good dog, the best of all"
+      );
     });
 
     test("uses the key values when the template renders to nothing", () => {

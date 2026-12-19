@@ -3,7 +3,7 @@ import type {
   IColumn,
   IRow,
 } from "../../../metadata-utils/src/types";
-import { columnValueToString } from "./columnValueToString";
+import { titleOfColumns, titleText } from "./displayUtils";
 import { flattenObject } from "./flattenObject";
 
 export function recordTitle(
@@ -11,8 +11,10 @@ export function recordTitle(
   rowData: IRow | null,
   template?: string
 ): string {
-  if (template) {
-    return columnValueToString(rowData, template) || "";
+  const templates = [titleOfColumns(columns)?.titleTemplate, template];
+  for (const candidate of templates) {
+    const text = candidate ? titleText(rowData, candidate) : "";
+    if (text) return text;
   }
   return columns
     .filter((column) => column.key === 1)

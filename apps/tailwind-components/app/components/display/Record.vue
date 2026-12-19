@@ -23,7 +23,6 @@ import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
 import { NESTED_LIST_LIMIT } from "../../utils/deriveRecordQuery";
 import { recordTitle } from "../../utils/recordTitle";
-import { titleOfColumns, titleText } from "../../utils/displayUtils";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
 import fetchMetadata from "../../composables/fetchMetadata";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
@@ -49,8 +48,6 @@ const props = withDefaults(
     layout: "CARDS",
   }
 );
-
-const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
 
 interface ITableRef {
   schemaId: string;
@@ -320,26 +317,9 @@ function goToSection(id: string): void {
   document.getElementById(targetId)?.scrollIntoView();
 }
 
-const title = computed(() => {
-  const titleColumn = titleOfColumns(props.columns);
-  const fromColumn =
-    titleColumn && titleText(props.row, titleColumn.titleTemplate);
-  if (fromColumn) {
-    return fromColumn;
-  }
-  const keyTitle = recordTitle(props.columns, props.row);
-  if (!props.titleTemplate) {
-    return keyTitle;
-  }
-  const fromTemplate = recordTitle(
-    props.columns,
-    props.row,
-    props.titleTemplate
-  );
-  return fromTemplate && fromTemplate.length < MAX_TITLE_FROM_TEMPLATE_LENGTH
-    ? fromTemplate
-    : keyTitle;
-});
+const title = computed(() =>
+  recordTitle(props.columns, props.row, props.titleTemplate)
+);
 </script>
 
 <template>

@@ -50,6 +50,21 @@ describe("RecordAccordion", () => {
     expect(toggle(wrapper).text()).toBe("spike the pet");
   });
 
+  test("a TITLE column heads the accordion, as on the record page", () => {
+    const wrapper = mount(RecordAccordion, {
+      props: {
+        columns: [
+          ...columns,
+          { ...column("nick", "STRING"), display: "TITLE" },
+        ],
+        row: { ...row, nick: "Spiky" },
+        titleTemplate: "${name} the pet",
+      },
+    });
+
+    expect(toggle(wrapper).text()).toBe("Spiky");
+  });
+
   test("a titleTemplate with no interpolation renders as its own literal text", () => {
     const wrapper = mount(RecordAccordion, {
       props: { columns, row, titleTemplate: "Custom label" },
