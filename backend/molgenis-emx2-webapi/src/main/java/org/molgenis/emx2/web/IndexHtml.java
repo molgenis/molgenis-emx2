@@ -4,38 +4,47 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Puts the base path in the URLs of a served index.html: './' becomes the folder of the app, a
- * leading '/' in an attribute or '/apps/' in a quoted string gets the base path in front. Other
- * relative URLs, such as theme.css, stay.
+ * Puts the base path in the URLs of a served index.html: './' becomes the folder of the served
+ * file, a leading '/' in an attribute or '/apps/' in a quoted string gets the base path in front.
+ * Other relative URLs, such as theme.css, stay.
  */
 final class IndexHtml {
 
   private static final Pattern URL =
       Pattern.compile(
-          "(?<attr>(?:src|href|action)=[\"'])(?<attrUrl>\\./|/(?!/))"
-              + "|(?<quote>[\"'])(?<strUrl>\\./|/(?=apps/))");
-  private static final Pattern HEAD = Pattern.compile("<head[^>]*>", Pattern.CASE_INSENSITIVE);
+          "(?<attr>(?:src|href|action)=[\"'])(?<attrUrl>/(?!/))"
+              + "|(?<quote>[\"'])(?<strUrl>\\./|/(?=apps/))",
+          Pattern.CASE_INSENSITIVE);
+  private static final Pattern HEAD =
+      Pattern.compile("<head(?=[\\s>/])[^>]*>", Pattern.CASE_INSENSITIVE);
+  private static final Pattern DOCTYPE =
+      Pattern.compile("<!doctype[^>]*>", Pattern.CASE_INSENSITIVE);
 
   private IndexHtml() {
     // no instances
   }
 
-  static String fill(String html, String basePath, String app) {
-    String appFolder = basePath + "/apps/" + app + "/";
-    Matcher matcher = URL.matcher(html);
+  /**
+   * @param folder URL folder of the served file below the base path, such as /apps/tables/
+   */
+  static String fill(String html, String basePath, String folder) {
     String filled =
-        matcher.replaceAll(
-            match -> {
-              boolean isAttribute = match.group("attr") != null;
-              String prefix = isAttribute ? match.group("attr") : match.group("quote");
-              String url = isAttribute ? match.group("attrUrl") : match.group("strUrl");
-              String replacement = "./".equals(url) ? appFolder : basePath + "/";
-              return Matcher.quoteReplacement(prefix + replacement);
-            });
+        URL.matcher(html)
+            .replaceAll(
+                match -> {
+                  boolean isAttribute = match.group("attr") != null;
+                  String prefix = isAttribute ? match.group("attr") : match.group("quote");
+                  String url = isAttribute ? match.group("attrUrl") : match.group("strUrl");
+                  String replacement = "./".equals(url) ? basePath + folder : basePath + "/";
+                  return Matcher.quoteReplacement(prefix + replacement);
+                });
     String script = "<script>window.MOLGENIS_BASE_PATH=\"" + basePath + "\";</script>";
-    Matcher head = HEAD.matcher(filled);
-    if (head.find()) {
-      return filled.substring(0, head.end()) + script + filled.substring(head.end());
+    Matcher insertAfter = HEAD.matcher(filled);
+    if (!insertAfter.find()) {
+      insertAfter = DOCTYPE.matcher(filled);
+    }
+    if (insertAfter.find(0)) {
+      return filled.substring(0, insertAfter.end()) + script + filled.substring(insertAfter.end());
     }
     return script + filled;
   }

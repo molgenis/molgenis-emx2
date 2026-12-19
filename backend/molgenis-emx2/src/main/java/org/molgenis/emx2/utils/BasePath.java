@@ -49,7 +49,7 @@ public final class BasePath {
       return new URI(value);
     } catch (Exception e) {
       throw new MolgenisException(
-          "Invalid MOLGENIS_SERVICE_URL '%s': must include scheme and host".formatted(value));
+          "Invalid MOLGENIS_SERVICE_URL '%s': the value is not a valid URL".formatted(value));
     }
   }
 }

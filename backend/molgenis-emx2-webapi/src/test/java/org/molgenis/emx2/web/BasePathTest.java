@@ -2,10 +2,11 @@ package org.molgenis.emx2.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Constants.MOLGENIS_SERVICE_URL;
 
 import java.util.stream.Stream;
-import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -13,9 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.BasePath;
 import uk.org.webcompere.systemstubs.environment.EnvironmentVariables;
-import uk.org.webcompere.systemstubs.jupiter.SystemStubsExtension;
 
-@ExtendWith(SystemStubsExtension.class)
 class BasePathTest {
 
   static Stream<Arguments> servicePaths() {
@@ -54,5 +53,15 @@ class BasePathTest {
   void getRefusesCharactersOutsideTheAllowedSet(String serviceUrl) throws Exception {
     new EnvironmentVariables(MOLGENIS_SERVICE_URL, serviceUrl)
         .execute(() -> assertThrows(MolgenisException.class, BasePath::get));
+  }
+
+  @Test
+  void getSaysAnUnparsableValueIsNotAValidUrl() throws Exception {
+    new EnvironmentVariables(MOLGENIS_SERVICE_URL, "http://example.com/foo bar")
+        .execute(
+            () -> {
+              MolgenisException e = assertThrows(MolgenisException.class, BasePath::get);
+              assertTrue(e.getMessage().contains("not a valid URL"), e.getMessage());
+            });
   }
 }

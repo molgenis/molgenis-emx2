@@ -15,16 +15,11 @@ import io.javalin.json.JavalinJackson;
 import io.prometheus.metrics.instrumentation.jvm.JvmMetrics;
 import io.swagger.util.Yaml;
 import io.swagger.v3.oas.models.OpenAPI;
-import jakarta.servlet.DispatcherType;
-import jakarta.servlet.Filter;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
 import java.util.*;
 import org.eclipse.jetty.http.HttpCookie;
-import org.eclipse.jetty.servlet.FilterHolder;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.json.JsonUtil;
 import org.molgenis.emx2.utils.BasePath;
@@ -77,14 +72,8 @@ public class MolgenisWebservice {
                     context.setMaxFormContentSize(Math.toIntExact(MAX_REQUEST_SIZE)); // Jetty limit
                     // keep the session cookie off cross-site posts (CSRF)
                     context.getSessionHandler().setSameSite(HttpCookie.SameSite.LAX);
-                    if (!basePath.isEmpty()) {
-                      context.setAllowNullPathInfo(true);
-                      context.addFilter(
-                          new FilterHolder(redirectBasePathToSlash(basePath)),
-                          "/*",
-                          EnumSet.of(DispatcherType.REQUEST));
-                    }
                   });
+              config.jetty.modifyHttpConfiguration(c -> c.setRelativeRedirectAllowed(true));
             });
 
     hostUrlFromEnvironment = setServiceUrl();
@@ -128,7 +117,7 @@ public class MolgenisWebservice {
           if (landingPagePath != null) {
             ctx.redirect(landingPagePath);
           } else {
-            ctx.redirect(BasePath.get() + "/apps/central/");
+            ctx.redirect(ctx.contextPath() + "/apps/central/");
           }
         });
 
@@ -193,19 +182,6 @@ public class MolgenisWebservice {
           ctx.status(e.getStatus());
           ctx.json(molgenisExceptionToJson(e));
         });
-  }
-
-  private static Filter redirectBasePathToSlash(String basePath) {
-    String relativeLocation = basePath.substring(basePath.lastIndexOf('/') + 1) + "/";
-    return (request, response, chain) -> {
-      if (basePath.equals(((HttpServletRequest) request).getRequestURI())) {
-        HttpServletResponse httpResponse = (HttpServletResponse) response;
-        httpResponse.setStatus(HttpServletResponse.SC_FOUND);
-        httpResponse.setHeader("Location", relativeLocation);
-      } else {
-        chain.doFilter(request, response);
-      }
-    };
   }
 
   private static boolean setServiceUrl() {
@@ -273,7 +249,8 @@ public class MolgenisWebservice {
 
       SchemaMenu schemaMenu = SchemaMenu.fromSchema(schema);
       if (schemaMenu.isEmpty()) {
-        ctx.redirect(BasePath.get() + "/" + encodePathSegment(ctx.pathParam(SCHEMA)) + "/tables");
+        ctx.redirect(
+            ctx.contextPath() + "/" + encodePathSegment(ctx.pathParam(SCHEMA)) + "/tables");
         return;
       }
 
@@ -289,15 +266,16 @@ public class MolgenisWebservice {
         boolean userHasAnyRole =
             schema.getMembers().stream().anyMatch(m -> m.getUsername().equals(currentUser));
         if (userHasAnyRole) {
-          ctx.redirect(BasePath.get() + "/" + encodePathSegment(ctx.pathParam(SCHEMA)) + "/tables");
+          ctx.redirect(
+              ctx.contextPath() + "/" + encodePathSegment(ctx.pathParam(SCHEMA)) + "/tables");
         } else {
-          ctx.redirect(BasePath.get() + "/");
+          ctx.redirect(ctx.contextPath() + "/");
         }
         return;
       }
 
       String location =
-          BasePath.get()
+          ctx.contextPath()
               + "/"
               + encodePathSegment(ctx.pathParam(SCHEMA))
               + "/"
@@ -305,7 +283,7 @@ public class MolgenisWebservice {
       ctx.redirect(location);
     } catch (Exception e) {
       logger.debug(e.getMessage());
-      ctx.redirect(BasePath.get() + "/");
+      ctx.redirect(ctx.contextPath() + "/");
     }
   }
 

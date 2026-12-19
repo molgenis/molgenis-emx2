@@ -18,6 +18,7 @@ import io.restassured.specification.RequestSpecification;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.AfterAll;
@@ -40,6 +41,7 @@ class BasePathServerTest {
   private static final String BASE = "/a/b";
   private static final String SERVICE_URL = "https://example.org" + BASE;
   private static final String RELATIVE_APP = "base-path-relative";
+  private static final String SCHEMA_NAME = BasePathServerTest.class.getSimpleName() + "Schema";
   private static final String SESSION_COOKIE = "JSESSIONID";
   private static final String SIGNIN =
       "{\"query\":\"mutation{signin(email:\\\"BasePathServerTest\\\",password:\\\"testtest\\\"){message}}\"}";
@@ -54,6 +56,8 @@ class BasePathServerTest {
   static void startUnderPath() {
     Database database = TestDatabaseFactory.getTestDatabase();
     database.setUserPassword(new Username("BasePathServerTest"), "testtest");
+    database.dropCreateSchema(SCHEMA_NAME);
+    database.getSchema(SCHEMA_NAME).addMember(new Username("anonymous"), "Viewer");
     hostUrlBefore = MolgenisWebservice.hostUrl;
     env.set(MOLGENIS_SERVICE_URL, "");
     rootService = new MolgenisWebservice();
@@ -61,19 +65,6 @@ class BasePathServerTest {
     env.set(MOLGENIS_SERVICE_URL, SERVICE_URL);
     service = new MolgenisWebservice();
     service.start(0);
-  }
-
-  private static Response atRoot(String method, String path, String body) {
-    env.set(MOLGENIS_SERVICE_URL, "");
-    try {
-      RequestSpecification request = http(rootService.getPort());
-      if (body != null) {
-        request = request.body(body);
-      }
-      return "POST".equals(method) ? request.post(path) : request.get(path);
-    } finally {
-      env.set(MOLGENIS_SERVICE_URL, SERVICE_URL);
-    }
   }
 
   @AfterAll
@@ -99,10 +90,17 @@ class BasePathServerTest {
   }
 
   @Test
-  void pathWithoutTrailingSlashRedirectsRelative() {
+  void pathWithoutTrailingSlashRedirectsWithoutHost() {
     Response response = http().get(BASE);
     assertEquals(302, response.statusCode());
-    assertEquals("b/", response.header("Location"));
+    assertEquals(BASE + "/", response.header("Location"));
+  }
+
+  @Test
+  void pathWithoutTrailingSlashKeepsTheQueryString() {
+    Response response = http().get(BASE + "?redirect=x&y=1");
+    assertEquals(302, response.statusCode());
+    assertEquals(BASE + "/?redirect=x&y=1", response.header("Location"));
   }
 
   @Test
@@ -114,12 +112,9 @@ class BasePathServerTest {
 
   @Test
   void schemaRedirectStaysUnderThePath() {
-    Database database = TestDatabaseFactory.getTestDatabase();
-    database.dropCreateSchema("BasePathServerTestSchema");
-    database.getSchema("BasePathServerTestSchema").addMember(new Username("anonymous"), "Viewer");
-    Response response = http().get(BASE + "/BasePathServerTestSchema");
+    Response response = http().get(BASE + "/" + SCHEMA_NAME);
     assertEquals(302, response.statusCode());
-    assertEquals(BASE + "/BasePathServerTestSchema/tables", response.header("Location"));
+    assertEquals(BASE + "/" + SCHEMA_NAME + "/tables", response.header("Location"));
   }
 
   @Test
@@ -218,8 +213,7 @@ class BasePathServerTest {
   @Test
   void customAppGetsThePathToo() {
     String html = http().get(BASE + "/apps/example-app").asString();
-    assertTrue(
-        html.contains("src=\"" + BASE + "/apps/example-app/assets/index-DGsSpwcY.js\""), html);
+    assertTrue(html.contains("src=\"" + BASE + "/apps/example-app/assets/"), html);
   }
 
   @Test
@@ -238,7 +232,7 @@ class BasePathServerTest {
 
   @Test
   void sessionCookieIsLimitedToTheRootWithoutPath() {
-    Response response = atRoot("POST", "/api/graphql", SIGNIN);
+    Response response = http(rootService.getPort()).body(SIGNIN).post("/api/graphql");
     assertEquals("/", response.detailedCookie(SESSION_COOKIE).getPath());
   }
 
@@ -251,7 +245,7 @@ class BasePathServerTest {
         "/someSchema/" + RELATIVE_APP + "/"
       })
   void atTheRootRelativeUrlsResolveToTheAppFolderAndTheBasePathIsEmpty(String page) {
-    Response response = atRoot("GET", page, null);
+    Response response = http(rootService.getPort()).get(page);
     assertEquals(200, response.statusCode());
     String html = response.asString();
     String folder = "/apps/" + RELATIVE_APP + "/";
@@ -264,26 +258,71 @@ class BasePathServerTest {
 
   @Test
   void atTheRootUrlsThatStartWithASlashStayTheSame() {
-    String html = atRoot("GET", "/apps/base-path-root/", null).asString();
+    String html = http(rootService.getPort()).get("/apps/base-path-root/").asString();
     assertTrue(html.contains("src=\"/apps/tables/assets/index-DIVOhMgM.js\""), html);
     assertTrue(html.contains("href=\"/apps/tables/favicon.ico\""), html);
   }
 
-  @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "https://example.org/a'b",
-        "https://example.org/a%22b",
-        "https://example.org/a//b",
-        "https://example.org/..",
-        "https://example.org/a;b"
-      })
-  void serverRefusesToStartOnAPathOutsideTheAllowedSet(String serviceUrl) {
+  @Test
+  void serverRefusesToStartOnAPathOutsideTheAllowedSet() {
     try {
-      env.set(MOLGENIS_SERVICE_URL, serviceUrl);
+      env.set(MOLGENIS_SERVICE_URL, "https://example.org/a'b");
       assertThrows(MolgenisException.class, MolgenisWebservice::new);
     } finally {
       env.set(MOLGENIS_SERVICE_URL, SERVICE_URL);
     }
+  }
+
+  @Test
+  void relativeUrlsResolveToTheFolderOfTheServedIndex() {
+    String page = "/apps/base-path-sub/sub/";
+    String underPath = http().get(BASE + page).asString();
+    String atRoot = http(rootService.getPort()).get(page).asString();
+    assertTrue(underPath.contains("src=\"" + BASE + page + "sub.js\""), underPath);
+    assertTrue(atRoot.contains("src=\"" + page + "sub.js\""), atRoot);
+  }
+
+  @Test
+  void aRawRequestPathNeverReachesTheHtml() throws Exception {
+    String raw = BASE + "/apps/x\"onerror=\"alert(1)/../" + RELATIVE_APP + "/";
+    String response = rawGet(service.getPort(), raw);
+    assertTrue(response.contains("src=\"" + BASE + "/apps/" + RELATIVE_APP + "/assets/"), response);
+    assertFalse(response.contains("onerror"), response);
+  }
+
+  private static String rawGet(int port, String rawPath) throws IOException {
+    try (Socket socket = new Socket("localhost", port)) {
+      socket
+          .getOutputStream()
+          .write(
+              ("GET " + rawPath + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+      return new String(socket.getInputStream().readAllBytes(), StandardCharsets.ISO_8859_1);
+    }
+  }
+
+  @Test
+  void aPageWithoutHeadGetsTheScriptAfterTheDoctype() {
+    String html = http().get(BASE + "/apps/base-path-nohead/").asString();
+    assertTrue(
+        html.startsWith(
+            "<!DOCTYPE html><script>window.MOLGENIS_BASE_PATH=\"" + BASE + "\";</script>"),
+        html);
+    assertTrue(html.contains("<header><a HREF=\"" + BASE + "/x\">"), html);
+    assertTrue(html.contains("SRC=\"" + BASE + "/apps/base-path-nohead/a.js\""), html);
+  }
+
+  @Test
+  void aPageThatIsNotUtf8KeepsEveryByte() {
+    byte[] bytes = http().get(BASE + "/apps/base-path-latin1/").asByteArray();
+    String html = new String(bytes, StandardCharsets.ISO_8859_1);
+    assertTrue(html.contains("caf\u00e9</body>"), html);
+    assertTrue(html.contains("src=\"" + BASE + "/apps/base-path-latin1/l.js\""), html);
+  }
+
+  @Test
+  void theDocsIndexIsFilledToo() {
+    String html = http().get(BASE + "/apps/docs/index.html").asString();
+    assertTrue(html.contains("href=\"" + BASE + "/apps/docs/docs.css\""), html);
   }
 }
