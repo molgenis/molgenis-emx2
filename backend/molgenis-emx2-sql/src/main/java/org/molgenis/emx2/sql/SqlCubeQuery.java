@@ -1035,6 +1035,8 @@ public class SqlCubeQuery extends QueryBean {
      */
     private final class Form {
       final Node unit;
+      final Node base;
+      final boolean grouped;
       final Set<Node> path = new HashSet<>();
       final List<QueryPart> parts = new ArrayList<>();
       final Map<String, String> ctes = new LinkedHashMap<>();
@@ -1043,9 +1045,21 @@ public class SqlCubeQuery extends QueryBean {
 
       Form(Node unit) {
         this.unit = unit;
+        this.grouped = unit == root || isPrivateChain(unit);
+        this.base = grouped ? unit : root;
         for (Node step = unit; step != null; step = step.parent) {
           path.add(step);
         }
+      }
+
+      /** Every step from the node up to the root is a refback by ref: each row has one parent. */
+      private boolean isPrivateChain(Node node) {
+        for (Node step = node; step != root; step = step.parent) {
+          if (!isRefbackByRef(step)) {
+            return false;
+          }
+        }
+        return true;
       }
 
       /** The names of what the relation carries up for the unit: its keys and measure values. */
@@ -1090,12 +1104,24 @@ public class SqlCubeQuery extends QueryBean {
        */
       String groupFirst() {
         Stages stages = new Stages();
-        stages.classFrom.append(rows(root));
-        segment(root, stages);
+        stages.classFrom.append(rows(base));
+        for (Node step = base; step != root; step = step.parent) {
+          Join up = join(step, "x");
+          stages
+              .classFrom
+              .append(" join ")
+              .append(rows(step.parent))
+              .append(" on ")
+              .append(equalities(up.up(), up.side()));
+        }
+        segment(base, null, stages);
+        for (Node step = base; step != root; step = step.parent) {
+          segment(step.parent, step, stages);
+        }
         unitInSegment(stages);
         List<Node> leveled =
             nodes.stream().filter(node -> node.level != null && !node.identity.isEmpty()).toList();
-        if (!stages.sets && leveled.isEmpty() && unit == root) {
+        if (!stages.sets && leveled.isEmpty() && grouped) {
           return plainClasses(stages);
         }
         return withSets(stages, leveled);
@@ -1103,7 +1129,7 @@ public class SqlCubeQuery extends QueryBean {
 
       /** The key and measure values of a counted node that the root's own rows reach. */
       private void unitInSegment(Stages stages) {
-        if (unit == root || !isSegmentNode(unit)) {
+        if (grouped || !isSegmentNode(unit)) {
           return;
         }
         Node holder = unit.access() == Access.INLINE ? unit.parent : unit;
@@ -1129,8 +1155,8 @@ public class SqlCubeQuery extends QueryBean {
         List<String> select = new ArrayList<>();
         stages.classColumns.forEach(
             (alias, expression) -> select.add(expression + " as " + q(alias)));
-        for (Measure measure : root.measures.values()) {
-          select.add(q(root.alias, measure.column.getName()) + " as " + q(measure.flatAlias));
+        for (Measure measure : base.measures.values()) {
+          select.add(q(base.alias, measure.column.getName()) + " as " + q(measure.flatAlias));
         }
         List<String> outer = new ArrayList<>();
         List<String> ordinals = new ArrayList<>();
@@ -1138,8 +1164,8 @@ public class SqlCubeQuery extends QueryBean {
           outer.add(q("d", alias) + " as " + q(alias));
           ordinals.add(String.valueOf(outer.size()));
         }
-        outer.add("count(*) as " + q(root.countAlias()));
-        outer.addAll(measureSelects(root, false));
+        outer.add("count(*) as " + q(base.countAlias()));
+        outer.addAll(measureSelects(base, false));
         String relation =
             "(select "
                 + String.join(COLUMN_SEPARATOR, select.isEmpty() ? List.of("1 as one") : select)
@@ -1165,12 +1191,12 @@ public class SqlCubeQuery extends QueryBean {
         List<String> partial = new ArrayList<>();
         List<String> partialNames = new ArrayList<>();
         int position = 0;
-        for (Measure measure : root.measures.values()) {
-          String value = q(root.alias, measure.column.getName());
-          partial.add("sum(" + value + ") as " + q("ps" + root.index + "_" + position));
-          partial.add("count(" + value + ") as " + q("pc" + root.index + "_" + position));
-          partialNames.add("ps" + root.index + "_" + position);
-          partialNames.add("pc" + root.index + "_" + position);
+        for (Measure measure : base.measures.values()) {
+          String value = q(base.alias, measure.column.getName());
+          partial.add("sum(" + value + ") as " + q("ps" + base.index + "_" + position));
+          partial.add("count(" + value + ") as " + q("pc" + base.index + "_" + position));
+          partialNames.add("ps" + base.index + "_" + position);
+          partialNames.add("pc" + base.index + "_" + position);
           position++;
         }
         List<String> classSelect = new ArrayList<>();
@@ -1193,7 +1219,7 @@ public class SqlCubeQuery extends QueryBean {
         List<String> carried = new ArrayList<>(List.of("cid", "n"));
         carried.addAll(partialNames);
         List<String> fanSelect = new ArrayList<>();
-        if (unit == root) {
+        if (grouped) {
           for (String name : carried) {
             fanSelect.add(q("c", name) + " as " + q(name));
           }
@@ -1214,7 +1240,7 @@ public class SqlCubeQuery extends QueryBean {
                 + " as "
                 + q("c")
                 + stages.fanFrom
-                + (unit == root
+                + (grouped
                     ? ""
                     : " where " + stages.fanKeys.get(unit.pkAliases.get(0)) + " is not null");
         String last = "fan";
@@ -1233,10 +1259,10 @@ public class SqlCubeQuery extends QueryBean {
           out.add(q("d", key.alias) + " as " + q(key.alias));
           groupBy.add(String.valueOf(out.size()));
         }
-        if (unit == root) {
+        if (grouped) {
           out.add(
-              "cast(coalesce(sum(" + q("d", "n") + "), 0) as bigint) as " + q(root.countAlias()));
-          out.addAll(measureSelects(root, true));
+              "cast(coalesce(sum(" + q("d", "n") + "), 0) as bigint) as " + q(base.countAlias()));
+          out.addAll(measureSelects(base, true));
         } else {
           out.add("count(*) as " + q(unit.countAlias()));
           out.addAll(measureSelects(unit, false));
@@ -1257,7 +1283,7 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       /** The root's own row, the non-list refs that hold dimensions, and the sets below them. */
-      private void segment(Node node, Stages stages) {
+      private void segment(Node node, Node skip, Stages stages) {
         for (Key key : keys) {
           if (key.origin == node) {
             segmentKey(node, key, stages);
@@ -1265,7 +1291,7 @@ public class SqlCubeQuery extends QueryBean {
         }
         for (Item item : node.items) {
           Node child = item.child;
-          if (child == null || !isRelevant(child)) {
+          if (child == null || child == skip || !isRelevant(child)) {
             continue;
           }
           if (child.isList()) {
@@ -1278,9 +1304,9 @@ public class SqlCubeQuery extends QueryBean {
                 .append(rows(child))
                 .append(" on ")
                 .append(equalities(join.up(), join.side()));
-            segment(child, stages);
+            segment(child, null, stages);
           } else {
-            segment(child, stages);
+            segment(child, null, stages);
           }
         }
       }
@@ -1324,7 +1350,7 @@ public class SqlCubeQuery extends QueryBean {
           if (unit == list) {
             stages.fanKeys.put(unit.pkAliases.get(0), q(list.alias, "e0"));
           }
-        } else if (parent == root && list.link.isRefback()) {
+        } else if (parent == base && list.link.isRefback()) {
           signature(list, stages);
         } else {
           keyed(parent, list, stages);
@@ -1333,6 +1359,7 @@ public class SqlCubeQuery extends QueryBean {
 
       /** A list of members that point at the root: the root holds the set of their tuples. */
       private void signature(Node list, Stages stages) {
+        Node parent = list.parent;
         List<Key> below = keys.stream().filter(key -> isBelow(key.origin, list)).toList();
         String mem = q("mm" + list.index);
         String tup = q("tp" + list.index);
@@ -1390,7 +1417,7 @@ public class SqlCubeQuery extends QueryBean {
           same.add(
               q("s" + list.index, UP + i)
                   + " = "
-                  + q(root.alias, refs.get(i).getReferencedColumnName()));
+                  + q(parent.alias, refs.get(i).getReferencedColumnName()));
         }
         boolean isImplied = implied.contains(list);
         stages
@@ -1461,7 +1488,10 @@ public class SqlCubeQuery extends QueryBean {
         }
         stages
             .fanFrom
-            .append(" left join lateral (select ")
+            .append(
+                implied.contains(list)
+                    ? " cross join lateral (select "
+                    : " left join lateral (select ")
             .append(String.join(COLUMN_SEPARATOR, select))
             .append(" from (")
             .append(relation.text())
@@ -1472,7 +1502,7 @@ public class SqlCubeQuery extends QueryBean {
             .append(equalities(upOf(list, join.up().size()), join.side()))
             .append(") as ")
             .append(lateral)
-            .append(" on true");
+            .append(implied.contains(list) ? "" : " on true");
         for (Key key : below) {
           String value = lateral + "." + q(key.alias);
           stages.fanKeys.put(
