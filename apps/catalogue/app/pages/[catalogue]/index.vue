@@ -14,7 +14,8 @@ import LandingPrimary from "../../components/landing/Primary.vue";
 import LandingSecondary from "../../components/landing/Secondary.vue";
 import LandingCardPrimary from "../../components/landing/CardPrimary.vue";
 import LandingCardSecondary from "../../components/landing/CardSecondary.vue";
-import { fetchOntology } from "../../composables/fetchOntology";
+import { fetchGql } from "../../composables/fetchGql";
+import type { IOntologyRespItem } from "../../../interfaces/types";
 import { pickMainSettings, toLandingCards } from "../../utils/landingCtas";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import ShowMore from "../../../../tailwind-components/app/components/ShowMore.vue";
@@ -258,24 +259,18 @@ useHead({
 
 const { data: ontologyTerms } = await useAsyncData(
   "landing-cta-ontologies",
-  async () => {
-    const [resourceTypes, rwdTypes, ctaTerms] = await Promise.all([
-      fetchOntology("ResourceTypes"),
-      fetchOntology("RWDTypes"),
-      fetchOntology("CatalogueCTAs"),
-    ]);
-    return {
-      resourceTypes: resourceTypes.data.ResourceTypes ?? [],
-      rwdTypes: rwdTypes.data.RWDTypes ?? [],
-      ctaTerms: ctaTerms.data.CatalogueCTAs ?? [],
-    };
-  }
+  async () =>
+    (
+      await fetchGql<IOntologyRespItem>(
+        "{ ResourceTypes { name } RWDTypes { name } CatalogueCTAs { name label definition } }",
+        undefined,
+        "CatalogueOntologies"
+      )
+    ).data
 );
-const { resourceTypes, rwdTypes, ctaTerms } = ontologyTerms.value ?? {
-  resourceTypes: [],
-  rwdTypes: [],
-  ctaTerms: [],
-};
+const resourceTypes = ontologyTerms.value?.ResourceTypes ?? [];
+const rwdTypes = ontologyTerms.value?.RWDTypes ?? [];
+const ctaTerms = ontologyTerms.value?.CatalogueCTAs ?? [];
 
 const countsByName = (
   groups: { count: number; [column: string]: unknown }[] | undefined,
