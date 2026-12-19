@@ -71,11 +71,12 @@ describe("toLandingCards slot choice", () => {
     expect(titles({ ...base, counts })).toEqual(["Collections"]);
   });
 
-  it("a chosen slot shows with 0 rows", () => {
+  it.each([
+    ["own", { own: { cta1: term("Collections") } }],
+    ["main", { main: { cta1: term("Collections") } }],
+  ])("a chosen %s slot shows with 0 rows", (_level, slots) => {
     const counts = { ...base.counts, collections: 0 };
-    expect(
-      toLandingCards({ ...base, counts, own: { cta1: term("Collections") } })
-    ).toEqual([
+    expect(toLandingCards({ ...base, counts, ...slots })).toEqual([
       expect.objectContaining({ kind: "link", title: "Collections", count: 0 }),
     ]);
   });
@@ -175,6 +176,19 @@ describe("toLandingCards term mapping", () => {
     });
   });
 
+  it("a name in both ontologies takes the Resource types rule", () => {
+    const card = toLandingCards({
+      ...base,
+      resourceTypes: [{ name: "Both" }],
+      rwdTypes: [{ name: "Both" }],
+      counts: { ...base.counts, byType: { Both: 1 }, byRwdType: { Both: 9 } },
+      own: { cta1: term("Both") },
+    })[0];
+    if (card?.kind !== "link") throw new Error("expected a link card");
+    expect(card.count).toBe(1);
+    expect(decodeURIComponent(card.link)).toContain('"id":"type"');
+  });
+
   it.each([
     ["Registry", "a Resource types term"],
     ["Data source", "an RWD types term"],
@@ -261,10 +275,10 @@ describe("pickMainSettings", () => {
     cta1: cta1 ? term(cta1) : undefined,
   });
   it.each([
-    ["none", [], undefined],
+    ["no main catalogue has a settings row", [], undefined],
     ["one row", [row("a", "Networks")], { cta1: term("Networks") }],
     [
-      "several, unsorted: the lowest catalogue id",
+      "several main catalogues with a row, unsorted: the lowest catalogue id",
       [row("c", "Variables"), row("a", "Networks"), row("b", "Collections")],
       { cta1: term("Networks") },
     ],
