@@ -1,4 +1,4 @@
-// Generated (on: 2026-12-15T23:37:28.646058) from Generator.java for schema: catalogue-demo
+// Generated (on: 2026-12-19T22:20:31.470915) from Generator.java for schema: catalogue-demo
 
 export interface IMgTableClass {
   mg_tableclass?: string;
@@ -188,6 +188,17 @@ export interface ICatalogueOntologies_CatalogueCTAs_agg {
   count: number;
 }
 
+export interface ICatalogueSettings extends IMgTableClass {
+  catalogue: ICatalogues;
+  cta1?: IOntologyNode;
+  cta2?: IOntologyNode;
+  cta3?: IOntologyNode;
+}
+
+export interface ICatalogueSettings_agg {
+  count: number;
+}
+
 export interface ICatalogueOntologies_CatalogueTypes extends IMgTableClass {
   order?: number;
   name: string;
@@ -216,9 +227,6 @@ export interface ICatalogues extends IMgTableClass {
   acronym?: string;
   catalogueType?: IOntologyNode;
   mainCatalogue?: boolean;
-  cta1?: IOntologyNode;
-  cta2?: IOntologyNode;
-  cta3?: IOntologyNode;
   networkType?: IOntologyNode[];
   website?: string;
   description?: string;
@@ -375,6 +383,7 @@ export interface ICollections extends IMgTableClass {
   localName?: string;
   acronym?: string;
   type: IOntologyNode[];
+  rwdType?: IOntologyNode;
   cohortType?: IOntologyNode[];
   clinicalStudyType?: IOntologyNode[];
   registryOrHealthRecordType?: IOntologyNode[];
@@ -1130,9 +1139,6 @@ export interface INetworks extends IMgTableClass {
   ldpMembershipRelation?: string;
   catalogueType?: IOntologyNode;
   mainCatalogue?: boolean;
-  cta1?: IOntologyNode;
-  cta2?: IOntologyNode;
-  cta3?: IOntologyNode;
   conformsTo?: string;
   hasMemberRelation?: string;
 }
@@ -1306,6 +1312,23 @@ export interface IPublications_agg {
   count: number;
 }
 
+export interface ICatalogueOntologies_RWDTypes extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_RWDTypes;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_RWDTypes[];
+}
+
+export interface ICatalogueOntologies_RWDTypes_agg {
+  count: number;
+}
+
 export interface ICatalogueOntologies_RefreshPeriods extends IMgTableClass {
   order?: number;
   name: string;
@@ -1446,6 +1469,7 @@ export interface IResources extends IMgTableClass {
   supplementaryInformation?: string;
   applicableLegislation?: IOntologyNode[];
   type: IOntologyNode[];
+  rwdType?: IOntologyNode;
   cohortType?: IOntologyNode[];
   clinicalStudyType?: IOntologyNode[];
   registryOrHealthRecordType?: IOntologyNode[];
@@ -1576,9 +1600,6 @@ export interface IResources extends IMgTableClass {
   ldpMembershipRelation?: string;
   catalogueType?: IOntologyNode;
   mainCatalogue?: boolean;
-  cta1?: IOntologyNode;
-  cta2?: IOntologyNode;
-  cta3?: IOntologyNode;
   conformsTo?: string;
   hasMemberRelation?: string;
 }
