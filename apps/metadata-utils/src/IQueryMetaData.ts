@@ -7,5 +7,6 @@ export interface IQueryMetaData {
   filter?: Object;
   orderby?: Record<string, string>;
   expandLevel?: number;
+  listCounts?: boolean;
   columns?: IColumn[];
 }

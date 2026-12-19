@@ -83,13 +83,15 @@ const schema = schemaOf(
   ])
 );
 
+const rowFilter = { name: { equals: "Alice" } };
+
 const row: IRow = {
   name: "Alice",
   species: "human",
-  pets: [{ name: "Bird 0" }, { name: "Bird 1" }],
-  friends: [{ name: "Bird 0" }],
+  pets_agg: { count: 2 },
+  friends_agg: { count: 1 },
   favorite: { name: "Bird 0" },
-  visits: [{ name: "Visit 0", ward: "A" }],
+  visits_agg: { count: 1 },
 };
 
 function namedRows(count: number): IRow[] {
@@ -130,6 +132,7 @@ function mountRecord(
       tableId: "Owner",
       schemaId: "test-schema",
       showTableOfContents: false,
+      rowFilter,
       ...extra,
     },
   });
@@ -216,35 +219,15 @@ describe("DisplayRecord nested lists", () => {
     expect(wrapper.findComponent(RecordsCards).text()).toContain("Bird 0");
   });
 
-  it("shows no list when the record lacks part of its key, as the nested query would match several records", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("shows no list when the caller gives no rowFilter, as the nested query would match several records", async () => {
     const calls = serveLists({ pets: namedRows(2) });
-    const wrapper = mountRecord([petsColumn], {
-      species: row.species,
-      pets: row.pets,
+    const wrapper = mountRecord([nameColumn, petsColumn], row, "LIST", {
+      rowFilter: undefined,
     });
     await flushPromises();
 
     expect(calls).toEqual([]);
     expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
-    expect(warn).toHaveBeenCalledWith(
-      "Lists show as plain values:",
-      expect.any(Error)
-    );
-    warn.mockRestore();
-  });
-
-  it("shows a list field only once its key has resolved, never first as a plain value", async () => {
-    serveLists({ pets: namedRows(2) });
-    const wrapper = mountRecord([nameColumn, petsColumn]);
-
-    expect(wrapper.text()).toContain("Alice");
-    expect(wrapper.text()).not.toContain("Pets");
-    expect(wrapper.text()).not.toContain("Bird 0");
-
-    await flushPromises();
-
-    expect(wrapper.findComponent(RecordsList).text()).toContain("Bird 0");
   });
 
   it("asks through the new record when the record shows another row", async () => {
@@ -252,7 +235,10 @@ describe("DisplayRecord nested lists", () => {
     const wrapper = mountRecord([nameColumn, petsColumn]);
     await flushPromises();
 
-    await wrapper.setProps({ row: { ...row, name: "Bob" } });
+    await wrapper.setProps({
+      row: { ...row, name: "Bob" },
+      rowFilter: { name: { equals: "Bob" } },
+    });
     await flushPromises();
 
     expect(calls.at(-1)?.variables.filter).toEqual({
@@ -275,27 +261,65 @@ describe("DisplayRecord nested lists", () => {
     expect(wrapper.text()).not.toContain("human");
   });
 
-  it("filters the record on the table's key columns when the shown columns hide the key", async () => {
-    const calls = serveLists({ pets: namedRows(2) });
-    mountRecord([speciesColumn, petsColumn]);
-    await flushPromises();
-
-    expect(calls[0]?.variables.filter).toEqual({
-      name: { equals: "Alice" },
-    });
-  });
-
-  it("drops a configured list whose fetched value is null, as the backend returns an empty selected list: no list, no label", async () => {
+  it("drops a list whose count is 0: no list, no label, no request", async () => {
     const calls = serveLists({ pets: namedRows(2) });
     const wrapper = mountRecord([nameColumn, speciesColumn, petsColumn], {
       ...row,
-      pets: null,
+      pets_agg: { count: 0 },
     });
     await flushPromises();
 
     expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
-    expect(wrapper.find("h4").exists()).toBe(false);
+    expect(wrapper.find("h3").exists()).toBe(false);
     expect(calls).toEqual([]);
+  });
+
+  it("drops a section that holds only empty lists, with its legend entry, and keeps one that holds other content", async () => {
+    serveLists({});
+    const section = (id: string): IColumn => ({
+      id,
+      label: id,
+      columnType: "SECTION",
+    });
+    const wrapper = mountRecord(
+      [
+        nameColumn,
+        section("Animals"),
+        petsColumn,
+        section("Misc"),
+        speciesColumn,
+        friendsColumn,
+        section("Visiting"),
+        visitsColumn,
+      ],
+      { ...row, pets_agg: { count: 0 }, friends_agg: { count: 0 } },
+      "LIST",
+      { showTableOfContents: true }
+    );
+    await flushPromises();
+
+    const legend = wrapper.find("nav").findAll("a");
+    expect(legend.map((link) => link.text())).toEqual([
+      "Misc",
+      "Visiting",
+      "visits",
+    ]);
+    expect(wrapper.find("#Animals").exists()).toBe(false);
+    expect(wrapper.get("#Misc").text()).toContain("human");
+  });
+
+  it("hands its pageSize to every list", async () => {
+    const calls = serveLists({ pets: namedRows(5), visits: namedRows(5) });
+    mountRecord([nameColumn, petsColumn, visitsColumn], row, "LIST", {
+      pageSize: 3,
+    });
+    await flushPromises();
+
+    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => /limit:\d+/.exec(call.query)?.[0])).toEqual([
+      "limit:3",
+      "limit:3",
+    ]);
   });
 
   describe("paging through the record", () => {

@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
-import { useAsyncData } from "#app";
-import {
-  isColumnValueObject,
-  type IColumn,
-  type IRow,
-  type ITableMetaData,
-  type LegendHeading,
-  type LegendSection,
+import { computed, ref } from "vue";
+import type {
+  IColumn,
+  IRow,
+  ITableMetaData,
+  LegendHeading,
+  LegendSection,
 } from "../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../types/types";
 import type { TableConfig, RecordList } from "../../../types/recordConfig";
@@ -20,10 +18,7 @@ import type {
 import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
 import { recordTitle } from "../../utils/recordTitle";
-import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
-import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import { keyColumns } from "../../utils/keyColumns";
-import { getPrimaryKey } from "../../utils/getPrimaryKey";
+import { nestedRecordLink } from "../../utils/recordPath";
 import Legend from "../Legend.vue";
 import SidebarLayout from "./SidebarLayout.vue";
 import DisplayRecordSection from "./RecordSection.vue";
@@ -39,6 +34,8 @@ const props = withDefaults(
     config?: TableConfig;
     recordPath?: string;
     schemaId?: string;
+    rowFilter?: Record<string, unknown>;
+    pageSize?: number;
     onValueClick?: (payload: cellPayload) => void;
   }>(),
   {
@@ -47,58 +44,8 @@ const props = withDefaults(
   }
 );
 
-interface ITableRef {
-  schemaId: string;
-  tableId: string;
-}
-
-// useId, not a random id: the key must match between server render and hydration.
-const instanceId = useId();
-const { data: parentFilter, status } = useAsyncData(
-  () => `record-${instanceId}-${props.schemaId}-${props.tableId}`,
-  async () => {
-    const { schemaId, tableId } = props;
-    if (!schemaId || !tableId) {
-      return null;
-    }
-    try {
-      const key = await getPrimaryKey(props.row, tableId, schemaId);
-      if (!(await isCompleteKey(key, { schemaId, tableId }))) {
-        throw new Error(`Row lacks part of the key of ${tableId}`);
-      }
-      return equalsFilter(key);
-    } catch (error) {
-      console.warn("Lists show as plain values:", error);
-      return null;
-    }
-  },
-  { watch: [() => props.row] }
-);
-
-async function isCompleteKey(key: IRow, table: ITableRef): Promise<boolean> {
-  const metadata = await fetchTableMetadata(table.schemaId, table.tableId);
-  const checks = keyColumns(metadata).map(async (column) => {
-    const part = key[column.id];
-    if (part == null) {
-      return false;
-    }
-    return column.refTableId && isColumnValueObject(part)
-      ? isCompleteKey(part, {
-          schemaId: column.refSchemaId ?? table.schemaId,
-          tableId: column.refTableId,
-        })
-      : true;
-  });
-  return (await Promise.all(checks)).every(Boolean);
-}
-
-// A list field waits for its list, so it never shows first as a plain value.
 const visibleColumns = computed(() =>
-  props.columns.filter(
-    (column) =>
-      column.display !== "HIDDEN" &&
-      !(status.value === "pending" && isListDisplay(column.display))
-  )
+  props.columns.filter((column) => column.display !== "HIDDEN")
 );
 
 const sections = computed(() =>
@@ -106,10 +53,9 @@ const sections = computed(() =>
 );
 
 const lists = computed(() => {
-  const { schemaId, tableId } = props;
-  const filter = parentFilter.value;
+  const { schemaId, tableId, rowFilter } = props;
   const resolved: Record<string, RecordList> = {};
-  if (!schemaId || !tableId || !filter) {
+  if (!schemaId || !tableId || !rowFilter) {
     return resolved;
   }
   for (const column of visibleColumns.value) {
@@ -122,7 +68,8 @@ const lists = computed(() => {
         display: column.display,
         schemaId: column.refSchemaId,
         tableId: column.refTableId,
-        through: { schemaId, tableId, columnId: column.id, filter },
+        through: { schemaId, tableId, columnId: column.id, filter: rowFilter },
+        pageSize: props.pageSize,
         titleTemplate: column.refLabel ?? column.refLabelDefault,
         linkTo: listLink(column),
         rowClick: rowClick(column),

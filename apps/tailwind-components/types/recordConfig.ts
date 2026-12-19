@@ -25,6 +25,7 @@ export interface RecordList extends Partial<ITitle> {
   schemaId: string;
   tableId: string;
   through: RecordThrough;
+  pageSize?: number;
   linkTo?: (row: IRow, table: ITableMetaData) => string;
   rowClick?: (row: IRow) => void;
 }

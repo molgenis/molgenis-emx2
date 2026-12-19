@@ -1,4 +1,5 @@
 import {
+  isColumnValueObject,
   isListDisplay,
   type IColumn,
   type IRow,
@@ -28,7 +29,7 @@ export function groupRecordSections(
       section.headings.push(heading);
       continue;
     }
-    if (isEmptyValue(row[column.id])) {
+    if (isEmptyField(column, row)) {
       continue;
     }
     const field = {
@@ -60,6 +61,15 @@ export function groupRecordSections(
     .filter(
       (section) => section.fields.length > 0 || section.headings.length > 0
     );
+}
+
+function isEmptyField(column: IColumn, row: IRow): boolean {
+  const agg = row[`${column.id}_agg`];
+  return isListDisplay(column.display) &&
+    isColumnValueObject(agg) &&
+    "count" in agg
+    ? agg.count === 0
+    : isEmptyValue(row[column.id]);
 }
 
 function newSection(id: string, label: string): RecordSectionGroup {

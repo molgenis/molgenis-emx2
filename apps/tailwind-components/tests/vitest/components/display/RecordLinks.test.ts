@@ -37,7 +37,8 @@ function mountPet(column: IColumn) {
   return mount(DisplayRecord, {
     props: {
       columns: [nameColumn, column],
-      row: { name: "rex", partners: [{ code: "o1" }] },
+      row: { name: "rex", partners_agg: { count: 1 } },
+      rowFilter: { name: { equals: "rex" } },
       schemaId: "demo",
       tableId: "Pet",
       recordPath: "/display/record/demo/Pet/rex",

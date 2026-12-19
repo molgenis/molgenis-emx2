@@ -25,6 +25,7 @@ import { useTablePermission } from "../../../../../tailwind-components/app/compo
 import { DATA_NOT_FOUND_ERROR } from "../../../../../tailwind-components/app/utils/constants";
 import { fetchErrorToNuxtError } from "../../../../../tailwind-components/app/utils/fetchErrorToNuxtError";
 import { parseMgTableclass } from "../../../../../tailwind-components/app/utils/parseMgTableclass";
+import { getRowFilter } from "../../../../../tailwind-components/app/utils/getRowFilter";
 import { visibleColumns } from "../../../../../tailwind-components/app/utils/visibleColumns";
 import { rowMatchesUserRole } from "../../../../../tailwind-components/app/utils/rowMatchesUserRole";
 import type { cellPayload } from "../../../../../tailwind-components/types/types";
@@ -217,6 +218,7 @@ const recordColumns = computed<IColumn[]>(() =>
       :tableId="recordTable.id"
       :columns="recordColumns"
       :row="recordRow"
+      :rowFilter="getRowFilter(recordTable.columns, entityKeysObject)"
       :titleTemplate="recordTable.rowLabelTemplate"
       :showTableOfContents="true"
       @valueClick="handleCellClick($event)"

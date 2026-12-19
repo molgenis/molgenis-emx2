@@ -2,13 +2,13 @@
 import { computed } from "vue";
 import { useAsyncData } from "#app";
 import { useRoute } from "vue-router";
-import fetchGraphql from "../../../../composables/fetchGraphql";
+import fetchTableData from "../../../../composables/fetchTableData";
 import fetchMetadata from "../../../../composables/fetchMetadata";
 import BreadCrumbs from "../../../../components/BreadCrumbs.vue";
 import DisplayRecord from "../../../../components/display/Record.vue";
 import Button from "../../../../components/Button.vue";
 import Message from "../../../../components/Message.vue";
-import { deriveRecordQuery } from "../../../../utils/deriveRecordQuery";
+import { visibleColumns } from "../../../../utils/visibleColumns";
 import { resolveRecordPath } from "../../../../utils/recordPath";
 import { tableConfigs } from "../../../../demoTableConfigs";
 
@@ -28,15 +28,16 @@ const { data, error } = await useAsyncData(
     if (!table) {
       throw new Error(`Table ${path.tableId} not in schema ${schemaId}`);
     }
-    const response = await fetchGraphql(
-      schemaId,
-      await deriveRecordQuery(schemaId, path.tableId),
-      { filter: path.filter }
-    );
+    const { rows } = await fetchTableData(schemaId, path.tableId, {
+      filter: path.filter,
+      limit: 1,
+      listCounts: true,
+    });
     return {
       tableId: path.tableId,
-      columns: table.columns,
-      row: response[path.tableId]?.[0] ?? null,
+      columns: visibleColumns(table.columns),
+      row: rows[0] ?? null,
+      filter: path.filter,
       crumbs: path.crumbs,
     };
   }
@@ -69,6 +70,8 @@ const intro = computed(() => {
     :config="tableConfigs[data.tableId]"
     :schemaId="schemaId"
     :tableId="data.tableId"
+    :rowFilter="data.filter"
+    :pageSize="10"
     :recordPath="data.crumbs[data.crumbs.length - 1]?.url"
   >
     <template #header>

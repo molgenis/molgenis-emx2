@@ -1,5 +1,9 @@
 import type { IQueryMetaData } from "../../../metadata-utils/src/IQueryMetaData";
-import type { IColumn, IRow } from "../../../metadata-utils/src/types";
+import {
+  isListDisplay,
+  type IColumn,
+  type IRow,
+} from "../../../metadata-utils/src/types";
 import type { RecordThrough } from "../../types/recordConfig";
 import { createError } from "nuxt/app";
 import { FetchError } from "ofetch";
@@ -34,7 +38,9 @@ export default async (
     schemaId,
     tableId,
     expandLevel,
-    properties?.columns
+    properties?.columns,
+    true,
+    properties?.listCounts
   );
   const query = `query ${tableId}( $filter:${tableId}Filter, $orderby:[${tableId}orderby] ) {
         ${tableId}(
@@ -153,7 +159,8 @@ export const getColumnIds = async (
   //allows expansion of ref fields to add their next layer of details.
   expandLevel: number,
   columnFilter: IColumn[] = [],
-  rootLevel = true
+  rootLevel = true,
+  listCounts = false
 ) => {
   const metadata = await fetchMetadata(schemaId);
 
@@ -167,6 +174,8 @@ export const getColumnIds = async (
     if (expandLevel > 0 || col.key) {
       if (!rootLevel && LIST_COLUMN_TYPES.includes(col.columnType)) {
         //skip
+      } else if (listCounts && isCountedList(col)) {
+        gqlFields += ` ${col.id}_agg { count }`;
       } else if (
         [
           "REF",
@@ -204,3 +213,10 @@ export const getColumnIds = async (
 
   return gqlFields;
 };
+
+function isCountedList(column: IColumn): boolean {
+  return (
+    isListDisplay(column.display) &&
+    (column.columnType === "REF_ARRAY" || column.columnType === "REFBACK")
+  );
+}

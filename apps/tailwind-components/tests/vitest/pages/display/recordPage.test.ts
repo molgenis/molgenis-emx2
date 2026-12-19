@@ -7,18 +7,24 @@ import type {
   ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
 import RecordPage from "../../../../app/pages/display/record/[schemaId]/[...path].vue";
-import { deriveRecordQuery } from "../../../../app/utils/deriveRecordQuery";
-import { stubBackend } from "../../fixtures/backend";
+import { stubBackend, type IBackendCall } from "../../fixtures/backend";
 
-const fetchGraphqlMock = vi.fn();
 const fetchMetadataMock = vi.fn();
 
-vi.mock("../../../../app/composables/fetchGraphql", () => ({
-  default: (...args: unknown[]) => fetchGraphqlMock(...args),
-}));
 vi.mock("../../../../app/composables/fetchMetadata", () => ({
   default: (...args: unknown[]) => fetchMetadataMock(...args),
 }));
+
+function serveRecord(
+  rows: unknown,
+  nested: Record<string, unknown> = {}
+): IBackendCall[] {
+  return stubBackend([], ({ query }) =>
+    query.includes("Collections( filter:$filter )")
+      ? { Collections: [nested] }
+      : { Collections: rows, Collections_agg: { count: 1 } }
+  );
+}
 
 const collections: ITableMetaData = {
   id: "Collections",
@@ -91,27 +97,22 @@ function crumbs(wrapper: Awaited<ReturnType<typeof mountAt>>) {
 describe("record page", () => {
   beforeEach(() => {
     clearNuxtData();
-    fetchGraphqlMock.mockReset();
     fetchMetadataMock.mockReset();
     fetchMetadataMock.mockResolvedValue(schema);
-    stubBackend([], () => ({ Collections: [{}] }));
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("asks the derived query for the record with the path's key, and shows breadcrumbs where only the record links", async () => {
-    fetchGraphqlMock.mockResolvedValue({
-      Collections: [{ id: "c1", name: "Cohort one" }],
-    });
+  it("asks for the record with the path's key and each list's count and no list rows, and shows breadcrumbs where only the record links", async () => {
+    const calls = serveRecord([{ id: "c1", name: "Cohort one" }]);
     const wrapper = await mountAt("Collections/c1");
 
-    expect(fetchGraphqlMock).toHaveBeenCalledWith(
-      "demo",
-      await deriveRecordQuery("demo", "Collections"),
-      { filter: { id: { equals: "c1" } } }
-    );
+    expect(calls[0]?.variables.filter).toEqual({ id: { equals: "c1" } });
+    expect(calls[0]?.query).toContain("limit:1,");
+    expect(calls[0]?.query).toContain("subpopulations_agg { count }");
+    expect(calls[0]?.query).not.toContain("subpopulations {");
     expect(wrapper.text()).toContain("Cohort one");
     expect(crumbs(wrapper)).toEqual([
       { label: "Collections", href: null },
@@ -120,23 +121,21 @@ describe("record page", () => {
   });
 
   it("says there is no record when the query finds no match and returns null for the table", async () => {
-    fetchGraphqlMock.mockResolvedValue({ Collections: null });
+    serveRecord([]);
     const wrapper = await mountAt("Collections/missing");
 
     expect(wrapper.text()).toContain("No record at Collections/missing.");
   });
 
   it("shows a Collections record's website and a contact button linking to its contact email, above the sections", async () => {
-    fetchGraphqlMock.mockResolvedValue({
-      Collections: [
-        {
-          id: "c1",
-          name: "Cohort one",
-          website: "https://example.org",
-          contactEmail: "contact@example.org",
-        },
-      ],
-    });
+    serveRecord([
+      {
+        id: "c1",
+        name: "Cohort one",
+        website: "https://example.org",
+        contactEmail: "contact@example.org",
+      },
+    ]);
     const wrapper = await mountAt("Collections/c1");
 
     const intro = wrapper.get("[data-testid=record-intro]");
@@ -152,21 +151,9 @@ describe("record page", () => {
   });
 
   it("links a row in a nested list to the parent path, the column's route and the row key", async () => {
-    stubBackend([], () => ({
-      Collections: [
-        {
-          subpopulations: [{ resource: { id: "c1" }, name: "pop1" }],
-          subpopulations_agg: { count: 1 },
-        },
-      ],
-    }));
-    fetchGraphqlMock.mockResolvedValue({
-      Collections: [
-        {
-          id: "c1",
-          subpopulations: [{ resource: { id: "c1" }, name: "pop1" }],
-        },
-      ],
+    serveRecord([{ id: "c1", subpopulations_agg: { count: 1 } }], {
+      subpopulations: [{ resource: { id: "c1" }, name: "pop1" }],
+      subpopulations_agg: { count: 1 },
     });
     const wrapper = await mountAt("Collections/c1");
 
@@ -214,38 +201,23 @@ describe("record page", () => {
       ],
     };
 
-    beforeEach(() => {
-      fetchGraphqlMock.mockResolvedValue({
-        Collections: [
-          {
-            id: "c1",
-            subpopulations: [{ name: "s1" }],
-            organisationsInvolved: [{ code: "umcg" }],
-          },
-        ],
-      });
-    });
-
-    it("asks the record's schema for the list, and the record query for the foreign key fields", async () => {
+    it("asks the record's schema for the list, and the record query for the count", async () => {
       fetchMetadataMock.mockImplementation(async (schemaId: string) =>
         schemaId === "other"
           ? other
           : { ...schema, tables: [withForeignList, subpopulations] }
       );
-      const calls = stubBackend([], () => ({
-        Collections: [
-          {
-            organisationsInvolved: [{ code: "umcg", name: "UMCG" }],
-            organisationsInvolved_agg: { count: 1 },
-          },
-        ],
-      }));
+      const calls = serveRecord(
+        [{ id: "c1", organisationsInvolved_agg: { count: 1 } }],
+        {
+          organisationsInvolved: [{ code: "umcg", name: "UMCG" }],
+          organisationsInvolved_agg: { count: 1 },
+        }
+      );
       const wrapper = await mountAt("Collections/c1");
 
       expect(wrapper.find("#record-error").exists()).toBe(false);
-      expect(fetchGraphqlMock.mock.calls[0]?.[1]).toContain(
-        "organisationsInvolved { code }"
-      );
+      expect(calls[0]?.schemaId).toBe("demo");
       const asked = calls.filter((call) =>
         call.query.includes("organisationsInvolved(")
       );
