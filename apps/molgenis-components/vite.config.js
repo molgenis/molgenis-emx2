@@ -43,13 +43,6 @@ let conf = {
         secure: false,
         configure: rewriteOrigin,
       },
-      "^/resources/webfonts/.*": {
-        target: `${BACKEND_LOCATION}`,
-        changeOrigin: true,
-        secure: false,
-        configure: rewriteOrigin,
-        rewrite: (path) => "/apps" + path,
-      },
     },
   },
   test: {
@@ -84,8 +77,6 @@ if (process.env.SHOW_CASE !== "on") {
   conf.build = {
     outDir: "./showCase",
   };
-
-  conf.base = "apps/molgenis-components/";
 }
 
 // https://vitejs.dev/config/

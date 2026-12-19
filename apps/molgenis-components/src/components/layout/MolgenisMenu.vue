@@ -63,7 +63,10 @@
 </template>
 
 <script>
-import { getSchemaSegment, withBasePath } from "metadata-utils";
+import {
+  getSchemaSegment,
+  withBasePath,
+} from "../../../../metadata-utils/src/basePath";
 import ButtonDropdown from "../forms/ButtonDropdown.vue";
 
 /** You can use the slot to put a component in the right of menu, e.g. an 'Account' component */
@@ -185,7 +188,7 @@ export default {
         {label:'Home',href:'', active:true},
         {label:'My search',href:'http://google.com'},
         {label:'My movies',href:'http://youtube.com'},
-        {label: 'Admin', href: '/apps/central/#/admin', role: 'Admin'}
+        {label: 'Admin', href: '../central/#/admin', role: 'Admin'}
      ]">Something in the slot
     </MolgenisMenu>
     Example with submenu

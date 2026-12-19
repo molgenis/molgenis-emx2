@@ -18,15 +18,14 @@ afterEach(() => {
 
 describe("simplePostClient", () => {
   it.each([
-    ["a path with two parts", "/a/b", "/pet store/graphql"],
+    ["a path with two parts", "/a/b", "/a/b/pet store/graphql"],
     ["the root", "", "/pet store/graphql"],
     ["an absent value", undefined, "/pet store/graphql"],
   ])("posts to the schema under %s", (_name, basePath, expected) => {
     vi.stubGlobal("window", { MOLGENIS_BASE_PATH: basePath });
     const open = stubRequest();
     simplePostClient("{x}", {}, "pet store");
-    const expectedUrl = (basePath ?? "") + expected;
-    expect(open).toHaveBeenCalledWith("POST", expectedUrl, false);
+    expect(open).toHaveBeenCalledWith("POST", expected, false);
   });
 
   it("posts to the relative graphql URL without a schema", () => {

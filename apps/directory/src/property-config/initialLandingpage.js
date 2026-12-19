@@ -66,7 +66,7 @@ const initialLandingpage = {
   css: {
     pageHeader: {
       backgroundStyle: `background: url("${withBasePath(
-        "/public_html/apps/directory/img/bacteria.jpg"
+        "/apps/directory/img/bacteria.jpg"
       )}");background-size: cover;height: 30rem;width: 75%;border-radius: 1rem; color: #fff;text-align: center;`,
       linkStyle: "color: #fff;",
     },
@@ -84,7 +84,7 @@ const initialLandingpage = {
     },
     biobankSpotlight: {
       backgroundStyle: `background: url('${withBasePath(
-        "/public_html/apps/directory/img/microscope.jpg"
+        "/apps/directory/img/microscope.jpg"
       )}');background-size: cover;height: 30rem;width: 50%;border-radius: 1rem; color: #fff;`,
       buttonClasses: "btn-primary",
       buttonStyle: "",

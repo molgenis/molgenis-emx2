@@ -129,12 +129,12 @@ export default {
   <div>
     <label>Example without nested</label>
     <breadcrumb
-        :crumbs="{ Home: '/', Schema: '/schema', Page: '/schema/page' }"
+        :crumbs="{ Home: '#', Schema: '#/schema', Page: '#/schema/page' }"
     />
     <label>Example with nested</label>
     <breadcrumb
-        :crumbs="{ Home: '/', Schema: '/schema', Page: '/schema/page' }"
-        :dropdown="{ Other: '/other', Other2: '/other2' }"
+        :crumbs="{ Home: '#', Schema: '#/schema', Page: '#/schema/page' }"
+        :dropdown="{ Other: '#/other', Other2: '#/other2' }"
     />
   </div>
 </template>

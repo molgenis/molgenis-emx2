@@ -35,7 +35,7 @@
 </template>
 
 <script>
-import { withBasePath } from "metadata-utils";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 import { request } from "../../client/client.ts";
 import IconAction from "../forms/IconAction.vue";
 import InputText from "../forms/InputText.vue";

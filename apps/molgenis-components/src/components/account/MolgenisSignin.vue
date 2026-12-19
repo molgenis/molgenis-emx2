@@ -57,7 +57,7 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { withBasePath } from "metadata-utils";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 import { request } from "../../client/client";
 import { privacyConstants } from "../constants.js";
 import ButtonAlt from "../forms/ButtonAlt.vue";

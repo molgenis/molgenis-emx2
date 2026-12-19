@@ -52,12 +52,12 @@
 </template>
 
 <script setup lang="ts">
+import { ISetting } from "metadata-utils";
 import {
-  ISetting,
   getSchemaSegment,
   withBasePath,
   withoutBasePath,
-} from "metadata-utils";
+} from "../../../../metadata-utils/src/basePath";
 import { computed, onMounted, ref, watch } from "vue";
 import Client from "../../client/client";
 import { MenuItem } from "../../Interfaces/MenuItem";
@@ -310,7 +310,7 @@ onMounted(async () => {
   <DemoItem>
     <Molgenis
       :menuItems="[
-        { label: 'Home', href: '/' },
+        { label: 'Home', href: '../molgenis-components/' },
         { label: 'My search', href: 'http://google.com' },
         { label: 'My movies', href: 'http://youtube.com' },
       ]"
@@ -328,7 +328,7 @@ onMounted(async () => {
   <DemoItem>
     <Molgenis
       :menuItems="[
-        { label: 'Home', href: '/' },
+        { label: 'Home', href: '../molgenis-components/' },
         { label: 'My search', href: 'http://google.com' },
         { label: 'My movies', href: 'http://youtube.com' },
       ]"
@@ -345,7 +345,7 @@ onMounted(async () => {
   <DemoItem>
     <Molgenis
       :menuItems="[
-        { label: 'Home', href: '/' },
+        { label: 'Home', href: '../molgenis-components/' },
         { label: 'My search', href: 'http://google.com' },
         { label: 'My movies', href: 'http://youtube.com' },
       ]"

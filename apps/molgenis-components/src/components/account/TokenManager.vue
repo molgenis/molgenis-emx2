@@ -51,7 +51,8 @@
 </template>
 
 <script lang="ts">
-import { ISetting, withBasePath } from "metadata-utils";
+import { ISetting } from "metadata-utils";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 import { defineComponent } from "vue";
 import { request } from "../../client/client.js";
 import { IError } from "../../Interfaces/IError";

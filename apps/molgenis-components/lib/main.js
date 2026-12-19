@@ -148,8 +148,7 @@ import {
   getBasePath,
   getSchemaSegment,
   withBasePath,
-  withoutBasePath,
-} from "metadata-utils";
+} from "../../metadata-utils/src/basePath";
 
 import constants, { privacyConstants } from "../src/components/constants";
 
@@ -157,7 +156,6 @@ export {
   getBasePath,
   getSchemaSegment,
   withBasePath,
-  withoutBasePath,
   AggregateTable,
   ArrayInput,
   Breadcrumb,

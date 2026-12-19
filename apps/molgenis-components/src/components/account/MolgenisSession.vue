@@ -63,7 +63,8 @@ import { useCookies } from "vue3-cookies";
 import { defineComponent } from "vue";
 import { request } from "../../client/client.js";
 import { IErrorMessage, IResponse, ISession } from "./Interfaces";
-import { ISetting, withBasePath } from "metadata-utils";
+import { ISetting } from "metadata-utils";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 
 const { cookies } = useCookies();
 const query = `{
@@ -254,7 +255,7 @@ export default defineComponent({
 <docs>
 <template>
   <div>
-    <MolgenisSession class="bg-primary" v-model="session" graphql="/pet store/graphql"/>
+    <MolgenisSession class="bg-primary" v-model="session" graphql="../../pet store/graphql"/>
     <pre>session = {{ session }}</pre>
   </div>
 </template>

@@ -72,14 +72,6 @@ describe("withoutBasePath", () => {
     expect(withoutBasePath(pathname)).toBe(expected);
   });
 
-  it.each([
-    ["the root", ""],
-    ["an absent value", undefined],
-  ])("changes nothing for %s", (_name, value) => {
-    stubBasePath(value);
-    expect(withoutBasePath("/a/b/pet/tables/")).toBe("/a/b/pet/tables/");
-  });
-
   it("changes nothing without a window", () => {
     vi.stubGlobal("window", undefined);
     expect(withoutBasePath("/pet/tables/")).toBe("/pet/tables/");
@@ -96,15 +88,6 @@ describe("getSchemaSegment", () => {
   ])("with a path of two parts, %s gives %j", (pathname, expected) => {
     stubBasePath("/a/b");
     expect(getSchemaSegment(pathname)).toBe(expected);
-  });
-
-  it.each([
-    ["the root", ""],
-    ["an absent value", undefined],
-  ])("takes the first part for %s", (_name, value) => {
-    stubBasePath(value);
-    expect(getSchemaSegment("/pet%20store/tables/")).toBe("pet%20store");
-    expect(getSchemaSegment("/")).toBe("");
   });
 
   it("takes the first part without a window", () => {

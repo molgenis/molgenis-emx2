@@ -15,7 +15,7 @@ vi.mock("axios", () => ({
 }));
 
 afterEach(() => {
-  delete (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH;
+  delete window.MOLGENIS_BASE_PATH;
   vi.restoreAllMocks();
 });
 
@@ -26,7 +26,7 @@ describe("MolgenisSession sign-in link", () => {
     ["an absent value", undefined, "/_login?redirect="],
   ])("opens the sign-in URL for %s", async (_name, basePath, expected) => {
     if (basePath !== undefined) {
-      (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH = basePath;
+      window.MOLGENIS_BASE_PATH = basePath;
     }
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
 

@@ -34,7 +34,7 @@ export default {
         biobankSpotlight: {
           /* https://www.pexels.com/photo/close-up-of-microscope-256262/ as default image */
           backgroundStyle: `background: url("${withBasePath(
-            "/public_html/apps/directory/img/microscope.jpg"
+            "/apps/directory/img/microscope.jpg"
           )}");background-size: cover;height: 30rem;width: 50%;border-radius: 1rem; color: #fff;`,
           buttonClasses: "btn-primary",
           buttonStyle: "",

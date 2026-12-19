@@ -13,6 +13,10 @@ vi.mock("axios", () => ({
   post: vi.fn().mockResolvedValue({ data: { data: { _settings: [] } } }),
 }));
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("Molgenis component", () => {
   describe("rewriteHref", () => {
     test("simple app names such as 'tables' are rewritten as /schemaname/tables/", () => {
@@ -87,7 +91,7 @@ describe("Molgenis component", () => {
 
 describe("Molgenis component under a base path", () => {
   const setBasePath = (basePath: string | undefined) => {
-    (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH = basePath;
+    window.MOLGENIS_BASE_PATH = basePath;
   };
 
   afterEach(() => {

@@ -30,7 +30,7 @@ export default {
         pageHeader: {
           /* https://pixabay.com/illustrations/bacteria-illness-virus-infection-163711/ as default image */
           backgroundStyle: `background: url("${withBasePath(
-            "/public_html/apps/directory/img/bacteria.jpg"
+            "/apps/directory/img/bacteria.jpg"
           )}");background-size: cover;height: 30rem;width: 75%;border-radius: 1rem; color: #fff;`,
           linkStyle: "color: #fff;",
         },

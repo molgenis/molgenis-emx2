@@ -1,3 +1,9 @@
+declare global {
+  interface Window {
+    MOLGENIS_BASE_PATH?: string;
+  }
+}
+
 /**
  * The path that EMX2 is served from, such as "/a/b", or "" at the root.
  * The backend sets window.MOLGENIS_BASE_PATH in every index.html. It is absent in dev servers,
@@ -7,7 +13,7 @@ export function getBasePath(): string {
   if (typeof window === "undefined") {
     return "";
   }
-  return (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH ?? "";
+  return window.MOLGENIS_BASE_PATH ?? "";
 }
 
 /** Puts the base path before a URL that starts with a single "/". Other URLs stay as they are. */

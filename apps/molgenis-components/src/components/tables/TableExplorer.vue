@@ -402,12 +402,8 @@
 </style>
 
 <script lang="ts">
-import {
-  IColumn,
-  ISetting,
-  ITableMetaData,
-  withBasePath,
-} from "metadata-utils";
+import { IColumn, ISetting, ITableMetaData } from "metadata-utils";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 import Client from "../../client/client";
 import FilterSidebar from "../filters/FilterSidebar.vue";
 import FilterWells from "../filters/FilterWells.vue";

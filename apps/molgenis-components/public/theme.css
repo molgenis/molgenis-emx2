@@ -11759,8 +11759,8 @@ readers do not read off random characters that represent icons */
   font-style: normal;
   font-weight: 900;
   font-display: block;
-  src: url("../resources/webfonts/fa-solid-900.eot");
-  src: url("../resources/webfonts/fa-solid-900.eot?#iefix") format("embedded-opentype"), url("../resources/webfonts/fa-solid-900.woff2") format("woff2"), url("../resources/webfonts/fa-solid-900.woff") format("woff"), url("../resources/webfonts/fa-solid-900.ttf") format("truetype"), url("../resources/webfonts/fa-solid-900.svg#fontawesome") format("svg"); }
+  src: url("/apps/resources/webfonts/fa-solid-900.eot");
+  src: url("/apps/resources/webfonts/fa-solid-900.eot?#iefix") format("embedded-opentype"), url("/apps/resources/webfonts/fa-solid-900.woff2") format("woff2"), url("/apps/resources/webfonts/fa-solid-900.woff") format("woff"), url("/apps/resources/webfonts/fa-solid-900.ttf") format("truetype"), url("/apps/resources/webfonts/fa-solid-900.svg#fontawesome") format("svg"); }
 
 .fa,
 .fas {
@@ -11776,8 +11776,8 @@ readers do not read off random characters that represent icons */
   font-style: normal;
   font-weight: 400;
   font-display: block;
-  src: url("../resources/webfonts/fa-regular-400.eot");
-  src: url("../resources/webfonts/fa-regular-400.eot?#iefix") format("embedded-opentype"), url("../resources/webfonts/fa-regular-400.woff2") format("woff2"), url("../resources/webfonts/fa-regular-400.woff") format("woff"), url("../resources/webfonts/fa-regular-400.ttf") format("truetype"), url("../resources/webfonts/fa-regular-400.svg#fontawesome") format("svg"); }
+  src: url("/apps/resources/webfonts/fa-regular-400.eot");
+  src: url("/apps/resources/webfonts/fa-regular-400.eot?#iefix") format("embedded-opentype"), url("/apps/resources/webfonts/fa-regular-400.woff2") format("woff2"), url("/apps/resources/webfonts/fa-regular-400.woff") format("woff"), url("/apps/resources/webfonts/fa-regular-400.ttf") format("truetype"), url("/apps/resources/webfonts/fa-regular-400.svg#fontawesome") format("svg"); }
 
 .far {
   font-family: 'Font Awesome 5 Free';

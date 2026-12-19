@@ -3,7 +3,7 @@ import { mount } from "@vue/test-utils";
 import MolgenisMenu from "./MolgenisMenu.vue";
 
 const setBasePath = (basePath: string | undefined) => {
-  (window as { MOLGENIS_BASE_PATH?: string }).MOLGENIS_BASE_PATH = basePath;
+  window.MOLGENIS_BASE_PATH = basePath;
 };
 
 afterEach(() => {

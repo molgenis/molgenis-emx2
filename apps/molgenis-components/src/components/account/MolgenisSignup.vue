@@ -56,7 +56,7 @@ import LayoutModal from "../layout/LayoutModal.vue";
 import Spinner from "../layout/Spinner.vue";
 
 import { defineComponent } from "vue";
-import { withBasePath } from "metadata-utils";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 import { request } from "../../client/client";
 
 export default defineComponent({
