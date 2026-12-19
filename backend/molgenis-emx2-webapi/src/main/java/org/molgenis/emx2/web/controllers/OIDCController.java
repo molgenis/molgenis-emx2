@@ -9,6 +9,7 @@ import java.util.Optional;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Username;
+import org.molgenis.emx2.utils.BasePath;
 import org.molgenis.emx2.web.ApplicationCachePerUser;
 import org.molgenis.emx2.web.MolgenisSessionHandler;
 import org.molgenis.emx2.web.SecurityConfigFactory;
@@ -88,7 +89,7 @@ public class OIDCController {
     if (oidcProfile.isEmpty()) {
       logger.error("OIDC sign in failed, no profile found");
       ctx.status(500);
-      ctx.redirect("/");
+      ctx.redirect(BasePath.get() + "/");
       return;
     }
 
@@ -96,7 +97,7 @@ public class OIDCController {
     if (email == null || email.toString().isBlank()) {
       logger.error("OIDC sign in failed, email claim is empty");
       ctx.status(500);
-      ctx.redirect("/");
+      ctx.redirect(BasePath.get() + "/");
       return;
     }
 
@@ -113,11 +114,11 @@ public class OIDCController {
 
     if (requestedUrlList.isPresent()) {
       List<String> requestedUrl = (ArrayList<String>) requestedUrlList.get();
-      String location = (requestedUrl.size() == 1) ? requestedUrl.get(0) : "/";
+      String location = (requestedUrl.size() == 1) ? requestedUrl.get(0) : BasePath.get() + "/";
       logger.info("redirect using OIDC requested URL: {}", location);
       ctx.redirect(location);
     } else {
-      ctx.redirect("/");
+      ctx.redirect(BasePath.get() + "/");
     }
   }
 }

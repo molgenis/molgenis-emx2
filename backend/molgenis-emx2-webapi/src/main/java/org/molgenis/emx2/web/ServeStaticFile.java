@@ -8,6 +8,7 @@ import io.javalin.http.HttpStatus;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -17,15 +18,16 @@ import java.util.Objects;
 import org.eclipse.jetty.http.MimeTypes;
 import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.utils.BasePath;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 
 public final class ServeStaticFile {
 
-  private record AppsPath(boolean isFile, boolean isUi, String mimeType, String path) {
+  private record AppsPath(boolean isFile, boolean isUi, String mimeType, String path, String app) {
 
     public static AppsPath fromContext(Context ctx) {
       // Dissect the path, so we can check for the folder to serve from
-      String[] segments = ctx.path().split("/");
+      String[] segments = withoutBasePath(ctx.path()).split("/");
       List<String> parts = new ArrayList<>();
 
       for (String segment : segments) {
@@ -42,7 +44,16 @@ public final class ServeStaticFile {
         parts.set(0, "apps");
       }
       String path = String.join("/", parts);
-      return new AppsPath(isFile, isUi, mimeTypeOf(path), path);
+      String app = parts.size() > 1 ? parts.get(1) : "";
+      return new AppsPath(isFile, isUi, mimeTypeOf(path), path, app);
+    }
+
+    private static String withoutBasePath(String requestPath) {
+      String basePath = BasePath.get();
+      if (!basePath.isEmpty() && requestPath.startsWith(basePath)) {
+        return requestPath.substring(basePath.length());
+      }
+      return requestPath;
     }
   }
 
@@ -53,6 +64,7 @@ public final class ServeStaticFile {
   private static final String CUSTOM_APP_FOLDER = "custom-app/";
   private static final String INTERNAL_APP_FOLDER = "/public_html/";
   private static final String NOT_FOUND = "File not found: ";
+  private static final String INDEX_HTML = "/index.html";
 
   public static final String CUSTOM_APP_PATH =
       (String) EnvironmentProperty.getParameter(Constants.CUSTOM_APP_PATH, "", STRING);
@@ -86,13 +98,14 @@ public final class ServeStaticFile {
     }
   }
 
-  private static boolean tryServeJarApp(Context ctx, String potentialFile, String mimeType) {
+  private static boolean tryServeJarApp(
+      Context ctx, String potentialFile, String mimeType, String app) {
     String potentialJarFile = convertWindowsPathToJarPath(potentialFile);
 
     try (InputStream in = ServeStaticFile.class.getResourceAsStream(potentialJarFile)) {
       // App found inside the jar!
       if (in != null) {
-        send(ctx, in, mimeType);
+        send(ctx, in, mimeType, potentialJarFile.endsWith(INDEX_HTML) ? app : null);
         return true;
       }
     } catch (Exception internalNotFound) {
@@ -101,10 +114,15 @@ public final class ServeStaticFile {
     return false;
   }
 
-  private static boolean tryServeExternalApp(Context ctx, String potentialFile, String mimeType) {
+  private static boolean tryServeExternalApp(
+      Context ctx, String potentialFile, String mimeType, String app) {
 
     try (InputStream in = new FileInputStream(potentialFile)) {
-      send(ctx, in, mimeType);
+      send(
+          ctx,
+          in,
+          mimeType,
+          convertWindowsPathToJarPath(potentialFile).endsWith(INDEX_HTML) ? app : null);
       return true;
 
     } catch (Exception internalNotFound) {
@@ -124,7 +142,7 @@ public final class ServeStaticFile {
     String resourcePath = convertWindowsPathToJarPath(resolved.toString());
 
     try (InputStream in = ServeStaticFile.class.getResourceAsStream(resourcePath)) {
-      send(ctx, in, mimeTypeOf(resourcePath));
+      send(ctx, in, mimeTypeOf(resourcePath), null);
     } catch (Exception e) {
       ctx.status(404).result(NOT_FOUND + ctx.path());
     }
@@ -152,13 +170,14 @@ public final class ServeStaticFile {
 
     if (appsPath.isFile) {
       boolean internalRequestFound =
-          tryServeJarApp(ctx, requestedInternalFilePath, appsPath.mimeType);
+          tryServeJarApp(ctx, requestedInternalFilePath, appsPath.mimeType, appsPath.app);
       if (internalRequestFound) {
         return;
       }
     }
 
-    boolean internalFallbackFound = tryServeJarApp(ctx, internalFallbackFile, "text/html");
+    boolean internalFallbackFound =
+        tryServeJarApp(ctx, internalFallbackFile, "text/html", appsPath.app);
     if (internalFallbackFound) {
       return;
     }
@@ -187,13 +206,15 @@ public final class ServeStaticFile {
 
     if (appsPath.isFile) {
       boolean externalRequestFound =
-          tryServeExternalApp(ctx, requestedExternalFilePath.toString(), appsPath.mimeType);
+          tryServeExternalApp(
+              ctx, requestedExternalFilePath.toString(), appsPath.mimeType, appsPath.app);
       if (externalRequestFound) {
         return;
       }
     }
 
-    boolean externalFallbackFound = tryServeExternalApp(ctx, externalFallbackFile, "text/html");
+    boolean externalFallbackFound =
+        tryServeExternalApp(ctx, externalFallbackFile, "text/html", appsPath.app);
     if (externalFallbackFound) {
       return;
     }
@@ -210,7 +231,7 @@ public final class ServeStaticFile {
     return mimeType;
   }
 
-  private static void send(Context ctx, InputStream in, String mimeType) {
+  private static void send(Context ctx, InputStream in, String mimeType, String indexOfApp) {
     if (in == null) {
       ctx.status(404).result(NOT_FOUND + ctx.path());
       return;
@@ -222,7 +243,14 @@ public final class ServeStaticFile {
 
     try {
       ctx.header("Content-Type", mimeType);
-      ctx.result(ByteStreams.toByteArray(in));
+      byte[] content = ByteStreams.toByteArray(in);
+      String basePath = BasePath.get();
+      if (indexOfApp != null) {
+        content =
+            IndexHtml.fill(new String(content, StandardCharsets.UTF_8), basePath, indexOfApp)
+                .getBytes(StandardCharsets.UTF_8);
+      }
+      ctx.result(content);
     } catch (Exception e) {
       ctx.status(404).result(NOT_FOUND + ctx.path());
     }
