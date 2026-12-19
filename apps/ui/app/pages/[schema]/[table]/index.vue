@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  assertString,
+  toStringValue,
+} from "../../../../../tailwind-components/app/utils/typeUtils";
 import { computed, ref, useId } from "vue";
 import type {
   Crumb,
@@ -7,7 +11,7 @@ import type {
 } from "../../../../../tailwind-components/types/types";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
 import { useRoute, useRouter } from "#app/composables/router";
-import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
+import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
 import Message from "../../../../../tailwind-components/app/components/Message.vue";
 import { watch } from "vue";
@@ -29,8 +33,8 @@ import type { IRow } from "../../../../../metadata-utils/src/types";
 
 const route = useRoute();
 const router = useRouter();
-const schemaId = route.params.schema as string;
-const tableId = route.params.table as string;
+const schemaId = toStringValue(route.params.schema, "schema route parameter");
+const tableId = toStringValue(route.params.table, "table route parameter");
 
 useHead({ title: `${tableId} - ${schemaId}  - Molgenis` });
 
@@ -137,9 +141,9 @@ const currentBreadCrumb = computed(
 
 watch(tableSettings, handleSettingsUpdate, { deep: true });
 
-const { session } = await useSession(schemaId);
+const schemaPermissions = await useSchemaPermissions(schemaId);
 const { canView, canInsert, canUpdate, canDelete, isRowLevel, userRoles } =
-  useTablePermission(session, schemaId, tableId, tableMetadata.tableType);
+  useTablePermission(schemaPermissions, tableId, tableMetadata.tableType);
 const enableFilters = true;
 </script>
 <template>

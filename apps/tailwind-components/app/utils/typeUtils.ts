@@ -67,6 +67,20 @@ export function assertStringValue(
   return value;
 }
 
+export function assertString(
+  value: unknown,
+  name: string = "value"
+): asserts value is string {
+  if (typeof value !== "string") {
+    throw new Error(`Expected ${name} to be a string, but got ${typeof value}`);
+  }
+}
+
+export function toStringValue(value: unknown, name?: string): string {
+  assertString(value, name);
+  return value;
+}
+
 export function assertNumberValue(
   value: columnValue
 ): number | undefined | null {

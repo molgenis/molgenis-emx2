@@ -15,6 +15,7 @@ import Message from "../../../../tailwind-components/app/components/Message.vue"
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import TaskProgressModal from "../../../../tailwind-components/app/components/task/ProgressModal.vue";
 import Hyperlink from "../../../../tailwind-components/app/components/text/Hyperlink.vue";
+import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../tailwind-components/app/composables/useSession";
 import { useTask } from "../../../../tailwind-components/app/composables/useTask";
 import type { Crumb } from "../../../../tailwind-components/types/types";
@@ -46,17 +47,14 @@ const { data: schemaData, refresh: refreshSchema } =
     body: { query: `{_schema{id,label,tables{id,label,tableType}}}` },
   });
 
-const { session, isAdmin, tablePermissionsForSession } = await useSession(
-  schema
-);
-
-const roles = computed<string[]>(() => session.value?.roles?.[schema] ?? []);
+const { isAdmin } = await useSession();
+const { roles, tablePermissions } = await useSchemaPermissions(schema);
 
 const canUpload = computed(
   () =>
     isAdmin.value ||
     roles.value.includes("Editor") ||
-    tablePermissionsForSession.value.some(
+    tablePermissions.value.some(
       (permission) =>
         permission.canInsert || permission.canUpdate || permission.canDelete
     )
@@ -76,7 +74,7 @@ const visibleTables = computed<ITableMetaData[]>(() => {
   return tables.filter(
     (table) =>
       table.tableType === "ONTOLOGIES" ||
-      tablePermissionsForSession.value.some(
+      tablePermissions.value.some(
         (permission) => permission.id === table.id && permission.canView
       )
   );

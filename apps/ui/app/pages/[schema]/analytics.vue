@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assertString } from "../../../../tailwind-components/app/utils/typeUtils";
 import { useFetch } from "#app";
 import { definePageMeta } from "#imports";
 import { computed, ref, toRaw } from "vue";
@@ -19,7 +20,8 @@ definePageMeta({
   middleware: "admin-only",
 });
 const route = useRoute();
-const schema = route.params.schema as string;
+const schema = route.params.schema;
+assertString(schema, "schema route parameter");
 interface Trigger {
   name: string;
   cssSelector: string;

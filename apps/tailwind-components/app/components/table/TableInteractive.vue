@@ -473,7 +473,7 @@ interface Permissions {
                 <tr
                   v-if="rows"
                   v-for="row in rows"
-                  class="group h-13"
+                  class="group h-13 [&_button]:hover:bg-transparent"
                   :class="{
                     'hover:cursor-pointer':
                       permissions.canInsert ||
