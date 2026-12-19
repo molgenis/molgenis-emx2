@@ -16,7 +16,7 @@ import LandingSecondary from "../../components/landing/Secondary.vue";
 import LandingCardPrimary from "../../components/landing/CardPrimary.vue";
 import LandingCardSecondary from "../../components/landing/CardSecondary.vue";
 import { fetchOntology } from "../../composables/fetchOntology";
-import { ctaQueryFields, toLandingCards } from "../../utils/landingCtas";
+import { pickMainSettings, toLandingCards } from "../../utils/landingCtas";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import ShowMore from "../../../../tailwind-components/app/components/ShowMore.vue";
 
@@ -34,31 +34,24 @@ const cohortOnly = computed(() => {
   return routeSetting == "true" || config.public.cohortOnly;
 });
 
-const { data: catalogueType } = await useFetch<{
-  data?: { __type?: { fields: { name: string }[] } | null };
-}>(`/${schema}/graphql`, {
-  method: "POST",
-  key: "landing-catalogues-fields",
-  body: { query: '{__type(name:"Catalogues"){fields{name}}}' },
-});
-const catalogueColumns = (catalogueType.value?.data?.__type?.fields ?? []).map(
-  (field) => field.name
-);
-const ctaFields = ctaQueryFields(catalogueColumns);
-
-const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
+const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$ownSettingsFilter:CatalogueSettingsFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
         Catalogues(filter:$catalogueFilter) {
               id,
               acronym,
               name,
               description,
               logo {url}
-              ${ctaFields}
        }
-        ${
-          ctaFields
-            ? `MainCatalogue: Catalogues(filter:{mainCatalogue:{equals:true}}, orderby:{id:ASC}, limit:1) { ${ctaFields} }`
-            : ""
+        OwnSettings: CatalogueSettings(filter:$ownSettingsFilter) {
+          cta1 {name label definition}
+          cta2 {name label definition}
+          cta3 {name label definition}
+        }
+        MainSettings: CatalogueSettings(filter:{catalogue:{mainCatalogue:{equals:true}}}) {
+          catalogue {id}
+          cta1 {name label definition}
+          cta2 {name label definition}
+          cta3 {name label definition}
         }
         Variables_agg(filter:$variablesFilter) {
           count
@@ -77,11 +70,8 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesF
           design{name}
           count
         }
-        ${
-          ctaFields
-            ? "Type_groupBy: Collections_groupBy(filter:$collectionsFilter) { type{name} count }"
-            : ""
-        }
+        Type_groupBy: Collections_groupBy(filter:$collectionsFilter) { type{name} count }
+        RwdType_groupBy: Collections_groupBy(filter:$collectionsFilter) { rwdType{name} count }
         Subpopulations_agg(filter:{resource: $subpopulationsCollectionFilter}) {
           count
         }
@@ -103,6 +93,10 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesF
           value
         }
       }`;
+
+const ownSettingsFilter = scoped
+  ? { catalogue: { id: { equals: catalogueRouteParam } } }
+  : undefined;
 
 const catalogueFilter = scoped
   ? { id: { equals: catalogueRouteParam } }
@@ -141,6 +135,7 @@ const { data, error } = await useFetch(`/${schema}/graphql`, {
     query,
     variables: {
       catalogueFilter,
+      ownSettingsFilter,
       collectionsFilter,
       subpopulationsCollectionFilter: scoped
         ? {
@@ -271,36 +266,41 @@ function loadOntologyTerms(tableId: string): Promise<IOntologyRespItem[]> {
 }
 
 const { data: ontologyTerms } = await useAsyncData<
-  [IOntologyRespItem[], IOntologyRespItem[]]
+  [IOntologyRespItem[], IOntologyRespItem[], IOntologyRespItem[]]
 >("landing-cta-ontologies", () =>
-  ctaFields
-    ? Promise.all([
-        loadOntologyTerms("ResourceTypes"),
-        loadOntologyTerms("CatalogueCTAs"),
-      ])
-    : Promise.resolve([[], []])
+  Promise.all([
+    loadOntologyTerms("ResourceTypes"),
+    loadOntologyTerms("RWDTypes"),
+    loadOntologyTerms("CatalogueCTAs"),
+  ])
 );
-const [resourceTypes, ctaTerms] = ontologyTerms.value ?? [[], []];
+const [resourceTypes, rwdTypes, ctaTerms] = ontologyTerms.value ?? [[], [], []];
+
+const countsByName = (
+  groups: { count: number; [column: string]: unknown }[] | undefined,
+  column: string
+): Record<string, number> =>
+  Object.fromEntries(
+    (groups ?? []).map((group) => [
+      (group[column] as { name: string } | undefined)?.name,
+      group.count,
+    ])
+  );
 
 const landingCards = computed(() =>
   toLandingCards({
     catalogueId: catalogueRouteParam,
-    own: network.value,
-    main: data.value.data?.MainCatalogue?.[0],
+    own: data.value.data?.OwnSettings?.[0],
+    main: pickMainSettings(data.value.data?.MainSettings ?? []),
     resourceTypes,
+    rwdTypes,
     ctaTerms,
     counts: {
       collections: data.value.data?.Collections_agg?.count ?? 0,
       networks: data.value.data?.Networks_agg?.count ?? 0,
       variables: data.value.data?.Variables_agg?.count ?? 0,
-      byType: Object.fromEntries(
-        (data.value.data?.Type_groupBy ?? []).map(
-          (group: { type?: { name: string }; count: number }) => [
-            group.type?.name,
-            group.count,
-          ]
-        )
-      ),
+      byType: countsByName(data.value.data?.Type_groupBy, "type"),
+      byRwdType: countsByName(data.value.data?.RwdType_groupBy, "rwdType"),
     },
     singleMode: !!cohortOnly.value,
   })

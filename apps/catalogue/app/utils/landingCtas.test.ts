@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { conditionsFromPathQuery, mergeWithPageDefaults } from "./filterUtils";
 import {
-  ctaQueryFields,
+  pickMainSettings,
   toLandingCards,
   type ILandingCtaInput,
 } from "./landingCtas";
-import type { IFilter } from "../../interfaces/types";
+import { collectionsPageFilters } from "./collectionsFilters";
 
 const term = (
   name: string,
@@ -15,12 +15,14 @@ const term = (
 
 const base: ILandingCtaInput = {
   catalogueId: "LifeCycle",
-  resourceTypes: [{ name: "Cohort study" }, { name: "Databank" }],
+  resourceTypes: [{ name: "Cohort study" }, { name: "Registry" }],
+  rwdTypes: [{ name: "Databank" }, { name: "Data source" }],
   counts: {
     collections: 5,
     networks: 2,
     variables: 7,
-    byType: { "Cohort study": 3, Databank: 0 },
+    byType: { "Cohort study": 3, Registry: 0 },
+    byRwdType: { Databank: 4 },
   },
   singleMode: false,
 };
@@ -153,12 +155,31 @@ describe("toLandingCards term mapping", () => {
     });
   });
 
-  it("a type the backend omits for 0 rows still shows with count 0", () => {
+  it("an RWD types term links to the filtered collections with its RWD type count", () => {
     const card = toLandingCards({
       ...base,
-      counts: { ...base.counts, byType: {} },
-      own: { cta1: term("Databank") },
+      own: { cta1: term("Databank", "Databanks", "A body of data") },
     })[0];
+    expect(card).toEqual({
+      kind: "link",
+      title: "Databanks",
+      description: "A body of data",
+      callToAction: "Databanks",
+      image: "image-link",
+      link:
+        "/LifeCycle/collections?conditions=" +
+        encodeURIComponent(
+          '[{"id":"rwdType","conditions":[{"name":"Databank"}]}]'
+        ),
+      count: 4,
+    });
+  });
+
+  it.each([
+    ["Registry", "a Resource types term"],
+    ["Data source", "an RWD types term"],
+  ])("%s, absent from the counts, still shows with count 0 (%s)", (name) => {
+    const card = toLandingCards({ ...base, own: { cta1: term(name) } })[0];
     expect(card).toMatchObject({ kind: "link", count: 0 });
   });
 
@@ -169,29 +190,24 @@ describe("toLandingCards term mapping", () => {
     });
   });
 
-  it("the type link sets the type filter of the collections page", () => {
-    const card = one("Cohort study");
+  it.each([
+    ["Cohort study", "type"],
+    ["Databank", "rwdType"],
+  ])("the %s link sets the %s filter of the collections page", (name, id) => {
+    const card = one(name);
     if (card?.kind !== "link") throw new Error("expected a link card");
     const conditions = conditionsFromPathQuery(
       new URL(card.link, "http://x").searchParams.get("conditions") ?? ""
     );
-    const template: IFilter[] = [
-      {
-        id: "type",
-        config: {
-          label: "Collection type",
-          type: "ONTOLOGY",
-          ontologyTableId: "ResourceTypes",
-          ontologySchema: "CatalogueOntologies",
-          columnId: "type",
-        },
-        conditions: [],
-      },
-    ];
-    const filters = mergeWithPageDefaults(template, conditions);
-    expect(filters.find((f) => f.id === "type")).toMatchObject({
-      conditions: [{ name: "Cohort study" }],
+    const filters = mergeWithPageDefaults(collectionsPageFilters(), conditions);
+    expect(filters.find((f) => f.id === id)).toMatchObject({
+      conditions: [{ name }],
     });
+    expect(
+      filters
+        .filter((f) => "conditions" in f && f.conditions.length)
+        .map((f) => f.id)
+    ).toEqual([id]);
   });
 });
 
@@ -239,21 +255,20 @@ describe("toLandingCards default terms", () => {
   });
 });
 
-describe("ctaQueryFields", () => {
-  const columns = (...names: string[]) => names;
-  it("selects the three slots when all columns exist", () => {
-    const fields = ctaQueryFields(
-      columns("id", "cta1", "cta2", "cta3", "name")
-    );
-    for (const slot of ["cta1", "cta2", "cta3"]) {
-      expect(fields).toContain(`${slot} {name label definition}`);
-    }
+describe("pickMainSettings", () => {
+  const row = (id: string, cta1?: string) => ({
+    catalogue: { id },
+    cta1: cta1 ? term(cta1) : undefined,
   });
   it.each([
-    ["none", columns("id", "name")],
-    ["only some", columns("id", "cta1", "cta3")],
-    ["no columns at all", []],
-  ])("is empty when the columns are missing: %s", (_name, cols) => {
-    expect(ctaQueryFields(cols)).toBe("");
+    ["none", [], undefined],
+    ["one row", [row("a", "Networks")], { cta1: term("Networks") }],
+    [
+      "several, unsorted: the lowest catalogue id",
+      [row("c", "Variables"), row("a", "Networks"), row("b", "Collections")],
+      { cta1: term("Networks") },
+    ],
+  ])("%s", (_name, rows, expected) => {
+    expect(pickMainSettings(rows)).toEqual(expected);
   });
 });

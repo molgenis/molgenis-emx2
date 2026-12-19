@@ -38,7 +38,7 @@ const generalDesign: IDefinitionListItem[] = [
       : undefined,
   },
   {
-    label: "RWD type",
+    label: "Registry or health record type",
     content: props.resource.registryOrHealthRecordType
       ? props.resource.registryOrHealthRecordType
           .map((type: INameObject) => type?.name)

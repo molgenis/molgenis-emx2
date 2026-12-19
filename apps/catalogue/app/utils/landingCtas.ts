@@ -1,17 +1,23 @@
-import type { ICatalogues, IOntologyNode } from "../../interfaces/catalogue";
+import type {
+  ICatalogueSettings,
+  IOntologyNode,
+} from "../../interfaces/catalogue";
 
-type CtaSlots = Pick<ICatalogues, "cta1" | "cta2" | "cta3">;
+type CtaSlots = Pick<ICatalogueSettings, "cta1" | "cta2" | "cta3">;
+type SettingsRow = CtaSlots & { catalogue: { id: string } };
 
 export interface ILandingCtaInput {
   catalogueId: string;
   own?: CtaSlots;
   main?: CtaSlots;
   resourceTypes: Pick<IOntologyNode, "name">[];
+  rwdTypes: Pick<IOntologyNode, "name">[];
   counts: {
     collections: number;
     networks: number;
     variables: number;
     byType: Record<string, number>;
+    byRwdType: Record<string, number>;
   };
   singleMode: boolean;
   ctaTerms?: Pick<IOntologyNode, "name" | "label" | "definition">[];
@@ -114,17 +120,20 @@ function toCard(term: Term, input: ILandingCtaInput): LandingCard {
         external: true,
       };
   }
+  const filtered = (filterId: string, count: Record<string, number>) => ({
+    kind: "link" as const,
+    ...text,
+    image: "image-link",
+    link: `/${catalogueId}/collections?conditions=${encodeURIComponent(
+      JSON.stringify([{ id: filterId, conditions: [{ name: term.name }] }])
+    )}`,
+    count: count[term.name] ?? 0,
+  });
   if (input.resourceTypes.some((type) => type.name === term.name)) {
-    const conditions = [{ id: "type", conditions: [{ name: term.name }] }];
-    return {
-      kind: "link",
-      ...text,
-      image: "image-link",
-      link: `/${catalogueId}/collections?conditions=${encodeURIComponent(
-        JSON.stringify(conditions)
-      )}`,
-      count: counts.byType[term.name] ?? 0,
-    };
+    return filtered("type", counts.byType);
+  }
+  if (input.rwdTypes.some((type) => type.name === term.name)) {
+    return filtered("rwdType", counts.byRwdType);
   }
   return { kind: "error", message: `Unknown CTA option ${term.name}` };
 }
@@ -136,11 +145,13 @@ export function toLandingCards(input: ILandingCtaInput): LandingCard[] {
     .filter((card) => !(hideEmpty && card.kind === "link" && !card.count));
 }
 
-const CTA_SLOTS = ["cta1", "cta2", "cta3"];
-
-export function ctaQueryFields(columnNames: string[]): string {
-  const hasAll = CTA_SLOTS.every((slot) => columnNames.includes(slot));
-  return hasAll
-    ? CTA_SLOTS.map((slot) => `${slot} {name label definition}`).join(" ")
-    : "";
+export function pickMainSettings(rows: SettingsRow[]): CtaSlots | undefined {
+  const first = [...rows].sort((a, b) =>
+    a.catalogue.id < b.catalogue.id
+      ? -1
+      : a.catalogue.id > b.catalogue.id
+      ? 1
+      : 0
+  )[0];
+  return first && { cta1: first.cta1, cta2: first.cta2, cta3: first.cta3 };
 }
