@@ -563,8 +563,12 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
                         .filter(ref -> !ref.isOverlapping())
                         .map(
                             ref ->
-                                "${" + pk.getName() + "." + String.join(".", ref.getPath()) + "}")
-                    : Stream.of("${" + pk.getName() + "}"))
+                                "${"
+                                    + pk.getIdentifier()
+                                    + "."
+                                    + String.join(".", ref.getPath())
+                                    + "}")
+                    : Stream.of("${" + pk.getIdentifier() + "}"))
         .collect(Collectors.joining(" "));
   }
 

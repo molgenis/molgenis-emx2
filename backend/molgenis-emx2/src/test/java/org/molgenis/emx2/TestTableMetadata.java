@@ -228,6 +228,21 @@ class TestTableMetadata {
   }
 
   @Test
+  void rowLabelTemplateUsesColumnIdentifiersNotNames() {
+    SchemaMetadata schema = new SchemaMetadata("Schema");
+    schema.create(table("Resources", column("first id").setType(ColumnType.STRING).setKey(1)));
+    schema.create(
+        table(
+            "Contacts",
+            column("the resource").setType(ColumnType.REF).setRefTable("Resources").setKey(1),
+            column("first name").setType(ColumnType.STRING).setKey(1)));
+
+    assertEquals(
+        "${theResource.firstId} ${firstName}",
+        schema.getTableMetadata("Contacts").getRowLabelTemplate());
+  }
+
+  @Test
   void rowLabelTemplateForKeyReferenceThatCannotBeResolvedThrows() {
     SchemaMetadata schema = new SchemaMetadata();
     schema.create(
