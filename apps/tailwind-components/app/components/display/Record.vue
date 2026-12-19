@@ -21,7 +21,6 @@ import type {
 } from "../../../types/record";
 import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
-import { NESTED_LIST_LIMIT } from "../../utils/deriveRecordQuery";
 import { recordTitle } from "../../utils/recordTitle";
 import { equalsFilter, nestedRecordLink } from "../../utils/recordPath";
 import fetchMetadata from "../../composables/fetchMetadata";
@@ -191,9 +190,7 @@ const lists = computed(() => {
         schemaId: list.schemaId,
         tableId: list.tableId,
         filter: list.filter,
-        pageSize: NESTED_LIST_LIMIT,
         titleTemplate: column.refLabel ?? column.refLabelDefault,
-        titleHeader: column.label,
         linkTo: listLink(column, list.target),
         rowClick: rowClick(column),
       };

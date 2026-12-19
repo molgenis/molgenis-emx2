@@ -115,11 +115,24 @@ export function titleText(row: unknown, template: string): string {
       "fields",
       "__tag",
       "__fill",
+      "__row",
       "with (fields) { return __tag`" + template + "`; }"
-    )(fields, emptyForNull, titleText).trim();
+    )(fields, emptyForNull, titleText, row).trim();
   } catch {
     return "";
   }
+}
+
+// Each row takes the first template that gives it text.
+export function firstTemplate(templates: (string | undefined)[]): string {
+  const given = templates.filter((template): template is string => !!template);
+  return given.length > 1
+    ? "${" +
+        given
+          .map((template) => "__fill(__row, " + JSON.stringify(template) + ")")
+          .join(" || ") +
+        "}"
+    : given[0] ?? "";
 }
 
 function emptyForNull(strings: TemplateStringsArray, ...values: unknown[]) {

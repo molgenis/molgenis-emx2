@@ -14,7 +14,6 @@ export interface RecordList extends Partial<ITitle> {
   schemaId: string;
   tableId: string;
   filter: Record<string, unknown>;
-  pageSize: number;
   linkTo?: (row: IRow) => string;
   rowClick?: (row: IRow) => void;
 }

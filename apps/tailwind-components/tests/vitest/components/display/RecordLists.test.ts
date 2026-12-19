@@ -14,7 +14,6 @@ import RecordsCards from "../../../../app/components/display/records/Cards.vue";
 import RecordsList from "../../../../app/components/display/records/List.vue";
 import RecordsLinks from "../../../../app/components/display/records/Links.vue";
 import RecordsBullets from "../../../../app/components/display/records/Bullets.vue";
-import { NESTED_LIST_LIMIT } from "../../../../app/utils/deriveRecordQuery";
 import type { ColumnDisplay } from "../../../../../metadata-utils/src/types";
 
 enableAutoUnmount(afterEach);
@@ -202,10 +201,7 @@ describe("DisplayRecord nested lists", () => {
       refSchemaId: "test-schema",
       display: "LIST",
     };
-    const names = Array.from(
-      { length: NESTED_LIST_LIMIT + 5 },
-      (_, index) => `Bird ${index}`
-    );
+    const names = Array.from({ length: 15 }, (_, index) => `Bird ${index}`);
     mount(DisplayRecord, {
       props: {
         columns: [nameColumn, friendsColumn],

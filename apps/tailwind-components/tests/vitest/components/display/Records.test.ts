@@ -220,6 +220,43 @@ describe("Records.vue", () => {
       }
     );
 
+    it.each(["TABLE", "CARDS", "LIST", "LINKS", "BULLETS"] as const)(
+      "in %s, a row with an empty TITLE value takes the row label, and can still be opened",
+      async (display) => {
+        fetchTableMetadataMock.mockResolvedValue({
+          id: "pet",
+          label: "Pets",
+          rowLabelTemplate: "${name}",
+          columns: [
+            nameColumn,
+            {
+              id: "nick",
+              label: "Nick",
+              columnType: "STRING",
+              display: "TITLE",
+            },
+          ],
+        });
+        fetchTableDataMock.mockResolvedValue({
+          rows: [{ name: "Bird 0", nick: "Tweety" }, { name: "Bird 1" }],
+          count: 2,
+        });
+        const wrapper = mount(Records, {
+          props: {
+            schemaId: "test-schema",
+            tableId: "pet",
+            display,
+            rowClick: () => {},
+          },
+        });
+        await flushPromises();
+
+        expect(
+          wrapper.findAll("button").map((button) => button.text())
+        ).toEqual(["Tweety", "Bird 1"]);
+      }
+    );
+
     it("titles each row with the caller's label over the table's own, and with a TITLE column over both", async () => {
       const table = {
         id: "pet",

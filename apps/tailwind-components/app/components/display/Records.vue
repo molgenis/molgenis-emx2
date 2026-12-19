@@ -5,6 +5,7 @@ import type { IColumn, IRow } from "../../../../metadata-utils/src/types";
 import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
 import {
   resolveDisplay,
+  firstTemplate,
   titleOfColumns,
   type ITitle,
 } from "../../utils/displayUtils";
@@ -136,17 +137,19 @@ const { data, error } = useAsyncData(
 
 const fetchedColumns = computed(() => data.value?.columns ?? []);
 
-// Before the table has loaded there are no rows to title.
-const title = computed<ITitle>(
-  () =>
-    titleOfColumns(fetchedColumns.value) ??
-    (props.titleTemplate
-      ? {
-          titleTemplate: props.titleTemplate,
-          titleHeader: props.titleHeader ?? "",
-        }
-      : data.value?.tableTitle) ?? { titleTemplate: "", titleHeader: "" }
-);
+const title = computed<ITitle>(() => {
+  const column = titleOfColumns(fetchedColumns.value);
+  const table = data.value?.tableTitle;
+  return {
+    titleTemplate: firstTemplate([
+      column?.titleTemplate,
+      props.titleTemplate,
+      table?.titleTemplate,
+    ]),
+    titleHeader:
+      column?.titleHeader ?? props.titleHeader ?? table?.titleHeader ?? "",
+  };
+});
 
 const resolvedDisplay = computed(() => resolveDisplay(fetchedColumns.value));
 

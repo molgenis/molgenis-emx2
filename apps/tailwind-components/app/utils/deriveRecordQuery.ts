@@ -5,8 +5,6 @@ import {
   type ITableMetaData,
 } from "../../../metadata-utils/src/types";
 
-export const NESTED_LIST_LIMIT = 10;
-
 const FILE_FRAGMENT = "{ id, size, filename, extension, url }";
 
 export function deriveRecordQuery(
