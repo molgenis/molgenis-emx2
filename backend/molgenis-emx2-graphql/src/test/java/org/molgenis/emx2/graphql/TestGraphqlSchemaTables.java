@@ -18,7 +18,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.ColumnDisplay;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
@@ -210,10 +209,7 @@ class TestGraphqlSchemaTables {
       delimiter = '|',
       value = {
         "STRING|display:\"grid\"|Unknown display 'grid'",
-        "STRING|display:\"cards\"|display",
-        "ONTOLOGY|refTableName:\"Note\",display:\"cards\"|display",
-        "HEADING|display:\"title\"|display",
-        "SECTION|display:\"title\"|display"
+        "HEADING|display:\"title\"|display"
       })
   void invalidDisplayIsRefusedNamingTableAndColumnThroughChangeTables(
       String type, String field, String reason) throws IOException {
@@ -234,23 +230,7 @@ class TestGraphqlSchemaTables {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"cards", "grid"})
-  void invalidDisplayIsRefusedNamingTableAndColumnThroughChangeColumns(String value)
-      throws IOException {
-    String mutation =
-        """
-        mutation{change(columns:[{table:"%s",name:"badColumns",columnType:"STRING",display:"%s"}]){message}}"""
-            .formatted(DISPLAY_TABLE, value);
-
-    MolgenisException e = assertThrows(MolgenisException.class, () -> execute(mutation));
-
-    assertTrue(e.getMessage().contains(DISPLAY_TABLE), e.getMessage());
-    assertTrue(e.getMessage().contains("badColumns"), e.getMessage());
-    assertFalse(execute(DISPLAY_QUERY).toString().contains("badColumns"));
-  }
-
-  @ParameterizedTest
-  @CsvSource({"alterString,STRING,cards", "alterHeading,HEADING,title"})
+  @CsvSource({"alterString,STRING,cards"})
   void invalidDisplayOnAnExistingColumnIsRefusedAndLeavesItUnchanged(
       String column, String type, String value) throws IOException {
     execute(

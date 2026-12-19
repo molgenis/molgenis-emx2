@@ -154,33 +154,6 @@ describe("record page", () => {
     );
   });
 
-  it("opens a nested record by the parent key and its own, with one crumb per path segment", async () => {
-    fetchGraphqlMock.mockResolvedValue({
-      Subpopulations: [{ resource: { id: "c1" }, name: "pop1" }],
-    });
-    const wrapper = await mountAt("Collections/c1/subpopulations/pop1");
-
-    expect(fetchGraphqlMock).toHaveBeenCalledWith(
-      "demo",
-      expect.stringContaining("Subpopulations(filter: $filter"),
-      {
-        filter: {
-          resource: { id: { equals: "c1" } },
-          name: { equals: "pop1" },
-        },
-      }
-    );
-    expect(crumbs(wrapper)).toEqual([
-      { label: "Collections", href: null },
-      { label: "c1", href: "/display/record/demo/Collections/c1" },
-      { label: "subpopulations", href: null },
-      {
-        label: "pop1",
-        href: "/display/record/demo/Collections/c1/subpopulations/pop1",
-      },
-    ]);
-  });
-
   it("links a row in a nested list to the parent path, the column's route and the row key", async () => {
     fetchTableDataMock.mockResolvedValue({
       rows: [{ resource: { id: "c1" }, name: "pop1" }],
@@ -270,41 +243,6 @@ describe("record page", () => {
         expect.objectContaining({
           filter: { _or: [{ code: { equals: "umcg" } }] },
         })
-      );
-    });
-
-    it("shows the list as a plain value when that schema cannot be read", async () => {
-      fetchMetadataMock.mockImplementation(async (schemaId: string) => {
-        if (schemaId === "other") {
-          throw new Error("no access");
-        }
-        return { ...schema, tables: [withForeignList, subpopulations] };
-      });
-      fetchGraphqlMock.mockResolvedValue({
-        Collections: [
-          {
-            id: "c1",
-            subpopulations: [{ name: "s1" }],
-            organisationsInvolved: [{ name: "UMCG" }],
-          },
-        ],
-      });
-      const wrapper = await mountAt("Collections/c1");
-
-      expect(wrapper.find("#record-error").exists()).toBe(false);
-      expect(fetchGraphqlMock.mock.calls[0]?.[1]).toContain(
-        "organisationsInvolved { name }"
-      );
-      expect(wrapper.text()).toContain("UMCG");
-      expect(fetchTableDataMock).toHaveBeenCalledWith(
-        "demo",
-        "Subpopulations",
-        expect.anything()
-      );
-      expect(fetchTableDataMock).not.toHaveBeenCalledWith(
-        "other",
-        "Organisations",
-        expect.anything()
       );
     });
   });

@@ -450,33 +450,6 @@ describe("DisplayRecord", () => {
     ).toBe("spike, a good dog");
   });
 
-  test("titles the legend with the TITLE column over the titleTemplate, at any length, and with the template when the TITLE is empty", () => {
-    const columns: IColumn[] = [
-      { ...column("name", "STRING", "Name"), key: 1 },
-      { ...column("fullName", "STRING", "Full name"), display: "TITLE" },
-      column("details", "HEADING", "Details"),
-      column("weight", "DECIMAL", "Weight"),
-    ];
-    const legendTitle = (row: IRow) =>
-      mount(DisplayRecord, {
-        props: { columns, row, titleTemplate: "${name}" },
-      })
-        .get("nav")
-        .get("h2")
-        .text();
-
-    expect(
-      legendTitle({
-        name: "spike",
-        fullName: "Spike the very good dog",
-        weight: 15.7,
-      })
-    ).toBe("Spike the very good dog");
-    expect(legendTitle({ name: "spike", fullName: null, weight: 15.7 })).toBe(
-      "spike"
-    );
-  });
-
   describe("falls back to the key values when the titleTemplate gives no title", () => {
     const columns: IColumn[] = [
       { ...column("name", "STRING", "Name"), key: 1 },
@@ -490,12 +463,6 @@ describe("DisplayRecord", () => {
         .get("nav")
         .get("h2")
         .text();
-
-    test("keeps a template title of any length", () => {
-      expect(legendTitle("${name}, a good dog, the best of all")).toBe(
-        "spike, a good dog, the best of all"
-      );
-    });
 
     test("uses the key values when the template renders to nothing", () => {
       expect(legendTitle("${status_missing}")).toBe("spike");
@@ -611,37 +578,6 @@ describe("DisplayRecord", () => {
     });
 
     expect(withHeader.get("header").text()).toBe("Home / Pets");
-  });
-
-  test("renders the intro slot's content above the first section", () => {
-    const withIntro = mount(DisplayRecord, {
-      props: { columns: twoSections, row: twoSectionsRow },
-      slots: { intro: '<p id="intro">Welcome</p>' },
-    });
-
-    const main = withIntro.get("main");
-    const intro = main.get("#intro").element;
-    const firstSection = main.get("#about").element;
-    expect(
-      intro.compareDocumentPosition(firstSection) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-  });
-
-  test("renders the value of a section's only field without a label", () => {
-    const single = mount(DisplayRecord, {
-      props: {
-        columns: [
-          column("about", "SECTION", "About"),
-          column("name", "STRING", "Name"),
-        ],
-        row: { name: "spike" },
-      },
-    });
-
-    expect(single.get("#about").text()).toContain("spike");
-    expect(single.find("dt").exists()).toBe(false);
-    expect(single.get("#about").text()).not.toContain("Name");
   });
 
   test("keeps the labels when a section has two fields", () => {

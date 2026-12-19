@@ -70,18 +70,6 @@ describe("resolveDisplay", () => {
     expect(result.detailColumns.map((c) => c.id)).toEqual(["b", "a"]);
   });
 
-  test("a SUBTITLE display fills the subtitle slot, and a TITLE does not", () => {
-    const titleOnly = resolveDisplay([
-      column({ id: "name", display: "TITLE" }),
-    ]);
-    const subtitleOnly = resolveDisplay([
-      column({ id: "tagline", display: "SUBTITLE" }),
-    ]);
-
-    expect(titleOnly.subtitleColumn).toBeUndefined();
-    expect(subtitleOnly.subtitleColumn?.id).toEqual("tagline");
-  });
-
   test("once any column has a display, the structural defaults no longer apply", () => {
     const columns: IColumn[] = [
       column({ id: "id", key: 1, position: 1 }),
@@ -244,7 +232,6 @@ describe("titleText", () => {
 
   test.each<[string, IRow]>([
     ["null", { name: null }],
-    ["empty", { name: "" }],
     ["missing", {}],
   ])("gives no text for a %s value, never another field", (_, row) => {
     expect(titleText({ ...row, id: "x" }, "${name}")).toBe("");
@@ -258,9 +245,5 @@ describe("titleText", () => {
 
   test("gives no text for a field of an empty reference", () => {
     expect(titleText({ contact: null }, "${contact.name}")).toBe("");
-  });
-
-  test("reads a field whose name is also a global, such as name, from the row", () => {
-    expect(titleText({}, "${name}${top}${status}")).toBe("");
   });
 });

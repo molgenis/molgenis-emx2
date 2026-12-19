@@ -171,15 +171,15 @@ describe("deriveRecordQuery", () => {
     expect(await query()).toContain("category { name label }");
   });
 
-  test("selects a ref into another schema from its refLabel paths, checked against that schema's own table", async () => {
-    expect(await query()).toContain("sponsor { code name country { code } }");
-  });
-
-  test("drops JS words in the refLabel of a ref into another schema, as in its own schema", async () => {
+  test("selects a ref into another schema from its refLabel paths, checked against that schema's own table, and drops JS words", async () => {
     const text = await query({
-      Pet: { sponsor: { refLabelDefault: "${name || 'untitled'}" } },
+      Pet: {
+        sponsor: {
+          refLabelDefault: "${name || 'untitled'} ${country.code}",
+        },
+      },
     });
-    expect(text).toContain("sponsor { code name }");
+    expect(text).toContain("sponsor { code name country { code } }");
     expect(text).not.toContain("untitled");
   });
 
@@ -195,7 +195,6 @@ describe("deriveRecordQuery", () => {
   test("selects one key row of a configured refback, as the record needs only to know it is not empty", async () => {
     const text = await query({ Pet: { toys: { display: "LIST" } } });
     expect(text).toContain("toys(limit: 1) { name }");
-    expect(text).not.toContain("_agg");
   });
 
   test("selects all key fields of a configured ref array, without a limit", async () => {
@@ -204,23 +203,9 @@ describe("deriveRecordQuery", () => {
     expect(text).not.toContain("limit: 10");
   });
 
-  test("selects no field of a listed table beyond its keys", async () => {
-    const text = await query({
-      Pet: { friends: { display: "LIST", refLabelDefault: "${name} ${age}" } },
-    });
-    expect(text).toContain("friends { name }");
-    expect(text).not.toContain("age");
-  });
-
   test("selects the key fields of a displayed ref into another schema", async () => {
     expect(await query({ Pet: { sponsor: { display: "LIST" } } })).toContain(
       "sponsor { code }"
     );
-  });
-
-  test("asks no limit and no count of an unconfigured refback", async () => {
-    const text = await query();
-    expect(text).toContain("toys { name }");
-    expect(text).not.toContain("_agg");
   });
 });

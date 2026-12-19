@@ -2,7 +2,11 @@ package org.molgenis.emx2.sql;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.molgenis.emx2.*;
 
 class SqlTableMetadataTest {
@@ -21,8 +25,17 @@ class SqlTableMetadataTest {
     assertEquals("Drop column non-existent failed: column does not exist", exception.getMessage());
   }
 
-  @Test
-  void givenDisplayOnStringColumn_whenCreatingTable_thenThrowNamingTableAndColumn() {
+  static Stream<Arguments> refusedDisplays() {
+    return Stream.of(
+        Arguments.of("shown", ColumnType.STRING, ColumnDisplay.CARDS),
+        Arguments.of("attachment", ColumnType.FILE, ColumnDisplay.TITLE),
+        Arguments.of("section", ColumnType.HEADING, ColumnDisplay.TITLE));
+  }
+
+  @ParameterizedTest
+  @MethodSource("refusedDisplays")
+  void givenInvalidDisplay_whenCreatingTable_thenThrowNamingTableAndColumn(
+      String column, ColumnType type, ColumnDisplay display) {
     Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(SCHEMA_NAME);
 
     MolgenisException exception =
@@ -31,29 +44,11 @@ class SqlTableMetadataTest {
             () ->
                 schema.create(
                     TableMetadata.table("displayTable")
-                        .add(Column.column("shown").setDisplay(ColumnDisplay.CARDS))));
+                        .add(Column.column(column, type).setDisplay(display))));
 
-    assertTrue(exception.getMessage().contains("displayTable.shown"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("displayTable." + column), exception.getMessage());
+    assertTrue(exception.getMessage().contains(display.toString()), exception.getMessage());
     assertNull(schema.getTable("displayTable"));
-  }
-
-  @Test
-  void givenTitleDisplayOnFileColumn_whenCreatingTable_thenThrowNamingTableAndColumn() {
-    Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(SCHEMA_NAME);
-
-    MolgenisException exception =
-        assertThrows(
-            MolgenisException.class,
-            () ->
-                schema.create(
-                    TableMetadata.table("fileTitle")
-                        .add(
-                            Column.column("attachment", ColumnType.FILE)
-                                .setDisplay(ColumnDisplay.TITLE))));
-
-    assertTrue(exception.getMessage().contains("fileTitle.attachment"), exception.getMessage());
-    assertTrue(exception.getMessage().contains("FILE"), exception.getMessage());
-    assertNull(schema.getTable("fileTitle"));
   }
 
   @Test

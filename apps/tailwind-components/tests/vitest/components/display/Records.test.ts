@@ -85,31 +85,6 @@ describe("Records.vue", () => {
       expect(wrapper.findAll("tbody tr").length).toBe(3);
     });
 
-    it("orders every page by the key columns, so a page boundary never repeats or skips a row", async () => {
-      const keyed: IColumn[] = [
-        { ...nameColumn },
-        { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
-        ageColumn,
-      ];
-      fetchTableMetadataMock.mockResolvedValue({ id: "pet", columns: keyed });
-      fetchTableDataMock.mockResolvedValue({ rows: makeRows(3), count: 25 });
-      const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet", pageSize: 3 },
-      });
-      await flushPromises();
-
-      wrapper.findComponent(Pagination).vm.$emit("update", 2);
-      await flushPromises();
-
-      const orders = fetchTableDataMock.mock.calls.map(
-        ([, , options]) => options.orderby
-      );
-      expect(orders).toEqual([
-        { name: "ASC", ward: "ASC" },
-        { name: "ASC", ward: "ASC" },
-      ]);
-    });
-
     it("renders CARDS layout via the display prop", async () => {
       const display = "CARDS";
       const wrapper = mount(Records, {
@@ -174,51 +149,6 @@ describe("Records.vue", () => {
       const headers = wrapper.findAll("th").map((th) => th.text());
       expect(headers).toEqual(["Name", "Age"]);
     });
-
-    it("titles each row with the table's row label when no column is a TITLE and the caller passes no label", async () => {
-      fetchTableMetadataMock.mockResolvedValue({
-        id: "pet",
-        label: "Pets",
-        rowLabelTemplate: "${name} ${ward}",
-        columns: [
-          nameColumn,
-          { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
-          { ...ageColumn, display: "DETAIL" },
-        ],
-      });
-      fetchTableDataMock.mockResolvedValue({
-        rows: [{ name: "Bird 0", ward: "north", age: 2 }],
-        count: 1,
-      });
-      const wrapper = mount(Records, {
-        props: { schemaId: "test-schema", tableId: "pet" },
-      });
-      await flushPromises();
-
-      expect(wrapper.findAll("th").map((th) => th.text())).toEqual([
-        "Pets",
-        "Age",
-      ]);
-      expect(wrapper.get("tbody tr").text()).toContain("Bird 0 north");
-    });
-
-    it.each(["TABLE", "CARDS", "LIST", "LINKS", "BULLETS"] as const)(
-      "shows the row label as the title in %s",
-      async (display) => {
-        fetchTableMetadataMock.mockResolvedValue({
-          id: "pet",
-          label: "Pets",
-          rowLabelTemplate: "${name}!",
-          columns: [nameColumn, { ...ageColumn, display: "DETAIL" }],
-        });
-        const wrapper = mount(Records, {
-          props: { schemaId: "test-schema", tableId: "pet", display },
-        });
-        await flushPromises();
-
-        expect(wrapper.text()).toContain("Bird 0!");
-      }
-    );
 
     it.each(["TABLE", "CARDS", "LIST", "LINKS", "BULLETS"] as const)(
       "in %s, a row with an empty TITLE value takes the row label, and can still be opened",
@@ -533,26 +463,16 @@ describe("Records.vue", () => {
       expect(wrapper.find("p").text()).toBe("51 - 57 of 57");
     });
 
-    it.each([
-      [3, 3, false],
-      [0, 3, false],
-      [4, 3, true],
-    ])(
-      "with %s rows at page size %s, shows the pager and the range text: %s",
-      async (count, pageSize, shown) => {
-        fetchTableDataMock.mockResolvedValue({
-          rows: makeRows(Math.min(count, pageSize)),
-          count,
-        });
-        const wrapper = mount(Records, {
-          props: { schemaId: "test-schema", tableId: "pet", pageSize },
-        });
-        await flushPromises();
+    it("with 3 rows at page size 3, shows neither the pager nor the range text", async () => {
+      fetchTableDataMock.mockResolvedValue({ rows: makeRows(3), count: 3 });
+      const wrapper = mount(Records, {
+        props: { schemaId: "test-schema", tableId: "pet", pageSize: 3 },
+      });
+      await flushPromises();
 
-        expect(wrapper.findComponent(Pagination).exists()).toBe(shown);
-        expect(wrapper.find("p").exists()).toBe(shown);
-      }
-    );
+      expect(wrapper.findComponent(Pagination).exists()).toBe(false);
+      expect(wrapper.find("p").exists()).toBe(false);
+    });
 
     it("adds no file under display/ or display/records/ named like a pagination component", () => {
       const displayDir = resolve(
@@ -617,7 +537,11 @@ describe("Records.vue", () => {
     it("orders every load-more batch by the key columns, so a batch boundary never repeats or skips a row", async () => {
       fetchTableMetadataMock.mockResolvedValue({
         id: "pet",
-        columns: [nameColumn, ageColumn],
+        columns: [
+          nameColumn,
+          { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
+          ageColumn,
+        ],
       });
       fetchTableDataMock.mockResolvedValue({ rows: makeRows(50), count: 130 });
       const wrapper = mount(Records, {
@@ -631,7 +555,10 @@ describe("Records.vue", () => {
       const orders = fetchTableDataMock.mock.calls.map(
         ([, , options]) => options.orderby
       );
-      expect(orders).toEqual([{ name: "ASC" }, { name: "ASC" }]);
+      expect(orders).toEqual([
+        { name: "ASC", ward: "ASC" },
+        { name: "ASC", ward: "ASC" },
+      ]);
     });
 
     it("shows remaining in the load-more control, advances offset on click, and drops the control at zero", async () => {

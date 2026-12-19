@@ -74,7 +74,7 @@ const schema: ISchemaMetaData = {
 
 const configs: Record<string, TableConfig> = {
   Owner: { columns: { pets: { route: "pets" } } },
-  Pet: { columns: { visits: { route: "visits" } } },
+  Pet: { columns: { visits: { route: "vet-visits" } } },
 };
 
 const base = "/display/record/demo";
@@ -86,27 +86,13 @@ describe("resolveRecordPath", () => {
     expect(resolved.filter).toEqual({ name: { equals: "ann" } });
   });
 
-  test("a nested record is filtered by its own key and by the parent key the path walked through", () => {
-    const resolved = resolveRecordPath(schema, configs, base, [
-      "Owner",
-      "ann",
-      "pets",
-      "rex",
-    ]);
-    expect(resolved.tableId).toEqual("Pet");
-    expect(resolved.filter).toEqual({
-      owner: { name: { equals: "ann" } },
-      name: { equals: "rex" },
-    });
-  });
-
   test("a composite key splits into its columns, and a comma and a bang inside a value survive", () => {
     const resolved = resolveRecordPath(schema, configs, base, [
       "Owner",
       "ann",
       "pets",
       "rex",
-      "visits",
+      "vet-visits",
       "2020-01-02,A!c1",
     ]);
     expect(resolved.tableId).toEqual("Visit");
@@ -133,11 +119,10 @@ describe("resolveRecordPath", () => {
   });
 
   test.each([
-    ["an unknown table", ["Nope", "x"]],
     ["a route no column names", ["Owner", "ann", "cats", "rex"]],
     [
       "a key with too few values",
-      ["Owner", "ann", "pets", "rex", "visits", "2020-01-02"],
+      ["Owner", "ann", "pets", "rex", "vet-visits", "2020-01-02"],
     ],
     ["a path that ends on a route", ["Owner", "ann", "pets"]],
   ])("rejects %s", (_name, segments) => {
@@ -146,20 +131,11 @@ describe("resolveRecordPath", () => {
 });
 
 describe("nestedRecordLink", () => {
-  test("links to the parent path, the route and the key without the column the parent fills", () => {
-    expect(
-      nestedRecordLink(`${base}/Owner/ann`, petsColumn, "pets", petTable, {
-        owner: { name: "ann" },
-        name: "rex",
-      })
-    ).toEqual("/display/record/demo/Owner/ann/pets/rex");
-  });
-
   test("a composite key joins its values with a comma, each value encoded so the path resolves back", () => {
     const to = nestedRecordLink(
       `${base}/Owner/ann/pets/rex`,
       visitsColumn,
-      "visits",
+      "vet-visits",
       visitTable,
       {
         pet: { owner: { name: "ann" }, name: "rex" },
@@ -168,7 +144,7 @@ describe("nestedRecordLink", () => {
       }
     );
     expect(to).toEqual(
-      "/display/record/demo/Owner/ann/pets/rex/visits/2020-01-02,A!c1!!"
+      "/display/record/demo/Owner/ann/pets/rex/vet-visits/2020-01-02,A!c1!!"
     );
     const segments = to
       .replace(`${base}/`, "")

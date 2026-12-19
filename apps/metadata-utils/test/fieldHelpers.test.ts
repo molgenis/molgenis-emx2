@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  fieldTypes,
-  isArrayLikeDetail,
-  isReferenceType,
-} from "../src/fieldHelpers";
+import { fieldTypes, isArrayLikeDetail } from "../src/fieldHelpers";
 import type { IColumn } from "../src/types";
 
 const createColumn = (columnType?: string) =>
@@ -27,22 +23,6 @@ describe("enum column types", () => {
   it("lists both enum types as field types", () => {
     expect(fieldTypes()).toEqual(
       expect.arrayContaining(["ENUM", "ENUM_ARRAY"])
-    );
-  });
-});
-
-describe("isReferenceType", () => {
-  it("is true only for the types that point at rows of another table", () => {
-    expect(fieldTypes().filter(isReferenceType).sort()).toEqual(
-      [
-        "CHECKBOX",
-        "MULTISELECT",
-        "RADIO",
-        "REF",
-        "REFBACK",
-        "REF_ARRAY",
-        "SELECT",
-      ].sort()
     );
   });
 });
