@@ -38,6 +38,25 @@ class SqlTableMetadataTest {
   }
 
   @Test
+  void givenTitleDisplayOnFileColumn_whenCreatingTable_thenThrowNamingTableAndColumn() {
+    Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(SCHEMA_NAME);
+
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () ->
+                schema.create(
+                    TableMetadata.table("fileTitle")
+                        .add(
+                            Column.column("attachment", ColumnType.FILE)
+                                .setDisplay(ColumnDisplay.TITLE))));
+
+    assertTrue(exception.getMessage().contains("fileTitle.attachment"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("FILE"), exception.getMessage());
+    assertNull(schema.getTable("fileTitle"));
+  }
+
+  @Test
   void givenDisplayOnEachReferenceFlavour_whenCreatingTable_thenAcceptedExceptOntology() {
     Schema schema = TestDatabaseFactory.getTestDatabase().dropCreateSchema(SCHEMA_NAME);
     schema.create(TableMetadata.table("target").add(Column.column("id").setPkey()));

@@ -245,7 +245,10 @@ example as cards on the page of another record.
 | `detail`      | a field in the detail of the row       |
 | `hidden`      | nothing, on the record page or in a list |
 
-When more than one column has the display `title`, the first by position is the title.
+When more than one column has the display `title`, the first by position is the title. A row
+whose `title` value is empty, or a row of a table with no `title` column, takes the reference
+label of the list it is in, or else its key. A column of many values, such as a `ref_array`, is
+not used as the title.
 
 When any column of a table has one of these values other than `hidden`, a row of that table in
 a list shows only those columns. A table that sets only `hidden` keeps the default columns, without
@@ -265,8 +268,8 @@ the column show as a section in that layout, with the column label as its title.
 | `links`   | a link for each row              |
 | `bullets` | a bulleted list of the row names |
 
-An unknown value, or a layout value on a column that is not a reference, is an error that
-names the table and the column.
+An unknown value, a layout value on a column that is not a reference, or `title` on a `file`
+column is an error that names the table and the column.
 
 ## Cross-references
 

@@ -412,6 +412,8 @@ public final class SqlColumnExecutor {
       }
     } else if (display != null && c.isHeading()) {
       problem = "display " + display + " cannot be set on a " + type + " column";
+    } else if (display == ColumnDisplay.TITLE && type == FILE) {
+      problem = "display " + display + " cannot be set on a " + type + " column";
     }
     if (problem != null) {
       throw new MolgenisException(
