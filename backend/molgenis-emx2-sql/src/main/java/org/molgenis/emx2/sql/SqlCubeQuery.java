@@ -1090,6 +1090,7 @@ public class SqlCubeQuery extends QueryBean {
         final StringBuilder fanFrom = new StringBuilder();
         final Map<String, String> fanKeys = new LinkedHashMap<>();
         boolean sets;
+        boolean repeats;
       }
 
       private String classColumn(Stages stages, String alias, String expression) {
@@ -1233,7 +1234,7 @@ public class SqlCubeQuery extends QueryBean {
           fanSelect.add(stages.fanKeys.get(key.alias) + " as " + q(key.alias));
         }
         String fan =
-            "select distinct "
+            (grouped && !stages.repeats && leveled.isEmpty() ? "select " : "select distinct ")
                 + String.join(COLUMN_SEPARATOR, fanSelect)
                 + " from "
                 + q("cls")
@@ -1317,6 +1318,7 @@ public class SqlCubeQuery extends QueryBean {
           String raw =
               classColumn(stages, key.alias + "_raw", q(node.alias, item.column.getName()));
           stages.sets = true;
+          stages.repeats = true;
           stages.fanFrom.append(nullSafeUnnest(raw, q("u" + key.alias), UNNEST_VALUE));
           stages.fanKeys.put(key.alias, ownKey(node, key, column -> raw));
           return;
@@ -1336,6 +1338,7 @@ public class SqlCubeQuery extends QueryBean {
       private void list(Node parent, Node list, Stages stages) {
         stages.sets = true;
         if (list.access() == Access.ARRAY) {
+          stages.repeats = true;
           String array =
               classColumn(
                   stages,
@@ -1369,12 +1372,6 @@ public class SqlCubeQuery extends QueryBean {
           tupleNames.addAll(carried());
         }
         List<String> names = tupleNames.stream().map(SqlCubeQuery::q).toList();
-        String textKey =
-            "concat_ws(chr(1)"
-                + names.stream()
-                    .map(name -> ", coalesce(b." + name + "::text, chr(2))")
-                    .collect(Collectors.joining())
-                + ")";
         Relation relation = relation(list);
         Join join = join(list, "x");
         int width = join.up().size();
@@ -1382,30 +1379,31 @@ public class SqlCubeQuery extends QueryBean {
         for (int i = 0; i < width; i++) {
           up.add(q(UP + i));
         }
+        String code =
+            names.isEmpty()
+                ? "1"
+                : "dense_rank() over (order by " + String.join(COLUMN_SEPARATOR, names) + ")";
         stages.ctes.add(
             mem
                 + " as materialized (select b.*, "
-                + textKey
-                + " as tk from ("
+                + code
+                + " as tid from ("
                 + relation.text()
                 + ") as b)");
         stages.ctes.add(
             tup
-                + " as materialized (select row_number() over (order by x.tk) as tid, x.* from"
-                + " (select distinct tk"
+                + " as materialized (select distinct tid"
                 + names.stream().map(name -> ", " + name).collect(Collectors.joining())
                 + " from "
                 + mem
-                + ") as x)");
+                + ")");
         stages.ctes.add(
             sig
                 + " as materialized (select "
                 + String.join(COLUMN_SEPARATOR, up.stream().map(name -> "m." + name).toList())
-                + ", array_agg(distinct t.tid order by t.tid) as tids from "
+                + ", array_agg(distinct m.tid order by m.tid) as tids from "
                 + mem
-                + " as m join "
-                + tup
-                + " as t on t.tk = m.tk group by "
+                + " as m group by "
                 + String.join(
                     COLUMN_SEPARATOR,
                     IntStream.rangeClosed(1, width).mapToObj(String::valueOf).toList())
@@ -1463,6 +1461,7 @@ public class SqlCubeQuery extends QueryBean {
        * A list whose key sits on a row of the class: the class holds the key, the fan looks it up.
        */
       private void keyed(Node parent, Node list, Stages stages) {
+        stages.repeats = true;
         Join join =
             join(
                 list,
