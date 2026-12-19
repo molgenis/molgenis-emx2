@@ -70,6 +70,8 @@ public final class Constants {
   public static final String MOLGENIS_ADMIN_PW = "MOLGENIS_ADMIN_PW";
   public static final String MOLGENIS_INSTANCE_ID = "MOLGENIS_INSTANCE_ID";
   public static final String MOLGENIS_CUBE_WORK_MEM_MB = "MOLGENIS_CUBE_WORK_MEM_MB";
+  public static final String MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS =
+      "MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS";
 
   public static final String IS_OIDC_ENABLED = "isOidcEnabled";
   public static final String MOLGENIS_OIDC_CLIENT_ID = "MOLGENIS_OIDC_CLIENT_ID";

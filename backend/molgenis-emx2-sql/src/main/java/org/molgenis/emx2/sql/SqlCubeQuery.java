@@ -7,6 +7,7 @@ import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.rowNumber;
 import static org.jooq.impl.DSL.using;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_WORK_MEM_MB;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 
@@ -47,6 +48,8 @@ import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
+import org.molgenis.emx2.PermissionEvaluator;
+import org.molgenis.emx2.Query;
 import org.molgenis.emx2.QueryBean;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.Row;
@@ -90,6 +93,7 @@ public class SqlCubeQuery extends QueryBean {
   private static final int MAX_SPLIT = 4;
   static final int MAX_BRANCHES = 300;
   private static final int DEFAULT_WORK_MEM_MB = 256;
+  private static final int DEFAULT_MAX_TIMEOUT_SECONDS = 600;
   private static final long NANOS_PER_SECOND = 1_000_000_000L;
   private static final String RANK_PREFIX = "o_";
   private static final String KEY_RANK = "key_rank";
@@ -132,11 +136,48 @@ public class SqlCubeQuery extends QueryBean {
 
   private final SqlSchemaMetadata schema;
   private final String tableName;
+  private int timeoutSeconds = SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS;
 
   public SqlCubeQuery(SqlSchemaMetadata schema, String tableName) {
     super(tableName + CUBE_SUFFIX);
     this.schema = schema;
     this.tableName = tableName;
+  }
+
+  @Override
+  public Query timeout(int seconds) {
+    timeoutSeconds = seconds;
+    return this;
+  }
+
+  /** Anyone may lower the limit; raising it takes Manager or admin, and never past the maximum. */
+  private void checkTimeout() {
+    int maximum =
+        (Integer)
+            EnvironmentProperty.getParameter(
+                MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS, DEFAULT_MAX_TIMEOUT_SECONDS, INT);
+    if (timeoutSeconds < 1) {
+      throw new MolgenisException("Cube timeout must be at least 1 second");
+    }
+    if (timeoutSeconds > maximum) {
+      throw new MolgenisException(
+          "Cube timeout of "
+              + timeoutSeconds
+              + " seconds is above the maximum of "
+              + maximum
+              + " seconds this server allows");
+    }
+    if (timeoutSeconds > SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS
+        && !PermissionEvaluator.canManage(schema.getDatabase().getSchema(schema.getName()))) {
+      throw new MolgenisException(
+          "Cube timeout of "
+              + timeoutSeconds
+              + " seconds is above the default of "
+              + SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS
+              + " seconds and needs the role Manager of schema "
+              + schema.getName()
+              + " or admin");
+    }
   }
 
   /**
@@ -196,6 +237,7 @@ public class SqlCubeQuery extends QueryBean {
 
   @Override
   public String retrieveJSON() {
+    checkTimeout();
     Plan plan = null;
     try {
       plan = new Plan(tableMetadata());
@@ -229,7 +271,7 @@ public class SqlCubeQuery extends QueryBean {
         "Cube on "
             + tableName
             + " did not finish within "
-            + SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS
+            + timeoutSeconds
             + " seconds while it was planned. Add a filter to the cube, or split it per group: run"
             + " one cube per value of a dimension.");
   }
@@ -248,8 +290,7 @@ public class SqlCubeQuery extends QueryBean {
    * hash aggregate there, and without a list step it only takes good join plans away.
    */
   private List<Result<Record>> fetch(List<ResultQuery<Record>> units, boolean sortOff) {
-    long deadline =
-        System.nanoTime() + SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS * NANOS_PER_SECOND;
+    long deadline = System.nanoTime() + timeoutSeconds * NANOS_PER_SECOND;
     if (((SqlDatabase) schema.getDatabase()).inTx()) {
       return fetchAll(null, units, deadline);
     }
@@ -2432,7 +2473,7 @@ public class SqlCubeQuery extends QueryBean {
           "Cube on "
               + tableName
               + " did not finish within "
-              + SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS
+              + timeoutSeconds
               + " seconds. List steps in the query: "
               + (steps.isEmpty() ? "none" : String.join(", ", steps))
               + "."

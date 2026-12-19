@@ -767,6 +767,25 @@ In this case, `not_equals` compares against the primary key (`name` for Pet).
 }
 ```
 
+### Cube time limit
+
+A `<table>_cube` field counts distinct rows per group. It stops after 10 seconds and says why.
+Its `timeout` argument sets another limit, in whole seconds.
+
+```graphql
+{
+  Pet_cube(timeout: 60) {
+    _count
+    category { name }
+  }
+}
+```
+
+- Anyone may set a limit of 10 seconds or less.
+- A limit above 10 seconds needs the role Manager of the schema, or admin. A user with a lower role gets an error that names the role. The engine never lowers the limit without telling you.
+- No limit may exceed the server maximum, 600 seconds by default. The system administrator sets it with the environment variable `MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS`. A larger value gets an error that gives the maximum.
+- The timeout error names the limit that applied.
+
 ### Fragments
 
 To simplify common queries, the API provides GraphQL fragments for each table. These fragments automatically expand to include all fields of the table.

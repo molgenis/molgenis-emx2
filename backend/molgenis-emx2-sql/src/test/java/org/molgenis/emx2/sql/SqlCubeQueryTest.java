@@ -68,6 +68,7 @@ class SqlCubeQueryTest {
   private static final String AGGREGATOR_USER = "SqlCubeQueryTestAggregator";
   private static final String EXISTS_USER = "SqlCubeQueryTestExists";
   private static final String MIXED_USER = "SqlCubeQueryTestMixed";
+  private static final String MANAGER_USER = "SqlCubeQueryTestManager";
   private static final String REFUSED = "REFUSED";
   private static final String NAME = "name";
   private static final String SEX = "sex";
@@ -90,7 +91,8 @@ class SqlCubeQueryTest {
           AGGREGATOR_USER,
           EXISTS_USER,
           THINGS_ONLY_USER,
-          MIXED_USER
+          MIXED_USER,
+          MANAGER_USER
         }) {
       if (!database.hasUser(new Username(user))) {
         database.addUser(new Username(user));
@@ -135,6 +137,8 @@ class SqlCubeQueryTest {
             row("id", "E1", "born", "2001-01-01", "period", "2001-01-01", "era", "2001-01-01"),
             row("id", "E2", "born", "2020-01-01", "period", "2020-01-01", "era", "2010-01-01"));
     schema.addMember(new Username(COUNTER), "Count");
+    schema.addMember(new Username(VIEWER_USER), "Viewer");
+    schema.addMember(new Username(MANAGER_USER), "Manager");
     createKeys();
     createOperators();
     createInheritanceAcrossSchemas();
@@ -244,6 +248,53 @@ class SqlCubeQueryTest {
     schema.getTable("Special").insert(row(NAME, "s1", "grade", "x", "flag", "hot"));
     schema.addMember(new Username(VIEWER_USER), "Viewer");
     schema.addMember(new Username(EXISTS_USER), "Exists");
+  }
+
+  private static String timeoutAs(String user, int seconds) {
+    try {
+      database.setActiveUser(new Username(user));
+      return database
+          .getSchema(SCHEMA_NAME)
+          .cube(PATIENTS)
+          .select(s(COUNT))
+          .timeout(seconds)
+          .retrieveJSON();
+    } catch (MolgenisException e) {
+      return REFUSED + ": " + e.getMessage();
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  @Test
+  void timeoutAboveTheDefault_needsManagerOrAdmin_andNeverExceedsTheServerMaximum() {
+    String expected = "{\"Patients_cube\":[{\"_count\":2}]}";
+    assertEquals(expected, timeoutAs(VIEWER_USER, 5));
+    String viewerRefused = timeoutAs(VIEWER_USER, 60);
+    assertTrue(
+        viewerRefused.startsWith(REFUSED) && viewerRefused.contains("Manager"), viewerRefused);
+    assertEquals(expected, timeoutAs(MANAGER_USER, 60));
+    assertEquals(expected, timeoutAs("admin", 60));
+    String aboveMaximum = timeoutAs(MANAGER_USER, 601);
+    assertTrue(aboveMaximum.startsWith(REFUSED) && aboveMaximum.contains("600"), aboveMaximum);
+    assertTrue(timeoutAs(VIEWER_USER, 0).startsWith(REFUSED));
+  }
+
+  @Test
+  void cubeThatTimesOut_namesTheLimitThatApplied() {
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () ->
+                database.tx(
+                    tx -> {
+                      Query query =
+                          tx.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT)).timeout(2);
+                      ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
+                      query.retrieveJSON();
+                    }));
+    assertTrue(
+        exception.getMessage().contains("did not finish within 2 seconds"), exception.getMessage());
   }
 
   private static String jsonAs(

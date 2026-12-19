@@ -10,6 +10,7 @@ import static org.molgenis.emx2.graphql.GraphqlExecutor.convertExecutionResultTo
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -24,6 +25,7 @@ import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.datamodels.test.CrossSchemaReferenceExample;
+import org.molgenis.emx2.sql.SqlDatabase;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class TestGraphqlCube {
@@ -40,6 +42,8 @@ class TestGraphqlCube {
   private static final String ROOT_ONLY_ROLE = "RootOnly";
   private static final String COUNTER = "TestGraphqlCubeCounter";
   private static final String NO_LEVEL_ROLE = "NoLevel";
+  private static final String TIMEOUT_VIEWER = "TestGraphqlCubeTimeoutViewer";
+  private static final String TIMEOUT_MANAGER = "TestGraphqlCubeTimeoutManager";
   private static final String CUBE_PATIENTS = "Patients_cube";
   private static final String COUNT = "_count";
   private static final String SEARCH_ARGUMENT = "search";
@@ -952,6 +956,57 @@ class TestGraphqlCube {
             execute(
                 filterGraphql,
                 "{Participants_cube{_count diagnoses(level:1){name parent{name}}}}"));
+  }
+
+  private static String cubeTimeoutAs(String user, int seconds) throws IOException {
+    try {
+      database.setActiveUser(new Username(user));
+      GraphqlExecutor executor = new GraphqlExecutor(database.getSchema(SCHEMA_NAME));
+      return execute(executor, "{Patients_cube(timeout:" + seconds + "){_count}}").toString();
+    } catch (MolgenisException e) {
+      return "REFUSED: " + e.getMessage();
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  @Test
+  void timeoutArgument_isFreeBelowTheDefault_needsManagerAbove_andStopsAtTheServerMaximum()
+      throws IOException {
+    Schema schema = database.getSchema(SCHEMA_NAME);
+    database.setUserPassword(new Username(TIMEOUT_VIEWER), TIMEOUT_VIEWER);
+    database.setUserPassword(new Username(TIMEOUT_MANAGER), TIMEOUT_MANAGER);
+    schema.addMember(new Username(TIMEOUT_VIEWER), "Viewer");
+    schema.addMember(new Username(TIMEOUT_MANAGER), "Manager");
+    String expected = "{\"Patients_cube\":[{\"_count\":4}]}";
+    assertEquals(expected, cubeTimeoutAs(TIMEOUT_VIEWER, 5));
+    String viewerRefused = cubeTimeoutAs(TIMEOUT_VIEWER, 60);
+    assertTrue(
+        viewerRefused.startsWith("REFUSED") && viewerRefused.contains("Manager"), viewerRefused);
+    assertEquals(expected, cubeTimeoutAs(TIMEOUT_MANAGER, 60));
+    String aboveMaximum = cubeTimeoutAs(TIMEOUT_MANAGER, 601);
+    assertTrue(aboveMaximum.startsWith("REFUSED") && aboveMaximum.contains("600"), aboveMaximum);
+  }
+
+  @Test
+  void cubeThatTimesOut_namesTheLimitOfTheTimeoutArgument() {
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () ->
+                database.tx(
+                    tx -> {
+                      ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
+                      try {
+                        execute(
+                            new GraphqlExecutor(tx.getSchema(SCHEMA_NAME)),
+                            "{Patients_cube(timeout:2){_count}}");
+                      } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                      }
+                    }));
+    assertTrue(
+        exception.getMessage().contains("did not finish within 2 seconds"), exception.getMessage());
   }
 
   @Test

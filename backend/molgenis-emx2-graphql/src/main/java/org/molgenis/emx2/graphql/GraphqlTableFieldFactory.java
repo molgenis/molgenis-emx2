@@ -48,6 +48,7 @@ public class GraphqlTableFieldFactory {
           .field(
               GraphQLFieldDefinition.newFieldDefinition().name("url").type(Scalars.GraphQLString))
           .build();
+  private static final String TIMEOUT = "timeout";
   private static final String CUBE_ORDERBY_SUFFIX = "_cubeOrderby";
   private static final String LEVEL_ARGUMENT = "level";
   private static final GraphQLObjectType CUBE_DATE_RANGE =
@@ -325,7 +326,8 @@ public class GraphqlTableFieldFactory {
                     .type(getTableFilterInputType(table))
                     .build())
             .argument(GraphQLArgument.newArgument().name(LIMIT).type(Scalars.GraphQLInt).build())
-            .argument(GraphQLArgument.newArgument().name(OFFSET).type(Scalars.GraphQLInt).build());
+            .argument(GraphQLArgument.newArgument().name(OFFSET).type(Scalars.GraphQLInt).build())
+            .argument(GraphQLArgument.newArgument().name(TIMEOUT).type(Scalars.GraphQLInt).build());
     if (grant.isViewer()) {
       field.argument(
           GraphQLArgument.newArgument().name(SEARCH).type(Scalars.GraphQLString).build());
@@ -537,6 +539,10 @@ public class GraphqlTableFieldFactory {
       q.select(
           convertCubeSelection(table.getMetadata(), dataFetchingEnvironment.getSelectionSet()));
       applyCommonArguments(q, table.getMetadata(), dataFetchingEnvironment);
+      Integer timeout = dataFetchingEnvironment.getArgument(TIMEOUT);
+      if (timeout != null) {
+        q.timeout(timeout);
+      }
       Object orderBy = dataFetchingEnvironment.getArgument(ORDERBY);
       if (orderBy != null) {
         q.orderBy(convertCubeOrderBy(table.getMetadata(), orderBy));
