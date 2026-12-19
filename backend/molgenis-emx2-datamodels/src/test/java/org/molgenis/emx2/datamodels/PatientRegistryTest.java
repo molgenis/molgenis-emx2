@@ -15,6 +15,6 @@ public class PatientRegistryTest extends TestLoaders {
 
   @Test
   void testPatientRegistryLoader() {
-    assertEquals(61, patientRegistry.getTableNames().size());
+    assertEquals(62, patientRegistry.getTableNames().size());
   }
 }
