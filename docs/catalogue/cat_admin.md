@@ -152,6 +152,8 @@ The page no longer reads the settings that start with `CATALOGUE_LANDING_`, cont
 2. Copy the `_CTA` value into the `label` of the term, and the `_TEXT` value into the `definition`. The label is both the card title and the button text.
 3. Delete the setting.
 
+A later reload of `Catalogue CTAs.csv` overwrites the `label` and `definition` of these terms without a warning. Copy your wording back after each reload.
+
 This works whether or not any catalogue has a `Catalogue settings` row: the default buttons read the same terms.
 
 #### The server has several catalogues and wants the same buttons on all of them
@@ -182,9 +184,9 @@ Before 9.5.0 the model had no `RWD type`. Set `RWD type` to `Data source` or `Da
 
 `CATALOGUE_LANDING_DESIGN_TEXT`
 
-`CATALOGUE_LANDING_SUBCOHORTS_LABEL`
+`CATALOGUE_LANDING_SUBPOPULATIONS_LABEL`
 
-`CATALOGUE_LANDING_SUBCOHORTS_TEXT`
+`CATALOGUE_LANDING_SUBPOPULATIONS_TEXT`
 
 #### description
 
@@ -198,8 +200,8 @@ Labels and descriptive texts for the information cards on the landing page
 - `CATALOGUE_LANDING_SAMPLES_TEXT`: "The cumulative number of participants with samples collected of all datasets combined."
 - `CATALOGUE_LANDING_DESIGN_LABEL`: "Longitudinal"
 - `CATALOGUE_LANDING_DESIGN_TEXT`: "Percentage of longitudinal datasets. The remaining datasets are cross-sectional"
-- `CATALOGUE_LANDING_SUBCOHORTS_LABEL`: "Subcohorts"
-- `CATALOGUE_LANDING_SUBCOHORTS_TEXT`: "The total number of subcohorts included"
+- `CATALOGUE_LANDING_SUBPOPULATIONS_LABEL`: "Subpopulations"
+- `CATALOGUE_LANDING_SUBPOPULATIONS_TEXT`: "The total number of subpopulations included"
 
 ### All data page additional html content
 
