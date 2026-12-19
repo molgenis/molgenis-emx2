@@ -112,7 +112,7 @@ describe("record page", () => {
 
     expect(fetchGraphqlMock).toHaveBeenCalledWith(
       "demo",
-      deriveRecordQuery(schema, "Collections", []),
+      await deriveRecordQuery("demo", "Collections"),
       { filter: { id: { equals: "c1" } } }
     );
     expect(wrapper.text()).toContain("Cohort one");
@@ -217,6 +217,7 @@ describe("record page", () => {
           refTableId: "Organisations",
           refSchemaId: "other",
           refLabel: "${name}",
+          refLabelDefault: "${name}",
           display: "CARDS",
         },
       ],
