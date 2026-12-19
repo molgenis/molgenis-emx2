@@ -1,118 +1,84 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearNuxtData } from "#app";
-import type {
-  IColumn,
-  ISchemaMetaData,
-  ITableMetaData,
-} from "../../../../../metadata-utils/src/types";
+import type { IColumn } from "../../../../../metadata-utils/src/types";
 import DisplayRecord from "../../../../app/components/display/Record.vue";
+import { schemaOf, stubBackend, tableOf } from "../../fixtures/backend";
 
 enableAutoUnmount(afterEach);
 
-const fetchTableDataMock = vi.fn();
+const nameColumn: IColumn = {
+  id: "name",
+  label: "Name",
+  columnType: "STRING",
+  key: 1,
+};
 
-const fetchMetadataMock = vi.fn();
+const codeColumn: IColumn = {
+  id: "code",
+  label: "Code",
+  columnType: "STRING",
+  key: 1,
+};
 
-vi.mock("../../../../app/composables/fetchMetadata", () => ({
-  default: (...args: unknown[]) => fetchMetadataMock(...args),
-}));
-
-function serve(schema: ISchemaMetaData, ...others: ISchemaMetaData[]): string {
-  const schemas = [schema, ...others];
-  fetchMetadataMock.mockImplementation(async (schemaId: string) => {
-    const found = schemas.find((candidate) => candidate.id === schemaId);
-    if (!found) {
-      throw new Error(`no schema ${schemaId}`);
-    }
-    return found;
-  });
-  return schema.id;
+function partners(refSchemaId: string, refTableId: string): IColumn {
+  return {
+    id: "partners",
+    label: "Partners",
+    columnType: "REF_ARRAY",
+    refTableId,
+    refSchemaId,
+    refLabel: "${code}",
+    display: "LIST",
+  };
 }
 
-vi.mock("../../../../app/composables/fetchTableData", () => ({
-  default: (...args: unknown[]) => fetchTableDataMock(...args),
-}));
-vi.mock("../../../../app/composables/fetchTableMetadata", () => ({
-  default: async (schemaId: string, tableId: string) => {
-    const schema: ISchemaMetaData = await fetchMetadataMock(schemaId);
-    return schema.tables.find((table) => table.id === tableId);
-  },
-}));
+function mountPet(column: IColumn) {
+  return mount(DisplayRecord, {
+    props: {
+      columns: [nameColumn, column],
+      row: { name: "rex", partners: [{ code: "o1" }] },
+      schemaId: "demo",
+      tableId: "Pet",
+      recordPath: "/display/record/demo/Pet/rex",
+      showTableOfContents: false,
+      config: { columns: { partners: { route: "partners" } } },
+    },
+    global: {
+      stubs: {
+        NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+      },
+    },
+  });
+}
 
 describe("a row in a nested list", () => {
   beforeEach(() => {
     clearNuxtData();
-    fetchTableDataMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("shows a list into another schema without links, as its route belongs to this schema", async () => {
-    const partners: IColumn = {
-      id: "partners",
-      label: "Partners",
-      columnType: "REF_ARRAY",
-      refTableId: "Org",
-      refSchemaId: "other",
-      refLabel: "${code}",
-      display: "LIST",
-    };
-    const columns: IColumn[] = [
-      { id: "name", label: "Name", columnType: "STRING", key: 1 },
-      partners,
-    ];
-    const table = (
-      id: string,
-      schemaId: string,
-      tableColumns: IColumn[]
-    ): ITableMetaData => ({
-      id,
-      label: id,
-      name: id,
-      tableType: "DATA",
-      schemaId,
-      columns: tableColumns,
-    });
-    const demo: ISchemaMetaData = {
-      id: "demo",
-      label: "demo",
-      tables: [table("Pet", "demo", columns)],
-    };
-    const other: ISchemaMetaData = {
-      id: "other",
-      label: "other",
-      tables: [
-        table("Org", "other", [
-          { id: "code", label: "Code", columnType: "STRING", key: 1 },
-        ]),
+    const calls = stubBackend(
+      [
+        schemaOf(
+          "demo",
+          tableOf("demo", "Pet", [nameColumn, partners("other", "Org")])
+        ),
+        schemaOf("other", tableOf("other", "Org", [codeColumn])),
       ],
-    };
-    fetchTableDataMock.mockResolvedValue({ rows: [{ code: "o1" }], count: 1 });
-    const wrapper = mount(DisplayRecord, {
-      props: {
-        columns,
-        row: {
-          name: "rex",
-          partners: [{ code: "o1" }],
-        },
-        schemaId: serve(demo, other),
-        tableId: "Pet",
-        recordPath: "/display/record/demo/Pet/rex",
-        showTableOfContents: false,
-        config: { columns: { partners: { route: "partners" } } },
-      },
-      global: {
-        stubs: {
-          NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
-        },
-      },
-    });
+      () => ({
+        Pet: [{ partners: [{ code: "o1" }], partners_agg: { count: 1 } }],
+      })
+    );
+    const wrapper = mountPet(partners("other", "Org"));
     await flushPromises();
 
-    expect(fetchTableDataMock).toHaveBeenCalledWith(
-      "other",
-      "Org",
-      expect.anything()
-    );
+    expect(calls.map((call) => call.schemaId)).toEqual(["demo"]);
+    expect(calls[0]?.query).toContain("partners(");
     expect(wrapper.text()).toContain("o1");
     expect(wrapper.find("a").exists()).toBe(false);
   });

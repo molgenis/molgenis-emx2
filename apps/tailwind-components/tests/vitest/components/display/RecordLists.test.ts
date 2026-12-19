@@ -2,50 +2,21 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearNuxtData } from "#app";
 import type {
+  ColumnDisplay,
   IColumn,
   IRow,
-  ISchemaMetaData,
-  ITableMetaData,
 } from "../../../../../metadata-utils/src/types";
 import DisplayRecord from "../../../../app/components/display/Record.vue";
 import RecordsCards from "../../../../app/components/display/records/Cards.vue";
 import RecordsList from "../../../../app/components/display/records/List.vue";
-import type { ColumnDisplay } from "../../../../../metadata-utils/src/types";
+import {
+  schemaOf,
+  stubBackend,
+  tableOf,
+  type IBackendCall,
+} from "../../fixtures/backend";
 
 enableAutoUnmount(afterEach);
-
-const fetchTableDataMock = vi.fn();
-const fetchTableMetadataMock = vi.fn();
-
-const fetchMetadataMock = vi.fn();
-
-vi.mock("../../../../app/composables/fetchMetadata", () => ({
-  default: (...args: unknown[]) => fetchMetadataMock(...args),
-}));
-
-function serve(schema: ISchemaMetaData, ...others: ISchemaMetaData[]): string {
-  const schemas = [schema, ...others];
-  fetchMetadataMock.mockImplementation(async (schemaId: string) => {
-    const found = schemas.find((candidate) => candidate.id === schemaId);
-    if (!found) {
-      throw new Error(`no schema ${schemaId}`);
-    }
-    return found;
-  });
-  return schema.id;
-}
-
-vi.mock("../../../../app/composables/fetchTableData", () => ({
-  default: (...args: unknown[]) => fetchTableDataMock(...args),
-}));
-
-vi.mock("../../../../app/composables/fetchTableMetadata", () => ({
-  default: (...args: unknown[]) => fetchTableMetadataMock(...args),
-}));
-
-const petColumns: IColumn[] = [
-  { id: "name", label: "Name", columnType: "STRING", key: 1 },
-];
 
 const nameColumn: IColumn = {
   id: "name",
@@ -58,63 +29,108 @@ const speciesColumn: IColumn = {
   label: "Species",
   columnType: "STRING",
 };
-const petsColumn: IColumn = {
-  id: "pets",
-  label: "Pets",
-  columnType: "REFBACK",
-  refTableId: "Pet",
-  refSchemaId: "test-schema",
+
+function listColumn(
+  id: string,
+  columnType: IColumn["columnType"],
+  refTableId: string,
+  extra: Partial<IColumn> = {}
+): IColumn {
+  return {
+    id,
+    label: id === "pets" ? "Pets" : id,
+    columnType,
+    refTableId,
+    refSchemaId: "test-schema",
+    refLabelDefault: "${name}",
+    ...extra,
+  };
+}
+
+const petsColumn = listColumn("pets", "REFBACK", "Pet", { refBackId: "owner" });
+const friendsColumn = listColumn("friends", "REF_ARRAY", "Pet");
+const favoriteColumn = listColumn("favorite", "REF", "Pet");
+const visitsColumn = listColumn("visits", "REFBACK", "Visit", {
   refBackId: "owner",
+});
+
+const ownerColumns = [
+  nameColumn,
+  speciesColumn,
+  petsColumn,
+  friendsColumn,
+  favoriteColumn,
+  visitsColumn,
+];
+
+const ownerRef: IColumn = {
+  id: "owner",
+  label: "Owner",
+  columnType: "REF",
+  refTableId: "Owner",
+  refSchemaId: "test-schema",
   refLabelDefault: "${name}",
 };
+
+const schema = schemaOf(
+  "test-schema",
+  tableOf("test-schema", "Owner", ownerColumns),
+  tableOf("test-schema", "Pet", [nameColumn, ownerRef]),
+  tableOf("test-schema", "Visit", [
+    nameColumn,
+    { id: "ward", label: "Ward", columnType: "STRING", key: 1 },
+    ownerRef,
+  ])
+);
 
 const row: IRow = {
   name: "Alice",
   species: "human",
   pets: [{ name: "Bird 0" }, { name: "Bird 1" }],
+  friends: [{ name: "Bird 0" }],
+  favorite: { name: "Bird 0" },
+  visits: [{ name: "Visit 0", ward: "A" }],
 };
 
-const petTable: ITableMetaData = {
-  id: "Pet",
-  name: "Pet",
-  label: "Pet",
-  schemaId: "test-schema",
-  tableType: "DATA",
-  columns: petColumns,
-};
+function namedRows(count: number): IRow[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `Bird ${index}`,
+  }));
+}
 
-function schemaOf(...tables: ITableMetaData[]): ISchemaMetaData {
-  return {
-    id: "test-schema",
-    label: "test",
-    tables: [
-      {
-        id: "Owner",
-        name: "Owner",
-        label: "Owner",
-        schemaId: "test-schema",
-        tableType: "DATA",
-        columns: [nameColumn, speciesColumn, petsColumn],
-      },
-      ...tables,
-    ],
-  };
+function serveLists(lists: Record<string, IRow[]>): IBackendCall[] {
+  return stubBackend([schema], ({ query }) => {
+    const limit = Number(/limit:(\d+)/.exec(query)?.[1]);
+    const offset = Number(/offset:(\d+)/.exec(query)?.[1]);
+    const owner: Record<string, unknown> = {};
+    for (const [column, rows] of Object.entries(lists)) {
+      if (query.includes(`${column}(`)) {
+        owner[column] = rows.slice(offset, offset + limit);
+        owner[`${column}_agg`] = { count: rows.length };
+      } else if (query.includes(`${column} {`)) {
+        owner[column] = rows[0];
+      }
+    }
+    return { Owner: [owner] };
+  });
 }
 
 function mountRecord(
   columns: IColumn[],
-  recordRow: IRow,
-  layout: ColumnDisplay | null = "LIST"
+  recordRow: IRow = row,
+  display: ColumnDisplay = "LIST",
+  extra: Record<string, unknown> = {}
 ) {
   return mount(DisplayRecord, {
     props: {
       columns: columns.map((column) =>
-        column.id === "pets" && layout ? { ...column, display: layout } : column
+        column.refTableId ? { ...column, display } : column
       ),
       row: recordRow,
       tableId: "Owner",
-      schemaId: serve(schemaOf()),
+      schemaId: "test-schema",
       showTableOfContents: false,
+      ...extra,
     },
   });
 }
@@ -122,19 +138,14 @@ function mountRecord(
 describe("DisplayRecord nested lists", () => {
   beforeEach(() => {
     clearNuxtData();
-    fetchTableDataMock.mockReset();
-    fetchTableMetadataMock.mockReset();
-    fetchTableMetadataMock.mockResolvedValue({
-      id: "Pet",
-      columns: petColumns,
-    });
-    fetchTableDataMock.mockResolvedValue({
-      rows: [{ name: "Bird 0" }, { name: "Bird 1" }],
-      count: 2,
-    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("renders a CARDS list in its own block, titled with the column label", async () => {
+    serveLists({ pets: namedRows(2) });
     const wrapper = mountRecord(
       [nameColumn, speciesColumn, petsColumn],
       row,
@@ -143,7 +154,8 @@ describe("DisplayRecord nested lists", () => {
     await flushPromises();
 
     const terms = wrapper.findAll("dt").map((term) => term.text());
-    expect(terms).toEqual(["Name", "Species"]);
+    expect(terms).toContain("Species");
+    expect(terms).not.toContain("Pets");
     const block = wrapper
       .findAll("section")
       .find((section) =>
@@ -155,7 +167,8 @@ describe("DisplayRecord nested lists", () => {
   });
 
   it("labels a lone field in a block that no heading names", async () => {
-    const wrapper = mountRecord([nameColumn, petsColumn, speciesColumn], row);
+    serveLists({ pets: namedRows(2) });
+    const wrapper = mountRecord([nameColumn, petsColumn, speciesColumn]);
     await flushPromises();
 
     const blocks = wrapper.findAll("section");
@@ -165,62 +178,65 @@ describe("DisplayRecord nested lists", () => {
     expect(blocks[2]?.get("dd").text()).toContain("human");
   });
 
-  it("filters a REF_ARRAY list by every ref value of the record, past the page size", async () => {
-    const friendsColumn: IColumn = {
-      id: "friends",
-      label: "Friends",
-      columnType: "REF_ARRAY",
-      refTableId: "Pet",
-      refSchemaId: "test-schema",
-      display: "LIST",
-    };
-    const names = Array.from({ length: 15 }, (_, index) => `Bird ${index}`);
-    mount(DisplayRecord, {
-      props: {
-        columns: [nameColumn, friendsColumn],
-        row: {
-          name: "Alice",
-          friends: names.map((name, index) =>
-            index === 0
-              ? {
-                  name,
-                  photo: { id: "f1", filename: "a.png" },
-                  nick: null,
-                }
-              : { name }
-          ),
-        },
-        tableId: "Owner",
-        schemaId: serve(schemaOf(petTable)),
-        showTableOfContents: false,
-      },
+  it("asks the record's own schema for the list through the record: its key as filter, the list's key as order, one page and a count, and declares no variable typed by the listed table because the backend prefixes the type names of another schema", async () => {
+    const calls = serveLists({ pets: namedRows(2) });
+    mountRecord([nameColumn, petsColumn]);
+    await flushPromises();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.schemaId).toBe("test-schema");
+    expect(calls[0]?.query).toContain(
+      "Owner( filter:$filter ) { pets(limit:10, offset:0, orderby:{name:ASC}) {"
+    );
+    expect(calls[0]?.query).toContain("pets_agg { count }");
+    expect(calls[0]?.query).toContain("query Owner( $filter:OwnerFilter )");
+    expect(calls[0]?.query).not.toMatch(/Pet(Filter|orderby)/);
+    expect(calls[0]?.variables).toEqual({
+      filter: { name: { equals: "Alice" } },
+    });
+  });
+
+  it("shows a REF_ARRAY list as long as its count says, cut to the page and not to one row", async () => {
+    const calls = serveLists({ friends: namedRows(15) });
+    const wrapper = mountRecord([nameColumn, friendsColumn], row, "TABLE");
+    await flushPromises();
+
+    expect(calls[0]?.query).toContain("friends(");
+    expect(wrapper.findAll("tbody tr")).toHaveLength(10);
+    expect(wrapper.get("p.text-pagination").text()).toBe("1 - 10 of 15");
+  });
+
+  it("shows a single REF as one row, asked without paging", async () => {
+    const calls = serveLists({ favorite: namedRows(1) });
+    const wrapper = mountRecord([nameColumn, favoriteColumn], row, "CARDS");
+    await flushPromises();
+
+    expect(calls[0]?.query).toContain("favorite { ");
+    expect(calls[0]?.query).not.toMatch(/limit|_agg/);
+    expect(wrapper.findComponent(RecordsCards).text()).toContain("Bird 0");
+  });
+
+  it("shows no list when the record lacks part of its key, as the nested query would match several records", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls = serveLists({ pets: namedRows(2) });
+    const wrapper = mountRecord([petsColumn], {
+      species: row.species,
+      pets: row.pets,
     });
     await flushPromises();
 
-    expect(fetchTableDataMock).toHaveBeenCalledWith(
-      "test-schema",
-      "Pet",
-      expect.objectContaining({
-        filter: { _or: names.map((name) => ({ name: { equals: name } })) },
-      })
-    );
-  });
-
-  it("shows no list when the record lacks part of its key, as the filter would match every row", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    mountRecord([petsColumn], { species: row.species, pets: row.pets });
-    await flushPromises();
-
-    expect(fetchTableDataMock).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
     expect(warn).toHaveBeenCalledWith(
-      "List pets shows as a plain value:",
+      "Lists show as plain values:",
       expect.any(Error)
     );
     warn.mockRestore();
   });
 
-  it("shows a list field only once its list has loaded, never first as a plain value", async () => {
-    const wrapper = mountRecord([nameColumn, petsColumn], row);
+  it("shows a list field only once its key has resolved, never first as a plain value", async () => {
+    serveLists({ pets: namedRows(2) });
+    const wrapper = mountRecord([nameColumn, petsColumn]);
 
     expect(wrapper.text()).toContain("Alice");
     expect(wrapper.text()).not.toContain("Pets");
@@ -231,27 +247,26 @@ describe("DisplayRecord nested lists", () => {
     expect(wrapper.findComponent(RecordsList).text()).toContain("Bird 0");
   });
 
-  it("refilters the nested list when the record shows another row", async () => {
-    const wrapper = mountRecord([nameColumn, petsColumn], row);
+  it("asks through the new record when the record shows another row", async () => {
+    const calls = serveLists({ pets: namedRows(2) });
+    const wrapper = mountRecord([nameColumn, petsColumn]);
     await flushPromises();
 
     await wrapper.setProps({ row: { ...row, name: "Bob" } });
     await flushPromises();
 
-    expect(fetchTableDataMock).toHaveBeenLastCalledWith(
-      "test-schema",
-      "Pet",
-      expect.objectContaining({
-        filter: { owner: { equals: [{ name: "Bob" }] } },
-      })
-    );
+    expect(calls.at(-1)?.variables.filter).toEqual({
+      name: { equals: "Bob" },
+    });
   });
 
   it("hides a column with the HIDDEN display from the record, label and value", async () => {
-    const wrapper = mountRecord(
-      [nameColumn, { ...speciesColumn, display: "HIDDEN" }, petsColumn],
-      row
-    );
+    serveLists({ pets: namedRows(2) });
+    const wrapper = mountRecord([
+      nameColumn,
+      { ...speciesColumn, display: "HIDDEN" },
+      petsColumn,
+    ]);
     await flushPromises();
 
     expect(wrapper.text()).toContain("Alice");
@@ -260,41 +275,18 @@ describe("DisplayRecord nested lists", () => {
     expect(wrapper.text()).not.toContain("human");
   });
 
-  it("filters the nested list on the table's key columns when the shown columns hide the key", async () => {
-    mount(DisplayRecord, {
-      props: {
-        columns: [speciesColumn, { ...petsColumn, display: "LIST" }],
-        tableId: "Owner",
-        schemaId: serve({
-          id: "test-schema",
-          label: "test",
-          tables: [
-            {
-              id: "Owner",
-              name: "Owner",
-              label: "Owner",
-              schemaId: "test-schema",
-              tableType: "DATA",
-              columns: [nameColumn, speciesColumn, petsColumn],
-            },
-          ],
-        }),
-        row,
-        showTableOfContents: false,
-      },
-    });
+  it("filters the record on the table's key columns when the shown columns hide the key", async () => {
+    const calls = serveLists({ pets: namedRows(2) });
+    mountRecord([speciesColumn, petsColumn]);
     await flushPromises();
 
-    expect(fetchTableDataMock).toHaveBeenCalledWith(
-      "test-schema",
-      "Pet",
-      expect.objectContaining({
-        filter: { owner: { equals: [{ name: "Alice" }] } },
-      })
-    );
+    expect(calls[0]?.variables.filter).toEqual({
+      name: { equals: "Alice" },
+    });
   });
 
   it("drops a configured list whose fetched value is null, as the backend returns an empty selected list: no list, no label", async () => {
+    const calls = serveLists({ pets: namedRows(2) });
     const wrapper = mountRecord([nameColumn, speciesColumn, petsColumn], {
       ...row,
       pets: null,
@@ -303,35 +295,56 @@ describe("DisplayRecord nested lists", () => {
 
     expect(wrapper.findComponent(RecordsList).exists()).toBe(false);
     expect(wrapper.find("h4").exists()).toBe(false);
-    expect(fetchTableDataMock).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  describe("paging through the record", () => {
+    it("orders every page by the key columns of the listed table", async () => {
+      const calls = serveLists({ visits: namedRows(25) });
+      const wrapper = mountRecord([nameColumn, visitsColumn], row, "TABLE");
+      await flushPromises();
+
+      await wrapper.findAll("nav a").at(-1)?.trigger("click");
+      await flushPromises();
+
+      expect(
+        calls.map((call) => /orderby:\{[^}]*\}/.exec(call.query)?.[0])
+      ).toEqual([
+        "orderby:{name:ASC, ward:ASC}",
+        "orderby:{name:ASC, ward:ASC}",
+      ]);
+      expect(calls.at(-1)?.query).toContain("limit:10, offset:10");
+    });
+
+    it("orders every load-more batch by the key columns of the listed table", async () => {
+      const calls = serveLists({ visits: namedRows(130) });
+      const wrapper = mountRecord([nameColumn, visitsColumn], row, "LINKS");
+      await flushPromises();
+
+      await wrapper.find("button").trigger("click");
+      await flushPromises();
+
+      expect(
+        calls.map((call) => /orderby:\{[^}]*\}/.exec(call.query)?.[0])
+      ).toEqual([
+        "orderby:{name:ASC, ward:ASC}",
+        "orderby:{name:ASC, ward:ASC}",
+      ]);
+      expect(calls.at(-1)?.query).toContain("limit:50, offset:50");
+    });
   });
 
   describe("a click inside a nested list", () => {
-    const ownerColumn: IColumn = {
-      id: "owner",
-      label: "Owner",
-      columnType: "REF",
-      refTableId: "Owner",
-      refSchemaId: "test-schema",
-      refLabelDefault: "${name}",
-    };
-
-    function mountClickable(layout: ColumnDisplay) {
+    function mountClickable(display: ColumnDisplay) {
       const onValueClick = vi.fn();
-      const wrapper = mount(DisplayRecord, {
-        props: {
-          columns: [nameColumn, { ...petsColumn, display: layout }],
-          row,
-          tableId: "Owner",
-          schemaId: serve(schemaOf()),
-          showTableOfContents: false,
-          onValueClick,
-        },
+      const wrapper = mountRecord([nameColumn, petsColumn], row, display, {
+        onValueClick,
       });
       return { wrapper, onValueClick };
     }
 
     it("hands the clicked row of a list to onValueClick with the list column", async () => {
+      serveLists({ pets: namedRows(2) });
       const { wrapper, onValueClick } = mountClickable("CARDS");
       await flushPromises();
 
@@ -347,14 +360,7 @@ describe("DisplayRecord nested lists", () => {
     });
 
     it("hands a ref inside a row to onValueClick", async () => {
-      fetchTableMetadataMock.mockResolvedValue({
-        id: "Pet",
-        columns: [...petColumns, ownerColumn],
-      });
-      fetchTableDataMock.mockResolvedValue({
-        rows: [{ name: "Bird 0", owner: { name: "Alice" } }],
-        count: 1,
-      });
+      serveLists({ pets: [{ name: "Bird 0", owner: { name: "Alice" } }] });
       const { wrapper, onValueClick } = mountClickable("TABLE");
       await flushPromises();
 
@@ -370,7 +376,8 @@ describe("DisplayRecord nested lists", () => {
     });
 
     it("renders the row title as text when nobody listens for clicks", async () => {
-      const wrapper = mountRecord([nameColumn, petsColumn], row, "LIST");
+      serveLists({ pets: namedRows(2) });
+      const wrapper = mountRecord([nameColumn, petsColumn]);
       await flushPromises();
 
       expect(wrapper.get("h4").text()).toBe("Bird 0");

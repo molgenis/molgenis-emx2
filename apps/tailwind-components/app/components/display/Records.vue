@@ -13,7 +13,10 @@ import {
   type ITitle,
 } from "../../utils/displayUtils";
 import type { cellPayload } from "../../../types/types";
-import fetchTableData from "../../composables/fetchTableData";
+import type { RecordThrough } from "../../../types/recordConfig";
+import fetchTableData, {
+  fetchNestedTableData,
+} from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
 import { keyColumns } from "../../utils/keyColumns";
 import Button from "../Button.vue";
@@ -30,8 +33,9 @@ interface IRecords extends Partial<ITitle> {
   tableId: string;
   display?: ColumnListDisplay;
   filter?: Record<string, unknown>;
+  through?: RecordThrough;
   pageSize?: number;
-  linkTo?: (row: IRow) => string;
+  linkTo?: (row: IRow, table: ITableMetaData) => string;
   rowClick?: (row: IRow) => void;
   showEmpty?: boolean;
 }
@@ -68,13 +72,15 @@ const displayMeta = computed(() => {
   }
 });
 
-const filterKey = computed(() => JSON.stringify(props.filter ?? null));
+const queryKey = computed(() =>
+  JSON.stringify([props.filter ?? null, props.through ?? null])
+);
 
 watch(
   () => [
     props.schemaId,
     props.tableId,
-    filterKey.value,
+    queryKey.value,
     props.pageSize,
     props.display,
   ],
@@ -94,11 +100,33 @@ function keyOrder(table?: ITableMetaData): Record<string, string> | undefined {
     : undefined;
 }
 
+function fetchRows(
+  table: ITableMetaData,
+  limit: number | undefined,
+  offset: number
+) {
+  const options = {
+    limit,
+    offset,
+    filter: props.filter,
+    orderby: keyOrder(table),
+    expandLevel: 1,
+  };
+  return props.through
+    ? fetchNestedTableData(
+        props.schemaId,
+        props.tableId,
+        props.through,
+        options
+      )
+    : fetchTableData(props.schemaId, props.tableId, options);
+}
+
 // useId, not a random id: the key must match between server render and hydration.
 const instanceId = useId();
 const asyncDataKey = computed(
   () =>
-    `records-${instanceId}-${props.schemaId}-${props.tableId}-${filterKey.value}-${props.display}-${currentPage.value}`
+    `records-${instanceId}-${props.schemaId}-${props.tableId}-${queryKey.value}-${props.display}-${currentPage.value}`
 );
 
 const { data, error } = useAsyncData(
@@ -109,13 +137,7 @@ const { data, error } = useAsyncData(
     const paginated = displayMeta.value.paginated;
     const limit = paginated ? props.pageSize : displayMeta.value.batchSize;
     const offset = paginated ? (currentPage.value - 1) * props.pageSize : 0;
-    const response = await fetchTableData(props.schemaId, props.tableId, {
-      limit,
-      offset,
-      filter: props.filter,
-      orderby: keyOrder(table),
-      expandLevel: 1,
-    });
+    const response = await fetchRows(table, limit, offset);
     return {
       table,
       rows: response.rows,
@@ -126,7 +148,7 @@ const { data, error } = useAsyncData(
     watch: [
       () => props.schemaId,
       () => props.tableId,
-      filterKey,
+      queryKey,
       () => props.pageSize,
       () => props.display,
       currentPage,
@@ -147,6 +169,12 @@ const title = computed<ITitle>(() => {
     ]),
     titleHeader: column?.titleHeader ?? props.titleHeader ?? table?.label ?? "",
   };
+});
+
+const rowLink = computed(() => {
+  const { linkTo } = props;
+  const table = data.value?.table;
+  return linkTo && table ? (row: IRow) => linkTo(row, table) : undefined;
 });
 
 const resolvedDisplay = computed(() => resolveDisplay(fetchedColumns.value));
@@ -180,13 +208,11 @@ async function loadMore() {
   }
   const requestId = ++latestRequestId;
   const offset = fetchedRows.value.length;
-  const response = await fetchTableData(props.schemaId, props.tableId, {
-    limit: batchSize,
-    offset,
-    filter: props.filter,
-    orderby: keyOrder(data.value?.table),
-    expandLevel: 1,
-  });
+  const table = data.value?.table;
+  if (!table) {
+    return;
+  }
+  const response = await fetchRows(table, batchSize, offset);
   if (requestId !== latestRequestId) {
     return;
   }
@@ -223,7 +249,7 @@ function onPageUpdate(page: number) {
       :titleTemplate="title.titleTemplate"
       :titleHeader="title.titleHeader"
       :columns="resolvedDisplay.detailColumns"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
       :rowClick="rowClick"
       @valueClick="$emit('valueClick', $event)"
     />
@@ -235,7 +261,7 @@ function onPageUpdate(page: number) {
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
       :logoColumn="resolvedDisplay.logoColumn"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
       :rowClick="rowClick"
       @valueClick="$emit('valueClick', $event)"
     />
@@ -247,7 +273,7 @@ function onPageUpdate(page: number) {
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
       :logoColumn="resolvedDisplay.logoColumn"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
       :rowClick="rowClick"
       @valueClick="$emit('valueClick', $event)"
       :showEmpty="showEmpty"
@@ -256,7 +282,7 @@ function onPageUpdate(page: number) {
       v-else-if="display === 'LINKS'"
       :rows="fetchedRows"
       :titleTemplate="title.titleTemplate"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
       :rowClick="rowClick"
       :navLabel="tableId"
     />
@@ -264,7 +290,7 @@ function onPageUpdate(page: number) {
       v-else-if="display === 'BULLETS'"
       :rows="fetchedRows"
       :titleTemplate="title.titleTemplate"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
       :rowClick="rowClick"
       :navLabel="tableId"
     />

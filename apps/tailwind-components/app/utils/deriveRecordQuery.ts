@@ -26,20 +26,14 @@ export async function deriveRecordQuery(
 
 async function refTable(
   schemaId: string,
-  column: IColumn
-): Promise<ISchemaTable | undefined> {
-  if (!column.refTableId || isOntology(column)) {
-    return undefined;
-  }
+  column: IColumn,
+  refTableId: string
+): Promise<ISchemaTable> {
   const refSchemaId = column.refSchemaId ?? schemaId;
-  try {
-    return {
-      schemaId: refSchemaId,
-      table: await fetchTableMetadata(refSchemaId, column.refTableId),
-    };
-  } catch {
-    return undefined;
-  }
+  return {
+    schemaId: refSchemaId,
+    table: await fetchTableMetadata(refSchemaId, refTableId),
+  };
 }
 
 async function selections(
@@ -63,13 +57,14 @@ async function rootSelection(
   schemaId: string,
   column: IColumn
 ): Promise<string> {
-  if (!isListDisplay(column.display)) {
+  if (
+    !isListDisplay(column.display) ||
+    !column.refTableId ||
+    isOntology(column)
+  ) {
     return columnSelection(schemaId, column);
   }
-  const target = await refTable(schemaId, column);
-  if (!target) {
-    return columnSelection(schemaId, column);
-  }
+  const target = await refTable(schemaId, column, column.refTableId);
   const keyFields = await selections(keyColumns(target.table), (candidate) =>
     columnSelection(target.schemaId, candidate)
   );
@@ -90,35 +85,15 @@ async function columnSelection(
   if (!column.refTableId) {
     return column.id;
   }
-  const target = await refTable(schemaId, column);
-  return target
-    ? `${column.id} { ${await pathSelection(
-        target,
-        labelPaths(column.refLabel ?? column.refLabelDefault)
-      )} }`
-    : unreadSelection(column);
+  const target = await refTable(schemaId, column, column.refTableId);
+  return `${column.id} { ${await pathSelection(
+    target,
+    labelPaths(column.refLabel ?? column.refLabelDefault)
+  )} }`;
 }
 
 function isOntology(column: IColumn): boolean {
   return column.columnType.startsWith("ONTOLOGY");
-}
-
-// Without the target table no path can be checked, so only the default label's key paths are safe.
-function unreadSelection(column: IColumn): string {
-  const paths = labelPaths(column.refLabelDefault);
-  return paths.length ? `${column.id} { ${pathTree(paths)} }` : "";
-}
-
-function pathTree(paths: string[][]): string {
-  const heads = [...new Set(paths.map(([head]) => head))];
-  return heads
-    .map((head) => {
-      const rest = paths
-        .filter(([candidate, ...tail]) => candidate === head && tail.length)
-        .map(([, ...tail]) => tail);
-      return rest.length ? `${head} { ${pathTree(rest)} }` : head;
-    })
-    .join(" ");
 }
 
 function labelPaths(template = ""): string[][] {
@@ -142,10 +117,10 @@ async function pathSelection(
       (column) => column.key === 1 || paths.some(([head]) => head === column.id)
     ),
     async (column) => {
-      const target = await refTable(schemaId, column);
-      if (!target) {
+      if (!column.refTableId || isOntology(column)) {
         return columnSelection(schemaId, column);
       }
+      const target = await refTable(schemaId, column, column.refTableId);
       const subPaths = paths
         .filter(([head, ...rest]) => head === column.id && rest.length > 0)
         .map(([, ...rest]) => rest);

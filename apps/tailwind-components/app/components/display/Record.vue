@@ -3,8 +3,6 @@ import { computed, ref, useId } from "vue";
 import { useAsyncData } from "#app";
 import {
   isColumnValueObject,
-  type ColumnListDisplay,
-  type columnValue,
   type IColumn,
   type IRow,
   type ITableMetaData,
@@ -54,91 +52,28 @@ interface ITableRef {
   tableId: string;
 }
 
-interface ILoadedList extends ITableRef {
-  display: ColumnListDisplay;
-  target?: ITableMetaData;
-  filter: Record<string, unknown>;
-}
-
 // useId, not a random id: the key must match between server render and hydration.
 const instanceId = useId();
-const { data: loaded, status } = useAsyncData(
+const { data: parentFilter, status } = useAsyncData(
   () => `record-${instanceId}-${props.schemaId}-${props.tableId}`,
   async () => {
-    const schemaId = props.schemaId;
-    const tableId = props.tableId;
+    const { schemaId, tableId } = props;
     if (!schemaId || !tableId) {
       return null;
     }
-    const own = { schemaId, tableId };
-    const loadedLists = await Promise.all(
-      props.columns.map(
-        async (column): Promise<[string, ILoadedList | undefined]> => [
-          column.id,
-          await loadList(column, own),
-        ]
-      )
-    );
-    return { lists: Object.fromEntries(loadedLists) };
+    try {
+      const key = await getPrimaryKey(props.row, tableId, schemaId);
+      if (!(await isCompleteKey(key, { schemaId, tableId }))) {
+        throw new Error(`Row lacks part of the key of ${tableId}`);
+      }
+      return equalsFilter(key);
+    } catch (error) {
+      console.warn("Lists show as plain values:", error);
+      return null;
+    }
   },
   { watch: [() => props.row] }
 );
-
-async function loadList(
-  column: IColumn,
-  own: ITableRef
-): Promise<ILoadedList | undefined> {
-  if (
-    !isListDisplay(column.display) ||
-    !column.refTableId ||
-    !column.refSchemaId
-  ) {
-    return undefined;
-  }
-  const listed = { schemaId: column.refSchemaId, tableId: column.refTableId };
-  try {
-    return {
-      ...listed,
-      display: column.display,
-      target: await fetchTableMetadata(listed.schemaId, listed.tableId),
-      filter: await listFilter(column, listed, own),
-    };
-  } catch (error) {
-    console.warn(`List ${column.id} shows as a plain value:`, error);
-    return undefined;
-  }
-}
-
-async function listFilter(
-  column: IColumn,
-  listed: ITableRef,
-  own: ITableRef
-): Promise<Record<string, unknown>> {
-  if (column.columnType === "REFBACK" && column.refBackId) {
-    return { [column.refBackId]: { equals: [await keyOf(props.row, own)] } };
-  }
-  const value = props.row[column.id];
-  const values: columnValue[] = Array.isArray(value) ? value : [value];
-  return {
-    _or: await Promise.all(
-      values
-        .filter((item) => item != null)
-        .map(async (item) =>
-          equalsFilter(
-            isColumnValueObject(item) ? await keyOf(item, listed) : item
-          )
-        )
-    ),
-  };
-}
-
-async function keyOf(row: IRow, table: ITableRef): Promise<IRow> {
-  const key = await getPrimaryKey(row, table.tableId, table.schemaId);
-  if (!(await isCompleteKey(key, table))) {
-    throw new Error(`Row lacks part of the key of ${table.tableId}`);
-  }
-  return key;
-}
 
 async function isCompleteKey(key: IRow, table: ITableRef): Promise<boolean> {
   const metadata = await fetchTableMetadata(table.schemaId, table.tableId);
@@ -171,18 +106,25 @@ const sections = computed(() =>
 );
 
 const lists = computed(() => {
-  const loadedLists = loaded.value?.lists ?? {};
+  const { schemaId, tableId } = props;
+  const filter = parentFilter.value;
   const resolved: Record<string, RecordList> = {};
+  if (!schemaId || !tableId || !filter) {
+    return resolved;
+  }
   for (const column of visibleColumns.value) {
-    const list = loadedLists[column.id];
-    if (list) {
+    if (
+      isListDisplay(column.display) &&
+      column.refTableId &&
+      column.refSchemaId
+    ) {
       resolved[column.id] = {
-        display: list.display,
-        schemaId: list.schemaId,
-        tableId: list.tableId,
-        filter: list.filter,
+        display: column.display,
+        schemaId: column.refSchemaId,
+        tableId: column.refTableId,
+        through: { schemaId, tableId, columnId: column.id, filter },
         titleTemplate: column.refLabel ?? column.refLabelDefault,
-        linkTo: listLink(column, list.target),
+        linkTo: listLink(column),
         rowClick: rowClick(column),
       };
     }
@@ -198,13 +140,12 @@ function rowClick(column: IColumn): ((row: IRow) => void) | undefined {
 }
 
 function listLink(
-  column: IColumn,
-  target: ITableMetaData | undefined
-): ((row: IRow) => string) | undefined {
+  column: IColumn
+): ((row: IRow, table: ITableMetaData) => string) | undefined {
   const route = props.config?.columns?.[column.id]?.route;
   const recordPath = props.recordPath;
-  return route && target && recordPath && column.refSchemaId === props.schemaId
-    ? (row) => nestedRecordLink(recordPath, column, route, target, row)
+  return route && recordPath && column.refSchemaId === props.schemaId
+    ? (row, table) => nestedRecordLink(recordPath, column, route, table, row)
     : undefined;
 }
 

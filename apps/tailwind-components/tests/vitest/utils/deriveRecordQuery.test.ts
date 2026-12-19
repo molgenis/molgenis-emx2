@@ -123,12 +123,9 @@ const other: ISchemaMetaData = {
   ],
 };
 
-async function query(
-  patches: Parameters<typeof withColumns>[0] = {},
-  others: ISchemaMetaData[] = [other]
-) {
+async function query(patches: Parameters<typeof withColumns>[0] = {}) {
   served.clear();
-  for (const each of [withColumns(patches), ...others]) {
+  for (const each of [withColumns(patches), other]) {
     served.set(each.id, each);
   }
   return (await deriveRecordQuery("pets", "Pet")).replace(/\s+/g, " ");
@@ -180,15 +177,6 @@ describe("deriveRecordQuery", () => {
       },
     });
     expect(text).toContain("sponsor { code name country { code } }");
-    expect(text).not.toContain("untitled");
-  });
-
-  test("selects only the default label's paths of a ref into a schema the visitor cannot read", async () => {
-    const text = await query(
-      { Pet: { sponsor: { refLabel: "${name || 'untitled'}" } } },
-      []
-    );
-    expect(text).toContain("sponsor { name country { code } }");
     expect(text).not.toContain("untitled");
   });
 

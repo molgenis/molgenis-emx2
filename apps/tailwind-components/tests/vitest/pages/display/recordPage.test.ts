@@ -1,6 +1,6 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearNuxtData } from "#app";
 import type {
   ISchemaMetaData,
@@ -8,19 +8,16 @@ import type {
 } from "../../../../../metadata-utils/src/types";
 import RecordPage from "../../../../app/pages/display/record/[schemaId]/[...path].vue";
 import { deriveRecordQuery } from "../../../../app/utils/deriveRecordQuery";
+import { stubBackend } from "../../fixtures/backend";
 
 const fetchGraphqlMock = vi.fn();
 const fetchMetadataMock = vi.fn();
-const fetchTableDataMock = vi.fn();
 
 vi.mock("../../../../app/composables/fetchGraphql", () => ({
   default: (...args: unknown[]) => fetchGraphqlMock(...args),
 }));
 vi.mock("../../../../app/composables/fetchMetadata", () => ({
   default: (...args: unknown[]) => fetchMetadataMock(...args),
-}));
-vi.mock("../../../../app/composables/fetchTableData", () => ({
-  default: (...args: unknown[]) => fetchTableDataMock(...args),
 }));
 
 const collections: ITableMetaData = {
@@ -97,8 +94,11 @@ describe("record page", () => {
     fetchGraphqlMock.mockReset();
     fetchMetadataMock.mockReset();
     fetchMetadataMock.mockResolvedValue(schema);
-    fetchTableDataMock.mockReset();
-    fetchTableDataMock.mockResolvedValue({ rows: [], count: 0 });
+    stubBackend([], () => ({ Collections: [{}] }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("asks the derived query for the record with the path's key, and shows breadcrumbs where only the record links", async () => {
@@ -152,10 +152,14 @@ describe("record page", () => {
   });
 
   it("links a row in a nested list to the parent path, the column's route and the row key", async () => {
-    fetchTableDataMock.mockResolvedValue({
-      rows: [{ resource: { id: "c1" }, name: "pop1" }],
-      count: 1,
-    });
+    stubBackend([], () => ({
+      Collections: [
+        {
+          subpopulations: [{ resource: { id: "c1" }, name: "pop1" }],
+          subpopulations_agg: { count: 1 },
+        },
+      ],
+    }));
     fetchGraphqlMock.mockResolvedValue({
       Collections: [
         {
@@ -222,25 +226,34 @@ describe("record page", () => {
       });
     });
 
-    it("filters on the key fields of that schema, not on the label", async () => {
+    it("asks the record's schema for the list, and the record query for the foreign key fields", async () => {
       fetchMetadataMock.mockImplementation(async (schemaId: string) =>
         schemaId === "other"
           ? other
           : { ...schema, tables: [withForeignList, subpopulations] }
       );
+      const calls = stubBackend([], () => ({
+        Collections: [
+          {
+            organisationsInvolved: [{ code: "umcg", name: "UMCG" }],
+            organisationsInvolved_agg: { count: 1 },
+          },
+        ],
+      }));
       const wrapper = await mountAt("Collections/c1");
 
       expect(wrapper.find("#record-error").exists()).toBe(false);
       expect(fetchGraphqlMock.mock.calls[0]?.[1]).toContain(
         "organisationsInvolved { code }"
       );
-      expect(fetchTableDataMock).toHaveBeenCalledWith(
-        "other",
-        "Organisations",
-        expect.objectContaining({
-          filter: { _or: [{ code: { equals: "umcg" } }] },
-        })
+      const asked = calls.filter((call) =>
+        call.query.includes("organisationsInvolved(")
       );
+      expect(asked.length).toBeGreaterThan(0);
+      expect(asked.map((call) => call.schemaId)).toEqual(
+        asked.map(() => "demo")
+      );
+      expect(wrapper.text()).toContain("UMCG");
     });
   });
 });

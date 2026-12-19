@@ -1,4 +1,8 @@
-import type { ColumnListDisplay, IRow } from "../../metadata-utils/src/types";
+import type {
+  ColumnListDisplay,
+  IRow,
+  ITableMetaData,
+} from "../../metadata-utils/src/types";
 import type { ITitle } from "../app/utils/displayUtils";
 
 export interface ColumnConfig {
@@ -9,11 +13,18 @@ export interface TableConfig {
   columns?: Record<string, ColumnConfig>;
 }
 
+export interface RecordThrough {
+  schemaId: string;
+  tableId: string;
+  columnId: string;
+  filter: Record<string, unknown>;
+}
+
 export interface RecordList extends Partial<ITitle> {
   display: ColumnListDisplay;
   schemaId: string;
   tableId: string;
-  filter: Record<string, unknown>;
-  linkTo?: (row: IRow) => string;
+  through: RecordThrough;
+  linkTo?: (row: IRow, table: ITableMetaData) => string;
   rowClick?: (row: IRow) => void;
 }
