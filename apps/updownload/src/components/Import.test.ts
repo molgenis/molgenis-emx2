@@ -6,6 +6,17 @@ import Import from "./Import.vue";
 
 vi.mock("graphql-request", () => ({ request: vi.fn() }));
 
+const TaskStub = defineComponent({
+  props: { taskId: { type: String, required: true } },
+  emits: ["taskUpdated"],
+  mounted() {
+    this.$emit("taskUpdated", { status: "COMPLETED" });
+  },
+  render() {
+    return h("span", { id: "task-stub" }, this.taskId);
+  },
+});
+
 const MolgenisStub = defineComponent({
   emits: ["update:modelValue"],
   mounted() {
@@ -23,8 +34,6 @@ const TABLES_WITH_VARIANTS = [
 const TABLES_WITHOUT_VARIANTS = [TABLES_WITH_VARIANTS[0]];
 
 const GZIP_BYTES = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xfe, 0x80]);
-const NO_ANSWER =
-  "The server did not send a readable answer, so the load may still be running. Do not load this file again yet: two loads at the same time make duplicates. First check the table Observed variants. When no more rows are added, you can safely load the file again.";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -33,13 +42,14 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-async function mountImport(tables = TABLES_WITH_VARIANTS) {
-  vi.mocked(request).mockResolvedValue({
-    _schema: { id: "vcfdemo", tables },
-  });
+async function mountImport(
+  tables = TABLES_WITH_VARIANTS,
+  schemaAnswer: unknown = { _schema: { id: "vcfdemo", tables } }
+) {
+  vi.mocked(request).mockResolvedValue(schemaAnswer);
   const wrapper = mount(Import, {
     attachTo: document.body,
-    global: { stubs: { Molgenis: MolgenisStub } },
+    global: { stubs: { Molgenis: MolgenisStub, Task: TaskStub } },
   });
   await flushPromises();
   return wrapper;
@@ -78,7 +88,7 @@ describe("Import", () => {
   it.each(["demo.vcf", "DEMO.VCF", "demo.vcf.gz", "Demo.Vcf.GZ"])(
     "sends %s as the raw file to the vcf endpoint",
     async (name) => {
-      fetchMock.mockResolvedValue(jsonResponse({ message: "Added 1" }));
+      fetchMock.mockResolvedValue(jsonResponse({ id: "task1" }));
       const wrapper = await mountImport();
       const file = vcfFile(name);
       await chooseFile(wrapper, file);
@@ -88,7 +98,7 @@ describe("Import", () => {
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, options] = fetchMock.mock.calls[0];
-      expect(url).toBe("/vcfdemo/api/vcf");
+      expect(url).toBe("/vcfdemo/api/vcf?async=true");
       expect(options.method).toBe("POST");
       expect(options.body).toBe(file);
     }
@@ -112,7 +122,7 @@ describe("Import", () => {
   });
 
   it("sends the genome build and the encoded experiment, then resets both", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ message: "Added 1" }));
+    fetchMock.mockResolvedValue(jsonResponse({ id: "task1" }));
     const wrapper = await mountImport();
     await chooseFile(wrapper, vcfFile("demo.vcf.gz"));
     await wrapper.find("#vcf-grch38").setValue(true);
@@ -122,9 +132,13 @@ describe("Import", () => {
     await flushPromises();
 
     expect(fetchMock.mock.calls[0][0]).toBe(
-      "/vcfdemo/api/vcf?assembly=GRCh38&experiment=exp%201%2F%C3%A9%26x"
+      "/vcfdemo/api/vcf?async=true&assembly=GRCh38&experiment=exp%201%2F%C3%A9%26x"
     );
 
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Done")!
+      .trigger("click");
     await chooseFile(wrapper, vcfFile());
     expect(
       (wrapper.find("#vcf-grch38").element as HTMLInputElement).checked
@@ -179,29 +193,20 @@ describe("Import", () => {
     await importButton(wrapper)!.trigger("click");
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    finish(jsonResponse({ message: "Added 1" }));
+    finish(jsonResponse({ id: "task1" }));
     await flushPromises();
     expect(importButton(wrapper)).toBeUndefined();
   });
 
-  it("shows the message of the answer", async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse({
-        message: "Added 12, updated 3 and skipped 1 observed variants",
-        added: 12,
-        updated: 3,
-        skipped: 1,
-      })
-    );
+  it("follows the task that the answer names", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ id: "task-42" }));
     const wrapper = await mountImport();
     await chooseFile(wrapper, vcfFile());
 
     await importButton(wrapper)!.trigger("click");
     await flushPromises();
 
-    expect(wrapper.text()).toContain(
-      "Added 12, updated 3 and skipped 1 observed variants"
-    );
+    expect(wrapper.get("#task-stub").text()).toBe("task-42");
     expect(wrapper.find(".alert-danger").exists()).toBe(false);
   });
 
@@ -224,20 +229,49 @@ describe("Import", () => {
     expect(wrapper.find(".alert-success").exists()).toBe(false);
   });
 
-  it("says the load may still run when the answer is not json", async () => {
-    fetchMock.mockResolvedValue(
-      new Response("<html><body>504 Gateway Time-out</body></html>", {
-        status: 504,
-        headers: { "Content-Type": "text/html" },
-      })
-    );
+  it("shows the failure of a request that is rejected", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const wrapper = await mountImport();
     await chooseFile(wrapper, vcfFile());
 
     await importButton(wrapper)!.trigger("click");
     await flushPromises();
 
-    expect(wrapper.find(".alert-danger").text()).toBe(NO_ANSWER);
+    expect(wrapper.find(".alert-danger").text()).toContain("Failed to fetch");
+  });
+
+  it("shows the file form for a schema without tables", async () => {
+    const wrapper = await mountImport(undefined, {
+      _schema: { id: "emptyschema", label: "emptyschema" },
+    });
+    await chooseFile(wrapper, new File(["a,b"], "molgenis.csv"));
+
+    expect(importButton(wrapper)).toBeDefined();
+    expect(wrapper.text()).toContain("excel, csv, zip, json or yaml format");
+  });
+
+  it("ties the help text to the genome build box", async () => {
+    const wrapper = await mountImport();
+    await chooseFile(wrapper, vcfFile());
+
+    const helpId = wrapper.get("#vcf-grch38").attributes("aria-describedby");
+    expect(wrapper.get(`#${helpId}`).text()).toContain(
+      "file header does not say so"
+    );
+  });
+
+  it("puts the genome build box and the experiment field before the Import button", async () => {
+    const wrapper = await mountImport();
+    await chooseFile(wrapper, vcfFile());
+
+    const button = importButton(wrapper)!.element;
+    for (const id of ["#vcf-grch38", "#vcf-experiment"]) {
+      const control = wrapper.get(id).element;
+      expect(
+        control.compareDocumentPosition(button) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
   });
 
   it("still loads a csv file as text through the existing route", async () => {

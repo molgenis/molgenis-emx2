@@ -83,8 +83,6 @@ const visibleTables = computed<ITableMetaData[]>(() => {
 
 const VCF_TABLE_ID = "ObservedVariants";
 const VCF_FILE_NAME = /\.vcf(\.gz)?$/i;
-const VCF_NO_ANSWER =
-  "The server did not send a readable answer, so the load may still be running. Do not load this file again yet: two loads at the same time make duplicates. First check the table Observed variants. When no more rows are added, you can safely load the file again.";
 
 const vcfOffered = computed(() =>
   (schemaData.value?.data?._schema?.tables ?? []).some(
@@ -128,8 +126,8 @@ function refusalMessage(cause: unknown): string | null {
   return data?.errors?.[0]?.message ?? null;
 }
 
-async function sendVcf(upload: File): Promise<UploadResponse> {
-  const parameters: string[] = [];
+function createVcfRequest(upload: File): Promise<UploadResponse> {
+  const parameters = ["async=true"];
   if (vcfGrch38.value) {
     parameters.push("assembly=GRCh38");
   }
@@ -137,28 +135,16 @@ async function sendVcf(upload: File): Promise<UploadResponse> {
   if (experiment) {
     parameters.push(`experiment=${encodeURIComponent(experiment)}`);
   }
-  const query = parameters.length ? `?${parameters.join("&")}` : "";
-  let answer: unknown;
-  try {
-    answer = await $fetch(`/${schema}/api/vcf${query}`, {
-      baseURL: "/",
-      method: "POST",
-      body: upload,
-    });
-  } catch (cause) {
-    console.error(cause);
-    throw new Error(refusalMessage(cause) ?? VCF_NO_ANSWER);
-  }
-  const message = (answer as UploadResponse | null)?.message;
-  if (typeof message !== "string") {
-    throw new Error(VCF_NO_ANSWER);
-  }
-  return { message };
+  return $fetch<UploadResponse>(`/${schema}/api/vcf?${parameters.join("&")}`, {
+    baseURL: "/",
+    method: "POST",
+    body: upload,
+  });
 }
 
 function createUploadRequest(upload: File): Promise<UploadResponse> | null {
   if (showVcfControls.value) {
-    return sendVcf(upload);
+    return createVcfRequest(upload);
   }
   const nameParts = upload.name.split(".");
   const extension = nameParts[nameParts.length - 1]?.toLowerCase() ?? "";
@@ -195,10 +181,7 @@ async function upload() {
   importFileName.value = file.value.name;
   importRunning.value = true;
   progressVisible.value = true;
-  const isVcf = showVcfControls.value;
-  if (!isVcf) {
-    file.value = null;
-  }
+  file.value = null;
 
   try {
     const response = await request;
@@ -211,9 +194,6 @@ async function upload() {
   } catch (uploadError) {
     error.value = toErrorMessage(uploadError);
   } finally {
-    if (isVcf) {
-      file.value = null;
-    }
     vcfGrch38.value = false;
     vcfExperiment.value = "";
     importRunning.value = false;
@@ -339,6 +319,35 @@ onBeforeUnmount(() => stopMonitor?.());
           <div class="grow max-w-xl">
             <InputFile id="updownload-file" v-model="file" />
           </div>
+          <div v-if="showVcfControls" class="flex flex-col gap-3 w-full">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2">
+                <InputCheckbox
+                  id="vcf-grch38"
+                  v-model="vcfGrch38"
+                  aria-describedby="vcf-grch38-help"
+                  :disabled="importRunning"
+                />
+                <label for="vcf-grch38"
+                  >The file uses genome build GRCh38</label
+                >
+              </div>
+              <p
+                id="vcf-grch38-help"
+                class="text-body-sm text-input-description"
+              >
+                Tick this when the file header does not say so.
+              </p>
+            </div>
+            <div class="flex flex-col gap-1 max-w-xl">
+              <label for="vcf-experiment">Experiment id (optional)</label>
+              <InputString
+                id="vcf-experiment"
+                v-model="vcfExperiment"
+                :disabled="importRunning"
+              />
+            </div>
+          </div>
           <div v-if="file" class="flex items-center h-input">
             <Button
               type="primary"
@@ -347,30 +356,6 @@ onBeforeUnmount(() => stopMonitor?.());
               label="Import"
               :disabled="importRunning"
               @click="upload"
-            />
-          </div>
-        </div>
-        <div v-if="showVcfControls" class="flex flex-col gap-3">
-          <div class="flex flex-col gap-1">
-            <div class="flex items-center gap-2">
-              <InputCheckbox
-                id="vcf-grch38"
-                v-model="vcfGrch38"
-                aria-describedby="vcf-grch38-help"
-                :disabled="importRunning"
-              />
-              <label for="vcf-grch38">The file uses genome build GRCh38</label>
-            </div>
-            <p id="vcf-grch38-help" class="text-body-sm text-input-description">
-              Tick this when the file header does not say so.
-            </p>
-          </div>
-          <div class="flex flex-col gap-1 max-w-xl">
-            <label for="vcf-experiment">Experiment id (optional)</label>
-            <InputString
-              id="vcf-experiment"
-              v-model="vcfExperiment"
-              :disabled="importRunning"
             />
           </div>
         </div>

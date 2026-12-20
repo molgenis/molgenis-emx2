@@ -23,11 +23,13 @@ const TABLES_WITH_VARIANTS = [
 const TABLES_WITHOUT_VARIANTS = [TABLES_WITH_VARIANTS[0]];
 
 const GZIP_BYTES = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xfe, 0x80]);
-const NO_ANSWER =
-  "The server did not send a readable answer, so the load may still be running. Do not load this file again yet: two loads at the same time make duplicates. First check the table Observed variants. When no more rows are added, you can safely load the file again.";
 
 const realFetch = globalThis.$fetch;
 let sentFiles: File[] = [];
+
+function completedTask(description: string, status = "COMPLETED") {
+  return { id: "task1", description, status, subTasks: [] };
+}
 
 interface SeenRequest {
   search: string;
@@ -37,6 +39,7 @@ interface SeenRequest {
 
 let tables = TABLES_WITH_VARIANTS;
 let seen: SeenRequest[] = [];
+let task = completedTask("Added 1, updated 0 and skipped 0 observed variants");
 let vcfAnswer: (event: H3Event) => unknown | Promise<unknown>;
 
 registerEndpoint("/api/graphql", async (event) => {
@@ -53,6 +56,9 @@ registerEndpoint("/vcfdemo/graphql", async (event) => {
     return {
       data: { _settings: [{ key: "isOidcEnabled", value: "false" }] },
     };
+  }
+  if (query.includes("_tasks")) {
+    return { data: { _tasks: [task] } };
   }
   if (query.includes("tables")) {
     return { data: { _schema: { id: "vcfdemo", label: "vcfdemo", tables } } };
@@ -120,7 +126,9 @@ function importButton(wrapper: VueWrapper) {
 
 async function importFile(wrapper: VueWrapper) {
   await importButton(wrapper)!.trigger("click");
-  await vi.waitFor(() => expect(message("import-finished")).not.toBeNull());
+  await vi.waitFor(() => expect(message("import-finished")).not.toBeNull(), {
+    timeout: 5000,
+  });
   await flushPromises();
 }
 
@@ -147,7 +155,8 @@ describe("Up/Download page, VCF files", () => {
       )
     );
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:selected-file");
-    vcfAnswer = () => ({ message: "Added 1, updated 0 and skipped 0" });
+    task = completedTask("Added 1, updated 0 and skipped 0 observed variants");
+    vcfAnswer = () => ({ id: "task1" });
   });
 
   afterEach(() => {
@@ -166,7 +175,7 @@ describe("Up/Download page, VCF files", () => {
       expect(seen).toHaveLength(1);
       expect(sentFiles.map((sent) => sent.name)).toEqual([name]);
       expect(seen[0]!.method).toBe("POST");
-      expect(seen[0]!.search).toBe("");
+      expect(seen[0]!.search).toBe("?async=true");
       expect(Array.from(seen[0]!.body)).toEqual(Array.from(GZIP_BYTES));
     }
   );
@@ -197,7 +206,7 @@ describe("Up/Download page, VCF files", () => {
     await importFile(wrapper);
 
     expect(seen[0]!.search).toBe(
-      "?assembly=GRCh38&experiment=exp%201%2F%C3%A9%26x"
+      "?async=true&assembly=GRCh38&experiment=exp%201%2F%C3%A9%26x"
     );
 
     await chooseFile(wrapper, vcfFile());
@@ -242,42 +251,60 @@ describe("Up/Download page, VCF files", () => {
     );
   });
 
-  it("disables the Import button while a load runs", async () => {
+  it("clears the chosen file when a load starts and keeps Import disabled for the next file", async () => {
     let finish: (answer: unknown) => void = () => {};
     vcfAnswer = () => new Promise((resolve) => (finish = resolve));
     const wrapper = await mountPage();
     await chooseFile(wrapper, vcfFile());
-    expect(importButton(wrapper)!.attributes("disabled")).toBeUndefined();
 
     await importButton(wrapper)!.trigger("click");
     await vi.waitFor(() => expect(seen).toHaveLength(1));
 
+    expect(wrapper.find('[data-elem="current-value-btn"]').exists()).toBe(
+      false
+    );
+    expect(importButton(wrapper)).toBeUndefined();
+
+    await chooseFile(wrapper, vcfFile("other.vcf"));
     expect(importButton(wrapper)!.attributes("disabled")).toBeDefined();
     await importButton(wrapper)!.trigger("click");
     expect(seen).toHaveLength(1);
 
-    finish({ message: "Added 1, updated 0 and skipped 0" });
-    await vi.waitFor(() => expect(importButton(wrapper)).toBeUndefined());
-    expect(importButton(wrapper)).toBeUndefined();
+    finish({ id: "task1" });
+    await vi.waitFor(() =>
+      expect(importButton(wrapper)!.attributes("disabled")).toBeUndefined()
+    );
   });
 
-  it("shows the message of the answer", async () => {
-    vcfAnswer = () => ({
-      message: "Added 12, updated 3 and skipped 1 observed variants",
-      added: 12,
-      updated: 3,
-      skipped: 1,
-    });
+  it("shows the description of a task that completes", async () => {
+    task = completedTask("Added 12, updated 3 and skipped 1 observed variants");
     const wrapper = await mountPage();
     await chooseFile(wrapper, vcfFile());
 
     await importFile(wrapper);
 
-    expect(message("import-progress-success")!.textContent).toContain(
-      "Added 12, updated 3 and skipped 1 observed variants"
-    );
-    expect(message("import-progress-error")).toBeNull();
+    expect(
+      document.body.querySelector("#import-progress")!.textContent
+    ).toContain("Added 12, updated 3 and skipped 1 observed variants");
     expect(message("import-finished")!.textContent).toContain("completed");
+  });
+
+  it("shows the reason of a task that ends in error", async () => {
+    task = completedTask(
+      "Experiment NoSuchExperiment is not an experiment of sample S1",
+      "ERROR"
+    );
+    const wrapper = await mountPage();
+    await chooseFile(wrapper, vcfFile());
+
+    await importFile(wrapper);
+
+    expect(
+      document.body.querySelector("#import-progress")!.textContent
+    ).toContain(
+      "Experiment NoSuchExperiment is not an experiment of sample S1"
+    );
+    expect(message("import-finished")!.textContent).toContain("failed");
   });
 
   it("shows the reason of a refusal", async () => {
@@ -297,17 +324,27 @@ describe("Up/Download page, VCF files", () => {
     expect(message("import-finished")!.textContent).toContain("failed");
   });
 
-  it("says the load may still run when the answer is not json", async () => {
-    vcfAnswer = (event) => {
-      setResponseStatus(event, 504);
-      setResponseHeader(event, "Content-Type", "text/html");
-      return "<html><body>504 Gateway Time-out</body></html>";
-    };
+  it("ties the help text to the genome build box", async () => {
     const wrapper = await mountPage();
     await chooseFile(wrapper, vcfFile());
 
-    await importFile(wrapper);
+    const helpId = wrapper.get("#vcf-grch38").attributes("aria-describedby");
+    expect(wrapper.get(`#${helpId}`).text()).toContain(
+      "file header does not say so"
+    );
+  });
 
-    expect(message("import-progress-error")!.textContent).toContain(NO_ANSWER);
+  it("puts the genome build box and the experiment field before the Import button", async () => {
+    const wrapper = await mountPage();
+    await chooseFile(wrapper, vcfFile());
+
+    const button = importButton(wrapper)!.element;
+    for (const id of ["#vcf-grch38", "#vcf-experiment"]) {
+      const control = wrapper.get(id).element;
+      expect(
+        control.compareDocumentPosition(button) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
   });
 });
