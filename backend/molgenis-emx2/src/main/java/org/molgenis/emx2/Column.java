@@ -47,6 +47,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   private Semantic[] semantics = null; // absolute IRI or prefixed name
   private String[] profiles = null; // comma-separated strings
   private String[] allowedValues = null; // permitted values of ENUM/ENUM_ARRAY, in order
+  private String cubeBins = null; // boundaries or a period that bin the column in a cube
 
   private Boolean readonly = false;
   private String defaultValue = null;
@@ -137,6 +138,15 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     return this;
   }
 
+  public String getCubeBins() {
+    return cubeBins;
+  }
+
+  public Column setCubeBins(String cubeBins) {
+    this.cubeBins = cubeBins == null || cubeBins.isBlank() ? null : cubeBins.trim();
+    return this;
+  }
+
   /* copy constructor to prevent changes on in progress data */
   private void copy(Column column) {
     columnName = column.columnName;
@@ -164,6 +174,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     profiles = column.profiles;
     visible = column.visible;
     allowedValues = column.allowedValues;
+    cubeBins = column.cubeBins;
   }
 
   public TableMetadata getTable() {

@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.jooq.DDLQuery;
 import org.jooq.DSLContext;
+import org.jooq.Name;
 import org.jooq.Record;
+import org.jooq.impl.DSL;
 import org.molgenis.emx2.*;
 
 final class SqlSchemaMetadataExecutor {
@@ -149,8 +151,12 @@ final class SqlSchemaMetadataExecutor {
       // drop schema
       db.getJooq().dropSchema(name(schemaName)).execute();
 
-      for (String role : db.getRoleManager().getAllRoleNamesIncludingInternal(schemaName)) {
-        db.getJooq().execute("DROP ROLE IF EXISTS {0}", name(getRolePrefix(schemaName) + role));
+      List<Name> roles =
+          db.getRoleManager().getAllRoleNamesIncludingInternal(schemaName).stream()
+              .map(role -> name(getRolePrefix(schemaName) + role))
+              .toList();
+      if (!roles.isEmpty()) {
+        db.getJooq().execute("DROP ROLE IF EXISTS {0}", DSL.list(roles));
       }
       MetadataUtils.deleteSchema(db.getJooq(), schemaName);
     } catch (Exception e) {

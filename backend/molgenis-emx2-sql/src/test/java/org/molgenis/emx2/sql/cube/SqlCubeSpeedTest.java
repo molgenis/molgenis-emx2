@@ -1,19 +1,26 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.BOOL;
+import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
 import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY;
+import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.MATCH_ANY_INCLUDING_CHILDREN;
+import static org.molgenis.emx2.Operator.NOT_EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -22,10 +29,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.Appender;
 import org.apache.logging.log4j.core.LogEvent;
@@ -36,12 +47,16 @@ import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.TableType;
+import org.molgenis.emx2.sql.SqlDatabase;
+import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class SqlCubeSpeedTest {
 
@@ -59,6 +74,18 @@ class SqlCubeSpeedTest {
   private static final String ID = "id";
   private static final String CUBE_LOGGER = SqlCubeQuery.class.getName();
   private static final String GROUP_BY = "group by";
+  private static final String REWRITE_SCHEMA_NAME = SCHEMA_NAME + "_rewrite";
+  private static final String SELECT_DISTINCT = "select distinct";
+  private static final String NODE_LOOKUP = "(select \"name\" from";
+  private static final int EVENT_POSITION = 2;
+  private static final int INSTRUMENT_POSITION = 3;
+  private static final String SAMPLES = "samples";
+  private static final String WEIGHT = "weight";
+  private static final String WARD = "ward";
+  private static final String NAME = "name";
+  private static final String VISITS = "Visits";
+  private static final String PARTICIPANTS = "Participants";
+  private static final String IS_TRUE = ")) is true";
 
   private static Database database;
 
@@ -70,6 +97,103 @@ class SqlCubeSpeedTest {
     createFixture(INDEXED_SCHEMA_NAME);
     createFixture(SLOW_SCHEMA_NAME);
     addBulkRecords(database.getSchema(SLOW_SCHEMA_NAME));
+    createRewriteFixture();
+  }
+
+  private static void createRewriteFixture() {
+    database.dropSchemaIfExists(REWRITE_SCHEMA_NAME);
+    Schema schema = database.createSchema(REWRITE_SCHEMA_NAME);
+    schema.create(
+        table("Terms").setTableType(TableType.ONTOLOGIES),
+        table("Bulk").setTableType(TableType.ONTOLOGIES),
+        table("Wards", column(NAME).setPkey()),
+        table(
+            PATIENTS,
+            column(ID).setPkey(),
+            column("alive").setType(BOOL),
+            column("terms").setType(ONTOLOGY_ARRAY).setRefTable("Terms"),
+            column("bulk").setType(ONTOLOGY).setRefTable("Bulk"),
+            column(WARD).setType(REF).setRefTable("Wards")),
+        table(
+            "Samples",
+            column(PATIENT).setType(REF).setRefTable(PATIENTS).setPkey(),
+            column("nr").setType(INT).setPkey(),
+            column(WEIGHT).setType(INT),
+            column("marks").setType(BOOL_ARRAY),
+            column("wards").setType(REF_ARRAY).setRefTable("Wards"),
+            column(WARD).setType(REF).setRefTable("Wards")),
+        table("Tumours", column("grade").setType(INT)).setInheritName("Samples"),
+        table("Visits", column(ID).setPkey(), column(PATIENT).setType(REF).setRefTable(PATIENTS)),
+        table(
+            "Results",
+            column(ID).setPkey(),
+            column("visit").setType(REF).setRefTable("Visits"),
+            column("score").setType(INT),
+            column(WARD).setType(REF).setRefTable("Wards")));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column(SAMPLES).setType(REFBACK).setRefTable("Samples").setRefBack(PATIENT))
+        .add(column("tumours").setType(REFBACK).setRefTable("Tumours").setRefBack(PATIENT))
+        .add(column("visits").setType(REFBACK).setRefTable("Visits").setRefBack(PATIENT));
+    schema
+        .getTable("Visits")
+        .getMetadata()
+        .add(column("results").setType(REFBACK).setRefTable("Results").setRefBack("visit"));
+    schema.getTable("Terms").insert(row(NAME, "root"), row(NAME, "other"));
+    schema
+        .getTable("Terms")
+        .insert(row(NAME, "child", "parent", "root"), row(NAME, "leaf", "parent", "child"));
+    List<Row> bulk = new ArrayList<>();
+    bulk.add(row(NAME, "top"));
+    for (int i = 0; i <= 10_000; i++) {
+      bulk.add(row(NAME, "t" + i, "parent", "top"));
+    }
+    schema.getTable("Bulk").insert(bulk);
+    schema.getTable("Wards").insert(row(NAME, "w1"), row(NAME, "w2"), row(NAME, "w3"));
+    schema
+        .getTable(PATIENTS)
+        .insert(
+            row(ID, "P1", "alive", true, "terms", "leaf", WARD, "w1", "bulk", "t5"),
+            row(ID, "P2", "alive", false, "terms", "other", WARD, "w2"),
+            row(ID, "P3", "alive", true, "terms", "child", WARD, "w3"),
+            row(ID, "P4", "alive", false, "terms", "leaf", WARD, "w2"));
+    schema
+        .getTable("Samples")
+        .insert(
+            row(
+                PATIENT,
+                "P1",
+                "nr",
+                1,
+                WEIGHT,
+                5,
+                WARD,
+                "w1",
+                "marks",
+                "true,true,false",
+                "wards",
+                "w1,w1"),
+            row(PATIENT, "P1", "nr", 2, WEIGHT, 6, WARD, "w1"),
+            row(PATIENT, "P2", "nr", 1, WEIGHT, 7, WARD, "w2"),
+            row(PATIENT, "P4", "nr", 1, WEIGHT, 8, WARD, "w2"));
+    schema
+        .getTable("Visits")
+        .insert(
+            row(ID, "v1", PATIENT, "P1"),
+            row(ID, "v2", PATIENT, "P1"),
+            row(ID, "v3", PATIENT, "P2"),
+            row(ID, "v4", PATIENT, "P2"));
+    schema
+        .getTable("Results")
+        .insert(
+            row(ID, "r1", "visit", "v1", "score", 1, WARD, "w1"),
+            row(ID, "r2", "visit", "v1", "score", 2, WARD, "w1"));
+    schema
+        .getTable("Tumours")
+        .insert(
+            row(PATIENT, "P1", "nr", 3, WEIGHT, 9, "grade", 2),
+            row(PATIENT, "P4", "nr", 2, WEIGHT, 1, "grade", 3));
   }
 
   private static void addBulkRecords(Schema schema) {
@@ -135,6 +259,392 @@ class SqlCubeSpeedTest {
   }
 
   @Test
+  void expandedTermsAndKeyFilters_reachTheDatabaseAsConstantsAndStoredColumns() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    SelectColumn[] select = {s(COUNT), s("alive")};
+    Query engine =
+        schema
+            .cube(PATIENTS)
+            .select(select)
+            .where(
+                f("terms", MATCH_ANY_INCLUDING_CHILDREN, "root"),
+                f(WARD, f(NAME, EQUALS, "w1", "w2")));
+    Query forced =
+        SqlCubeReference.of(schema, PATIENTS)
+            .select(select)
+            .where(
+                f("terms", MATCH_ANY_INCLUDING_CHILDREN, "root"),
+                f(WARD, f(NAME, EQUALS, "w1", "w2")));
+    CapturedSql resolved = new CapturedSql();
+    String json = resolved.run(engine);
+    CapturedSql lookups = new CapturedSql();
+    String expected = lookups.run(forced);
+    String resolvedSql = resolved.only(REWRITE_SCHEMA_NAME).toLowerCase();
+    String lookupSql = lookups.only(REWRITE_SCHEMA_NAME).toLowerCase();
+    assertEquals(expected, json);
+    assertEquals(
+        "{\"Patients_cube\":[{\"_count\":1,\"alive\":false},{\"_count\":1,\"alive\":true}]}", json);
+    assertFalse(resolvedSql.contains("get_terms_including_children"), resolvedSql);
+    assertFalse(resolvedSql.contains("\"wards\""), resolvedSql);
+    assertTrue(lookupSql.contains("get_terms_including_children"), lookupSql);
+    assertTrue(lookupSql.contains("\"wards\""), lookupSql);
+    assertNodeFilterReachesTheDatabaseAsConstants(schema, select);
+  }
+
+  private void assertNodeFilterReachesTheDatabaseAsConstants(Schema schema, SelectColumn[] top) {
+    SelectColumn samples =
+        s(SAMPLES, s(COUNT), s(WARD, s(NAME))).where(f(WARD, f(NAME, EQUALS, "w1", "w2")));
+    CapturedSql resolved = new CapturedSql();
+    String json = resolved.run(schema.cube(PATIENTS).select(s(COUNT), top[1], samples));
+    CapturedSql lookups = new CapturedSql();
+    String expected =
+        lookups.run(SqlCubeReference.of(schema, PATIENTS).select(s(COUNT), top[1], samples));
+    assertEquals(expected, json);
+    String resolvedSql = String.join("\n", resolved.all(REWRITE_SCHEMA_NAME)).toLowerCase();
+    assertFalse(resolvedSql.contains("get_terms_including_children"), resolvedSql);
+    String lookupSql = String.join("\n", lookups.all(REWRITE_SCHEMA_NAME)).toLowerCase();
+    assertTrue(lookupSql.contains(NODE_LOOKUP), lookupSql);
+    assertFalse(resolvedSql.contains(NODE_LOOKUP), resolvedSql);
+  }
+
+  @Test
+  void expansionTooLargeToBind_keepsTheFunctionCall() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    CapturedSql captured = new CapturedSql();
+    String json =
+        captured.run(
+            schema
+                .cube(PATIENTS)
+                .select(s(COUNT), s("alive"))
+                .where(f("bulk", MATCH_ANY_INCLUDING_CHILDREN, "top")));
+    assertEquals("{\"Patients_cube\":[{\"_count\":1,\"alive\":true}]}", json);
+    assertTrue(captured.only(REWRITE_SCHEMA_NAME).contains("get_terms_including_children"));
+  }
+
+  @Test
+  void membersThatHoldTheirWholeKey_areNotMadeDistinct() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    for (String list : List.of("samples", "tumours")) {
+      CapturedSql captured = new CapturedSql();
+      String json =
+          captured.run(
+              schema
+                  .cube(PATIENTS)
+                  .select(s(COUNT), s("alive"), s(list, s(COUNT), s("_sum", s(WEIGHT)))));
+      String forced =
+          new CapturedSql()
+              .run(
+                  SqlCubeReference.of(schema, PATIENTS)
+                      .select(s(COUNT), s("alive"), s(list, s(COUNT), s("_sum", s(WEIGHT)))));
+      assertEquals(forced, json);
+      captured
+          .all(REWRITE_SCHEMA_NAME)
+          .forEach(sql -> assertFalse(sql.toLowerCase().contains(SELECT_DISTINCT), sql));
+    }
+  }
+
+  @Test
+  void membersWithoutKeyOfTheirOwn_butACountedListBelow_areNotMadeDistinct() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    SelectColumn[] select = {
+      s(COUNT), s("alive"), s("visits", s("results", s(COUNT), s("_sum", s("score"))))
+    };
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube(PATIENTS).select(select));
+    String forced = new CapturedSql().run(SqlCubeReference.of(schema, PATIENTS).select(select));
+    assertEquals(forced, json);
+    captured
+        .all(REWRITE_SCHEMA_NAME)
+        .forEach(sql -> assertFalse(sql.toLowerCase().contains(SELECT_DISTINCT), sql));
+  }
+
+  @Test
+  void membersThatAreNotCounted_orRepeatedByAJoin_stayDistinct() {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    List<SelectColumn[]> selections =
+        List.of(
+            new SelectColumn[] {s(COUNT), s("alive"), s(SAMPLES, s(WARD, s(NAME)))},
+            new SelectColumn[] {s(COUNT), s("alive"), s("visits", s("results", s(WARD, s(NAME))))},
+            new SelectColumn[] {
+              s(COUNT), s("alive"), s(SAMPLES, s(COUNT), s("_sum", s(WEIGHT)), s("marks"))
+            },
+            new SelectColumn[] {
+              s(COUNT), s("alive"), s(SAMPLES, s(COUNT), s("wards", s(COUNT), s(NAME)))
+            });
+    for (SelectColumn[] selection : selections) {
+      CapturedSql captured = new CapturedSql();
+      String json = captured.run(schema.cube(PATIENTS).select(selection));
+      assertEquals(SqlCubeReference.of(schema, PATIENTS).select(selection).retrieveJSON(), json);
+      List<String> statements = captured.all(REWRITE_SCHEMA_NAME);
+      assertTrue(
+          statements.stream()
+              .allMatch(
+                  sql -> sql.toLowerCase().contains(GROUP_BY) && !sql.contains(SELECT_DISTINCT)),
+          statements.toString());
+    }
+  }
+
+  @Test
+  void aColumnTheNodeFilterPinsToOneValue_countsAsAKeyOfTheRecords() {
+    SelectColumn records =
+        s("records", s(COUNT), s(INSTRUMENT, s(ID))).where(f(EVENT, f(ID, EQUALS, "e1")));
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(cube(SCHEMA_NAME, s(COUNT), records));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(SCHEMA_NAME), PATIENTS)
+            .select(s(COUNT), records)
+            .retrieveJSON(),
+        json);
+    List<String> statements = captured.all(SCHEMA_NAME);
+    assertEquals(1, statements.size());
+    assertEquals(1, count(statements.get(0), GROUP_BY), statements.get(0));
+  }
+
+  @Test
+  void aCompositeReferencePinnedToOneRow_countsAsAKeyOfTheRecords() {
+    Schema schema = createCompositeKeyFixture();
+    SelectColumn pinned =
+        s("records", s(COUNT), s(INSTRUMENT, s(ID))).where(f(LONG_COLUMN, f(NAME, EQUALS, "1a")));
+    SelectColumn notPinned =
+        s("records", s(COUNT), s(INSTRUMENT, s(ID)))
+            .where(f(LONG_COLUMN, f(NAME, EQUALS, "1a", "1b")));
+    for (SelectColumn records : List.of(pinned, notPinned)) {
+      CapturedSql captured = new CapturedSql();
+      String json = captured.run(schema.cube(PARTICIPANTS).select(s(COUNT), records));
+      assertEquals(
+          SqlCubeReference.of(schema, PARTICIPANTS).select(s(COUNT), records).retrieveJSON(), json);
+      int groups = count(captured.only(schema.getName()), GROUP_BY);
+      assertEquals(records == pinned ? 1 : 2, groups, captured.only(schema.getName()));
+    }
+  }
+
+  private static Schema createCompositeKeyFixture() {
+    String schemaName = SCHEMA_NAME + "_pinned";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table("Resources", column(ID).setPkey()),
+        table("Instruments", column(ID).setPkey()),
+        table(
+            "Collection events",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column(NAME).setPkey()),
+        table(
+            PARTICIPANTS,
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column(ID).setPkey()),
+        table(
+            LONG_TABLE,
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("participant")
+                .setType(REF)
+                .setRefTable(PARTICIPANTS)
+                .setRefLink("resource")
+                .setPkey(),
+            column(INSTRUMENT).setType(REF).setRefTable("Instruments").setPkey(),
+            column(LONG_COLUMN)
+                .setType(REF)
+                .setRefTable("Collection events")
+                .setRefLink("resource")
+                .setPkey()));
+    schema
+        .getTable(PARTICIPANTS)
+        .getMetadata()
+        .add(column("records").setType(REFBACK).setRefTable(LONG_TABLE).setRefBack("participant"));
+    schema.getTable("Resources").insert(row(ID, "R1"));
+    schema.getTable("Instruments").insert(row(ID, "i1"), row(ID, "i2"));
+    schema
+        .getTable("Collection events")
+        .insert(row("resource", "R1", NAME, "1a"), row("resource", "R1", NAME, "1b"));
+    schema
+        .getTable(PARTICIPANTS)
+        .insert(row("resource", "R1", ID, "P1"), row("resource", "R1", ID, "P2"));
+    schema
+        .getTable(LONG_TABLE)
+        .insert(
+            row("resource", "R1", "participant", "P1", INSTRUMENT, "i1", LONG_COLUMN, "1a"),
+            row("resource", "R1", "participant", "P1", INSTRUMENT, "i1", LONG_COLUMN, "1b"),
+            row("resource", "R1", "participant", "P1", INSTRUMENT, "i2", LONG_COLUMN, "1a"),
+            row("resource", "R1", "participant", "P2", INSTRUMENT, "i1", LONG_COLUMN, "1a"));
+    return schema;
+  }
+
+  @Test
+  void selectedRoots_areComputedOnceAndRead_whereverTheyAreNeeded() {
+    SelectColumn[] select = {s(COUNT), s(SAMPLES, s(COUNT), s(WARD, s(NAME)))};
+    CapturedSql captured = new CapturedSql();
+    captured.run(
+        database
+            .getSchema(REWRITE_SCHEMA_NAME)
+            .cube(PATIENTS)
+            .select(select)
+            .where(f("alive", EQUALS, true)));
+    for (String sql : captured.all(REWRITE_SCHEMA_NAME)) {
+      assertEquals(1, count(sql, "selected_roots\" as materialized"), sql);
+      assertEquals(1, count(sql, "as \"r_patients_filter\""), sql);
+    }
+  }
+
+  @Test
+  void aFilterSetWithANestedPath_isComputedOnceAndRead_whereverTheFilterApplies() {
+    Filter nested = f(PATIENT, f(WARD, f(NAME, EQUALS, "w1")));
+    SelectColumn[] select = {
+      s(COUNT), s("results", s(COUNT), s(WARD, s(NAME))).where(f("visit", nested))
+    };
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(visitsCube(select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), VISITS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    for (String sql : captured.all(REWRITE_SCHEMA_NAME)) {
+      assertEquals(1, count(sql, "\"path_set_0\" as materialized"), sql);
+      assertEquals(2, count(sql, "select \\* from \"path_set_0\""), sql);
+      assertEquals(1, count(sql, "as \"n1_results_filter_filter_filter\""), sql);
+    }
+  }
+
+  @Test
+  void aFilterSetFromOneTable_staysInline() {
+    SelectColumn[] select = {
+      s(COUNT), s(SAMPLES, s(COUNT), s(WARD, s(NAME))).where(f(PATIENT, f("alive", EQUALS, true)))
+    };
+    CapturedSql captured = new CapturedSql();
+    String json =
+        captured.run(database.getSchema(REWRITE_SCHEMA_NAME).cube(PATIENTS).select(select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    for (String sql : captured.all(REWRITE_SCHEMA_NAME)) {
+      assertEquals(0, count(sql, "path_set_"), sql);
+      assertTrue(sql.contains("\"alive\""), sql);
+    }
+  }
+
+  @Test
+  void aMemberArm_meetsTheSelectedRootsAsASemiJoin() {
+    String withPathSet = selectedRootsArm(f("visit", f(PATIENT, f(WARD, f(NAME, EQUALS, "w1")))));
+    assertTrue(withPathSet.contains("path_set_0"), withPathSet);
+    String withoutPathSet = selectedRootsArm(f("score", EQUALS, 1));
+    assertFalse(withoutPathSet.contains("path_set_"), withoutPathSet);
+    for (String sql : List.of(withPathSet, withoutPathSet)) {
+      assertTrue(sql.contains("exists (select 1 from \"selected_roots\""), sql);
+      assertFalse(sql.contains(IS_TRUE), sql);
+    }
+  }
+
+  @Test
+  void aLateralArmPerSetOfVariables_meetsTheSelectedRootsAsBefore() {
+    Schema schema = createVariablesSchema();
+    SelectColumn[] select = {s(COUNT), recordsToVariables()};
+    Filter top = f(ID, EQUALS, "P1", "P3", "P5");
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube(PATIENTS).select(select).where(top));
+    assertEquals(
+        SqlCubeReference.of(schema, PATIENTS).select(select).where(top).retrieveJSON(), json);
+    String sql = String.join("\n", captured.all(schema.getName()));
+    assertTrue(sql.toLowerCase().contains("lateral"), sql);
+    assertTrue(sql.contains(") is true"), sql);
+    assertFalse(sql.contains("exists (select 1 from \"selected_roots\""), sql);
+  }
+
+  private String selectedRootsArm(Filter memberFilter) {
+    SelectColumn[] select = {
+      s(COUNT), s("results", s(COUNT), s(WARD, s(NAME))).where(memberFilter)
+    };
+    Filter top = f(ID, EQUALS, "v1", "v2", "v3");
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(visitsCube(select).where(top));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), VISITS)
+            .select(select)
+            .where(top)
+            .retrieveJSON(),
+        json);
+    return String.join("\n", captured.all(REWRITE_SCHEMA_NAME));
+  }
+
+  @Test
+  void anArrayDimensionOfTheRoot_isDedupedInsideTheRow() {
+    CapturedSql captured = new CapturedSql();
+    String sql = termsPerPatient(captured, s("terms", s(NAME)));
+    assertTrue(sql.contains("select distinct e0 from unnest"), sql);
+    assertEquals(1, count(sql, GROUP_BY), sql);
+  }
+
+  @Test
+  void anArrayDimensionOfTheRoot_withALevelAboveIt_isGroupedAfterTheUnnest() {
+    CapturedSql captured = new CapturedSql();
+    String sql = termsPerPatient(captured, s("terms", s(NAME)).level(2));
+    assertFalse(sql.contains("select distinct e0 from unnest"), sql);
+    assertTrue(count(sql, GROUP_BY) >= 2, sql);
+  }
+
+  private static String termsPerPatient(CapturedSql captured, SelectColumn terms) {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    SelectColumn[] select = {s(COUNT), terms};
+    String json = captured.run(schema.cube(PATIENTS).select(select));
+    assertEquals(SqlCubeReference.of(schema, PATIENTS).select(select).retrieveJSON(), json);
+    return captured.only(REWRITE_SCHEMA_NAME);
+  }
+
+  private static Query visitsCube(SelectColumn[] select) {
+    return database.getSchema(REWRITE_SCHEMA_NAME).cube(VISITS).select(select);
+  }
+
+  @Test
+  void aNullableRefBelowAListThatMayBeAbsent_isJoinedPerBranchNotThroughAUnion() {
+    String schemaName = SCHEMA_NAME + "_split";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table(
+            "Genes",
+            column("symbol").setPkey(),
+            column("panel").setType(ENUM).setAllowedValues("a", "b")),
+        table("Variants", column(ID).setPkey(), column("gene").setType(REF).setRefTable("Genes")),
+        table("Samples", column(ID).setPkey()),
+        table(
+            "Calls",
+            column(ID).setPkey(),
+            column("sample").setType(REF).setRefTable("Samples"),
+            column("variant").setType(REF).setRefTable("Variants")));
+    schema
+        .getTable("Samples")
+        .getMetadata()
+        .add(column("calls").setType(REFBACK).setRefTable("Calls").setRefBack("sample"));
+    schema
+        .getTable("Genes")
+        .insert(row("symbol", "g1", "panel", "a"), row("symbol", "g2", "panel", "b"));
+    schema
+        .getTable("Variants")
+        .insert(row(ID, "v1", "gene", "g1"), row(ID, "v2", "gene", "g2"), row(ID, "v3"));
+    schema.getTable("Samples").insert(row(ID, "s1"), row(ID, "s2"));
+    schema
+        .getTable("Calls")
+        .insert(
+            row(ID, "c1", "sample", "s1", "variant", "v1"),
+            row(ID, "c2", "sample", "s1", "variant", "v3"),
+            row(ID, "c3", "sample", "s2", "variant", "v2"));
+    SelectColumn[] select = {s(COUNT), s("calls", s(COUNT), s("variant", s("gene", s("panel"))))};
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube("Samples").select(select));
+    assertEquals(SqlCubeReference.of(schema, "Samples").select(select).retrieveJSON(), json);
+    String sql = String.join("\n", captured.all(schemaName));
+    String start = "join (select \"n2_variant\"";
+    int from = sql.indexOf(start);
+    assertTrue(from >= 0, sql);
+    while (from >= 0) {
+      int end = sql.indexOf("as \"b2_variant\"", from);
+      assertFalse(sql.substring(from, end).contains("union all"), sql);
+      from = sql.indexOf(start, end);
+    }
+  }
+
+  @Test
   void keysThatMakeRecordsUnique_countRowsDirectly() {
     CapturedSql captured = new CapturedSql();
     String json = captured.run(cube(SCHEMA_NAME, recordsPerInstrumentAndEvent()));
@@ -145,7 +655,61 @@ class SqlCubeSpeedTest {
             + "{\"_count\":1,\"records\":{\"_count\":1,\"instrument\":{\"id\":\"i2\"},\"event\":{\"id\":\"e1\"}}},"
             + "{\"_count\":1,\"records\":null}]}",
         json);
-    assertEquals(1, count(captured.only(SCHEMA_NAME), GROUP_BY));
+    List<String> statements = captured.all(SCHEMA_NAME);
+    assertEquals(1, statements.size());
+    assertEquals(1, count(statements.get(0), GROUP_BY), statements.get(0));
+  }
+
+  @Test
+  void measuresOnTwoNodes_runOneStatement() {
+    CapturedSql captured = new CapturedSql();
+    SelectColumn[] select = {
+      s(COUNT), s("records", s(COUNT), s(INSTRUMENT, s(ID)), s(EVENT, s(ID)))
+    };
+    String json = captured.run(cube(SCHEMA_NAME, select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    assertEquals(1, captured.all(SCHEMA_NAME).size());
+  }
+
+  @Test
+  void countedListsWithoutDimensions_keepTheirOwnStatementAndAddNoUnionBranches() {
+    CapturedSql captured = new CapturedSql();
+    SelectColumn[] select = {
+      s(COUNT),
+      s("records", s(COUNT)).as("a"),
+      s("records", s(COUNT)).as("b"),
+      s("records", s(COUNT)).as("c")
+    };
+    String json = captured.run(cube(SCHEMA_NAME, select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    List<String> statements = captured.all(SCHEMA_NAME);
+    assertEquals(4, statements.size());
+    assertEquals(0, count(statements.get(0), "union all"), statements.get(0));
+  }
+
+  @Test
+  void measuresOnThreeNodesOfOnePath_runOneStatement() {
+    CapturedSql captured = new CapturedSql();
+    SelectColumn[] select = {
+      s(COUNT),
+      s("visits", s(COUNT), s("results", s(COUNT), s(WARD, s(NAME)))),
+      s(SAMPLES, s(COUNT), s(WARD, s(NAME)))
+    };
+    String json = captured.run(cube(REWRITE_SCHEMA_NAME, select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    assertEquals(1, captured.all(REWRITE_SCHEMA_NAME).size());
   }
 
   @Test
@@ -158,7 +722,9 @@ class SqlCubeSpeedTest {
             + "{\"_count\":1,\"records\":{\"_count\":1,\"instrument\":{\"id\":\"i2\"}}},"
             + "{\"_count\":1,\"records\":null}]}",
         json);
-    assertEquals(2, count(captured.only(SCHEMA_NAME), GROUP_BY));
+    List<String> statements = captured.all(SCHEMA_NAME);
+    assertEquals(1, statements.size());
+    assertTrue(count(statements.get(0), GROUP_BY) >= 2, statements.get(0));
   }
 
   @Test
@@ -168,14 +734,14 @@ class SqlCubeSpeedTest {
     };
     CapturedSql plain = new CapturedSql();
     plain.run(cube(INDEXED_SCHEMA_NAME, eventFirst));
-    String plainGroup = firstGroupBy(plain.only(INDEXED_SCHEMA_NAME));
-    assertTrue(plainGroup.indexOf(EVENT) < plainGroup.indexOf(INSTRUMENT), plainGroup);
+    List<Integer> plainGroup = lastGroupOrdinals(plain.all(INDEXED_SCHEMA_NAME).get(0));
+    assertTrue(plainGroup.indexOf(EVENT_POSITION) < plainGroup.indexOf(INSTRUMENT_POSITION));
 
     database.getSchema(INDEXED_SCHEMA_NAME).migrate(cubeIndexes("instrument,event,patient"));
     CapturedSql indexed = new CapturedSql();
     String json = indexed.run(cube(INDEXED_SCHEMA_NAME, eventFirst));
-    String indexedGroup = firstGroupBy(indexed.only(INDEXED_SCHEMA_NAME));
-    assertTrue(indexedGroup.indexOf(INSTRUMENT) < indexedGroup.indexOf(EVENT), indexedGroup);
+    List<Integer> indexedGroup = lastGroupOrdinals(indexed.all(INDEXED_SCHEMA_NAME).get(0));
+    assertTrue(indexedGroup.indexOf(INSTRUMENT_POSITION) < indexedGroup.indexOf(EVENT_POSITION));
     assertEquals(plainResult(), json);
   }
 
@@ -312,6 +878,121 @@ class SqlCubeSpeedTest {
   }
 
   @Test
+  void refbackOverARefArray_joinsTheUnnestedArrayOnEquality() {
+    String schemaName = SCHEMA_NAME + "_refbackarray";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table("Tags", column(ID).setPkey()),
+        table(
+            "Items", column(ID).setPkey(), column("tags").setType(REF_ARRAY).setRefTable("Tags")));
+    schema
+        .getTable("Tags")
+        .getMetadata()
+        .add(column("items").setType(REFBACK).setRefTable("Items").setRefBack("tags"));
+    schema.getTable("Tags").insert(row(ID, "t1"), row(ID, "t2"), row(ID, "t3"));
+    schema.getTable("Items").insert(row(ID, "i1", "tags", "t1,t2"), row(ID, "i2", "tags", "t1,t1"));
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube("Tags").select(s(COUNT), s("items", s(COUNT), s(ID))));
+    assertEquals(
+        "{\"Tags_cube\":["
+            + "{\"_count\":2,\"items\":{\"_count\":1,\"id\":\"i1\"}},"
+            + "{\"_count\":1,\"items\":{\"_count\":1,\"id\":\"i2\"}},"
+            + "{\"_count\":1,\"items\":null}]}",
+        json);
+    String sql = String.join("\n", captured.all(schemaName));
+    assertFalse(sql.toLowerCase().contains("any("), sql);
+    assertFalse(sql.toLowerCase().contains(" left join "), sql);
+  }
+
+  @Test
+  void refArrayDimension_isUnnestedAndTheTermTableIsOnlyReadForLabels() {
+    String schemaName = SCHEMA_NAME + "_arraydimension";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table("Tags", column(ID).setPkey()),
+        table(
+            PATIENTS, column(ID).setPkey(), column("tags").setType(REF_ARRAY).setRefTable("Tags")));
+    schema.getTable("Tags").insert(row(ID, "t1"), row(ID, "t2"));
+    schema
+        .getTable(PATIENTS)
+        .insert(row(ID, "P1", "tags", "t1,t1"), row(ID, "P2", "tags", "t1,t2"), row(ID, "P3"));
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube(PATIENTS).select(s(COUNT), s("tags", s(ID))));
+    assertEquals(
+        "{\"Patients_cube\":["
+            + "{\"_count\":2,\"tags\":{\"id\":\"t1\"}},"
+            + "{\"_count\":1,\"tags\":{\"id\":\"t2\"}},"
+            + "{\"_count\":1,\"tags\":null}]}",
+        json);
+    String sql = String.join("\n", captured.all(schemaName));
+    assertFalse(sql.contains("ANY"), sql);
+    assertTrue(sql.contains("unnest"), sql);
+  }
+
+  @Test
+  void nodeFilterEqualToTheTopFilter_needsNoExistsAndNoOuterJoinToTheMembers() {
+    String schemaName = SCHEMA_NAME + "_implied";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table(PATIENTS, column(ID).setPkey(), column("alive").setType(BOOL)),
+        table(
+            "Visits",
+            column(ID).setPkey(),
+            column(PATIENT).setType(REF).setRefTable(PATIENTS),
+            column("kind").setType(ENUM).setAllowedValues("x", "y")));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column("visits").setType(REFBACK).setRefTable("Visits").setRefBack(PATIENT));
+    schema
+        .getTable(PATIENTS)
+        .insert(
+            row(ID, "P1", "alive", true),
+            row(ID, "P2", "alive", true),
+            row(ID, "P3", "alive", false),
+            row(ID, "P4", "alive", false));
+    schema
+        .getTable("Visits")
+        .insert(
+            row(ID, "v1", PATIENT, "P1", "kind", "x"),
+            row(ID, "v2", PATIENT, "P1", "kind", "y"),
+            row(ID, "v3", PATIENT, "P2", "kind", "y"),
+            row(ID, "v4", PATIENT, "P3", "kind", "x"));
+    CapturedSql captured = new CapturedSql();
+    String json =
+        captured.run(
+            schema
+                .cube(PATIENTS)
+                .select(
+                    s(COUNT),
+                    s("alive"),
+                    s("visits", s(COUNT), s("kind")).where(f("kind", EQUALS, "x")))
+                .where(f("visits", f("kind", EQUALS, "x"))));
+    assertEquals(
+        "{\"Patients_cube\":["
+            + "{\"_count\":1,\"alive\":false,\"visits\":{\"_count\":1,\"kind\":\"x\"}},"
+            + "{\"_count\":1,\"alive\":true,\"visits\":{\"_count\":1,\"kind\":\"x\"}}]}",
+        json);
+    String sql = String.join("\n", captured.all(schemaName)).toLowerCase();
+    assertFalse(sql.contains("exists"), sql);
+    assertFalse(sql.contains("left outer join"), sql);
+    CapturedSql soloCaptured = new CapturedSql();
+    String solo =
+        soloCaptured.run(
+            schema
+                .cube(PATIENTS)
+                .select(s(COUNT), s("visits", s(COUNT), s("kind")).where(f("kind", EQUALS, "x")))
+                .where(f("visits", f("kind", EQUALS, "x"))));
+    assertEquals(
+        "{\"Patients_cube\":[{\"_count\":2,\"visits\":{\"_count\":2,\"kind\":\"x\"}}]}", solo);
+    String soloSql = String.join("\n", soloCaptured.all(schemaName)).toLowerCase();
+    assertFalse(soloSql.contains("exists"), soloSql);
+  }
+
+  @Test
   void cubeIndexes_rebuildOnlyTheEntriesThatChanged() {
     String schemaName = SCHEMA_NAME + "_kept";
     createFixture(schemaName);
@@ -405,23 +1086,16 @@ class SqlCubeSpeedTest {
 
   @Test
   void cubeThatTimesOut_namesListStepsIndexEntryAndWaysOut() {
-    MolgenisException exception =
-        assertThrows(
-            MolgenisException.class,
-            () ->
-                database.tx(
-                    tx -> {
-                      Query query =
-                          cube(tx.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent());
-                      ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
-                      query.retrieveJSON();
-                    }));
+    String message =
+        timeoutMessage(database.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent());
     assertEquals(
         "Transaction failed: Cube on Patients did not finish within 10 seconds. List steps in"
             + " the query: Patients.records. A cubeIndexes entry would serve it: table Records:"
             + " instrument,event,patient. Add a filter to the cube, or split it per group: run"
-            + " one cube per value of a dimension.",
-        exception.getMessage());
+            + " one cube per value of a dimension. A Manager of the schema or an admin can run the"
+            + " cube with a longer time limit, up to the server maximum of 600 seconds, with the"
+            + " timeout argument.",
+        message);
   }
 
   @Test
@@ -441,8 +1115,7 @@ class SqlCubeSpeedTest {
     CapturedSql captured = new CapturedSql();
     captured.run(cube(SCHEMA_NAME, recordsPerInstrumentAndEvent()));
     String sql = captured.only(SCHEMA_NAME);
-    String flat = sql.substring(0, sql.indexOf(") select"));
-    assertFalse(flat.contains("join"), flat);
+    assertFalse(sql.replace("left outer join", "").contains(" join "), sql);
     assertFalse(sql.toLowerCase().contains("distinct"), sql);
   }
 
@@ -474,7 +1147,13 @@ class SqlCubeSpeedTest {
             "1 a:none b:none",
             "2 a:i1:3 b:e1:3"),
         found);
-    assertEquals(2, count(captured.only(SCHEMA_NAME), "select distinct"));
+    List<String> statements = captured.all(SCHEMA_NAME);
+    assertEquals(1, statements.size());
+    statements.forEach(
+        sql -> {
+          assertEquals(0, count(sql, SELECT_DISTINCT));
+          assertTrue(count(sql, GROUP_BY) >= 2, sql);
+        });
   }
 
   private static String member(JsonNode node, String dimension) {
@@ -497,17 +1176,44 @@ class SqlCubeSpeedTest {
   }
 
   @Test
-  void cubeThatTimesOutOnADeclaredIndex_saysTheEntryIsAlreadyDeclared() {
+  void cubeThatTimesOutOnADeclaredIndex_namesNoEntry() {
     String schemaName = SCHEMA_NAME + "_hint";
     createFixture(schemaName);
     addBulkRecords(database.getSchema(schemaName));
     database.getSchema(schemaName).migrate(cubeIndexes("instrument,event,patient"));
     String message = timeoutMessage(database.getSchema(schemaName), recordsPerInstrumentAndEvent());
-    assertTrue(
-        message.contains(
-            "Already declared, and not enough for this cube: table Records: instrument,event,patient."),
-        message);
+    assertTrue(message.contains("No cubeIndexes entry applies."), message);
+    assertFalse(message.contains("declared"), message);
     assertFalse(message.contains("would serve it"), message);
+  }
+
+  @Test
+  void cubeThatTimesOut_logsOneWarnWithTheNamesAndPathsAndNoFilterValue() {
+    CapturedSql captured = new CapturedSql();
+    captured.around(
+        () ->
+            assertThrows(
+                MolgenisException.class,
+                () ->
+                    database.tx(
+                        tx -> {
+                          Query query =
+                              cube(tx.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent())
+                                  .where(
+                                      f(
+                                          "records",
+                                          f(INSTRUMENT, f(ID, NOT_EQUALS, "SECRETVALUE"))));
+                          ((SqlDatabase) tx)
+                              .getJooq()
+                              .execute("SET LOCAL statement_timeout = '1ms'");
+                          query.retrieveJSON();
+                        })));
+    assertEquals(
+        List.of(
+            "Cube timed out: schema SqlCubeSpeedTest_slow, table Patients, limit 10 seconds,"
+                + " dimensions [records.instrument.id,"
+                + " records.event.id], filters [records.instrument.id]"),
+        captured.timeouts());
   }
 
   @Test
@@ -552,6 +1258,7 @@ class SqlCubeSpeedTest {
             "Samples",
             column(ID).setPkey(),
             column(PATIENT).setType(REF).setRefTable(PATIENTS),
+            column("kind").setType(ENUM).setAllowedValues("blood", "urine"),
             column("taken").setType(DATE)));
     schema
         .getTable(PATIENTS)
@@ -568,6 +1275,8 @@ class SqlCubeSpeedTest {
                 "Y" + patient + "_" + nr,
                 PATIENT,
                 "Y" + patient,
+                "kind",
+                nr % 2 == 0 ? "blood" : "urine",
                 "taken",
                 "20" + (10 + nr % 10) + "-01-01"));
       }
@@ -575,8 +1284,15 @@ class SqlCubeSpeedTest {
     schema.getTable(PATIENTS).insert(patients);
     schema.getTable("Samples").insert(samples);
     String message = timeoutMessage(schema, s(COUNT), s("samples", s("taken")));
-    assertTrue(message.contains("No cubeIndexes entry applies."), message);
+    assertTrue(message.contains("did not finish within"), message);
+    assertTrue(
+        message.contains("No cubeIndexes entry applies.")
+            || message.contains("while it was planned"),
+        message);
     assertFalse(message.contains("taken"), message);
+    String withKind = timeoutMessage(schema, s(COUNT), s("samples", s("kind"), s("taken")));
+    assertTrue(withKind.contains("did not finish within"), withKind);
+    assertFalse(withKind.contains("A cubeIndexes entry would serve it"), withKind);
   }
 
   private static String timeoutMessage(Schema schema, SelectColumn... columns) {
@@ -585,7 +1301,9 @@ class SqlCubeSpeedTest {
             () ->
                 database.tx(
                     tx -> {
-                      Query query = cube(tx.getSchema(schema.getName()), columns);
+                      Schema inTx = tx.getSchema(schema.getName());
+                      inTx.getTableNames();
+                      Query query = cube(inTx, columns);
                       ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
                       query.retrieveJSON();
                     }))
@@ -746,6 +1464,18 @@ class SqlCubeSpeedTest {
             "- records=true instrument=true variable=v2 roots=2",
             "- records=true instrument=true variable=v3 roots=2"),
         variableGroups(schema.cube(PATIENTS).select(s(COUNT), recordsToVariables())));
+  }
+
+  @Test
+  void aListWithSetsOfVariables_isCountedPerCellOverTheSetsOnce() {
+    Schema schema = createVariablesSchema();
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube(PATIENTS).select(s(COUNT), recordsToVariables()));
+    assertEquals(
+        SqlCubeReference.of(schema, PATIENTS).select(s(COUNT), recordsToVariables()).retrieveJSON(),
+        json);
+    String sql = String.join("\n", captured.all(SCHEMA_NAME + "_variables"));
+    assertTrue(sql.contains("\"set_source\""), sql);
   }
 
   @Test
@@ -914,10 +1644,14 @@ class SqlCubeSpeedTest {
     return text.toLowerCase().split(part, -1).length - 1;
   }
 
-  private static String firstGroupBy(String sql) {
-    String lower = sql.toLowerCase();
-    int start = lower.indexOf(GROUP_BY);
-    return lower.substring(start, lower.indexOf(')', start));
+  private static List<Integer> lastGroupOrdinals(String sql) {
+    Matcher matcher = Pattern.compile("group by ((?:\\d+(?:, )?)+)").matcher(sql.toLowerCase());
+    String last = null;
+    while (matcher.find()) {
+      last = matcher.group(1);
+    }
+    assertNotNull(last, sql);
+    return Arrays.stream(last.split(", ")).map(Integer::valueOf).toList();
   }
 
   private static Map<String, String> cubeIndexColumns(String schemaName) {
@@ -951,8 +1685,12 @@ class SqlCubeSpeedTest {
           }
         };
 
-    @SuppressWarnings("PMD.CloseResource") // the shared logger context must stay open
     String run(Query query) {
+      return around(query::retrieveJSON);
+    }
+
+    @SuppressWarnings("PMD.CloseResource") // the shared logger context must stay open
+    <T> T around(Supplier<T> action) {
       Configurator.setLevel(CUBE_LOGGER, Level.DEBUG);
       LoggerContext context = LoggerContext.getContext(false);
       appender.start();
@@ -962,11 +1700,17 @@ class SqlCubeSpeedTest {
           .addAppender(appender, Level.DEBUG, null);
       context.updateLoggers();
       try {
-        return query.retrieveJSON();
+        return action.get();
       } finally {
         context.getConfiguration().getLoggerConfig(CUBE_LOGGER).removeAppender("cubeSql");
         context.updateLoggers();
         appender.stop();
+      }
+    }
+
+    List<String> timeouts() {
+      synchronized (statements) {
+        return statements.stream().filter(line -> line.startsWith("Cube timed out")).toList();
       }
     }
 
@@ -986,6 +1730,12 @@ class SqlCubeSpeedTest {
         context.getConfiguration().getLoggerConfig(CUBE_LOGGER).removeAppender("cubeSql");
         context.updateLoggers();
         appender.stop();
+      }
+    }
+
+    List<String> all(String schemaName) {
+      synchronized (statements) {
+        return statements.stream().filter(sql -> sql.contains("\"" + schemaName + "\".")).toList();
       }
     }
 

@@ -16,7 +16,7 @@ import org.molgenis.emx2.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-class SqlTableMetadata extends TableMetadata {
+public class SqlTableMetadata extends TableMetadata {
   private static Logger logger = LoggerFactory.getLogger(SqlTableMetadata.class);
 
   SqlTableMetadata(SqlSchemaMetadata schema, TableMetadata metadata) {

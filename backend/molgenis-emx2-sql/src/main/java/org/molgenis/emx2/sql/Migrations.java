@@ -256,7 +256,9 @@ public final class Migrations {
 
           if (version < 41) {
             executeMigrationFile(
-                tdb, "migration40.sql", "add table_metadata.table_cube_indexes for cube indexes");
+                tdb,
+                "migration40.sql",
+                "add table_metadata.table_cube_indexes and column_metadata.cubeBins for the cube");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION

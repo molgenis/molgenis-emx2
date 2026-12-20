@@ -13,6 +13,7 @@ public class SelectColumn {
   private int limit = 0;
   private int offset = 0;
   private Filter filter;
+  private Integer level;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
 
   public SelectColumn(String column) {
@@ -55,6 +56,16 @@ public class SelectColumn {
   public SelectColumn as(String alias) {
     this.alias = alias;
     return this;
+  }
+
+  /** Rolls an ontology term of a cube up to its ancestor at this depth, the top being 1. */
+  public SelectColumn level(Integer level) {
+    this.level = level;
+    return this;
+  }
+
+  public Integer getLevel() {
+    return level;
   }
 
   public String getAlias() {

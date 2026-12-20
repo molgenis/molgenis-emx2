@@ -2,7 +2,7 @@
 
 Steps:
 
-* Install [Postgresql 15](https://www.postgresql.org/download/) (for macOS we recommend using [Postgres.app](https://postgresapp.com/))
+* Install [Postgresql 18](https://www.postgresql.org/download/) (for macOS we recommend using [Postgres.app](https://postgresapp.com/))
 * Create postgresql database with name 'molgenis' and with superadmin user/pass 'molgenis'. On Linux/Mac commandline:
     ```console
     psql postgres
@@ -35,6 +35,9 @@ Optionally, you can change defaults using either java properties or using env va
 * `MOLGENIS_POSTGRES_PASS`
 * `MOLGENIS_HTTP_PORT`
 * `MOLGENIS_ADMIN_PW`
+* `MOLGENIS_CUBE_WORK_MEM_MB` // memory in MB that each cube query may use per sort or hash step before it spills to disk, default 256
+* `MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS` // the highest time limit in seconds a cube query may ask for with its `timeout`, default 600
+* `MOLGENIS_CUBE_MAX_CONCURRENT` // the number of cube queries the server runs at once, default 3. A cube that arrives when all places are taken waits for at most its time limit, and is refused after that
 * `MOLGENIS_SERVICE_URL` // must be a valid URL with scheme and host, used to reference back to the service in generated links, e.g. in emails, and to recognise requests from the pages of the server itself. Recommended when the server runs behind a reverse proxy, see [Troubleshooting](dev_troubleshooting.md#uploads-and-other-changes-fail-with-cross-site-request-rejected-origin-does-not-match-this-server)
 
 For example:

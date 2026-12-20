@@ -69,6 +69,10 @@ public final class Constants {
   public static final String MOLGENIS_HTTP_PORT = "MOLGENIS_HTTP_PORT";
   public static final String MOLGENIS_ADMIN_PW = "MOLGENIS_ADMIN_PW";
   public static final String MOLGENIS_INSTANCE_ID = "MOLGENIS_INSTANCE_ID";
+  public static final String MOLGENIS_CUBE_WORK_MEM_MB = "MOLGENIS_CUBE_WORK_MEM_MB";
+  public static final String MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS =
+      "MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS";
+  public static final String MOLGENIS_CUBE_MAX_CONCURRENT = "MOLGENIS_CUBE_MAX_CONCURRENT";
 
   public static final String IS_OIDC_ENABLED = "isOidcEnabled";
   public static final String MOLGENIS_OIDC_CLIENT_ID = "MOLGENIS_OIDC_CLIENT_ID";
@@ -148,7 +152,7 @@ public final class Constants {
   // https://www.geeksforgeeks.org/check-if-an-url-is-valid-or-not-using-regular-expression/
   // updated to also allow localhost / localhost:8080 as valid hyperlink, needed to testing
   public static final String HYPERLINK_REGEX =
-      "((https?)://)((www.)?[a-zA-Z0-9@:%._\\+~#?&//=-]{2,256}\\.[a-z]{2,6}|localhost)(:[0-9]+)?([-a-zA-Z0-9@:%._\\+~#?!&//=(\\)]*)$";
+      "((https?)://)((www.)?[a-zA-Z0-9@:%._\\+~#?&//=-]{2,256}\\.[a-z]{2,6}|localhost)(:[0-9]+)?([-a-zA-Z0-9@:;%._\\+~#?!&//=(\\)<>]*)$";
 
   static final String NON_NEGATIVE_INT_REGEX = "^[0-9]*$";
 

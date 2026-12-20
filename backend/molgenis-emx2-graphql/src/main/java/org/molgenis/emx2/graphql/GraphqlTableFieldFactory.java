@@ -17,7 +17,8 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.*;
-import org.molgenis.emx2.sql.SqlCubeQuery;
+import org.molgenis.emx2.sql.cube.Permissions;
+import org.molgenis.emx2.sql.cube.SqlCubeQuery;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,9 +48,21 @@ public class GraphqlTableFieldFactory {
           .field(
               GraphQLFieldDefinition.newFieldDefinition().name("url").type(Scalars.GraphQLString))
           .build();
+  private static final String TIMEOUT = "timeout";
   private static final String CUBE_ORDERBY_SUFFIX = "_cubeOrderby";
-  private static final GraphQLObjectType CUBE_DATE_RANGE = cubeRangeType("CubeDateRange");
-  private static final GraphQLObjectType CUBE_DATETIME_RANGE = cubeRangeType("CubeDateTimeRange");
+  private static final String LEVEL_ARGUMENT = "level";
+  private static final GraphQLObjectType CUBE_DATE_RANGE =
+      cubeRangeType("CubeDateRange", Scalars.GraphQLString);
+  private static final GraphQLObjectType CUBE_DATETIME_RANGE =
+      cubeRangeType("CubeDateTimeRange", Scalars.GraphQLString);
+  private static final GraphQLObjectType CUBE_INT_RANGE =
+      cubeRangeType("CubeIntRange", Scalars.GraphQLInt);
+  private static final GraphQLObjectType CUBE_LONG_RANGE =
+      cubeRangeType("CubeLongRange", GraphQLLong);
+  private static final GraphQLObjectType CUBE_COUNT_RANGE =
+      cubeRangeType("CubeCountRange", Scalars.GraphQLInt);
+  private static final GraphQLObjectType CUBE_DECIMAL_RANGE =
+      cubeRangeType("CubeDecimalRange", Scalars.GraphQLFloat);
   private static final List<String> AGG_FIELDS = List.of("max", "min", SUM_FIELD, "avg");
   private final Schema schema;
 
@@ -295,62 +308,94 @@ public class GraphqlTableFieldFactory {
     return PermissionEvaluator.canCount(schema, table);
   }
 
-  public GraphQLFieldDefinition tableCubeField(TableMetadata table) {
-    return GraphQLFieldDefinition.newFieldDefinition()
-        .name(table.getIdentifier() + SqlCubeQuery.CUBE_SUFFIX)
-        .type(GraphQLList.list(createTableCubeType(table)))
-        .dataFetcher(fetcherForCubeField(table))
-        .argument(
-            GraphQLArgument.newArgument()
-                .name(FILTER_ARGUMENT)
-                .type(getTableFilterInputType(table))
-                .build())
-        .argument(GraphQLArgument.newArgument().name(SEARCH).type(Scalars.GraphQLString).build())
-        .argument(GraphQLArgument.newArgument().name(LIMIT).type(Scalars.GraphQLInt).build())
-        .argument(GraphQLArgument.newArgument().name(OFFSET).type(Scalars.GraphQLInt).build())
-        .argument(
-            GraphQLArgument.newArgument()
-                .name(ORDERBY)
-                .type(GraphQLList.list(createTableCubeOrderByInputType(table)))
-                .build())
-        .build();
+  boolean hasCubePermission(TableMetadata table) {
+    return Permissions.root(schema.getDatabase(), table) != null
+        && !table.getPrimaryKeyColumns().isEmpty();
   }
 
-  private static GraphQLObjectType cubeRangeType(String name) {
+  public GraphQLFieldDefinition tableCubeField(TableMetadata table) {
+    Permissions permissions = Permissions.root(schema.getDatabase(), table);
+    GraphQLFieldDefinition.Builder field =
+        GraphQLFieldDefinition.newFieldDefinition()
+            .name(table.getIdentifier() + SqlCubeQuery.CUBE_SUFFIX)
+            .type(GraphQLList.list(createTableCubeType(table, permissions)))
+            .dataFetcher(fetcherForCubeField(table))
+            .argument(
+                GraphQLArgument.newArgument()
+                    .name(FILTER_ARGUMENT)
+                    .type(getTableFilterInputType(table))
+                    .build())
+            .argument(GraphQLArgument.newArgument().name(LIMIT).type(Scalars.GraphQLInt).build())
+            .argument(GraphQLArgument.newArgument().name(OFFSET).type(Scalars.GraphQLInt).build())
+            .argument(GraphQLArgument.newArgument().name(TIMEOUT).type(Scalars.GraphQLInt).build());
+    if (permissions.isViewer()) {
+      field.argument(
+          GraphQLArgument.newArgument().name(SEARCH).type(Scalars.GraphQLString).build());
+    }
+    GraphQLNamedInputType orderBy = createTableCubeOrderByInputType(table, permissions);
+    if (orderBy != null) {
+      field.argument(
+          GraphQLArgument.newArgument().name(ORDERBY).type(GraphQLList.list(orderBy)).build());
+    }
+    return field.build();
+  }
+
+  private static GraphQLObjectType cubeRangeType(String name, GraphQLScalarType scalar) {
     return GraphQLObjectType.newObject()
         .name(name)
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("from").type(Scalars.GraphQLString))
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("to").type(Scalars.GraphQLString))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name("from").type(scalar))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name("to").type(scalar))
         .build();
   }
 
-  private GraphQLNamedOutputType createTableCubeType(TableMetadata table) {
+  private static GraphQLObjectType cubeNumberRange(Column col) {
+    return switch (col.getColumnType().getBaseType()) {
+      case LONG -> CUBE_LONG_RANGE;
+      case DECIMAL -> CUBE_DECIMAL_RANGE;
+      default -> CUBE_INT_RANGE;
+    };
+  }
+
+  private GraphQLNamedOutputType createTableCubeType(TableMetadata table, Permissions permissions) {
     String cubeType = getTableTypeIdentifier(table) + SqlCubeQuery.CUBE_SUFFIX;
     if (!tableCubeTypes.containsKey(cubeType)) {
       tableCubeTypes.put(cubeType, GraphQLTypeReference.typeRef(cubeType));
-      GraphQLObjectType.Builder builder =
-          GraphQLObjectType.newObject()
-              .name(cubeType)
-              .field(
-                  GraphQLFieldDefinition.newFieldDefinition()
-                      .name(SqlCubeQuery.COUNT_FIELD)
-                      .type(Scalars.GraphQLInt));
-      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
-        createCubeField(col, builder);
+      GraphQLObjectType.Builder builder = GraphQLObjectType.newObject().name(cubeType);
+      builder.field(
+          GraphQLFieldDefinition.newFieldDefinition()
+              .name(SqlCubeQuery.EXISTS_FIELD)
+              .type(Scalars.GraphQLBoolean));
+      if (permissions.canRange()) {
+        builder.field(
+            GraphQLFieldDefinition.newFieldDefinition()
+                .name(SqlCubeQuery.RANGE_FIELD)
+                .type(CUBE_COUNT_RANGE));
       }
-      addCubeMeasureFields(table, cubeType, builder);
+      if (permissions.canCount()) {
+        builder.field(
+            GraphQLFieldDefinition.newFieldDefinition()
+                .name(SqlCubeQuery.COUNT_FIELD)
+                .type(Scalars.GraphQLInt));
+        addCubeMeasureFields(table, permissions, cubeType, builder);
+      }
+      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
+        createCubeField(col, permissions, builder);
+      }
       tableCubeTypes.put(cubeType, builder.build());
     }
     return tableCubeTypes.get(cubeType);
   }
 
   private void addCubeMeasureFields(
-      TableMetadata table, String cubeType, GraphQLObjectType.Builder builder) {
+      TableMetadata table,
+      Permissions permissions,
+      String cubeType,
+      GraphQLObjectType.Builder builder) {
     GraphQLObjectType.Builder sum = GraphQLObjectType.newObject().name(cubeType + "Sum");
     GraphQLObjectType.Builder avg = GraphQLObjectType.newObject().name(cubeType + "Avg");
     boolean any = false;
     for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
-      if (col.getColumnType().isNumericType()) {
+      if (permissions.offersMeasureOf(col)) {
         sum.field(
             GraphQLFieldDefinition.newFieldDefinition()
                 .name(col.getIdentifier())
@@ -378,26 +423,28 @@ public class GraphqlTableFieldFactory {
     }
   }
 
-  private void createCubeField(Column col, GraphQLObjectType.Builder builder) {
+  private void createCubeField(
+      Column col, Permissions permissions, GraphQLObjectType.Builder builder) {
+    Permissions child = cubeChild(col, permissions);
     GraphQLOutputType type =
-        switch (SqlCubeQuery.kindOf(col)) {
-          case LINK -> isCubeLink(col) ? createTableCubeType(col.getRefTable()) : null;
-          case VALUE ->
-              col.getColumnType().getBaseType() == ColumnType.BOOL
-                      || col.getColumnType().getBaseType() == ColumnType.BOOL_ARRAY
-                  ? Scalars.GraphQLBoolean
-                  : Scalars.GraphQLString;
-          case YEAR_DATE -> CUBE_DATE_RANGE;
-          case YEAR_DATETIME -> CUBE_DATETIME_RANGE;
-          case LABEL -> Scalars.GraphQLString;
-          case NONE, COUNT, SUM, AVG -> null;
+        switch (permissions.kindAt(col)) {
+          case LINK -> child == null ? null : createTableCubeType(col.getRefTable(), child);
+          case VALUE -> cubeValueType(col);
+          case BIN_DATE -> CUBE_DATE_RANGE;
+          case BIN_DATETIME -> CUBE_DATETIME_RANGE;
+          case BIN_NUMBER -> cubeNumberRange(col);
+          case LABEL -> permissions.isOpen(col) ? cubeLabelType(col) : null;
+          case NONE, COUNT, SUM, AVG, EXISTS, RANGE -> null;
         };
     if (type == null) {
       return;
     }
     GraphQLFieldDefinition.Builder field =
         GraphQLFieldDefinition.newFieldDefinition().name(col.getIdentifier()).type(type);
-    if (SqlCubeQuery.kindOf(col) == SqlCubeQuery.Kind.LINK) {
+    if (permissions.kindAt(col) == SqlCubeQuery.Kind.LINK) {
+      if (isOntology(col)) {
+        field.argument(GraphQLArgument.newArgument().name(LEVEL_ARGUMENT).type(Scalars.GraphQLInt));
+      }
       field
           .argument(
               GraphQLArgument.newArgument()
@@ -411,44 +458,82 @@ public class GraphqlTableFieldFactory {
     builder.field(field);
   }
 
-  private boolean isCubeLink(Column col) {
-    TableMetadata refTable = col.getRefTable();
-    Schema own = schema.getDatabase().getSchema(refTable.getSchemaName());
-    return own != null
-        && PermissionEvaluator.canView(own, refTable)
-        && !refTable.getPrimaryKeyColumns().isEmpty();
+  private static GraphQLOutputType cubeLabelType(Column col) {
+    return switch (col.getColumnType().getBaseType()) {
+      case INT -> Scalars.GraphQLInt;
+      case LONG -> GraphQLLong;
+      case DECIMAL -> Scalars.GraphQLFloat;
+      case BOOL -> Scalars.GraphQLBoolean;
+      default -> Scalars.GraphQLString;
+    };
   }
 
-  private GraphQLNamedInputType createTableCubeOrderByInputType(TableMetadata table) {
+  private static GraphQLOutputType cubeValueType(Column col) {
+    return col.getColumnType().getBaseType() == ColumnType.BOOL
+            || col.getColumnType().getBaseType() == ColumnType.BOOL_ARRAY
+        ? Scalars.GraphQLBoolean
+        : Scalars.GraphQLString;
+  }
+
+  private static boolean isOntology(Column col) {
+    return col.getColumnType() == ColumnType.ONTOLOGY
+        || col.getColumnType() == ColumnType.ONTOLOGY_ARRAY;
+  }
+
+  private Permissions cubeChild(Column col, Permissions permissions) {
+    if (SqlCubeQuery.kindOf(col) != SqlCubeQuery.Kind.LINK
+        || col.getRefTable().getPrimaryKeyColumns().isEmpty()) {
+      return null;
+    }
+    return permissions.child(col);
+  }
+
+  /** The order by type of a node, or null when the user may order by nothing on it. */
+  private GraphQLNamedInputType createTableCubeOrderByInputType(
+      TableMetadata table, Permissions permissions) {
     String orderByType = getTableTypeIdentifier(table) + CUBE_ORDERBY_SUFFIX;
     if (!tableCubeOrderByInputTypes.containsKey(orderByType)) {
       tableCubeOrderByInputTypes.put(orderByType, GraphQLTypeReference.typeRef(orderByType));
       GraphQLInputObjectType.Builder builder =
-          GraphQLInputObjectType.newInputObject()
-              .name(orderByType)
-              .field(
-                  GraphQLInputObjectField.newInputObjectField()
-                      .name(SqlCubeQuery.COUNT_FIELD)
-                      .type(orderByEnum));
-      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
-        createCubeOrderByField(col, builder);
+          GraphQLInputObjectType.newInputObject().name(orderByType);
+      boolean any = false;
+      if (permissions.isExact()) {
+        builder.field(
+            GraphQLInputObjectField.newInputObjectField()
+                .name(SqlCubeQuery.COUNT_FIELD)
+                .type(orderByEnum));
+        any = true;
       }
-      tableCubeOrderByInputTypes.put(orderByType, builder.build());
+      for (Column col : table.getColumnsIncludingSubclassesExcludingHeadings()) {
+        any |= createCubeOrderByField(col, permissions, builder);
+      }
+      if (any) {
+        tableCubeOrderByInputTypes.put(orderByType, builder.build());
+      } else {
+        tableCubeOrderByInputTypes.remove(orderByType);
+        return null;
+      }
     }
     return tableCubeOrderByInputTypes.get(orderByType);
   }
 
-  private void createCubeOrderByField(Column col, GraphQLInputObjectType.Builder builder) {
+  private boolean createCubeOrderByField(
+      Column col, Permissions permissions, GraphQLInputObjectType.Builder builder) {
+    Permissions child = cubeChild(col, permissions);
     GraphQLInputType type =
-        switch (SqlCubeQuery.kindOf(col)) {
-          case LINK -> isCubeLink(col) ? createTableCubeOrderByInputType(col.getRefTable()) : null;
-          case VALUE, YEAR_DATE, YEAR_DATETIME, LABEL -> orderByEnum;
-          case NONE, COUNT, SUM, AVG -> null;
+        switch (permissions.kindAt(col)) {
+          case LINK ->
+              child == null ? null : createTableCubeOrderByInputType(col.getRefTable(), child);
+          case VALUE, BIN_DATE, BIN_DATETIME, BIN_NUMBER -> orderByEnum;
+          case LABEL -> permissions.isOpen(col) ? orderByEnum : null;
+          case NONE, COUNT, SUM, AVG, EXISTS, RANGE -> null;
         };
-    if (type != null) {
-      builder.field(
-          GraphQLInputObjectField.newInputObjectField().name(col.getIdentifier()).type(type));
+    if (type == null) {
+      return false;
     }
+    builder.field(
+        GraphQLInputObjectField.newInputObjectField().name(col.getIdentifier()).type(type));
+    return true;
   }
 
   private DataFetcher<Object> fetcherForCubeField(TableMetadata tableMetadata) {
@@ -458,6 +543,10 @@ public class GraphqlTableFieldFactory {
       q.select(
           convertCubeSelection(table.getMetadata(), dataFetchingEnvironment.getSelectionSet()));
       applyCommonArguments(q, table.getMetadata(), dataFetchingEnvironment);
+      Integer timeout = dataFetchingEnvironment.getArgument(TIMEOUT);
+      if (timeout != null) {
+        q.timeout(timeout);
+      }
       Object orderBy = dataFetchingEnvironment.getArgument(ORDERBY);
       if (orderBy != null) {
         q.orderBy(convertCubeOrderBy(table.getMetadata(), orderBy));
@@ -484,8 +573,10 @@ public class GraphqlTableFieldFactory {
                 + field.getName()
                 + " is selected twice; only a link can be selected under more than one alias");
       }
-      if (SqlCubeQuery.COUNT_FIELD.equals(field.getName())) {
-        result.add(new SelectColumn(SqlCubeQuery.COUNT_FIELD));
+      if (SqlCubeQuery.COUNT_FIELD.equals(field.getName())
+          || SqlCubeQuery.EXISTS_FIELD.equals(field.getName())
+          || SqlCubeQuery.RANGE_FIELD.equals(field.getName())) {
+        result.add(new SelectColumn(field.getName()));
       } else if (SqlCubeQuery.SUM_FIELD.equals(field.getName())
           || SqlCubeQuery.AVG_FIELD.equals(field.getName())) {
         result.add(new SelectColumn(field.getName(), convertCubeMeasures(columnById, field)));
@@ -506,6 +597,7 @@ public class GraphqlTableFieldFactory {
     if (filter != null) {
       link.where(convertMapToFilterArray(refTable, filter));
     }
+    link.level((Integer) field.getArguments().get(LEVEL_ARGUMENT));
     if (!field.getResultKey().equals(field.getName())) {
       link.as(field.getResultKey());
     }

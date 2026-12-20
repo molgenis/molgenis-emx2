@@ -35,7 +35,7 @@ definitions:
   test_config: &test_config
     docker:
     - image: molgenis/ci-build:1.7.0
-    - image: postgres:15-alpine
+    - image: postgres:18-alpine
       environment:
         POSTGRES_USER: postgres
         POSTGRES_PASSWORD: postgres
@@ -267,7 +267,7 @@ jobs:
   test-e2e:
     docker:
     - image: cimg/openjdk:21.0.12-browsers
-    - image: postgres:15-alpine
+    - image: postgres:18-alpine
       environment:
         POSTGRES_USER: postgres
         POSTGRES_PASSWORD: postgres
@@ -767,15 +767,17 @@ jobs:
       GHA_PREVIEW_NR: << pipeline.parameters.GHA_Meta >>
     
     steps:
-    - pre_steps
-
-
+    # A PR closed without merging triggers this on pull/N/head, which pre_steps cannot check out.
+    - run:
+        name: Check out master for the cluster login script
+        command: |
+          GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=no" \
+            git clone --depth 1 --branch master "$CIRCLE_REPOSITORY_URL" .
     - run:
         name: delete preview on azure
         command: |
-          export $( cat build/ci.properties | xargs )
           bash ci/set_kubectl_config-azure.sh
-          kubectl delete namespace preview-emx2-pr-${GHA_PREVIEW_NR} || true
+          kubectl delete namespace preview-emx2-pr-${GHA_PREVIEW_NR} --ignore-not-found
 
   clear-dev-db-every-3-weeks:
     <<: *build_config

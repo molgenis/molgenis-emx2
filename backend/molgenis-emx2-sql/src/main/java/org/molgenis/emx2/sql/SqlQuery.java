@@ -34,6 +34,8 @@ public class SqlQuery extends QueryBean {
   private static final String REFBACK_PREFIX = "_refback_";
   public static final int AGGREGATE_COUNT_THRESHOLD = 10;
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
+  public static final String EXPAND_TERMS =
+      "\"MOLGENIS\".get_terms_including_children({0},{1},{2})";
   public static final String COUNT_FIELD = "count";
   public static final String EXISTS_FIELD = "exists";
   public static final String MAX_FIELD = "max";
@@ -55,8 +57,16 @@ public class SqlQuery extends QueryBean {
 
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
+  /** Lets a caller compute the subquery of a nested ref filter once for the whole statement. */
+  public interface PathSets {
+    PathSets NONE = subQuery -> subQuery;
+
+    SelectSelectStep share(SelectSelectStep subQuery);
+  }
+
   private final SqlSchemaMetadata schema;
   private final List<String> tableAliasList = new LinkedList<>();
+  private PathSets pathSets = PathSets.NONE;
 
   public SqlQuery(SqlSchemaMetadata schema, String field) {
     super(field);
@@ -404,8 +414,13 @@ public class SqlQuery extends QueryBean {
   }
 
   /** The rows of the table that match filter and search, as the row query selects them. */
-  SelectConditionStep<Record> filteredRows(
-      SqlTableMetadata table, String alias, Filter filter, String[] searchTerms) {
+  public SelectConditionStep<Record> filteredRows(
+      SqlTableMetadata table,
+      String alias,
+      Filter filter,
+      String[] searchTerms,
+      PathSets pathSets) {
+    this.pathSets = pathSets;
     return jsonFilterQuery(table, List.of(asterisk()), null, alias, alias, filter, searchTerms);
   }
 
@@ -497,11 +512,18 @@ public class SqlQuery extends QueryBean {
                       subAlias,
                       f,
                       new String[0]);
+          if (c.isRef() && hasNestedFilter(f)) {
+            subQuery = pathSets.share(subQuery);
+          }
           conditions.add(whereColumnInSubquery(c, subQuery, subAlias));
         }
       }
     }
     return conditions;
+  }
+
+  private static boolean hasNestedFilter(Filter filter) {
+    return filter.getSubfilters().stream().anyMatch(f -> f != null && f.getOperator() == null);
   }
 
   private Condition jsonFilterQueryConditions(
@@ -928,7 +950,7 @@ public class SqlQuery extends QueryBean {
         .as(convertToCamelCase(groupBy.getColumn()));
   }
 
-  static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
+  public static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
 
     Table<Record> result = table.getJooqTable();
     TableMetadata inheritedTable = table.getInheritedTable();
@@ -1072,7 +1094,7 @@ public class SqlQuery extends QueryBean {
     return refJoinCondition(column, tableAlias, subAlias, this::alias);
   }
 
-  static Condition refJoinCondition(
+  public static Condition refJoinCondition(
       Column column, String tableAlias, String subAlias, UnaryOperator<String> alias) {
     List<Condition> foreignKeyMatch = new ArrayList<>();
 
@@ -1238,7 +1260,7 @@ public class SqlQuery extends QueryBean {
       String tableAlias, Column column, Operator operator, Object[] values) {
     Name columnName = name(alias(tableAlias), column.getName());
     ColumnType columnType = column.getColumnType();
-    if (!List.of(columnType.getOperators()).contains(operator)) {
+    if (!List.of(columnType.getOperators()).contains(declaredOperator(operator))) {
       throw new MolgenisException(
           "Operator="
               + operator
@@ -1288,9 +1310,13 @@ public class SqlQuery extends QueryBean {
       case TEXT_SEARCH:
         return whereColumnTextSearch(columnName, columnType.isArray(), (String[]) values);
       case NOT_BETWEEN:
-        return not(whereColumnBetween(columnName, columnType.isArray(), values));
+        return not(whereColumnBetween(columnName, columnType.isArray(), values, false));
       case BETWEEN:
-        return whereColumnBetween(columnName, columnType.isArray(), values);
+        return whereColumnBetween(columnName, columnType.isArray(), values, false);
+      case NOT_BETWEEN_HALF_OPEN:
+        return not(whereColumnBetween(columnName, columnType.isArray(), values, true));
+      case BETWEEN_HALF_OPEN:
+        return whereColumnBetween(columnName, columnType.isArray(), values, true);
       case MATCH_ANY_INCLUDING_PARENTS:
         return whereColumnMatchAnyIncludingParents(column, columnName, values);
       case SEARCH_INCLUDING_PARENTS:
@@ -1314,16 +1340,20 @@ public class SqlQuery extends QueryBean {
           columnName,
           DSL.select(
               field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
+                  EXPAND_TERMS,
+                  column.getRefSchemaName(),
+                  column.getRefTableName(),
+                  toStringArray(values))));
     } else {
       return condition(
           "{0} = ANY(ARRAY({1}))",
           columnName,
           DSL.select(
               field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
+                  EXPAND_TERMS,
+                  column.getRefSchemaName(),
+                  column.getRefTableName(),
+                  toStringArray(values))));
     }
   }
 
@@ -1614,7 +1644,16 @@ public class SqlQuery extends QueryBean {
         .where(refBackFilter);
   }
 
-  private static Condition whereColumnBetween(Name columnName, boolean isArray, Object[] values) {
+  private static Operator declaredOperator(Operator operator) {
+    return switch (operator) {
+      case BETWEEN_HALF_OPEN -> BETWEEN;
+      case NOT_BETWEEN_HALF_OPEN -> NOT_BETWEEN;
+      default -> operator;
+    };
+  }
+
+  private static Condition whereColumnBetween(
+      Name columnName, boolean isArray, Object[] values, boolean halfOpen) {
     Field<Object> field = isArray ? field(name("between_element", "v")) : field(columnName);
     List<Condition> conditions = new ArrayList<>();
     for (int i = 0; i < values.length; i++) {
@@ -1623,11 +1662,14 @@ public class SqlQuery extends QueryBean {
             QUERY_FAILED + BETWEEN_ERROR_MESSAGE, TypeUtils.toString(values));
       }
       if (values[i] != null && values[i + 1] != null) {
-        conditions.add(field.between(values[i], values[i + 1]));
+        conditions.add(
+            halfOpen
+                ? field.greaterOrEqual(values[i]).and(field.lessThan(values[i + 1]))
+                : field.between(values[i], values[i + 1]));
       } else if (values[i] != null && values[i + 1] == null) {
         conditions.add(field.greaterOrEqual(values[i]));
       } else if (values[i] == null && values[i + 1] != null) {
-        conditions.add(field.lessOrEqual(values[i + 1]));
+        conditions.add(halfOpen ? field.lessThan(values[i + 1]) : field.lessOrEqual(values[i + 1]));
       }
       i++; // NOSONAR
     }

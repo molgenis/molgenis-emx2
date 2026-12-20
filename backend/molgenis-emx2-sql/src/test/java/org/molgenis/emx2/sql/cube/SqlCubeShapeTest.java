@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.molgenis.emx2.Column.column;
@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class SqlCubeShapeTest {
 

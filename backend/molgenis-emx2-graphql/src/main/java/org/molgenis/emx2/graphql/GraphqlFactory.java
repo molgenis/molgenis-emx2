@@ -107,7 +107,7 @@ public final class GraphqlFactory {
         if (tableField.hasGroupByPermission(table)) {
           queryBuilder.field(tableField.tableGroupByField(table));
         }
-        if (tableField.hasViewPermission(table) && !table.getPrimaryKeyColumns().isEmpty()) {
+        if (tableField.hasCubePermission(table)) {
           queryBuilder.field(tableField.tableCubeField(table));
         }
       }

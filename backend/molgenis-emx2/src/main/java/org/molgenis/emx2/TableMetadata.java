@@ -703,7 +703,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
     List<List<String>> entries = new ArrayList<>();
     for (String entry : cubeIndexes.split(";")) {
       List<String> names =
-          Arrays.stream(entry.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList();
+          stream(entry.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList();
       if (names.size() < 2) {
         throw new MolgenisException(
             "cubeIndexes of table "

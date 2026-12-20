@@ -20,6 +20,11 @@ public interface Query {
 
   Query offset(int offset);
 
+  /** Sets the time limit in seconds of a cube; any other query has a fixed limit. */
+  default Query timeout(int seconds) {
+    throw new MolgenisException("A time limit can only be set on a cube");
+  }
+
   Query orderBy(Map<String, Order> values);
 
   Query orderBy(String column);
