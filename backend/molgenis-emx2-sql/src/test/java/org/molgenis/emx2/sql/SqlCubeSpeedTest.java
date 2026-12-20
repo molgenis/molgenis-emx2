@@ -1256,6 +1256,7 @@ class SqlCubeSpeedTest {
             "Samples",
             column(ID).setPkey(),
             column(PATIENT).setType(REF).setRefTable(PATIENTS),
+            column("kind").setType(ENUM).setAllowedValues("blood", "urine"),
             column("taken").setType(DATE)));
     schema
         .getTable(PATIENTS)
@@ -1272,6 +1273,8 @@ class SqlCubeSpeedTest {
                 "Y" + patient + "_" + nr,
                 PATIENT,
                 "Y" + patient,
+                "kind",
+                nr % 2 == 0 ? "blood" : "urine",
                 "taken",
                 "20" + (10 + nr % 10) + "-01-01"));
       }
@@ -1285,6 +1288,9 @@ class SqlCubeSpeedTest {
             || message.contains("while it was planned"),
         message);
     assertFalse(message.contains("taken"), message);
+    String withKind = timeoutMessage(schema, s(COUNT), s("samples", s("kind"), s("taken")));
+    assertTrue(withKind.contains("did not finish within"), withKind);
+    assertFalse(withKind.contains("A cubeIndexes entry would serve it"), withKind);
   }
 
   private static String timeoutMessage(Schema schema, SelectColumn... columns) {

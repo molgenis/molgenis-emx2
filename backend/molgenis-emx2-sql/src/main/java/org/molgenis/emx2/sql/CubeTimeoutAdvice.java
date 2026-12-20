@@ -9,6 +9,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.CubeModel.Access;
 import org.molgenis.emx2.sql.CubeModel.Key;
+import org.molgenis.emx2.sql.CubeModel.KeyKind;
 import org.molgenis.emx2.sql.CubeModel.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,7 +79,7 @@ final class CubeTimeoutAdvice {
   /** A year or an array dimension of the list is no plain column, so no index serves the keys. */
   private boolean hasUnindexableKey(Node node, List<Key> keys) {
     return keys.stream()
-        .filter(key -> key.dimension != null)
+        .filter(key -> key.kind != KeyKind.PRESENCE)
         .filter(
             key ->
                 key.origin == node
