@@ -113,7 +113,9 @@ public class SqlCubeQuery extends QueryBean {
   private static final int DEFAULT_MAX_TIMEOUT_SECONDS = 600;
   private static final int DEFAULT_MAX_CONCURRENT = 3;
   private static final int MAX_CONCURRENT =
-      intParameter(MOLGENIS_CUBE_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT);
+      (Integer)
+          EnvironmentProperty.getParameter(
+              MOLGENIS_CUBE_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT, INT);
   static final Semaphore RUNNING = new Semaphore(MAX_CONCURRENT, true);
   private static final long NANOS_PER_SECOND = 1_000_000_000L;
   private static final String QUERY_FAILED = "Cube query failed";
@@ -169,12 +171,10 @@ public class SqlCubeQuery extends QueryBean {
     return this;
   }
 
-  private static int intParameter(String name, int fallback) {
-    return (Integer) EnvironmentProperty.getParameter(name, fallback, INT);
-  }
-
   private static int maxTimeoutSeconds() {
-    return intParameter(MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS, DEFAULT_MAX_TIMEOUT_SECONDS);
+    return (Integer)
+        EnvironmentProperty.getParameter(
+            MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS, DEFAULT_MAX_TIMEOUT_SECONDS, INT);
   }
 
   /** Anyone may lower the limit; raising it takes Manager or admin, and never past the maximum. */
@@ -397,7 +397,9 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   private static String workMemStatement() {
-    int megabytes = intParameter(MOLGENIS_CUBE_WORK_MEM_MB, DEFAULT_WORK_MEM_MB);
+    int megabytes =
+        (Integer)
+            EnvironmentProperty.getParameter(MOLGENIS_CUBE_WORK_MEM_MB, DEFAULT_WORK_MEM_MB, INT);
     return "SET LOCAL work_mem = '" + megabytes + "MB'";
   }
 
