@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.jooq.DSLContext;
@@ -105,7 +106,7 @@ public class SqlCubeQuery extends QueryBean {
       (Integer)
           EnvironmentProperty.getParameter(
               MOLGENIS_CUBE_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT, INT);
-  static final Semaphore RUNNING = new Semaphore(MAX_CONCURRENT);
+  static final Semaphore RUNNING = new Semaphore(MAX_CONCURRENT, true);
   private static final long NANOS_PER_SECOND = 1_000_000_000L;
   private static final String RANK_PREFIX = "o_";
   private static final String KEY_RANK = "key_rank";
@@ -255,19 +256,32 @@ public class SqlCubeQuery extends QueryBean {
   @Override
   public String retrieveJSON() {
     checkTimeout();
-    if (!RUNNING.tryAcquire()) {
-      throw new MolgenisException(
-          "Cube on "
-              + tableName
-              + " was refused: the server already runs "
-              + MAX_CONCURRENT
-              + " cubes. Try again in a moment.");
-    }
+    waitForAPlace();
     try {
       return runCube();
     } finally {
       RUNNING.release();
     }
+  }
+
+  /** Waits in line for at most the time limit; once the cube runs, it gets its full limit. */
+  private void waitForAPlace() {
+    try {
+      if (RUNNING.tryAcquire(timeoutSeconds, TimeUnit.SECONDS)) {
+        return;
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new MolgenisException("Cube on " + tableName + " was stopped while it waited", e);
+    }
+    throw new MolgenisException(
+        "Cube on "
+            + tableName
+            + " was refused: the server ran "
+            + MAX_CONCURRENT
+            + " cubes for the whole "
+            + timeoutSeconds
+            + " seconds this cube waited. Try again later.");
   }
 
   private String runCube() {

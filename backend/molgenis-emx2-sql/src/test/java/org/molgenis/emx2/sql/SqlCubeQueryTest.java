@@ -287,22 +287,44 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void cubeOverTheCap_isRefusedAtOnce_andRunsAgainOnceAPermitIsFree() {
+  void cubeOverTheCap_waitsItsTimeLimit_thenIsRefused() {
     int free = SqlCubeQuery.RUNNING.drainPermits();
     try {
-      MolgenisException refused = assertThrows(MolgenisException.class, this::countPatients);
-      assertTrue(refused.getMessage().contains("already runs 3 cubes"), refused.getMessage());
-      SqlCubeQuery.RUNNING.release();
-      assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", countPatients());
-      assertEquals(1, SqlCubeQuery.RUNNING.availablePermits());
+      MolgenisException refused = assertThrows(MolgenisException.class, () -> countPatients(1));
+      assertTrue(
+          refused.getMessage().contains("ran 3 cubes for the whole 1 seconds this cube waited"),
+          refused.getMessage());
     } finally {
-      SqlCubeQuery.RUNNING.drainPermits();
       SqlCubeQuery.RUNNING.release(free);
     }
   }
 
-  private String countPatients() {
-    return database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT)).retrieveJSON();
+  @Test
+  void cubeOverTheCap_runsOnceAPlaceIsFree() throws Exception {
+    int free = SqlCubeQuery.RUNNING.drainPermits();
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      try {
+        Future<String> waiting = executor.submit(() -> countPatients(10));
+        while (!SqlCubeQuery.RUNNING.hasQueuedThreads() && !waiting.isDone()) {
+          Thread.onSpinWait();
+        }
+        SqlCubeQuery.RUNNING.release();
+        assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", waiting.get(10, TimeUnit.SECONDS));
+        assertEquals(1, SqlCubeQuery.RUNNING.availablePermits());
+      } finally {
+        SqlCubeQuery.RUNNING.drainPermits();
+        SqlCubeQuery.RUNNING.release(free);
+      }
+    }
+  }
+
+  private String countPatients(int timeoutSeconds) {
+    return database
+        .getSchema(SCHEMA_NAME)
+        .cube(PATIENTS)
+        .timeout(timeoutSeconds)
+        .select(s(COUNT))
+        .retrieveJSON();
   }
 
   @Test
