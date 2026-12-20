@@ -19,6 +19,7 @@ import org.molgenis.emx2.MolgenisException;
 final class VcfInput implements AutoCloseable {
 
   static final String CUT_OFF = "The file is cut off: ";
+  static final String GZIP_ENDING_MISSING = CUT_OFF + "its gzip ending is missing";
   private static final int GZIP_PEEK = 18;
   private static final int BGZF_EOF_LENGTH = 28;
   private static final byte[] BGZF_EOF = {
@@ -103,6 +104,7 @@ final class VcfInput implements AutoCloseable {
    * its last newline.
    */
   void requireComplete() throws IOException {
+    decodedEnd.transferTo(OutputStream.nullOutputStream());
     encoded.transferTo(OutputStream.nullOutputStream());
     if (bgzipped && !Arrays.equals(rawEnd.last(), BGZF_EOF)) {
       throw new MolgenisException(CUT_OFF + "the bgzip ending is missing");

@@ -46,10 +46,10 @@ public final class VcfApi {
                   VcfImport.load(
                       db.getSchema(schema.getName()),
                       input,
-                      ctx.queryParam(ASSEMBLY),
-                      ctx.queryParam(EXPERIMENT)));
+                      parameter(ctx, ASSEMBLY),
+                      parameter(ctx, EXPERIMENT)));
     } catch (EOFException e) {
-      throw new MolgenisException(VcfInput.CUT_OFF + "its gzip ending is missing", e);
+      throw new MolgenisException(VcfInput.GZIP_ENDING_MISSING, e);
     }
     ctx.json(
         Map.of(
@@ -62,6 +62,11 @@ public final class VcfApi {
             result[0].updated(),
             "skipped",
             result[0].skipped()));
+  }
+
+  private static String parameter(Context ctx, String name) {
+    String value = ctx.queryParam(name);
+    return value == null || value.isBlank() ? null : value.trim();
   }
 
   private static void requireRights(Schema schema) {

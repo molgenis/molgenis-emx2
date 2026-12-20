@@ -91,7 +91,7 @@ final class VcfImport {
     try {
       return new VcfImport(schema, input, assemblyParameter, experimentParameter).run();
     } catch (EOFException e) {
-      throw new MolgenisException(VcfInput.CUT_OFF + "its gzip ending is missing", e);
+      throw new MolgenisException(VcfInput.GZIP_ENDING_MISSING, e);
     } catch (IOException e) {
       throw new MolgenisException("The file cannot be read as gzip or text: " + e.getMessage(), e);
     }
@@ -111,8 +111,11 @@ final class VcfImport {
     String line = input.readLine();
     while (line != null) {
       lineNumber++;
-      addRecord(line);
-      line = input.readLine();
+      String next = input.readLine();
+      if (!(line.isEmpty() && next == null)) {
+        addRecord(line);
+      }
+      line = next;
     }
     input.requireComplete();
     flush();
@@ -150,8 +153,21 @@ final class VcfImport {
               new LineIteratorImpl(new SynchronousLineReader(new StringReader(text))));
     } catch (RuntimeException e) {
       input.requireComplete();
-      throw new MolgenisException("The header of the file is not valid: " + e.getMessage(), e);
+      throw new MolgenisException(
+          "The header of the file is not valid: " + detail(e.getMessage()), e);
     }
+  }
+
+  /** The message of the parser once, without its own line number, which is not the file's. */
+  private static String detail(String message) {
+    String text = message == null ? "" : message;
+    int half = (text.length() - 2) / 2;
+    if (half > 0
+        && text.startsWith(": ", half)
+        && text.substring(0, half).equals(text.substring(half + 2))) {
+      text = text.substring(0, half);
+    }
+    return text.replaceFirst("^Line \\d+: ", "");
   }
 
   private static String normalSample(VCFHeader header) {
@@ -168,8 +184,14 @@ final class VcfImport {
   private Set<String> listedChromosomes() {
     Column column = observed.getMetadata().getColumn(CHROMOSOME);
     String refSchema = column.getRefSchemaName();
-    Schema ontologySchema =
-        schema.getDatabase().getSchema(refSchema == null ? schema.getName() : refSchema);
+    String ontologySchemaName = refSchema == null ? schema.getName() : refSchema;
+    Schema ontologySchema = schema.getDatabase().getSchema(ontologySchemaName);
+    if (ontologySchema == null) {
+      throw new MolgenisException(
+          "The list of chromosomes is in schema "
+              + ontologySchemaName
+              + ", which you cannot see. Ask for view permission on it");
+    }
     return ontologySchema.getTable(column.getRefTableName()).retrieveRows().stream()
         .map(row -> row.getString("name"))
         .collect(Collectors.toSet());
@@ -259,6 +281,16 @@ final class VcfImport {
   }
 
   private void addRecord(String line) throws IOException {
+    if (line.isBlank()) {
+      throw new MolgenisException("Line " + lineNumber + " is blank");
+    }
+    if (line.startsWith("#")) {
+      throw new MolgenisException(
+          "Line "
+              + lineNumber
+              + " starts with # after the header. A file has one header, so a second header is not"
+              + " accepted");
+    }
     VariantContext record;
     List<Genotype> genotypes;
     try {
@@ -266,7 +298,8 @@ final class VcfImport {
       genotypes = record.getGenotypes();
     } catch (RuntimeException e) {
       input.requireComplete();
-      throw new MolgenisException("Line " + lineNumber + " is not valid: " + e.getMessage(), e);
+      throw new MolgenisException(
+          "Line " + lineNumber + " is not valid: " + detail(e.getMessage()), e);
     }
     for (Allele alt : record.getAlternateAlleles()) {
       for (Genotype genotype : genotypes) {

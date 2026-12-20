@@ -24,4 +24,4 @@ Observed variants,,alternate allele,text,,,,,,,,,,The alternate allele in its sh
 Observed variants,,variant type,ontology,,,CatalogueOntologies,Variant types,,,,,,The type of variant such as a deletion. For a region without alleles,Patient registry beta
 Observed variants,,zygosity,ontology,,,CatalogueOntologies,Zygosity,,,,,,The zygosity of the variant,Patient registry beta
 Observed variants,,read depth,int,,,,,,,,,,The read depth of the call,Patient registry beta
-Observed variants,,filter,string,,,,,,,,,,PASS or the names of the filters that failed,Patient registry beta
+Observed variants,,filter,text,,,,,,,,,,PASS or the names of the filters that failed,Patient registry beta

@@ -3,6 +3,8 @@ package org.molgenis.emx2.web;
 import htsjdk.variant.vcf.VCFContigHeaderLine;
 import htsjdk.variant.vcf.VCFHeader;
 import htsjdk.variant.vcf.VCFHeaderLine;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -15,9 +17,12 @@ import org.molgenis.emx2.utils.VariantForm;
 final class VcfBuild {
 
   static final String GRCH38 = "GRCh38";
-  private static final Pattern NAMES_GRCH38 = Pattern.compile("(?i)grch38|hg38|hs38");
+  private static final Pattern NAMES_GRCH38 =
+      Pattern.compile("(?<![a-z0-9])(?:grch38|hg38|hs38(?:d1|dh)?)(?![a-z0-9])");
   private static final Pattern NAMES_OTHER =
-      Pattern.compile("(?i)grch3[67]|hg19|hg18|b37|v37|hs37|ncbi3[67]");
+      Pattern.compile(
+          "(?<![a-z0-9])(?:grch3[67]|hg19|hg18|b37|g1k_v37|hs37(?:d5)?|ncbi3[67]"
+              + "|chm13(?:v\\d+(?:\\.\\d+)?)?|t2t)(?![a-z0-9])");
   private static final Pattern ACCESSION = Pattern.compile("(GC[AF])_000001405\\.(\\d+)");
   private static final Set<String> BUILD_KEYS = Set.of("reference", "assembly");
   private static final int FIRST_GCA_GRCH38 = 15;
@@ -86,19 +91,15 @@ final class VcfBuild {
   static void requireGrch38(VCFHeader header, String assemblyParameter) {
     boolean says38 = false;
     if (assemblyParameter != null) {
-      refuseOther(assemblyParameter, "The parameter assembly");
-      says38 = NAMES_GRCH38.matcher(assemblyParameter).find();
+      says38 = judge(names(assemblyParameter), "The parameter assembly", assemblyParameter);
     }
     for (VCFHeaderLine line : header.getMetaDataInInputOrder()) {
       if (BUILD_KEYS.contains(line.getKey())) {
-        String text = line.getKey() + "=" + line.getValue();
-        refuseOther(text, "The header line " + text);
-        says38 |= namesGrch38(text);
+        says38 |= judge(namesInPath(line.getValue()), "The header line " + line, line.getValue());
       }
     }
     for (VCFContigHeaderLine contig : header.getContigLines()) {
-      refuseOther(contig.toString(), "The header line " + contig);
-      says38 |= namesGrch38(contig.toString()) | lengthSays38(contig);
+      says38 |= judgeContig(contig);
     }
     if (!says38) {
       throw new MolgenisException(
@@ -107,22 +108,50 @@ final class VcfBuild {
     }
   }
 
-  private static void refuseOther(String text, String source) {
-    if (NAMES_OTHER.matcher(text).find() || isOtherAccession(text)) {
+  private static boolean judge(Optional<Boolean> grch38, String source, String text) {
+    if (grch38.isPresent() && !grch38.get()) {
       throw new MolgenisException(
           source + " names another genome build than GRCh38. Only GRCh38 can be loaded: " + text);
     }
+    return grch38.orElse(false);
   }
 
-  private static boolean namesGrch38(String text) {
-    return NAMES_GRCH38.matcher(text).find() || accessionIsGrch38(text).orElse(false);
+  /** The file name decides when it names a build, and otherwise the folders do. */
+  private static Optional<Boolean> namesInPath(String path) {
+    Optional<Boolean> byFile = names(path.substring(path.lastIndexOf('/') + 1));
+    return byFile.isPresent() ? byFile : names(path);
   }
 
-  private static boolean isOtherAccession(String text) {
-    return accessionIsGrch38(text).map(grch38 -> !grch38).orElse(false);
+  /** Reads only the assembly, the accessions and the length of a contig, never its md5. */
+  private static boolean judgeContig(VCFContigHeaderLine contig) {
+    Map<String, String> fields = contig.getGenericFields();
+    boolean says38 = false;
+    String assembly = fields.get("assembly");
+    if (assembly != null) {
+      says38 = judge(names(assembly), "The header line " + contig, assembly);
+    }
+    for (String field : Arrays.asList(contig.getID(), assembly, fields.get("URL"))) {
+      if (field != null) {
+        says38 |= judge(accession(field), "The header line " + contig, field);
+      }
+    }
+    return says38 | lengthSays38(contig);
   }
 
-  private static Optional<Boolean> accessionIsGrch38(String text) {
+  /** Empty when the text names no build. False when it names another build than GRCh38. */
+  private static Optional<Boolean> names(String text) {
+    String lower = text.toLowerCase(Locale.ROOT);
+    if (NAMES_OTHER.matcher(lower).find()) {
+      return Optional.of(false);
+    }
+    Optional<Boolean> byAccession = accession(text);
+    if (byAccession.isPresent()) {
+      return byAccession;
+    }
+    return NAMES_GRCH38.matcher(lower).find() ? Optional.of(true) : Optional.empty();
+  }
+
+  private static Optional<Boolean> accession(String text) {
     Matcher matcher = ACCESSION.matcher(text);
     if (!matcher.find()) {
       return Optional.empty();

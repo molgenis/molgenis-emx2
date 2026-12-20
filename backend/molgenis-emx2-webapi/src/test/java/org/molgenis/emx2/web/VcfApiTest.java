@@ -419,6 +419,23 @@ class VcfApiTest extends ApiTestBase {
             new BuildCase("", Map.of("assembly", "GRCh38"), null),
             new BuildCase("", Map.of(), "assembly=GRCh38"),
             new BuildCase("##contig=<ID=chr19,length=abc>\n", Map.of("assembly", "GRCh38"), null),
+            new BuildCase(
+                "##contig=<ID=chr19,length=58617616,assembly=GRCh38,md5=85f9f4fc152c58cb37913c06110a3ddf>\n",
+                Map.of(),
+                null),
+            new BuildCase(
+                "##reference=file:///refs/gencode_v37/GRCh38.primary_assembly.genome.fa\n",
+                Map.of(),
+                null),
+            new BuildCase(
+                "##reference=file:///refs/gencode_v37/GRCh38.primary_assembly.genome.fa\n",
+                Map.of("assembly", "GRCh38"),
+                null),
+            new BuildCase("##reference=file:///data/lab37/hg38.fa\n", Map.of(), null),
+            new BuildCase(
+                "##reference=file:///refs/hg19/genome.fa\n", Map.of("assembly", "GRCh38"), "hg19"),
+            new BuildCase(
+                "##reference=file:///refs/chm13v2.0.fa\n", Map.of("assembly", "GRCh38"), "chm13"),
             new BuildCase("##reference=hg19\n", Map.of("assembly", "GRCh38"), "hg19"),
             new BuildCase(chr19.formatted(59128983), Map.of("assembly", "GRCh38"), "GRCh37"),
             new BuildCase(GRCH38, Map.of("assembly", "GRCh37"), "GRCh37"));
@@ -522,6 +539,120 @@ class VcfApiTest extends ApiTestBase {
         response.asString().contains("requires VIEWER permission for table: Samples"),
         response.asString());
     assertEquals(List.of(), observed("NoSamples"));
+  }
+
+  @Test
+  void invalidLineOrHeaderInALargePlainFileIsNamed_notCalledCutOff() {
+    fixture("BigBad", 1);
+    String big = bulk("BigBad", 3000);
+    int headerLines = (HEADER + GRCH38 + COLUMNS + "\tBigBad\n").split("\n").length;
+    String badRecord = big.replace("19\t2500\t.\tA\tC", "19\tnotanumber\t.\tA\tC");
+    String badHeader = big.replace("##fileformat=VCFv4.2", "##fileformat=VCFv4.5");
+
+    Response record = post(badRecord);
+    Response header = post(badHeader);
+
+    assertEquals(400, record.getStatusCode());
+    String message = record.jsonPath().getString("errors[0].message");
+    assertTrue(message.contains("Line " + (headerLines + 1501) + " "), message);
+    assertTrue(!message.contains("cut off"), message);
+    assertEquals(1, message.split("Line ", -1).length - 1, message);
+    assertEquals(400, header.getStatusCode());
+    assertTrue(!header.asString().contains("cut off"), header.asString());
+    assertTrue(header.asString().contains("header"), header.asString());
+    assertEquals(List.of(), observed("BigBad"));
+  }
+
+  @Test
+  void sameVariantOnTwoChromosomesAndAnExistingRowOnAnotherBuildAreRowsOfTheirOwn() {
+    fixture("Key", 1);
+    database
+        .getSchema(SCHEMA_NAME)
+        .getTable(OBSERVED)
+        .insert(
+            row("KeyCsv")
+                .setString("individual", "Key")
+                .setString("sample", "Key")
+                .setString("experiment", "Key_E1")
+                .setString("genomic assembly id", "GRCh37")
+                .setString("chromosome", "21")
+                .setLong("start position", 100L)
+                .setString("reference allele", "A")
+                .setString("alternate allele", "G")
+                .setString("zygosity", "homozygous"));
+    String text =
+        vcf(
+            "Key",
+            record("19", 100, "A", "G", "PASS", GT_DP, "0/1:5"),
+            record("20", 100, "A", "G", "PASS", GT_DP, "0/1:5"),
+            record("21", 100, "A", "G", "PASS", GT_DP, "0/1:5"));
+
+    Response first = post(text);
+    Response second = post(text);
+
+    assertEquals(3, first.jsonPath().getInt(ADDED));
+    assertEquals(0, second.jsonPath().getInt(ADDED));
+    assertEquals(3, second.jsonPath().getInt(UPDATED));
+    List<Row> stored = rows("Key");
+    assertEquals(4, stored.size());
+    assertEquals(
+        Set.of("19GRCh38", "20GRCh38", "21GRCh38", "21GRCh37"),
+        stored.stream()
+            .map(row -> row.getString("chromosome") + row.getString("genomic assembly id"))
+            .collect(Collectors.toSet()));
+    Row csvRow =
+        stored.stream().filter(row -> "KeyCsv".equals(row.getString(ID))).findFirst().orElseThrow();
+    assertEquals("homozygous", csvRow.getString("zygosity"));
+  }
+
+  @Test
+  void secondHeaderAndBlankLineInTheMiddleAreNamed_andABlankLastLineIsIgnored() {
+    fixture("Blank", 1);
+    fixture("Blank2", 1);
+    fixture("Blank3", 1);
+    String record = record("19", 100, "A", "G", "PASS", GT_DP, "0/1:5");
+
+    Response trailing = post(vcf("Blank", record) + "\n");
+    Response secondHeader = post(vcf("Blank2", record) + vcf("Blank2", record));
+    Response blankMiddle =
+        post(
+            vcf("Blank3", record)
+                .replace(record + "\n", record + "\n\n" + record.replace("100", "200") + "\n"));
+
+    assertEquals(200, trailing.getStatusCode(), trailing.asString());
+    assertEquals(1, trailing.jsonPath().getInt(ADDED));
+    assertEquals(400, secondHeader.getStatusCode());
+    assertTrue(secondHeader.asString().contains("second header"), secondHeader.asString());
+    assertEquals(400, blankMiddle.getStatusCode());
+    assertTrue(blankMiddle.asString().contains("is blank"), blankMiddle.asString());
+  }
+
+  @Test
+  void blankParametersCountAsNotGiven() {
+    fixture("BlankParam", 1);
+
+    Response response =
+        post(
+            vcf("BlankParam", record("19", 100, "A", "G", "PASS", GT_DP, "0/1:5")),
+            Map.of("experiment", "", "assembly", ""));
+
+    assertEquals(200, response.getStatusCode(), response.asString());
+    assertEquals(1, response.jsonPath().getInt(ADDED));
+  }
+
+  @Test
+  void longListOfFailedFiltersLoads() {
+    fixture("LongFilter", 1);
+    String filters =
+        java.util.stream.IntStream.range(0, 60)
+            .mapToObj("Filter%03d"::formatted)
+            .collect(Collectors.joining(";"));
+
+    Response response =
+        post(vcf("LongFilter", record("19", 100, "A", "G", filters, GT_DP, "0/1:5")));
+
+    assertEquals(200, response.getStatusCode(), response.asString());
+    assertEquals("19:100:A>G|heterozygous|5|" + filters, observed("LongFilter").get(0));
   }
 
   @Test
