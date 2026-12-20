@@ -29,6 +29,11 @@ public class TestLoaders {
   public static final String PATIENT_REGISTRY_BETA_TEST = "PatientRegistryBetaTest";
   public static final String PATIENT_REGISTRY_BETA_TEST_JOIN = PATIENT_REGISTRY_BETA_TEST + "_join";
   public static final String PATIENT_REGISTRY_BETA_TEST_COPY = PATIENT_REGISTRY_BETA_TEST + "_copy";
+  public static final String VCF_API_TEST = "VcfApiTest";
+  public static final String VCF_API_TEST_PLAIN = VCF_API_TEST + "_plain";
+  public static final String BEACON_COUNTS_TEST = "BeaconCountsTest";
+  public static final String BEACON_COUNTS_TEST_PLAIN = BEACON_COUNTS_TEST + "_plain";
+  public static final String BEACON_COUNTS_TEST_LOAD = BEACON_COUNTS_TEST + "_load";
 
   protected static Database database;
 
@@ -68,6 +73,11 @@ public class TestLoaders {
       database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST);
       database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_JOIN);
       database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_COPY);
+      database.dropSchemaIfExists(VCF_API_TEST);
+      database.dropSchemaIfExists(VCF_API_TEST_PLAIN);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_PLAIN);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_LOAD);
 
       // delete ontologies last
       database.dropSchemaIfExists(DIRECTORY_ONTOLOGIES);

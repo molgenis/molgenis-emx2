@@ -81,6 +81,11 @@ public class BeaconQuery {
         pagination.setSkip(Integer.parseInt(queryParam.getValue().get(0)));
       } else if ("requestedGranularity".equalsIgnoreCase(queryParam.getKey())) {
         requestedGranularity = Granularity.fromString(queryParam.getValue().get(0));
+      } else if ("filters".equals(queryParam.getKey())) {
+        requestParameters.put(
+            queryParam.getKey(),
+            new BeaconRequestParameters(
+                queryParam.getKey(), String.join(",", queryParam.getValue())));
       } else {
         requestParameters.put(
             queryParam.getKey(),

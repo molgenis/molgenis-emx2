@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.beaconv2.common.misc.Granularity;
 import org.molgenis.emx2.beaconv2.common.misc.IncludedResultsetResponses;
@@ -32,6 +33,7 @@ public class QueryEntryType {
   private final EntryType entryType;
   private final Granularity granularity;
   private final IncludedResultsetResponses includeStrategy;
+  private final Optional<CountsQuestion> counts;
 
   private static final ObjectMapper mapper = new ObjectMapper();
 
@@ -41,6 +43,7 @@ public class QueryEntryType {
     this.entryType = request.getQuery().getEntryType();
     this.granularity = request.getQuery().getRequestedGranularity();
     this.includeStrategy = request.getQuery().getIncludeResultsetResponses();
+    this.counts = CountsQuestion.parse(request.getQuery(), request.getMeta().getSpecification());
   }
 
   public JsonNode query(Schema schema) {
@@ -48,15 +51,19 @@ public class QueryEntryType {
     ResolvedTemplate template = resolveTemplates(database).forSchema(schema.getName());
     ObjectNode response = mapper.createObjectNode();
     response.set("requestBody", mapper.valueToTree(request));
-    FilterParser filterParser = parseFilters(response);
 
-    int numTotalResults = 0;
+    int numTotalResults;
     ArrayNode resultSets = mapper.createArrayNode();
-    Table table = schema.getTable(template.tableId());
-    if (table == null) {
-      throw new MolgenisException("Table " + template.tableId() + " does not exist");
+    if (answersByCounting(schema)) {
+      numTotalResults = queryCounts(schema, resultSets);
+    } else {
+      FilterParser filterParser = parseFilters(response);
+      Table table = schema.getTable(template.tableId());
+      if (table == null) {
+        throw new MolgenisException("Table " + template.tableId() + " does not exist");
+      }
+      numTotalResults = queryTable(table, filterParser, resultSets);
     }
-    numTotalResults = queryTable(table, filterParser, resultSets);
 
     if (!granularity.equals(Granularity.BOOLEAN)) {
       response.put("numTotalResults", numTotalResults);
@@ -68,7 +75,8 @@ public class QueryEntryType {
   public JsonNode query(Database database) throws JsltException {
     ObjectNode response = mapper.createObjectNode();
     response.set("requestBody", mapper.valueToTree(request));
-    FilterParser filterParser = parseFilters(response);
+    FilterParser filterParser =
+        counts.filter(CountsQuestion::mandatory).isEmpty() ? parseFilters(response) : null;
     Templates templates = resolveTemplates(database);
 
     int numTotalResults = 0;
@@ -81,13 +89,17 @@ public class QueryEntryType {
         continue;
       }
       ResolvedTemplate template = templates.forSchema(schemaName);
+      boolean counting = isCounted(entrySchema);
       Table table = entrySchema.getTable(template.tableId());
-      if (table == null) {
+      if (counting ? !canCount(entrySchema) : (table == null || filterParser == null)) {
         continue;
       }
 
       ArrayNode schemaResultSets = mapper.createArrayNode();
-      int schemaResults = queryTable(table, filterParser, schemaResultSets);
+      int schemaResults =
+          counting
+              ? queryCounts(entrySchema, schemaResultSets)
+              : queryTable(table, filterParser, schemaResultSets);
       if (schemaResultSets.isEmpty()) {
         continue;
       }
@@ -138,6 +150,69 @@ public class QueryEntryType {
       case COHORTS, DATASETS -> "collections";
       default -> "resultSets";
     };
+  }
+
+  private boolean isCounted(Schema schema) {
+    return counts.isPresent() && CountsQuery.isBeta(schema);
+  }
+
+  private boolean answersByCounting(Schema schema) {
+    if (!isCounted(schema)) {
+      if (counts.filter(CountsQuestion::mandatory).isPresent()) {
+        throw new MolgenisException(
+            "Schema "
+                + schema.getName()
+                + " has no table '"
+                + CountsQuery.OBSERVED
+                + "', so it cannot answer a question about a variant, with filters or about"
+                + " biosamples. Create the schema from the template PATIENT_REGISTRY_BETA, or"
+                + " upload the model file patient_registry_beta.csv to it");
+      }
+      return false;
+    }
+    return true;
+  }
+
+  private boolean canCount(Schema schema) {
+    return new CountsQuery(schema, counts.get())
+        .problem(granularity.equals(Granularity.BOOLEAN))
+        .isEmpty();
+  }
+
+  private int queryCounts(Schema schema, ArrayNode resultSets) {
+    CountsQuery query = new CountsQuery(schema, counts.get());
+    boolean booleanAnswer = granularity.equals(Granularity.BOOLEAN);
+    query
+        .problem(booleanAnswer)
+        .ifPresent(
+            problem -> {
+              throw new MolgenisException(
+                  "Schema " + schema.getName() + ": the question cannot be answered, " + problem);
+            });
+    CountsQuery.Matches matches = query.read();
+    if (matches.isEmpty()) {
+      return 0;
+    }
+    if (booleanAnswer) {
+      resultSets.add(countResultSet(schema, schema.getName()).put("exist", true));
+      return 0;
+    }
+    matches
+        .byDataset()
+        .forEach(
+            (dataset, ids) ->
+                resultSets.add(
+                    countResultSet(schema, dataset)
+                        .put("exist", true)
+                        .put("count", query.count(ids))));
+    return query.count(matches.all());
+  }
+
+  private ObjectNode countResultSet(Schema schema, String id) {
+    ObjectNode resultSet = mapper.createObjectNode();
+    resultSet.put("id", id);
+    resultSet.put("role", schema.getRoleForActiveUser());
+    return resultSet;
   }
 
   private int queryTable(Table table, FilterParser filterParser, ArrayNode resultSets) {
