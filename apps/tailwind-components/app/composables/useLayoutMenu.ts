@@ -1,3 +1,4 @@
+import { useAsyncData } from "nuxt/app";
 import { computed, type Ref } from "vue";
 import { useMenu } from "../composables/useMenu";
 import type { MenuItem } from "../../types/types";
@@ -24,12 +25,38 @@ const DEFAULT_MAIN_MENU: MenuItem[] = [
   { label: "Admin", location: "/admin", role: "Admin" },
 ];
 
+const VARIANT_TABLE_ID = "ObservedVariants";
+
+async function schemaHasVariants(schemaId: string): Promise<boolean> {
+  if (!schemaId) {
+    return false;
+  }
+  try {
+    const response = await $fetch<{
+      data?: { _schema?: { tables?: { id: string }[] } };
+    }>(`/${schemaId}/graphql`, {
+      method: "POST",
+      body: { query: "{_schema{tables{id}}}" },
+    });
+    return (response?.data?._schema?.tables ?? []).some(
+      (table) => table.id === VARIANT_TABLE_ID
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function useLayoutMenu(
   schema: Ref<string>,
   isAdmin: Ref<boolean>,
   schemaRoles: Ref<string[]>
 ) {
   const { menu, mobileMenu } = await useMenu();
+  const { data: hasVariants } = await useAsyncData(
+    () => `schema-has-variants:${schema.value}`,
+    () => schemaHasVariants(schema.value),
+    { default: () => false, watch: [schema] }
+  );
 
   const defaultSchemaMenu = computed<MenuItem[]>(() => [
     { label: "Tables", location: `/${schema.value}` },
@@ -55,7 +82,9 @@ export async function useLayoutMenu(
       linkType: "internalPageLink",
       role: "Viewer",
     },
-    { label: "Beacon", location: `/${schema.value}/beacon` },
+    ...(hasVariants.value
+      ? [{ label: "Beacon", location: `/${schema.value}/beacon` }]
+      : []),
     {
       label: "Jobs & Scripts",
       location: `${schema.value}/tasks`,

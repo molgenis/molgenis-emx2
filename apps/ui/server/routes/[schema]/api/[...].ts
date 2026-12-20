@@ -3,13 +3,7 @@ import { joinURL } from "ufo";
 import { createConsola } from "consola";
 import { defineEventHandler, readBody, getRouterParam, proxyRequest } from "h3";
 import { useRuntimeConfig } from "#imports";
-
-export function pathAfterApi(requestPath: string): string {
-  const queryStart = requestPath.indexOf("?");
-  const path = queryStart < 0 ? requestPath : requestPath.slice(0, queryStart);
-  const query = queryStart < 0 ? "" : requestPath.slice(queryStart);
-  return path.split("/").slice(3).join("/") + query;
-}
+import { pathAfterApi } from "../../../utils/pathAfterApi";
 
 export default defineEventHandler((event) => {
   const config = useRuntimeConfig(event);
@@ -31,7 +25,7 @@ export default defineEventHandler((event) => {
     host,
     schema,
     "api",
-    pathAfterApi(event._path as string)
+    pathAfterApi(event._path as string, 1)
   );
 
   logger.info("to : ", target);
