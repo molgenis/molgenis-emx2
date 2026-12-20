@@ -326,7 +326,7 @@ class VcfApiTest extends ApiTestBase {
             "Skip",
             record("19", 100, "A", "G,*", "PASS", GT_DP, "1/2:5"),
             record("19", 200, "A", "<DEL>", "PASS", GT_DP, "0/1:5"),
-            record("chrM", 300, "A", "G", "PASS", GT_DP, "0/1:5"),
+            record("chrEBV", 300, "A", "G", "PASS", GT_DP, "0/1:5"),
             record("chrUn_KI270742v1", 400, "A", "G", "PASS", GT_DP, "0/1:5"),
             record("19", 500, "A", "G", "PASS", GT_DP, "0/1:5"));
 
@@ -338,6 +338,92 @@ class VcfApiTest extends ApiTestBase {
     assertEquals(
         List.of("19:100:A>G|heterozygous|5|PASS", "19:500:A>G|heterozygous|5|PASS"),
         observed("Skip"));
+  }
+
+  @Test
+  void mitochondrialContigsChrMMAndMtLoadAsTheSameChromosomeMt() {
+    fixture("Mito", 1);
+    String text =
+        vcf(
+            "Mito",
+            record("chrM", 100, "A", "G", "PASS", GT_DP, "1/1:5"),
+            record("M", 200, "A", "G", "PASS", GT_DP, "1/1:5"),
+            record("MT", 300, "A", "G", "PASS", GT_DP, "1/1:5"),
+            record("chrmt", 400, "A", "G", "PASS", GT_DP, "1/1:5"));
+
+    Response response = post(text);
+
+    assertEquals(200, response.getStatusCode(), response.asString());
+    assertEquals(4, response.jsonPath().getInt(ADDED));
+    assertEquals(0, response.jsonPath().getInt(SKIPPED));
+    assertEquals(
+        List.of(
+            "MT:100:A>G|homozygous|5|PASS",
+            "MT:200:A>G|homozygous|5|PASS",
+            "MT:300:A>G|homozygous|5|PASS",
+            "MT:400:A>G|homozygous|5|PASS"),
+        observed("Mito"));
+  }
+
+  @Test
+  void refSeqNamesLoadTheSameRowsAsChrNames() {
+    fixture("RefSeqNames", 1);
+    fixture("ChrNames", 1);
+    String refSeq =
+        vcf(
+            "RefSeqNames",
+            record("NC_000019.10", 100, "A", "G", "PASS", GT_DP, "0/1:5"),
+            record("refseq:NC_000023.11", 200, "A", "G", "PASS", GT_DP, "0/1:5"),
+            record("NC_012920.1", 300, "A", "G", "PASS", GT_DP, "1/1:5"),
+            record("NC_000001.11", 400, "A", "G", "PASS", GT_DP, "0/1:5"));
+    String chr =
+        vcf(
+            "ChrNames",
+            record("chr19", 100, "A", "G", "PASS", GT_DP, "0/1:5"),
+            record("chrX", 200, "A", "G", "PASS", GT_DP, "0/1:5"),
+            record("chrM", 300, "A", "G", "PASS", GT_DP, "1/1:5"),
+            record("1", 400, "A", "G", "PASS", GT_DP, "0/1:5"));
+
+    assertEquals(200, post(refSeq).getStatusCode());
+    assertEquals(200, post(chr).getStatusCode());
+
+    assertEquals(4, observed("RefSeqNames").size());
+    assertEquals(observed("ChrNames"), observed("RefSeqNames"));
+  }
+
+  @Test
+  void refSeqIdsSayTheBuildInTheHeaderOrInARecord_andAnotherVersionIsRefusedAnywhere() {
+    String body = record("19", 100, "A", "G", "PASS", GT_DP, "0/1:5");
+    String refSeq38 = record("NC_000019.10", 100, "A", "G", "PASS", GT_DP, "0/1:5");
+    String refSeq37 = record("NC_000019.9", 100, "A", "G", "PASS", GT_DP, "0/1:5");
+    String mito = record("NC_012920.1", 100, "A", "G", "PASS", GT_DP, "0/1:5");
+    List<List<String>> cases =
+        List.of(
+            List.of("##contig=<ID=NC_000019.10>\n", body, ""),
+            List.of("", refSeq38, ""),
+            List.of("##contig=<ID=refseq:NC_000019.10>\n", body, ""),
+            List.of("##contig=<ID=NC_000019.9>\n", body, "NC_000019.9"),
+            List.of(GRCH38, refSeq37, "NC_000019.9"),
+            List.of(GRCH38 + "##contig=<ID=NC_000019.9>\n", refSeq38, "NC_000019.9"),
+            List.of("", mito, "does not say"),
+            List.of("##contig=<ID=NC_012920.1>\n", body, "does not say"));
+    for (int i = 0; i < cases.size(); i++) {
+      String key = "RefBuild" + i;
+      fixture(key, 1);
+      List<String> test = cases.get(i);
+      String text = HEADER + test.get(0) + COLUMNS + "\t" + key + "\n" + test.get(1) + "\n";
+
+      Response response = post(text);
+
+      if (test.get(2).isEmpty()) {
+        assertEquals(200, response.getStatusCode(), "case " + i + ": " + response.asString());
+        assertEquals(1, observed(key).size(), "case " + i);
+      } else {
+        assertEquals(400, response.getStatusCode(), "case " + i);
+        assertTrue(response.asString().contains(test.get(2)), "case " + i + response.asString());
+        assertEquals(List.of(), observed(key), "case " + i);
+      }
+    }
   }
 
   @Test

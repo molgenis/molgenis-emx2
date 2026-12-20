@@ -1,5 +1,10 @@
 package org.molgenis.emx2.utils;
 
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /** The one form in which a variant is stored and asked for, shared by the VCF import and Beacon. */
 public final class VariantForm {
 
@@ -34,8 +39,102 @@ public final class VariantForm {
     return new Shortest(position + start, ref1.substring(start), alt1.substring(start));
   }
 
-  /** The name of a chromosome in our list: without the prefix chr, so chr19 and 19 are the same. */
+  private static final String MITOCHONDRIAL = "MT";
+  private static final String REFSEQ_PREFIX = "refseq:";
+  private static final Pattern REFSEQ = Pattern.compile("NC_(\\d{6})\\.(\\d+)");
+  private static final Pattern GRCH38_NAME = Pattern.compile("(?i)GRCh38(\\.p\\d+)?|hg38");
+  private static final Pattern ACCESSION = Pattern.compile("(GC[AF])_000001405\\.(\\d+)");
+  private static final int FIRST_GCA_GRCH38 = 15;
+  private static final int FIRST_GCF_GRCH38 = 26;
+
+  /** The RefSeq ids of GRCh38, from https://www.ncbi.nlm.nih.gov/grc/human/data?asm=GRCh38. */
+  private static final Map<String, String> REFSEQ_GRCH38 =
+      Map.ofEntries(
+          Map.entry("1", "NC_000001.11"),
+          Map.entry("2", "NC_000002.12"),
+          Map.entry("3", "NC_000003.12"),
+          Map.entry("4", "NC_000004.12"),
+          Map.entry("5", "NC_000005.10"),
+          Map.entry("6", "NC_000006.12"),
+          Map.entry("7", "NC_000007.14"),
+          Map.entry("8", "NC_000008.11"),
+          Map.entry("9", "NC_000009.12"),
+          Map.entry("10", "NC_000010.11"),
+          Map.entry("11", "NC_000011.10"),
+          Map.entry("12", "NC_000012.12"),
+          Map.entry("13", "NC_000013.11"),
+          Map.entry("14", "NC_000014.9"),
+          Map.entry("15", "NC_000015.10"),
+          Map.entry("16", "NC_000016.10"),
+          Map.entry("17", "NC_000017.11"),
+          Map.entry("18", "NC_000018.10"),
+          Map.entry("19", "NC_000019.10"),
+          Map.entry("20", "NC_000020.11"),
+          Map.entry("21", "NC_000021.9"),
+          Map.entry("22", "NC_000022.11"),
+          Map.entry("X", "NC_000023.11"),
+          Map.entry("Y", "NC_000024.10"),
+          Map.entry(MITOCHONDRIAL, "NC_012920.1"));
+
+  /**
+   * The name of a chromosome in our list: without the prefix chr, so chr19 and 19 are the same, MT
+   * for chrM, M, chrMT and MT, and the plain name for the RefSeq id of GRCh38, with or without the
+   * prefix refseq:. A RefSeq id of another version is returned as it is, see {@link #refSeqBuild}.
+   */
   public static String chromosome(String contig) {
-    return contig.replaceFirst("^(?i)chr", "");
+    String name = withoutRefSeqPrefix(contig);
+    for (Map.Entry<String, String> entry : REFSEQ_GRCH38.entrySet()) {
+      if (entry.getValue().equals(name)) {
+        return entry.getKey();
+      }
+    }
+    name = name.replaceFirst("^(?i)chr", "");
+    return "M".equalsIgnoreCase(name) || MITOCHONDRIAL.equalsIgnoreCase(name)
+        ? MITOCHONDRIAL
+        : name;
+  }
+
+  /**
+   * Whether a RefSeq id is of GRCh38: empty when the contig is no RefSeq id of a chromosome, or
+   * when the id is the same in GRCh37 (MT), false for another version of a chromosome.
+   */
+  public static Optional<Boolean> refSeqBuild(String contig) {
+    String name = withoutRefSeqPrefix(contig);
+    Matcher matcher = REFSEQ.matcher(name);
+    if (!matcher.matches()) {
+      return Optional.empty();
+    }
+    String number = matcher.group(1);
+    boolean mitochondrial = REFSEQ_GRCH38.get(MITOCHONDRIAL).startsWith("NC_" + number);
+    if (mitochondrial) {
+      return name.equals(REFSEQ_GRCH38.get(MITOCHONDRIAL)) ? Optional.empty() : Optional.of(false);
+    }
+    boolean listed = REFSEQ_GRCH38.values().stream().anyMatch(id -> id.startsWith("NC_" + number));
+    if (!listed) {
+      return Optional.empty();
+    }
+    return Optional.of(REFSEQ_GRCH38.containsValue(name));
+  }
+
+  /** Empty when the text holds no accession of the GRC reference, else whether it is GRCh38. */
+  public static Optional<Boolean> accessionBuild(String text) {
+    Matcher matcher = ACCESSION.matcher(text);
+    if (!matcher.find()) {
+      return Optional.empty();
+    }
+    int first = "GCA".equals(matcher.group(1)) ? FIRST_GCA_GRCH38 : FIRST_GCF_GRCH38;
+    return Optional.of(Integer.parseInt(matcher.group(2)) >= first);
+  }
+
+  /** Whether an assembly id of a question is GRCh38, a patch of it, hg38 or its accession. */
+  public static boolean isGrch38(String assembly) {
+    return GRCH38_NAME.matcher(assembly).matches()
+        || (ACCESSION.matcher(assembly).matches() && accessionBuild(assembly).orElse(false));
+  }
+
+  private static String withoutRefSeqPrefix(String contig) {
+    return contig.regionMatches(true, 0, REFSEQ_PREFIX, 0, REFSEQ_PREFIX.length())
+        ? contig.substring(REFSEQ_PREFIX.length())
+        : contig;
   }
 }

@@ -75,6 +75,7 @@ final class VcfImport {
   private int added;
   private int updated;
   private int skipped;
+  private boolean buildSaid;
   private long lineNumber;
 
   private VcfImport(
@@ -105,7 +106,7 @@ final class VcfImport {
     if (samples.isEmpty()) {
       throw new MolgenisException("The file has no sample column to load");
     }
-    VcfBuild.requireGrch38(header, assemblyParameter);
+    buildSaid = VcfBuild.headerSaysGrch38(header, assemblyParameter);
     targets = resolveTargets(samples);
     chromosomes.addAll(listedChromosomes());
     String line = input.readLine();
@@ -118,6 +119,7 @@ final class VcfImport {
       line = next;
     }
     input.requireComplete();
+    VcfBuild.requireSaid(buildSaid);
     flush();
     logger.info(
         "VCF import into {}: {} added, {} updated, {} skipped",
@@ -301,6 +303,7 @@ final class VcfImport {
       throw new MolgenisException(
           "Line " + lineNumber + " is not valid: " + detail(e.getMessage()), e);
     }
+    buildSaid |= VcfBuild.judgeRefSeq(record.getContig());
     for (Allele alt : record.getAlternateAlleles()) {
       for (Genotype genotype : genotypes) {
         if (targets.containsKey(genotype.getSampleName()) && genotype.getAlleles().contains(alt)) {

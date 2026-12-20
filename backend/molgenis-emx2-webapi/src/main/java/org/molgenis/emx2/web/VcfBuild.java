@@ -8,7 +8,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.VariantForm;
@@ -23,10 +22,7 @@ final class VcfBuild {
       Pattern.compile(
           "(?<![a-z0-9])(?:grch3[67]|hg19|hg18|b37|g1k_v37|hs37(?:d5)?|ncbi3[67]"
               + "|chm13(?:v\\d+(?:\\.\\d+)?)?|t2t)(?![a-z0-9])");
-  private static final Pattern ACCESSION = Pattern.compile("(GC[AF])_000001405\\.(\\d+)");
   private static final Set<String> BUILD_KEYS = Set.of("reference", "assembly");
-  private static final int FIRST_GCA_GRCH38 = 15;
-  private static final int FIRST_GCF_GRCH38 = 26;
   private static final Map<String, Long> LENGTHS_GRCH38 =
       Map.ofEntries(
           Map.entry("1", 248956422L),
@@ -88,7 +84,7 @@ final class VcfBuild {
    * Refuses a file or request that names another build, and a file that does not say GRCh38 while
    * the request does not either.
    */
-  static void requireGrch38(VCFHeader header, String assemblyParameter) {
+  static boolean headerSaysGrch38(VCFHeader header, String assemblyParameter) {
     boolean says38 = false;
     if (assemblyParameter != null) {
       says38 = judge(names(assemblyParameter), "The parameter assembly", assemblyParameter);
@@ -101,6 +97,10 @@ final class VcfBuild {
     for (VCFContigHeaderLine contig : header.getContigLines()) {
       says38 |= judgeContig(contig);
     }
+    return says38;
+  }
+
+  static void requireSaid(boolean says38) {
     if (!says38) {
       throw new MolgenisException(
           "The file does not say which genome build it uses. Only GRCh38 can be loaded."
@@ -130,6 +130,7 @@ final class VcfBuild {
     if (assembly != null) {
       says38 = judge(names(assembly), "The header line " + contig, assembly);
     }
+    says38 |= judgeRefSeq(contig.getID());
     for (String field : Arrays.asList(contig.getID(), assembly, fields.get("URL"))) {
       if (field != null) {
         says38 |= judge(accession(field), "The header line " + contig, field);
@@ -152,12 +153,12 @@ final class VcfBuild {
   }
 
   private static Optional<Boolean> accession(String text) {
-    Matcher matcher = ACCESSION.matcher(text);
-    if (!matcher.find()) {
-      return Optional.empty();
-    }
-    int first = "GCA".equals(matcher.group(1)) ? FIRST_GCA_GRCH38 : FIRST_GCF_GRCH38;
-    return Optional.of(Integer.parseInt(matcher.group(2)) >= first);
+    return VariantForm.accessionBuild(text);
+  }
+
+  /** A RefSeq id of GRCh38 says the build, another version of it is refused. */
+  static boolean judgeRefSeq(String contig) {
+    return judge(VariantForm.refSeqBuild(contig), "The contig " + contig, contig);
   }
 
   private static boolean lengthSays38(VCFContigHeaderLine contig) {
