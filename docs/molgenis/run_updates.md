@@ -16,37 +16,53 @@ move the data with a dump and a restore. If you start the new version on the old
 stops with `database files are incompatible with server`, and MOLGENIS does not start. Your data stays
 in the folder.
 
+Two steps are needed besides the dump and the restore:
+
+- Remove the `GRANTED BY` clauses from the dump. PostgreSQL 18 refuses them in a dump from 15, and
+  without them nobody keeps their permissions.
+- After the restore, run [upgrade-postgres-15-to-18.sql](https://github.com/molgenis/molgenis-emx2/blob/master/backend/molgenis-emx2-sql/src/main/resources/org/molgenis/emx2/sql/utility-sql/upgrade-postgres-15-to-18.sql) once as superuser. Without it,
+  MOLGENIS cannot drop schemas or remove members that existed before the upgrade.
+
 ### Docker compose
 
 1. With the old version still running, dump the database:
    `docker compose exec -T postgres pg_dumpall -U postgres > molgenis-15.sql`.
    Check that `molgenis-15.sql` is not empty.
-2. Stop the containers: `docker compose down`.
-3. Move the old data folder aside: `mv psql_data psql_data_15`.
-4. Download the new [docker-compose.yml](https://github.com/molgenis/molgenis-emx2/blob/master/docker-compose.yml).
-5. Start only PostgreSQL: `docker compose up -d postgres`.
-6. Restore the dump:
+2. Remove the `GRANTED BY` clauses:
+   `sed -i.bak -E '/^GRANT /s/ GRANTED BY [^;]+;$/;/' molgenis-15.sql`.
+3. Stop the containers: `docker compose down`.
+4. Move the old data folder aside: `mv psql_data psql_data_15`.
+5. Download the new [docker-compose.yml](https://github.com/molgenis/molgenis-emx2/blob/master/docker-compose.yml)
+   and [upgrade-postgres-15-to-18.sql](https://github.com/molgenis/molgenis-emx2/blob/master/backend/molgenis-emx2-sql/src/main/resources/org/molgenis/emx2/sql/utility-sql/upgrade-postgres-15-to-18.sql).
+6. Start only PostgreSQL: `docker compose up -d postgres`.
+7. Restore the dump:
    `docker compose exec -T postgres psql -U postgres -d postgres < molgenis-15.sql`.
    Errors that a role or the database `molgenis` already exists are expected.
-7. Start the rest: `docker compose up -d`.
-8. When MOLGENIS shows your data, delete `psql_data_15`.
+8. Run the upgrade script:
+   `docker compose exec -T postgres psql -U postgres -d molgenis -v ON_ERROR_STOP=1 < upgrade-postgres-15-to-18.sql`.
+9. Start the rest: `docker compose up -d`.
+10. When MOLGENIS shows your data and you can remove a member from a schema, delete `psql_data_15`.
 
 ### Helm
 
 The chart runs PostgreSQL and MOLGENIS in one pod, and its volume claim ends in `-postgres-pv`.
-Uninstalling the release deletes that claim, so from step 2 on the dump is your only copy.
+Uninstalling the release deletes that claim, so from step 3 on the dump is your only copy.
 
 1. Dump the database from the running pod:
    `kubectl exec <pod> -c postgres -- pg_dumpall -U postgres > molgenis-15.sql`.
    Check that `molgenis-15.sql` is not empty.
-2. Uninstall the release: `helm uninstall <release>`.
-3. Install the new chart with your values. MOLGENIS starts on an empty database.
-4. Drop that database, so the restore can create it again:
+2. Remove the `GRANTED BY` clauses:
+   `sed -i.bak -E '/^GRANT /s/ GRANTED BY [^;]+;$/;/' molgenis-15.sql`.
+3. Uninstall the release: `helm uninstall <release>`.
+4. Install the new chart with your values. MOLGENIS starts on an empty database.
+5. Drop that database, so the restore can create it again:
    `kubectl exec <new pod> -c postgres -- psql -U postgres -d postgres -c 'DROP DATABASE molgenis WITH (FORCE)'`.
-5. Restore the dump:
+6. Restore the dump:
    `kubectl exec -i <new pod> -c postgres -- psql -U postgres -d postgres < molgenis-15.sql`.
    Errors that a role already exists are expected.
-6. Restart the pod, so MOLGENIS reads the restored database: `kubectl delete pod <new pod>`.
+7. Run the upgrade script:
+   `kubectl exec -i <new pod> -c postgres -- psql -U postgres -d molgenis -v ON_ERROR_STOP=1 < upgrade-postgres-15-to-18.sql`.
+8. Restart the pod, so MOLGENIS reads the restored database: `kubectl delete pod <new pod>`.
 
 ## Delete all schemas tool
 

@@ -1,4 +1,5 @@
 -- Run once as superuser in the MOLGENIS database, after restoring a PostgreSQL 15 dump onto PostgreSQL 18. If MOLGENIS connects as another role than 'molgenis', change app_role.
+SET client_min_messages = warning;
 DO $$
 DECLARE
   app_role CONSTANT text := 'molgenis';
