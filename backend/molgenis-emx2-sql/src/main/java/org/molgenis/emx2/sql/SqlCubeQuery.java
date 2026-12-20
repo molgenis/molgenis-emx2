@@ -116,8 +116,6 @@ public class SqlCubeQuery extends QueryBean {
       intParameter(MOLGENIS_CUBE_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT);
   static final Semaphore RUNNING = new Semaphore(MAX_CONCURRENT, true);
   private static final long NANOS_PER_SECOND = 1_000_000_000L;
-  private static final String WAYS_OUT =
-      "Add a filter to the cube, or split it per group: run one cube per value of a dimension.";
   private static final String QUERY_FAILED = "Cube query failed";
   private static final String UNNEST_VALUE = "v";
   static final String SELECTED = "selected_roots";
@@ -301,24 +299,9 @@ public class SqlCubeQuery extends QueryBean {
   /** The database can cancel any statement of the cube, also one that reads the metadata. */
   private MolgenisException timeoutError(Plan plan) {
     logTimeout();
-    if (plan != null) {
-      return plan.timeoutError();
-    }
-    return new MolgenisException(
-        "Cube on "
-            + tableName
-            + " did not finish within "
-            + timeoutSeconds
-            + " seconds while it was planned. "
-            + WAYS_OUT
-            + longerLimitAdvice());
-  }
-
-  private static String longerLimitAdvice() {
-    return " A Manager of the schema or an admin can run the cube with a longer time limit, up to the"
-        + " server maximum of "
-        + maxTimeoutSeconds()
-        + " seconds, with the timeout argument.";
+    CubeTimeoutAdvice advice =
+        new CubeTimeoutAdvice(tableName, timeoutSeconds, maxTimeoutSeconds());
+    return plan == null ? advice.whilePlanning() : advice.afterPlanning(plan.model, plan.cells);
   }
 
   /** Logs column names and paths only: a filter value can be a person's data. */
@@ -1841,104 +1824,6 @@ public class SqlCubeQuery extends QueryBean {
         }
       }
       return List.of();
-    }
-
-    /** Names the list steps, the cubeIndexes entries that would serve them, and ways out. */
-    MolgenisException timeoutError() {
-      List<String> steps = new ArrayList<>();
-      List<String> missing = new ArrayList<>();
-      for (Node node : nodes) {
-        if (node.isList()) {
-          steps.add(node.parent.table.getTableName() + "." + node.link.getName());
-          suggestIndex(node, missing);
-        }
-      }
-      return new MolgenisException(
-          "Cube on "
-              + tableName
-              + " did not finish within "
-              + timeoutSeconds
-              + " seconds. List steps in the query: "
-              + (steps.isEmpty() ? "none" : String.join(", ", steps))
-              + "."
-              + indexAdvice(missing)
-              + " "
-              + WAYS_OUT
-              + longerLimitAdvice());
-    }
-
-    private String indexAdvice(List<String> missing) {
-      if (missing.isEmpty()) {
-        return " No cubeIndexes entry applies.";
-      }
-      return " A cubeIndexes entry would serve it: " + String.join("; ", missing) + ".";
-    }
-
-    /** A year or an array dimension of the list is no plain column, so no index serves the keys. */
-    private boolean hasUnindexableKey(Node node) {
-      return keys.stream()
-          .filter(key -> key.dimension != null)
-          .filter(
-              key ->
-                  key.origin == node
-                      || (key.origin.parent == node && key.origin.access == Access.INLINE))
-          .anyMatch(key -> key.owner != node || key.column == null);
-    }
-
-    private List<String> entryDimensions(Node node) {
-      List<String> dimensions = new ArrayList<>();
-      if (cells != null && node == cells.list()) {
-        dimensions.add(cells.refName());
-      }
-      keys.stream()
-          .filter(key -> key.owner == node && key.dimension != null)
-          .map(key -> key.dimension)
-          .filter(name -> !dimensions.contains(name))
-          .forEach(dimensions::add);
-      return dimensions;
-    }
-
-    /** Adds the entry for the node's keys to the missing list, if a schema save accepts it. */
-    private void suggestIndex(Node node, List<String> missing) {
-      if (!isRefbackByRef(node)) {
-        return;
-      }
-      String lead = node.refBack().getName();
-      List<String> dimensions = entryDimensions(node);
-      if (dimensions.isEmpty()
-          || hasUnindexableKey(node)
-          || !savable(node.table, dimensions, lead)) {
-        return;
-      }
-      boolean exists =
-          node.table.getCubeIndexEntries().stream()
-              .anyMatch(
-                  declaredEntry ->
-                      declaredEntry.get(declaredEntry.size() - 1).equals(lead)
-                          && new HashSet<>(declaredEntry.subList(0, declaredEntry.size() - 1))
-                              .equals(new HashSet<>(dimensions)));
-      if (!exists) {
-        missing.add(
-            "table "
-                + node.table.getTableName()
-                + ": "
-                + String.join(",", dimensions)
-                + ","
-                + lead);
-      }
-    }
-
-    /** The check a schema save runs on a cubeIndexes entry. */
-    private boolean savable(TableMetadata table, List<String> dimensions, String lead) {
-      List<String> names = new ArrayList<>(dimensions);
-      names.add(lead);
-      try {
-        table.getCubeIndexDatabaseColumns(names);
-        return true;
-      } catch (MolgenisException e) {
-        logger.trace("cubeIndexes entry {} is not accepted by a schema save", names, e);
-        return false;
-      }
     }
   }
 }
