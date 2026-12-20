@@ -671,6 +671,7 @@ Finally, for each table there are the following functions:
 - query (has the name of the table)
 - `<table>_agg` - aggregate companion query: `count` / `exists` over the (optionally filtered) table
 - `<table>_groupBy` - grouped `count` and numeric aggregates (`sum`, …) per column or referenced table
+- `<table>_cube` - distinct counts per group, also through linked tables, see [cube](#cube-count-rows-per-group)
 - insert - to add rows
 - update - to update rows
 - save - to insert or if exist update rows
@@ -766,6 +767,148 @@ In this case, `not_equals` compares against the primary key (`name` for Pet).
   }
 }
 ```
+
+### Cube: count rows per group
+
+`<table>_cube` counts the rows of one table per group, live from the data. You can group by values in the linked tables, also behind lists of links, and each row counts once per group. Use it to count people when the groups sit in their records, samples or visits. `<table>_groupBy` counts joined rows, so a patient with two tumour samples counts twice there, and once in a cube.
+
+Terms:
+
+- The **root** is the table you count, such as `Patients` in `Patients_cube`.
+- A **node** is the root, or a table that the cube reaches from it through a link, such as `samples`.
+- A **dimension** is a value you group by. It can be a column of any node.
+- A **measure** is a number per group on a node: `_count`, `_sum`, `_avg`, `_exists` or `_range`.
+- A **group** is one combination of dimension values. A cube returns a list of groups.
+
+#### A first cube
+
+Take four patients and their samples: P1 has a tumour and a normal sample, P2 has two tumour samples, P3 has one tumour sample, and P4 has none.
+
+```graphql
+{
+  Patients_cube {
+    _count
+    samples {
+      type { name }
+      _count
+    }
+  }
+}
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
+  { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
+  { "_count": 1 }
+]}
+```
+
+- The root `_count` counts distinct patients in the group. The `_count` under `samples` counts distinct samples.
+- `samples` is a list, and a list splits: each member makes its own group. In one group a list holds one member, so the cube type shows `samples` as an object.
+- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Ask for a total as its own cube; never add groups up.
+- P4 has no samples and lands in the group `samples: null`. GraphQL leaves null fields out of the response, so that group arrives without the `samples` key. A patient with a sample that has no type is another group: `samples: { type: null }`.
+- A cube without dimensions returns one group: the total.
+
+In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")` return a `Query`, as `agg` and `groupBy` do.
+
+#### What can be a dimension
+
+| Column type | As a dimension |
+|---|---|
+| ref, ref_array, refback, ontology, ontology_array, select, radio, multiselect, checkbox | one group per referenced row. The fields you select from it, such as `country { name }`, are labels, so two countries with the same name stay two groups |
+| enum, enum_array, bool, bool_array | one group per value |
+| int, long, decimal, non_negative_int | only through bins declared with `cubeBins` |
+| date, datetime | per year, or through bins declared with `cubeBins` |
+| every other type | never |
+
+An array splits: each element makes its own group. A string column is a label of its table: you can select it from a linked row, but at the root it is an error. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
+
+#### Measures
+
+A measure belongs to the node it is on. A node that holds only measures does not split groups.
+
+- `_count` counts the distinct rows of its node in the group.
+- `_sum { column }` and `_avg { column }` take the numeric columns of their node. Each value counts once, at its own node: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the node has no values.
+- `_exists` is true when the group holds a row of the node.
+- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. A bin, by contrast, does not include its `to`.
+
+```graphql
+{
+  Participants_cube {
+    _count
+    _avg { weight }
+    records { instrument { name } _count _sum { score } }
+  }
+}
+```
+
+What each role gets of these measures is in [what each role can do with a cube](use_permissions.md#what-each-role-can-do-with-a-cube).
+
+#### Filters
+
+The top-level `filter` is the filter of the row query, written from the root. It selects roots, and it does not limit the members that form groups. This counts, per instrument, the participants who did BP, and shows all instruments they did:
+
+```graphql
+{
+  Participants_cube(filter: { records: { instrument: { name: { equals: "BP" } } } }) {
+    _count
+    records { instrument { name } }
+  }
+}
+```
+
+Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which members of that node form groups and are measured, at any depth. This counts, per instrument, the participants who did that instrument in event 1A:
+
+```graphql
+{
+  Participants_cube {
+    _count
+    records(filter: { collectionEvent: { name: { equals: "1A" } } }) {
+      instrument { name }
+    }
+  }
+}
+```
+
+A root without a matching member lands in the group without `records`, so that group means "no matching members". To ask for participants who have each of two things, use `_and` in the top filter, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own node, and a root counts once per combination of its members. `search` works as in the row query.
+
+#### Order and paging
+
+Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` and the dimensions and labels that the query selects, nested as in the selection. `limit` and `offset` count groups. The top 20 genes by number of patients:
+
+```graphql
+{
+  Patients_cube(orderby: [{ _count: DESC }], limit: 20) {
+    _count
+    samples { mutations { gene { name } } }
+  }
+}
+```
+
+The group of patients without samples is a group like any other, so it can be one of the 20.
+
+An ontology's cube type also has `order`, so you can sort its terms in ontology order: `Patients_cube(orderby: [{ diagnosis: { order: ASC } }]) { _count diagnosis { name order } }`.
+
+#### Bins and ontology levels
+
+A data modeller declares bins on a number or date column with the column property [`cubeBins`](use_schema.md#cubebins):
+
+- boundaries for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
+- boundaries for a date: `2000-01-01,2010-01-01`;
+- a period for a date: `5 years`.
+
+A binned column keeps its name in the cube type and returns `{ from to }`. Every role sees the bins, and no role groups by the exact value.
+
+An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
+
+```graphql
+{ Patients_cube { _count diagnosis(level: 2) { name } } }
+```
+
+#### Indexes for a cube
+
+A cube over millions of rows can need an index on the table it passes through. A data modeller declares one with the table property [`cubeIndexes`](use_schema.md#cubeindexes), such as `instrument,participant; collection event,instrument,participant`. Per entry, give the dimensions in order, then the column that leads one step toward the root. Use the column names of the model, such as `collection event`, not the GraphQL names. MOLGENIS creates the indexes when the schema is saved. When a cube times out and an entry that is not declared yet would serve it, the error proposes that entry.
 
 ### Cube time limit
 
