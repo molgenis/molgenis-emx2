@@ -176,6 +176,15 @@ several columns are unique only together, write them as one list:
       - [part of clinical observation, clinical diagnosis]
 ```
 
+A column can be in more than one entry. Here a sample is identified by its donor and number, and
+no donor has two samples with the same barcode:
+
+```yaml
+    unique:
+      - [donor, sample number]
+      - [donor, barcode]
+```
+
 `indexes:` lists database indexes. They make a search on those columns faster. Each entry has the
 same shape as in `unique:`. The order of the columns matters: an index on `[donor, collected]` helps
 a search on `donor`, or on `donor` and `collected`, but not on `collected` alone.

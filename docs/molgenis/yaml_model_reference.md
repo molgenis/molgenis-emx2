@@ -274,6 +274,7 @@ names it.
 - `tables:`, `columns:`, `subtypes:` and `navigation:` are block lists, one entry per line.
 - `values:`, `extends:`, `semantics:` and `imports:` are flow lists: `[a, b]`.
 - `unique:` and `indexes:` are block lists. An entry is a name or a flow list of names.
+- A column can be in more than one `unique` entry, and in more than one `indexes` entry.
 - `extends:` is one name or a set. Export writes a set in alphabetical order.
 - A reference to another schema is `Schema.Table`.
 - A boolean is `key: true`.
