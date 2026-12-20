@@ -1167,6 +1167,8 @@ public class SqlCubeQuery extends QueryBean {
       final Map<String, String> ctes = new LinkedHashMap<>();
       final Map<String, String> pathSetNames = new HashMap<>();
       final Set<Node> deferred = new HashSet<>();
+      final Set<Node> readingPathSets = new HashSet<>();
+      private int pathSetReads;
       final Set<String> literals = new HashSet<>();
 
       Form(Node unit) {
@@ -1220,8 +1222,7 @@ public class SqlCubeQuery extends QueryBean {
       /** The statement: the root's relation grouped on every key, its unit keys counted. */
       String statement() {
         String relation = "(" + body(root) + ") as " + q("d");
-        List<Node> leveled =
-            nodes.stream().filter(node -> node.level != null && !node.identity.isEmpty()).toList();
+        List<Node> leveled = leveled();
         if (!leveled.isEmpty()) {
           relation = "(" + mapLevels(relation, leveled) + ") as " + q("d");
         }
@@ -1250,6 +1251,24 @@ public class SqlCubeQuery extends QueryBean {
         return ctes.isEmpty()
             ? sql
             : "with " + String.join(COLUMN_SEPARATOR, ctes.values()) + " " + sql;
+      }
+
+      private List<Node> leveled() {
+        return nodes.stream()
+            .filter(node -> node.level != null && !node.identity.isEmpty())
+            .toList();
+      }
+
+      /**
+       * The root's array dimension holds each term once per row, so no group is needed after the
+       * unnest. A join above the relation, for a level, would move under the per-root loop.
+       */
+      private boolean isDedupedInRow(Node node, Node array) {
+        return node == root
+            && unit == root
+            && rides.isEmpty()
+            && !path.contains(array)
+            && leveled().isEmpty();
       }
 
       private List<String> measureSelects(Node owner, boolean partial) {
@@ -1391,6 +1410,7 @@ public class SqlCubeQuery extends QueryBean {
        */
       @Override
       public SelectSelectStep share(SelectSelectStep subQuery) {
+        pathSetReads++;
         String cte =
             pathSetNames.computeIfAbsent(
                 jooq.renderInlined(subQuery),
@@ -1410,10 +1430,12 @@ public class SqlCubeQuery extends QueryBean {
         if (!node.isFiltered() && !hasInheritance(node.table)) {
           return q(node.table.getSchemaName(), node.table.getTableName()) + " as " + q(node.alias);
         }
-        return "("
-            + ph(jooq.select(asterisk()).from(memberRows(node, this)))
-            + ") as "
-            + q(node.alias);
+        int readsBefore = pathSetReads;
+        String rows = ph(jooq.select(asterisk()).from(memberRows(node, this)));
+        if (pathSetReads > readsBefore) {
+          readingPathSets.add(node);
+        }
+        return "(" + rows + ") as " + q(node.alias);
       }
 
       boolean isForced(Node node) {
@@ -1651,7 +1673,7 @@ public class SqlCubeQuery extends QueryBean {
        */
       private boolean isUnique(Node node, Kids kids) {
         boolean unnested =
-            !kids.arrays().isEmpty()
+            kids.arrays().stream().anyMatch(array -> !isDedupedInRow(node, array))
                 || kids.bodies().stream().anyMatch(child -> !join(child, "x").sideFrom().isEmpty())
                 || node.items.stream().anyMatch(item -> item.key != null && item.isArray())
                 || (node.parent != null && !join(node, "x").upFrom().isEmpty());
@@ -1704,22 +1726,46 @@ public class SqlCubeQuery extends QueryBean {
         }
         for (Filter sub : node.filter.getSubfilters()) {
           Column column = node.table.getColumnByNameIncludingSubclasses(sub.getColumn());
-          boolean one =
-              sub.getSubfilters().isEmpty()
-                  && sub.getValues() != null
-                  && sub.getValues().length == 1
-                  && (sub.getOperator() == Operator.EQUALS
-                      || sub.getOperator() == Operator.MATCH_ANY);
-          if (column == null || !one) {
+          if (column == null) {
             continue;
           }
-          if (column.isRef() && column.getReferences().size() == 1) {
-            columns.add(column.getReferences().get(0).getColumnName());
-          } else if (!column.isReference() && !column.getColumnType().isArray()) {
-            columns.add(column.getName());
+          if (!sub.getSubfilters().isEmpty()) {
+            columns.addAll(compositeReferencePinnedByKey(column, sub));
+          } else if (isOneValue(sub)) {
+            if (column.isRef() && column.getReferences().size() == 1) {
+              columns.add(column.getReferences().get(0).getColumnName());
+            } else if (!column.isReference() && !column.getColumnType().isArray()) {
+              columns.add(column.getName());
+            }
           }
         }
         return columns;
+      }
+
+      private boolean isOneValue(Filter filter) {
+        return filter.getSubfilters().isEmpty()
+            && filter.getValues() != null
+            && filter.getValues().length == 1
+            && (filter.getOperator() == Operator.EQUALS
+                || filter.getOperator() == Operator.MATCH_ANY);
+      }
+
+      /**
+       * A composite reference whose only column that is not shared with the node's own key is named
+       * by one value of the referenced key: that column is pinned.
+       */
+      private List<String> compositeReferencePinnedByKey(Column column, Filter nested) {
+        if (!column.isRef() || nested.getSubfilters().size() != 1) {
+          return List.of();
+        }
+        List<Reference> own =
+            column.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).toList();
+        Filter key = nested.getSubfilters().iterator().next();
+        boolean namesKey =
+            own.size() == 1
+                && isOneValue(key)
+                && own.get(0).getReferencedColumnName().equals(key.getColumn());
+        return namesKey ? List.of(own.get(0).getColumnName()) : List.of();
       }
 
       /** The columns of the node that its key to the parent holds as they are. */
@@ -1885,7 +1931,7 @@ public class SqlCubeQuery extends QueryBean {
           from.add(sources.get(driver) + " as " + q(driver.bodyAlias()));
           joins.put(driver, first);
           if (rootsAreSelected()) {
-            where.add(selected(root.pkColumns, self));
+            where.add(selected(root.pkColumns, self, readingPathSets.contains(driver)));
           }
         } else {
           from.add(rows(node));
@@ -1913,7 +1959,10 @@ public class SqlCubeQuery extends QueryBean {
             from.add(unnest(List.of(array), child.alias));
             where.add(q(child.alias, "e0") + " is not null");
           } else {
-            from.add(safeUnnest(array, child.alias));
+            from.add(
+                isDedupedInRow(node, child)
+                    ? dedupedUnnest(array, child.alias)
+                    : safeUnnest(array, child.alias));
           }
         }
         for (Node child : present) {
@@ -1957,8 +2006,20 @@ public class SqlCubeQuery extends QueryBean {
         return up;
       }
 
-      private String selected(List<String> columns, Function<String, String> self) {
+      /**
+       * Without a path set in the arm, exists makes the planner run the arm again for every root.
+       */
+      private String selected(
+          List<String> columns, Function<String, String> self, boolean asSemiJoin) {
         List<String> own = columns.stream().map(self).toList();
+        if (asSemiJoin) {
+          List<String> roots = columns.stream().map(column -> q(SELECTED, column)).toList();
+          return "exists (select 1 from "
+              + selectedRoots()
+              + " where "
+              + equalities(roots, own)
+              + ")";
+        }
         return "(("
             + String.join(COLUMN_SEPARATOR, own)
             + ") in (select "
@@ -1980,23 +2041,29 @@ public class SqlCubeQuery extends QueryBean {
         return nullSafeUnnest("array_remove(" + array + ", null)", q(lateral), "e0");
       }
 
+      private String dedupedUnnest(String array, String lateral) {
+        return " cross join lateral (select distinct e0 from unnest("
+            + nonEmpty("array_remove(" + array + ", null)")
+            + ") as u(e0)) as "
+            + q(lateral);
+      }
+
       private String nullSafeUnnest(String given, String lateral, String column) {
+        return CROSS_LATERAL + nonEmpty(given) + ") as " + lateral + "(" + column + ")";
+      }
+
+      private String nonEmpty(String given) {
         String array =
             !rides.isEmpty()
                 ? "(select coalesce(array_agg(distinct u), '{}') from unnest(" + given + ") as u)"
                 : given;
-        return CROSS_LATERAL
-            + "case when cardinality("
+        return "case when cardinality("
             + array
             + ") > 0 then "
             + array
             + " else array_append("
             + array
-            + ", null) end) as "
-            + lateral
-            + "("
-            + column
-            + ")";
+            + ", null) end";
       }
 
       /**

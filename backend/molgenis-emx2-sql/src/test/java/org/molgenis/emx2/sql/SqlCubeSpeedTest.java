@@ -80,6 +80,8 @@ class SqlCubeSpeedTest {
   private static final String WARD = "ward";
   private static final String NAME = "name";
   private static final String VISITS = "Visits";
+  private static final String PARTICIPANTS = "Participants";
+  private static final String IS_TRUE = ")) is true";
 
   private static Database database;
 
@@ -395,6 +397,75 @@ class SqlCubeSpeedTest {
   }
 
   @Test
+  void aCompositeReferencePinnedToOneRow_countsAsAKeyOfTheRecords() {
+    Schema schema = createCompositeKeyFixture();
+    SelectColumn pinned =
+        s("records", s(COUNT), s(INSTRUMENT, s(ID))).where(f(LONG_COLUMN, f(NAME, EQUALS, "1a")));
+    SelectColumn notPinned =
+        s("records", s(COUNT), s(INSTRUMENT, s(ID)))
+            .where(f(LONG_COLUMN, f(NAME, EQUALS, "1a", "1b")));
+    for (SelectColumn records : List.of(pinned, notPinned)) {
+      CapturedSql captured = new CapturedSql();
+      String json = captured.run(schema.cube(PARTICIPANTS).select(s(COUNT), records));
+      assertEquals(
+          SqlCubeReference.of(schema, PARTICIPANTS).select(s(COUNT), records).retrieveJSON(), json);
+      int groups = count(captured.only(schema.getName()), GROUP_BY);
+      assertEquals(records == pinned ? 1 : 2, groups, captured.only(schema.getName()));
+    }
+  }
+
+  private static Schema createCompositeKeyFixture() {
+    String schemaName = SCHEMA_NAME + "_pinned";
+    database.dropSchemaIfExists(schemaName);
+    Schema schema = database.createSchema(schemaName);
+    schema.create(
+        table("Resources", column(ID).setPkey()),
+        table("Instruments", column(ID).setPkey()),
+        table(
+            "Collection events",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column(NAME).setPkey()),
+        table(
+            PARTICIPANTS,
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column(ID).setPkey()),
+        table(
+            LONG_TABLE,
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("participant")
+                .setType(REF)
+                .setRefTable(PARTICIPANTS)
+                .setRefLink("resource")
+                .setPkey(),
+            column(INSTRUMENT).setType(REF).setRefTable("Instruments").setPkey(),
+            column(LONG_COLUMN)
+                .setType(REF)
+                .setRefTable("Collection events")
+                .setRefLink("resource")
+                .setPkey()));
+    schema
+        .getTable(PARTICIPANTS)
+        .getMetadata()
+        .add(column("records").setType(REFBACK).setRefTable(LONG_TABLE).setRefBack("participant"));
+    schema.getTable("Resources").insert(row(ID, "R1"));
+    schema.getTable("Instruments").insert(row(ID, "i1"), row(ID, "i2"));
+    schema
+        .getTable("Collection events")
+        .insert(row("resource", "R1", NAME, "1a"), row("resource", "R1", NAME, "1b"));
+    schema
+        .getTable(PARTICIPANTS)
+        .insert(row("resource", "R1", ID, "P1"), row("resource", "R1", ID, "P2"));
+    schema
+        .getTable(LONG_TABLE)
+        .insert(
+            row("resource", "R1", "participant", "P1", INSTRUMENT, "i1", LONG_COLUMN, "1a"),
+            row("resource", "R1", "participant", "P1", INSTRUMENT, "i1", LONG_COLUMN, "1b"),
+            row("resource", "R1", "participant", "P1", INSTRUMENT, "i2", LONG_COLUMN, "1a"),
+            row("resource", "R1", "participant", "P2", INSTRUMENT, "i1", LONG_COLUMN, "1a"));
+    return schema;
+  }
+
+  @Test
   void selectedRoots_areComputedOnceAndRead_whereverTheyAreNeeded() {
     SelectColumn[] select = {s(COUNT), s(SAMPLES, s(COUNT), s(WARD, s(NAME)))};
     CapturedSql captured = new CapturedSql();
@@ -447,6 +518,62 @@ class SqlCubeSpeedTest {
       assertEquals(0, count(sql, "path_set_"), sql);
       assertTrue(sql.contains("\"alive\""), sql);
     }
+  }
+
+  @Test
+  void aMemberArmThatReadsASharedPathSet_meetsTheSelectedRootsAsASemiJoin() {
+    String sql = selectedRootsArm(f("visit", f(PATIENT, f(WARD, f(NAME, EQUALS, "w1")))));
+    assertTrue(sql.contains("path_set_0"), sql);
+    assertTrue(sql.contains("exists (select 1 from \"selected_roots\""), sql);
+    assertFalse(sql.contains(IS_TRUE), sql);
+  }
+
+  @Test
+  void aMemberArmWithoutAPathSet_meetsTheSelectedRootsAsBefore() {
+    String sql = selectedRootsArm(f("score", EQUALS, 1));
+    assertFalse(sql.contains("path_set_"), sql);
+    assertTrue(sql.contains(IS_TRUE), sql);
+    assertFalse(sql.contains("exists (select 1 from \"selected_roots\""), sql);
+  }
+
+  private String selectedRootsArm(Filter memberFilter) {
+    SelectColumn[] select = {
+      s(COUNT), s("results", s(COUNT), s(WARD, s(NAME))).where(memberFilter)
+    };
+    Filter top = f(ID, EQUALS, "v1", "v2", "v3");
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(visitsCube(select).where(top));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), VISITS)
+            .select(select)
+            .where(top)
+            .retrieveJSON(),
+        json);
+    return String.join("\n", captured.all(REWRITE_SCHEMA_NAME));
+  }
+
+  @Test
+  void anArrayDimensionOfTheRoot_isDedupedInsideTheRow() {
+    CapturedSql captured = new CapturedSql();
+    String sql = termsPerPatient(captured, s("terms", s(NAME)));
+    assertTrue(sql.contains("select distinct e0 from unnest"), sql);
+    assertEquals(1, count(sql, GROUP_BY), sql);
+  }
+
+  @Test
+  void anArrayDimensionOfTheRoot_withALevelAboveIt_isGroupedAfterTheUnnest() {
+    CapturedSql captured = new CapturedSql();
+    String sql = termsPerPatient(captured, s("terms", s(NAME)).level(2));
+    assertFalse(sql.contains("select distinct e0 from unnest"), sql);
+    assertTrue(count(sql, GROUP_BY) >= 2, sql);
+  }
+
+  private static String termsPerPatient(CapturedSql captured, SelectColumn terms) {
+    Schema schema = database.getSchema(REWRITE_SCHEMA_NAME);
+    SelectColumn[] select = {s(COUNT), terms};
+    String json = captured.run(schema.cube(PATIENTS).select(select));
+    assertEquals(SqlCubeReference.of(schema, PATIENTS).select(select).retrieveJSON(), json);
+    return captured.only(REWRITE_SCHEMA_NAME);
   }
 
   private static Query visitsCube(SelectColumn[] select) {
