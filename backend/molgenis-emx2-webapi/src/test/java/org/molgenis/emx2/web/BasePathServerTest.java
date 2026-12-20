@@ -313,7 +313,8 @@ class BasePathServerTest {
   @Test
   void customAppGetsThePathToo() {
     String html = http().get(BASE + "/apps/example-app").asString();
-    assertTrue(html.contains("src=\"" + BASE + "/apps/example-app/assets/"), html);
+    assertTrue(html.contains("src=\"" + BASE + "/apps/example-app/app.js\""), html);
+    assertTrue(html.contains("<head><script>window.MOLGENIS_BASE_PATH=\"" + BASE + "\";</script>"));
   }
 
   @Test

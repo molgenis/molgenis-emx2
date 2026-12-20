@@ -53,11 +53,10 @@ const router = createRouter({
 })
 ```
 
-**Example custom app using Vue3**
+**Example custom app**
 
-On schema: ```https://<your-molgenis-url>/pet%20store/example-app```
-
-On app: ```https://<your-molgenis-url>/apps/example-app```
+The folder `custom-app/example-app` in the MOLGENIS repository holds a small app without a build step. It makes one API
+call and uses a history router. Open it on ```https://<your-molgenis-url>/apps/example-app```.
 
 ### Make your app work under a path
 
