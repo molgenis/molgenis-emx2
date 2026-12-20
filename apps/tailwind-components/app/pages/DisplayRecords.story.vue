@@ -11,7 +11,7 @@ import fetchMetadata from "../composables/fetchMetadata";
 import fetchTableMetadata from "../composables/fetchTableMetadata";
 import type { IValueLabel } from "../../types/types";
 
-const fixtureColumns: IColumn[] = [
+const exampleColumns: IColumn[] = [
   {
     id: "acronym",
     label: "Acronym",
@@ -28,7 +28,7 @@ const fixtureColumns: IColumn[] = [
   { id: "country", label: "Country", columnType: "STRING" },
 ];
 
-const fixtureRows: IRow[] = [
+const exampleRows: IRow[] = [
   {
     acronym: "LL",
     name: "Lifelines",
@@ -346,7 +346,7 @@ watch(tableId, () => {
 });
 
 const columns = computed(() =>
-  isLiveMode.value ? liveColumns.value : fixtureColumns
+  isLiveMode.value ? liveColumns.value : exampleColumns
 );
 
 const columnOptions = computed<IValueLabel[]>(() =>
@@ -416,8 +416,8 @@ const parsedFilter = computed<{
 const filter = computed(() => parsedFilter.value.value);
 const filterError = computed(() => parsedFilter.value.error);
 
-const displayedFixtureColumns = computed<IColumn[]>(() =>
-  fixtureColumns.map((column) => {
+const displayedExampleColumns = computed<IColumn[]>(() =>
+  exampleColumns.map((column) => {
     const display = displayOf(column.id);
     return display ? { ...column, display } : column;
   })
@@ -435,13 +435,13 @@ function linkTo(row: IRow): string {
   return `#${encodeURIComponent(String(Object.values(row)[0] ?? ""))}`;
 }
 
-const resolvedFixtureDisplay = computed(() =>
-  resolveDisplay(displayedFixtureColumns.value)
+const resolvedExampleDisplay = computed(() =>
+  resolveDisplay(displayedExampleColumns.value)
 );
 
-const fixtureTitle = computed(
+const exampleTitle = computed(
   () =>
-    titleOfColumns(displayedFixtureColumns.value) ?? {
+    titleOfColumns(displayedExampleColumns.value) ?? {
       titleTemplate: "${name}",
       titleHeader: "Name",
     }
@@ -680,42 +680,42 @@ const SURFACES: SurfaceDemo[] = [
           <template v-else>
             <DisplayRecordsTable
               v-if="layoutOption === 'TABLE'"
-              :rows="fixtureRows"
-              :titleTemplate="fixtureTitle.titleTemplate"
-              :titleHeader="fixtureTitle.titleHeader"
-              :columns="resolvedFixtureDisplay.detailColumns"
+              :rows="exampleRows"
+              :titleTemplate="exampleTitle.titleTemplate"
+              :titleHeader="exampleTitle.titleHeader"
+              :columns="resolvedExampleDisplay.detailColumns"
               :linkTo="linkTo"
             />
             <DisplayRecordsCards
               v-else-if="layoutOption === 'CARDS'"
-              :rows="fixtureRows"
-              :titleTemplate="fixtureTitle.titleTemplate"
-              :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
-              :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
-              :detailColumns="resolvedFixtureDisplay.detailColumns"
-              :logoColumn="resolvedFixtureDisplay.logoColumn"
+              :rows="exampleRows"
+              :titleTemplate="exampleTitle.titleTemplate"
+              :subtitleColumn="resolvedExampleDisplay.subtitleColumn"
+              :descriptionColumn="resolvedExampleDisplay.descriptionColumn"
+              :detailColumns="resolvedExampleDisplay.detailColumns"
+              :logoColumn="resolvedExampleDisplay.logoColumn"
               :linkTo="linkTo"
             />
             <DisplayRecordsList
               v-else-if="layoutOption === 'LIST'"
-              :rows="fixtureRows"
-              :titleTemplate="fixtureTitle.titleTemplate"
-              :subtitleColumn="resolvedFixtureDisplay.subtitleColumn"
-              :descriptionColumn="resolvedFixtureDisplay.descriptionColumn"
-              :detailColumns="resolvedFixtureDisplay.detailColumns"
-              :logoColumn="resolvedFixtureDisplay.logoColumn"
+              :rows="exampleRows"
+              :titleTemplate="exampleTitle.titleTemplate"
+              :subtitleColumn="resolvedExampleDisplay.subtitleColumn"
+              :descriptionColumn="resolvedExampleDisplay.descriptionColumn"
+              :detailColumns="resolvedExampleDisplay.detailColumns"
+              :logoColumn="resolvedExampleDisplay.logoColumn"
               :linkTo="linkTo"
             />
             <DisplayRecordsLinks
               v-else-if="layoutOption === 'LINKS'"
-              :rows="fixtureRows"
-              :titleTemplate="fixtureTitle.titleTemplate"
+              :rows="exampleRows"
+              :titleTemplate="exampleTitle.titleTemplate"
               :linkTo="linkTo"
             />
             <DisplayRecordsBullets
               v-else-if="layoutOption === 'BULLETS'"
-              :rows="fixtureRows"
-              :titleTemplate="fixtureTitle.titleTemplate"
+              :rows="exampleRows"
+              :titleTemplate="exampleTitle.titleTemplate"
               :linkTo="linkTo"
             />
           </template>
