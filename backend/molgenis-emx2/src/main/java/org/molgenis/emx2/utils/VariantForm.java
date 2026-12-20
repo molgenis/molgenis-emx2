@@ -9,7 +9,6 @@ import java.util.regex.Pattern;
 /** The one form in which a variant is stored and asked for, shared by the VCF import and Beacon. */
 public final class VariantForm {
 
-  private static final String MITOCHONDRIAL = "MT";
   private static final String REFSEQ_PREFIX = "refseq:";
   private static final Pattern REFSEQ = Pattern.compile("NC_(\\d{6})\\.(\\d+)");
 
@@ -48,7 +47,7 @@ public final class VariantForm {
           Map.entry("22", "NC_000022.11"),
           Map.entry("X", "NC_000023.11"),
           Map.entry("Y", "NC_000024.10"),
-          Map.entry(MITOCHONDRIAL, "NC_012920.1"));
+          Map.entry("MT", "NC_012920.1"));
 
   /** A variant with the position of its first base, as in a VCF file. */
   public record Shortest(long position, String ref, String alt) {}
@@ -94,7 +93,7 @@ public final class VariantForm {
       }
     }
     name = name.replaceFirst("^(?i)chr", "").toUpperCase(Locale.ROOT);
-    return "M".equals(name) ? MITOCHONDRIAL : name;
+    return "M".equals(name) ? "MT" : name;
   }
 
   /** Whether a contig is 1 to 22, X, Y or MT after cleaning, in any of the accepted forms. */
@@ -113,9 +112,9 @@ public final class VariantForm {
       return Optional.empty();
     }
     String number = matcher.group(1);
-    boolean mitochondrial = REFSEQ_GRCH38.get(MITOCHONDRIAL).startsWith("NC_" + number);
-    if (mitochondrial) {
-      return name.equals(REFSEQ_GRCH38.get(MITOCHONDRIAL)) ? Optional.empty() : Optional.of(false);
+    String mitochondrialId = REFSEQ_GRCH38.get("MT");
+    if (mitochondrialId.startsWith("NC_" + number)) {
+      return name.equals(mitochondrialId) ? Optional.empty() : Optional.of(false);
     }
     boolean listed = REFSEQ_GRCH38.values().stream().anyMatch(id -> id.startsWith("NC_" + number));
     if (!listed) {

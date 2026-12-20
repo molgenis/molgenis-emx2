@@ -76,6 +76,9 @@ public class TestLoaders {
       database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_COPY);
       database.dropSchemaIfExists(VCF_API_TEST);
       database.dropSchemaIfExists(VCF_API_TEST_PLAIN);
+      for (int i = 0; i < 3; i++) {
+        database.dropSchemaIfExists(VCF_API_TEST + "_odd" + i);
+      }
       database.dropSchemaIfExists(BEACON_COUNTS_TEST);
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_PLAIN);
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_LOAD);

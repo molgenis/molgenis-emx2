@@ -3,8 +3,10 @@ package org.molgenis.emx2.web;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 
 import htsjdk.samtools.util.BlockCompressedOutputStream;
@@ -88,6 +90,35 @@ class VcfApiTest extends ApiTestBase {
   @BeforeEach
   void asAdmin() {
     login(ADMIN_USER, ADMIN_USER.value());
+  }
+
+  @Test
+  void schemaThatLacksATableOrColumnTheImportReadsGetsAnErrorThatNamesIt() {
+    List<List<String>> cases =
+        List.of(
+            List.of(OBSERVED, SAMPLES),
+            List.of(OBSERVED, SAMPLES, EXPERIMENTS),
+            List.of(OBSERVED, EXPERIMENTS));
+    List<String> expected = List.of("table 'Samples'", "column 'individuals'", "table 'Samples'");
+    for (int i = 0; i < cases.size(); i++) {
+      String name = SCHEMA_NAME + "_odd" + i;
+      database.dropSchemaIfExists(name);
+      Schema odd = database.createSchema(name);
+      for (String table : cases.get(i)) {
+        odd.create(table(table, column(ID).setPkey()));
+      }
+
+      Response response =
+          given()
+              .sessionId(sessionId)
+              .body(vcf("Odd", record("19", 100, "T", "C", "PASS", GT_DP, "0/1:22")))
+              .when()
+              .post("/" + name + "/api/vcf");
+
+      assertEquals(400, response.getStatusCode(), name + response.asString());
+      assertTrue(response.asString().contains(expected.get(i)), response.asString());
+      assertTrue(!response.asString().contains("NullPointer"), response.asString());
+    }
   }
 
   @Test
@@ -793,6 +824,76 @@ class VcfApiTest extends ApiTestBase {
     assertTrue(viewer.asString().contains("insert and update"), viewer.asString());
     assertEquals(200, editor.getStatusCode(), editor.asString());
     assertEquals(1, observed("Rights").size());
+  }
+
+  @Test
+  void asyncLoadAnswersAtOnceWithATaskThatEndsWithTheMessageAndTheCounts() {
+    fixture("Async", 1);
+    String record = record("19", 100, "A", "G", "PASS", GT_DP, "0/1:5");
+
+    Response submitted = post(vcf("Async", record), Map.of("async", "true"));
+
+    assertEquals(200, submitted.getStatusCode(), submitted.asString());
+    String id = submitted.jsonPath().getString("id");
+    assertTrue(submitted.jsonPath().getString("url").endsWith("/api/tasks/" + id));
+    Response finished = waitForTask(submitted.jsonPath().getString("url"));
+    System.out.println("TASK AFTER LOAD " + finished.asString());
+    assertEquals("COMPLETED", finished.jsonPath().getString("status"));
+    assertTrue(
+        finished.jsonPath().getString("description").startsWith("Added 1, updated 0 and skipped 0"),
+        finished.asString());
+    assertEquals(1, observed("Async").size());
+  }
+
+  @Test
+  void asyncLoadThatIsRefusedEndsTheTaskInErrorWithTheReasonAndLoadsNothing() {
+    fixture("AsyncBad", 1);
+    String noBuild =
+        HEADER
+            + COLUMNS
+            + "\tAsyncBad\n"
+            + record("19", 100, "A", "G", "PASS", GT_DP, "0/1:5")
+            + "\n";
+
+    Response submitted = post(noBuild, Map.of("async", "true"));
+
+    assertEquals(200, submitted.getStatusCode(), submitted.asString());
+    Response finished = waitForTask(submitted.jsonPath().getString("url"));
+    System.out.println("TASK AFTER REFUSAL " + finished.asString());
+    assertEquals("ERROR", finished.jsonPath().getString("status"));
+    assertTrue(
+        finished.jsonPath().getString("description").contains("does not say which genome build"),
+        finished.asString());
+    assertEquals(List.of(), observed("AsyncBad"));
+  }
+
+  @Test
+  void asyncLoadChecksTheRightsBeforeTheBodyIsReadAndSubmitsNoTask() {
+    login(VIEWER, VIEWER.value());
+
+    Response viewer = post("not a vcf".getBytes(StandardCharsets.UTF_8), Map.of("async", "true"));
+
+    assertEquals(400, viewer.getStatusCode());
+    assertTrue(viewer.asString().contains("insert and update"), viewer.asString());
+    assertTrue(!viewer.asString().contains("\"url\""), viewer.asString());
+  }
+
+  private static Response waitForTask(String url) {
+    Response poll = given().sessionId(sessionId).when().get(url);
+    for (int i = 0; i < 120; i++) {
+      String status = poll.jsonPath().getString("status");
+      if (status != null && !"RUNNING".equals(status) && !"WAITING".equals(status)) {
+        return poll;
+      }
+      try {
+        Thread.sleep(500);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException(e);
+      }
+      poll = given().sessionId(sessionId).when().get(url);
+    }
+    throw new IllegalStateException("Task did not finish: " + poll.asString());
   }
 
   @Test

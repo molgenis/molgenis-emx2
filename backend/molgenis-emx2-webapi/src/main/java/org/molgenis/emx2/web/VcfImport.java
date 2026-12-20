@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
@@ -43,7 +44,12 @@ import org.slf4j.LoggerFactory;
  */
 final class VcfImport {
 
-  record Result(int added, int updated, int skipped) {}
+  record Result(int added, int updated, int skipped) {
+    String message() {
+      return "Added %d, updated %d and skipped %d observed variants"
+          .formatted(added, updated, skipped);
+    }
+  }
 
   private record Target(String individual, String experiment) {}
 
@@ -78,8 +84,15 @@ final class VcfImport {
   private boolean buildSaid;
   private long lineNumber;
 
+  private final IntConsumer progress;
+
   private VcfImport(
-      Schema schema, VcfInput input, String assemblyParameter, String experimentParameter) {
+      Schema schema,
+      VcfInput input,
+      String assemblyParameter,
+      String experimentParameter,
+      IntConsumer progress) {
+    this.progress = progress;
     this.schema = schema;
     this.observed = schema.getTable(OBSERVED);
     this.input = input;
@@ -88,9 +101,13 @@ final class VcfImport {
   }
 
   static Result load(
-      Schema schema, VcfInput input, String assemblyParameter, String experimentParameter) {
+      Schema schema,
+      VcfInput input,
+      String assemblyParameter,
+      String experimentParameter,
+      IntConsumer progress) {
     try {
-      return new VcfImport(schema, input, assemblyParameter, experimentParameter).run();
+      return new VcfImport(schema, input, assemblyParameter, experimentParameter, progress).run();
     } catch (EOFException e) {
       throw new MolgenisException(VcfInput.GZIP_ENDING_MISSING, e);
     } catch (IOException e) {
@@ -98,7 +115,55 @@ final class VcfImport {
     }
   }
 
+  private static final Map<String, List<String>> COLUMNS_READ =
+      Map.of(
+          "Samples",
+          List.of(ID, "individuals"),
+          "Experiments",
+          List.of(ID, SAMPLE, "reference genome used"),
+          OBSERVED,
+          List.of(
+              INDIVIDUAL,
+              SAMPLE,
+              EXPERIMENT,
+              ASSEMBLY,
+              CHROMOSOME,
+              START,
+              REF,
+              ALT,
+              "zygosity",
+              "read depth",
+              "filter"));
+
+  private void requireTablesAndColumns() {
+    for (String name : List.of("Samples", "Experiments", OBSERVED)) {
+      Table table = schema.getTable(name);
+      if (table == null) {
+        throw new MolgenisException(
+            "Schema "
+                + schema.getName()
+                + " has no table '"
+                + name
+                + "', which the VCF import reads. Create the schema from the template"
+                + " PATIENT_REGISTRY_BETA, or upload the model file patient_registry_beta.csv to it");
+      }
+      for (String column : COLUMNS_READ.get(name)) {
+        if (table.getMetadata().getColumn(column) == null) {
+          throw new MolgenisException(
+              "In schema "
+                  + schema.getName()
+                  + " table '"
+                  + name
+                  + "' has no column '"
+                  + column
+                  + "', which the VCF import reads");
+        }
+      }
+    }
+  }
+
   private Result run() throws IOException {
+    requireTablesAndColumns();
     VCFHeader header = readHeader();
     String normal = normalSample(header);
     List<String> samples =
@@ -112,6 +177,9 @@ final class VcfImport {
     String line = input.readLine();
     while (line != null) {
       lineNumber++;
+      if (lineNumber % BATCH_SIZE == 0) {
+        progress.accept((int) lineNumber);
+      }
       String next = input.readLine();
       if (!(line.isEmpty() && next == null)) {
         addRecord(line);
@@ -202,7 +270,7 @@ final class VcfImport {
   private Map<String, Target> resolveTargets(List<String> samples) {
     if (experimentParameter != null && samples.size() > 1) {
       throw new MolgenisException(
-          "The parameter experiment works for a file with one sample, and this file has "
+          "'Experiment id' (experiment=) works for a file with one sample, and this file has "
               + samples.size());
     }
     Map<String, String> persons = personsBySample(samples);
@@ -275,7 +343,8 @@ final class VcfImport {
               + sample
               + (own.isEmpty()
                   ? " has no experiment"
-                  : " has several experiments, name one with experiment=: " + ids));
+                  : " has several experiments, name one in 'Experiment id', or send experiment=<id>: "
+                      + ids));
     }
     VcfBuild.requireExperimentGrch38(
         chosen.getString(ID), chosen.getString("reference genome used"));

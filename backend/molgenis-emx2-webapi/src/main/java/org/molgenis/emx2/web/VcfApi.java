@@ -6,11 +6,16 @@ import io.javalin.Javalin;
 import io.javalin.http.Context;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
+import org.molgenis.emx2.tasks.Task;
 
 /**
  * POST /{schema}/api/vcf: one VCF file as body, plain, gzipped or bgzipped, loaded in one
@@ -38,30 +43,44 @@ public final class VcfApi {
               + "' unknown. Might you need to sign in or ask permission?");
     }
     requireRights(schema);
-    VcfImport.Result[] result = new VcfImport.Result[1];
+    String async = ctx.queryParam("async");
+    if (async != null && !"false".equalsIgnoreCase(async)) {
+      submitTask(ctx, schema);
+      return;
+    }
+    VcfImport.Result result;
     try (VcfInput input = VcfInput.open(ctx.bodyInputStream())) {
-      schema.tx(
-          db ->
-              result[0] =
-                  VcfImport.load(
-                      db.getSchema(schema.getName()),
-                      input,
-                      parameter(ctx, ASSEMBLY),
-                      parameter(ctx, EXPERIMENT)));
+      result =
+          VcfImportTask.load(
+              schema, input, parameter(ctx, ASSEMBLY), parameter(ctx, EXPERIMENT), count -> {});
     } catch (EOFException e) {
       throw new MolgenisException(VcfInput.GZIP_ENDING_MISSING, e);
     }
     ctx.json(
         Map.of(
             "message",
-            "Added %d, updated %d and skipped %d observed variants"
-                .formatted(result[0].added(), result[0].updated(), result[0].skipped()),
+            result.message(),
             "added",
-            result[0].added(),
+            result.added(),
             "updated",
-            result[0].updated(),
+            result.updated(),
             "skipped",
-            result[0].skipped()));
+            result.skipped()));
+  }
+
+  /** The body goes to a temporary file, because the request ends before the task reads it. */
+  private static void submitTask(Context ctx, Schema schema) throws IOException {
+    Path file = Files.createTempFile("vcf-upload", ".tmp");
+    try (InputStream body = ctx.bodyInputStream()) {
+      Files.copy(body, file, StandardCopyOption.REPLACE_EXISTING);
+    } catch (IOException | RuntimeException e) {
+      Files.deleteIfExists(file);
+      throw e;
+    }
+    Task task =
+        new VcfImportTask(schema, file, parameter(ctx, ASSEMBLY), parameter(ctx, EXPERIMENT));
+    String id = TaskApi.submit(task, ctx.queryParam("parentJob"));
+    ctx.json(new TaskReference(id, schema));
   }
 
   private static String parameter(Context ctx, String name) {

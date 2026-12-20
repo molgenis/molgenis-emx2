@@ -105,7 +105,7 @@ final class VcfBuild {
     if (!says38) {
       throw new MolgenisException(
           "The file does not say which genome build it uses. Only GRCh38 can be loaded."
-              + " Send assembly=GRCh38 when the positions are on GRCh38");
+              + " Tick 'The file uses genome build GRCh38', or send assembly=GRCh38");
     }
   }
 
