@@ -9,7 +9,7 @@ With this beta, a patient registry holds the variants that were observed in each
 Load a list of variants that you filtered first, such as the rare variants in the genes of interest. The server does not refuse a
 file with all variant calls, but such a file makes loading and searching slow.
 
-## Join the beta
+## Add the variant tables to a registry
 
 For a new registry, choose the template `PATIENT_REGISTRY_BETA` when you [create the database](use_database.md).
 
@@ -17,8 +17,7 @@ For a registry that you made from the template `PATIENT_REGISTRY`:
 
 1. Make a backup: download the registry as **csv.zip** under **Up/Download**.
 2. Download the model file <a href="patient_registry_beta.csv" download>patient_registry_beta.csv</a>.
-3. Upload that file under **Up/Download**. Ask an admin to do this step: the upload also writes to the shared ontologies, and a
-   Manager or Owner of the registry gets "permission denied" there.
+3. Ask an admin to upload that file under **Up/Download**. Only an admin can change the model of a registry.
 
 Your data stays as it is. The registry gets:
 
