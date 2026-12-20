@@ -55,8 +55,16 @@ public class SqlQuery extends QueryBean {
 
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
+  /** Lets a caller compute the subquery of a nested ref filter once for the whole statement. */
+  interface PathSets {
+    PathSets NONE = subQuery -> subQuery;
+
+    SelectSelectStep share(SelectSelectStep subQuery);
+  }
+
   private final SqlSchemaMetadata schema;
   private final List<String> tableAliasList = new LinkedList<>();
+  private PathSets pathSets = PathSets.NONE;
 
   public SqlQuery(SqlSchemaMetadata schema, String field) {
     super(field);
@@ -406,6 +414,16 @@ public class SqlQuery extends QueryBean {
   /** The rows of the table that match filter and search, as the row query selects them. */
   SelectConditionStep<Record> filteredRows(
       SqlTableMetadata table, String alias, Filter filter, String[] searchTerms) {
+    return filteredRows(table, alias, filter, searchTerms, PathSets.NONE);
+  }
+
+  SelectConditionStep<Record> filteredRows(
+      SqlTableMetadata table,
+      String alias,
+      Filter filter,
+      String[] searchTerms,
+      PathSets pathSets) {
+    this.pathSets = pathSets;
     return jsonFilterQuery(table, List.of(asterisk()), null, alias, alias, filter, searchTerms);
   }
 
@@ -497,11 +515,18 @@ public class SqlQuery extends QueryBean {
                       subAlias,
                       f,
                       new String[0]);
+          if (column == null && c.isRef() && hasNestedFilter(f)) {
+            subQuery = pathSets.share(subQuery);
+          }
           conditions.add(whereColumnInSubquery(c, subQuery, subAlias));
         }
       }
     }
     return conditions;
+  }
+
+  private static boolean hasNestedFilter(Filter filter) {
+    return filter.getSubfilters().stream().anyMatch(f -> f != null && f.getOperator() == null);
   }
 
   private Condition jsonFilterQueryConditions(

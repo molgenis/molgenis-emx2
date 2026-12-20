@@ -38,6 +38,7 @@ import org.jooq.ResultQuery;
 import org.jooq.Select;
 import org.jooq.SelectJoinStep;
 import org.jooq.SelectLimitStep;
+import org.jooq.SelectSelectStep;
 import org.jooq.conf.ParamType;
 import org.jooq.impl.DSL;
 import org.jooq.impl.SQLDataType;
@@ -55,6 +56,7 @@ import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.sql.SqlQuery.PathSets;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.MolgenisObjectMapper;
 import org.slf4j.Logger;
@@ -682,11 +684,16 @@ public class SqlCubeQuery extends QueryBean {
     }
 
     private org.jooq.Table<Record> memberRows(Node node) {
+      return memberRows(node, PathSets.NONE);
+    }
+
+    private org.jooq.Table<Record> memberRows(Node node, PathSets pathSets) {
       if (!node.isFiltered()) {
         return tableWithInheritanceJoin(node.table).as(node.alias);
       }
       return new SqlQuery(schema, tableName)
-          .filteredRows((SqlTableMetadata) node.table, node.alias, node.filter, new String[0])
+          .filteredRows(
+              (SqlTableMetadata) node.table, node.alias, node.filter, new String[0], pathSets)
           .asTable(node.alias);
     }
 
@@ -1025,13 +1032,13 @@ public class SqlCubeQuery extends QueryBean {
       return ordered.offset(offset);
     }
 
-    private org.jooq.Table<Record> rootRows() {
-      return rootRows(rootFilter);
+    private org.jooq.Table<Record> rootRows(Filter filter) {
+      return rootRows(filter, PathSets.NONE);
     }
 
-    private org.jooq.Table<Record> rootRows(Filter filter) {
+    private org.jooq.Table<Record> rootRows(Filter filter, PathSets pathSets) {
       return new SqlQuery(schema, tableName)
-          .filteredRows(rootTable, root.alias, filter, getSearchTerms())
+          .filteredRows(rootTable, root.alias, filter, getSearchTerms(), pathSets)
           .asTable(root.alias);
     }
 
@@ -1150,12 +1157,13 @@ public class SqlCubeQuery extends QueryBean {
      * them. The path from the root to the node is present in every row; every other optional node
      * also gives its groups without a member.
      */
-    private final class Form {
+    private final class Form implements PathSets {
       final Node unit;
       final List<Node> rides;
       final Set<Node> path = new HashSet<>();
       final List<QueryPart> parts = new ArrayList<>();
       final Map<String, String> ctes = new LinkedHashMap<>();
+      final Map<String, String> pathSetNames = new HashMap<>();
       final Set<Node> deferred = new HashSet<>();
       final Set<String> literals = new HashSet<>();
 
@@ -1368,14 +1376,28 @@ public class SqlCubeQuery extends QueryBean {
 
       /** The selected roots, computed once per statement. */
       String selectedRoots() {
-        ctes.computeIfAbsent(
-            SELECTED,
-            name ->
-                q(SELECTED)
-                    + " as materialized ("
-                    + ph(selectedRootsQuery(jooq, rootRows()))
-                    + ")");
+        if (!ctes.containsKey(SELECTED)) {
+          String rows = ph(selectedRootsQuery(jooq, rootRows(rootFilter, this)));
+          ctes.put(SELECTED, q(SELECTED) + " as materialized (" + rows + ")");
+        }
         return q(SELECTED);
+      }
+
+      /**
+       * Computes the subquery once as a CTE and reads that. It lands in ctes before its reader, as
+       * Postgres requires, so a caller must not hold ctes open: computeIfAbsent throws on this add.
+       */
+      @Override
+      public SelectSelectStep share(SelectSelectStep subQuery) {
+        String cte =
+            pathSetNames.computeIfAbsent(
+                jooq.renderInlined(subQuery),
+                sql -> {
+                  String created = "path_set_" + pathSetNames.size();
+                  ctes.put(created, q(created) + " as materialized (" + ph(subQuery) + ")");
+                  return created;
+                });
+        return (SelectSelectStep) jooq.select(asterisk()).from(DSL.table(name(cte)));
       }
 
       /** The rows of a node, with the node's filter, as a FROM item. */
@@ -1386,7 +1408,10 @@ public class SqlCubeQuery extends QueryBean {
         if (!node.isFiltered() && !hasInheritance(node.table)) {
           return q(node.table.getSchemaName(), node.table.getTableName()) + " as " + q(node.alias);
         }
-        return "(" + ph(jooq.select(asterisk()).from(memberRows(node))) + ") as " + q(node.alias);
+        return "("
+            + ph(jooq.select(asterisk()).from(memberRows(node, this)))
+            + ") as "
+            + q(node.alias);
       }
 
       boolean isForced(Node node) {

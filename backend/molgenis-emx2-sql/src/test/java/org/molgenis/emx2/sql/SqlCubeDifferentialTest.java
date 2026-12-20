@@ -1036,6 +1036,23 @@ class SqlCubeDifferentialTest {
       shared(
           "variable sets, a resource column shared by the keys: root dimension",
           q -> q.select(s(COUNT), s(FEMALE), variablesOf())),
+      new Case(
+          "a root filter with a path whose set has a nested path",
+          VARIABLES,
+          RECORDS_TABLE,
+          q ->
+              q.select(s(COUNT), s(PHASE, s(NAME)))
+                  .where(
+                      f(EVENT, EQUALS, "e1", "e2"),
+                      f(INSTRUMENT, f(VARIABLES_LIST, f(NAME, EQUALS, "V1", "V3"))))),
+      variables(
+          "a root filter and a list filter with a path whose set has a nested path",
+          q ->
+              q.select(
+                      s(COUNT),
+                      s(RECORDS, s(COUNT), s(PHASE, s(NAME)))
+                          .where(f(INSTRUMENT, f(VARIABLES_LIST, f(NAME, EQUALS, "V1", "V3")))))
+                  .where(f(FEMALE, EQUALS, true))),
       composite("variable sets, composite keys: plain", q -> q.select(s(COUNT), variablesOf())),
       composite(
           "variable sets, composite keys: root dimension",
