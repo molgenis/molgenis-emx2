@@ -1,6 +1,8 @@
 package org.molgenis.emx2.web;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.nimbusds.jose.JWSAlgorithm;
@@ -22,6 +24,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.JWTgenerator;
+import org.molgenis.emx2.sql.SqlDatabase;
 
 class TokenHeaderAuthTest extends ApiTestBase {
 
@@ -30,6 +33,7 @@ class TokenHeaderAuthTest extends ApiTestBase {
   private static final String PASSWORD = "TokenHeaderAuthTestPassword";
   private static final String ANONYMOUS = "anonymous";
   private static final String SESSION_QUERY = "{\"query\":\"{_session{email}}\"}";
+  private static final String TASKS_QUERY = "{\"query\":\"{_tasks{id}}\"}";
   private static final String AUTHORIZATION = "Authorization";
   private static final String BEARER = "Bearer ";
   private static String token;
@@ -72,6 +76,27 @@ class TokenHeaderAuthTest extends ApiTestBase {
 
     assertSessionUser(
         USER.value(), given().sessionId(sessionId).header(AUTHORIZATION, BEARER + otherToken));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"x-molgenis-token,''", "Authorization,'Bearer '"})
+  void listingAllTasks_isAllowedForAdminTokenOnly(String header, String prefix) {
+    String adminToken = JWTgenerator.createTemporaryToken(database, SqlDatabase.ADMIN_USER);
+
+    given()
+        .header(header, prefix + adminToken)
+        .body(TASKS_QUERY)
+        .post("/api/graphql")
+        .then()
+        .statusCode(200)
+        .body("data", hasKey("_tasks"));
+    given()
+        .header(header, prefix + token)
+        .body(TASKS_QUERY)
+        .post("/api/graphql")
+        .then()
+        .statusCode(400)
+        .body(containsString("Listing all tasks is only allowed for admin users"));
   }
 
   @ParameterizedTest
