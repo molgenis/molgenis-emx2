@@ -116,8 +116,6 @@ public class SqlCubeQuery extends QueryBean {
       intParameter(MOLGENIS_CUBE_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT);
   static final Semaphore RUNNING = new Semaphore(MAX_CONCURRENT, true);
   private static final long NANOS_PER_SECOND = 1_000_000_000L;
-  private static final String RANK_PREFIX = "o_";
-  private static final String KEY_RANK = "key_rank";
   private static final String WAYS_OUT =
       "Add a filter to the cube, or split it per group: run one cube per value of a dimension.";
   private static final String QUERY_FAILED = "Cube query failed";
@@ -284,7 +282,9 @@ public class SqlCubeQuery extends QueryBean {
       if (logger.isDebugEnabled()) {
         units.forEach(unit -> logger.debug(unit.getSQL(ParamType.INLINED)));
       }
-      List<Map<String, Object>> groups = plan.groups(fetch(units));
+      List<Map<String, Object>> groups =
+          new CubeResult(plan.model, getSelect().getOffset(), getSelect().getLimit())
+              .groups(fetch(units));
       return MolgenisObjectMapper.PUBLIC
           .getWriter()
           .writeValueAsString(Map.of(getSelect().getColumn(), groups));
@@ -427,38 +427,6 @@ public class SqlCubeQuery extends QueryBean {
       }
     }
     return false;
-  }
-
-  /** Where an alias is read: the first statement that selects it, and its column there. */
-  private record Slot(int statement, int column) {}
-
-  /** A group with its order ranks read once: one per order entry, then the key rank. */
-  private record Ranked(Merged row, long[] ranks) {}
-
-  /** A group of the root's statement and the rows of the other statements at the same keys. */
-  private static final class Merged {
-    final Record root;
-    final List<Record> others = new ArrayList<>();
-    private final Map<String, Slot> slots;
-
-    Merged(Record root, Map<String, Slot> slots) {
-      this.root = root;
-      this.slots = slots;
-    }
-
-    Object get(String alias) {
-      Slot slot = slots.get(alias);
-      if (slot == null) {
-        return null;
-      }
-      Record record = slot.statement() == 0 ? root : others.get(slot.statement() - 1);
-      return record == null ? null : record.get(slot.column());
-    }
-
-    long number(String alias) {
-      Object value = get(alias);
-      return value == null ? 0L : ((Number) value).longValue();
-    }
   }
 
   static Select<Record> selectedRootsQuery(DSLContext jooq, org.jooq.Table<Record> rootRows) {
@@ -1832,10 +1800,6 @@ public class SqlCubeQuery extends QueryBean {
       throw CubeModel.orderError(ordering.path());
     }
 
-    private static boolean isShown(long count, CubeGrant grant) {
-      return grant.isExact() || count >= SqlQuery.AGGREGATE_COUNT_THRESHOLD;
-    }
-
     /**
      * The groups of an order that names a separate count can only be ordered after the merge. The
      * root's statement ranks every other entry, so no string is compared in Java.
@@ -1846,175 +1810,15 @@ public class SqlCubeQuery extends QueryBean {
       for (Ordering ordering : orderings) {
         if (!ordering.separateCount()) {
           OrderField<?> order = nullsLast(orderField(ordering), ordering.order() == Order.DESC);
-          ranks.add(denseRank().over(DSL.orderBy(order)).as(RANK_PREFIX + position));
+          ranks.add(denseRank().over(DSL.orderBy(order)).as(CubeResult.RANK_PREFIX + position));
         }
         position++;
       }
       List<OrderField<?>> keyOrder = keyOrderFields();
       if (!keyOrder.isEmpty()) {
-        ranks.add(rowNumber().over(DSL.orderBy(keyOrder)).as(KEY_RANK));
+        ranks.add(rowNumber().over(DSL.orderBy(keyOrder)).as(CubeResult.KEY_RANK));
       }
       return ranks;
-    }
-
-    private List<Merged> sortedAndPaged(List<Merged> rows) {
-      int size = orderings.size();
-      String[] aliases = new String[size];
-      boolean[] reversed = new boolean[size];
-      for (int i = 0; i < size; i++) {
-        Ordering ordering = orderings.get(i);
-        if (ordering.separateCount()) {
-          aliases[i] = ordering.node().countAlias;
-          reversed[i] = ordering.order() == Order.DESC;
-        } else {
-          aliases[i] = RANK_PREFIX + i;
-        }
-      }
-      List<Ranked> sorted = new ArrayList<>();
-      for (Merged row : rows) {
-        long[] ranks = new long[size + 1];
-        for (int i = 0; i < size; i++) {
-          ranks[i] = row.number(aliases[i]);
-        }
-        ranks[size] = row.number(KEY_RANK);
-        sorted.add(new Ranked(row, ranks));
-      }
-      sorted.sort(
-          (a, b) -> {
-            for (int i = 0; i < size; i++) {
-              int order = Long.compare(a.ranks()[i], b.ranks()[i]);
-              if (order != 0) {
-                return reversed[i] ? -order : order;
-              }
-            }
-            return Long.compare(a.ranks()[size], b.ranks()[size]);
-          });
-      int offset = Math.min(getSelect().getOffset(), sorted.size());
-      int limit = getSelect().getLimit();
-      int end = limit > 0 ? Math.min(sorted.size(), offset + limit) : sorted.size();
-      return sorted.subList(offset, end).stream().map(Ranked::row).toList();
-    }
-
-    /**
-     * The groups of the first statement, with the rows of the other statements at the same keys.
-     */
-    List<Merged> merge(List<Result<Record>> results) {
-      Map<String, Slot> slots = slotsOf(results);
-      List<Map<List<Object>, Record>> byKeys = new ArrayList<>();
-      for (Result<Record> result : results.subList(1, results.size())) {
-        Map<List<Object>, Record> lookup = new HashMap<>();
-        result.forEach(record -> lookup.put(keysOf(record), record));
-        byKeys.add(lookup);
-      }
-      List<Merged> rows = new ArrayList<>();
-      for (Record record : results.get(0)) {
-        Merged row = new Merged(record, slots);
-        if (!byKeys.isEmpty()) {
-          List<Object> groupKeys = keysOf(record);
-          byKeys.forEach(lookup -> row.others.add(lookup.get(groupKeys)));
-        }
-        rows.add(row);
-      }
-      return rows;
-    }
-
-    private Map<String, Slot> slotsOf(List<Result<Record>> results) {
-      Map<String, Slot> slots = new HashMap<>();
-      for (int statement = 0; statement < results.size(); statement++) {
-        Field<?>[] fields = results.get(statement).fields();
-        for (int column = 0; column < fields.length; column++) {
-          slots.putIfAbsent(fields[column].getName(), new Slot(statement, column));
-        }
-      }
-      return slots;
-    }
-
-    private List<Object> keysOf(Record record) {
-      List<Object> values = new ArrayList<>();
-      for (Key key : keys) {
-        values.add(record.get(key.alias));
-      }
-      return values;
-    }
-
-    List<Map<String, Object>> groups(List<Result<Record>> results) {
-      List<Merged> rows = merge(results);
-      if (model.dropsGroups()) {
-        rows = rows.stream().filter(row -> isShown(countOf(root, row), root.grant)).toList();
-      }
-      if (pagesInJava) {
-        rows = sortedAndPaged(rows);
-      }
-      List<Map<String, Object>> groups = new ArrayList<>();
-      for (Merged row : rows) {
-        groups.add(group(root, row));
-      }
-      return groups;
-    }
-
-    private Map<String, Object> group(Node node, Merged row) {
-      Map<String, Object> out = new LinkedHashMap<>();
-      for (Item item : node.items) {
-        out.put(item.outName, itemValue(node, item, row));
-      }
-      return out;
-    }
-
-    private Object itemValue(Node node, Item item, Merged row) {
-      return switch (item.kind) {
-        case COUNT, EXISTS, RANGE, SUM, AVG -> measureValue(node, item, row);
-        case VALUE -> row.get(item.key.alias);
-        case BIN_DATE, BIN_DATETIME, BIN_NUMBER ->
-            item.bins.range(row.root.get(item.key.alias, Integer.class));
-        case LABEL -> row.get(item.labelAlias);
-        case LINK -> isPresent(item.child, row) ? group(item.child, row) : null;
-        case NONE -> throw new IllegalStateException("A cube item is never NONE");
-      };
-    }
-
-    private long countOf(Node node, Merged row) {
-      return row.number(node.countAlias);
-    }
-
-    /** The value of a measure as the user's level shows it: null when it is too small to show. */
-    private Object measureValue(Node node, Item item, Merged row) {
-      long count = countOf(node, row);
-      return switch (item.kind) {
-        case EXISTS -> isShown(count, node.grant) ? count > 0 : null;
-        case RANGE -> isShown(count, node.grant) ? range(count) : null;
-        case COUNT -> isShown(count, node.grant) ? count : null;
-        case SUM, AVG -> sumOrAverage(node, row, item.kind == Kind.SUM);
-        default -> throw new IllegalStateException("Not a measure: " + item.kind);
-      };
-    }
-
-    private static Map<String, Long> range(long count) {
-      long step = SqlQuery.AGGREGATE_RANGE_STEPSIZE;
-      long from = count / step * step;
-      Map<String, Long> range = new LinkedHashMap<>();
-      range.put(CubeBins.FROM, from);
-      range.put(CubeBins.TO, from + step - 1);
-      return range;
-    }
-
-    private Map<String, Object> sumOrAverage(Node node, Merged row, boolean sum) {
-      Map<String, Object> values = new LinkedHashMap<>();
-      for (Measure measure : node.measures.values()) {
-        if (sum ? measure.sum : measure.avg) {
-          Object value = row.get(sum ? measure.sumAlias : measure.avgAlias);
-          boolean shown = isShown(row.number(measure.valueCountAlias), node.grant);
-          values.put(measure.identifier, shown ? value : null);
-        }
-      }
-      return values;
-    }
-
-    private boolean isPresent(Node node, Merged row) {
-      if (node.presence != null) {
-        return Boolean.TRUE.equals(row.get(node.presence.alias));
-      }
-      return node.identity.isEmpty()
-          || node.identity.stream().anyMatch(key -> row.get(key.alias) != null);
     }
 
     /**
