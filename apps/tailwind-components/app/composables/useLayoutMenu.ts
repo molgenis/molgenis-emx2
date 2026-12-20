@@ -55,6 +55,7 @@ export async function useLayoutMenu(
       linkType: "internalPageLink",
       role: "Viewer",
     },
+    { label: "Beacon", location: `/${schema.value}/beacon` },
     {
       label: "Jobs & Scripts",
       location: `${schema.value}/tasks`,

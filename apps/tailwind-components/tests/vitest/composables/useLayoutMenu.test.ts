@@ -1,5 +1,10 @@
+import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
-import { filterMenuForUser } from "../../../app/composables/useLayoutMenu";
+import { defineComponent, h, ref } from "vue";
+import {
+  filterMenuForUser,
+  useLayoutMenu,
+} from "../../../app/composables/useLayoutMenu";
 import type { MenuItem } from "../../../types/types";
 
 const menu: MenuItem[] = [
@@ -37,4 +42,37 @@ describe("filterMenuForUser", () => {
       labels(filterMenuForUser(menu, false, ["Viewer", "Editor"]))
     ).toEqual(["Tables", "Schema", "Up/Download"]);
   });
+});
+
+registerEndpoint("/vcfdemo/graphql", () => ({ data: { _settings: [] } }));
+
+describe("useLayoutMenu", () => {
+  it.each([["Count"], ["Aggregator"], ["Range"], ["Exists"]])(
+    "offers Beacon to a user whose only role is %s",
+    async (role) => {
+      const MenuLabels = defineComponent({
+        async setup() {
+          const { userMenuItems } = await useLayoutMenu(
+            ref("vcfdemo"),
+            ref(false),
+            ref([role])
+          );
+          return () =>
+            h(
+              "ul",
+              userMenuItems.value.map((item) => h("li", item.label))
+            );
+        },
+      });
+
+      const wrapper = await mountSuspended(MenuLabels, { route: "/vcfdemo" });
+
+      expect(wrapper.findAll("li").map((item) => item.text())).toEqual([
+        "Tables",
+        "Beacon",
+        "GraphQL",
+        "Help",
+      ]);
+    }
+  );
 });
