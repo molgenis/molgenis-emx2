@@ -44,19 +44,22 @@ public record CountsQuestion(
   private static final String FILTERS = "filters";
   private static final String ASSEMBLY = "assemblyId";
   private static final String INCLUDE_FILTERED = "includeFiltered";
-  private static final Set<String> KNOWN_PARAMETERS =
+  private static final Set<String> PATH_PARAMETERS =
+      Set.of("entry_type", "entry_type_id", "id", "schema");
+  private static final Set<String> SENDABLE_PARAMETERS =
       Set.of(
-          "entry_type",
-          "entry_type_id",
-          "id",
-          "schema",
           "referenceName",
           "start",
           "referenceBases",
           "alternateBases",
           ASSEMBLY,
           INCLUDE_FILTERED,
-          FILTERS);
+          FILTERS,
+          "includeResultsetResponses",
+          "requestedSchema",
+          "testMode",
+          "skip",
+          "limit");
 
   /** A variant in the form that {@code Observed variants} stores, with the VCF position. */
   public record Variant(String chromosome, long position, String ref, String alt) {}
@@ -81,9 +84,7 @@ public record CountsQuestion(
     if (!mandatory && postTerms.isEmpty()) {
       return Optional.empty();
     }
-    if (asksVariant || urlFilters != null || !postTerms.isEmpty()) {
-      rejectUnknownParameters(parameters);
-    }
+    rejectUnknownParameters(parameters);
     List<String> terms = new ArrayList<>(postTerms);
     if (urlFilters != null) {
       terms.addAll(urlTerms(urlFilters));
@@ -119,7 +120,7 @@ public record CountsQuestion(
     return new CountsQuestion(
         entryType,
         asksVariant ? Optional.of(variant(parameters)) : Optional.empty(),
-        "true".equalsIgnoreCase(parameters.get(INCLUDE_FILTERED)),
+        includeFiltered(parameters.get(INCLUDE_FILTERED)),
         List.copyOf(diagnoses),
         List.copyOf(roles),
         mandatory);
@@ -180,14 +181,24 @@ public record CountsQuestion(
 
   private static void rejectUnknownParameters(Map<String, String> parameters) {
     for (String name : parameters.keySet()) {
-      if (!KNOWN_PARAMETERS.contains(name)) {
+      if (!SENDABLE_PARAMETERS.contains(name) && !PATH_PARAMETERS.contains(name)) {
         throw new MolgenisException(
             "Unknown request parameter '"
                 + name
                 + "' beside a variant or filters. Known parameters: "
-                + new TreeSet<>(KNOWN_PARAMETERS));
+                + new TreeSet<>(SENDABLE_PARAMETERS));
       }
     }
+  }
+
+  private static boolean includeFiltered(String value) {
+    if (value == null || "false".equalsIgnoreCase(value)) {
+      return false;
+    }
+    if ("true".equalsIgnoreCase(value)) {
+      return true;
+    }
+    throw new MolgenisException(INCLUDE_FILTERED + " must be true or false, not " + value);
   }
 
   private static void checkAssembly(String assembly) {
@@ -203,6 +214,13 @@ public record CountsQuestion(
           "referenceName "
               + contig
               + " is a RefSeq id of another build than GRCh38. Only GRCh38 (hg38) is available");
+    }
+    if (!VariantForm.isListed(contig)) {
+      throw new MolgenisException(
+          "referenceName "
+              + contig
+              + " is not a chromosome. Use 1 to 22, X, Y or MT, with or without chr, or the RefSeq"
+              + " id of GRCh38");
     }
   }
 

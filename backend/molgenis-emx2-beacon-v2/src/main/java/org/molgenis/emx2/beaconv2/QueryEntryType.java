@@ -89,18 +89,22 @@ public class QueryEntryType {
         continue;
       }
       ResolvedTemplate template = templates.forSchema(schemaName);
-      boolean counting = isCounted(entrySchema);
-      Table table = entrySchema.getTable(template.tableId());
-      if (counting ? !canCount(entrySchema) : (table == null || filterParser == null)) {
-        continue;
-      }
-
       ArrayNode schemaResultSets = mapper.createArrayNode();
-      int schemaResults =
-          counting
-              ? queryCounts(entrySchema, schemaResultSets)
-              : queryTable(table, filterParser, schemaResultSets);
-      if (schemaResultSets.isEmpty()) {
+      int schemaResults;
+      if (isCounted(entrySchema)) {
+        CountsQuery query = new CountsQuery(entrySchema, counts.get());
+        if (query.problem(granularity.equals(Granularity.BOOLEAN)).isPresent()) {
+          continue;
+        }
+        schemaResults = queryCounts(query, entrySchema, schemaResultSets);
+      } else {
+        Table table = entrySchema.getTable(template.tableId());
+        if (table == null || filterParser == null) {
+          continue;
+        }
+        schemaResults = queryTable(table, filterParser, schemaResultSets);
+      }
+      if (schemaResultSets.isEmpty() && schemaResults == 0) {
         continue;
       }
 
@@ -173,22 +177,20 @@ public class QueryEntryType {
     return true;
   }
 
-  private boolean canCount(Schema schema) {
-    return new CountsQuery(schema, counts.get())
-        .problem(granularity.equals(Granularity.BOOLEAN))
-        .isEmpty();
-  }
-
   private int queryCounts(Schema schema, ArrayNode resultSets) {
     CountsQuery query = new CountsQuery(schema, counts.get());
-    boolean booleanAnswer = granularity.equals(Granularity.BOOLEAN);
     query
-        .problem(booleanAnswer)
+        .problem(granularity.equals(Granularity.BOOLEAN))
         .ifPresent(
             problem -> {
               throw new MolgenisException(
                   "Schema " + schema.getName() + ": the question cannot be answered, " + problem);
             });
+    return queryCounts(query, schema, resultSets);
+  }
+
+  private int queryCounts(CountsQuery query, Schema schema, ArrayNode resultSets) {
+    boolean booleanAnswer = granularity.equals(Granularity.BOOLEAN);
     CountsQuery.Matches matches = query.read();
     if (matches.isEmpty()) {
       return 0;

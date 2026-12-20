@@ -5,6 +5,7 @@ import static org.molgenis.emx2.beaconv2.common.misc.IncludedResultsetResponses.
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import io.javalin.http.Context;
 import java.util.*;
+import java.util.stream.Collectors;
 import org.molgenis.emx2.beaconv2.EntryType;
 import org.molgenis.emx2.beaconv2.common.misc.Granularity;
 import org.molgenis.emx2.beaconv2.common.misc.IncludedResultsetResponses;
@@ -30,11 +31,18 @@ public class BeaconQuery {
     return requestParameters.values().stream().toList();
   }
 
-  public void setRequestParameters(Map<String, String> requestParameters) {
-    for (Map.Entry<String, String> entry : requestParameters.entrySet()) {
+  public void setRequestParameters(Map<String, Object> requestParameters) {
+    for (Map.Entry<String, Object> entry : requestParameters.entrySet()) {
       this.requestParameters.put(
-          entry.getKey(), new BeaconRequestParameters(entry.getKey(), entry.getValue()));
+          entry.getKey(), new BeaconRequestParameters(entry.getKey(), asText(entry.getValue())));
     }
+  }
+
+  private static String asText(Object value) {
+    if (value instanceof Collection<?> values) {
+      return values.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
+    return value == null ? null : String.valueOf(value);
   }
 
   public List<Filter> getFilters() {

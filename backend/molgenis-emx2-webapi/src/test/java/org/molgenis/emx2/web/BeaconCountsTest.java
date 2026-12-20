@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 
 import io.restassured.response.Response;
@@ -27,6 +29,7 @@ class BeaconCountsTest extends ApiTestBase {
   private static final String SCHEMA_NAME = BeaconCountsTest.class.getSimpleName();
   private static final String SCHEMA_PLAIN = SCHEMA_NAME + "_plain";
   private static final String SCHEMA_LOAD = SCHEMA_NAME + "_load";
+  private static final String SCHEMA_ODD = SCHEMA_NAME + "_odd";
 
   private static final String INDIVIDUALS = "individuals";
   private static final String BIOSAMPLES = "biosamples";
@@ -62,6 +65,7 @@ class BeaconCountsTest extends ApiTestBase {
   private static final String V_ROLES = variant(7000, "A", "C");
   private static final String V_ROUNDING = variant(8000, "G", "T");
   private static final String V_MITO = variant(16000, "A", "G");
+  private static final String V_NO_DATASET = variant(9800, "C", "A");
   private static final String V_NOBODY = variant(9500, "G", "C");
   private static final String V_SERVER = variant(31415926, "T", "G");
 
@@ -77,6 +81,7 @@ class BeaconCountsTest extends ApiTestBase {
   private static final Username RANGE_USER = new Username("BeaconCountsTestRange");
   private static final Username EXISTS_USER = new Username("BeaconCountsTestExists");
   private static final Username PARTIAL_USER = new Username("BeaconCountsTestPartial");
+  private static final Username MIXED_USER = new Username("BeaconCountsTestMixed");
   private static final List<String> TABLES_THAT_ARE_READ =
       List.of(
           T_INDIVIDUALS,
@@ -88,6 +93,7 @@ class BeaconCountsTest extends ApiTestBase {
           T_DISEASES);
 
   private static final String ROLE_NO_TABLES = "NoTables";
+  private static final String ROLE_ENTITY_TABLES = "SelectIndividualsAndSamples";
   private static final Map<Username, String> SESSIONS = new HashMap<>();
 
   private record Answer(Map<String, Integer> perDataset, int total) {}
@@ -96,7 +102,7 @@ class BeaconCountsTest extends ApiTestBase {
   static void setupSchemas() {
     login(ADMIN_USER, ADMIN_USER.value());
     database.becomeAdmin();
-    for (String name : List.of(SCHEMA_NAME, SCHEMA_PLAIN, SCHEMA_LOAD)) {
+    for (String name : List.of(SCHEMA_NAME, SCHEMA_PLAIN, SCHEMA_LOAD, SCHEMA_ODD)) {
       database.dropSchemaIfExists(name);
     }
     DataModels.Profile.PATIENT_REGISTRY_BETA
@@ -115,10 +121,25 @@ class BeaconCountsTest extends ApiTestBase {
     insertAssemblies(schema);
     insertRoles(schema);
     insertRounding(schema);
+    insertNoDataset(schema);
     insertDiagnoses(schema);
     insertUsers(schema);
     insertLoadFixture(database.getSchema(SCHEMA_LOAD));
     insertPlainFixture(database.getSchema(SCHEMA_PLAIN));
+    insertOddSchema(database.createSchema(SCHEMA_ODD));
+  }
+
+  private static void insertOddSchema(Schema schema) {
+    for (String table : List.of(T_INDIVIDUALS, T_SAMPLES, T_RESOURCES, T_OBSERVED)) {
+      schema.create(table(table, column(ID).setPkey()));
+    }
+  }
+
+  private static void insertNoDataset(Schema schema) {
+    for (int i = 1; i <= 3; i++) {
+      person(schema, "ND" + i, List.of());
+      observe(schema, "ND" + i, null, V_NO_DATASET, PASS);
+    }
   }
 
   private static void insertDatasetsAndSubpopulations(Schema schema) {
@@ -263,6 +284,11 @@ class BeaconCountsTest extends ApiTestBase {
           schema.addMember(user, privilege.toString());
         });
     database.setUserPassword(PARTIAL_USER, PARTIAL_USER.value());
+    database.setUserPassword(MIXED_USER, MIXED_USER.value());
+    schema.createRole(ROLE_ENTITY_TABLES);
+    for (String table : List.of(T_INDIVIDUALS, T_SAMPLES)) {
+      schema.grant(ROLE_ENTITY_TABLES, new TablePermission(root(schema, table)).select(true));
+    }
     schema.createRole(ROLE_NO_TABLES);
     for (String table : TABLES_THAT_ARE_READ) {
       schema.createRole(roleWithout(table));
@@ -449,14 +475,16 @@ class BeaconCountsTest extends ApiTestBase {
   @Test
   void refSeqIdsFindTheChromosomeWithOrWithoutThePrefix() {
     for (String name :
-        List.of("19", "chr19", "NC_000019.10", "refseq:NC_000019.10", "REFSEQ:NC_000019.10")) {
+        List.of("19", "chr19", "NC_000019.10", "refseq:NC_000019.10", "REFSEQ:nc_000019.10")) {
       assertCounts(
           INDIVIDUALS,
           ask(V_LONG_FORM).replace("referenceName=19", "referenceName=" + name),
           Map.of(DS_A, 1),
           1);
     }
-    for (String name : List.of("MT", "NC_012920.1", "refseq:NC_012920.1")) {
+    for (String name :
+        List.of(
+            "MT", "chrM", "M", "chrMT", "mt", "NC_012920.1", "refseq:NC_012920.1", "nc_012920.1")) {
       assertCounts(
           INDIVIDUALS,
           ask(V_MITO).replace("referenceName=19", "referenceName=" + name),
@@ -487,6 +515,8 @@ class BeaconCountsTest extends ApiTestBase {
   void assemblyIdAcceptsPatchesAndAccessionsOfGrch38AndNoOthers() {
     for (String assembly :
         List.of(
+            "GRCh38",
+            "hg38",
             "GRCh38.p1",
             "grch38.p14",
             "GCF_000001405.26",
@@ -504,17 +534,6 @@ class BeaconCountsTest extends ApiTestBase {
 
       assertEquals(400, response.getStatusCode(), assembly);
       assertTrue(response.asString().contains(assembly), assembly);
-    }
-  }
-
-  @Test
-  void mitochondrialObservationIsFoundByChrMMAndMt() {
-    for (String name : List.of("chrM", "M", "MT", "chrMT", "mt")) {
-      assertCounts(
-          INDIVIDUALS,
-          ask(V_MITO).replace("referenceName=19", "referenceName=" + name),
-          Map.of(DS_A, 1),
-          1);
     }
   }
 
@@ -651,7 +670,13 @@ class BeaconCountsTest extends ApiTestBase {
             List.of("referenceName=19&start=999&alternateBases=C", "referenceBases"),
             List.of(variant + "&assemblyId=GRCh37", "GRCh37"),
             List.of(variant.replace("start=999", "start=abc"), "abc"),
-            List.of(variant.replace("referenceBases=T", "referenceBases=T1"), "T1"));
+            List.of(variant.replace("referenceBases=T", "referenceBases=T1"), "T1"),
+            List.of(variant + "&includeFiltered=1", "includeFiltered"),
+            List.of(variant + "&includeFiltered=yes", "yes"),
+            List.of(
+                variant.replace("referenceName=19", "referenceName=chromosome19"), "chromosome19"),
+            List.of(variant.replace("referenceName=19", "referenceName=CM000681.2"), "CM000681.2"),
+            List.of(variant.replace("referenceName=19", "referenceName=23"), "23"));
     for (List<String> wrong : wrongQuestions) {
       for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
         Response response = get(ADMIN_USER, SCHEMA_NAME, entry + "?" + wrong.get(0));
@@ -664,9 +689,98 @@ class BeaconCountsTest extends ApiTestBase {
   }
 
   @Test
-  void assemblyIdGrch38AndHg38AreTheDefaultBuild() {
-    assertCounts(INDIVIDUALS, ask(V_LONG_FORM) + "&assemblyId=GRCh38", Map.of(DS_A, 1), 1);
-    assertCounts(INDIVIDUALS, ask(V_LONG_FORM) + "&assemblyId=hg38", Map.of(DS_A, 1), 1);
+  void
+      unknownParametersAreAnErrorForBiosamplesWithoutVariantAndTheErrorListsOnlyWhatAUserCanSend() {
+    Response alone = get(ADMIN_USER, SCHEMA_NAME, BIOSAMPLES + "?whatever=1");
+    Response besideVariant =
+        get(ADMIN_USER, SCHEMA_NAME, INDIVIDUALS + "?" + ask(V1) + "&whatever=1");
+
+    assertEquals(400, alone.getStatusCode(), alone.asString());
+    assertTrue(alone.asString().contains("whatever"), alone.asString());
+    assertEquals(400, besideVariant.getStatusCode());
+    for (String internal : List.of("entry_type", "schema", "entry_type_id")) {
+      assertFalse(besideVariant.asString().contains(internal), besideVariant.asString());
+    }
+  }
+
+  @Test
+  void standardParametersAreAcceptedBesideAVariantAndChangeNoCount() {
+    String standard =
+        "&includeResultsetResponses=HIT&requestedSchema=x&testMode=false&skip=0&limit=10&includeFiltered=FALSE";
+    for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
+      assertEquals(
+          answer(ADMIN_USER, entry, ask(V1)), answer(ADMIN_USER, entry, ask(V1) + standard), entry);
+    }
+    assertCounts(INDIVIDUALS, ask(V_FILTERS) + "&includeFiltered=TRUE", Map.of(DS_A, 4), 4);
+  }
+
+  @Test
+  void postBodyInTheBeaconFormAcceptsArraysInRequestParameters() {
+    String body =
+        """
+        {"query": {"requestParameters": {"referenceName": ["19"], "start": [999],
+        "referenceBases": ["T"], "alternateBases": "C"}, "requestedGranularity": "count"}}""";
+
+    Response response = postAnswer(ADMIN_USER, INDIVIDUALS, body);
+
+    assertAnswer(response, Map.of(DS_A, 3, DS_B, 2, DS_C, 1), 5);
+  }
+
+  @Test
+  void peopleInNoDatasetAreInTheTotalAndMakeExistsTrueOnBothRoutes() {
+    String path = INDIVIDUALS + "?" + ask(V_NO_DATASET);
+
+    Response registry = get(ADMIN_USER, SCHEMA_NAME, path);
+    Response server = given().sessionId(sessionOf(ADMIN_USER)).when().get("/api/beacon/" + path);
+
+    for (Response response : List.of(registry, server)) {
+      assertEquals(200, response.getStatusCode(), response.asString());
+      assertEquals(3, response.jsonPath().getInt("responseSummary.numTotalResults"));
+      assertTrue(response.jsonPath().getBoolean("responseSummary.exists"), response.asString());
+    }
+  }
+
+  @Test
+  void callerGetsTheRoundingOfTheWeakestLevelOnAnyTableTheQuestionReads() {
+    Map<Privileges, Username> pure =
+        Map.of(Privileges.RANGE, RANGE_USER, Privileges.AGGREGATOR, AGGREGATOR_USER);
+    List<String> queries =
+        List.of(
+            ask(V_ROUNDING),
+            "filters=" + ICD_A00,
+            "filters=" + ROLE_CASE,
+            ask(V1) + "&filters=ICD10:G30");
+    for (Privileges level : pure.keySet()) {
+      for (String custom : List.of(roleWithout(T_RESOURCES), ROLE_ENTITY_TABLES)) {
+        memberOf(MIXED_USER, level.toString());
+        memberOf(MIXED_USER, custom);
+        for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
+          for (String query : queries) {
+            assertEquals(
+                answer(pure.get(level), entry, query),
+                answer(MIXED_USER, entry, query),
+                level + " " + custom + " " + entry + " " + query);
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void schemaThatOnlyLooksLikeTheBetaIsSkippedOnTheWholeServerAndNamesWhatIsMissing() {
+    Response server =
+        given()
+            .sessionId(sessionOf(ADMIN_USER))
+            .when()
+            .get("/api/beacon/individuals?" + ask(V_SERVER));
+    Response serverBiosamples =
+        given().sessionId(sessionOf(ADMIN_USER)).when().get("/api/beacon/biosamples");
+    Response alone = get(ADMIN_USER, SCHEMA_ODD, INDIVIDUALS + "?" + ask(V1));
+
+    assertAnswer(server, Map.of(DS_A, 1), 1);
+    assertEquals(200, serverBiosamples.getStatusCode(), serverBiosamples.asString());
+    assertEquals(400, alone.getStatusCode());
+    assertTrue(alone.asString().contains("included in resources"), alone.asString());
   }
 
   @Test

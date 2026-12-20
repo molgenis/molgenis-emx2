@@ -1,5 +1,6 @@
 package org.molgenis.emx2.utils;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -8,41 +9,14 @@ import java.util.regex.Pattern;
 /** The one form in which a variant is stored and asked for, shared by the VCF import and Beacon. */
 public final class VariantForm {
 
-  /** A variant with the position of its first base, as in a VCF file. */
-  public record Shortest(long position, String ref, String alt) {}
-
-  private VariantForm() {
-    // hide constructor
-  }
-
-  /**
-   * Removes the shared end, then the shared start, keeping one base in each allele, and moves the
-   * position. Bases are in upper case.
-   */
-  public static Shortest shortest(long position, String ref, String alt) {
-    String upperRef = ref.toUpperCase();
-    String upperAlt = alt.toUpperCase();
-    int end = 0;
-    int shorter = Math.min(upperRef.length(), upperAlt.length());
-    while (end < shorter - 1
-        && upperRef.charAt(upperRef.length() - 1 - end)
-            == upperAlt.charAt(upperAlt.length() - 1 - end)) {
-      end++;
-    }
-    String ref1 = upperRef.substring(0, upperRef.length() - end);
-    String alt1 = upperAlt.substring(0, upperAlt.length() - end);
-    int start = 0;
-    while (start < Math.min(ref1.length(), alt1.length()) - 1
-        && ref1.charAt(start) == alt1.charAt(start)) {
-      start++;
-    }
-    return new Shortest(position + start, ref1.substring(start), alt1.substring(start));
-  }
-
   private static final String MITOCHONDRIAL = "MT";
   private static final String REFSEQ_PREFIX = "refseq:";
   private static final Pattern REFSEQ = Pattern.compile("NC_(\\d{6})\\.(\\d+)");
-  private static final Pattern GRCH38_NAME = Pattern.compile("(?i)GRCh38(\\.p\\d+)?|hg38");
+
+  /** GRCh38 and its patch releases, as stored in the genome accessions. */
+  public static final String GRCH38_RELEASES = "GRCh38(\\.p[0-9]+)?";
+
+  private static final Pattern GRCH38_NAME = Pattern.compile("(?i)" + GRCH38_RELEASES + "|hg38");
   private static final Pattern ACCESSION = Pattern.compile("(GC[AF])_000001405\\.(\\d+)");
   private static final int FIRST_GCA_GRCH38 = 15;
   private static final int FIRST_GCF_GRCH38 = 26;
@@ -76,6 +50,37 @@ public final class VariantForm {
           Map.entry("Y", "NC_000024.10"),
           Map.entry(MITOCHONDRIAL, "NC_012920.1"));
 
+  /** A variant with the position of its first base, as in a VCF file. */
+  public record Shortest(long position, String ref, String alt) {}
+
+  private VariantForm() {
+    // hide constructor
+  }
+
+  /**
+   * Removes the shared end, then the shared start, keeping one base in each allele, and moves the
+   * position. Bases are in upper case.
+   */
+  public static Shortest shortest(long position, String ref, String alt) {
+    String upperRef = ref.toUpperCase();
+    String upperAlt = alt.toUpperCase();
+    int end = 0;
+    int shorter = Math.min(upperRef.length(), upperAlt.length());
+    while (end < shorter - 1
+        && upperRef.charAt(upperRef.length() - 1 - end)
+            == upperAlt.charAt(upperAlt.length() - 1 - end)) {
+      end++;
+    }
+    String ref1 = upperRef.substring(0, upperRef.length() - end);
+    String alt1 = upperAlt.substring(0, upperAlt.length() - end);
+    int start = 0;
+    while (start < Math.min(ref1.length(), alt1.length()) - 1
+        && ref1.charAt(start) == alt1.charAt(start)) {
+      start++;
+    }
+    return new Shortest(position + start, ref1.substring(start), alt1.substring(start));
+  }
+
   /**
    * The name of a chromosome in our list: without the prefix chr, so chr19 and 19 are the same, MT
    * for chrM, M, chrMT and MT, and the plain name for the RefSeq id of GRCh38, with or without the
@@ -88,10 +93,13 @@ public final class VariantForm {
         return entry.getKey();
       }
     }
-    name = name.replaceFirst("^(?i)chr", "");
-    return "M".equalsIgnoreCase(name) || MITOCHONDRIAL.equalsIgnoreCase(name)
-        ? MITOCHONDRIAL
-        : name;
+    name = name.replaceFirst("^(?i)chr", "").toUpperCase(Locale.ROOT);
+    return "M".equals(name) ? MITOCHONDRIAL : name;
+  }
+
+  /** Whether a contig is 1 to 22, X, Y or MT after cleaning, in any of the accepted forms. */
+  public static boolean isListed(String contig) {
+    return REFSEQ_GRCH38.containsKey(chromosome(contig));
   }
 
   /**
@@ -133,8 +141,12 @@ public final class VariantForm {
   }
 
   private static String withoutRefSeqPrefix(String contig) {
-    return contig.regionMatches(true, 0, REFSEQ_PREFIX, 0, REFSEQ_PREFIX.length())
-        ? contig.substring(REFSEQ_PREFIX.length())
-        : contig;
+    String name =
+        contig.regionMatches(true, 0, REFSEQ_PREFIX, 0, REFSEQ_PREFIX.length())
+            ? contig.substring(REFSEQ_PREFIX.length())
+            : contig;
+    return REFSEQ.matcher(name.toUpperCase(Locale.ROOT)).matches()
+        ? name.toUpperCase(Locale.ROOT)
+        : name;
   }
 }

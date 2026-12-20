@@ -81,8 +81,9 @@ final class VcfBuild {
   }
 
   /**
-   * Refuses a file or request that names another build, and a file that does not say GRCh38 while
-   * the request does not either.
+   * Refuses a header or request that names another build. Returns whether the header or the request
+   * says GRCh38. A file that does not say so is refused by {@link #requireSaid} once the records
+   * are read, because a record can say it with a RefSeq id.
    */
   static boolean headerSaysGrch38(VCFHeader header, String assemblyParameter) {
     boolean says38 = false;

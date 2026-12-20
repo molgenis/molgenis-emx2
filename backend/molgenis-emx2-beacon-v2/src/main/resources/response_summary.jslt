@@ -1,4 +1,4 @@
 {
-        "exists": size(.resultSets) > 0,
+        "exists": size(.resultSets) > 0 or number(.numTotalResults, 0) > 0,
         "numTotalResults": number(.numTotalResults)
 }

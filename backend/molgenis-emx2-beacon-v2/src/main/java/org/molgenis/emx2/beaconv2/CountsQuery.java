@@ -1,12 +1,7 @@
 package org.molgenis.emx2.beaconv2;
 
-import static org.molgenis.emx2.FilterBean.f;
-import static org.molgenis.emx2.Operator.EQUALS;
-import static org.molgenis.emx2.SelectColumn.s;
+import static java.util.Objects.requireNonNull;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -18,6 +13,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
@@ -29,6 +25,9 @@ import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.beaconv2.CountsQuestion.Diagnosis;
 import org.molgenis.emx2.beaconv2.CountsQuestion.Variant;
+import org.molgenis.emx2.utils.VariantForm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Answers a {@link CountsQuestion} on a registry of the patient registry beta. The server reads the
@@ -47,9 +46,27 @@ final class CountsQuery {
   private static final String DISEASES = "Disease history";
   private static final String ID = "id";
   private static final String DATASET = "ds";
-  private static final String GRCH38 = "^GRCh38([.]p[0-9]+)*$";
+  private static final String GRCH38 = "^" + VariantForm.GRCH38_RELEASES + "$";
+  private static final Logger logger = LoggerFactory.getLogger(CountsQuery.class);
   private static final String ONTOLOGY_CODE = "d.\"code\"";
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final Map<String, List<String>> COLUMNS_READ =
+      Map.of(
+          INDIVIDUALS, List.of(ID, "included in resources", "subpopulations"),
+          SAMPLES, List.of(ID, "individuals", "included in resources"),
+          OBSERVED,
+              List.of(
+                  "individual",
+                  "sample",
+                  "chromosome",
+                  "start position",
+                  "reference allele",
+                  "alternate allele",
+                  "genomic assembly id",
+                  "filter"),
+          SUBPOPULATIONS, List.of("resource", "name", "cohort role"),
+          CLINICAL, List.of(ID, "individuals"),
+          DISEASES, List.of("part of clinical observation", "clinical diagnosis"));
+  private static final List<String> ONTOLOGY_COLUMNS_READ = List.of("name", "code", "codesystem");
 
   /** Ids per dataset, and the ids that count in total, which includes those in no dataset. */
   record Matches(Map<String, List<String>> byDataset, List<String> all) {
@@ -63,8 +80,8 @@ final class CountsQuery {
   private final Map<String, Object> parameters = new HashMap<>();
 
   CountsQuery(Schema schema, CountsQuestion question) {
-    this.schema = schema;
-    this.question = question;
+    this.schema = requireNonNull(schema);
+    this.question = requireNonNull(question);
   }
 
   static boolean isBeta(Schema schema) {
@@ -94,6 +111,38 @@ final class CountsQuery {
                 + name
                 + "'");
       }
+      Optional<String> missing = missingColumn(name, metadata);
+      if (missing.isPresent()) {
+        return missing;
+      }
+    }
+    return Optional.empty();
+  }
+
+  private Optional<String> missingColumn(String name, TableMetadata metadata) {
+    List<String> required = COLUMNS_READ.getOrDefault(name, List.of());
+    for (String column : required) {
+      if (metadata.getColumn(column) == null) {
+        return Optional.of("table '" + name + "' has no column '" + column + "'");
+      }
+    }
+    if (DISEASES.equals(name)) {
+      return missingOntologyColumn(metadata.getColumn("clinical diagnosis"));
+    }
+    return Optional.empty();
+  }
+
+  private Optional<String> missingOntologyColumn(Column diagnosis) {
+    try {
+      TableMetadata ontology = diagnosis.getRefTable();
+      for (String column : ONTOLOGY_COLUMNS_READ) {
+        if (ontology.getColumn(column) == null) {
+          return Optional.of(
+              "ontology table '" + ontology.getTableName() + "' has no column '" + column + "'");
+        }
+      }
+    } catch (MolgenisException e) {
+      return Optional.of("the ontology of 'clinical diagnosis' cannot be found: " + e.getMessage());
     }
     return Optional.empty();
   }
@@ -126,12 +175,15 @@ final class CountsQuery {
     database.tx(
         tx -> {
           Username activeUser = tx.getActiveUsername();
+          tx.becomeAdmin();
           try {
-            tx.becomeAdmin();
             rows.set(tx.getSchema(schemaName).retrieveSql(sql, parameters));
-          } finally {
-            tx.setActiveUser(activeUser);
+          } catch (RuntimeException e) {
+            logger.error(
+                "Counting question on schema {} failed: {}", schemaName, e.getMessage(), e);
+            throw e;
           }
+          tx.setActiveUser(activeUser);
         });
     return matches(rows.get());
   }
@@ -152,17 +204,17 @@ final class CountsQuery {
     return new Matches(lists, List.copyOf(all));
   }
 
-  /** The number of ids that the caller may see, rounded as the caller's role requires. */
+  /**
+   * The number of ids as the weakest level of the caller on the tables that the question reads
+   * shows it. Counting under one table's level would leak when another table is weaker.
+   */
   int count(List<String> ids) {
-    Table table =
-        schema.getTable(question.entryType() == EntryType.INDIVIDUALS ? INDIVIDUALS : SAMPLES);
-    String json = table.agg(s("count")).where(f(ID, EQUALS, ids.toArray())).retrieveJSON();
-    try {
-      JsonNode aggregate = MAPPER.readTree(json).elements().next();
-      return aggregate.get("count").asInt();
-    } catch (IOException e) {
-      throw new MolgenisException("Could not read the count: " + json, e);
+    List<AggregateLevel> levels = new ArrayList<>();
+    for (String name : tablesRead()) {
+      levels.add(
+          PermissionEvaluator.getAggregateLevel(schema, schema.getTable(name).getMetadata()));
     }
+    return AggregateLevel.weakest(levels).round(ids.size());
   }
 
   private String sql() {
