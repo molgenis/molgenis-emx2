@@ -3,7 +3,7 @@ EMX2 supports Redhat and Ubuntu based installations.
 
 ## Requirements
 - Java ≥ 21
-- Postgresql 15
+- Postgresql 18
 
 ### Java
 Installing Java for Redhat or Ubuntu can be done with the instructions below:
@@ -25,7 +25,7 @@ sudo yum install java-21-openjdk-headless
 
 ### Postgresql 
 
-Molgenis EMX2 depends on Postgresql 15. Please see https://www.postgresql.org/download/ for your supported OS version. 
+Molgenis EMX2 depends on Postgresql 18. Please see https://www.postgresql.org/download/ for your supported OS version. 
 For Redhat and Ubuntu you can use below information:
 
 <!-- tabs:start -->
@@ -39,7 +39,7 @@ sudo sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresq
 
 sudo apt update
 
-sudo apt install postgresql-15 postgresql-contrib-15 postgresql-client-15
+sudo apt install postgresql-18 postgresql-contrib-18 postgresql-client-18
 ```
 
 #### **Redhat (yum)**
@@ -49,11 +49,11 @@ sudo dnf install -y https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-
 
 sudo dnf -qy module disable postgresql
 
-sudo dnf install -y postgresql15-server postgresql15-contrib
+sudo dnf install -y postgresql18-server postgresql18-contrib
 
-sudo /usr/pgsql-15/bin/postgresql-15-setup initdb
-sudo systemctl enable postgresql-15
-sudo systemctl start postgresql-15
+sudo /usr/pgsql-18/bin/postgresql-18-setup initdb
+sudo systemctl enable postgresql-18
+sudo systemctl start postgresql-18
 ```
 <!-- tabs:end -->
 

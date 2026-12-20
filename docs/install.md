@@ -36,7 +36,7 @@ Note:
 
 Prerequisites:
 * Java version 21
-* PostgreSQL version 15
+* PostgreSQL version 18
 
 Steps:
 * Download a molgenis-emx2-version-all.jar file from [releases](https://github.com/molgenis/molgenis-emx2/releases).
