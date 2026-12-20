@@ -16,7 +16,6 @@ public class PostProcessProfiles extends StdConverter<Profiles, Profiles> {
     profiles.setProfileTagsList(csvStringToList(profiles.getProfileTags()));
     profiles.setDemoDataList(csvStringToList(profiles.getDemoData()));
     profiles.setSettingsList(csvStringToList(profiles.getSettings()));
-    profiles.setOmitOntologyTagsList(csvStringToList(profiles.getOmitOntologyTags()));
     return profiles;
   }
 

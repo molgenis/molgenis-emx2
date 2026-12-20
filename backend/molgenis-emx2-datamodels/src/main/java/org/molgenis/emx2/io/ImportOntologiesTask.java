@@ -10,8 +10,10 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.datamodels.profiles.PostProcessProfiles;
 import org.molgenis.emx2.io.emx2.Emx2;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
@@ -26,19 +28,19 @@ import org.molgenis.emx2.tasks.Task;
 public class ImportOntologiesTask extends Task {
 
   static final String CSV_CHECKSUM_SETTING = "mg_csv_checksum";
-  static final String TAGS = "tags";
   private static final String NAME = "name";
   private static final String PARENT = "parent";
+  private static final String PROFILES = "profiles";
 
   private final Schema schema;
   private final TableStore store;
   private final String ontologyLocation;
   private final String semanticsLocation;
-  private final List<String> omitTags;
+  private final Set<String> profileTags;
 
   public ImportOntologiesTask(
       Schema schema, TableStore store, String ontologyLocation, String semanticsLocation) {
-    this(schema, store, ontologyLocation, semanticsLocation, List.of());
+    this(schema, store, ontologyLocation, semanticsLocation, Set.of());
   }
 
   public ImportOntologiesTask(
@@ -46,13 +48,13 @@ public class ImportOntologiesTask extends Task {
       TableStore store,
       String ontologyLocation,
       String semanticsLocation,
-      Collection<String> omitTags) {
+      Collection<String> profileTags) {
     super("Import ontologies from profile");
     this.schema = schema;
     this.store = store;
     this.ontologyLocation = ontologyLocation;
     this.semanticsLocation = semanticsLocation;
-    this.omitTags = omitTags.stream().sorted().toList();
+    this.profileTags = Set.copyOf(profileTags);
   }
 
   @Override
@@ -71,24 +73,19 @@ public class ImportOntologiesTask extends Task {
       }
       String csvPath = ontologyLocation + "/" + tableName + ".csv";
       String plainChecksum = computeClasspathResourceChecksum(csvPath);
-      boolean filtered =
-          !omitTags.isEmpty() && table.getMetadata().getTableType().equals(TableType.ONTOLOGIES);
-      List<Row> keptRows = filtered ? rowsWithoutOmittedTerms(tableName) : null;
-      String newChecksum = keptRows == null ? plainChecksum : omitChecksum(plainChecksum);
+      List<Row> rows = ontologyRowsWithProfiles(table, tableName);
+      Set<String> leftOut = rows == null ? Set.of() : termsLeftOut(rows);
+      String newChecksum =
+          leftOut.isEmpty() ? plainChecksum : leftOutChecksum(plainChecksum, leftOut);
       String storedChecksum = table.getMetadata().getSetting(CSV_CHECKSUM_SETTING);
       if (Objects.equals(storedChecksum, newChecksum)
           || Objects.equals(storedChecksum, plainChecksum)) {
         this.addSubTask("Ontology " + tableName + ": up to date, skipped").setSkipped();
         continue;
       }
-      TableStore source = store;
-      if (keptRows != null) {
-        source = new InMemoryTableStore();
-        List<String> columns =
-            keptRows.isEmpty() ? List.of() : List.copyOf(keptRows.get(0).getColumnNames());
-        source.writeTable(tableName, columns, keptRows);
-      }
-      ImportTableTask importTableTask = new ImportTableTask(source, table, false);
+      ImportTableTask importTableTask =
+          new ImportTableTask(
+              rows == null ? store : storeWithoutLeftOut(tableName, rows, leftOut), table, false);
       this.addSubTask(importTableTask);
       importTableTask.run();
       // checksum is persisted within the outer transaction in ImportProfileTask.run();
@@ -98,42 +95,58 @@ public class ImportOntologiesTask extends Task {
     }
   }
 
-  /** Returns the rows that load, or null when the table omits no term. */
+  /** Returns the rows of an ontology file that has a profiles column, otherwise null. */
   @Nullable
-  private List<Row> rowsWithoutOmittedTerms(String tableName) {
-    List<Row> rows = new ArrayList<>();
-    for (Row row : store.readTable(tableName)) {
-      if (!row.containsName(TAGS)) {
-        return null;
-      }
-      rows.add(row);
+  private List<Row> ontologyRowsWithProfiles(Table table, String tableName) {
+    if (!table.getMetadata().getTableType().equals(TableType.ONTOLOGIES)) {
+      return null;
     }
-    Set<String> omittedNames = new HashSet<>();
+    Iterator<Row> first = store.readTable(tableName).iterator();
+    if (!first.hasNext() || !first.next().containsName(PROFILES)) {
+      return null;
+    }
+    List<Row> rows = new ArrayList<>();
+    store.readTable(tableName).forEach(rows::add);
+    return rows;
+  }
+
+  private Set<String> termsLeftOut(List<Row> rows) {
+    Set<String> leftOut = new HashSet<>();
     boolean grew = true;
     while (grew) {
       grew = false;
       for (Row row : rows) {
-        if ((hasOmittedTag(row) || omittedNames.contains(row.getString(PARENT)))
-            && omittedNames.add(row.getString(NAME))) {
+        if ((isNotForProfile(row) || leftOut.contains(row.getString(PARENT)))
+            && leftOut.add(row.getString(NAME))) {
           grew = true;
         }
       }
     }
-    return omittedNames.isEmpty()
-        ? null
-        : rows.stream().filter(row -> !omittedNames.contains(row.getString(NAME))).toList();
+    return leftOut;
   }
 
-  private boolean hasOmittedTag(Row row) {
-    String[] tags = row.getStringArray(TAGS);
-    return tags != null && Arrays.stream(tags).anyMatch(omitTags::contains);
+  private boolean isNotForProfile(Row row) {
+    List<String> profiles = PostProcessProfiles.csvStringToList(row.getString(PROFILES));
+    return !profileTags.isEmpty()
+        && !profiles.isEmpty()
+        && profiles.stream().noneMatch(profileTags::contains);
   }
 
-  private String omitChecksum(String plainChecksum) {
+  private TableStore storeWithoutLeftOut(String tableName, List<Row> rows, Set<String> leftOut) {
+    List<Row> kept = rows.stream().filter(row -> !leftOut.contains(row.getString(NAME))).toList();
+    kept.forEach(row -> row.clear(PROFILES));
+    TableStore source = new InMemoryTableStore();
+    Set<String> columns = new LinkedHashSet<>();
+    kept.forEach(row -> columns.addAll(row.getColumnNames()));
+    source.writeTable(tableName, List.copyOf(columns), kept);
+    return source;
+  }
+
+  private String leftOutChecksum(String plainChecksum, Set<String> leftOut) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      return HexFormat.of()
-          .formatHex(digest.digest((plainChecksum + omitTags).getBytes(StandardCharsets.UTF_8)));
+      String input = plainChecksum + leftOut.stream().sorted().collect(Collectors.joining("\n"));
+      return HexFormat.of().formatHex(digest.digest(input.getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException e) {
       throw new MolgenisException("Checksum computation failed: " + e.getMessage(), e);
     }

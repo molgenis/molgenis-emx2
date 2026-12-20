@@ -1,22 +1,21 @@
 package org.molgenis.emx2.io;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.util.*;
 import java.util.function.Function;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.datamodels.profiles.CreateSchemas;
 import org.molgenis.emx2.datamodels.profiles.Profiles;
-import org.molgenis.emx2.datamodels.profiles.ResourceListing;
 import org.molgenis.emx2.datamodels.profiles.SchemaFromProfile;
-import org.molgenis.emx2.io.readers.CsvTableReader;
+import org.molgenis.emx2.io.emx2.Emx2;
+import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.io.tablestore.TableStoreForCsvFilesClasspath;
 import org.molgenis.emx2.tasks.Task;
 
 public class ImportProfileTask extends Task {
 
+  private static final String CATALOGUE_ONTOLOGIES = "CatalogueOntologies";
+  private static final String REF_SCHEMA = "refSchema";
   private static final String ONTOLOGY_LOCATION = "/_ontologies";
   private static final String ONTOLOGY_SEMANTICS_LOCATION = ONTOLOGY_LOCATION + "/_semantics.csv";
 
@@ -52,58 +51,12 @@ public class ImportProfileTask extends Task {
   public void run() {
     this.start();
     try {
-      checkOmitOntologyTags();
       runCreateSchemaTransaction();
       runOntologyTransaction();
       runDemoDataTransaction();
       this.complete();
     } catch (Exception e) {
       this.completeWithError("ImportProfileTask failed: " + e.getMessage());
-    }
-  }
-
-  private void checkOmitOntologyTags() {
-    Set<String> unknownTags =
-        new LinkedHashSet<>(
-            new SchemaFromProfile(configLocation).getProfiles().getOmitOntologyTagsList());
-    if (unknownTags.isEmpty()) {
-      return;
-    }
-    unknownTags.removeAll(tagsInOntologyFiles());
-    if (!unknownTags.isEmpty()) {
-      throw new MolgenisException(
-          "Profile " + configLocation + " omits tags that no ontology term has: " + unknownTags);
-    }
-  }
-
-  private Set<String> tagsInOntologyFiles() {
-    Set<String> tags = new HashSet<>();
-    try {
-      for (String file : new ResourceListing().retrieve(ONTOLOGY_LOCATION)) {
-        if (file.endsWith(".csv") && !file.startsWith("_")) {
-          collectTags(ONTOLOGY_LOCATION + "/" + file, tags);
-        }
-      }
-    } catch (Exception e) {
-      throw new MolgenisException("Reading ontology tags failed: " + e.getMessage(), e);
-    }
-    return tags;
-  }
-
-  private void collectTags(String csvPath, Set<String> tags) throws IOException {
-    try (Reader reader =
-        new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream(csvPath)))) {
-      Iterator<Row> rows = CsvTableReader.read(reader).iterator();
-      while (rows.hasNext()) {
-        Row row = rows.next();
-        if (!row.containsName(ImportOntologiesTask.TAGS)) {
-          return;
-        }
-        String[] rowTags = row.getStringArray(ImportOntologiesTask.TAGS);
-        if (rowTags != null) {
-          tags.addAll(Arrays.asList(rowTags));
-        }
-      }
     }
   }
 
@@ -163,7 +116,7 @@ public class ImportProfileTask extends Task {
     // create the schema using the selected profile tags within the big model
     SchemaMetadata schemaMetadata;
     try {
-      schemaMetadata = schemaFromProfile.create();
+      schemaMetadata = Emx2.fromRowList(pointToOntologySchema(schemaFromProfile.createRows(true)));
     } catch (Exception e) {
       throw new MolgenisException("Failed to create schema from profile: " + e.getMessage(), e);
     }
@@ -186,7 +139,8 @@ public class ImportProfileTask extends Task {
 
     if (profiles.getAdditionalFixedSchemaModel() != null) {
       String fixedModelPath = profiles.getAdditionalFixedSchemaModel();
-      TableStore fixedModelStore = new TableStoreForCsvFilesClasspath(fixedModelPath);
+      TableStore fixedModelStore =
+          pointToOntologySchema(new TableStoreForCsvFilesClasspath(fixedModelPath));
       Task importSchemaTask = new ImportSchemaTask(fixedModelStore, ontologySchema, false);
       importSchemaTask.setDescription("Import additional EMX into the ontology schema");
       parentTask.addSubTask(importSchemaTask);
@@ -230,7 +184,7 @@ public class ImportProfileTask extends Task {
             store,
             ONTOLOGY_LOCATION,
             ONTOLOGY_SEMANTICS_LOCATION,
-            profiles.getOmitOntologyTagsList());
+            profiles.getProfileTagsList());
     parentTask.addSubTask(ontologyTask);
     ontologyTask.run();
   }
@@ -273,6 +227,36 @@ public class ImportProfileTask extends Task {
     String[] tablesToUpdateArr = new String[tablesToUpdate.size()];
     tablesToUpdate.toArray(tablesToUpdateArr);
     return tablesToUpdateArr;
+  }
+
+  private boolean hasOwnOntologySchema() {
+    String name = profiles.getOntologiesToFixedSchema();
+    return name != null && !CATALOGUE_ONTOLOGIES.equals(name);
+  }
+
+  private List<Row> pointToOntologySchema(List<Row> modelRows) {
+    if (hasOwnOntologySchema()) {
+      for (Row row : modelRows) {
+        if (CATALOGUE_ONTOLOGIES.equals(row.getString(REF_SCHEMA))) {
+          row.setString(REF_SCHEMA, profiles.getOntologiesToFixedSchema());
+        }
+      }
+    }
+    return modelRows;
+  }
+
+  private TableStore pointToOntologySchema(TableStore modelStore) {
+    if (!hasOwnOntologySchema() || !modelStore.containsTable(Emx2.MOLGENIS_TABLE)) {
+      return modelStore;
+    }
+    List<Row> rows = new ArrayList<>();
+    modelStore.readTable(Emx2.MOLGENIS_TABLE).forEach(rows::add);
+    TableStore copy = new InMemoryTableStore();
+    copy.writeTable(
+        Emx2.MOLGENIS_TABLE,
+        rows.isEmpty() ? List.of() : List.copyOf(rows.get(0).getColumnNames()),
+        pointToOntologySchema(rows));
+    return copy;
   }
 
   private Schema createSchema(String schema, Database db) {

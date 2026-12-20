@@ -1,9 +1,0 @@
----
-name: TestOmitOntologyTagsCollection
-description: "Test profile for omitOntologyTags"
-
-profileTags: Petstore
-
-ontologiesToFixedSchema: TestOmitOntologyTags_ontologies
-additionalFixedSchemaModel: TestOmitOntologyTags
-omitOntologyTags: collection
