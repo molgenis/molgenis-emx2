@@ -15,6 +15,7 @@ import io.javalin.json.JavalinJackson;
 import io.prometheus.metrics.instrumentation.jvm.JvmMetrics;
 import io.swagger.util.Yaml;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.servers.Server;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
@@ -225,7 +226,8 @@ public class MolgenisWebservice {
     String matomoUrl =
         (String) EnvironmentProperty.getParameter(MATOMO_URL_ENV, null, ColumnType.STRING);
     if (matomoUrl != null) {
-      app.before(MatomoTrackingService.fromEnvironment(hostUrl.toString())::track);
+      app.before(
+          MatomoTrackingService.fromEnvironment(URIUtils.extractHost(hostUrl.toString()))::track);
     }
   }
 
@@ -290,17 +292,25 @@ public class MolgenisWebservice {
   private static String listSchemas(Context ctx) {
     StringBuilder result = new StringBuilder();
     result.append("Schema independent API:");
+    String base = ctx.contextPath();
     result.append(
-        "graphql: <a href=\"/api/graphql/\">/api/graphql    </a> <a href=\"/api/playground.html?schema=/api/graphql\">playground</a>");
+        "graphql: <a href=\"%1$s/api/graphql/\">/api/graphql    </a> <a href=\"%1$s/api/playground.html?schema=%1$s/api/graphql\">playground</a>"
+            .formatted(base));
 
     result.append("<p/>Schema APIs:<ul>");
     for (String name : APPLICATION_CACHE.getDatabaseForUser(ctx).getSchemaNames()) {
       result.append("<li>").append(name);
-      result.append(" <a href=\"/" + name + "/api/openapi\">openapi</a>");
+      result.append(" <a href=\"" + base + "/" + name + "/api/openapi\">openapi</a>");
       result.append(
-          " graphql: <a href=\"/"
+          " graphql: <a href=\""
+              + base
+              + "/"
               + name
-              + "/graphql\">endpoint</a> <a href=\"/api/playground.html?schema=/"
+              + "/graphql\">endpoint</a> <a href=\""
+              + base
+              + "/api/playground.html?schema="
+              + base
+              + "/"
               + name
               + "/graphql\">playground</a>");
       result.append("</li>");
@@ -316,6 +326,9 @@ public class MolgenisWebservice {
       throw new MolgenisException("Schema is null");
     }
     OpenAPI api = OpenApiYamlGenerator.createOpenApi(schema.getMetadata());
+    if (!ctx.contextPath().isEmpty()) {
+      api.addServersItem(new Server().url(ctx.contextPath()));
+    }
     ctx.status(200);
     ctx.contentType(ACCEPT_YAML);
     ctx.result(

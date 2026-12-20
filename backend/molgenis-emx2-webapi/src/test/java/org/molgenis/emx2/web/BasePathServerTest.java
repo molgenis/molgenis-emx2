@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.molgenis.emx2.Constants.MOLGENIS_METRICS_ENABLED;
 import static org.molgenis.emx2.Constants.MOLGENIS_OIDC_CLIENT_ID;
 import static org.molgenis.emx2.Constants.MOLGENIS_OIDC_CLIENT_SECRET;
 import static org.molgenis.emx2.Constants.MOLGENIS_OIDC_DISCOVERY_URI;
@@ -46,7 +47,9 @@ class BasePathServerTest {
   private static final String SIGNIN =
       "{\"query\":\"mutation{signin(email:\\\"BasePathServerTest\\\",password:\\\"testtest\\\"){message}}\"}";
 
-  @SystemStub private static EnvironmentVariables env = new EnvironmentVariables();
+  @SystemStub
+  private static EnvironmentVariables env =
+      new EnvironmentVariables(MOLGENIS_METRICS_ENABLED, Boolean.TRUE.toString());
 
   private static MolgenisWebservice service;
   private static MolgenisWebservice rootService;
@@ -72,6 +75,8 @@ class BasePathServerTest {
     service.stop();
     rootService.stop();
     MolgenisWebservice.hostUrl = hostUrlBefore;
+    env.remove(MOLGENIS_SERVICE_URL);
+    MolgenisWebservice.oidcController.reloadConfig();
   }
 
   private static RequestSpecification http(int port) {

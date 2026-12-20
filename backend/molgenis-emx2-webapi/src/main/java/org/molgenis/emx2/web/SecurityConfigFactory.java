@@ -17,6 +17,8 @@ import org.pac4j.oidc.config.OidcConfiguration;
 
 public class SecurityConfigFactory {
 
+  private static final String DEFAULT_CALLBACK_URL = "http://localhost:8080";
+
   private final String oidcClientSecret =
       (String)
           EnvironmentProperty.getParameter(Constants.MOLGENIS_OIDC_CLIENT_SECRET, null, STRING);
@@ -31,9 +33,19 @@ public class SecurityConfigFactory {
               "https://auth1.molgenis.net/realms/Molgenis/.well-known/openid-configuration",
               STRING);
   private String callbackUrl =
-      (String)
-          EnvironmentProperty.getParameter(
-              Constants.MOLGENIS_OIDC_CALLBACK_URL, "http://localhost:8080", STRING);
+      firstNotBlank(
+          (String)
+              EnvironmentProperty.getParameter(Constants.MOLGENIS_OIDC_CALLBACK_URL, null, STRING),
+          (String) EnvironmentProperty.getParameter(Constants.MOLGENIS_SERVICE_URL, null, STRING));
+
+  private static String firstNotBlank(String... values) {
+    for (String value : values) {
+      if (value != null && !value.isBlank()) {
+        return value;
+      }
+    }
+    return DEFAULT_CALLBACK_URL;
+  }
 
   private Boolean unsignedToken =
       (Boolean)

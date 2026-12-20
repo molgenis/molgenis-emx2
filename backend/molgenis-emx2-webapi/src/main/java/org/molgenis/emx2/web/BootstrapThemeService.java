@@ -27,6 +27,7 @@ import sass.embedded_protocol.EmbeddedSass;
 public final class BootstrapThemeService {
   private static final String HEX_WEBCOLOR_PATTERN = "^#([a-fA-F0-9]{6}|[a-fA-F0-9]{3})$";
   private static final Pattern pattern = Pattern.compile(HEX_WEBCOLOR_PATTERN);
+  private static final String BASE_PATH = "basePath";
   private static Map<String, String> cache = new LinkedHashMap<>();
 
   private BootstrapThemeService() {
@@ -46,6 +47,7 @@ public final class BootstrapThemeService {
 
     // then override with url query, if any
     params.putAll(splitQuery(ctx.queryString()));
+    params.put(BASE_PATH, ctx.contextPath());
 
     // see if we have it cached, otherwise generate the css
     String key =
@@ -98,9 +100,13 @@ public final class BootstrapThemeService {
     String input =
         String.format(
             "$theme-colors:(%nprimary: %s, %nsecondary: %s%n);%n%n", primaryColor, secondaryColor);
+    String fontPath =
+        String.format(
+            "$fa-font-path: \"%s/apps/resources/webfonts\";%n", params.getOrDefault(BASE_PATH, ""));
     String useMath = "@use \"sass:math\";\n@use \"sass:list\";\n\n";
     StringBuilder cssPlusScss = new StringBuilder();
     cssPlusScss.append(useMath);
+    cssPlusScss.append(fontPath);
     cssPlusScss.append(input);
     try {
       cssPlusScss.append(getScssFileContents("theme/theme.scss"));

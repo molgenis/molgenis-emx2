@@ -18,6 +18,7 @@ import java.net.URL;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jooq.Result;
 import org.molgenis.emx2.*;
@@ -28,9 +29,18 @@ import org.molgenis.emx2.sql.SqlSchema;
 public class TaskServiceInDatabase extends TaskServiceInMemory {
   private SqlDatabase database;
   private String systemSchemaName;
-  private URL hostUrl;
+  private final Supplier<URL> hostUrl;
 
   public TaskServiceInDatabase(String systemSchemaName, URL hostUrl) {
+    this(systemSchemaName, () -> hostUrl);
+  }
+
+  /** The host url is read each time a script is retrieved, so it follows the running server. */
+  public static TaskServiceInDatabase withHostUrl(String systemSchemaName, Supplier<URL> hostUrl) {
+    return new TaskServiceInDatabase(systemSchemaName, hostUrl);
+  }
+
+  private TaskServiceInDatabase(String systemSchemaName, Supplier<URL> hostUrl) {
     this.database = new SqlDatabase(false);
     this.systemSchemaName = systemSchemaName;
     this.hostUrl = hostUrl;
@@ -102,7 +112,9 @@ public class TaskServiceInDatabase extends TaskServiceInMemory {
   public ScriptTask getScript(String scriptName) {
     SqlSchema systemSchema = database.getSchema(this.systemSchemaName);
     ScriptTask scriptTask = retrieveTaskFromDatabase(systemSchema, scriptName);
-    return scriptTask.setServerUrl(hostUrl).token(JWTgenerator.createTemporaryToken(database));
+    return scriptTask
+        .setServerUrl(hostUrl.get())
+        .token(JWTgenerator.createTemporaryToken(database));
   }
 
   private ScriptTask retrieveTaskFromDatabase(Schema systemSchema, String scriptName) {
