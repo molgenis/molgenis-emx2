@@ -30,6 +30,7 @@ class BeaconCountsTest extends ApiTestBase {
   private static final String SCHEMA_PLAIN = SCHEMA_NAME + "_plain";
   private static final String SCHEMA_LOAD = SCHEMA_NAME + "_load";
   private static final String SCHEMA_ODD = SCHEMA_NAME + "_odd";
+  private static final String SCHEMA_REGION = SCHEMA_NAME + "_region";
 
   private static final String INDIVIDUALS = "individuals";
   private static final String BIOSAMPLES = "biosamples";
@@ -102,7 +103,7 @@ class BeaconCountsTest extends ApiTestBase {
   static void setupSchemas() {
     login(ADMIN_USER, ADMIN_USER.value());
     database.becomeAdmin();
-    for (String name : List.of(SCHEMA_NAME, SCHEMA_PLAIN, SCHEMA_LOAD, SCHEMA_ODD)) {
+    for (String name : List.of(SCHEMA_NAME, SCHEMA_PLAIN, SCHEMA_LOAD, SCHEMA_ODD, SCHEMA_REGION)) {
       database.dropSchemaIfExists(name);
     }
     DataModels.Profile.PATIENT_REGISTRY_BETA
@@ -114,6 +115,10 @@ class BeaconCountsTest extends ApiTestBase {
     DataModels.Profile.PATIENT_REGISTRY
         .getImportTask(database, SCHEMA_PLAIN, SCHEMA_PLAIN, false)
         .run();
+    DataModels.Profile.PATIENT_REGISTRY_BETA
+        .getImportTask(database, SCHEMA_REGION, SCHEMA_REGION, false)
+        .run();
+    insertRegions(database.getSchema(SCHEMA_REGION));
     Schema schema = database.getSchema(SCHEMA_NAME);
     insertDatasetsAndSubpopulations(schema);
     insertDatasetRules(schema);
@@ -126,7 +131,76 @@ class BeaconCountsTest extends ApiTestBase {
     insertUsers(schema);
     insertLoadFixture(database.getSchema(SCHEMA_LOAD));
     insertPlainFixture(database.getSchema(SCHEMA_PLAIN));
+    database.getSchema(SCHEMA_PLAIN).addMember(EXISTS_USER, Privileges.EXISTS.toString());
     insertOddSchema(database.createSchema(SCHEMA_ODD));
+  }
+
+  private static void insertRegions(Schema schema) {
+    for (String dataset : List.of(DS_A, DS_B, DS_D)) {
+      schema
+          .getTable(T_RESOURCES)
+          .insert(new Row().setString(ID, dataset).setString("name", dataset));
+    }
+    place(schema, "RS1", 20100, "T", "C");
+    place(schema, "RS2", 20110, "T", "C");
+    place(schema, "RS3", 20099, "T", "C");
+    place(schema, "RS4", 20111, "T", "C");
+    diagnose(schema, "RS1", "A00 Cholera");
+    diagnose(schema, "RS2", "A01.0 Typhoid fever");
+    place(schema, "RSF", 20105, "T", "C", null, LOW_QUAL, GRCH38, "19", true);
+    place(schema, "RSG", 20105, "T", "C", null, null, "GRCh37", "19", true);
+    place(schema, "RSC", 20105, "T", "C", null, null, GRCH38, "20", true);
+    place(schema, "RSN", 20102, "T", "C", null, null, GRCH38, "19", false);
+    place(schema, "RD1", 30095, "ACGTAC", "A");
+    place(schema, "RD2", 30094, "ACGTAC", "A");
+    place(schema, "RD3", 30105, "ACG", "A");
+    place(schema, "RI1", 40105, "A", "ACC");
+    place(schema, "RI2", 40111, "A", "ACC");
+    place(schema, "RI3", 40099, "A", "ACC");
+    place(schema, "RT1", 50108, null, null, 50300L, null, GRCH38, "19", true);
+    place(schema, "RT2", 50000, null, null, 50099L, null, GRCH38, "19", true);
+    place(schema, "RT3", 50050, null, null, 50100L, null, GRCH38, "19", true);
+    place(schema, "RT4", 50111, null, null, 50200L, null, GRCH38, "19", true);
+    place(schema, "RT5", 50000, null, null, 50500L, null, GRCH38, "19", true);
+    place(schema, "RT6", 50095, "A", "C", 50500L, null, GRCH38, "19", true);
+  }
+
+  private static void place(Schema schema, String id, long start, String ref, String alt) {
+    place(schema, id, start, ref, alt, null, null, GRCH38, "19", true);
+  }
+
+  private static void place(
+      Schema schema,
+      String id,
+      long start,
+      String ref,
+      String alt,
+      Long stop,
+      String filter,
+      String assembly,
+      String chromosome,
+      boolean withSample) {
+    person(schema, id, List.of(withSample ? DS_A : DS_D));
+    Row row =
+        new Row()
+            .setString(INDIVIDUAL, id)
+            .setString("genomic assembly id", assembly)
+            .setString("chromosome", chromosome)
+            .setLong("start position", start);
+    if (withSample) {
+      sample(schema, "S" + id, id, DS_B);
+      row.setString(SAMPLE, "S" + id);
+    }
+    if (ref != null) {
+      row.setString("reference allele", ref).setString("alternate allele", alt);
+    }
+    if (stop != null) {
+      row.setLong("stop position", stop);
+    }
+    if (filter != null) {
+      row.setString(FILTER, filter);
+    }
+    schema.getTable(T_OBSERVED).insert(row);
   }
 
   private static void insertOddSchema(Schema schema) {
@@ -1016,9 +1090,30 @@ class BeaconCountsTest extends ApiTestBase {
 
   @Test
   void aggregatorGetsRoundedCountsAndNothingForADatasetWithoutAMatch() {
-    assertCountsFor(AGGREGATOR_USER, INDIVIDUALS, ask(V_ROUNDING), Map.of(DS_A, 10, DS_B, 12), 15);
-    assertCountsFor(AGGREGATOR_USER, BIOSAMPLES, ask(V_ROUNDING), Map.of(DS_A, 10, DS_B, 12), 15);
+    assertCountsFor(AGGREGATOR_USER, INDIVIDUALS, ask(V_ROUNDING), Map.of(DS_A, 10, DS_B, 12), 20);
+    assertCountsFor(AGGREGATOR_USER, BIOSAMPLES, ask(V_ROUNDING), Map.of(DS_A, 10, DS_B, 12), 20);
     assertCountsFor(AGGREGATOR_USER, INDIVIDUALS, ask(V_FILTERS), Map.of(DS_A, 10), 10);
+  }
+
+  @Test
+  void aLoneEndIsAnErrorOnABetaRegistryThatNamesWhatARegionNeeds() {
+    for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
+      Response response = get(ADMIN_USER, SCHEMA_REGION, entry + "?end=5");
+      assertEquals(400, response.getStatusCode(), entry + response.asString());
+      assertTrue(response.asString().contains("referenceName and start"), response.asString());
+    }
+  }
+
+  @Test
+  void userWithOnlyExistsGetsTheRightsErrorOnABetaRegistryAndTheOldAnswerOutsideIt() {
+    for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
+      Response beta = get(EXISTS_USER, SCHEMA_NAME, entry + "?requestedGranularity=count");
+      assertEquals(400, beta.getStatusCode(), entry + beta.asString());
+      assertTrue(beta.asString().contains("Range"), beta.asString());
+    }
+    Response plain = get(EXISTS_USER, SCHEMA_PLAIN, INDIVIDUALS + "?requestedGranularity=count");
+    assertEquals(200, plain.getStatusCode(), plain.asString());
+    assertEquals(0, plain.jsonPath().getInt("responseSummary.numTotalResults"));
   }
 
   @Test
@@ -1102,6 +1197,90 @@ class BeaconCountsTest extends ApiTestBase {
       Response refused = get(PARTIAL_USER, SCHEMA_NAME, askedWhenLimited.get(limited));
       assertEquals(400, refused.getStatusCode(), limited + " " + refused.asString());
       assertTrue(refused.asString().contains(limited), refused.asString());
+    }
+  }
+
+  private static void assertRegion(
+      String entry, String query, Map<String, Integer> perDataset, int total) {
+    Response response = get(ADMIN_USER, SCHEMA_REGION, entry + "?" + query);
+    assertAnswer(entry + " " + query, response, perDataset, total);
+  }
+
+  private static final String EDGES = "referenceName=19&start=20099&end=20110";
+
+  @Test
+  void aSnvCountsFromTheFirstToTheLastPositionOfTheRegionAndNotOutsideIt() {
+    Map<String, Integer> two = Map.of(DS_B, 2, DS_D, 1);
+    assertRegion(INDIVIDUALS, EDGES, two, 3);
+    assertRegion(BIOSAMPLES, EDGES, Map.of(DS_B, 2), 2);
+    assertRegion(INDIVIDUALS, "referenceName=19&start=20099&end=20100", Map.of(DS_B, 1), 1);
+    assertRegion(INDIVIDUALS, "referenceName=19&start=20109&end=20110", Map.of(DS_B, 1), 1);
+    assertRegion(INDIVIDUALS, "referenceName=chr19&start=20099&end=20110", two, 3);
+  }
+
+  @Test
+  void aDeletionThatStartsBeforeTheRegionCountsWhenItsLastBaseIsInsideIt() {
+    assertRegion(INDIVIDUALS, "referenceName=19&start=30099&end=30110", Map.of(DS_B, 2), 2);
+    assertRegion(INDIVIDUALS, "referenceName=19&start=30099&end=30100", Map.of(DS_B, 1), 1);
+  }
+
+  @Test
+  void anInsertionCoversTheBaseOfItsReferenceAllele() {
+    assertRegion(INDIVIDUALS, "referenceName=19&start=40098&end=40110", Map.of(DS_B, 2), 2);
+    assertRegion(INDIVIDUALS, "referenceName=19&start=40099&end=40110", Map.of(DS_B, 1), 1);
+  }
+
+  @Test
+  void aRowWithOnlyAStopPositionCoversUpToItAndAllelesWinOverAStopPosition() {
+    assertRegion(INDIVIDUALS, "referenceName=19&start=50099&end=50110", Map.of(DS_B, 3), 3);
+    assertRegion(BIOSAMPLES, "referenceName=19&start=50099&end=50110", Map.of(DS_B, 3), 3);
+  }
+
+  @Test
+  void aRegionQuestionKeepsToFiltersFailedCallsAssemblyAndChromosome() {
+    assertRegion(INDIVIDUALS, EDGES + "&filters=ICD10:A00", Map.of(DS_B, 1), 1);
+    assertRegion(BIOSAMPLES, EDGES + "&filters=ICD10:A00", Map.of(DS_B, 1), 1);
+    assertRegion(INDIVIDUALS, EDGES + "&filters=ICD10:A01", Map.of(DS_B, 1), 1);
+    assertRegion(INDIVIDUALS, EDGES + "&" + INCLUDE_FILTERED, Map.of(DS_B, 3, DS_D, 1), 4);
+    assertRegion(BIOSAMPLES, EDGES + "&" + INCLUDE_FILTERED, Map.of(DS_B, 3), 3);
+  }
+
+  @Test
+  void aRegionQuestionInAPostBodyCountsTheSameAsInAGet() {
+    String body =
+        """
+        {"query": {"requestParameters": {"referenceName": "19", "start": "20099",
+          "end": "20110"}, "filters": [{"id": "ICD10:A00"}]}}""";
+
+    Response response = post(ADMIN_USER, SCHEMA_REGION, INDIVIDUALS, body);
+
+    assertAnswer(response.asString(), response, Map.of(DS_B, 1), 1);
+  }
+
+  @Test
+  void aRegionQuestionThatTheCodeCannotAnswerIsAnErrorThatNamesWhatIsWrong() {
+    List<List<String>> wrongQuestions =
+        List.of(
+            List.of("referenceName=19&start=100&end=100", "start must be below end"),
+            List.of("referenceName=19&start=200&end=100", "start must be below end"),
+            List.of("referenceName=19&start=1,2&end=10", "1,2"),
+            List.of("referenceName=19&start=1&end=10,20", "10,20"),
+            List.of("referenceName=19&start=abc&end=10", "abc"),
+            List.of("referenceName=19&start=1&end=xyz", "xyz"),
+            List.of("referenceName=19&start=1&end=10&referenceBases=A&alternateBases=C", "end"),
+            List.of("referenceName=19&start=1&end=10&referenceBases=A", "end"),
+            List.of("referenceName=chromosome19&start=1&end=10", "chromosome19"),
+            List.of("referenceName=23&start=1&end=10", "23"),
+            List.of("referenceName=CM000681.2&start=1&end=10", "CM000681.2"),
+            List.of("referenceName=19&end=10", "start"));
+    for (List<String> wrong : wrongQuestions) {
+      for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
+        Response response = get(ADMIN_USER, SCHEMA_REGION, entry + "?" + wrong.get(0));
+        assertEquals(400, response.getStatusCode(), entry + " " + wrong.get(0));
+        assertTrue(
+            response.asString().contains(wrong.get(1)),
+            wrong.get(1) + " is not named in " + response.asString());
+      }
     }
   }
 

@@ -24,6 +24,7 @@ import org.molgenis.emx2.Table;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.beaconv2.CountsQuestion.Diagnosis;
+import org.molgenis.emx2.beaconv2.CountsQuestion.Region;
 import org.molgenis.emx2.beaconv2.CountsQuestion.Variant;
 import org.molgenis.emx2.utils.VariantForm;
 import org.slf4j.Logger;
@@ -96,20 +97,9 @@ final class CountsQuery {
         return Optional.of("schema " + schema.getName() + " has no table '" + name + "'");
       }
       TableMetadata metadata = table.getMetadata();
-      if (PermissionEvaluator.isRowLevelRestricted(schema, metadata)) {
-        return Optional.of("your role is limited to some rows of table '" + name + "'");
-      }
-      boolean permitted =
-          existsOnly
-              ? PermissionEvaluator.canExists(schema, metadata)
-              : PermissionEvaluator.canRange(schema, metadata);
-      if (!permitted) {
-        return Optional.of(
-            "you need at least the right "
-                + (existsOnly ? "Exists" : "Range")
-                + " on table '"
-                + name
-                + "'");
+      Optional<String> rights = rightsProblem(schema, metadata, existsOnly);
+      if (rights.isPresent()) {
+        return rights;
       }
       Optional<String> missing = missingColumn(name, metadata);
       if (missing.isPresent()) {
@@ -117,6 +107,27 @@ final class CountsQuery {
       }
     }
     return Optional.empty();
+  }
+
+  /** What stops the caller from counting this table, if anything. */
+  static Optional<String> rightsProblem(Schema schema, TableMetadata metadata, boolean existsOnly) {
+    String name = metadata.getTableName();
+    if (PermissionEvaluator.isRowLevelRestricted(schema, metadata)) {
+      return Optional.of("your role is limited to some rows of table '" + name + "'");
+    }
+    boolean permitted =
+        existsOnly
+            ? PermissionEvaluator.canExists(schema, metadata)
+            : PermissionEvaluator.canRange(schema, metadata);
+    if (permitted) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        "you need at least the right "
+            + (existsOnly ? "Exists" : "Range")
+            + " on table '"
+            + name
+            + "'");
   }
 
   private Optional<String> missingColumn(String name, TableMetadata metadata) {
@@ -156,7 +167,9 @@ final class CountsQuery {
     }
     tables.add(SAMPLES);
     tables.add(RESOURCES);
-    question.variant().ifPresent(variant -> tables.add(OBSERVED));
+    if (asksPosition()) {
+      tables.add(OBSERVED);
+    }
     if (!question.diagnoses().isEmpty()) {
       tables.add(CLINICAL);
       tables.add(DISEASES);
@@ -209,17 +222,36 @@ final class CountsQuery {
    * shows it. Counting under one table's level would leak when another table is weaker.
    */
   int count(List<String> ids) {
+    return weakestLevel().round(ids.size());
+  }
+
+  /**
+   * The total as the weakest level shows it. An Aggregator sees a dataset below the threshold as
+   * the threshold, so an exact total would give that dataset away: the total is then rounded up as
+   * for Range.
+   */
+  int total(Matches matches) {
+    AggregateLevel level = weakestLevel();
+    boolean hidesADataset =
+        level == AggregateLevel.AGGREGATOR
+            && matches.byDataset().values().stream()
+                .anyMatch(ids -> ids.size() < AggregateLevel.AGGREGATE_COUNT_THRESHOLD);
+    return (hidesADataset ? AggregateLevel.RANGE : level).round(matches.all().size());
+  }
+
+  private AggregateLevel weakestLevel() {
     List<AggregateLevel> levels = new ArrayList<>();
     for (String name : tablesRead()) {
       levels.add(
           PermissionEvaluator.getAggregateLevel(schema, schema.getTable(name).getMetadata()));
     }
-    return AggregateLevel.weakest(levels).round(ids.size());
+    return AggregateLevel.weakest(levels);
   }
 
   private String sql() {
     List<String> withs = new ArrayList<>(baseTables());
     question.variant().ifPresent(variant -> withs.add(observations(variant)));
+    question.region().ifPresent(region -> withs.add(regionObservations(region)));
     if (!question.roles().isEmpty()) {
       withs.add(personRoles());
     }
@@ -274,26 +306,46 @@ final class CountsQuery {
     return withs;
   }
 
+  private boolean asksPosition() {
+    return question.variant().isPresent() || question.region().isPresent();
+  }
+
+  private String regionObservations(Region region) {
+    parameters.put("chromosome", region.chromosome());
+    parameters.put("first", region.first());
+    parameters.put("last", region.last());
+    parameters.put("grch38", GRCH38);
+    return ("obs(person, sample) AS (SELECT DISTINCT o.\"individual\", o.\"sample\" FROM %s o"
+            + " WHERE o.\"chromosome\" = ${chromosome} AND o.\"start position\" <= ${last:long}"
+            + " AND CASE WHEN coalesce(o.\"reference allele\", '') <> ''"
+            + " THEN o.\"start position\" + length(o.\"reference allele\") - 1"
+            + " ELSE coalesce(o.\"stop position\", o.\"start position\") END >= ${first:long}"
+            + " AND o.\"genomic assembly id\" ~ ${grch38}%s)")
+        .formatted(quote(root(OBSERVED)), failedCondition());
+  }
+
+  private String failedCondition() {
+    return question.includeFiltered()
+        ? ""
+        : " AND (o.\"filter\" IS NULL OR o.\"filter\" = '' OR o.\"filter\" = 'PASS')";
+  }
+
   private String observations(Variant variant) {
     parameters.put("chromosome", variant.chromosome());
     parameters.put("position", variant.position());
     parameters.put("ref", variant.ref());
     parameters.put("alt", variant.alt());
     parameters.put("grch38", GRCH38);
-    String failed =
-        question.includeFiltered()
-            ? ""
-            : " AND (o.\"filter\" IS NULL OR o.\"filter\" = '' OR o.\"filter\" = 'PASS')";
     return ("obs(person, sample) AS (SELECT DISTINCT o.\"individual\", o.\"sample\" FROM %s o"
             + " WHERE o.\"chromosome\" = ${chromosome} AND o.\"start position\" = ${position:long}"
             + " AND o.\"reference allele\" = ${ref} AND o.\"alternate allele\" = ${alt}"
             + " AND o.\"genomic assembly id\" ~ ${grch38}%s)")
-        .formatted(quote(root(OBSERVED)), failed);
+        .formatted(quote(root(OBSERVED)), failedCondition());
   }
 
   private String candidates() {
     boolean people = question.entryType() == EntryType.INDIVIDUALS;
-    boolean variant = question.variant().isPresent();
+    boolean variant = asksPosition();
     if (people && variant) {
       return "SELECT o.person AS id, sd.ds AS ds FROM obs o LEFT JOIN sample_ds sd ON sd.sample = o.sample WHERE o.sample IS NOT NULL"
           + " UNION SELECT o.person, pd.ds FROM obs o LEFT JOIN person_ds pd ON pd.person = o.person WHERE o.sample IS NULL";

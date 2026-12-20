@@ -54,6 +54,9 @@ public class QueryEntryType {
 
     int numTotalResults;
     ArrayNode resultSets = mapper.createArrayNode();
+    if (CountsQuery.isBeta(schema)) {
+      CountsQuestion.rejectLoneEnd(beaconQuery);
+    }
     if (answersByCounting(schema)) {
       numTotalResults = queryCounts(schema, resultSets);
     } else {
@@ -62,6 +65,7 @@ public class QueryEntryType {
       if (table == null) {
         throw new MolgenisException("Table " + template.tableId() + " does not exist");
       }
+      requireCountRights(table);
       numTotalResults = queryTable(table, filterParser, resultSets);
     }
 
@@ -156,6 +160,21 @@ public class QueryEntryType {
     };
   }
 
+  private void requireCountRights(Table table) {
+    Schema schema = table.getSchema();
+    if (granularity == Granularity.RECORD
+        || granularity == Granularity.UNDEFINED
+        || !CountsQuery.isBeta(schema)) {
+      return;
+    }
+    CountsQuery.rightsProblem(schema, table.getMetadata(), granularity == Granularity.BOOLEAN)
+        .ifPresent(
+            problem -> {
+              throw new MolgenisException(
+                  "Schema " + schema.getName() + ": the question cannot be answered, " + problem);
+            });
+  }
+
   private boolean isCounted(Schema schema) {
     return counts.isPresent() && CountsQuery.isBeta(schema);
   }
@@ -207,7 +226,7 @@ public class QueryEntryType {
                     countResultSet(schema, dataset)
                         .put("exist", true)
                         .put("count", query.count(ids))));
-    return query.count(matches.all());
+    return query.total(matches);
   }
 
   private ObjectNode countResultSet(Schema schema, String id) {

@@ -23,6 +23,7 @@ import org.molgenis.emx2.utils.VariantForm;
 public record CountsQuestion(
     EntryType entryType,
     Optional<Variant> variant,
+    Optional<Region> region,
     boolean includeFiltered,
     List<Diagnosis> diagnoses,
     List<String> roles,
@@ -41,6 +42,8 @@ public record CountsQuestion(
   private static final Pattern BASES = Pattern.compile("[ACGTacgt]+");
   private static final List<String> VARIANT_PARAMETERS =
       List.of("referenceName", "start", "referenceBases", "alternateBases");
+  private static final String END = "end";
+  private static final List<String> REGION_PARAMETERS = List.of("referenceName", "start", END);
   private static final String FILTERS = "filters";
   private static final String ASSEMBLY = "assemblyId";
   private static final String INCLUDE_FILTERED = "includeFiltered";
@@ -50,6 +53,7 @@ public record CountsQuestion(
       Set.of(
           "referenceName",
           "start",
+          END,
           "referenceBases",
           "alternateBases",
           ASSEMBLY,
@@ -63,6 +67,9 @@ public record CountsQuestion(
 
   /** A variant in the form that {@code Observed variants} stores, with the VCF position. */
   public record Variant(String chromosome, long position, String ref, String alt) {}
+
+  /** The VCF positions {@code first} to {@code last} of a chromosome, both included. */
+  public record Region(String chromosome, long first, long last) {}
 
   /** A diagnosis term; {@code icd10} is false for an Orphanet code. */
   public record Diagnosis(boolean icd10, String code, boolean descendants) {}
@@ -119,9 +126,11 @@ public record CountsQuestion(
         diagnoses.add(diagnosis(term));
       }
     }
+    boolean asksRegion = asksVariant && parameters.containsKey(END);
     return new CountsQuestion(
         entryType,
-        asksVariant ? Optional.of(variant(parameters)) : Optional.empty(),
+        asksVariant && !asksRegion ? Optional.of(variant(parameters)) : Optional.empty(),
+        asksRegion ? Optional.of(region(parameters)) : Optional.empty(),
         includeFiltered(parameters.get(INCLUDE_FILTERED)),
         List.copyOf(diagnoses),
         List.copyOf(roles),
@@ -249,6 +258,45 @@ public record CountsQuestion(
         shortest.position(),
         shortest.ref(),
         shortest.alt());
+  }
+
+  /** A region needs referenceName and start beside end, so a lone end is no question. */
+  static void rejectLoneEnd(BeaconQuery query) {
+    Map<String, String> parameters = parametersOf(query);
+    if (parameters.containsKey(END)
+        && VARIANT_PARAMETERS.stream().noneMatch(parameters::containsKey)) {
+      throw new MolgenisException(
+          "A question about a region needs referenceName and start beside end");
+    }
+  }
+
+  private static Region region(Map<String, String> parameters) {
+    if (parameters.containsKey("referenceBases") || parameters.containsKey("alternateBases")) {
+      throw new MolgenisException(
+          "A question about a region has referenceName, start and end. Remove end, or remove"
+              + " referenceBases and alternateBases");
+    }
+    List<String> missing =
+        REGION_PARAMETERS.stream().filter(name -> parameters.get(name) == null).toList();
+    if (!missing.isEmpty()) {
+      throw new MolgenisException(
+          "A question about a region needs referenceName, start and end. Missing: " + missing);
+    }
+    long start = Long.parseLong(wholeNumber("start", parameters.get("start")));
+    long end = Long.parseLong(wholeNumber(END, parameters.get(END)));
+    if (start >= end) {
+      throw new MolgenisException("start must be below end, not start " + start + " end " + end);
+    }
+    requireGrch38Contig(parameters.get("referenceName"));
+    return new Region(VariantForm.chromosome(parameters.get("referenceName")), start + 1, end);
+  }
+
+  private static String wholeNumber(String name, String value) {
+    String trimmed = value.trim();
+    if (!trimmed.matches("[0-9]+")) {
+      throw new MolgenisException(name + " must be one whole number: " + value);
+    }
+    return trimmed;
   }
 
   private static long vcfPosition(String start) {
