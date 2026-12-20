@@ -34,6 +34,7 @@ public class SqlQuery extends QueryBean {
   private static final String REFBACK_PREFIX = "_refback_";
   public static final int AGGREGATE_COUNT_THRESHOLD = 10;
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
+  static final String EXPAND_TERMS = "\"MOLGENIS\".get_terms_including_children({0},{1},{2})";
   public static final String COUNT_FIELD = "count";
   public static final String EXISTS_FIELD = "exists";
   public static final String MAX_FIELD = "max";
@@ -413,11 +414,6 @@ public class SqlQuery extends QueryBean {
 
   /** The rows of the table that match filter and search, as the row query selects them. */
   SelectConditionStep<Record> filteredRows(
-      SqlTableMetadata table, String alias, Filter filter, String[] searchTerms) {
-    return filteredRows(table, alias, filter, searchTerms, PathSets.NONE);
-  }
-
-  SelectConditionStep<Record> filteredRows(
       SqlTableMetadata table,
       String alias,
       Filter filter,
@@ -515,7 +511,7 @@ public class SqlQuery extends QueryBean {
                       subAlias,
                       f,
                       new String[0]);
-          if (column == null && c.isRef() && hasNestedFilter(f)) {
+          if (c.isRef() && hasNestedFilter(f)) {
             subQuery = pathSets.share(subQuery);
           }
           conditions.add(whereColumnInSubquery(c, subQuery, subAlias));
@@ -1343,16 +1339,20 @@ public class SqlQuery extends QueryBean {
           columnName,
           DSL.select(
               field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
+                  EXPAND_TERMS,
+                  column.getRefSchemaName(),
+                  column.getRefTableName(),
+                  toStringArray(values))));
     } else {
       return condition(
           "{0} = ANY(ARRAY({1}))",
           columnName,
           DSL.select(
               field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
+                  EXPAND_TERMS,
+                  column.getRefSchemaName(),
+                  column.getRefTableName(),
+                  toStringArray(values))));
     }
   }
 

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,20 +30,29 @@ final class CubeBins {
   private static final Pattern YEARS =
       Pattern.compile("(\\d+)\\s+years?", Pattern.CASE_INSENSITIVE);
   private static final String TIME_PART = "T00:00:00";
-  private static final String FROM = "from";
-  private static final String TO = "to";
+  static final String FROM = "from";
+  static final String TO = "to";
   private static final int DATE_LENGTH = 10;
 
   private final ColumnType scalar;
   private final int years;
   private final List<String> literals;
   private final List<Object> values;
+  private final List<BigDecimal> numberBoundaries;
+  private final List<LocalDateTime> momentBoundaries;
+  private final Map<Integer, Map<String, Object>> ranges = new HashMap<>();
 
   private CubeBins(ColumnType scalar, int years, List<String> literals, List<Object> values) {
     this.scalar = scalar;
     this.years = years;
     this.literals = literals;
     this.values = values;
+    this.numberBoundaries =
+        isDate(scalar)
+            ? List.of()
+            : values.stream().map(v -> new BigDecimal(v.toString())).toList();
+    this.momentBoundaries =
+        isDate(scalar) ? values.stream().map(v -> moment(v.toString())).toList() : List.of();
   }
 
   /** The type the bins are compared as, or null when the column cannot be binned. */
@@ -155,7 +165,7 @@ final class CubeBins {
             scalar == ColumnType.DECIMAL
                 ? new BigDecimal(text)
                 : new BigDecimal(new BigInteger(text));
-        return values.stream().anyMatch(v -> new BigDecimal(v.toString()).compareTo(number) == 0);
+        return numberBoundaries.stream().anyMatch(boundary -> boundary.compareTo(number) == 0);
       }
       LocalDateTime moment = moment(text);
       if (years > 0) {
@@ -163,7 +173,7 @@ final class CubeBins {
             && moment.getDayOfYear() == 1
             && moment.getYear() % years == 0;
       }
-      return values.stream().anyMatch(v -> moment.equals(moment(v.toString())));
+      return momentBoundaries.contains(moment);
     } catch (NumberFormatException | DateTimeParseException e) {
       return false;
     }
@@ -216,6 +226,10 @@ final class CubeBins {
     if (bin == null) {
       return null;
     }
+    return ranges.computeIfAbsent(bin, this::buildRange);
+  }
+
+  private Map<String, Object> buildRange(int bin) {
     Map<String, Object> range = new LinkedHashMap<>();
     if (years > 0) {
       range.put(FROM, yearStart(bin));

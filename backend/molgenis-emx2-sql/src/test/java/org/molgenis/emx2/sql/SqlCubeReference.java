@@ -526,7 +526,12 @@ public class SqlCubeReference extends QueryBean {
         return tableWithInheritanceJoin(node.table).as(node.alias);
       }
       return new SqlQuery(schema, tableName)
-          .filteredRows((SqlTableMetadata) node.table, node.alias, node.filter, new String[0])
+          .filteredRows(
+              (SqlTableMetadata) node.table,
+              node.alias,
+              node.filter,
+              new String[0],
+              SqlQuery.PathSets.NONE)
           .asTable(node.alias);
     }
 
@@ -760,7 +765,7 @@ public class SqlCubeReference extends QueryBean {
 
     private org.jooq.Table<Record> rootRows() {
       return new SqlQuery(schema, tableName)
-          .filteredRows(rootTable, root.alias, rootFilter, getSearchTerms())
+          .filteredRows(rootTable, root.alias, rootFilter, getSearchTerms(), SqlQuery.PathSets.NONE)
           .asTable(root.alias);
     }
 

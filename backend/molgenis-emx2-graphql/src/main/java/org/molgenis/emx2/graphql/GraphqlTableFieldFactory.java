@@ -429,7 +429,7 @@ public class GraphqlTableFieldFactory {
           case BIN_DATE -> CUBE_DATE_RANGE;
           case BIN_DATETIME -> CUBE_DATETIME_RANGE;
           case BIN_NUMBER -> cubeNumberRange(col);
-          case LABEL -> grant.offersLabel(col) ? cubeLabelType(col) : null;
+          case LABEL -> grant.isOpen(col) ? cubeLabelType(col) : null;
           case NONE, COUNT, SUM, AVG, EXISTS, RANGE -> null;
         };
     if (type == null) {
@@ -481,7 +481,7 @@ public class GraphqlTableFieldFactory {
         || col.getRefTable().getPrimaryKeyColumns().isEmpty()) {
       return null;
     }
-    return grant.child(schema.getDatabase(), col);
+    return grant.child(col);
   }
 
   /** The order by type of a node, or null when the user may order by nothing on it. */
@@ -521,7 +521,7 @@ public class GraphqlTableFieldFactory {
           case LINK ->
               child == null ? null : createTableCubeOrderByInputType(col.getRefTable(), child);
           case VALUE, BIN_DATE, BIN_DATETIME, BIN_NUMBER -> orderByEnum;
-          case LABEL -> grant.offersLabel(col) ? orderByEnum : null;
+          case LABEL -> grant.isOpen(col) ? orderByEnum : null;
           case NONE, COUNT, SUM, AVG, EXISTS, RANGE -> null;
         };
     if (type == null) {

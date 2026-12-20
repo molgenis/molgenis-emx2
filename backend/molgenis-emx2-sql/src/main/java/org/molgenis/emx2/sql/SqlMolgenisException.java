@@ -5,6 +5,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.postgresql.util.PSQLException;
 
 public class SqlMolgenisException extends MolgenisException {
+  static final String QUERY_CANCELED = "57014";
 
   public SqlMolgenisException(DataAccessException dae) {
     super(getTitle(dae) + ". " + getDetail(dae));
@@ -29,7 +30,7 @@ public class SqlMolgenisException extends MolgenisException {
       PSQLException cause = (PSQLException) dae.getCause();
       if (cause.getServerErrorMessage() != null) {
         String message = cause.getServerErrorMessage().getMessage();
-        if ("57014".equals(cause.getSQLState())) {
+        if (QUERY_CANCELED.equals(cause.getSQLState())) {
           // i.e. message.equals("canceling statement due to user request")
           // might because of our timeout setting in SqlDatabase, therefore rewrite:
           message = "canceling statement due to timeout or by user request";

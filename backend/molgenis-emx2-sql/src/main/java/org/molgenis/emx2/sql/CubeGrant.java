@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
@@ -53,6 +54,7 @@ public final class CubeGrant {
     private Level level = Level.VIEWER;
     private String table;
     private final Map<String, String> closedBy = new HashMap<>();
+    private final Map<String, Map<String, Optional<Column>>> columns = new HashMap<>();
 
     void add(TableMetadata touched, Level own) {
       if (own.ordinal() < level.ordinal()) {
@@ -71,6 +73,14 @@ public final class CubeGrant {
 
     private String closedBy(TableMetadata lookup) {
       return closedBy.get(nameOf(lookup));
+    }
+
+    private Column column(TableMetadata table, String name) {
+      return columns
+          .computeIfAbsent(nameOf(table), key -> new HashMap<>())
+          .computeIfAbsent(
+              name, key -> Optional.ofNullable(table.getColumnByNameIncludingSubclasses(key)))
+          .orElse(null);
     }
 
     private static String nameOf(TableMetadata table) {
@@ -99,6 +109,7 @@ public final class CubeGrant {
   private final Touched touched;
   private final List<TableMetadata> owned;
   private final boolean lookup;
+  private final boolean rowLevelRestricted;
 
   private CubeGrant(
       Database database,
@@ -108,7 +119,7 @@ public final class CubeGrant {
       Level cap,
       Touched touched,
       List<TableMetadata> owned,
-      boolean lookup) {
+      boolean throughRef) {
     this.database = database;
     this.table = table;
     this.parent = parent;
@@ -116,7 +127,12 @@ public final class CubeGrant {
     this.cap = cap;
     this.touched = touched;
     this.owned = owned;
-    this.lookup = lookup;
+    this.rowLevelRestricted = isRowLevelRestricted(database, table);
+    this.lookup =
+        throughRef
+            && own == Level.VIEWER
+            && !rowLevelRestricted
+            && owned.stream().noneMatch(each -> inherits(table, each) || inherits(each, table));
   }
 
   public static Level levelOf(Database database, TableMetadata table) {
@@ -131,8 +147,7 @@ public final class CubeGrant {
     return Level.valueOf(aggregate.name());
   }
 
-  /** True when the user sees only some rows of the table; also when the schema is unknown. */
-  public static boolean isRowLevelRestricted(Database database, TableMetadata table) {
+  private static boolean isRowLevelRestricted(Database database, TableMetadata table) {
     Schema own = database.getSchema(table.getSchemaName());
     return own == null || PermissionEvaluator.isRowLevelRestricted(own, table);
   }
@@ -142,8 +157,17 @@ public final class CubeGrant {
     return root(database, table, Level.VIEWER, new Touched());
   }
 
+  TableMetadata table() {
+    return table;
+  }
+
+  /** True when the user sees only some rows of the table; also when the schema is unknown. */
+  public boolean isRowLevelRestricted() {
+    return rowLevelRestricted;
+  }
+
   /** The grant on the node a link leads to, which touches its table; null when not offered. */
-  public CubeGrant child(Database database, Column link) {
+  public CubeGrant child(Column link) {
     TableMetadata target = link.getRefTable();
     boolean throughRef = link.getColumnType() != ColumnType.REFBACK;
     List<TableMetadata> path = owned;
@@ -182,15 +206,11 @@ public final class CubeGrant {
     if (!isOntology(table)) {
       touched.add(table, own);
     }
-    boolean lookup =
-        throughRef
-            && isViewable(database, table)
-            && owned.stream().noneMatch(each -> inherits(table, each) || inherits(each, table));
-    return new CubeGrant(database, table, parent, own, cap, touched, owned, lookup);
+    return new CubeGrant(database, table, parent, own, cap, touched, owned, throughRef);
   }
 
-  private static boolean isViewable(Database database, TableMetadata table) {
-    return levelOf(database, table) == Level.VIEWER && !isRowLevelRestricted(database, table);
+  private boolean isViewable(TableMetadata owner) {
+    return levelOf(database, owner) == Level.VIEWER && !isRowLevelRestricted(database, owner);
   }
 
   private static boolean inherits(TableMetadata table, TableMetadata ancestor) {
@@ -212,26 +232,26 @@ public final class CubeGrant {
    * all call it, so every column the query reaches counts the table that owns it. The text search
    * column counts every table whose text it holds. Null when the table has no such column.
    */
-  public Column column(Database database, TableMetadata table, String name) {
+  public Column column(String name) {
     if (Constants.TEXT_SEARCH_COLUMN_NAME.equals(name)) {
-      readsSearch(database, table);
+      readsSearch();
       return null;
     }
-    Column column = table.getColumnByNameIncludingSubclasses(name);
+    Column column = touched.column(table, name);
     if (column != null) {
-      touch(database, column.getTable(), column.getName());
+      touch(column.getTable(), column.getName());
     }
     return column;
   }
 
   /** Search matches the text of a table and of every table it inherits. */
-  public void readsSearch(Database database, TableMetadata table) {
+  public void readsSearch() {
     for (TableMetadata owner = table; owner != null; owner = owner.getInheritedTable()) {
-      touch(database, owner, Constants.TEXT_SEARCH_COLUMN_NAME);
+      touch(owner, Constants.TEXT_SEARCH_COLUMN_NAME);
     }
   }
 
-  private void touch(Database database, TableMetadata owner, String what) {
+  private void touch(TableMetadata owner, String what) {
     if (owner == null || isOntology(owner)) {
       return;
     }
@@ -265,7 +285,7 @@ public final class CubeGrant {
 
   /** A column of an open node is open when the user can also view the table that holds it. */
   public boolean isOpen(Column column) {
-    return level == Level.VIEWER || isOpen() && isViewable(database, column.getTable());
+    return level == Level.VIEWER || isOpen() && isViewable(column.getTable());
   }
 
   /**
@@ -324,10 +344,5 @@ public final class CubeGrant {
   /** Viewer takes any filter, also a search. */
   public boolean isViewer() {
     return level == Level.VIEWER;
-  }
-
-  /** A label, a key and a string need Viewer, except in an ontology or a lookup. */
-  public boolean offersLabel(Column column) {
-    return isOpen(column);
   }
 }

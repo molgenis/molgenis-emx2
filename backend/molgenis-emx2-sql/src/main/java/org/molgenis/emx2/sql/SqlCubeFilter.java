@@ -12,7 +12,6 @@ import org.jooq.DSLContext;
 import org.jooq.impl.SQLDataType;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Constants;
-import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
@@ -27,8 +26,6 @@ import org.molgenis.emx2.TableMetadata;
  * stored foreign key, where a lookup in the referenced table hides the key's statistics.
  */
 final class SqlCubeFilter {
-  private static final String EXPAND_TERMS =
-      "\"MOLGENIS\".get_terms_including_children({0},{1},{2})";
   private static final int MAX_BOUND_VALUES = 10_000;
   private static final Set<Operator> RANGES = Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN);
   private static final Set<Operator> SEARCHES =
@@ -58,24 +55,22 @@ final class SqlCubeFilter {
       Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN, Operator.IS_NULL);
 
   private final DSLContext jooq;
-  private final Database database;
   private final Map<List<Object>, String[]> expansions = new HashMap<>();
 
-  SqlCubeFilter(DSLContext jooq, Database database) {
+  SqlCubeFilter(DSLContext jooq) {
     this.jooq = jooq;
-    this.database = database;
   }
 
   /**
    * Checks and rewrites a filter at a node. A filter may name what the selection at that node may
    * name, so below the root it follows the same grants down the links as the selection does.
    */
-  Filter resolve(TableMetadata table, Filter filter, CubeGrant grant) {
+  Filter resolve(Filter filter, CubeGrant grant) {
     if (filter == null) {
       return null;
     }
     if (filter.getColumn() == null || isGroup(filter.getOperator())) {
-      return copy(filter, resolveAll(table, filter, grant));
+      return copy(filter, resolveAll(filter, grant));
     }
     if (filter.getOperator() != null) {
       if (!filter.getSubfilters().isEmpty()) {
@@ -85,17 +80,17 @@ final class SqlCubeFilter {
                 + " has an operator and also subfilters. Write a link as a nested filter, for"
                 + " example site { name }");
       }
-      return resolveLeaf(table, filter, grant);
+      return resolveLeaf(filter, grant);
     }
-    return resolveNested(table, filter, grant);
+    return resolveNested(filter, grant);
   }
 
   private static boolean isGroup(Operator operator) {
     return operator == Operator.AND || operator == Operator.OR;
   }
 
-  private List<Filter> resolveAll(TableMetadata table, Filter filter, CubeGrant grant) {
-    return filter.getSubfilters().stream().map(sub -> resolve(table, sub, grant)).toList();
+  private List<Filter> resolveAll(Filter filter, CubeGrant grant) {
+    return filter.getSubfilters().stream().map(sub -> resolve(sub, grant)).toList();
   }
 
   private static Filter copy(Filter filter, List<Filter> subfilters) {
@@ -106,24 +101,25 @@ final class SqlCubeFilter {
     return copy.addSubfilters(subfilters.toArray(Filter[]::new));
   }
 
-  private Filter resolveLeaf(TableMetadata table, Filter filter, CubeGrant grant) {
-    Column column = grant.column(database, table, filter.getColumn());
+  private Filter resolveLeaf(Filter filter, CubeGrant grant) {
+    Column column = grant.column(filter.getColumn());
     if (SEARCHES.contains(filter.getOperator())) {
-      grant.readsSearch(database, table);
+      grant.readsSearch();
     }
     if (column == null && !isNamedByOperator(filter)) {
-      throw noColumn(table, filter.getColumn());
+      throw noColumn(grant.table(), filter.getColumn());
     }
-    CubeGrant target = isLink(column) ? grant.child(database, column) : null;
-    if (isLink(column) && target == null) {
+    boolean link = isLink(column);
+    CubeGrant target = link ? grant.child(column) : null;
+    if (link && target == null) {
       throw noLevel(column);
     }
     if (!grant.isViewer()) {
       if (!allows(column, filter.getOperator(), grant, target)) {
-        throw refused(table, filter.getColumn(), target == null ? grant : target);
+        throw refused(grant.table(), filter.getColumn(), target == null ? grant : target);
       }
       if (isRange(column, filter.getOperator())) {
-        checkBoundaries(table, column, filter.getValues());
+        checkBoundaries(grant.table(), column, filter.getValues());
         return halfOpen(filter);
       }
     }
@@ -254,7 +250,7 @@ final class SqlCubeFilter {
         ignored ->
             jooq.select(
                     field(
-                        EXPAND_TERMS,
+                        SqlQuery.EXPAND_TERMS,
                         SQLDataType.VARCHAR.getArrayDataType(),
                         val(column.getRefSchemaName()),
                         val(column.getRefTableName()),
@@ -262,32 +258,32 @@ final class SqlCubeFilter {
                 .fetchOne(0, String[].class));
   }
 
-  private Filter resolveNested(TableMetadata table, Filter filter, CubeGrant grant) {
-    Column column = grant.column(database, table, filter.getColumn());
+  private Filter resolveNested(Filter filter, CubeGrant grant) {
+    Column column = grant.column(filter.getColumn());
     if (column == null) {
-      throw noColumn(table, filter.getColumn());
+      throw noColumn(grant.table(), filter.getColumn());
     }
     if (!column.isReference()) {
       throw new MolgenisException(
           "Cube failed: filter on "
               + column.getName()
               + " of table "
-              + table.getTableName()
+              + grant.table().getTableName()
               + " is nested, but "
               + column.getName()
               + " is no link. Give it an operator, for example "
               + column.getName()
               + " { equals: ... }");
     }
-    CubeGrant child = grant.child(database, column);
+    CubeGrant child = grant.child(column);
     if (child == null) {
       throw noLevel(column);
     }
     if (grant.isIdentity(column)) {
-      throw refused(table, filter.getColumn(), grant);
+      throw refused(grant.table(), filter.getColumn(), grant);
     }
-    List<Filter> subfilters = resolveAll(column.getRefTable(), filter, child);
-    Filter onKey = onForeignKey(column, subfilters);
+    List<Filter> subfilters = resolveAll(filter, child);
+    Filter onKey = onForeignKey(column, subfilters, child);
     return onKey != null ? onKey : copy(filter, subfilters);
   }
 
@@ -295,7 +291,7 @@ final class SqlCubeFilter {
    * A filter that only names the key of the referenced row holds the same rows as the filter on the
    * foreign key itself, unless the user sees only some rows of the referenced table.
    */
-  private Filter onForeignKey(Column column, List<Filter> subfilters) {
+  private Filter onForeignKey(Column column, List<Filter> subfilters, CubeGrant referenced) {
     if (!column.isRef() || column.getReferences().size() != 1 || subfilters.size() != 1) {
       return null;
     }
@@ -306,7 +302,7 @@ final class SqlCubeFilter {
             && key.getSubfilters().isEmpty()
             && (key.getOperator() == Operator.EQUALS || key.getOperator() == Operator.MATCH_ANY)
             && key.getValues().length > 0;
-    if (!namesKey || CubeGrant.isRowLevelRestricted(database, column.getRefTable())) {
+    if (!namesKey || referenced.isRowLevelRestricted()) {
       return null;
     }
     return new FilterBean(column.getName(), Operator.MATCH_ANY, key.getValues());
