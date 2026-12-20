@@ -38,6 +38,11 @@
           </p>
         </li>
         <li>
+          Use '<code>{basePath}</code>' to link to another page of this site, as
+          in '<code>{basePath}/apps/central/</code>'. The link then also works
+          when the site runs under a path, such as '<code>/molgenis</code>'.
+        </li>
+        <li>
           Use 'role' to indicate if menu item should be shown only in case user
           has particular role (optional).
         </li>

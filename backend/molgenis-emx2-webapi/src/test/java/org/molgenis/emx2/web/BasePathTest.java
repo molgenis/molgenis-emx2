@@ -64,4 +64,23 @@ class BasePathTest {
               assertTrue(e.getMessage().contains("not a valid URL"), e.getMessage());
             });
   }
+
+  static Stream<Arguments> links() {
+    return Stream.of(
+        Arguments.of("https://example.org/a/b", "{basePath}/apps/central/", "/a/b/apps/central/"),
+        Arguments.of("https://example.org/a/b/", "{basePath}/apps/central/", "/a/b/apps/central/"),
+        Arguments.of("", "{basePath}/apps/central/", "/apps/central/"),
+        Arguments.of("https://example.org", "{basePath}/apps/central/", "/apps/central/"),
+        Arguments.of("https://example.org/a/b", "/apps/central/", "/apps/central/"),
+        Arguments.of("https://example.org/a/b", "tables", "tables"),
+        Arguments.of("https://example.org/a/b", "https://other.org/x", "https://other.org/x"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("links")
+  void fillInReplacesThePlaceholderWithThePathOrNothingAtTheRoot(
+      String serviceUrl, String link, String expected) throws Exception {
+    new EnvironmentVariables(MOLGENIS_SERVICE_URL, serviceUrl)
+        .execute(() -> assertEquals(expected, BasePath.fillIn(link)));
+  }
 }

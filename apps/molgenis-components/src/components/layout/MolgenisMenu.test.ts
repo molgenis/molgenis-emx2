@@ -42,4 +42,39 @@ describe("MolgenisMenu links", () => {
       );
     }
   );
+
+  test.each([
+    ["a path with two parts", "/a/b", "/a/b/apps/central/"],
+    ["the root", "", "/apps/central/"],
+    ["an absent value", undefined, "/apps/central/"],
+  ])(
+    "put the base path in place of the placeholder, in an item and a submenu item, for %s",
+    async (_name, basePath, expectedHref) => {
+      setBasePath(basePath);
+      vi.stubGlobal("location", {
+        pathname: `${basePath ?? ""}/pet%20store/tables/`,
+      });
+
+      const wrapper = mount(MolgenisMenu, {
+        props: {
+          items: [
+            { label: "Central", href: "{basePath}/apps/central/" },
+            {
+              label: "More",
+              href: "",
+              submenu: [
+                { label: "Central sub", href: "{basePath}/apps/central/" },
+              ],
+            },
+          ],
+        },
+      });
+
+      expect(wrapper.find("a.nav-link").attributes("href")).toBe(expectedHref);
+      await wrapper.find("button.nav-link").trigger("click");
+      expect(wrapper.find("a.dropdown-item").attributes("href")).toBe(
+        expectedHref
+      );
+    }
+  );
 });

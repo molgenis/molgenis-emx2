@@ -64,6 +64,7 @@
 
 <script>
 import {
+  fillInBasePath,
   getSchemaSegment,
   withBasePath,
 } from "../../../../metadata-utils/src/basePath";
@@ -78,6 +79,7 @@ export default {
     /** the navbar items in format {name:'name', href:'href',role:[], submenu:[]}.
      * If href is null then you will return to baseURL.
      * Href is prefixed with 'baseURL' unless startwith 'http' or '/'.
+     * '{basePath}' in href is replaced by the path that EMX2 is served from.
      * If role then menu items are filtered based on session.roles.
      * Submenu is optional
      */
@@ -130,7 +132,8 @@ export default {
     },
   },
   methods: {
-    addBaseUrl(href) {
+    addBaseUrl(link) {
+      const href = link && fillInBasePath(link);
       // fully qualified URLs or relative URL navigation supported (although we should deprecate the '../' option
       if (
         href &&

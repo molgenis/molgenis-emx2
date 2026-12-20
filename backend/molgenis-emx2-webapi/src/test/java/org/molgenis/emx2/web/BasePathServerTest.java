@@ -22,6 +22,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,9 @@ class BasePathServerTest {
   private static final String SERVICE_URL = "https://example.org" + BASE;
   private static final String RELATIVE_APP = "base-path-relative";
   private static final String SCHEMA_NAME = BasePathServerTest.class.getSimpleName() + "Schema";
+  private static final String MENU_SCHEMA_NAME = SCHEMA_NAME + "Menu";
+  private static final String LANDING_PAGE_SETTING = "LANDING_PAGE";
+  private static final String PLACEHOLDER_LINK = "{basePath}/apps/central/";
   private static final String SESSION_COOKIE = "JSESSIONID";
   private static final String SIGNIN =
       "{\"query\":\"mutation{signin(email:\\\"BasePathServerTest\\\",password:\\\"testtest\\\"){message}}\"}";
@@ -54,13 +58,16 @@ class BasePathServerTest {
   private static MolgenisWebservice service;
   private static MolgenisWebservice rootService;
   private static URL hostUrlBefore;
+  private static Database database;
 
   @BeforeAll
   static void startUnderPath() {
-    Database database = TestDatabaseFactory.getTestDatabase();
+    database = TestDatabaseFactory.getTestDatabase();
     database.setUserPassword(new Username("BasePathServerTest"), "testtest");
     database.dropCreateSchema(SCHEMA_NAME);
     database.getSchema(SCHEMA_NAME).addMember(new Username("anonymous"), "Viewer");
+    database.dropCreateSchema(MENU_SCHEMA_NAME);
+    database.getSchema(MENU_SCHEMA_NAME).addMember(new Username("anonymous"), "Viewer");
     hostUrlBefore = MolgenisWebservice.hostUrl;
     env.set(MOLGENIS_SERVICE_URL, "");
     rootService = new MolgenisWebservice();
@@ -120,6 +127,81 @@ class BasePathServerTest {
     Response response = http().get(BASE + "/" + SCHEMA_NAME);
     assertEquals(302, response.statusCode());
     assertEquals(BASE + "/" + SCHEMA_NAME + "/tables", response.header("Location"));
+  }
+
+  private static String atTheRoot(Supplier<String> request) {
+    env.set(MOLGENIS_SERVICE_URL, "");
+    try {
+      return request.get();
+    } finally {
+      env.set(MOLGENIS_SERVICE_URL, SERVICE_URL);
+    }
+  }
+
+  private static String landingLocation(
+      RequestSpecification http, String prefix, String landingPage) {
+    String before = database.getSetting(LANDING_PAGE_SETTING);
+    try {
+      database.setSetting(LANDING_PAGE_SETTING, landingPage);
+      ApplicationCachePerUser.getInstance().clearAllCaches();
+      return http.get(prefix + "/").header("Location");
+    } finally {
+      if (before == null) {
+        database.removeSetting(LANDING_PAGE_SETTING);
+      } else {
+        database.setSetting(LANDING_PAGE_SETTING, before);
+      }
+      ApplicationCachePerUser.getInstance().clearAllCaches();
+    }
+  }
+
+  @Test
+  void landingPageWithThePlaceholderGetsThePath() {
+    assertEquals(BASE + "/apps/central/", landingLocation(http(), BASE, PLACEHOLDER_LINK));
+  }
+
+  @Test
+  void landingPageWithThePlaceholderLosesItAtTheRoot() {
+    assertEquals(
+        "/apps/central/",
+        atTheRoot(() -> landingLocation(http(rootService.getPort()), "", PLACEHOLDER_LINK)));
+  }
+
+  @Test
+  void landingPageThatStartsWithASlashStaysAsWritten() {
+    assertEquals("/other-app/", landingLocation(http(), BASE, "/other-app/"));
+    assertEquals(
+        "/other-app/",
+        atTheRoot(() -> landingLocation(http(rootService.getPort()), "", "/other-app/")));
+  }
+
+  private static String schemaLocation(RequestSpecification http, String prefix, String href) {
+    database
+        .getSchema(MENU_SCHEMA_NAME)
+        .getMetadata()
+        .setSetting(
+            "menu", "[{\"label\":\"First\",\"href\":\"%s\",\"submenu\":[]}]".formatted(href));
+    ApplicationCachePerUser.getInstance().clearAllCaches();
+    return http.get(prefix + "/" + MENU_SCHEMA_NAME).header("Location");
+  }
+
+  @Test
+  void schemaRedirectGoesToAFirstMenuItemWithThePlaceholderWithoutTheSchema() {
+    assertEquals(BASE + "/apps/central/", schemaLocation(http(), BASE, PLACEHOLDER_LINK));
+  }
+
+  @Test
+  void schemaRedirectLosesThePlaceholderAtTheRoot() {
+    assertEquals(
+        "/apps/central/",
+        atTheRoot(() -> schemaLocation(http(rootService.getPort()), "", PLACEHOLDER_LINK)));
+  }
+
+  @Test
+  void schemaRedirectKeepsAFirstMenuItemThatStartsWithASlashAtTheRoot() {
+    assertEquals(
+        "/" + MENU_SCHEMA_NAME + "//other-app/",
+        atTheRoot(() -> schemaLocation(http(rootService.getPort()), "", "/other-app/")));
   }
 
   @Test

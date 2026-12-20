@@ -116,7 +116,7 @@ public class MolgenisWebservice {
           String landingPagePath =
               APPLICATION_CACHE.getDatabaseForUser(ctx).getSetting(LANDING_PAGE);
           if (landingPagePath != null) {
-            ctx.redirect(landingPagePath);
+            ctx.redirect(BasePath.fillIn(landingPagePath));
           } else {
             ctx.redirect(ctx.contextPath() + "/apps/central/");
           }
@@ -276,13 +276,17 @@ public class MolgenisWebservice {
         return;
       }
 
-      String location =
+      String firstHref = menuForRole.items().getFirst().href();
+      if (firstHref.startsWith(BasePath.PLACEHOLDER)) {
+        ctx.redirect(BasePath.fillIn(firstHref));
+        return;
+      }
+      ctx.redirect(
           ctx.contextPath()
               + "/"
               + encodePathSegment(ctx.pathParam(SCHEMA))
               + "/"
-              + menuForRole.items().getFirst().href().replace("../", "");
-      ctx.redirect(location);
+              + firstHref.replace("../", ""));
     } catch (Exception e) {
       logger.debug(e.getMessage());
       ctx.redirect(ctx.contextPath() + "/");

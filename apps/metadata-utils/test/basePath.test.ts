@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  fillInBasePath,
   getBasePath,
   getSchemaSegment,
   withBasePath,
@@ -93,5 +94,34 @@ describe("getSchemaSegment", () => {
   it("takes the first part without a window", () => {
     vi.stubGlobal("window", undefined);
     expect(getSchemaSegment("/pet/tables/")).toBe("pet");
+  });
+});
+
+describe("fillInBasePath", () => {
+  it.each([
+    [
+      "a path with two parts",
+      "/a/b",
+      "{basePath}/apps/central/",
+      "/a/b/apps/central/",
+    ],
+    ["the root", "", "{basePath}/apps/central/", "/apps/central/"],
+    [
+      "an absent value",
+      undefined,
+      "{basePath}/apps/central/",
+      "/apps/central/",
+    ],
+    ["a plain slash link", "/a/b", "/other-app/", "/other-app/"],
+    ["a relative link", "/a/b", "tables", "tables"],
+    ["a full URL", "/a/b", "https://example.org/x", "https://example.org/x"],
+  ])("with %s, %s gives %s", (_name, base, link, expected) => {
+    stubBasePath(base);
+    expect(fillInBasePath(link)).toBe(expected);
+  });
+
+  it("removes the placeholder without a window", () => {
+    vi.stubGlobal("window", undefined);
+    expect(fillInBasePath("{basePath}/apps/central/")).toBe("/apps/central/");
   });
 });

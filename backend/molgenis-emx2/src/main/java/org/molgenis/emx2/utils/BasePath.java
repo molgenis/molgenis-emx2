@@ -9,6 +9,8 @@ import org.molgenis.emx2.MolgenisException;
 
 public final class BasePath {
 
+  public static final String PLACEHOLDER = "{basePath}";
+
   private static final Pattern PART = Pattern.compile("[A-Za-z0-9._-]+");
   private static final Pattern DOTS_ONLY = Pattern.compile("\\.+");
 
@@ -38,6 +40,11 @@ public final class BasePath {
       }
     }
     return path;
+  }
+
+  /** Replaces {basePath} in a stored link with {@link #get()}, so with nothing at the root. */
+  public static String fillIn(String link) {
+    return link.replace(PLACEHOLDER, get());
   }
 
   /**
