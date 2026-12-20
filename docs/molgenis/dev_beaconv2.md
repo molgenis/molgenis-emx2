@@ -209,6 +209,7 @@ question on `/biosamples`. A question to the whole server skips the databases th
 | Parameter | Value |
 |---|---|
 | `referenceName`, `start`, `referenceBases`, `alternateBases` | one variant, with all four. `start` counts from 0. `19`, `chr19`, and `NC_000019.10` are the same |
+| `referenceName`, `start`, `end` | a region, without bases. It covers the positions `start + 1` to `end` as counted from 1. A variant counts when it overlaps the region: from its position up to the last base of its reference allele, or up to `stop position` when it has no alleles. `start` must be below `end` |
 | `assemblyId` | GRCh38, which is the default, a patch of it, hg38, or the accession `GCF_000001405.26` or later |
 | `filters` | one or more terms with a comma between them. All must be true |
 | `includeFiltered` | `true` also counts calls that failed a filter. This parameter is not part of Beacon v2 |
@@ -237,13 +238,15 @@ leaves out the subcodes:
 }
 ```
 
-Beside a variant or `filters`, and on `/biosamples`, an unknown parameter or filter gives an error, also `end` and `geneId`. In a
+Beside a variant or `filters`, and on `/biosamples`, an unknown parameter or filter gives an error, also `geneId`, `end` beside bases, and two values for `start` or `end`. On a
+database in the beta, `end` without `referenceName` and `start` gives an error too. In a
 POST, `includeFiltered` goes in `requestParameters`.
 
 You need the right to count on every table that the question uses. These are `Samples` and `Resources`, and depending on the
 question `Individuals`, `Observed variants`, `Clinical observations`, `Disease history`, and `Subpopulations`. If your rights differ
-between these tables, Beacon rounds the counts by the weakest one. With the **Exists** permission, use
-`requestedGranularity=boolean`. If you may see only some rows of one of these tables, you get an error.
+between these tables, Beacon rounds the counts by the weakest one. With **Aggregator**, a count below 10 shows as 10, and the total
+is then rounded up to a multiple of 10, so that it does not reveal that count. With the **Exists** permission, use
+`requestedGranularity=boolean`: a count question gives an error. If you may see only some rows of one of these tables, you get an error.
 
 ### Beacon JSLT templates
 

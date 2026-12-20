@@ -133,6 +133,9 @@ https://example.org/my-registry/api/beacon/individuals?requestedGranularity=coun
 
 Beacon counts positions from 0, so `start` is the position in the VCF file minus 1.
 
+To try questions without writing URLs, open **Beacon** in the menu of the registry. The screen shows the URL of each question
+that it sends.
+
 Beacon gives a total, and a count for each dataset. The datasets are the rows of `Resources` that are linked under
 `included in resources`:
 
@@ -145,6 +148,7 @@ Change the question as follows:
 | You want | Change |
 |---|---|
 | samples and not people | `biosamples` for `individuals` |
+| any variant in a region | `end` for `referenceBases` and `alternateBases`, such as `start=44905000&end=44910000` for the VCF positions 44905001 to 44910000 |
 | people with a diagnosis | `filters=ICD10:G30`, which also finds subcodes such as `G30.1`, or `filters=ORPHA:15` |
 | cases or controls | `filters=cohort_role:case` or `filters=cohort_role:control` |
 | several conditions that must all be true | the filters with a comma between them, such as `filters=ICD10:G30.1,cohort_role:case` |
@@ -160,6 +164,10 @@ requests in full, with the rights that they need.
 - A sample counts only in its own datasets. If a person is a case in one study, and the sample with the variant belongs to another
   study, the question for the variant and `cohort_role:case` counts that person in neither.
 - Only variants on GRCh38 count.
+- In a region question, a variant counts when it overlaps the region. A deletion that starts before the region counts when its last
+  base is inside it.
+- Counts can be rounded, depending on your permission. With **Range**, a count is rounded up to a multiple of 10. With
+  **Aggregator**, a count below 10 shows as 10, and then the total is rounded up to a multiple of 10 too.
 
 ## Limits of the beta
 
