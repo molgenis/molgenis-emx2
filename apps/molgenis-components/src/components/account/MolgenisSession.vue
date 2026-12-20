@@ -255,7 +255,7 @@ export default defineComponent({
 <docs>
 <template>
   <div>
-    <MolgenisSession class="bg-primary" v-model="session" graphql="../../pet store/graphql"/>
+    <MolgenisSession class="bg-primary" v-model="session" v-bind:graphql="graphql"/>
     <pre>session = {{ session }}</pre>
   </div>
 </template>
@@ -263,7 +263,8 @@ export default defineComponent({
   export default {
     data() {
       return {
-        session: null
+        session: null,
+        graphql: (window.MOLGENIS_BASE_PATH ?? "") + "/pet store/graphql"
       }
     }
   }

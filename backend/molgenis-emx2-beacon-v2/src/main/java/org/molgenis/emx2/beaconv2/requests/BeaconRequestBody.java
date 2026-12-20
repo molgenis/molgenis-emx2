@@ -1,6 +1,6 @@
 package org.molgenis.emx2.beaconv2.requests;
 
-import static org.molgenis.emx2.utils.URLUtils.extractHostAndContextPath;
+import static org.molgenis.emx2.utils.URLUtils.extractBaseURL;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -55,7 +55,7 @@ public class BeaconRequestBody {
   }
 
   private EntryType addUrlParameters(Context ctx) {
-    String host = extractHostAndContextPath(ctx);
+    String host = extractBaseURL(ctx);
     this.getMeta().setHost(host);
     return query.addUrlParameters(ctx);
   }

@@ -252,7 +252,7 @@ class BasePathUrlsTest {
   }
 
   @Test
-  void taskReferenceAndScriptJobUrlStayUnderThePath() {
+  void taskReferenceAndScriptTaskServerUrlStayUnderThePath() {
     String session = adminSession();
     Response response = http().sessionId(session).body("{}").post(BASE + "/api/scripts/" + SCRIPT);
     JsonNode reference = parse(response.asString());
@@ -286,8 +286,9 @@ class BasePathUrlsTest {
     String font = "/apps/resources/webfonts/fa-solid-900";
     String underPath = http().get(BASE + theme).asString();
     String atRoot = root().get(theme).asString();
-    String underPathAgain = http().get(BASE + theme).asString();
+    String underPathAgain = http().get(BASE + theme + "?basePath=/evil").asString();
     assertTrue(underPath.contains(BASE + font), underPath);
+    assertFalse(underPathAgain.contains("evil"), underPathAgain);
     assertFalse(underPath.contains(BASE + BASE));
     assertTrue(atRoot.contains(font), atRoot);
     assertFalse(atRoot.contains(BASE), atRoot);
@@ -302,7 +303,8 @@ class BasePathUrlsTest {
         "'',https://example.org/a/b,https://example.org/a/b",
         "'   ',https://example.org/a/b,https://example.org/a/b",
         "NULL,'',http://localhost:8080",
-        "'   ',NULL,http://localhost:8080"
+        "'   ',NULL,http://localhost:8080",
+        "NULL,example.org,http://localhost:8080"
       },
       nullValues = "NULL")
   void callbackUrlFallsBackFromExplicitToServiceUrlToLocalhost(

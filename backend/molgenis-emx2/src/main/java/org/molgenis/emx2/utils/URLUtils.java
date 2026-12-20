@@ -27,12 +27,6 @@ public final class URLUtils {
         + (!ctx.contextPath().isEmpty() ? ctx.contextPath() : "");
   }
 
-  /** The scheme, host and port of the request URL followed by the context path. */
-  public static String extractHostAndContextPath(Context ctx) {
-    // a mocked Context returns null for the context path
-    return URIUtils.extractHost(ctx.url()) + Objects.toString(ctx.contextPath(), "");
-  }
-
   public static boolean isDefaultPort(String scheme, String port) {
     return ("http".equals(scheme) && "80".equals(port))
         || ("https".equals(scheme) && "443".equals(port));

@@ -24,12 +24,19 @@ public final class BeaconTestUtil {
     // no instances
   }
 
+  public static void stubHost(Context request) {
+    when(request.scheme()).thenReturn("http");
+    when(request.host()).thenReturn("localhost:8080");
+    when(request.contextPath()).thenReturn("");
+  }
+
   public static Context mockEntryTypeRequest(
       String entryType, Map<String, List<String>> queryParams, BeaconSpec spec) {
     Context request = mock(Context.class);
     String url = TEST_URL + spec.getPath();
     when(request.attribute("specification")).thenReturn(spec.getPath());
     when(request.url()).thenReturn(url);
+    stubHost(request);
     Map<String, String> urlParams = Map.of("entry_type", entryType);
 
     when(request.pathParamMap()).thenReturn(urlParams);

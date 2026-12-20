@@ -3,6 +3,7 @@ package org.molgenis.emx2.datamodels.beacon.vp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.molgenis.emx2.datamodels.beacon.BeaconTestUtil.stubHost;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.javalin.http.Context;
@@ -14,6 +15,7 @@ public class BeaconVpMapTest {
   private Context mockRequest() {
     Context request = mock(Context.class);
     when(request.url()).thenReturn("http://localhost:8080/api/beacon_vp");
+    stubHost(request);
     when(request.attribute("specification")).thenReturn("beacon_vp");
 
     return request;

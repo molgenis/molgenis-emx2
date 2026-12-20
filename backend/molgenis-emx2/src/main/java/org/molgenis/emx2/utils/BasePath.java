@@ -24,15 +24,11 @@ public final class BasePath {
    *     '_' and '-'
    */
   public static String get() {
-    String value =
-        (String) EnvironmentProperty.getParameter(MOLGENIS_SERVICE_URL, null, ColumnType.STRING);
-    if (value == null || value.isBlank()) {
+    String value = serviceUrl();
+    if (value == null) {
       return "";
     }
     URI uri = parse(value);
-    if (uri.getScheme() == null || uri.getHost() == null) {
-      return "";
-    }
     String path = uri.getRawPath() == null ? "" : uri.getRawPath().replaceAll("/+$", "");
     for (String part : path.isEmpty() ? new String[0] : path.substring(1).split("/", -1)) {
       if (!PART.matcher(part).matches() || DOTS_ONLY.matcher(part).matches()) {
@@ -42,6 +38,21 @@ public final class BasePath {
       }
     }
     return path;
+  }
+
+  /**
+   * MOLGENIS_SERVICE_URL when it has a scheme and a host, otherwise null.
+   *
+   * @throws MolgenisException if the value is not a valid URL
+   */
+  public static String serviceUrl() {
+    String value =
+        (String) EnvironmentProperty.getParameter(MOLGENIS_SERVICE_URL, null, ColumnType.STRING);
+    if (value == null) {
+      return null;
+    }
+    URI uri = parse(value);
+    return uri.getScheme() == null || uri.getHost() == null ? null : value;
   }
 
   private static URI parse(String value) {

@@ -5,7 +5,10 @@ import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.Constants.OIDC_CALLBACK_PATH;
 
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.molgenis.emx2.Constants;
+import org.molgenis.emx2.utils.BasePath;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.pac4j.core.client.Clients;
 import org.pac4j.core.config.Config;
@@ -33,19 +36,14 @@ public class SecurityConfigFactory {
               "https://auth1.molgenis.net/realms/Molgenis/.well-known/openid-configuration",
               STRING);
   private String callbackUrl =
-      firstNotBlank(
-          (String)
-              EnvironmentProperty.getParameter(Constants.MOLGENIS_OIDC_CALLBACK_URL, null, STRING),
-          (String) EnvironmentProperty.getParameter(Constants.MOLGENIS_SERVICE_URL, null, STRING));
-
-  private static String firstNotBlank(String... values) {
-    for (String value : values) {
-      if (value != null && !value.isBlank()) {
-        return value;
-      }
-    }
-    return DEFAULT_CALLBACK_URL;
-  }
+      Stream.of(
+              (String)
+                  EnvironmentProperty.getParameter(
+                      Constants.MOLGENIS_OIDC_CALLBACK_URL, null, STRING),
+              BasePath.serviceUrl())
+          .filter(Objects::nonNull)
+          .findFirst()
+          .orElse(DEFAULT_CALLBACK_URL);
 
   private Boolean unsignedToken =
       (Boolean)
