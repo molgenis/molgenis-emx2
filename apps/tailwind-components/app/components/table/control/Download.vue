@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { withBasePath } from "../../../../../metadata-utils/src/basePath";
 import type {
   columnValue,
   IColumn,
@@ -26,7 +27,9 @@ const props = withDefaults(
 );
 
 const showDownloadModal = ref(false);
-const downloadHref = ref(`/${props.schemaId}/api/csv/${props.tableId}`);
+const downloadHref = ref(
+  withBasePath(`/${props.schemaId}/api/csv/${props.tableId}`)
+);
 
 defineExpose({
   open: () => {

@@ -17,6 +17,7 @@ import TaskProgressModal from "../../../../tailwind-components/app/components/ta
 import Hyperlink from "../../../../tailwind-components/app/components/text/Hyperlink.vue";
 import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../tailwind-components/app/composables/useSession";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 import { useTask } from "../../../../tailwind-components/app/composables/useTask";
 import type { Crumb } from "../../../../tailwind-components/types/types";
 
@@ -106,20 +107,23 @@ function createUploadRequest(upload: File): Promise<UploadResponse> | null {
   const extension = nameParts[nameParts.length - 1]?.toLowerCase() ?? "";
   if (TEXT_FORMATS.includes(extension)) {
     return upload.text().then((body) =>
-      $fetch<UploadResponse>(`/${schema}/api/${extension}?async=true`, {
-        baseURL: "/",
-        method: "POST",
-        responseType: "json",
-        body,
-        headers: { fileName: nameParts[0] ?? "" },
-      })
+      $fetch<UploadResponse>(
+        withBasePath(`/${schema}/api/${extension}?async=true`),
+        {
+          baseURL: "/",
+          method: "POST",
+          responseType: "json",
+          body,
+          headers: { fileName: nameParts[0] ?? "" },
+        }
+      )
     );
   }
   if (BINARY_FORMATS[extension]) {
     const formData = new FormData();
     formData.append("file", upload);
     return $fetch<UploadResponse>(
-      `/${schema}/api/${BINARY_FORMATS[extension]}?async=true`,
+      withBasePath(`/${schema}/api/${BINARY_FORMATS[extension]}?async=true`),
       { baseURL: "/", method: "POST", body: formData }
     );
   }
@@ -297,23 +301,47 @@ onBeforeUnmount(() => stopMonitor?.());
         <p>Export data by downloading various file formats:</p>
         <p>
           Export schema as
-          <Hyperlink type="static" :to="`/${schema}/api/csv`" label="csv" />
-          /
-          <Hyperlink type="static" :to="`/${schema}/api/json`" label="json" />
-          /
-          <Hyperlink type="static" :to="`/${schema}/api/yaml`" label="yaml" />
-        </p>
-        <p>
-          Export schema and data in one file as
-          <Hyperlink type="static" :to="`/${schema}/api/excel`" label="excel" />
-          /
-          <Hyperlink type="static" :to="`/${schema}/api/zip`" label="csv.zip" />
-          /
-          <Hyperlink type="static" :to="`/${schema}/api/ttl`" label="ttl" />
+          <Hyperlink
+            type="static"
+            :to="withBasePath(`/${schema}/api/csv`)"
+            label="csv"
+          />
           /
           <Hyperlink
             type="static"
-            :to="`/${schema}/api/jsonld`"
+            :to="withBasePath(`/${schema}/api/json`)"
+            label="json"
+          />
+          /
+          <Hyperlink
+            type="static"
+            :to="withBasePath(`/${schema}/api/yaml`)"
+            label="yaml"
+          />
+        </p>
+        <p>
+          Export schema and data in one file as
+          <Hyperlink
+            type="static"
+            :to="withBasePath(`/${schema}/api/excel`)"
+            label="excel"
+          />
+          /
+          <Hyperlink
+            type="static"
+            :to="withBasePath(`/${schema}/api/zip`)"
+            label="csv.zip"
+          />
+          /
+          <Hyperlink
+            type="static"
+            :to="withBasePath(`/${schema}/api/ttl`)"
+            label="ttl"
+          />
+          /
+          <Hyperlink
+            type="static"
+            :to="withBasePath(`/${schema}/api/jsonld`)"
             label="jsonld"
           />
         </p>
@@ -324,7 +352,7 @@ onBeforeUnmount(() => stopMonitor?.());
               Settings:
               <Hyperlink
                 type="static"
-                :to="`/${schema}/api/csv/settings`"
+                :to="withBasePath(`/${schema}/api/csv/settings`)"
                 label="csv"
               />
             </li>
@@ -332,7 +360,7 @@ onBeforeUnmount(() => stopMonitor?.());
               Members:
               <Hyperlink
                 type="static"
-                :to="`/${schema}/api/csv/members`"
+                :to="withBasePath(`/${schema}/api/csv/members`)"
                 label="csv"
               />
             </li>
@@ -340,7 +368,11 @@ onBeforeUnmount(() => stopMonitor?.());
               Changelog:
               <Hyperlink
                 type="static"
-                :to="`/${schema}/api/csv/changelog?limit=100&offset=0`"
+                :to="
+                  withBasePath(
+                    `/${schema}/api/csv/changelog?limit=100&offset=0`
+                  )
+                "
                 label="csv"
               />
             </li>
@@ -350,7 +382,7 @@ onBeforeUnmount(() => stopMonitor?.());
           Export the first 1000 rows of every table as
           <Hyperlink
             type="static"
-            :to="`/${schema}/api/json/_data`"
+            :to="withBasePath(`/${schema}/api/json/_data`)"
             label="json"
           />.
         </p>
@@ -362,19 +394,19 @@ onBeforeUnmount(() => stopMonitor?.());
               {{ table.label }}:
               <Hyperlink
                 type="static"
-                :to="`/${schema}/api/csv/${table.id}`"
+                :to="withBasePath(`/${schema}/api/csv/${table.id}`)"
                 label="csv"
               />
               /
               <Hyperlink
                 type="static"
-                :to="`/${schema}/api/excel/${table.id}`"
+                :to="withBasePath(`/${schema}/api/excel/${table.id}`)"
                 label="excel"
               />
               /
               <Hyperlink
                 type="static"
-                :to="`/${schema}/api/json/${table.id}`"
+                :to="withBasePath(`/${schema}/api/json/${table.id}`)"
                 label="json"
               />
             </li>
