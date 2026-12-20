@@ -167,7 +167,8 @@ requests in full, with the rights that they need.
 - In a region question, a variant counts when it overlaps the region. A deletion that starts before the region counts when its last
   base is inside it.
 - Counts can be rounded, depending on your permission. With **Range**, a count is rounded up to a multiple of 10. With
-  **Aggregator**, a count below 10 shows as 10, and then the total is rounded up to a multiple of 10 too.
+  **Aggregator**, a count below 10 shows as 10. The total is exact only when one dataset holds all matches. Otherwise it is
+  rounded up to a multiple of 10.
 
 ## Limits of the beta
 

@@ -239,13 +239,14 @@ leaves out the subcodes:
 ```
 
 Beside a variant or `filters`, and on `/biosamples`, an unknown parameter or filter gives an error, also `geneId`, `end` beside bases, and two values for `start` or `end`. On a
-database in the beta, `end` without `referenceName` and `start` gives an error too. In a
+database in the beta, `end` without `referenceName` and `start`, and `geneId` alone, give an error too, on `/individuals` and
+`/biosamples`. A whole-server question gives the same error for them. In a
 POST, `includeFiltered` goes in `requestParameters`.
 
 You need the right to count on every table that the question uses. These are `Samples` and `Resources`, and depending on the
 question `Individuals`, `Observed variants`, `Clinical observations`, `Disease history`, and `Subpopulations`. If your rights differ
 between these tables, Beacon rounds the counts by the weakest one. With **Aggregator**, a count below 10 shows as 10, and the total
-is then rounded up to a multiple of 10, so that it does not reveal that count. With the **Exists** permission, use
+is rounded up to a multiple of 10 unless one dataset holds all matches, so that the total does not reveal a small count. With the **Exists** permission, use
 `requestedGranularity=boolean`: a count question gives an error. If you may see only some rows of one of these tables, you get an error.
 
 ### Beacon JSLT templates
