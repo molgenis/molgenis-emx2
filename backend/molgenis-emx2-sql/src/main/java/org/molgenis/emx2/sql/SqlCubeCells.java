@@ -450,11 +450,7 @@ final class SqlCubeCells {
     return rootKeys.isEmpty() ? merged.having(count().gt(0)) : merged;
   }
 
-  /**
-   * True when the list's member belongs to a selected root. Over the roots computed once, the
-   * {@code is true} keeps Postgres from turning the test into a join, which would build the
-   * selection again for every lookup.
-   */
+  /** True when the list's member belongs to a selected root. */
   private Condition memberKeysIn() {
     Field<?>[] memberKeys =
         rootKeyReferences(rootTable, list).stream()
@@ -464,6 +460,7 @@ final class SqlCubeCells {
         rootKeyReferences(rootTable, list).stream()
             .map(r -> field(name(SqlCubeQuery.SELECTED, r.getReferencedColumnName())))
             .toArray(Field[]::new);
+    // exists here makes the planner run the arm again for every root row
     return condition(
         "({0}) is true",
         row(memberKeys).in(jooq.select(selectedKeys).from(table(name(SqlCubeQuery.SELECTED)))));

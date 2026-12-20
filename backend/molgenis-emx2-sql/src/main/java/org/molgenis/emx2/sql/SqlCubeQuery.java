@@ -1167,8 +1167,6 @@ public class SqlCubeQuery extends QueryBean {
       final Map<String, String> ctes = new LinkedHashMap<>();
       final Map<String, String> pathSetNames = new HashMap<>();
       final Set<Node> deferred = new HashSet<>();
-      final Set<Node> readingPathSets = new HashSet<>();
-      private int pathSetReads;
       final Set<String> literals = new HashSet<>();
 
       Form(Node unit) {
@@ -1410,7 +1408,6 @@ public class SqlCubeQuery extends QueryBean {
        */
       @Override
       public SelectSelectStep share(SelectSelectStep subQuery) {
-        pathSetReads++;
         String cte =
             pathSetNames.computeIfAbsent(
                 jooq.renderInlined(subQuery),
@@ -1430,11 +1427,7 @@ public class SqlCubeQuery extends QueryBean {
         if (!node.isFiltered() && !hasInheritance(node.table)) {
           return q(node.table.getSchemaName(), node.table.getTableName()) + " as " + q(node.alias);
         }
-        int readsBefore = pathSetReads;
         String rows = ph(jooq.select(asterisk()).from(memberRows(node, this)));
-        if (pathSetReads > readsBefore) {
-          readingPathSets.add(node);
-        }
         return "(" + rows + ") as " + q(node.alias);
       }
 
@@ -1931,7 +1924,7 @@ public class SqlCubeQuery extends QueryBean {
           from.add(sources.get(driver) + " as " + q(driver.bodyAlias()));
           joins.put(driver, first);
           if (rootsAreSelected()) {
-            where.add(selected(root.pkColumns, self, readingPathSets.contains(driver)));
+            where.add(selected(root.pkColumns, self));
           }
         } else {
           from.add(rows(node));
@@ -2006,27 +1999,13 @@ public class SqlCubeQuery extends QueryBean {
         return up;
       }
 
-      /**
-       * Without a path set in the arm, exists makes the planner run the arm again for every root.
-       */
-      private String selected(
-          List<String> columns, Function<String, String> self, boolean asSemiJoin) {
-        List<String> own = columns.stream().map(self).toList();
-        if (asSemiJoin) {
-          List<String> roots = columns.stream().map(column -> q(SELECTED, column)).toList();
-          return "exists (select 1 from "
-              + selectedRoots()
-              + " where "
-              + equalities(roots, own)
-              + ")";
-        }
-        return "(("
-            + String.join(COLUMN_SEPARATOR, own)
-            + ") in (select "
-            + String.join(COLUMN_SEPARATOR, columns.stream().map(SqlCubeQuery::q).toList())
-            + " from "
+      private String selected(List<String> columns, Function<String, String> self) {
+        List<String> roots = columns.stream().map(column -> q(SELECTED, column)).toList();
+        return "exists (select 1 from "
             + selectedRoots()
-            + ")) is true";
+            + " where "
+            + equalities(roots, columns.stream().map(self).toList())
+            + ")";
       }
 
       private String valueUnnest(Node node, Item item) {

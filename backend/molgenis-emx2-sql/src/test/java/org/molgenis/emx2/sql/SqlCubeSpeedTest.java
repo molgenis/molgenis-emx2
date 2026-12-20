@@ -521,18 +521,29 @@ class SqlCubeSpeedTest {
   }
 
   @Test
-  void aMemberArmThatReadsASharedPathSet_meetsTheSelectedRootsAsASemiJoin() {
-    String sql = selectedRootsArm(f("visit", f(PATIENT, f(WARD, f(NAME, EQUALS, "w1")))));
-    assertTrue(sql.contains("path_set_0"), sql);
-    assertTrue(sql.contains("exists (select 1 from \"selected_roots\""), sql);
-    assertFalse(sql.contains(IS_TRUE), sql);
+  void aMemberArm_meetsTheSelectedRootsAsASemiJoin() {
+    String withPathSet = selectedRootsArm(f("visit", f(PATIENT, f(WARD, f(NAME, EQUALS, "w1")))));
+    assertTrue(withPathSet.contains("path_set_0"), withPathSet);
+    String withoutPathSet = selectedRootsArm(f("score", EQUALS, 1));
+    assertFalse(withoutPathSet.contains("path_set_"), withoutPathSet);
+    for (String sql : List.of(withPathSet, withoutPathSet)) {
+      assertTrue(sql.contains("exists (select 1 from \"selected_roots\""), sql);
+      assertFalse(sql.contains(IS_TRUE), sql);
+    }
   }
 
   @Test
-  void aMemberArmWithoutAPathSet_meetsTheSelectedRootsAsBefore() {
-    String sql = selectedRootsArm(f("score", EQUALS, 1));
-    assertFalse(sql.contains("path_set_"), sql);
-    assertTrue(sql.contains(IS_TRUE), sql);
+  void aLateralArmPerSetOfVariables_meetsTheSelectedRootsAsBefore() {
+    Schema schema = createVariablesSchema();
+    SelectColumn[] select = {s(COUNT), recordsToVariables()};
+    Filter top = f(ID, EQUALS, "P1", "P3", "P5");
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(schema.cube(PATIENTS).select(select).where(top));
+    assertEquals(
+        SqlCubeReference.of(schema, PATIENTS).select(select).where(top).retrieveJSON(), json);
+    String sql = String.join("\n", captured.all(schema.getName()));
+    assertTrue(sql.toLowerCase().contains("lateral"), sql);
+    assertTrue(sql.contains(") is true"), sql);
     assertFalse(sql.contains("exists (select 1 from \"selected_roots\""), sql);
   }
 
