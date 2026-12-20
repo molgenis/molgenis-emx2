@@ -1,11 +1,16 @@
 package org.molgenis.emx2.io;
 
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.util.*;
 import java.util.function.Function;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.datamodels.profiles.CreateSchemas;
 import org.molgenis.emx2.datamodels.profiles.Profiles;
+import org.molgenis.emx2.datamodels.profiles.ResourceListing;
 import org.molgenis.emx2.datamodels.profiles.SchemaFromProfile;
+import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.io.tablestore.TableStoreForCsvFilesClasspath;
 import org.molgenis.emx2.tasks.Task;
@@ -47,12 +52,58 @@ public class ImportProfileTask extends Task {
   public void run() {
     this.start();
     try {
+      checkOmitOntologyTags();
       runCreateSchemaTransaction();
       runOntologyTransaction();
       runDemoDataTransaction();
       this.complete();
     } catch (Exception e) {
       this.completeWithError("ImportProfileTask failed: " + e.getMessage());
+    }
+  }
+
+  private void checkOmitOntologyTags() {
+    Set<String> unknownTags =
+        new LinkedHashSet<>(
+            new SchemaFromProfile(configLocation).getProfiles().getOmitOntologyTagsList());
+    if (unknownTags.isEmpty()) {
+      return;
+    }
+    unknownTags.removeAll(tagsInOntologyFiles());
+    if (!unknownTags.isEmpty()) {
+      throw new MolgenisException(
+          "Profile " + configLocation + " omits tags that no ontology term has: " + unknownTags);
+    }
+  }
+
+  private Set<String> tagsInOntologyFiles() {
+    Set<String> tags = new HashSet<>();
+    try {
+      for (String file : new ResourceListing().retrieve(ONTOLOGY_LOCATION)) {
+        if (file.endsWith(".csv") && !file.startsWith("_")) {
+          collectTags(ONTOLOGY_LOCATION + "/" + file, tags);
+        }
+      }
+    } catch (Exception e) {
+      throw new MolgenisException("Reading ontology tags failed: " + e.getMessage(), e);
+    }
+    return tags;
+  }
+
+  private void collectTags(String csvPath, Set<String> tags) throws IOException {
+    try (Reader reader =
+        new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream(csvPath)))) {
+      Iterator<Row> rows = CsvTableReader.read(reader).iterator();
+      while (rows.hasNext()) {
+        Row row = rows.next();
+        if (!row.containsName(ImportOntologiesTask.TAGS)) {
+          return;
+        }
+        String[] rowTags = row.getStringArray(ImportOntologiesTask.TAGS);
+        if (rowTags != null) {
+          tags.addAll(Arrays.asList(rowTags));
+        }
+      }
     }
   }
 
@@ -175,7 +226,11 @@ public class ImportProfileTask extends Task {
     TableStore store = new TableStoreForCsvFilesClasspath(ONTOLOGY_LOCATION);
     Task ontologyTask =
         new ImportOntologiesTask(
-            ontologySchema, store, ONTOLOGY_LOCATION, ONTOLOGY_SEMANTICS_LOCATION);
+            ontologySchema,
+            store,
+            ONTOLOGY_LOCATION,
+            ONTOLOGY_SEMANTICS_LOCATION,
+            profiles.getOmitOntologyTagsList());
     parentTask.addSubTask(ontologyTask);
     ontologyTask.run();
   }

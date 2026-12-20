@@ -48,6 +48,22 @@ In addition, more specialized options can be used:
 | setFixedSchemaEditPermission | Apply editor permissions to specified user or role to the the schema specified by ontologiesToFixedSchema.                                                                                                                                                                                                                                                                                                                                           |
 | firstCreateSchemasIfMissing  | Before creating the schema and ontologies specified by this profile, import one more more other profiles first. Required 3 additional properties to be provided: name, profile and importDemoData. Name specified the name under which the other profile should be imported. Profile points to the profile YAML file. Lastly, importDemoData is either true or false and specified whether the demo data for this profile should be imported or not. |
 | additionalFixedSchemaModel | If `ontologiesToFixedSchema` is defined, you can expand the schema by setting the path to the directory that contains the EMX2 file to import. This allows you to added new tables, extend existing ones, or update the metadata. It is recommend to store the model at `data/_models/specific/<dirname>`. In the yaml profile, add the line: `additionalFixedSchemaModel:...` and the path should be formated as `_models/specific/...`  |
+| omitOntologyTags             | Tags of ontology terms that this profile does not load, e.g. `RNA, lrGS`. Use comma to add multiple. A tag matches one whole tag, and case matters. A term is left out when it has one of the tags, also next to other tags. All terms below an omitted term are left out too. The import fails if no term in any file in `data/_ontologies` has the tag, so you find a misspelled tag before the import creates a schema. |
+
+### Omit ontology terms
+
+Use `omitOntologyTags` when a project must offer only some ontology terms, for example on its staging server.
+Data managers then find only the loaded terms in forms, CSV upload and the API.
+A row that refers to an omitted term fails to save, because the term does not exist.
+
+The tags of a term are in the `tags` column of its file in `data/_ontologies`.
+A load never removes a term. If a later profile omits fewer terms, it adds the missing terms to the same ontology schema.
+The limits are:
+
+- A profile under `firstCreateSchemasIfMissing` loads by its own options, not by the options of the profile that creates it. If that profile omits nothing and loads into the same ontology schema, the ontologies it uses hold all their terms, also for your profile. To prevent this, give that step its own profile with the same `omitOntologyTags`.
+- Terms that are already on the server stay.
+- Demo data must not refer to an omitted term, and neither may another file in `data/_ontologies`. For example, `Organisations.csv` refers to `Countries`. Otherwise the import fails after it created the schema.
+- A required column cannot be filled when the profile omits every term of its ontology. For example, all `Resource types` have the tag `collection`.
 
 ## Complete example
 
@@ -75,6 +91,7 @@ ontologiesToFixedSchema: CatalogueOntologies
 setFixedSchemaViewPermission: anonymous
 setFixedSchemaEditPermission: user
 additionalFixedSchemaModel: _models/specific/ontologies
+omitOntologyTags: RNA, lrGS
 
 firstCreateSchemasIfMissing:
   - name: catalogue

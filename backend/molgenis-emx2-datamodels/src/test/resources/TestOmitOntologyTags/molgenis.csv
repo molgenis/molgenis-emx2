@@ -1,0 +1,3 @@
+tableName,columnName,columnType,key,refTable
+Sample,name,string,1,
+Sample,source,ontology,,Library source

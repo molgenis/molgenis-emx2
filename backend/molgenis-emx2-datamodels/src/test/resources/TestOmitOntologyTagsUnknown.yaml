@@ -1,0 +1,12 @@
+---
+name: TestOmitOntologyTagsUnknown
+description: "Test profile for omitOntologyTags"
+
+profileTags: Petstore
+
+ontologiesToFixedSchema: TestOmitOntologyTags_ontologies
+omitOntologyTags: RNA, RNAA
+firstCreateSchemasIfMissing:
+  - name: TestOmitOntologyTags_nested
+    profile: TestOmitOntologyTagsNone.yaml
+    importDemoData: false

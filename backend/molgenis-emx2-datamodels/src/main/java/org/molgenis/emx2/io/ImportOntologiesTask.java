@@ -5,13 +5,16 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import javax.annotation.Nullable;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.io.emx2.Emx2;
 import org.molgenis.emx2.io.readers.CsvTableReader;
+import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.tasks.Task;
 
@@ -23,19 +26,33 @@ import org.molgenis.emx2.tasks.Task;
 public class ImportOntologiesTask extends Task {
 
   static final String CSV_CHECKSUM_SETTING = "mg_csv_checksum";
+  static final String TAGS = "tags";
+  private static final String NAME = "name";
+  private static final String PARENT = "parent";
 
   private final Schema schema;
   private final TableStore store;
   private final String ontologyLocation;
   private final String semanticsLocation;
+  private final List<String> omitTags;
 
   public ImportOntologiesTask(
       Schema schema, TableStore store, String ontologyLocation, String semanticsLocation) {
+    this(schema, store, ontologyLocation, semanticsLocation, List.of());
+  }
+
+  public ImportOntologiesTask(
+      Schema schema,
+      TableStore store,
+      String ontologyLocation,
+      String semanticsLocation,
+      Collection<String> omitTags) {
     super("Import ontologies from profile");
     this.schema = schema;
     this.store = store;
     this.ontologyLocation = ontologyLocation;
     this.semanticsLocation = semanticsLocation;
+    this.omitTags = omitTags.stream().sorted().toList();
   }
 
   @Override
@@ -53,19 +70,72 @@ public class ImportOntologiesTask extends Task {
         continue;
       }
       String csvPath = ontologyLocation + "/" + tableName + ".csv";
-      String newChecksum = computeClasspathResourceChecksum(csvPath);
+      String plainChecksum = computeClasspathResourceChecksum(csvPath);
+      boolean filtered =
+          !omitTags.isEmpty() && table.getMetadata().getTableType().equals(TableType.ONTOLOGIES);
+      List<Row> keptRows = filtered ? rowsWithoutOmittedTerms(tableName) : null;
+      String newChecksum = keptRows == null ? plainChecksum : omitChecksum(plainChecksum);
       String storedChecksum = table.getMetadata().getSetting(CSV_CHECKSUM_SETTING);
-      if (Objects.equals(newChecksum, storedChecksum)) {
+      if (Objects.equals(storedChecksum, newChecksum)
+          || Objects.equals(storedChecksum, plainChecksum)) {
         this.addSubTask("Ontology " + tableName + ": up to date, skipped").setSkipped();
         continue;
       }
-      ImportTableTask importTableTask = new ImportTableTask(store, table, false);
+      TableStore source = store;
+      if (keptRows != null) {
+        source = new InMemoryTableStore();
+        List<String> columns =
+            keptRows.isEmpty() ? List.of() : List.copyOf(keptRows.get(0).getColumnNames());
+        source.writeTable(tableName, columns, keptRows);
+      }
+      ImportTableTask importTableTask = new ImportTableTask(source, table, false);
       this.addSubTask(importTableTask);
       importTableTask.run();
       // checksum is persisted within the outer transaction in ImportProfileTask.run();
       // if that transaction rolls back, the checksum is not stored and re-import will occur on
       // retry
       table.getMetadata().setSetting(CSV_CHECKSUM_SETTING, newChecksum);
+    }
+  }
+
+  /** Returns the rows that load, or null when the table omits no term. */
+  @Nullable
+  private List<Row> rowsWithoutOmittedTerms(String tableName) {
+    List<Row> rows = new ArrayList<>();
+    for (Row row : store.readTable(tableName)) {
+      if (!row.containsName(TAGS)) {
+        return null;
+      }
+      rows.add(row);
+    }
+    Set<String> omittedNames = new HashSet<>();
+    boolean grew = true;
+    while (grew) {
+      grew = false;
+      for (Row row : rows) {
+        if ((hasOmittedTag(row) || omittedNames.contains(row.getString(PARENT)))
+            && omittedNames.add(row.getString(NAME))) {
+          grew = true;
+        }
+      }
+    }
+    return omittedNames.isEmpty()
+        ? null
+        : rows.stream().filter(row -> !omittedNames.contains(row.getString(NAME))).toList();
+  }
+
+  private boolean hasOmittedTag(Row row) {
+    String[] tags = row.getStringArray(TAGS);
+    return tags != null && Arrays.stream(tags).anyMatch(omitTags::contains);
+  }
+
+  private String omitChecksum(String plainChecksum) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      return HexFormat.of()
+          .formatHex(digest.digest((plainChecksum + omitTags).getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new MolgenisException("Checksum computation failed: " + e.getMessage(), e);
     }
   }
 

@@ -27,6 +27,8 @@ public class Profiles {
   private String setFixedSchemaEditPermission;
   private List<CreateSchemas> firstCreateSchemasIfMissing;
   private String additionalFixedSchemaModel;
+  private String omitOntologyTags;
+  private List<String> omitOntologyTagsList;
 
   public String getSetFixedSchemaViewPermission() {
     return setFixedSchemaViewPermission;
@@ -146,5 +148,21 @@ public class Profiles {
 
   public void setAdditionalFixedSchemaModel(String additionalFixedSchemaModel) {
     this.additionalFixedSchemaModel = additionalFixedSchemaModel;
+  }
+
+  public String getOmitOntologyTags() {
+    return omitOntologyTags;
+  }
+
+  public void setOmitOntologyTags(String omitOntologyTags) {
+    this.omitOntologyTags = omitOntologyTags;
+  }
+
+  public List<String> getOmitOntologyTagsList() {
+    return omitOntologyTagsList;
+  }
+
+  protected void setOmitOntologyTagsList(List<String> omitOntologyTagsList) {
+    this.omitOntologyTagsList = omitOntologyTagsList;
   }
 }
