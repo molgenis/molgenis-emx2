@@ -33,33 +33,7 @@ const TABLES_WITH_VARIANTS = [
 ];
 const TABLES_WITHOUT_VARIANTS = [TABLES_WITH_VARIANTS[0]];
 
-const FILTERING_TERMS = [
-  {
-    type: "alphanumeric",
-    id: "year of birth",
-    label: null,
-    scope: "individuals",
-  },
-  { type: "ontology", id: "NCIT:C37987", label: "Alive", scope: "individuals" },
-  {
-    type: "custom",
-    id: "cohort_role:case",
-    label: "cohort_role:case",
-    scope: "individuals",
-  },
-  {
-    type: "custom",
-    id: "cohort_role:case",
-    label: "cohort_role:case",
-    scope: "biosamples",
-  },
-  {
-    type: "custom",
-    id: "cohort_role:control",
-    label: "cohort_role:control",
-    scope: "biosamples",
-  },
-];
+const COHORT_ROLES = ["cohort_role:case", "cohort_role:control"];
 
 const PATTERNS = [
   "ICD10:<code>, for example ICD10:G30",
@@ -134,10 +108,6 @@ registerEndpoint("/vcfdemo/graphql", async (event) => {
     data: { _session: { admin, roles }, _schema: { tables } },
   };
 });
-
-registerEndpoint("/vcfdemo/api/beacon/filtering_terms", () => ({
-  response: { filteringTerms: FILTERING_TERMS },
-}));
 
 for (const entry of ["individuals", "biosamples"]) {
   registerEndpoint(`/vcfdemo/api/beacon/${entry}`, (event) => {
@@ -361,7 +331,7 @@ describe("Beacon page", () => {
       };
     };
     const wrapper = await mountPage();
-    await fillVariant(wrapper, "99", "1");
+    await fillVariant(wrapper, "19", "1");
 
     await ask(wrapper);
 
@@ -370,11 +340,11 @@ describe("Beacon page", () => {
     );
     expect(wrapper.find("#beacon-result").exists()).toBe(false);
     expect(wrapper.get("#beacon-url").text()).toContain(
-      "referenceName=99&start=0"
+      "referenceName=19&start=0"
     );
   });
 
-  it("shows the range of a rounded count and says that counts are rounded", async () => {
+  it("shows the range of a rounded count and says that counts may be rounded", async () => {
     roles = ["Range"];
     beaconAnswer = () => ({
       responseSummary: { exists: true, numTotalResults: 80 },
@@ -396,10 +366,10 @@ describe("Beacon page", () => {
 
     expect(resultRows(wrapper)).toEqual([
       ["cohortA", "80 (71 to 80)"],
-      ["Total", "80 (rounded)"],
+      ["Total", "80"],
     ]);
     const note = wrapper.get("#beacon-rounding").text();
-    expect(note).toContain("Counts are rounded to protect privacy.");
+    expect(note).toContain("Counts may be rounded to protect privacy.");
     expect(note).toContain("Range rounds up to a multiple of 10.");
     expect(note).toContain("Aggregator shows counts below 10 as 10.");
   });
@@ -457,20 +427,145 @@ describe("Beacon page", () => {
     expect(resultRows(wrapper)).toEqual([["Total", "0"]]);
   });
 
-  it("lists the cohort roles of the entry type and the patterns the screen can send", async () => {
+  it("lists the cohort roles and the patterns the screen can send, for both entry types, without asking the server", async () => {
     const wrapper = await mountPage();
     const termsOf = () =>
       wrapper.findAll("#beacon-terms li").map((item) => item.text());
-    expect(termsOf()).toEqual(["cohort_role:case", ...PATTERNS]);
+    expect(termsOf()).toEqual([...COHORT_ROLES, ...PATTERNS]);
 
     await wrapper.get("#beacon-entry-biosamples").setValue(true);
 
-    expect(termsOf()).toEqual([
-      "cohort_role:case",
-      "cohort_role:control",
-      ...PATTERNS,
-    ]);
+    expect(termsOf()).toEqual([...COHORT_ROLES, ...PATTERNS]);
     expect(wrapper.get("#beacon-terms").attributes("tabindex")).toBe("0");
+    expect(useFetchCalls.map((call) => call.url)).toEqual(["/vcfdemo/graphql"]);
+  });
+
+  it("offers the chromosomes 1 to 22, X, Y and MT in that order, and an empty choice", async () => {
+    const wrapper = await mountPage();
+
+    const options = wrapper.findAll("#beacon-chromosome option");
+
+    expect(options.map((option) => option.attributes("value"))).toEqual([
+      "",
+      ...Array.from({ length: 22 }, (_, index) => String(index + 1)),
+      "X",
+      "Y",
+      "MT",
+    ]);
+    expect(wrapper.get("#beacon-chromosome").element.tagName).toBe("SELECT");
+  });
+
+  it.each([
+    ["1", "1 to 248,956,422"],
+    ["19", "1 to 58,617,616"],
+    ["X", "1 to 156,040,895"],
+    ["Y", "1 to 57,227,415"],
+    ["MT", "1 to 16,569"],
+  ])(
+    "shows the valid range of chromosome %s under the position and the end",
+    async (chromosome, hint) => {
+      const wrapper = await mountPage();
+      expect(wrapper.get("#beacon-position-hint").text()).toBe(
+        "Choose a chromosome first."
+      );
+
+      await wrapper.get("#beacon-chromosome").setValue(chromosome);
+
+      expect(wrapper.get("#beacon-position-hint").text()).toBe(hint);
+      expect(wrapper.get("#beacon-end-hint").text()).toBe(hint);
+      expect(
+        wrapper.get("#beacon-position").attributes("aria-describedby")
+      ).toBe("beacon-position-hint");
+    }
+  );
+
+  it.each([
+    [
+      "a position past the chromosome",
+      "19",
+      "58617617",
+      "",
+      "T",
+      "C",
+      "The position must be between 1 and 58,617,616.",
+    ],
+    [
+      "an end past the chromosome",
+      "19",
+      "100",
+      "58617617",
+      "",
+      "",
+      "The end must be above the position and at most 58,617,616.",
+    ],
+    [
+      "an end equal to the position",
+      "19",
+      "100",
+      "100",
+      "",
+      "",
+      "The end must be above the position and at most 58,617,616.",
+    ],
+    [
+      "an end below the position",
+      "19",
+      "100",
+      "50",
+      "",
+      "",
+      "The end must be above the position and at most 58,617,616.",
+    ],
+    [
+      "a position past the end of MT",
+      "MT",
+      "16570",
+      "",
+      "A",
+      "G",
+      "The position must be between 1 and 16,569.",
+    ],
+  ])(
+    "refuses %s, and sends nothing",
+    async (_label, chromosome, position, end, ref, alt, message) => {
+      const wrapper = await mountPage();
+      await wrapper.get("#beacon-chromosome").setValue(chromosome);
+      await wrapper.get("#beacon-position").setValue(position);
+      await wrapper.get("#beacon-end").setValue(end);
+      await wrapper.get("#beacon-reference").setValue(ref);
+      await wrapper.get("#beacon-alternate").setValue(alt);
+
+      await ask(wrapper);
+
+      expect(seen).toEqual([]);
+      expect(wrapper.get("#beacon-error").text()).toContain(message);
+    }
+  );
+
+  it.each([
+    ["the last position of chromosome 19", "58617616", "", "T", "C"],
+    ["an end at the last position", "100", "58617616", "", ""],
+  ])("accepts %s", async (_label, position, end, ref, alt) => {
+    const wrapper = await mountPage();
+    await wrapper.get("#beacon-chromosome").setValue("19");
+    await wrapper.get("#beacon-position").setValue(position);
+    await wrapper.get("#beacon-end").setValue(end);
+    await wrapper.get("#beacon-reference").setValue(ref);
+    await wrapper.get("#beacon-alternate").setValue(alt);
+
+    await ask(wrapper);
+
+    expect(seen).toHaveLength(1);
+  });
+
+  it("names the first column a dataset or a registry, because a question without variant or filters counts the registry", async () => {
+    const wrapper = await mountPage();
+
+    await ask(wrapper);
+
+    expect(
+      wrapper.findAll("#beacon-result thead th").map((cell) => cell.text())
+    ).toEqual(["Dataset or registry", "Count"]);
   });
 
   it("answers yes or no when asked to, and says what the Exists right gives", async () => {
@@ -587,9 +682,8 @@ describe("Beacon page", () => {
     ];
     expect(asked.map((call) => call.url)).toEqual([
       "/vcfdemo/graphql",
-      "/vcfdemo/api/beacon/filtering_terms",
       expect.stringContaining("/vcfdemo/api/beacon/individuals?"),
     ]);
-    expect(asked.map((call) => call.baseURL)).toEqual(["/", "/", "/"]);
+    expect(asked.map((call) => call.baseURL)).toEqual(["/", "/"]);
   });
 });

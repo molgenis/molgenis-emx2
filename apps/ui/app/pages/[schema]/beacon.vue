@@ -15,7 +15,37 @@ import type { Crumb } from "../../../../tailwind-components/types/types";
 
 const VARIANT_TABLE_ID = "ObservedVariants";
 const EXACT_ROLES = ["Viewer", "Count", "Editor", "Manager", "Owner"];
+// Primary assembly lengths of GRCh38.p14, NCBI assembly report
+const CHROMOSOME_LENGTHS: Record<string, number> = {
+  "1": 248956422,
+  "2": 242193529,
+  "3": 198295559,
+  "4": 190214555,
+  "5": 181538259,
+  "6": 170805979,
+  "7": 159345973,
+  "8": 145138636,
+  "9": 138394717,
+  "10": 133797422,
+  "11": 135086622,
+  "12": 133275309,
+  "13": 114364328,
+  "14": 107043718,
+  "15": 101991189,
+  "16": 90338345,
+  "17": 83257441,
+  "18": 80373285,
+  "19": 58617616,
+  "20": 64444167,
+  "21": 46709983,
+  "22": 50818468,
+  X: 156040895,
+  Y: 57227415,
+  MT: 16569,
+};
 const FILTER_PATTERNS = [
+  "cohort_role:case",
+  "cohort_role:control",
   "ICD10:<code>, for example ICD10:G30",
   "ICD-10:<code>, for example ICD-10:G30.1",
   "ORPHA:<code>, for example ORPHA:15",
@@ -30,10 +60,6 @@ interface SchemaResponse {
     _session?: { admin?: boolean; roles?: string[] };
     _schema?: { tables: { id: string }[] };
   };
-}
-
-interface FilteringTerms {
-  response: { filteringTerms: { id: string; scope: string }[] };
 }
 
 interface BeaconAnswer {
@@ -87,19 +113,9 @@ const canAnswer = computed(
       (table) => table.id === VARIANT_TABLE_ID
     )
 );
-const isRounded = computed(
+const mayBeRounded = computed(
   () =>
     !isAdmin.value && !roles.value.some((role) => EXACT_ROLES.includes(role))
-);
-
-const { data: termsData } = await useFetch<FilteringTerms | null>(
-  `/${schema}/api/beacon/filtering_terms`,
-  {
-    key: `beacon-terms-for-${schema}`,
-    baseURL: "/",
-    immediate: canAnswer.value,
-    default: () => null,
-  }
 );
 
 const entry = ref<EntryType>("individuals");
@@ -117,17 +133,15 @@ const error = ref<string | null>(null);
 const requestUrl = ref<string | null>(null);
 const asking = ref(false);
 
-const termsOfEntry = computed(() => [
-  ...new Set(
-    (termsData.value?.response?.filteringTerms ?? [])
-      .filter(
-        (term) =>
-          term.scope === entry.value && term.id.startsWith("cohort_role:")
-      )
-      .map((term) => term.id)
-  ),
-  ...FILTER_PATTERNS,
-]);
+const chromosomes = Object.keys(CHROMOSOME_LENGTHS);
+const lengthOfChromosome = computed(
+  () => CHROMOSOME_LENGTHS[chromosome.value] ?? null
+);
+const rangeHint = computed(() =>
+  lengthOfChromosome.value
+    ? `1 to ${lengthOfChromosome.value.toLocaleString("en-US")}`
+    : "Choose a chromosome first."
+);
 
 function variantParameters(): [string, string][] {
   const [name, start, reference, alternate, stop] = [
@@ -151,6 +165,14 @@ function variantParameters(): [string, string][] {
   if (!WHOLE_NUMBER.test(start)) {
     throw new Error("The position must be a whole number, 1 or more.");
   }
+  const length = CHROMOSOME_LENGTHS[name];
+  if (length === undefined) {
+    throw new Error("Choose a chromosome from the list.");
+  }
+  const formatted = length.toLocaleString("en-US");
+  if (Number(start) > length) {
+    throw new Error(`The position must be between 1 and ${formatted}.`);
+  }
   const parameters: [string, string][] = [
     ["referenceName", name],
     ["start", String(Number(start) - 1)],
@@ -158,6 +180,11 @@ function variantParameters(): [string, string][] {
   if (stop) {
     if (!WHOLE_NUMBER.test(stop)) {
       throw new Error("The end must be a whole number, 1 or more.");
+    }
+    if (Number(stop) <= Number(start) || Number(stop) > length) {
+      throw new Error(
+        `The end must be above the position and at most ${formatted}.`
+      );
     }
     parameters.push(["end", stop]);
   } else {
@@ -288,11 +315,25 @@ function rangeOf(
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
             <div class="flex flex-col gap-1">
               <label for="beacon-chromosome">Chromosome</label>
-              <InputString id="beacon-chromosome" v-model="chromosome" />
+              <select
+                id="beacon-chromosome"
+                v-model="chromosome"
+                class="w-full text-black bg-white rounded-alt h-10 pl-3 shadow-search-input border border-transparent outline outline-1 outline-select"
+              >
+                <option value="">No variant or region</option>
+                <option v-for="name in chromosomes" :key="name" :value="name">
+                  {{ name }}
+                </option>
+              </select>
             </div>
             <div class="flex flex-col gap-1">
               <label for="beacon-position">Position, as in the VCF file</label>
-              <InputString id="beacon-position" v-model="position" />
+              <InputString
+                id="beacon-position"
+                v-model="position"
+                describedBy="beacon-position-hint"
+              />
+              <span id="beacon-position-hint">{{ rangeHint }}</span>
             </div>
             <div class="flex flex-col gap-1">
               <label for="beacon-reference">Reference allele</label>
@@ -304,7 +345,12 @@ function rangeOf(
             </div>
             <div class="flex flex-col gap-1">
               <label for="beacon-end">End, as in the VCF file</label>
-              <InputString id="beacon-end" v-model="end" />
+              <InputString
+                id="beacon-end"
+                v-model="end"
+                describedBy="beacon-end-hint"
+              />
+              <span id="beacon-end-hint">{{ rangeHint }}</span>
             </div>
           </div>
         </fieldset>
@@ -326,7 +372,7 @@ function rangeOf(
               class="max-h-48 overflow-auto pl-6 list-disc"
               tabindex="0"
             >
-              <li v-for="term in termsOfEntry" :key="term">{{ term }}</li>
+              <li v-for="term in FILTER_PATTERNS" :key="term">{{ term }}</li>
             </ul>
           </details>
         </div>
@@ -416,7 +462,7 @@ function rangeOf(
         >
           <thead v-if="answer.response?.resultSets?.length">
             <tr>
-              <th scope="col" class="pr-6">Dataset</th>
+              <th scope="col" class="pr-6">Dataset or registry</th>
               <th scope="col">Count</th>
             </tr>
           </thead>
@@ -427,23 +473,20 @@ function rangeOf(
             </tr>
             <tr>
               <th scope="row" class="pr-6">Total</th>
-              <td>
-                {{ answer.responseSummary.numTotalResults
-                }}{{ isRounded ? " (rounded)" : "" }}
-              </td>
+              <td>{{ answer.responseSummary.numTotalResults }}</td>
             </tr>
           </tbody>
         </table>
         <p
           v-if="
             answer &&
-            isRounded &&
+            mayBeRounded &&
             answer.responseSummary.numTotalResults !== undefined
           "
           id="beacon-rounding"
         >
-          Counts are rounded to protect privacy. Range rounds up to a multiple
-          of 10. Aggregator shows counts below 10 as 10.
+          Counts may be rounded to protect privacy. Range rounds up to a
+          multiple of 10. Aggregator shows counts below 10 as 10.
         </p>
         <p v-if="requestUrl">
           Request:
