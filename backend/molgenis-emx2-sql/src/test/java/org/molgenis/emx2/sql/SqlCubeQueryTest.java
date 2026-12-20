@@ -306,6 +306,7 @@ class SqlCubeQueryTest {
                       }));
       try {
         assertTrue(locked.await(30, TimeUnit.SECONDS));
+        long start = System.nanoTime();
         MolgenisException exception =
             assertThrows(
                 MolgenisException.class,
@@ -319,6 +320,8 @@ class SqlCubeQueryTest {
         assertTrue(
             exception.getMessage().contains("did not finish within 2 seconds"),
             exception.getMessage());
+        long elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start);
+        assertTrue(elapsedSeconds < 6, "the cube limit of 2 seconds was not applied");
       } finally {
         release.countDown();
         held.get(30, TimeUnit.SECONDS);

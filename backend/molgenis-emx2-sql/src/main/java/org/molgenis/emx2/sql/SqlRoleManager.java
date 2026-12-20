@@ -792,17 +792,11 @@ public class SqlRoleManager {
       return;
     }
     String activeRole = jooq.fetchOne("SELECT current_user").get(0, String.class);
-    try {
-      jooq.execute("RESET ROLE");
-      for (String grantor : grantors) {
-        jooq.execute("REVOKE {0} FROM {1} GRANTED BY {2}", role, fromRole, name(grantor));
-      }
-    } finally {
-      jooq.execute("RESET ROLE");
-      if (!activeRole.equals(jooq.fetchOne("SELECT session_user").get(0, String.class))) {
-        jooq.execute("SET ROLE {0}", name(activeRole));
-      }
+    jooq.execute("RESET ROLE");
+    for (String grantor : grantors) {
+      jooq.execute("REVOKE {0} FROM {1} GRANTED BY {2}", role, fromRole, name(grantor));
     }
+    jooq.execute("SET ROLE {0}", name(activeRole));
   }
 
   public boolean isSystemRole(String roleName) {
