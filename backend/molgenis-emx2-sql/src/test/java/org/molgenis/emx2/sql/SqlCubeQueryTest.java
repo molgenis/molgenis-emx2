@@ -25,9 +25,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
@@ -281,20 +287,51 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void cubeThatTimesOut_namesTheLimitThatApplied() {
-    MolgenisException exception =
-        assertThrows(
-            MolgenisException.class,
-            () ->
-                database.tx(
-                    tx -> {
-                      Query query =
-                          tx.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT)).timeout(2);
-                      ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
-                      query.retrieveJSON();
-                    }));
-    assertTrue(
-        exception.getMessage().contains("did not finish within 2 seconds"), exception.getMessage());
+  void cubeThatTimesOut_namesTheLimitThatApplied() throws Exception {
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService holder = Executors.newSingleThreadExecutor()) {
+      Future<?> held =
+          holder.submit(
+              () ->
+                  database.tx(
+                      tx -> {
+                        ((SqlDatabase) tx)
+                            .getJooq()
+                            .execute(
+                                "LOCK TABLE {0} IN ACCESS EXCLUSIVE MODE",
+                                DSL.table(DSL.name(SCHEMA_NAME, PATIENTS)));
+                        locked.countDown();
+                        awaitRelease(release);
+                      }));
+      try {
+        assertTrue(locked.await(30, TimeUnit.SECONDS));
+        MolgenisException exception =
+            assertThrows(
+                MolgenisException.class,
+                () ->
+                    database
+                        .getSchema(SCHEMA_NAME)
+                        .cube(PATIENTS)
+                        .select(s(COUNT))
+                        .timeout(2)
+                        .retrieveJSON());
+        assertTrue(
+            exception.getMessage().contains("did not finish within 2 seconds"),
+            exception.getMessage());
+      } finally {
+        release.countDown();
+        held.get(30, TimeUnit.SECONDS);
+      }
+    }
+  }
+
+  private static void awaitRelease(CountDownLatch release) {
+    try {
+      release.await(30, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   private static String jsonAs(

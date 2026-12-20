@@ -774,8 +774,35 @@ public class SqlRoleManager {
     jooq.execute("REVOKE ALL ON {0} FROM {1}", table, fromRole);
   }
 
+  /**
+   * Since Postgres 16 a plain REVOKE removes only the grant recorded under the grantor Postgres
+   * infers for the current role. The plain REVOKE here checks that the active user may administer
+   * the role; the grants left under other grantors are then removed as the session user.
+   */
   private static void revoke(DSLContext jooq, Name role, Name fromRole) {
     jooq.execute("REVOKE {0} FROM {1}", role, fromRole);
+    List<String> grantors =
+        jooq.fetch(
+                "SELECT g.rolname FROM pg_auth_members am JOIN pg_roles g ON g.oid = am.grantor "
+                    + "JOIN pg_roles r ON r.oid = am.roleid JOIN pg_roles m ON m.oid = am.member "
+                    + "WHERE r.rolname = {0} AND m.rolname = {1}",
+                inline(role.last()), inline(fromRole.last()))
+            .getValues(0, String.class);
+    if (grantors.isEmpty()) {
+      return;
+    }
+    String activeRole = jooq.fetchOne("SELECT current_user").get(0, String.class);
+    try {
+      jooq.execute("RESET ROLE");
+      for (String grantor : grantors) {
+        jooq.execute("REVOKE {0} FROM {1} GRANTED BY {2}", role, fromRole, name(grantor));
+      }
+    } finally {
+      jooq.execute("RESET ROLE");
+      if (!activeRole.equals(jooq.fetchOne("SELECT session_user").get(0, String.class))) {
+        jooq.execute("SET ROLE {0}", name(activeRole));
+      }
+    }
   }
 
   public boolean isSystemRole(String roleName) {
