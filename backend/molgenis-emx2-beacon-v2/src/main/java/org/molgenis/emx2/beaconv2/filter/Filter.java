@@ -15,7 +15,7 @@ public class Filter {
   private String operator;
   private Object value;
 
-  boolean includeDescendantTerms;
+  boolean includeDescendantTerms = true;
   Similarity similarity;
 
   @JsonIgnore private FilterConceptVP concept;
@@ -132,6 +132,10 @@ public class Filter {
 
   public void setConcept(FilterConceptVP concept) {
     this.concept = concept;
+  }
+
+  public boolean includesDescendantTerms() {
+    return includeDescendantTerms;
   }
 
   public Object getId() {

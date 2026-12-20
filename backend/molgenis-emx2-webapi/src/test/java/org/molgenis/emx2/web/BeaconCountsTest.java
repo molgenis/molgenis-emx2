@@ -562,6 +562,32 @@ class BeaconCountsTest extends ApiTestBase {
   }
 
   @Test
+  void includeDescendantTermsFalseCountsOnlyTheExactIcdCode() {
+    String exact = "{\"query\": {\"filters\": [{\"id\": \"ICD10:%s\"%s}]}}";
+    assertAnswer(
+        postAnswer(
+            ADMIN_USER, INDIVIDUALS, exact.formatted("G30", ", \"includeDescendantTerms\": false")),
+        Map.of(),
+        0);
+    assertAnswer(
+        postAnswer(
+            ADMIN_USER, INDIVIDUALS, exact.formatted("G30", ", \"includeDescendantTerms\": true")),
+        Map.of(DS_A, 1, DS_B, 1),
+        1);
+    assertAnswer(
+        postAnswer(ADMIN_USER, INDIVIDUALS, exact.formatted("G30", "")),
+        Map.of(DS_A, 1, DS_B, 1),
+        1);
+    assertAnswer(
+        postAnswer(
+            ADMIN_USER,
+            INDIVIDUALS,
+            exact.formatted("G30.1", ", \"includeDescendantTerms\": false")),
+        Map.of(DS_A, 1, DS_B, 1),
+        1);
+  }
+
+  @Test
   void orphaCodeMatchesExactlyThatCode() {
     assertCounts(INDIVIDUALS, "filters=ORPHA:111", Map.of(DS_D, 2), 2);
     assertCounts(INDIVIDUALS, "filters=ORPHA:1114", Map.of(DS_D, 1), 1);
@@ -833,6 +859,29 @@ class BeaconCountsTest extends ApiTestBase {
     Response biosamples = get(ADMIN_USER, SCHEMA_LOAD, BIOSAMPLES + "?" + ask("9000:T:C"));
     assertAnswer(individuals, Map.of(DS_A, 2), 2);
     assertAnswer(biosamples, Map.of(DS_A, 2), 2);
+  }
+
+  @Test
+  void csvWithTwoObservationsOfOnePersonAndNoIdColumnLoadsBothRows() {
+    login(ADMIN_USER, ADMIN_USER.value());
+    String csv =
+        """
+        individual,genomic assembly id,chromosome,start position,reference allele,alternate allele
+        ND1,GRCh38,19,9100,T,C
+        ND1,GRCh38,19,9200,A,G
+        """;
+    int before = database.getSchema(SCHEMA_NAME).getTable(T_OBSERVED).retrieveRows().size();
+
+    Response response =
+        given()
+            .sessionId(sessionId)
+            .body(csv)
+            .when()
+            .post("/" + SCHEMA_NAME + "/api/csv/Observed variants");
+
+    assertEquals(200, response.getStatusCode(), response.asString());
+    assertEquals(
+        before + 2, database.getSchema(SCHEMA_NAME).getTable(T_OBSERVED).retrieveRows().size());
   }
 
   private static List<String> columnsOf(Row row) {

@@ -319,8 +319,11 @@ final class CountsQuery {
     String match;
     if (diagnosis.icd10()) {
       parameters.put("subcode" + index, diagnosis.code() + ".%");
+      String subcodes = diagnosis.descendants() ? " OR %1$s LIKE ${subcode%2$d}" : "";
       match =
-          "(%1$s = ${code%2$d} OR %1$s LIKE ${subcode%2$d}) AND coalesce(d.\"codesystem\", '') IN ('ICD-10', '')"
+          ("(%1$s = ${code%2$d}"
+                  + subcodes
+                  + ") AND coalesce(d.\"codesystem\", '') IN ('ICD-10', '')")
               .formatted(ONTOLOGY_CODE, index);
     } else {
       match =

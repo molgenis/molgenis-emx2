@@ -65,7 +65,9 @@ public record CountsQuestion(
   public record Variant(String chromosome, long position, String ref, String alt) {}
 
   /** A diagnosis term; {@code icd10} is false for an Orphanet code. */
-  public record Diagnosis(boolean icd10, String code) {}
+  public record Diagnosis(boolean icd10, String code, boolean descendants) {}
+
+  private record Term(String text, boolean descendants) {}
 
   static Optional<CountsQuestion> parse(BeaconQuery query, BeaconSpec spec) {
     EntryType entryType = query.getEntryType();
@@ -76,7 +78,7 @@ public record CountsQuestion(
     Map<String, String> parameters = parametersOf(query);
     boolean asksVariant = VARIANT_PARAMETERS.stream().anyMatch(parameters::containsKey);
     String urlFilters = parameters.get(FILTERS);
-    List<String> postTerms = postTerms(query, asksVariant);
+    List<Term> postTerms = postTerms(query, asksVariant);
     boolean mandatory = asksVariant || urlFilters != null || entryType == EntryType.BIOSAMPLES;
     if (parameters.containsKey("id")) {
       return answerById(entryType, asksVariant || urlFilters != null || !postTerms.isEmpty());
@@ -85,7 +87,7 @@ public record CountsQuestion(
       return Optional.empty();
     }
     rejectUnknownParameters(parameters);
-    List<String> terms = new ArrayList<>(postTerms);
+    List<Term> terms = new ArrayList<>(postTerms);
     if (urlFilters != null) {
       terms.addAll(urlTerms(urlFilters));
     }
@@ -105,14 +107,14 @@ public record CountsQuestion(
       EntryType entryType,
       Map<String, String> parameters,
       boolean asksVariant,
-      List<String> terms,
+      List<Term> terms,
       boolean mandatory) {
     checkAssembly(parameters.get(ASSEMBLY));
     List<Diagnosis> diagnoses = new ArrayList<>();
     List<String> roles = new ArrayList<>();
-    for (String term : terms) {
-      if (term.startsWith(COHORT_ROLE_PREFIX)) {
-        roles.add(role(term));
+    for (Term term : terms) {
+      if (term.text().startsWith(COHORT_ROLE_PREFIX)) {
+        roles.add(role(term.text()));
       } else {
         diagnoses.add(diagnosis(term));
       }
@@ -135,13 +137,13 @@ public record CountsQuestion(
     return parameters;
   }
 
-  private static List<String> postTerms(BeaconQuery query, boolean asksVariant) {
-    List<String> counted = new ArrayList<>();
+  private static List<Term> postTerms(BeaconQuery query, boolean asksVariant) {
+    List<Term> counted = new ArrayList<>();
     List<String> others = new ArrayList<>();
     for (Filter filter : query.getFilters()) {
       String id = String.valueOf(filter.getId());
       if (filter.getId() instanceof String && isTerm(id)) {
-        counted.add(id);
+        counted.add(new Term(id, filter.includesDescendantTerms()));
       } else {
         others.add(id);
       }
@@ -163,8 +165,8 @@ public record CountsQuestion(
     return TERM_PREFIXES.stream().anyMatch(text::startsWith);
   }
 
-  private static List<String> urlTerms(String filters) {
-    List<String> terms = new ArrayList<>();
+  private static List<Term> urlTerms(String filters) {
+    List<Term> terms = new ArrayList<>();
     for (String term : filters.split(",", -1)) {
       if (!isTerm(term)) {
         throw new MolgenisException(
@@ -174,7 +176,7 @@ public record CountsQuestion(
                 + COHORT_ROLE_PREFIX
                 + "<role>");
       }
-      terms.add(term);
+      terms.add(new Term(term, true));
     }
     return terms;
   }
@@ -257,7 +259,8 @@ public record CountsQuestion(
     }
   }
 
-  private static Diagnosis diagnosis(String term) {
+  private static Diagnosis diagnosis(Term parsed) {
+    String term = parsed.text();
     boolean orpha = term.startsWith(ORPHA_PREFIX);
     String code = term.substring(term.indexOf(':') + 1);
     Pattern valid = orpha ? ORPHA_CODE : ICD10_CODE;
@@ -270,7 +273,7 @@ public record CountsQuestion(
                   ? "An Orphanet code is a number"
                   : "An ICD-10 code looks like G30 or G30.1"));
     }
-    return new Diagnosis(!orpha, code);
+    return new Diagnosis(!orpha, code, parsed.descendants());
   }
 
   private static String role(String term) {
