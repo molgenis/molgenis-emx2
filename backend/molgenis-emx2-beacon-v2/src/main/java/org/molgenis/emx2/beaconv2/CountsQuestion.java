@@ -43,6 +43,7 @@ public record CountsQuestion(
   private static final List<String> VARIANT_PARAMETERS =
       List.of("referenceName", "start", "referenceBases", "alternateBases");
   private static final String END = "end";
+  private static final Pattern WHOLE_NUMBER = Pattern.compile("[0-9]{1,15}");
   private static final List<String> REGION_PARAMETERS = List.of("referenceName", "start", END);
   private static final String FILTERS = "filters";
   private static final String ASSEMBLY = "assemblyId";
@@ -143,6 +144,7 @@ public record CountsQuestion(
         query.getRequestParametersMap().entrySet()) {
       parameters.put(entry.getKey(), entry.getValue().getDescription());
     }
+    parameters.putAll(query.getRepeatedUrlParameters());
     return parameters;
   }
 
@@ -260,9 +262,17 @@ public record CountsQuestion(
         shortest.alt());
   }
 
-  /** A region needs referenceName and start beside end, so a lone end is no question. */
-  static void rejectLoneEnd(BeaconQuery query) {
+  /**
+   * A beta registry cannot count by a lone end, or by a gene, so these are errors there and not
+   * questions that count everyone.
+   */
+  static void rejectUncountable(BeaconQuery query) {
     Map<String, String> parameters = parametersOf(query);
+    if (parameters.containsKey("geneId")) {
+      throw new MolgenisException(
+          "A question about geneId cannot be counted. Ask with referenceName, start and bases, or"
+              + " with referenceName, start and end");
+    }
     if (parameters.containsKey(END)
         && VARIANT_PARAMETERS.stream().noneMatch(parameters::containsKey)) {
       throw new MolgenisException(
@@ -282,8 +292,8 @@ public record CountsQuestion(
       throw new MolgenisException(
           "A question about a region needs referenceName, start and end. Missing: " + missing);
     }
-    long start = Long.parseLong(wholeNumber("start", parameters.get("start")));
-    long end = Long.parseLong(wholeNumber(END, parameters.get(END)));
+    long start = wholeNumber("start", parameters.get("start"));
+    long end = wholeNumber(END, parameters.get(END));
     if (start >= end) {
       throw new MolgenisException("start must be below end, not start " + start + " end " + end);
     }
@@ -291,20 +301,17 @@ public record CountsQuestion(
     return new Region(VariantForm.chromosome(parameters.get("referenceName")), start + 1, end);
   }
 
-  private static String wholeNumber(String name, String value) {
+  private static long wholeNumber(String name, String value) {
     String trimmed = value.trim();
-    if (!trimmed.matches("[0-9]+")) {
-      throw new MolgenisException(name + " must be one whole number: " + value);
+    if (!WHOLE_NUMBER.matcher(trimmed).matches()) {
+      throw new MolgenisException(
+          name + " must be one whole number from 0 up to 15 digits: " + value);
     }
-    return trimmed;
+    return Long.parseLong(trimmed);
   }
 
   private static long vcfPosition(String start) {
-    try {
-      return Long.parseLong(start.trim()) + 1;
-    } catch (NumberFormatException e) {
-      throw new MolgenisException("start must be one whole number: " + start, e);
-    }
+    return wholeNumber("start", start) + 1;
   }
 
   private static Diagnosis diagnosis(Term parsed) {

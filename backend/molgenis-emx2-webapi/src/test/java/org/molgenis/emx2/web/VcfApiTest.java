@@ -837,7 +837,6 @@ class VcfApiTest extends ApiTestBase {
     String id = submitted.jsonPath().getString("id");
     assertTrue(submitted.jsonPath().getString("url").endsWith("/api/tasks/" + id));
     Response finished = waitForTask(submitted.jsonPath().getString("url"));
-    System.out.println("TASK AFTER LOAD " + finished.asString());
     assertEquals("COMPLETED", finished.jsonPath().getString("status"));
     assertTrue(
         finished.jsonPath().getString("description").startsWith("Added 1, updated 0 and skipped 0"),
@@ -859,7 +858,6 @@ class VcfApiTest extends ApiTestBase {
 
     assertEquals(200, submitted.getStatusCode(), submitted.asString());
     Response finished = waitForTask(submitted.jsonPath().getString("url"));
-    System.out.println("TASK AFTER REFUSAL " + finished.asString());
     assertEquals("ERROR", finished.jsonPath().getString("status"));
     assertTrue(
         finished.jsonPath().getString("description").contains("does not say which genome build"),

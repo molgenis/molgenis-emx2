@@ -54,9 +54,7 @@ public class QueryEntryType {
 
     int numTotalResults;
     ArrayNode resultSets = mapper.createArrayNode();
-    if (CountsQuery.isBeta(schema)) {
-      CountsQuestion.rejectLoneEnd(beaconQuery);
-    }
+    rejectUncountable(schema);
     if (answersByCounting(schema)) {
       numTotalResults = queryCounts(schema, resultSets);
     } else {
@@ -92,6 +90,7 @@ public class QueryEntryType {
       if (entrySchema == null) {
         continue;
       }
+      rejectUncountable(entrySchema);
       ResolvedTemplate template = templates.forSchema(schemaName);
       ArrayNode schemaResultSets = mapper.createArrayNode();
       int schemaResults;
@@ -136,6 +135,9 @@ public class QueryEntryType {
 
     JsonNode entries =
         getJsltResponse(template.jslt(), schemaResponse).path("response").path(entriesField());
+    if (!entries.isArray() && schemaResultSets.isEmpty()) {
+      return mapper.createArrayNode();
+    }
     if (!entries.isArray()) {
       throw new MolgenisException(
           "Beacon template for endpoint beacon_"
@@ -160,9 +162,20 @@ public class QueryEntryType {
     };
   }
 
+  private boolean isPeopleOrSamples() {
+    return entryType == EntryType.INDIVIDUALS || entryType == EntryType.BIOSAMPLES;
+  }
+
+  private void rejectUncountable(Schema schema) {
+    if (isPeopleOrSamples() && CountsQuery.isBeta(schema)) {
+      CountsQuestion.rejectUncountable(beaconQuery);
+    }
+  }
+
   private void requireCountRights(Table table) {
     Schema schema = table.getSchema();
-    if (granularity == Granularity.RECORD
+    if (!isPeopleOrSamples()
+        || granularity == Granularity.RECORD
         || granularity == Granularity.UNDEFINED
         || !CountsQuery.isBeta(schema)) {
       return;

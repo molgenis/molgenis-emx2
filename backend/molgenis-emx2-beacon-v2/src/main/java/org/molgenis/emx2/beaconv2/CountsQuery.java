@@ -63,6 +63,7 @@ final class CountsQuery {
                   "reference allele",
                   "alternate allele",
                   "genomic assembly id",
+                  "stop position",
                   "filter"),
           SUBPOPULATIONS, List.of("resource", "name", "cohort role"),
           CLINICAL, List.of(ID, "individuals"),
@@ -227,15 +228,17 @@ final class CountsQuery {
 
   /**
    * The total as the weakest level shows it. An Aggregator sees a dataset below the threshold as
-   * the threshold, so an exact total would give that dataset away: the total is then rounded up as
-   * for Range.
+   * the threshold, and the people in no dataset are in the total only. An exact total would give
+   * either away, so it is rounded up as for Range unless every match is in the largest dataset.
    */
   int total(Matches matches) {
     AggregateLevel level = weakestLevel();
+    int largest = matches.byDataset().values().stream().mapToInt(List::size).max().orElse(0);
     boolean hidesADataset =
         level == AggregateLevel.AGGREGATOR
-            && matches.byDataset().values().stream()
-                .anyMatch(ids -> ids.size() < AggregateLevel.AGGREGATE_COUNT_THRESHOLD);
+            && (matches.byDataset().values().stream()
+                    .anyMatch(ids -> ids.size() < AggregateLevel.AGGREGATE_COUNT_THRESHOLD)
+                || matches.all().size() != largest);
     return (hidesADataset ? AggregateLevel.RANGE : level).round(matches.all().size());
   }
 

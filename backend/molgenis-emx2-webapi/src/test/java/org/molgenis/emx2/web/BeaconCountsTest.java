@@ -31,6 +31,8 @@ class BeaconCountsTest extends ApiTestBase {
   private static final String SCHEMA_LOAD = SCHEMA_NAME + "_load";
   private static final String SCHEMA_ODD = SCHEMA_NAME + "_odd";
   private static final String SCHEMA_REGION = SCHEMA_NAME + "_region";
+  private static final String SCHEMA_NOSTOP = SCHEMA_NAME + "_nostop";
+  private static final String V_IN_NO_DATASET = variant(72000, "T", "C");
 
   private static final String INDIVIDUALS = "individuals";
   private static final String BIOSAMPLES = "biosamples";
@@ -103,7 +105,8 @@ class BeaconCountsTest extends ApiTestBase {
   static void setupSchemas() {
     login(ADMIN_USER, ADMIN_USER.value());
     database.becomeAdmin();
-    for (String name : List.of(SCHEMA_NAME, SCHEMA_PLAIN, SCHEMA_LOAD, SCHEMA_ODD, SCHEMA_REGION)) {
+    for (String name :
+        List.of(SCHEMA_NAME, SCHEMA_PLAIN, SCHEMA_LOAD, SCHEMA_ODD, SCHEMA_REGION, SCHEMA_NOSTOP)) {
       database.dropSchemaIfExists(name);
     }
     DataModels.Profile.PATIENT_REGISTRY_BETA
@@ -119,6 +122,14 @@ class BeaconCountsTest extends ApiTestBase {
         .getImportTask(database, SCHEMA_REGION, SCHEMA_REGION, false)
         .run();
     insertRegions(database.getSchema(SCHEMA_REGION));
+    DataModels.Profile.PATIENT_REGISTRY_BETA
+        .getImportTask(database, SCHEMA_NOSTOP, SCHEMA_NOSTOP, false)
+        .run();
+    database
+        .getSchema(SCHEMA_NOSTOP)
+        .getTable(T_OBSERVED)
+        .getMetadata()
+        .dropColumn("stop position");
     Schema schema = database.getSchema(SCHEMA_NAME);
     insertDatasetsAndSubpopulations(schema);
     insertDatasetRules(schema);
@@ -132,6 +143,7 @@ class BeaconCountsTest extends ApiTestBase {
     insertLoadFixture(database.getSchema(SCHEMA_LOAD));
     insertPlainFixture(database.getSchema(SCHEMA_PLAIN));
     database.getSchema(SCHEMA_PLAIN).addMember(EXISTS_USER, Privileges.EXISTS.toString());
+    database.getSchema(SCHEMA_REGION).addMember(AGGREGATOR_USER, Privileges.AGGREGATOR.toString());
     insertOddSchema(database.createSchema(SCHEMA_ODD));
   }
 
@@ -163,6 +175,40 @@ class BeaconCountsTest extends ApiTestBase {
     place(schema, "RT4", 50111, null, null, 50200L, null, GRCH38, "19", true);
     place(schema, "RT5", 50000, null, null, 50500L, null, GRCH38, "19", true);
     place(schema, "RT6", 50095, "A", "C", 50500L, null, GRCH38, "19", true);
+    insertHiddenGroups(schema);
+  }
+
+  private static void insertHiddenGroups(Schema schema) {
+    for (int i = 1; i <= 12; i++) {
+      place(schema, "RA" + i, 70100, "T", "C");
+      place(schema, "RE" + i, 71000, "T", "C");
+    }
+    for (int i = 1; i <= 3; i++) {
+      person(schema, "RN" + i, List.of());
+      schema
+          .getTable(T_OBSERVED)
+          .insert(
+              new Row()
+                  .setString(INDIVIDUAL, "RN" + i)
+                  .setString("genomic assembly id", GRCH38)
+                  .setString("chromosome", "19")
+                  .setLong("start position", 70100L)
+                  .setString("reference allele", "T")
+                  .setString("alternate allele", "C"));
+    }
+    person(schema, "RO1", List.of());
+    sample(schema, "SRO1", "RO1");
+    schema
+        .getTable(T_OBSERVED)
+        .insert(
+            new Row()
+                .setString(INDIVIDUAL, "RO1")
+                .setString(SAMPLE, "SRO1")
+                .setString("genomic assembly id", GRCH38)
+                .setString("chromosome", "19")
+                .setLong("start position", 72000L)
+                .setString("reference allele", "T")
+                .setString("alternate allele", "C"));
   }
 
   private static void place(Schema schema, String id, long start, String ref, String alt) {
@@ -1105,6 +1151,76 @@ class BeaconCountsTest extends ApiTestBase {
   }
 
   @Test
+  void aggregatorTotalIsRoundedWhenPeopleInNoDatasetWouldShowFromTheTotal() {
+    String region = "referenceName=19&start=70099&end=70100";
+    assertRegion(INDIVIDUALS, region, Map.of(DS_B, 12), 15);
+    Response aggregator = get(AGGREGATOR_USER, SCHEMA_REGION, INDIVIDUALS + "?" + region);
+    assertAnswer(INDIVIDUALS + region, aggregator, Map.of(DS_B, 12), 20);
+  }
+
+  @Test
+  void aggregatorTotalStaysExactWhenEveryMatchIsInTheLargestDataset() {
+    String region = "referenceName=19&start=70999&end=71000";
+    Response aggregator = get(AGGREGATOR_USER, SCHEMA_REGION, INDIVIDUALS + "?" + region);
+    assertAnswer(INDIVIDUALS + region, aggregator, Map.of(DS_B, 12), 12);
+  }
+
+  @Test
+  void wholeServerCountAnswersWhenAMatchIsInNoDataset() {
+    for (String granularity : List.of("count", "aggregated")) {
+      for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
+        String query = ask(V_IN_NO_DATASET) + "&requestedGranularity=" + granularity;
+        Response response =
+            given()
+                .sessionId(sessionOf(ADMIN_USER))
+                .when()
+                .get("/api/beacon/" + entry + "?" + query);
+        assertEquals(200, response.getStatusCode(), entry + granularity + response.asString());
+        assertEquals(1, response.jsonPath().getInt("responseSummary.numTotalResults"));
+      }
+    }
+    Response samples =
+        given()
+            .sessionId(sessionOf(ADMIN_USER))
+            .when()
+            .get("/api/beacon/biosamples?requestedGranularity=count");
+    assertEquals(200, samples.getStatusCode(), samples.asString());
+  }
+
+  @Test
+  void aLoneEndAndAGeneAreRefusedOnTheWholeServerAndOnBetaRegistriesForPeopleAndSamplesOnly() {
+    for (String query : List.of("end=5", "geneId=BRCA1")) {
+      for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
+        Response server =
+            given()
+                .sessionId(sessionOf(ADMIN_USER))
+                .when()
+                .get("/api/beacon/" + entry + "?" + query);
+        Response region = get(ADMIN_USER, SCHEMA_REGION, entry + "?" + query);
+        assertEquals(400, server.getStatusCode(), entry + query + server.asString());
+        assertEquals(400, region.getStatusCode(), entry + query + region.asString());
+      }
+    }
+    Response plain = get(ADMIN_USER, SCHEMA_PLAIN, INDIVIDUALS + "?geneId=BRCA1");
+    assertEquals(200, plain.getStatusCode(), plain.asString());
+    Response variants = get(ADMIN_USER, SCHEMA_REGION, "g_variants?geneId=TP53&end=5");
+    assertFalse(variants.asString().contains("referenceName and start"), variants.asString());
+    Response runs = get(ADMIN_USER, SCHEMA_REGION, "runs?end=5");
+    assertFalse(runs.asString().contains("referenceName and start"), runs.asString());
+    for (String entry : List.of("g_variants", "runs")) {
+      Response exists = get(EXISTS_USER, SCHEMA_NAME, entry + "?requestedGranularity=count");
+      assertFalse(exists.asString().contains("you need at least the right"), exists.asString());
+    }
+  }
+
+  @Test
+  void schemaWithoutStopPositionCannotAnswerAndNamesTheColumn() {
+    Response response = get(ADMIN_USER, SCHEMA_NOSTOP, INDIVIDUALS + "?" + ask(V1));
+    assertEquals(400, response.getStatusCode(), response.asString());
+    assertTrue(response.asString().contains("stop position"), response.asString());
+  }
+
+  @Test
   void userWithOnlyExistsGetsTheRightsErrorOnABetaRegistryAndTheOldAnswerOutsideIt() {
     for (String entry : List.of(INDIVIDUALS, BIOSAMPLES)) {
       Response beta = get(EXISTS_USER, SCHEMA_NAME, entry + "?requestedGranularity=count");
@@ -1268,6 +1384,16 @@ class BeaconCountsTest extends ApiTestBase {
             List.of("referenceName=19&start=abc&end=10", "abc"),
             List.of("referenceName=19&start=1&end=xyz", "xyz"),
             List.of("referenceName=19&start=1&end=10&referenceBases=A&alternateBases=C", "end"),
+            List.of("referenceName=19&start=1&start=5&end=10", "1,5"),
+            List.of("referenceName=19&start=1&end=5&end=10", "5,10"),
+            List.of("referenceName=19&referenceName=7&start=1&end=10", "19,7"),
+            List.of("referenceName=19&start=1&start=5&referenceBases=A&alternateBases=C", "1,5"),
+            List.of("referenceName=19&start=-5&end=10", "-5"),
+            List.of("referenceName=19&start=-5&referenceBases=A&alternateBases=C", "-5"),
+            List.of(
+                "referenceName=19&start=9223372036854775807&referenceBases=A&alternateBases=C",
+                "9223372036854775807"),
+            List.of("referenceName=19&start=1&end=99999999999999999999", "99999999999999999999"),
             List.of("referenceName=19&start=1&end=10&referenceBases=A", "end"),
             List.of("referenceName=chromosome19&start=1&end=10", "chromosome19"),
             List.of("referenceName=23&start=1&end=10", "23"),

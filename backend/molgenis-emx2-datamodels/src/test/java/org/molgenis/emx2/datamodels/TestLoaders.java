@@ -36,6 +36,7 @@ public class TestLoaders {
   public static final String BEACON_COUNTS_TEST_LOAD = BEACON_COUNTS_TEST + "_load";
   public static final String BEACON_COUNTS_TEST_ODD = BEACON_COUNTS_TEST + "_odd";
   public static final String BEACON_COUNTS_TEST_REGION = BEACON_COUNTS_TEST + "_region";
+  public static final String BEACON_COUNTS_TEST_NOSTOP = BEACON_COUNTS_TEST + "_nostop";
 
   protected static Database database;
 
@@ -85,6 +86,7 @@ public class TestLoaders {
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_LOAD);
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_ODD);
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_REGION);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_NOSTOP);
 
       // delete ontologies last
       database.dropSchemaIfExists(DIRECTORY_ONTOLOGIES);
