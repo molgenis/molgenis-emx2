@@ -4,6 +4,13 @@ import { createConsola } from "consola";
 import { defineEventHandler, readBody, getRouterParam, proxyRequest } from "h3";
 import { useRuntimeConfig } from "#imports";
 
+export function pathAfterApi(requestPath: string): string {
+  const queryStart = requestPath.indexOf("?");
+  const path = queryStart < 0 ? requestPath : requestPath.slice(0, queryStart);
+  const query = queryStart < 0 ? "" : requestPath.slice(queryStart);
+  return path.split("/").slice(3).join("/") + query;
+}
+
 export default defineEventHandler((event) => {
   const config = useRuntimeConfig(event);
   const logger = createConsola({ level: (config.logLevel as number) ?? 3 });
@@ -20,10 +27,12 @@ export default defineEventHandler((event) => {
   }
   const host: string = config.public.apiBase;
   const schema = getRouterParam(event, "schema") || "";
-  const path: string[] = (event._path as string).split("/");
-  let target: string;
-
-  target = joinURL(host, schema, "api", path[path.length - 1] || "");
+  const target = joinURL(
+    host,
+    schema,
+    "api",
+    pathAfterApi(event._path as string)
+  );
 
   logger.info("to : ", target);
 
