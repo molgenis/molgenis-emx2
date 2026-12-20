@@ -127,7 +127,9 @@ public final class OpenApiYamlGenerator {
 
   private static List<SecurityRequirement> securityRequirementList() {
     List<SecurityRequirement> securityRequirementList = new ArrayList<>();
-    securityRequirementList.add(new SecurityRequirement().addList("ApiKeyAuth"));
+    for (int i = 0; i < MOLGENIS_TOKEN.length; i++) {
+      securityRequirementList.add(new SecurityRequirement().addList("ApiKeyAuth" + i));
+    }
     securityRequirementList.add(new SecurityRequirement().addList("BearerAuth"));
     return securityRequirementList;
   }
