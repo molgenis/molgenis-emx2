@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static org.jooq.impl.DSL.*;
 import static org.molgenis.emx2.ColumnType.INT;
@@ -36,6 +36,11 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.sql.SqlDatabase;
+import org.molgenis.emx2.sql.SqlMolgenisException;
+import org.molgenis.emx2.sql.SqlQuery;
+import org.molgenis.emx2.sql.SqlSchemaMetadata;
+import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.MolgenisObjectMapper;
 import org.slf4j.Logger;

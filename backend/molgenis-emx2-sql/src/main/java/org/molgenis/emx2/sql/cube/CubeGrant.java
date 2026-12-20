@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import java.util.ArrayList;
 import java.util.HashMap;

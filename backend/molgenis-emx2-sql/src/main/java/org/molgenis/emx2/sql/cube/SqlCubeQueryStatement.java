@@ -1,16 +1,16 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.asterisk;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
 import static org.molgenis.emx2.ColumnType.INT;
-import static org.molgenis.emx2.sql.CubeModel.isBelow;
-import static org.molgenis.emx2.sql.CubeModel.isDeclaredAbove;
-import static org.molgenis.emx2.sql.SqlCubeQuery.PARENT;
-import static org.molgenis.emx2.sql.SqlCubeQuery.SELECTED;
-import static org.molgenis.emx2.sql.SqlCubeQuery.quoted;
-import static org.molgenis.emx2.sql.SqlCubeQuery.selectedRootsQuery;
+import static org.molgenis.emx2.sql.cube.CubeModel.isBelow;
+import static org.molgenis.emx2.sql.cube.CubeModel.isDeclaredAbove;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.PARENT;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.SELECTED;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.quoted;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.selectedRootsQuery;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,15 +35,15 @@ import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Reference;
-import org.molgenis.emx2.sql.CubeModel.Access;
-import org.molgenis.emx2.sql.CubeModel.Item;
-import org.molgenis.emx2.sql.CubeModel.Key;
-import org.molgenis.emx2.sql.CubeModel.KeyKind;
-import org.molgenis.emx2.sql.CubeModel.Measure;
-import org.molgenis.emx2.sql.CubeModel.Node;
-import org.molgenis.emx2.sql.CubeModel.Partial;
-import org.molgenis.emx2.sql.CubeModel.PartialRole;
 import org.molgenis.emx2.sql.SqlQuery.PathSets;
+import org.molgenis.emx2.sql.cube.CubeModel.Access;
+import org.molgenis.emx2.sql.cube.CubeModel.Item;
+import org.molgenis.emx2.sql.cube.CubeModel.Key;
+import org.molgenis.emx2.sql.cube.CubeModel.KeyKind;
+import org.molgenis.emx2.sql.cube.CubeModel.Measure;
+import org.molgenis.emx2.sql.cube.CubeModel.Node;
+import org.molgenis.emx2.sql.cube.CubeModel.Partial;
+import org.molgenis.emx2.sql.cube.CubeModel.PartialRole;
 
 /**
  * The statement of one counted node. Its relation holds, for each group of dimension values, the

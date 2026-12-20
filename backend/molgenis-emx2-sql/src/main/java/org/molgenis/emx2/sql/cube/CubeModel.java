@@ -1,11 +1,11 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
-import static org.molgenis.emx2.sql.SqlCubeQuery.AVG_FIELD;
-import static org.molgenis.emx2.sql.SqlCubeQuery.COUNT_FIELD;
-import static org.molgenis.emx2.sql.SqlCubeQuery.EXISTS_FIELD;
-import static org.molgenis.emx2.sql.SqlCubeQuery.PARENT;
-import static org.molgenis.emx2.sql.SqlCubeQuery.RANGE_FIELD;
-import static org.molgenis.emx2.sql.SqlCubeQuery.SUM_FIELD;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.AVG_FIELD;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.COUNT_FIELD;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.EXISTS_FIELD;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.PARENT;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.RANGE_FIELD;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.SUM_FIELD;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -21,7 +21,9 @@ import org.molgenis.emx2.QueryBean;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.SqlCubeQuery.Kind;
+import org.molgenis.emx2.sql.SqlSchemaMetadata;
+import org.molgenis.emx2.sql.SqlTableMetadata;
+import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
 
 /**
  * What the user asked of a cube and whether they may ask it: the tree of nodes, items and keys,

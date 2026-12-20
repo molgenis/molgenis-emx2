@@ -22,6 +22,7 @@ import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Table;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.sql.cube.CubeBins;
 
 public final class SqlColumnExecutor {
   private SqlColumnExecutor() {

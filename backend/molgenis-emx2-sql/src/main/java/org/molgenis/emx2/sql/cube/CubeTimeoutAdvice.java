@@ -1,16 +1,16 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
-import static org.molgenis.emx2.sql.CubeModel.isRefbackByRef;
+import static org.molgenis.emx2.sql.cube.CubeModel.isRefbackByRef;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.CubeModel.Access;
-import org.molgenis.emx2.sql.CubeModel.Key;
-import org.molgenis.emx2.sql.CubeModel.KeyKind;
-import org.molgenis.emx2.sql.CubeModel.Node;
+import org.molgenis.emx2.sql.cube.CubeModel.Access;
+import org.molgenis.emx2.sql.cube.CubeModel.Key;
+import org.molgenis.emx2.sql.cube.CubeModel.KeyKind;
+import org.molgenis.emx2.sql.cube.CubeModel.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

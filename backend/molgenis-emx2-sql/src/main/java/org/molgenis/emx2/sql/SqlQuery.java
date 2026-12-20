@@ -34,7 +34,8 @@ public class SqlQuery extends QueryBean {
   private static final String REFBACK_PREFIX = "_refback_";
   public static final int AGGREGATE_COUNT_THRESHOLD = 10;
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
-  static final String EXPAND_TERMS = "\"MOLGENIS\".get_terms_including_children({0},{1},{2})";
+  public static final String EXPAND_TERMS =
+      "\"MOLGENIS\".get_terms_including_children({0},{1},{2})";
   public static final String COUNT_FIELD = "count";
   public static final String EXISTS_FIELD = "exists";
   public static final String MAX_FIELD = "max";
@@ -57,7 +58,7 @@ public class SqlQuery extends QueryBean {
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
   /** Lets a caller compute the subquery of a nested ref filter once for the whole statement. */
-  interface PathSets {
+  public interface PathSets {
     PathSets NONE = subQuery -> subQuery;
 
     SelectSelectStep share(SelectSelectStep subQuery);
@@ -413,7 +414,7 @@ public class SqlQuery extends QueryBean {
   }
 
   /** The rows of the table that match filter and search, as the row query selects them. */
-  SelectConditionStep<Record> filteredRows(
+  public SelectConditionStep<Record> filteredRows(
       SqlTableMetadata table,
       String alias,
       Filter filter,
@@ -949,7 +950,7 @@ public class SqlQuery extends QueryBean {
         .as(convertToCamelCase(groupBy.getColumn()));
   }
 
-  static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
+  public static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
 
     Table<Record> result = table.getJooqTable();
     TableMetadata inheritedTable = table.getInheritedTable();
@@ -1093,7 +1094,7 @@ public class SqlQuery extends QueryBean {
     return refJoinCondition(column, tableAlias, subAlias, this::alias);
   }
 
-  static Condition refJoinCondition(
+  public static Condition refJoinCondition(
       Column column, String tableAlias, String subAlias, UnaryOperator<String> alias) {
     List<Condition> foreignKeyMatch = new ArrayList<>();
 

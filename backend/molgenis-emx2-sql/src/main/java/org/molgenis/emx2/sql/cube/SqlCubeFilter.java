@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.val;
@@ -18,6 +18,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.sql.SqlQuery;
 
 /**
  * Rewrites the filter of a cube so the database reads stored columns and constant arrays. A term

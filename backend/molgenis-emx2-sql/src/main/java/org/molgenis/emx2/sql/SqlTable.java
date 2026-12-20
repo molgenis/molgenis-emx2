@@ -17,6 +17,7 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.sql.autoid.IdGeneratorService;
+import org.molgenis.emx2.sql.cube.SqlCubeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

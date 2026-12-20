@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static org.jooq.impl.DSL.and;
 import static org.jooq.impl.DSL.asterisk;
@@ -14,8 +14,8 @@ import static org.jooq.impl.DSL.one;
 import static org.jooq.impl.DSL.or;
 import static org.jooq.impl.DSL.row;
 import static org.jooq.impl.DSL.table;
-import static org.molgenis.emx2.sql.SqlCubeQuery.qualified;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.qualified;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,11 +35,12 @@ import org.jooq.SelectJoinStep;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.CubeModel.Item;
-import org.molgenis.emx2.sql.CubeModel.Key;
-import org.molgenis.emx2.sql.CubeModel.KeyKind;
-import org.molgenis.emx2.sql.CubeModel.Node;
-import org.molgenis.emx2.sql.SqlCubeQuery.Kind;
+import org.molgenis.emx2.sql.SqlQuery;
+import org.molgenis.emx2.sql.cube.CubeModel.Item;
+import org.molgenis.emx2.sql.cube.CubeModel.Key;
+import org.molgenis.emx2.sql.cube.CubeModel.KeyKind;
+import org.molgenis.emx2.sql.cube.CubeModel.Node;
+import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
 
 /**
  * Step 4 of the form, per cell: a cube that counts roots per member of a list below a ref of a

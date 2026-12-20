@@ -5,7 +5,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.postgresql.util.PSQLException;
 
 public class SqlMolgenisException extends MolgenisException {
-  static final String QUERY_CANCELED = "57014";
+  public static final String QUERY_CANCELED = "57014";
 
   public SqlMolgenisException(DataAccessException dae) {
     super(getTitle(dae) + ". " + getDetail(dae));

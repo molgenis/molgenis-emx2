@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -50,6 +50,7 @@ import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.Username;
+import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 /**
  * Every cube runs twice, in the engine and in the reference engine of the test sources, on fixtures

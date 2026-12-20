@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -9,12 +9,13 @@ import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.Result;
 import org.molgenis.emx2.Order;
-import org.molgenis.emx2.sql.CubeModel.Item;
-import org.molgenis.emx2.sql.CubeModel.Key;
-import org.molgenis.emx2.sql.CubeModel.Measure;
-import org.molgenis.emx2.sql.CubeModel.Node;
-import org.molgenis.emx2.sql.CubeModel.Ordering;
-import org.molgenis.emx2.sql.SqlCubeQuery.Kind;
+import org.molgenis.emx2.sql.SqlQuery;
+import org.molgenis.emx2.sql.cube.CubeModel.Item;
+import org.molgenis.emx2.sql.cube.CubeModel.Key;
+import org.molgenis.emx2.sql.cube.CubeModel.Measure;
+import org.molgenis.emx2.sql.cube.CubeModel.Node;
+import org.molgenis.emx2.sql.cube.CubeModel.Ordering;
+import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
 
 /**
  * The groups a cube returns: merges the records of its statements by the group keys, applies the

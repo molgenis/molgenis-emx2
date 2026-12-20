@@ -1,4 +1,4 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static org.jooq.impl.DSL.field;
 
@@ -26,7 +26,7 @@ import org.molgenis.emx2.MolgenisException;
  * boundaries at or below the value, so 0 is the open bin below the first. A period gives the first
  * year of the bin. A date without the property is binned per year.
  */
-final class CubeBins {
+public final class CubeBins {
   private static final Pattern YEARS =
       Pattern.compile("(\\d+)\\s+years?", Pattern.CASE_INSENSITIVE);
   private static final String TIME_PART = "T00:00:00";
@@ -72,7 +72,7 @@ final class CubeBins {
   }
 
   /** Rejects a {@code cubeBins} value the column cannot use. */
-  static void validate(Column column) {
+  public static void validate(Column column) {
     String bins = column.getCubeBins();
     if (bins == null || bins.isBlank()) {
       return;

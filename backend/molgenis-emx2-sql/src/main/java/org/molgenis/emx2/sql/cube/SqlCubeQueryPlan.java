@@ -1,13 +1,13 @@
-package org.molgenis.emx2.sql;
+package org.molgenis.emx2.sql.cube;
 
 import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.denseRank;
 import static org.jooq.impl.DSL.rowNumber;
-import static org.molgenis.emx2.sql.CubeModel.isBelow;
-import static org.molgenis.emx2.sql.CubeModel.isRefbackByRef;
-import static org.molgenis.emx2.sql.SqlCubeQuery.COUNT_FIELD;
-import static org.molgenis.emx2.sql.SqlCubeQuery.qualified;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
+import static org.molgenis.emx2.sql.cube.CubeModel.isBelow;
+import static org.molgenis.emx2.sql.cube.CubeModel.isRefbackByRef;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.COUNT_FIELD;
+import static org.molgenis.emx2.sql.cube.SqlCubeQuery.qualified;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -35,14 +35,17 @@ import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.QueryBean;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.CubeModel.Access;
-import org.molgenis.emx2.sql.CubeModel.Item;
-import org.molgenis.emx2.sql.CubeModel.Key;
-import org.molgenis.emx2.sql.CubeModel.Measure;
-import org.molgenis.emx2.sql.CubeModel.Node;
-import org.molgenis.emx2.sql.CubeModel.Ordering;
-import org.molgenis.emx2.sql.SqlCubeQuery.Kind;
+import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlQuery.PathSets;
+import org.molgenis.emx2.sql.SqlSchemaMetadata;
+import org.molgenis.emx2.sql.SqlTableMetadata;
+import org.molgenis.emx2.sql.cube.CubeModel.Access;
+import org.molgenis.emx2.sql.cube.CubeModel.Item;
+import org.molgenis.emx2.sql.cube.CubeModel.Key;
+import org.molgenis.emx2.sql.cube.CubeModel.Measure;
+import org.molgenis.emx2.sql.cube.CubeModel.Node;
+import org.molgenis.emx2.sql.cube.CubeModel.Ordering;
+import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
 
 /**
  * Decides which statements the cube needs, and writes the root's labels, order and paging.
