@@ -10,6 +10,7 @@
     - [Forms](use_forms.md)
     - [Custom pages](use_cms.md)
     - [Up/download](use_updownload.md)
+    - [Variants](use_variants.md)
     - [Permissions](use_permissions.md)
     - [Settings](use_database_settings.md)
     - [Scripts/Jobs](use_scripts_jobs.md)

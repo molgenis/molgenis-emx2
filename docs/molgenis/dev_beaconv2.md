@@ -84,6 +84,8 @@ Model endpoints for which record-level GET and POST requests are implemented are
   the _Runs_ table.
 - `/individuals` for entry type [Individuals](https://docs.genomebeacons.org/schemas-md/individuals_defaultSchema/).
   Data is retrieved from the _Individuals_ table.
+- `/biosamples` for entry type [Biosamples](https://docs.genomebeacons.org/schemas-md/biosamples_defaultSchema/). This
+  endpoint gives counts and no records, see [Count people and samples](#count-people-and-samples).
 - `/filtering_terms` returns a list of the filtering terms accepted by that Beacon instance.
 
 ### Permissions
@@ -196,6 +198,52 @@ endpoint.
 - Range
   query, [example](https://vkgl.molgeniscloud.org/Beacon/api/beacon/g_variants?start=32953990,32953999&end=32954003,32954015&referenceName=13)
 - Gene query, [example](https://vkgl.molgeniscloud.org/Beacon/api/beacon/g_variants?geneId=TERC)
+
+#### Count people and samples
+
+A database that takes part in the [variants beta](use_variants.md) counts people on `/individuals` and samples on
+`/biosamples`, per dataset. Other databases give an error when the URL of `/individuals` has a variant or `filters`, and for every
+question on `/biosamples`. A question to the whole server skips the databases that cannot answer. These questions are not part of
+`beacon_vp`.
+
+| Parameter | Value |
+|---|---|
+| `referenceName`, `start`, `referenceBases`, `alternateBases` | one variant, with all four. `start` counts from 0. `19`, `chr19`, and `NC_000019.10` are the same |
+| `assemblyId` | GRCh38, which is the default, a patch of it, hg38, or the accession `GCF_000001405.26` or later |
+| `filters` | one or more terms with a comma between them. All must be true |
+| `includeFiltered` | `true` also counts calls that failed a filter. This parameter is not part of Beacon v2 |
+
+| Filter | Finds |
+|---|---|
+| `ICD10:G30` or `ICD-10:G30` | the code and its subcodes, such as `G30.1` |
+| `ORPHA:15` | that Orphanet code |
+| `cohort_role:case` or `cohort_role:control` | people who have that role in the dataset that is counted |
+
+In a POST request, the variant goes in `requestParameters` and the terms go in `filters`. There, `"includeDescendantTerms": false`
+leaves out the subcodes:
+
+```json
+{
+  "query": {
+    "requestedGranularity": "count",
+    "requestParameters": {
+      "referenceName": "19",
+      "start": [44908683],
+      "referenceBases": "T",
+      "alternateBases": "C"
+    },
+    "filters": [{"id": "ICD10:G30", "includeDescendantTerms": false}]
+  }
+}
+```
+
+Beside a variant or `filters`, and on `/biosamples`, an unknown parameter or filter gives an error, also `end` and `geneId`. In a
+POST, `includeFiltered` goes in `requestParameters`.
+
+You need the right to count on every table that the question uses. These are `Samples` and `Resources`, and depending on the
+question `Individuals`, `Observed variants`, `Clinical observations`, `Disease history`, and `Subpopulations`. If your rights differ
+between these tables, Beacon rounds the counts by the weakest one. With the **Exists** permission, use
+`requestedGranularity=boolean`. If you may see only some rows of one of these tables, you get an error.
 
 ### Beacon JSLT templates
 
