@@ -287,6 +287,25 @@ class SqlCubeQueryTest {
   }
 
   @Test
+  void cubeOverTheCap_isRefusedAtOnce_andRunsAgainOnceAPermitIsFree() {
+    int free = SqlCubeQuery.RUNNING.drainPermits();
+    try {
+      MolgenisException refused = assertThrows(MolgenisException.class, this::countPatients);
+      assertTrue(refused.getMessage().contains("already runs 3 cubes"), refused.getMessage());
+      SqlCubeQuery.RUNNING.release();
+      assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", countPatients());
+      assertEquals(1, SqlCubeQuery.RUNNING.availablePermits());
+    } finally {
+      SqlCubeQuery.RUNNING.drainPermits();
+      SqlCubeQuery.RUNNING.release(free);
+    }
+  }
+
+  private String countPatients() {
+    return database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT)).retrieveJSON();
+  }
+
+  @Test
   void cubeThatTimesOut_namesTheLimitThatApplied() throws Exception {
     CountDownLatch locked = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);

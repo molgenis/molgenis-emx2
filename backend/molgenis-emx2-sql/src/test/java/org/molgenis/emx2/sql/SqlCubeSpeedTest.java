@@ -20,6 +20,7 @@ import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Operator.MATCH_ANY_INCLUDING_CHILDREN;
+import static org.molgenis.emx2.Operator.NOT_EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -33,6 +34,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.logging.log4j.Level;
@@ -1082,23 +1084,16 @@ class SqlCubeSpeedTest {
 
   @Test
   void cubeThatTimesOut_namesListStepsIndexEntryAndWaysOut() {
-    MolgenisException exception =
-        assertThrows(
-            MolgenisException.class,
-            () ->
-                database.tx(
-                    tx -> {
-                      Query query =
-                          cube(tx.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent());
-                      ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
-                      query.retrieveJSON();
-                    }));
+    String message =
+        timeoutMessage(database.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent());
     assertEquals(
         "Transaction failed: Cube on Patients did not finish within 10 seconds. List steps in"
             + " the query: Patients.records. A cubeIndexes entry would serve it: table Records:"
             + " instrument,event,patient. Add a filter to the cube, or split it per group: run"
-            + " one cube per value of a dimension.",
-        exception.getMessage());
+            + " one cube per value of a dimension. A Manager of the schema or an admin can run the"
+            + " cube with a longer time limit, up to the server maximum of 600 seconds, with the"
+            + " timeout argument.",
+        message);
   }
 
   @Test
@@ -1179,17 +1174,44 @@ class SqlCubeSpeedTest {
   }
 
   @Test
-  void cubeThatTimesOutOnADeclaredIndex_saysTheEntryIsAlreadyDeclared() {
+  void cubeThatTimesOutOnADeclaredIndex_namesNoEntry() {
     String schemaName = SCHEMA_NAME + "_hint";
     createFixture(schemaName);
     addBulkRecords(database.getSchema(schemaName));
     database.getSchema(schemaName).migrate(cubeIndexes("instrument,event,patient"));
     String message = timeoutMessage(database.getSchema(schemaName), recordsPerInstrumentAndEvent());
-    assertTrue(
-        message.contains(
-            "Already declared, and not enough for this cube: table Records: instrument,event,patient."),
-        message);
+    assertTrue(message.contains("No cubeIndexes entry applies."), message);
+    assertFalse(message.contains("declared"), message);
     assertFalse(message.contains("would serve it"), message);
+  }
+
+  @Test
+  void cubeThatTimesOut_logsOneWarnWithTheNamesAndPathsAndNoFilterValue() {
+    CapturedSql captured = new CapturedSql();
+    captured.around(
+        () ->
+            assertThrows(
+                MolgenisException.class,
+                () ->
+                    database.tx(
+                        tx -> {
+                          Query query =
+                              cube(tx.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent())
+                                  .where(
+                                      f(
+                                          "records",
+                                          f(INSTRUMENT, f(ID, NOT_EQUALS, "SECRETVALUE"))));
+                          ((SqlDatabase) tx)
+                              .getJooq()
+                              .execute("SET LOCAL statement_timeout = '1ms'");
+                          query.retrieveJSON();
+                        })));
+    assertEquals(
+        List.of(
+            "Cube timed out: schema SqlCubeSpeedTest_slow, table Patients, limit 10 seconds,"
+                + " dimensions [records.instrument.id,"
+                + " records.event.id], filters [records.instrument.id]"),
+        captured.timeouts());
   }
 
   @Test
@@ -1655,8 +1677,12 @@ class SqlCubeSpeedTest {
           }
         };
 
-    @SuppressWarnings("PMD.CloseResource") // the shared logger context must stay open
     String run(Query query) {
+      return around(query::retrieveJSON);
+    }
+
+    @SuppressWarnings("PMD.CloseResource") // the shared logger context must stay open
+    <T> T around(Supplier<T> action) {
       Configurator.setLevel(CUBE_LOGGER, Level.DEBUG);
       LoggerContext context = LoggerContext.getContext(false);
       appender.start();
@@ -1666,11 +1692,17 @@ class SqlCubeSpeedTest {
           .addAppender(appender, Level.DEBUG, null);
       context.updateLoggers();
       try {
-        return query.retrieveJSON();
+        return action.get();
       } finally {
         context.getConfiguration().getLoggerConfig(CUBE_LOGGER).removeAppender("cubeSql");
         context.updateLoggers();
         appender.stop();
+      }
+    }
+
+    List<String> timeouts() {
+      synchronized (statements) {
+        return statements.stream().filter(line -> line.startsWith("Cube timed out")).toList();
       }
     }
 

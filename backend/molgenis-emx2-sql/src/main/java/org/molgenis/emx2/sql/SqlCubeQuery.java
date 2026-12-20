@@ -7,6 +7,7 @@ import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.rowNumber;
 import static org.jooq.impl.DSL.using;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_MAX_CONCURRENT;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_WORK_MEM_MB;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.jooq.DSLContext;
@@ -98,9 +100,17 @@ public class SqlCubeQuery extends QueryBean {
   static final int MAX_BRANCHES = 300;
   private static final int DEFAULT_WORK_MEM_MB = 256;
   private static final int DEFAULT_MAX_TIMEOUT_SECONDS = 600;
+  private static final int DEFAULT_MAX_CONCURRENT = 3;
+  private static final int MAX_CONCURRENT =
+      (Integer)
+          EnvironmentProperty.getParameter(
+              MOLGENIS_CUBE_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT, INT);
+  static final Semaphore RUNNING = new Semaphore(MAX_CONCURRENT);
   private static final long NANOS_PER_SECOND = 1_000_000_000L;
   private static final String RANK_PREFIX = "o_";
   private static final String KEY_RANK = "key_rank";
+  private static final String WAYS_OUT =
+      "Add a filter to the cube, or split it per group: run one cube per value of a dimension.";
   private static final String QUERY_FAILED = "Cube query failed";
   private static final String QUERY_CANCELED = "57014";
   private static final String UNNEST_VALUE = "v";
@@ -154,12 +164,15 @@ public class SqlCubeQuery extends QueryBean {
     return this;
   }
 
+  private static int maxTimeoutSeconds() {
+    return (Integer)
+        EnvironmentProperty.getParameter(
+            MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS, DEFAULT_MAX_TIMEOUT_SECONDS, INT);
+  }
+
   /** Anyone may lower the limit; raising it takes Manager or admin, and never past the maximum. */
   private void checkTimeout() {
-    int maximum =
-        (Integer)
-            EnvironmentProperty.getParameter(
-                MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS, DEFAULT_MAX_TIMEOUT_SECONDS, INT);
+    int maximum = maxTimeoutSeconds();
     if (timeoutSeconds < 1) {
       throw new MolgenisException("Cube timeout must be at least 1 second");
     }
@@ -242,6 +255,22 @@ public class SqlCubeQuery extends QueryBean {
   @Override
   public String retrieveJSON() {
     checkTimeout();
+    if (!RUNNING.tryAcquire()) {
+      throw new MolgenisException(
+          "Cube on "
+              + tableName
+              + " was refused: the server already runs "
+              + MAX_CONCURRENT
+              + " cubes. Try again in a moment.");
+    }
+    try {
+      return runCube();
+    } finally {
+      RUNNING.release();
+    }
+  }
+
+  private String runCube() {
     Plan plan = null;
     try {
       plan = new Plan(tableMetadata());
@@ -259,7 +288,6 @@ public class SqlCubeQuery extends QueryBean {
       throw isTimeout(e) ? timeoutError(plan) : e;
     } catch (JsonProcessingException | RuntimeException e) {
       if (isTimeout(e)) {
-        logger.warn("Cube on {} was cancelled by the database", tableName, e);
         throw timeoutError(plan);
       }
       throw new SqlMolgenisException(QUERY_FAILED, e);
@@ -268,6 +296,7 @@ public class SqlCubeQuery extends QueryBean {
 
   /** The database can cancel any statement of the cube, also one that reads the metadata. */
   private MolgenisException timeoutError(Plan plan) {
+    logTimeout();
     if (plan != null) {
       return plan.timeoutError();
     }
@@ -276,8 +305,65 @@ public class SqlCubeQuery extends QueryBean {
             + tableName
             + " did not finish within "
             + timeoutSeconds
-            + " seconds while it was planned. Add a filter to the cube, or split it per group: run"
-            + " one cube per value of a dimension.");
+            + " seconds while it was planned. "
+            + WAYS_OUT
+            + longerLimitAdvice());
+  }
+
+  private static String longerLimitAdvice() {
+    return " A Manager of the schema or an admin can run the cube with a longer time limit, up to the"
+        + " server maximum of "
+        + maxTimeoutSeconds()
+        + " seconds, with the timeout argument.";
+  }
+
+  /** Logs column names and paths only: a filter value can be a person's data. */
+  private void logTimeout() {
+    List<String> dimensions = new ArrayList<>();
+    List<String> filters = new ArrayList<>();
+    collectFilterPaths(getSelect().getFilter(), "", filters);
+    collectFilterPaths(getFilter(), "", filters);
+    for (SelectColumn sub : getSelect().getSubselect()) {
+      collectPaths(sub, "", dimensions, filters);
+    }
+    logger.warn(
+        "Cube timed out: schema {}, table {}, limit {} seconds, dimensions {}, filters {}",
+        schema.getName(),
+        tableName,
+        timeoutSeconds,
+        dimensions,
+        filters);
+  }
+
+  private static void collectPaths(
+      SelectColumn select, String prefix, List<String> dimensions, List<String> filters) {
+    collectFilterPaths(select.getFilter(), prefix, filters);
+    if (select.getColumn().startsWith("_")) {
+      return;
+    }
+    String path = prefix.isEmpty() ? select.getColumn() : prefix + "." + select.getColumn();
+    if (select.getSubselect().isEmpty()) {
+      dimensions.add(path);
+    }
+    for (SelectColumn sub : select.getSubselect()) {
+      collectPaths(sub, path, dimensions, filters);
+    }
+  }
+
+  private static void collectFilterPaths(Filter filter, String prefix, List<String> paths) {
+    if (filter == null) {
+      return;
+    }
+    String path = prefix;
+    if (filter.getColumn() != null) {
+      path = prefix.isEmpty() ? filter.getColumn() : prefix + "." + filter.getColumn();
+    }
+    if (filter.getValues() != null) {
+      paths.add(path);
+    }
+    for (Filter sub : filter.getSubfilters()) {
+      collectFilterPaths(sub, path, paths);
+    }
   }
 
   /** The time limit of the whole cube ran out between two of its statements. */
@@ -2527,11 +2613,10 @@ public class SqlCubeQuery extends QueryBean {
     MolgenisException timeoutError() {
       List<String> steps = new ArrayList<>();
       List<String> missing = new ArrayList<>();
-      List<String> declared = new ArrayList<>();
       for (Node node : nodes) {
         if (node.isList()) {
           steps.add(node.parent.table.getTableName() + "." + node.link.getName());
-          suggestIndex(node, missing, declared);
+          suggestIndex(node, missing);
         }
       }
       return new MolgenisException(
@@ -2542,26 +2627,17 @@ public class SqlCubeQuery extends QueryBean {
               + " seconds. List steps in the query: "
               + (steps.isEmpty() ? "none" : String.join(", ", steps))
               + "."
-              + indexAdvice(missing, declared)
-              + " Add a filter to the cube, or split it per group: run one cube per value of a"
-              + " dimension.");
+              + indexAdvice(missing)
+              + " "
+              + WAYS_OUT
+              + longerLimitAdvice());
     }
 
-    private String indexAdvice(List<String> missing, List<String> declared) {
-      StringBuilder advice = new StringBuilder();
-      if (!missing.isEmpty()) {
-        advice
-            .append(" A cubeIndexes entry would serve it: ")
-            .append(String.join("; ", missing))
-            .append(".");
+    private String indexAdvice(List<String> missing) {
+      if (missing.isEmpty()) {
+        return " No cubeIndexes entry applies.";
       }
-      if (!declared.isEmpty()) {
-        advice
-            .append(" Already declared, and not enough for this cube: ")
-            .append(String.join("; ", declared))
-            .append(".");
-      }
-      return advice.isEmpty() ? " No cubeIndexes entry applies." : advice.toString();
+      return " A cubeIndexes entry would serve it: " + String.join("; ", missing) + ".";
     }
 
     /** A year or an array dimension of the list is no plain column, so no index serves the keys. */
@@ -2588,22 +2664,18 @@ public class SqlCubeQuery extends QueryBean {
       return dimensions;
     }
 
-    /** Adds the entry for the node's keys to the declared or the missing list, if one can exist. */
-    private void suggestIndex(Node node, List<String> missing, List<String> declared) {
+    /** Adds the entry for the node's keys to the missing list, if a schema save accepts it. */
+    private void suggestIndex(Node node, List<String> missing) {
       if (!isRefbackByRef(node)) {
         return;
       }
       String lead = node.link.getRefBackColumn().getName();
       List<String> dimensions = entryDimensions(node);
-      boolean stored =
-          dimensions.stream()
-              .map(node.table::getColumn)
-              .allMatch(column -> column != null && !column.isRefback());
-      if (dimensions.isEmpty() || !stored || hasUnindexableKey(node)) {
+      if (dimensions.isEmpty()
+          || hasUnindexableKey(node)
+          || !savable(node.table, dimensions, lead)) {
         return;
       }
-      String entry =
-          "table " + node.table.getTableName() + ": " + String.join(",", dimensions) + "," + lead;
       boolean exists =
           node.table.getCubeIndexEntries().stream()
               .anyMatch(
@@ -2611,7 +2683,28 @@ public class SqlCubeQuery extends QueryBean {
                       declaredEntry.get(declaredEntry.size() - 1).equals(lead)
                           && new HashSet<>(declaredEntry.subList(0, declaredEntry.size() - 1))
                               .equals(new HashSet<>(dimensions)));
-      (exists ? declared : missing).add(entry);
+      if (!exists) {
+        missing.add(
+            "table "
+                + node.table.getTableName()
+                + ": "
+                + String.join(",", dimensions)
+                + ","
+                + lead);
+      }
+    }
+
+    /** The check a schema save runs on a cubeIndexes entry. */
+    private boolean savable(TableMetadata table, List<String> dimensions, String lead) {
+      List<String> names = new ArrayList<>(dimensions);
+      names.add(lead);
+      try {
+        table.getCubeIndexDatabaseColumns(names);
+        return true;
+      } catch (MolgenisException e) {
+        logger.trace("cubeIndexes entry {} is not accepted by a schema save", names, e);
+        return false;
+      }
     }
   }
 }

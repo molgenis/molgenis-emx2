@@ -785,6 +785,8 @@ Its `timeout` argument sets another limit, in whole seconds.
 - A limit above 10 seconds needs the role Manager of the schema, or admin. A user with a lower role gets an error that names the role. The engine never lowers the limit without telling you.
 - No limit may exceed the server maximum, 600 seconds by default. The system administrator sets it with the environment variable `MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS`. A larger value gets an error that gives the maximum.
 - The timeout error names the limit that applied.
+- The timeout error also says that a Manager of the schema or an admin can run the cube with a longer limit, up to the server maximum.
+- The server runs at most 3 cubes at once, so slow cubes do not take every database connection. The system administrator sets the number with the environment variable `MOLGENIS_CUBE_MAX_CONCURRENT`. A cube that arrives when the server is busy is refused at once with an error that gives the number. Try again in a moment.
 
 ### Fragments
 

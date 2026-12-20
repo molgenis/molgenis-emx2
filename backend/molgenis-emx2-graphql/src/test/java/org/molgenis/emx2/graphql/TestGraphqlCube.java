@@ -1007,6 +1007,12 @@ class TestGraphqlCube {
                     }));
     assertTrue(
         exception.getMessage().contains("did not finish within 2 seconds"), exception.getMessage());
+    assertTrue(
+        exception
+            .getMessage()
+            .contains("A Manager of the schema or an admin can run the cube with a longer time"),
+        exception.getMessage());
+    assertTrue(exception.getMessage().contains("maximum of 600 seconds"), exception.getMessage());
   }
 
   @Test
