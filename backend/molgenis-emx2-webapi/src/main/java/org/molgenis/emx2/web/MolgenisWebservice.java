@@ -278,7 +278,12 @@ public class MolgenisWebservice {
 
       String firstHref = menuForRole.items().getFirst().href();
       if (firstHref.startsWith(BasePath.PLACEHOLDER)) {
-        ctx.redirect(BasePath.fillIn(firstHref));
+        // without this, "{basePath}//host" would send the visitor to another site
+        String path =
+            firstHref
+                .substring(BasePath.PLACEHOLDER.length())
+                .replaceAll("^[/\\\\\\p{Cntrl}]+", "");
+        ctx.redirect(ctx.contextPath() + "/" + path);
         return;
       }
       ctx.redirect(

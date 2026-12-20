@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
@@ -193,15 +194,27 @@ class BasePathServerTest {
   @Test
   void schemaRedirectLosesThePlaceholderAtTheRoot() {
     assertEquals(
-        "/apps/central/",
-        atTheRoot(() -> schemaLocation(http(rootService.getPort()), "", PLACEHOLDER_LINK)));
+        "/apps/central/", schemaLocation(http(rootService.getPort()), "", PLACEHOLDER_LINK));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "{basePath},/",
+    "{basePath}//evil.example/,/evil.example/",
+    "{basePath}/\\\\evil.example/,/evil.example/",
+    "{basePath}/\\t/evil.example/,/evil.example/",
+    "{basePath}https://evil.example/,/https://evil.example/"
+  })
+  void schemaRedirectToThePlaceholderNeverLeavesTheSite(String href, String expected) {
+    assertEquals(BASE + expected, schemaLocation(http(), BASE, href));
+    assertEquals(expected, schemaLocation(http(rootService.getPort()), "", href));
   }
 
   @Test
   void schemaRedirectKeepsAFirstMenuItemThatStartsWithASlashAtTheRoot() {
     assertEquals(
         "/" + MENU_SCHEMA_NAME + "//other-app/",
-        atTheRoot(() -> schemaLocation(http(rootService.getPort()), "", "/other-app/")));
+        schemaLocation(http(rootService.getPort()), "", "/other-app/"));
   }
 
   @Test
