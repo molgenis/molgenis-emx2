@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.FILE;
+import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.Constants.MATOMO_URL_ENV;
 import static org.molgenis.emx2.Constants.MOLGENIS_METRICS_ENABLED;
 import static org.molgenis.emx2.Constants.MOLGENIS_OIDC_CALLBACK_URL;
@@ -62,6 +63,7 @@ class BasePathUrlsTest {
   private static final String BASE = "/a/b";
   private static final String SERVICE_URL = "https://example.org" + BASE;
   private static final String SCHEMA_NAME = BasePathUrlsTest.class.getSimpleName() + "Schema";
+  private static final String BEACON_SCHEMA_NAME = SCHEMA_NAME + "Beacon";
   private static final String FILES = "Files";
   private static final String BIG = "Big";
   private static final String SCRIPT = BasePathUrlsTest.class.getSimpleName() + "Script";
@@ -100,6 +102,17 @@ class BasePathUrlsTest {
     schema
         .getTable(BIG)
         .insert(IntStream.rangeClosed(0, 1000).mapToObj(i -> row("id", "b" + i)).toList());
+    database.dropCreateSchema(BEACON_SCHEMA_NAME);
+    Schema beacon = database.getSchema(BEACON_SCHEMA_NAME);
+    beacon.addMember(new Username("anonymous"), "Viewer");
+    beacon.create(
+        table("Resources", column("id").setPkey()),
+        table(
+            "Datasets",
+            column("id").setPkey(),
+            column("resource").setType(REF).setRefTable("Resources")));
+    beacon.getTable("Resources").insert(row("id", "r1"));
+    beacon.getTable("Datasets").insert(row("id", "d1", "resource", "r1"));
     database
         .getSchema(SYSTEM_SCHEMA)
         .getTable("Scripts")
@@ -228,6 +241,20 @@ class BasePathUrlsTest {
     String atRoot = root().get("/api/beacon/map").asString();
     assertTrue(atRoot.contains(rootHost + "/api/beacon/"), atRoot);
     assertFalse(atRoot.contains(BASE), atRoot);
+  }
+
+  @Test
+  void beaconDatasetExternalUrlHoldsThePathAndAtTheRootStaysTheSame() throws IOException {
+    String path = "/" + BEACON_SCHEMA_NAME + "/api/beacon/datasets";
+    String tail = "/api/fdp/dataset/" + BEACON_SCHEMA_NAME + "/r1";
+    assertEquals(
+        "http://localhost:" + service.getPort() + BASE + tail,
+        externalUrl(http().get(BASE + path)));
+    assertEquals("http://localhost:" + rootService.getPort() + tail, externalUrl(root().get(path)));
+  }
+
+  private static String externalUrl(Response response) throws IOException {
+    return MAPPER.readTree(response.asString()).at("/response/collections/0/externalUrl").asText();
   }
 
   @Test
