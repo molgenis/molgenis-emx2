@@ -59,6 +59,31 @@ On schema: ```https://<your-molgenis-url>/pet%20store/example-app```
 
 On app: ```https://<your-molgenis-url>/apps/example-app```
 
+### Make your app work under a path
+
+MOLGENIS can [run under a path](run_java.md#run-under-a-path), such as `/molgenis`. To make one build of your app work on
+every site:
+
+* Use relative URLs for scripts, styles and images. With Vite, set `base: "./"`. In `index.html`, MOLGENIS also corrects
+  URLs that start with `/`. It does not change URLs inside your scripts.
+* Put `window.MOLGENIS_BASE_PATH` in front of every API call. MOLGENIS sets it in your `index.html`. It holds the path, such
+  as `/molgenis`, or an empty string when the site has no path.
+* If you use a history router, put the same value in front of its base.
+
+```javascript
+const basePath = window.MOLGENIS_BASE_PATH ?? "";
+
+fetch(`${basePath}/api/graphql`, {
+  method: "POST",
+  body: JSON.stringify({ query: "{_schemas{id}}" }),
+});
+
+const router = createRouter({
+  history: createWebHistory(`${basePath}/apps/my-app/`),
+  routes,
+});
+```
+
 ### Customizing the folder
 
 You can also use an environment variable to point to the folder. It has to be the complete path like:
