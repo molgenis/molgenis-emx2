@@ -23,17 +23,45 @@
             bulk.
           </p>
           <div>
-            <p>
-              Import data by uploading files in excel, csv, zip, json or yaml
-              format.
-            </p>
+            <p>Import data by uploading files in {{ formats }} format.</p>
             <form class="form-inline">
-              <InputFile v-model="file" />
-              <ButtonAction @click="upload" v-if="file != undefined">
+              <InputFile id="updownload-file" v-model="file" />
+              <ButtonAction
+                @click="upload"
+                v-if="file != undefined"
+                :disabled="loading"
+              >
                 Import
               </ButtonAction>
               <Spinner v-if="loading" />
             </form>
+            <div v-if="showVcfControls" class="mt-2">
+              <div class="form-check">
+                <input
+                  id="vcf-grch38"
+                  v-model="vcfGrch38"
+                  type="checkbox"
+                  class="form-check-input"
+                  :disabled="loading"
+                />
+                <label for="vcf-grch38" class="form-check-label">
+                  The file uses genome build GRCh38
+                </label>
+                <small class="form-text text-muted">
+                  Tick this when the file header does not say so.
+                </small>
+              </div>
+              <div class="form-group">
+                <label for="vcf-experiment">Experiment id (optional)</label>
+                <input
+                  id="vcf-experiment"
+                  v-model="vcfExperiment"
+                  type="text"
+                  class="form-control"
+                  :disabled="loading"
+                />
+              </div>
+            </div>
             <br />
           </div>
         </div>
@@ -127,6 +155,11 @@ import {
 } from "molgenis-components";
 import { request } from "graphql-request";
 
+const VCF_TABLE_ID = "ObservedVariants";
+const VCF_FILE_NAME = /\.vcf(\.gz)?$/i;
+const VCF_NO_ANSWER =
+  "The server did not send a readable answer, so the load may still be running. Do not load this file again yet: two loads at the same time make duplicates. First check the table Observed variants. When no more rows are added, you can safely load the file again.";
+
 /** Data import tool */
 export default {
   components: {
@@ -149,11 +182,26 @@ export default {
       warning: null,
       success: null,
       loading: false,
+      vcfGrch38: false,
+      vcfExperiment: "",
       taskId: null,
       taskDone: false,
     };
   },
   computed: {
+    vcfOffered() {
+      return this.tables.some((table) => table.id === VCF_TABLE_ID);
+    },
+    showVcfControls() {
+      return (
+        this.vcfOffered && !!this.file && VCF_FILE_NAME.test(this.file.name)
+      );
+    },
+    formats() {
+      return this.vcfOffered
+        ? "excel, csv, zip, json, yaml or vcf"
+        : "excel, csv, zip, json or yaml";
+    },
     canUpload() {
       return (
         this.session?.roles?.includes("Editor") ||
@@ -201,11 +249,51 @@ export default {
         })
         .finally((this.loading = false));
     },
+    uploadVcf() {
+      const parameters = [];
+      if (this.vcfGrch38) {
+        parameters.push("assembly=GRCh38");
+      }
+      const experiment = this.vcfExperiment.trim();
+      if (experiment) {
+        parameters.push(`experiment=${encodeURIComponent(experiment)}`);
+      }
+      const query = parameters.length ? `?${parameters.join("&")}` : "";
+      fetch(`/${this.schema}/api/vcf${query}`, {
+        method: "POST",
+        body: this.file,
+      })
+        .then(async (response) => {
+          const answer = await response.json().catch(() => null);
+          if (response.ok && answer?.message) {
+            this.success = answer.message;
+          } else if (answer?.errors?.[0]?.message) {
+            this.error = answer.errors[0].message;
+          } else {
+            this.error = VCF_NO_ANSWER;
+          }
+        })
+        .catch((error) => {
+          console.error(error);
+          this.error = VCF_NO_ANSWER;
+        })
+        .finally(() => {
+          this.file = null;
+          this.vcfGrch38 = false;
+          this.vcfExperiment = "";
+          this.loading = false;
+          this.loadSchema();
+        });
+    },
     upload() {
       this.error = null;
       this.success = null;
       this.loading = true;
       this.taskDone = false;
+      if (this.showVcfControls) {
+        this.uploadVcf();
+        return;
+      }
       const splitFileName = this.file.name.split(".");
       const fileName = splitFileName[0];
       const type = splitFileName[splitFileName.length - 1];
@@ -285,6 +373,7 @@ export default {
           });
       } else {
         this.error = "File extension " + type + " not supported";
+        this.loading = false;
       }
     },
     taskUpdated(task) {
