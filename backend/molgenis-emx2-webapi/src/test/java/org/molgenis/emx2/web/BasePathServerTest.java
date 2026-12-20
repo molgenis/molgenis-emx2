@@ -22,6 +22,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -355,6 +356,20 @@ class BasePathServerTest {
     assertTrue(html.contains("\"" + folder + "monacoeditorwork/json.worker.bundle.js\""), html);
     assertTrue(html.contains("href=\"theme.css\""));
     assertFalse(html.contains("\"./"));
+  }
+
+  @Test
+  void relativeUrlsOfTheSchemaStayTheSame() {
+    List<String> pages =
+        List.of(
+            http(rootService.getPort()).get("/someSchema/base-path-root").asString(),
+            http().get(BASE + "/someSchema/base-path-root").asString());
+    for (String html : pages) {
+      assertTrue(html.contains("href=\"./theme.css\""), html);
+      assertTrue(html.contains("fetch(\"./graphql\")"), html);
+      assertTrue(html.contains("fetch(\"./api/csv\")"), html);
+      assertTrue(html.contains("/apps/base-path-root/graphql-client.js\""), html);
+    }
   }
 
   @Test

@@ -64,7 +64,8 @@ outside the path gets a 404, so change the URLs in health checks and monitoring 
 
 ## Configure the reverse proxy
 
-The proxy must send the full path to MOLGENIS. For nginx:
+The proxy must send the full path to MOLGENIS: a request for `https://example.org/molgenis/apps/central/` goes to
+`http://localhost:8080/molgenis/apps/central/`. For nginx:
 
 ```nginx
 location /molgenis/ {
@@ -79,8 +80,18 @@ location /molgenis/ {
 Do not put a `/` or a path after the port in `proxy_pass`. With `proxy_pass http://localhost:8080/;`, nginx removes
 `/molgenis` from the request and every page gives a 404.
 
+For Apache, with `mod_proxy` and `mod_proxy_http`, use the same path on both sides:
+
+```apache
+ProxyPreserveHost On
+ProxyTimeout 600
+ProxyPass "/molgenis" "http://localhost:8080/molgenis"
+```
+
 ## Before you move an existing site under a path
 
+* **Does `MOLGENIS_SERVICE_URL` already hold a path?** Older versions ignored that path. After the upgrade, the site moves
+  under it.
 * **Does your proxy already remove the path?** If `MOLGENIS_SERVICE_URL` holds a path and the proxy strips it, the site
   stops working after the upgrade. Send the full path, or take the path out of `MOLGENIS_SERVICE_URL`.
 * **Sign-in.** Every URL in `MOLGENIS_OIDC_CALLBACK_URL` must include the path, see

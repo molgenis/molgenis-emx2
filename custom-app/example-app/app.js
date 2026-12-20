@@ -1,5 +1,5 @@
 // "" at the root, "/a/b" under a path. EMX2 sets it in the page it serves.
-const base = window.MOLGENIS_BASE_PATH;
+const base = window.MOLGENIS_BASE_PATH ?? "";
 
 const response = await fetch(`${base}/api/graphql`, {
   method: "POST",

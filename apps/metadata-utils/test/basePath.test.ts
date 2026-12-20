@@ -25,6 +25,13 @@ describe("getBasePath", () => {
     expect(getBasePath()).toBe(expected);
   });
 
+  it("ignores a page element with the id MOLGENIS_BASE_PATH", () => {
+    vi.stubGlobal("window", {
+      MOLGENIS_BASE_PATH: { toString: () => "https://example.org" },
+    });
+    expect(getBasePath()).toBe("");
+  });
+
   it("returns an empty string without a window", () => {
     vi.stubGlobal("window", undefined);
     expect(getBasePath()).toBe("");

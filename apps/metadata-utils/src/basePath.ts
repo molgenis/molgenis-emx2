@@ -15,7 +15,9 @@ export function getBasePath(): string {
   if (typeof window === "undefined") {
     return "";
   }
-  return window.MOLGENIS_BASE_PATH ?? "";
+  // an element with this id also ends up on window
+  const basePath: unknown = window.MOLGENIS_BASE_PATH;
+  return typeof basePath === "string" ? basePath : "";
 }
 
 /** Puts the base path before a URL that starts with a single "/". Other URLs stay as they are. */

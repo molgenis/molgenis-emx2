@@ -89,6 +89,12 @@ for (const app of apps) {
     expect(await page.evaluate(() => (window as any).MOLGENIS_BASE_PATH)).toBe(
       base
     );
+    // docs draws its page with scripts from a CDN
+    if (app !== "docs") {
+      await expect(page.locator("body")).toHaveText(/\S/, {
+        useInnerText: true,
+      });
+    }
     problems.push(...(await linksOutside(page)));
     expect(problems).toEqual([]);
   });

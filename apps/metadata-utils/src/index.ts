@@ -31,9 +31,4 @@ export {
   isValueType,
 } from "./fieldHelpers";
 
-export {
-  getBasePath,
-  getSchemaSegment,
-  withBasePath,
-  withoutBasePath,
-} from "./basePath";
+export { withBasePath } from "./basePath";

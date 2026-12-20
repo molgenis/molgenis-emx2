@@ -56,7 +56,7 @@ const router = createRouter({
 **Example custom app**
 
 The folder `custom-app/example-app` in the MOLGENIS repository holds a small app without a build step. It makes one API
-call and uses a history router. Open it on ```https://<your-molgenis-url>/apps/example-app```.
+call and reads its route from the address. Open it on ```https://<your-molgenis-url>/apps/example-app```.
 
 ### Make your app work under a path
 
@@ -64,10 +64,11 @@ MOLGENIS can [run under a path](run_java.md#run-under-a-path), such as `/molgeni
 every site:
 
 * Use relative URLs for scripts, styles and images. With Vite, set `base: "./"`. In `index.html`, MOLGENIS also corrects
-  URLs that start with `/`. It does not change URLs inside your scripts.
+  `src`, `href` and `action` URLs that start with `/`. It does not change URLs in your scripts and styles, or in `srcset`.
 * Put `window.MOLGENIS_BASE_PATH` in front of every API call. MOLGENIS sets it in your `index.html`. It holds the path, such
   as `/molgenis`, or an empty string when the site has no path.
-* If you use a history router, put the same value in front of its base.
+* Hash routing needs no change. If you use a history router, put the same value in front of its base. MOLGENIS has no page at
+  the address of a route, so a reload on `/apps/my-app/about` gives a 404.
 
 ```javascript
 const basePath = window.MOLGENIS_BASE_PATH ?? "";

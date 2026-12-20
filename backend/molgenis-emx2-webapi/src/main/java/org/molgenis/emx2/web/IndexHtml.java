@@ -6,14 +6,14 @@ import java.util.regex.Pattern;
 /**
  * Puts the base path in the URLs of a served index.html: './' becomes the folder of the served
  * file, a leading '/' in an attribute or '/apps/' in a quoted string gets the base path in front.
- * Other relative URLs, such as theme.css, stay.
+ * Other relative URLs stay, and so do theme.css, graphql and api/, which belong to the schema.
  */
 final class IndexHtml {
 
   private static final Pattern URL =
       Pattern.compile(
           "(?<attr>(?:src|href|action)=[\"'])(?<attrUrl>/(?!/))"
-              + "|(?<quote>[\"'])(?<strUrl>\\./|/(?=apps/))",
+              + "|(?<quote>[\"'])(?<strUrl>\\./(?!theme\\.css|graphql[\"'?]|api/)|/(?=apps/))",
           Pattern.CASE_INSENSITIVE);
   private static final Pattern HEAD =
       Pattern.compile("<head(?=[\\s>/])[^>]*>", Pattern.CASE_INSENSITIVE);
