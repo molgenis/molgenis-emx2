@@ -75,7 +75,9 @@ import org.slf4j.LoggerFactory;
  * <p>Every statement has one form. Each node of the tree gives a relation of distinct (key of its
  * parent, dimensions below it), built from the deepest node up with inner joins on equality. A node
  * that may have no member also gives the groups where it has none, as one more branch of a union
- * all. The root's relation is then grouped on the dimensions and counted.
+ * all. The root's relation is then grouped on the dimensions and counted. A filter's set of
+ * referenced rows that itself has a path into a further table is computed once per statement as a
+ * CTE and read wherever the filter applies; a set from one table stays inline.
  *
  * <p>One statement counts the root and every counted list that can ride along: the list's members
  * add their counts and measure values as partial sums at the member grain, and each level sums

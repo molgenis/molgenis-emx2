@@ -45,6 +45,7 @@ import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
@@ -78,6 +79,7 @@ class SqlCubeSpeedTest {
   private static final String WEIGHT = "weight";
   private static final String WARD = "ward";
   private static final String NAME = "name";
+  private static final String VISITS = "Visits";
 
   private static Database database;
 
@@ -406,6 +408,49 @@ class SqlCubeSpeedTest {
       assertEquals(1, count(sql, "selected_roots\" as materialized"), sql);
       assertEquals(1, count(sql, "as \"r_patients_filter\""), sql);
     }
+  }
+
+  @Test
+  void aFilterSetWithANestedPath_isComputedOnceAndRead_whereverTheFilterApplies() {
+    Filter nested = f(PATIENT, f(WARD, f(NAME, EQUALS, "w1")));
+    SelectColumn[] select = {
+      s(COUNT), s("results", s(COUNT), s(WARD, s(NAME))).where(f("visit", nested))
+    };
+    CapturedSql captured = new CapturedSql();
+    String json = captured.run(visitsCube(select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), VISITS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    for (String sql : captured.all(REWRITE_SCHEMA_NAME)) {
+      assertEquals(1, count(sql, "\"path_set_0\" as materialized"), sql);
+      assertEquals(2, count(sql, "select \\* from \"path_set_0\""), sql);
+      assertEquals(1, count(sql, "as \"n1_results_filter_filter_filter\""), sql);
+    }
+  }
+
+  @Test
+  void aFilterSetFromOneTable_staysInline() {
+    SelectColumn[] select = {
+      s(COUNT), s(SAMPLES, s(COUNT), s(WARD, s(NAME))).where(f(PATIENT, f("alive", EQUALS, true)))
+    };
+    CapturedSql captured = new CapturedSql();
+    String json =
+        captured.run(database.getSchema(REWRITE_SCHEMA_NAME).cube(PATIENTS).select(select));
+    assertEquals(
+        SqlCubeReference.of(database.getSchema(REWRITE_SCHEMA_NAME), PATIENTS)
+            .select(select)
+            .retrieveJSON(),
+        json);
+    for (String sql : captured.all(REWRITE_SCHEMA_NAME)) {
+      assertEquals(0, count(sql, "path_set_"), sql);
+      assertTrue(sql.contains("\"alive\""), sql);
+    }
+  }
+
+  private static Query visitsCube(SelectColumn[] select) {
+    return database.getSchema(REWRITE_SCHEMA_NAME).cube(VISITS).select(select);
   }
 
   @Test
