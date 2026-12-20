@@ -133,7 +133,7 @@ https://example.org/my-registry/api/beacon/individuals?requestedGranularity=coun
 
 Beacon counts positions from 0, so `start` is the position in the VCF file minus 1.
 
-To try questions without writing URLs, open **Beacon** in the menu of the registry. The screen shows the URL of each question
+To try questions without writing URLs, open **Beacon** in the menu of the registry in the new interface. The screen shows the URL of each question
 that it sends.
 
 Beacon gives a total, and a count for each dataset. The datasets are the rows of `Resources` that are linked under
