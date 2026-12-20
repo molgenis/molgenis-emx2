@@ -6,7 +6,7 @@ import org.molgenis.emx2.MolgenisException;
 
 public record PostgresVersion(int majorVersion) {
 
-  private static final int SUPPORTED_VERSION = 15;
+  private static final int SUPPORTED_VERSION = 18;
 
   public static PostgresVersion fromDslContext(DSLContext dsl) {
     Integer version =

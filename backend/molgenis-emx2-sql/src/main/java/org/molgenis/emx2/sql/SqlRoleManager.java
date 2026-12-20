@@ -103,7 +103,6 @@ public class SqlRoleManager {
             db.becomeAdmin();
             DSLContext jooq = ((SqlDatabase) db).getJooq();
             executeCreateRole(jooq, fullRole);
-            grantWithAdminOption(jooq, name(fullRole), keyword("session_user"));
             grantWithAdminOption(jooq, name(fullRole), name(ownerRole));
             grant(jooq, name(memberRole), name(fullRole));
           } finally {

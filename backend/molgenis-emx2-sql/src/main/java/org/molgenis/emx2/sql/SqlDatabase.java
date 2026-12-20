@@ -154,6 +154,7 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setJdbcUrl(url);
       dataSource.setUsername(postgresUser);
       dataSource.setPassword(pass);
+      dataSource.setConnectionInitSql("SET createrole_self_grant = 'set, inherit'");
 
       source = dataSource;
     }
