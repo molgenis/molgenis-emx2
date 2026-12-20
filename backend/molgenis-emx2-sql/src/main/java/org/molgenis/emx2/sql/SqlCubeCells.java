@@ -35,11 +35,11 @@ import org.jooq.SelectJoinStep;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.SqlCubeQuery.Item;
-import org.molgenis.emx2.sql.SqlCubeQuery.Key;
-import org.molgenis.emx2.sql.SqlCubeQuery.KeyKind;
+import org.molgenis.emx2.sql.CubeModel.Item;
+import org.molgenis.emx2.sql.CubeModel.Key;
+import org.molgenis.emx2.sql.CubeModel.KeyKind;
+import org.molgenis.emx2.sql.CubeModel.Node;
 import org.molgenis.emx2.sql.SqlCubeQuery.Kind;
-import org.molgenis.emx2.sql.SqlCubeQuery.Node;
 
 /**
  * Step 4 of the form, per cell: a cube that counts roots per member of a list below a ref of a
@@ -151,7 +151,7 @@ final class SqlCubeCells {
         && !ref.isList()
         && !ref.isFiltered()
         && !variables.isFiltered()
-        && SqlCubeQuery.isRefbackByRef(list);
+        && CubeModel.isRefbackByRef(list);
   }
 
   private static boolean isVariablesOfRef(Node list, Node variables, Node ref) {
@@ -172,7 +172,7 @@ final class SqlCubeCells {
                 item.child == list
                     || item.kind == Kind.COUNT
                     || (item.key != null && !item.isArray())
-                    || (item.child != null && item.child.access == SqlCubeQuery.Access.INLINE));
+                    || (item.child != null && item.child.access == CubeModel.Access.INLINE));
   }
 
   private static List<Reference> rootKeyReferences(TableMetadata rootTable, Node list) {
@@ -201,9 +201,9 @@ final class SqlCubeCells {
     Node child = item.child;
     return child == ref
         || (!child.isList()
-            && SqlCubeQuery.isDeclaredAbove(child)
+            && CubeModel.isDeclaredAbove(child)
             && !child.isFiltered()
-            && child.access == SqlCubeQuery.Access.INLINE
+            && child.access == CubeModel.Access.INLINE
             && child.hasKind(Kind.LABEL)
             && child.items.stream().allMatch(inner -> inner.kind == Kind.LABEL));
   }
@@ -294,11 +294,11 @@ final class SqlCubeCells {
   }
 
   private boolean inRootSegment(Key key) {
-    return !SqlCubeQuery.isBelow(key.origin, list);
+    return !CubeModel.isBelow(key.origin, list);
   }
 
   private boolean isDimension(Key key) {
-    return dims.stream().anyMatch(dim -> SqlCubeQuery.isBelow(key.origin, dim));
+    return dims.stream().anyMatch(dim -> CubeModel.isBelow(key.origin, dim));
   }
 
   private boolean isPresence(Key key) {
