@@ -14,7 +14,7 @@ import static org.jooq.impl.DSL.one;
 import static org.jooq.impl.DSL.or;
 import static org.jooq.impl.DSL.row;
 import static org.jooq.impl.DSL.table;
-import static org.molgenis.emx2.sql.SqlCubeQuery.col;
+import static org.molgenis.emx2.sql.SqlCubeQuery.qualified;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 
 import java.util.ArrayList;
@@ -242,7 +242,7 @@ final class SqlCubeCells {
     List<Field<?>> setColumns = new ArrayList<>();
     List<Field<?>> covered = new ArrayList<>();
     for (KeyColumn column : columns) {
-      Field<Object> variableField = col(SETS_SOURCE, column.variable());
+      Field<Object> variableField = qualified(SETS_SOURCE, column.variable());
       setColumns.add(variableField.as(column.variable()));
       covered.add(
           (column.array() ? field("unnest({0})", Object.class, variableField) : variableField)
@@ -266,8 +266,8 @@ final class SqlCubeCells {
     List<Field<?>> scalars = new ArrayList<>();
     List<Condition> same = new ArrayList<>();
     for (KeyColumn column : columns) {
-      Field<Object> own = col(REF_ROWS, column.referenced());
-      same.add(own.eq(col(COVERED, column.referenced())));
+      Field<Object> own = qualified(REF_ROWS, column.referenced());
+      same.add(own.eq(qualified(COVERED, column.referenced())));
       if (column.array()) {
         select.add(field("array_agg({0})", Object.class, own).as(column.variable()));
       } else {
@@ -286,7 +286,7 @@ final class SqlCubeCells {
   }
 
   private Field<Object> memberField(String column) {
-    return col(list.alias, column);
+    return qualified(list.alias, column);
   }
 
   private Condition memberOfRoot() {
@@ -309,8 +309,8 @@ final class SqlCubeCells {
   private Field<?> rootKey(Key key) {
     Field<Object> column =
         switch (key.kind) {
-          case VALUE, BIN -> col(root.alias, key.item.column.getName());
-          case IDENTITY -> col(root.alias, key.origin.pkColumns.get(key.position));
+          case VALUE, BIN -> qualified(root.alias, key.item.column.getName());
+          case IDENTITY -> qualified(root.alias, key.origin.pkColumns.get(key.position));
           case PRESENCE -> throw new IllegalStateException("A root key is never a presence");
         };
     return key.kind == KeyKind.BIN ? key.item.bins.index(column) : column;
@@ -353,7 +353,7 @@ final class SqlCubeCells {
       dimTables.add(dimRowsWithMember(dim, dimAlias));
       for (Key key : keys) {
         if (key.origin == dim && key.column != null) {
-          Field<Object> value = col(dimAlias, dimTarget(dim, key.column));
+          Field<Object> value = qualified(dimAlias, dimTarget(dim, key.column));
           cellFields.add(value.as(key.alias));
           cellKeys.add(value);
         }
@@ -363,12 +363,13 @@ final class SqlCubeCells {
     List<Condition> inMember = new ArrayList<>();
     for (KeyColumn column : columns) {
       String setColumn = SET_PREFIX + column.variable();
-      Field<Object> inSet = col(setsName, column.variable());
+      Field<Object> inSet = qualified(setsName, column.variable());
       if (variableRows) {
         cellFields.add(inSet.as(setColumn));
         cellKeys.add(inSet);
       }
-      sameVariables.add(col(CELLS, setColumn).eq(col(variables.alias, column.variable())));
+      sameVariables.add(
+          qualified(CELLS, setColumn).eq(qualified(variables.alias, column.variable())));
       inMember.add(
           column.array()
               ? condition("{0} = any({1})", memberField(column.member()), inSet)
@@ -382,8 +383,8 @@ final class SqlCubeCells {
     for (int i = 0; i < rootKeyReferences.size(); i++) {
       rootKeyFields.add(memberField(rootKeyColumns.get(i)).as(MEMBER_KEY + i));
       sameRoot.add(
-          col(root.alias, rootKeyReferences.get(i).getReferencedColumnName())
-              .eq(col(MEMBER_KEYS, MEMBER_KEY + i)));
+          qualified(root.alias, rootKeyReferences.get(i).getReferencedColumnName())
+              .eq(qualified(MEMBER_KEYS, MEMBER_KEY + i)));
     }
     for (String rootColumn : rootKeyColumns) {
       inMember.add(memberField(rootColumn).isNotNull());
@@ -395,7 +396,7 @@ final class SqlCubeCells {
       for (Reference dimRef : dims.get(i).references()) {
         inMember.add(
             memberField(dimRef.getColumnName())
-                .eq(col(DIM_PREFIX + i, dimRef.getReferencedColumnName())));
+                .eq(qualified(DIM_PREFIX + i, dimRef.getReferencedColumnName())));
       }
     }
     Select<Record> distinctMembers =
@@ -410,12 +411,12 @@ final class SqlCubeCells {
                 .as(MEMBER_KEYS)
             : lateral(distinctMembers).as(MEMBER_KEYS);
     if (countOnly) {
-      cellFields.add(col(MEMBER_KEYS, CELL_COUNT).as(CELL_COUNT));
+      cellFields.add(qualified(MEMBER_KEYS, CELL_COUNT).as(CELL_COUNT));
     }
     if (!oneSet) {
       for (int i = 0; i < rootKeyReferences.size(); i++) {
-        cellFields.add(col(MEMBER_KEYS, MEMBER_KEY + i).as(MEMBER_KEY + i));
-        cellKeys.add(col(MEMBER_KEYS, MEMBER_KEY + i));
+        cellFields.add(qualified(MEMBER_KEYS, MEMBER_KEY + i).as(MEMBER_KEY + i));
+        cellKeys.add(qualified(MEMBER_KEYS, MEMBER_KEY + i));
       }
     }
     SelectJoinStep<Record> cellRows =
@@ -430,7 +431,7 @@ final class SqlCubeCells {
     }
     Select<Record> cellSelect = cellRows;
     if (countOnly) {
-      cellSelect = cellRows.where(col(MEMBER_KEYS, CELL_COUNT).gt(0L));
+      cellSelect = cellRows.where(qualified(MEMBER_KEYS, CELL_COUNT).gt(0L));
     } else if (oneSet) {
       cellSelect = cellRows.groupBy(cellKeys).having(count().gt(0));
     }
@@ -440,19 +441,21 @@ final class SqlCubeCells {
       out.add(setGroupKey(key, variableRows).as(key.alias));
     }
     if (variableRows) {
-      out.add(col(CELLS, CELL_COUNT).as(root.countAlias));
+      out.add(qualified(CELLS, CELL_COUNT).as(root.countAlias));
       return jooq.select(out)
           .from(cells)
           .join(tableWithInheritanceJoin(variables.table).as(variables.alias))
           .on(and(sameVariables));
     }
     out.add(
-        (oneSet ? field("cast(sum({0}) as bigint)", Long.class, col(CELLS, CELL_COUNT)) : count())
+        (oneSet
+                ? field("cast(sum({0}) as bigint)", Long.class, qualified(CELLS, CELL_COUNT))
+                : count())
             .as(root.countAlias));
     List<Field<?>> rootKeys = new ArrayList<>();
     keys.stream()
         .filter(key -> inRootSegment(key) || isDimension(key))
-        .forEach(key -> rootKeys.add(col(CELLS, key.alias)));
+        .forEach(key -> rootKeys.add(qualified(CELLS, key.alias)));
     SelectHavingStep<Record> merged = jooq.select(out).from(cells).groupBy(rootKeys);
     return rootKeys.isEmpty() ? merged.having(count().gt(0)) : merged;
   }
@@ -461,11 +464,11 @@ final class SqlCubeCells {
   private Condition memberKeysIn() {
     Field<?>[] memberKeys =
         rootKeyReferences.stream()
-            .map(r -> col(list.alias, r.getColumnName()))
+            .map(r -> qualified(list.alias, r.getColumnName()))
             .toArray(Field[]::new);
     Field<?>[] selectedKeys =
         rootKeyReferences.stream()
-            .map(r -> col(SqlCubeQuery.SELECTED, r.getReferencedColumnName()))
+            .map(r -> qualified(SqlCubeQuery.SELECTED, r.getReferencedColumnName()))
             .toArray(Field[]::new);
     // exists here makes the planner run the arm again for every root row
     return condition(
@@ -501,7 +504,8 @@ final class SqlCubeCells {
     List<Condition> pointedAt = new ArrayList<>();
     for (Reference dimRef : dim.references()) {
       pointedAt.add(
-          memberField(dimRef.getColumnName()).eq(col(DIM_ROW, dimRef.getReferencedColumnName())));
+          memberField(dimRef.getColumnName())
+              .eq(qualified(DIM_ROW, dimRef.getReferencedColumnName())));
     }
     Select<Record1<Integer>> member =
         DSL.select(one()).from(memberTable()).where(and(pointedAt)).limit(1);
@@ -522,13 +526,13 @@ final class SqlCubeCells {
 
   private Field<?> setGroupKey(Key key, boolean variableRows) {
     if (inRootSegment(key) || isDimension(key)) {
-      return col(CELLS, key.alias);
+      return qualified(CELLS, key.alias);
     }
     if (key.origin != variables) {
       return inline(true);
     }
     if (variableRows) {
-      return col(variables.alias, variables.pkColumns.get(key.position));
+      return qualified(variables.alias, variables.pkColumns.get(key.position));
     }
     return absentKey(key);
   }
@@ -570,8 +574,8 @@ final class SqlCubeCells {
     for (Key key : keys) {
       if (inRootSegment(key) || isDimension(key)) {
         inner.add((inRootSegment(key) ? rootKey(key) : memberField(key.column)).as(key.alias));
-        select.add(col(CELLS, key.alias).as(key.alias));
-        group.add(col(CELLS, key.alias));
+        select.add(qualified(CELLS, key.alias).as(key.alias));
+        group.add(qualified(CELLS, key.alias));
       } else if (key.origin == variables) {
         select.add(absentKey(key).as(key.alias));
       } else {

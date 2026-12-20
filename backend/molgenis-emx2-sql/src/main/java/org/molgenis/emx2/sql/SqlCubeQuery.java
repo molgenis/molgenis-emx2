@@ -227,13 +227,13 @@ public class SqlCubeQuery extends QueryBean {
     Plan plan = null;
     try {
       plan = new Plan(tableMetadata());
-      List<ResultQuery<Record>> units = plan.units();
+      List<ResultQuery<Record>> statements = plan.statements();
       if (logger.isDebugEnabled()) {
-        units.forEach(unit -> logger.debug(unit.getSQL(ParamType.INLINED)));
+        statements.forEach(statement -> logger.debug(statement.getSQL(ParamType.INLINED)));
       }
       List<Map<String, Object>> groups =
           new CubeResult(plan.model, getSelect().getOffset(), getSelect().getLimit())
-              .groups(fetch(units));
+              .groups(fetchInOneSnapshot(statements));
       return MolgenisObjectMapper.PUBLIC
           .getWriter()
           .writeValueAsString(Map.of(getSelect().getColumn(), groups));
@@ -248,14 +248,14 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   /**
-   * Runs the units one after the other in one read-only transaction, so they all see one snapshot.
-   * Inside a caller's transaction it sets no work_mem, because that setting would stay for the rest
-   * of that transaction.
+   * Runs the statements one after the other in one read-only transaction, so they all see one
+   * snapshot. Inside a caller's transaction it sets no work_mem, because that setting would stay
+   * for the rest of that transaction.
    */
-  private List<Result<Record>> fetch(List<ResultQuery<Record>> units) {
+  private List<Result<Record>> fetchInOneSnapshot(List<ResultQuery<Record>> statements) {
     long deadline = System.nanoTime() + timeoutSeconds * NANOS_PER_SECOND;
     if (schema.getDatabase().inTx()) {
-      return fetchAll(null, units, deadline);
+      return fetchBeforeDeadline(null, statements, deadline);
     }
     return schema
         .getJooq()
@@ -264,21 +264,21 @@ public class SqlCubeQuery extends QueryBean {
               DSLContext ctx = using(configuration);
               ctx.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
               ctx.execute(workMemStatement());
-              return fetchAll(ctx, units, deadline);
+              return fetchBeforeDeadline(ctx, statements, deadline);
             });
   }
 
-  private static List<Result<Record>> fetchAll(
-      DSLContext ctx, List<ResultQuery<Record>> units, long deadline) {
+  private static List<Result<Record>> fetchBeforeDeadline(
+      DSLContext ctx, List<ResultQuery<Record>> statements, long deadline) {
     List<Result<Record>> results = new ArrayList<>();
-    for (ResultQuery<Record> unit : units) {
+    for (ResultQuery<Record> statement : statements) {
       long remaining = deadline - System.nanoTime();
       if (remaining <= 0) {
         throw new CubeTimeout();
       }
       int seconds = (int) Math.max(1, (remaining + NANOS_PER_SECOND - 1) / NANOS_PER_SECOND);
-      unit.queryTimeout(seconds);
-      results.add(ctx == null ? unit.fetch() : ctx.fetch(unit));
+      statement.queryTimeout(seconds);
+      results.add(ctx == null ? statement.fetch() : ctx.fetch(statement));
     }
     return results;
   }
@@ -423,7 +423,7 @@ public class SqlCubeQuery extends QueryBean {
     final List<Node> riders;
     final List<Node> implied;
     final Filter rootFilter;
-    final Map<Node, List<String>> servingIndexes = new HashMap<>();
+    final Map<Node, List<String>> indexOrderedColumnsByNode = new HashMap<>();
     final List<Ordering> orderings;
     final boolean pagesInJava;
 
@@ -436,7 +436,7 @@ public class SqlCubeQuery extends QueryBean {
       this.keys = model.keys;
       this.orderings = model.orderings;
       this.pagesInJava = model.pagesInJava;
-      nodes.forEach(node -> servingIndexes.put(node, servingIndex(node)));
+      nodes.forEach(node -> indexOrderedColumnsByNode.put(node, indexOrderedColumns(node)));
       this.cells =
           anyRowLevelRestricted()
               ? null
@@ -444,7 +444,7 @@ public class SqlCubeQuery extends QueryBean {
                   jooq,
                   nodes,
                   keys,
-                  rootsAreSelected(topFilter),
+                  needsSelectedRoots(topFilter),
                   rootRows(topFilter, PathSets.NONE),
                   node -> memberRows(node, PathSets.NONE));
       this.implied = impliedLists();
@@ -457,28 +457,28 @@ public class SqlCubeQuery extends QueryBean {
      * The root's statement first. It counts the root and carries the counts and sums of every
      * rider. Every other counted node has a statement of its own.
      */
-    List<ResultQuery<Record>> units() {
-      List<ResultQuery<Record>> units = new ArrayList<>();
+    List<ResultQuery<Record>> statements() {
+      List<ResultQuery<Record>> statements = new ArrayList<>();
       if (cells != null) {
         return List.of(
-            rootUnit(jooq.with(cells.ctes()).select(rootFields()).from(cells.measured())));
+            rootStatement(jooq.with(cells.ctes()).select(rootFields()).from(cells.measured())));
       }
       for (Node node : counted) {
         if (riders.contains(node)) {
           continue;
         }
-        Form form = new Form(node);
-        units.add(
+        SqlCubeQueryStatement statement = new SqlCubeQueryStatement(node);
+        statements.add(
             node == root
-                ? rootUnit(
+                ? rootStatement(
                     jooq.select(rootFields())
-                        .from(form.table(form.statement()).as(root.measureAlias)))
-                : form.query(form.statement()));
+                        .from(statement.table(statement.sql()).as(root.measureAlias)))
+                : statement.query(statement.sql()));
       }
-      return units;
+      return statements;
     }
 
-    private ResultQuery<Record> rootUnit(SelectJoinStep<Record> query) {
+    private ResultQuery<Record> rootStatement(SelectJoinStep<Record> query) {
       for (Node node : nodes) {
         if (node.hasKind(Kind.LABEL)) {
           query =
@@ -487,10 +487,10 @@ public class SqlCubeQuery extends QueryBean {
                   .on(labelJoin(node));
         }
       }
-      return pagesInJava ? query : limited(query.orderBy(orderFields()));
+      return pagesInJava ? query : paged(query.orderBy(orderFields()));
     }
 
-    private Select<Record> limited(SelectLimitStep<Record> ordered) {
+    private Select<Record> paged(SelectLimitStep<Record> ordered) {
       int limit = getSelect().getLimit();
       int offset = getSelect().getOffset();
       if (limit > 0) {
@@ -502,26 +502,27 @@ public class SqlCubeQuery extends QueryBean {
     private List<Field<?>> rootFields() {
       List<Field<?>> fields = new ArrayList<>();
       for (Key key : keys) {
-        fields.add(col(root.measureAlias, key.alias).as(key.alias));
+        fields.add(qualified(root.measureAlias, key.alias).as(key.alias));
       }
       for (Node counter : Stream.concat(Stream.of(root), riders.stream()).toList()) {
-        fields.add(col(root.measureAlias, counter.countAlias).as(counter.countAlias));
+        fields.add(qualified(root.measureAlias, counter.countAlias).as(counter.countAlias));
         for (Measure measure : counter.measures.values()) {
           if (measure.sum) {
-            fields.add(col(root.measureAlias, measure.sumAlias).as(measure.sumAlias));
+            fields.add(qualified(root.measureAlias, measure.sumAlias).as(measure.sumAlias));
           }
           if (measure.avg) {
-            fields.add(col(root.measureAlias, measure.avgAlias).as(measure.avgAlias));
+            fields.add(qualified(root.measureAlias, measure.avgAlias).as(measure.avgAlias));
           }
           if (!counter.grant.isExact()) {
-            fields.add(col(root.measureAlias, measure.valueCountAlias).as(measure.valueCountAlias));
+            fields.add(
+                qualified(root.measureAlias, measure.valueCountAlias).as(measure.valueCountAlias));
           }
         }
       }
       for (Node node : nodes) {
         for (Item item : node.items) {
           if (item.kind == Kind.LABEL) {
-            fields.add(col(node.labelTableAlias, item.column.getName()).as(item.labelAlias));
+            fields.add(qualified(node.labelTableAlias, item.column.getName()).as(item.labelAlias));
           }
         }
       }
@@ -543,7 +544,7 @@ public class SqlCubeQuery extends QueryBean {
     private List<OrderField<?>> keyOrderFields() {
       List<OrderField<?>> order = new ArrayList<>();
       for (Key key : keys) {
-        order.add(nullsLast(col(root.measureAlias, key.alias), key.descending));
+        order.add(nullsLast(qualified(root.measureAlias, key.alias), key.descending));
       }
       return order;
     }
@@ -572,15 +573,15 @@ public class SqlCubeQuery extends QueryBean {
     private Field<?> orderField(Ordering ordering) {
       Node node = ordering.node();
       if (COUNT_FIELD.equals(ordering.leaf()) && node == root) {
-        return col(root.measureAlias, root.countAlias);
+        return qualified(root.measureAlias, root.countAlias);
       }
       for (Item item : node.items) {
         if (item.column != null && item.column.getName().equals(ordering.leaf())) {
           if (item.key != null) {
-            return col(root.measureAlias, item.key.alias);
+            return qualified(root.measureAlias, item.key.alias);
           }
           if (item.labelAlias != null) {
-            return col(node.labelTableAlias, ordering.leaf());
+            return qualified(node.labelTableAlias, ordering.leaf());
           }
         }
       }
@@ -595,8 +596,8 @@ public class SqlCubeQuery extends QueryBean {
       List<org.jooq.Condition> same = new ArrayList<>();
       for (int i = 0; i < node.identity.size(); i++) {
         same.add(
-            col(root.measureAlias, node.identity.get(i).alias)
-                .eq(col(node.labelTableAlias, node.identityTargets.get(i))));
+            qualified(root.measureAlias, node.identity.get(i).alias)
+                .eq(qualified(node.labelTableAlias, node.identityTargets.get(i))));
       }
       return DSL.and(same);
     }
@@ -708,11 +709,11 @@ public class SqlCubeQuery extends QueryBean {
           && sameFilters(left.getSubfilters(), right.getSubfilters());
     }
 
-    private boolean rootsAreSelected() {
-      return rootsAreSelected(rootFilter);
+    private boolean needsSelectedRoots() {
+      return needsSelectedRoots(rootFilter);
     }
 
-    private boolean rootsAreSelected(Filter filter) {
+    private boolean needsSelectedRoots(Filter filter) {
       return !filter.getSubfilters().isEmpty()
           || getSearchTerms().length > 0
           || rootTable.isSubclass()
@@ -743,7 +744,7 @@ public class SqlCubeQuery extends QueryBean {
      * Moves the columns a declared index serves to the front, in the order of that index. Postgres
      * before 17 does not reorder GROUP BY keys, so this order lets the index stream.
      */
-    private List<String> servingIndex(Node node) {
+    private List<String> indexOrderedColumns(Node node) {
       Set<String> keyColumns = new HashSet<>();
       keys.stream()
           .filter(key -> key.owner == node && key.column != null)
@@ -772,7 +773,7 @@ public class SqlCubeQuery extends QueryBean {
      * them. The path from the root to the node is present in every row; every other optional node
      * also gives its groups without a member.
      */
-    private final class Form implements PathSets {
+    private final class SqlCubeQueryStatement implements PathSets {
       final Node unit;
       final List<Node> rides;
       final Set<Node> path = new HashSet<>();
@@ -788,7 +789,7 @@ public class SqlCubeQuery extends QueryBean {
        */
       private int branchTotal;
 
-      Form(Node unit) {
+      SqlCubeQueryStatement(Node unit) {
         this.unit = unit;
         this.rides = unit == root ? riders : List.of();
         for (Node step = unit; step != null; step = step.parent) {
@@ -805,7 +806,7 @@ public class SqlCubeQuery extends QueryBean {
       private record Join(List<String> up, String upFrom, List<String> side, String sideFrom) {}
 
       /** The children of a node that its relation reads, and which of them may be absent. */
-      private record Kids(
+      private record Children(
           List<Node> bodies, List<Node> arrays, List<Node> inlines, List<Node> optional) {}
 
       /** The relation as text, and as its branches when a parent may join each branch itself. */
@@ -817,31 +818,31 @@ public class SqlCubeQuery extends QueryBean {
       /** One column of a branch; a constant has the same value in every row. */
       private record Selected(String name, String expr, boolean constant) {
         String sql() {
-          return expr + " as " + q(name);
+          return expr + " as " + quoted(name);
         }
       }
 
       /** The statement: the root's relation grouped on every key, its unit keys counted. */
-      String statement() {
-        String relation = "(" + relation(root).text() + ") as " + q("d");
-        List<Node> leveled = leveled();
+      String sql() {
+        String relation = "(" + relation(root).text() + ") as " + quoted("d");
+        List<Node> leveled = leveledNodes();
         if (!leveled.isEmpty()) {
-          relation = "(" + mapLevels(relation, leveled) + ") as " + q("d");
+          relation = "(" + toAncestorTerms(relation, leveled) + ") as " + quoted("d");
         }
         List<String> select = new ArrayList<>();
         List<String> keyNames = new ArrayList<>();
         for (Key key : keys) {
-          select.add(q("d", key.alias) + " as " + q(key.alias));
+          select.add(quoted("d", key.alias) + " as " + quoted(key.alias));
           keyNames.add(key.alias);
         }
-        select.add("count(*) as " + q(unit.countAlias));
+        select.add("count(*) as " + quoted(unit.countAlias));
         select.addAll(measureSelects(unit, false));
         for (Node rider : rides) {
           select.add(
               "cast(sum("
-                  + q("d", rider.memberCountAlias)
+                  + quoted("d", rider.memberCountAlias)
                   + ") as bigint) as "
-                  + q(rider.countAlias));
+                  + quoted(rider.countAlias));
           select.addAll(measureSelects(rider, true));
         }
         String sql =
@@ -864,30 +865,30 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       private Relation relation(Node node) {
-        Kids kids = kids(node);
-        int combos = 1 << kids.optional().size();
+        Children children = children(node);
+        int combos = 1 << children.optional().size();
         Map<Node, List<String>> sources = new HashMap<>();
-        for (Node child : kids.bodies()) {
-          sources.put(child, source(child, combos, !kids.optional().contains(child)));
+        for (Node child : children.bodies()) {
+          sources.put(child, childFrom(child, combos, !children.optional().contains(child)));
         }
         List<Branch> written = new ArrayList<>();
         for (int mask = 0; mask < combos; mask++) {
           List<Node> absent = new ArrayList<>();
-          for (int i = 0; i < kids.optional().size(); i++) {
+          for (int i = 0; i < children.optional().size(); i++) {
             if ((mask & (1 << i)) == 0) {
-              absent.add(kids.optional().get(i));
+              absent.add(children.optional().get(i));
             }
           }
-          for (Map<Node, String> chosen : choices(kids, absent, sources)) {
-            Branch branch = branch(node, kids, absent, chosen);
-            checkBranchTotal(branch.sql());
+          for (Map<Node, String> chosen : branchCombinations(children, absent, sources)) {
+            Branch branch = branch(node, children, absent, chosen);
+            checkBranchCount(branch.sql());
             written.add(branch);
           }
         }
         List<String> branches = written.stream().map(Branch::sql).toList();
         List<String> names = written.get(written.size() - 1).names();
         String all = String.join(UNION_ALL, branches);
-        if (isUnique(node, kids)) {
+        if (holdsNoRepeats(node, children)) {
           return new Relation(all, branches);
         }
         if (rides.isEmpty() && isArrayStep(node)) {
@@ -895,15 +896,15 @@ public class SqlCubeQuery extends QueryBean {
           return new Relation(all, branches);
         }
         if (carriesPartials(node)) {
-          return new Relation(summed(all, names), List.of());
+          return new Relation(summedPartials(all, names), List.of());
         }
-        return new Relation(grouped(written, names), List.of());
+        return new Relation(unionGrouped(written, names), List.of());
       }
 
       /**
        * The relation of a child as a FROM item: inline, or a CTE where several branches read it.
        */
-      private List<String> source(Node child, int combos, boolean forced) {
+      private List<String> childFrom(Node child, int combos, boolean forced) {
         Relation relation = relation(child);
         int reads = forced ? combos : combos / 2;
         if (reads <= 1) {
@@ -911,16 +912,16 @@ public class SqlCubeQuery extends QueryBean {
               ? relation.branches().stream().map(text -> "(" + text + ")").toList()
               : List.of("(" + relation.text() + ")");
         }
-        ctes.put(child.bodyCte, q(child.bodyCte) + " as (" + relation.text() + ")");
-        return List.of(q(child.bodyCte));
+        ctes.put(child.bodyCte, quoted(child.bodyCte) + " as (" + relation.text() + ")");
+        return List.of(quoted(child.bodyCte));
       }
 
       /** Each way to read the present children: one branch of each, in turn. */
-      private List<Map<Node, String>> choices(
-          Kids kids, List<Node> absent, Map<Node, List<String>> sources) {
+      private List<Map<Node, String>> branchCombinations(
+          Children children, List<Node> absent, Map<Node, List<String>> sources) {
         List<Map<Node, String>> result = new ArrayList<>();
         result.add(new HashMap<>());
-        for (Node child : kids.bodies()) {
+        for (Node child : children.bodies()) {
           if (absent.contains(child)) {
             continue;
           }
@@ -938,29 +939,30 @@ public class SqlCubeQuery extends QueryBean {
         return result;
       }
 
-      private Branch branch(Node node, Kids kids, List<Node> absent, Map<Node, String> sources) {
+      private Branch branch(
+          Node node, Children children, List<Node> absent, Map<Node, String> sources) {
         List<Node> present = new ArrayList<>();
-        kids.bodies().stream().filter(child -> !absent.contains(child)).forEach(present::add);
-        boolean skip = canSkipRows(node, kids, present);
+        children.bodies().stream().filter(child -> !absent.contains(child)).forEach(present::add);
+        boolean skip = canSkipRows(node, children, present);
         Node driver = skip ? present.get(0) : null;
         List<String> from = new ArrayList<>();
         List<String> where = new ArrayList<>();
-        Function<String, String> self = column -> q(node.alias, column);
+        Function<String, String> self = column -> quoted(node.alias, column);
         Map<Node, Join> joins = new HashMap<>();
         Join own = node.parent == null ? null : join(node, "x");
         if (skip) {
           Map<String, String> known = new HashMap<>();
           List<String> referenced = referencedNames(driver);
           for (int i = 0; i < referenced.size(); i++) {
-            known.put(referenced.get(i), q(driver.bodyAlias, UP + i));
+            known.put(referenced.get(i), quoted(driver.bodyAlias, UP + i));
           }
           self = known::get;
-          from.add(sources.get(driver) + " as " + q(driver.bodyAlias));
-          if (rootsAreSelected()) {
-            where.add(selected(root.pkColumns, self));
+          from.add(sources.get(driver) + " as " + quoted(driver.bodyAlias));
+          if (needsSelectedRoots()) {
+            where.add(isSelectedRoot(root.pkColumns, self));
           }
         } else {
-          from.add(rows(node));
+          from.add(nodeRows(node));
           if (own != null) {
             from.add(own.upFrom());
             if (node.link.isRefback()) {
@@ -968,9 +970,9 @@ public class SqlCubeQuery extends QueryBean {
             }
           }
         }
-        for (Node child : kids.optional()) {
+        for (Node child : children.optional()) {
           if (absent.contains(child)) {
-            where.add(absence(child, self));
+            where.add(noMemberCondition(child, self));
           }
         }
         for (Item item : node.items) {
@@ -978,11 +980,11 @@ public class SqlCubeQuery extends QueryBean {
             from.add(valueUnnest(node, item));
           }
         }
-        for (Node child : kids.arrays()) {
+        for (Node child : children.arrays()) {
           String array = self.apply(child.references().get(0).getColumnName());
           if (path.contains(child)) {
             from.add(unnest(List.of(array), child.alias));
-            where.add(q(child.alias, "e0") + " is not null");
+            where.add(quoted(child.alias, "e0") + " is not null");
           } else {
             from.add(
                 isDedupedInRow(node)
@@ -1005,12 +1007,12 @@ public class SqlCubeQuery extends QueryBean {
                 " join "
                     + sources.get(child)
                     + " as "
-                    + q(child.bodyAlias)
+                    + quoted(child.bodyAlias)
                     + " on "
-                    + equalities(upOf(child, join.up().size()), join.side()));
+                    + equalities(upColumns(child, join.up().size()), join.side()));
           }
         }
-        for (Node child : kids.inlines()) {
+        for (Node child : children.inlines()) {
           if (path.contains(child)) {
             where.add(self.apply(child.pkColumns.get(0)) + " is not null");
           }
@@ -1031,7 +1033,7 @@ public class SqlCubeQuery extends QueryBean {
                 .collect(Collectors.toSet()));
       }
 
-      private void checkBranchTotal(String written) {
+      private void checkBranchCount(String written) {
         branchTotal += written.split(UNION_ALL, -1).length;
         if (branchTotal > MAX_BRANCHES) {
           throw new MolgenisException(
@@ -1047,7 +1049,7 @@ public class SqlCubeQuery extends QueryBean {
        * Each branch groups on its own, so that the branches run in parallel; the union groups
        * again.
        */
-      private String grouped(List<Branch> written, List<String> names) {
+      private String unionGrouped(List<Branch> written, List<String> names) {
         if (written.size() == 1) {
           Branch only = written.get(0);
           return only.sql() + GROUP_BY + groupOrder(names, only.constants());
@@ -1064,15 +1066,15 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       /** Groups on the keys and adds the partial counts of the members in each group. */
-      private String summed(String all, List<String> names) {
+      private String summedPartials(String all, List<String> names) {
         int plain = (int) names.stream().filter(name -> !partialRoles.containsKey(name)).count();
         List<String> select = new ArrayList<>();
         for (String name : names) {
-          String column = q("t", name);
+          String column = quoted("t", name);
           PartialRole role = partialRoles.get(name);
           String value = role == null ? column : "sum(" + column + ")";
           boolean counts = role != null && role != PartialRole.SUM;
-          select.add((counts ? "cast(" + value + " as bigint)" : value) + " as " + q(name));
+          select.add((counts ? "cast(" + value + " as bigint)" : value) + " as " + quoted(name));
         }
         List<String> ordinals =
             groupOrderColumns(names, Set.of()).stream()
@@ -1097,9 +1099,9 @@ public class SqlCubeQuery extends QueryBean {
       private List<Integer> groupOrderColumns(List<String> names, Set<String> skip) {
         List<Integer> ordered = new ArrayList<>();
         for (Node served : nodes) {
-          for (String indexColumn : servingIndexes.get(served)) {
+          for (String indexColumn : indexOrderedColumnsByNode.get(served)) {
             for (int i = 0; i < names.size(); i++) {
-              if (!ordered.contains(i + 1) && columnOf(served, names.get(i), indexColumn)) {
+              if (!ordered.contains(i + 1) && isIndexColumn(served, names.get(i), indexColumn)) {
                 ordered.add(i + 1);
               }
             }
@@ -1113,7 +1115,7 @@ public class SqlCubeQuery extends QueryBean {
         return ordered;
       }
 
-      private boolean columnOf(Node served, String name, String indexColumn) {
+      private boolean isIndexColumn(Node served, String name, String indexColumn) {
         Key key = keyNamed(name);
         if (key != null) {
           return key.owner == served && indexColumn.equals(key.column);
@@ -1127,18 +1129,19 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       /** The root's own table is read only for its dimensions, selection and foreign keys. */
-      private boolean canSkipRows(Node node, Kids kids, List<Node> present) {
+      private boolean canSkipRows(Node node, Children children, List<Node> present) {
         if (node != root || present.isEmpty() || !node.measures.isEmpty()) {
           return false;
         }
         boolean ownKeys = node.items.stream().anyMatch(item -> item.key != null);
-        boolean refbacks = kids.bodies().stream().allMatch(child -> child.link.isRefback());
-        if (ownKeys || !refbacks || !kids.arrays().isEmpty() || !kids.inlines().isEmpty()) {
+        boolean refbacks = children.bodies().stream().allMatch(child -> child.link.isRefback());
+        if (ownKeys || !refbacks || !children.arrays().isEmpty() || !children.inlines().isEmpty()) {
           return false;
         }
         Node driver = present.get(0);
         List<String> names = referencedNames(driver);
-        return kids.bodies().stream().allMatch(child -> names.containsAll(referencedNames(child)))
+        return children.bodies().stream()
+                .allMatch(child -> names.containsAll(referencedNames(child)))
             && (unit != root || names.containsAll(root.pkColumns));
       }
 
@@ -1153,7 +1156,7 @@ public class SqlCubeQuery extends QueryBean {
        */
       private Join join(Node child, String lateral, Function<String, String> parent) {
         Column link = child.link;
-        String own = q(child.alias);
+        String own = quoted(child.alias);
         List<String> up = new ArrayList<>();
         List<String> side = new ArrayList<>();
         String upFrom = "";
@@ -1162,10 +1165,10 @@ public class SqlCubeQuery extends QueryBean {
           List<Reference> refs = child.references();
           List<String> arrays = new ArrayList<>();
           for (Reference ref : refs) {
-            up.add(own + "." + q(ref.getReferencedColumnName()));
+            up.add(own + "." + quoted(ref.getReferencedColumnName()));
             boolean array = link.isRefArray() && isArrayReference(ref, refs);
             if (array) {
-              side.add(q(lateral, "e" + arrays.size()));
+              side.add(quoted(lateral, "e" + arrays.size()));
               arrays.add(parent.apply(ref.getColumnName()));
             } else {
               side.add(parent.apply(ref.getColumnName()));
@@ -1182,10 +1185,10 @@ public class SqlCubeQuery extends QueryBean {
             side.add(parent.apply(ref.getReferencedColumnName()));
             boolean array = back.isRefArray() && isArrayReference(ref, refs);
             if (array) {
-              up.add(q("ul" + child.index, "e" + arrays.size()));
-              arrays.add(own + "." + q(ref.getColumnName()));
+              up.add(quoted("ul" + child.index, "e" + arrays.size()));
+              arrays.add(own + "." + quoted(ref.getColumnName()));
             } else {
-              up.add(own + "." + q(ref.getColumnName()));
+              up.add(own + "." + quoted(ref.getColumnName()));
             }
           }
           if (!arrays.isEmpty()) {
@@ -1196,14 +1199,14 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       private Join join(Node child, String lateral) {
-        return join(child, lateral, column -> q(child.parent.alias, column));
+        return join(child, lateral, column -> quoted(child.parent.alias, column));
       }
 
       /** Whether the row of a node that may have no member holds that none exists. */
-      private String absence(Node child, Function<String, String> parent) {
+      private String noMemberCondition(Node child, Function<String, String> parent) {
         Join join = join(child, "x" + child.index, parent);
         return "not exists (select 1 from "
-            + rows(child)
+            + nodeRows(child)
             + join.upFrom()
             + join.sideFrom()
             + " where "
@@ -1211,8 +1214,8 @@ public class SqlCubeQuery extends QueryBean {
             + ")";
       }
 
-      private String selected(List<String> columns, Function<String, String> self) {
-        List<String> roots = columns.stream().map(column -> q(SELECTED, column)).toList();
+      private String isSelectedRoot(List<String> columns, Function<String, String> self) {
+        List<String> roots = columns.stream().map(column -> quoted(SELECTED, column)).toList();
         return "exists (select 1 from "
             + selectedRoots()
             + " where "
@@ -1222,7 +1225,7 @@ public class SqlCubeQuery extends QueryBean {
 
       private String valueUnnest(Node node, Item item) {
         return nullSafeUnnest(
-            q(node.alias, item.column.getName()), q("u" + item.key.alias), UNNEST_VALUE);
+            quoted(node.alias, item.column.getName()), quoted("u" + item.key.alias), UNNEST_VALUE);
       }
 
       /**
@@ -1240,16 +1243,16 @@ public class SqlCubeQuery extends QueryBean {
           }
         }
         if (isBelow(unit, node)) {
-          List<String> carried = carried();
+          List<String> carried = carriedNames();
           for (int i = 0; i < carried.size(); i++) {
-            select.add(new Selected(carried.get(i), carryExpr(node, self, i), false));
+            select.add(new Selected(carried.get(i), carriedValue(node, self, i), false));
           }
         }
         for (Node rider : rides) {
           if (isBelow(rider, node)) {
             for (Partial partial : rider.partials()) {
               select.add(
-                  new Selected(partial.name(), partialExpr(node, rider, absent, partial), false));
+                  new Selected(partial.name(), partialValue(node, rider, absent, partial), false));
             }
           }
         }
@@ -1259,7 +1262,8 @@ public class SqlCubeQuery extends QueryBean {
       private Selected keyColumn(
           Node node, Key key, List<Node> absent, Function<String, String> self) {
         if (key.origin == node) {
-          return new Selected(key.alias, ownKey(node, key, self), key.kind == KeyKind.PRESENCE);
+          return new Selected(
+              key.alias, ownKeyValue(node, key, self), key.kind == KeyKind.PRESENCE);
         }
         Node child = childToward(node, key.origin);
         boolean missing = absent.contains(child);
@@ -1267,9 +1271,9 @@ public class SqlCubeQuery extends QueryBean {
           case BODY ->
               missing
                   ? absentKey(key)
-                  : new Selected(key.alias, q(child.bodyAlias, key.alias), false);
+                  : new Selected(key.alias, quoted(child.bodyAlias, key.alias), false);
           case ARRAY ->
-              missing ? absentKey(key) : new Selected(key.alias, q(child.alias, "e0"), false);
+              missing ? absentKey(key) : new Selected(key.alias, quoted(child.alias, "e0"), false);
           case INLINE ->
               new Selected(key.alias, self.apply(child.pkColumns.get(key.position)), false);
           case ROOT -> throw new IllegalStateException("The root is no child");
@@ -1301,7 +1305,7 @@ public class SqlCubeQuery extends QueryBean {
         };
       }
 
-      private String ownKey(Node node, Key key, Function<String, String> self) {
+      private String ownKeyValue(Node node, Key key, Function<String, String> self) {
         return switch (key.kind) {
           case PRESENCE -> "true";
           case IDENTITY -> self.apply(node.pkColumns.get(key.position));
@@ -1309,10 +1313,10 @@ public class SqlCubeQuery extends QueryBean {
             Item item = key.item;
             String value =
                 item.isArray()
-                    ? q("u" + key.alias, UNNEST_VALUE)
-                    : q(node.alias, item.column.getName());
+                    ? quoted("u" + key.alias, UNNEST_VALUE)
+                    : quoted(node.alias, item.column.getName());
             if (item.isBin()) {
-              yield ph(item.bins.index(field(DSL.sql(value))));
+              yield placeholder(item.bins.index(field(DSL.sql(value))));
             }
             yield value;
           }
@@ -1320,20 +1324,20 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       /** The unit's key or measure, read from its own row or from the relation below. */
-      private String carryExpr(Node node, Function<String, String> self, int index) {
+      private String carriedValue(Node node, Function<String, String> self, int index) {
         int keyCount = unit.pkAliases.size();
         if (node == unit) {
           return index < keyCount
               ? self.apply(unit.pkColumns.get(index))
-              : q(node.alias, measureColumn(unit, index - keyCount).getName());
+              : quoted(node.alias, measureColumn(unit, index - keyCount).getName());
         }
         if (unit.parent == node && unit.access != Access.BODY) {
           return unit.access == Access.ARRAY
-              ? q(unit.alias, "e0")
+              ? quoted(unit.alias, "e0")
               : self.apply(unit.pkColumns.get(index));
         }
         Node child = childToward(node, unit);
-        return q(child.bodyAlias, carried().get(index));
+        return quoted(child.bodyAlias, carriedNames().get(index));
       }
 
       private Column measureColumn(Node owner, int position) {
@@ -1353,13 +1357,13 @@ public class SqlCubeQuery extends QueryBean {
        * whether it has one; from the relation below, the sums that relation holds, or none where it
        * is absent.
        */
-      private String partialExpr(Node node, Node rider, List<Node> absent, Partial partial) {
+      private String partialValue(Node node, Node rider, List<Node> absent, Partial partial) {
         if (node == rider) {
-          return leafPartial(node, partial);
+          return ownPartialValue(node, partial);
         }
         Node child = childToward(node, rider);
         if (!absent.contains(child)) {
-          return q(child.bodyAlias, partial.name());
+          return quoted(child.bodyAlias, partial.name());
         }
         return partial.role() == PartialRole.SUM
             ? "cast(null as "
@@ -1373,26 +1377,26 @@ public class SqlCubeQuery extends QueryBean {
             : "0";
       }
 
-      private String leafPartial(Node node, Partial partial) {
+      private String ownPartialValue(Node node, Partial partial) {
         if (partial.role() == PartialRole.MEMBERS) {
           return "1";
         }
-        String column = q(node.alias, partial.measure().column.getName());
+        String column = quoted(node.alias, partial.measure().column.getName());
         return partial.role() == PartialRole.SUM
             ? column
             : "case when " + column + " is null then 0 else 1 end";
       }
 
-      private List<String> upOf(Node child, int size) {
+      private List<String> upColumns(Node child, int size) {
         List<String> up = new ArrayList<>();
         for (int i = 0; i < size; i++) {
-          up.add(q(child.bodyAlias, UP + i));
+          up.add(quoted(child.bodyAlias, UP + i));
         }
         return up;
       }
 
       /** The names of what the relation carries up for the unit: its keys and measure values. */
-      List<String> carried() {
+      List<String> carriedNames() {
         List<String> carried = new ArrayList<>(unit.pkAliases);
         unit.measures.values().forEach(measure -> carried.add(measure.flatAlias));
         return carried;
@@ -1401,10 +1405,10 @@ public class SqlCubeQuery extends QueryBean {
       /** The selected roots, computed once per statement. */
       String selectedRoots() {
         if (!ctes.containsKey(SELECTED)) {
-          String rows = ph(selectedRootsQuery(jooq, rootRows(rootFilter, this)));
-          ctes.put(SELECTED, q(SELECTED) + " as materialized (" + rows + ")");
+          String rows = placeholder(selectedRootsQuery(jooq, rootRows(rootFilter, this)));
+          ctes.put(SELECTED, quoted(SELECTED) + " as materialized (" + rows + ")");
         }
-        return q(SELECTED);
+        return quoted(SELECTED);
       }
 
       /**
@@ -1418,35 +1422,39 @@ public class SqlCubeQuery extends QueryBean {
                 jooq.renderInlined(subQuery),
                 sql -> {
                   String created = "path_set_" + pathSetNames.size();
-                  ctes.put(created, q(created) + " as materialized (" + ph(subQuery) + ")");
+                  ctes.put(
+                      created,
+                      quoted(created) + " as materialized (" + placeholder(subQuery) + ")");
                   return created;
                 });
         return (SelectSelectStep) jooq.select(asterisk()).from(DSL.table(name(cte)));
       }
 
       /** The rows of a node, with the node's filter, as a FROM item. */
-      String rows(Node node) {
-        if (node == root && rootsAreSelected()) {
-          return selectedRoots() + " as " + q(node.alias);
+      String nodeRows(Node node) {
+        if (node == root && needsSelectedRoots()) {
+          return selectedRoots() + " as " + quoted(node.alias);
         }
         if (!node.isFiltered() && !hasInheritance(node.table)) {
-          return q(node.table.getSchemaName(), node.table.getTableName()) + " as " + q(node.alias);
+          return quoted(node.table.getSchemaName(), node.table.getTableName())
+              + " as "
+              + quoted(node.alias);
         }
         return rowTexts.computeIfAbsent(
             node,
             ignored ->
                 "("
-                    + ph(jooq.select(asterisk()).from(memberRows(node, this)))
+                    + placeholder(jooq.select(asterisk()).from(memberRows(node, this)))
                     + ") as "
-                    + q(node.alias));
+                    + quoted(node.alias));
       }
 
-      String ph(QueryPart part) {
+      String placeholder(QueryPart part) {
         parts.add(part);
         return "{" + (parts.size() - 1) + "}";
       }
 
-      private List<Node> leveled() {
+      private List<Node> leveledNodes() {
         return nodes.stream()
             .filter(node -> node.level != null && !node.identity.isEmpty())
             .toList();
@@ -1455,20 +1463,20 @@ public class SqlCubeQuery extends QueryBean {
       private List<String> measureSelects(Node owner, boolean partial) {
         List<String> select = new ArrayList<>();
         for (Measure measure : owner.measures.values()) {
-          String value = q("d", measure.flatAlias);
-          String sum = q("d", measure.partialSumAlias);
-          String have = q("d", measure.partialValueAlias);
+          String value = quoted("d", measure.flatAlias);
+          String sum = quoted("d", measure.partialSumAlias);
+          String have = quoted("d", measure.partialValueAlias);
           if (!owner.grant.isExact()) {
             select.add(
                 (partial ? "cast(sum(" + have + ") as bigint)" : "count(" + value + ")")
                     + " as "
-                    + q(measure.valueCountAlias));
+                    + quoted(measure.valueCountAlias));
           }
           if (measure.sum) {
             select.add(
                 (partial ? "sum(" + sum + ")" : "sum(" + value + ")")
                     + " as "
-                    + q(measure.sumAlias));
+                    + quoted(measure.sumAlias));
           }
           if (measure.avg) {
             select.add(
@@ -1476,20 +1484,20 @@ public class SqlCubeQuery extends QueryBean {
                         ? "sum("
                             + sum
                             + ")"
-                            + (integral(measure) ? "::numeric" : "")
+                            + (isIntegral(measure) ? "::numeric" : "")
                             + " / nullif(sum("
                             + have
                             + "), 0)"
                         : "avg(" + value + ")")
                     + " as "
-                    + q(measure.avgAlias));
+                    + quoted(measure.avgAlias));
           }
         }
         return select;
       }
 
       /** Postgres averages integers as numeric, so the division of two sums must too. */
-      private boolean integral(Measure measure) {
+      private boolean isIntegral(Measure measure) {
         ColumnType type = measure.column.getColumnType();
         return type == INT || type == ColumnType.NON_NEGATIVE_INT || type == ColumnType.LONG;
       }
@@ -1498,50 +1506,50 @@ public class SqlCubeQuery extends QueryBean {
        * Replaces each term by its ancestor at the node's level, after the relation holds each term
        * once per root. A term above that level stays itself.
        */
-      private String mapLevels(String relation, List<Node> leveled) {
+      private String toAncestorTerms(String relation, List<Node> leveled) {
         List<String> select = new ArrayList<>();
         StringBuilder joins = new StringBuilder();
         for (Key key : keys) {
           Node node = key.origin;
           if (key.kind == KeyKind.IDENTITY && leveled.contains(node)) {
-            String terms = q(node.ancestorTermsAlias);
+            String terms = quoted(node.ancestorTermsAlias);
             ctes.computeIfAbsent(
                 node.ancestorTermsAlias,
                 name ->
                     terms
                         + " as (select * from "
-                        + ph(ancestorRows(node))
+                        + placeholder(ancestorRows(node))
                         + " as "
-                        + q(ANCESTOR_ROWS)
+                        + quoted(ANCESTOR_ROWS)
                         + ")");
             String join = "l" + key.alias;
             joins
                 .append(" left join ")
                 .append(terms)
                 .append(" as ")
-                .append(q(join))
+                .append(quoted(join))
                 .append(" on ")
-                .append(q(join, TERM))
+                .append(quoted(join, TERM))
                 .append(" = ")
-                .append(q("d", key.alias));
+                .append(quoted("d", key.alias));
             select.add(
                 "coalesce("
-                    + q(join, ANCESTOR)
+                    + quoted(join, ANCESTOR)
                     + ", "
-                    + q("d", key.alias)
+                    + quoted("d", key.alias)
                     + ") as "
-                    + q(key.alias));
+                    + quoted(key.alias));
           } else {
-            select.add(q("d", key.alias) + " as " + q(key.alias));
+            select.add(quoted("d", key.alias) + " as " + quoted(key.alias));
           }
         }
         List<String> ordinals = new ArrayList<>();
         for (int i = 1; i <= select.size(); i++) {
           ordinals.add(String.valueOf(i));
         }
-        for (String name : carried()) {
-          String column = q("d", name);
-          select.add(column + " as " + q(name));
+        for (String name : carriedNames()) {
+          String column = quoted("d", name);
+          select.add(column + " as " + quoted(name));
           ordinals.add(String.valueOf(select.size()));
         }
         return "select "
@@ -1574,12 +1582,12 @@ public class SqlCubeQuery extends QueryBean {
             name(PARENT));
       }
 
-      boolean isForced(Node node) {
-        return path.contains(node) || implied.contains(node) || !canBeAbsent(node);
+      boolean mustBePresent(Node node) {
+        return path.contains(node) || implied.contains(node) || !mayBeAbsent(node);
       }
 
       /** A required, unfiltered ref that the user sees in full always has a row. */
-      boolean canBeAbsent(Node node) {
+      boolean mayBeAbsent(Node node) {
         if (node.access == Access.ARRAY) {
           return true;
         }
@@ -1591,7 +1599,7 @@ public class SqlCubeQuery extends QueryBean {
         return !always;
       }
 
-      boolean isRelevant(Node node) {
+      boolean isRead(Node node) {
         return node.splits
             || path.contains(node)
             || implied.contains(node)
@@ -1602,14 +1610,14 @@ public class SqlCubeQuery extends QueryBean {
         return rides.stream().anyMatch(rider -> isBelow(rider, node));
       }
 
-      Kids kids(Node node) {
+      Children children(Node node) {
         List<Node> bodies = new ArrayList<>();
         List<Node> arrays = new ArrayList<>();
         List<Node> inlines = new ArrayList<>();
         List<Node> optional = new ArrayList<>();
         for (Item item : node.items) {
           Node child = item.child;
-          if (child == null || !isRelevant(child)) {
+          if (child == null || !isRead(child)) {
             continue;
           }
           switch (child.access) {
@@ -1617,11 +1625,11 @@ public class SqlCubeQuery extends QueryBean {
             case ARRAY -> arrays.add(child);
             default -> inlines.add(child);
           }
-          if (child.access == Access.BODY && !isForced(child)) {
+          if (child.access == Access.BODY && !mustBePresent(child)) {
             optional.add(child);
           }
         }
-        return new Kids(bodies, arrays, inlines, optional);
+        return new Children(bodies, arrays, inlines, optional);
       }
 
       /**
@@ -1629,21 +1637,21 @@ public class SqlCubeQuery extends QueryBean {
        * keys): the node's primary key is among the columns the relation holds or an equality filter
        * pins, and no unnest multiplies a row.
        */
-      private boolean isUnique(Node node, Kids kids) {
+      private boolean holdsNoRepeats(Node node, Children children) {
         boolean unnested =
-            (!kids.arrays().isEmpty() && !isDedupedInRow(node))
-                || kids.bodies().stream().anyMatch(this::unnestsParentColumn)
+            (!children.arrays().isEmpty() && !isDedupedInRow(node))
+                || children.bodies().stream().anyMatch(this::unnestsParentColumn)
                 || node.items.stream().anyMatch(item -> item.key != null && item.isArray())
                 || (node.parent != null && unnestsOwnColumn(node));
-        if (unnested || kids.bodies().stream().anyMatch(deferred::contains)) {
+        if (unnested || children.bodies().stream().anyMatch(deferred::contains)) {
           return false;
         }
         if (node == root && unit != root) {
-          return onlyPathKids(kids) && isRefbackChain(unit);
+          return joinsOnlyPath(children) && isRefbackChain(unit);
         }
-        Set<String> held = new HashSet<>(pinned(node));
+        Set<String> held = new HashSet<>(pinnedColumns(node));
         if (node.parent != null) {
-          held.addAll(plainUp(node));
+          held.addAll(parentKeyColumns(node));
         }
         if (node == unit || unit.parent == node && unit.access == Access.INLINE) {
           held.addAll(unit.pkColumns);
@@ -1659,12 +1667,12 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       /** The root joins only the path to the unit, so no sibling repeats a unit row. */
-      private boolean onlyPathKids(Kids kids) {
-        return kids.bodies().stream().allMatch(path::contains);
+      private boolean joinsOnlyPath(Children children) {
+        return children.bodies().stream().allMatch(path::contains);
       }
 
       /** The columns of the node that its filter fixes to one value. */
-      private Set<String> pinned(Node node) {
+      private Set<String> pinnedColumns(Node node) {
         Set<String> columns = new HashSet<>();
         if (!node.isFiltered() || node.filter.getOperator() == Operator.OR) {
           return columns;
@@ -1714,7 +1722,7 @@ public class SqlCubeQuery extends QueryBean {
       }
 
       /** The columns of the node that its key to the parent holds as they are. */
-      private List<String> plainUp(Node node) {
+      private List<String> parentKeyColumns(Node node) {
         if (!node.link.isRefback()) {
           return node.references().stream().map(Reference::getReferencedColumnName).toList();
         }
@@ -1756,7 +1764,7 @@ public class SqlCubeQuery extends QueryBean {
        * unnest. A join above the relation, for a level, would move under the per-root loop.
        */
       private boolean isDedupedInRow(Node node) {
-        return node == root && unit == root && rides.isEmpty() && leveled().isEmpty();
+        return node == root && unit == root && rides.isEmpty() && leveledNodes().isEmpty();
       }
 
       private String equalities(List<String> left, List<String> right) {
@@ -1775,7 +1783,7 @@ public class SqlCubeQuery extends QueryBean {
         return CROSS_LATERAL
             + String.join(COLUMN_SEPARATOR, arrays)
             + ") as "
-            + q(lateral)
+            + quoted(lateral)
             + "("
             + String.join(COLUMN_SEPARATOR, names)
             + ")";
@@ -1785,14 +1793,14 @@ public class SqlCubeQuery extends QueryBean {
        * An array that is only a dimension: every term once, and one empty term where it has none.
        */
       private String safeUnnest(String array, String lateral) {
-        return nullSafeUnnest("array_remove(" + array + ", null)", q(lateral), "e0");
+        return nullSafeUnnest("array_remove(" + array + ", null)", quoted(lateral), "e0");
       }
 
       private String dedupedUnnest(String array, String lateral) {
         return " cross join lateral (select distinct e0 from unnest("
             + nonEmpty("array_remove(" + array + ", null)")
             + ") as u(e0)) as "
-            + q(lateral);
+            + quoted(lateral);
       }
 
       private String nullSafeUnnest(String given, String lateral, String column) {
@@ -1819,11 +1827,11 @@ public class SqlCubeQuery extends QueryBean {
     }
   }
 
-  private static String q(String... names) {
+  private static String quoted(String... names) {
     return name(names).toString();
   }
 
-  static Field<Object> col(String table, String column) {
+  static Field<Object> qualified(String table, String column) {
     return field(name(table, column));
   }
 
