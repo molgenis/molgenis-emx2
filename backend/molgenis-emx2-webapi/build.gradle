@@ -16,6 +16,7 @@ dependencies {
     implementation libs.okhttp
     implementation libs.okhttp.brotli
     implementation libs.sitemapgen4j
+    implementation libs.htsjdk
     implementation libs.sass.embedded.host
     implementation libs.caffeine
     implementation libs.bundles.prometheus

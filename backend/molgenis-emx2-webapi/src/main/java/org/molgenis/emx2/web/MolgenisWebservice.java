@@ -134,6 +134,7 @@ public class MolgenisWebservice {
     SiteMapService.create(app);
     CsvApi.create(app);
     ZipApi.create(app);
+    VcfApi.create(app);
     ExcelApi.create(app);
     JsonApi.create(app);
     FileApi.create(app);

@@ -1,0 +1,422 @@
+package org.molgenis.emx2.web;
+
+import static org.molgenis.emx2.FilterBean.f;
+import static org.molgenis.emx2.Operator.EQUALS;
+
+import htsjdk.tribble.readers.LineIteratorImpl;
+import htsjdk.tribble.readers.SynchronousLineReader;
+import htsjdk.variant.variantcontext.Allele;
+import htsjdk.variant.variantcontext.Genotype;
+import htsjdk.variant.variantcontext.VariantContext;
+import htsjdk.variant.vcf.VCFCodec;
+import htsjdk.variant.vcf.VCFHeader;
+import htsjdk.variant.vcf.VCFHeaderLine;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import org.molgenis.emx2.Column;
+import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Row;
+import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Table;
+import org.molgenis.emx2.utils.VariantForm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Loads the variants that the samples of a VCF file carry into `Observed variants`, as a stream in
+ * batches. The caller runs it in one transaction, so a refusal late in the file leaves nothing.
+ */
+final class VcfImport {
+
+  record Result(int added, int updated, int skipped) {}
+
+  private record Target(String individual, String experiment) {}
+
+  static final String OBSERVED = "Observed variants";
+  static final int BATCH_SIZE = 1000;
+  private static final Logger logger = LoggerFactory.getLogger(VcfImport.class);
+  private static final String ID = "id";
+  private static final String INDIVIDUAL = "individual";
+  private static final String SAMPLE = "sample";
+  private static final String EXPERIMENT = "experiment";
+  private static final String ASSEMBLY = "genomic assembly id";
+  private static final String CHROMOSOME = "chromosome";
+  private static final String START = "start position";
+  private static final String REF = "reference allele";
+  private static final String ALT = "alternate allele";
+  private static final String NORMAL_SAMPLE = "normal_sample";
+  private static final String HEADER_LINE = "#CHROM";
+
+  private final Schema schema;
+  private final Table observed;
+  private final VcfInput input;
+  private final String assemblyParameter;
+  private final String experimentParameter;
+  private final VCFCodec codec = new VCFCodec();
+  private final Set<String> chromosomes = new HashSet<>();
+  private final Set<Long> seen = new HashSet<>();
+  private final List<Row> pending = new ArrayList<>();
+  private Map<String, Target> targets = Map.of();
+  private int added;
+  private int updated;
+  private int skipped;
+  private long lineNumber;
+
+  private VcfImport(
+      Schema schema, VcfInput input, String assemblyParameter, String experimentParameter) {
+    this.schema = schema;
+    this.observed = schema.getTable(OBSERVED);
+    this.input = input;
+    this.assemblyParameter = assemblyParameter;
+    this.experimentParameter = experimentParameter;
+  }
+
+  static Result load(
+      Schema schema, VcfInput input, String assemblyParameter, String experimentParameter) {
+    try {
+      return new VcfImport(schema, input, assemblyParameter, experimentParameter).run();
+    } catch (EOFException e) {
+      throw new MolgenisException(VcfInput.CUT_OFF + "its gzip ending is missing", e);
+    } catch (IOException e) {
+      throw new MolgenisException("The file cannot be read as gzip or text: " + e.getMessage(), e);
+    }
+  }
+
+  private Result run() throws IOException {
+    VCFHeader header = readHeader();
+    String normal = normalSample(header);
+    List<String> samples =
+        header.getGenotypeSamples().stream().filter(sample -> !sample.equals(normal)).toList();
+    if (samples.isEmpty()) {
+      throw new MolgenisException("The file has no sample column to load");
+    }
+    VcfBuild.requireGrch38(header, assemblyParameter);
+    targets = resolveTargets(samples);
+    chromosomes.addAll(listedChromosomes());
+    String line = input.readLine();
+    while (line != null) {
+      lineNumber++;
+      addRecord(line);
+      line = input.readLine();
+    }
+    input.requireComplete();
+    flush();
+    logger.info(
+        "VCF import into {}: {} added, {} updated, {} skipped",
+        schema.getName(),
+        added,
+        updated,
+        skipped);
+    return new Result(added, updated, skipped);
+  }
+
+  private VCFHeader readHeader() throws IOException {
+    StringBuilder text = new StringBuilder();
+    String line = input.readLine();
+    while (line != null) {
+      lineNumber++;
+      if (!line.startsWith("#")) {
+        throw new MolgenisException("The file has no header line that starts with " + HEADER_LINE);
+      }
+      text.append(line).append('\n');
+      if (line.startsWith(HEADER_LINE)) {
+        return parseHeader(text.toString());
+      }
+      line = input.readLine();
+    }
+    input.requireComplete();
+    throw new MolgenisException("The file has no header line that starts with " + HEADER_LINE);
+  }
+
+  private VCFHeader parseHeader(String text) throws IOException {
+    try {
+      return (VCFHeader)
+          codec.readActualHeader(
+              new LineIteratorImpl(new SynchronousLineReader(new StringReader(text))));
+    } catch (RuntimeException e) {
+      input.requireComplete();
+      throw new MolgenisException("The header of the file is not valid: " + e.getMessage(), e);
+    }
+  }
+
+  private static String normalSample(VCFHeader header) {
+    VCFHeaderLine line = header.getMetaDataLine(NORMAL_SAMPLE);
+    if (line == null) {
+      return null;
+    }
+    if (!header.getGenotypeSamples().contains(line.getValue())) {
+      throw new MolgenisException("##normal_sample names no sample column: " + line.getValue());
+    }
+    return line.getValue();
+  }
+
+  private Set<String> listedChromosomes() {
+    Column column = observed.getMetadata().getColumn(CHROMOSOME);
+    String refSchema = column.getRefSchemaName();
+    Schema ontologySchema =
+        schema.getDatabase().getSchema(refSchema == null ? schema.getName() : refSchema);
+    return ontologySchema.getTable(column.getRefTableName()).retrieveRows().stream()
+        .map(row -> row.getString("name"))
+        .collect(Collectors.toSet());
+  }
+
+  private Map<String, Target> resolveTargets(List<String> samples) {
+    if (experimentParameter != null && samples.size() > 1) {
+      throw new MolgenisException(
+          "The parameter experiment works for a file with one sample, and this file has "
+              + samples.size());
+    }
+    Map<String, String> persons = personsBySample(samples);
+    Map<String, List<Row>> experiments = experimentsBySample(samples);
+    Map<String, Target> result = new LinkedHashMap<>();
+    for (String sample : samples) {
+      result.put(sample, new Target(persons.get(sample), experimentOf(sample, experiments)));
+    }
+    return result;
+  }
+
+  private Map<String, String> personsBySample(List<String> samples) {
+    Map<String, String> persons = new HashMap<>();
+    for (Row row :
+        schema.getTable("Samples").where(f(ID, EQUALS, samples.toArray())).retrieveRows()) {
+      String[] individuals = row.getStringArray("individuals");
+      String sample = row.getString(ID);
+      if (individuals == null || individuals.length != 1) {
+        throw new MolgenisException(
+            "Sample "
+                + sample
+                + " must have one individual, and has "
+                + (individuals == null ? 0 : Arrays.toString(individuals)));
+      }
+      persons.put(sample, individuals[0]);
+    }
+    Set<String> missing = new TreeSet<>(samples);
+    missing.removeAll(persons.keySet());
+    if (!missing.isEmpty()) {
+      throw new MolgenisException("Sample not in schema " + schema.getName() + ": " + missing);
+    }
+    return persons;
+  }
+
+  private Map<String, List<Row>> experimentsBySample(List<String> samples) {
+    Map<String, List<Row>> experiments = new HashMap<>();
+    for (Row row :
+        schema
+            .getTable("Experiments")
+            .where(f(SAMPLE, f(ID, EQUALS, samples.toArray())))
+            .retrieveRows()) {
+      experiments.computeIfAbsent(row.getString(SAMPLE), key -> new ArrayList<>()).add(row);
+    }
+    return experiments;
+  }
+
+  private String experimentOf(String sample, Map<String, List<Row>> experiments) {
+    List<Row> own = experiments.getOrDefault(sample, List.of());
+    List<String> ids = own.stream().map(row -> row.getString(ID)).toList();
+    Row chosen;
+    if (experimentParameter != null) {
+      chosen =
+          own.stream()
+              .filter(row -> row.getString(ID).equals(experimentParameter))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new MolgenisException(
+                          "Experiment "
+                              + experimentParameter
+                              + " is not an experiment of sample "
+                              + sample
+                              + ": "
+                              + ids));
+    } else if (own.size() == 1) {
+      chosen = own.get(0);
+    } else {
+      throw new MolgenisException(
+          "Sample "
+              + sample
+              + (own.isEmpty()
+                  ? " has no experiment"
+                  : " has several experiments, name one with experiment=: " + ids));
+    }
+    VcfBuild.requireExperimentGrch38(
+        chosen.getString(ID), chosen.getString("reference genome used"));
+    return chosen.getString(ID);
+  }
+
+  private void addRecord(String line) throws IOException {
+    VariantContext record;
+    List<Genotype> genotypes;
+    try {
+      record = codec.decode(line);
+      genotypes = record.getGenotypes();
+    } catch (RuntimeException e) {
+      input.requireComplete();
+      throw new MolgenisException("Line " + lineNumber + " is not valid: " + e.getMessage(), e);
+    }
+    for (Allele alt : record.getAlternateAlleles()) {
+      for (Genotype genotype : genotypes) {
+        if (targets.containsKey(genotype.getSampleName()) && genotype.getAlleles().contains(alt)) {
+          addCall(record, alt, genotype);
+        }
+      }
+    }
+  }
+
+  private void addCall(VariantContext record, Allele alt, Genotype genotype) {
+    String chromosome = VariantForm.chromosome(record.getContig());
+    if (alt.isSymbolic() || Allele.SPAN_DEL.equals(alt) || !chromosomes.contains(chromosome)) {
+      skipped++;
+      return;
+    }
+    VariantForm.Shortest variant =
+        VariantForm.shortest(
+            record.getStart(), record.getReference().getBaseString(), alt.getBaseString());
+    String sample = genotype.getSampleName();
+    String callKey =
+        String.join(
+            "|",
+            sample,
+            chromosome,
+            String.valueOf(variant.position()),
+            variant.ref(),
+            variant.alt());
+    if (!seen.add(hash(callKey))) {
+      throw new MolgenisException(
+          "Sample "
+              + sample
+              + " has variant "
+              + chromosome
+              + ":"
+              + variant.position()
+              + " "
+              + variant.ref()
+              + ">"
+              + variant.alt()
+              + " twice in the file");
+    }
+    Target target = targets.get(sample);
+    pending.add(
+        new Row()
+            .setString(INDIVIDUAL, target.individual())
+            .setString(SAMPLE, sample)
+            .setString(EXPERIMENT, target.experiment())
+            .setString(ASSEMBLY, VcfBuild.GRCH38)
+            .setString(CHROMOSOME, chromosome)
+            .setLong(START, variant.position())
+            .setString(REF, variant.ref())
+            .setString(ALT, variant.alt())
+            .setString("zygosity", zygosity(genotype))
+            .setInt("read depth", genotype.hasDP() ? genotype.getDP() : null)
+            .setString("filter", filter(record, genotype)));
+    if (pending.size() >= BATCH_SIZE) {
+      flush();
+    }
+  }
+
+  private static String zygosity(Genotype genotype) {
+    List<Allele> alleles = genotype.getAlleles();
+    if (alleles.stream().anyMatch(Allele::isNoCall)) {
+      return null;
+    }
+    if (alleles.size() == 1) {
+      return "hemizygous";
+    }
+    return new HashSet<>(alleles).size() == 1 ? "homozygous" : "heterozygous";
+  }
+
+  private static String filter(VariantContext record, Genotype genotype) {
+    Set<String> failed = new TreeSet<>(record.getFilters());
+    if (genotype.getFilters() != null) {
+      failed.addAll(Arrays.asList(genotype.getFilters().split(";")));
+    }
+    if (!failed.isEmpty()) {
+      return String.join(";", failed);
+    }
+    return record.filtersWereApplied() ? "PASS" : null;
+  }
+
+  private void flush() {
+    if (pending.isEmpty()) {
+      return;
+    }
+    Map<String, String> existing = existingIds();
+    List<Row> toInsert = new ArrayList<>();
+    List<Row> toUpdate = new ArrayList<>();
+    for (Row row : pending) {
+      String id = existing.get(rowKey(row));
+      if (id == null) {
+        toInsert.add(row);
+      } else {
+        toUpdate.add(row.setString(ID, id));
+      }
+    }
+    if (!toInsert.isEmpty()) {
+      observed.insert(toInsert);
+    }
+    if (!toUpdate.isEmpty()) {
+      observed.update(toUpdate);
+    }
+    added += toInsert.size();
+    updated += toUpdate.size();
+    pending.clear();
+  }
+
+  /** The ids of stored rows that match a pending row on all columns that find a row. */
+  private Map<String, String> existingIds() {
+    Map<String, String> ids = new HashMap<>();
+    List<Row> stored =
+        observed
+            .where(
+                f(INDIVIDUAL, f(ID, EQUALS, column(INDIVIDUAL))),
+                f(SAMPLE, f(ID, EQUALS, column(SAMPLE))),
+                f(START, EQUALS, column(START)))
+            .retrieveRows();
+    for (Row row : stored) {
+      ids.putIfAbsent(rowKey(row), row.getString(ID));
+    }
+    return ids;
+  }
+
+  private Object[] column(String name) {
+    return pending.stream().map(row -> row.getValueMap().get(name)).distinct().toArray();
+  }
+
+  private static String rowKey(Row row) {
+    return String.join(
+        "|",
+        String.valueOf(row.getString(INDIVIDUAL)),
+        String.valueOf(row.getString(SAMPLE)),
+        String.valueOf(row.getString(EXPERIMENT)),
+        String.valueOf(row.getString(ASSEMBLY)),
+        String.valueOf(row.getString(CHROMOSOME)),
+        String.valueOf(row.getLong(START)),
+        String.valueOf(row.getString(REF)),
+        String.valueOf(row.getString(ALT)));
+  }
+
+  /** 64 bits of SHA-256: a file of millions of calls keeps one long per call. */
+  private static long hash(String key) {
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+      return ByteBuffer.wrap(digest).getLong();
+    } catch (NoSuchAlgorithmException e) {
+      throw new MolgenisException("SHA-256 is not available", e);
+    }
+  }
+}
