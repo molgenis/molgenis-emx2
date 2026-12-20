@@ -67,11 +67,15 @@ public class ValidatePkeyProcessor implements RowProcessor {
 
       // primary key(s)
       StringJoiner compoundKey = new StringJoiner(",");
+      boolean generatedKey = false;
       for (Column column : primaryKeyColumns) {
-        if (row.containsName(column.getName())) {
-          String keyValue = row.getString(column.getName());
-          compoundKey.add(keyValue);
-        } else if (column.getColumnType() != ColumnType.AUTO_ID) {
+        boolean autoId = column.getColumnType() == ColumnType.AUTO_ID;
+        String given = row.containsName(column.getName()) ? row.getString(column.getName()) : null;
+        if (autoId && (given == null || given.isEmpty())) {
+          generatedKey = true;
+        } else if (row.containsName(column.getName())) {
+          compoundKey.add(given);
+        } else {
           task.addSubTask(
                   "No value provided for key " + column.getName() + " at line " + (index + 1))
               .setError();
@@ -80,8 +84,9 @@ public class ValidatePkeyProcessor implements RowProcessor {
         }
       }
 
-      String keyValue = compoundKey.toString();
-      validateKeyValue(keyValue);
+      if (!generatedKey) {
+        validateKeyValue(compoundKey.toString());
+      }
 
       index++;
       task.setProgress(index);
