@@ -55,6 +55,8 @@ public final class OpenApiYamlGenerator {
       String authTokenKey = MOLGENIS_TOKEN[i];
       components.addSecuritySchemes("ApiKeyAuth" + i, securityScheme(authTokenKey));
     }
+    components.addSecuritySchemes(
+        "BearerAuth", new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer"));
     components.addSchemas(PROBLEM, problemSchema());
     components.addResponses(PROBLEM, problemResponse());
 
@@ -126,6 +128,7 @@ public final class OpenApiYamlGenerator {
   private static List<SecurityRequirement> securityRequirementList() {
     List<SecurityRequirement> securityRequirementList = new ArrayList<>();
     securityRequirementList.add(new SecurityRequirement().addList("ApiKeyAuth"));
+    securityRequirementList.add(new SecurityRequirement().addList("BearerAuth"));
     return securityRequirementList;
   }
 

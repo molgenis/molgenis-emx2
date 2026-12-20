@@ -118,6 +118,14 @@ TOKEN=$(curl -s https://<server>/api/graphql -H 'Content-Type: application/json'
 ```
 
 Send the token in the `x-molgenis-token` header of every request that needs it.
+A client that can send only the standard header uses `Authorization: Bearer <token>` instead. Both headers work on every API:
+
+```
+curl "$S/Pet" -H "Authorization: Bearer $TOKEN"
+```
+
+A request with both headers uses `x-molgenis-token`. A request with a signed-in session uses the session.
+If the `Authorization` value is not a valid EMX2 token, the request continues as an anonymous user.
 
 #### Write rows of one table
 

@@ -209,8 +209,27 @@ public final class ApplicationCachePerUser {
       return new UserKey(JWTgenerator.getUserFromToken(database, request.getHeader(authTokenKey)));
     }
 
+    String bearerToken = findBearerToken(request);
+    if (bearerToken != null) {
+      try {
+        return new UserKey(
+            JWTgenerator.getUserFromForeignToken(new SqlDatabase(false), bearerToken));
+      } catch (MolgenisException e) {
+        logger.debug("Ignoring Authorization bearer value that is not a valid MOLGENIS token");
+      }
+    }
+
     // default user
     return new UserKey(SqlDatabase.ANONYMOUS);
+  }
+
+  private static String findBearerToken(HttpServletRequest request) {
+    String header = request.getHeader(Constants.AUTHORIZATION);
+    int prefixLength = Constants.BEARER_PREFIX.length();
+    if (header != null && header.regionMatches(true, 0, Constants.BEARER_PREFIX, 0, prefixLength)) {
+      return header.substring(prefixLength).trim();
+    }
+    return null;
   }
 
   public String findUsedAuthTokenKey(HttpServletRequest request) {

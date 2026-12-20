@@ -115,6 +115,26 @@ public final class JWTgenerator {
 
   // parse token
   public static Username getUserFromToken(Database database, String token) {
+    return readUser(database, token, true);
+  }
+
+  /**
+   * As {@link #getUserFromToken(Database, String)}, for a value that may belong to another system:
+   * a failure logs at debug, without a stack trace.
+   */
+  public static Username getUserFromForeignToken(Database database, String token) {
+    return readUser(database, token, false);
+  }
+
+  private static void logFailure(boolean warn, String message, int tokenLength, Exception e) {
+    if (warn) {
+      logger.warn(message, tokenLength, e);
+    } else {
+      logger.debug(message, tokenLength);
+    }
+  }
+
+  private static Username readUser(Database database, String token, boolean warnOnFailure) {
     if (signer == null) {
       init(database);
     }
@@ -123,7 +143,11 @@ public final class JWTgenerator {
     try {
       signedJWT = SignedJWT.parse(token);
     } catch (ParseException e) {
-      logger.warn("JWT parsing failed. tokenLength={}", token != null ? token.length() : 0, e);
+      logFailure(
+          warnOnFailure,
+          "JWT parsing failed. tokenLength={}",
+          token != null ? token.length() : 0,
+          e);
       throw new MolgenisException("Cannot parse token", e);
     }
 
@@ -131,7 +155,7 @@ public final class JWTgenerator {
     try {
       claimsSet = signedJWT.getJWTClaimsSet();
     } catch (ParseException e) {
-      logger.warn("Failed to get JWT claims.", e);
+      logFailure(warnOnFailure, "Failed to get JWT claims. tokenLength={}", token.length(), e);
       throw new MolgenisException("Cannot parse token", e);
     }
 
@@ -146,7 +170,7 @@ public final class JWTgenerator {
     try {
       isVerified = signedJWT.verify(verifier);
     } catch (JOSEException je) {
-      logger.warn("JWT verification failed. jwtId={}", tokenId, je);
+      logFailure(warnOnFailure, "JWT verification failed. tokenLength={}", token.length(), je);
       throw new MolgenisException("Cannot verify token", je);
     }
 
