@@ -134,7 +134,7 @@ public class SqlCubeReference extends QueryBean {
       case DATE, DATE_ARRAY -> Kind.BIN_DATE;
       case DATETIME, DATETIME_ARRAY -> Kind.BIN_DATETIME;
       case INT, NON_NEGATIVE_INT, LONG, DECIMAL ->
-          CubeBins.of(column) == null ? Kind.NONE : Kind.BIN_NUMBER;
+          Bins.of(column) == null ? Kind.NONE : Kind.BIN_NUMBER;
       case STRING, TEXT, EMAIL, HYPERLINK, AUTO_ID -> Kind.LABEL;
       default -> Kind.NONE;
     };
@@ -307,7 +307,7 @@ public class SqlCubeReference extends QueryBean {
     final Node child;
     final String alias;
     Key key;
-    CubeBins bins;
+    Bins bins;
     String unnestAlias;
     String labelAlias;
 
@@ -585,7 +585,7 @@ public class SqlCubeReference extends QueryBean {
 
     private Item binItem(Kind kind, Column column) {
       Item item = new Item(kind, column, null);
-      item.bins = CubeBins.of(column);
+      item.bins = Bins.of(column);
       return item;
     }
 

@@ -163,15 +163,15 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   private String runCube() {
-    SqlCubeQueryPlan plan = null;
+    QueryPlan plan = null;
     try {
-      plan = new SqlCubeQueryPlan(schema, tableMetadata(), this);
+      plan = new QueryPlan(schema, tableMetadata(), this);
       List<ResultQuery<Record>> statements = plan.statements();
       if (logger.isDebugEnabled()) {
         statements.forEach(statement -> logger.debug(statement.getSQL(ParamType.INLINED)));
       }
       List<Map<String, Object>> groups =
-          new CubeResult(plan.model, getSelect().getOffset(), getSelect().getLimit())
+          new QueryResponse(plan.request, getSelect().getOffset(), getSelect().getLimit())
               .groups(fetchInOneSnapshot(statements));
       return MolgenisObjectMapper.PUBLIC
           .getWriter()
@@ -223,11 +223,10 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   /** The database can cancel any statement of the cube, also one that reads the metadata. */
-  private MolgenisException timeoutError(SqlCubeQueryPlan plan) {
+  private MolgenisException timeoutError(QueryPlan plan) {
     logTimeout();
-    CubeTimeoutAdvice advice =
-        new CubeTimeoutAdvice(tableName, timeoutSeconds, maxTimeoutSeconds());
-    return plan == null ? advice.whilePlanning() : advice.afterPlanning(plan.model, plan.cells);
+    TimeoutAdvice advice = new TimeoutAdvice(tableName, timeoutSeconds, maxTimeoutSeconds());
+    return plan == null ? advice.whilePlanning() : advice.afterPlanning(plan.request, plan.cells);
   }
 
   /** Logs column names and paths only: a filter value can be a person's data. */
@@ -317,7 +316,7 @@ public class SqlCubeQuery extends QueryBean {
       case DATE, DATE_ARRAY -> Kind.BIN_DATE;
       case DATETIME, DATETIME_ARRAY -> Kind.BIN_DATETIME;
       case INT, NON_NEGATIVE_INT, LONG, DECIMAL ->
-          CubeBins.of(column) == null ? Kind.NONE : Kind.BIN_NUMBER;
+          Bins.of(column) == null ? Kind.NONE : Kind.BIN_NUMBER;
       case STRING, TEXT, EMAIL, HYPERLINK, AUTO_ID -> Kind.LABEL;
       default -> Kind.NONE;
     };

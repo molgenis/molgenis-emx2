@@ -4,8 +4,8 @@ import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.denseRank;
 import static org.jooq.impl.DSL.rowNumber;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
-import static org.molgenis.emx2.sql.cube.CubeModel.isBelow;
-import static org.molgenis.emx2.sql.cube.CubeModel.isRefbackByRef;
+import static org.molgenis.emx2.sql.cube.QueryRequest.isBelow;
+import static org.molgenis.emx2.sql.cube.QueryRequest.isRefbackByRef;
 import static org.molgenis.emx2.sql.cube.SqlCubeQuery.COUNT_FIELD;
 import static org.molgenis.emx2.sql.cube.SqlCubeQuery.qualified;
 
@@ -39,12 +39,12 @@ import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlQuery.PathSets;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 import org.molgenis.emx2.sql.SqlTableMetadata;
-import org.molgenis.emx2.sql.cube.CubeModel.Access;
-import org.molgenis.emx2.sql.cube.CubeModel.Item;
-import org.molgenis.emx2.sql.cube.CubeModel.Key;
-import org.molgenis.emx2.sql.cube.CubeModel.Measure;
-import org.molgenis.emx2.sql.cube.CubeModel.Node;
-import org.molgenis.emx2.sql.cube.CubeModel.Ordering;
+import org.molgenis.emx2.sql.cube.QueryRequest.Access;
+import org.molgenis.emx2.sql.cube.QueryRequest.Item;
+import org.molgenis.emx2.sql.cube.QueryRequest.Key;
+import org.molgenis.emx2.sql.cube.QueryRequest.Measure;
+import org.molgenis.emx2.sql.cube.QueryRequest.Node;
+import org.molgenis.emx2.sql.cube.QueryRequest.Ordering;
 import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
 
 /**
@@ -55,18 +55,18 @@ import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
  * them. A counted node that cannot ride, because a level, a ref_array body or a binned array could
  * put one root twice into a group, keeps a statement of its own, merged in Java by the group keys.
  */
-final class SqlCubeQueryPlan {
+final class QueryPlan {
   final DSLContext jooq;
   private final SqlSchemaMetadata schema;
   private final String tableName;
-  private final QueryBean request;
-  final CubeModel model;
+  private final QueryBean query;
+  final QueryRequest request;
   final List<Node> nodes;
   final List<Key> keys;
   final SqlTableMetadata rootTable;
   final Node root;
   final Filter topFilter;
-  final SqlCubeCells cells;
+  final Cells cells;
   final List<Node> counted;
   final List<Node> riders;
   final List<Node> implied;
@@ -75,24 +75,24 @@ final class SqlCubeQueryPlan {
   final List<Ordering> orderings;
   final boolean pagesInJava;
 
-  SqlCubeQueryPlan(SqlSchemaMetadata schema, SqlTableMetadata rootTable, QueryBean request) {
+  QueryPlan(SqlSchemaMetadata schema, SqlTableMetadata rootTable, QueryBean query) {
     this.schema = requireNonNull(schema);
     this.rootTable = requireNonNull(rootTable);
-    this.request = requireNonNull(request);
+    this.query = requireNonNull(query);
     this.tableName = rootTable.getTableName();
     this.jooq = schema.getJooq();
-    this.model = new CubeModel(schema, rootTable, request);
-    this.topFilter = model.topFilter;
-    this.root = model.root;
-    this.nodes = model.nodes;
-    this.keys = model.keys;
-    this.orderings = model.orderings;
-    this.pagesInJava = model.pagesInJava;
+    this.request = new QueryRequest(schema, rootTable, query);
+    this.topFilter = request.topFilter;
+    this.root = request.root;
+    this.nodes = request.nodes;
+    this.keys = request.keys;
+    this.orderings = request.orderings;
+    this.pagesInJava = request.pagesInJava;
     nodes.forEach(node -> indexOrderedColumnsByNode.put(node, indexOrderedColumns(node)));
     this.cells =
         anyRowLevelRestricted()
             ? null
-            : SqlCubeCells.of(
+            : Cells.of(
                 jooq,
                 nodes,
                 keys,
@@ -119,7 +119,7 @@ final class SqlCubeQueryPlan {
       if (riders.contains(node)) {
         continue;
       }
-      SqlCubeQueryStatement statement = new SqlCubeQueryStatement(this, node);
+      QueryStatement statement = new QueryStatement(this, node);
       statements.add(
           node == root
               ? rootStatement(
@@ -143,8 +143,8 @@ final class SqlCubeQueryPlan {
   }
 
   private Select<Record> paged(SelectLimitStep<Record> ordered) {
-    int limit = request.getSelect().getLimit();
-    int offset = request.getSelect().getOffset();
+    int limit = query.getSelect().getLimit();
+    int offset = query.getSelect().getOffset();
     if (limit > 0) {
       return ordered.limit(limit).offset(offset);
     }
@@ -165,7 +165,7 @@ final class SqlCubeQueryPlan {
         if (measure.avg) {
           fields.add(qualified(root.measureAlias, measure.avgAlias).as(measure.avgAlias));
         }
-        if (!counter.grant.isExact()) {
+        if (!counter.permissions.isExact()) {
           fields.add(
               qualified(root.measureAlias, measure.valueCountAlias).as(measure.valueCountAlias));
         }
@@ -211,13 +211,13 @@ final class SqlCubeQueryPlan {
     for (Ordering ordering : orderings) {
       if (!ordering.separateCount()) {
         OrderField<?> order = nullsLast(orderField(ordering), ordering.order() == Order.DESC);
-        ranks.add(denseRank().over(DSL.orderBy(order)).as(CubeResult.RANK_PREFIX + position));
+        ranks.add(denseRank().over(DSL.orderBy(order)).as(QueryResponse.RANK_PREFIX + position));
       }
       position++;
     }
     List<OrderField<?>> keyOrder = keyOrderFields();
     if (!keyOrder.isEmpty()) {
-      ranks.add(rowNumber().over(DSL.orderBy(keyOrder)).as(CubeResult.KEY_RANK));
+      ranks.add(rowNumber().over(DSL.orderBy(keyOrder)).as(QueryResponse.KEY_RANK));
     }
     return ranks;
   }
@@ -237,7 +237,7 @@ final class SqlCubeQueryPlan {
         }
       }
     }
-    throw CubeModel.orderError(ordering.path());
+    throw QueryRequest.orderError(ordering.path());
   }
 
   private static OrderField<?> nullsLast(Field<?> field, boolean descending) {
@@ -366,18 +366,18 @@ final class SqlCubeQueryPlan {
 
   private boolean needsSelectedRoots(Filter filter) {
     return !filter.getSubfilters().isEmpty()
-        || request.getSearchTerms().length > 0
+        || query.getSearchTerms().length > 0
         || rootTable.isSubclass()
-        || root.grant.isRowLevelRestricted();
+        || root.permissions.isRowLevelRestricted();
   }
 
   private boolean anyRowLevelRestricted() {
-    return nodes.stream().anyMatch(node -> node.grant.isRowLevelRestricted());
+    return nodes.stream().anyMatch(node -> node.permissions.isRowLevelRestricted());
   }
 
   org.jooq.Table<Record> rootRows(Filter filter, PathSets pathSets) {
     return new SqlQuery(schema, tableName)
-        .filteredRows(rootTable, root.alias, filter, request.getSearchTerms(), pathSets)
+        .filteredRows(rootTable, root.alias, filter, query.getSearchTerms(), pathSets)
         .asTable(root.alias);
   }
 

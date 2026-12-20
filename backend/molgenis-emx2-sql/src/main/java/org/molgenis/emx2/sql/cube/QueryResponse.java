@@ -10,11 +10,11 @@ import org.jooq.Record;
 import org.jooq.Result;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.sql.SqlQuery;
-import org.molgenis.emx2.sql.cube.CubeModel.Item;
-import org.molgenis.emx2.sql.cube.CubeModel.Key;
-import org.molgenis.emx2.sql.cube.CubeModel.Measure;
-import org.molgenis.emx2.sql.cube.CubeModel.Node;
-import org.molgenis.emx2.sql.cube.CubeModel.Ordering;
+import org.molgenis.emx2.sql.cube.QueryRequest.Item;
+import org.molgenis.emx2.sql.cube.QueryRequest.Key;
+import org.molgenis.emx2.sql.cube.QueryRequest.Measure;
+import org.molgenis.emx2.sql.cube.QueryRequest.Node;
+import org.molgenis.emx2.sql.cube.QueryRequest.Ordering;
 import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
 
 /**
@@ -22,30 +22,30 @@ import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
  * order and the page in Java where the statements cannot, leaves out the groups below the floor of
  * 10 roots, and writes each group as a map.
  */
-final class CubeResult {
+final class QueryResponse {
   static final String RANK_PREFIX = "o_";
   static final String KEY_RANK = "key_rank";
 
-  private final CubeModel model;
+  private final QueryRequest request;
   private final int offset;
   private final int limit;
 
-  CubeResult(CubeModel model, int offset, int limit) {
-    this.model = model;
+  QueryResponse(QueryRequest request, int offset, int limit) {
+    this.request = request;
     this.offset = offset;
     this.limit = limit;
   }
 
-  private static boolean isShown(long count, CubeGrant grant) {
-    return grant.isExact() || count >= SqlQuery.AGGREGATE_COUNT_THRESHOLD;
+  private static boolean isShown(long count, Permissions permissions) {
+    return permissions.isExact() || count >= SqlQuery.AGGREGATE_COUNT_THRESHOLD;
   }
 
   private List<Merged> sortedAndPaged(List<Merged> rows) {
-    int size = model.orderings.size();
+    int size = request.orderings.size();
     String[] aliases = new String[size];
     boolean[] reversed = new boolean[size];
     for (int i = 0; i < size; i++) {
-      Ordering ordering = model.orderings.get(i);
+      Ordering ordering = request.orderings.get(i);
       if (ordering.separateCount()) {
         aliases[i] = ordering.node().countAlias;
         reversed[i] = ordering.order() == Order.DESC;
@@ -111,7 +111,7 @@ final class CubeResult {
 
   private List<Object> keysOf(Record record) {
     List<Object> values = new ArrayList<>();
-    for (Key key : model.keys) {
+    for (Key key : request.keys) {
       values.add(record.get(key.alias));
     }
     return values;
@@ -119,16 +119,18 @@ final class CubeResult {
 
   List<Map<String, Object>> groups(List<Result<Record>> results) {
     List<Merged> rows = merge(results);
-    if (model.dropsGroups()) {
+    if (request.dropsGroups()) {
       rows =
-          rows.stream().filter(row -> isShown(countOf(model.root, row), model.root.grant)).toList();
+          rows.stream()
+              .filter(row -> isShown(countOf(request.root, row), request.root.permissions))
+              .toList();
     }
-    if (model.pagesInJava) {
+    if (request.pagesInJava) {
       rows = sortedAndPaged(rows);
     }
     List<Map<String, Object>> groups = new ArrayList<>();
     for (Merged row : rows) {
-      groups.add(group(model.root, row));
+      groups.add(group(request.root, row));
     }
     return groups;
   }
@@ -161,9 +163,9 @@ final class CubeResult {
   private Object measureValue(Node node, Item item, Merged row) {
     long count = countOf(node, row);
     return switch (item.kind) {
-      case EXISTS -> isShown(count, node.grant) ? count > 0 : null;
-      case RANGE -> isShown(count, node.grant) ? range(count) : null;
-      case COUNT -> isShown(count, node.grant) ? count : null;
+      case EXISTS -> isShown(count, node.permissions) ? count > 0 : null;
+      case RANGE -> isShown(count, node.permissions) ? range(count) : null;
+      case COUNT -> isShown(count, node.permissions) ? count : null;
       case SUM, AVG -> sumOrAverage(node, row, item.kind == Kind.SUM);
       default -> throw new IllegalStateException("Not a measure: " + item.kind);
     };
@@ -173,8 +175,8 @@ final class CubeResult {
     long step = SqlQuery.AGGREGATE_RANGE_STEPSIZE;
     long from = count / step * step;
     Map<String, Long> range = new LinkedHashMap<>();
-    range.put(CubeBins.FROM, from);
-    range.put(CubeBins.TO, from + step - 1);
+    range.put(Bins.FROM, from);
+    range.put(Bins.TO, from + step - 1);
     return range;
   }
 
@@ -183,7 +185,7 @@ final class CubeResult {
     for (Measure measure : node.measures.values()) {
       if (sum ? measure.sum : measure.avg) {
         Object value = row.get(sum ? measure.sumAlias : measure.avgAlias);
-        boolean shown = isShown(row.number(measure.valueCountAlias), node.grant);
+        boolean shown = isShown(row.number(measure.valueCountAlias), node.permissions);
         values.put(measure.identifier, shown ? value : null);
       }
     }

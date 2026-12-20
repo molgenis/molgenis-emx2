@@ -29,7 +29,7 @@ import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
  * What the user asked of a cube and whether they may ask it: the tree of nodes, items and keys,
  * built once from the request. Everything else reads the tree and never changes it.
  */
-final class CubeModel {
+final class QueryRequest {
   private static final int MAX_ALIAS_LENGTH = 40;
 
   final List<Node> nodes;
@@ -40,16 +40,16 @@ final class CubeModel {
   final boolean pagesInJava;
   private final SqlSchemaMetadata schema;
   private final SqlTableMetadata rootTable;
-  private final QueryBean request;
-  private final SqlCubeFilter filters;
+  private final QueryBean query;
+  private final FilterRewriter filters;
 
-  CubeModel(SqlSchemaMetadata schema, SqlTableMetadata rootTable, QueryBean request) {
+  QueryRequest(SqlSchemaMetadata schema, SqlTableMetadata rootTable, QueryBean query) {
     this.schema = schema;
     this.rootTable = rootTable;
-    this.request = request;
-    this.filters = new SqlCubeFilter(schema.getJooq());
-    CubeGrant.Touched touched = new CubeGrant.Touched();
-    parseAt(CubeGrant.Level.VIEWER, touched);
+    this.query = query;
+    this.filters = new FilterRewriter(schema.getJooq());
+    Permissions.Touched touched = new Permissions.Touched();
+    parseAt(Permissions.Level.VIEWER, touched);
     Parsed parsed = parseAt(touched.level(), touched);
     this.topFilter = parsed.topFilter();
     this.root = parsed.root();
@@ -57,7 +57,7 @@ final class CubeModel {
     assign(root);
     requireExactCountToOrder(touched);
     this.orderings =
-        request.getOrderBy().entrySet().stream()
+        query.getOrderBy().entrySet().stream()
             .map(entry -> ordering(entry.getKey(), entry.getValue()))
             .toList();
     this.pagesInJava = orderings.stream().anyMatch(Ordering::separateCount) || dropsGroups();
@@ -159,7 +159,7 @@ final class CubeModel {
     final String alias;
     final String outName;
     Key key;
-    CubeBins bins;
+    Bins bins;
     String labelAlias;
 
     Item(Kind kind, Column column, Node child, String alias) {
@@ -213,7 +213,7 @@ final class CubeModel {
     final Column link;
     final Node parent;
     final Filter filter;
-    final CubeGrant grant;
+    final Permissions permissions;
     final String countAlias;
     final String measureAlias;
     final String labelTableAlias;
@@ -236,10 +236,16 @@ final class CubeModel {
     private List<Reference> references;
     private Column refBack;
 
-    Node(int index, TableMetadata table, Column link, Node parent, Filter filter, CubeGrant grant) {
+    Node(
+        int index,
+        TableMetadata table,
+        Column link,
+        Node parent,
+        Filter filter,
+        Permissions permissions) {
       this.index = index;
       this.filter = filter;
-      this.grant = grant;
+      this.permissions = permissions;
       this.table = table;
       this.link = link;
       this.parent = parent;
@@ -330,25 +336,25 @@ final class CubeModel {
   record Ordering(String path, Node node, String leaf, Order order, boolean separateCount) {}
 
   /**
-   * Parses the select and the top filter with every grant no higher than cap. A pass at Viewer
+   * Parses the select and the top filter with every permission no higher than cap. A pass at Viewer
    * finds the lowest level among the tables the query reads, and the lookups it closes; the
    * answering pass needs both before it reads any key.
    */
-  private Parsed parseAt(CubeGrant.Level cap, CubeGrant.Touched touched) {
+  private Parsed parseAt(Permissions.Level cap, Permissions.Touched touched) {
     try {
-      CubeGrant rootGrant = rootGrant(cap, touched);
-      Filter top = filters.resolve(request.getFilter(), rootGrant);
+      Permissions rootPermissions = rootPermissions(cap, touched);
+      Filter top = filters.resolve(query.getFilter(), rootPermissions);
       List<Node> parsed = new ArrayList<>();
-      Node parsedRoot = parse(parsed, rootTable, request.getSelect(), null, null, rootGrant);
+      Node parsedRoot = parse(parsed, rootTable, query.getSelect(), null, null, rootPermissions);
       return new Parsed(top, parsedRoot, parsed);
     } catch (LevelRefusal e) {
       throw new MolgenisException(e.getMessage() + touched.because());
     }
   }
 
-  private void requireExactCountToOrder(CubeGrant.Touched touched) {
-    for (String path : request.getOrderBy().keySet()) {
-      if (isCountPath(path) && !orderNode(path).grant.isExact()) {
+  private void requireExactCountToOrder(Permissions.Touched touched) {
+    for (String path : query.getOrderBy().keySet()) {
+      if (isCountPath(path) && !orderNode(path).permissions.isExact()) {
         throw new MolgenisException(
             "Cube failed: orderby '"
                 + path
@@ -362,22 +368,22 @@ final class CubeModel {
     return COUNT_FIELD.equals(path) || path.endsWith("." + COUNT_FIELD);
   }
 
-  private CubeGrant rootGrant(CubeGrant.Level cap, CubeGrant.Touched touched) {
-    CubeGrant grant = CubeGrant.root(schema.getDatabase(), rootTable, cap, touched);
-    if (grant == null) {
+  private Permissions rootPermissions(Permissions.Level cap, Permissions.Touched touched) {
+    Permissions permissions = Permissions.root(schema.getDatabase(), rootTable, cap, touched);
+    if (permissions == null) {
       throw new LevelRefusal(
           "Cannot retrieve cube: requires EXISTS permission for table: "
               + rootTable.getTableName());
     }
-    if (request.getSearchTerms().length > 0) {
-      grant.readsSearch();
-      if (!grant.isViewer()) {
+    if (query.getSearchTerms().length > 0) {
+      permissions.readsSearch();
+      if (!permissions.isViewer()) {
         throw new LevelRefusal(
             "Cannot search a cube: requires VIEWER permission for table: "
                 + rootTable.getTableName());
       }
     }
-    return grant;
+    return permissions;
   }
 
   private Node parse(
@@ -386,10 +392,15 @@ final class CubeModel {
       SelectColumn select,
       Column link,
       Node parent,
-      CubeGrant grant) {
+      Permissions permissions) {
     Node node =
         new Node(
-            parsed.size(), table, link, parent, filters.resolve(select.getFilter(), grant), grant);
+            parsed.size(),
+            table,
+            link,
+            parent,
+            filters.resolve(select.getFilter(), permissions),
+            permissions);
     node.level = checkedLevel(link, select.getLevel());
     parsed.add(node);
     for (SelectColumn sub : select.getSubselect()) {
@@ -417,7 +428,7 @@ final class CubeModel {
 
   private boolean isJoined(Node node) {
     return node.isList()
-        || node.grant.isRowLevelRestricted()
+        || node.permissions.isRowLevelRestricted()
         || node.isFiltered()
         || node.hasKind(Kind.VALUE)
         || node.hasBin()
@@ -465,24 +476,24 @@ final class CubeModel {
       return Item.of(Kind.EXISTS, null);
     }
     if (RANGE_FIELD.equals(sub.getColumn())) {
-      if (!node.grant.canRange()) {
+      if (!node.permissions.canRange()) {
         throw notOffered(node, RANGE_FIELD);
       }
       return Item.of(Kind.RANGE, null);
     }
     if (COUNT_FIELD.equals(sub.getColumn())) {
-      if (!node.grant.canCount()) {
+      if (!node.permissions.canCount()) {
         throw notOffered(node, COUNT_FIELD);
       }
       return Item.of(Kind.COUNT, null);
     }
     if (SUM_FIELD.equals(sub.getColumn()) || AVG_FIELD.equals(sub.getColumn())) {
-      if (!node.grant.canCount()) {
+      if (!node.permissions.canCount()) {
         throw notOffered(node, sub.getColumn());
       }
       return measureItem(node, sub);
     }
-    Column column = node.grant.column(sub.getColumn());
+    Column column = node.permissions.column(sub.getColumn());
     if (column == null) {
       throw new MolgenisException(
           "Cube failed: column "
@@ -490,7 +501,7 @@ final class CubeModel {
               + " unknown in table "
               + node.table.getTableName());
     }
-    Kind kind = node.grant.kindAt(column);
+    Kind kind = node.permissions.kindAt(column);
     if (kind != Kind.LINK) {
       checkedLevel(null, sub.getLevel());
     }
@@ -521,7 +532,7 @@ final class CubeModel {
   }
 
   private Item linkItem(List<Node> parsed, Node node, Column column, SelectColumn sub) {
-    CubeGrant child = node.grant.child(column);
+    Permissions child = node.permissions.child(column);
     if (child == null) {
       throw notOffered(node, column.getName() + " (leading to " + column.getRefTableName() + ")");
     }
@@ -534,14 +545,14 @@ final class CubeModel {
 
   private Item binItem(Kind kind, Column column) {
     Item item = Item.of(kind, column);
-    item.bins = CubeBins.of(column);
+    item.bins = Bins.of(column);
     return item;
   }
 
   private Item measureItem(Node node, SelectColumn sub) {
     boolean isSum = SUM_FIELD.equals(sub.getColumn());
     for (SelectColumn selected : sub.getSubselect()) {
-      Column column = node.grant.column(selected.getColumn());
+      Column column = node.permissions.column(selected.getColumn());
       if (column == null || !column.getColumnType().isNumericType()) {
         throw new MolgenisException(
             "Cube failed: "
@@ -551,7 +562,7 @@ final class CubeModel {
                 + ", found: "
                 + selected.getColumn());
       }
-      if (!node.grant.offersMeasureOf(column)) {
+      if (!node.permissions.offersMeasureOf(column)) {
         throw notOffered(node, sub.getColumn() + " of " + column.getName());
       }
       Measure measure =
@@ -563,8 +574,9 @@ final class CubeModel {
   }
 
   private Item labelItem(Node node, Column column) {
-    if (!node.grant.isOpen(column)) {
-      throw new LevelRefusal(notOfferedMessage(node, column.getName()) + node.grant.whyClosed());
+    if (!node.permissions.isOpen(column)) {
+      throw new LevelRefusal(
+          notOfferedMessage(node, column.getName()) + node.permissions.whyClosed());
     }
     if (node.parent == null) {
       throw new MolgenisException(
@@ -631,7 +643,7 @@ final class CubeModel {
         && node.references().size() == 1
         && node.measures.isEmpty()
         && node.items.stream().allMatch(item -> item.kind == Kind.LABEL || item.needsCount())
-        && !node.grant.isRowLevelRestricted();
+        && !node.permissions.isRowLevelRestricted();
   }
 
   private void definePk(Node node) {
@@ -679,7 +691,7 @@ final class CubeModel {
 
   /** Below Count a group of fewer than 10 roots is left out, whatever is selected. */
   boolean dropsGroups() {
-    return !root.grant.isExact();
+    return !root.permissions.isExact();
   }
 
   private Node childNamed(Node node, String name, String path) {

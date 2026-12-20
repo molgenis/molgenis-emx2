@@ -36,10 +36,10 @@ import org.jooq.impl.DSL;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.SqlQuery;
-import org.molgenis.emx2.sql.cube.CubeModel.Item;
-import org.molgenis.emx2.sql.cube.CubeModel.Key;
-import org.molgenis.emx2.sql.cube.CubeModel.KeyKind;
-import org.molgenis.emx2.sql.cube.CubeModel.Node;
+import org.molgenis.emx2.sql.cube.QueryRequest.Item;
+import org.molgenis.emx2.sql.cube.QueryRequest.Key;
+import org.molgenis.emx2.sql.cube.QueryRequest.KeyKind;
+import org.molgenis.emx2.sql.cube.QueryRequest.Node;
 import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
 
 /**
@@ -49,7 +49,7 @@ import org.molgenis.emx2.sql.cube.SqlCubeQuery.Kind;
  * rows that hold the set. Every other group, the members without a variable and the roots without a
  * member, is one more branch of the union.
  */
-final class SqlCubeCells {
+final class Cells {
   private static final String SETS = "sets";
   private static final String SETS_SOURCE = "set_source";
   private static final String COVERED = "covered";
@@ -82,7 +82,7 @@ final class SqlCubeCells {
   private final org.jooq.Table<Record> rootRows;
   private final Function<Node, org.jooq.Table<Record>> memberRows;
 
-  private SqlCubeCells(
+  private Cells(
       DSLContext jooq,
       List<Node> nodes,
       List<Key> keys,
@@ -112,7 +112,7 @@ final class SqlCubeCells {
    * The cube as cells, when its tree is a root with simple dimensions, one list of the root with a
    * ref to the sets and plain ref dimensions, and below that ref the list that holds the sets.
    */
-  static SqlCubeCells of(
+  static Cells of(
       DSLContext jooq,
       List<Node> nodes,
       List<Key> keys,
@@ -141,7 +141,7 @@ final class SqlCubeCells {
     if (columns.isEmpty()) {
       return null;
     }
-    return new SqlCubeCells(
+    return new Cells(
         jooq, nodes, keys, rootsSelected, rootRows, memberRows, lists, columns, rootKeyReferences);
   }
 
@@ -152,7 +152,7 @@ final class SqlCubeCells {
         && !ref.isList()
         && !ref.isFiltered()
         && !variables.isFiltered()
-        && CubeModel.isRefbackByRef(list);
+        && QueryRequest.isRefbackByRef(list);
   }
 
   private static boolean isVariablesOfRef(Node list, Node variables, Node ref) {
@@ -173,7 +173,7 @@ final class SqlCubeCells {
                 item.child == list
                     || item.kind == Kind.COUNT
                     || (item.key != null && !item.isArray())
-                    || (item.child != null && item.child.access == CubeModel.Access.INLINE));
+                    || (item.child != null && item.child.access == QueryRequest.Access.INLINE));
   }
 
   private static List<Reference> rootKeyReferences(TableMetadata rootTable, Node list) {
@@ -202,9 +202,9 @@ final class SqlCubeCells {
     Node child = item.child;
     return child == ref
         || (!child.isList()
-            && CubeModel.isDeclaredAbove(child)
+            && QueryRequest.isDeclaredAbove(child)
             && !child.isFiltered()
-            && child.access == CubeModel.Access.INLINE
+            && child.access == QueryRequest.Access.INLINE
             && child.hasKind(Kind.LABEL)
             && child.items.stream().allMatch(inner -> inner.kind == Kind.LABEL));
   }
@@ -295,11 +295,11 @@ final class SqlCubeCells {
   }
 
   private boolean inRootSegment(Key key) {
-    return !CubeModel.isBelow(key.origin, list);
+    return !QueryRequest.isBelow(key.origin, list);
   }
 
   private boolean isDimension(Key key) {
-    return dims.stream().anyMatch(dim -> CubeModel.isBelow(key.origin, dim));
+    return dims.stream().anyMatch(dim -> QueryRequest.isBelow(key.origin, dim));
   }
 
   private boolean isPresence(Key key) {

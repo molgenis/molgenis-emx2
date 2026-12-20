@@ -1,16 +1,16 @@
 package org.molgenis.emx2.sql.cube;
 
-import static org.molgenis.emx2.sql.cube.CubeModel.isRefbackByRef;
+import static org.molgenis.emx2.sql.cube.QueryRequest.isRefbackByRef;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.cube.CubeModel.Access;
-import org.molgenis.emx2.sql.cube.CubeModel.Key;
-import org.molgenis.emx2.sql.cube.CubeModel.KeyKind;
-import org.molgenis.emx2.sql.cube.CubeModel.Node;
+import org.molgenis.emx2.sql.cube.QueryRequest.Access;
+import org.molgenis.emx2.sql.cube.QueryRequest.Key;
+import org.molgenis.emx2.sql.cube.QueryRequest.KeyKind;
+import org.molgenis.emx2.sql.cube.QueryRequest.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,8 +18,8 @@ import org.slf4j.LoggerFactory;
  * What a cube that ran out of time tells its user: the list steps of the query, the cubeIndexes
  * entries that would serve them, and the ways out.
  */
-final class CubeTimeoutAdvice {
-  private static final Logger logger = LoggerFactory.getLogger(CubeTimeoutAdvice.class);
+final class TimeoutAdvice {
+  private static final Logger logger = LoggerFactory.getLogger(TimeoutAdvice.class);
 
   private static final String WAYS_OUT =
       "Add a filter to the cube, or split it per group: run one cube per value of a dimension.";
@@ -28,7 +28,7 @@ final class CubeTimeoutAdvice {
   private final int timeoutSeconds;
   private final int maxTimeoutSeconds;
 
-  CubeTimeoutAdvice(String tableName, int timeoutSeconds, int maxTimeoutSeconds) {
+  TimeoutAdvice(String tableName, int timeoutSeconds, int maxTimeoutSeconds) {
     this.tableName = tableName;
     this.timeoutSeconds = timeoutSeconds;
     this.maxTimeoutSeconds = maxTimeoutSeconds;
@@ -46,13 +46,13 @@ final class CubeTimeoutAdvice {
   }
 
   /** Names the list steps, the cubeIndexes entries that would serve them, and ways out. */
-  MolgenisException afterPlanning(CubeModel model, SqlCubeCells cells) {
+  MolgenisException afterPlanning(QueryRequest request, Cells cells) {
     List<String> steps = new ArrayList<>();
     List<String> missing = new ArrayList<>();
-    for (Node node : model.nodes) {
+    for (Node node : request.nodes) {
       if (node.isList()) {
         steps.add(node.parent.table.getTableName() + "." + node.link.getName());
-        suggestIndex(node, missing, model.keys, cells);
+        suggestIndex(node, missing, request.keys, cells);
       }
     }
     return new MolgenisException(
@@ -87,7 +87,7 @@ final class CubeTimeoutAdvice {
         .anyMatch(key -> key.owner != node || key.column == null);
   }
 
-  private List<String> entryDimensions(Node node, List<Key> keys, SqlCubeCells cells) {
+  private List<String> entryDimensions(Node node, List<Key> keys, Cells cells) {
     List<String> dimensions = new ArrayList<>();
     if (cells != null && node == cells.list()) {
       dimensions.add(cells.refName());
@@ -101,7 +101,7 @@ final class CubeTimeoutAdvice {
   }
 
   /** Adds the entry for the node's keys to the missing list, if a schema save accepts it. */
-  private void suggestIndex(Node node, List<String> missing, List<Key> keys, SqlCubeCells cells) {
+  private void suggestIndex(Node node, List<String> missing, List<Key> keys, Cells cells) {
     if (!isRefbackByRef(node)) {
       return;
     }

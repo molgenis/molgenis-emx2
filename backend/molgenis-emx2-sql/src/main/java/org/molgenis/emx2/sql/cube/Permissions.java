@@ -18,8 +18,8 @@ import org.molgenis.emx2.TableType;
 /**
  * What a user may read from one node of a cube. A cube answers at one level: the lowest of the
  * user's levels on the tables it touches, and every node, link and filter touches its table. A
- * grant holds the level of its node's table, no higher than the cap it was made with. A cube, and
- * the GraphQL type of one, ask this class and nothing else.
+ * Permissions holds the level of its node's table, no higher than the cap it was made with. A cube,
+ * and the GraphQL type of one, ask this class and nothing else.
  *
  * <p>At Viewer a node offers every dimension and label. Below Viewer it offers ontologies, enums,
  * booleans and bins, no label, and so never groups by row identity: a primary key is never a
@@ -30,7 +30,7 @@ import org.molgenis.emx2.TableType;
  * every level, because one of its rows is shared by many roots. A lookup with a table below it that
  * is no lookup is closed in that query, so its key never stands beside a row the user cannot view.
  */
-public final class CubeGrant {
+public final class Permissions {
 
   /** The level of a user on a table; Viewer is above Count. */
   public enum Level {
@@ -103,7 +103,7 @@ public final class CubeGrant {
 
   private final Database database;
   private final TableMetadata table;
-  private final CubeGrant parent;
+  private final Permissions parent;
   private final Level level;
   private final Level cap;
   private final Touched touched;
@@ -111,10 +111,10 @@ public final class CubeGrant {
   private final boolean lookup;
   private final boolean rowLevelRestricted;
 
-  private CubeGrant(
+  private Permissions(
       Database database,
       TableMetadata table,
-      CubeGrant parent,
+      Permissions parent,
       Level own,
       Level cap,
       Touched touched,
@@ -152,8 +152,8 @@ public final class CubeGrant {
     return own == null || PermissionEvaluator.isRowLevelRestricted(own, table);
   }
 
-  /** The grant on a root at the user's own level, for the types of the GraphQL schema. */
-  public static CubeGrant root(Database database, TableMetadata table) {
+  /** The permissions on a root at the user's own level, for the types of the GraphQL schema. */
+  public static Permissions root(Database database, TableMetadata table) {
     return root(database, table, Level.VIEWER, new Touched());
   }
 
@@ -166,8 +166,10 @@ public final class CubeGrant {
     return rowLevelRestricted;
   }
 
-  /** The grant on the node a link leads to, which touches its table; null when not offered. */
-  public CubeGrant child(Column link) {
+  /**
+   * The permissions on the node a link leads to, which touches its table; null when not offered.
+   */
+  public Permissions child(Column link) {
     TableMetadata target = link.getRefTable();
     boolean throughRef = link.getColumnType() != ColumnType.REFBACK;
     List<TableMetadata> path = owned;
@@ -175,9 +177,9 @@ public final class CubeGrant {
       path = new ArrayList<>(owned);
       path.add(target);
     }
-    CubeGrant child = grant(database, target, this, cap, touched, path, throughRef);
+    Permissions child = grant(database, target, this, cap, touched, path, throughRef);
     if (child != null && !child.lookup) {
-      for (CubeGrant above = this; above != null; above = above.parent) {
+      for (Permissions above = this; above != null; above = above.parent) {
         if (above.lookup) {
           touched.close(above.table, target);
         }
@@ -186,15 +188,18 @@ public final class CubeGrant {
     return child;
   }
 
-  /** The grant on a root, no higher than cap; null when the user may not ask if it has rows. */
-  public static CubeGrant root(Database database, TableMetadata table, Level cap, Touched touched) {
+  /**
+   * The permissions on a root, no higher than cap; null when the user may not ask if it has rows.
+   */
+  public static Permissions root(
+      Database database, TableMetadata table, Level cap, Touched touched) {
     return grant(database, table, null, cap, touched, List.of(table), false);
   }
 
-  private static CubeGrant grant(
+  private static Permissions grant(
       Database database,
       TableMetadata table,
-      CubeGrant parent,
+      Permissions parent,
       Level cap,
       Touched touched,
       List<TableMetadata> owned,
@@ -206,7 +211,7 @@ public final class CubeGrant {
     if (!isOntology(table)) {
       touched.add(table, own);
     }
-    return new CubeGrant(database, table, parent, own, cap, touched, owned, throughRef);
+    return new Permissions(database, table, parent, own, cap, touched, owned, throughRef);
   }
 
   private boolean isViewable(TableMetadata owner) {
@@ -338,7 +343,7 @@ public final class CubeGrant {
   /** Sum and average of a binned column give exact values, so they need Viewer. */
   public boolean offersMeasureOf(Column column) {
     return column.getColumnType().isNumericType()
-        && (level == Level.VIEWER || CubeBins.of(column) == null && !column.isPrimaryKey());
+        && (level == Level.VIEWER || Bins.of(column) == null && !column.isPrimaryKey());
   }
 
   /** Viewer takes any filter, also a search. */

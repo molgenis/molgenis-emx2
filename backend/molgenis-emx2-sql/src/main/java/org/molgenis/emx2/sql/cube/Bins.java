@@ -26,7 +26,7 @@ import org.molgenis.emx2.MolgenisException;
  * boundaries at or below the value, so 0 is the open bin below the first. A period gives the first
  * year of the bin. A date without the property is binned per year.
  */
-public final class CubeBins {
+public final class Bins {
   private static final Pattern YEARS =
       Pattern.compile("(\\d+)\\s+years?", Pattern.CASE_INSENSITIVE);
   private static final String TIME_PART = "T00:00:00";
@@ -42,7 +42,7 @@ public final class CubeBins {
   private final List<LocalDateTime> momentBoundaries;
   private final Map<Integer, Map<String, Object>> ranges = new HashMap<>();
 
-  private CubeBins(ColumnType scalar, int years, List<String> literals, List<Object> values) {
+  private Bins(ColumnType scalar, int years, List<String> literals, List<Object> values) {
     this.scalar = scalar;
     this.years = years;
     this.literals = literals;
@@ -89,11 +89,11 @@ public final class CubeBins {
    * The bins of a binnable column: its property, or per year for a date without one. A number
    * without the property has none.
    */
-  static CubeBins of(Column column) {
+  static Bins of(Column column) {
     ColumnType scalar = scalarOf(column);
     String bins = column.getCubeBins();
     if (bins == null || bins.isBlank()) {
-      return isDate(scalar) ? new CubeBins(scalar, 1, List.of(), List.of()) : null;
+      return isDate(scalar) ? new Bins(scalar, 1, List.of(), List.of()) : null;
     }
     Matcher period = YEARS.matcher(bins.trim());
     if (period.matches()) {
@@ -107,7 +107,7 @@ public final class CubeBins {
     }
   }
 
-  private static CubeBins ofPeriod(ColumnType scalar, String number) {
+  private static Bins ofPeriod(ColumnType scalar, String number) {
     if (!isDate(scalar)) {
       throw new MolgenisException("cubeBins period '" + number + " years' needs a date column");
     }
@@ -115,10 +115,10 @@ public final class CubeBins {
     if (years < 1) {
       throw new MolgenisException("cubeBins period must be at least 1 year");
     }
-    return new CubeBins(scalar, years, List.of(), List.of());
+    return new Bins(scalar, years, List.of(), List.of());
   }
 
-  private static CubeBins ofBoundaries(ColumnType scalar, String bins) {
+  private static Bins ofBoundaries(ColumnType scalar, String bins) {
     List<String> literals = new ArrayList<>();
     List<Object> values = new ArrayList<>();
     Object previous = null;
@@ -132,7 +132,7 @@ public final class CubeBins {
       literals.add(isDate(scalar) ? "'" + parsed + "'" : ((BigDecimal) parsed).toPlainString());
       values.add(output(scalar, parsed));
     }
-    return new CubeBins(scalar, 0, literals, values);
+    return new Bins(scalar, 0, literals, values);
   }
 
   private static BigDecimal number(String text) {

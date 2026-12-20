@@ -30,9 +30,9 @@ import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
-class SqlCubeBinsTest {
+class BinsTest {
 
-  private static final String SCHEMA_NAME = SqlCubeBinsTest.class.getSimpleName();
+  private static final String SCHEMA_NAME = BinsTest.class.getSimpleName();
   private static final String PEOPLE = "People";
   private static final String COUNT = "_count";
   private static final String NAME = "name";

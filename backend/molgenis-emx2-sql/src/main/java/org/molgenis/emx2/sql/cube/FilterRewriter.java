@@ -26,7 +26,7 @@ import org.molgenis.emx2.sql.SqlQuery;
  * turning the surrounding EXISTS into a semijoin. A filter on the key of a ref is applied to the
  * stored foreign key, where a lookup in the referenced table hides the key's statistics.
  */
-final class SqlCubeFilter {
+final class FilterRewriter {
   private static final int MAX_BOUND_VALUES = 10_000;
   private static final Set<Operator> RANGES = Set.of(Operator.BETWEEN, Operator.NOT_BETWEEN);
   private static final Set<Operator> SEARCHES =
@@ -58,20 +58,20 @@ final class SqlCubeFilter {
   private final DSLContext jooq;
   private final Map<List<Object>, String[]> expansions = new HashMap<>();
 
-  SqlCubeFilter(DSLContext jooq) {
+  FilterRewriter(DSLContext jooq) {
     this.jooq = jooq;
   }
 
   /**
    * Checks and rewrites a filter at a node. A filter may name what the selection at that node may
-   * name, so below the root it follows the same grants down the links as the selection does.
+   * name, so below the root it follows the same permissions down the links as the selection does.
    */
-  Filter resolve(Filter filter, CubeGrant grant) {
+  Filter resolve(Filter filter, Permissions permissions) {
     if (filter == null) {
       return null;
     }
     if (filter.getColumn() == null || isGroup(filter.getOperator())) {
-      return copy(filter, resolveAll(filter, grant));
+      return copy(filter, resolveAll(filter, permissions));
     }
     if (filter.getOperator() != null) {
       if (!filter.getSubfilters().isEmpty()) {
@@ -81,17 +81,17 @@ final class SqlCubeFilter {
                 + " has an operator and also subfilters. Write a link as a nested filter, for"
                 + " example site { name }");
       }
-      return resolveLeaf(filter, grant);
+      return resolveLeaf(filter, permissions);
     }
-    return resolveNested(filter, grant);
+    return resolveNested(filter, permissions);
   }
 
   private static boolean isGroup(Operator operator) {
     return operator == Operator.AND || operator == Operator.OR;
   }
 
-  private List<Filter> resolveAll(Filter filter, CubeGrant grant) {
-    return filter.getSubfilters().stream().map(sub -> resolve(sub, grant)).toList();
+  private List<Filter> resolveAll(Filter filter, Permissions permissions) {
+    return filter.getSubfilters().stream().map(sub -> resolve(sub, permissions)).toList();
   }
 
   private static Filter copy(Filter filter, List<Filter> subfilters) {
@@ -102,25 +102,26 @@ final class SqlCubeFilter {
     return copy.addSubfilters(subfilters.toArray(Filter[]::new));
   }
 
-  private Filter resolveLeaf(Filter filter, CubeGrant grant) {
-    Column column = grant.column(filter.getColumn());
+  private Filter resolveLeaf(Filter filter, Permissions permissions) {
+    Column column = permissions.column(filter.getColumn());
     if (SEARCHES.contains(filter.getOperator())) {
-      grant.readsSearch();
+      permissions.readsSearch();
     }
     if (column == null && !isNamedByOperator(filter)) {
-      throw noColumn(grant.table(), filter.getColumn());
+      throw noColumn(permissions.table(), filter.getColumn());
     }
     boolean link = isLink(column);
-    CubeGrant target = link ? grant.child(column) : null;
+    Permissions target = link ? permissions.child(column) : null;
     if (link && target == null) {
       throw noLevel(column);
     }
-    if (!grant.isViewer()) {
-      if (!allows(column, filter.getOperator(), grant, target)) {
-        throw refused(grant.table(), filter.getColumn(), target == null ? grant : target);
+    if (!permissions.isViewer()) {
+      if (!allows(column, filter.getOperator(), permissions, target)) {
+        throw refused(
+            permissions.table(), filter.getColumn(), target == null ? permissions : target);
       }
       if (isRange(column, filter.getOperator())) {
-        checkBoundaries(grant.table(), column, filter.getValues());
+        checkBoundaries(permissions.table(), column, filter.getValues());
         return halfOpen(filter);
       }
     }
@@ -150,7 +151,7 @@ final class SqlCubeFilter {
 
   private static boolean isRange(Column column, Operator operator) {
     return column != null
-        && !CubeGrant.isOntology(column.getTable())
+        && !Permissions.isOntology(column.getTable())
         && SqlCubeQuery.kindOf(column).isBin()
         && RANGES.contains(operator);
   }
@@ -168,19 +169,19 @@ final class SqlCubeFilter {
    * node, an ontology or a lookup, takes any operator on its own columns.
    */
   private static boolean allows(
-      Column column, Operator operator, CubeGrant grant, CubeGrant target) {
+      Column column, Operator operator, Permissions permissions, Permissions target) {
     if (column == null) {
-      return grant.isOpen();
+      return permissions.isOpen();
     }
-    if (!isLink(column) && grant.isOpen(column)) {
+    if (!isLink(column) && permissions.isOpen(column)) {
       return true;
     }
-    return switch (grant.kindAt(column)) {
+    return switch (permissions.kindAt(column)) {
       case LINK -> {
         if (!target.isOpen()) {
           yield operator == Operator.IS_NULL;
         }
-        yield CubeGrant.isOntology(column.getRefTable())
+        yield Permissions.isOntology(column.getRefTable())
             ? ONTOLOGY_OPERATORS.contains(operator)
             : VALUE_OPERATORS.contains(operator);
       }
@@ -191,7 +192,7 @@ final class SqlCubeFilter {
   }
 
   private static void checkBoundaries(TableMetadata table, Column column, Object[] values) {
-    CubeBins bins = CubeBins.of(column);
+    Bins bins = Bins.of(column);
     for (int i = 0; i + 1 < values.length; i += 2) {
       boolean single =
           values[i] != null
@@ -232,7 +233,8 @@ final class SqlCubeFilter {
             + " nested form, for example site { name }");
   }
 
-  private static MolgenisException refused(TableMetadata table, String what, CubeGrant grant) {
+  private static MolgenisException refused(
+      TableMetadata table, String what, Permissions permissions) {
     return new LevelRefusal(
         "Cube failed: filter on "
             + what
@@ -240,7 +242,7 @@ final class SqlCubeFilter {
             + table.getTableName()
             + " needs Viewer permission. Below Viewer a filter may only name an ontology, a lookup you"
             + " can view, an enum, a boolean, a range of a binned column, or is_null on a link"
-            + grant.whyClosed());
+            + permissions.whyClosed());
   }
 
   private String[] expand(Column column, Object[] values) {
@@ -259,29 +261,29 @@ final class SqlCubeFilter {
                 .fetchOne(0, String[].class));
   }
 
-  private Filter resolveNested(Filter filter, CubeGrant grant) {
-    Column column = grant.column(filter.getColumn());
+  private Filter resolveNested(Filter filter, Permissions permissions) {
+    Column column = permissions.column(filter.getColumn());
     if (column == null) {
-      throw noColumn(grant.table(), filter.getColumn());
+      throw noColumn(permissions.table(), filter.getColumn());
     }
     if (!column.isReference()) {
       throw new MolgenisException(
           "Cube failed: filter on "
               + column.getName()
               + " of table "
-              + grant.table().getTableName()
+              + permissions.table().getTableName()
               + " is nested, but "
               + column.getName()
               + " is no link. Give it an operator, for example "
               + column.getName()
               + " { equals: ... }");
     }
-    CubeGrant child = grant.child(column);
+    Permissions child = permissions.child(column);
     if (child == null) {
       throw noLevel(column);
     }
-    if (grant.isIdentity(column)) {
-      throw refused(grant.table(), filter.getColumn(), grant);
+    if (permissions.isIdentity(column)) {
+      throw refused(permissions.table(), filter.getColumn(), permissions);
     }
     List<Filter> subfilters = resolveAll(filter, child);
     Filter onKey = onForeignKey(column, subfilters, child);
@@ -292,7 +294,7 @@ final class SqlCubeFilter {
    * A filter that only names the key of the referenced row holds the same rows as the filter on the
    * foreign key itself, unless the user sees only some rows of the referenced table.
    */
-  private Filter onForeignKey(Column column, List<Filter> subfilters, CubeGrant referenced) {
+  private Filter onForeignKey(Column column, List<Filter> subfilters, Permissions referenced) {
     if (!column.isRef() || column.getReferences().size() != 1 || subfilters.size() != 1) {
       return null;
     }

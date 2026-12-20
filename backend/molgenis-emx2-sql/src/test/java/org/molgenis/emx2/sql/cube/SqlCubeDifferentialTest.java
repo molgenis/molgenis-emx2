@@ -1807,7 +1807,7 @@ class SqlCubeDifferentialTest {
     MolgenisException e =
         assertThrows(
             MolgenisException.class, () -> schema.cube("Roots").select(selects).retrieveJSON());
-    assertTrue(e.getMessage().contains("at most " + SqlCubeQueryStatement.MAX_BRANCHES));
+    assertTrue(e.getMessage().contains("at most " + QueryStatement.MAX_BRANCHES));
   }
 
   private static final String SUBCLASS_REQUIRED = BASE + "_subclassRequired";

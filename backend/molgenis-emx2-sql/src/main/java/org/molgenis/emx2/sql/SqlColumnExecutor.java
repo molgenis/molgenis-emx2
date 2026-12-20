@@ -22,7 +22,7 @@ import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Table;
 import org.molgenis.emx2.*;
-import org.molgenis.emx2.sql.cube.CubeBins;
+import org.molgenis.emx2.sql.cube.Bins;
 
 public final class SqlColumnExecutor {
   private SqlColumnExecutor() {
@@ -491,7 +491,7 @@ public final class SqlColumnExecutor {
         }
       }
       validateAllowedValues(c);
-      CubeBins.validate(c);
+      Bins.validate(c);
       // fix required
       if (c.getKey() == 1 && !c.isRequired()) {
         c.setRequired(true);

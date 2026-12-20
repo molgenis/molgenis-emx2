@@ -5,8 +5,8 @@ import static org.jooq.impl.DSL.asterisk;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
 import static org.molgenis.emx2.ColumnType.INT;
-import static org.molgenis.emx2.sql.cube.CubeModel.isBelow;
-import static org.molgenis.emx2.sql.cube.CubeModel.isDeclaredAbove;
+import static org.molgenis.emx2.sql.cube.QueryRequest.isBelow;
+import static org.molgenis.emx2.sql.cube.QueryRequest.isDeclaredAbove;
 import static org.molgenis.emx2.sql.cube.SqlCubeQuery.PARENT;
 import static org.molgenis.emx2.sql.cube.SqlCubeQuery.SELECTED;
 import static org.molgenis.emx2.sql.cube.SqlCubeQuery.quoted;
@@ -36,14 +36,14 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.sql.SqlQuery.PathSets;
-import org.molgenis.emx2.sql.cube.CubeModel.Access;
-import org.molgenis.emx2.sql.cube.CubeModel.Item;
-import org.molgenis.emx2.sql.cube.CubeModel.Key;
-import org.molgenis.emx2.sql.cube.CubeModel.KeyKind;
-import org.molgenis.emx2.sql.cube.CubeModel.Measure;
-import org.molgenis.emx2.sql.cube.CubeModel.Node;
-import org.molgenis.emx2.sql.cube.CubeModel.Partial;
-import org.molgenis.emx2.sql.cube.CubeModel.PartialRole;
+import org.molgenis.emx2.sql.cube.QueryRequest.Access;
+import org.molgenis.emx2.sql.cube.QueryRequest.Item;
+import org.molgenis.emx2.sql.cube.QueryRequest.Key;
+import org.molgenis.emx2.sql.cube.QueryRequest.KeyKind;
+import org.molgenis.emx2.sql.cube.QueryRequest.Measure;
+import org.molgenis.emx2.sql.cube.QueryRequest.Node;
+import org.molgenis.emx2.sql.cube.QueryRequest.Partial;
+import org.molgenis.emx2.sql.cube.QueryRequest.PartialRole;
 
 /**
  * The statement of one counted node. Its relation holds, for each group of dimension values, the
@@ -59,7 +59,7 @@ import org.molgenis.emx2.sql.cube.CubeModel.PartialRole;
  * referenced rows that itself has a path into a further table is computed once per statement as a
  * CTE and read wherever the filter applies; a set from one table stays inline.
  */
-final class SqlCubeQueryStatement implements PathSets {
+final class QueryStatement implements PathSets {
   static final int MAX_BRANCHES = 300;
   private static final int MAX_SPLIT = 4;
   private static final String UNNEST_VALUE = "v";
@@ -73,7 +73,7 @@ final class SqlCubeQueryStatement implements PathSets {
   private static final String UNION_ALL = " union all ";
   private static final String CROSS_LATERAL = " cross join lateral unnest(";
 
-  private final SqlCubeQueryPlan plan;
+  private final QueryPlan plan;
   final Node unit;
   final List<Node> rides;
   final Set<Node> path = new HashSet<>();
@@ -87,7 +87,7 @@ final class SqlCubeQueryStatement implements PathSets {
   /** Branches multiply across tables, so the cap counts every select written in the statement. */
   private int branchTotal;
 
-  SqlCubeQueryStatement(SqlCubeQueryPlan plan, Node unit) {
+  QueryStatement(QueryPlan plan, Node unit) {
     this.plan = requireNonNull(plan);
     this.unit = requireNonNull(unit);
     this.rides = unit == plan.root ? plan.riders : List.of();
@@ -718,7 +718,7 @@ final class SqlCubeQueryStatement implements PathSets {
     if (node == plan.root && plan.needsSelectedRoots()) {
       return selectedRoots() + " as " + quoted(node.alias);
     }
-    if (!node.isFiltered() && !SqlCubeQueryPlan.hasInheritance(node.table)) {
+    if (!node.isFiltered() && !QueryPlan.hasInheritance(node.table)) {
       return quoted(node.table.getSchemaName(), node.table.getTableName())
           + " as "
           + quoted(node.alias);
@@ -749,7 +749,7 @@ final class SqlCubeQueryStatement implements PathSets {
       String value = quoted("d", measure.flatAlias);
       String sum = quoted("d", measure.partialSumAlias);
       String have = quoted("d", measure.partialValueAlias);
-      if (!owner.grant.isExact()) {
+      if (!owner.permissions.isExact()) {
         select.add(
             (partial ? "cast(sum(" + have + ") as bigint)" : "count(" + value + ")")
                 + " as "
@@ -878,7 +878,7 @@ final class SqlCubeQueryStatement implements PathSets {
         node.link.isRef()
             && isDeclaredAbove(node)
             && !node.isFiltered()
-            && !node.grant.isRowLevelRestricted();
+            && !node.permissions.isRowLevelRestricted();
     return !always;
   }
 
