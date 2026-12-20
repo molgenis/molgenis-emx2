@@ -141,21 +141,23 @@ public class TestMigration {
   }
 
   @Test
-  void migration41AddsCubeBinsColumnAndRerunIsHarmless() {
+  void migration40AddsTheCubeColumnsAndRerunIsHarmless() {
     SqlDatabase sqlDatabase = (SqlDatabase) TestDatabaseFactory.getTestDatabase();
     DSLContext jooq = sqlDatabase.getJooq();
 
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add column_metadata.cubeBins");
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add column_metadata.cubeBins");
+    executeMigrationFile(sqlDatabase, "migration40.sql", "add the cube columns");
+    executeMigrationFile(sqlDatabase, "migration40.sql", "add the cube columns");
 
     assertEquals(
-        List.of("character varying"),
+        List.of("column_metadata.cubeBins", "table_metadata.table_cube_indexes"),
         jooq.resultQuery(
-                "SELECT data_type FROM information_schema.columns"
-                    + " WHERE table_schema = 'MOLGENIS' AND table_name = 'column_metadata'"
-                    + " AND column_name = 'cubeBins'")
+                "SELECT table_name || '.' || column_name AS name FROM information_schema.columns"
+                    + " WHERE table_schema = 'MOLGENIS' AND data_type = 'character varying'"
+                    + " AND ((table_name = 'column_metadata' AND column_name = 'cubeBins')"
+                    + " OR (table_name = 'table_metadata' AND column_name = 'table_cube_indexes'))"
+                    + " ORDER BY 1")
             .fetch()
-            .getValues("data_type", String.class));
+            .getValues("name", String.class));
   }
 
   @Test
