@@ -427,7 +427,7 @@ describe("Beacon page", () => {
     }
   );
 
-  it("shows a total without datasets when no dataset has a match", async () => {
+  it("says that the matches are in no dataset, with the total and no column headers", async () => {
     beaconAnswer = () => ({
       meta: { beaconId: "org.molgenis.beaconv2", returnedGranularity: "count" },
       responseSummary: { exists: true, numTotalResults: 1 },
@@ -437,9 +437,13 @@ describe("Beacon page", () => {
     await ask(wrapper);
 
     expect(resultRows(wrapper)).toEqual([["Total", "1"]]);
+    expect(wrapper.get("#beacon-no-datasets").text()).toBe(
+      "The matches are in no dataset."
+    );
+    expect(wrapper.find("#beacon-result thead").exists()).toBe(false);
   });
 
-  it("says that no dataset has a match above the total", async () => {
+  it("says that no dataset has a match when the total is 0", async () => {
     beaconAnswer = () => ({
       responseSummary: { exists: false, numTotalResults: 0 },
     });

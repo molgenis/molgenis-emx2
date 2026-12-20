@@ -393,7 +393,11 @@ function rangeOf(
           "
           id="beacon-no-datasets"
         >
-          No dataset has a match.
+          {{
+            answer?.responseSummary.numTotalResults
+              ? "The matches are in no dataset."
+              : "No dataset has a match."
+          }}
         </p>
         <p
           v-if="answer && answer.responseSummary.numTotalResults === undefined"
@@ -410,7 +414,7 @@ function rangeOf(
           id="beacon-result"
           class="text-left"
         >
-          <thead>
+          <thead v-if="answer.response?.resultSets?.length">
             <tr>
               <th scope="col" class="pr-6">Dataset</th>
               <th scope="col">Count</th>
