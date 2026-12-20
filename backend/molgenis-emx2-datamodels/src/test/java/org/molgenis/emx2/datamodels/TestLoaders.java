@@ -28,7 +28,7 @@ public class TestLoaders {
   public static final String PAGES_SCHEMA = "pagesSchema";
   public static final String PATIENT_REGISTRY_BETA_TEST = "PatientRegistryBetaTest";
   public static final String PATIENT_REGISTRY_BETA_TEST_JOIN = PATIENT_REGISTRY_BETA_TEST + "_join";
-  public static final String PATIENT_REGISTRY_BETA_TEST_DEMO = PATIENT_REGISTRY_BETA_TEST + "_demo";
+  public static final String PATIENT_REGISTRY_BETA_TEST_COPY = PATIENT_REGISTRY_BETA_TEST + "_copy";
 
   protected static Database database;
 
@@ -67,7 +67,7 @@ public class TestLoaders {
       database.dropSchemaIfExists(PAGES_SCHEMA);
       database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST);
       database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_JOIN);
-      database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_DEMO);
+      database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_COPY);
 
       // delete ontologies last
       database.dropSchemaIfExists(DIRECTORY_ONTOLOGIES);

@@ -1,8 +1,9 @@
 tableName,tableExtends,columnName,columnType,key,required,refSchema,refTable,refLink,refBack,refLabel,computed,semantics,description,profiles
 Observed variants,,,,,,,,,,,,,A variant that was observed in an individual,Patient registry beta
 Observed variants,,individual,select,1,TRUE,,Individuals,,,,,,The individual that has this variant,Patient registry beta
-Observed variants,,id,auto_id,1,TRUE,,,,,,,,Random identifier that does not change when the observation moves to another sample or experiment,Patient registry beta
+Observed variants,,id,auto_id,1,TRUE,,,,,,,,Generated identifier that does not change when the observation moves to another sample or experiment,Patient registry beta
 Observed variants,,name,string,,TRUE,,,,,,"(() => {
+  if (!(chromosome && chromosome.name) || startPosition == null) return '';
   const ref = referenceAllele || '';
   const alt = alternateAllele || '';
   const cut = (a) => ref.length + alt.length > 50 && a.length > 10 ? a.substring(0, 10) + '..(' + a.length + ')' : a;

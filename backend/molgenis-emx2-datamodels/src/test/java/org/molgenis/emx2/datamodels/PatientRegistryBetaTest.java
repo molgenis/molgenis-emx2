@@ -22,11 +22,15 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.datamodels.profiles.SchemaFromProfile;
+import org.molgenis.emx2.io.ImportSchemaTask;
 import org.molgenis.emx2.io.MolgenisIO;
 import org.molgenis.emx2.io.readers.CsvTableReader;
+import org.molgenis.emx2.io.tablestore.TableStoreForCsvFilesDirectory;
 
 public class PatientRegistryBetaTest extends TestLoaders {
 
@@ -47,26 +51,24 @@ public class PatientRegistryBetaTest extends TestLoaders {
   private static final String INDIVIDUAL = "individual";
   private static final String ASSEMBLY = "genomic assembly id";
 
+  private static final List<String> NEW_COLUMNS =
+      List.of("subpopulations", "variant interpretations", "cohort role", "observed variant");
+
   private static Schema schema;
   private static Schema joinSchema;
-  private static Schema demoSchema;
 
   @TempDir Path tempDir;
 
   @BeforeAll
   void setupBetaSchemas() {
     DataModels.Profile.PATIENT_REGISTRY_BETA
-        .getImportTask(database, PATIENT_REGISTRY_BETA_TEST, "test", false)
+        .getImportTask(database, PATIENT_REGISTRY_BETA_TEST, "test", true)
         .run();
     schema = database.getSchema(PATIENT_REGISTRY_BETA_TEST);
     DataModels.Profile.PATIENT_REGISTRY
         .getImportTask(database, PATIENT_REGISTRY_BETA_TEST_JOIN, "test", true)
         .run();
     joinSchema = database.getSchema(PATIENT_REGISTRY_BETA_TEST_JOIN);
-    DataModels.Profile.PATIENT_REGISTRY_BETA
-        .getImportTask(database, PATIENT_REGISTRY_BETA_TEST_DEMO, "test", true)
-        .run();
-    demoSchema = database.getSchema(PATIENT_REGISTRY_BETA_TEST_DEMO);
 
     schema.getTable(INDIVIDUALS).insert(row(ID, "P1"), row(ID, "P2"));
     schema.getTable(SAMPLES).insert(row(ID, "S1", "individuals", "P1"), row(ID, "S2"));
@@ -165,27 +167,52 @@ public class PatientRegistryBetaTest extends TestLoaders {
   }
 
   @Test
-  void uploadingBetaFileToRegistryWithDemoData_addsModelAndKeepsData() throws IOException {
+  void betaTemplateWithDemoData_loadsIndividualsAndTheBetaTables() {
+    assertFalse(
+        schema.getTable(INDIVIDUALS).where(f(ID, EQUALS, "Case1F")).retrieveRows().isEmpty());
+    assertNotNull(schema.getTable(OBSERVED_VARIANTS));
+  }
+
+  @Test
+  void uploadingBetaFileToRegistryWithDemoData_addsModelKeepsDataAndExportsBack()
+      throws IOException {
     int individualsBefore = joinSchema.getTable(INDIVIDUALS).retrieveRows().size();
     assertTrue(individualsBefore > 0);
     assertNull(joinSchema.getTable(OBSERVED_VARIANTS));
+    assertNull(joinSchema.getTable(INDIVIDUALS).getMetadata().getColumn("subpopulations"));
+    assertNull(joinSchema.getTable(INDIVIDUALS).getMetadata().getColumn("variant interpretations"));
+    assertNull(joinSchema.getTable("Subpopulations").getMetadata().getColumn("cohort role"));
+    assertNull(joinSchema.getTable(INTERPRETATIONS).getMetadata().getColumn("observed variant"));
 
     Files.copy(new File(BETA_FILE).toPath(), tempDir.resolve("molgenis.csv"));
     MolgenisIO.fromDirectory(tempDir, joinSchema, true);
 
     assertNotNull(joinSchema.getTable(OBSERVED_VARIANTS));
-    assertNotNull(joinSchema.getTable("Subpopulations").getMetadata().getColumn("cohort role"));
-    assertNotNull(joinSchema.getTable(INDIVIDUALS).getMetadata().getColumn("subpopulations"));
-    assertNotNull(
-        joinSchema.getTable(INDIVIDUALS).getMetadata().getColumn("variant interpretations"));
-    assertNotNull(joinSchema.getTable(INTERPRETATIONS).getMetadata().getColumn("observed variant"));
     assertEquals(individualsBefore, joinSchema.getTable(INDIVIDUALS).retrieveRows().size());
+    assertComesLast(INDIVIDUALS, "subpopulations");
+    assertComesLast(INDIVIDUALS, "variant interpretations");
+    assertComesLast("Subpopulations", "cohort role");
+    assertComesLast(INTERPRETATIONS, "observed variant");
+
+    Path export = Files.createDirectory(tempDir.resolve("export"));
+    MolgenisIO.toDirectory(export, joinSchema, false);
+    Schema copy = database.dropCreateSchema(PATIENT_REGISTRY_BETA_TEST_COPY);
+    new ImportSchemaTask(new TableStoreForCsvFilesDirectory(export, ','), copy, true)
+        .setFilter(ImportSchemaTask.Filter.METADATA_ONLY)
+        .run();
+    assertNotNull(copy.getTable(OBSERVED_VARIANTS));
   }
 
-  @Test
-  void betaTemplateWithDemoData_loadsIndividualsAndTheBetaTables() {
-    assertFalse(demoSchema.getTable(INDIVIDUALS).retrieveRows().isEmpty());
-    assertNotNull(demoSchema.getTable(OBSERVED_VARIANTS));
+  private static void assertComesLast(String table, String column) {
+    TableMetadata metadata = joinSchema.getTable(table).getMetadata();
+    int position = metadata.getColumn(column).getPosition();
+    for (Column other : metadata.getColumns()) {
+      if (!other.getName().equals(column) && !NEW_COLUMNS.contains(other.getName())) {
+        assertTrue(
+            other.getPosition() < position,
+            column + " must come after " + other.getName() + " in " + table);
+      }
+    }
   }
 
   @Test
@@ -204,7 +231,8 @@ public class PatientRegistryBetaTest extends TestLoaders {
 
     Row individual = rowById(INDIVIDUALS, "P2");
     assertArrayEquals(new String[] {"SP1"}, individual.getStringArray("subpopulations.name"));
-    Row subpopulation = schema.getTable("Subpopulations").retrieveRows().get(0);
+    Row subpopulation =
+        schema.getTable("Subpopulations").where(f(NAME, EQUALS, "SP1")).retrieveRows().get(0);
     assertEquals("case", subpopulation.getString("cohort role"));
   }
 
@@ -227,6 +255,7 @@ public class PatientRegistryBetaTest extends TestLoaders {
       fileRows.add(row);
     }
     List<String> fileColumns = new ArrayList<>(fileRows.get(0).getColumnNames());
+    fileColumns.remove("position");
 
     List<Row> modelRows =
         SchemaFromProfile.getProfilesFromAllModels(
