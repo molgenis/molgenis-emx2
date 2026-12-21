@@ -118,10 +118,6 @@ public final class JWTgenerator {
     return readUser(database, token, true);
   }
 
-  /**
-   * As {@link #getUserFromToken(Database, String)}, for a value that may belong to another system:
-   * a failure logs at debug, without a stack trace.
-   */
   public static Username getUserFromForeignToken(Database database, String token) {
     return readUser(database, token, false);
   }
