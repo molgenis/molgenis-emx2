@@ -11,14 +11,10 @@ interface IContentBlockCatalogue {
 
 const props = defineProps<IContentBlockCatalogue>();
 
-const isExternal = computed(
-  () =>
-    props.catalogue.catalogueType?.name === "external" &&
-    !!props.catalogue.website
-);
+const isExternal = computed(() => !!props.catalogue.homepage);
 
-const catalogueLink = computed(() =>
-  isExternal.value ? props.catalogue.website! : `/${props.catalogue.id}`
+const catalogueLink = computed(
+  () => props.catalogue.homepage || `/${props.catalogue.id}`
 );
 </script>
 
