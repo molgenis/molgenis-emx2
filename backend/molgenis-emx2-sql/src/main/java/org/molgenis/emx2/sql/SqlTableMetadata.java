@@ -295,6 +295,10 @@ class SqlTableMetadata extends TableMetadata {
     // add the new
     tm.columns.put(column.getName(), newColumn);
 
+    if (!oldColumn.getName().equals(newColumn.getName())) {
+      updateSearchIndexTriggerFunctions(tm);
+    }
+
     // if changing 'ref' then check if not refBack exists
     Column referenceRefBack = oldColumn.getReferenceRefback();
     if (referenceRefBack != null) {
@@ -326,6 +330,13 @@ class SqlTableMetadata extends TableMetadata {
     saveColumnMetadata(tm.getJooq(), newColumn);
 
     return tm;
+  }
+
+  private static void updateSearchIndexTriggerFunctions(SqlTableMetadata tm) {
+    updateSearchIndexTriggerFunction(tm.getJooq(), tm, tm.getTableName());
+    for (TableMetadata subclass : tm.getSubclassTables()) {
+      updateSearchIndexTriggerFunction(tm.getJooq(), subclass, subclass.getTableName());
+    }
   }
 
   @Override

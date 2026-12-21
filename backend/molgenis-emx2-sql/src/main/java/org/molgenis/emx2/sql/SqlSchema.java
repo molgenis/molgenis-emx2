@@ -245,6 +245,8 @@ public class SqlSchema implements Schema {
       }
     }
 
+    Set<String> droppedColumns = dropRefbacksFirstThenOtherColumns(targetSchema, mergeTableList);
+
     // for create/alter
     //  add missing columns (except refback),
     //  remove triggers in case of table name or column type changes
@@ -291,10 +293,9 @@ public class SqlSchema implements Schema {
                   ? oldTable.getLocalColumn(newColumn.getOldName())
                   : oldTable.getLocalColumn(newColumn.getName());
 
-          // drop columns that need dropping
           if (newColumn.isDrop()) {
-            oldTable.dropColumn(oldColumn.getName());
-          } else
+            continue;
+          }
           // if new column and not inherited
           if (oldColumn == null && !newColumn.isRefback()) {
             oldTable.add(newColumn);
@@ -318,6 +319,9 @@ public class SqlSchema implements Schema {
       if (!newTable.isDrop()) {
         TableMetadata oldTable = targetSchema.getTableMetadata(newTable.getTableName());
         for (Column newColumn : newTable.getNonInheritedColumns()) {
+          if (newColumn.isDrop() || pointsToDroppedColumn(newColumn, droppedColumns)) {
+            continue;
+          }
           Column oldColumn =
               newColumn.getOldName() != null
                   ? oldTable.getColumn(newColumn.getOldName()) // when renaming
@@ -349,6 +353,32 @@ public class SqlSchema implements Schema {
     if (!mergeSchema.getSettings().isEmpty()) {
       targetSchema.setSettings(mergeSchema.getSettings());
     }
+  }
+
+  private static Set<String> dropRefbacksFirstThenOtherColumns(
+      SqlSchemaMetadata targetSchema, List<TableMetadata> mergeTableList) {
+    List<Column> toDrop =
+        mergeTableList.stream()
+            .filter(mergeTable -> !mergeTable.isDrop())
+            .flatMap(mergeTable -> mergeTable.getNonInheritedColumns().stream())
+            .filter(Column::isDrop)
+            .sorted(Comparator.comparing(column -> !column.isRefback()))
+            .toList();
+    Set<String> dropped = new HashSet<>();
+    for (Column column : toDrop) {
+      String name = column.getOldName() != null ? column.getOldName() : column.getName();
+      TableMetadata table = targetSchema.getTableMetadata(column.getTableName());
+      if (table.getLocalColumn(name) != null) {
+        table.dropColumn(name);
+      }
+      dropped.add(column.getTableName() + "." + name);
+    }
+    return dropped;
+  }
+
+  private static boolean pointsToDroppedColumn(Column column, Set<String> droppedColumns) {
+    return column.isRefback()
+        && droppedColumns.contains(column.getRefTableName() + "." + column.getRefBack());
   }
 
   @Override
