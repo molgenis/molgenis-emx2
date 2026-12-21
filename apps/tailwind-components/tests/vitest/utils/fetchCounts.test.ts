@@ -1,8 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { fetchCounts } from "../../../app/utils/fetchCounts";
+import { getPrimaryKey } from "../../../app/utils/getPrimaryKey";
 
 vi.mock("../../../app/composables/fetchTableData", () => ({
   getColumnIds: vi.fn(),
+}));
+
+vi.mock("../../../app/utils/getPrimaryKey", () => ({
+  getPrimaryKey: vi.fn(async (row: Record<string, unknown>) => row),
 }));
 
 function makeFetcher(rows: any[], tableId: string) {
@@ -75,6 +80,11 @@ describe("fetchCounts - RADIO with key field expansion", () => {
 
     const query: string = fetcher.mock.calls[0][1];
     expect(query).toContain("status { name }");
+    expect(getPrimaryKey).toHaveBeenCalledWith(
+      rows[0]!.status,
+      "StatusTable",
+      "s"
+    );
     expect(result.options).toEqual([
       { name: "active", keyObject: { name: "active" }, count: 7, overlap: 0 },
       {

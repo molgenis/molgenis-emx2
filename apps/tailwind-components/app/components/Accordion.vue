@@ -45,6 +45,7 @@ const isExpanded = ref<boolean>(props.openByDefault);
           >
             {{ label }}
           </span>
+          <slot name="labelPostfix"></slot>
         </button>
       </div>
       <div class="flex justify-start items-center">

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { toStringValue } from "../../../../../../tailwind-components/app/utils/typeUtils";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import { useHead } from "#app";
@@ -8,6 +9,7 @@ import BreadCrumbs from "../../../../../../tailwind-components/app/components/Br
 import ConfigurablePage from "../../../../../../tailwind-components/app/components/cms/ConfigurablePage.vue";
 import { getPage } from "../../../../../../tailwind-components/app/utils/cms";
 
+import { useSchemaPermissions } from "../../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../../tailwind-components/app/composables/useSession";
 
 import type { Crumb } from "../../../../../../tailwind-components/types/types";
@@ -15,9 +17,7 @@ import type { ITableMetaData } from "../../../../../../metadata-utils/src";
 import type { IConfigurablePages } from "../../../../../../tailwind-components/types/cms";
 
 const route = useRoute();
-const schema = Array.isArray(route.params.schema)
-  ? route.params.schema[0]
-  : route.params.schema ?? "";
+const schema = toStringValue(route.params.schema, "schema route parameter");
 const page = route.params.page as string;
 
 useHead({ title: `Edit - ${page} - Pages - ${schema} - Molgenis` });
@@ -31,12 +31,10 @@ const crumbs: Crumb[] = [
   { label: "edit", url: "" },
 ];
 
-const { isAdmin, session } = await useSession(schema);
+const { isAdmin } = await useSession();
+const { hasRole } = await useSchemaPermissions(schema);
 const enableEditing = computed(() => {
-  return (
-    session.value?.roles?.[schema as string]?.includes("Manager") ||
-    isAdmin.value
-  );
+  return hasRole("Manager") || isAdmin.value;
 });
 
 async function updatePage() {
@@ -52,8 +50,8 @@ async function updatePage() {
     <bread-crumbs align="left" :crumbs="crumbs" class="my-5" />
   </Container>
   <ConfigurablePage
-    :content="(pageData.page as IConfigurablePages)"
-    :metadata="(pageData.metadata as ITableMetaData[])"
+    :content="pageData.page as IConfigurablePages"
+    :metadata="pageData.metadata as ITableMetaData[]"
     :is-editable="enableEditing"
     :schema="schema || ''"
     @updatePage="updatePage"

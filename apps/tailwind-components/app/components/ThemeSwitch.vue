@@ -21,7 +21,7 @@ const compactLabel = computed(() =>
 <template>
   <button
     v-if="compact"
-    class="flex items-center text-menu transition-colors hover:text-button-toggle-active"
+    class="flex items-center text-menu transition-colors hover:text-button-toggle-active focus-visible:text-button-toggle-active"
     :aria-label="compactLabel"
     @click="toggleTheme"
   >
@@ -37,10 +37,10 @@ const compactLabel = computed(() =>
     <span
       :class="
         activeTheme === 'light'
-          ? 'text-button-toggle-inactive'
+          ? 'text-button-toggle-inactive group-hover:text-button-toggle-active group-focus-visible:text-button-toggle-active'
           : 'text-button-toggle-active'
       "
-      class="z-10 w-[36px] peer/dark transition-colors hover:text-button-toggle-active"
+      class="z-10 w-[36px] transition-colors"
     >
       <BaseIcon name="moon" :width="36" class="p-2" />
       <span class="sr-only">Light mode</span>
@@ -49,19 +49,15 @@ const compactLabel = computed(() =>
       :class="
         activeTheme === 'light'
           ? 'text-button-toggle-active'
-          : 'text-button-toggle-inactive'
+          : 'text-button-toggle-inactive group-hover:text-button-toggle-active group-focus-visible:text-button-toggle-active'
       "
-      class="z-10 w-[36px] peer/light transition-colors hover:text-button-toggle-active"
+      class="z-10 w-[36px] transition-colors"
     >
       <BaseIcon name="Sun" :width="36" class="p-2" />
       <span class="sr-only">Dark mode</span>
     </span>
     <span
-      :class="
-        activeTheme === 'dark'
-          ? 'left-0 peer-hover/light:text-button-toggle-active peer-hover/light:bg-button-toggle-inactive peer-hover/light:left-1/2'
-          : 'left-1/2 peer-hover/dark:text-button-toggle-active peer-hover/dark:bg-button-toggle-inactive peer-hover/dark:left-0'
-      "
+      :class="activeTheme === 'dark' ? 'left-0' : 'left-1/2'"
       class="absolute top-0 bottom-1 h-[36px] w-1/2 rounded border border-gray-400 transition-all duration-700 ease-in-out hover:bg-button-toggle-inactive"
     ></span>
   </button>

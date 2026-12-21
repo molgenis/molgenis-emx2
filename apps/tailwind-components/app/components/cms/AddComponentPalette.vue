@@ -113,9 +113,25 @@ const handleDragEvent = (event: DragEvent) => {
           </li>
           <li>
             <DraggableComponent
+              icon="AddChart"
+              componentName="GroupedColumnChart"
+              componentLabel="Grouped column chart"
+              @dragging="handleDragEvent"
+            />
+          </li>
+          <li>
+            <DraggableComponent
               icon="Scoreboard"
               componentName="DataHighlights"
               componentLabel="Data highlight"
+              @dragging="handleDragEvent"
+            />
+          </li>
+          <li>
+            <DraggableComponent
+              icon="PieChart"
+              componentName="PieCharts"
+              componentLabel="Pie chart"
               @dragging="handleDragEvent"
             />
           </li>

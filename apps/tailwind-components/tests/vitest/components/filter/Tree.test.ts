@@ -137,6 +137,66 @@ describe("FilterTree", () => {
       expect(emitted![0][0]).toBeUndefined();
     });
 
+    describe("selecting in a hierarchy", () => {
+      const speciesOptions: CountedOption[] = [
+        {
+          name: "species",
+          count: 1,
+          children: [
+            {
+              name: "mammals",
+              count: 1,
+              children: [
+                { name: "carnivorous mammals", count: 0 },
+                { name: "herbivorous mammals", count: 1 },
+              ],
+            },
+            { name: "birds", count: 0 },
+          ],
+        },
+      ];
+
+      function lastEmittedValue(wrapper: ReturnType<typeof mountTree>) {
+        const emitted = wrapper.emitted("update:modelValue")!;
+        return emitted[emitted.length - 1]![0] as IFilterValue;
+      }
+
+      it("emits only the clicked leaf when its zero-count siblings are hidden", async () => {
+        const wrapper = mountTree(ontologyColumn(), speciesOptions);
+        await wrapper
+          .find('input[id="filter-tree-category-herbivorous mammals-input"]')
+          .trigger("click");
+        expect(lastEmittedValue(wrapper)).toEqual({
+          operator: "equals",
+          value: ["herbivorous mammals"],
+        });
+      });
+
+      it("replaces the selected parent by the remaining children when a child is deselected", async () => {
+        const wrapper = mountTree(
+          ontologyColumn(),
+          [
+            {
+              name: "mammals",
+              count: 3,
+              children: [
+                { name: "carnivorous mammals", count: 2 },
+                { name: "herbivorous mammals", count: 1 },
+              ],
+            },
+          ],
+          { operator: "equals", value: ["mammals"] }
+        );
+        await wrapper
+          .find('input[id="filter-tree-category-herbivorous mammals-input"]')
+          .trigger("click");
+        expect(lastEmittedValue(wrapper)).toEqual({
+          operator: "equals",
+          value: ["carnivorous mammals"],
+        });
+      });
+    });
+
     it("converts children in CountedOption to Tree node children", () => {
       const nested: CountedOption[] = [
         {
@@ -204,14 +264,14 @@ describe("FilterTree", () => {
         columnType: "RADIO",
       } as IColumn;
       const radioOptions: CountedOption[] = [
-        { name: "A, 1", count: 5, keyObject: { id: "A", code: "1" } },
+        { name: "Option A-1", count: 5, keyObject: { id: "A", code: "1" } },
       ];
       const wrapper = mountTree(radioCol, radioOptions, {
         operator: "equals",
         value: [{ id: "A", code: "1" }],
       });
       const checkbox = wrapper.find(
-        'input[id="filter-tree-status-A, 1-input"]'
+        'input[id="filter-tree-status-Option A-1-input"]'
       );
       expect(checkbox.exists()).toBe(true);
       expect((checkbox.element as HTMLInputElement).checked).toBe(true);

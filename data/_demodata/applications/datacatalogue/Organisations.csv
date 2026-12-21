@@ -187,3 +187,4 @@ TestDataSourceID,INSERM,Organisation,,Inserm,,,,test@email.com,,,Researcher,Inse
 TestDataSourceID,AMC,Organisation,,Amsterdam University Medical Centers,,,,test@email.com,,,Data originator,Amsterdam University Medical Centers,https://ror.org/05grdyy37,https://www.amsterdamumc.org,true,
 TestDatabank1,UMCG,Organisation,,University Medical Center Groningen,,Genomics Coordination Center,,test@email.com,,,Data originator,University Medical Center Groningen,https://roridtest.org,https://testwebsite.org,true,false
 TestDatabank2,UMCU,Organisation,,University Medical Center Utrecht,,Julius center,,test@umcu.nl,,,Data originator,University Medical Center Utrecht,https://roridtest.org,https://testwebsite.org,false,false
+molgeniscatalogue,UMCG,Organisation,,University Medical Center Groningen,,Genomics Coordination Center,,info@umcg.nl,,,,University Medical Center Groningen,https://ror.org/03cv38k47,https://www.umcg.nl,true,false

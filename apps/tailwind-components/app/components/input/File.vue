@@ -77,7 +77,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, useTemplateRef } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import type { IInputProps, IFile } from "../../../types/types";
 import BaseIcon from "../BaseIcon.vue";
 
@@ -89,6 +89,12 @@ const selectedFileButton =
 defineProps<IInputProps>();
 
 const emit = defineEmits(["focus", "blur", "error", "update:modelValue"]);
+
+watch(modelValue, (value) => {
+  if (!value && fileInputElem.value) {
+    fileInputElem.value.value = "";
+  }
+});
 
 function resetModelValue() {
   modelValue.value = null;
