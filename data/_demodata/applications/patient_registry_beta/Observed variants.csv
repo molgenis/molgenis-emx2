@@ -1,0 +1,100 @@
+individual,sample,experiment,genomic assembly id,chromosome,start position,stop position,reference allele,alternate allele,variant type,zygosity,read depth,filter
+Case2F,SAMEA10450715,EGAX00002583878,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,68,PASS
+Ind001,Sample0001,EXPIND001,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,37,PASS
+Case6C,SAMEA10450733,EGAX00002583874,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,7,LowQual
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,62,PASS
+Case3C,SAMEA10450723,EGAX00002583871,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,44,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,37,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,41,PASS
+Case3F,SAMEA10450724,EGAX00002583861,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,56,PASS
+Case2M,SAMEA10450716,EGAX00002583876,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,70,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,19,44908684,,T,C,Single Nucleotide Polymorphism,heterozygous,64,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,19,44908822,,C,T,Single Nucleotide Polymorphism,heterozygous,54,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,19,44908822,,C,T,Single Nucleotide Polymorphism,heterozygous,54,PASS
+Case3M,SAMEA10450725,EGAX00002583862,GRCh38,19,44908822,,C,T,Single Nucleotide Polymorphism,heterozygous,51,PASS
+Case2M,SAMEA10450716,EGAX00002583876,GRCh38,19,44908822,,C,T,Single Nucleotide Polymorphism,heterozygous,58,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,7,117559590,,ATCT,A,Deletion,heterozygous,39,PASS
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,7,117559590,,ATCT,A,Deletion,heterozygous,34,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,7,117559590,,ATCT,A,Deletion,heterozygous,55,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,7,117559590,,ATCT,A,Deletion,heterozygous,44,PASS
+Case3C,SAMEA10450723,EGAX00002583871,GRCh38,7,117559590,,ATCT,A,Deletion,heterozygous,66,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,7,117559590,,ATCT,A,Deletion,heterozygous,33,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,17,43057062,,T,TG,Insertion,heterozygous,43,PASS
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,17,43057062,,T,TG,Insertion,heterozygous,39,PASS
+Case2F,SAMEA10450715,EGAX00002583878,GRCh38,17,43057062,,T,TG,Insertion,heterozygous,46,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,13,32340300,,GT,G,Deletion,heterozygous,35,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,13,32340300,,GT,G,Deletion,heterozygous,39,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,11,5227002,,T,A,Single Nucleotide Polymorphism,heterozygous,26,PASS
+Case3M,SAMEA10450725,EGAX00002583862,GRCh38,11,5227002,,T,A,Single Nucleotide Polymorphism,heterozygous,51,PASS
+Case2M,SAMEA10450716,EGAX00002583876,GRCh38,11,5227002,,T,A,Single Nucleotide Polymorphism,heterozygous,37,PASS
+Case4F,SAMEA10450728,EGAX00002583869,GRCh38,11,5227002,,T,A,Single Nucleotide Polymorphism,heterozygous,41,PASS
+Case3F,SAMEA10450724,EGAX00002583861,GRCh38,11,5227002,,T,A,Single Nucleotide Polymorphism,homozygous,41,PASS
+Case2C,SAMEA10450714,EGAX00002583865,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,25,PASS
+Case1C,SAMEA10450712,EGAX00002583867,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,34,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,24,PASS
+Case2F,SAMEA10450715,EGAX00002583878,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,26,PASS
+Case6C,SAMEA10450733,EGAX00002583874,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,51,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,34,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,62,PASS
+Case5F,SAMEA10450732,EGAX00002583877,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,34,PASS
+Case3M,SAMEA10450725,EGAX00002583862,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,36,PASS
+Case1M,SAMEA10450713,EGAX00002583866,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,29,PASS
+Case3F,SAMEA10450724,EGAX00002583861,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,37,PASS
+Case4M,SAMEA10450729,EGAX00002583875,GRCh38,1,11796321,,G,A,Single Nucleotide Polymorphism,heterozygous,25,PASS
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,1,169549811,,C,T,Single Nucleotide Polymorphism,heterozygous,67,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,1,169549811,,C,T,Single Nucleotide Polymorphism,heterozygous,34,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,1,169549811,,C,T,Single Nucleotide Polymorphism,heterozygous,68,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,1,169549811,,C,T,Single Nucleotide Polymorphism,heterozygous,38,PASS
+Case4M,SAMEA10450729,EGAX00002583875,GRCh38,1,169549811,,C,T,Single Nucleotide Polymorphism,heterozygous,70,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,6,26092913,,G,A,Single Nucleotide Polymorphism,heterozygous,26,PASS
+Case3C,SAMEA10450723,EGAX00002583871,GRCh38,6,26092913,,G,A,Single Nucleotide Polymorphism,heterozygous,67,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,6,26092913,,G,A,Single Nucleotide Polymorphism,heterozygous,56,PASS
+Case3M,SAMEA10450725,EGAX00002583862,GRCh38,6,26092913,,G,A,Single Nucleotide Polymorphism,heterozygous,50,PASS
+Case6M,SAMEA10450735,EGAX00002583872,GRCh38,6,26092913,,G,A,Single Nucleotide Polymorphism,heterozygous,49,PASS
+Case4F,SAMEA10450728,EGAX00002583869,GRCh38,6,26092913,,G,A,Single Nucleotide Polymorphism,heterozygous,33,PASS
+Case2F,SAMEA10450715,EGAX00002583878,GRCh38,14,94378610,,C,T,Single Nucleotide Polymorphism,heterozygous,49,PASS
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,14,94378610,,C,T,Single Nucleotide Polymorphism,heterozygous,28,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,14,94378610,,C,T,Single Nucleotide Polymorphism,heterozygous,23,PASS
+Case2C,SAMEA10450714,EGAX00002583865,GRCh38,17,7675088,,C,T,Single Nucleotide Polymorphism,heterozygous,32,PASS
+Case6C,SAMEA10450733,EGAX00002583874,GRCh38,17,7675088,,C,T,Single Nucleotide Polymorphism,heterozygous,20,PASS
+Case1C,SAMEA10450712,EGAX00002583867,GRCh38,7,117559620,,G,A,Single Nucleotide Polymorphism,heterozygous,47,PASS
+Case6C,SAMEA10450733,EGAX00002583874,GRCh38,7,117559620,,G,A,Single Nucleotide Polymorphism,heterozygous,44,PASS
+Case3C,SAMEA10450723,EGAX00002583871,GRCh38,7,117602000,,C,T,Single Nucleotide Polymorphism,heterozygous,46,PASS
+Case3M,SAMEA10450725,EGAX00002583862,GRCh38,7,117602000,,C,T,Single Nucleotide Polymorphism,heterozygous,45,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,17,43093500,,A,G,Single Nucleotide Polymorphism,heterozygous,66,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,17,43093500,,A,G,Single Nucleotide Polymorphism,heterozygous,68,PASS
+Case2C,SAMEA10450714,EGAX00002583865,GRCh38,17,43124100,,CA,C,Deletion,heterozygous,26,PASS
+Case2F,SAMEA10450715,EGAX00002583878,GRCh38,17,43124100,,CA,C,Deletion,heterozygous,63,PASS
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,13,32340555,,C,T,Single Nucleotide Polymorphism,heterozygous,41,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,13,32379000,,A,AT,Insertion,heterozygous,48,PASS
+Case4F,SAMEA10450728,EGAX00002583869,GRCh38,13,32379000,,A,AT,Insertion,heterozygous,19,PASS
+Case4F,SAMEA10450728,EGAX00002583869,GRCh38,2,178562809,,CTTT,C,Deletion,heterozygous,26,PASS
+Case3C,SAMEA10450723,EGAX00002583871,GRCh38,2,178562809,,CTTT,C,Deletion,heterozygous,58,PASS
+Case1M,SAMEA10450713,EGAX00002583866,GRCh38,12,6537120,,C,CAG,Insertion,heterozygous,21,PASS
+Case3F,SAMEA10450724,EGAX00002583861,GRCh38,12,6537120,,C,CAG,Insertion,heterozygous,31,PASS
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,9,35065253,,C,T,Single Nucleotide Polymorphism,heterozygous,58,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,9,35065253,,C,T,Single Nucleotide Polymorphism,heterozygous,41,PASS
+Case2F,SAMEA10450715,EGAX00002583878,GRCh38,20,3201440,,T,G,Single Nucleotide Polymorphism,heterozygous,45,PASS
+Case4C,SAMEA10450726,EGAX00002583868,GRCh38,20,3201440,,T,G,Single Nucleotide Polymorphism,heterozygous,37,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,5,112173917,,C,T,Single Nucleotide Polymorphism,heterozygous,41,PASS
+Case5F,SAMEA10450732,EGAX00002583877,GRCh38,5,112173917,,C,T,Single Nucleotide Polymorphism,heterozygous,36,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,22,19963748,,G,A,Single Nucleotide Polymorphism,heterozygous,65,PASS
+Case2C,SAMEA10450714,EGAX00002583865,GRCh38,22,19963748,,G,A,Single Nucleotide Polymorphism,heterozygous,55,PASS
+Case3C,SAMEA10450723,EGAX00002583871,GRCh38,3,37042337,,G,A,Single Nucleotide Polymorphism,heterozygous,37,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,3,37042337,,G,A,Single Nucleotide Polymorphism,heterozygous,42,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,X,154534434,,G,A,Single Nucleotide Polymorphism,heterozygous,27,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,X,154534434,,G,A,Single Nucleotide Polymorphism,heterozygous,59,PASS
+Case6C,SAMEA10450733,EGAX00002583874,GRCh38,4,88000100,,T,C,Single Nucleotide Polymorphism,heterozygous,57,PASS
+Case5M,SAMEA10450731,EGAX00002583863,GRCh38,4,88000100,,T,C,Single Nucleotide Polymorphism,heterozygous,63,PASS
+Case5C,SAMEA10450730,EGAX00002583873,GRCh38,10,43100200,,A,G,Single Nucleotide Polymorphism,heterozygous,42,PASS
+Case4F,SAMEA10450728,EGAX00002583869,GRCh38,10,43100200,,A,G,Single Nucleotide Polymorphism,heterozygous,49,PASS
+Case6C,SAMEA10450733,EGAX00002583874,GRCh38,15,48700300,,C,G,Single Nucleotide Polymorphism,heterozygous,27,PASS
+Case6F,SAMEA10450734,EGAX00002583864,GRCh38,15,48700300,,C,G,Single Nucleotide Polymorphism,heterozygous,48,PASS
+Case4M,SAMEA10450729,EGAX00002583875,GRCh38,16,2088000,,G,A,Single Nucleotide Polymorphism,heterozygous,58,PASS
+Case1F,SAMEA10450711,EGAX00002583870,GRCh38,16,2088000,,G,A,Single Nucleotide Polymorphism,heterozygous,49,PASS
+Ind001,Sample0001,EXPIND001,GRCh38,8,117000500,,T,C,Single Nucleotide Polymorphism,heterozygous,48,PASS
+Case1C,SAMEA10450712,EGAX00002583867,GRCh38,8,117000500,,T,C,Single Nucleotide Polymorphism,heterozygous,37,PASS
+Case4F,SAMEA10450728,EGAX00002583869,GRCh38,18,3500700,,A,T,Single Nucleotide Polymorphism,heterozygous,23,PASS
+Case1C,SAMEA10450712,EGAX00002583867,GRCh38,18,3500700,,A,T,Single Nucleotide Polymorphism,heterozygous,68,PASS
+Ind002,Sample0002,EXPIND002,GRCh38,21,33000900,,C,T,Single Nucleotide Polymorphism,heterozygous,42,PASS
+Case3C,SAMEA10450723,EGAX00002583871,GRCh38,21,33000900,,C,T,Single Nucleotide Polymorphism,heterozygous,22,PASS

@@ -36,6 +36,8 @@ public class PatientRegistryBetaTest extends TestLoaders {
 
   private static final String BETA_TAG = "Patient registry beta";
   private static final String BETA_FILE = "../../docs/molgenis/patient_registry_beta.csv";
+  private static final Path DEMO_FOLDER = Path.of("../../data/_demodata/applications");
+  private static final String DISEASES = "Disease history";
   private static final String OBSERVED_VARIANTS = "Observed variants";
   private static final String INTERPRETATIONS = "Variant interpretations";
   private static final String INDIVIDUALS = "Individuals";
@@ -171,6 +173,45 @@ public class PatientRegistryBetaTest extends TestLoaders {
     assertFalse(
         schema.getTable(INDIVIDUALS).where(f(ID, EQUALS, "Case1F")).retrieveRows().isEmpty());
     assertNotNull(schema.getTable(OBSERVED_VARIANTS));
+  }
+
+  private static int rowsOf(String folder, String... files) throws IOException {
+    int count = 0;
+    for (String file : files) {
+      File csv = DEMO_FOLDER.resolve(folder).resolve(file + ".csv").toFile();
+      for (Row ignored : CsvTableReader.read(csv)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  @Test
+  void betaDemoData_holdsAboutHundredObservationsAndBothCohortRoles() throws IOException {
+    int observed = schema.getTable(OBSERVED_VARIANTS).retrieveRows().size();
+    assertEquals(rowsOf("patient_registry_beta", OBSERVED_VARIANTS), observed);
+    assertTrue(observed >= 90 && observed <= 110, "observations: " + observed);
+    List<String> roles = new ArrayList<>();
+    for (Row subpopulation : schema.getTable("Subpopulations").retrieveRows()) {
+      roles.add(subpopulation.getString("cohort role"));
+    }
+    assertTrue(roles.contains("case") && roles.contains("control"), roles.toString());
+    assertEquals(
+        rowsOf("patient_registry", DISEASES) + rowsOf("patient_registry_beta", DISEASES),
+        schema.getTable(DISEASES).retrieveRows().size());
+  }
+
+  @Test
+  void registryWithDemoData_loadsAsBefore() throws IOException {
+    assertEquals(
+        rowsOf("patient_registry", INDIVIDUALS),
+        joinSchema.getTable(INDIVIDUALS).retrieveRows().size());
+    assertEquals(
+        rowsOf("patient_registry", "Samples srDNA", "Samples lrGS", "Samples RNA", "Samples OGM"),
+        joinSchema.getTable(SAMPLES).retrieveRows().size());
+    assertEquals(
+        rowsOf("patient_registry", DISEASES), joinSchema.getTable(DISEASES).retrieveRows().size());
+    assertEquals(0, joinSchema.getTable("Subpopulations").retrieveRows().size());
   }
 
   @Test
