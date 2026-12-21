@@ -7,7 +7,6 @@ import { computed, ref, useId } from "vue";
 import type {
   Crumb,
   ITableSettings,
-  sortDirection,
 } from "../../../../../tailwind-components/types/types";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
 import { useRoute, useRouter } from "#app/composables/router";
@@ -43,14 +42,14 @@ definePageMeta({
 });
 
 const currentPage = computed(() => {
-  const queryPageNumber = Number(route.query?.page);
+  const queryPageNumber = Number(route.query?._page);
   return !isNaN(queryPageNumber) && typeof queryPageNumber === "number"
     ? Math.round(queryPageNumber)
     : 1;
 });
 
 const currentPageSize = computed(() => {
-  const queryPageSizeNumber = Number(route.query?.pagesize);
+  const queryPageSizeNumber = Number(route.query?._pagesize);
   if (!constants.PAGE_SIZE_OPTIONS.includes(queryPageSizeNumber)) {
     return constants.PAGE_SIZE_DEFAULT;
   }
@@ -59,24 +58,30 @@ const currentPageSize = computed(() => {
     : constants.PAGE_SIZE_DEFAULT;
 });
 
-const orderbyColumn = computed(() => route.query.orderby as string);
-const orderbyDirection = computed(() =>
-  route.query.order ? (route.query.order as sortDirection) : "ASC"
-);
+const search = computed(() => route.query._search as string);
 
-const search = computed(() => route.query.search as string);
+function sortFromRoute(): ITableSettings["orderby"] {
+  const sort = typeof route.query._sort === "string" ? route.query._sort : "";
+  return sort.startsWith("-")
+    ? { column: sort.slice(1), direction: "DESC" }
+    : { column: sort, direction: "ASC" };
+}
+
+function sortToQuery({ column, direction }: ITableSettings["orderby"]) {
+  if (!column) {
+    return undefined;
+  }
+  return direction === "DESC" ? `-${column}` : column;
+}
 
 function settingsFromRoute(): ITableSettings {
   return {
     page: currentPage.value,
     pageSize: currentPageSize.value,
-    orderby: {
-      column: orderbyColumn.value,
-      direction: orderbyDirection.value,
-    },
+    orderby: sortFromRoute(),
     search: search.value || "",
-    orderedColumns: route.query.columns
-      ? columnOrderFromUrlParam(route.query.columns as string)
+    orderedColumns: route.query._columns
+      ? columnOrderFromUrlParam(route.query._columns as string)
       : undefined,
   };
 }
@@ -98,19 +103,16 @@ const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 function handleSettingsUpdate() {
   const query = {
     ...route.query,
-    orderby: tableSettings.value.orderby.column,
-    order: !tableSettings.value.orderby.column
-      ? undefined
-      : tableSettings.value.orderby.direction,
-    search:
+    _sort: sortToQuery(tableSettings.value.orderby),
+    _search:
       tableSettings.value.search === ""
         ? undefined
         : tableSettings.value.search,
-    page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
-    columns:
+    _page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
+    _columns:
       tableSettings.value.orderedColumns &&
       columnOrderToUrlParam(tableSettings.value.orderedColumns),
-    pagesize:
+    _pagesize:
       tableSettings.value.pageSize === constants.PAGE_SIZE_DEFAULT
         ? undefined
         : tableSettings.value.pageSize,
