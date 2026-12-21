@@ -3,6 +3,7 @@ package org.molgenis.emx2.beaconv2;
 import static java.util.Objects.requireNonNull;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,9 +37,9 @@ import org.slf4j.LoggerFactory;
  * rights of the caller on every table that the question reads. The counts that the caller sees are
  * counted under the caller's own role, so Range and Aggregator round them as everywhere.
  */
-final class CountsQuery {
+public final class CountsQuery {
 
-  static final String OBSERVED = "Observed variants";
+  public static final String OBSERVED = "Observed variants";
   private static final String INDIVIDUALS = "Individuals";
   private static final String SAMPLES = "Samples";
   private static final String RESOURCES = "Resources";
@@ -86,7 +87,7 @@ final class CountsQuery {
     this.question = requireNonNull(question);
   }
 
-  static boolean isBeta(Schema schema) {
+  public static boolean isBeta(Schema schema) {
     return schema.getTable(OBSERVED) != null;
   }
 
@@ -111,7 +112,8 @@ final class CountsQuery {
   }
 
   /** What stops the caller from counting this table, if anything. */
-  static Optional<String> rightsProblem(Schema schema, TableMetadata metadata, boolean existsOnly) {
+  public static Optional<String> rightsProblem(
+      Schema schema, TableMetadata metadata, boolean existsOnly) {
     String name = metadata.getTableName();
     if (PermissionEvaluator.isRowLevelRestricted(schema, metadata)) {
       return Optional.of("your role is limited to some rows of table '" + name + "'");
@@ -182,7 +184,11 @@ final class CountsQuery {
   }
 
   Matches read() {
-    String sql = sql();
+    return matches(readAsAdmin(schema, sql(), parameters));
+  }
+
+  /** Runs a counting query as admin, which is safe after the caller's rights have been checked. */
+  public static List<Row> readAsAdmin(Schema schema, String sql, Map<String, Object> parameters) {
     Database database = schema.getDatabase();
     String schemaName = schema.getName();
     AtomicReference<List<Row>> rows = new AtomicReference<>(List.of());
@@ -199,7 +205,7 @@ final class CountsQuery {
           }
           tx.setActiveUser(activeUser);
         });
-    return matches(rows.get());
+    return rows.get();
   }
 
   private static Matches matches(List<Row> rows) {
@@ -232,19 +238,29 @@ final class CountsQuery {
    * either away, so it is rounded up as for Range unless every match is in the largest dataset.
    */
   int total(Matches matches) {
-    AggregateLevel level = weakestLevel();
-    int largest = matches.byDataset().values().stream().mapToInt(List::size).max().orElse(0);
+    List<Integer> sizes = matches.byDataset().values().stream().map(List::size).toList();
+    return total(weakestLevel(), sizes, matches.all().size());
+  }
+
+  /** The same rule for a count of {@code all} that sits in datasets of the given sizes. */
+  public static int total(AggregateLevel level, Collection<Integer> datasetSizes, int all) {
+    int largest = datasetSizes.stream().mapToInt(Integer::intValue).max().orElse(0);
     boolean hidesADataset =
         level == AggregateLevel.AGGREGATOR
-            && (matches.byDataset().values().stream()
-                    .anyMatch(ids -> ids.size() < AggregateLevel.AGGREGATE_COUNT_THRESHOLD)
-                || matches.all().size() != largest);
-    return (hidesADataset ? AggregateLevel.RANGE : level).round(matches.all().size());
+            && (datasetSizes.stream()
+                    .anyMatch(size -> size < AggregateLevel.AGGREGATE_COUNT_THRESHOLD)
+                || all != largest);
+    return (hidesADataset ? AggregateLevel.RANGE : level).round(all);
   }
 
   private AggregateLevel weakestLevel() {
+    return weakestLevel(schema, tablesRead());
+  }
+
+  /** The weakest level of the caller on the given tables. */
+  public static AggregateLevel weakestLevel(Schema schema, Collection<String> tables) {
     List<AggregateLevel> levels = new ArrayList<>();
-    for (String name : tablesRead()) {
+    for (String name : tables) {
       levels.add(
           PermissionEvaluator.getAggregateLevel(schema, schema.getTable(name).getMetadata()));
     }
@@ -328,22 +344,44 @@ final class CountsQuery {
   }
 
   private String failedCondition() {
-    return question.includeFiltered()
+    return failedCondition(question.includeFiltered());
+  }
+
+  private static String failedCondition(boolean includeFiltered) {
+    return includeFiltered
         ? ""
         : " AND (o.\"filter\" IS NULL OR o.\"filter\" = '' OR o.\"filter\" = 'PASS')";
   }
 
   private String observations(Variant variant) {
-    parameters.put("chromosome", variant.chromosome());
-    parameters.put("position", variant.position());
-    parameters.put("ref", variant.ref());
-    parameters.put("alt", variant.alt());
-    parameters.put("grch38", GRCH38);
-    return ("obs(person, sample) AS (SELECT DISTINCT o.\"individual\", o.\"sample\" FROM %s o"
-            + " WHERE o.\"chromosome\" = ${chromosome} AND o.\"start position\" = ${position:long}"
-            + " AND o.\"reference allele\" = ${ref} AND o.\"alternate allele\" = ${alt}"
-            + " AND o.\"genomic assembly id\" ~ ${grch38}%s)")
-        .formatted(quote(root(OBSERVED)), failedCondition());
+    return "obs(person, sample) AS (SELECT DISTINCT o.\"individual\", o.\"sample\" FROM %s o WHERE %s%s)"
+        .formatted(
+            quote(root(schema, OBSERVED)), sameVariant(variant, "", parameters), failedCondition());
+  }
+
+  /**
+   * The people with an observation of the variant that did not fail, as rows with the column id.
+   * The names of the parameters end in {@code key}, so a query can hold several variants.
+   */
+  public static String carriers(
+      Schema schema, Variant variant, String key, Map<String, Object> parameters) {
+    return "SELECT o.\"individual\" AS id FROM %s o WHERE %s%s"
+        .formatted(
+            quote(root(schema, OBSERVED)),
+            sameVariant(variant, key, parameters),
+            failedCondition(false));
+  }
+
+  private static String sameVariant(Variant variant, String key, Map<String, Object> parameters) {
+    parameters.put("chromosome" + key, variant.chromosome());
+    parameters.put("position" + key, variant.position());
+    parameters.put("ref" + key, variant.ref());
+    parameters.put("alt" + key, variant.alt());
+    parameters.put("grch38" + key, GRCH38);
+    return ("o.\"chromosome\" = ${chromosome%1$s} AND o.\"start position\" = ${position%1$s:long}"
+            + " AND o.\"reference allele\" = ${ref%1$s} AND o.\"alternate allele\" = ${alt%1$s}"
+            + " AND o.\"genomic assembly id\" ~ ${grch38%1$s}")
+        .formatted(key);
   }
 
   private String candidates() {
@@ -401,6 +439,10 @@ final class CountsQuery {
   }
 
   private String root(String table) {
+    return root(schema, table);
+  }
+
+  private static String root(Schema schema, String table) {
     return schema.getTable(table).getMetadata().getRootTable().getTableName();
   }
 
