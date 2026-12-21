@@ -55,13 +55,13 @@ class Transform:
 
         if bool(set(self.profile) & {'CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE'}):
             settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_cohortstaging',
-                                                  'molgenis.csv')
+                                                  'molgenis_settings.csv')
         elif 'RWEStaging' in self.profile:
             settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_rwestaging',
-                                                                                 'molgenis.csv')
+                                                                                 'molgenis_settings.csv')
         elif 'NetworksStaging' in self.profile:
             settings_path = Path().cwd().joinpath('..', '..', '..', '_settings', 'datacatalogue_networkstaging',
-                                                  'molgenis.csv')
+                                                  'molgenis_settings.csv')
 
         if bool(set(self.profile) & {'CohortsStaging', 'UMCUCohorts', 'UMCGCohortsStaging', 'INTEGRATE', 'RWEStaging',
                             'NetworksStaging'}):
