@@ -10,12 +10,17 @@ import static org.molgenis.emx2.graphql.GraphqlExecutor.convertExecutionResultTo
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
@@ -989,30 +994,56 @@ class TestGraphqlCube {
   }
 
   @Test
-  void cubeThatTimesOut_namesTheLimitOfTheTimeoutArgument() {
-    MolgenisException exception =
-        assertThrows(
-            MolgenisException.class,
-            () ->
-                database.tx(
-                    tx -> {
-                      ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
-                      try {
-                        execute(
-                            new GraphqlExecutor(tx.getSchema(SCHEMA_NAME)),
-                            "{Patients_cube(timeout:2){_count}}");
-                      } catch (IOException e) {
-                        throw new UncheckedIOException(e);
-                      }
-                    }));
-    assertTrue(
-        exception.getMessage().contains("did not finish within 2 seconds"), exception.getMessage());
-    assertTrue(
-        exception
-            .getMessage()
-            .contains("A Manager of the schema or an admin can run the cube with a longer time"),
-        exception.getMessage());
-    assertTrue(exception.getMessage().contains("maximum of 600 seconds"), exception.getMessage());
+  void cubeThatTimesOut_namesTheLimitOfTheTimeoutArgument() throws Exception {
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService holder = Executors.newSingleThreadExecutor()) {
+      Future<?> held =
+          holder.submit(
+              () ->
+                  database.tx(
+                      tx -> {
+                        ((SqlDatabase) tx)
+                            .getJooq()
+                            .execute(
+                                "LOCK TABLE {0} IN ACCESS EXCLUSIVE MODE",
+                                DSL.table(DSL.name(SCHEMA_NAME, "Patients")));
+                        locked.countDown();
+                        awaitRelease(release);
+                      }));
+      try {
+        assertTrue(locked.await(30, TimeUnit.SECONDS));
+        MolgenisException exception =
+            assertThrows(
+                MolgenisException.class,
+                () ->
+                    execute(
+                        new GraphqlExecutor(database.getSchema(SCHEMA_NAME)),
+                        "{Patients_cube(timeout:2){_count}}"));
+        assertTrue(
+            exception.getMessage().contains("did not finish within 2 seconds"),
+            exception.getMessage());
+        assertTrue(
+            exception
+                .getMessage()
+                .contains(
+                    "A Manager of the schema or an admin can run the cube with a longer time"),
+            exception.getMessage());
+        assertTrue(
+            exception.getMessage().contains("maximum of 600 seconds"), exception.getMessage());
+      } finally {
+        release.countDown();
+        held.get(30, TimeUnit.SECONDS);
+      }
+    }
+  }
+
+  private static void awaitRelease(CountDownLatch release) {
+    try {
+      release.await(30, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   @Test
