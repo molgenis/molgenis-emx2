@@ -45,9 +45,9 @@
       >
         <Checkbox
           id="select-all-columns"
-          :model-value="allColumnsSelected"
+          :modelValue="allColumnsSelected"
           :indeterminate="someColumnsSelected"
-          @update:model-value="toggleAllColumns"
+          @update:modelValue="toggleAllColumns"
         />
         <span>{{ allColumnsSelected ? "Deselect all" : "Select all" }}</span>
       </InputLabel>
