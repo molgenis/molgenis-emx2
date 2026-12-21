@@ -1,0 +1,443 @@
+import { describe, expect, it } from "vitest";
+import {
+  addTable,
+  applyTableRename,
+  columnDefinition,
+  columnNameError,
+  extendableTableNames,
+  findLocalRootTable,
+  insertColumn,
+  isColumnOwnerDropped,
+  isCrossSchemaSubclass,
+  isRootTable,
+  moveColumn,
+  parentTableOptions,
+  parseLocales,
+  refBackCandidates,
+  resolveInheritName,
+  tableNameError,
+  toEditorSchema,
+  toggleDropColumn,
+  toggleDropTable,
+  toInheritSchemaName,
+  toSaveTables,
+  updateTable,
+  type IEditorColumn,
+  type IEditorSchema,
+  type IEditorTable,
+} from "../../app/util/schemaEditorUtils";
+
+const SCHEMA_NAME = "hospitalSchema";
+
+function column(
+  name: string,
+  table: string,
+  extra: Partial<IEditorColumn> = {}
+): IEditorColumn {
+  return { name, table, columnType: "STRING", oldName: name, ...extra };
+}
+
+function hospitalSchema(): IEditorSchema {
+  return toEditorSchema({
+    name: SCHEMA_NAME,
+    tables: [
+      {
+        name: "Hospital",
+        tableType: "DATA",
+        columns: [
+          column("name", "Hospital", { key: 1, position: 1 }),
+          column("city", "Hospital", { position: 2 }),
+          column("mg_draft", "Hospital", { position: 3 }),
+        ],
+      },
+      {
+        name: "Patient",
+        tableType: "DATA",
+        columns: [
+          column("id", "Patient", { key: 1, position: 1 }),
+          column("hospital", "Patient", {
+            columnType: "REF",
+            refTableName: "Hospital",
+            position: 3,
+          }),
+          column("name", "Patient", { position: 2 }),
+        ],
+      },
+      {
+        name: "Inpatient",
+        tableType: "DATA",
+        inheritName: "Patient",
+        columns: [
+          column("id", "Patient", { inherited: true, position: 1 }),
+          column("ward", "Inpatient", { position: 4 }),
+        ],
+      },
+      {
+        name: "Diagnoses",
+        tableType: "ONTOLOGIES",
+        columns: [column("name", "Diagnoses")],
+      },
+    ],
+  });
+}
+
+function patientTable(schema: IEditorSchema): IEditorTable {
+  return schema.tables.find((table) => table.name === "Patient")!;
+}
+
+describe("loading a schema into the editor", () => {
+  it("lists only root tables, with their subclasses nested", () => {
+    const schema = hospitalSchema();
+    expect(schema.tables.map((table) => table.name)).toEqual([
+      "Hospital",
+      "Patient",
+    ]);
+    expect(patientTable(schema).subclasses?.map((sub) => sub.name)).toEqual([
+      "Inpatient",
+    ]);
+  });
+
+  it("moves subclass columns into the root table, sorted by position", () => {
+    const schema = hospitalSchema();
+    expect(patientTable(schema).columns.map((col) => col.name)).toEqual([
+      "id",
+      "name",
+      "hospital",
+      "ward",
+    ]);
+  });
+
+  it("drops system and inherited columns", () => {
+    const schema = hospitalSchema();
+    expect(schema.tables[0]!.columns.map((col) => col.name)).toEqual([
+      "name",
+      "city",
+    ]);
+  });
+
+  it("separates ontologies from data tables", () => {
+    expect(hospitalSchema().ontologies.map((table) => table.name)).toEqual([
+      "Diagnoses",
+    ]);
+  });
+
+  it("keeps a cross schema subclass as a root table", () => {
+    const schema = toEditorSchema({
+      name: SCHEMA_NAME,
+      tables: [
+        {
+          name: "Doctor",
+          inheritName: "Person",
+          inheritSchemaName: "otherSchema",
+          columns: [],
+        },
+      ],
+    });
+    expect(schema.tables.map((table) => table.name)).toEqual(["Doctor"]);
+  });
+});
+
+describe("saving the editor schema", () => {
+  it("sends subclasses as tables of their own with their own columns", () => {
+    const payload = toSaveTables(hospitalSchema());
+    expect(payload.map((table) => table.name)).toEqual([
+      "Hospital",
+      "Patient",
+      "Inpatient",
+      "Diagnoses",
+    ]);
+    expect(payload[2]!.columns.map((col) => col.name)).toEqual(["ward"]);
+    expect(payload[1]!.subclasses).toBeUndefined();
+  });
+
+  it("does not change the schema being edited", () => {
+    const schema = hospitalSchema();
+    toSaveTables(schema);
+    expect(patientTable(schema).columns).toHaveLength(4);
+    expect(patientTable(schema).subclasses).toHaveLength(1);
+  });
+
+  it("trims allowed values of enum columns and drops blanks", () => {
+    const schema = hospitalSchema();
+    schema.tables[0]!.columns.push(
+      column("level", "Hospital", {
+        columnType: "ENUM",
+        allowedValues: [" low ", "", "  ", "high"],
+      }),
+      column("beds", "Hospital", { columnType: "INT", allowedValues: ["x"] })
+    );
+    const [hospital] = toSaveTables(schema);
+    expect(hospital!.columns[2]!.allowedValues).toEqual(["low", "high"]);
+    expect("allowedValues" in hospital!.columns[3]!).toBe(false);
+  });
+
+  it("sends emptied semantics as an empty list", () => {
+    const schema = hospitalSchema();
+    schema.tables[0]!.semantics = [""];
+    schema.tables[0]!.columns[0]!.semantics = [" ", " schema:name "];
+    const [hospital] = toSaveTables(schema);
+    expect(hospital!.semantics).toEqual([]);
+    expect(hospital!.columns[0]!.semantics).toEqual(["schema:name"]);
+  });
+
+  it("does not send computed fields", () => {
+    const schema = hospitalSchema();
+    schema.tables[0]!.columns[0]!.inherited = false;
+    const [hospital] = toSaveTables(schema);
+    expect("inherited" in hospital!.columns[0]!).toBe(false);
+  });
+});
+
+describe("renaming tables", () => {
+  it("retags the columns and subclasses of a renamed root table", () => {
+    const schema = hospitalSchema();
+    const patient = patientTable(schema);
+    updateTable(schema, patient, { ...patient, name: "Person" });
+    expect(patient.columns.map((col) => col.table)).toEqual([
+      "Person",
+      "Person",
+      "Person",
+      "Inpatient",
+    ]);
+    expect(patient.subclasses![0]!.inheritName).toBe("Person");
+    expect(patient.oldName).toBe("Patient");
+  });
+
+  it("retags only the columns of a renamed subclass", () => {
+    const schema = hospitalSchema();
+    const inpatient = patientTable(schema).subclasses![0]!;
+    updateTable(schema, inpatient, { ...inpatient, name: "Admitted" });
+    expect(patientTable(schema).columns.map((col) => col.table)).toEqual([
+      "Patient",
+      "Patient",
+      "Patient",
+      "Admitted",
+    ]);
+    expect(toSaveTables(schema)[2]!.columns.map((col) => col.name)).toEqual([
+      "ward",
+    ]);
+  });
+
+  it("leaves columns alone when the name is kept", () => {
+    const table: IEditorTable = {
+      name: "Patient",
+      columns: [column("id", "Patient")],
+    };
+    applyTableRename(table, "Patient", "Patient");
+    expect(table.columns[0]!.table).toBe("Patient");
+  });
+});
+
+describe("adding and deleting tables", () => {
+  it("adds a table that extends a local table to that root table", () => {
+    const schema = hospitalSchema();
+    addTable(schema, {
+      name: "Outpatient",
+      inheritName: "Inpatient",
+      columns: [],
+    });
+    expect(
+      patientTable(schema).subclasses!.map((subclass) => subclass.name)
+    ).toEqual(["Outpatient", "Inpatient"]);
+  });
+
+  it("adds a table without a local parent as a root table", () => {
+    const schema = hospitalSchema();
+    addTable(schema, { name: "Doctor", columns: [] });
+    expect(schema.tables.map((table) => table.name)).toContain("Doctor");
+  });
+
+  it("marks a saved table for deletion and can undo that", () => {
+    const schema = hospitalSchema();
+    const hospital = schema.tables[0]!;
+    toggleDropTable(schema, hospital);
+    expect(hospital.drop).toBe(true);
+    toggleDropTable(schema, hospital);
+    expect("drop" in hospital).toBe(false);
+  });
+
+  it("removes a new subclass together with its columns", () => {
+    const schema = hospitalSchema();
+    const patient = patientTable(schema);
+    addTable(schema, {
+      name: "Outpatient",
+      inheritName: "Patient",
+      columns: [],
+    });
+    insertColumn(
+      patient,
+      4,
+      column("clinic", "Outpatient", { oldName: undefined })
+    );
+    toggleDropTable(schema, patient.subclasses![0]!);
+    expect(patient.subclasses!.map((subclass) => subclass.name)).toEqual([
+      "Inpatient",
+    ]);
+    expect(patient.columns.map((col) => col.name)).not.toContain("clinic");
+  });
+
+  it("drops the columns of a subclass marked for deletion", () => {
+    const schema = hospitalSchema();
+    const patient = patientTable(schema);
+    toggleDropTable(schema, patient.subclasses![0]!);
+    expect(isColumnOwnerDropped(patient, patient.columns[3]!)).toBe(true);
+    expect(isColumnOwnerDropped(patient, patient.columns[0]!)).toBe(false);
+  });
+
+  it("marks a saved ontology for deletion", () => {
+    const schema = hospitalSchema();
+    toggleDropTable(schema, schema.ontologies[0]!);
+    expect(schema.ontologies[0]!.drop).toBe(true);
+  });
+});
+
+describe("editing columns", () => {
+  it("inserts a column and renumbers the positions", () => {
+    const schema = hospitalSchema();
+    const hospital = schema.tables[0]!;
+    insertColumn(hospital, 1, column("country", "Hospital"));
+    expect(hospital.columns.map((col) => [col.name, col.position])).toEqual([
+      ["name", 1],
+      ["country", 2],
+      ["city", 3],
+    ]);
+  });
+
+  it("moves a column and ignores moves past the ends", () => {
+    const schema = hospitalSchema();
+    const hospital = schema.tables[0]!;
+    moveColumn(hospital, 1, 0);
+    expect(hospital.columns.map((col) => col.name)).toEqual(["city", "name"]);
+    moveColumn(hospital, 0, -1);
+    expect(hospital.columns.map((col) => col.name)).toEqual(["city", "name"]);
+  });
+
+  it("removes a new column but marks a saved column for deletion", () => {
+    const schema = hospitalSchema();
+    const hospital = schema.tables[0]!;
+    const newColumn = column("country", "Hospital", { oldName: undefined });
+    insertColumn(hospital, 2, newColumn);
+    toggleDropColumn(hospital, newColumn);
+    expect(hospital.columns.map((col) => col.name)).toEqual(["name", "city"]);
+    toggleDropColumn(hospital, hospital.columns[1]!);
+    expect(hospital.columns[1]!.drop).toBe(true);
+  });
+});
+
+describe("validating names", () => {
+  it("requires a valid and unique table name", () => {
+    const schema = hospitalSchema();
+    expect(tableNameError(schema, "", undefined)).toBeDefined();
+    expect(tableNameError(schema, "Bad _name", undefined)).toBeDefined();
+    expect(tableNameError(schema, "Inpatient", undefined)).toMatch(/unique/);
+    expect(tableNameError(schema, "Diagnoses", undefined)).toMatch(/unique/);
+    expect(tableNameError(schema, "Patient", "Patient")).toBeUndefined();
+    expect(tableNameError(schema, "Doctor", undefined)).toBeUndefined();
+  });
+
+  it("requires a column name that is unique within the root table", () => {
+    const patient = patientTable(hospitalSchema());
+    expect(columnNameError(patient, "", undefined)).toBe("Name is required");
+    expect(columnNameError(patient, "ward", undefined)).toMatch(/unique/);
+    expect(columnNameError(patient, "ward", "ward")).toBeUndefined();
+    expect(columnNameError(patient, "birthDate", undefined)).toBeUndefined();
+  });
+});
+
+describe("inheritance across schemas", () => {
+  it("only names another schema as the parent schema", () => {
+    expect(toInheritSchemaName(SCHEMA_NAME, SCHEMA_NAME)).toBeUndefined();
+    expect(toInheritSchemaName(null, SCHEMA_NAME)).toBeUndefined();
+    expect(toInheritSchemaName("otherSchema", SCHEMA_NAME)).toBe("otherSchema");
+  });
+
+  it("treats a self qualified subclass as a local subclass", () => {
+    const table: IEditorTable = {
+      name: "Inpatient",
+      inheritName: "Patient",
+      inheritSchemaName: SCHEMA_NAME,
+      columns: [],
+    };
+    expect(isCrossSchemaSubclass(table, SCHEMA_NAME)).toBe(false);
+    expect(isRootTable(table, SCHEMA_NAME)).toBe(false);
+    const schema = hospitalSchema();
+    expect(findLocalRootTable(schema, table)).toBe(patientTable(schema));
+  });
+
+  it("never attaches a cross schema child to a same named local table", () => {
+    expect(
+      findLocalRootTable(hospitalSchema(), {
+        name: "Doctor",
+        inheritName: "Patient",
+        inheritSchemaName: "otherSchema",
+        columns: [],
+      })
+    ).toBeUndefined();
+  });
+
+  it("offers data tables and subclasses that are not deleted as parents", () => {
+    const schema = hospitalSchema();
+    schema.tables[0]!.drop = true;
+    expect(extendableTableNames(schema.tables)).toEqual([
+      "Patient",
+      "Inpatient",
+    ]);
+  });
+
+  it("offers the root table and sibling subclasses as subclass parents", () => {
+    const root: IEditorTable = {
+      name: "Patient",
+      columns: [],
+      subclasses: [
+        { name: "Inpatient", inheritName: "Patient", columns: [] },
+        { name: "IcuPatient", inheritName: "Inpatient", columns: [] },
+      ],
+    };
+    const options = parentTableOptions(root, "IcuPatient");
+    expect(options).toEqual(["Patient", "Inpatient"]);
+    expect(resolveInheritName("Inpatient", options)).toBe("Inpatient");
+    expect(resolveInheritName("Removed", options)).toBe("Patient");
+    expect(resolveInheritName(undefined, options)).toBe("Patient");
+  });
+});
+
+describe("describing a column", () => {
+  it("summarises the key, reference and constraints", () => {
+    expect(
+      columnDefinition(
+        column("hospital", "Patient", {
+          key: 2,
+          columnType: "REF",
+          refSchemaName: "otherSchema",
+          refTableName: "Hospital",
+          required: "true",
+          refLabel: "${name}",
+        })
+      )
+    ).toBe("key=2 ref(otherSchema.Hospital) required refLabel='${name}'");
+  });
+
+  it("shows a conditional required expression", () => {
+    expect(
+      columnDefinition(column("ward", "Inpatient", { required: "age > 18" }))
+    ).toBe("string required='age > 18'");
+  });
+});
+
+describe("refback candidates", () => {
+  it("lists columns of the referred table and its parents that point back", () => {
+    const schema = hospitalSchema();
+    expect(refBackCandidates(schema.tables, "Inpatient", ["Hospital"])).toEqual(
+      ["hospital"]
+    );
+    expect(refBackCandidates(schema.tables, "Patient", ["Doctor"])).toEqual([]);
+  });
+});
+
+describe("parsing the locales setting", () => {
+  it("falls back to english for a missing or broken setting", () => {
+    expect(parseLocales(undefined)).toEqual(["en"]);
+    expect(parseLocales("not json")).toEqual(["en"]);
+    expect(parseLocales('["en","nl"]')).toEqual(["en", "nl"]);
+  });
+});

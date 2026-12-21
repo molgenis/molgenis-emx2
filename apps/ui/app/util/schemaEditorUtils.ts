@@ -1,0 +1,699 @@
+export interface ILocalizedValue {
+  locale: string;
+  value: string;
+}
+
+export interface IEditorColumn {
+  name: string;
+  table: string;
+  columnType: string;
+  oldName?: string;
+  drop?: boolean;
+  position?: number;
+  key?: number;
+  labels?: ILocalizedValue[];
+  descriptions?: ILocalizedValue[];
+  semantics?: string[];
+  refSchemaName?: string;
+  refTableName?: string;
+  refLinkName?: string;
+  refBackName?: string;
+  refLabel?: string;
+  required?: string | boolean;
+  readonly?: string | boolean;
+  defaultValue?: string;
+  validation?: string;
+  visible?: string;
+  computed?: string;
+  formLabel?: string;
+  cascadeDelete?: boolean;
+  allowedValues?: string[];
+  inherited?: boolean;
+}
+
+export interface IEditorTable {
+  name: string;
+  oldName?: string;
+  drop?: boolean;
+  tableType?: string;
+  inheritName?: string;
+  inheritSchemaName?: string;
+  labels?: ILocalizedValue[];
+  descriptions?: ILocalizedValue[];
+  semantics?: string[];
+  columns: IEditorColumn[];
+  subclasses?: IEditorTable[];
+}
+
+export interface IEditorSchema {
+  name: string;
+  tables: IEditorTable[];
+  ontologies: IEditorTable[];
+}
+
+export interface ISchemaResponse {
+  name: string;
+  tables?: IEditorTable[] | null;
+}
+
+export const COLUMN_TYPES = [
+  "AUTO_ID",
+  "BOOL",
+  "BOOL_ARRAY",
+  "CHECKBOX",
+  "DATE",
+  "DATE_ARRAY",
+  "DATETIME",
+  "DATETIME_ARRAY",
+  "DECIMAL",
+  "DECIMAL_ARRAY",
+  "EMAIL",
+  "EMAIL_ARRAY",
+  "ENUM",
+  "ENUM_ARRAY",
+  "FILE",
+  "HEADING",
+  "HYPERLINK",
+  "HYPERLINK_ARRAY",
+  "INT",
+  "INT_ARRAY",
+  "JSON",
+  "LONG",
+  "LONG_ARRAY",
+  "MULTISELECT",
+  "NON_NEGATIVE_INT",
+  "NON_NEGATIVE_INT_ARRAY",
+  "ONTOLOGY",
+  "ONTOLOGY_ARRAY",
+  "PERIOD",
+  "PERIOD_ARRAY",
+  "RADIO",
+  "REF",
+  "REF_ARRAY",
+  "REFBACK",
+  "SELECT",
+  "STRING",
+  "STRING_ARRAY",
+  "TEXT",
+  "TEXT_ARRAY",
+  "UUID",
+  "UUID_ARRAY",
+] as const;
+
+export const REF_COLUMN_TYPES = [
+  "REF",
+  "REF_ARRAY",
+  "REFBACK",
+  "RADIO",
+  "CHECKBOX",
+  "SELECT",
+  "MULTISELECT",
+  "ONTOLOGY",
+  "ONTOLOGY_ARRAY",
+];
+export const ONTOLOGY_COLUMN_TYPES = ["ONTOLOGY", "ONTOLOGY_ARRAY"];
+export const ENUM_COLUMN_TYPES = ["ENUM", "ENUM_ARRAY"];
+export const CASCADE_DELETE_COLUMN_TYPES = ["REF", "SELECT", "RADIO"];
+export const REF_LINK_COLUMN_TYPES = ["REF", "REF_ARRAY"];
+const REF_LINK_CANDIDATE_TYPES = [
+  "REF",
+  "REF_ARRAY",
+  "RADIO",
+  "SELECT",
+  "MULTISELECT",
+  "CHECKBOX",
+];
+
+const TABLE_NAME_REGEX = /^(?!.* _|.*_ )[a-zA-Z][a-zA-Z0-9 _]{0,30}$/;
+const COLUMN_NAME_REGEX = /^(?!.* _|.*_ )[a-zA-Z][a-zA-Z0-9 _]{0,62}$/;
+const COMPUTED_FIELDS = ["inherited"] as const;
+
+export const SCHEMA_EDITOR_QUERY = `{
+  _session { schemas }
+  _settings(keys: ["locales"]) { key value }
+  _schema {
+    name
+    tables {
+      name tableType inheritName inheritSchemaName semantics
+      labels { locale value }
+      descriptions { locale value }
+      columns {
+        name table position columnType inherited key
+        refSchemaName refTableName refLinkName refBackName refLabel
+        required readonly defaultValue semantics validation visible computed
+        formLabel cascadeDelete allowedValues
+        labels { locale value }
+        descriptions { locale value }
+      }
+    }
+  }
+}`;
+
+export const REF_SCHEMA_QUERY = `{
+  _schema {
+    name
+    tables {
+      name tableType inheritName
+      columns { name refTableName }
+    }
+  }
+}`;
+
+export const SAVE_SCHEMA_MUTATION = `mutation change($tables: [MolgenisTableInput]) {
+  change(tables: $tables) { message }
+}`;
+
+export function cloneDeep<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+
+export function toInheritSchemaName(
+  selectedSchemaName: string | null | undefined,
+  currentSchemaName: string
+): string | undefined {
+  if (!selectedSchemaName || selectedSchemaName === currentSchemaName) {
+    return undefined;
+  }
+  return selectedSchemaName;
+}
+
+export function isCrossSchemaSubclass(
+  table: IEditorTable,
+  currentSchemaName: string
+): boolean {
+  return (
+    Boolean(table.inheritName) &&
+    Boolean(toInheritSchemaName(table.inheritSchemaName, currentSchemaName))
+  );
+}
+
+export function isRootTable(
+  table: IEditorTable,
+  currentSchemaName: string
+): boolean {
+  return !table.inheritName || isCrossSchemaSubclass(table, currentSchemaName);
+}
+
+export function withSubclasses(rootTable: IEditorTable): IEditorTable[] {
+  return [rootTable, ...(rootTable.subclasses ?? [])];
+}
+
+export function toEditorSchema(response: ISchemaResponse): IEditorSchema {
+  const allTables = cloneDeep(response.tables ?? []);
+  const dataTables = allTables
+    .filter((table) => table.tableType !== "ONTOLOGIES")
+    .map(
+      (table): IEditorTable => ({
+        ...table,
+        oldName: table.name,
+        columns: (table.columns ?? [])
+          .filter((column) => !column.name.startsWith("mg_"))
+          .filter((column) => !column.inherited)
+          .map((column) => ({ ...column, oldName: column.name })),
+      })
+    );
+  const ontologies = allTables
+    .filter((table) => table.tableType === "ONTOLOGIES")
+    .map(
+      (table): IEditorTable => ({
+        ...table,
+        oldName: table.name,
+        columns: table.columns ?? [],
+      })
+    );
+
+  const rootTables = dataTables.filter((table) =>
+    isRootTable(table, response.name)
+  );
+  rootTables.forEach((rootTable) => {
+    const subclasses = subclassesOf(dataTables, rootTable.name, response.name);
+    subclasses.forEach((subclass) => {
+      rootTable.columns.push(...subclass.columns);
+      subclass.columns = [];
+    });
+    if (subclasses.length) {
+      rootTable.subclasses = subclasses;
+    }
+    rootTable.columns.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  });
+  return { name: response.name, tables: rootTables, ontologies };
+}
+
+function subclassesOf(
+  tables: IEditorTable[],
+  tableName: string,
+  schemaName: string
+): IEditorTable[] {
+  const children = tables.filter(
+    (table) =>
+      table.inheritName === tableName &&
+      !isCrossSchemaSubclass(table, schemaName)
+  );
+  return children.concat(
+    children.flatMap((child) => subclassesOf(tables, child.name, schemaName))
+  );
+}
+
+export function findLocalRootTable(
+  schema: IEditorSchema,
+  table: IEditorTable
+): IEditorTable | undefined {
+  if (isRootTable(table, schema.name)) {
+    return undefined;
+  }
+  return schema.tables.find((candidate) =>
+    withSubclasses(candidate).some((owner) => owner.name === table.inheritName)
+  );
+}
+
+export function findRootTable(
+  tables: IEditorTable[],
+  tableName: string | undefined
+): IEditorTable | undefined {
+  if (tableName === undefined) {
+    return undefined;
+  }
+  return tables.find((table) =>
+    withSubclasses(table).some((owner) => owner.name === tableName)
+  );
+}
+
+export function parentTableOptions(
+  rootTable: IEditorTable,
+  tableName: string | undefined
+): string[] {
+  const siblingNames = (rootTable.subclasses ?? [])
+    .map((subclass) => subclass.name)
+    .filter((name) => name !== tableName);
+  return [rootTable.name, ...siblingNames];
+}
+
+export function resolveInheritName(
+  currentInheritName: string | undefined,
+  options: string[]
+): string | undefined {
+  return options.includes(currentInheritName ?? "")
+    ? currentInheritName
+    : options[0];
+}
+
+export function extendableTableNames(
+  tables: IEditorTable[] | null | undefined
+): string[] {
+  const names = (tables ?? [])
+    .filter((table) => table.tableType !== "ONTOLOGIES" && !table.drop)
+    .flatMap((table) => withSubclasses(table).map((owner) => owner.name));
+  return [...new Set(names)];
+}
+
+export function dataTableNames(schema: IEditorSchema): string[] {
+  return schema.tables.flatMap((table) =>
+    withSubclasses(table).map((owner) => owner.name)
+  );
+}
+
+export function applyTableRename(
+  rootTable: IEditorTable,
+  previousName: string,
+  newName: string
+): void {
+  if (previousName === newName) {
+    return;
+  }
+  rootTable.columns
+    .filter((column) => column.table === previousName)
+    .forEach((column) => {
+      column.table = newName;
+    });
+  (rootTable.subclasses ?? [])
+    .filter((subclass) => subclass.inheritName === previousName)
+    .forEach((subclass) => {
+      subclass.inheritName = newName;
+    });
+}
+
+export function updateTable(
+  schema: IEditorSchema,
+  original: IEditorTable,
+  updated: IEditorTable
+): void {
+  const previousName = original.name;
+  original.name = updated.name;
+  original.labels = updated.labels;
+  original.descriptions = updated.descriptions;
+  original.semantics = updated.semantics;
+  original.inheritName = updated.inheritName;
+  const rootTable = findRootTable(schema.tables, updated.name);
+  if (rootTable) {
+    applyTableRename(rootTable, previousName, updated.name);
+  }
+}
+
+export function toggleDropTable(
+  schema: IEditorSchema,
+  table: IEditorTable
+): void {
+  if (schema.ontologies.includes(table)) {
+    toggleDrop(schema.ontologies, table);
+  } else if (schema.tables.includes(table)) {
+    toggleDrop(schema.tables, table);
+  } else {
+    const rootTable = findRootTable(schema.tables, table.name);
+    if (!rootTable?.subclasses) {
+      return;
+    }
+    if (table.oldName === undefined) {
+      rootTable.columns = rootTable.columns.filter(
+        (column) => column.table !== table.name
+      );
+      applyPositions(rootTable);
+    }
+    toggleDrop(rootTable.subclasses, table);
+    if (!rootTable.subclasses.length) {
+      delete rootTable.subclasses;
+    }
+  }
+}
+
+export function addOntology(
+  schema: IEditorSchema,
+  ontology: IEditorTable
+): void {
+  schema.ontologies.push({ ...ontology, tableType: "ONTOLOGIES" });
+}
+
+export function replaceColumn(
+  rootTable: IEditorTable,
+  original: IEditorColumn,
+  updated: IEditorColumn
+): void {
+  const index = rootTable.columns.indexOf(original);
+  if (index !== -1) {
+    rootTable.columns.splice(index, 1, updated);
+  }
+}
+
+export function toggleDropColumn(
+  rootTable: IEditorTable,
+  column: IEditorColumn
+): void {
+  toggleDrop(rootTable.columns, column);
+  applyPositions(rootTable);
+}
+
+export function isColumnOwnerDropped(
+  rootTable: IEditorTable,
+  column: IEditorColumn
+): boolean {
+  const owner = withSubclasses(rootTable).find(
+    (table) => table.name === column.table
+  );
+  return Boolean(owner?.drop);
+}
+
+export function tableNameError(
+  schema: IEditorSchema,
+  name: string | undefined,
+  currentName?: string
+): string | undefined {
+  if (!name || !name.trim() || !TABLE_NAME_REGEX.test(name)) {
+    return "Name is required and must start with a letter, followed by zero or more letters, numbers, spaces or underscores. A space immediately before or after an underscore is not allowed. The character limit is 31.";
+  }
+  const takenNames = [
+    ...dataTableNames(schema),
+    ...schema.ontologies.map((ontology) => ontology.name),
+  ];
+  if (name !== currentName && takenNames.includes(name)) {
+    return "Name should be unique (no other table or ontology can have the same name)";
+  }
+  return undefined;
+}
+
+export function columnNameError(
+  rootTable: IEditorTable | undefined,
+  name: string | undefined,
+  currentName?: string
+): string | undefined {
+  if (!name) {
+    return "Name is required";
+  }
+  if (!COLUMN_NAME_REGEX.test(name)) {
+    return "Name must start with a letter, followed by zero or more letters, numbers, spaces or underscores. A space immediately before or after an underscore is not allowed. The character limit is 63.";
+  }
+  const taken = (rootTable?.columns ?? []).some(
+    (column) => column.name === name
+  );
+  if (name !== currentName && taken) {
+    return "Name should be unique within the table";
+  }
+  return undefined;
+}
+
+export function addTable(schema: IEditorSchema, table: IEditorTable): void {
+  const localRootTable = findLocalRootTable(schema, table);
+  if (localRootTable) {
+    localRootTable.subclasses = [table, ...(localRootTable.subclasses ?? [])];
+  } else {
+    schema.tables.push(table);
+  }
+}
+
+export function toggleDrop<T extends { oldName?: string; drop?: boolean }>(
+  list: T[],
+  item: T
+): void {
+  if (item.oldName === undefined) {
+    list.splice(list.indexOf(item), 1);
+  } else if (item.drop) {
+    delete item.drop;
+  } else {
+    item.drop = true;
+  }
+}
+
+export function applyPositions(rootTable: IEditorTable): void {
+  rootTable.columns.forEach((column, index) => {
+    column.position = index + 1;
+  });
+}
+
+export function insertColumn(
+  rootTable: IEditorTable,
+  index: number,
+  column: IEditorColumn
+): void {
+  rootTable.columns.splice(index, 0, column);
+  applyPositions(rootTable);
+}
+
+export function moveColumn(
+  rootTable: IEditorTable,
+  fromIndex: number,
+  toIndex: number
+): void {
+  if (toIndex < 0 || toIndex >= rootTable.columns.length) {
+    return;
+  }
+  const [column] = rootTable.columns.splice(fromIndex, 1);
+  rootTable.columns.splice(toIndex, 0, column!);
+  applyPositions(rootTable);
+}
+
+export function isRequired(column: IEditorColumn): boolean {
+  return column.required === true || column.required === "true";
+}
+
+export function isReadonly(column: IEditorColumn): boolean {
+  return column.readonly === true || column.readonly === "true";
+}
+
+export function columnDefinition(column: IEditorColumn): string {
+  const type = column.columnType.toLowerCase();
+  const parts: string[] = [];
+  if (column.key) {
+    parts.push(`key=${column.key}`);
+  }
+  if (column.refTableName) {
+    const refSchema = column.refSchemaName ? `${column.refSchemaName}.` : "";
+    const refBack = column.refBackName ? `, refBack=${column.refBackName}` : "";
+    const refLink = column.refLinkName ? `, refLink=${column.refLinkName}` : "";
+    parts.push(
+      `${type}(${refSchema}${column.refTableName}${refBack}${refLink})`
+    );
+  } else {
+    parts.push(type);
+  }
+  if (isRequired(column)) {
+    parts.push("required");
+  } else if (column.required && column.required !== "false") {
+    parts.push(`required='${column.required}'`);
+  }
+  if (isReadonly(column)) {
+    parts.push("readonly");
+  }
+  if (column.defaultValue) {
+    parts.push(`defaultValue='${column.defaultValue}'`);
+  }
+  if (column.refLabel) {
+    parts.push(`refLabel='${column.refLabel}'`);
+  }
+  if (column.computed) {
+    parts.push(`computed='${column.computed}'`);
+  }
+  return parts.join(" ");
+}
+
+export function filledValues(values?: ILocalizedValue[]): ILocalizedValue[] {
+  return (values ?? []).filter((value) => value.value);
+}
+
+export function refTableOptions(
+  tables: IEditorTable[],
+  ontologies: IEditorTable[],
+  columnType: string
+): string[] {
+  return ONTOLOGY_COLUMN_TYPES.includes(columnType)
+    ? ontologies.map((table) => table.name)
+    : extendableTableNames(tables);
+}
+
+export function refSchemaTableOptions(
+  refSchemaTables: IEditorTable[],
+  columnType: string
+): string[] {
+  const wantsOntology = ONTOLOGY_COLUMN_TYPES.includes(columnType);
+  return refSchemaTables
+    .filter((table) => (table.tableType === "ONTOLOGIES") === wantsOntology)
+    .map((table) => table.name);
+}
+
+export function refLinkCandidates(
+  rootTable: IEditorTable,
+  columnName: string | undefined
+): string[] {
+  return rootTable.columns
+    .filter(
+      (column) =>
+        REF_LINK_CANDIDATE_TYPES.includes(column.columnType) &&
+        column.name !== columnName
+    )
+    .map((column) => column.name);
+}
+
+export function refBackCandidates(
+  tables: IEditorTable[],
+  fromTable: string | undefined,
+  toTables: string[]
+): string[] {
+  if (!fromTable) {
+    return [];
+  }
+  const rootTable = findRootTable(tables, fromTable);
+  const columns = rootTable
+    ? rootTable.columns.filter((column) =>
+        ancestorNames(rootTable, fromTable).includes(column.table)
+      )
+    : tables.find((table) => table.name === fromTable)?.columns ?? [];
+  return columns
+    .filter((column) => toTables.includes(column.refTableName ?? ""))
+    .map((column) => column.name);
+}
+
+function ancestorNames(rootTable: IEditorTable, tableName: string): string[] {
+  const owners = withSubclasses(rootTable);
+  const names: string[] = [];
+  let current = owners.find((owner) => owner.name === tableName);
+  while (current && !names.includes(current.name)) {
+    names.push(current.name);
+    const parentName = current.inheritName;
+    current = owners.find((owner) => owner.name === parentName);
+  }
+  return names;
+}
+
+export function toSaveTables(schema: IEditorSchema): IEditorTable[] {
+  const copy = cloneDeep(schema);
+  const tableMap: Record<string, IEditorTable> = {};
+  copy.tables.forEach((rootTable) => {
+    withSubclasses(rootTable).forEach((owner) => {
+      tableMap[owner.name] = owner;
+    });
+  });
+  copy.tables.forEach((rootTable) => {
+    rootTable.columns.forEach((column) => {
+      cleanValues(column);
+      if (column.table !== rootTable.name) {
+        const owner =
+          tableMap[column.table] ??
+          ({ name: column.table, columns: [] } as IEditorTable);
+        owner.columns = owner.columns ?? [];
+        owner.columns.push(column);
+        tableMap[column.table] = owner;
+      }
+    });
+    rootTable.columns = rootTable.columns.filter(
+      (column) => column.table === rootTable.name
+    );
+  });
+  Object.values(tableMap).forEach((table) => delete table.subclasses);
+  return [...Object.values(tableMap), ...copy.ontologies]
+    .map(removeComputedFields)
+    .map(withCleanSemantics);
+}
+
+function withCleanSemantics(table: IEditorTable): IEditorTable {
+  [table, ...table.columns].forEach((item) => {
+    if (item.semantics) {
+      item.semantics = item.semantics
+        .map((semantic) => (semantic ?? "").trim())
+        .filter((semantic) => semantic !== "");
+    }
+  });
+  return table;
+}
+
+function removeComputedFields(table: IEditorTable): IEditorTable {
+  table.columns = (table.columns ?? []).map((column) => {
+    COMPUTED_FIELDS.forEach((field) => delete column[field]);
+    return column;
+  });
+  return table;
+}
+
+function cleanValues(column: IEditorColumn): void {
+  if (!ENUM_COLUMN_TYPES.includes(column.columnType)) {
+    delete column.allowedValues;
+  } else if (column.allowedValues) {
+    column.allowedValues = column.allowedValues
+      .map((value) => (value ?? "").trim())
+      .filter((value) => value !== "");
+  }
+}
+
+export function parseLocales(value: string | undefined): string[] {
+  if (!value) {
+    return ["en"];
+  }
+  try {
+    const locales = JSON.parse(value);
+    return Array.isArray(locales) && locales.length ? locales : ["en"];
+  } catch {
+    return ["en"];
+  }
+}
+
+export function anchorId(tableName: string): string {
+  return `schema-table-${tableName.replaceAll(" ", "_")}`;
+}
+
+export async function fetchSchemaTables(
+  schemaName: string
+): Promise<IEditorTable[]> {
+  const response = await $fetch<{
+    data: { _schema: { tables?: IEditorTable[] | null } };
+  }>(`/${schemaName}/graphql`, {
+    method: "POST",
+    body: { query: REF_SCHEMA_QUERY },
+  });
+  return response.data._schema.tables ?? [];
+}
