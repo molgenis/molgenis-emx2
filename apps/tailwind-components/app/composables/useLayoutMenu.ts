@@ -25,7 +25,7 @@ const DEFAULT_MAIN_MENU: MenuItem[] = [
   { label: "Admin", location: "/admin", role: "Admin" },
 ];
 
-const VARIANT_TABLE_ID = "ObservedVariants";
+const VARIANT_TABLE_ID = "VariantObservations";
 
 async function schemaHasVariants(schemaId: string): Promise<boolean> {
   if (!schemaId) {

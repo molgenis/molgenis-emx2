@@ -13,7 +13,7 @@ import PageHeader from "../../../../tailwind-components/app/components/PageHeade
 import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
 import type { Crumb } from "../../../../tailwind-components/types/types";
 
-const VARIANT_TABLE_ID = "ObservedVariants";
+const VARIANT_TABLE_ID = "VariantObservations";
 const EXACT_ROLES = ["Viewer", "Count", "Editor", "Manager", "Owner"];
 // Primary assembly lengths of GRCh38.p14, NCBI assembly report
 const CHROMOSOME_LENGTHS: Record<string, number> = {
@@ -281,7 +281,7 @@ function rangeOf(
       <div id="beacon-unavailable" v-else-if="!canAnswer">
         <Message id="beacon-unavailable-message" invalid>
           This database cannot answer Beacon count questions, because it has no
-          table Observed variants.
+          table Variant observations.
         </Message>
       </div>
       <form v-else class="flex flex-col gap-4" @submit.prevent="ask">

@@ -46,7 +46,7 @@ describe("filterMenuForUser", () => {
   });
 });
 
-let tableIds = ["Individuals", "ObservedVariants"];
+let tableIds = ["Individuals", "VariantObservations"];
 
 registerEndpoint("/vcfdemo/graphql", async (event) => {
   const { query } = await readBody(event);
@@ -82,11 +82,11 @@ async function menuOf(role: string[], isAdmin = false) {
 
 describe("useLayoutMenu", () => {
   beforeEach(() => {
-    tableIds = ["Individuals", "ObservedVariants"];
+    tableIds = ["Individuals", "VariantObservations"];
   });
 
   it.each([["Count"], ["Aggregator"], ["Range"], ["Exists"]])(
-    "offers Beacon to a user whose only role is %s, in a registry with Observed variants",
+    "offers Beacon to a user whose only role is %s, in a registry with Variant observations",
     async (role) => {
       const items = await menuOf([role]);
 
@@ -105,7 +105,7 @@ describe("useLayoutMenu", () => {
   );
 
   it.each([["Count"], ["Aggregator"], ["Range"], ["Exists"], ["Viewer"]])(
-    "does not offer Beacon to a user with the role %s in a registry without Observed variants",
+    "does not offer Beacon to a user with the role %s in a registry without Variant observations",
     async (role) => {
       tableIds = ["Individuals"];
 
@@ -115,7 +115,7 @@ describe("useLayoutMenu", () => {
     }
   );
 
-  it("does not offer Beacon to an admin in a registry without Observed variants", async () => {
+  it("does not offer Beacon to an admin in a registry without Variant observations", async () => {
     tableIds = ["Individuals"];
 
     const items = await menuOf([], true);

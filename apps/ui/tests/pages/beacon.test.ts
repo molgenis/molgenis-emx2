@@ -29,7 +29,11 @@ vi.mock("nuxt/app", async (importOriginal) => {
 
 const TABLES_WITH_VARIANTS = [
   { id: "Individuals", label: "Individuals", tableType: "DATA" },
-  { id: "ObservedVariants", label: "Observed variants", tableType: "DATA" },
+  {
+    id: "VariantObservations",
+    label: "Variant observations",
+    tableType: "DATA",
+  },
 ];
 const TABLES_WITHOUT_VARIANTS = [TABLES_WITH_VARIANTS[0]];
 
@@ -599,7 +603,7 @@ describe("Beacon page", () => {
     expect(wrapper.get("#beacon-exists").text()).toBe("No match.");
   });
 
-  it("says that a registry without Observed variants cannot answer, and shows no form", async () => {
+  it("says that a registry without Variant observations cannot answer, and shows no form", async () => {
     const wrapper = await mountPage(TABLES_WITHOUT_VARIANTS);
 
     expect(wrapper.get("#beacon-unavailable").text()).toContain(

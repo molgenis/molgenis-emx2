@@ -29,7 +29,11 @@ const MolgenisStub = defineComponent({
 
 const TABLES_WITH_VARIANTS = [
   { id: "Individuals", label: "Individuals", tableType: "DATA" },
-  { id: "ObservedVariants", label: "Observed variants", tableType: "DATA" },
+  {
+    id: "VariantObservations",
+    label: "Variant observations",
+    tableType: "DATA",
+  },
 ];
 const TABLES_WITHOUT_VARIANTS = [TABLES_WITH_VARIANTS[0]];
 
@@ -148,7 +152,7 @@ describe("Import", () => {
     ).toBe("");
   });
 
-  it("names vcf as a format and accepts vcf only when the schema has Observed variants", async () => {
+  it("names vcf as a format and accepts vcf only when the schema has Variant observations", async () => {
     const withTable = await mountImport();
     expect(withTable.text()).toContain("excel, csv, zip, json, yaml or vcf");
 

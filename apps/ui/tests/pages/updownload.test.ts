@@ -18,7 +18,11 @@ import UpDownload from "../../app/pages/[schema]/updownload.vue";
 
 const TABLES_WITH_VARIANTS = [
   { id: "Individuals", label: "Individuals", tableType: "DATA" },
-  { id: "ObservedVariants", label: "Observed variants", tableType: "DATA" },
+  {
+    id: "VariantObservations",
+    label: "Variant observations",
+    tableType: "DATA",
+  },
 ];
 const TABLES_WITHOUT_VARIANTS = [TABLES_WITH_VARIANTS[0]];
 
@@ -70,8 +74,8 @@ registerEndpoint("/vcfdemo/graphql", async (event) => {
         roles: ["Editor"],
         tablePermissions: [
           {
-            name: "Observed variants",
-            id: "ObservedVariants",
+            name: "Variant observations",
+            id: "VariantObservations",
             canView: true,
             canInsert: true,
             canUpdate: true,
@@ -218,7 +222,7 @@ describe("Up/Download page, VCF files", () => {
     ).toBe("");
   });
 
-  it("names vcf as a format and accepts vcf only when the schema has Observed variants", async () => {
+  it("names vcf as a format and accepts vcf only when the schema has Variant observations", async () => {
     const withTable = await mountPage();
     expect(withTable.text()).toContain("excel, csv, zip, json, yaml or vcf");
     withTable.unmount();

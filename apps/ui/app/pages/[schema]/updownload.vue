@@ -81,7 +81,7 @@ const visibleTables = computed<ITableMetaData[]>(() => {
   );
 });
 
-const VCF_TABLE_ID = "ObservedVariants";
+const VCF_TABLE_ID = "VariantObservations";
 const VCF_FILE_NAME = /\.vcf(\.gz)?$/i;
 
 const vcfOffered = computed(() =>
