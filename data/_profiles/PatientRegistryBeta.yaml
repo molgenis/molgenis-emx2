@@ -1,6 +1,6 @@
 ---
 name: Patient registry beta
-description: Patient registry and data catalogue, with observed variants (beta)
+description: Patient registry and data catalogue, with variants and the samples that carry them (beta)
 
 profileTags: Patient registry, Patient registry beta, DataCatalogueFlat
 

@@ -25,4 +25,4 @@ Variant discussions,,name of commenter,select,,,,Contacts,,,${displayName},,,obo
 Variant discussions,,classification,ontology,,,CatalogueOntologies,Variant classifications,,,,,,edam:operation_3225,"Classification of the clinical relevance of the variant (e.g., ""Pathogenic"")",Patient registry
 Variant discussions,,summary,text,,,,,,,,,,obo:NCIT_C86073,Context or an explanation on how the variant classification was derived,Patient registry
 Variant discussions,,timestamp,datetime,,,,,,,,,,obo:NCIT_C54086,The date and time a comment was made,Patient registry
-Variant interpretations,,observed variant,select,,,,Observed variants,individual,,${name},,,,The observed variant that was interpreted,Patient registry beta
+Variant interpretations,,observed variant,select,,,,Variant observations,variant,,${name},,,,The sample that carries the variant. Empty for a general interpretation of the variant,Patient registry beta

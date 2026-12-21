@@ -1,0 +1,4 @@
+id,individual,variant,observed variant,status,classification,classification summary
+VI_B01,Case2F,GRCh38:19:44908684:T:C,SAMEA10450715,completed,Likely pathogenic,APOE e4 allele in this person
+VI_B02,Case5C,GRCh38:7:117559590:ATCT:A,SAMEA10450730,completed,Pathogenic,CFTR F508del in this person
+VI_B03,,GRCh38:7:117559590:ATCT:A,,completed,Pathogenic,CFTR F508del in general

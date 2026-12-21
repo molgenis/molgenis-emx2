@@ -1,10 +1,11 @@
 tableName,tableExtends,columnName,columnType,key,required,refSchema,refTable,refLink,refBack,refLabel,computed,allowedValues,position,semantics,description,profiles
 Individuals,,subpopulations,multiselect,,,,Subpopulations,,,,,,10000,,The subpopulations (groups of a study) this individual is part of,Patient registry beta
 Individuals,,variant interpretations,refback,,,,Variant interpretations,,individual,,,,10001,,The interpretations of variants of this individual,Patient registry beta
-Observed variants,,,,,,,,,,,,,,,A variant that was observed in an individual,Patient registry beta
-Observed variants,,individual,select,1,TRUE,,Individuals,,,,,,,,The individual that has this variant,Patient registry beta
-Observed variants,,id,auto_id,1,TRUE,,,,,,,,,,Generated identifier that does not change when the observation moves to another sample or experiment,Patient registry beta
-Observed variants,,name,string,,TRUE,,,,,,"(() => {
+Variant observations,,,,,,,,,,,,,,,A sample that carries a variant,Patient registry beta
+Variant observations,,variant,select,1,TRUE,,Genomic variants,,,,,,,,The variant that the sample carries,Patient registry beta
+Variant observations,,sample,select,1,TRUE,,Samples,,,,,,,,The sample that carries the variant,Patient registry beta
+Variant observations,,individual,select,,TRUE,,Individuals,,,,,,,,The individual of the sample. The import fills it from the sample,Patient registry beta
+Variant observations,,name,string,,TRUE,,,,,,"(() => {
   if (!(chromosome && chromosome.name) || startPosition == null) return '';
   const ref = referenceAllele || '';
   const alt = alternateAllele || '';
@@ -15,17 +16,17 @@ Observed variants,,name,string,,TRUE,,,,,,"(() => {
   const origin = [sample && sample.id, experiment && experiment.id].filter(Boolean);
   return origin.length ? label + ' (' + origin.join(', ') + ')' : label;
 })()",,,,"The label of the observation, such as 19:44908684 T>C (S1, EXP1)",Patient registry beta
-Observed variants,,sample,select,,,,Samples,,,,,,,,The sample the variant was observed in,Patient registry beta
-Observed variants,,experiment,select,,,,Experiments,,,,,,,,The experiment the variant was called from,Patient registry beta
-Observed variants,,genomic assembly id,ontology,,TRUE,CatalogueOntologies,Genome accessions,,,,,,,,The genome build of the positions. Beacon counts only GRCh38,Patient registry beta
-Observed variants,,chromosome,ontology,,TRUE,CatalogueOntologies,Chromosomes,,,,,,,,The chromosome of the variant,Patient registry beta
-Observed variants,,start position,long,,TRUE,,,,,,,,,,The position as in a VCF file where the first base is 1,Patient registry beta
-Observed variants,,stop position,long,,,,,,,,,,,,The last position of a region,Patient registry beta
-Observed variants,,reference allele,text,,,,,,,,,,,,The reference allele in its shortest form. Empty for a region without alleles,Patient registry beta
-Observed variants,,alternate allele,text,,,,,,,,,,,,The alternate allele in its shortest form. Empty for a region without alleles,Patient registry beta
-Observed variants,,variant type,ontology,,,CatalogueOntologies,Variant types,,,,,,,,The type of variant such as a deletion. For a region without alleles,Patient registry beta
-Observed variants,,zygosity,ontology,,,CatalogueOntologies,Zygosity,,,,,,,,The zygosity of the variant,Patient registry beta
-Observed variants,,read depth,int,,,,,,,,,,,,The read depth of the call,Patient registry beta
-Observed variants,,filter,text,,,,,,,,,,,,PASS or the names of the filters that failed,Patient registry beta
+Variant observations,,experiment,select,,,,Experiments,,,,,,,,The experiment the variant was called from,Patient registry beta
+Variant observations,,genomic assembly id,ontology,,TRUE,CatalogueOntologies,Genome accessions,,,,,,,,The genome build of the positions. Beacon counts only GRCh38,Patient registry beta
+Variant observations,,chromosome,ontology,,TRUE,CatalogueOntologies,Chromosomes,,,,,,,,The chromosome of the variant,Patient registry beta
+Variant observations,,start position,long,,TRUE,,,,,,,,,,The position as in a VCF file where the first base is 1,Patient registry beta
+Variant observations,,stop position,long,,,,,,,,,,,,The last position of a region,Patient registry beta
+Variant observations,,reference allele,text,,,,,,,,,,,,The reference allele in its shortest form. Empty for a region without alleles,Patient registry beta
+Variant observations,,alternate allele,text,,,,,,,,,,,,The alternate allele in its shortest form. Empty for a region without alleles,Patient registry beta
+Variant observations,,variant type,ontology,,,CatalogueOntologies,Variant types,,,,,,,,The type of variant such as a deletion. For a region without alleles,Patient registry beta
+Variant observations,,zygosity,ontology,,,CatalogueOntologies,Zygosity,,,,,,,,The zygosity of the variant,Patient registry beta
+Variant observations,,read depth,int,,,,,,,,,,,,The read depth of the call,Patient registry beta
+Variant observations,,filter,text,,,,,,,,,,,,PASS or the names of the filters that failed,Patient registry beta
 Subpopulations,,cohort role,enum,,,,,,,,,"case,control",10002,,Which side of a study this group is. Empty when it is neither,Patient registry beta
-Variant interpretations,,observed variant,select,,,,Observed variants,individual,,${name},,,10003,,The observed variant that was interpreted,Patient registry beta
+Variant interpretations,,observed variant,select,,,,Variant observations,variant,,${name},,,10003,,The sample that carries the variant. Empty for a general interpretation of the variant,Patient registry beta
+Genomic variants,,carriers,refback,,,,Variant observations,,variant,,,,10004,,Every sample that carries this variant,Patient registry beta
