@@ -267,6 +267,18 @@ MOLGENIS_OIDC_DISCOVERY_URI // location of authentication provider (with path to
 MOLGENIS_OIDC_CALLBACK_URL // public available endpoint for molgenis service to handle the login action ( https://[public server location]/_callback, note the '_callback' is added by the molgenis server )
 ```
 
+When one MOLGENIS server is reached on more than one host, for example a separate host for the
+catalogue, set `MOLGENIS_OIDC_CALLBACK_URL` to a comma separated list with one url per host:
+
+```
+MOLGENIS_OIDC_CALLBACK_URL="https://mymolgeniserver,https://catalogue.mymolgeniserver"
+```
+
+The sign in then returns to the host where it started. A request for a host that is not in the list
+uses the first url. Each `https://[host]/_callback` must be an allowed redirect url in the
+authentication provider, and the reverse proxy must send `/_login` and `/_callback` on each host to
+the MOLGENIS server.
+
 Optionally:
 ```
 MOLGENIS_OIDC_UNSIGNED_TOKEN // boolean indicating if unsigned tokens can be used, i.e. the 'none' algorithm

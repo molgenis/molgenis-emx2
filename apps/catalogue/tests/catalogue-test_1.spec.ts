@@ -27,7 +27,7 @@ test("Catalogue test number 1: Athlete network manager", async ({
   );
   await page
     .getByRole("row", { name: "ATHLETE Advancing Tools for" })
-    .getByRole("button")
+    .getByRole("link", { name: "ATHLETE" })
     .click();
   await expect(page.getByRole("main")).toContainText("ATHLETE");
   await expect(page.getByRole("main")).toContainText("Collections");

@@ -263,7 +263,7 @@ import DeleteModal from "../form/DeleteModal.vue";
 import EditModal from "../form/EditModal.vue";
 
 import { useAsyncData } from "nuxt/app";
-import { useSession } from "../../composables/useSession";
+import { useSchemaPermissions } from "../../composables/useSchemaPermissions";
 import constants from "../../utils/constants";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -338,7 +338,7 @@ const settings = defineModel<ITableSettings>("settings", {
   }),
 });
 
-const { showRolesForTable } = await useSession(props.schemaId);
+const { showRolesForTable } = await useSchemaPermissions(() => props.schemaId);
 
 const fetchSettingsKey = computed(() =>
   JSON.stringify({

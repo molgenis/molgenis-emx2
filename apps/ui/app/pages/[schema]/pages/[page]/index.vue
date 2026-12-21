@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { toStringValue } from "../../../../../../tailwind-components/app/utils/typeUtils";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useHead } from "#app";
@@ -17,12 +18,9 @@ import type {
 } from "../../../../../../tailwind-components/types/cms";
 
 const route = useRoute();
-const schema = computed<string>(() => {
-  const currentSchema = Array.isArray(route.params.schema)
-    ? route.params.schema[0]
-    : route.params.schema ?? "";
-  return currentSchema as string;
-});
+const schema = computed<string>(() =>
+  toStringValue(route.params.schema, "schema route parameter")
+);
 
 const page = computed<string>(() => route.params.page as string);
 
@@ -48,8 +46,8 @@ const crumbs: Crumb[] = [
   />
   <ConfigurablePage
     v-else
-    :content="(pageData.page as IConfigurablePages)"
-    :metadata="(pageData.metadata as ITableMetaData[])"
+    :content="pageData.page as IConfigurablePages"
+    :metadata="pageData.metadata as ITableMetaData[]"
     :isEditable="false"
     :schema="schema || ''"
     :route="route"
