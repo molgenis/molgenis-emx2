@@ -67,7 +67,8 @@ asyncio.run(target.upload_file(file_path=CATALOGUE_SCHEMA_NAME + '_upload.zip', 
 for schema in source.get_schemas():
     schema_name = schema.get('name')
     schema_description = schema.get('description')
-    if schema_name not in ['CatalogueOntologies', CATALOGUE_SCHEMA_NAME, '_SYSTEM_', 'pet store', 'Aggregates', 'cms'] and schema_name not in target.schema_names:
+    if (schema_name not in ['CatalogueOntologies', CATALOGUE_SCHEMA_NAME, '_SYSTEM_', 'pet store', 'Aggregates', 'cms']
+            and schema_name not in target.schema_names):
         # instantiate Client for source schema:
         source = Client(SOURCE_SERVER_URL, schema=schema_name, token=SOURCE_SERVER_TOKEN)
 
