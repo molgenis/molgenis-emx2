@@ -1464,6 +1464,21 @@ class TestGraphqlCube {
   }
 
   @Test
+  void existsRole_aNodeExistsIsNullUnderTenNodeRows() throws IOException {
+    asUser(
+        USER_EXISTS,
+        graphql -> {
+          Map<String, JsonNode> groups =
+              byKind(execute(graphql, "{Animals_cube{kind visits{_exists}}}").get(ANIMALS_CUBE));
+          assertTrue(groups.get(DOG).path("visits").path(EXISTS).asBoolean());
+          for (String kind : List.of(BIRD, FISH)) {
+            JsonNode exists = groups.get(kind).path("visits").path(EXISTS);
+            assertTrue(exists.isMissingNode() || exists.isNull(), kind);
+          }
+        });
+  }
+
+  @Test
   void rangeRole_getsRangesInStepsOfTenAndLeavesOutGroupsUnderTen() throws IOException {
     asUser(
         USER_RANGE,
