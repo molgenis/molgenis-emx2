@@ -507,40 +507,69 @@ export function isReadonly(column: IEditorColumn): boolean {
   return column.readonly === true || column.readonly === "true";
 }
 
-export function columnDefinition(column: IEditorColumn): string {
-  const type = column.columnType.toLowerCase();
-  const parts: string[] = [];
+export interface IColumnBadge {
+  kind: "type" | "key" | "setting";
+  label: string;
+  value?: string;
+}
+
+export function columnBadges(
+  column: IEditorColumn,
+  schemaName?: string
+): IColumnBadge[] {
+  const badges: IColumnBadge[] = [
+    { kind: "type", ...typeBadge(column, schemaName) },
+  ];
   if (column.key) {
-    parts.push(`key=${column.key}`);
-  }
-  if (column.refTableName) {
-    const refSchema = column.refSchemaName ? `${column.refSchemaName}.` : "";
-    const refBack = column.refBackName ? `, refBack=${column.refBackName}` : "";
-    const refLink = column.refLinkName ? `, refLink=${column.refLinkName}` : "";
-    parts.push(
-      `${type}(${refSchema}${column.refTableName}${refBack}${refLink})`
-    );
-  } else {
-    parts.push(type);
+    badges.push({
+      kind: "key",
+      label: column.key === 1 ? "primary key" : `key ${column.key}`,
+    });
   }
   if (isRequired(column)) {
-    parts.push("required");
+    if (column.key !== 1) {
+      badges.push({ kind: "setting", label: "required" });
+    }
   } else if (column.required && column.required !== "false") {
-    parts.push(`required='${column.required}'`);
+    badges.push({
+      kind: "setting",
+      label: "required if",
+      value: String(column.required),
+    });
   }
   if (isReadonly(column)) {
-    parts.push("readonly");
+    badges.push({ kind: "setting", label: "read-only" });
   }
-  if (column.defaultValue) {
-    parts.push(`defaultValue='${column.defaultValue}'`);
+  const settings: [string, string | undefined][] = [
+    ["refBack", column.refBackName],
+    ["refLink", column.refLinkName],
+    ["refLabel", column.refLabel],
+    ["default", column.defaultValue],
+    ["computed", column.computed],
+    ["visible if", column.visible],
+    ["validation", column.validation],
+  ];
+  settings
+    .filter(([, value]) => value)
+    .forEach(([label, value]) => {
+      badges.push({ kind: "setting", label, value });
+    });
+  return badges;
+}
+
+function typeBadge(
+  column: IEditorColumn,
+  schemaName?: string
+): { label: string; value?: string } {
+  const label = column.columnType.toLowerCase().replaceAll("_", " ");
+  if (!column.refTableName) {
+    return { label };
   }
-  if (column.refLabel) {
-    parts.push(`refLabel='${column.refLabel}'`);
-  }
-  if (column.computed) {
-    parts.push(`computed='${column.computed}'`);
-  }
-  return parts.join(" ");
+  const refSchema =
+    column.refSchemaName && column.refSchemaName !== schemaName
+      ? `${column.refSchemaName}.`
+      : "";
+  return { label, value: `${refSchema}${column.refTableName}` };
 }
 
 export function filledValues(values?: ILocalizedValue[]): ILocalizedValue[] {

@@ -128,7 +128,7 @@ function hospitalColumnNames(page: Page) {
   return page
     .locator(`[id="schema-table-Hospital"] table`)
     .last()
-    .locator("tbody tr td:nth-child(2)")
+    .locator("tbody tr td:first-child span.break-words")
     .allInnerTexts();
 }
 

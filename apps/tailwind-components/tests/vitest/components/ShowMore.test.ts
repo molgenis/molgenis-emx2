@@ -28,8 +28,13 @@ async function clamp(props: Record<string, unknown>, overflows = true) {
     props,
     slots: { default: "some long content" },
   });
-  await nextTick();
+  await measured();
   return wrapper;
+}
+
+async function measured() {
+  await new Promise((resolve) => setTimeout(resolve));
+  await nextTick();
 }
 
 const lines = (w: ReturnType<typeof mount>) =>
@@ -89,7 +94,7 @@ describe("ShowMore.vue", () => {
 
     overflowing(false);
     resize();
-    await nextTick();
+    await measured();
     await w.find("button").trigger("click");
     expect(w.emitted("showMore")).toHaveLength(1);
     expect(lines(w)).toContain("--show-more-lines: 8");
@@ -103,7 +108,7 @@ describe("ShowMore.vue", () => {
 
     overflowing(false);
     resize();
-    await nextTick();
+    await measured();
     expect(labels(w)).toEqual(["show less"]);
   });
 
@@ -113,7 +118,7 @@ describe("ShowMore.vue", () => {
       props: { maxLines: 3 },
       slots: { default: "some long content", more: "read the rest" },
     });
-    await nextTick();
+    await measured();
 
     expect(labels(wrapper)).toEqual(["read the rest"]);
   });
@@ -124,12 +129,12 @@ describe("ShowMore.vue", () => {
     await w.find("button").trigger("click");
     overflowing(false);
     resize();
-    await nextTick();
+    await measured();
     await w.find("button").trigger("click");
 
     overflowing(true);
     resize();
-    await nextTick();
+    await measured();
     expect(lines(w)).toContain("--show-more-lines: 3");
     expect(labels(w)).toEqual(["show more"]);
   });
