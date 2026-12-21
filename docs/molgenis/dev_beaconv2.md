@@ -244,10 +244,16 @@ database in the beta, `end` without `referenceName` and `start`, and `geneId` al
 POST, `includeFiltered` goes in `requestParameters`.
 
 You need the right to count on every table that the question uses. These are `Samples` and `Resources`, and depending on the
-question `Individuals`, `Observed variants`, `Clinical observations`, `Disease history`, and `Subpopulations`. If your rights differ
+question `Individuals`, `Variant observations`, `Clinical observations`, `Disease history`, and `Subpopulations`. If your rights differ
 between these tables, Beacon rounds the counts by the weakest one. With **Aggregator**, a count below 10 shows as 10, and the total
 is rounded up to a multiple of 10 unless one dataset holds all matches, so that the total does not reveal a small count. With the **Exists** permission, use
 `requestedGranularity=boolean`: a count question gives an error. If you may see only some rows of one of these tables, you get an error.
+
+The counts read `Variant observations`, one row for each sample that carries a variant, identified by its variant and its sample.
+`Genomic variants` holds one row for each distinct variant, and the VCF import makes the rows that are missing. `Variant
+interpretations` name a variant, and name a sample too when the judgement is for that sample. The database accepts such an
+interpretation only when that sample carries the variant, and the `individual` of the interpretation must be the person of
+that sample. The counts do not read interpretations. [Variants in a patient registry](use_variants.md#the-three-tables) describes the tables.
 
 ### Beacon JSLT templates
 

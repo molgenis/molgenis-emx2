@@ -1,6 +1,6 @@
 # Variants in a patient registry
 
-With this beta, a patient registry holds the variants that were observed in each person. Researchers can then ask
+With this beta, a patient registry holds the variants, the samples that carry them, and what experts concluded about them. Researchers can then ask
 [Beacon](dev_beaconv2.md) how many people or samples have a variant, a diagnosis, or both.
 
 > **This is a beta.** The tables may change, and you may then have to load your variants again. Keep your VCF files.
@@ -23,10 +23,27 @@ Your data stays as it is. The registry gets:
 
 | Table | What is new |
 |---|---|
-| `Observed variants` | a new table, with one row for each variant of a person |
-| `Variant interpretations` | the column `observed variant`, which links an interpretation to the variant that was judged |
+| `Variant observations` | a new table, with one row for each sample that carries a variant |
+| `Genomic variants` | the label `Variants`, and the column `carriers`, which lists the observations of the variant |
+| `Variant interpretations` | the column `observed variant`, which links an interpretation to the sample that carries the variant |
 | `Individuals` | the columns `subpopulations` and `variant interpretations` |
 | `Subpopulations` | the column `cohort role`, which is `case` or `control` |
+
+### The three tables
+
+| Table | One row for | Made by |
+|---|---|---|
+| `Genomic variants`, labelled `Variants` | each distinct variant, with its build, chromosome, position and alleles | the VCF import for each new variant, or a curator, or an import such as GPAP |
+| `Variant observations` | each sample that carries a variant, with zygosity, read depth and filter result | the VCF import, or a CSV upload |
+| `Variant interpretations` | one judgement of a variant, general or for one sample | a curator, or an import |
+
+The id of a variant that the import makes is `<build>:<chromosome>:<position>:<ref>:<alt>`, such as `GRCh38:19:44908684:T:C`. An
+allele of more than 50 bases is written as its length and the first 16 characters of its SHA-256, such as `5001bp-0f1e2d3c4b5a6978`.
+An observation is identified by its variant and its sample, so one sample carries a variant once.
+
+An interpretation always names a variant. If it also names a sample in `observed variant`, the database accepts it only when
+that sample carries that variant, so the interpretation is for that sample. Without `observed variant`, it is a general judgement of
+the variant. The `individual` of an interpretation must be the person of its sample. The database does not check that.
 
 ## Load variants from a VCF file
 
@@ -42,15 +59,15 @@ Then load the file:
 2. If the header of the file does not name the genome build, tick **The file uses genome build GRCh38**. The server reads the build
    from `##reference`, from `assembly=` in the `##contig` lines, and from the lengths of the chromosomes. Only GRCh38 can be loaded.
 3. If the sample has several experiments, enter the **Experiment id**. This works for a file with one sample.
-4. Click **Import**. The screen shows the progress of the load. At the end it says how many observed variants were added, updated,
+4. Click **Import**. The screen shows the progress of the load. At the end it says how many observations were added, updated,
    and skipped. A file with 50,000 variants takes less than a minute.
 
 If the file has an error, the server loads nothing and says what is wrong.
 
 You can load a corrected file again. Variants that were there are updated, and new ones are added. **A load removes nothing.** To
-remove a variant that is not in the new file, delete its row in `Observed variants`.
+remove an observation that is not in the new file, delete its row in `Variant observations`.
 
-The new rows appear in `Observed variants` all at once, when the load ends. Wait until a load ends before you load the same file
+The new rows appear in `Variant observations` and `Genomic variants` all at once, when the load ends. Wait until a load ends before you load the same file
 again.
 
 ### Load with a script
@@ -71,13 +88,15 @@ load goes on.
 
 With `async=true`, the answer is a task at once, as for an excel or zip upload. The task ends with the same message.
 
-You need the rights to insert and update rows in `Observed variants`, and to read `Samples` and `Experiments`.
+You need the rights to insert and update rows in `Variant observations`, to insert rows in `Genomic variants`, and to read `Samples` and `Experiments`.
 
 ### What the import does with your file
 
 | In the file | In the registry |
 |---|---|
-| Several variants on one line | one row for each variant, in its shortest form |
+| Several variants on one line | one observation for each variant, in its shortest form |
+| A variant that has no row in `Genomic variants` | a new row there, with its build, chromosome, position and alleles. A row that exists stays as it is |
+| A sample and a variant that are in the registry | the observation is updated, also when the experiment differs |
 | `19`, `chr19`, or `NC_000019.10` | chromosome `19` |
 | `chrM`, `M`, or `MT` | chromosome `MT` |
 | `*`, symbolic variants such as `<DEL>`, and other chromosomes | skipped, and counted as skipped |
@@ -91,28 +110,36 @@ list of chromosomes is refreshed when an admin creates a database from a patient
 
 ## Load variants and interpretations from CSV files
 
-You can upload observed variants as any other [table](use_tables.md). Give a row an `id` when an interpretation must link to it.
+You can upload variants, observations and interpretations as any other [table](use_tables.md). Load them in this order.
 
-`Observed variants.csv`:
-
-```text
-id,individual,sample,genomic assembly id,chromosome,start position,reference allele,alternate allele
-OV1,P1,S1,GRCh38,19,44908684,T,C
-```
-
-`Variant interpretations.csv`:
+`Genomic variants.csv`:
 
 ```text
-id,individual,observed variant
-VI1,P1,OV1
+id,genomic assembly id,chromosome,start position,reference allele,alternate allele
+GRCh38:19:44908684:T:C,GRCh38,19,44908684,T,C
 ```
 
-The start position counts from 1, as in a VCF file. Write the chromosome as `19` or `MT`, not `chr19`. Write alleles in capitals
-and in their shortest form, so `T` and `C`, not `TAG` and `CAG`. Beacon does not find a row in another form. A question may use any
-form, because Beacon makes it shortest first. If you leave out `id`, the server generates one. The same row without an `id`
-is then added again each time that you upload it.
+`Variant observations.csv`:
 
-Interpretations that you entered before the beta do not count in Beacon until you link them to an observed variant.
+```text
+variant,sample,individual,genomic assembly id,chromosome,start position,reference allele,alternate allele
+GRCh38:19:44908684:T:C,S1,P1,GRCh38,19,44908684,T,C
+```
+
+`Variant interpretations.csv`, one for the sample and one general:
+
+```text
+id,individual,variant,observed variant
+VI1,P1,GRCh38:19:44908684:T:C,S1
+VI2,,GRCh38:19:44908684:T:C,
+```
+
+The observation repeats the build, chromosome, position and alleles of its variant, because Beacon counts them without a join. The VCF
+import writes the same values in both tables. The start position counts from 1, as in a VCF file. Write the chromosome as `19` or `MT`,
+not `chr19`. Write alleles in capitals and in their shortest form, so `T` and `C`, not `TAG` and `CAG`. Beacon does not find a row in
+another form. A question may use any form, because Beacon makes it shortest first.
+
+Interpretations that you entered before the beta do not count in Beacon until you link them to an observation.
 
 ## Record cases and controls
 
@@ -139,7 +166,7 @@ that it sends.
 Beacon gives a total, and a count for each dataset. The datasets are the rows of `Resources` that are linked under
 `included in resources`:
 
-- For a question with a variant, the sample with the variant decides the dataset. Without a sample, the person decides.
+- For a question with a variant, the sample with the variant decides the dataset.
 - For a question with only filters, a person counts in their own datasets and in those of their samples.
 - A person or sample in no dataset counts in the total only, so the total can be more than the sum of the datasets.
 
@@ -172,10 +199,10 @@ requests in full, with the rights that they need.
 
 ## Limits of the beta
 
-- The form in the new interface lists the observed variants of all people when you link an interpretation. Choose one of the same
+- The form in the new interface lists the observations of all samples when you link an interpretation. Choose one of the same
   person.
 - One experiment holds one set of variants. Results of two variant callers for the same experiment are not kept apart.
 - Beacon does not list studies under `/cohorts`.
-- `/g_variants` does not use `Observed variants`, and its positions count from 1.
-- If the model changes during the beta, you remove the links to `Observed variants`, delete that table, upload the new model file,
+- `/g_variants` lists the rows of `Genomic variants`, in the beta each variant that an import made, and its positions count from 1.
+- If the model changes during the beta, you remove the links to `Variant observations`, delete that table, upload the new model file,
   and load your variants again. You lose the links from interpretations, and you may have to enter the subpopulations again.
