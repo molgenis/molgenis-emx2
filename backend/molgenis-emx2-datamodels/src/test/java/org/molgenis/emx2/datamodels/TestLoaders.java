@@ -38,6 +38,11 @@ public class TestLoaders {
   public static final String BEACON_COUNTS_TEST_REGION = BEACON_COUNTS_TEST + "_region";
   public static final String BEACON_COUNTS_TEST_NOSTOP = BEACON_COUNTS_TEST + "_nostop";
 
+  public static final String LENS_API_TEST = "LensApiTest";
+  public static final String LENS_API_TEST_PLAIN = LENS_API_TEST + "_plain";
+  public static final String LENS_COUNTS_TEST = "LensCountsTest";
+  public static final String LENS_COUNTS_TEST_DEMO = LENS_COUNTS_TEST + "_demo";
+
   protected static Database database;
 
   protected static Schema dataCatalogue;
@@ -88,6 +93,10 @@ public class TestLoaders {
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_REGION);
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_NOSTOP);
       database.dropSchemaIfExists("BeaconDemoDataTest");
+      database.dropSchemaIfExists(LENS_API_TEST);
+      database.dropSchemaIfExists(LENS_API_TEST_PLAIN);
+      database.dropSchemaIfExists(LENS_COUNTS_TEST);
+      database.dropSchemaIfExists(LENS_COUNTS_TEST_DEMO);
 
       // delete ontologies last
       database.dropSchemaIfExists(DIRECTORY_ONTOLOGIES);
