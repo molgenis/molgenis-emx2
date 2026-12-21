@@ -34,6 +34,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,6 +49,7 @@ import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Configurator;
 import org.apache.logging.log4j.core.config.Property;
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
@@ -1044,7 +1050,7 @@ class SqlCubePlanTest {
   }
 
   @Test
-  void cubeThatTimesOut_namesListStepsIndexEntryAndWaysOut() {
+  void cubeThatTimesOut_namesListStepsIndexEntryAndWaysOut() throws Exception {
     String message =
         timeoutMessage(database.getSchema(SLOW_SCHEMA_NAME), recordsPerInstrumentAndEvent());
     assertEquals(
@@ -1135,7 +1141,7 @@ class SqlCubePlanTest {
   }
 
   @Test
-  void cubeThatTimesOutOnADeclaredIndex_namesNoEntry() {
+  void cubeThatTimesOutOnADeclaredIndex_namesNoEntry() throws Exception {
     String schemaName = SCHEMA_NAME + "_hint";
     createFixture(schemaName);
     addBulkRecords(database.getSchema(schemaName));
@@ -1176,7 +1182,7 @@ class SqlCubePlanTest {
   }
 
   @Test
-  void cubeThatTimesOutOnAListWithoutAStoredKeyColumn_namesNoEntry() {
+  void cubeThatTimesOutOnAListWithoutAStoredKeyColumn_namesNoEntry() throws Exception {
     String schemaName = SCHEMA_NAME + "_nokey";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -1207,7 +1213,7 @@ class SqlCubePlanTest {
   }
 
   @Test
-  void cubeThatTimesOutOnAYearDimensionOfTheList_namesNoEntry() {
+  void cubeThatTimesOutOnAYearDimensionOfTheList_namesNoEntry() throws Exception {
     String schemaName = SCHEMA_NAME + "_yearkey";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -1254,19 +1260,56 @@ class SqlCubePlanTest {
     assertFalse(withKind.contains("A cubeIndexes entry would serve it"), withKind);
   }
 
-  private static String timeoutMessage(Schema schema, SelectColumn... columns) {
-    return assertThrows(
-            MolgenisException.class,
-            () ->
-                database.tx(
-                    tx -> {
-                      Schema inTx = tx.getSchema(schema.getName());
-                      inTx.getTableNames();
-                      Query query = cube(inTx, columns);
-                      ((SqlDatabase) tx).getJooq().execute("SET LOCAL statement_timeout = '1ms'");
-                      query.retrieveJSON();
-                    }))
-        .getMessage();
+  /**
+   * Another transaction locks the root table, so planning finishes within the 1 s limit and the
+   * cube's own statement is the one that times out.
+   */
+  private static String timeoutMessage(Schema schema, SelectColumn... columns) throws Exception {
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService holder = Executors.newSingleThreadExecutor()) {
+      Future<?> held =
+          holder.submit(
+              () ->
+                  database.tx(
+                      tx -> {
+                        ((SqlDatabase) tx)
+                            .getJooq()
+                            .execute(
+                                "LOCK TABLE {0} IN ACCESS EXCLUSIVE MODE",
+                                DSL.table(DSL.name(schema.getName(), PATIENTS)));
+                        locked.countDown();
+                        awaitRelease(release);
+                      }));
+      try {
+        assertTrue(locked.await(30, TimeUnit.SECONDS));
+        return assertThrows(
+                MolgenisException.class,
+                () ->
+                    database.tx(
+                        tx -> {
+                          Schema inTx = tx.getSchema(schema.getName());
+                          inTx.getTableNames();
+                          Query query = cube(inTx, columns);
+                          ((SqlDatabase) tx)
+                              .getJooq()
+                              .execute("SET LOCAL statement_timeout = '1s'");
+                          query.retrieveJSON();
+                        }))
+            .getMessage();
+      } finally {
+        release.countDown();
+        held.get(30, TimeUnit.SECONDS);
+      }
+    }
+  }
+
+  private static void awaitRelease(CountDownLatch release) {
+    try {
+      release.await(30, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   private static Schema createVariablesSchema() {
