@@ -18,6 +18,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Privileges;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.datamodels.DataModels;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
@@ -29,6 +30,9 @@ class LensCountsTest {
   private static final Username RANGE_USER = new Username("LensCountsTestRange");
   private static final Username NO_ROLE_USER = new Username("LensCountsTestNobody");
 
+  private static final Username TABLES_USER = new Username("LensCountsTestTables");
+  private static final Username ANONYMOUS = new Username("anonymous");
+  private static final String TABLES_ROLE = "LensCountsTestTablesRole";
   private static final String INDIVIDUALS = "Individuals";
   private static final String SAMPLES = "Samples";
   private static final String OBSERVED = "Observed variants";
@@ -73,6 +77,17 @@ class LensCountsTest {
     database.setUserPassword(RANGE_USER, RANGE_USER.value());
     database.setUserPassword(NO_ROLE_USER, NO_ROLE_USER.value());
     database.getSchema(RULES).addMember(RANGE_USER, Privileges.RANGE.toString());
+    Schema rules = database.getSchema(RULES);
+    rules.createRole(TABLES_ROLE);
+    for (String table : List.of(INDIVIDUALS, SAMPLES, CLINICAL, DISEASES)) {
+      rules.grant(
+          TABLES_ROLE,
+          new TablePermission(rules.getTable(table).getMetadata().getRootTable().getTableName())
+              .select(true));
+    }
+    database.getSchema(DEMO).addMember(ANONYMOUS, Privileges.VIEWER.toString());
+    database.setUserPassword(TABLES_USER, TABLES_USER.value());
+    rules.addMember(TABLES_USER, TABLES_ROLE);
   }
 
   private static void insertRules(Schema schema) {
@@ -401,6 +416,22 @@ class LensCountsTest {
       Schema hidden = database.getSchema(RULES);
       assertNull(
           hidden, "a user without a role does not see the schema, so the route says unknown");
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  @Test
+  void theQueryRunsAsTheCallerWhoNeedsNoRoleOnTheOntologies() {
+    try {
+      database.setActiveUser(TABLES_USER);
+      JsonNode tables =
+          MAPPER.valueToTree(LensCounts.answer(database.getSchema(RULES), tree(), TODAY));
+      assertEquals(6, tables.at("/totals/patient").asInt());
+      database.setActiveUser(ANONYMOUS);
+      JsonNode demo =
+          MAPPER.valueToTree(LensCounts.answer(database.getSchema(DEMO), tree(), TODAY));
+      assertEquals(23, demo.at("/totals/patient").asInt());
     } finally {
       database.becomeAdmin();
     }

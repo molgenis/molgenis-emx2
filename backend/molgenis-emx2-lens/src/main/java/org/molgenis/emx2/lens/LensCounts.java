@@ -53,7 +53,7 @@ public final class LensCounts {
     List<Term> terms = LensTree.parse(body);
     AggregateLevel level = checkRights(schema, LensTree.asksVariant(terms));
     LensSql sql = new LensSql(schema, terms, today);
-    List<Row> rows = CountsQuery.readAsAdmin(schema, sql.text(), sql.parameters());
+    List<Row> rows = schema.retrieveSql(sql.text(), sql.parameters());
     return shape(rows, level);
   }
 
