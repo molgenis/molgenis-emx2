@@ -1,6 +1,6 @@
 import { expect, test } from "@nuxt/test-utils/playwright";
 
-test("testUMC shows its Databanks card with the count of 2", async ({
+test("vac4eu shows its Databanks card with the count of 2", async ({
   page,
   context,
   baseURL,
@@ -14,7 +14,7 @@ test("testUMC shows its Databanks card with the count of 2", async ({
       path: "/",
     },
   ]);
-  await goto("/testUMC", { waitUntil: "hydration" });
+  await goto("/vac4eu", { waitUntil: "hydration" });
   const card = page.locator("div.flex-row", {
     has: page.getByRole("heading", { name: "Databanks" }),
   });
