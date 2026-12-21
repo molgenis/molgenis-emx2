@@ -7,11 +7,11 @@ gender,assigned female at birth,female
 gender,assigned indeterminate at birth,other
 gender,assigned intersex at birth,other
 gender,assigned male at birth,male
-gender,assigned no gender at birth,other
+gender,assigned no gender at birth,
 gender,assigned nonbinary at birth,other
 gender,assigned other at birth,other
 gender,assigned third gender at birth,other
-gender,assigned unspecified at birth,other
+gender,assigned unspecified at birth,
 sample_kind,Peripheral Blood,whole-blood
 sample_kind,Prostatic Fluid,liquid-other
 sample_kind,Centrifuged Smear Slide,tissue-other
@@ -86,7 +86,7 @@ sample_kind,Sequencing Library,derivative-other
 sample_kind,Tissue Section,tissue-other
 sample_kind,Blood DNA,dna
 sample_kind,Frozen Tissue,tissue-frozen
-sample_kind,Stained Specimen,
+sample_kind,Stained Specimen,tissue-other
 sample_kind,Citrate Blood Cell Fraction,derivative-other
 sample_kind,DNA,dna
 sample_kind,EDTA Blood,whole-blood
@@ -316,7 +316,7 @@ sample_kind,Bile Duct Stone,tissue-other
 sample_kind,Corneal Transplant,tissue-other
 sample_kind,Pus,liquid-other
 sample_kind,Tissue Or Organ Transplant,tissue-other
-sample_kind,Isolate,
+sample_kind,Isolate,derivative-other
 sample_kind,Frozen Section,tissue-frozen
 sample_kind,Permanent Section,tissue-other
 sample_kind,Arterial Blood,whole-blood
@@ -341,19 +341,19 @@ sample_kind,ORESTES Library,derivative-other
 sample_kind,DNA Library,derivative-other
 sample_kind,SAGE Library,derivative-other
 sample_kind,Expression Library,derivative-other
-sample_kind,Pooled Sample,
-sample_kind,Sex Pooled Sample,
+sample_kind,Pooled Sample,derivative-other
+sample_kind,Sex Pooled Sample,derivative-other
 sample_kind,Lysate,derivative-other
 sample_kind,Subclone,derivative-other
-sample_kind,Unstained Specimen,
+sample_kind,Unstained Specimen,tissue-other
 sample_kind,Archived Newborn Blood Sample,dried-whole-blood
 sample_kind,Cross-section,tissue-other
 sample_kind,Buffy Coat,buffy-coat
 sample_kind,Whole Bone Marrow,bone-marrow
-sample_kind,Fixed Specimen,
+sample_kind,Fixed Specimen,tissue-other
 sample_kind,Dried Specimen,
 sample_kind,Fresh Specimen,
-sample_kind,Core Specimen,
+sample_kind,Core Specimen,tissue-other
 sample_kind,Tissue Scroll,tissue-other
 sample_kind,Lavage Fluid,liquid-other
 sample_kind,Capillary Blood,whole-blood

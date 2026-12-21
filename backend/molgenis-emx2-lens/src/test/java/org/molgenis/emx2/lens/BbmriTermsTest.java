@@ -106,6 +106,19 @@ class BbmriTermsTest {
     assertEquals(Set.of(), wrong);
   }
 
+  @Test
+  void noTermAppearsTwiceForAKey() {
+    Set<String> seen = new HashSet<>();
+    Set<String> twice = new HashSet<>();
+    for (Row row : rows) {
+      String pair = row.getString("key") + ": " + row.getString("term");
+      if (!seen.add(pair)) {
+        twice.add(pair);
+      }
+    }
+    assertEquals(Set.of(), twice);
+  }
+
   private Set<String> termsOf(String key) {
     Set<String> terms = new HashSet<>();
     rows.stream()
