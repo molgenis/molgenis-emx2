@@ -68,6 +68,7 @@ describe("table/control/Columns.vue", () => {
 
     expect(selectAllCheckbox().checked).toBe(true);
     expect(selectAllCheckbox().indeterminate).toBe(false);
+    expect(document.body.textContent).toContain("Deselect all");
 
     selectAllCheckbox().click();
     await nextTick();
@@ -75,16 +76,19 @@ describe("table/control/Columns.vue", () => {
     expect(speciesCheckbox().checked).toBe(false);
     expect(selectAllCheckbox().checked).toBe(false);
     expect(selectAllCheckbox().indeterminate).toBe(false);
+    expect(document.body.textContent).toContain("Select all");
 
     selectAllCheckbox().click();
     await nextTick();
     expect(nameCheckbox().checked).toBe(true);
     expect(speciesCheckbox().checked).toBe(true);
+    expect(document.body.textContent).toContain("Deselect all");
 
     speciesCheckbox().click();
     await nextTick();
     expect(selectAllCheckbox().checked).toBe(false);
     expect(selectAllCheckbox().indeterminate).toBe(true);
+    expect(document.body.textContent).toContain("Select all");
     wrapper.unmount();
   });
 });

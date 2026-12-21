@@ -49,7 +49,7 @@
           :indeterminate="someColumnsSelected"
           @update:model-value="toggleAllColumns"
         />
-        <span>(De-)select all</span>
+        <span>{{ allColumnsSelected ? "Deselect all" : "Select all" }}</span>
       </InputLabel>
 
       <UseSortable

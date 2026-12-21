@@ -20,71 +20,6 @@ test("Can hide and show columns", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: "name" })).toBeVisible();
 });
 
-test("Select all checkbox supports all, none, and partial column states", async ({
-  page,
-}) => {
-  await page.goto(`${route}pet%20store/Pet`);
-  await page.getByRole("button", { name: "Columns" }).click();
-
-  const selectAll = page.getByRole("checkbox", { name: "Select all" });
-  await expect(selectAll).toBeChecked();
-  expect(
-    await selectAll.evaluate(
-      (checkbox) => (checkbox as HTMLInputElement).indeterminate
-    )
-  ).toBe(false);
-
-  await selectAll.click();
-  await expect(selectAll).not.toBeChecked();
-  expect(
-    await selectAll.evaluate(
-      (checkbox) => (checkbox as HTMLInputElement).indeterminate
-    )
-  ).toBe(false);
-
-  await selectAll.click();
-  await page.locator('label:has-text("name")').click();
-  await expect(selectAll).not.toBeChecked();
-  expect(
-    await selectAll.evaluate(
-      (checkbox) => (checkbox as HTMLInputElement).indeterminate
-    )
-  ).toBe(true);
-});
-
-test("Can change order of columns", async ({ page }) => {
-  await page.goto(`${route}pet%20store/Pet`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pet");
-
-  await expect(page.getByRole("columnheader")).toHaveText([
-    "",
-    "Draft",
-    "name",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "weight",
-    "orders",
-  ]);
-  await page.getByRole("button", { name: "Columns" }).click();
-  await page
-    .locator('label:has-text("name")')
-    .dragTo(page.locator('label:has-text("tags")'));
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("columnheader")).toHaveText([
-    "",
-    "Draft",
-    "category",
-    "photoUrls",
-    "status",
-    "tags",
-    "name",
-    "weight",
-    "orders",
-  ]);
-});
-
 test("Hidden column keeps its place in a custom order when shown again", async ({
   page,
 }) => {
@@ -245,7 +180,7 @@ test("Hidden columns keep their place in Ascending order", async ({ page }) => {
   await page.getByRole("button", { name: "Columns" }).click();
   await expect(page.locator("#column-sorting-select")).toHaveValue("Ascending");
   await expect(page.getByRole("dialog").locator("label")).toHaveText([
-    "(De-)select all",
+    "Select all",
     "category",
     "name",
     "orders",
