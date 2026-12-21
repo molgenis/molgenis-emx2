@@ -1251,7 +1251,9 @@ class TestGraphqlCube {
     schema.create(table(DIAGNOSES).setTableType(TableType.ONTOLOGIES));
     schema
         .getTable(DIAGNOSES)
-        .insert(row(NAME, FLU, "label", "Influenza"), row(NAME, RABIES, "label", "Rabies virus"));
+        .insert(
+            row(NAME, FLU, "label", "Influenza", "order", 2),
+            row(NAME, RABIES, "label", "Rabies virus", "order", 1));
     schema.create(
         table(
             ANIMALS,
@@ -2740,6 +2742,29 @@ class TestGraphqlCube {
             assertEquals(USER_COUNT.equals(user) ? 2 : 1, groups.size(), user);
           });
     }
+  }
+
+  @Test
+  void ontologyGroups_sortByTheTermOrderInBothDirections() throws IOException {
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          assertEquals(List.of(RABIES, FLU), diagnosesOrderedBy(graphql, "ASC"));
+          assertEquals(List.of(FLU, RABIES), diagnosesOrderedBy(graphql, "DESC"));
+        });
+  }
+
+  private static List<String> diagnosesOrderedBy(GraphqlExecutor graphql, String direction)
+      throws IOException {
+    List<String> names = new ArrayList<>();
+    execute(
+            graphql,
+            "{Animals_cube(orderby:[{diagnosis:{order:"
+                + direction
+                + "}}]){_count diagnosis{name order}}}")
+        .get(ANIMALS_CUBE)
+        .forEach(group -> names.add(group.get(DIAGNOSIS).get(NAME).asText()));
+    return names;
   }
 
   @Test
