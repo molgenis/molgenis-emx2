@@ -27,6 +27,12 @@ import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -53,11 +59,13 @@ import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 /**
- * Every cube runs twice, in the engine and in the reference engine of the test sources, on fixtures
- * that hold the counter-examples that broke earlier forms. Both results must be identical.
+ * Every cube runs in the engine, on fixtures that hold the counter-examples that broke earlier
+ * forms. Each result must equal the stored answer of the earlier engine in {@code
+ * cube-answers.tsv}, one line per comparison: its key, a tab, the JSON.
  */
 class SqlCubeDifferentialTest {
 
+  private static final String STORED_ANSWERS = "cube-answers.tsv";
   private static final String BASE = SqlCubeDifferentialTest.class.getSimpleName();
   private static final String CLINIC = BASE + "_clinic";
   private static final String KEYS = BASE + "_keys";
@@ -123,7 +131,29 @@ class SqlCubeDifferentialTest {
   private static final String LOW = "low";
   private static final String HIGH = "high";
 
+  private static final Map<String, String> STORED = loadStored();
+
   private static Database database;
+
+  static String stored(String key) {
+    assertTrue(STORED.containsKey(key), key);
+    return STORED.get(key);
+  }
+
+  private static Map<String, String> loadStored() {
+    Map<String, String> answers = new LinkedHashMap<>();
+    try (InputStream in = SqlCubeDifferentialTest.class.getResourceAsStream(STORED_ANSWERS);
+        BufferedReader reader =
+            new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+      for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+        int tab = line.indexOf('\t');
+        answers.put(line.substring(0, tab), line.substring(tab + 1));
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    return answers;
+  }
 
   /** One cube: its schema, root, and how it is selected. */
   private record Case(String name, String schema, String root, UnaryOperator<Query> build) {
@@ -1347,7 +1377,7 @@ class SqlCubeDifferentialTest {
                           .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
                   .where(f(ID, EQUALS, "P1", "P3"), f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "node filter equal to the top filter",
+          "node filter equal to the top filter, with a root dimension",
           q ->
               q.select(
                       s(COUNT),
@@ -1356,7 +1386,7 @@ class SqlCubeDifferentialTest {
                           .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "node filter equal to the top filter, and another top filter on the root",
+          "node filter equal to the top filter, with a root dimension, and another top filter on the root",
           q ->
               q.select(
                       s(COUNT),
@@ -1504,11 +1534,10 @@ class SqlCubeDifferentialTest {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("cubes")
-  void cubeAndReferenceGiveTheSameGroups(Case cube) {
+  void cubeGivesTheStoredGroups(Case cube) {
     Schema schema = database.getSchema(cube.schema());
     String formed = cube.build().apply(schema.cube(cube.root())).retrieveJSON();
-    String oracle = cube.build().apply(SqlCubeReference.of(schema, cube.root())).retrieveJSON();
-    assertEquals(oracle, formed);
+    assertEquals(stored(cube.name()), formed);
   }
 
   private static final String ABSENT = BASE + "_absent";
@@ -1573,8 +1602,7 @@ class SqlCubeDifferentialTest {
     SelectColumn calls =
         s("calls", s(COUNT), s(VARIANT, s("gene", s("panel"))).where(f(ID, EQUALS, "v1")));
     String json = schema.cube("Samples").select(s(COUNT), calls).retrieveJSON();
-    assertEquals(
-        SqlCubeReference.of(schema, "Samples").select(s(COUNT), calls).retrieveJSON(), json);
+    assertEquals(stored("aRequiredRefThatFailsItsNodeFilter"), json);
   }
 
   @Test
@@ -1590,8 +1618,7 @@ class SqlCubeDifferentialTest {
       database.setActiveUser(user);
       Schema asUser = database.getSchema(ABSENT);
       String json = asUser.cube("Samples").select(s(COUNT), calls).retrieveJSON();
-      assertEquals(
-          SqlCubeReference.of(asUser, "Samples").select(s(COUNT), calls).retrieveJSON(), json);
+      assertEquals(stored("aRequiredRefIntoARowLevelTable"), json);
     } finally {
       database.becomeAdmin();
     }
@@ -1610,8 +1637,7 @@ class SqlCubeDifferentialTest {
       database.setActiveUser(user);
       Schema asUser = database.getSchema(ABSENT);
       String json = asUser.cube("Calls").select(s(COUNT), variant).retrieveJSON();
-      assertEquals(
-          SqlCubeReference.of(asUser, "Calls").select(s(COUNT), variant).retrieveJSON(), json);
+      assertEquals(stored("aLabelOnlyRefToARowLevelRow"), json);
       assertEquals(
           "{\"Calls_cube\":[{\"_count\":1,\"variant\":{\"id\":\"v1\"}},"
               + "{\"_count\":1,\"variant\":{\"id\":\"v3\"}},"
@@ -1729,9 +1755,7 @@ class SqlCubeDifferentialTest {
       database.setActiveUser(user);
       Schema asUser = database.getSchema(CELLS_RLS);
       String json = asUser.cube("Participants").select(s(COUNT), records).retrieveJSON();
-      assertEquals(
-          SqlCubeReference.of(asUser, "Participants").select(s(COUNT), records).retrieveJSON(),
-          json);
+      assertEquals(stored("aSetRefIntoARowLevelTable"), json);
     } finally {
       database.becomeAdmin();
     }
@@ -1788,7 +1812,7 @@ class SqlCubeDifferentialTest {
   void twoOptionalRefsReadForABoolean_giveTheGroupsOfTheReference() {
     Schema schema = createWide(2, 0);
     String json = schema.cube("Roots").select(flags(2, 0)).retrieveJSON();
-    assertEquals(SqlCubeReference.of(schema, "Roots").select(flags(2, 0)).retrieveJSON(), json);
+    assertEquals(stored("twoOptionalRefsReadForABoolean"), json);
   }
 
   @Test
@@ -1887,22 +1911,31 @@ class SqlCubeDifferentialTest {
     return schema;
   }
 
-  private static void assertSameAsReference(
-      Schema schema, String table, UnaryOperator<Query> build) {
-    assertEquals(
-        build.apply(SqlCubeReference.of(schema, table)).retrieveJSON(),
-        build.apply(schema.cube(table)).retrieveJSON());
+  private static void assertStored(
+      String key, Schema schema, String table, UnaryOperator<Query> build) {
+    assertEquals(stored(key), build.apply(schema.cube(table)).retrieveJSON());
   }
 
   @Test
   void aRequiredRefOfASubclass_isAbsentForRowsOfTheBaseTable() {
     Schema schema = createSubclassRequired();
-    assertSameAsReference(schema, PERSONS, q -> q.select(s(COUNT), s("ward", s("open"))));
-    assertSameAsReference(
-        schema, PERSONS, q -> q.select(s(COUNT), s("ward", s("open")), s(SAMPLES, s(COUNT))));
-    assertSameAsReference(
-        schema, "Samples", q -> q.select(s(COUNT), s("person", s("ward", s("open")))));
-    assertSameAsReference(
+    assertStored(
+        "aRequiredRefOfASubclass#1",
+        schema,
+        PERSONS,
+        q -> q.select(s(COUNT), s("ward", s("open"))));
+    assertStored(
+        "aRequiredRefOfASubclass#2",
+        schema,
+        PERSONS,
+        q -> q.select(s(COUNT), s("ward", s("open")), s(SAMPLES, s(COUNT))));
+    assertStored(
+        "aRequiredRefOfASubclass#3",
+        schema,
+        "Samples",
+        q -> q.select(s(COUNT), s("person", s("ward", s("open")))));
+    assertStored(
+        "aRequiredRefOfASubclass#4",
         schema,
         PERSONS,
         q -> q.select(s(COUNT), s("ward", s("open"))).where(f("old", EQUALS, true)));
@@ -1911,7 +1944,8 @@ class SqlCubeDifferentialTest {
   @Test
   void aMemberDimensionRequiredOnASubclass_isAbsentForMembersOfTheBaseTable() {
     Schema schema = createSubclassCells();
-    assertSameAsReference(
+    assertStored(
+        "aMemberDimensionRequiredOnASubclass",
         schema,
         "Participants",
         q ->
