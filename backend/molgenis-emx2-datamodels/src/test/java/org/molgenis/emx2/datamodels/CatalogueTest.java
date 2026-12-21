@@ -15,7 +15,6 @@ public class CatalogueTest extends TestLoaders {
 
     Column rwdType = dataCatalogue.getTable("Collections").getMetadata().getColumn("rwd type");
     assertEquals("rwdType", rwdType.getIdentifier());
-    assertEquals("RWD type", rwdType.getLabel());
     assertEquals(ColumnType.ONTOLOGY, rwdType.getColumnType());
     assertEquals("RWD types", rwdType.getRefTableName());
 

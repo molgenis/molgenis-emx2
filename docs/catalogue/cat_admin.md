@@ -118,7 +118,7 @@ Collections, Networks and Variables, each shown only when its count is above 0. 
 
 #### keys
 
-The column `rwd type` in the `Collections` table, labelled "RWD type". It is in the profiles `DataCatalogueFlat` and `RWEStaging`.
+The column `rwd type` in the `Collections` table. It is in the profiles `DataCatalogueFlat` and `RWEStaging`.
 
 #### description
 
@@ -129,7 +129,7 @@ The real-world data level of a collection. The column holds one term of `RWD typ
 
 Leave the column empty for collections that are neither. The collections page has an "RWD type" filter right after "Collection type".
 
-In an uploaded file, name the column `rwd type`. A column named after the label, `RWD type`, is reported as an unknown column, and its values are not stored.
+In an uploaded file, name the column `rwd type`.
 
 ### Upgrade to 9.5.0: what to do per situation
 
@@ -166,7 +166,7 @@ The Aggregates button no longer depends on the id of the network. The data manag
 
 #### The server lists data sources or databanks
 
-Before 9.5.0 the model had no `RWD type`. Set `RWD type` to `Data source` or `Databank` on those collections. Their `type` stays as it is, for example `Registry` or `Health records`. To give them landing-page buttons, fill a slot with the `Catalogue CTAs` term `Data source` or `Databank`.
+Before 9.5.0 the model had no `rwd type`. Set `rwd type` to `Data source` or `Databank` on those collections. Their `type` stays as it is, for example `Registry` or `Health records`. To give them landing-page buttons, fill a slot with the `Catalogue CTAs` term `Data source` or `Databank`.
 
 ### Landing page information cards
 
