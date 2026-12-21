@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.FilterBean.f;
+import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 
@@ -39,7 +41,8 @@ class BeaconCountsTest extends ApiTestBase {
   private static final String T_INDIVIDUALS = "Individuals";
   private static final String T_SAMPLES = "Samples";
   private static final String T_RESOURCES = "Resources";
-  private static final String T_OBSERVED = "Observed variants";
+  private static final String T_OBSERVED = "Variant observations";
+  private static final String T_VARIANTS = "Genomic variants";
   private static final String T_SUBPOPULATIONS = "Subpopulations";
   private static final String T_CLINICAL = "Clinical observations";
   private static final String T_DISEASES = "Disease history";
@@ -185,30 +188,11 @@ class BeaconCountsTest extends ApiTestBase {
     }
     for (int i = 1; i <= 3; i++) {
       person(schema, "RN" + i, List.of());
-      schema
-          .getTable(T_OBSERVED)
-          .insert(
-              new Row()
-                  .setString(INDIVIDUAL, "RN" + i)
-                  .setString("genomic assembly id", GRCH38)
-                  .setString("chromosome", "19")
-                  .setLong("start position", 70100L)
-                  .setString("reference allele", "T")
-                  .setString("alternate allele", "C"));
+      observe(schema, "RN" + i, null, variant(70100, "T", "C"), null);
     }
     person(schema, "RO1", List.of());
     sample(schema, "SRO1", "RO1");
-    schema
-        .getTable(T_OBSERVED)
-        .insert(
-            new Row()
-                .setString(INDIVIDUAL, "RO1")
-                .setString(SAMPLE, "SRO1")
-                .setString("genomic assembly id", GRCH38)
-                .setString("chromosome", "19")
-                .setLong("start position", 72000L)
-                .setString("reference allele", "T")
-                .setString("alternate allele", "C"));
+    observe(schema, "RO1", "SRO1", variant(72000, "T", "C"), null);
   }
 
   private static void place(Schema schema, String id, long start, String ref, String alt) {
@@ -227,26 +211,12 @@ class BeaconCountsTest extends ApiTestBase {
       String chromosome,
       boolean withSample) {
     person(schema, id, List.of(withSample ? DS_A : DS_D));
-    Row row =
-        new Row()
-            .setString(INDIVIDUAL, id)
-            .setString("genomic assembly id", assembly)
-            .setString("chromosome", chromosome)
-            .setLong("start position", start);
+    String sample = null;
     if (withSample) {
-      sample(schema, "S" + id, id, DS_B);
-      row.setString(SAMPLE, "S" + id);
+      sample = "S" + id;
+      sample(schema, sample, id, DS_B);
     }
-    if (ref != null) {
-      row.setString("reference allele", ref).setString("alternate allele", alt);
-    }
-    if (stop != null) {
-      row.setLong("stop position", stop);
-    }
-    if (filter != null) {
-      row.setString(FILTER, filter);
-    }
-    schema.getTable(T_OBSERVED).insert(row);
+    insertObservation(schema, id, sample, assembly, chromosome, start, ref, alt, stop, filter);
   }
 
   private static void insertOddSchema(Schema schema) {
@@ -286,16 +256,15 @@ class BeaconCountsTest extends ApiTestBase {
     sample(schema, "S3", "P3");
     observe(schema, "P3", "S3", V1, PASS);
     person(schema, "P4", List.of(DS_A));
-    sample(schema, "S4", "P4", DS_C);
-    observe(schema, "P4", null, V1, PASS);
+    sample(schema, "S4", "P4", DS_A, DS_C);
+    observe(schema, "P4", "S4", V1, PASS);
     person(schema, "P5", List.of());
     sample(schema, "S5", "P5", DS_A);
-    for (int copy = 0; copy < 3; copy++) {
-      observe(schema, "P5", "S5", V1, PASS);
-    }
+    observe(schema, "P5", "S5", V1, PASS);
     diagnose(schema, "P2", "G30.1 Alzheimer disease with late onset");
     person(schema, "P6", List.of(DS_A));
-    observe(schema, "P6", null, V_SERVER, PASS);
+    sample(schema, "S6", "P6", DS_A);
+    observe(schema, "P6", "S6", V_SERVER, PASS);
   }
 
   private static void insertFailedCalls(Schema schema) {
@@ -324,15 +293,7 @@ class BeaconCountsTest extends ApiTestBase {
       observeOn(schema, id, null, V_ASSEMBLY, PASS, assemblies[i]);
     }
     person(schema, "A5", List.of(DS_A));
-    schema
-        .getTable(T_OBSERVED)
-        .insert(
-            new Row()
-                .setString(INDIVIDUAL, "A5")
-                .setString("genomic assembly id", GRCH38)
-                .setString("chromosome", "19")
-                .setLong("start position", 4000L)
-                .setLong("stop position", 4010L));
+    insertObservation(schema, "A5", null, GRCH38, "19", 4000L, null, null, 4010L, null);
     person(schema, "L1", List.of(DS_A));
     observe(schema, "L1", null, V_LONG_FORM, PASS);
     person(schema, "L2", List.of(DS_A));
@@ -356,7 +317,8 @@ class BeaconCountsTest extends ApiTestBase {
     observe(schema, "Q1", "SQ1", V_ROLES, PASS);
     observe(schema, "Q2", "SQ2", V_ROLES, PASS);
     observe(schema, "Q3", "SQ3", V_ROLES, PASS);
-    observe(schema, "Q6", null, V_ROLES, PASS);
+    sample(schema, "SQ6", "Q6", DS_A);
+    observe(schema, "Q6", "SQ6", V_ROLES, PASS);
     observe(schema, "Q7", "SQ7", V_ROLES, PASS);
   }
 
@@ -529,21 +491,81 @@ class BeaconCountsTest extends ApiTestBase {
       String assembly,
       String chromosome) {
     String[] parts = variant.split(":");
-    Row row =
+    insertObservation(
+        schema,
+        person,
+        sample,
+        assembly,
+        chromosome,
+        Long.parseLong(parts[0]),
+        parts[1],
+        parts[2],
+        null,
+        filter);
+  }
+
+  private static void insertObservation(
+      Schema schema,
+      String person,
+      String sample,
+      String assembly,
+      String chromosome,
+      long start,
+      String ref,
+      String alt,
+      Long stop,
+      String filter) {
+    String variantId =
+        String.join(
+            ":",
+            assembly,
+            chromosome,
+            String.valueOf(start),
+            ref == null ? "" : ref,
+            alt == null ? "" : alt,
+            stop == null ? "" : String.valueOf(stop));
+    Row variantRow =
         new Row()
-            .setString(INDIVIDUAL, person)
+            .setString(ID, variantId)
             .setString("genomic assembly id", assembly)
             .setString("chromosome", chromosome)
-            .setLong("start position", Long.parseLong(parts[0]))
-            .setString("reference allele", parts[1])
-            .setString("alternate allele", parts[2]);
-    if (sample != null) {
-      row.setString(SAMPLE, sample);
+            .setLong("start position", start);
+    Row row =
+        new Row()
+            .setString("variant", variantId)
+            .setString(INDIVIDUAL, person)
+            .setString(SAMPLE, sample == null ? ownSample(schema, person) : sample)
+            .setString("genomic assembly id", assembly)
+            .setString("chromosome", chromosome)
+            .setLong("start position", start);
+    if (ref != null) {
+      variantRow.setString("reference allele", ref).setString("alternate allele", alt);
+      row.setString("reference allele", ref).setString("alternate allele", alt);
+    }
+    if (stop != null) {
+      variantRow.setLong("stop position", stop);
+      row.setLong("stop position", stop);
     }
     if (filter != null) {
       row.setString(FILTER, filter);
     }
+    schema.getTable(T_VARIANTS).save(variantRow);
     schema.getTable(T_OBSERVED).insert(row);
+  }
+
+  private static String ownSample(Schema schema, String person) {
+    String id = "SO_" + person;
+    if (schema.getTable(T_SAMPLES).where(f(ID, EQUALS, id)).retrieveRows().isEmpty()) {
+      String[] datasets =
+          schema
+              .getTable(T_INDIVIDUALS)
+              .where(f(ID, EQUALS, person))
+              .retrieveRows()
+              .get(0)
+              .getStringArray(INCLUDED_IN);
+      sample(schema, id, person, datasets == null ? new String[0] : datasets);
+    }
+    return id;
   }
 
   private static String ask(String variant) {
@@ -562,13 +584,13 @@ class BeaconCountsTest extends ApiTestBase {
   }
 
   @Test
-  void observationWithoutSampleDoesNotCountInBiosamplesAndTheDuplicatesCountOnce() {
-    assertCounts(BIOSAMPLES, ask(V1), Map.of(DS_A, 2, DS_B, 2), 4);
+  void observationCountsInTheBiosamplesOfItsSample() {
+    assertCounts(BIOSAMPLES, ask(V1), Map.of(DS_A, 3, DS_B, 2, DS_C, 1), 5);
   }
 
   @Test
   void biosamplesWithoutVariantOrFiltersCountTheSamplesPerDataset() {
-    assertCounts(BIOSAMPLES, "", Map.of(DS_A, 14, DS_B, 17, DS_C, 1), 32);
+    assertCounts(BIOSAMPLES, "", Map.of(DS_A, 25, DS_B, 17, DS_C, 1), 45);
   }
 
   @Test
@@ -731,7 +753,7 @@ class BeaconCountsTest extends ApiTestBase {
   void cohortRoleCountsPeopleInTheDatasetOfTheirSubpopulationAndNotTheirSamples() {
     assertCounts(INDIVIDUALS, "filters=" + ROLE_CASE, Map.of(DS_A, 3, DS_B, 2), 5);
     assertCounts(INDIVIDUALS, "filters=" + ROLE_CONTROL, Map.of(DS_A, 1), 1);
-    assertCounts(BIOSAMPLES, "filters=" + ROLE_CASE, Map.of(DS_B, 2), 2);
+    assertCounts(BIOSAMPLES, "filters=" + ROLE_CASE, Map.of(DS_A, 1, DS_B, 2), 3);
     assertCounts(BIOSAMPLES, "filters=" + ROLE_CONTROL, Map.of(DS_A, 1), 1);
   }
 
@@ -739,7 +761,7 @@ class BeaconCountsTest extends ApiTestBase {
   void cohortRoleWithVariantKeepsToTheDatasetsOfTheObservation() {
     assertCounts(INDIVIDUALS, ask(V_ROLES) + "&filters=" + ROLE_CASE, Map.of(DS_A, 1, DS_B, 2), 3);
     assertCounts(INDIVIDUALS, ask(V_ROLES) + "&filters=" + ROLE_CONTROL, Map.of(DS_A, 1), 1);
-    assertCounts(BIOSAMPLES, ask(V_ROLES) + "&filters=" + ROLE_CASE, Map.of(DS_B, 2), 2);
+    assertCounts(BIOSAMPLES, ask(V_ROLES) + "&filters=" + ROLE_CASE, Map.of(DS_A, 1, DS_B, 2), 3);
   }
 
   @Test
@@ -958,8 +980,8 @@ class BeaconCountsTest extends ApiTestBase {
         """;
     String csv =
         """
-        individual,sample,genomic assembly id,chromosome,start position,reference allele,alternate allele,filter
-        PC,SPC,GRCh38,19,9000,T,C,PASS
+        variant,individual,sample,genomic assembly id,chromosome,start position,reference allele,alternate allele,filter
+        GRCh38:19:9000:T:C,PC,SPC,GRCh38,19,9000,T,C,PASS
         """;
     Response vcfResponse =
         given().sessionId(sessionId).body(vcf).when().post("/" + SCHEMA_LOAD + "/api/vcf");
@@ -968,7 +990,7 @@ class BeaconCountsTest extends ApiTestBase {
             .sessionId(sessionId)
             .body(csv)
             .when()
-            .post("/" + SCHEMA_LOAD + "/api/csv/Observed variants");
+            .post("/" + SCHEMA_LOAD + "/api/csv/" + T_OBSERVED);
     assertEquals(200, vcfResponse.getStatusCode(), vcfResponse.asString());
     assertEquals(200, csvResponse.getStatusCode(), csvResponse.asString());
 
@@ -982,23 +1004,36 @@ class BeaconCountsTest extends ApiTestBase {
   }
 
   @Test
-  void csvWithTwoObservationsOfOnePersonAndNoIdColumnLoadsBothRows() {
+  void csvWithTwoObservationsOfOneSampleLoadsBothRows() {
     login(ADMIN_USER, ADMIN_USER.value());
+    String variants =
+        """
+        id
+        GRCh38:19:9100:T:C
+        GRCh38:19:9200:A:G
+        """;
     String csv =
         """
-        individual,genomic assembly id,chromosome,start position,reference allele,alternate allele
-        ND1,GRCh38,19,9100,T,C
-        ND1,GRCh38,19,9200,A,G
+        variant,individual,sample,genomic assembly id,chromosome,start position,reference allele,alternate allele
+        GRCh38:19:9100:T:C,P1,S1a,GRCh38,19,9100,T,C
+        GRCh38:19:9200:A:G,P1,S1a,GRCh38,19,9200,A,G
         """;
     int before = database.getSchema(SCHEMA_NAME).getTable(T_OBSERVED).retrieveRows().size();
 
+    Response variantsResponse =
+        given()
+            .sessionId(sessionId)
+            .body(variants)
+            .when()
+            .post("/" + SCHEMA_NAME + "/api/csv/" + T_VARIANTS);
     Response response =
         given()
             .sessionId(sessionId)
             .body(csv)
             .when()
-            .post("/" + SCHEMA_NAME + "/api/csv/Observed variants");
+            .post("/" + SCHEMA_NAME + "/api/csv/" + T_OBSERVED);
 
+    assertEquals(200, variantsResponse.getStatusCode(), variantsResponse.asString());
     assertEquals(200, response.getStatusCode(), response.asString());
     assertEquals(
         before + 2, database.getSchema(SCHEMA_NAME).getTable(T_OBSERVED).retrieveRows().size());
@@ -1052,7 +1087,7 @@ class BeaconCountsTest extends ApiTestBase {
         given().sessionId(sessionId).when().get("/api/beacon/individuals?filters=ICD10:G30");
 
     assertAnswer(individuals, Map.of(DS_A, 1), 1);
-    assertAnswer(biosamples, Map.of(), 0);
+    assertAnswer(biosamples, Map.of(DS_A, 1), 1);
     assertEquals(200, filters.getStatusCode(), filters.asString());
   }
 
@@ -1292,7 +1327,7 @@ class BeaconCountsTest extends ApiTestBase {
     memberOf(PARTIAL_USER, roleWithout(T_SUBPOPULATIONS));
     assertCountsFor(PARTIAL_USER, INDIVIDUALS, ask(V_LONG_FORM), Map.of(DS_A, 1), 1);
     memberOf(PARTIAL_USER, roleWithout(T_INDIVIDUALS));
-    assertCountsFor(PARTIAL_USER, BIOSAMPLES, ask(V1), Map.of(DS_A, 2, DS_B, 2), 4);
+    assertCountsFor(PARTIAL_USER, BIOSAMPLES, ask(V1), Map.of(DS_A, 3, DS_B, 2, DS_C, 1), 5);
     memberOf(PARTIAL_USER, ROLE_NO_TABLES);
     assertEquals(400, get(PARTIAL_USER, SCHEMA_NAME, BIOSAMPLES).getStatusCode());
   }
@@ -1328,7 +1363,7 @@ class BeaconCountsTest extends ApiTestBase {
   void aSnvCountsFromTheFirstToTheLastPositionOfTheRegionAndNotOutsideIt() {
     Map<String, Integer> two = Map.of(DS_B, 2, DS_D, 1);
     assertRegion(INDIVIDUALS, EDGES, two, 3);
-    assertRegion(BIOSAMPLES, EDGES, Map.of(DS_B, 2), 2);
+    assertRegion(BIOSAMPLES, EDGES, two, 3);
     assertRegion(INDIVIDUALS, "referenceName=19&start=20099&end=20100", Map.of(DS_B, 1), 1);
     assertRegion(INDIVIDUALS, "referenceName=19&start=20109&end=20110", Map.of(DS_B, 1), 1);
     assertRegion(INDIVIDUALS, "referenceName=chr19&start=20099&end=20110", two, 3);
@@ -1358,7 +1393,7 @@ class BeaconCountsTest extends ApiTestBase {
     assertRegion(BIOSAMPLES, EDGES + "&filters=ICD10:A00", Map.of(DS_B, 1), 1);
     assertRegion(INDIVIDUALS, EDGES + "&filters=ICD10:A01", Map.of(DS_B, 1), 1);
     assertRegion(INDIVIDUALS, EDGES + "&" + INCLUDE_FILTERED, Map.of(DS_B, 3, DS_D, 1), 4);
-    assertRegion(BIOSAMPLES, EDGES + "&" + INCLUDE_FILTERED, Map.of(DS_B, 3), 3);
+    assertRegion(BIOSAMPLES, EDGES + "&" + INCLUDE_FILTERED, Map.of(DS_B, 3, DS_D, 1), 4);
   }
 
   @Test

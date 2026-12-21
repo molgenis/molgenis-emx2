@@ -38,7 +38,7 @@ import org.slf4j.LoggerFactory;
  */
 final class CountsQuery {
 
-  static final String OBSERVED = "Observed variants";
+  static final String OBSERVED = "Variant observations";
   private static final String INDIVIDUALS = "Individuals";
   private static final String SAMPLES = "Samples";
   private static final String RESOURCES = "Resources";
@@ -350,15 +350,14 @@ final class CountsQuery {
     boolean people = question.entryType() == EntryType.INDIVIDUALS;
     boolean variant = asksPosition();
     if (people && variant) {
-      return "SELECT o.person AS id, sd.ds AS ds FROM obs o LEFT JOIN sample_ds sd ON sd.sample = o.sample WHERE o.sample IS NOT NULL"
-          + " UNION SELECT o.person, pd.ds FROM obs o LEFT JOIN person_ds pd ON pd.person = o.person WHERE o.sample IS NULL";
+      return "SELECT o.person AS id, sd.ds AS ds FROM obs o LEFT JOIN sample_ds sd ON sd.sample = o.sample";
     }
     if (people) {
       return "SELECT i.\"id\" AS id, pd.ds AS ds FROM %s i LEFT JOIN person_ds pd ON pd.person = i.\"id\""
           .formatted(quote(root(INDIVIDUALS)));
     }
     if (variant) {
-      return "SELECT o.sample AS id, sd.ds AS ds FROM obs o LEFT JOIN sample_ds sd ON sd.sample = o.sample WHERE o.sample IS NOT NULL";
+      return "SELECT o.sample AS id, sd.ds AS ds FROM obs o LEFT JOIN sample_ds sd ON sd.sample = o.sample";
     }
     return "SELECT m.\"id\" AS id, sd.ds AS ds FROM %s m LEFT JOIN sample_ds sd ON sd.sample = m.\"id\" WHERE m.\"mg_tableclass\" IN (%s)"
         .formatted(quote(root(SAMPLES)), tableClasses());
