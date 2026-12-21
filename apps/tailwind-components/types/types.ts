@@ -175,13 +175,9 @@ export interface IInputProps {
   disabled?: boolean | undefined;
 }
 
-export type schemaId = string;
-
 export interface ISession {
   email: string;
   admin: boolean;
-  roles?: Record<schemaId, string[]>;
-  tablePermissions?: Record<schemaId, ITablePermission[]>;
   schemas?: Schema[];
   token?: string;
 }
@@ -259,6 +255,17 @@ export interface SystemSettings extends Settings {
 export interface SchemaPermission {
   name: string;
   permissions: TablePermission[];
+}
+
+/**
+ * What the signed in user may do in one schema.
+ * schemaRoles is only filled for users who can manage the schema.
+ */
+export interface ISchemaPermissions {
+  admin: boolean;
+  roles: string[];
+  tablePermissions: ITablePermission[];
+  schemaRoles: SchemaPermission[];
 }
 
 export interface TablePermission {

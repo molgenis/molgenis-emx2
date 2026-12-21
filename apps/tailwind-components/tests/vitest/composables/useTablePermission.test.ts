@@ -1,28 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { ref, type Ref } from "vue";
+import { computed } from "vue";
 import { useTablePermission } from "../../../app/composables/useTablePermission";
-import type { ISession, ITablePermission } from "../../../types/types";
+import type { ITablePermission } from "../../../types/types";
 
-function sessionWith(
+function permissionsWith(
   permissions: Partial<ITablePermission>[],
   roles: string[] = []
-): Ref<ISession | null> {
-  return ref({
-    email: "user@test.com",
-    admin: false,
-    roles: { "pet store": roles },
-    tablePermissions: { "pet store": permissions },
-  } as unknown as ISession);
+) {
+  return {
+    roles: computed(() => roles),
+    tablePermissions: computed(() => permissions as ITablePermission[]),
+  };
 }
 
 describe("useTablePermission", () => {
   it("should expose the permissions of the requested table", () => {
-    const session = sessionWith([
+    const permissions = permissionsWith([
       { id: "Pet", name: "Pet", canView: true, canInsert: true },
       { id: "Order", name: "Order", canView: true, canDelete: true },
     ]);
 
-    const pet = useTablePermission(session, "pet store", "Pet");
+    const pet = useTablePermission(permissions, "Pet");
 
     expect(pet.canView.value).toBe(true);
     expect(pet.canInsert.value).toBe(true);
@@ -32,9 +30,11 @@ describe("useTablePermission", () => {
   });
 
   it("should deny everything for a table without permissions", () => {
-    const session = sessionWith([{ id: "Pet", name: "Pet", canView: true }]);
+    const permissions = permissionsWith([
+      { id: "Pet", name: "Pet", canView: true },
+    ]);
 
-    const order = useTablePermission(session, "pet store", "Order");
+    const order = useTablePermission(permissions, "Order");
 
     expect(order.canView.value).toBe(false);
     expect(order.canInsert.value).toBe(false);
@@ -44,21 +44,21 @@ describe("useTablePermission", () => {
   });
 
   it("should always allow viewing ontology tables", () => {
-    const session = sessionWith([]);
+    const permissions = permissionsWith([]);
 
-    const tag = useTablePermission(session, "pet store", "Tag", "ONTOLOGIES");
+    const tag = useTablePermission(permissions, "Tag", "ONTOLOGIES");
 
     expect(tag.canView.value).toBe(true);
     expect(tag.canEdit.value).toBe(false);
   });
 
   it("should report row level security and the roles of the user", () => {
-    const session = sessionWith(
+    const permissions = permissionsWith(
       [{ id: "Pet", name: "Pet", canView: true, isRowLevel: true }],
       ["group a"]
     );
 
-    const pet = useTablePermission(session, "pet store", "Pet");
+    const pet = useTablePermission(permissions, "Pet");
 
     expect(pet.isRowLevel.value).toBe(true);
     expect(pet.userRoles.value).toEqual(["group a"]);

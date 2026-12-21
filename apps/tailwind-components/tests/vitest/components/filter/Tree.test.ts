@@ -264,14 +264,14 @@ describe("FilterTree", () => {
         columnType: "RADIO",
       } as IColumn;
       const radioOptions: CountedOption[] = [
-        { name: "A, 1", count: 5, keyObject: { id: "A", code: "1" } },
+        { name: "Option A-1", count: 5, keyObject: { id: "A", code: "1" } },
       ];
       const wrapper = mountTree(radioCol, radioOptions, {
         operator: "equals",
         value: [{ id: "A", code: "1" }],
       });
       const checkbox = wrapper.find(
-        'input[id="filter-tree-status-A, 1-input"]'
+        'input[id="filter-tree-status-Option A-1-input"]'
       );
       expect(checkbox.exists()).toBe(true);
       expect((checkbox.element as HTMLInputElement).checked).toBe(true);

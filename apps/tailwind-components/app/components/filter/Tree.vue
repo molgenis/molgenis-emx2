@@ -74,7 +74,7 @@ const visibleOptions = computed<CountedOption[]>(() => {
 const treeId = computed(() => `filter-tree-${props.column.id}`);
 
 const treeSelection = computed(() =>
-  filterValueToTreeSelection(props.modelValue)
+  filterValueToTreeSelection(props.modelValue, props.options)
 );
 
 const optionsShowingTotal = computed(() => {
