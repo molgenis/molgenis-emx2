@@ -1,0 +1,482 @@
+gender:
+  table: Individuals
+  column: gender at birth
+  terms:
+    assigned U at birth: other
+    assigned X at birth: other
+    assigned diverse at birth: other
+    assigned eunuch at birth: other
+    assigned female at birth: female
+    assigned indeterminate at birth: other
+    assigned intersex at birth: other
+    assigned male at birth: male
+    assigned no gender at birth:
+    assigned nonbinary at birth: other
+    assigned other at birth: other
+    assigned third gender at birth: other
+    assigned unspecified at birth:
+sample_kind:
+  table: Samples
+  column: sample type
+  terms:
+    Peripheral Blood: whole-blood
+    Prostatic Fluid: liquid-other
+    Centrifuged Smear Slide: tissue-other
+    CCRF-CEM: derivative-other
+    MOLT-4: derivative-other
+    RPMI-8226: derivative-other
+    SR: derivative-other
+    A549/ATCC: derivative-other
+    EKVX: derivative-other
+    HOP-62: derivative-other
+    HOP-92: derivative-other
+    NCI-H226: derivative-other
+    NCI-H23: derivative-other
+    NCI-H322M: derivative-other
+    NCI-H460: derivative-other
+    NCI-H522: derivative-other
+    COLO 205: derivative-other
+    HCC-2998: derivative-other
+    HCT-116: derivative-other
+    HCT-15: derivative-other
+    KM12: derivative-other
+    SW-620: derivative-other
+    SF-268: derivative-other
+    SF-295: derivative-other
+    SF-539: derivative-other
+    SNB-19: derivative-other
+    SNB-75: derivative-other
+    U251: derivative-other
+    LOX IMVI: derivative-other
+    MALME-3M: derivative-other
+    M14: derivative-other
+    MDA-MB-435: derivative-other
+    SK-MEL-2: derivative-other
+    SK-MEL-28: derivative-other
+    SK-MEL-5: derivative-other
+    UACC-257: derivative-other
+    UACC-62: derivative-other
+    IGR-OV1: derivative-other
+    OVCAR-3: derivative-other
+    OVCAR-4: derivative-other
+    OVCAR-5: derivative-other
+    OVCAR-8: derivative-other
+    NCI/ADR-RES: derivative-other
+    SK-OV-3: derivative-other
+    "786-0": derivative-other
+    A498: derivative-other
+    ACHN: derivative-other
+    CAKI-1: derivative-other
+    RXF 393: derivative-other
+    SN12C: derivative-other
+    TK-10: derivative-other
+    UO-31: derivative-other
+    PC-3: derivative-other
+    DU-145: derivative-other
+    MDA-MB-231/ATCC: derivative-other
+    MDA-MB-468: derivative-other
+    HS 578T: derivative-other
+    MDA-N: derivative-other
+    BT-549: derivative-other
+    T-47D: derivative-other
+    Preputial Gland/Clitoral Gland: tissue-other
+    Tumor Cell Line: derivative-other
+    Smear Specimen: tissue-other
+    Bronchoalveolar Lavage Fluid: liquid-other
+    Exudate: liquid-other
+    Bone Marrow Aspirate: bone-marrow
+    Hematopoietic Progenitor Cells from Apheresis: derivative-other
+    Hematopoietic Progenitor Cells from Cord Blood: derivative-other
+    Aspirate: liquid-other
+    Colony: derivative-other
+    Sequencing Library: derivative-other
+    Tissue Section: tissue-other
+    Blood DNA: dna
+    Frozen Tissue: tissue-frozen
+    Stained Specimen: tissue-other
+    Citrate Blood Cell Fraction: derivative-other
+    DNA: dna
+    EDTA Blood: whole-blood
+    Ascites Fluid Sample: ascites
+    Bone Marrow Core Biopsy Sample: bone-marrow
+    Archival Tissue: tissue-other
+    Bone Marrow Smear: bone-marrow
+    Abdominal Fluid: liquid-other
+    Peritoneal Fluid: liquid-other
+    Pleural Fluid: liquid-other
+    Gastric Content: liquid-other
+    Vomitus: liquid-other
+    Thyroid/Parathyroid: tissue-other
+    Testis/Epididymis: tissue-other
+    Liver/Gallbladder: tissue-other
+    Prostate/Seminal Vesicles: tissue-other
+    Foot/Footpad: tissue-other
+    Uterus/Ovaries: tissue-other
+    Peripheral Blood Film: tissue-other
+    Section: tissue-other
+    Slice: tissue-other
+    Urinary Bladder Stone: tissue-other
+    Renal Stone: tissue-other
+    Ureteric Stone: tissue-other
+    Urinary Stone: tissue-other
+    Prostatic Stone: tissue-other
+    Urethral Stone: tissue-other
+    Stone: tissue-other
+    Serum or Plasma:
+    Infranatant: liquid-other
+    Supernatant: liquid-other
+    Dialysis Fluid: liquid-other
+    Plasma Infranatant: liquid-other
+    Plasma Supernatant: liquid-other
+    Platelet-poor Plasma: blood-plasma
+    Platelet-rich Plasma: blood-plasma
+    Pleural Fluid Infranatant: liquid-other
+    Pleural Fluid Supernatant: liquid-other
+    Serum Infranatant: liquid-other
+    Serum Supernatant: liquid-other
+    Blood Sample: whole-blood
+    Biospecimen:
+    Umbilical Cord Serum: blood-serum
+    Arterial Cord Blood: liquid-other
+    Venous Cord Blood: liquid-other
+    Proteinaceous Plug: tissue-other
+    Umbilical Cord Blood: liquid-other
+    Fasting Specimen:
+    Non-Fasting Specimen:
+    Gastric Fluid: liquid-other
+    DU 145: derivative-other
+    Host Cell: derivative-other
+    Viral Oncolysate: derivative-other
+    Oncolysate: derivative-other
+    Autologous Bone Marrow: bone-marrow
+    Plaque: tissue-other
+    Ancient DNA: dna
+    Mixed Venous Blood: whole-blood
+    Urine Sediment: liquid-other
+    Rectal Swab Specimen: swab
+    Nucleic RNA Sample: rna
+    Mixed Adherent Cells in Suspension: derivative-other
+    Saliva Sample: saliva
+    Faced Block: tissue-other
+    Lung/Bronchus/Trachea/Larynx: tissue-other
+    Mammalian Cell: derivative-other
+    Myelodysplastic Syndrome Clone: derivative-other
+    Cell Clone: derivative-other
+    Fixed Block: tissue-other
+    Formalin-Fixed Paraffin-Embedded DNA: dna
+    Formalin-Fixed Paraffin-Embedded RNA: rna
+    REPLI-g Pooled DNA: dna
+    REPLI-g X DNA: dna
+    Metastatic Tumor Sample: tissue-other
+    Sample Derived from New Primary: tissue-other
+    Cell Line-Derived Xenograft: derivative-other
+    Post Neoadjuvant Therapy Sample: tissue-other
+    Derived Cell Line: derivative-other
+    Discharge Body Fluid: liquid-other
+    Hybrid Selected Genomic Library: derivative-other
+    Affinity Enriched Genomic Library: derivative-other
+    Poly-T Enriched Genomic Library: derivative-other
+    Randomly Selected Genomic Library: derivative-other
+    rRNA Depleted Genomic Library: derivative-other
+    miRNA Size Fractionated Genomic Library: derivative-other
+    EBV Immortalized Lymphocytes: derivative-other
+    Total RNA: rna
+    Bone Marrow-Derived Fibroblasts: derivative-other
+    Bone Marrow-Derived Mononuclear Cells: derivative-other
+    Solid Tissue Specimen: tissue-other
+    Blood Cancer-Derived Bone Marrow Specimen: bone-marrow
+    Blood Cancer-Derived Bone Marrow Specimen, Post-Treatment: bone-marrow
+    Blood Cancer-Derived Blood Specimen: whole-blood
+    Blood Cancer-Derived Blood Specimen, Post-Treatment: whole-blood
+    Tumor-Adjacent Normal Specimen: tissue-other
+    Tumor-Adjacent Normal Post Neoadjuvant Therapy Sample: tissue-other
+    Specimen Collection Group:
+    Parent Biospecimen:
+    Cytoplasmic Fraction: derivative-other
+    Mitochondrial and Nuclear Fraction: derivative-other
+    Arterialized Capillary Blood: whole-blood
+    Tumor Segment: tissue-other
+    Normal Tissue Segment: tissue-other
+    Environmental DNA: dna
+    Serum or Plasma or Blood:
+    Nucleic Acid Aliquot: derivative-other
+    Endotracheal Fluid: liquid-other
+    Conditionally Reprogrammed Cells: derivative-other
+    Modified Conditionally Reprogrammed Cells: derivative-other
+    Organoid: derivative-other
+    Air-Liquid Interface Organoid: derivative-other
+    Neurosphere: derivative-other
+    Buccal Cell Sample: derivative-other
+    Formalin-Fixed Paraffin-Embedded Tissue Sample: tissue-ffpe
+    Formalin-Fixed Paraffin-Embedded Tissue Sample from Recurrent Disease: tissue-ffpe
+    Formalin-Fixed Paraffin-Embedded Tissue Scroll: tissue-ffpe
+    Original Tumor Cell Sample: derivative-other
+    Human Fetal Tissue: tissue-other
+    Invertebrate Tissue and Cells: derivative-other
+    Plant Tissue, Cells: derivative-other
+    Fresh Tissue: tissue-other
+    Cryopreserved Tissue: tissue-frozen
+    Cryopreserved Cell: derivative-other
+    HL60: derivative-other
+    K-562: derivative-other
+    YAC Clone: derivative-other
+    Rat-1: derivative-other
+    Paraffin Embedded Tissue: tissue-ffpe
+    Nuclear Extract: derivative-other
+    Human Cell Line: derivative-other
+    HeLa: derivative-other
+    HeLa S3: derivative-other
+    HeLa/SF: derivative-other
+    HL-60/MX2: derivative-other
+    HL-60/MX1: derivative-other
+    EG Cell Line: derivative-other
+    ES Cell Line: derivative-other
+    BG01: derivative-other
+    BG02: derivative-other
+    BG03: derivative-other
+    BG04: derivative-other
+    CY12: derivative-other
+    CY30: derivative-other
+    CY40: derivative-other
+    CY51: derivative-other
+    CY81: derivative-other
+    CY82: derivative-other
+    CY91: derivative-other
+    CY92: derivative-other
+    CY10: derivative-other
+    CyThera ES Cell Line: derivative-other
+    BresaGen ES Cell Line: derivative-other
+    ES ES Cell Line: derivative-other
+    ES01: derivative-other
+    ES02: derivative-other
+    ES03: derivative-other
+    ES04: derivative-other
+    ES05: derivative-other
+    ES06: derivative-other
+    Geron ES Cell Line: derivative-other
+    GE01: derivative-other
+    GE07: derivative-other
+    GE09: derivative-other
+    GE13: derivative-other
+    GE14: derivative-other
+    GE91: derivative-other
+    GE92: derivative-other
+    Goteborg ES Cell Line: derivative-other
+    SA01: derivative-other
+    SA02: derivative-other
+    SA03: derivative-other
+    Karolinska ES Cell Line: derivative-other
+    KA08: derivative-other
+    KA09: derivative-other
+    KA40: derivative-other
+    KA41: derivative-other
+    KA42: derivative-other
+    KA43: derivative-other
+    Maria ES Cell Line: derivative-other
+    MB01: derivative-other
+    MB02: derivative-other
+    MB03: derivative-other
+    MizMedi ES Cell Line: derivative-other
+    MI01: derivative-other
+    Tara ES Cell Line: derivative-other
+    NC01: derivative-other
+    NC02: derivative-other
+    NC03: derivative-other
+    Pochon ES Cell Line: derivative-other
+    CH01: derivative-other
+    CH02: derivative-other
+    Reliance ES Cell Line: derivative-other
+    RL05: derivative-other
+    RL07: derivative-other
+    RL10: derivative-other
+    RL13: derivative-other
+    RL15: derivative-other
+    RL20: derivative-other
+    RL21: derivative-other
+    Technion ES Cell Line: derivative-other
+    TE03: derivative-other
+    TE32: derivative-other
+    TE33: derivative-other
+    TE04: derivative-other
+    TE06: derivative-other
+    TE62: derivative-other
+    TE07: derivative-other
+    TE72: derivative-other
+    UCSF ES Cell Line: derivative-other
+    UC01: derivative-other
+    UC06: derivative-other
+    Wisconsin ES Cell Line: derivative-other
+    WA01: derivative-other
+    WA07: derivative-other
+    WA09: derivative-other
+    WA13: derivative-other
+    WA14: derivative-other
+    Gallbladder Stone: tissue-other
+    Common Bile Duct Stone: tissue-other
+    Salivary Duct Stone: tissue-other
+    Salivary Gland Stone: tissue-other
+    Cystic Duct Stone: tissue-other
+    Pancreatic Duct Stone: tissue-other
+    Mixed Stone: tissue-other
+    Submandibular Duct Stone: tissue-other
+    Bile Duct Stone: tissue-other
+    Corneal Transplant: tissue-other
+    Pus: liquid-other
+    Tissue Or Organ Transplant: tissue-other
+    Isolate: derivative-other
+    Frozen Section: tissue-frozen
+    Permanent Section: tissue-other
+    Arterial Blood: whole-blood
+    Venous Blood: whole-blood
+    Atherosclerotic Plaque: tissue-other
+    Menstrual Blood: liquid-other
+    Lochia: liquid-other
+    Meconium: stool-faeces
+    Transudate: liquid-other
+    Blood Smear: tissue-other
+    NCI-60 Cell Line: derivative-other
+    Serum or Plasma Supernatant:
+    Cerebrospinal Fluid Supernatant: csf-liquor
+    Swabbed Material: swab
+    Gallbladder Sludge: liquid-other
+    Femur/Femorotibial Joint: tissue-other
+    Gene Bank: derivative-other
+    Genomic Library: derivative-other
+    cDNA Library: derivative-other
+    EST Library: derivative-other
+    ORESTES Library: derivative-other
+    DNA Library: derivative-other
+    SAGE Library: derivative-other
+    Expression Library: derivative-other
+    Pooled Sample: derivative-other
+    Sex Pooled Sample: derivative-other
+    Lysate: derivative-other
+    Subclone: derivative-other
+    Unstained Specimen: tissue-other
+    Archived Newborn Blood Sample: dried-whole-blood
+    Cross-section: tissue-other
+    Buffy Coat: buffy-coat
+    Whole Bone Marrow: bone-marrow
+    Fixed Specimen: tissue-other
+    Dried Specimen:
+    Fresh Specimen:
+    Core Specimen: tissue-other
+    Tissue Scroll: tissue-other
+    Lavage Fluid: liquid-other
+    Capillary Blood: whole-blood
+    Levator Ani/Bulbospongiosus: tissue-other
+    Sediment: liquid-other
+    Cell Pellet: derivative-other
+    Dried Blood Spot: dried-whole-blood
+    Tissue Sample: tissue-other
+    Formalin-Fixed Paraffin-Embedded B-Cell (CD20) Slide: tissue-ffpe
+    Formalin-Fixed Paraffin-Embedded T-Cell (CD3) Slide: tissue-ffpe
+    Thoracic Fluid: liquid-other
+    Exhaled Breath Condensate: liquid-other
+    Urine Pellet: liquid-other
+    Packed Red Blood Cells: derivative-other
+    Protoplast: derivative-other
+    Spheroplast: derivative-other
+    Sorted Cells: derivative-other
+    Expired Air: liquid-other
+    Cell Line: derivative-other
+    Hybridoma: derivative-other
+    Cell Fraction: derivative-other
+    CHO Cells: derivative-other
+    NIH/3T3: derivative-other
+    PC-12: derivative-other
+    Prokaryotic Cell Component: derivative-other
+    Fetal Tissue: tissue-other
+    HT29: derivative-other
+    COS-1: derivative-other
+    Tumor Tissue: tissue-other
+    MCF7: derivative-other
+    Biopsy Specimen: tissue-other
+    Monkey Cell Line: derivative-other
+    Mouse Cell Line: derivative-other
+    Hamster Cell Line: derivative-other
+    Rat Cell Line: derivative-other
+    Clone: derivative-other
+    Necropsy Sample: tissue-other
+    Urine Casts: liquid-other
+    Whole Blood: whole-blood
+    Fresh Frozen Plasma: blood-plasma
+    Total Tissue: tissue-other
+    Trigeminal Ganglion/Trigeminal Nerve: tissue-other
+    Submandibular Gland/Sublingual Gland: tissue-other
+    Seminal Vesicle/Coagulating Gland: tissue-other
+    Rectum/Anus: tissue-other
+    Lung/Bronchus: tissue-other
+    Mesentery/Peritoneum: tissue-other
+    Uterus/Cervix: tissue-other
+    Skin/Subcutaneous Tissue: tissue-other
+    Matched Tissues: tissue-other
+    Ovary/Oviduct: tissue-other
+    Cervical Mucus Plug: liquid-other
+    Bone Marrow Sample: bone-marrow
+    food isolate: derivative-other
+    Cell Strain: derivative-other
+    Peritoneal Dialysis Fluid: liquid-other
+    Bronchoalveolar Biopsy Specimen: tissue-other
+    Nasopharyngeal Swab Specimen: swab
+    Nasopharyngeal Wash Specimen: liquid-other
+    Nasal Swab or Nose Specimen: swab
+    Nasal Wash Specimen: liquid-other
+    Oropharyngeal Swab Specimen: swab
+    Blood: whole-blood
+    Faeces: stool-faeces
+    Immortalized Cell Lines: derivative-other
+    Isolated Pathogen: derivative-other
+    Other:
+    Plasma: blood-plasma
+    RNA: rna
+    Saliva: saliva
+    Serum: blood-serum
+    Tissue (FFPE): tissue-ffpe
+    Tissue (Frozen): tissue-frozen
+    Urine: urine
+    Circulating Cell-Free DNA: dna
+    Peripheral Blood Mononuclear Cells: peripheral-blood-cells-vital
+    Cell Preparation Tube with Heparin: whole-blood
+    Fibroblasts: derivative-other
+    Cell-free plasma: blood-plasma
+    Unknown:
+    Heparin Blood: whole-blood
+    EBV Cells: derivative-other
+    Cells (other): derivative-other
+    Unspecified Tissue: tissue-other
+storage_temperature:
+  table: Samples
+  column: storage conditions
+  terms:
+    PP tube 0.5–2mL (-85) to (-60)°C: temperature-60to-85
+    PP tube 0.5–2mL (-35) to (-18)°C: temperature-18to-35
+    PP tube 0.5–2mL <-135°C: temperatureGN
+    Cryotube 1–2mL LN: temperatureLN
+    Cryotube 1–2mL (-85) to (-60)°C: temperature-60to-85
+    Cryotube 1–2mL Programmable freezing to <-135°C: temperatureGN
+    Plastic cryo straw LN: temperatureLN
+    Straw (-85) to (-60)°C: temperature-60to-85
+    Straw (-35) to (-18)°C: temperature-18to-35
+    Straw Programmable freezing to <-135°C: temperatureGN
+    PP tube ≥5mL (-85) to (-60)°C: temperature-60to-85
+    PP tube ≥5mL (-35) to (-18)°C: temperature-18to-35
+    Microplate well (-85) to (-60)°C: temperature-60to-85
+    Microplate well (-35) to (-18)°C: temperature-18to-35
+    Cryotube 1–2mL LN after temporary (-85) to (-60)°C: temperatureOther
+    Straw LN after temporary (-85) to (-60)°C: temperatureOther
+    Paraffin block RT or 2 to 10°C: temperatureOther
+    Paraffin block (-35) to (-18)°C: temperature-18to-35
+    Bag LN: temperatureLN
+    Dry technology medium RT: temperatureRoom
+    PP tube 40–500 μL (-85) to (-60)°C: temperature-60to-85
+    PP tube 40–500 μL (-35) to (-18)°C: temperature-18to-35
+    PP tube 40–500 μL <-135°C: temperatureGN
+    Original primary container (-35) to (-18)°C or (-85) to (-60)°C: temperatureOther
+    "4 Degrees Celsius (fridge)": four_degrees
+    Unknown:
+    Other: temperatureOther
+    cold (3 to 10°C): temperature2to10
+    frozen (-18 to -35°C): temperature-18to-35
+    ultra frozen ( -60 to -85°C): temperature-60to-85
+    ambient (15 to 25°C): temperatureRoom
