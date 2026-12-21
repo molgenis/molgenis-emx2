@@ -147,9 +147,9 @@ public final class JWTgenerator {
       }
     } catch (ParseException | JOSEException e) {
       if (warnOnFailure) {
-        logger.warn("Token not signed by this server. tokenLength={}", token.length(), e);
+        logger.warn("Token could not be read or verified. tokenLength={}", token.length(), e);
       } else {
-        logger.debug("Token not signed by this server. tokenLength={}", token.length());
+        logger.debug("Token could not be read or verified. tokenLength={}", token.length());
       }
     }
     return null;
