@@ -6,6 +6,8 @@
 
 Use of in-line code comments should be used sparingly. For example, when citing a source or to explain why a certain mechanism is implemented. For Java, the preferred solution is to split code into separate methods and use Javadoc instead of needing in-line comments (though exceptions can be made when deemed better).
 
+Try using more descriptive names first. Do not describe the format, the implementation or the callers: that goes out of date.
+
 ### Whenever possible, we split large code changes into multiple small PRs
 
 To ensure code reviewing stays clear and not too much work, we keep PRs small and split large code changes (whenever possible) over multiple PRs.
@@ -65,11 +67,11 @@ Component interfaces should have a clear and unique name.
 
 ```vue
 <script setup lang="ts">
-interface IComponent {
+interface CounterProps {
   count: number;
 }
 
-const props = withDefaults(defineProps<IComponent>(), {
+const props = withDefaults(defineProps<CounterProps>(), {
   count: 0,
 });
 </script>
@@ -116,10 +118,10 @@ There are additional things to consider. Please refer to the [Accessibility guid
 export type TableRow = { _rowId: string };
 ```
 
-**Interfaces: `I` prefix.** (House style; the broader TypeScript ecosystem has dropped this prefix.)
+**Interfaces: no `I` prefix.** New interfaces get a name without the `I` prefix, as in the rest of the TypeScript ecosystem. Existing interfaces keep the prefix until they are renamed.
 
 ```ts
-interface ITableSettings { ... }
+interface TableSettings { ... }
 ```
 
 **Prop and event bindings: camelCase.** Kebab-case only for HTML-native attributes such as `aria-*` and `data-*`.
@@ -154,6 +156,20 @@ When a plain string (for example from a route query or setting) must be narrowed
 
 Unit tests, run by Vitest use the `.test.ts` extension.
 End-to-end / Integration tests are run by Playwright and use `.spec.ts`.
+
+### 9. Props that a component only reads are typed as read-only
+
+A component does not change its props. When a prop is an array, type it as `readonly`, so that a caller can pass a read-only value, such as a list defined `as const`, without making a copy:
+
+```ts
+defineProps<{ options: readonly string[] }>();
+```
+
+Do not copy or cast a value only to make the types fit. Change the type where it is declared.
+
+### 10. Equivalent user actions take the same code path
+
+When users can do the same thing in more than one way, every way calls the same function and has the same result. For example, a modal can be closed with its Cancel button, the close icon, the Escape key or a click outside it: all of these discard unsaved changes in the same way. A component that offers such an action emits one event for it, whatever way the user chose.
 
 ### Which e2e suites run in CI
 
