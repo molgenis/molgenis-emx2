@@ -35,6 +35,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
+import org.molgenis.emx2.sql.SqlDatabase;
 import org.molgenis.emx2.utils.VariantForm;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -524,6 +525,7 @@ final class VcfImport {
   }
 
   private void insertMissingVariants() {
+    lockVariants();
     Set<String> stored =
         variants.where(f(ID, EQUALS, pendingVariants.keySet().toArray())).retrieveRows().stream()
             .map(row -> row.getString(ID))
@@ -536,6 +538,13 @@ final class VcfImport {
     if (!missing.isEmpty()) {
       variants.insert(missing);
     }
+  }
+
+  /** Holds until the commit, so a load that starts later reads the variant rows of this one. */
+  private void lockVariants() {
+    ((SqlDatabase) schema.getDatabase())
+        .getJooq()
+        .execute("SELECT pg_advisory_xact_lock(hashtext({0}))", "vcf-variants:" + schema.getName());
   }
 
   private Set<String> existingKeys() {

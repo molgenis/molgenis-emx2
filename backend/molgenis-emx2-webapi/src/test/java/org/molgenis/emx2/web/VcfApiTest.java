@@ -22,6 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.BeforeAll;
@@ -345,6 +349,69 @@ class VcfApiTest extends ApiTestBase {
     assertEquals(200, response.getStatusCode(), response.asString());
     assertEquals("benign", variantRow("GRCh38:19:70300:T:C").getString("variant effect type"));
     assertEquals(1, variantRow("GRCh38:19:70300:T:C").getStringArray("carriers.sample").length);
+  }
+
+  @Test
+  void twoLoadsAtOnceThatShareNewVariantsBothSucceedAndEachVariantRowExistsOnce() throws Exception {
+    int count = 6000;
+    fixture("RaceA", 1);
+    fixture("RaceB", 1);
+    CyclicBarrier start = new CyclicBarrier(2);
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      Future<Response> first = pool.submit(() -> postAfter(start, raceFile("RaceA", count)));
+      Future<Response> second = pool.submit(() -> postAfter(start, raceFile("RaceB", count)));
+      Response a = first.get();
+      Response b = second.get();
+
+      assertEquals(200, a.getStatusCode(), a.asString());
+      assertEquals(200, b.getStatusCode(), b.asString());
+    } finally {
+      pool.shutdown();
+    }
+    assertEquals(count, rows("RaceA").size());
+    assertEquals(count, rows("RaceB").size());
+    Object[] ids =
+        java.util.stream.IntStream.range(0, count)
+            .mapToObj(i -> "GRCh38:19:" + (800000 + i) + ":A:C")
+            .toArray();
+    List<Row> stored =
+        database.getSchema(SCHEMA_NAME).getTable(VARIANTS).where(f(ID, EQUALS, ids)).retrieveRows();
+    assertEquals(count, stored.size());
+    assertEquals(count, stored.stream().map(row -> row.getString(ID)).distinct().count());
+    assertEquals(2, variantRow("GRCh38:19:800000:A:C").getStringArray("carriers.sample").length);
+  }
+
+  private static Response postAfter(CyclicBarrier start, String text) throws Exception {
+    start.await();
+    return post(text);
+  }
+
+  private static String raceFile(String sample, int count) {
+    StringBuilder text = new StringBuilder(HEADER + GRCH38 + COLUMNS + "\t" + sample + "\n");
+    for (int i = 0; i < count; i++) {
+      text.append(record("19", 800000L + i, "A", "C", "PASS", GT_DP, "0/1:20")).append("\n");
+    }
+    return text.toString();
+  }
+
+  @Test
+  void alleleOfFiftyBasesIsWrittenInFullInTheVariantIdAndOneOfFiftyOneIsHashed() {
+    fixture("Edge", 1);
+    String fifty = "C".repeat(50);
+    String fiftyOne = "C".repeat(51);
+    String text =
+        vcf(
+            "Edge",
+            record("19", 60100, "A", "A" + fifty.substring(1), "PASS", GT_DP, "0/1:20"),
+            record("19", 60200, "A", "A" + fiftyOne.substring(1), "PASS", GT_DP, "0/1:20"));
+
+    Response response = post(text);
+
+    assertEquals(200, response.getStatusCode(), response.asString());
+    List<String> ids = rows("Edge").stream().map(row -> row.getString("variant")).sorted().toList();
+    assertEquals("GRCh38:19:60100:A:A" + fifty.substring(1), ids.get(0));
+    assertTrue(ids.get(1).matches("GRCh38:19:60200:A:51bp-[0-9a-f]{16}"), ids.get(1));
   }
 
   @Test
