@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useFetch } from "#app/composables/fetch";
 import { computed, ref } from "vue";
-import type { Resp } from "../../../tailwind-components/types/types";
 import { navigateTo } from "#app/composables/router";
+import { useSession } from "../../../tailwind-components/app/composables/useSession";
 import PageHeader from "../../../tailwind-components/app/components/PageHeader.vue";
 import Container from "../../../tailwind-components/app/components/Container.vue";
 
@@ -21,17 +21,46 @@ interface Schema {
   description: string;
 }
 
+interface ILastUpdate {
+  schemaName: string;
+  tableName: string;
+  stamp: string;
+}
+
+interface IDatabase extends Schema {
+  lastUpdate?: ILastUpdate;
+}
+
+interface IDatabasesResponse {
+  data: {
+    _schemas: Schema[];
+    _lastUpdate?: ILastUpdate[];
+  };
+}
+
 definePageMeta({
   middleware: ["system-landing-page"],
 });
 
-const { data } = await useFetch<Resp<Schema>>("/graphql", {
+const { isAdmin } = await useSession();
+
+const lastUpdateFragment = "_lastUpdate { schemaName, tableName, stamp }";
+
+const { data } = await useFetch<IDatabasesResponse>("/graphql", {
   key: "databases",
   method: "POST",
-  body: { query: `{ _schemas { id,label,description } }` },
+  body: computed(() => ({
+    query: `{ _schemas { id,label,description } ${
+      isAdmin.value ? lastUpdateFragment : ""
+    } }`,
+  })),
 });
 
-function filterDatabases(database: Schema) {
+function toDate(stamp: string) {
+  return stamp.substring(0, 10);
+}
+
+function filterDatabases(database: IDatabase) {
   return (
     filter.value === "" ||
     database.label.toLowerCase().includes(filter.value.toLowerCase()) ||
@@ -39,11 +68,24 @@ function filterDatabases(database: Schema) {
   );
 }
 
-const databases = computed(() =>
-  (data.value?.data?._schemas ?? [])
+function withLastUpdate(schemas: Schema[], lastUpdates: ILastUpdate[]) {
+  return schemas.map((schema) => ({
+    ...schema,
+    lastUpdate: lastUpdates.find(
+      (lastUpdate) => lastUpdate.schemaName === schema.id
+    ),
+  }));
+}
+
+const databases = computed<IDatabase[]>(() =>
+  withLastUpdate(
+    data.value?.data?._schemas ?? [],
+    data.value?.data?._lastUpdate ?? []
+  )
     .filter(filterDatabases)
     .sort((a, b) => a.label.localeCompare(b.label))
 );
+
 const handleSearchRequest = (search: string) => {
   filter.value = search;
 };
@@ -53,7 +95,7 @@ const filter = ref("");
   <Container>
     <PageHeader title="Databases" />
 
-    <div class="flex flex-row justify-center items-center mb-4 px-5 lg:px-0">
+    <div class="flex flex-row justify-center items-center mb-4">
       <InputSearch
         v-model="filter"
         placeholder="Search databases"
@@ -68,6 +110,7 @@ const filter = ref("");
           <TableHeadRow stacked>
             <TableHead>name</TableHead>
             <TableHead>description</TableHead>
+            <TableHead v-if="isAdmin">last updated</TableHead>
           </TableHeadRow>
         </template>
         <template #body>
@@ -89,6 +132,12 @@ const filter = ref("");
             <TableCell stacked label="description">{{
               database.description
             }}</TableCell>
+            <TableCell v-if="isAdmin" stacked label="last updated">
+              <template v-if="database.lastUpdate">
+                {{ toDate(database.lastUpdate.stamp) }}
+                ({{ database.lastUpdate.tableName }})
+              </template>
+            </TableCell>
           </TableRow>
         </template>
       </Table>

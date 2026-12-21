@@ -1,8 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { fetchCounts } from "../../../app/utils/fetchCounts";
+import { getPrimaryKey } from "../../../app/utils/getPrimaryKey";
 
 vi.mock("../../../app/composables/fetchTableData", () => ({
   getColumnIds: vi.fn(),
+}));
+
+vi.mock("../../../app/utils/getPrimaryKey", () => ({
+  getPrimaryKey: vi.fn(async (row: Record<string, unknown>) => row),
 }));
 
 function makeFetcher(rows: any[], tableId: string) {
@@ -75,6 +80,11 @@ describe("fetchCounts - RADIO with key field expansion", () => {
 
     const query: string = fetcher.mock.calls[0][1];
     expect(query).toContain("status { name }");
+    expect(getPrimaryKey).toHaveBeenCalledWith(
+      rows[0]!.status,
+      "StatusTable",
+      "s"
+    );
     expect(result.options).toEqual([
       { name: "active", keyObject: { name: "active" }, count: 7, overlap: 0 },
       {
@@ -1086,6 +1096,127 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
         q.includes("_match_any_including_children") && q.includes("otherCol")
     );
     expect(overlapAggQueries.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the column's own selection in the parent overlap agg query", async () => {
+    const groupByRows = [
+      {
+        count: 2,
+        disease: {
+          name: "child1",
+          label: "Child 1",
+          parent: { name: "parent1" },
+        },
+      },
+    ];
+    const ancestorTerms = [
+      { name: "parent1", label: "Parent 1", parent: null },
+      { name: "child1", label: "Child 1", parent: { name: "parent1" } },
+      { name: "child2", label: "Child 2", parent: { name: "parent1" } },
+    ];
+    const aggQueries: string[] = [];
+    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
+      if (query.includes("_match_any_including_parents")) {
+        return Promise.resolve({ OntologyTable: ancestorTerms });
+      }
+      if (query.includes("_groupBy")) {
+        return Promise.resolve({ Patient_groupBy: groupByRows });
+      }
+      if (query.includes("_agg")) {
+        aggQueries.push(query);
+        return Promise.resolve({ Patient_agg: { count: 2 } });
+      }
+      return Promise.resolve({});
+    });
+    const crossFilterIncludeAll = { disease: { equals: [{ name: "child1" }] } };
+
+    await fetchCounts(
+      "mySchema",
+      "Patient",
+      "disease",
+      "ONTOLOGY_ARRAY",
+      {},
+      fetcher,
+      "OntologyTable",
+      null,
+      undefined,
+      crossFilterIncludeAll
+    );
+
+    expect(aggQueries).toContainEqual(
+      expect.stringContaining(
+        '_and: [{disease: {equals: [{name: "child1"}]}}, {disease: {_match_any_including_children: ["parent1"]}}]'
+      )
+    );
+    expect(crossFilterIncludeAll).toEqual({
+      disease: { equals: [{ name: "child1" }] },
+    });
+  });
+
+  it("keeps a nested parent term and its sibling filter on the same ref row", async () => {
+    const groupByRows = [
+      {
+        count: 2,
+        orders: {
+          disease: {
+            name: "child1",
+            label: "Child 1",
+            parent: { name: "parent1" },
+          },
+        },
+      },
+    ];
+    const ancestorTerms = [
+      { name: "parent1", label: "Parent 1", parent: null },
+      { name: "child1", label: "Child 1", parent: { name: "parent1" } },
+      { name: "child2", label: "Child 2", parent: { name: "parent1" } },
+    ];
+    const aggQueries: string[] = [];
+    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
+      if (query.includes("_match_any_including_parents")) {
+        return Promise.resolve({ OntologyTable: ancestorTerms });
+      }
+      if (query.includes("_groupBy")) {
+        return Promise.resolve({ Patient_groupBy: groupByRows });
+      }
+      if (query.includes("_agg")) {
+        aggQueries.push(query);
+        return Promise.resolve({ Patient_agg: { count: 2 } });
+      }
+      return Promise.resolve({});
+    });
+    const crossFilter = { orders: { status: { equals: ["open"] } } };
+    const crossFilterIncludeAll = {
+      orders: {
+        status: { equals: ["open"] },
+        disease: { equals: [{ name: "child1" }] },
+      },
+    };
+
+    await fetchCounts(
+      "mySchema",
+      "Patient",
+      "orders.disease",
+      "ONTOLOGY_ARRAY",
+      crossFilter,
+      fetcher,
+      "OntologyTable",
+      null,
+      undefined,
+      crossFilterIncludeAll
+    );
+
+    const mergedParentFilter =
+      '{orders: {status: {equals: ["open"]}, disease: {_match_any_including_children: ["parent1"]}}}';
+    expect(aggQueries).toContainEqual(
+      expect.stringContaining(`_agg(filter: ${mergedParentFilter})`)
+    );
+    expect(aggQueries).toContainEqual(
+      expect.stringContaining(
+        `_and: [{orders: {status: {equals: ["open"]}, disease: {equals: [{name: "child1"}]}}}, ${mergedParentFilter}]`
+      )
+    );
+    expect(crossFilter).toEqual({ orders: { status: { equals: ["open"] } } });
   });
 });
 

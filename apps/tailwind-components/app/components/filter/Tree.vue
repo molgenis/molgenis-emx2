@@ -74,12 +74,22 @@ const visibleOptions = computed<CountedOption[]>(() => {
 const treeId = computed(() => `filter-tree-${props.column.id}`);
 
 const treeSelection = computed(() =>
-  filterValueToTreeSelection(props.modelValue)
+  filterValueToTreeSelection(props.modelValue, props.options)
 );
+
+const optionsShowingTotal = computed(() => {
+  const names = new Set<string>();
+  collectSelectedOrWithSelectedDescendant(
+    props.options,
+    treeSelection.value,
+    names
+  );
+  return names;
+});
 
 const treeNodes = computed<ITreeNode[]>(() =>
   visibleOptions.value.map((opt) =>
-    countedOptionToTreeNode(opt, treeSelection.value, showsCounts.value)
+    countedOptionToTreeNode(opt, optionsShowingTotal.value, showsCounts.value)
   )
 );
 
@@ -140,7 +150,10 @@ watch(treeNodes, (newNodes) => {
   applySelectionToNodeMap(treeSelection.value);
 });
 
+const explicitSelection = ref<string[]>(treeSelection.value);
+
 watch(treeSelection, (newSelection) => {
+  explicitSelection.value = newSelection;
   applySelectionToNodeMap(newSelection);
 });
 
@@ -194,15 +207,53 @@ function getAllAncestors(node: ITreeNodeState): ITreeNodeState[] {
 }
 
 function toggleSelect(node: ITreeNodeState) {
-  const previousState = node.selected;
-  if (previousState !== "selected") {
-    node.selected = "selected";
+  const selection = new Set(explicitSelection.value);
+  if (node.selected === "selected") {
+    deselectNode(node, selection);
   } else {
-    node.selected = "unselected";
+    selectNode(node, selection);
   }
-
-  propagateSelectionToRelatives(node);
+  explicitSelection.value = [...selection];
+  applySelectionToNodeMap(explicitSelection.value);
   emitSelection();
+}
+
+function selectNode(node: ITreeNodeState, selection: Set<string>) {
+  getAllDescendants(node).forEach((descendant) =>
+    selection.delete(descendant.name)
+  );
+  selection.add(node.name);
+}
+
+function deselectNode(node: ITreeNodeState, selection: Set<string>) {
+  getAllDescendants(node).forEach((descendant) =>
+    selection.delete(descendant.name)
+  );
+  const lineage = findOptionLineage(props.options, node.name);
+  const coveringIndex = lineage.findIndex((relative) =>
+    selection.has(relative.name)
+  );
+  if (coveringIndex === -1) return;
+  for (let index = coveringIndex; index < lineage.length - 1; index++) {
+    const ancestor = lineage[index]!;
+    const nextOnPath = lineage[index + 1]!;
+    selection.delete(ancestor.name);
+    ancestor.children
+      ?.filter((child) => child.name !== nextOnPath.name)
+      .forEach((child) => selection.add(child.name));
+  }
+}
+
+function findOptionLineage(
+  options: CountedOption[],
+  name: string
+): CountedOption[] {
+  for (const option of options) {
+    if (option.name === name) return [option];
+    const lineageBelow = findOptionLineage(option.children ?? [], name);
+    if (lineageBelow.length > 0) return [option, ...lineageBelow];
+  }
+  return [];
 }
 
 function toggleExpand(node: ITreeNodeState) {
@@ -213,13 +264,13 @@ function toggleExpand(node: ITreeNodeState) {
 }
 
 function emitSelection() {
-  const selectedNames = Object.values(nodeMap.value)
-    .filter((node) => node.selected === "selected")
-    .map((node) => node.name);
-
   emit(
     "update:modelValue",
-    treeSelectionToFilterValue(selectedNames, props.column, props.options)
+    treeSelectionToFilterValue(
+      explicitSelection.value,
+      props.column,
+      props.options
+    )
   );
 }
 
@@ -332,23 +383,43 @@ function filterOptionsBySearch(
     .filter((node): node is CountedOption => node !== null);
 }
 
-function displayCount(option: CountedOption, selected: string[]): number {
-  if (selected.includes(option.name)) return option.count;
+function collectSelectedOrWithSelectedDescendant(
+  options: CountedOption[],
+  selected: string[],
+  result: Set<string>
+): boolean {
+  let anySelected = false;
+  for (const option of options) {
+    const hasSelectedDescendant = collectSelectedOrWithSelectedDescendant(
+      option.children ?? [],
+      selected,
+      result
+    );
+    if (hasSelectedDescendant || selected.includes(option.name)) {
+      result.add(option.name);
+      anySelected = true;
+    }
+  }
+  return anySelected;
+}
+
+function displayCount(option: CountedOption, showsTotal: Set<string>): number {
+  if (showsTotal.has(option.name)) return option.count;
   return Math.max(0, option.count - (option.overlap ?? 0));
 }
 
 function countedOptionToTreeNode(
   option: CountedOption,
-  selected: string[],
+  showsTotal: Set<string>,
   withCount: boolean
 ): ITreeNode {
   const text = option.label || option.name;
   return {
     ...option,
-    label: withCount ? `${text} (${displayCount(option, selected)})` : text,
+    label: withCount ? `${text} (${displayCount(option, showsTotal)})` : text,
     children:
       option.children?.map((child) =>
-        countedOptionToTreeNode(child, selected, withCount)
+        countedOptionToTreeNode(child, showsTotal, withCount)
       ) ?? [],
   };
 }

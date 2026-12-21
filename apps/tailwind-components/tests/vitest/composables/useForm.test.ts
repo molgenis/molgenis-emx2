@@ -55,6 +55,62 @@ describe("useForm", () => {
     ],
   });
 
+  test("should not add _top section when there are no sections in the table metadata", () => {
+    const formValues = ref<Record<string, columnValue>>({});
+    const tableMetadata: Ref<ITableMetaData> = ref({
+      id: "Pet",
+      name: "pets",
+      schemaId: "pet store",
+      label: "Pets",
+      tableType: "DATA",
+      columns: [
+        {
+          columnType: "SECTION",
+          id: "mg_top_of_form",
+          label: "_top",
+          section: "mg_top_of_form",
+        },
+        {
+          columnType: "HEADING",
+          id: "details",
+          label: "details",
+          section: "mg_top_of_form",
+          heading: "details",
+        },
+        {
+          columnType: "STRING",
+          id: "name",
+          key: 1,
+          label: "name",
+          section: "mg_top_of_form",
+          heading: "details",
+        },
+      ],
+    });
+
+    const { sections } = useForm(tableMetadata, formValues);
+    expect(sections.value).toEqual([
+      {
+        errorCount: 0,
+        id: "mg_top_of_form",
+        label: "Pet",
+        type: "SECTION",
+        isActive: false,
+        isVisible: true,
+        headers: [
+          {
+            errorCount: 0,
+            id: "details",
+            isActive: false,
+            isVisible: true,
+            label: "details",
+            type: "HEADING",
+          },
+        ],
+      },
+    ]);
+  });
+
   test("should return a list of required fields", () => {
     const formValues = ref<Record<string, columnValue>>({});
     const { requiredFields } = useForm(tableMetadata, formValues);
@@ -383,7 +439,7 @@ describe("useForm", () => {
       id: "mg_top_of_form",
       isActive: false,
       isVisible: true,
-      label: "_top",
+      label: "vi test table metadata",
       type: "SECTION",
     });
   });

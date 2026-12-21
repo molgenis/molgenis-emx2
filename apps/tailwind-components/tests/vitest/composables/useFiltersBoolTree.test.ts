@@ -13,6 +13,9 @@ vi.mock("../../../app/composables/fetchTableData", () => ({
 vi.mock("../../../app/composables/fetchTableMetadata", () => ({
   default: vi.fn().mockResolvedValue({ columns: [] }),
 }));
+vi.mock("../../../app/utils/getPrimaryKey", () => ({
+  getPrimaryKey: vi.fn(async (row: Record<string, unknown>) => row),
+}));
 
 const mockSetup = vi.hoisted(() => ({
   query: {} as Record<string, string>,

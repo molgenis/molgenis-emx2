@@ -349,6 +349,7 @@ mutation {
   drop(
     tables: ["table1", "table2"]
     members: ["email1", "email2"]
+    memberRoles: [{ email: "email3", role: "role1" }]
     settings: [{ key: "key1" }, { key: "key2", table: "table1" }]
     columns: [{ table: "table1", column: "column1" }]
   ) {
@@ -561,6 +562,28 @@ Editor, Manager, or Owner).
 RLS is automatically disabled on a table when the last role with `isRowLevel` access is revoked. The
 `mg_roles` column and its data are retained; only the filtering policy is removed.
 
+### Remove a user from a role
+
+`members` in a `drop` mutation removes a user from every role they hold in the schema. To take a
+user out of one role only, pass `memberRoles` with the email and the role. Their other roles in the
+schema stay as they are.
+
+```graphql
+mutation {
+  drop(
+    memberRoles: [
+      { email: "user1@example.com", role: "TableAViewer" }
+      { email: "user2@example.com", role: "TeamA" }
+    ]
+  ) {
+    message
+  }
+}
+```
+
+Both `email` and `role` are required for each entry; the call fails if either is missing. This
+works for custom roles as well as system roles (Viewer, Editor, Manager, …).
+
 ### Delete a custom role
 
 ```graphql
@@ -631,6 +654,7 @@ mutation {
   drop(
     tables: ["table1", "table2"]
     members: ["email1", "email2"]
+    memberRoles: [{ email: "email3", role: "role1" }]
     settings: [{ key: "key1" }, { key: "key2", table: "table1" }]
     columns: [{ table: "table1", column: "column1" }]
   ) {

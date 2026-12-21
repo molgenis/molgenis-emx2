@@ -133,7 +133,7 @@ public enum ColumnType {
       } else {
         Matcher matcher = validationRegexp.matcher(value.toString());
         if (!matcher.matches()) {
-          throw new MolgenisException("Validation failed: " + value + " is not valid " + name());
+          throw new MolgenisException("Validation failed: '" + value + "' is not valid " + name());
         }
       }
     }

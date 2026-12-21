@@ -76,6 +76,10 @@ const hasChildren = computed(
     props.parentNode.children?.some((node) => node.children?.length) || false
 );
 
+const hasNeutralStroke = computed(
+  () => !props.invalid && !props.valid && !props.disabled
+);
+
 const hiddenNodesCount = computed(
   () =>
     props.parentNode.children?.filter((child) => child.visible === false)
@@ -310,7 +314,7 @@ onUnmounted(() => {
   <ul
     :class="[
       inverted
-        ? 'text-search-filter-group-title-inverted'
+        ? 'surface-content text-title-contrast'
         : 'text-search-filter-group-title',
     ]"
   >
@@ -323,10 +327,9 @@ onUnmounted(() => {
         <button
           v-if="node.children?.length"
           @click.stop="toggleExpand(node)"
-          class="-left-[15px] top-0 rounded-full hover:cursor-pointer h-6 w-6 flex items-center justify-center absolute z-20"
+          class="-left-[16.5px] top-0 rounded-full hover:cursor-pointer h-6 w-6 flex items-center justify-center absolute z-20"
           :class="{
-            'text-search-filter-group-toggle-inverted hover:bg-search-filter-group-toggle-inverted':
-              inverted,
+            'text-title-contrast': inverted,
             'text-button-tree-node-toggle hover:bg-button-tree-node-toggle hover:text-button-tree-node-toggle-hover':
               !inverted,
           }"
@@ -350,7 +353,7 @@ onUnmounted(() => {
             v-else
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-1"
+            class="text-blue-200 absolute -top-[9px] -left-[5px]"
           />
         </template>
       </div>
@@ -382,7 +385,7 @@ onUnmounted(() => {
             :checked="node.selected === 'selected'"
             class="min-w-[20px] shrink-0"
             :class="{
-              '[&>rect]:stroke-gray-400': inverted,
+              '[&>rect]:stroke-gray-400': inverted && hasNeutralStroke,
             }"
             :invalid="invalid"
             :valid="valid"
@@ -394,7 +397,7 @@ onUnmounted(() => {
             :checked="node.selected === 'selected'"
             class="min-w-[20px] shrink-0 mr-[6px] mt-[2px]"
             :class="{
-              '[&>rect]:stroke-gray-400': inverted,
+              '[&>rect]:stroke-gray-400': inverted && hasNeutralStroke,
             }"
             :invalid="invalid"
             :valid="valid"
@@ -452,7 +455,7 @@ onUnmounted(() => {
           <BaseIcon
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-1"
+            class="text-blue-200 absolute -top-[9px] -left-[5px]"
           />
         </template>
         <div class="ml-6 flex items-center gap-1">
@@ -489,7 +492,7 @@ onUnmounted(() => {
           <BaseIcon
             name="collapsible-list-item"
             :width="20"
-            class="text-blue-200 absolute -top-[9px] -left-1"
+            class="text-blue-200 absolute -top-[9px] -left-[5px]"
           />
         </template>
         <div class="ml-6 flex items-center gap-1">

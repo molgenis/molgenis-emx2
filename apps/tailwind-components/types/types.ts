@@ -121,8 +121,18 @@ export interface ITableSettings {
     column: string;
     direction: sortDirection;
   };
-  orderedVisibleColumnsIds?: string[];
+  orderedColumns?: ColumnOrderItem[];
   search?: string;
+}
+
+export interface ColumnOrderItem {
+  id: string;
+  visible: boolean;
+}
+
+export interface TableColumn {
+  column: IColumn;
+  visible: boolean;
 }
 
 export interface ISectionField {
@@ -165,13 +175,9 @@ export interface IInputProps {
   disabled?: boolean | undefined;
 }
 
-export type schemaId = string;
-
 export interface ISession {
   email: string;
   admin: boolean;
-  roles?: Record<schemaId, string[]>;
-  tablePermissions?: Record<schemaId, ITablePermission[]>;
   schemas?: Schema[];
   token?: string;
 }
@@ -251,10 +257,22 @@ export interface SchemaPermission {
   permissions: TablePermission[];
 }
 
+/**
+ * What the signed in user may do in one schema.
+ * schemaRoles is only filled for users who can manage the schema.
+ */
+export interface ISchemaPermissions {
+  admin: boolean;
+  roles: string[];
+  tablePermissions: ITablePermission[];
+  schemaRoles: SchemaPermission[];
+}
+
 export interface TablePermission {
   table: string;
   isRowLevel: boolean;
   insert: boolean;
   update: boolean;
   delete: boolean;
+  select: boolean;
 }

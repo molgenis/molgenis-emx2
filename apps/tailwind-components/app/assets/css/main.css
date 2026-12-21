@@ -25,6 +25,14 @@
     --text-color-pagination: var(--text-color-pagination-inverted);
   }
 
+  /* Switches text buttons and neutral icons to the theme's contrast colour,
+     for content on the light content surface (forms, modals) in themes whose
+     default colours are meant for the page background. */
+  .surface-content {
+    --text-color-button-text: var(--text-color-title-contrast);
+    --text-color-icon-neutral: var(--text-color-title-contrast);
+  }
+
   :root {
     --color-current: currentColor;
     --color-black: #333;
@@ -168,6 +176,7 @@
     --text-color-button-disabled: var(--color-gray-400);
     --text-color-button-text-disabled: var(--text-color-button-disabled);
     --text-color-button-inline-disabled: var(--text-color-button-disabled);
+    --text-color-button-inline-hover: var(--text-color-button-secondary);
     --text-color-button-disabled-hover: var(--color-gray-600);
     --text-color-button-filter: var(--color-blue-800);
     --text-color-button-tree-node-toggle: var(--color-blue-800);
@@ -283,6 +292,8 @@
     --background-color-form-required-btn-hover: var(--color-blue-50);
     --border-color-form-required: var(--color-gray-200);
     --border-radius-form-required: var(--border-radius-3px);
+    --text-color-form-required: var(--text-color-title);
+    --text-color-form-required-btn: var(--text-color-link);
 
     --padding-table-body-last-row-cell: 0.625rem;
 

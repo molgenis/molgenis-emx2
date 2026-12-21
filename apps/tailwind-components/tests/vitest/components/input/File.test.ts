@@ -83,4 +83,21 @@ describe("input file", () => {
     expect(link.attributes("target")).toBe("_blank");
     expect(link.attributes("rel")).toBe("noopener noreferrer");
   });
+
+  it("should clear the native file input when modelValue is reset, so the same file can be selected again", async () => {
+    await wrapper.setProps({
+      modelValue: new window.File(["test"], "pets.csv", { type: "text/csv" }),
+    });
+    const fileInput = wrapper.find("input").element as HTMLInputElement;
+    const setValue = vi.fn();
+    Object.defineProperty(fileInput, "value", {
+      configurable: true,
+      get: () => "C:\\fakepath\\pets.csv",
+      set: setValue,
+    });
+
+    await wrapper.setProps({ modelValue: null });
+
+    expect(setValue).toHaveBeenCalledWith("");
+  });
 });

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { toStringValue } from "../../../../../tailwind-components/app/utils/typeUtils";
 import { ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import { useHead } from "#app";
@@ -26,6 +27,7 @@ import {
   addComponent,
 } from "../../../../../tailwind-components/app/utils/cms/add.ts";
 
+import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
 
 import type { Crumb } from "../../../../../tailwind-components/types/types";
@@ -36,9 +38,7 @@ import type {
 } from "../../../../../tailwind-components/types/CmsComponents.js";
 
 const route = useRoute();
-const schema = Array.isArray(route.params.schema)
-  ? (route.params.schema[0] as string)
-  : route.params.schema ?? "";
+const schema = toStringValue(route.params.schema, "schema route parameter");
 
 useHead({ title: `Pages - ${schema} - Molgenis` });
 
@@ -55,12 +55,10 @@ const visible = defineModel<boolean>("visible");
 const showStatusModal = ref<boolean>(false);
 const statusModalMessage = ref<string>();
 
-const { isAdmin, session } = await useSession(schema);
+const { isAdmin } = await useSession();
+const { hasRole } = await useSchemaPermissions(schema);
 const enableEditing = computed(() => {
-  return (
-    session.value?.roles?.[schema as string]?.includes("Manager") ||
-    isAdmin.value
-  );
+  return hasRole("Manager") || isAdmin.value;
 });
 
 const { data, refresh, error } = useAsyncData(

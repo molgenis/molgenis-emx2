@@ -137,6 +137,66 @@ describe("FilterTree", () => {
       expect(emitted![0][0]).toBeUndefined();
     });
 
+    describe("selecting in a hierarchy", () => {
+      const speciesOptions: CountedOption[] = [
+        {
+          name: "species",
+          count: 1,
+          children: [
+            {
+              name: "mammals",
+              count: 1,
+              children: [
+                { name: "carnivorous mammals", count: 0 },
+                { name: "herbivorous mammals", count: 1 },
+              ],
+            },
+            { name: "birds", count: 0 },
+          ],
+        },
+      ];
+
+      function lastEmittedValue(wrapper: ReturnType<typeof mountTree>) {
+        const emitted = wrapper.emitted("update:modelValue")!;
+        return emitted[emitted.length - 1]![0] as IFilterValue;
+      }
+
+      it("emits only the clicked leaf when its zero-count siblings are hidden", async () => {
+        const wrapper = mountTree(ontologyColumn(), speciesOptions);
+        await wrapper
+          .find('input[id="filter-tree-category-herbivorous mammals-input"]')
+          .trigger("click");
+        expect(lastEmittedValue(wrapper)).toEqual({
+          operator: "equals",
+          value: ["herbivorous mammals"],
+        });
+      });
+
+      it("replaces the selected parent by the remaining children when a child is deselected", async () => {
+        const wrapper = mountTree(
+          ontologyColumn(),
+          [
+            {
+              name: "mammals",
+              count: 3,
+              children: [
+                { name: "carnivorous mammals", count: 2 },
+                { name: "herbivorous mammals", count: 1 },
+              ],
+            },
+          ],
+          { operator: "equals", value: ["mammals"] }
+        );
+        await wrapper
+          .find('input[id="filter-tree-category-herbivorous mammals-input"]')
+          .trigger("click");
+        expect(lastEmittedValue(wrapper)).toEqual({
+          operator: "equals",
+          value: ["carnivorous mammals"],
+        });
+      });
+    });
+
     it("converts children in CountedOption to Tree node children", () => {
       const nested: CountedOption[] = [
         {
@@ -204,14 +264,14 @@ describe("FilterTree", () => {
         columnType: "RADIO",
       } as IColumn;
       const radioOptions: CountedOption[] = [
-        { name: "A, 1", count: 5, keyObject: { id: "A", code: "1" } },
+        { name: "Option A-1", count: 5, keyObject: { id: "A", code: "1" } },
       ];
       const wrapper = mountTree(radioCol, radioOptions, {
         operator: "equals",
         value: [{ id: "A", code: "1" }],
       });
       const checkbox = wrapper.find(
-        'input[id="filter-tree-status-A, 1-input"]'
+        'input[id="filter-tree-status-Option A-1-input"]'
       );
       expect(checkbox.exists()).toBe(true);
       expect((checkbox.element as HTMLInputElement).checked).toBe(true);
@@ -709,6 +769,59 @@ describe("FilterTree — delta display counts", () => {
     const wrapper = mountTree(col, options, undefined);
     expect(wrapper.text()).toContain("Age Group (7)");
     expect(wrapper.text()).not.toContain("Age Group (10)");
+  });
+
+  it("partly selected parent shows its total count, not the delta", () => {
+    const col = ontologyColumn();
+    const options: CountedOption[] = [
+      {
+        name: "colors",
+        label: "Colors",
+        count: 7,
+        overlap: 5,
+        children: [
+          { name: "red", label: "Red", count: 4, overlap: 2 },
+          { name: "green", label: "Green", count: 3, overlap: 3 },
+          { name: "blue", label: "Blue", count: 2, overlap: 2 },
+        ],
+      },
+    ];
+    const modelValue: IFilterValue = {
+      operator: "equals",
+      value: ["green", "blue"],
+    };
+    const wrapper = mountTree(col, options, modelValue);
+    expect(wrapper.text()).toContain("Colors (7)");
+    expect(wrapper.text()).toContain("Red (2)");
+  });
+
+  it("partly selected parent keeps its total count while searching for an unselected child", async () => {
+    const col = ontologyColumn();
+    const options: CountedOption[] = [
+      {
+        name: "colors",
+        label: "Colors",
+        count: 7,
+        overlap: 5,
+        children: [
+          { name: "red", label: "Red", count: 4, overlap: 2 },
+          { name: "green", label: "Green", count: 3, overlap: 3 },
+          { name: "blue", label: "Blue", count: 2, overlap: 2 },
+        ],
+      },
+      ...makeOptions(15),
+    ];
+    const modelValue: IFilterValue = {
+      operator: "equals",
+      value: ["green", "blue"],
+    };
+    const wrapper = mountTree(col, options, modelValue);
+    const searchInput = wrapper
+      .findAllComponents(InputSearch)
+      .find((w) => w.props("id")?.startsWith("filter-search-"));
+    await searchInput!.vm.$emit("update:modelValue", "red");
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("Colors (7)");
   });
 
   it("selected Adolescent count stays stable when Adult is added to selection", async () => {

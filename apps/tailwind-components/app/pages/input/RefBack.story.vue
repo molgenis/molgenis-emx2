@@ -68,7 +68,7 @@ modelValue.value = [
     quantity: "7",
     price: 898,
     status: "hallo",
-    mg_draft: false,
+    mg_draft: true,
     mg_insertedBy: "admin",
     mg_insertedOn: "2025-02-27T09:24:03.929774",
     mg_updatedBy: "admin",
