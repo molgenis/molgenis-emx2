@@ -14,7 +14,6 @@ import TableHeadRow from "../../../../tailwind-components/app/components/TableHe
 import TableRow from "../../../../tailwind-components/app/components/TableRow.vue";
 import {
   anchorId,
-  columnDefinition,
   filledValues,
   isColumnOwnerDropped,
   isCrossSchemaSubclass,
@@ -22,6 +21,7 @@ import {
   type IEditorTable,
 } from "../../util/schemaEditorUtils";
 import LocalizedValues from "./LocalizedValues.vue";
+import ColumnBadges from "./ColumnBadges.vue";
 import RowActions from "./RowActions.vue";
 
 const props = defineProps<{
@@ -74,6 +74,10 @@ async function moveWithKeyboard(index: number, offset: number) {
   emit("moveColumn", index, target);
   await nextTick();
   document.getElementById(dragHandleId(target))?.focus();
+}
+
+function hasLabel(column: IEditorColumn): boolean {
+  return filledValues(column.labels).length > 0;
 }
 
 function isStruck(column: IEditorColumn): boolean {
@@ -161,9 +165,6 @@ function isStruck(column: IEditorColumn): boolean {
       <Table v-else>
         <template #head>
           <TableHeadRow>
-            <TableHead v-if="canEdit" class="w-0">
-              <span class="sr-only">Actions</span>
-            </TableHead>
             <TableHead>Subclass</TableHead>
             <TableHead>Extends</TableHead>
             <TableHead>Description</TableHead>
@@ -178,31 +179,33 @@ function isStruck(column: IEditorColumn): boolean {
             :class="{ 'line-through': subclass.drop }"
             disabled
           >
-            <RowActions v-if="canEdit">
-              <Button
-                :id="`drop-subclass-${subclass.name}`"
-                type="inline"
-                :icon="subclass.drop ? 'restart-alt' : 'trash'"
-                iconOnly
-                :label="
-                  subclass.drop
-                    ? `Keep subclass ${subclass.name}`
-                    : `Delete subclass ${subclass.name}`
-                "
-                @click="emit('toggleDropTable', subclass)"
-              />
-              <Button
-                :id="`edit-subclass-${subclass.name}`"
-                type="inline"
-                icon="edit"
-                iconOnly
-                :label="`Edit subclass ${subclass.name}`"
-                @click="emit('editTable', subclass)"
-              />
-            </RowActions>
-            <TableCell class="font-bold text-link">{{
-              subclass.name
-            }}</TableCell>
+            <TableCell class="relative font-bold text-link">
+              <RowActions v-if="canEdit">
+                <Button
+                  :id="`drop-subclass-${subclass.name}`"
+                  type="inline"
+                  size="small"
+                  :icon="subclass.drop ? 'restart-alt' : 'trash'"
+                  iconOnly
+                  :label="
+                    subclass.drop
+                      ? `Keep subclass ${subclass.name}`
+                      : `Delete subclass ${subclass.name}`
+                  "
+                  @click="emit('toggleDropTable', subclass)"
+                />
+                <Button
+                  :id="`edit-subclass-${subclass.name}`"
+                  type="inline"
+                  size="small"
+                  icon="edit"
+                  iconOnly
+                  :label="`Edit subclass ${subclass.name}`"
+                  @click="emit('editTable', subclass)"
+                />
+              </RowActions>
+              <span>{{ subclass.name }}</span>
+            </TableCell>
             <TableCell>{{ subclass.inheritName }}</TableCell>
             <TableCell>
               <LocalizedValues :values="subclass.descriptions" />
@@ -226,18 +229,21 @@ function isStruck(column: IEditorColumn): boolean {
         />
       </div>
       <p v-if="!table.columns.length">None</p>
-      <table v-else class="w-full table-auto">
+      <table v-else class="w-full table-fixed">
+        <colgroup>
+          <col :class="hasSubclasses ? 'w-[19%]' : 'w-[22%]'" />
+          <col v-if="hasSubclasses" class="w-[14%]" />
+          <col :class="hasSubclasses ? 'w-[28%]' : 'w-[33%]'" />
+          <col />
+          <col v-if="canEdit" class="w-11" />
+        </colgroup>
         <thead>
           <TableHeadRow>
-            <TableHead v-if="canEdit" class="w-0">
-              <span class="sr-only">Actions</span>
-            </TableHead>
             <TableHead>Column</TableHead>
             <TableHead v-if="hasSubclasses">In subclass</TableHead>
             <TableHead>Definition</TableHead>
-            <TableHead>Label</TableHead>
-            <TableHead>Description</TableHead>
-            <TableHead v-if="canEdit" class="w-0">
+            <TableHead>Label and description</TableHead>
+            <TableHead v-if="canEdit">
               <span class="sr-only">Reorder</span>
             </TableHead>
           </TableHeadRow>
@@ -258,58 +264,67 @@ function isStruck(column: IEditorColumn): boolean {
             :class="{ 'line-through': isStruck(column) }"
             disabled
           >
-            <RowActions v-if="canEdit">
-              <Button
-                :id="`drop-column-${table.name}-${index}`"
-                type="inline"
-                :icon="column.drop ? 'restart-alt' : 'trash'"
-                iconOnly
-                :label="
-                  column.drop
-                    ? `Keep column ${column.name}`
-                    : `Delete column ${column.name}`
-                "
-                @click="emit('toggleDropColumn', column)"
-              />
-              <Button
-                :id="`edit-column-${table.name}-${index}`"
-                type="inline"
-                icon="edit"
-                iconOnly
-                :label="`Edit column ${column.name}`"
-                @click="emit('editColumn', column)"
-              />
-              <Button
-                :id="`insert-column-${table.name}-${index}`"
-                type="inline"
-                icon="plus"
-                iconOnly
-                :label="`Add column after ${column.name}`"
-                @click="emit('addColumn', index + 1, column.table)"
-              />
-            </RowActions>
-            <TableCell class="font-bold text-link">
+            <TableCell class="relative font-bold text-link">
+              <RowActions v-if="canEdit">
+                <Button
+                  :id="`drop-column-${table.name}-${index}`"
+                  type="inline"
+                  size="small"
+                  :icon="column.drop ? 'restart-alt' : 'trash'"
+                  iconOnly
+                  :label="
+                    column.drop
+                      ? `Keep column ${column.name}`
+                      : `Delete column ${column.name}`
+                  "
+                  @click="emit('toggleDropColumn', column)"
+                />
+                <Button
+                  :id="`edit-column-${table.name}-${index}`"
+                  type="inline"
+                  size="small"
+                  icon="edit"
+                  iconOnly
+                  :label="`Edit column ${column.name}`"
+                  @click="emit('editColumn', column)"
+                />
+                <Button
+                  :id="`insert-column-${table.name}-${index}`"
+                  type="inline"
+                  size="small"
+                  icon="plus"
+                  iconOnly
+                  :label="`Add column after ${column.name}`"
+                  @click="emit('addColumn', index + 1, column.table)"
+                />
+              </RowActions>
               <span class="break-words">{{ column.name }}</span>
               <span
                 v-if="column.semantics?.length"
-                class="block font-normal text-body-sm break-all"
+                class="block font-normal text-body-sm truncate"
+                :title="column.semantics.join(', ')"
               >
                 {{ column.semantics.join(", ") }}
               </span>
             </TableCell>
-            <TableCell v-if="hasSubclasses">{{ column.table }}</TableCell>
+            <TableCell v-if="hasSubclasses" class="break-words">
+              {{ column.table }}
+            </TableCell>
             <TableCell>
-              <span class="break-words">{{ columnDefinition(column) }}</span>
+              <ColumnBadges :column="column" :schemaName="schemaName" />
             </TableCell>
             <TableCell>
               <LocalizedValues :values="column.labels" />
-            </TableCell>
-            <TableCell>
-              <LocalizedValues :values="column.descriptions" />
+              <LocalizedValues
+                :values="column.descriptions"
+                :class="{
+                  'text-body-sm text-input-description': hasLabel(column),
+                }"
+              />
             </TableCell>
             <td
               v-if="canEdit"
-              class="w-0 py-2.5 pl-2.5 pr-0 border-b border-gray-200 align-middle"
+              class="py-2.5 pl-2.5 pr-0 border-b border-gray-200 align-middle"
             >
               <button
                 :id="dragHandleId(index)"

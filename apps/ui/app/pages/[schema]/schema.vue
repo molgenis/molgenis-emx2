@@ -235,7 +235,7 @@ onBeforeRouteLeave(
         <div class="flex flex-col gap-2.5">
           <div
             v-if="canManage"
-            class="sticky top-0 z-10 flex flex-wrap items-center gap-4 p-4 bg-content rounded-base shadow-primary"
+            class="sticky top-0 z-20 flex flex-wrap items-center gap-4 p-4 bg-content rounded-base shadow-primary"
           >
             <Button
               id="schema-add-table"
@@ -338,9 +338,6 @@ onBeforeRouteLeave(
             <Table>
               <template #head>
                 <TableHeadRow>
-                  <TableHead v-if="canManage" class="w-0">
-                    <span class="sr-only">Actions</span>
-                  </TableHead>
                   <TableHead>Ontology</TableHead>
                   <TableHead>Semantics</TableHead>
                   <TableHead>Description</TableHead>
@@ -355,31 +352,33 @@ onBeforeRouteLeave(
                   :class="{ 'line-through': ontology.drop }"
                   disabled
                 >
-                  <RowActions v-if="canManage">
-                    <Button
-                      :id="`drop-ontology-${ontology.name}`"
-                      type="inline"
-                      :icon="ontology.drop ? 'restart-alt' : 'trash'"
-                      iconOnly
-                      :label="
-                        ontology.drop
-                          ? `Keep ontology ${ontology.name}`
-                          : `Delete ontology ${ontology.name}`
-                      "
-                      @click="toggleDropTable(schema, ontology)"
-                    />
-                    <Button
-                      :id="`edit-ontology-${ontology.name}`"
-                      type="inline"
-                      icon="edit"
-                      iconOnly
-                      :label="`Edit ontology ${ontology.name}`"
-                      @click="
-                        openTableModal({ kind: 'ontology', table: ontology })
-                      "
-                    />
-                  </RowActions>
-                  <TableCell class="font-bold text-link">
+                  <TableCell class="relative font-bold text-link">
+                    <RowActions v-if="canManage">
+                      <Button
+                        :id="`drop-ontology-${ontology.name}`"
+                        type="inline"
+                        size="small"
+                        :icon="ontology.drop ? 'restart-alt' : 'trash'"
+                        iconOnly
+                        :label="
+                          ontology.drop
+                            ? `Keep ontology ${ontology.name}`
+                            : `Delete ontology ${ontology.name}`
+                        "
+                        @click="toggleDropTable(schema, ontology)"
+                      />
+                      <Button
+                        :id="`edit-ontology-${ontology.name}`"
+                        type="inline"
+                        size="small"
+                        icon="edit"
+                        iconOnly
+                        :label="`Edit ontology ${ontology.name}`"
+                        @click="
+                          openTableModal({ kind: 'ontology', table: ontology })
+                        "
+                      />
+                    </RowActions>
                     {{ ontology.name }}
                   </TableCell>
                   <TableCell>

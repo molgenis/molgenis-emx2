@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addTable,
   applyTableRename,
-  columnDefinition,
+  columnBadges,
   columnNameError,
   extendableTableNames,
   findLocalRootTable,
@@ -402,25 +402,55 @@ describe("inheritance across schemas", () => {
 });
 
 describe("describing a column", () => {
-  it("summarises the key, reference and constraints", () => {
+  it("shows the type with the referred table, the key and the constraints", () => {
     expect(
-      columnDefinition(
+      columnBadges(
         column("hospital", "Patient", {
           key: 2,
-          columnType: "REF",
+          columnType: "REF_ARRAY",
           refSchemaName: "otherSchema",
           refTableName: "Hospital",
           required: "true",
           refLabel: "${name}",
         })
       )
-    ).toBe("key=2 ref(otherSchema.Hospital) required refLabel='${name}'");
+    ).toEqual([
+      { kind: "type", label: "ref array", value: "otherSchema.Hospital" },
+      { kind: "key", label: "key 2" },
+      { kind: "setting", label: "required" },
+      { kind: "setting", label: "refLabel", value: "${name}" },
+    ]);
+  });
+
+  it("calls key 1 the primary key, which is always required", () => {
+    expect(
+      columnBadges(column("id", "Patient", { key: 1, required: true }))
+    ).toEqual([
+      { kind: "type", label: "string" },
+      { kind: "key", label: "primary key" },
+    ]);
+  });
+
+  it("leaves out the schema of a table in the same schema", () => {
+    expect(
+      columnBadges(
+        column("hospital", "Patient", {
+          columnType: "REF",
+          refSchemaName: SCHEMA_NAME,
+          refTableName: "Hospital",
+        }),
+        SCHEMA_NAME
+      )[0]
+    ).toEqual({ kind: "type", label: "ref", value: "Hospital" });
   });
 
   it("shows a conditional required expression", () => {
     expect(
-      columnDefinition(column("ward", "Inpatient", { required: "age > 18" }))
-    ).toBe("string required='age > 18'");
+      columnBadges(column("ward", "Inpatient", { required: "age > 18" }))
+    ).toEqual([
+      { kind: "type", label: "string" },
+      { kind: "setting", label: "required if", value: "age > 18" },
+    ]);
   });
 });
 

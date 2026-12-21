@@ -32,7 +32,7 @@ function columnRows(wrapper: ReturnType<typeof mountSection>) {
 }
 
 describe("the columns of a table", () => {
-  test("show the actions in front and the drag handle at the end", () => {
+  test("show the actions on top of the column name and the drag handle at the end", () => {
     const cells = columnRows(mountSection())[1]!.findAll("td");
 
     expect(
@@ -42,7 +42,7 @@ describe("the columns of a table", () => {
       "edit-column-Patient-1",
       "insert-column-Patient-1",
     ]);
-    expect(cells[1]!.text()).toContain("name");
+    expect(cells[0]!.text()).toContain("name");
     expect(cells.at(-1)!.get("button").attributes("id")).toBe(
       "drag-column-Patient-1"
     );
