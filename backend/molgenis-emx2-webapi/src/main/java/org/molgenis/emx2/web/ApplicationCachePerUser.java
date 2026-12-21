@@ -74,6 +74,7 @@ public final class ApplicationCachePerUser {
   private final Cache<UserSchemaKey, Schema> schemaCache;
   private final Cache<UserKey, GraphqlExecutor> graphqlDatabaseCache;
   private final Cache<UserSchemaKey, GraphqlExecutor> graphqlSchemaCache;
+  private final SqlDatabase tokenDatabase = new SqlDatabase(false);
   private static final ApplicationCachePerUser INSTANCE = new ApplicationCachePerUser();
 
   private ApplicationCachePerUser() {
@@ -205,18 +206,14 @@ public final class ApplicationCachePerUser {
     // check if we have a token using local admin database
     String authTokenKey = findUsedAuthTokenKey(request);
     if (authTokenKey != null) {
-      SqlDatabase database = new SqlDatabase(false);
-      return new UserKey(JWTgenerator.getUserFromToken(database, request.getHeader(authTokenKey)));
+      return new UserKey(
+          JWTgenerator.getUserFromToken(tokenDatabase, request.getHeader(authTokenKey)));
     }
 
     String bearerToken = findBearerToken(request);
     if (bearerToken != null) {
-      try {
-        return new UserKey(
-            JWTgenerator.getUserFromForeignToken(new SqlDatabase(false), bearerToken));
-      } catch (MolgenisException e) {
-        logger.debug("Ignoring Authorization bearer value that is not a valid MOLGENIS token");
-      }
+      return new UserKey(
+          JWTgenerator.findUserFromToken(tokenDatabase, bearerToken).orElse(SqlDatabase.ANONYMOUS));
     }
 
     // default user

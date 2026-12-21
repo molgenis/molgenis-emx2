@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.molgenis.emx2.User;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.JWTgenerator;
 import org.molgenis.emx2.sql.SqlDatabase;
@@ -36,6 +37,7 @@ class TokenHeaderAuthTest extends ApiTestBase {
   private static final String TASKS_QUERY = "{\"query\":\"{_tasks{id}}\"}";
   private static final String AUTHORIZATION = "Authorization";
   private static final String BEARER = "Bearer ";
+  private static final String ACCESS_TOKENS = "access-tokens";
   private static String token;
   private static String otherToken;
 
@@ -106,14 +108,26 @@ class TokenHeaderAuthTest extends ApiTestBase {
   }
 
   @Test
-  void expiredBearer_staysAnonymous() throws Exception {
+  void expiredBearer_isRejected() throws Exception {
     String expired =
         signedToken(
             JWSAlgorithm.HS256,
             new MACSigner(database.resolveJwtSharedSecret().getBytes()),
             Instant.now().minus(1, ChronoUnit.MINUTES));
 
-    assertSessionUser(ANONYMOUS, given().header(AUTHORIZATION, BEARER + expired));
+    assertRejected(given().header(AUTHORIZATION, BEARER + expired));
+  }
+
+  @Test
+  void deletedNamedTokenAsBearer_isRejected() {
+    String named = JWTgenerator.createNamedTokenForUser(database, USER, "deletedNamedToken");
+    assertSessionUser(USER.value(), given().header(AUTHORIZATION, BEARER + named));
+
+    User user = database.getUser(USER);
+    user.setSetting(ACCESS_TOKENS, "");
+    database.saveUser(user);
+
+    assertRejected(given().header(AUTHORIZATION, BEARER + named));
   }
 
   @Test
@@ -122,6 +136,15 @@ class TokenHeaderAuthTest extends ApiTestBase {
         new RSASSASigner(KeyPairGenerator.getInstance("RSA").generateKeyPair().getPrivate());
     String foreign =
         signedToken(JWSAlgorithm.RS256, otherServer, Instant.now().plus(10, ChronoUnit.MINUTES));
+
+    assertSessionUser(ANONYMOUS, given().header(AUTHORIZATION, BEARER + foreign));
+  }
+
+  @Test
+  void bearerOfOtherMolgenisServer_staysAnonymous() throws Exception {
+    JWSSigner otherServer = new MACSigner(JWTgenerator.generateSharedSecret().getBytes());
+    String foreign =
+        signedToken(JWSAlgorithm.HS256, otherServer, Instant.now().plus(10, ChronoUnit.MINUTES));
 
     assertSessionUser(ANONYMOUS, given().header(AUTHORIZATION, BEARER + foreign));
   }
@@ -138,6 +161,15 @@ class TokenHeaderAuthTest extends ApiTestBase {
                 .build());
     jwt.sign(signer);
     return jwt.serialize();
+  }
+
+  private static void assertRejected(RequestSpecification request) {
+    request
+        .body(SESSION_QUERY)
+        .post("/api/graphql")
+        .then()
+        .statusCode(400)
+        .body(containsString("Invalid token or token expired"));
   }
 
   private static void assertSessionUser(String expected, RequestSpecification request) {
