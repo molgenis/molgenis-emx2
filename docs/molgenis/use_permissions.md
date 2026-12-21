@@ -87,7 +87,7 @@ A [cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`) counts rows per 
 | A measure on a linked table over fewer than 10 of its rows, 0 included | null | null | null | exact | exact |
 | `search`, and the search operators in a filter | – | – | – | – | ✓ |
 
-At the root itself, only an enum, a boolean or a link can be a dimension, at every role.
+At the root itself, only an enum, a boolean, a link, a bin or the year of a date can be a dimension, at every role.
 
 The same group is reported differently per role:
 
