@@ -117,7 +117,24 @@ TOKEN=$(curl -s https://<server>/api/graphql -H 'Content-Type: application/json'
   | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["signin"]["token"])')
 ```
 
+The sign-in token expires after 30 minutes. For a client that runs longer, create a named token instead. See [Tokens](use_tokens.md).
+
 Send the token in the `x-molgenis-token` header of every request that needs it.
+A client that can send only the standard header uses `Authorization: Bearer <token>` instead. Both headers work on every API:
+
+```
+curl "$S/Pet" -H "Authorization: Bearer $TOKEN"
+```
+
+A request with both headers uses `x-molgenis-token`. A request with a signed-in session uses the session.
+
+An expired or deleted token fails the request with HTTP 400, in both headers.
+The headers differ for a value that this server did not sign. With `x-molgenis-token`, such a value fails with HTTP 400. With `Authorization`, the request continues as an anonymous user, without an error. This covers a token of another server, a damaged token and a `Basic` password.
+To check which user a token signs in, query `{_session{email}}` on `/api/graphql`. The answer is `anonymous` if EMX2 did not accept the token:
+
+```
+curl https://<server>/api/graphql -H "Authorization: Bearer $TOKEN" -d '{"query":"{_session{email}}"}'
+```
 
 #### Write rows of one table
 
