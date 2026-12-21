@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Constants;
@@ -32,7 +31,10 @@ import org.molgenis.emx2.TableType;
  */
 public final class Permissions {
 
-  /** The level of a user on a table; Viewer is above Count. */
+  /**
+   * The {@link org.molgenis.emx2.AggregateLevel} of a user on a table, with Viewer above Count: a
+   * Viewer reads every row, so a cube offers every dimension and label.
+   */
   public enum Level {
     NONE,
     EXISTS,
@@ -143,8 +145,13 @@ public final class Permissions {
     if (PermissionEvaluator.canView(own, table)) {
       return Level.VIEWER;
     }
-    AggregateLevel aggregate = PermissionEvaluator.getAggregateLevel(own, table);
-    return Level.valueOf(aggregate.name());
+    return switch (PermissionEvaluator.getAggregateLevel(own, table)) {
+      case NONE -> Level.NONE;
+      case EXISTS -> Level.EXISTS;
+      case RANGE -> Level.RANGE;
+      case AGGREGATOR -> Level.AGGREGATOR;
+      case COUNT -> Level.COUNT;
+    };
   }
 
   private static boolean isRowLevelRestricted(Database database, TableMetadata table) {
