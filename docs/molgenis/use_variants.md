@@ -24,7 +24,7 @@ Your data stays as it is. The registry gets:
 | Table | What is new |
 |---|---|
 | `Variant observations` | a new table, with one row for each sample that carries a variant |
-| `Genomic variants` | the label `Variants`, and the column `carriers`, which lists the observations of the variant |
+| `Genomic variants` | the column `carriers`, which lists the observations of the variant. The label `Variants` is only on registries that are created from a template, because the model file does not set it |
 | `Variant interpretations` | the column `observed variant`, which links an interpretation to the sample that carries the variant |
 | `Individuals` | the columns `subpopulations` and `variant interpretations` |
 | `Subpopulations` | the column `cohort role`, which is `case` or `control` |
@@ -44,6 +44,8 @@ An observation is identified by its variant and its sample, so one sample carrie
 An interpretation always names a variant. If it also names a sample in `observed variant`, the database accepts it only when
 that sample carries that variant, so the interpretation is for that sample. Without `observed variant`, it is a general judgement of
 the variant. The `individual` of an interpretation must be the person of its sample. The database does not check that.
+
+The same holds for the `individual` of an observation. The VCF import fills it from the sample. In a CSV upload you must give the person of that sample, because the database does not check it, and Beacon counts the person that the observation names.
 
 ## Load variants from a VCF file
 
@@ -139,7 +141,7 @@ import writes the same values in both tables. The start position counts from 1, 
 not `chr19`. Write alleles in capitals and in their shortest form, so `T` and `C`, not `TAG` and `CAG`. Beacon does not find a row in
 another form. A question may use any form, because Beacon makes it shortest first.
 
-Interpretations that you entered before the beta do not count in Beacon until you link them to an observation.
+Beacon does not read interpretations. Linking an interpretation to an observation changes no count.
 
 ## Record cases and controls
 
