@@ -52,14 +52,9 @@ def process_contacts(contacts: pd.DataFrame, resources: pd.DataFrame) -> pd.Data
     Checks whether the Resources table does not reference omitted contacts.
     """
 
-    def set_delete(row: pd.Series):
-        """
-        Valid email address is a string and contains '@'. Set delete if false.
-        """
-        return not (isinstance(row['email'], str) and ('@'  in row['email']))
-
     # Remove rows without contact email
-    contacts['mg_delete'] = contacts.apply(set_delete, axis=1)
+    contacts["mg_delete"] = contacts["email"].apply(
+        lambda x: not isinstance(x, str))
     c_cols = ["resource", "first name", "last name"]
 
     r_cols = [c for c in resources.columns if c.startswith("contact point")]
