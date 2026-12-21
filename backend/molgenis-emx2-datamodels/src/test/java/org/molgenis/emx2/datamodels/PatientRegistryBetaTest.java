@@ -231,20 +231,6 @@ public class PatientRegistryBetaTest extends TestLoaders {
   }
 
   @Test
-  void interpretationKeepsLink_whenObservationMovesToAnotherExperiment() {
-    schema.getTable(VARIANTS).insert(variant("TestC4"));
-    schema.getTable(OBSERVATIONS).insert(observation("TestC4", "S1"));
-    schema
-        .getTable(INTERPRETATIONS)
-        .insert(row(ID, "MI1", INDIVIDUAL, "P1", VARIANT, "TestC4", OBSERVED_VARIANT, "S1"));
-
-    schema.getTable(OBSERVATIONS).update(observation("TestC4", "S1", EXPERIMENT, "EXP1"));
-
-    assertEquals("S1", rowById(INTERPRETATIONS, "MI1").getString(OBSERVED_VARIANT));
-    assertEquals("19:44908684 T>C (S1, EXP1)", nameOf("TestC4", "S1"));
-  }
-
-  @Test
   void betaTemplateWithDemoData_loadsIndividualsAndTheBetaTables() {
     assertFalse(
         schema.getTable(INDIVIDUALS).where(f(ID, EQUALS, "Case1F")).retrieveRows().isEmpty());

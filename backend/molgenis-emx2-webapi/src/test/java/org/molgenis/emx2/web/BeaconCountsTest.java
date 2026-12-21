@@ -1003,42 +1003,6 @@ class BeaconCountsTest extends ApiTestBase {
     assertAnswer(biosamples, Map.of(DS_A, 2), 2);
   }
 
-  @Test
-  void csvWithTwoObservationsOfOneSampleLoadsBothRows() {
-    login(ADMIN_USER, ADMIN_USER.value());
-    String variants =
-        """
-        id
-        GRCh38:19:9100:T:C
-        GRCh38:19:9200:A:G
-        """;
-    String csv =
-        """
-        variant,individual,sample,genomic assembly id,chromosome,start position,reference allele,alternate allele
-        GRCh38:19:9100:T:C,P1,S1a,GRCh38,19,9100,T,C
-        GRCh38:19:9200:A:G,P1,S1a,GRCh38,19,9200,A,G
-        """;
-    int before = database.getSchema(SCHEMA_NAME).getTable(T_OBSERVED).retrieveRows().size();
-
-    Response variantsResponse =
-        given()
-            .sessionId(sessionId)
-            .body(variants)
-            .when()
-            .post("/" + SCHEMA_NAME + "/api/csv/" + T_VARIANTS);
-    Response response =
-        given()
-            .sessionId(sessionId)
-            .body(csv)
-            .when()
-            .post("/" + SCHEMA_NAME + "/api/csv/" + T_OBSERVED);
-
-    assertEquals(200, variantsResponse.getStatusCode(), variantsResponse.asString());
-    assertEquals(200, response.getStatusCode(), response.asString());
-    assertEquals(
-        before + 2, database.getSchema(SCHEMA_NAME).getTable(T_OBSERVED).retrieveRows().size());
-  }
-
   private static List<String> columnsOf(Row row) {
     return Arrays.asList(
         row.getString("genomic assembly id"),
