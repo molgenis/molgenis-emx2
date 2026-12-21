@@ -213,6 +213,7 @@ test("Hidden columns keep their place in Ascending order", async ({ page }) => {
   await page.getByRole("button", { name: "Columns" }).click();
   await expect(page.locator("#column-sorting-select")).toHaveValue("Ascending");
   await expect(page.getByRole("dialog").locator("label")).toHaveText([
+    "Select all",
     "category",
     "name",
     "orders",

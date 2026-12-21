@@ -1,21 +1,16 @@
-import { computed, type Ref } from "vue";
+import { computed } from "vue";
 import type { TableType } from "../../../metadata-utils/src/types";
-import type { ISession, ITablePermission } from "../../types/types";
+import type { ITablePermission } from "../../types/types";
+import { findTablePermission } from "../utils/schemaPermissions";
+import type { SchemaPermissions } from "./useSchemaPermissions";
 
-/**
- * Derives the table level and row level permissions for a single table from
- * the session. Ontology tables are always viewable.
- */
 export function useTablePermission(
-  session: Ref<ISession | null>,
-  schemaId: string,
+  schemaPermissions: Pick<SchemaPermissions, "roles" | "tablePermissions">,
   tableId: string,
   tableType?: TableType
 ) {
   const permission = computed<ITablePermission | undefined>(() =>
-    session.value?.tablePermissions?.[schemaId]?.find(
-      (permission) => permission.id === tableId || permission.name === tableId
-    )
+    findTablePermission(schemaPermissions.tablePermissions.value, tableId)
   );
 
   const canView = computed(
@@ -28,7 +23,7 @@ export function useTablePermission(
     () => canInsert.value || canUpdate.value || canDelete.value
   );
   const isRowLevel = computed(() => permission.value?.isRowLevel || false);
-  const userRoles = computed(() => session.value?.roles?.[schemaId] ?? []);
+  const userRoles = computed(() => schemaPermissions.roles.value);
 
   return {
     permission,
