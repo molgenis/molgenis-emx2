@@ -32,6 +32,8 @@ class TestOntologyTermsByProfile {
   private static final String PROFILES = "profiles";
   private static final String DATA_CATALOGUE_FLAT = "DataCatalogueFlat";
   private static final String TREE = "Tree";
+  private static final String MINUS = "Minus";
+  private static final String MIXED = "Mixed";
   private static final String TREE_FOLDER = "/" + SCHEMA_NAME;
   private static final String SEMANTICS = "/_ontologies/_semantics.csv";
   private static final String PROFILE_A = "ProfileA";
@@ -164,7 +166,32 @@ class TestOntologyTermsByProfile {
   }
 
   @Test
-  void everyProfileNameInAnOntologyFileIsAProfileTagAndAllContainPublicationTag() throws Exception {
+  void minusCellLeavesTermOutForListedTagAndLoadsItForOthers() {
+    Schema listed = ontologySchema(SCHEMA_NAME + "_minus_listed", MINUS);
+    loadTree(listed, Set.of(PROFILE_A));
+    assertEquals(Set.of("keep"), termNames(listed.getName(), MINUS));
+
+    Schema unlisted = ontologySchema(SCHEMA_NAME + "_minus_unlisted", MINUS);
+    loadTree(unlisted, Set.of(PROFILE_B));
+    assertEquals(Set.of("keep", "dropped", "child"), termNames(unlisted.getName(), MINUS));
+
+    Schema noTags = ontologySchema(SCHEMA_NAME + "_minus_notags", MINUS);
+    loadTree(noTags, Set.of());
+    assertEquals(Set.of("keep", "dropped", "child"), termNames(noTags.getName(), MINUS));
+  }
+
+  @Test
+  void cellMixingIncludedAndMinusNamesFailsAndNamesTheTerm() {
+    Schema schema = ontologySchema(SCHEMA_NAME + "_mixed", MIXED);
+    MolgenisException e =
+        assertThrows(MolgenisException.class, () -> loadTree(schema, Set.of(PROFILE_B)));
+    assertTrue(e.getMessage().contains("bad term"), e.getMessage());
+    assertTrue(e.getMessage().contains(MIXED), e.getMessage());
+  }
+
+  @Test
+  void everyProfileNameInAnOntologyFileIsAProfileTagAndNoneLeavesOutPublicationTag()
+      throws Exception {
     Set<String> knownTags = new HashSet<>();
     for (String file : new ResourceListing().retrieve("/_profiles")) {
       if (file.endsWith(".yaml")) {
@@ -187,7 +214,13 @@ class TestOntologyTermsByProfile {
           }
           filled++;
           List<String> tags = Arrays.stream(cell.split(",")).map(String::trim).toList();
-          if (!knownTags.containsAll(tags) || !tags.contains(DATA_CATALOGUE_FLAT)) {
+          List<String> names = tags.stream().map(t -> t.replaceFirst("^-", "")).toList();
+          boolean leavesOut = tags.get(0).startsWith("-");
+          boolean keepsFlat =
+              leavesOut
+                  ? !tags.contains("-" + DATA_CATALOGUE_FLAT)
+                  : tags.contains(DATA_CATALOGUE_FLAT);
+          if (!knownTags.containsAll(names) || !keepsFlat) {
             problems.add(file + ": " + row.getString(NAME) + " -> " + cell);
           }
         }

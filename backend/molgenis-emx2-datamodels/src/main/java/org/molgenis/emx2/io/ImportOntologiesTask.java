@@ -74,7 +74,7 @@ public class ImportOntologiesTask extends Task {
       String csvPath = ontologyLocation + "/" + tableName + ".csv";
       String plainChecksum = computeClasspathResourceChecksum(csvPath);
       List<Row> rows = ontologyRowsWithProfiles(table, tableName);
-      Set<String> leftOut = rows == null ? Set.of() : termsLeftOut(rows);
+      Set<String> leftOut = rows == null ? Set.of() : termsLeftOut(tableName, rows);
       String newChecksum =
           leftOut.isEmpty() ? plainChecksum : leftOutChecksum(plainChecksum, leftOut);
       String storedChecksum = table.getMetadata().getSetting(CSV_CHECKSUM_SETTING);
@@ -110,13 +110,13 @@ public class ImportOntologiesTask extends Task {
     return rows;
   }
 
-  private Set<String> termsLeftOut(List<Row> rows) {
+  private Set<String> termsLeftOut(String tableName, List<Row> rows) {
     Set<String> leftOut = new HashSet<>();
     boolean grew = true;
     while (grew) {
       grew = false;
       for (Row row : rows) {
-        if ((isNotForProfile(row) || leftOut.contains(row.getString(PARENT)))
+        if ((isNotForProfile(tableName, row) || leftOut.contains(row.getString(PARENT)))
             && leftOut.add(row.getString(NAME))) {
           grew = true;
         }
@@ -125,11 +125,26 @@ public class ImportOntologiesTask extends Task {
     return leftOut;
   }
 
-  private boolean isNotForProfile(Row row) {
+  private boolean isNotForProfile(String tableName, Row row) {
     List<String> profiles = PostProcessProfiles.csvStringToList(row.getString(PROFILES));
-    return !profileTags.isEmpty()
-        && !profiles.isEmpty()
-        && profiles.stream().noneMatch(profileTags::contains);
+    boolean leavesOut = profiles.stream().anyMatch(p -> p.startsWith("-"));
+    if (leavesOut && !profiles.stream().allMatch(p -> p.startsWith("-"))) {
+      throw new MolgenisException(
+          "Ontology "
+              + tableName
+              + ", term '"
+              + row.getString(NAME)
+              + "': profiles must hold either only included names or only names that start with '-', but holds '"
+              + row.getString(PROFILES)
+              + "'");
+    }
+    if (profileTags.isEmpty() || profiles.isEmpty()) {
+      return false;
+    }
+    if (leavesOut) {
+      return profiles.stream().anyMatch(p -> profileTags.contains(p.substring(1)));
+    }
+    return profiles.stream().noneMatch(profileTags::contains);
   }
 
   private TableStore storeWithoutLeftOut(String tableName, List<Row> rows, Set<String> leftOut) {
