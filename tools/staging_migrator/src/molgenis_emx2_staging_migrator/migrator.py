@@ -362,14 +362,14 @@ class StagingMigrator(Client):
             return (
                 ontology_organisations.set_index("name")["ontologyTermURI"]
                 .to_dict()
-                .get(org, None)
+                .get(org)
             )
 
         def website_func(org: str):
             return (
                 ontology_organisations.set_index("name")["website"]
                 .to_dict()
-                .get(org, None)
+                .get(org)
             )
 
         missing_orgs = source_orgs.loc[
