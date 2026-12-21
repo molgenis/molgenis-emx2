@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Privileges;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Table;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.datamodels.DataModels;
@@ -39,7 +40,8 @@ class VcfApiTest extends ApiTestBase {
   private static final String SCHEMA_NAME = VcfApiTest.class.getSimpleName();
   private static final String SCHEMA_WITHOUT_BETA = SCHEMA_NAME + "_plain";
   private static final String VCF_PATH = "/" + SCHEMA_NAME + "/api/vcf";
-  private static final String OBSERVED = "Observed variants";
+  private static final String OBSERVED = "Variant observations";
+  private static final String VARIANTS = "Genomic variants";
   private static final String SAMPLES = "Samples";
   private static final String EXPERIMENTS = "Experiments";
   private static final String INDIVIDUALS = "Individuals";
@@ -55,6 +57,7 @@ class VcfApiTest extends ApiTestBase {
   private static final Username VIEWER = new Username("VcfApiTestViewer");
   private static final Username NO_SAMPLES = new Username("VcfApiTestNoSamples");
   private static final Username EDITOR = new Username("VcfApiTestEditor");
+  private static final Username NO_VARIANTS = new Username("VcfApiTestNoVariants");
 
   private static final String HEADER =
       """
@@ -96,9 +99,9 @@ class VcfApiTest extends ApiTestBase {
   void schemaThatLacksATableOrColumnTheImportReadsGetsAnErrorThatNamesIt() {
     List<List<String>> cases =
         List.of(
-            List.of(OBSERVED, SAMPLES),
-            List.of(OBSERVED, SAMPLES, EXPERIMENTS),
-            List.of(OBSERVED, EXPERIMENTS));
+            List.of(OBSERVED, VARIANTS, SAMPLES),
+            List.of(OBSERVED, VARIANTS, SAMPLES, EXPERIMENTS),
+            List.of(OBSERVED, VARIANTS, EXPERIMENTS));
     List<String> expected = List.of("table 'Samples'", "column 'individuals'", "table 'Samples'");
     for (int i = 0; i < cases.size(); i++) {
       String name = SCHEMA_NAME + "_odd" + i;
@@ -242,7 +245,7 @@ class VcfApiTest extends ApiTestBase {
   }
 
   @Test
-  void rowThatExistsIsUpdatedAndKeepsItsId_andRowsThatTheFileDoesNotNameStay() {
+  void rowThatExistsIsUpdated_andRowsThatTheFileDoesNotNameStay() {
     fixture("Twice", 1);
     String first =
         vcf(
@@ -258,7 +261,6 @@ class VcfApiTest extends ApiTestBase {
             record("19", 400, "G", "A", "PASS", GT_DP, "0/1:50"));
 
     Response load = post(first);
-    Map<String, String> idsBefore = idsByVariant("Twice");
     Response reload = post(first);
     Response change = post(changed);
 
@@ -274,14 +276,10 @@ class VcfApiTest extends ApiTestBase {
             "19:300:C>T|homozygous|40|PASS",
             "19:400:G>A|heterozygous|50|PASS"),
         observed("Twice"));
-    Map<String, String> idsAfter = idsByVariant("Twice");
-    assertEquals(idsBefore.get("19:100"), idsAfter.get("19:100"));
-    assertEquals(idsBefore.get("19:200"), idsAfter.get("19:200"));
-    assertEquals(idsBefore.get("19:300"), idsAfter.get("19:300"));
   }
 
   @Test
-  void rowIsFoundByItsColumns_soAnotherSampleOrExperimentGivesANewRow() {
+  void rowIsFoundByVariantAndSample_soAnotherSampleGivesANewRowAndAnotherExperimentUpdatesIt() {
     fixture("FindA", 1);
     fixture("FindB", 2);
     String record = record("19", 100, "T", "C", "PASS", GT_DP, "0/1:20");
@@ -291,11 +289,80 @@ class VcfApiTest extends ApiTestBase {
     Response otherExperiment = post(vcf("FindB", record), Map.of("experiment", "FindB_E2"));
     Response sameExperiment = post(vcf("FindB", record), Map.of("experiment", "FindB_E2"));
 
-    assertEquals(1, otherExperiment.jsonPath().getInt(ADDED));
+    assertEquals(0, otherExperiment.jsonPath().getInt(ADDED));
+    assertEquals(1, otherExperiment.jsonPath().getInt(UPDATED));
     assertEquals(0, sameExperiment.jsonPath().getInt(ADDED));
     assertEquals(1, sameExperiment.jsonPath().getInt(UPDATED));
     assertEquals(1, rows("FindA").size());
-    assertEquals(2, rows("FindB").size());
+    assertEquals(
+        List.of("FindB_E2"),
+        rows("FindB").stream().map(row -> row.getString("experiment")).toList());
+  }
+
+  @Test
+  void loadMakesTheVariantRowOnceAndListsEveryCarrier() {
+    fixture("CarrierA", 1);
+    fixture("CarrierB", 1);
+    Table variants = database.getSchema(SCHEMA_NAME).getTable(VARIANTS);
+    String text =
+        HEADER
+            + GRCH38
+            + COLUMNS
+            + "\tCarrierA\tCarrierB\n"
+            + record("chr19", 70100, "T", "C", "PASS", GT_DP, "0/1:20", "1/1:30")
+            + "\n"
+            + record("19", 70200, "ACG", "A", "PASS", GT_DP, "0/1:20", "0/0:30")
+            + "\n";
+
+    Response first = post(text);
+    int variantsAfterFirst = variants.retrieveRows().size();
+    Response second = post(text);
+
+    assertEquals(3, first.jsonPath().getInt(ADDED));
+    assertEquals(3, second.jsonPath().getInt(UPDATED));
+    assertEquals(variantsAfterFirst, variants.retrieveRows().size());
+    Row snv = variantRow("GRCh38:19:70100:T:C");
+    assertEquals("GRCh38", snv.getString("genomic assembly id"));
+    assertEquals("19", snv.getString("chromosome"));
+    assertEquals(70100L, snv.getLong("start position"));
+    assertEquals("T", snv.getString("reference allele"));
+    assertEquals("C", snv.getString("alternate allele"));
+    assertEquals(2, snv.getStringArray("carriers.sample").length);
+    assertEquals(1, variantRow("GRCh38:19:70200:ACG:A").getStringArray("carriers.sample").length);
+  }
+
+  @Test
+  void variantRowThatExistsIsNotChangedByALoad() {
+    fixture("Curated", 1);
+    database
+        .getSchema(SCHEMA_NAME)
+        .getTable(VARIANTS)
+        .insert(row("GRCh38:19:70300:T:C").setString("variant effect type", "benign"));
+
+    Response response =
+        post(vcf("Curated", record("19", 70300, "T", "C", "PASS", GT_DP, "0/1:20")));
+
+    assertEquals(200, response.getStatusCode(), response.asString());
+    assertEquals("benign", variantRow("GRCh38:19:70300:T:C").getString("variant effect type"));
+    assertEquals(1, variantRow("GRCh38:19:70300:T:C").getStringArray("carriers.sample").length);
+  }
+
+  @Test
+  void userWithoutInsertOnGenomicVariantsIsRefusedBeforeTheBodyIsRead() {
+    Schema schema = database.getSchema(SCHEMA_NAME);
+    schema.createRole("VcfNoVariantsRole");
+    schema.grant(
+        "VcfNoVariantsRole", new TablePermission(OBSERVED).select(true).insert(true).update(true));
+    schema.grant("VcfNoVariantsRole", new TablePermission(VARIANTS).select(true));
+    database.setUserPassword(NO_VARIANTS, NO_VARIANTS.value());
+    schema.addMember(NO_VARIANTS, "VcfNoVariantsRole");
+    login(NO_VARIANTS, NO_VARIANTS.value());
+
+    Response response = post("this is not a vcf file".getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(400, response.getStatusCode());
+    assertTrue(response.asString().contains(VARIANTS), response.asString());
+    assertTrue(response.asString().contains("insert"), response.asString());
   }
 
   @Test
@@ -321,6 +388,11 @@ class VcfApiTest extends ApiTestBase {
         Set.of(altOne, altTwo),
         stored.stream().map(row -> row.getString("alternate allele")).collect(Collectors.toSet()));
     assertEquals(stored.get(0).getString(NAME), stored.get(1).getString(NAME));
+    List<String> variantIds = stored.stream().map(row -> row.getString("variant")).toList();
+    assertEquals(2, Set.copyOf(variantIds).size());
+    for (String variantId : variantIds) {
+      assertTrue(variantId.matches("GRCh38:19:100:A:5001bp-[0-9a-f]{16}"), variantId);
+    }
   }
 
   @Test
@@ -645,6 +717,7 @@ class VcfApiTest extends ApiTestBase {
     schema.createRole("VcfNoSamplesRole");
     schema.grant(
         "VcfNoSamplesRole", new TablePermission(OBSERVED).select(true).insert(true).update(true));
+    schema.grant("VcfNoSamplesRole", new TablePermission(VARIANTS).select(true).insert(true));
     database.setUserPassword(NO_SAMPLES, NO_SAMPLES.value());
     schema.addMember(NO_SAMPLES, "VcfNoSamplesRole");
     login(NO_SAMPLES, NO_SAMPLES.value());
@@ -683,11 +756,13 @@ class VcfApiTest extends ApiTestBase {
   @Test
   void sameVariantOnTwoChromosomesAndAnExistingRowOnAnotherBuildAreRowsOfTheirOwn() {
     fixture("Key", 1);
+    database.getSchema(SCHEMA_NAME).getTable(VARIANTS).insert(row("GRCh37:21:100:A:G"));
     database
         .getSchema(SCHEMA_NAME)
         .getTable(OBSERVED)
         .insert(
-            row("KeyCsv")
+            new Row()
+                .setString("variant", "GRCh37:21:100:A:G")
                 .setString("individual", "Key")
                 .setString("sample", "Key")
                 .setString("experiment", "Key_E1")
@@ -718,7 +793,10 @@ class VcfApiTest extends ApiTestBase {
             .map(row -> row.getString("chromosome") + row.getString("genomic assembly id"))
             .collect(Collectors.toSet()));
     Row csvRow =
-        stored.stream().filter(row -> "KeyCsv".equals(row.getString(ID))).findFirst().orElseThrow();
+        stored.stream()
+            .filter(row -> "GRCh37:21:100:A:G".equals(row.getString("variant")))
+            .findFirst()
+            .orElseThrow();
     assertEquals("homozygous", csvRow.getString("zygosity"));
   }
 
@@ -1025,11 +1103,12 @@ class VcfApiTest extends ApiTestBase {
         .toList();
   }
 
-  private static Map<String, String> idsByVariant(String sample) {
-    return rows(sample).stream()
-        .collect(
-            Collectors.toMap(
-                row -> row.getString("chromosome") + ":" + row.getLong("start position"),
-                row -> row.getString(ID)));
+  private static Row variantRow(String id) {
+    return database
+        .getSchema(SCHEMA_NAME)
+        .getTable(VARIANTS)
+        .where(f(ID, EQUALS, id))
+        .retrieveRows()
+        .get(0);
   }
 }

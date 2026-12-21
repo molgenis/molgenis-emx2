@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +40,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Loads the variants that the samples of a VCF file carry into `Observed variants`, as a stream in
- * batches. The caller runs it in one transaction, so a refusal late in the file leaves nothing.
+ * Loads the variants that the samples of a VCF file carry into `Variant observations`, with a row
+ * in `Genomic variants` for each new variant, as a stream in batches. The caller runs it in one
+ * transaction, so a refusal late in the file leaves nothing.
  */
 final class VcfImport {
 
@@ -53,7 +55,10 @@ final class VcfImport {
 
   private record Target(String individual, String experiment) {}
 
-  static final String OBSERVED = "Observed variants";
+  static final String OBSERVED = "Variant observations";
+  static final String VARIANTS = "Genomic variants";
+  private static final String VARIANT = "variant";
+  private static final int LONG_ALLELE = 50;
   static final int BATCH_SIZE = 1000;
   private static final Logger logger = LoggerFactory.getLogger(VcfImport.class);
   private static final String ID = "id";
@@ -70,6 +75,7 @@ final class VcfImport {
 
   private final Schema schema;
   private final Table observed;
+  private final Table variants;
   private final VcfInput input;
   private final String assemblyParameter;
   private final String experimentParameter;
@@ -77,6 +83,7 @@ final class VcfImport {
   private final Set<String> chromosomes = new HashSet<>();
   private final Set<Long> seen = new HashSet<>();
   private final List<Row> pending = new ArrayList<>();
+  private final Map<String, Row> pendingVariants = new LinkedHashMap<>();
   private Map<String, Target> targets = Map.of();
   private int added;
   private int updated;
@@ -95,6 +102,7 @@ final class VcfImport {
     this.progress = progress;
     this.schema = schema;
     this.observed = schema.getTable(OBSERVED);
+    this.variants = schema.getTable(VARIANTS);
     this.input = input;
     this.assemblyParameter = assemblyParameter;
     this.experimentParameter = experimentParameter;
@@ -121,8 +129,11 @@ final class VcfImport {
           List.of(ID, "individuals"),
           "Experiments",
           List.of(ID, SAMPLE, "reference genome used"),
+          VARIANTS,
+          List.of(ID, ASSEMBLY, CHROMOSOME, START, REF, ALT),
           OBSERVED,
           List.of(
+              VARIANT,
               INDIVIDUAL,
               SAMPLE,
               EXPERIMENT,
@@ -136,7 +147,7 @@ final class VcfImport {
               "filter"));
 
   private void requireTablesAndColumns() {
-    for (String name : List.of("Samples", "Experiments", OBSERVED)) {
+    for (String name : List.of("Samples", "Experiments", VARIANTS, OBSERVED)) {
       Table table = schema.getTable(name);
       if (table == null) {
         throw new MolgenisException(
@@ -415,8 +426,11 @@ final class VcfImport {
               + " twice in the file");
     }
     Target target = targets.get(sample);
+    String variantId = variantId(chromosome, variant);
+    pendingVariants.computeIfAbsent(variantId, id -> variantRow(id, chromosome, variant));
     pending.add(
         new Row()
+            .setString(VARIANT, variantId)
             .setString(INDIVIDUAL, target.individual())
             .setString(SAMPLE, sample)
             .setString(EXPERIMENT, target.experiment())
@@ -455,19 +469,46 @@ final class VcfImport {
     return record.filtersWereApplied() ? "PASS" : null;
   }
 
+  private static Row variantRow(String id, String chromosome, VariantForm.Shortest variant) {
+    return new Row()
+        .setString(ID, id)
+        .setString(ASSEMBLY, VcfBuild.GRCH38)
+        .setString(CHROMOSOME, chromosome)
+        .setLong(START, variant.position())
+        .setString(REF, variant.ref())
+        .setString(ALT, variant.alt());
+  }
+
+  private static String variantId(String chromosome, VariantForm.Shortest variant) {
+    return String.join(
+        ":",
+        VcfBuild.GRCH38,
+        chromosome,
+        String.valueOf(variant.position()),
+        allele(variant.ref()),
+        allele(variant.alt()));
+  }
+
+  private static String allele(String bases) {
+    if (bases.length() <= LONG_ALLELE) {
+      return bases;
+    }
+    return bases.length() + "bp-" + sha256(bases).substring(0, 16);
+  }
+
   private void flush() {
     if (pending.isEmpty()) {
       return;
     }
-    Map<String, String> existing = existingIds();
+    insertMissingVariants();
+    Set<String> existing = existingKeys();
     List<Row> toInsert = new ArrayList<>();
     List<Row> toUpdate = new ArrayList<>();
     for (Row row : pending) {
-      String id = existing.get(rowKey(row));
-      if (id == null) {
-        toInsert.add(row);
+      if (existing.contains(rowKey(row))) {
+        toUpdate.add(row);
       } else {
-        toUpdate.add(row.setString(ID, id));
+        toInsert.add(row);
       }
     }
     if (!toInsert.isEmpty()) {
@@ -479,22 +520,36 @@ final class VcfImport {
     added += toInsert.size();
     updated += toUpdate.size();
     pending.clear();
+    pendingVariants.clear();
   }
 
-  /** The ids of stored rows that match a pending row on all columns that find a row. */
-  private Map<String, String> existingIds() {
-    Map<String, String> ids = new HashMap<>();
+  private void insertMissingVariants() {
+    Set<String> stored =
+        variants.where(f(ID, EQUALS, pendingVariants.keySet().toArray())).retrieveRows().stream()
+            .map(row -> row.getString(ID))
+            .collect(Collectors.toSet());
+    List<Row> missing =
+        pendingVariants.entrySet().stream()
+            .filter(entry -> !stored.contains(entry.getKey()))
+            .map(Map.Entry::getValue)
+            .toList();
+    if (!missing.isEmpty()) {
+      variants.insert(missing);
+    }
+  }
+
+  private Set<String> existingKeys() {
+    Set<String> keys = new HashSet<>();
     List<Row> stored =
         observed
             .where(
-                f(INDIVIDUAL, f(ID, EQUALS, column(INDIVIDUAL))),
-                f(SAMPLE, f(ID, EQUALS, column(SAMPLE))),
-                f(START, EQUALS, column(START)))
+                f(VARIANT, f(ID, EQUALS, column(VARIANT))),
+                f(SAMPLE, f(ID, EQUALS, column(SAMPLE))))
             .retrieveRows();
     for (Row row : stored) {
-      ids.putIfAbsent(rowKey(row), row.getString(ID));
+      keys.add(rowKey(row));
     }
-    return ids;
+    return keys;
   }
 
   private Object[] column(String name) {
@@ -502,24 +557,21 @@ final class VcfImport {
   }
 
   private static String rowKey(Row row) {
-    return String.join(
-        "|",
-        String.valueOf(row.getString(INDIVIDUAL)),
-        String.valueOf(row.getString(SAMPLE)),
-        String.valueOf(row.getString(EXPERIMENT)),
-        String.valueOf(row.getString(ASSEMBLY)),
-        String.valueOf(row.getString(CHROMOSOME)),
-        String.valueOf(row.getLong(START)),
-        String.valueOf(row.getString(REF)),
-        String.valueOf(row.getString(ALT)));
+    return row.getString(VARIANT) + "|" + row.getString(SAMPLE);
   }
 
   /** 64 bits of SHA-256: a file of millions of calls keeps one long per call. */
   private static long hash(String key) {
+    return ByteBuffer.wrap(digest(key)).getLong();
+  }
+
+  private static String sha256(String key) {
+    return HexFormat.of().formatHex(digest(key));
+  }
+
+  private static byte[] digest(String key) {
     try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
-      return ByteBuffer.wrap(digest).getLong();
+      return MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
     } catch (NoSuchAlgorithmException e) {
       throw new MolgenisException("SHA-256 is not available", e);
     }

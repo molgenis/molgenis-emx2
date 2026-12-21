@@ -19,7 +19,8 @@ import org.molgenis.emx2.tasks.Task;
 
 /**
  * POST /{schema}/api/vcf: one VCF file as body, plain, gzipped or bgzipped, loaded in one
- * transaction into `Observed variants`. Optional parameters: assembly=GRCh38, experiment=id.
+ * transaction into `Variant observations`, and into `Genomic variants` for new variants. Optional
+ * parameters: assembly=GRCh38, experiment=id.
  */
 public final class VcfApi {
 
@@ -89,27 +90,36 @@ public final class VcfApi {
   }
 
   private static void requireRights(Schema schema) {
-    Table table = schema.getTable(VcfImport.OBSERVED);
+    Table observed = requireTable(schema, VcfImport.OBSERVED);
+    Table variants = requireTable(schema, VcfImport.VARIANTS);
+    boolean allowed =
+        PermissionEvaluator.isAdmin(schema)
+            || (PermissionEvaluator.canInsert(schema, observed.getMetadata())
+                && PermissionEvaluator.canUpdate(schema, observed.getMetadata())
+                && PermissionEvaluator.canInsert(schema, variants.getMetadata()));
+    if (!allowed) {
+      throw new MolgenisException(
+          "Permission denied: you need insert and update rights on '"
+              + VcfImport.OBSERVED
+              + "' and insert rights on '"
+              + VcfImport.VARIANTS
+              + "' in schema "
+              + schema.getName()
+              + " to load a VCF file");
+    }
+  }
+
+  private static Table requireTable(Schema schema, String name) {
+    Table table = schema.getTable(name);
     if (table == null) {
       throw new MolgenisException(
           "Schema "
               + schema.getName()
               + " has no table '"
-              + VcfImport.OBSERVED
+              + name
               + "'. Create the schema from the template PATIENT_REGISTRY_BETA, or upload the model"
               + " file patient_registry_beta.csv to it, before you load a VCF file");
     }
-    boolean allowed =
-        PermissionEvaluator.isAdmin(schema)
-            || (PermissionEvaluator.canInsert(schema, table.getMetadata())
-                && PermissionEvaluator.canUpdate(schema, table.getMetadata()));
-    if (!allowed) {
-      throw new MolgenisException(
-          "Permission denied: you need insert and update rights on '"
-              + VcfImport.OBSERVED
-              + "' in schema "
-              + schema.getName()
-              + " to load a VCF file");
-    }
+    return table;
   }
 }
