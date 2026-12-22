@@ -54,6 +54,14 @@ public class TestOpenApi {
     System.out.println(writer);
   }
 
+  @Test
+  public void securityRequirementsNameEveryDefinedScheme() {
+    OpenAPI api = jsonApi();
+    List<String> required =
+        api.getSecurity().stream().flatMap(requirement -> requirement.keySet().stream()).toList();
+    assertEquals(List.copyOf(api.getComponents().getSecuritySchemes().keySet()), required);
+  }
+
   private static final String JSON_PREFIX = "/test/api/json";
   private static final String REF_PREFIX = "#/components/schemas/";
 
