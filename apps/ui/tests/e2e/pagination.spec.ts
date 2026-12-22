@@ -7,6 +7,7 @@ import {
   RUN_ID,
   signinAdmin,
 } from "./e2eUtils";
+import { clickRowMenuAction } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -32,12 +33,11 @@ test("deleting the only row on the last page shows the new last page", async ({
   page,
 }) => {
   await signinAdmin(page.request, route);
-  await page.goto(`${route}${SCHEMA_PATH}/Tag?pagesize=10`);
+  await page.goto(`${route}${SCHEMA_PATH}/Tag?_pagesize=10`);
   await page.getByRole("link", { name: "Go to page 2" }).click();
   await expect(page.getByText("Showing 11 to 11 of 11 items")).toBeVisible();
 
-  await page.getByRole("row").last().hover();
-  await page.getByRole("button", { name: /^delete \{/ }).click();
+  await clickRowMenuAction(page, page.getByRole("row").last(), "Delete");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
 
   await expect(page.getByText("Showing 1 to 10 of 10 items")).toBeVisible();

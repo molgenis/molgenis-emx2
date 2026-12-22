@@ -5,7 +5,6 @@ import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.Privileges.VIEWER;
 import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.graphql.GraphqlExecutor.convertExecutionResultToJson;
-import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 import static org.molgenis.emx2.sql.SqlDatabase.ANONYMOUS;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -253,12 +252,14 @@ class TestGraphqlAdminFields {
         }
         """;
 
-    sessionManager.createSession(ANONYMOUS);
+    database.becomeAdmin();
+    graphql = new GraphqlExecutor(database, new TaskServiceInMemory());
+    database.setActiveUser(ANONYMOUS);
     MolgenisException exception = assertThrows(MolgenisException.class, () -> executeDb(query));
     assertTrue(
         exception.getMessage().contains("Listing all tasks is only allowed for admin users"));
 
-    sessionManager.createSession(ADMIN_USER);
+    database.becomeAdmin();
     assertTrue(executeDb(query).contains("\"_tasks\" : [ ]"));
   }
 

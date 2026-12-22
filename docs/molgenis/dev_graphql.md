@@ -48,7 +48,7 @@ These functionalities are available for both the root (instance-wide) API and th
 Sign in to an existing account. 
 When running in a website then a session will be created. 
 However, when you use a script you can retrieve a token to authenticate in other calls. 
-Provide these in subsequent request headers as `x-molgenis-token`.
+Provide these in subsequent request headers as `x-molgenis-token`, or as `Authorization: Bearer <token>`.
 
 ```graphql
 mutation {
