@@ -5,6 +5,8 @@ public final class Constants {
   public static final String CONTENT_TYPE = "Content-type";
   public static final String X_MOLGENIS_TOKEN = "x-molgenis-token";
   public static final String AUTH_KEY_TOKEN = "auth-key";
+  public static final String AUTHORIZATION = "Authorization";
+  public static final String BEARER_PREFIX = "Bearer ";
   public static final String[] MOLGENIS_TOKEN = new String[] {X_MOLGENIS_TOKEN, AUTH_KEY_TOKEN};
   public static final String LANDING_PAGE = "LANDING_PAGE";
 

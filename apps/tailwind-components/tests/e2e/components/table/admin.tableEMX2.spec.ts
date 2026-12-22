@@ -114,11 +114,11 @@ test("the row should be copied and added to the table after copying (wide toolba
   await expect(filters).toBeVisible();
 
   // copy Pooky
-  await page.getByRole("cell", { name: "pooky" }).hover();
-  await expect(
-    page.getByRole("button", { name: 'copy {"name":"pooky"}' })
-  ).toBeVisible();
-  await page.getByRole("button", { name: 'copy {"name":"pooky"}' }).click();
+  await page.getByRole("button", { name: "Row actions for pooky" }).click();
+  await page
+    .getByRole("list", { name: "Row actions for pooky" })
+    .getByRole("button", { name: "Copy" })
+    .click();
   await page.getByRole("textbox", { name: "name Required" }).fill("copy cat");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Cancel" }).click();

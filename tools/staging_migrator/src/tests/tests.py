@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from dotenv import load_dotenv
 
-from staging_migrator.src.molgenis_emx2_staging_migrator import StagingMigrator
+from src.molgenis_emx2_staging_migrator import StagingMigrator
 
 CATALOGUE = 'catalogue'
 STAGING_AREA = 'testCohort'
@@ -76,8 +76,8 @@ def test_process_organisations():
     with StagingMigrator(url=server_url) as migrator:
         processed_orgs = migrator.process_organisations(orgs_df)
     assert processed_orgs["organisation name"].values.tolist() == ['Leiden University Medical Center', 'University Medical Center Groningen', 'Hanze', np.nan]
-    assert processed_orgs["organisation pid"].values.tolist() == ['ROR:05xvt9f17', 'ROR:03cv38k47', None, None]
-    assert processed_orgs["organisation website"].values.tolist() == ['https://www.lumc.nl', 'https://www.umcg.nl', None, None]
+    assert processed_orgs["organisation pid"].values.tolist() == ['https://ror.org/05xvt9f17', 'https://ror.org/03cv38k47', np.nan, np.nan]
+    assert processed_orgs["organisation website"].values.tolist() == ['https://www.lumc.nl', 'https://www.umcg.nl', np.nan, np.nan]
     assert migrator.warnings == ['No organisation for (resource, id) = (R4, O4)']
 
 def test_add_resource():
