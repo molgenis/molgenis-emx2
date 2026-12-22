@@ -29,6 +29,10 @@ public class FilterBean implements Filter {
     return new FilterBean(Operator.AND, filters.toArray(new Filter[0]));
   }
 
+  public static Filter referencedBy(String table, String refColumn, Filter... filters) {
+    return new ReferencedByFilter(table, refColumn, filters);
+  }
+
   public static Filter f(String columnName, Filter... filters) {
     return new FilterBean(columnName, filters);
   }
@@ -86,7 +90,7 @@ public class FilterBean implements Filter {
     this.column = columnName;
     for (Filter f : childFilters) {
       if (columnName != null
-          && this.subFilters.stream().filter(c -> c.getColumn().equals(columnName)).count() > 0) {
+          && this.subFilters.stream().filter(c -> columnName.equals(c.getColumn())).count() > 0) {
         throw new MolgenisException(
             "Invalid filter: already created filter for field '" + f.getColumn() + "'");
       }
