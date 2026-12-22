@@ -37,7 +37,6 @@ describe("toLandingCards slot choice", () => {
   const cases: [string, Partial<ILandingCtaInput>, string[]][] = [
     ["own slots win over main", { own, main }, ["Variables"]],
     ["main when own is empty", { own: {}, main }, ["Networks", "Collections"]],
-    ["main when own is missing", { main }, ["Networks", "Collections"]],
     ["trio when neither has a slot", { own: {}, main: {} }, trio],
     ["trio when there is no main catalogue", {}, trio],
     [

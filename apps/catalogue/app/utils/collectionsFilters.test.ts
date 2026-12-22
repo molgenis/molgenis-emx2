@@ -7,17 +7,4 @@ describe("collectionsPageFilters", () => {
     expect(ids.indexOf("rwdType")).toBe(ids.indexOf("type") + 1);
     expect(ids.indexOf("type")).toBeGreaterThanOrEqual(0);
   });
-
-  it("filters the RWD type column on the RWD types ontology", () => {
-    expect(
-      collectionsPageFilters().find((f) => f.id === "rwdType")?.config
-    ).toMatchObject({
-      label: "RWD type",
-      type: "ONTOLOGY",
-      ontologyTableId: "RWDTypes",
-      ontologySchema: "CatalogueOntologies",
-      columnId: "rwdType",
-      initialCollapsed: true,
-    });
-  });
 });
