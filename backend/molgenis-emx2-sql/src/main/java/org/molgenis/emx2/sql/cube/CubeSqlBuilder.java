@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.and;
 import static org.jooq.impl.DSL.coalesce;
 import static org.jooq.impl.DSL.condition;
@@ -34,6 +35,7 @@ import org.jooq.SelectQuery;
 import org.jooq.SortField;
 import org.jooq.Table;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.sql.SqlQuery;
@@ -56,9 +58,9 @@ class CubeSqlBuilder {
   private record ListTableCte(SelectedTable list, @Nullable SelectedTable aggregated) {}
 
   CubeSqlBuilder(CubeSelection selection, SqlQuery filters) {
-    this.selection = selection;
+    this.selection = requireNonNull(selection);
     this.base = selection.base();
-    this.filters = filters;
+    this.filters = requireNonNull(filters);
     this.groups = selection.uniqueTableAlias("groups");
     this.countedRows = selection.uniqueTableAlias("counted_rows");
     this.elements = selection.uniqueTableAlias("elements");
@@ -358,7 +360,7 @@ class CubeSqlBuilder {
       case SelectedDimension dimension -> dimension.column().fieldFrom(groups);
       case SelectedLabel label -> label.column().sourceField();
       case SelectedAggregate aggregate -> field(aggregate.alias());
-      default -> throw new IllegalArgumentException("A cube cannot be ordered by " + selected);
+      default -> throw new MolgenisException("A cube cannot be ordered by " + selected);
     };
   }
 

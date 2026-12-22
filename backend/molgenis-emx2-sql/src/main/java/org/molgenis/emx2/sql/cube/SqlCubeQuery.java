@@ -1,5 +1,7 @@
 package org.molgenis.emx2.sql.cube;
 
+import static java.util.Objects.requireNonNull;
+
 import java.util.List;
 import org.jooq.Record;
 import org.jooq.Select;
@@ -24,7 +26,7 @@ public class SqlCubeQuery extends QueryBean {
   private final SqlTableMetadata table;
 
   public SqlCubeQuery(SqlTableMetadata table) {
-    super(table.getTableName() + CUBE);
+    super(requireNonNull(table).getTableName() + CUBE);
     this.table = table;
   }
 

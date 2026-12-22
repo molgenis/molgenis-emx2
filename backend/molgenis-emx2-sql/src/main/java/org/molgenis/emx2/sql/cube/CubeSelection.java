@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.field;
 import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
@@ -43,7 +44,7 @@ class CubeSelection {
   private final Map<SelectedField, Order> orderBy = new LinkedHashMap<>();
 
   CubeSelection(TableMetadata table, Query query) {
-    this.query = query;
+    this.query = requireNonNull(query);
     this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
     query.getOrderBy().forEach((path, order) -> orderBy.put(orderByField(path), order));
   }
@@ -79,6 +80,7 @@ class CubeSelection {
       SelectColumn select,
       Filter filter) {
     checkCanView(metadata);
+    checkHasPrimaryKey(metadata);
     checkCanViewFilter(metadata, filter);
     SelectedTable table =
         new SelectedTable(
@@ -243,6 +245,13 @@ class CubeSelection {
     }
     checkCanView(column.getTable());
     return column;
+  }
+
+  private static void checkHasPrimaryKey(TableMetadata table) {
+    if (table.getPrimaryKeyFields().isEmpty()) {
+      throw new MolgenisException(
+          "A cube needs a primary key on table '" + table.getTableName() + "'");
+    }
   }
 
   private static void checkCanViewFilter(TableMetadata table, Filter filter) {

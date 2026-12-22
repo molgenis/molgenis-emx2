@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
 
@@ -32,16 +33,16 @@ final class SelectedTable implements SelectedField {
 
   SelectedTable(
       Name alias,
-      SelectedTable parent,
-      Column parentLinkColumn,
+      @Nullable SelectedTable parent,
+      @Nullable Column parentLinkColumn,
       TableMetadata metadata,
       Filter filter,
       CubeNames columnAliases) {
-    this.alias = alias;
+    this.alias = requireNonNull(alias);
     this.parent = parent;
     this.parentLinkColumn = parentLinkColumn;
-    this.metadata = metadata;
-    this.filter = filter;
+    this.metadata = requireNonNull(metadata);
+    this.filter = requireNonNull(filter);
     this.rowCountAlias = columnAliases.unique(name() + "_count");
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
       rowKey.add(
@@ -98,10 +99,12 @@ final class SelectedTable implements SelectedField {
     return unnestedArrays;
   }
 
+  @Nullable
   SelectedTable parent() {
     return parent;
   }
 
+  @Nullable
   Column parentLinkColumn() {
     return parentLinkColumn;
   }
@@ -126,6 +129,7 @@ final class SelectedTable implements SelectedField {
     return rowKey;
   }
 
+  @Nullable
   CubeColumn numberColumn(String column) {
     return numberColumns.get(column);
   }

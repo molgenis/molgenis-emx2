@@ -1,5 +1,7 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.molgenis.emx2.sql.SqlQuery.AGGREGATE_RANGE_STEPSIZE;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
@@ -15,7 +17,6 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
 
 class CubeJson {
 
-  private static final int RANGE_STEP = 10;
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private CubeJson() {}
@@ -73,10 +74,11 @@ class CubeJson {
       case COUNT, SUM, AVG -> group.get(aggregate.alias());
       case EXISTS -> group.get(aggregate.alias(), Long.class) > 0;
       case RANGE -> {
-        long from = group.get(aggregate.alias(), Long.class) / RANGE_STEP * RANGE_STEP;
+        long from = group.get(aggregate.alias(), Long.class);
+        from -= from % AGGREGATE_RANGE_STEPSIZE;
         Map<String, Long> range = new LinkedHashMap<>();
         range.put("from", from);
-        range.put("to", from + RANGE_STEP - 1);
+        range.put("to", from + AGGREGATE_RANGE_STEPSIZE - 1);
         yield range;
       }
     };
