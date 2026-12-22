@@ -8,7 +8,7 @@
     <div class="z-30 relative min-h-screen flex flex-col">
       <Header>
         <template #logo>
-          <Logo link="/" :image="logoUrl" />
+          <Logo link="/" :image="logoUrls.light" :imageDark="logoUrls.dark" />
         </template>
         <template #nav>
           <Navigation :navigation="userMenuItems" />
@@ -26,7 +26,11 @@
           </AccountMenu>
         </template>
         <template #logo-mobile>
-          <LogoMobile link="/" :image="logoUrl" />
+          <LogoMobile
+            link="/"
+            :image="logoUrls.light"
+            :imageDark="logoUrls.dark"
+          />
         </template>
         <template #nav-mobile>
           <Navigation :navigation="userMenuItems" />
@@ -68,7 +72,7 @@ import Banner from "../components/Banner.vue";
 
 const {
   isSignedIn,
-  logoUrl,
+  logoUrls,
   mobileMenuItems,
   session,
   signOut,

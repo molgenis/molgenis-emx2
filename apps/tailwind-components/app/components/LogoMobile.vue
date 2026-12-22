@@ -8,6 +8,7 @@ import { toLogoPath } from "../utils/logoPath";
 defineProps<{
   link?: string;
   image?: string;
+  imageDark?: string;
   alt?: string;
 }>();
 
@@ -25,13 +26,21 @@ if (logoFileName) {
 <template>
   <NuxtLink :to="link" class="block">
     <span class="sr-only">Go to home</span>
-    <img
-      v-if="image"
-      :src="image"
-      :alt="alt"
-      class="w-50px h-auto"
-      style="background-color: white"
-    />
+    <template v-if="image">
+      <img
+        :src="image"
+        :alt="alt"
+        class="w-50px h-auto"
+        :class="{ 'logo-for-light-theme': imageDark }"
+        style="background-color: white"
+      />
+      <img
+        v-if="imageDark"
+        :src="imageDark"
+        :alt="alt"
+        class="w-50px h-auto logo-for-dark-theme"
+      />
+    </template>
     <img
       v-else-if="svg"
       :src="svg"
