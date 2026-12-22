@@ -14,7 +14,6 @@ export function fetchOntology(
       ${tableId}( filter:$filter, limit:100000,  offset:0, orderby:$orderby )
         {
           name
-          label
           parent { name }
           definition
         }

@@ -133,7 +133,7 @@ In an uploaded file, name the column `rwd type`.
 
 ### Upgrade to 9.6.0: what to do per situation
 
-The 9.6.0 app needs the 9.6.0 model. Before you update the app:
+The catalogue app of this release needs model 9.6.0. Before you update the app:
 
 1. Update the model of the catalogue schemas: reload the updated molgenis.csv, or change it in the schema editor.
 2. Load `Catalogue CTAs.csv`, `RWD types.csv` and `Resource types.csv` into `CatalogueOntologies`. `Resource types.csv` loads so that two of its definitions load in full.
@@ -388,4 +388,4 @@ Note that the list only goes back to the most recent breaking change, i.e. the m
 | 9.3.0   | Delete 'Contacts.statement of consent personal data', add a disclaimer note. To update download staging areas with UMCGCohortsStaging profile and reupload with updated molgenis.csv                                                                                                                                                         |
 | 9.4.0   | Add imaging metadata attributes and ontology look-ups. To update reload updated molgenis.csv to catalogue and staging schemas.                                                                                                                                                         |
 | 9.5.0   | Add 'Catalogues.homepage'. When set, the catalogue landing page links to this page instead of to the catalogue on this server. To update reload updated molgenis.csv to catalogue and network staging schemas or update in schema editor.                                              |
-| 9.6.0   | Add the table 'Catalogue settings' with 'cta1' to 'cta3', the column 'Collections.rwd type' and the ontologies 'Catalogue CTAs' and 'RWD types'. To update reload updated molgenis.csv to catalogue schemas or update in schema editor, then load 'Catalogue CTAs.csv', 'RWD types.csv' and 'Resource types.csv' into CatalogueOntologies, before you update the app. See [upgrade to 9.6.0](#upgrade-to-960-what-to-do-per-situation). |
+| 9.6.0   | Add the table 'Catalogue settings' with 'cta1' to 'cta3', the column 'Collections.rwd type' and the ontologies 'Catalogue CTAs' and 'RWD types'. To update reload updated molgenis.csv to catalogue and RWE staging schemas or update in schema editor, then load 'Catalogue CTAs.csv', 'RWD types.csv' and 'Resource types.csv' into CatalogueOntologies, before you update the app. See [upgrade to 9.6.0](#upgrade-to-960-what-to-do-per-situation). |
