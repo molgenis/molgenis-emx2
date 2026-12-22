@@ -1,6 +1,10 @@
 package org.molgenis.emx2.sql.cube;
 
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
+import org.jooq.Field;
+import org.jooq.Name;
+import org.molgenis.emx2.sql.cube.StepField.AggregateColumn;
 
 sealed interface SelectedField
     permits SelectedTable,
@@ -9,17 +13,11 @@ sealed interface SelectedField
         SelectedField.SelectedAggregate,
         SelectedField.SelectedAggregateMap {
 
-  record SelectedDimension(String name, SelectedTable table, String alias, String column, Kind kind)
-      implements SelectedField {
+  record SelectedDimension(Name alias, SelectedTable table, Field<Object> sourceField)
+      implements SelectedField, StepField {}
 
-    enum Kind {
-      HAS,
-      VALUE,
-      ELEMENT
-    }
-  }
-
-  record SelectedLabel(String name, SelectedTable table, String column) implements SelectedField {}
+  record SelectedLabel(Name alias, SelectedTable table, Field<Object> sourceField)
+      implements SelectedField {}
 
   enum AggregateFunction {
     COUNT,
@@ -29,7 +27,7 @@ sealed interface SelectedField
     AVG
   }
 
-  record SelectedAggregate(String name, AggregateFunction function, String column)
+  record SelectedAggregate(Name alias, AggregateFunction function, @Nullable AggregateColumn column)
       implements SelectedField {
 
     boolean isRowCount() {

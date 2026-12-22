@@ -1,8 +1,11 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.jooq.impl.DSL.name;
+
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import org.jooq.Name;
 
 class CubeNames {
 
@@ -10,7 +13,7 @@ class CubeNames {
 
   private final Set<String> used = new HashSet<>();
 
-  String unique(String name) {
+  Name unique(String name) {
     String result = name;
     for (int number = 2; bytes(result) > MAX_BYTES || !used.add(result); number++) {
       String suffix = "_" + number;
@@ -20,7 +23,7 @@ class CubeNames {
       }
       result = start + suffix;
     }
-    return result;
+    return name(result);
   }
 
   private static int bytes(String name) {

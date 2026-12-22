@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.jooq.impl.DSL.field;
 import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
@@ -7,13 +8,13 @@ import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.COUNT;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.RANGE;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.SUM;
-import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.ELEMENT;
-import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.VALUE;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 import org.jooq.Field;
+import org.jooq.Name;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Filter;
@@ -32,6 +33,7 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.StepField.AggregateColumn;
 
 class CubeSelection {
 
@@ -67,7 +69,7 @@ class CubeSelection {
     return query.getSelect().getOffset();
   }
 
-  String uniqueTableAlias(String name) {
+  Name uniqueTableAlias(String name) {
     return tableAliases.unique(name);
   }
 
@@ -121,24 +123,30 @@ class CubeSelection {
     for (Field<?> key : keys) {
       String link = table.parentLinkColumn().getName();
       String name = keys.size() == 1 ? link : link + "." + key.getName();
-      table.addGroupKey(columnAliases.unique(name), key.getName());
+      table.addGroupKey(
+          new SelectedDimension(
+              columnAliases.unique(name), table, table.sourceField(key.getName())));
     }
   }
 
   private SelectedField toSelectedField(SelectedTable table, SelectColumn select) {
     return switch (select.getColumn()) {
-      case "_count" -> toSelectedAggregate(table, COUNT);
-      case "_exists" -> toSelectedAggregate(table, EXISTS);
-      case "_range" -> toSelectedAggregate(table, RANGE);
+      case "_count" -> toSelectedAggregate(table, COUNT, null);
+      case "_exists" -> toSelectedAggregate(table, EXISTS, null);
+      case "_range" -> toSelectedAggregate(table, RANGE, null);
       case "_sum" -> toSelectedAggregateMap(table, SUM, select);
       case "_avg" -> toSelectedAggregateMap(table, AVG, select);
       default -> columnToSelectedField(table, select);
     };
   }
 
-  private static SelectedAggregate toSelectedAggregate(
-      SelectedTable table, AggregateFunction function) {
-    return new SelectedAggregate(table.rowCountName(), function, null);
+  private SelectedAggregate toSelectedAggregate(
+      SelectedTable table, AggregateFunction function, @Nullable AggregateColumn column) {
+    Name alias =
+        column == null
+            ? table.rowCountAlias()
+            : columnAliases.unique(column.alias().last() + "_" + function.name().toLowerCase());
+    return new SelectedAggregate(alias, function, column);
   }
 
   private SelectedAggregateMap toSelectedAggregateMap(
@@ -150,16 +158,20 @@ class CubeSelection {
         throw new MolgenisException(
             describe(column) + " is not a number, so a cube has no sum or average of it");
       }
-      String path = table.name() + "_" + column.getName();
-      if (table.aggregateColumn(column.getName()) == null) {
-        table.addAggregateColumn(columnAliases.unique(path), column.getName());
-      }
-      String name = columnAliases.unique(path + "_" + function.name().toLowerCase());
       result.put(
           jsonFieldName(table.metadata(), selected),
-          new SelectedAggregate(name, function, column.getName()));
+          toSelectedAggregate(table, function, toAggregateColumn(table, column)));
     }
     return new SelectedAggregateMap(result);
+  }
+
+  private AggregateColumn toAggregateColumn(SelectedTable table, Column column) {
+    if (table.aggregateColumn(column.getName()) == null) {
+      Name alias = columnAliases.unique(table.name() + "_" + column.getName());
+      table.addAggregateColumn(
+          column.getName(), new AggregateColumn(alias, table, table.sourceField(column.getName())));
+    }
+    return table.aggregateColumn(column.getName());
   }
 
   private SelectedField columnToSelectedField(SelectedTable table, SelectColumn select) {
@@ -175,10 +187,7 @@ class CubeSelection {
     }
     ColumnType type = column.getColumnType();
     if (type.isEnum() || type == BOOL || type == BOOL_ARRAY) {
-      return type.isArray()
-          ? toSelectedDimension(
-              table, column, tableAliases.unique(table.name() + "_" + column.getName()), ELEMENT)
-          : toSelectedDimension(table, column, table.name(), VALUE);
+      return toSelectedDimension(table, column);
     }
     if (type.isStringyType() || isOntology(table)) {
       if (table.isRoot()) {
@@ -192,13 +201,18 @@ class CubeSelection {
   }
 
   private SelectedLabel toSelectedLabel(SelectedTable table, Column column) {
-    return new SelectedLabel(columnAliases.unique(column.getName()), table, column.getName());
+    return new SelectedLabel(
+        columnAliases.unique(column.getName()), table, table.sourceField(column.getName()));
   }
 
-  private SelectedDimension toSelectedDimension(
-      SelectedTable table, Column column, String alias, SelectedDimension.Kind kind) {
-    return new SelectedDimension(
-        columnAliases.unique(column.getName()), table, alias, column.getName(), kind);
+  private SelectedDimension toSelectedDimension(SelectedTable table, Column column) {
+    Field<Object> sourceField = table.sourceField(column.getName());
+    if (column.getColumnType().isArray()) {
+      Name elements = tableAliases.unique(table.name() + "_" + column.getName());
+      table.addUnnestedArray(elements, sourceField);
+      sourceField = field(elements.append(column.getName()));
+    }
+    return new SelectedDimension(columnAliases.unique(column.getName()), table, sourceField);
   }
 
   private static boolean isOntology(SelectedTable table) {

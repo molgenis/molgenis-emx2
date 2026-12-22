@@ -1,7 +1,7 @@
 package org.molgenis.emx2.sql.cube;
 
-import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.HAS;
-import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.VALUE;
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.inline;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -9,67 +9,89 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jooq.Field;
+import org.jooq.Name;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.sql.cube.StepField.AggregateColumn;
+import org.molgenis.emx2.sql.cube.StepField.HasRowsField;
 
 final class SelectedTable implements SelectedField {
 
-  private final String name;
+  private final Name alias;
   private final SelectedTable parent;
   private final Column parentLinkColumn;
   private final TableMetadata metadata;
   private final Filter filter;
   private final Map<String, SelectedField> fields = new LinkedHashMap<>();
   private final List<SelectedDimension> groupKey = new ArrayList<>();
-  private final List<SelectedDimension> rowKey = new ArrayList<>();
-  private final Map<String, SelectedDimension> aggregateColumns = new LinkedHashMap<>();
-  private final String rowCountName;
-  private final SelectedDimension hasRows;
+  private final List<AggregateColumn> rowKey = new ArrayList<>();
+  private final Map<String, AggregateColumn> aggregateColumns = new LinkedHashMap<>();
+  private final Map<Name, Field<Object>> unnestedArrays = new LinkedHashMap<>();
+  private final Name rowCountAlias;
+  private final HasRowsField hasRowsField;
 
   SelectedTable(
-      String name,
+      Name alias,
       SelectedTable parent,
       Column parentLinkColumn,
       TableMetadata metadata,
       Filter filter,
       CubeNames columnAliases) {
-    this.name = name;
+    this.alias = alias;
     this.parent = parent;
     this.parentLinkColumn = parentLinkColumn;
     this.metadata = metadata;
     this.filter = filter;
-    this.rowCountName = columnAliases.unique(name + "_count");
+    this.rowCountAlias = columnAliases.unique(name() + "_count");
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
-      rowKey.add(column(columnAliases.unique(name + "_" + key.getName()), key.getName()));
+      rowKey.add(
+          new AggregateColumn(
+              columnAliases.unique(name() + "_" + key.getName()),
+              this,
+              sourceField(key.getName())));
     }
-    this.hasRows =
-        new SelectedDimension(
-            columnAliases.unique("has_" + name), this, name, rowKey.getFirst().column(), HAS);
+    this.hasRowsField =
+        new HasRowsField(
+            columnAliases.unique("has_" + name()),
+            this,
+            isList() ? inline(true) : field(rowKey.getFirst().sourceField().isNotNull()));
   }
 
-  private SelectedDimension column(String columnName, String column) {
-    return new SelectedDimension(columnName, this, name, column, VALUE);
+  Field<Object> sourceField(String column) {
+    return field(alias.append(column));
   }
 
   void addField(String jsonFieldName, SelectedField field) {
     fields.put(jsonFieldName, field);
   }
 
-  void addGroupKey(String columnName, String column) {
-    groupKey.add(column(columnName, column));
+  void addGroupKey(SelectedDimension key) {
+    groupKey.add(key);
   }
 
-  void addAggregateColumn(String columnName, String column) {
-    aggregateColumns.put(column, column(columnName, column));
+  void addAggregateColumn(String column, AggregateColumn aggregateColumn) {
+    aggregateColumns.put(column, aggregateColumn);
+  }
+
+  void addUnnestedArray(Name elements, Field<Object> array) {
+    unnestedArrays.put(elements, array);
+  }
+
+  Name alias() {
+    return alias;
   }
 
   String name() {
-    return name;
+    return alias.last();
   }
 
-  String rowCountName() {
-    return rowCountName;
+  Name rowCountAlias() {
+    return rowCountAlias;
+  }
+
+  Map<Name, Field<Object>> unnestedArrays() {
+    return unnestedArrays;
   }
 
   SelectedTable parent() {
@@ -96,11 +118,11 @@ final class SelectedTable implements SelectedField {
     return groupKey;
   }
 
-  List<SelectedDimension> rowKey() {
+  List<AggregateColumn> rowKey() {
     return rowKey;
   }
 
-  SelectedDimension aggregateColumn(String column) {
+  AggregateColumn aggregateColumn(String column) {
     return aggregateColumns.get(column);
   }
 
@@ -125,44 +147,44 @@ final class SelectedTable implements SelectedField {
   }
 
   boolean hasDimensions() {
-    return !dimensions().isEmpty();
+    return !groupingFields().isEmpty();
   }
 
-  List<SelectedDimension> dimensions() {
-    List<SelectedDimension> result = new ArrayList<>(groupKey);
+  List<StepField> groupingFields() {
+    List<StepField> result = new ArrayList<>(groupKey);
     for (SelectedField field : fields.values()) {
       if (field instanceof SelectedDimension dimension) {
         result.add(dimension);
       } else if (field instanceof SelectedTable linked) {
-        result.addAll(linked.dimensions());
+        result.addAll(linked.groupingFields());
       }
     }
     if (!result.isEmpty() && !isRoot() && (isList() || groupKey.isEmpty())) {
-      result.addFirst(hasRows);
+      result.addFirst(hasRowsField);
     }
     return result;
   }
 
-  SelectedDimension presenceDimension() {
-    return isList() || groupKey.isEmpty() ? hasRows : groupKey.getFirst();
+  StepField presenceField() {
+    return isList() || groupKey.isEmpty() ? hasRowsField : groupKey.getFirst();
   }
 
-  List<SelectedDimension> countedColumns() {
-    List<SelectedDimension> result = new ArrayList<>(rowKey);
+  List<AggregateColumn> countedColumns() {
+    List<AggregateColumn> result = new ArrayList<>(rowKey);
     result.addAll(aggregateColumns.values());
     return result;
   }
 
   Collection<SelectedAggregate> aggregates() {
-    Map<String, SelectedAggregate> result = new LinkedHashMap<>();
+    Map<Name, SelectedAggregate> result = new LinkedHashMap<>();
     for (SelectedField field : fields.values()) {
       if (field instanceof SelectedAggregate aggregate) {
-        result.put(aggregate.name(), aggregate);
+        result.put(aggregate.alias(), aggregate);
       } else if (field instanceof SelectedAggregateMap aggregateMap) {
         aggregateMap
             .aggregatesByJsonFieldName()
             .values()
-            .forEach(aggregate -> result.put(aggregate.name(), aggregate));
+            .forEach(aggregate -> result.put(aggregate.alias(), aggregate));
       }
     }
     return result.values();

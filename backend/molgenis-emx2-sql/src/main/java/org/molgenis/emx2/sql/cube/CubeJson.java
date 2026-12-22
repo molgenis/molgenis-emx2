@@ -12,6 +12,7 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.StepField.HasRowsField;
 
 class CubeJson {
 
@@ -32,8 +33,8 @@ class CubeJson {
   private static Object value(SelectedField field, Record group) {
     return switch (field) {
       case SelectedTable table -> isPresent(table, group) ? tableValue(table, group) : null;
-      case SelectedDimension dimension -> group.get(dimension.name());
-      case SelectedLabel label -> labelValue(group.get(label.name(), JSONB.class));
+      case SelectedDimension dimension -> group.get(dimension.alias());
+      case SelectedLabel label -> labelValue(group.get(label.alias(), JSONB.class));
       case SelectedAggregate aggregate -> aggregateValue(aggregate, group);
       case SelectedAggregateMap aggregateMap ->
           values(aggregateMap.aggregatesByJsonFieldName(), group);
@@ -55,11 +56,9 @@ class CubeJson {
     if (!table.hasDimensions()) {
       return true;
     }
-    SelectedDimension presence = table.presenceDimension();
-    Object value = group.get(presence.name());
-    return presence.kind() == SelectedDimension.Kind.HAS
-        ? Boolean.TRUE.equals(value)
-        : value != null;
+    StepField presence = table.presenceField();
+    Object value = group.get(presence.alias());
+    return presence instanceof HasRowsField ? Boolean.TRUE.equals(value) : value != null;
   }
 
   private static Object labelValue(JSONB label) {
@@ -72,10 +71,10 @@ class CubeJson {
 
   private static Object aggregateValue(SelectedAggregate aggregate, Record group) {
     return switch (aggregate.function()) {
-      case COUNT, SUM, AVG -> group.get(aggregate.name());
-      case EXISTS -> group.get(aggregate.name(), Long.class) > 0;
+      case COUNT, SUM, AVG -> group.get(aggregate.alias());
+      case EXISTS -> group.get(aggregate.alias(), Long.class) > 0;
       case RANGE -> {
-        long from = group.get(aggregate.name(), Long.class) / RANGE_STEP * RANGE_STEP;
+        long from = group.get(aggregate.alias(), Long.class) / RANGE_STEP * RANGE_STEP;
         Map<String, Long> range = new LinkedHashMap<>();
         range.put("from", from);
         range.put("to", from + RANGE_STEP - 1);

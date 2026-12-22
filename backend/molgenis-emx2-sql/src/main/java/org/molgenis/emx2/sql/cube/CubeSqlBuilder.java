@@ -16,14 +16,13 @@ import static org.jooq.impl.DSL.trueCondition;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.SqlQuery.refJoinCondition;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
-import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.ELEMENT;
-import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.HAS;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import org.jetbrains.annotations.Nullable;
 import org.jooq.CommonTableExpression;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -42,16 +41,18 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.StepField.AggregateColumn;
+import org.molgenis.emx2.sql.cube.StepField.HasRowsField;
 
 class CubeSqlBuilder {
 
   private final CubeSelection selection;
   private final SelectedTable root;
   private final SqlQuery filters;
-  private final String groups;
-  private final String countedRows;
-  private final String elements;
-  private final Map<SelectedTable, String> countedTables = new LinkedHashMap<>();
+  private final Name groups;
+  private final Name countedRows;
+  private final Name elements;
+  private final Map<SelectedTable, Name> countedTables = new LinkedHashMap<>();
   private final Map<ListStep, CommonTableExpression<?>> listSteps = new LinkedHashMap<>();
 
   private record ListStep(SelectedTable list, SelectedTable counted) {}
@@ -72,16 +73,15 @@ class CubeSqlBuilder {
 
   Select<Record> cubeSelect(DSLContext jooq) {
     List<CommonTableExpression<?>> counts = new ArrayList<>();
-    counts.add(name(groups).as(rootCountSelect()));
-    countedTables.forEach(
-        (counted, alias) -> counts.add(name(alias).as(sharedRowCountSelect(counted))));
+    counts.add(groups.as(rootCountSelect()));
+    countedTables.forEach((counted, alias) -> counts.add(alias.as(sharedRowCountSelect(counted))));
 
     List<CommonTableExpression<?>> steps = new ArrayList<>(listSteps.values());
     steps.addAll(counts);
     SelectQuery<Record> cube =
         jooq.with(steps)
             .select(resultFields())
-            .from(labelJoins(countJoins(table(name(groups)))))
+            .from(labelJoins(countJoins(table(groups))))
             .orderBy(orderFields())
             .getQuery();
     if (selection.limit() > 0) {
@@ -94,47 +94,42 @@ class CubeSqlBuilder {
   }
 
   private Select<Record> rootCountSelect() {
-    List<Field<?>> dimensions = new ArrayList<>();
-    List<Field<?>> fields = new ArrayList<>();
-    for (SelectedDimension dimension : root.dimensions()) {
-      dimensions.add(dimensionField(root, dimension));
-      fields.add(dimensionField(root, dimension).as(name(dimension.name())));
-    }
+    List<Field<?>> grouping = new ArrayList<>();
+    root.groupingFields().forEach(field -> grouping.add(fieldInStep(root, field)));
+    List<Field<?>> fields = new ArrayList<>(aliasedFields(root, root.groupingFields()));
     for (SelectedAggregate aggregate : root.aggregates()) {
-      fields.add(aggregateField(aggregate, name(root.name(), aggregate.column())));
+      Field<?> column = aggregate.isRowCount() ? null : aggregate.column().sourceField();
+      fields.add(aggregateField(aggregate, column));
     }
-    return select(fields).from(joinedRows(root, null)).groupBy(dimensions);
+    return select(fields).from(joinedRows(root, null)).groupBy(grouping);
   }
 
   private Select<Record> sharedRowCountSelect(SelectedTable counted) {
-    List<SelectedDimension> columns = new ArrayList<>(root.dimensions());
+    List<StepField> columns = new ArrayList<>(root.groupingFields());
     columns.addAll(counted.countedColumns());
     Table<?> rows =
-        selectDistinct(dimensionFields(root, columns))
+        selectDistinct(aliasedFields(root, columns))
             .from(joinedRows(root, counted))
-            .where(dimensionField(root, counted.rowKey().getFirst()).isNotNull())
-            .asTable(name(countedRows));
+            .where(fieldInStep(root, counted.rowKey().getFirst()).isNotNull())
+            .asTable(countedRows);
 
-    List<Field<?>> dimensions = columnsOf(countedRows, root.dimensions());
-    List<Field<?>> fields = new ArrayList<>(dimensions);
+    List<Field<?>> grouping = fieldsIn(countedRows, root.groupingFields());
+    List<Field<?>> fields = new ArrayList<>(grouping);
     for (SelectedAggregate aggregate : counted.aggregates()) {
-      Name column =
-          aggregate.isRowCount()
-              ? null
-              : name(countedRows, counted.aggregateColumn(aggregate.column()).name());
+      Field<?> column = aggregate.isRowCount() ? null : aggregate.column().fieldIn(countedRows);
       fields.add(aggregateField(aggregate, column));
     }
-    return select(fields).from(rows).groupBy(dimensions);
+    return select(fields).from(rows).groupBy(grouping);
   }
 
-  private static Field<?> aggregateField(SelectedAggregate aggregate, Name column) {
+  private static Field<?> aggregateField(SelectedAggregate aggregate, @Nullable Field<?> column) {
     Field<?> result =
         switch (aggregate.function()) {
           case COUNT, EXISTS, RANGE -> count();
           case SUM -> field("sum({0})", column);
           case AVG -> field("avg({0})", column);
         };
-    return result.as(name(aggregate.name()));
+    return result.as(aggregate.alias());
   }
 
   private Table<?> joinedRows(SelectedTable table, SelectedTable counted) {
@@ -151,10 +146,9 @@ class CubeSqlBuilder {
         rows = rows.leftJoin(joinedRows(linked, counted)).on(refCondition(linked));
       }
     }
-    for (SelectedField selected : table.fields().values()) {
-      if (selected instanceof SelectedDimension dimension && dimension.kind() == ELEMENT) {
-        rows = rows.leftJoin(lateral(distinctElements(dimension))).on(trueCondition());
-      }
+    for (Map.Entry<Name, Field<Object>> array : table.unnestedArrays().entrySet()) {
+      Table<?> elementRows = distinctElements(array.getValue()).asTable(array.getKey());
+      rows = rows.leftJoin(lateral(elementRows)).on(trueCondition());
     }
     return rows;
   }
@@ -162,17 +156,15 @@ class CubeSqlBuilder {
   private Table<?> filteredRows(SelectedTable table) {
     String[] searchTerms = table.isRoot() ? selection.searchTerms() : new String[0];
     if (!table.hasFilter() && searchTerms.length == 0) {
-      return tableWithInheritanceJoin(table.metadata()).as(name(table.name()));
+      return tableWithInheritanceJoin(table.metadata()).as(table.alias());
     }
     return filters
         .filteredRows((SqlTableMetadata) table.metadata(), "rows", table.filter(), searchTerms)
-        .asTable(name(table.name()));
+        .asTable(table.alias());
   }
 
-  private static Table<?> distinctElements(SelectedDimension array) {
-    return selectDistinct(
-            field(UNNEST_0, name(array.table().name(), array.column())).as(name(array.column())))
-        .asTable(name(array.alias()));
+  private static Select<?> distinctElements(Field<Object> array) {
+    return selectDistinct(field(UNNEST_0, array).as(array.getName()));
   }
 
   private Table<?> listStep(SelectedTable list, SelectedTable counted) {
@@ -180,17 +172,15 @@ class CubeSqlBuilder {
     if (!listSteps.containsKey(step)) {
       Select<Record> select = listStepSelect(list, step.counted());
       boolean isFirst = listSteps.keySet().stream().noneMatch(other -> other.list() == list);
-      String cteName = isFirst ? list.name() : selection.uniqueTableAlias(list.name());
-      listSteps.put(step, name(cteName).as(select));
+      Name cteName = isFirst ? list.alias() : selection.uniqueTableAlias(list.name());
+      listSteps.put(step, cteName.as(select));
     }
     Name cteName = listSteps.get(step).getQualifiedName();
-    return cteName.last().equals(list.name())
-        ? table(cteName)
-        : table(cteName).as(name(list.name()));
+    return cteName.equals(list.alias()) ? table(cteName) : table(cteName).as(list.alias());
   }
 
   private Select<Record> listStepSelect(SelectedTable list, SelectedTable counted) {
-    List<SelectedDimension> columns = new ArrayList<>(list.dimensions());
+    List<StepField> columns = new ArrayList<>(list.groupingFields());
     if (counted != null) {
       columns.addAll(counted.countedColumns());
     }
@@ -199,21 +189,21 @@ class CubeSqlBuilder {
       rows = arrayElements(list).join(rows).on(elementCondition(list));
     }
     List<Field<?>> fields = new ArrayList<>(parentKeyFields(list));
-    fields.addAll(dimensionFields(list, columns));
+    fields.addAll(aliasedFields(list, columns));
     return selectDistinct(fields).from(rows);
   }
 
   private List<Field<?>> parentKeyFields(SelectedTable list) {
     if (list.parentLinkColumn().isRefArray()) {
-      return columnsOf(elements, list.parent().rowKey());
+      return fieldsIn(elements, list.parent().rowKey());
     }
     Column refBack = list.parentLinkColumn().getRefBackColumn();
     List<Field<?>> result = new ArrayList<>();
-    for (SelectedDimension key : list.parent().rowKey()) {
+    for (AggregateColumn key : list.parent().rowKey()) {
       for (Reference reference : refBack.getReferences()) {
-        if (reference.getReferencedColumnName().equals(key.column())) {
-          Field<?> column = field(name(list.name(), reference.getColumnName()));
-          result.add(elementOf(reference, refBack, column).as(name(key.name())));
+        if (reference.getReferencedColumnName().equals(key.sourceField().getName())) {
+          Field<?> column = list.sourceField(reference.getColumnName());
+          result.add(elementOf(reference, refBack, column).as(key.alias()));
         }
       }
     }
@@ -222,8 +212,8 @@ class CubeSqlBuilder {
 
   private Table<?> arrayElements(SelectedTable list) {
     List<Field<?>> fields = new ArrayList<>();
-    for (SelectedDimension key : list.parent().rowKey()) {
-      fields.add(field(name(key.column())).as(name(key.name())));
+    for (AggregateColumn key : list.parent().rowKey()) {
+      fields.add(field(name(key.sourceField().getName())).as(key.alias()));
     }
     for (Reference reference : list.parentLinkColumn().getReferences()) {
       Field<?> column = field(name(reference.getColumnName()));
@@ -233,7 +223,7 @@ class CubeSqlBuilder {
     }
     return select(fields)
         .from(tableWithInheritanceJoin(list.parentLinkColumn().getTable()))
-        .asTable(name(elements));
+        .asTable(elements);
   }
 
   private static Field<?> elementOf(Reference reference, Column column, Field<?> field) {
@@ -244,15 +234,14 @@ class CubeSqlBuilder {
     return and(
         list.parentLinkColumn().getReferences().stream()
             .map(Reference::getReferencedColumnName)
-            .map(column -> sameValue(name(list.name(), column), name(elements, column)))
+            .map(column -> list.sourceField(column).eq(field(elements.append(column))))
             .toList());
   }
 
   private static Condition sameParent(SelectedTable list) {
-    SelectedTable parent = list.parent();
     return and(
-        parent.rowKey().stream()
-            .map(key -> sameValue(name(list.name(), key.name()), name(key.alias(), key.column())))
+        list.parent().rowKey().stream()
+            .map(key -> key.fieldIn(list.alias()).eq(key.sourceField()))
             .toList());
   }
 
@@ -261,77 +250,60 @@ class CubeSqlBuilder {
         linked.parentLinkColumn(), linked.parent().name(), linked.name(), UnaryOperator.identity());
   }
 
-  private static Condition sameValue(Name left, Name right) {
-    return field(left).eq(field(right));
-  }
-
-  private static List<Field<?>> dimensionFields(
-      SelectedTable step, List<SelectedDimension> dimensions) {
+  private static List<Field<?>> aliasedFields(SelectedTable step, List<StepField> fields) {
     List<Field<?>> result = new ArrayList<>();
-    dimensions.forEach(d -> result.add(dimensionField(step, d).as(name(d.name()))));
+    fields.forEach(field -> result.add(fieldInStep(step, field).as(field.alias())));
     return result;
   }
 
-  private static Field<?> dimensionField(SelectedTable step, SelectedDimension dimension) {
-    SelectedTable list = step.firstListTowards(dimension.table());
-    if (list != null) {
-      return field(name(list.name(), dimension.name()));
-    }
-    if (dimension.kind() == HAS && dimension.table().isList()) {
-      return inline(true);
-    }
-    Field<?> column = field(name(dimension.alias(), dimension.column()));
-    return dimension.kind() == HAS ? field(column.isNotNull()) : column;
+  private static Field<?> fieldInStep(SelectedTable step, StepField field) {
+    SelectedTable list = step.firstListTowards(field.table());
+    return list == null ? field.sourceField() : field.fieldIn(list.alias());
   }
 
-  private static List<Field<?>> columnsOf(String alias, List<SelectedDimension> dimensions) {
+  private static List<Field<?>> fieldsIn(Name step, List<? extends StepField> fields) {
     List<Field<?>> result = new ArrayList<>();
-    dimensions.forEach(dimension -> result.add(field(name(alias, dimension.name()))));
+    fields.forEach(field -> result.add(field.fieldIn(step)));
     return result;
   }
 
   private Table<?> countJoins(Table<?> answer) {
     Table<?> result = answer;
-    for (String counts : countedTables.values()) {
-      result = result.leftJoin(table(name(counts))).on(sameGroup(counts));
+    for (Name counts : countedTables.values()) {
+      result = result.leftJoin(table(counts)).on(sameGroup(counts));
     }
     return result;
   }
 
-  private Condition sameGroup(String counts) {
+  private Condition sameGroup(Name counts) {
     if (!root.hasDimensions()) {
       return trueCondition();
     }
     // records compare nulls as equal and allow a merge join, which "is not distinct from" does not
     return condition(
         "cast(row({0}) as record) = cast(row({1}) as record)",
-        list(columnsOf(groups, root.dimensions())), list(columnsOf(counts, root.dimensions())));
+        list(fieldsIn(groups, root.groupingFields())),
+        list(fieldsIn(counts, root.groupingFields())));
   }
 
   private Table<?> labelJoins(Table<?> answer) {
     Table<?> result = answer;
     for (SelectedTable labelled : root.withLinkedTables()) {
       if (!labelled.groupKey().isEmpty()) {
-        result =
-            result
-                .leftJoin(tableWithInheritanceJoin(labelled.metadata()).as(name(labelled.name())))
-                .on(
-                    and(
-                        labelled.groupKey().stream()
-                            .map(
-                                key ->
-                                    sameValue(
-                                        name(labelled.name(), key.column()),
-                                        name(groups, key.name())))
-                            .toList()));
+        List<Condition> sameKey =
+            labelled.groupKey().stream()
+                .map(key -> key.sourceField().eq(key.fieldIn(groups)))
+                .toList();
+        Table<?> labels = tableWithInheritanceJoin(labelled.metadata()).as(labelled.alias());
+        result = result.leftJoin(labels).on(and(sameKey));
       }
     }
     return result;
   }
 
   private List<Field<?>> resultFields() {
-    List<Field<?>> result = new ArrayList<>(columnsOf(groups, root.dimensions()));
-    root.aggregates().forEach(aggregate -> result.add(field(name(groups, aggregate.name()))));
+    List<Field<?>> result = new ArrayList<>(fieldsIn(groups, root.groupingFields()));
+    root.aggregates().forEach(aggregate -> result.add(field(groups.append(aggregate.alias()))));
     countedTables.forEach(
         (counted, alias) ->
             counted
@@ -340,38 +312,33 @@ class CubeSqlBuilder {
     for (SelectedTable table : root.withLinkedTables()) {
       for (SelectedField selected : table.fields().values()) {
         if (selected instanceof SelectedLabel label) {
-          result.add(field("to_jsonb({0})", labelField(label)).as(name(label.name())));
+          result.add(field("to_jsonb({0})", label.sourceField()).as(label.alias()));
         }
       }
     }
     return result;
   }
 
-  private static Field<?> sharedAggregate(String counts, SelectedAggregate aggregate) {
-    Field<?> value = field(name(counts, aggregate.name()));
-    return (aggregate.isRowCount() ? coalesce(value, inline(0L)) : value)
-        .as(name(aggregate.name()));
-  }
-
-  private static Field<?> labelField(SelectedLabel label) {
-    return field(name(label.table().name(), label.column()));
+  private static Field<?> sharedAggregate(Name counts, SelectedAggregate aggregate) {
+    Field<?> value = field(counts.append(aggregate.alias()));
+    return (aggregate.isRowCount() ? coalesce(value, inline(0L)) : value).as(aggregate.alias());
   }
 
   private List<SortField<?>> orderFields() {
     List<SortField<?>> result = new ArrayList<>();
     selection.orderBy().forEach((field, order) -> result.add(sorted(orderField(field), order)));
-    for (SelectedDimension dimension : root.dimensions()) {
-      Order order = dimension.kind() == HAS ? Order.DESC : Order.ASC;
-      result.add(sorted(orderField(dimension), order));
+    for (StepField field : root.groupingFields()) {
+      Order order = field instanceof HasRowsField ? Order.DESC : Order.ASC;
+      result.add(sorted(field.fieldIn(groups), order));
     }
     return result;
   }
 
   private Field<?> orderField(SelectedField selected) {
     return switch (selected) {
-      case SelectedDimension dimension -> field(name(groups, dimension.name()));
-      case SelectedLabel label -> labelField(label);
-      case SelectedAggregate aggregate -> field(name(aggregate.name()));
+      case SelectedDimension dimension -> dimension.fieldIn(groups);
+      case SelectedLabel label -> label.sourceField();
+      case SelectedAggregate aggregate -> field(aggregate.alias());
       default -> throw new IllegalArgumentException("A cube cannot be ordered by " + selected);
     };
   }
