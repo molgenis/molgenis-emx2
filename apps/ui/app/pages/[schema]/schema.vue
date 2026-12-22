@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAsyncData, useHead, useRoute } from "nuxt/app";
-import { computed, ref, watch } from "vue";
+import { computed, ref, toRaw, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import BreadCrumbs from "../../../../tailwind-components/app/components/BreadCrumbs.vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
@@ -110,12 +110,24 @@ const locales = computed(() =>
   )
 );
 
-const dirty = computed(
-  () => JSON.stringify(schema.value) !== JSON.stringify(loadedSchema.value)
-);
 const saving = ref(false);
 const saveError = ref("");
 const saveSuccess = ref("");
+
+const loadedSchemaJson = computed(() => JSON.stringify(loadedSchema.value));
+const dirty = ref(false);
+
+function checkDirty() {
+  dirty.value = JSON.stringify(toRaw(schema.value)) !== loadedSchemaJson.value;
+}
+
+function edit(change: () => void) {
+  change();
+  saveSuccess.value = "";
+  checkDirty();
+}
+
+watch([schema, loadedSchemaJson], checkDirty, { immediate: true });
 
 const tableModal = ref<ITableModalState | null>(null);
 const tableModalVisible = ref(false);
@@ -144,14 +156,15 @@ function applyTable(updated: IEditorTable) {
   if (!state) {
     return;
   }
-  if (state.table) {
-    updateTable(schema.value, state.table, updated);
-  } else if (state.kind === "ontology") {
-    addOntology(schema.value, updated);
-  } else {
-    addTable(schema.value, updated);
-  }
-  saveSuccess.value = "";
+  edit(() => {
+    if (state.table) {
+      updateTable(schema.value, state.table, updated);
+    } else if (state.kind === "ontology") {
+      addOntology(schema.value, updated);
+    } else {
+      addTable(schema.value, updated);
+    }
+  });
 }
 
 function openColumnModal(state: IColumnModalState) {
@@ -164,12 +177,13 @@ function applyColumn(column: IEditorColumn) {
   if (!state) {
     return;
   }
-  if (state.column) {
-    replaceColumn(state.rootTable, state.column, column);
-  } else {
-    insertColumn(state.rootTable, state.insertIndex, column);
-  }
-  saveSuccess.value = "";
+  edit(() => {
+    if (state.column) {
+      replaceColumn(state.rootTable, state.column, column);
+    } else {
+      insertColumn(state.rootTable, state.insertIndex, column);
+    }
+  });
 }
 
 async function save() {
@@ -316,7 +330,9 @@ onBeforeRouteLeave(
                   rootTable: target === table ? undefined : table,
                 })
             "
-            @toggleDropTable="(target) => toggleDropTable(schema, target)"
+            @toggleDropTable="
+              (target) => edit(() => toggleDropTable(schema, target))
+            "
             @addSubclass="openTableModal({ kind: 'table', rootTable: table })"
             @addColumn="
               (insertIndex, ownerTable) =>
@@ -330,8 +346,10 @@ onBeforeRouteLeave(
                   insertIndex: table.columns.indexOf(column),
                 })
             "
-            @toggleDropColumn="(column) => toggleDropColumn(table, column)"
-            @moveColumn="(from, to) => moveColumn(table, from, to)"
+            @toggleDropColumn="
+              (column) => edit(() => toggleDropColumn(table, column))
+            "
+            @moveColumn="(from, to) => edit(() => moveColumn(table, from, to))"
           />
 
           <ContentBlock v-if="schema.ontologies.length" title="Ontologies">
@@ -365,7 +383,7 @@ onBeforeRouteLeave(
                             ? `Keep ontology ${ontology.name}`
                             : `Delete ontology ${ontology.name}`
                         "
-                        @click="toggleDropTable(schema, ontology)"
+                        @click="edit(() => toggleDropTable(schema, ontology))"
                       />
                       <Button
                         :id="`edit-ontology-${ontology.name}`"

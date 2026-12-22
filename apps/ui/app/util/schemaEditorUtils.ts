@@ -711,6 +711,10 @@ export function parseLocales(value: string | undefined): string[] {
   }
 }
 
+export function columnDragHandleId(tableName: string, position: number) {
+  return `drag-column-${tableName}-${position}`;
+}
+
 export function anchorId(tableName: string): string {
   return `schema-table-${tableName.replaceAll(" ", "_")}`;
 }

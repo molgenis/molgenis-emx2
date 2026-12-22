@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick } from "vue";
 import { VueDraggableNext } from "vue-draggable-next";
-import BaseIcon from "../../../../tailwind-components/app/components/BaseIcon.vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
 import ContentBlock from "../../../../tailwind-components/app/components/content/ContentBlock.vue";
 import DefinitionList from "../../../../tailwind-components/app/components/DefinitionList.vue";
@@ -14,14 +13,15 @@ import TableHeadRow from "../../../../tailwind-components/app/components/TableHe
 import TableRow from "../../../../tailwind-components/app/components/TableRow.vue";
 import {
   anchorId,
+  columnDragHandleId,
   filledValues,
   isColumnOwnerDropped,
   isCrossSchemaSubclass,
   type IEditorColumn,
   type IEditorTable,
 } from "../../util/schemaEditorUtils";
+import ColumnRow from "./ColumnRow.vue";
 import LocalizedValues from "./LocalizedValues.vue";
-import ColumnBadges from "./ColumnBadges.vue";
 import RowActions from "./RowActions.vue";
 
 const props = defineProps<{
@@ -44,20 +44,22 @@ interface IColumnMovedEvent {
   moved?: { oldIndex: number; newIndex: number };
 }
 
+const SWAP_ANIMATION_MS = 150;
+const MAX_ANIMATED_COLUMNS = 100;
+
 const columnKeys = new WeakMap<IEditorColumn, number>();
 let nextColumnKey = 0;
 
 const hasSubclasses = computed(() => !!props.table.subclasses?.length);
+const swapAnimationMs = computed(() =>
+  props.table.columns.length > MAX_ANIMATED_COLUMNS ? 0 : SWAP_ANIMATION_MS
+);
 
 function columnKey(column: IEditorColumn): number {
   if (!columnKeys.has(column)) {
     columnKeys.set(column, nextColumnKey++);
   }
   return columnKeys.get(column)!;
-}
-
-function dragHandleId(index: number): string {
-  return `drag-column-${props.table.name}-${index}`;
 }
 
 function onColumnsChanged(event: IColumnMovedEvent) {
@@ -73,11 +75,9 @@ async function moveWithKeyboard(index: number, offset: number) {
   }
   emit("moveColumn", index, target);
   await nextTick();
-  document.getElementById(dragHandleId(target))?.focus();
-}
-
-function hasLabel(column: IEditorColumn): boolean {
-  return filledValues(column.labels).length > 0;
+  document
+    .getElementById(columnDragHandleId(props.table.name, target))
+    ?.focus();
 }
 
 function isStruck(column: IEditorColumn): boolean {
@@ -86,7 +86,10 @@ function isStruck(column: IEditorColumn): boolean {
 </script>
 
 <template>
-  <ContentBlock :id="anchorId(table.name)" class="scroll-mt-28">
+  <ContentBlock
+    :id="anchorId(table.name)"
+    class="scroll-mt-28 [content-visibility:auto] [contain-intrinsic-size:auto_1000px]"
+  >
     <div class="flex flex-wrap items-center gap-4 mb-5">
       <h2
         class="uppercase text-heading-4xl font-display"
@@ -254,90 +257,24 @@ function isStruck(column: IEditorColumn): boolean {
           :disabled="!canEdit"
           handle=".column-drag-handle"
           ghostClass="opacity-40"
-          :animation="150"
+          :animation="swapAnimationMs"
           @change="onColumnsChanged"
         >
-          <TableRow
+          <ColumnRow
             v-for="(column, index) in table.columns"
             :key="columnKey(column)"
-            class="group hover:bg-hover"
-            :class="{ 'line-through': isStruck(column) }"
-            disabled
-          >
-            <TableCell class="relative font-bold text-link">
-              <RowActions v-if="canEdit">
-                <Button
-                  :id="`drop-column-${table.name}-${index}`"
-                  type="inline"
-                  size="small"
-                  :icon="column.drop ? 'restart-alt' : 'trash'"
-                  iconOnly
-                  :label="
-                    column.drop
-                      ? `Keep column ${column.name}`
-                      : `Delete column ${column.name}`
-                  "
-                  @click="emit('toggleDropColumn', column)"
-                />
-                <Button
-                  :id="`edit-column-${table.name}-${index}`"
-                  type="inline"
-                  size="small"
-                  icon="edit"
-                  iconOnly
-                  :label="`Edit column ${column.name}`"
-                  @click="emit('editColumn', column)"
-                />
-                <Button
-                  :id="`insert-column-${table.name}-${index}`"
-                  type="inline"
-                  size="small"
-                  icon="plus"
-                  iconOnly
-                  :label="`Add column after ${column.name}`"
-                  @click="emit('addColumn', index + 1, column.table)"
-                />
-              </RowActions>
-              <span class="break-words">{{ column.name }}</span>
-              <span
-                v-if="column.semantics?.length"
-                class="block font-normal text-body-sm truncate"
-                :title="column.semantics.join(', ')"
-              >
-                {{ column.semantics.join(", ") }}
-              </span>
-            </TableCell>
-            <TableCell v-if="hasSubclasses" class="break-words">
-              {{ column.table }}
-            </TableCell>
-            <TableCell>
-              <ColumnBadges :column="column" :schemaName="schemaName" />
-            </TableCell>
-            <TableCell>
-              <LocalizedValues :values="column.labels" />
-              <LocalizedValues
-                :values="column.descriptions"
-                :class="{
-                  'text-body-sm text-input-description': hasLabel(column),
-                }"
-              />
-            </TableCell>
-            <td
-              v-if="canEdit"
-              class="py-2.5 pl-2.5 pr-0 border-b border-gray-200 align-middle"
-            >
-              <button
-                :id="dragHandleId(index)"
-                type="button"
-                class="column-drag-handle flex cursor-grab active:cursor-grabbing text-border hover:text-title-contrast focus-visible:outline"
-                :aria-label="`Reorder column ${column.name}: drag, or press arrow up or arrow down`"
-                @keydown.up.prevent="moveWithKeyboard(index, -1)"
-                @keydown.down.prevent="moveWithKeyboard(index, 1)"
-              >
-                <BaseIcon name="equal" :width="24" />
-              </button>
-            </td>
-          </TableRow>
+            :column="column"
+            :position="index"
+            :tableName="table.name"
+            :schemaName="schemaName"
+            :canEdit="canEdit"
+            :showOwner="hasSubclasses"
+            :struck="isStruck(column)"
+            @toggleDrop="(target) => emit('toggleDropColumn', target)"
+            @edit="(target) => emit('editColumn', target)"
+            @insertAfter="(at, owner) => emit('addColumn', at, owner)"
+            @moveBy="moveWithKeyboard"
+          />
         </VueDraggableNext>
       </table>
     </section>
