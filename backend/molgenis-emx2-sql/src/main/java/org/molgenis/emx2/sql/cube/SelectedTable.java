@@ -146,7 +146,7 @@ final class SelectedTable implements SelectedField {
     return !filter.getSubfilters().isEmpty();
   }
 
-  boolean isRequired() {
+  boolean needsInnerJoin() {
     return !parent.isBase()
         && !hasFilter()
         && parentLinkColumn.isRequired()
@@ -211,7 +211,7 @@ final class SelectedTable implements SelectedField {
     return result;
   }
 
-  boolean leadsTo(SelectedTable table) {
+  boolean isOnPathTo(SelectedTable table) {
     return withLinkedTables().contains(table);
   }
 

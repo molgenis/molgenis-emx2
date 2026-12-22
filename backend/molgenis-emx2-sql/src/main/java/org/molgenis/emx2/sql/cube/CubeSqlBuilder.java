@@ -134,12 +134,12 @@ class CubeSqlBuilder {
   private Table<?> joinedRows(SelectedTable table, @Nullable SelectedTable aggregated) {
     Table<?> rows = filteredRows(table);
     for (SelectedTable linked : table.linkedTables()) {
-      if (!linked.hasDimensions() && !linked.leadsTo(aggregated)) {
+      if (!linked.hasDimensions() && !linked.isOnPathTo(aggregated)) {
         continue;
       }
       if (linked.isList()) {
         rows = rows.leftJoin(listTable(linked, aggregated)).on(sameParent(linked));
-      } else if (linked.isRequired()) {
+      } else if (linked.needsInnerJoin()) {
         rows = rows.join(joinedRows(linked, aggregated)).on(refCondition(linked));
       } else {
         rows = rows.leftJoin(joinedRows(linked, aggregated)).on(refCondition(linked));
@@ -170,7 +170,7 @@ class CubeSqlBuilder {
       SelectedTable table, @Nullable SelectedTable aggregated) {
     List<CommonTableExpression<?>> result = new ArrayList<>();
     for (SelectedTable linked : table.linkedTables()) {
-      if (aggregated == null ? linked.hasDimensions() : linked.leadsTo(aggregated)) {
+      if (aggregated == null ? linked.hasDimensions() : linked.isOnPathTo(aggregated)) {
         result.addAll(listTableCtes(linked, aggregated));
         if (linked.isList()) {
           result.add(listTableCte(linked, aggregated));
@@ -191,7 +191,7 @@ class CubeSqlBuilder {
   }
 
   private Name listTableAlias(SelectedTable list, @Nullable SelectedTable aggregated) {
-    ListTableCte cte = new ListTableCte(list, list.leadsTo(aggregated) ? aggregated : null);
+    ListTableCte cte = new ListTableCte(list, list.isOnPathTo(aggregated) ? aggregated : null);
     if (!listTableAliases.containsKey(cte)) {
       boolean isFirst = !listTableAliases.containsValue(list.alias());
       listTableAliases.put(cte, isFirst ? list.alias() : selection.uniqueTableAlias(list.name()));
