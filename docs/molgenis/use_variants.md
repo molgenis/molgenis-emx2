@@ -19,7 +19,9 @@ For a registry that you made from the template `PATIENT_REGISTRY`:
 2. Download the model file <a href="patient_registry_beta.csv" download>patient_registry_beta.csv</a>.
 3. Ask an admin to upload that file under **Up/Download**. Only an admin can change the model of a registry.
 
-Your data stays as it is. The registry gets:
+Your data stays as it is, with one condition. The file makes `individual` and `variant` required on `Variant interpretations`. A registry that has an interpretation without a person or without a variant cannot take the file until you fill those in.
+
+The registry gets:
 
 | Table | What is new |
 |---|---|
@@ -59,7 +61,7 @@ cannot load, as skipped.
 For a file with sample columns, check that the registry knows its samples:
 
 - Each sample column in the file names a row in `Samples`. All columns of one file must match on the same id column of `Samples`.
-  The import tries `id`, then `local sample id`, then `alternate ids`, and takes the first column on which every name matches
+  The import tries `id`, then `local sample id`, and takes the first column on which every name matches
   exactly one sample. It never mixes columns. When no column matches, the load is refused and the answer names, for each column,
   the names without a match and the names with several.
 - That sample links to one person in `Individuals`.
@@ -118,6 +120,8 @@ You need the right to insert rows in `Genomic variants`. For a file with samples
 | `*`, symbolic variants such as `<DEL>`, and other chromosomes | skipped, and counted as skipped |
 | `FILTER`, and `FT` for one sample | `PASS`, or the names of the filters that failed. `.` gives an empty filter, which counts as passed |
 | The sample that `##normal_sample` names | no rows |
+| A file whose only sample is the one that `##normal_sample` names | refused, because the file has no sample column to load |
+| Two sample columns that match the same sample | refused, and the answer names both columns and the sample |
 
 A file in VCF version 4.4 or later does not load yet.
 

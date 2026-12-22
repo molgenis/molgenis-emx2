@@ -35,7 +35,6 @@ import org.molgenis.emx2.Privileges;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
-import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.datamodels.DataModels;
@@ -91,9 +90,6 @@ class VcfApiTest extends ApiTestBase {
     DataModels.Profile.PATIENT_REGISTRY
         .getImportTask(database, SCHEMA_WITHOUT_BETA, SCHEMA_WITHOUT_BETA, false)
         .run();
-    TableMetadata materials = database.getSchema(SCHEMA_NAME).getTable("Materials").getMetadata();
-    materials.alterColumn(
-        "alternate ids", materials.getColumn("alternate ids").setVisible((String) null));
     database.setUserPassword(VIEWER, VIEWER.value());
     database.setUserPassword(EDITOR, EDITOR.value());
     database.getSchema(SCHEMA_NAME).addMember(VIEWER, Privileges.VIEWER.toString());
@@ -371,7 +367,6 @@ class VcfApiTest extends ApiTestBase {
     Schema schema = database.getSchema(SCHEMA_NAME);
     schema.createRole("VcfSitesOnlyRole");
     schema.grant("VcfSitesOnlyRole", new TablePermission(VARIANTS).select(true).insert(true));
-    schema.grant("VcfSitesOnlyRole", new TablePermission(OBSERVED).select(true));
     database.setUserPassword(SITES_ONLY, SITES_ONLY.value());
     schema.addMember(SITES_ONLY, "VcfSitesOnlyRole");
     login(SITES_ONLY, SITES_ONLY.value());
@@ -394,37 +389,81 @@ class VcfApiTest extends ApiTestBase {
 
   @Test
   void sampleColumnsMatchOnOneIdColumnForTheWholeFile_andNeverOnAMixOfColumns() {
-    fixtureWithIds("MatchIdA", "LocalA", "AltA");
-    fixtureWithIds("MatchIdB", "LocalB", "AltB");
-    fixtureWithIds("MatchIdC", "LocalA", "AltC");
+    fixtureWithIds("MatchIdA", "LocalA");
+    fixtureWithIds("MatchIdB", "LocalB");
+    fixtureWithIds("MatchIdC", "LocalA");
+    fixtureWithIds("MatchIdD", "LocalD");
+    fixtureWithIds("MatchIdE", "LocalE");
 
-    Response byAlternate = post(twoSamples("AltA", "AltB", 100));
+    Response byLocalId = post(twoSamples("LocalD", "LocalE", 100));
     Response byId = post(twoSamples("MatchIdA", "MatchIdB", 200));
     Response mixed = post(twoSamples("MatchIdA", "LocalB", 300));
     Response ambiguous = post(twoSamples("LocalA", "LocalB", 400));
 
-    assertEquals(200, byAlternate.getStatusCode(), byAlternate.asString());
-    assertEquals(2, byAlternate.jsonPath().getInt(ADDED));
+    assertEquals(200, byLocalId.getStatusCode(), byLocalId.asString());
+    assertEquals(2, byLocalId.jsonPath().getInt(ADDED));
+    assertEquals(List.of("19:100:A>G|heterozygous|5|PASS"), observed("MatchIdD"));
     assertEquals(200, byId.getStatusCode(), byId.asString());
-    assertEquals(
-        List.of("19:100:A>G|heterozygous|5|PASS", "19:200:A>G|heterozygous|5|PASS"),
-        observed("MatchIdA"));
-    assertEquals(
-        List.of("19:100:A>G|heterozygous|5|PASS", "19:200:A>G|heterozygous|5|PASS"),
-        observed("MatchIdB"));
+    assertEquals(List.of("19:200:A>G|heterozygous|5|PASS"), observed("MatchIdA"));
+    assertEquals(List.of("19:200:A>G|heterozygous|5|PASS"), observed("MatchIdB"));
     assertEquals(400, mixed.getStatusCode(), mixed.asString());
     assertTrue(mixed.asString().contains("id: no sample for [LocalB]"), mixed.asString());
     assertTrue(
         mixed.asString().contains("local sample id: no sample for [MatchIdA]"), mixed.asString());
-    assertTrue(
-        mixed.asString().contains("alternate ids: no sample for [MatchIdA, LocalB]"),
-        mixed.asString());
     assertEquals(400, ambiguous.getStatusCode(), ambiguous.asString());
     assertTrue(
         ambiguous.asString().contains("local sample id: several samples for [LocalA]"),
         ambiguous.asString());
-    assertEquals(2, observed("MatchIdA").size());
+    assertEquals(1, observed("MatchIdA").size());
     assertEquals(List.of(), observed("MatchIdC"));
+  }
+
+  @Test
+  void twoSampleColumnsThatMatchOneSample_areRefusedWithBothNamesAndTheSample() {
+    fixtureWithIds("TwinSample", "TwinA", "TwinB");
+
+    Response response = post(twoSamples("TwinA", "TwinB", 150));
+
+    assertEquals(400, response.getStatusCode(), response.asString());
+    assertTrue(response.asString().contains("TwinA and TwinB both match sample TwinSample"));
+    assertEquals(List.of(), observed("TwinSample"));
+  }
+
+  @Test
+  void fileWhoseOnlySampleIsTheNormalSample_isRefused() {
+    fixture("OnlyNormal", 1);
+    String text =
+        HEADER
+            + "##normal_sample=OnlyNormal\n"
+            + GRCH38
+            + COLUMNS
+            + "\tOnlyNormal\n"
+            + record("19", 660100, "T", "C", "PASS", GT_DP, "0/1:20")
+            + "\n";
+
+    Response response = post(text);
+
+    assertEquals(400, response.getStatusCode(), response.asString());
+    assertTrue(response.asString().contains("only sample of the file is the ##normal_sample"));
+    assertEquals(List.of(), observed("OnlyNormal"));
+  }
+
+  @Test
+  void aVariantRepeatedInAFileWithoutSamples_isSkippedWithinAndAcrossBatches() {
+    StringBuilder text = new StringBuilder(HEADER + GRCH38);
+    text.append("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n");
+    text.append("19\t670100\t.\tT\tC\t50\tPASS\t.\n");
+    text.append("19\t670100\t.\tT\tC\t50\tPASS\t.\n");
+    for (int i = 0; i < 1100; i++) {
+      text.append("19\t").append(680000 + i).append("\t.\tT\tC\t50\tPASS\t.\n");
+    }
+    text.append("19\t670100\t.\tT\tC\t50\tPASS\t.\n");
+
+    Response response = post(text.toString());
+
+    assertEquals(200, response.getStatusCode(), response.asString());
+    assertEquals(1101, response.jsonPath().getInt(ADDED));
+    assertEquals(2, response.jsonPath().getInt(SKIPPED));
   }
 
   @Test
@@ -1198,16 +1237,12 @@ class VcfApiTest extends ApiTestBase {
         + "\n";
   }
 
-  private static void fixtureWithIds(String key, String localId, String alternateId) {
+  private static void fixtureWithIds(String key, String... localIds) {
     Schema schema = database.getSchema(SCHEMA_NAME);
     schema.getTable(INDIVIDUALS).insert(row(key));
     schema
         .getTable(SAMPLES)
-        .insert(
-            row(key)
-                .setString("individuals", key)
-                .setStringArray("local sample id", localId)
-                .setStringArray("alternate ids", alternateId));
+        .insert(row(key).setString("individuals", key).setStringArray("local sample id", localIds));
     schema.getTable(EXPERIMENTS).insert(row(key + "_E1").setString("sample", key));
   }
 

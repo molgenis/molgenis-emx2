@@ -2,7 +2,6 @@ package org.molgenis.emx2.web;
 
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
-import static org.molgenis.emx2.Operator.MATCH_ANY;
 
 import htsjdk.tribble.readers.LineIteratorImpl;
 import htsjdk.tribble.readers.SynchronousLineReader;
@@ -34,7 +33,6 @@ import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
-import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
@@ -70,8 +68,7 @@ final class VcfImport {
   private static final String INDIVIDUAL = "individual";
   private static final String SAMPLE = "sample";
   private static final String EXPERIMENTS = "experiments";
-  private static final List<String> SAMPLE_ID_COLUMNS =
-      List.of(ID, "local sample id", "alternate ids");
+  private static final List<String> SAMPLE_ID_COLUMNS = List.of(ID, "local sample id");
   private static final String ASSEMBLY = "genomic assembly id";
   private static final String CHROMOSOME = "chromosome";
   private static final String START = "start position";
@@ -133,7 +130,7 @@ final class VcfImport {
   private static final Map<String, List<String>> COLUMNS_READ =
       Map.of(
           "Samples",
-          List.of(ID, "individuals", "local sample id", "alternate ids"),
+          List.of(ID, "individuals", "local sample id"),
           "Experiments",
           List.of(ID, SAMPLE, "reference genome used"),
           VARIANTS,
@@ -175,6 +172,12 @@ final class VcfImport {
     String normal = normalSample(header);
     List<String> samples =
         header.getGenotypeSamples().stream().filter(sample -> !sample.equals(normal)).toList();
+    if (samples.isEmpty() && normal != null) {
+      throw new MolgenisException(
+          "The only sample of the file is the ##normal_sample "
+              + normal
+              + ", so the file has no sample column to load");
+    }
     if (!samples.isEmpty()) {
       requireObservationRights();
     }
@@ -316,9 +319,7 @@ final class VcfImport {
       List<String> none = names.stream().filter(name -> matches.get(name).isEmpty()).toList();
       List<String> several = names.stream().filter(name -> matches.get(name).size() > 1).toList();
       if (none.isEmpty() && several.isEmpty()) {
-        Map<String, Row> result = new LinkedHashMap<>();
-        names.forEach(name -> result.put(name, matches.get(name).get(0)));
-        return result;
+        return oneSampleEach(column, names, matches);
       }
       refused.add(column + ": " + describe(none, several));
     }
@@ -328,6 +329,30 @@ final class VcfImport {
             + schema.getName()
             + ", "
             + String.join("; ", refused));
+  }
+
+  private static Map<String, Row> oneSampleEach(
+      String column, List<String> names, Map<String, List<Row>> matches) {
+    Map<String, Row> result = new LinkedHashMap<>();
+    Map<String, String> nameOfSample = new HashMap<>();
+    for (String name : names) {
+      Row row = matches.get(name).get(0);
+      String earlier = nameOfSample.put(row.getString(ID), name);
+      if (earlier != null) {
+        throw new MolgenisException(
+            "The sample columns "
+                + earlier
+                + " and "
+                + name
+                + " both match sample "
+                + row.getString(ID)
+                + " on "
+                + column
+                + ", so nothing is loaded");
+      }
+      result.put(name, row);
+    }
+    return result;
   }
 
   private static String describe(List<String> none, List<String> several) {
@@ -344,11 +369,9 @@ final class VcfImport {
   private Map<String, List<Row>> matchesOn(String column, List<String> names) {
     Map<String, List<Row>> matches = new HashMap<>();
     names.forEach(name -> matches.put(name, new ArrayList<>()));
-    Operator operator = ID.equals(column) ? EQUALS : MATCH_ANY;
     for (Row row :
-        schema.getTable("Samples").where(f(column, operator, names.toArray())).retrieveRows()) {
-      String[] values =
-          ID.equals(column) ? new String[] {row.getString(ID)} : row.getStringArray(column);
+        schema.getTable("Samples").where(f(column, EQUALS, names.toArray())).retrieveRows()) {
+      String[] values = row.getStringArray(column);
       if (values != null) {
         for (String value : new LinkedHashSet<>(Arrays.asList(values))) {
           if (matches.containsKey(value)) {
@@ -466,14 +489,19 @@ final class VcfImport {
     if (!isLoadable(chromosome, alt)) {
       return;
     }
-    VariantForm.Shortest variant =
-        VariantForm.shortest(
-            record.getStart(), record.getReference().getBaseString(), alt.getBaseString());
-    pendingVariants.computeIfAbsent(
-        variantId(chromosome, variant), id -> variantRow(id, chromosome, variant));
+    VariantForm.Shortest variant = shortest(record, alt);
+    String id = variantId(chromosome, variant);
+    if (pendingVariants.putIfAbsent(id, variantRow(id, chromosome, variant)) != null) {
+      skipped++;
+    }
     if (pendingVariants.size() >= BATCH_SIZE) {
       flush();
     }
+  }
+
+  private static VariantForm.Shortest shortest(VariantContext record, Allele alt) {
+    return VariantForm.shortest(
+        record.getStart(), record.getReference().getBaseString(), alt.getBaseString());
   }
 
   private void addCall(VariantContext record, Allele alt, Genotype genotype) {
@@ -481,9 +509,7 @@ final class VcfImport {
     if (!isLoadable(chromosome, alt)) {
       return;
     }
-    VariantForm.Shortest variant =
-        VariantForm.shortest(
-            record.getStart(), record.getReference().getBaseString(), alt.getBaseString());
+    VariantForm.Shortest variant = shortest(record, alt);
     String sample = genotype.getSampleName();
     Target target = targets.get(sample);
     String callKey =
