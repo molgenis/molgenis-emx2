@@ -74,6 +74,23 @@ describe("filterValueToTreeSelection", () => {
     };
     expect(filterValueToTreeSelection(filterValue)).toEqual(["A, B"]);
   });
+
+  it("maps key objects back to their display labels", () => {
+    const filterValue: IFilterValue = {
+      operator: "equals",
+      value: [{ id: "A", code: "1" }],
+    };
+    const options: CountedOption[] = [
+      {
+        name: "Option A-1",
+        count: 2,
+        keyObject: { id: "A", code: "1" },
+      },
+    ];
+    expect(filterValueToTreeSelection(filterValue, options)).toEqual([
+      "Option A-1",
+    ]);
+  });
 });
 
 describe("treeSelectionToFilterValue", () => {

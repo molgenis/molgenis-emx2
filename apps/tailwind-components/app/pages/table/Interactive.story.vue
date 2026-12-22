@@ -78,7 +78,7 @@ const doctors = [
 const patientNames = [
   "John Doe",
   "Jane Smith",
-  "Alice Johnson",
+  "Alice Johnson with a very very long name that should be truncated in the table cell to avoid overflow issues",
   "Bob Brown",
   "Charlie Davis",
   "David Evans",

@@ -9,6 +9,7 @@ import MainNavigation from "../../components/MainNavigation.vue";
 import HamburgerMenu from "../../components/HamburgerMenu.vue";
 import CartHeaderButton from "../../components/cart/HeaderButton.vue";
 import CartModal from "../../components/cart/Modal.vue";
+import PrivateAccountMenu from "./PrivateAccountMenu.vue";
 
 const route = useRoute();
 const config = useRuntimeConfig();
@@ -124,7 +125,7 @@ if (!cohortOnly.value) {
           v-if="cartStore.isEnabled"
           @click="showCartModal = !showCartModal"
         />
-        <!-- <HeaderButton label="Account" icon="user" /> -->
+        <PrivateAccountMenu v-if="config.public.privateCatalogue" />
       </div>
 
       <div class="pt-5 xl:hidden">
@@ -142,7 +143,10 @@ if (!cohortOnly.value) {
               @click="showCartModal = !showCartModal"
               v-if="cartStore.isEnabled"
             />
-            <!-- <HeaderButton label="Account" icon="user" /> -->
+            <PrivateAccountMenu
+              v-if="config.public.privateCatalogue"
+              iconOnly
+            />
           </div>
         </div>
 

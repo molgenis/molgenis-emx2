@@ -227,6 +227,7 @@ export interface ICatalogues extends IMgTableClass {
   acronym?: string;
   catalogueType?: IOntologyNode;
   mainCatalogue?: boolean;
+  homepage?: string;
   networkType?: IOntologyNode[];
   website?: string;
   description?: string;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { useSchemaPermissions } from "../../../composables/useSchemaPermissions";
 import { useSession } from "../../../composables/useSession";
 import { setCmsEditorUrl, setCmsViewUrl } from "../../../utils/cms";
 import SaveState from "../SaveState.vue";
@@ -11,12 +12,9 @@ const props = defineProps<{
   saving: boolean;
 }>();
 
-const { isAdmin, session } = await useSession(props.schema);
-const enableEditing = computed(() => {
-  return (
-    session.value?.roles?.[props.schema]?.includes("Manager") || isAdmin.value
-  );
-});
+const { isAdmin } = await useSession();
+const { hasRole } = await useSchemaPermissions(() => props.schema);
+const enableEditing = computed(() => hasRole("Manager") || isAdmin.value);
 
 const page = computed<string>(() => {
   return props.route.params.page as string;

@@ -290,6 +290,63 @@ or `google-analytics` for [Google Analytics](https://marketingplatform.google.co
 
 `NUXT_PUBLIC_ANALYTICS_DOMAIN`: optional analytics domain as used by some providers.
 
+## Private catalogue
+
+Use a private catalogue when the catalogue data may only be seen by signed in users.
+
+#### key
+
+`NUXT_PUBLIC_PRIVATE_CATALOGUE`
+
+#### description
+
+Boolean that runs the catalogue as a private catalogue. This setting is for the catalogue (Nuxt) server, not for the MOLGENIS server. It is read when the catalogue server starts, so the same catalogue image can run as a public or as a private catalogue.
+
+#### default
+
+`false`, the catalogue is public and its pages are rendered on the server.
+
+### What changes in a private catalogue
+
+- Pages are rendered in the browser only. The catalogue server sends the app, and the browser fetches the data from the MOLGENIS server with the session of the user. The data never passes through the catalogue server, and is not cached there.
+- Pages are sent with `Cache-Control: private, no-store`, so shared caches, such as a proxy or a CDN, do not keep them.
+- Visitors who are not signed in only see a welcome page (`/welcome`) and the sign in page (`/login`). Any other page sends them to the welcome page. After they sign in, they return to the page they asked for.
+- Signed in users see an account menu in the header. When they sign out, they return to the welcome page.
+- If OIDC is enabled on the MOLGENIS server, the sign in page sends users to the OIDC provider. Otherwise users sign in with their MOLGENIS username and password.
+
+### The setting does not protect the data
+
+The setting only changes where pages are rendered and which pages visitors see when they are not signed in. Who can see the data is still decided by the [permissions](../molgenis/use_permissions.md) of the catalogue schemas on the MOLGENIS server. For a private catalogue:
+
+- Make sure the user `anonymous` has no role in the catalogue schema, or in other schemas that the catalogue shows, such as staging areas and `CatalogueOntologies` if those must also be private.
+- Give the users who may see the catalogue a role in these schemas, for example `Viewer`.
+
+If `anonymous` can still view a schema, anyone can request that data directly from the MOLGENIS API, also when the catalogue shows them the welcome page.
+
+### How to set it
+
+With docker, set the environment variable on the catalogue container:
+
+```
+NUXT_PUBLIC_PRIVATE_CATALOGUE=true
+```
+
+With the [helm chart](../molgenis/run_helm.md), set `ssrCatalogue.environment.privateCatalogue` to `true`, for example:
+
+```
+helm upgrade --install my-molgenis ./helm-chart --set ssrCatalogue.environment.privateCatalogue=true
+```
+
+Restart the catalogue server after you change the setting.
+
+### Sign in with OIDC on a separate catalogue host
+
+When the catalogue runs on its own host, for example `catalogue.example.org` next to `emx2.example.org`, users must sign in on the catalogue host, as the session cookie belongs to that host. For OIDC:
+
+- Set `MOLGENIS_OIDC_CALLBACK_URL` to a comma separated list with one url per host, see [Sign-in using Open ID Connect (OIDC)](../molgenis/use_permissions.md#sign-in-using-open-id-connect-oidc).
+- Add `https://[catalogue host]/_callback` as an allowed redirect url in the OIDC provider.
+- Make sure the reverse proxy sends `/_login` and `/_callback` on the catalogue host to the MOLGENIS server. The helm chart does this for you.
+
 ## Data model changelog
 
 Below is a list of versions of the data model with a description of changes made for each version.
@@ -330,4 +387,4 @@ Note that the list only goes back to the most recent breaking change, i.e. the m
 | 9.2.0   | Edits to data model for hricore v2.1.0 compatbility. Add Provenance table and changes to semantics. Variables.format to enum. To update reload updated molgenis.csv to catalogue and staging schemas or update in schema editor                                                                                                                                                         |
 | 9.3.0   | Delete 'Contacts.statement of consent personal data', add a disclaimer note. To update download staging areas with UMCGCohortsStaging profile and reupload with updated molgenis.csv                                                                                                                                                         |
 | 9.4.0   | Add imaging metadata attributes and ontology look-ups. To update reload updated molgenis.csv to catalogue and staging schemas.                                                                                                                                                         |
-| 9.5.0   | Add the table 'Catalogue settings' with 'cta1' to 'cta3', the column 'Collections.rwd type' and the ontologies 'Catalogue CTAs' and 'RWD types'. To update reload updated molgenis.csv to catalogue schemas or update in schema editor, then load 'Catalogue CTAs.csv', 'RWD types.csv' and 'Resource types.csv' into CatalogueOntologies, before you update the app. See [upgrade to 9.5.0](#upgrade-to-950-what-to-do-per-situation). |
+| 9.5.0   | Add 'Catalogues.homepage'. When set, the catalogue landing page links to this page instead of to the catalogue on this server. Add the table 'Catalogue settings' with 'cta1' to 'cta3', the column 'Collections.rwd type' and the ontologies 'Catalogue CTAs' and 'RWD types'. To update reload updated molgenis.csv to catalogue and network staging schemas or update in schema editor, then load 'Catalogue CTAs.csv', 'RWD types.csv' and 'Resource types.csv' into CatalogueOntologies, before you update the app. See [upgrade to 9.5.0](#upgrade-to-950-what-to-do-per-situation). |

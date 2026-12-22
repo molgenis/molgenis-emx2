@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  assertString,
+  toStringValue,
+} from "../../../../../tailwind-components/app/utils/typeUtils";
 import { createError, showError, useAsyncData } from "#app";
 import { useRoute, useRouter } from "#app/composables/router";
 import { computed, ref, useId, watch } from "vue";
@@ -15,6 +19,7 @@ import fetchRowData, {
   RowNotFoundError,
 } from "../../../../../tailwind-components/app/composables/fetchRowData";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
+import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
 import { DATA_NOT_FOUND_ERROR } from "../../../../../tailwind-components/app/utils/constants";
@@ -28,9 +33,9 @@ import EditModalHeader from "../../../../../tailwind-components/app/components/f
 
 const route = useRoute();
 const router = useRouter();
-const schemaId = route.params.schema as string;
-const tableId = route.params.table as string;
-const entityId = route.params.entity as string;
+const schemaId = toStringValue(route.params.schema, "schema route parameter");
+const tableId = toStringValue(route.params.table, "table route parameter");
+const entityId = toStringValue(route.params.entity, "entity route parameter");
 const keys = route.query.keys as string | undefined;
 let entityKeysObject: IRow = {};
 
@@ -46,7 +51,8 @@ try {
   // If the query parameter is malformed JSON, fall back to an empty object
   entityKeysObject = {};
 }
-const { isAdmin, session } = await useSession(schemaId);
+const { isAdmin } = await useSession();
+const schemaPermissions = await useSchemaPermissions(schemaId);
 
 async function fetchUrlRow(): Promise<IRow> {
   try {
@@ -140,8 +146,7 @@ function afterEditClosed() {
 }
 
 const { canUpdate, canDelete, isRowLevel, userRoles } = useTablePermission(
-  session,
-  schemaId,
+  schemaPermissions,
   tableId,
   urlTable.value.tableType
 );

@@ -14,7 +14,7 @@
         <slot v-if="hasCustomContent" />
         <template v-else>
           <section class="flex flex-col p-4">
-            <div class="mb-1 text-title">Hi {{ email }}</div>
+            <div class="mb-1 text-title-contrast">Hi {{ email }}</div>
 
             <Button size="small" type="primary" @click="$emit('signOut')">
               Sign out
