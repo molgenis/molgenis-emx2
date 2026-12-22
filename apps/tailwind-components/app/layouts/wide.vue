@@ -8,7 +8,7 @@
     <div class="z-30 relative min-h-screen flex flex-col">
       <Header :wide="true">
         <template #logo>
-          <Logo link="/" :image="logoUrl" />
+          <Logo link="/" :image="logoUrls.light" :imageDark="logoUrls.dark" />
         </template>
         <template #nav>
           <Navigation :navigation="userMenuItems" />
@@ -26,7 +26,11 @@
           </AccountMenu>
         </template>
         <template #logo-mobile>
-          <LogoMobile link="/" :image="logoUrl" />
+          <LogoMobile
+            link="/"
+            :image="logoUrls.light"
+            :imageDark="logoUrls.dark"
+          />
         </template>
         <template #nav-mobile>
           <Navigation :navigation="userMenuItems" />
@@ -67,7 +71,7 @@ import { useBanner } from "../composables/useBanner.js";
 
 const {
   isSignedIn,
-  logoUrl,
+  logoUrls,
   mobileMenuItems,
   session,
   signOut,
