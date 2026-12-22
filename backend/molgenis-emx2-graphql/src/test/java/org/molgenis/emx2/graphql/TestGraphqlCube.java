@@ -1495,19 +1495,20 @@ class TestGraphqlCube {
   }
 
   @Test
-  void search_worksAtCountAndViewer() throws IOException {
-    for (String user : List.of(USER_COUNT, USER_VIEWER)) {
-      asUser(
-          user,
-          graphql -> {
-            assertTrue(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
-            assertEquals(
-                1,
-                execute(graphql, "{Animals_cube(search:\"name-cat1\"){_count}}")
-                    .at("/Animals_cube/0/_count")
-                    .asInt());
-          });
-    }
+  void search_needsViewer() throws IOException {
+    String search = "{Animals_cube(search:\"name-cat1\"){_count}}";
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          assertFalse(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
+          assertRefused(graphql, search);
+        });
+    asUser(
+        USER_VIEWER,
+        graphql -> {
+          assertTrue(argumentNames(graphql, ANIMALS_CUBE).contains(SEARCH_ARGUMENT));
+          assertEquals(1, execute(graphql, search).at("/Animals_cube/0/_count").asInt());
+        });
   }
 
   @Test
@@ -1574,26 +1575,24 @@ class TestGraphqlCube {
   }
 
   @Test
-  void searchInAFilter_worksAtCount_andInALinkAtViewer() throws IOException {
-    for (String user : List.of(USER_COUNT, USER_VIEWER)) {
-      asUser(
-          user,
-          graphql ->
-              assertEquals(
-                  1,
-                  execute(graphql, "{Animals_cube(filter:{_search:\"name-cat1\"}){_count}}")
-                      .at("/Animals_cube/0/_count")
-                      .asInt()));
-    }
+  void searchInAFilter_needsViewerOnTheTableItSearches() throws IOException {
+    String root = "{Animals_cube(filter:{_search:\"name-cat1\"}){_count}}";
+    String linked = "{Animals_cube(filter:{visits:{_search:\"reason-cat1\"}}){_count}}";
+    String list = "{Animals_cube{visits(filter:{_search:\"reason-cat1\"}){_count}}}";
     asUser(
         USER_VIEWER,
-        graphql ->
-            assertFalse(
-                isNothing(
-                    execute(
-                            graphql,
-                            "{Animals_cube{visits(filter:{_search:\"reason-cat1\"}){_count}}}")
-                        .at("/Animals_cube/0/visits/_count"))));
+        graphql -> {
+          assertEquals(1, execute(graphql, root).at("/Animals_cube/0/_count").asInt());
+          assertFalse(isNothing(execute(graphql, linked).at("/Animals_cube/0/_count")));
+          assertFalse(isNothing(execute(graphql, list).at("/Animals_cube/0/visits/_count")));
+        });
+    asUser(
+        USER_COUNT_ANIMALS,
+        graphql -> {
+          assertEquals(1, execute(graphql, root).at("/Animals_cube/0/_count").asInt());
+          assertRefused(graphql, linked, list);
+        });
+    asUser(USER_COUNT, graphql -> assertRefused(graphql, root, linked));
   }
 
   @Test
@@ -1645,36 +1644,51 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aFilter_takesAnyColumnAtCountAndViewer() throws IOException {
-    for (String user : List.of(USER_COUNT, USER_VIEWER)) {
-      asUser(
-          user,
-          graphql -> {
-            for (String filter :
-                List.of("{id:{equals:\"fish5\"}}", "{age:{equals:5}, kind:{equals:\"fish\"}}")) {
-              assertEquals(
-                  1,
-                  execute(graphql, "{Animals_cube(filter:" + filter + "){_count}}")
-                      .at("/Animals_cube/0/_count")
-                      .asInt());
-            }
-          });
-    }
+  void aFilter_takesAnyColumnAtViewer_andAnEnumAtCount() throws IOException {
+    String cats = "{Animals_cube(filter:{kind:{equals:\"cat\"}}){_count}}";
+    String oneFish = "{Animals_cube(filter:{id:{equals:\"fish5\"}}){_count}}";
+    String fishOfFive = "{Animals_cube(filter:{age:{equals:5}, kind:{equals:\"fish\"}}){_count}}";
+    asUser(
+        USER_COUNT,
+        graphql -> {
+          assertEquals(3, execute(graphql, cats).at("/Animals_cube/0/_count").asInt());
+          assertRefused(graphql, oneFish, fishOfFive);
+        });
+    asUser(
+        USER_VIEWER,
+        graphql -> {
+          assertEquals(3, execute(graphql, cats).at("/Animals_cube/0/_count").asInt());
+          assertEquals(1, execute(graphql, oneFish).at("/Animals_cube/0/_count").asInt());
+          assertEquals(1, execute(graphql, fishOfFive).at("/Animals_cube/0/_count").asInt());
+        });
   }
 
   @Test
-  void aFilterOnATableAtCount_works_andOffersNoLabelOfThatTable() throws IOException {
+  void aFilterOnALinkAtCount_needsViewerOnTheLinkedTable() throws IOException {
+    String visited = "{Animals_cube(filter:{visits:{_is_null:false}}){_count}}";
+    String visitReason = "{Animals_cube(filter:{visits:{reason:{like:\"reason-cat1\"}}}){_count}}";
+    asUser(
+        USER_COUNT_VISITS,
+        graphql -> {
+          assertEquals(18, execute(graphql, visited).at("/Animals_cube/0/_count").asInt());
+          assertEquals(1, execute(graphql, visitReason).at("/Animals_cube/0/_count").asInt());
+        });
+    asUser(USER_COUNT, graphql -> assertRefused(graphql, visited, visitReason));
+  }
+
+  @Test
+  void aFilterOnATableAtCount_takesItsEnum_andOffersNoLabelOfThatTable() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
           assertRefused(
               graphql,
               "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){animal{id} _count}}",
-              "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}");
+              "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}",
+              "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}");
           Map<String, Integer> visitsPerFilter =
               Map.of(
                   "{animal:{kind:{equals:\"cat\"}}}", 6,
-                  "{animal:{id:{equals:\"cat1\"}}}", 2,
                   "{reason:{like:\"reason-cat1\"}}", 2);
           for (Map.Entry<String, Integer> entry : visitsPerFilter.entrySet()) {
             assertEquals(
@@ -1727,15 +1741,16 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aRangeOnABinnedColumn_includesBothEndsAtCountAndViewer() throws IOException {
-    for (String user : List.of(USER_COUNT, USER_VIEWER)) {
-      asUser(
-          user,
-          graphql -> {
-            assertEquals(6, fishInRange(graphql, "between", 5, 10));
-            assertEquals(21, fishInRange(graphql, "not_between", 5, 10));
-          });
-    }
+  void aRangeOnABinnedColumn_includesBothEndsAtViewer_andIsRefusedAtCount() throws IOException {
+    asUser(
+        USER_VIEWER,
+        graphql -> {
+          assertEquals(6, fishInRange(graphql, "between", 5, 10));
+          assertEquals(21, fishInRange(graphql, "not_between", 5, 10));
+        });
+    asUser(
+        USER_COUNT,
+        graphql -> assertRefused(graphql, "{Animals_cube(filter:{age:{between:[5,10]}}){_count}}"));
   }
 
   private static int fishInRange(GraphqlExecutor graphql, String operator, int from, Integer to)
@@ -1790,7 +1805,7 @@ class TestGraphqlCube {
   @Test
   void isNullOnABinnedColumn_selectsRoots() throws IOException {
     asUser(
-        USER_COUNT,
+        USER_VIEWER,
         graphql -> {
           assertEquals(
               54,
@@ -1999,12 +2014,10 @@ class TestGraphqlCube {
         ONE_COUNT_VISITS,
         graphql -> {
           assertRefused(
-              graphql, "{Visits_cube{_count clinic{id}}}", "{Visits_cube{clinic{id region}}}");
-          assertEquals(
-              3,
-              execute(graphql, "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}")
-                  .at("/Visits_cube/0/_count")
-                  .asInt());
+              graphql,
+              "{Visits_cube{_count clinic{id}}}",
+              "{Visits_cube{clinic{id region}}}",
+              "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}");
         });
     asOneUser(
         ONE_VISITS_ANIMALS,
@@ -2649,8 +2662,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void catalogueShaped_countsTheWomenWithAllCellsOfACart_andKeepsTheParticipantKeyForViewer()
-      throws IOException {
+  void catalogueShaped_countsTheWomenWithAllCellsOfACart_atViewerOnly() throws IOException {
     String cart =
         "(filter:{_and:["
             + FEMALE
@@ -2658,21 +2670,23 @@ class TestGraphqlCube {
             + "protocol:{variables:{name:{equals:\"gestation\"}}}}},"
             + "{records:{collectionEvent:{name:{equals:\"T1\"}},"
             + "protocol:{variables:{name:{equals:\"wheeze\"}}}}}]})";
-    for (String user : List.of(USER_CATALOGUE, USER_CATALOGUE_CLOSED)) {
-      asUser(
-          SCHEMA_NAME_CATALOGUE,
-          user,
-          graphql ->
-              assertEquals(
-                  10,
-                  execute(graphql, "{Participants_cube" + cart + "{_count}}")
-                      .at("/Participants_cube/0/_count")
-                      .asInt()));
-    }
+    asUser(
+        SCHEMA_NAME_CATALOGUE,
+        USER_CATALOGUE,
+        graphql ->
+            assertEquals(
+                10,
+                execute(graphql, "{Participants_cube" + cart + "{_count}}")
+                    .at("/Participants_cube/0/_count")
+                    .asInt()));
     asUser(
         SCHEMA_NAME_CATALOGUE,
         USER_CATALOGUE_CLOSED,
-        graphql -> assertRefused(graphql, "{Participants_cube{_count records{participant{id}}}}"));
+        graphql ->
+            assertRefused(
+                graphql,
+                "{Participants_cube" + cart + "{_count}}",
+                "{Participants_cube{_count records{participant{id}}}}"));
   }
 
   private static boolean isNothing(JsonNode node) {

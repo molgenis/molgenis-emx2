@@ -1718,18 +1718,21 @@ class SqlCubeAnswersTest {
   }
 
   @Test
-  void atCount_searchWorks_andALabelNeedsViewer() {
+  void atCount_aSearchAndALabelAreRefused() {
     Schema schema = createAbsentRefs();
     Username user = new Username("sqlcubeanswers_levels");
     if (!database.hasUser(user)) {
       database.addUser(user);
     }
     schema.addMember(user, "Count");
-    String expected = schema.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON();
+    String expected = schema.cube("Samples").select(s(COUNT)).retrieveJSON();
     try {
       database.setActiveUser(user);
       Schema asCount = database.getSchema(ABSENT);
-      assertEquals(expected, asCount.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON());
+      assertEquals(expected, asCount.cube("Samples").select(s(COUNT)).retrieveJSON());
+      assertThrows(
+          MolgenisException.class,
+          () -> asCount.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON());
       assertThrows(
           MolgenisException.class,
           () -> asCount.cube("Samples").select(s("calls", s(ID))).retrieveJSON());

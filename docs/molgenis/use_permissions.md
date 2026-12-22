@@ -45,7 +45,10 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | `Pet_cube { _sum, _avg }` | – | – | – | – | – | ✓ |
 | Group a cube by an ontology column: `Pet_cube { _count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group a cube by any other column, or follow a link: `Pet_cube { _count, category { name } }` | – | – | – | – | – | ✓ |
-| `filter` and `search` arguments on the queries above | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | – | – | – | ✓ | ✓ |
+| `filter` on `Pet_cube` by any other column | – | – | – | – | – | ✓ |
+| `search` argument, or `_search` in a filter, on `Pet_cube` | – | – | – | – | – | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 The same number of matching rows is reported differently per role in `Pet_agg { count }`:
@@ -67,8 +70,11 @@ Notes:
   enabled. Without **select** on a table, a custom role cannot query that table at all.
 * Ontology tables can be read by every role, including **member**.
 * A cube checks each table on its own, with your role in the schema of that table. A label, a
-  dimension, a sum or an average of a linked table needs **viewer** on that table. A count of its rows
+  dimension, a sum, an average or a search of a linked table needs **viewer** on that table. A count of its rows
   needs **count**, and so does an ontology column.
+* A filter on a cube checks your role on the table that holds the filtered column. If you have
+  **count** and not **viewer** there, a filter on a ref, ref_array or refback also needs **viewer** on
+  the table it points to. A filter that your role does not allow returns an error.
 
 ## Custom roles
 

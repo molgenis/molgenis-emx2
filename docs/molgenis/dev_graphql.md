@@ -873,7 +873,7 @@ Each link in the selection takes its own `filter`, the row query's filter on tha
 }
 ```
 
-A root without a matching member lands in the group without `records`, so that group means "no matching members". To ask for participants who have each of two things, use `_and` in the top filter, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own node, and a root counts once per combination of its members. `search` works as in the row query.
+A root without a matching member lands in the group without `records`, so that group means "no matching members". To ask for participants who have each of two things, use `_and` in the top filter, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own node, and a root counts once per combination of its members. `search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
 
 #### Order and paging
 

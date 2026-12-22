@@ -68,6 +68,7 @@ class SqlCubeQueryTest {
   private static final String CHILD = SCHEMA_NAME + "_child";
   private static final String OPS = SCHEMA_NAME + "_ops";
   private static final String THINGS_ONLY_USER = "SqlCubeQueryTestThingsOnly";
+  private static final String COUNT_PEERS_USER = "SqlCubeQueryTestCountPeers";
   private static final String INHERIT = SCHEMA_NAME + "_inherit";
   private static final String VIEWER_USER = "SqlCubeQueryTestViewer";
   private static final String AGGREGATOR_USER = "SqlCubeQueryTestAggregator";
@@ -96,6 +97,7 @@ class SqlCubeQueryTest {
           AGGREGATOR_USER,
           COUNT_THINGS_USER,
           THINGS_ONLY_USER,
+          COUNT_PEERS_USER,
           MIXED_USER,
           MANAGER_USER
         }) {
@@ -539,6 +541,10 @@ class SqlCubeQueryTest {
     ops.addMember(new Username(THINGS_ONLY_USER), "ThingsOnly");
     ops.addMember(new Username(COUNT_THINGS_USER), "Count");
     ops.addMember(new Username(COUNT_THINGS_USER), "ThingsOnly");
+    ops.createRole("PeersOnly");
+    ops.grant("PeersOnly", new TablePermission("Peers").select(true));
+    ops.addMember(new Username(COUNT_PEERS_USER), "Count");
+    ops.addMember(new Username(COUNT_PEERS_USER), "PeersOnly");
   }
 
   @Test
@@ -617,16 +623,47 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void aFilterOnATableWithoutPermission_worksAsInTheRowQuery() {
+  void aFilterAtCount_takesEnumBooleanAndOntologyColumnsOnly() {
+    for (String name : List.of("a", "tags", "flag", "term", "terms")) {
+      Filter filter = f(name, Operator.IS_NULL, false);
+      assertTrue(thingsAs(COUNTER, filter).contains("\"_count\":1"), name);
+    }
+    for (String name : List.of(ID, "note", "age", "born", "weight", "friend")) {
+      Filter filter = f(name, Operator.IS_NULL, false);
+      assertTrue(
+          rowsOrGroupsAs(VIEWER_USER, ops -> ops.query("Things").select(s(ID)).where(filter))
+              .contains("x1"),
+          name);
+      assertTrue(thingsAs(VIEWER_USER, filter).contains("\"_count\":1"), name);
+      assertTrue(thingsAs(COUNTER, filter).startsWith(REFUSED), name);
+      Filter group = FilterBean.or(f("a", Operator.EQUALS, "b"), filter);
+      assertTrue(thingsAs(COUNTER, group).startsWith(REFUSED), "or " + name);
+    }
+  }
+
+  @Test
+  void aFilterOnARefAtCount_needsViewerOnTheTargetTable() {
     for (Filter filter :
         List.of(
-            f("friend", f("region", Operator.EQUALS, "n")), f("friend", Operator.IS_NULL, false))) {
-      assertTrue(
-          rowsOrGroupsAs(THINGS_ONLY_USER, ops -> ops.query("Things").select(s(ID)).where(filter))
-              .contains("x1"));
-      String json = jsonAs(THINGS_ONLY_USER, OPS, "Things", q -> q.select(s(COUNT)).where(filter));
-      assertTrue(json.contains("\"_count\":1"), json);
+            f("friend", Operator.IS_NULL, false),
+            f("friend", f("region", Operator.EQUALS, "n")),
+            f("friend", f("code", Operator.EQUALS, "p1")))) {
+      assertTrue(thingsAs(COUNT_PEERS_USER, filter).contains("\"_count\":1"));
+      assertTrue(thingsAs(COUNTER, filter).startsWith(REFUSED));
     }
+  }
+
+  @Test
+  void aFilterOnAColumnOfATableWithoutPermission_isRefused() {
+    Filter region = f("friend", f("region", Operator.EQUALS, "n"));
+    String refused = thingsAs(THINGS_ONLY_USER, region);
+    assertTrue(refused.startsWith(REFUSED) && refused.contains("Peers"), refused);
+    assertTrue(
+        thingsAs(THINGS_ONLY_USER, f("friend", Operator.IS_NULL, false)).contains("\"_count\":1"));
+  }
+
+  private static String thingsAs(String user, Filter filter) {
+    return jsonAs(user, OPS, "Things", q -> q.select(s(COUNT)).where(filter));
   }
 
   private static String rowsOrGroupsAs(String user, Function<Schema, Query> query) {
