@@ -51,9 +51,9 @@ class CubeSqlBuilder {
   private final Name countedRows;
   private final Name elements;
   private final Map<SelectedTable, Name> aggregatedTables = new LinkedHashMap<>();
-  private final Map<Branch, CommonTableExpression<?>> branches = new LinkedHashMap<>();
+  private final Map<Branch, Name> branchAliases = new LinkedHashMap<>();
 
-  private record Branch(SelectedTable list, SelectedTable aggregated) {}
+  private record Branch(SelectedTable list, @Nullable SelectedTable aggregated) {}
 
   CubeSqlBuilder(CubeSelection selection, SqlQuery filters) {
     this.selection = selection;
@@ -70,13 +70,11 @@ class CubeSqlBuilder {
   }
 
   Select<Record> cubeSelect(DSLContext jooq) {
-    List<CommonTableExpression<?>> counts = new ArrayList<>();
-    counts.add(groups.as(rootCountSelect()));
+    List<CommonTableExpression<?>> ctes = new ArrayList<>(branchCtes(root, null));
+    aggregatedTables.keySet().forEach(aggregated -> ctes.addAll(branchCtes(root, aggregated)));
+    ctes.add(groups.as(rootCountSelect()));
     aggregatedTables.forEach(
-        (aggregated, alias) -> counts.add(alias.as(sharedRowCountSelect(aggregated))));
-
-    List<CommonTableExpression<?>> ctes = new ArrayList<>(branches.values());
-    ctes.addAll(counts);
+        (aggregated, alias) -> ctes.add(alias.as(sharedRowCountSelect(aggregated))));
     SelectQuery<Record> cube =
         jooq.with(ctes)
             .select(resultFields())
@@ -131,7 +129,7 @@ class CubeSqlBuilder {
     return result.as(aggregate.alias());
   }
 
-  private Table<?> joinedRows(SelectedTable table, SelectedTable aggregated) {
+  private Table<?> joinedRows(SelectedTable table, @Nullable SelectedTable aggregated) {
     Table<?> rows = filteredRows(table);
     for (SelectedTable linked : table.linkedTables()) {
       if (!linked.hasDimensions() && !linked.leadsTo(aggregated)) {
@@ -166,19 +164,40 @@ class CubeSqlBuilder {
     return selectDistinct(field(UNNEST_0, array).as(array.getName()));
   }
 
-  private Table<?> branchTable(SelectedTable list, SelectedTable aggregated) {
-    Branch branch = new Branch(list, list.leadsTo(aggregated) ? aggregated : null);
-    if (!branches.containsKey(branch)) {
-      Select<Record> select = branchSelect(list, branch.aggregated());
-      boolean isFirst = branches.keySet().stream().noneMatch(other -> other.list() == list);
-      Name cteName = isFirst ? list.alias() : selection.uniqueTableAlias(list.name());
-      branches.put(branch, cteName.as(select));
+  private List<CommonTableExpression<?>> branchCtes(
+      SelectedTable table, @Nullable SelectedTable aggregated) {
+    List<CommonTableExpression<?>> result = new ArrayList<>();
+    for (SelectedTable linked : table.linkedTables()) {
+      if (aggregated == null ? linked.hasDimensions() : linked.leadsTo(aggregated)) {
+        result.addAll(branchCtes(linked, aggregated));
+        if (linked.isList()) {
+          result.add(branchCte(linked, aggregated));
+        }
+      }
     }
-    Name cteName = branches.get(branch).getQualifiedName();
-    return cteName.equals(list.alias()) ? table(cteName) : table(cteName).as(list.alias());
+    return result;
   }
 
-  private Select<Record> branchSelect(SelectedTable list, SelectedTable aggregated) {
+  private CommonTableExpression<?> branchCte(
+      SelectedTable list, @Nullable SelectedTable aggregated) {
+    return branchAlias(list, aggregated).as(branchSelect(list, aggregated));
+  }
+
+  private Table<?> branchTable(SelectedTable list, @Nullable SelectedTable aggregated) {
+    Name alias = branchAlias(list, aggregated);
+    return alias.equals(list.alias()) ? table(alias) : table(alias).as(list.alias());
+  }
+
+  private Name branchAlias(SelectedTable list, @Nullable SelectedTable aggregated) {
+    Branch branch = new Branch(list, list.leadsTo(aggregated) ? aggregated : null);
+    if (!branchAliases.containsKey(branch)) {
+      boolean isFirst = !branchAliases.containsValue(list.alias());
+      branchAliases.put(branch, isFirst ? list.alias() : selection.uniqueTableAlias(list.name()));
+    }
+    return branchAliases.get(branch);
+  }
+
+  private Select<Record> branchSelect(SelectedTable list, @Nullable SelectedTable aggregated) {
     List<CubeColumn> columns = new ArrayList<>(list.groupingColumns());
     if (aggregated != null) {
       columns.addAll(aggregated.aggregateColumns());
