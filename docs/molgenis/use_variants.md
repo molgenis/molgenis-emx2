@@ -23,9 +23,9 @@ Your data stays as it is. The registry gets:
 
 | Table | What is new |
 |---|---|
-| `Variant observations` | a new table, with one row for each sample that carries a variant |
+| `Variant observations` | a new table, with one row for each sample of a person that carries a variant |
 | `Genomic variants` | the column `carriers`, which lists the observations of the variant. The label `Variants` is only on registries that are created from a template, because the model file does not set it |
-| `Variant interpretations` | the column `observed variant`, which links an interpretation to the sample that carries the variant |
+| `Variant interpretations` | the column `observed variant`, which links an interpretation to the observation of its person, and a rule that `variant` is required and must be the variant of that observation |
 | `Individuals` | the columns `subpopulations` and `variant interpretations` |
 | `Subpopulations` | the column `cohort role`, which is `case` or `control` |
 
@@ -34,26 +34,38 @@ Your data stays as it is. The registry gets:
 | Table | One row for | Made by |
 |---|---|---|
 | `Genomic variants`, labelled `Variants` | each distinct variant, with its build, chromosome, position and alleles | the VCF import for each new variant, or a curator, or an import such as GPAP |
-| `Variant observations` | each sample that carries a variant, with zygosity, read depth and filter result | the VCF import, or a CSV upload |
-| `Variant interpretations` | one judgement of a variant, general or for one sample | a curator, or an import |
+| `Variant observations` | each sample of a person that carries a variant, with zygosity, read depth, filter result and the experiments that called it | the VCF import, or a CSV upload |
+| `Variant interpretations` | one judgement of a variant for one person, with or without an observation | a curator, or an import |
 
 The id of a variant that the import makes is `<build>:<chromosome>:<position>:<ref>:<alt>`, such as `GRCh38:19:44908684:T:C`. An
 allele of more than 50 bases is written as its length and the first 16 characters of its SHA-256, such as `5001bp-0f1e2d3c4b5a6978`.
-An observation is identified by its variant and its sample, so one sample carries a variant once.
+An observation is identified by its person, its variant and its sample, so one sample of a person carries a variant once. It holds
+no copy of the coordinates of the variant: Beacon reads them from `Genomic variants`.
 
-An interpretation always names a variant. If it also names a sample in `observed variant`, the database accepts it only when
-that sample carries that variant, so the interpretation is for that sample. Without `observed variant`, it is a general judgement of
-the variant. The `individual` of an interpretation must be the person of its sample. The database does not check that.
+An interpretation always names a person in `individual` and a variant in `variant`. Many interpretations are about a person
+with no sample in the registry, and then you leave `observed variant` empty. If you fill `observed variant`, it must be an observation
+of that same person, and `variant` must be the variant of that observation. The server refuses the row otherwise, also in a CSV upload.
+For a theoretical analysis without a real person, make a person for it.
 
-The same holds for the `individual` of an observation. The VCF import fills it from the sample. In a CSV upload you must give the person of that sample, because the database does not check it, and Beacon counts the person that the observation names.
+The `individual` of an observation must be the person of its sample. The VCF import takes it from the sample. In a CSV upload you must
+give the person of that sample, because the database does not check it, and Beacon counts the person that the observation names.
 
 ## Load variants from a VCF file
 
-Before you load a file, check that the registry knows its samples:
+A file without sample columns, such as a list of sites, loads only the variants into `Genomic variants`. You then need only the right to
+insert rows there. The answer counts the new variants as added, and the variants that were there already, and those that the import
+cannot load, as skipped.
 
-- Each sample column in the file has the `id` of a row in `Samples`.
+For a file with sample columns, check that the registry knows its samples:
+
+- Each sample column in the file names a row in `Samples`. All columns of one file must match on the same id column of `Samples`.
+  The import tries `id`, then `local sample id`, then `alternate ids`, and takes the first column on which every name matches
+  exactly one sample. It never mixes columns. When no column matches, the load is refused and the answer names, for each column,
+  the names without a match and the names with several.
 - That sample links to one person in `Individuals`.
 - That sample has an experiment in `Experiments`.
+
+Load the samples and their persons before the variants.
 
 Then load the file:
 
@@ -66,8 +78,9 @@ Then load the file:
 
 If the file has an error, the server loads nothing and says what is wrong.
 
-You can load a corrected file again. Variants that were there are updated, and new ones are added. **A load removes nothing.** To
-remove an observation that is not in the new file, delete its row in `Variant observations`.
+You can load a corrected file again. Observations that were there are updated, and new ones are added. The experiment of the load is
+added to the `experiments` of the observation, and no experiment is removed. **A load removes nothing.** To remove an observation that is
+not in the new file, delete its row in `Variant observations`.
 
 The new rows appear in `Variant observations` and `Genomic variants` all at once, when the load ends. Wait until a load ends before you load the same file
 again.
@@ -90,7 +103,7 @@ load goes on.
 
 With `async=true`, the answer is a task at once, as for an excel or zip upload. The task ends with the same message.
 
-You need the rights to insert and update rows in `Variant observations`, to insert rows in `Genomic variants`, and to read `Samples` and `Experiments`.
+You need the right to insert rows in `Genomic variants`. For a file with samples you also need the rights to insert and update rows in `Variant observations`, and to read `Samples` and `Experiments`.
 
 ### What the import does with your file
 
@@ -98,7 +111,8 @@ You need the rights to insert and update rows in `Variant observations`, to inse
 |---|---|
 | Several variants on one line | one observation for each variant, in its shortest form |
 | A variant that has no row in `Genomic variants` | a new row there, with its build, chromosome, position and alleles. A row that exists stays as it is |
-| A sample and a variant that are in the registry | the observation is updated, also when the experiment differs |
+| A person, a variant and a sample that are in the registry | the observation is updated, and the experiment is added to its experiments |
+| A file without sample columns | only the variant rows |
 | `19`, `chr19`, or `NC_000019.10` | chromosome `19` |
 | `chrM`, `M`, or `MT` | chromosome `MT` |
 | `*`, symbolic variants such as `<DEL>`, and other chromosomes | skipped, and counted as skipped |
@@ -124,22 +138,22 @@ GRCh38:19:44908684:T:C,GRCh38,19,44908684,T,C
 `Variant observations.csv`:
 
 ```text
-variant,sample,individual,genomic assembly id,chromosome,start position,reference allele,alternate allele
-GRCh38:19:44908684:T:C,S1,P1,GRCh38,19,44908684,T,C
+individual,variant,sample,experiments,zygosity
+P1,GRCh38:19:44908684:T:C,S1,EXP1,heterozygous
 ```
 
-`Variant interpretations.csv`, one for the sample and one general:
+`Variant interpretations.csv`, one for the observation and one for the person only. The observation of an interpretation is its
+`observed variant.variant` and `observed variant.sample`. Its person is the `individual` of the same row:
 
 ```text
-id,individual,variant,observed variant
-VI1,P1,GRCh38:19:44908684:T:C,S1
-VI2,,GRCh38:19:44908684:T:C,
+id,individual,variant,observed variant.variant,observed variant.sample
+VI1,P1,GRCh38:19:44908684:T:C,GRCh38:19:44908684:T:C,S1
+VI2,P2,GRCh38:19:44908684:T:C,,
 ```
 
-The observation repeats the build, chromosome, position and alleles of its variant, because Beacon counts them without a join. The VCF
-import writes the same values in both tables. The start position counts from 1, as in a VCF file. Write the chromosome as `19` or `MT`,
-not `chr19`. Write alleles in capitals and in their shortest form, so `T` and `C`, not `TAG` and `CAG`. Beacon does not find a row in
-another form. A question may use any form, because Beacon makes it shortest first.
+The start position counts from 1, as in a VCF file. Write the chromosome as `19` or `MT`, not `chr19`. Write alleles in capitals and in
+their shortest form, so `T` and `C`, not `TAG` and `CAG`. Beacon does not find a row in another form. A question may use any form,
+because Beacon makes it shortest first.
 
 Beacon does not read interpretations. Linking an interpretation to an observation changes no count.
 
@@ -204,6 +218,8 @@ requests in full, with the rights that they need.
 - The form in the new interface lists the observations of all samples when you link an interpretation. Choose one of the same
   person.
 - One experiment holds one set of variants. Results of two variant callers for the same experiment are not kept apart.
+- A file of calls for a cohort, such as allele frequencies, is not loaded. Without sample columns, a file loads only its variants.
+- A pooled sample, or a sample with the DNA of several persons, is refused by the import.
 - Beacon does not list studies under `/cohorts`.
 - `/g_variants` lists the rows of `Genomic variants`, in the beta each variant that an import made, and its positions count from 1.
 - If the model changes during the beta, you remove the links to `Variant observations`, delete that table, upload the new model file,
