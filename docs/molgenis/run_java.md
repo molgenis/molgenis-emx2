@@ -100,8 +100,8 @@ ProxyPass "/molgenis" "http://localhost:8080/molgenis"
   `LANDING_PAGE`, in the logo setting and in the text of your pages. See
   [Links under a path](use_database_settings.md#links-under-a-path).
 * **RDF.** Identifiers in RDF output hold the URL of the site, so they change too.
-* **Scripts and clients.** Add the path to the server URL. The `url` in the answer to an upload or a script run starts
-  with the path, so put only the scheme and host in front of it, not the path again.
+* **Scripts and clients.** Add the path to the server URL. The `url` in the answer to an upload or a script run, and
+  the `url` of a file column, start with the path. Put only the scheme and host in front of them, not the path again.
 * **Security.** Browsers treat all applications on one host name as one site. Put MOLGENIS only beside applications that
   you trust as much as MOLGENIS itself.
 
