@@ -471,3 +471,100 @@ describe("parsing the locales setting", () => {
     expect(parseLocales('["en","nl"]')).toEqual(["en", "nl"]);
   });
 });
+
+describe("saving only the changes", () => {
+  const namesPerTable = (tables: IEditorTable[]) =>
+    tables.map((table) => [table.name, table.columns.map((col) => col.name)]);
+
+  it("sends nothing when nothing changed", () => {
+    expect(toSaveTables(hospitalSchema(), hospitalSchema())).toEqual([]);
+  });
+
+  it("sends only the moved columns, with the table settings", () => {
+    const loaded = hospitalSchema();
+    const schema = hospitalSchema();
+    const patient = patientTable(schema);
+    moveColumn(patient, 3, 1);
+
+    const tables = toSaveTables(schema, loaded);
+
+    expect(namesPerTable(tables)).toEqual([
+      ["Patient", ["name", "hospital"]],
+      ["Inpatient", ["ward"]],
+    ]);
+    expect(tables[1]!.inheritName).toBe("Patient");
+  });
+
+  it("sends only the column whose label changed", () => {
+    const loaded = hospitalSchema();
+    const schema = hospitalSchema();
+    patientTable(schema).columns[1]!.labels = [
+      { locale: "en", value: "Full name" },
+    ];
+
+    expect(namesPerTable(toSaveTables(schema, loaded))).toEqual([
+      ["Patient", ["name"]],
+    ]);
+  });
+
+  it("sends a changed table without its unchanged columns", () => {
+    const loaded = hospitalSchema();
+    const schema = hospitalSchema();
+    schema.tables[0]!.descriptions = [
+      { locale: "en", value: "Where patients are treated" },
+    ];
+
+    expect(namesPerTable(toSaveTables(schema, loaded))).toEqual([
+      ["Hospital", []],
+    ]);
+  });
+
+  it("sends new and dropped columns and new tables in full", () => {
+    const loaded = hospitalSchema();
+    const schema = hospitalSchema();
+    toggleDropColumn(schema.tables[0]!, schema.tables[0]!.columns[1]!);
+    addTable(schema, {
+      name: "Doctor",
+      columns: [column("id", "Doctor", { oldName: undefined, key: 1 })],
+    });
+
+    const tables = toSaveTables(schema, loaded);
+
+    expect(namesPerTable(tables)).toEqual([
+      ["Hospital", ["city"]],
+      ["Doctor", ["id"]],
+    ]);
+    expect(tables[0]!.columns[0]!.drop).toBe(true);
+  });
+});
+
+describe("keeping the saved positions", () => {
+  it("moves a column by reusing the positions it passes", () => {
+    const schema = hospitalSchema();
+    const patient = patientTable(schema);
+    patient.columns.forEach((col, index) => (col.position = index * 10));
+
+    moveColumn(patient, 3, 1);
+
+    expect(patient.columns.map((col) => [col.name, col.position])).toEqual([
+      ["id", 0],
+      ["ward", 10],
+      ["name", 20],
+      ["hospital", 30],
+    ]);
+  });
+
+  it("inserts a column in a gap without moving the others", () => {
+    const schema = hospitalSchema();
+    const hospital = schema.tables[0]!;
+    hospital.columns[1]!.position = 5;
+
+    insertColumn(hospital, 1, column("country", "Hospital"));
+
+    expect(hospital.columns.map((col) => [col.name, col.position])).toEqual([
+      ["name", 1],
+      ["country", 2],
+      ["city", 5],
+    ]);
+  });
+});
