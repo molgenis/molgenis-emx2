@@ -90,9 +90,11 @@ What a term does depends on its `name`:
 
 - `Collections`, `Networks` and `Variables` link to `/<catalogue>/collections`, `/<catalogue>/networks` and `/<catalogue>/variables`. The card shows the row count.
 - `Aggregates` opens `/Aggregates/aggregates/#/` in a new tab. The card shows no count.
-- A term named like a term of `Resource types` (for example `Cohort study` or `Registry`) links to the collections page, filtered on that type. The card shows the number of collections of that type in this catalogue.
+- A term named like a term of `Resource types` (for example `Cohort study`) links to the collections page, filtered on that type. The card shows the number of collections of that type in this catalogue.
 - A term named like a term of `RWD types` (`Data source` or `Databank`) links to the collections page, filtered on `RWD type`. The card shows the number of collections with that RWD type in this catalogue.
 - Any other term renders the message "Unknown CTA option <name>" in place of a card.
+
+`Catalogue CTAs` holds only the buttons in use. To offer a button for another collection type, add a term with the same `name` as the type, and a plural `label`.
 
 #### order
 
@@ -152,7 +154,7 @@ The page no longer reads the settings that start with `CATALOGUE_LANDING_`, cont
 2. Copy the `_CTA` value into the `label` of the term, and the `_TEXT` value into the `definition`. The label is both the card title and the button text.
 3. Delete the setting.
 
-A later reload of `Catalogue CTAs.csv` overwrites the `label` and `definition` of these terms without a warning. Copy your wording back after each reload.
+Your wording stays until `Catalogue CTAs.csv` is imported again. That happens without a warning when a release changes the file, and after a manual upload of the file the next time someone creates a schema from a template. Copy your wording back after each import.
 
 This works whether or not any catalogue has a `Catalogue settings` row: the default buttons read the same terms.
 

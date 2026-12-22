@@ -3,15 +3,6 @@ Collections,Collections,Data & sample collections
 Networks,Networks,Networks & Consortia
 Variables,Variables,Harmonised variables
 Aggregates,Aggregates,Aggregated counts across the collections
-Biobank,Biobanks,Repositories of biological samples and associated databases
-Sample collection,Sample collections,Biological samples and specimens
-Preclinical study,Preclinical studies,"Preclinical scientific studies, e.g. studies on cell cultures or laboratory and animal studies generated prior to human testing"
-Clinical trial,Clinical trials,"Studies testing medical interventions in humans, including clinical studies and clinical investigations"
 Cohort study,Cohorts,"An observational (often longitudinal) study of a defined population, including the use of e.g. questionnaires and surveys"
-Health records,Health records,"Electronic health records, including hospital administrative systems"
-Registry,Registries,Organized database to collect uniform data about an underlying population with no primary scientific research goal
-Reference data source,Reference data sources,"Curated datasets that researchers link to or use alongside their primary collections, but that do not originate from a study, biobank, or registry"
-Common data model,Common data models,A standardised data model which allows for coherent data and information exchange
-Other type,Other types,
 Data source,Data sources,A collection of one or more databanks whose collected data share the same or an overlapping target population.
 Databank,Databanks,"A body of collected data, for example health records or a registry, held by one organisation."
