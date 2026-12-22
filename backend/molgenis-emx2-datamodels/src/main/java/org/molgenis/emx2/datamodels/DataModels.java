@@ -18,6 +18,8 @@ public final class DataModels {
     DATA_CATALOGUE("_profiles/DataCatalogue.yaml"),
     DATA_CATALOGUE_COHORT_STAGING("_profiles/CohortsStaging.yaml"),
     DATA_CATALOGUE_NETWORK_STAGING("_profiles/NetworksStaging.yaml"),
+    DATA_CATALOGUE_BIOBANK_STAGING("_profiles/BiobanksStaging.yaml"),
+    CATALOGUE_TOOLS_STAGING("_profiles/ToolsStaging.yaml"),
     DATA_CATALOGUE_RWE_STAGING("_profiles/RWEStaging.yaml"),
     DATA_CATALOGUE_VAC4EU("_profiles/VAC4EU.yaml"),
     DATA_CATALOGUE_AGGREGATES("_profiles/DataCatalogueAggregates.yaml"),

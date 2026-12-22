@@ -51,6 +51,7 @@ const query = computed(() => {
       name
       acronym
       description
+      homepage
       catalogueType {
         name
       }

@@ -69,7 +69,7 @@ class TestOntologyTermsByProfile {
   @Test
   void fullCatalogueKeepsAllResourceTypes() {
     Set<String> names = termNames(CATALOGUE_ONTOLOGIES, RESOURCE_TYPES);
-    assertEquals(11, names.size());
+    assertEquals(12, names.size());
     assertTrue(names.containsAll(Set.of(COHORT_STUDY, "Data source", DATABANK)));
   }
 
@@ -81,7 +81,11 @@ class TestOntologyTermsByProfile {
     Schema ontologies = database.getSchema(VAC4EU_ONTOLOGIES);
     assertEquals(
         VAC4EU_ONTOLOGIES,
-        ontologies.getTable("Organisations").getMetadata().getColumn("country").getRefSchemaName());
+        ontologies
+            .getTable("ROR organisations")
+            .getMetadata()
+            .getColumn("country")
+            .getRefSchemaName());
     Column shipped =
         database.getSchema(CATALOGUE).getTable(COLLECTIONS).getMetadata().getColumn(TYPE);
     assertEquals(CATALOGUE_ONTOLOGIES, shipped.getRefSchemaName());
