@@ -13,7 +13,6 @@ import org.molgenis.emx2.sql.cube.CubeField.Label;
 import org.molgenis.emx2.sql.cube.CubeField.Measure;
 import org.molgenis.emx2.sql.cube.CubeField.MeasuredColumns;
 
-/** Turns the result rows of a cube into nested JSON, in the order of the selection. */
 class CubeJson {
 
   private static final int RANGE_STEP = 10;
@@ -50,7 +49,6 @@ class CubeJson {
     return result;
   }
 
-  /** A table without dimensions splits no groups, so it is always there, with a count of 0. */
   private static boolean isPresent(CubeTable table, Record group) {
     if (!table.hasDimensions()) {
       return true;

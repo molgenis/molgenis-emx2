@@ -33,7 +33,6 @@ import org.molgenis.emx2.sql.cube.CubeField.Label;
 import org.molgenis.emx2.sql.cube.CubeField.Measure;
 import org.molgenis.emx2.sql.cube.CubeField.MeasuredColumns;
 
-/** The checked request of a cube: its root, and what the query selects from it. */
 class CubeSelection {
 
   private final CubeNames aliases = new CubeNames();
@@ -68,7 +67,6 @@ class CubeSelection {
     return query.getSelect().getOffset();
   }
 
-  /** A table alias that no other table in the SQL of the cube has. */
   String uniqueAlias(String name) {
     return aliases.unique(name);
   }
@@ -196,7 +194,6 @@ class CubeSelection {
     return "Column '" + column.getName() + "' of table '" + column.getTableName() + "'";
   }
 
-  /** Finds what the query selects at a path such as {@code samples.type.name}. */
   private CubeField selectedField(String path) {
     CubeField field = root;
     for (String step : path.split("\\.")) {

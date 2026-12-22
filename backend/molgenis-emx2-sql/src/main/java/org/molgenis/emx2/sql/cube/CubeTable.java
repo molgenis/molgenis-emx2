@@ -13,7 +13,6 @@ import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.TableMetadata;
 
-/** A table that the cube reads: the root, or a table behind a link. */
 final class CubeTable implements CubeField {
 
   private final String name;
@@ -28,11 +27,6 @@ final class CubeTable implements CubeField {
   private final String rowCountName;
   private final Dimension has;
 
-  /**
-   * @param name its path in the cube, which is also its SQL alias
-   * @param parent null for the root
-   * @param link the column of the parent that leads here, null for the root
-   */
   CubeTable(
       String name,
       CubeTable parent,
@@ -61,7 +55,6 @@ final class CubeTable implements CubeField {
     fields.put(resultKey, field);
   }
 
-  /** Makes the cube group by a key column of this table. */
   void addGroupKey(String columnName, String column) {
     groupKey.add(column(columnName, column));
   }
@@ -98,12 +91,10 @@ final class CubeTable implements CubeField {
     return fields;
   }
 
-  /** The key columns, when the cube groups by the rows of this table. */
   List<Dimension> groupKey() {
     return groupKey;
   }
 
-  /** The key columns that identify one row, for a count or for the step below. */
   List<Dimension> rowKey() {
     return rowKey;
   }
@@ -116,7 +107,6 @@ final class CubeTable implements CubeField {
     return parent == null;
   }
 
-  /** Whether one row of the parent can lead to many rows here. */
   boolean isList() {
     return !isRoot() && !link.isRef();
   }
@@ -125,11 +115,11 @@ final class CubeTable implements CubeField {
     return !filter.getSubfilters().isEmpty();
   }
 
-  /** Whether a parent row without a row here does not count. A subclass column is optional. */
   boolean isRequired() {
     return !parent.isRoot()
         && !hasFilter()
         && link.isRequired()
+        // null for a column of a subclass, which other rows of the parent do not have
         && parent.metadata.getColumn(link.getName()) != null;
   }
 
@@ -137,7 +127,6 @@ final class CubeTable implements CubeField {
     return !dimensions().isEmpty();
   }
 
-  /** The values this table and the tables behind it are grouped by, in the order of selection. */
   List<Dimension> dimensions() {
     List<Dimension> result = new ArrayList<>(groupKey);
     for (CubeField field : fields.values()) {
@@ -153,12 +142,10 @@ final class CubeTable implements CubeField {
     return result;
   }
 
-  /** The dimension that is null or false in a group without a row of this table. */
   Dimension presence() {
     return isList() || groupKey.isEmpty() ? has : groupKey.getFirst();
   }
 
-  /** The columns that a count of this table reads per row. */
   List<Dimension> countedColumns() {
     List<Dimension> result = new ArrayList<>(rowKey);
     result.addAll(measuredColumns.values());
@@ -184,7 +171,6 @@ final class CubeTable implements CubeField {
         .toList();
   }
 
-  /** This table and every table behind it. */
   List<CubeTable> withLinkedTables() {
     List<CubeTable> result = new ArrayList<>(List.of(this));
     links().forEach(linked -> result.addAll(linked.withLinkedTables()));
@@ -195,7 +181,6 @@ final class CubeTable implements CubeField {
     return withLinkedTables().contains(table);
   }
 
-  /** The first list on the way to the table, or null when no list lies between. */
   CubeTable firstListTowards(CubeTable table) {
     CubeTable first = null;
     for (CubeTable step = table; step != this; step = step.parent) {

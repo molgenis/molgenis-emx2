@@ -17,7 +17,6 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Counts the rows of one table, its root, per group of values in the root and linked tables. */
 public class SqlCubeQuery extends QueryBean {
 
   private static final Logger logger = LoggerFactory.getLogger(SqlCubeQuery.class);

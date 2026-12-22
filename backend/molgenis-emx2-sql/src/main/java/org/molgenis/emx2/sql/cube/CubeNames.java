@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Gives each SQL name once: a name used twice, or over 63 bytes, gets a number suffix. */
 class CubeNames {
 
   private static final int MAX_BYTES = 63;

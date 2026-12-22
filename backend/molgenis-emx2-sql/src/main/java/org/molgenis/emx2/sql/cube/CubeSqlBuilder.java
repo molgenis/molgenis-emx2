@@ -43,11 +43,6 @@ import org.molgenis.emx2.sql.cube.CubeField.Dimension;
 import org.molgenis.emx2.sql.cube.CubeField.Label;
 import org.molgenis.emx2.sql.cube.CubeField.Measure;
 
-/**
- * Writes a cube as one SQL statement. Each list step is a CTE without repeats, so joining the steps
- * to the root gives a root one row per group. The statement counts those rows, counts each linked
- * table on its own, and joins the labels to the finished groups.
- */
 class CubeSqlBuilder {
 
   private final CubeSelection selection;
@@ -59,15 +54,8 @@ class CubeSqlBuilder {
   private final Map<CubeTable, String> countedTables = new LinkedHashMap<>();
   private final Map<ListStep, CommonTableExpression<?>> listSteps = new LinkedHashMap<>();
 
-  /**
-   * One CTE. A list that leads to a counted table has another CTE for that count, which also
-   * returns the key of each counted row.
-   */
   private record ListStep(CubeTable list, CubeTable counted) {}
 
-  /**
-   * @param filters writes every filter and search
-   */
   CubeSqlBuilder(CubeSelection selection, SqlQuery filters) {
     this.selection = selection;
     this.root = selection.root();
@@ -105,7 +93,6 @@ class CubeSqlBuilder {
     return cube;
   }
 
-  /** Counts the roots per group. The joined steps hold each root once per group. */
   private Select<Record> rootCountSelect() {
     List<Field<?>> dimensions = new ArrayList<>();
     List<Field<?>> fields = new ArrayList<>();
@@ -119,7 +106,6 @@ class CubeSqlBuilder {
     return select(fields).from(joinedRows(root, null)).groupBy(dimensions);
   }
 
-  /** Counts the rows of a linked table, each once per group, also when several roots share it. */
   private Select<Record> sharedRowCountSelect(CubeTable counted) {
     List<Dimension> columns = new ArrayList<>(root.dimensions());
     columns.addAll(counted.countedColumns());
@@ -151,7 +137,6 @@ class CubeSqlBuilder {
     return result.as(name(measure.name()));
   }
 
-  /** The rows of a table, joined to what the cube reads behind its links. */
   private Table<?> joinedRows(CubeTable table, CubeTable counted) {
     Table<?> rows = filteredRows(table);
     for (CubeTable linked : table.links()) {
@@ -190,7 +175,6 @@ class CubeSqlBuilder {
         .asTable(name(array.alias()));
   }
 
-  /** The CTE of a list, under the alias of the list. Writes it, after the steps below it. */
   private Table<?> listStep(CubeTable list, CubeTable counted) {
     ListStep step = new ListStep(list, list.leadsTo(counted) ? counted : null);
     if (!listSteps.containsKey(step)) {
@@ -205,7 +189,6 @@ class CubeSqlBuilder {
         : table(cteName).as(name(list.name()));
   }
 
-  /** Per parent row: whether the list has rows, and their dimensions, without repeats. */
   private Select<Record> listStepSelect(CubeTable list, CubeTable counted) {
     List<Dimension> columns = new ArrayList<>(list.dimensions());
     if (counted != null) {
@@ -237,7 +220,6 @@ class CubeSqlBuilder {
     return result;
   }
 
-  /** One row per element of a ref_array, with the key of the row that holds the array. */
   private Table<?> arrayElements(CubeTable list) {
     List<Field<?>> fields = new ArrayList<>();
     for (Dimension key : list.parent().rowKey()) {
@@ -288,7 +270,6 @@ class CubeSqlBuilder {
     return result;
   }
 
-  /** Where a step reads a dimension: from a list step below it, or from a row it joins itself. */
   private static Field<?> dimensionField(CubeTable step, Dimension dimension) {
     CubeTable list = step.firstListTowards(dimension.table());
     if (list != null) {
@@ -371,7 +352,6 @@ class CubeSqlBuilder {
     return field(name(label.table().name(), label.column()));
   }
 
-  /** First as the query asks, then by the dimensions. */
   private List<SortField<?>> orderFields() {
     List<SortField<?>> result = new ArrayList<>();
     selection.orderBy().forEach((field, order) -> result.add(sorted(orderField(field), order)));
