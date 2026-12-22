@@ -39,6 +39,8 @@ import {
   SCHEMA_EDITOR_QUERY,
   toEditorSchema,
   toggleDropColumn,
+  fetchSchemaTables,
+  otherSchemaNames,
   toFormMetadata,
   toggleDropTable,
   toSaveTables,
@@ -150,13 +152,39 @@ const { activeId, goToSection } = useActiveSection(
 
 const previewTableName = ref<string>();
 const previewVisible = ref(false);
+const otherSchemaTables = ref<Record<string, IEditorTable[]>>({});
 const previewMetadata = computed(() =>
   previewTableName.value
-    ? toFormMetadata(schema.value, schemaId, previewTableName.value)
+    ? toFormMetadata(
+        schema.value,
+        schemaId,
+        previewTableName.value,
+        otherSchemaTables.value
+      )
     : undefined
 );
 
-function openFormPreview(tableName: string) {
+async function loadOtherSchemaTables(tableName: string) {
+  const missing = otherSchemaNames(schema.value, schemaId, tableName).filter(
+    (name) => !(name in otherSchemaTables.value)
+  );
+  const loaded = await Promise.all(
+    missing.map(async (name) => {
+      try {
+        return [name, await fetchSchemaTables(name)] as const;
+      } catch {
+        return [name, []] as const;
+      }
+    })
+  );
+  otherSchemaTables.value = {
+    ...otherSchemaTables.value,
+    ...Object.fromEntries(loaded),
+  };
+}
+
+async function openFormPreview(tableName: string) {
+  await loadOtherSchemaTables(tableName);
   previewTableName.value = tableName;
   previewVisible.value = true;
 }

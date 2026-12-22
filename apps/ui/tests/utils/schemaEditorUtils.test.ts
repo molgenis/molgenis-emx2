@@ -11,6 +11,7 @@ import {
   isCrossSchemaSubclass,
   isRootTable,
   moveColumn,
+  otherSchemaNames,
   parentTableOptions,
   parseLocales,
   refBackCandidates,
@@ -598,6 +599,95 @@ describe("previewing the form of a table", () => {
       refSchemaId: SCHEMA_NAME,
       refLabelDefault: "${name}",
     });
+  });
+
+  it("labels references to another schema by that schema's keys", () => {
+    const schema = hospitalSchema();
+    patientTable(schema).columns.push(
+      column("networks", "Patient", {
+        columnType: "MULTISELECT",
+        refSchemaName: "CatalogueOntologies",
+        refTableName: "Networks",
+      }),
+      column("country", "Patient", {
+        columnType: "SELECT",
+        refSchemaName: "CatalogueOntologies",
+        refTableName: "Countries",
+      })
+    );
+
+    const form = toFormMetadata(schema, SCHEMA_NAME, "Patient", {
+      CatalogueOntologies: [
+        {
+          name: "Networks",
+          tableType: "DATA",
+          columns: [column("code", "Networks", { key: 1 })],
+        },
+        { name: "Countries", tableType: "ONTOLOGIES", columns: [] },
+      ],
+    })!;
+
+    expect(
+      form.columns
+        .filter((c) => c.refSchemaId === "CatalogueOntologies")
+        .map((c) => [c.id, c.refTableId, c.refLabelDefault])
+    ).toEqual([
+      ["networks", "Networks", "${code}"],
+      ["country", "Countries", "${name}"],
+    ]);
+  });
+
+  it("labels references by key ids, following key references like the server", () => {
+    const schema = hospitalSchema();
+    addTable(schema, {
+      name: "Doctor",
+      columns: [
+        column("hospital", "Doctor", {
+          key: 1,
+          columnType: "REF",
+          refTableName: "Hospital",
+        }),
+        column("first name", "Doctor", { key: 1 }),
+        column("last name", "Doctor", { key: 1 }),
+      ],
+    });
+    patientTable(schema).columns.push(
+      column("doctor", "Patient", { columnType: "REF", refTableName: "Doctor" })
+    );
+    schema.tables
+      .find((table) => table.name === "Hospital")!
+      .columns.push(
+        column("head doctor", "Hospital", {
+          columnType: "SELECT",
+          refTableName: "Doctor",
+        })
+      );
+
+    const patientForm = toFormMetadata(schema, SCHEMA_NAME, "Patient")!;
+    const hospitalForm = toFormMetadata(schema, SCHEMA_NAME, "Hospital")!;
+
+    expect(
+      patientForm.columns.find((c) => c.id === "doctor")?.refLabelDefault
+    ).toBe("${hospital.name} ${firstName} ${lastName}");
+    expect(
+      hospitalForm.columns.find((c) => c.id === "headDoctor")?.refLabelDefault
+    ).toBe("${firstName} ${lastName}");
+  });
+
+  it("lists the other schemas a table refers to", () => {
+    const schema = hospitalSchema();
+    patientTable(schema).columns.push(
+      column("country", "Patient", {
+        columnType: "SELECT",
+        refSchemaName: "CatalogueOntologies",
+        refTableName: "Countries",
+      })
+    );
+
+    expect(otherSchemaNames(schema, SCHEMA_NAME, "Inpatient")).toEqual([
+      "CatalogueOntologies",
+    ]);
+    expect(otherSchemaNames(schema, SCHEMA_NAME, "Hospital")).toEqual([]);
   });
 
   it("shows a subclass with the columns it inherits", () => {

@@ -159,7 +159,7 @@ export const REF_SCHEMA_QUERY = `{
     name
     tables {
       name tableType inheritName
-      columns { name refTableName }
+      columns { name refTableName key }
     }
   }
 }`;
@@ -845,23 +845,161 @@ function tableLineage(rootTable: IEditorTable, tableName: string): string[] {
   return lineage;
 }
 
-function defaultRefLabel(
-  schema: IEditorSchema,
-  refTableName: string | undefined
-): string | undefined {
-  const refRoot = findRootTable(
-    [...schema.tables, ...schema.ontologies],
-    refTableName
+interface IRefLabelContext {
+  schema: IEditorSchema;
+  schemaId: string;
+  otherSchemaTables: Record<string, IEditorTable[]>;
+  referencingColumns: IEditorColumn[];
+}
+
+const MAX_REF_LABEL_DEPTH = 3;
+
+function lookupTable(
+  context: IRefLabelContext,
+  schemaName: string,
+  tableName: string
+): IEditorTable | undefined {
+  if (schemaName !== context.schemaId) {
+    return context.otherSchemaTables[schemaName]?.find(
+      (table) => table.name === tableName
+    );
+  }
+  return findRootTable(
+    [...context.schema.tables, ...context.schema.ontologies],
+    tableName
   );
-  const keyNames = refRoot?.columns
-    .filter((column) => column.key === 1 && !column.drop)
-    .map((column) => `\${${column.name}}`);
-  return keyNames?.length ? keyNames.join(" ") : undefined;
+}
+
+interface IKeyReference {
+  columnName: string;
+  referencedColumnName: string;
+  targetTable: string;
+  targetColumn: string;
+  path: string[];
+}
+
+function primaryKeyColumns(table: IEditorTable): IEditorColumn[] {
+  const keys = table.columns.filter(
+    (column) => column.key === 1 && !column.drop
+  );
+  if (!keys.length && table.tableType === "ONTOLOGIES") {
+    return [{ name: "name", table: table.name, columnType: "STRING" }];
+  }
+  return keys;
+}
+
+function keyReferences(
+  context: IRefLabelContext,
+  column: IEditorColumn,
+  siblings: IEditorColumn[],
+  schemaName: string,
+  depth: number
+): IKeyReference[] {
+  const refSchemaName = column.refSchemaName ?? schemaName;
+  const refTable = column.refTableName
+    ? lookupTable(context, refSchemaName, column.refTableName)
+    : undefined;
+  if (!refTable || depth > MAX_REF_LABEL_DEPTH) {
+    return [];
+  }
+  const keys = primaryKeyColumns(refTable);
+  const refLink = column.refLinkName
+    ? siblings.find((sibling) => sibling.name === column.refLinkName)
+    : undefined;
+  const refLinkReferences = refLink
+    ? keyReferences(context, refLink, siblings, schemaName, depth + 1)
+    : [];
+  const references = keys.flatMap((key): IKeyReference[] => {
+    const id = toIdentifier(key.name, false);
+    if (!key.refTableName) {
+      return [
+        {
+          columnName:
+            keys.length > 1 ? `${column.name}.${key.name}` : column.name,
+          referencedColumnName: key.name,
+          targetTable: refTable.name,
+          targetColumn: key.name,
+          path: [id],
+        },
+      ];
+    }
+    const nested = keyReferences(
+      context,
+      key,
+      refTable.columns,
+      refSchemaName,
+      depth + 1
+    );
+    return nested.map((reference) => {
+      const overlap = refLinkReferences.find(
+        (candidate) =>
+          candidate.targetTable === reference.targetTable &&
+          candidate.targetColumn === reference.targetColumn
+      );
+      return {
+        columnName:
+          overlap?.columnName ?? `${column.name}.${reference.columnName}`,
+        referencedColumnName: reference.columnName,
+        targetTable: reference.targetTable,
+        targetColumn: reference.targetColumn,
+        path: [id, ...reference.path],
+      };
+    });
+  });
+  const seen = new Set<string>();
+  return references.filter((reference) => {
+    if (seen.has(reference.columnName)) {
+      return false;
+    }
+    seen.add(reference.columnName);
+    return true;
+  });
+}
+
+function defaultRefLabel(
+  context: IRefLabelContext,
+  column: IEditorColumn
+): string | undefined {
+  const refSchemaName = column.refSchemaName ?? context.schemaId;
+  const refTable = lookupTable(context, refSchemaName, column.refTableName!);
+  if (!refTable) {
+    return undefined;
+  }
+  const excludedFields = new Set(
+    primaryKeyColumns(refTable)
+      .filter((key) => key.refTableName && key.refTableName === column.table)
+      .flatMap((key) =>
+        keyReferences(context, key, refTable.columns, refSchemaName, 1).map(
+          (reference) => reference.columnName
+        )
+      )
+  );
+  const paths = keyReferences(
+    context,
+    column,
+    context.referencingColumns,
+    context.schemaId,
+    0
+  )
+    .filter((reference) => reference.columnName.startsWith(column.name))
+    .filter((reference) => !excludedFields.has(reference.referencedColumnName))
+    .map((reference) => `\${${reference.path.join(".")}}`);
+  return paths.length ? paths.join(" ") : undefined;
+}
+
+export function otherSchemaNames(
+  schema: IEditorSchema,
+  schemaId: string,
+  tableName: string
+): string[] {
+  const names = (findRootTable(schema.tables, tableName)?.columns ?? [])
+    .map((column) => column.refSchemaName)
+    .filter((name): name is string => !!name && name !== schemaId);
+  return [...new Set(names)];
 }
 
 function toFormColumn(
-  schema: IEditorSchema,
-  schemaId: string,
+  context: IRefLabelContext,
   tableName: string,
   column: IEditorColumn
 ): IColumn {
@@ -886,7 +1024,9 @@ function toFormColumn(
     formLabel: column.formLabel,
     allowedValues: column.allowedValues,
     semantics: column.semantics,
-    refSchemaId: isReference ? column.refSchemaName ?? schemaId : undefined,
+    refSchemaId: isReference
+      ? column.refSchemaName ?? context.schemaId
+      : undefined,
     refTableId: isReference
       ? toIdentifier(column.refTableName!, true)
       : undefined,
@@ -897,16 +1037,15 @@ function toFormColumn(
       ? toIdentifier(column.refBackName, false)
       : undefined,
     refLabel: column.refLabel,
-    refLabelDefault: isReference
-      ? defaultRefLabel(schema, column.refTableName)
-      : undefined,
+    refLabelDefault: isReference ? defaultRefLabel(context, column) : undefined,
   };
 }
 
 export function toFormMetadata(
   schema: IEditorSchema,
   schemaId: string,
-  tableName: string
+  tableName: string,
+  otherSchemaTables: Record<string, IEditorTable[]> = {}
 ): ITableMetaData | undefined {
   const rootTable = findRootTable(schema.tables, tableName);
   const table = rootTable
@@ -916,9 +1055,18 @@ export function toFormMetadata(
     return undefined;
   }
   const lineage = tableLineage(rootTable, tableName);
-  const columns = rootTable.columns
-    .filter((column) => lineage.includes(column.table) && !column.drop)
-    .map((column) => toFormColumn(schema, schemaId, tableName, column));
+  const editorColumns = rootTable.columns.filter(
+    (column) => lineage.includes(column.table) && !column.drop
+  );
+  const context: IRefLabelContext = {
+    schema,
+    schemaId,
+    otherSchemaTables,
+    referencingColumns: editorColumns,
+  };
+  const columns = editorColumns.map((column) =>
+    toFormColumn(context, tableName, column)
+  );
   return {
     id: toIdentifier(table.name, true),
     schemaId,
