@@ -1,27 +1,9 @@
 tableName,tableExtends,columnName,columnType,key,required,refSchema,refTable,refLink,refBack,refLabel,computed,semantics,description,profiles
-Variant observations,,,,,,,,,,,,,A sample that carries a variant,Patient registry beta
-Variant observations,,variant,select,1,TRUE,,Genomic variants,,,,,,The variant that the sample carries,Patient registry beta
+Variant observations,,,,,,,,,,,,,A sample of a person that carries a variant,Patient registry beta
+Variant observations,,individual,select,1,TRUE,,Individuals,,,,,,The person who carries the variant. The sample must be a sample of this person,Patient registry beta
+Variant observations,,variant,select,1,TRUE,,Genomic variants,,,,,,The variant that the person carries,Patient registry beta
 Variant observations,,sample,select,1,TRUE,,Samples,,,,,,The sample that carries the variant,Patient registry beta
-Variant observations,,individual,select,,TRUE,,Individuals,,,,,,The individual of the sample. The import fills it from the sample,Patient registry beta
-Variant observations,,name,string,,TRUE,,,,,,"(() => {
-  if (!(chromosome && chromosome.name) || startPosition == null) return '';
-  const ref = referenceAllele || '';
-  const alt = alternateAllele || '';
-  const cut = (a) => ref.length + alt.length > 50 && a.length > 10 ? a.substring(0, 10) + '..(' + a.length + ')' : a;
-  let label = chromosome.name + ':' + startPosition + (stopPosition ? '-' + stopPosition : '');
-  if (ref || alt) label += ' ' + cut(ref) + '>' + cut(alt);
-  else if (variantType && variantType.name) label += ' ' + variantType.name;
-  const origin = [sample && sample.id, experiment && experiment.id].filter(Boolean);
-  return origin.length ? label + ' (' + origin.join(', ') + ')' : label;
-})()",,"The label of the observation, such as 19:44908684 T>C (S1, EXP1)",Patient registry beta
-Variant observations,,experiment,select,,,,Experiments,,,,,,The experiment the variant was called from,Patient registry beta
-Variant observations,,genomic assembly id,ontology,,TRUE,CatalogueOntologies,Genome accessions,,,,,,The genome build of the positions. Beacon counts only GRCh38,Patient registry beta
-Variant observations,,chromosome,ontology,,TRUE,CatalogueOntologies,Chromosomes,,,,,,The chromosome of the variant,Patient registry beta
-Variant observations,,start position,long,,TRUE,,,,,,,,The position as in a VCF file where the first base is 1,Patient registry beta
-Variant observations,,stop position,long,,,,,,,,,,The last position of a region,Patient registry beta
-Variant observations,,reference allele,text,,,,,,,,,,The reference allele in its shortest form. Empty for a region without alleles,Patient registry beta
-Variant observations,,alternate allele,text,,,,,,,,,,The alternate allele in its shortest form. Empty for a region without alleles,Patient registry beta
-Variant observations,,variant type,ontology,,,CatalogueOntologies,Variant types,,,,,,The type of variant such as a deletion. For a region without alleles,Patient registry beta
+Variant observations,,experiments,multiselect,,,,Experiments,,,,,,The experiments that called the variant in the sample. A load adds its experiment and removes none,Patient registry beta
 Variant observations,,zygosity,ontology,,,CatalogueOntologies,Zygosity,,,,,,The zygosity of the variant,Patient registry beta
 Variant observations,,read depth,int,,,,,,,,,,The read depth of the call,Patient registry beta
-Variant observations,,filter,text,,,,,,,,,,PASS or the names of the filters that failed,Patient registry beta
+Variant observations,,filter,text,,,,,,,,,,PASS or the names of the filters that failed. Empty when the file applied none,Patient registry beta

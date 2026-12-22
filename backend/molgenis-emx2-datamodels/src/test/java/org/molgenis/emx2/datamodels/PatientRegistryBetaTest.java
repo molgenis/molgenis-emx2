@@ -45,6 +45,9 @@ public class PatientRegistryBetaTest extends TestLoaders {
   private static final String VARIANTS = "Genomic variants";
   private static final String VARIANT = "variant";
   private static final String OBSERVED_VARIANT = "observed variant";
+  private static final String OBSERVED_VARIANT_VARIANT = OBSERVED_VARIANT + ".variant";
+  private static final String OBSERVED_VARIANT_SAMPLE = OBSERVED_VARIANT + ".sample";
+  private static final String DIFFERS = "The variant must be the variant of the observed variant";
   private static final String INTERPRETATIONS = "Variant interpretations";
   private static final String INDIVIDUALS = "Individuals";
   private static final String SAMPLES = "Samples";
@@ -54,10 +57,8 @@ public class PatientRegistryBetaTest extends TestLoaders {
   private static final String START = "start position";
   private static final String NAME = "name";
   private static final String SAMPLE = "sample";
-  private static final String EXPERIMENT = "experiment";
   private static final String ID = "id";
   private static final String INDIVIDUAL = "individual";
-  private static final String ASSEMBLY = "genomic assembly id";
   private static final String G1 = "TestV1";
   private static final String G2 = "TestV2";
 
@@ -94,26 +95,19 @@ public class PatientRegistryBetaTest extends TestLoaders {
   }
 
   private static Row observation(String variant, String sample, Object... more) {
-    Row row =
-        row(
-            VARIANT,
-            variant,
-            SAMPLE,
-            sample,
-            INDIVIDUAL,
-            "S1".equals(sample) ? "P1" : "P2",
-            ASSEMBLY,
-            GRCH38,
-            CHROMOSOME,
-            "19",
-            START,
-            44908684L,
-            "reference allele",
-            "T",
-            "alternate allele",
-            "C");
+    Row row = row(VARIANT, variant, SAMPLE, sample, INDIVIDUAL, "S1".equals(sample) ? "P1" : "P2");
     for (int i = 0; i < more.length; i += 2) {
       row.set((String) more[i], more[i + 1]);
+    }
+    return row;
+  }
+
+  private static Row interpretation(
+      String id, String person, String variant, String observedVariant, String observedSample) {
+    Row row = row(ID, id, INDIVIDUAL, person, VARIANT, variant);
+    if (observedVariant != null) {
+      row.set(OBSERVED_VARIANT_VARIANT, observedVariant)
+          .set(OBSERVED_VARIANT_SAMPLE, observedSample);
     }
     return row;
   }
@@ -122,95 +116,83 @@ public class PatientRegistryBetaTest extends TestLoaders {
     return schema.getTable(table).where(f(ID, EQUALS, id)).retrieveRows().get(0);
   }
 
-  private static Row observationOf(String variant, String sample) {
-    return schema
-        .getTable(OBSERVATIONS)
-        .where(f(VARIANT, f(ID, EQUALS, variant)), f(SAMPLE, f(ID, EQUALS, sample)))
-        .retrieveRows()
-        .get(0);
-  }
-
-  private static String nameOf(String variant, String sample) {
-    return observationOf(variant, sample).getString(NAME);
-  }
-
   @Test
-  void observationName_isComputedForSampleExperimentRegionAndLongAllele() {
-    String longAllele = "ACGT".repeat(1250);
-    schema.getTable(VARIANTS).insert(variant("TestN4"), variant("TestN5"));
-    schema
-        .getTable(OBSERVATIONS)
-        .insert(
-            observation(G1, "S1", EXPERIMENT, "EXP1"),
-            observation(G1, "S2"),
-            observation(
-                "TestN4",
-                "S1",
-                "reference allele",
-                null,
-                "alternate allele",
-                null,
-                "stop position",
-                44908700L,
-                "variant type",
-                "Deletion"),
-            observation("TestN5", "S1", "reference allele", "A", "alternate allele", longAllele));
-
-    assertEquals("19:44908684 T>C (S1, EXP1)", nameOf(G1, "S1"));
-    assertEquals("19:44908684 T>C (S2)", nameOf(G1, "S2"));
-    assertEquals("19:44908684-44908700 Deletion (S1)", nameOf("TestN4", "S1"));
-    assertEquals("19:44908684 A>ACGTACGTAC..(5000) (S1)", nameOf("TestN5", "S1"));
-  }
-
-  @Test
-  void uploadedVariantObservationAndInterpretation_readBackWithPersonAndVariant()
+  void uploadedVariantObservationAndInterpretation_readBackWithPersonVariantAndSample()
       throws IOException {
     Files.writeString(tempDir.resolve(VARIANTS + ".csv"), "id\nTestV2\n");
     Files.writeString(
-        tempDir.resolve(OBSERVATIONS + ".csv"),
-        "variant,sample,individual,genomic assembly id,chromosome,start position,reference allele,alternate allele\n"
-            + "TestV2,S2,P2,GRCh38,1,100,A,G\n");
+        tempDir.resolve(OBSERVATIONS + ".csv"), "individual,variant,sample\nP2,TestV2,S2\n");
     Files.writeString(
         tempDir.resolve(INTERPRETATIONS + ".csv"),
-        "id,individual,variant,observed variant\nI1,P2,TestV2,S2\n");
+        "id,individual,variant,observed variant.variant,observed variant.sample\n"
+            + "I1,P2,TestV2,TestV2,S2\n");
     MolgenisIO.fromDirectory(tempDir, schema, true);
 
     Row interpretation = rowById(INTERPRETATIONS, "I1");
     assertEquals("P2", interpretation.getString(INDIVIDUAL));
     assertEquals(G2, interpretation.getString(VARIANT));
-    assertEquals("S2", interpretation.getString(OBSERVED_VARIANT));
-    assertEquals("1:100 A>G (S2)", nameOf(G2, "S2"));
+    assertEquals(G2, interpretation.getString(OBSERVED_VARIANT_VARIANT));
+    assertEquals("S2", interpretation.getString(OBSERVED_VARIANT_SAMPLE));
   }
 
   @Test
-  void interpretationOfASampleThatDoesNotCarryTheVariant_isRefused() {
+  void interpretationOfAnotherPersonsObservation_isRefused() {
     schema.getTable(VARIANTS).insert(variant("TestC1"));
     schema.getTable(OBSERVATIONS).insert(observation("TestC1", "S1"));
-    Row refused = row(ID, "CI1", INDIVIDUAL, "P2", VARIANT, "TestC1", OBSERVED_VARIANT, "S2");
+    Row refused = interpretation("CI1", "P2", "TestC1", "TestC1", "S1");
 
     MolgenisException exception =
         assertThrows(
             MolgenisException.class, () -> schema.getTable(INTERPRETATIONS).insert(refused));
 
-    assertTrue(exception.getMessage().contains("TestC1"), exception.getMessage());
+    assertTrue(exception.getMessage().contains("Variant observations"), exception.getMessage());
     assertTrue(
         schema.getTable(INTERPRETATIONS).where(f(ID, EQUALS, "CI1")).retrieveRows().isEmpty());
   }
 
   @Test
-  void interpretationOfACarrierSampleAndAGeneralOne_areAccepted() {
+  void interpretationWhoseVariantDiffersFromItsObservation_isRefused() {
+    schema.getTable(VARIANTS).insert(variant("TestD1"), variant("TestD2"));
+    schema.getTable(OBSERVATIONS).insert(observation("TestD1", "S1"));
+    Row refused = interpretation("DI1", "P1", "TestD2", "TestD1", "S1");
+
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class, () -> schema.getTable(INTERPRETATIONS).insert(refused));
+
+    assertTrue(exception.getMessage().contains(DIFFERS), exception.getMessage());
+    assertTrue(
+        schema.getTable(INTERPRETATIONS).where(f(ID, EQUALS, "DI1")).retrieveRows().isEmpty());
+  }
+
+  @Test
+  void interpretationOfAnObservationOfThePersonAndOneWithoutObservation_areAccepted() {
     schema.getTable(VARIANTS).insert(variant("TestC2"));
     schema.getTable(OBSERVATIONS).insert(observation("TestC2", "S1"));
 
     schema
         .getTable(INTERPRETATIONS)
         .insert(
-            row(ID, "CI2", INDIVIDUAL, "P1", VARIANT, "TestC2", OBSERVED_VARIANT, "S1"),
-            row(ID, "CI3", VARIANT, "TestC2"));
+            interpretation("CI2", "P1", "TestC2", "TestC2", "S1"),
+            interpretation("CI3", "P2", "TestC2", null, null));
 
-    assertEquals("S1", rowById(INTERPRETATIONS, "CI2").getString(OBSERVED_VARIANT));
-    assertNull(rowById(INTERPRETATIONS, "CI3").getString(OBSERVED_VARIANT));
-    assertEquals("TestC2", rowById(INTERPRETATIONS, "CI3").getString(VARIANT));
+    Row withObservation = rowById(INTERPRETATIONS, "CI2");
+    assertEquals("S1", withObservation.getString(OBSERVED_VARIANT_SAMPLE));
+    assertEquals("TestC2", withObservation.getString(OBSERVED_VARIANT_VARIANT));
+    Row without = rowById(INTERPRETATIONS, "CI3");
+    assertNull(without.getString(OBSERVED_VARIANT_SAMPLE));
+    assertNull(without.getString(OBSERVED_VARIANT_VARIANT));
+    assertEquals("TestC2", without.getString(VARIANT));
+  }
+
+  @Test
+  void interpretationWithoutAPersonOrWithoutAVariant_isRefused() {
+    schema.getTable(VARIANTS).insert(variant("TestC4"));
+    Row noPerson = row(ID, "CI4", VARIANT, "TestC4");
+    Row noVariant = row(ID, "CI5", INDIVIDUAL, "P1");
+
+    assertThrows(MolgenisException.class, () -> schema.getTable(INTERPRETATIONS).insert(noPerson));
+    assertThrows(MolgenisException.class, () -> schema.getTable(INTERPRETATIONS).insert(noVariant));
   }
 
   @Test
@@ -270,19 +252,18 @@ public class PatientRegistryBetaTest extends TestLoaders {
   @Test
   void betaDemoData_hasAVariantRowForEachObservationAndInterpretationsOfTwoSamplesAndOneGeneral()
       throws IOException {
-    for (Row observation : schema.getTable(OBSERVATIONS).retrieveRows()) {
-      if (List.of("S1", "S2", "S3").contains(observation.getString(SAMPLE))) {
-        continue;
+    for (Row variant : schema.getTable(VARIANTS).retrieveRows()) {
+      if (variant.getString(ID).startsWith(GRCH38 + ":")) {
+        String expected =
+            String.join(
+                ":",
+                GRCH38,
+                variant.getString(CHROMOSOME),
+                String.valueOf(variant.getLong(START)),
+                variant.getString("reference allele"),
+                variant.getString("alternate allele"));
+        assertEquals(expected, variant.getString(ID));
       }
-      String expected =
-          String.join(
-              ":",
-              GRCH38,
-              observation.getString(CHROMOSOME),
-              String.valueOf(observation.getLong(START)),
-              observation.getString("reference allele"),
-              observation.getString("alternate allele"));
-      assertEquals(expected, observation.getString(VARIANT));
     }
     assertEquals(
         rowsOf("patient_registry_beta", VARIANTS),
@@ -294,8 +275,11 @@ public class PatientRegistryBetaTest extends TestLoaders {
             .filter(row -> row.getString(ID).startsWith("VI_B"))
             .toList();
     assertEquals(3, demo.size());
-    assertEquals(2, demo.stream().filter(row -> row.getString(OBSERVED_VARIANT) != null).count());
-    assertEquals(1, demo.stream().filter(row -> row.getString(OBSERVED_VARIANT) == null).count());
+    assertTrue(demo.stream().allMatch(row -> row.getString(INDIVIDUAL) != null));
+    assertEquals(
+        2, demo.stream().filter(row -> row.getString(OBSERVED_VARIANT_SAMPLE) != null).count());
+    assertEquals(
+        1, demo.stream().filter(row -> row.getString(OBSERVED_VARIANT_SAMPLE) == null).count());
   }
 
   @Test
@@ -336,6 +320,10 @@ public class PatientRegistryBetaTest extends TestLoaders {
     assertComesLast("Subpopulations", "cohort role");
     assertComesLast(INTERPRETATIONS, OBSERVED_VARIANT);
     assertComesLast(VARIANTS, "carriers");
+    Column interpretedVariant =
+        joinSchema.getTable(INTERPRETATIONS).getMetadata().getColumn(VARIANT);
+    assertTrue(interpretedVariant.isRequired());
+    assertNotNull(interpretedVariant.getValidation());
 
     Path export = Files.createDirectory(tempDir.resolve("export"));
     MolgenisIO.toDirectory(export, joinSchema, false);
@@ -385,9 +373,7 @@ public class PatientRegistryBetaTest extends TestLoaders {
     schema.getTable(SAMPLES).insert(row(ID, "S3", "individuals", "P3"));
     schema.getTable(VARIANTS).insert(variant("TestC5"));
     schema.getTable(OBSERVATIONS).insert(observation("TestC5", "S3", INDIVIDUAL, "P3"));
-    schema
-        .getTable(INTERPRETATIONS)
-        .insert(row(ID, "RI1", INDIVIDUAL, "P3", VARIANT, "TestC5", OBSERVED_VARIANT, "S3"));
+    schema.getTable(INTERPRETATIONS).insert(interpretation("RI1", "P3", "TestC5", "TestC5", "S3"));
 
     Row individual = rowById(INDIVIDUALS, "P3");
     assertArrayEquals(new String[] {"RI1"}, individual.getStringArray("variant interpretations"));

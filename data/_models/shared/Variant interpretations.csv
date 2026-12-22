@@ -2,10 +2,11 @@ tableName,tableExtends,columnName,columnType,key,required,refSchema,refTable,ref
 Variant interpretations,,,,,,,,,,,,,obo:NGBO_6000125, A genetic variation analysis which assign a formal classification to a detected genetic variant.,Patient registry
 Variant interpretations,,id,auto_id,1,TRUE,,,,,,,,obo:NCIT_C25364,"One or more characters used to identify, name, or characterize the nature, properties, or contents of a thing","Patient registry"
 Variant interpretations,,interpretation analysis,select,,,,Variant interpretation analyses,,,,,,,,Patient registry
-Variant interpretations,,individual,select,,,,Individuals,,,,,,http://www.ebi.ac.uk/efo/EFO_0000542,An individual used as a specimen in an analysis,Patient registry
+Variant interpretations,,individual,select,,TRUE,,Individuals,,,,,,http://www.ebi.ac.uk/efo/EFO_0000542,An individual used as a specimen in an analysis,Patient registry
 Variant interpretations,,Variant Definition,heading,,,,,,,,,,,,Patient registry
 Variant interpretations,,status,ontology,,,CatalogueOntologies,Status,,,,,,sio:SIO_000033,"The status of the variant interpretation indicates the state or progress (e.g., draft of final interpretation)",Patient registry
 Variant interpretations,,variant,select,,,,Genomic variants,,,,,,obo:NCIT_C164813,"The variant under consensus",Patient registry
+Variant interpretations,,variant,select,,TRUE,,Genomic variants,,,,if (observedVariant?.variant?.id && variant?.id !== observedVariant.variant.id) 'The variant must be the variant of the observed variant',,obo:NCIT_C164813,"The variant under consensus. For an interpretation of an observation, the variant of that observation",Patient registry beta
 Variant interpretations,,transcript,string,,,,,,,,,,obo:NCIT_C1936,The initial RNA molecule produced by transcription,Patient registry
 Variant interpretations,,parental origin,ontology,,,CatalogueOntologies,Variant origin,,,,,,obo:GENO_0000877,"A quality inhering in an allele that describes its genetic origin (how it came to be part of a cell's genome), i.e. whether it occurred de novo through some spontaneous mutation event, or was inherited from a parent (e.g., ""maternal"")",Patient registry
 Variant interpretations,,inheritance,ontology_array,,,CatalogueOntologies,Inheritance pattern,,,,,,obo:GENO_0000141,"The pattern in which a genetic trait or condition is passed from one generation to the next, as determined by genetic interactions between alleles of the causal gene, and interactions between these alleles and the environment.",Patient registry
@@ -18,7 +19,7 @@ Variant interpretations,,classification,ontology,,,CatalogueOntologies,Variant c
 Variant interpretations,,classification summary,text,,,,,,,,,,obo:NCIT_C86073,Context or an explanation on how the variant classification was derived,Patient registry
 Variant interpretations,,classification date,date,,,,,,,,,,http://purl.obolibrary.org/obo/NCIT_C25164,"The date the variant interpretation is final, i.e., a classification was determined. ",Patient registry
 Variant interpretations,,discussions,refback,,,,Variant discussions,,variant interpretation,,,,obo:NCIT_C64197,The assessment(s) and opinion(s) on the genomic variant,Patient registry
-Variant interpretations,,observed variant,select,,,,Variant observations,variant,,${name},,,,The sample that carries the variant. Empty for a general interpretation of the variant,Patient registry beta
+Variant interpretations,,observed variant,select,,,,Variant observations,individual,,${variant.id} ${sample.id},,,,"The observation of the person that was judged. Empty for an interpretation without an observation",Patient registry beta
 Variant discussions,,,,,,,,,,,,,obo:NCIT_C64197,The assessment(s) and opinion(s) on a genomic variant,Patient registry
 Variant discussions,,id,auto_id,1,TRUE,,,,,,,,obo:NCIT_C25364,"One or more characters used to identify, name, or characterize the nature, properties, or contents of a thing","Patient registry"
 Variant discussions,,variant interpretation,select,,,,Variant interpretations,,,,,,obo:NGBO_6000125,"If applicable, a reference to the interpretation information about a variant",Patient registry
