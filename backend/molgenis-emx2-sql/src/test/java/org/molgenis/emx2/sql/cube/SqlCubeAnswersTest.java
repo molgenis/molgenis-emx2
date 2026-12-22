@@ -1718,36 +1718,21 @@ class SqlCubeAnswersTest {
   }
 
   @Test
-  void belowViewer_searchAndLabelsAreRejected_andOrderByCountNeedsCount() {
+  void atCount_searchWorks_andALabelNeedsViewer() {
     Schema schema = createAbsentRefs();
     Username user = new Username("sqlcubeanswers_levels");
     if (!database.hasUser(user)) {
       database.addUser(user);
     }
+    schema.addMember(user, "Count");
+    String expected = schema.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON();
     try {
-      schema.addMember(user, "Count");
       database.setActiveUser(user);
       Schema asCount = database.getSchema(ABSENT);
-      assertThrows(
-          MolgenisException.class,
-          () -> asCount.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON());
+      assertEquals(expected, asCount.cube("Samples").select(s(COUNT)).search("s1").retrieveJSON());
       assertThrows(
           MolgenisException.class,
           () -> asCount.cube("Samples").select(s("calls", s(ID))).retrieveJSON());
-      assertEquals(
-          1, asCount.cube("Samples").select(s(COUNT)).retrieveJSON().split("_count").length - 1);
-      database.becomeAdmin();
-      schema.addMember(user, "Aggregator");
-      database.setActiveUser(user);
-      Schema asAggregator = database.getSchema(ABSENT);
-      assertThrows(
-          MolgenisException.class,
-          () ->
-              asAggregator
-                  .cube("Samples")
-                  .select(s(COUNT))
-                  .orderBy(COUNT, Order.DESC)
-                  .retrieveJSON());
     } finally {
       database.becomeAdmin();
     }

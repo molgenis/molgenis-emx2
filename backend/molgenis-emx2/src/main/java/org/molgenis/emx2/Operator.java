@@ -20,11 +20,6 @@ public enum Operator {
   // ordinal
   BETWEEN("between", "Uses BETWEEN operator"),
   NOT_BETWEEN("not_between", "Uses NOT BETWEEN operator"),
-  BETWEEN_HALF_OPEN(
-      "between_half_open",
-      "Set by the cube below Viewer, not by clients: from <= value < to, like a bin"),
-  NOT_BETWEEN_HALF_OPEN(
-      "not_between_half_open", "Set by the cube below Viewer, not by clients: the opposite"),
   // text
   LIKE("like", "Uses ILIKE '%value%'"),
   SEARCH_INCLUDING_PARENTS(

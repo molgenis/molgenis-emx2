@@ -843,7 +843,9 @@ A measure belongs to the node it is on. A node that holds only measures does not
 }
 ```
 
-What each role gets of these measures is in [what each role can do with a cube](use_permissions.md#what-each-role-can-do-with-a-cube).
+Counts are exact, and a cube leaves no group out. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
+
+With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
 
 #### Filters
 
@@ -898,7 +900,7 @@ A data modeller declares bins on a number or date column with the column propert
 - boundaries for a date: `2000-01-01,2010-01-01`;
 - a period for a date: `5 years`.
 
-A binned column keeps its name in the cube type and returns `{ from to }`. Every role sees the bins, and no role groups by the exact value.
+A binned column keeps its name in the cube type and returns `{ from to }`. A cube never groups by the exact value.
 
 An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
 

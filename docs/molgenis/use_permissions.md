@@ -28,8 +28,8 @@ Finally there is one role that carries no permission on data at all:
 Roles inherit from each other in this order: **member** < **exists** < **range** < **aggregator** <
 **count** < **viewer** < **editor** < **manager** < **owner**. Each role can do everything the roles
 before it can. For every table the [GraphQL API](dev_graphql.md#table-query-and-mutation-functions)
-offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a grouped aggregate query
-(`Pet_groupBy`). Which of these you can use depends on your role:
+offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate query
+(`Pet_groupBy`) and a [cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`). Which of these you can use depends on your role:
 
 | Query | Member | Exists | Range | Aggregator | Count | Viewer and up |
 |-------|--------|--------|-------|------------|-------|---------------|
@@ -41,6 +41,10 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a grouped aggrega
 | `Pet_groupBy { sum }` | – | – | – | – | - | ✓ |
 | Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
+| `Pet_cube { _count, _exists, _range }` | – | – | – | – | exact | exact |
+| `Pet_cube { _sum, _avg }` | – | – | – | – | – | ✓ |
+| Group a cube by an ontology column: `Pet_cube { _count, tags { name } }` | – | – | – | – | ✓ | ✓ |
+| Group a cube by any other column, or follow a link: `Pet_cube { _count, category { name } }` | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on the queries above | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
@@ -62,70 +66,9 @@ Notes:
   that table, limited to the rows it may see when [row-level security](#row-level-security) is
   enabled. Without **select** on a table, a custom role cannot query that table at all.
 * Ontology tables can be read by every role, including **member**.
-
-## What each role can do with a cube
-
-A [cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`) counts rows per group, also through linked tables. Its rules differ from those of `Pet_agg` and `Pet_groupBy`.
-
-**Row-level security applies:** a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
-
-**The whole cube answers at one role.** That role is your lowest role among every table the query touches: the root, and every table on the path to a column it selects, filters on or orders by. With Viewer on Visits and Aggregator on Clinics, a cube that groups visits by a column of Clinics answers as for Aggregator. A table where you have less than Exists is not in the cube type, so no query reaches it.
-
-**A lookup does not lower that role.** A lookup is a table you can view on every row, that the cube reaches through a ref or ref_array, and that is not the root or a table reached through a refback. Ontology tables are lookups for every schema user. A lookup offers its key, labels and other columns at every role. It stops being a lookup in a query that also uses a table below it that is no lookup.
-
-| What the query uses | Exists | Range | Aggregator | Count | Viewer |
-|---|---|---|---|---|---|
-| `_exists` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `_range { from to }` | – | steps of 10: 10 to 19, 20 to 29, … | ✓ | ✓ | ✓ |
-| `_count` | – | – | null under 10 | exact | exact |
-| `_sum`, `_avg` | – | – | null under 10 values, not of a binned or key column | exact, not of a binned or key column | exact |
-| `orderby` on `_count` | – | – | – | ✓ | ✓ |
-| Group by an enum, boolean, bin, or a column of a lookup | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Group by a key, label or string of a table that is no lookup | – | – | – | – | ✓ |
-| The root's key reached again through a link, or the key of a row reached through a refback | – | – | – | – | ✓ |
-| A group with fewer than 10 roots | left out | left out | left out | shown | shown |
-| A measure on a linked table over fewer than 10 of its rows, 0 included | null | null | null | exact | exact |
-| `search`, and the search operators in a filter | – | – | – | – | ✓ |
-
-At the root itself, only an enum, a boolean, a link, a bin or the year of a date can be a dimension, at every role.
-
-The same group is reported differently per role:
-
-| Roots in the group | Exists: `_exists` | Range: `_range` | Aggregator: `_count` | Count and Viewer: `_count` |
-|---|---|---|---|---|
-| 3 | left out | left out | left out | 3 |
-| 10 | true | 10 to 19 | 10 | 10 |
-| 14 | true | 10 to 19 | 14 | 14 |
-| 27 | true | 20 to 29 | 27 | 27 |
-
-A cube lists only groups that occur in the data. So below Count, a cube without dimensions answers `[]` for 1 to 9 roots.
-
-**Filters below Viewer take a fixed list of operators.** Every other operator is refused, also an operator added in a later release.
-
-| Column kind | Operators |
-|---|---|
-| enum, boolean, and their arrays | `equals`, `not_equals`, `is_null`, `match_any`, `match_all` |
-| link to a lookup | `equals`, `not_equals`, `is_null`, `match_any`, `match_all`; to an ontology also `match_any_including_children`, `match_any_including_parents`, `match_path` |
-| a column of a lookup | any |
-| link to another table | `is_null` |
-| binned number or date | `between`, `not_between` on bin boundaries, `is_null`. A date without `cubeBins` takes year boundaries |
-| any other column | none |
-
-On a link, write these operators with a leading underscore, such as `_is_null` and `_match_any_including_children`.
-
-Below Viewer, `between` on a binned column runs from one bin boundary up to, but not including, the next, and an end may be left open. At Viewer, `between` includes both ends, as in the row query. So the same filter can give a different count at Viewer. A filter on a binned column takes bin boundaries only, so it reveals no more than the bins do.
-
-**Two differences from `_agg` are deliberate.** For a count under 10, Aggregator gets null from a cube and at least 10 from `_agg`. Aggregator and Count get sums and averages from a cube, which `_agg` keeps for Viewer.
-
-**Known leaks, accepted.** The rule of 10 stops a casual reader, not a determined one:
-
-- A total minus the visible groups can reveal the size of a group that was left out.
-- Two cubes that differ in one filter can reveal a count that one of them hides.
-- A table you can view, that each root links to one to one, stands in for the root's key: a filter on its key can single out one root at Count.
-- A lookup can hold the subject itself. With Viewer on Animals and Aggregator on Visits, `Visits_cube { animal { id } }` answers visits per animal, and two cubes that differ in one animal show a fact of that animal.
-
-The floor counts roots, so the root must be the subject you protect. A deployment that protects animals asks from `Animals_cube`, or gives no Viewer on Animals.
-
+* A cube checks each table on its own, with your role in the schema of that table. A label, a
+  dimension, a sum or an average of a linked table needs **viewer** on that table. A count of its rows
+  needs **count**, and so does an ontology column.
 
 ## Custom roles
 
