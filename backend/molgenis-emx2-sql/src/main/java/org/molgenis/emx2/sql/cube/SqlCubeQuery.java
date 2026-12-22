@@ -1,7 +1,5 @@
 package org.molgenis.emx2.sql.cube;
 
-import static org.molgenis.emx2.utils.TypeUtils.convertToPascalCase;
-
 import java.util.List;
 import org.jooq.Record;
 import org.jooq.Select;
@@ -21,10 +19,12 @@ public class SqlCubeQuery extends QueryBean {
 
   private static final Logger logger = LoggerFactory.getLogger(SqlCubeQuery.class);
 
+  private static final String CUBE = "_cube";
+
   private final SqlTableMetadata table;
 
   public SqlCubeQuery(SqlTableMetadata table) {
-    super(table.getTableName() + "_cube");
+    super(table.getTableName() + CUBE);
     this.table = table;
   }
 
@@ -33,7 +33,7 @@ public class SqlCubeQuery extends QueryBean {
     CubeSelection selection = new CubeSelection(table, this);
     Select<Record> cube = cubeSelect(selection);
     List<Record> groups = fetchGroups(cube);
-    return CubeJson.toJson(convertToPascalCase(getSelect().getColumn()), selection.root(), groups);
+    return CubeJson.toJson(table.getIdentifier() + CUBE, selection.root(), groups);
   }
 
   private Select<Record> cubeSelect(CubeSelection selection) {

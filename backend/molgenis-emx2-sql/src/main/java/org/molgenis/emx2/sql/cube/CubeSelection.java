@@ -9,7 +9,6 @@ import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.COUNT;
 import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.EXISTS;
 import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.RANGE;
 import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.SUM;
-import static org.molgenis.emx2.utils.TypeUtils.convertToCamelCase;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,7 +87,7 @@ class CubeSelection {
           "Select at least one field of '" + select.getResultKey() + "' in the cube");
     }
     for (SelectColumn field : select.getSubselect()) {
-      table.addField(resultKey(field), readField(table, field));
+      table.addField(resultKey(metadata, field), readField(table, field));
     }
     if (table.fields().values().stream().anyMatch(Label.class::isInstance)) {
       addGroupKey(table);
@@ -103,8 +102,12 @@ class CubeSelection {
     return parent.isRoot() ? select.getResultKey() : parent.name() + "_" + select.getResultKey();
   }
 
-  private static String resultKey(SelectColumn select) {
-    return select.getAlias() == null ? convertToCamelCase(select.getColumn()) : select.getAlias();
+  private static String resultKey(TableMetadata table, SelectColumn select) {
+    if (select.getAlias() != null) {
+      return select.getAlias();
+    }
+    Column column = table.getColumnByNameIncludingSubclasses(select.getColumn());
+    return column == null ? select.getColumn() : column.getIdentifier();
   }
 
   private void addGroupKey(CubeTable table) {
@@ -145,7 +148,8 @@ class CubeSelection {
         table.addMeasuredColumn(columns.unique(path), column.getName());
       }
       String name = columns.unique(path + "_" + function.name().toLowerCase());
-      result.put(resultKey(selected), new Measure(name, function, column.getName()));
+      result.put(
+          resultKey(table.metadata(), selected), new Measure(name, function, column.getName()));
     }
     return new MeasuredColumns(result);
   }
