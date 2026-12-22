@@ -366,7 +366,6 @@ export function toggleDropTable(
       rootTable.columns = rootTable.columns.filter(
         (column) => column.table !== table.name
       );
-      applyPositions(rootTable);
     }
     toggleDrop(rootTable.subclasses, table);
     if (!rootTable.subclasses.length) {
@@ -398,7 +397,6 @@ export function toggleDropColumn(
   column: IEditorColumn
 ): void {
   toggleDrop(rootTable.columns, column);
-  applyPositions(rootTable);
 }
 
 export function isColumnOwnerDropped(
@@ -471,10 +469,28 @@ export function toggleDrop<T extends { oldName?: string; drop?: boolean }>(
   }
 }
 
-export function applyPositions(rootTable: IEditorTable): void {
-  rootTable.columns.forEach((column, index) => {
-    column.position = index + 1;
-  });
+function isIncreasing(positions: (number | undefined)[]): boolean {
+  return positions.every(
+    (position, index) =>
+      typeof position === "number" &&
+      (index === 0 || position > (positions[index - 1] as number))
+  );
+}
+
+function shiftPositionsFrom(columns: IEditorColumn[], index: number): void {
+  let previous = columns[index - 1]?.position ?? -1;
+  for (let i = index; i < columns.length; i++) {
+    const column = columns[i]!;
+    if (
+      i > index &&
+      typeof column.position === "number" &&
+      column.position > previous
+    ) {
+      return;
+    }
+    column.position = previous + 1;
+    previous = column.position;
+  }
 }
 
 export function insertColumn(
@@ -483,7 +499,7 @@ export function insertColumn(
   column: IEditorColumn
 ): void {
   rootTable.columns.splice(index, 0, column);
-  applyPositions(rootTable);
+  shiftPositionsFrom(rootTable.columns, index);
 }
 
 export function moveColumn(
@@ -494,9 +510,20 @@ export function moveColumn(
   if (toIndex < 0 || toIndex >= rootTable.columns.length) {
     return;
   }
+  const first = Math.min(fromIndex, toIndex);
+  const last = Math.max(fromIndex, toIndex);
+  const positions = rootTable.columns
+    .slice(first, last + 1)
+    .map((column) => column.position);
   const [column] = rootTable.columns.splice(fromIndex, 1);
   rootTable.columns.splice(toIndex, 0, column!);
-  applyPositions(rootTable);
+  if (isIncreasing(positions)) {
+    rootTable.columns
+      .slice(first, last + 1)
+      .forEach((moved, offset) => (moved.position = positions[offset]));
+  } else {
+    shiftPositionsFrom(rootTable.columns, first);
+  }
 }
 
 export function isRequired(column: IEditorColumn): boolean {
@@ -640,7 +667,53 @@ function ancestorNames(rootTable: IEditorTable, tableName: string): string[] {
   return names;
 }
 
-export function toSaveTables(schema: IEditorSchema): IEditorTable[] {
+export function toSaveTables(
+  schema: IEditorSchema,
+  loadedSchema?: IEditorSchema
+): IEditorTable[] {
+  const tables = toAllSaveTables(schema);
+  return loadedSchema
+    ? onlyChanges(tables, toAllSaveTables(loadedSchema))
+    : tables;
+}
+
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, nested) =>
+    nested && typeof nested === "object" && !Array.isArray(nested)
+      ? Object.fromEntries(
+          Object.entries(nested).sort(([a], [b]) => a.localeCompare(b))
+        )
+      : nested
+  );
+}
+
+function onlyChanges(
+  tables: IEditorTable[],
+  loadedTables: IEditorTable[]
+): IEditorTable[] {
+  const loadedByName = new Map(
+    loadedTables.map((table) => [table.name, table])
+  );
+  return tables.flatMap((table) => {
+    const loaded = loadedByName.get(table.oldName ?? table.name);
+    if (!loaded || table.drop) {
+      return [table];
+    }
+    const loadedColumns = new Map(
+      loaded.columns.map((column) => [column.name, stableJson(column)])
+    );
+    const columns = table.columns.filter(
+      (column) =>
+        loadedColumns.get(column.oldName ?? column.name) !== stableJson(column)
+    );
+    const headerChanged =
+      stableJson({ ...table, columns: [] }) !==
+      stableJson({ ...loaded, columns: [] });
+    return headerChanged || columns.length ? [{ ...table, columns }] : [];
+  });
+}
+
+function toAllSaveTables(schema: IEditorSchema): IEditorTable[] {
   const copy = cloneDeep(schema);
   const tableMap: Record<string, IEditorTable> = {};
   copy.tables.forEach((rootTable) => {

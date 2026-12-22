@@ -55,11 +55,14 @@ const swapAnimationMs = computed(() =>
   props.table.columns.length > MAX_ANIMATED_COLUMNS ? 0 : SWAP_ANIMATION_MS
 );
 
-function columnKey(column: IEditorColumn): number {
+function columnKey(column: IEditorColumn): string {
+  if (column.oldName !== undefined) {
+    return `saved:${column.oldName}`;
+  }
   if (!columnKeys.has(column)) {
     columnKeys.set(column, nextColumnKey++);
   }
-  return columnKeys.get(column)!;
+  return `new:${columnKeys.get(column)}`;
 }
 
 function onColumnsChanged(event: IColumnMovedEvent) {

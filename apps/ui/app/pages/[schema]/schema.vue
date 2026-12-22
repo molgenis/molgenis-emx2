@@ -195,7 +195,7 @@ async function save() {
       method: "POST",
       body: {
         query: SAVE_SCHEMA_MUTATION,
-        variables: { tables: toSaveTables(schema.value) },
+        variables: { tables: toSaveTables(schema.value, loadedSchema.value) },
       },
     });
     await refresh();
@@ -267,7 +267,7 @@ onBeforeRouteLeave(
               label="Add ontology"
               @click="openTableModal({ kind: 'ontology' })"
             />
-            <div role="status" class="grow min-w-0">
+            <div role="status" class="grow min-w-0 min-h-12">
               <Message v-if="saveError" id="schema-save-error" invalid>
                 <span class="grow ml-2">{{ saveError }}</span>
               </Message>
@@ -280,6 +280,7 @@ onBeforeRouteLeave(
                 <span class="grow ml-2">{{ saveSuccess }}</span>
                 <Button
                   id="schema-save-success-dismiss"
+                  class="-my-1"
                   type="inline"
                   size="tiny"
                   icon="cross"
