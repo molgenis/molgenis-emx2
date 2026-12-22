@@ -128,3 +128,4 @@ testUMC,"Principal Investigator,Primary contact",leader,Rob,Boss,Rob Boss,,,,,tu
 TestDataSourceID,Primary contact,,Rob,Boss,Rob Boss,,,,,rob.boss@email.eu,,,,,,
 TestDatabank1,Project manager,,Rob,Boss,Rob Boss,,,prof. dr.,,rob.boss@email.org,,,,,,false
 TestDatabank2,Project manager,,Test,Data,Test Data,,,,,testdata@data.nl,,,,,,false
+molgeniscatalogue,Principal Investigator,,Rob,Boss,Rob Boss,,R,dr.,,rob.boss@email.eu,0000-0033-1119-366,https://en.wikipedia.org/wiki/Rob_Boss,,,Painting,

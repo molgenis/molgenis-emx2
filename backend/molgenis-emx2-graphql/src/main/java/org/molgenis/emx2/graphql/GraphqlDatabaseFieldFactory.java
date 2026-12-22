@@ -202,16 +202,7 @@ public class GraphqlDatabaseFieldFactory {
                 return List.of(taskService.getTask(id));
               }
 
-              GraphqlSessionHandlerInterface sessionHandler =
-                  dataFetchingEnvironment
-                      .getGraphQlContext()
-                      .get(GraphqlSessionHandlerInterface.class);
-
-              boolean isAdmin =
-                  Optional.ofNullable(database.getUser(sessionHandler.getCurrentUser()))
-                      .map(User::isAdmin)
-                      .orElse(false);
-              if (isAdmin) {
+              if (database.isAdmin()) {
                 return taskService.listTasks();
               }
 
