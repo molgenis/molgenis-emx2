@@ -53,6 +53,17 @@ Set a custom logo in the main menu with the optional logoURL setting
 - key: ```logoURL```
 - value: a string containing logo location
 
+A light logo can be hard to see on the light menu, and a dark logo on the dark menu.
+Set a second logo for the dark theme with the optional logoURLDark setting.
+When the dark theme is on, this logo is shown instead of the one in logoURL.
+It is only used when logoURL is also set.
+
+- key: ```logoURLDark```
+- value: a string containing the location of the logo for the dark theme
+
+Set both logos for the whole database, or both for one schema: a schema that sets logoURL shows its own logos, and never the dark logo of the database.
+In the settings app, the theme tab shows a preview of the logos on the light and the dark menu.
+
 ## Members
 
 ## Layout
