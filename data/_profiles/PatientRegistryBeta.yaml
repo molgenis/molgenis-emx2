@@ -9,5 +9,5 @@ demoData: _demodata/applications/patient_registry, _demodata/applications/patien
 # special options
 #setViewPermission: anonymous
 ontologiesToFixedSchema: CatalogueOntologies
-#setFixedSchemaViewPermission: anonymous
+setFixedSchemaViewPermission: anonymous
 additionalFixedSchemaModel: _models/specific/CatalogueOntologies
