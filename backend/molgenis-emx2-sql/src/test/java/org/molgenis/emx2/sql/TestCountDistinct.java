@@ -17,9 +17,11 @@ import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.ColumnType.STRING_ARRAY;
 import static org.molgenis.emx2.FilterBean.and;
 import static org.molgenis.emx2.FilterBean.f;
+import static org.molgenis.emx2.FilterBean.not;
 import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.FilterBean.referencedBy;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.IS_NULL;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -28,6 +30,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.jooq.conf.ParamType;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
@@ -453,12 +456,78 @@ class TestCountDistinct {
   @Test
   void showsRangeOneAgeGroupOfTenForThreePatients() {
     Schema range = as(Privileges.RANGE.toString());
+    Filter threeAgesAmongTen =
+        f(ID, EQUALS, "p01", "p02", "p03", "p06", "p07", "p08", "p09", "p10", "p11", "p12");
     assertEquals(
         Map.of("40", 10),
         range
             .query(PATIENTS)
-            .where(f(ID, EQUALS, "p01", "p02", "p03"))
+            .where(threeAgesAmongTen)
             .countDistinctPer(new CountGroup(List.of(BIRTH_DATE), Map.of(), 10), COUNT));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "Count, COUNT, 7, 2, 3",
+    "Aggregator, COUNT, 0, 0, 10",
+    "Range, COUNT, 0, 0, 10",
+    "Viewer, AGGREGATOR, 0, 0, 10",
+    "Viewer, RANGE, 0, 0, 10"
+  })
+  void givesNoValuesBelowCountWhenFewerThanTenRowsMatch(
+      String role, AggregateLevel atMost, int female, int male, int maleOfTen) {
+    Schema schema = as(role);
+    CountGroup gender = new CountGroup(List.of(GENDER), Map.of(), null);
+    Map<String, Integer> ofNine = female == 0 ? Map.of() : Map.of(FEMALE, female, MALE, male);
+    Map<String, Integer> ofTen =
+        female == 0 ? Map.of(FEMALE, 10, MALE, maleOfTen) : Map.of(FEMALE, 7, MALE, maleOfTen);
+    assertAll(
+        () ->
+            assertEquals(
+                ofNine,
+                schema.query(PATIENTS).where(patients(5, 13)).countDistinctPer(gender, atMost)),
+        () ->
+            assertEquals(
+                ofTen,
+                schema.query(PATIENTS).where(patients(5, 14)).countDistinctPer(gender, atMost)));
+  }
+
+  private static Filter patients(int first, int last) {
+    return f(
+        ID,
+        EQUALS,
+        IntStream.rangeClosed(first, last).mapToObj("p%02d"::formatted).toArray(Object[]::new));
+  }
+
+  @Test
+  void countsRowsWithoutAValueAmongTheTenThatMustMatch() {
+    CountGroup ages = new CountGroup(List.of(BIRTH_DATE), Map.of(), 10);
+    Schema range = as(Privileges.RANGE.toString());
+    assertEquals(
+        Map.of("40", 10),
+        range.query(PATIENTS).where(patients(1, 10)).countDistinctPer(ages, COUNT));
+  }
+
+  @Test
+  void givesNoValuesForFewRowsWhenAPathTableLowersTheLevel() {
+    CountGroup diagnosis = new CountGroup(DIAGNOSIS_PATH, Map.of(), null);
+    CountGroup gender = new CountGroup(List.of(GENDER), Map.of(), null);
+    Schema patientsOnly = as("Select" + PATIENTS);
+    assertAll(
+        () ->
+            assertEquals(
+                Map.of(),
+                patientsOnly
+                    .query(PATIENTS)
+                    .where(patients(1, 9))
+                    .countDistinctPer(diagnosis, COUNT)),
+        () ->
+            assertEquals(
+                Map.of(FEMALE, 9),
+                patientsOnly
+                    .query(PATIENTS)
+                    .where(patients(1, 9))
+                    .countDistinctPer(gender, COUNT)));
   }
 
   @ParameterizedTest
@@ -567,6 +636,22 @@ class TestCountDistinct {
             assertEquals(
                 "{\"Patients\": [{\"id\": \"p02\"}, {\"id\": \"p03\"}]}",
                 schema().query(PATIENTS).select(s(ID)).where(donors).orderBy(ID).retrieveJSON()));
+  }
+
+  @Test
+  void selectsTheRowsThatDoNotMatchAFilterOnAnyRoute() {
+    Filter undiagnosed = not(f(OBSERVATIONS_COLUMN, f(DIAGNOSES_COLUMN, f(CODE, IS_NULL, false))));
+    assertAll(
+        () -> assertEquals(11, count(PATIENTS, undiagnosed)),
+        () ->
+            assertEquals(
+                List.of("p05", "p06"),
+                ids(PATIENTS, and(undiagnosed, f(ID, EQUALS, "p01", "p05", "p06")))),
+        () -> assertEquals(3, count(OBSERVATIONS, f(SUBJECTS, not(f(ID, EQUALS, "p01"))))),
+        () ->
+            assertEquals(
+                List.of("o3", "o4", "o5"),
+                ids(OBSERVATIONS, f(SUBJECTS, not(f(ID, EQUALS, "p01"))))));
   }
 
   private static List<String> ids(String tableName, Filter filter) {

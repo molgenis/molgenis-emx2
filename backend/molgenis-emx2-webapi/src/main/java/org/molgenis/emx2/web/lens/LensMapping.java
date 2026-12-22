@@ -1,0 +1,263 @@
+package org.molgenis.emx2.web.lens;
+
+import static java.util.Objects.requireNonNullElse;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import io.javalin.http.ForbiddenResponse;
+import io.javalin.http.InternalServerErrorResponse;
+import io.javalin.http.NotFoundResponse;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import javax.annotation.Nullable;
+import org.molgenis.emx2.Column;
+import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.TableMetadata;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** The setting lens_config of a schema, checked against the metadata that the caller can see */
+record LensMapping(
+    Map<String, Block> blocks,
+    String patientBlock,
+    Map<String, Key> filters,
+    Map<String, Key> stratifiers) {
+
+  static final String SETTING = "lens_config";
+  private static final Logger logger = LoggerFactory.getLogger(LensMapping.class);
+  private static final ObjectMapper YAML =
+      new ObjectMapper(new YAMLFactory())
+          .enable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+          .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+
+  record Block(
+      String table,
+      @Nullable String patient,
+      Map<String, Definition> filters,
+      Map<String, Definition> stratifiers) {
+    Block {
+      filters = requireNonNullElse(filters, Map.of());
+      stratifiers = requireNonNullElse(stratifiers, Map.of());
+    }
+  }
+
+  record Definition(
+      String path,
+      @Nullable String type,
+      @Nullable Map<String, String> columns,
+      @Nullable Map<String, List<String>> values,
+      @Nullable Integer groupSize) {}
+
+  /** A filter or stratifier, with the tables and the last column that its path reads */
+  record Key(
+      String name,
+      String block,
+      Definition definition,
+      List<String> path,
+      List<TableMetadata> tables,
+      Column end,
+      Map<String, List<String>> values) {}
+
+  static LensMapping read(Schema schema) {
+    Map<String, Block> blocks = parse(schema);
+    List<String> patientBlocks =
+        blocks.keySet().stream().filter(name -> blocks.get(name).patient() == null).toList();
+    if (patientBlocks.size() != 1) {
+      throw wrong("exactly one block must have no 'patient' column, found " + patientBlocks);
+    }
+    String patientBlock = patientBlocks.getFirst();
+    TableMetadata patients = blockTable(schema, patientBlock, blocks.get(patientBlock));
+    Map<String, Key> filters = new LinkedHashMap<>();
+    Map<String, Key> stratifiers = new LinkedHashMap<>();
+    blocks.forEach(
+        (name, block) -> {
+          TableMetadata table = blockTable(schema, name, block);
+          if (block.patient() != null) {
+            checkPatientColumn(name, table, block.patient(), patients);
+          }
+          block
+              .filters()
+              .forEach(
+                  (key, definition) ->
+                      add(
+                          filters,
+                          resolve(key, name, table, definition, valuesOf(block, key, definition))));
+          block
+              .stratifiers()
+              .forEach(
+                  (key, definition) ->
+                      add(
+                          stratifiers,
+                          resolve(key, name, table, definition, valuesOf(block, key, definition))));
+        });
+    return new LensMapping(blocks, patientBlock, filters, stratifiers);
+  }
+
+  private static Map<String, Block> parse(Schema schema) {
+    String yaml = schema.getMetadata().getSetting(SETTING);
+    if (yaml == null || yaml.isBlank()) {
+      throw new NotFoundResponse("Schema " + schema.getName() + " has no setting " + SETTING);
+    }
+    try {
+      Map<String, Block> blocks = YAML.readValue(yaml, new TypeReference<Map<String, Block>>() {});
+      if (blocks == null || blocks.containsValue(null)) {
+        throw wrong("cannot be read: a block is empty");
+      }
+      return blocks;
+    } catch (JsonProcessingException e) {
+      logger.debug("Cannot read {}", SETTING, e);
+      throw wrong("cannot be read" + reason(e));
+    }
+  }
+
+  /** Jackson names Java classes in the message of a value of the wrong shape, so name its place */
+  private static String reason(JsonProcessingException exception) {
+    if (exception.getCause() instanceof JsonProcessingException cause) {
+      return ": " + cause.getOriginalMessage();
+    }
+    if (exception instanceof JsonMappingException mapping) {
+      return " at '"
+          + mapping.getPath().stream()
+              .map(JsonMappingException.Reference::getFieldName)
+              .filter(Objects::nonNull)
+              .collect(Collectors.joining("."))
+          + "'";
+    }
+    return ": " + exception.getOriginalMessage();
+  }
+
+  private static TableMetadata blockTable(Schema schema, String name, Block block) {
+    TableMetadata table =
+        block.table() == null ? null : schema.getMetadata().getTableMetadata(block.table());
+    if (table == null) {
+      throw wrong("block '" + name + "' names unknown table '" + block.table() + "'");
+    }
+    return table;
+  }
+
+  private static void checkPatientColumn(
+      String block, TableMetadata table, String columnName, TableMetadata patients) {
+    Column column = table.getColumnByNameIncludingSubclasses(columnName);
+    if (column == null
+        || !(column.isRef() || column.isRefArray())
+        || !isSameTable(refTable(column).getRootTable(), patients.getRootTable())) {
+      throw wrong(
+          "block '"
+              + block
+              + "': column '"
+              + columnName
+              + "' does not point to table '"
+              + patients.getTableName()
+              + "'");
+    }
+  }
+
+  private static boolean isSameTable(TableMetadata one, TableMetadata other) {
+    return one.getSchemaName().equals(other.getSchemaName())
+        && one.getTableName().equals(other.getTableName());
+  }
+
+  @Nullable
+  private static Map<String, List<String>> valuesOf(
+      Block block, String key, @Nullable Definition definition) {
+    if (definition != null && definition.values() != null) {
+      return definition.values();
+    }
+    Definition filter = block.filters().get(key);
+    return filter == null ? null : filter.values();
+  }
+
+  private static void add(Map<String, Key> keys, Key key) {
+    if (keys.put(key.name(), key) != null) {
+      throw wrong("key '" + key.name() + "' is used twice");
+    }
+  }
+
+  private static Key resolve(
+      String name,
+      String block,
+      TableMetadata table,
+      Definition definition,
+      @Nullable Map<String, List<String>> values) {
+    if (definition == null || definition.path() == null) {
+      throw wrong("key '" + name + "' has no path");
+    }
+    Map<String, List<String>> terms = requireNonNullElse(values, Map.of());
+    terms.forEach(
+        (code, listed) -> {
+          if (listed == null || listed.isEmpty()) {
+            throw wrong("key '" + name + "': code '" + code + "' lists no term");
+          }
+        });
+    String where = "key '" + name + "', path '" + definition.path() + "': ";
+    List<String> path = List.of(definition.path().split("\\.", -1));
+    List<TableMetadata> tables = new ArrayList<>(List.of(table));
+    TableMetadata current = table;
+    Column column = null;
+    for (String step : path) {
+      if (column != null) {
+        if (!column.isReference()) {
+          throw wrong(where + "cannot continue after column '" + column.getName() + "'");
+        }
+        current = refTable(column);
+        tables.add(current);
+      }
+      column = current.getColumnByNameIncludingSubclasses(step);
+      if (column == null) {
+        throw wrong(where + "unknown column '" + step + "'");
+      }
+      if (isDeclaredBySeveralTables(current, step)) {
+        throw wrong(where + "more than one table has a column '" + step + "'");
+      }
+      tables.add(column.getTable());
+    }
+    if (definition.type() == null && !hasSingleValue(column)) {
+      throw wrong(where + "does not end in a column with a single value");
+    }
+    return new Key(name, block, definition, path, tables, column, terms);
+  }
+
+  private static boolean isDeclaredBySeveralTables(TableMetadata table, String columnName) {
+    return table.getColumnsIncludingSubclasses().stream()
+            .filter(column -> column.getName().equals(columnName))
+            .map(Column::getTableName)
+            .distinct()
+            .count()
+        > 1;
+  }
+
+  private static boolean hasSingleValue(Column column) {
+    if (column.isRefback() || column.isFile() || column.isHeading()) {
+      return false;
+    }
+    if (!column.isReference()) {
+      return true;
+    }
+    refTable(column);
+    return column.isOntology() || column.getReferences().size() == 1;
+  }
+
+  private static TableMetadata refTable(Column column) {
+    try {
+      return column.getRefTable();
+    } catch (MolgenisException e) {
+      logger.debug("No access to the table that column {} points to", column.getName(), e);
+      throw new ForbiddenResponse(
+          "You need a role on schema " + column.getRefSchemaName() + " to query this schema");
+    }
+  }
+
+  private static InternalServerErrorResponse wrong(String reason) {
+    return new InternalServerErrorResponse(SETTING + ": " + reason);
+  }
+}

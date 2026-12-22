@@ -33,6 +33,10 @@ public class FilterBean implements Filter {
     return new ReferencedByFilter(table, refColumn, filters);
   }
 
+  public static Filter not(Filter... filters) {
+    return new NotFilter(filters);
+  }
+
   public static Filter f(String columnName, Filter... filters) {
     return new FilterBean(columnName, filters);
   }

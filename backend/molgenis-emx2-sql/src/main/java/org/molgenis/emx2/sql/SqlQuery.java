@@ -51,6 +51,8 @@ public class SqlQuery extends QueryBean {
   private static final String BETWEEN_ERROR_MESSAGE =
       "Operator BETWEEEN a AND b expects even number of parameters to define each pair of a,b. Found: %s";
   private static final String REFERRING = "referring";
+  private static final String NEGATED = "negated";
+  private static final int INDEXED_KEY_LIMIT = 100;
 
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
@@ -487,6 +489,8 @@ public class SqlQuery extends QueryBean {
         if (f instanceof ReferencedByFilter referencedBy) {
           conditions.add(
               referencedByCondition(table, table.getPrimaryKeyFields(), referencedBy, subAlias));
+        } else if (f instanceof NotFilter not) {
+          conditions.add(notCondition(table, table.getPrimaryKeyFields(), not, subAlias));
         } else if (f.getOperator() != null) {
           conditions.add(
               jsonFilterQueryConditions(table, column, tableAlias, subAlias, searchTerms, f));
@@ -983,7 +987,7 @@ public class SqlQuery extends QueryBean {
     // filter based joins
     if (filters != null) {
       for (Filter filter : filters.getSubfilters()) {
-        if (filter instanceof ReferencedByFilter) {
+        if (filter instanceof ReferencedByFilter || filter instanceof NotFilter) {
           continue;
         }
         if (OR.equals(filter.getOperator()) || AND.equals(filter.getOperator())) {
@@ -1200,13 +1204,25 @@ public class SqlQuery extends QueryBean {
     }
   }
 
+  private List<Field<?>> aliasedKey(TableMetadata table, String tableAlias) {
+    List<Field<?>> key = new ArrayList<>();
+    table
+        .getPrimaryKeyFields()
+        .forEach(part -> key.add(field(name(alias(tableAlias), part.getName()))));
+    return key;
+  }
+
+  private Condition notCondition(
+      SqlTableMetadata table, List<Field<?>> key, NotFilter filter, String alias) {
+    return row(key).notIn(jsonFilterQuery(table, null, alias, alias, filter, new String[0]));
+  }
+
   private Condition whereConditionsFilter(TableMetadata table, String tableAlias, Filter filters) {
     if (filters instanceof ReferencedByFilter referencedBy) {
-      List<Field<?>> key = new ArrayList<>();
-      table
-          .getPrimaryKeyFields()
-          .forEach(part -> key.add(field(name(alias(tableAlias), part.getName()))));
-      return referencedByCondition(table, key, referencedBy, REFERRING);
+      return referencedByCondition(table, aliasedKey(table, tableAlias), referencedBy, REFERRING);
+    }
+    if (filters instanceof NotFilter not) {
+      return notCondition((SqlTableMetadata) table, aliasedKey(table, tableAlias), not, NEGATED);
     }
     List<Condition> conditions = new ArrayList<>();
     if (OR.equals(filters.getOperator())) {
@@ -1691,7 +1707,7 @@ public class SqlQuery extends QueryBean {
     if (c.isRefArray()) {
       // if not composite it is simple array overlap
       if (c.getReferences().size() == 1) {
-        return condition("{0} && ARRAY({1})", name(c.getName()), subQuery);
+        return refArrayHoldsAny(c, subQuery);
       } else {
         // otherwise exists(unnest(ref_array) natural join (filterQuery))
         List<Field<?>> unnest =
@@ -1714,6 +1730,24 @@ public class SqlQuery extends QueryBean {
       List<Field> refs = c.getReferences().stream().map(Reference::getJooqField).toList();
       return row(refs).in(subQuery);
     }
+  }
+
+  /**
+   * Array overlap can use the index on the column, but compares each element with each key: it
+   * takes seconds for thousands of keys. The other branch hashes the keys, but only while the
+   * {@code in} stands in the select list, where it is not turned into a join.
+   */
+  private static Condition refArrayHoldsAny(Column column, Select subQuery) {
+    Field<Object[]> array = field(name(column.getName()), Object[].class);
+    Field<Object> element = field(name("ref_array_element", "element"));
+    Field<Integer> keysUpToLimit =
+        field(selectCount().from(DSL.select().from(subQuery).limit(INDEXED_KEY_LIMIT + 1)));
+    Field<Boolean> overlaps = field(condition("{0} && array({1})", array, subQuery));
+    Field<Boolean> holdsElement =
+        field(
+            DSL.select(boolOr(element.in(subQuery)))
+                .from(unnest(array).as("ref_array_element", "element")));
+    return condition(when(keysUpToLimit.le(INDEXED_KEY_LIMIT), overlaps).otherwise(holdsElement));
   }
 
   /** Rows whose {@code key} is held by {@code refColumn} in a row that {@code subQuery} selects */

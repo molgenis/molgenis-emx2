@@ -26,6 +26,7 @@ import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.URIUtils;
 import org.molgenis.emx2.web.controllers.MetricsController;
 import org.molgenis.emx2.web.controllers.OIDCController;
+import org.molgenis.emx2.web.lens.LensApi;
 import org.molgenis.emx2.web.matomo.MatomoTrackingService;
 import org.molgenis.emx2.web.util.SchemaMenu;
 import org.slf4j.Logger;
@@ -144,6 +145,7 @@ public class MolgenisWebservice {
     RDFApi.create(app);
     BeaconApi.create(app);
     CafeVariomeApi.create(app);
+    LensApi.create(app);
     BootstrapThemeService.create(app);
     ProfilesApi.create(app);
     AnalyticsApi.create(app);

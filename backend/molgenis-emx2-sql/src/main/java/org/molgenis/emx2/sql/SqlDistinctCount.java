@@ -80,7 +80,7 @@ final class SqlDistinctCount {
       throw new MolgenisException(SqlQuery.QUERY_FAILED + "path to group by is empty");
     }
     List<TableMetadata> tables = new ArrayList<>(List.of(table));
-    Table<?> joined = filteredRows(table, List.of(asterisk())).asTable(COUNT_ROWS);
+    Table<?> joined = table(name(COUNT_ROWS));
     TableMetadata current = table;
     String currentAlias = COUNT_ROWS;
     for (int step = 0; step < path.size() - 1; step++) {
@@ -107,9 +107,18 @@ final class SqlDistinctCount {
               .on(trueCondition());
       value = field(name(COUNT_ELEMENTS, COUNT_VALUE));
     }
-    Field<Integer> count = SqlQuery.getCountField(lowestLevel(ofQueried, tables));
+    AggregateLevel level = lowestLevel(ofQueried, tables);
     Field<String> text = valueText(value, column, group.yearsPerGroup());
-    return countPerLabel(table, joined, text, group.labels(), count);
+    return countPerLabel(
+        table, joined, text, group.labels(), SqlQuery.getCountField(level), enoughRows(level));
+  }
+
+  private static Condition enoughRows(AggregateLevel level) {
+    if (level.isAtLeast(AggregateLevel.COUNT)) {
+      return noCondition();
+    }
+    return exists(
+        selectOne().from(table(name(COUNT_ROWS))).offset(SqlQuery.AGGREGATE_COUNT_THRESHOLD - 1));
   }
 
   private Table<?> joinStep(Table<?> joined, Column column, String fromAlias, int step) {
@@ -166,7 +175,8 @@ final class SqlDistinctCount {
       Table<?> joined,
       Field<String> text,
       Map<String, String> labels,
-      Field<Integer> count) {
+      Field<Integer> count,
+      Condition enough) {
     List<Field<?>> rowKeys = new ArrayList<>();
     List<Field<?>> keys = new ArrayList<>();
     List<Field<?>> pairKeys = new ArrayList<>();
@@ -187,15 +197,18 @@ final class SqlDistinctCount {
     Condition counted =
         pairValue.isNotNull().or(field(name(COUNT_PAIRS, COUNT_VALUES), Integer.class).eq(0));
 
+    // the check for enough rows reads the filtered rows again: a second reference makes it one scan
     return table
         .getJooq()
+        .with(COUNT_ROWS)
+        .as(filteredRows(table, List.of(asterisk())))
         .select(label, count)
         .from(
             selectDistinct(labelled)
                 .from(select(pairs).from(joined).asTable(COUNT_PAIRS))
                 .where(counted)
                 .asTable(COUNT_LABELLED))
-        .where(label.isNotNull())
+        .where(label.isNotNull().and(enough))
         .groupBy(label)
         .orderBy(label);
   }
