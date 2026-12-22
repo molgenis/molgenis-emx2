@@ -26,10 +26,12 @@
   }
 
   /* Switches text buttons and neutral icons to the theme's contrast colour,
-     for content on the light content surface (forms, modals) in themes whose
-     default colours are meant for the page background. */
+     and inline buttons to the outline button colour, for content on the light
+     content surface (content blocks, forms, modals) in themes whose default
+     colours are meant for the page background. */
   .surface-content {
     --text-color-button-text: var(--text-color-title-contrast);
+    --text-color-button-inline: var(--text-color-button-outline);
     --text-color-icon-neutral: var(--text-color-title-contrast);
   }
 
