@@ -66,7 +66,7 @@ class CubeSqlBuilder {
     this.elements = selection.uniqueTableAlias("elements");
     for (SelectedTable table : base.withLinkedTables()) {
       if (table != base && !table.aggregates().isEmpty()) {
-        aggregatedTables.put(table, selection.uniqueTableAlias(table.name() + "_counts"));
+        aggregatedTables.put(table, selection.uniqueTableAlias(table.name() + "_aggregates"));
       }
     }
   }
@@ -80,7 +80,7 @@ class CubeSqlBuilder {
     SelectQuery<Record> cube =
         jooq.with(ctes)
             .select(resultFields())
-            .from(labelJoins(countJoins(table(groups))))
+            .from(labelJoins(aggregateJoins(table(groups))))
             .orderBy(orderFields())
             .getQuery();
     if (selection.limit() > 0) {
@@ -287,15 +287,15 @@ class CubeSqlBuilder {
     return result;
   }
 
-  private Table<?> countJoins(Table<?> answer) {
+  private Table<?> aggregateJoins(Table<?> answer) {
     Table<?> result = answer;
-    for (Name counts : aggregatedTables.values()) {
-      result = result.leftJoin(table(counts)).on(sameGroup(counts));
+    for (Name aggregates : aggregatedTables.values()) {
+      result = result.leftJoin(table(aggregates)).on(sameGroup(aggregates));
     }
     return result;
   }
 
-  private Condition sameGroup(Name counts) {
+  private Condition sameGroup(Name aggregates) {
     if (!base.hasDimensions()) {
       return trueCondition();
     }
@@ -303,7 +303,7 @@ class CubeSqlBuilder {
     return condition(
         "cast(row({0}) as record) = cast(row({1}) as record)",
         list(fieldsFrom(groups, base.groupingColumns())),
-        list(fieldsFrom(counts, base.groupingColumns())));
+        list(fieldsFrom(aggregates, base.groupingColumns())));
   }
 
   private Table<?> labelJoins(Table<?> answer) {
@@ -328,7 +328,7 @@ class CubeSqlBuilder {
         (aggregated, alias) ->
             aggregated
                 .aggregates()
-                .forEach(aggregate -> result.add(sharedAggregate(alias, aggregate))));
+                .forEach(aggregate -> result.add(linkedAggregate(alias, aggregate))));
     for (SelectedTable table : base.withLinkedTables()) {
       for (SelectedField selected : table.fields().values()) {
         if (selected instanceof SelectedLabel label) {
@@ -340,8 +340,8 @@ class CubeSqlBuilder {
     return result;
   }
 
-  private static Field<?> sharedAggregate(Name counts, SelectedAggregate aggregate) {
-    Field<?> value = field(counts.append(aggregate.alias()));
+  private static Field<?> linkedAggregate(Name aggregates, SelectedAggregate aggregate) {
+    Field<?> value = field(aggregates.append(aggregate.alias()));
     return (aggregate.isRowCount() ? coalesce(value, inline(0L)) : value).as(aggregate.alias());
   }
 

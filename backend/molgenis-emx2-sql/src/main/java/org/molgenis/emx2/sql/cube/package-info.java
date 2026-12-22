@@ -12,8 +12,8 @@
  *   <li><b>List table</b>: a row can lead to many rows, {@code samples}, through a refback or an
  *       array of refs. It gets its own CTE, so that its rows do not multiply the base rows. An
  *       array of plain values is not a list table but a dimension.
- *   <li><b>Path</b>: the linked tables between the base table and a field. Paths that share a table
- *       share its CTE.
+ *   <li><b>Path</b>: the linked tables between the base table and a field. Dimensions whose paths
+ *       share a list table share its CTE.
  * </ul>
  *
  * <p>Fields:
