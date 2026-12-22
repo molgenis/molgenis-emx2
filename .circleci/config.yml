@@ -35,7 +35,7 @@ definitions:
   test_config: &test_config
     docker:
     - image: molgenis/ci-build:1.7.0
-    - image: postgres:15-alpine
+    - image: postgres:18-alpine
       environment:
         POSTGRES_USER: postgres
         POSTGRES_PASSWORD: postgres
@@ -267,7 +267,7 @@ jobs:
   test-e2e:
     docker:
     - image: cimg/openjdk:21.0.12-browsers
-    - image: postgres:15-alpine
+    - image: postgres:18-alpine
       environment:
         POSTGRES_USER: postgres
         POSTGRES_PASSWORD: postgres

@@ -16,7 +16,7 @@ import org.molgenis.emx2.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-class SqlTableMetadata extends TableMetadata {
+public class SqlTableMetadata extends TableMetadata {
   private static Logger logger = LoggerFactory.getLogger(SqlTableMetadata.class);
 
   SqlTableMetadata(SqlSchemaMetadata schema, TableMetadata metadata) {
@@ -294,6 +294,10 @@ class SqlTableMetadata extends TableMetadata {
     tm.columns.remove(columnName);
     // add the new
     tm.columns.put(column.getName(), newColumn);
+    boolean renamed = !columnName.equals(column.getName());
+    if (renamed && tm.renameColumnInIndexes(columnName, column.getName())) {
+      MetadataUtils.saveTableMetadata(tm.getJooq(), tm);
+    }
 
     // if changing 'ref' then check if not refBack exists
     Column referenceRefBack = oldColumn.getReferenceRefback();
@@ -349,6 +353,14 @@ class SqlTableMetadata extends TableMetadata {
 
     executeRemoveColumn(jooq, column);
     tm.columns.remove(column.getName());
+    for (String entry : tm.removeColumnFromIndexes(column.getName())) {
+      logger.info(
+          "removed indexes entry '{}' of table {} because column '{}' was dropped",
+          entry,
+          tableName,
+          column.getName());
+      MetadataUtils.saveTableMetadata(jooq, tm);
+    }
     updateSearchIndexTriggerFunction(jooq, tm, tableName);
     return tm;
   }

@@ -131,8 +131,9 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
     PostgresVersion version = PostgresVersion.fromDslContext(jooq);
     if (!version.isSupported()) {
       logger.warn(
-          "Unsupported PostgreSQL database version: {}, only PostgreSQL version 15 is supported",
-          version);
+          "Unsupported PostgreSQL database version: {}, only PostgreSQL version {} is supported",
+          version,
+          PostgresVersion.SUPPORTED_VERSION);
     }
   }
 
@@ -154,6 +155,11 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setJdbcUrl(url);
       dataSource.setUsername(postgresUser);
       dataSource.setPassword(pass);
+      dataSource.setConnectionInitSql(
+          "DO $$ BEGIN IF current_setting('server_version_num')::int < 160000 THEN"
+              + " RAISE EXCEPTION 'MOLGENIS needs PostgreSQL 18, this server runs PostgreSQL %',"
+              + " current_setting('server_version'); END IF; END $$;"
+              + " SET createrole_self_grant = 'set, inherit'");
 
       source = dataSource;
     }

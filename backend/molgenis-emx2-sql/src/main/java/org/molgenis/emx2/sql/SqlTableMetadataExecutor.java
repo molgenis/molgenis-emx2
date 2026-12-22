@@ -9,18 +9,20 @@ import static org.molgenis.emx2.sql.MetadataUtils.saveColumnMetadata;
 import static org.molgenis.emx2.sql.SqlColumnExecutor.*;
 import static org.molgenis.emx2.utils.ColumnSort.sortColumnsByDependency;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.Table;
+import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
 import org.molgenis.emx2.*;
 
 final class SqlTableMetadataExecutor {
 
   public static final String MG_TABLECLASS_UPDATE = "_MG_TABLECLASS_UPDATE";
+  private static final String INDEX_MARKER = "_INDEX";
 
   private SqlTableMetadataExecutor() {}
 
@@ -93,6 +95,8 @@ final class SqlTableMetadataExecutor {
       executeAddMetaColumns(table);
     }
 
+    executeSyncIndexes(jooq, table);
+
     if (ChangeLogUtils.isChangeSchema(
         table.getSchema().getSchemaMetadataProvider(), table.getSchemaName())) {
       // setup trigger processing function
@@ -102,6 +106,72 @@ final class SqlTableMetadataExecutor {
       // set audit trigger, logs insert, update and delete actions on table
       jooq.execute(ChangeLogUtils.buildAuditTrigger(table.getSchemaName(), table.getTableName()));
     }
+  }
+
+  /**
+   * Makes the declared indexes of the table match its indexes property. An index whose columns
+   * match an entry stays; the others are dropped or created, under the long-job timeout.
+   */
+  static void executeSyncIndexes(DSLContext jooq, TableMetadata table) {
+    DSLContext longJobs =
+        jooq.configuration()
+            .derive(
+                new Settings()
+                    .withQueryTimeout(Migrations.MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS))
+            .dsl();
+    Map<String, List<String>> existing = existingDeclaredIndexes(jooq, table);
+    Set<String> kept = new HashSet<>();
+    List<List<String>> missing = new ArrayList<>();
+    for (List<String> columns :
+        table.getIndexEntries().stream().map(table::getIndexDatabaseColumns).distinct().toList()) {
+      Optional<String> match =
+          existing.entrySet().stream()
+              .filter(entry -> !kept.contains(entry.getKey()) && entry.getValue().equals(columns))
+              .map(Map.Entry::getKey)
+              .findFirst();
+      if (match.isPresent()) {
+        kept.add(match.get());
+      } else {
+        missing.add(columns);
+      }
+    }
+    existing.keySet().stream()
+        .filter(indexName -> !kept.contains(indexName))
+        .forEach(
+            indexName -> jooq.execute("DROP INDEX {0}", name(table.getSchemaName(), indexName)));
+    int next = 1;
+    for (List<String> columns : missing) {
+      String indexName = table.getTableName() + "_" + next + INDEX_MARKER;
+      while (kept.contains(indexName)) {
+        next++;
+        indexName = table.getTableName() + "_" + next + INDEX_MARKER;
+      }
+      longJobs.execute(
+          "CREATE INDEX {0} ON {1} ({2})",
+          name(indexName), table.getJooqTable(), list(columns.stream().map(DSL::name).toList()));
+      next++;
+    }
+  }
+
+  private static Map<String, List<String>> existingDeclaredIndexes(
+      DSLContext jooq, TableMetadata table) {
+    Map<String, List<String>> result = new LinkedHashMap<>();
+    jooq.fetch(
+            "select c.relname as name, array_agg(a.attname::text order by k.ord) as columns "
+                + "from pg_index i join pg_class c on c.oid = i.indexrelid "
+                + "join pg_class t on t.oid = i.indrelid "
+                + "join pg_namespace n on n.oid = t.relnamespace "
+                + "cross join lateral unnest(i.indkey) with ordinality as k(attnum, ord) "
+                + "join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum "
+                + "where n.nspname = ? and t.relname = ? and c.relname like '%\\_INDEX' "
+                + "group by c.relname order by c.relname",
+            table.getSchemaName(), table.getTableName())
+        .forEach(
+            record ->
+                result.put(
+                    record.get("name", String.class),
+                    List.of(record.get("columns", String[].class))));
+    return result;
   }
 
   static void executeAlterName(DSLContext jooq, TableMetadata table, String newName) {

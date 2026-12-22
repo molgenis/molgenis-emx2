@@ -48,6 +48,8 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
   private Semantic[] semantics = null;
   // profiles to which this table belongs
   private String[] profiles;
+  // entries separated by ';', each entry its columns in order, separated by ','
+  private String indexes = null;
 
   @Nullable
   @Override
@@ -132,6 +134,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
       this.semantics = metadata.getSemantics();
       this.profiles = metadata.getProfiles();
       this.tableType = metadata.getTableType();
+      this.indexes = metadata.getIndexes();
     }
   }
 
@@ -679,6 +682,88 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
   public TableMetadata setTableType(TableType tableType) {
     this.tableType = tableType;
     return this;
+  }
+
+  @Nullable
+  public String getIndexes() {
+    return indexes;
+  }
+
+  public TableMetadata setIndexes(String indexes) {
+    this.indexes = indexes == null ? null : indexes.trim();
+    return this;
+  }
+
+  /** The entries of the indexes property, each a list of column names in order. */
+  public List<List<String>> getIndexEntries() {
+    if (indexes == null || indexes.isBlank()) {
+      return List.of();
+    }
+    List<List<String>> entries = new ArrayList<>();
+    for (String entry : indexes.split(";")) {
+      List<String> names =
+          stream(entry.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList();
+      if (names.size() < 2) {
+        throw new MolgenisException(
+            "indexes of table "
+                + tableName
+                + ": entry '"
+                + entry.trim()
+                + "' needs at least one dimension and the column that leads to the root");
+      }
+      entries.add(names);
+    }
+    return entries;
+  }
+
+  /** Renames the column in every indexes entry. Returns whether the property changed. */
+  public boolean renameColumnInIndexes(String oldName, String newName) {
+    List<List<String>> entries = getIndexEntries();
+    if (entries.stream().noneMatch(entry -> entry.contains(oldName))) {
+      return false;
+    }
+    setIndexes(
+        entries.stream()
+            .map(entry -> entry.stream().map(n -> n.equals(oldName) ? newName : n).toList())
+            .map(entry -> String.join(",", entry))
+            .collect(Collectors.joining("; ")));
+    return true;
+  }
+
+  /** Removes every indexes entry that names the column, and returns the removed entries. */
+  public List<String> removeColumnFromIndexes(String columnName) {
+    List<List<String>> entries = getIndexEntries();
+    List<String> removed =
+        entries.stream()
+            .filter(entry -> entry.contains(columnName))
+            .map(entry -> String.join(",", entry))
+            .toList();
+    if (!removed.isEmpty()) {
+      setIndexes(
+          entries.stream()
+              .filter(entry -> !entry.contains(columnName))
+              .map(entry -> String.join(",", entry))
+              .collect(Collectors.joining("; ")));
+    }
+    return removed;
+  }
+
+  /** The database columns behind the named columns, in order, each once. */
+  public List<String> getIndexDatabaseColumns(List<String> columnNames) {
+    Set<String> result = new LinkedHashSet<>();
+    for (String columnName : columnNames) {
+      Column column = getColumn(columnName);
+      if (column == null || column.isRefback()) {
+        throw new MolgenisException(
+            "indexes of table "
+                + tableName
+                + ": '"
+                + columnName
+                + "' is not a column stored in this table");
+      }
+      column.getCompositeFields().forEach(field -> result.add(field.getName()));
+    }
+    return new ArrayList<>(result);
   }
 
   public String getLabel() {

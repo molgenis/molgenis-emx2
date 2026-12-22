@@ -15,7 +15,7 @@ class PostgresVersionTest {
   @Test
   void givenVersion_thenSupported() {
     PostgresVersion version = PostgresVersion.fromDslContext(new SqlDatabase(false).getJooq());
-    assertEquals(15, version.majorVersion());
+    assertEquals(18, version.majorVersion());
     assertTrue(version.isSupported());
   }
 

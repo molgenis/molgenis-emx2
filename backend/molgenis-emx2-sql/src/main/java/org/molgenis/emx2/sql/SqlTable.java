@@ -770,6 +770,11 @@ public class SqlTable implements Table {
   }
 
   @Override
+  public Query cube(SelectColumn columns) {
+    return cube().select(columns);
+  }
+
+  @Override
   public Query where(Filter... filters) {
     return query().where(filters);
   }
@@ -896,6 +901,11 @@ public class SqlTable implements Table {
   public Query groupBy() {
     return new SqlQuery(
         (SqlSchemaMetadata) this.getMetadata().getSchema(), this.getName() + "_groupBy");
+  }
+
+  @Override
+  public Query cube() {
+    throw new UnsupportedOperationException("cube() has no engine yet");
   }
 
   @Override

@@ -482,6 +482,33 @@ Example:
 | person    | lastName   |      | 2   | true     |          |                          |
 | person    | mother     | ref  |     |          | Person   | ${firstName} ${lastName} |
 
+## Cube settings
+
+A [cube](dev_graphql.md#cube-count-rows-per-group) counts rows per group. Two settings prepare a model for it.
+
+### cubeBins
+
+On a number, date or datetime column, 'cubeBins' turns the value into a few groups, so the cube can group by it. Without it, a cube cannot group by a number, and groups a date per year.
+
+- Boundaries for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over.
+- Boundaries for a date or datetime: `2000-01-01,2010-01-01`.
+- A period for a date or datetime: `5 years`.
+
+Every role sees the groups, and no role groups by the exact value.
+
+| tableName | columnName | columnType | cubeBins |
+|-----------|------------|------------|----------|
+| Patients  | age        | int        | 18,65    |
+| Patients  | diagnosed  | date       | 5 years  |
+
+### indexes
+
+On a table row (columnName empty), 'indexes' declares indexes that make a cube over a large table faster. Separate entries with `;`. Per entry, give the columns the cube groups by, in order, then the column that leads one step toward the table the cube counts. MOLGENIS creates the indexes when the schema is saved.
+
+| tableName | columnName | indexes                                                         |
+|-----------|------------|-----------------------------------------------------------------|
+| Records   |            | instrument,participant; collection event,instrument,participant |
+
 ## Simple migrations
 
 An advanced use case is if you want to use the molgenis.csv upload for simple migrations such as to rename or drop tables and/or columns in batch.
