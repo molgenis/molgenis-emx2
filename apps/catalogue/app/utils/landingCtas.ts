@@ -69,7 +69,8 @@ function chooseTerms(input: ILandingCtaInput): {
       ? []
       : filledTerms(input.own);
   if (ownTerms.length) return { terms: ownTerms, hideEmpty: false };
-  if (mainTerms.length) return { terms: mainTerms, hideEmpty: false };
+  if (mainTerms.length)
+    return { terms: mainTerms, hideEmpty: !input.singleMode };
   return {
     terms: (input.singleMode
       ? [COLLECTIONS]

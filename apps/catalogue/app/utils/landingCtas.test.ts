@@ -71,13 +71,22 @@ describe("toLandingCards slot choice", () => {
   });
 
   it.each([
-    ["own", { own: { cta1: term("Collections") } }],
-    ["main", { main: { cta1: term("Collections") } }],
-  ])("a chosen %s slot shows with 0 rows", (_level, slots) => {
+    ["own slot", { own: { cta1: term("Collections") } }],
+    [
+      "main slot in single mode",
+      { singleMode: true, main: { cta1: term("Collections") } },
+    ],
+  ])("a %s shows with 0 rows", (_level, slots) => {
     const counts = { ...base.counts, collections: 0 };
     expect(toLandingCards({ ...base, counts, ...slots })).toEqual([
       expect.objectContaining({ kind: "link", title: "Collections", count: 0 }),
     ]);
+  });
+
+  it("a main slot used by another catalogue hides with 0 rows", () => {
+    const counts = { ...base.counts, collections: 0 };
+    const main = { cta1: term("Collections"), cta2: term("Networks") };
+    expect(titles({ ...base, counts, main })).toEqual(["Networks"]);
   });
 });
 

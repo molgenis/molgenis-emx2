@@ -82,7 +82,7 @@ The columns `cta1`, `cta2` and `cta3` in the `Catalogue settings` table. Its key
 
 #### description
 
-Each catalogue chooses up to three buttons for its landing page. To choose them, add a row for the catalogue to `Catalogue settings`. Each column holds one term of the table `Catalogue CTAs` in the schema `CatalogueOntologies`. The page shows one card per filled slot, in slot order. A chosen button shows even when its listing has 0 rows.
+Each catalogue chooses up to three buttons for its landing page. To choose them, add a row for the catalogue to `Catalogue settings`. Each column holds one term of the table `Catalogue CTAs` in the schema `CatalogueOntologies`. The page shows one card per filled slot, in slot order. A button the catalogue chose in its own row shows even when its listing has 0 rows.
 
 The `label` of a term is the card title and the button text. The `definition` of a term is the card text. To change the wording of a button, edit these two fields in the term.
 
@@ -99,7 +99,7 @@ What a term does depends on its `name`:
 The landing page picks its buttons in this order, and uses the first level that applies:
 
 1. The slots of the catalogue's own `Catalogue settings` row, if at least one of them is filled.
-2. The slots of the main catalogue's `Catalogue settings` row. The main catalogue is the `Catalogues` row with `main catalogue` = true. If several main catalogues have a settings row, the one with the lowest `id` counts.
+2. The slots of the main catalogue's `Catalogue settings` row. The main catalogue is the `Catalogues` row with `main catalogue` = true. If several main catalogues have a settings row, the one with the lowest `id` counts. A button from this row shows only when its count is above 0, except in single mode.
 3. Collections, Networks and Variables. Each shows only when its count is above 0.
 
 The page `/all` has no catalogue of its own, so it starts at level 2.
