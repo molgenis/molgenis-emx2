@@ -1586,7 +1586,7 @@ public class SqlQuery extends QueryBean {
                             ? field(UNNEST_0, name(ref.getName())).as(name(ref.getName()))
                             : field(name(ref.getName())))
                 .toList())
-        .from(refBack.getJooqTable())
+        .from(tableWithInheritanceJoin(columnMetadata.getRefTable()))
         .where(refBackFilter);
   }
 
@@ -1671,7 +1671,7 @@ public class SqlQuery extends QueryBean {
         return row(pkey)
             .in(
                 DSL.select(backRef)
-                    .from(c.getRefTable().getRootTable().getJooqTable())
+                    .from(refBack.getJooqTable())
                     .where(row(backRefKey).in(subQuery)));
       } else {
         // ref_array
@@ -1687,7 +1687,7 @@ public class SqlQuery extends QueryBean {
                                         : field(UNNEST_0, name(bref.getColumnName()))
                                             .as(name(bref.getColumnName())))
                             .toList())
-                    .from(c.getRefTable().getJooqTable())
+                    .from(refBack.getJooqTable())
                     .where(row(backRefKey).in(subQuery)));
       }
     } else {
@@ -1719,7 +1719,7 @@ public class SqlQuery extends QueryBean {
                                 .as(name(bref.getColumnName()))
                             : field(name(bref.getColumnName())))
                 .toList())
-        .from(column.getRefTable().getJooqTable());
+        .from(tableWithInheritanceJoin(column.getRefTable()));
   }
 
   private static Table<Record> getUnnestedRefArrayAsTable(String subAlias, Column containsColumn) {
