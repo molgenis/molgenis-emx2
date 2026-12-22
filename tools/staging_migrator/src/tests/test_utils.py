@@ -5,9 +5,9 @@ import io
 import pandas as pd
 import pytest
 
-from staging_migrator.src.molgenis_emx2_staging_migrator.exceptions import MissingContactException, \
+from src.molgenis_emx2_staging_migrator.exceptions import MissingContactException, \
     MissingHRICoreException, DraftException
-from staging_migrator.src.molgenis_emx2_staging_migrator.utils import process_contacts, check_hricore, check_draft
+from src.molgenis_emx2_staging_migrator.utils import process_contacts, check_hricore, check_draft
 
 
 def test_process_contacts():
