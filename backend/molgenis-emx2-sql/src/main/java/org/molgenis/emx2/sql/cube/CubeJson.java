@@ -20,10 +20,10 @@ class CubeJson {
 
   private CubeJson() {}
 
-  static String toJson(String field, SelectedTable root, List<Record> groups) {
+  static String toJson(String field, SelectedTable base, List<Record> groups) {
     try {
       return MAPPER.writeValueAsString(
-          Map.of(field, groups.stream().map(group -> tableValue(root, group)).toList()));
+          Map.of(field, groups.stream().map(group -> tableValue(base, group)).toList()));
     } catch (JsonProcessingException e) {
       throw new MolgenisException("Cannot write the answer of the cube", e);
     }

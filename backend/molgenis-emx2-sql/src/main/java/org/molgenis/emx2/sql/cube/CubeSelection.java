@@ -38,18 +38,18 @@ class CubeSelection {
 
   private final CubeNames tableAliases = new CubeNames();
   private final CubeNames columnAliases = new CubeNames();
-  private final SelectedTable root;
+  private final SelectedTable base;
   private final Query query;
   private final Map<SelectedField, Order> orderBy = new LinkedHashMap<>();
 
   CubeSelection(TableMetadata table, Query query) {
     this.query = query;
-    this.root = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
+    this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
     query.getOrderBy().forEach((path, order) -> orderBy.put(orderByField(path), order));
   }
 
-  SelectedTable root() {
-    return root;
+  SelectedTable base() {
+    return base;
   }
 
   String[] searchTerms() {
@@ -106,7 +106,7 @@ class CubeSelection {
     if (parent == null) {
       return metadata.getTableName();
     }
-    return parent.isRoot() ? select.getResultKey() : parent.name() + "_" + select.getResultKey();
+    return parent.isBase() ? select.getResultKey() : parent.name() + "_" + select.getResultKey();
   }
 
   private static String jsonFieldName(TableMetadata table, SelectColumn select) {
@@ -180,7 +180,7 @@ class CubeSelection {
     if (column.isReference()) {
       return toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
     }
-    if (!table.isRoot() && column.isPrimaryKey()) {
+    if (!table.isBase() && column.isPrimaryKey()) {
       return toSelectedLabel(table, column);
     }
     ColumnType type = column.getColumnType();
@@ -188,7 +188,7 @@ class CubeSelection {
       return toSelectedDimension(table, column);
     }
     if (type.isStringyType() || isOntology(table)) {
-      if (table.isRoot()) {
+      if (table.isBase()) {
         throw new MolgenisException(
             describe(column)
                 + " cannot be a dimension. It is a label, which you can select from a linked row");
@@ -224,7 +224,7 @@ class CubeSelection {
   }
 
   private SelectedField orderByField(String path) {
-    SelectedField field = root;
+    SelectedField field = base;
     for (String fieldName : path.split("\\.")) {
       field = field instanceof SelectedTable table ? table.fields().get(fieldName) : null;
     }

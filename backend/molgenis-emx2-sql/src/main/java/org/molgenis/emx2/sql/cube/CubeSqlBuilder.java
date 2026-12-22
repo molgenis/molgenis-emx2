@@ -45,33 +45,33 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
 class CubeSqlBuilder {
 
   private final CubeSelection selection;
-  private final SelectedTable root;
+  private final SelectedTable base;
   private final SqlQuery filters;
   private final Name groups;
   private final Name countedRows;
   private final Name elements;
   private final Map<SelectedTable, Name> aggregatedTables = new LinkedHashMap<>();
-  private final Map<Branch, Name> branchAliases = new LinkedHashMap<>();
+  private final Map<ListTableCte, Name> listTableAliases = new LinkedHashMap<>();
 
-  private record Branch(SelectedTable list, @Nullable SelectedTable aggregated) {}
+  private record ListTableCte(SelectedTable list, @Nullable SelectedTable aggregated) {}
 
   CubeSqlBuilder(CubeSelection selection, SqlQuery filters) {
     this.selection = selection;
-    this.root = selection.root();
+    this.base = selection.base();
     this.filters = filters;
     this.groups = selection.uniqueTableAlias("groups");
     this.countedRows = selection.uniqueTableAlias("counted_rows");
     this.elements = selection.uniqueTableAlias("elements");
-    for (SelectedTable table : root.withLinkedTables()) {
-      if (table != root && !table.aggregates().isEmpty()) {
+    for (SelectedTable table : base.withLinkedTables()) {
+      if (table != base && !table.aggregates().isEmpty()) {
         aggregatedTables.put(table, selection.uniqueTableAlias(table.name() + "_counts"));
       }
     }
   }
 
   Select<Record> cubeSelect(DSLContext jooq) {
-    List<CommonTableExpression<?>> ctes = new ArrayList<>(branchCtes(root, null));
-    aggregatedTables.keySet().forEach(aggregated -> ctes.addAll(branchCtes(root, aggregated)));
+    List<CommonTableExpression<?>> ctes = new ArrayList<>(listTableCtes(base, null));
+    aggregatedTables.keySet().forEach(aggregated -> ctes.addAll(listTableCtes(base, aggregated)));
     ctes.add(groups.as(groupsSelect()));
     aggregatedTables.forEach(
         (aggregated, alias) -> ctes.add(alias.as(aggregatesSelect(aggregated))));
@@ -92,25 +92,25 @@ class CubeSqlBuilder {
 
   private Select<Record> groupsSelect() {
     List<Field<?>> grouping = new ArrayList<>();
-    root.groupingColumns().forEach(column -> grouping.add(fieldInBranch(root, column)));
-    List<Field<?>> fields = new ArrayList<>(aliasedFields(root, root.groupingColumns()));
-    for (SelectedAggregate aggregate : root.aggregates()) {
+    base.groupingColumns().forEach(column -> grouping.add(fieldSeenFrom(base, column)));
+    List<Field<?>> fields = new ArrayList<>(aliasedFields(base, base.groupingColumns()));
+    for (SelectedAggregate aggregate : base.aggregates()) {
       Field<?> column = aggregate.isRowCount() ? null : aggregate.column().sourceField();
       fields.add(aggregateField(aggregate, column));
     }
-    return select(fields).from(joinedRows(root, null)).groupBy(grouping);
+    return select(fields).from(joinedRows(base, null)).groupBy(grouping);
   }
 
   private Select<Record> aggregatesSelect(SelectedTable aggregated) {
-    List<CubeColumn> columns = new ArrayList<>(root.groupingColumns());
+    List<CubeColumn> columns = new ArrayList<>(base.groupingColumns());
     columns.addAll(aggregated.aggregateColumns());
     Table<?> rows =
-        selectDistinct(aliasedFields(root, columns))
-            .from(joinedRows(root, aggregated))
-            .where(fieldInBranch(root, aggregated.rowKey().getFirst()).isNotNull())
+        selectDistinct(aliasedFields(base, columns))
+            .from(joinedRows(base, aggregated))
+            .where(fieldSeenFrom(base, aggregated.rowKey().getFirst()).isNotNull())
             .asTable(countedRows);
 
-    List<Field<?>> grouping = fieldsFrom(countedRows, root.groupingColumns());
+    List<Field<?>> grouping = fieldsFrom(countedRows, base.groupingColumns());
     List<Field<?>> fields = new ArrayList<>(grouping);
     for (SelectedAggregate aggregate : aggregated.aggregates()) {
       Field<?> column = aggregate.isRowCount() ? null : aggregate.column().fieldFrom(countedRows);
@@ -136,7 +136,7 @@ class CubeSqlBuilder {
         continue;
       }
       if (linked.isList()) {
-        rows = rows.leftJoin(branchTable(linked, aggregated)).on(sameParent(linked));
+        rows = rows.leftJoin(listTable(linked, aggregated)).on(sameParent(linked));
       } else if (linked.isRequired()) {
         rows = rows.join(joinedRows(linked, aggregated)).on(refCondition(linked));
       } else {
@@ -151,7 +151,7 @@ class CubeSqlBuilder {
   }
 
   private Table<?> filteredRows(SelectedTable table) {
-    String[] searchTerms = table.isRoot() ? selection.searchTerms() : new String[0];
+    String[] searchTerms = table.isBase() ? selection.searchTerms() : new String[0];
     if (!table.hasFilter() && searchTerms.length == 0) {
       return tableWithInheritanceJoin(table.metadata()).as(table.alias());
     }
@@ -164,40 +164,40 @@ class CubeSqlBuilder {
     return selectDistinct(field(UNNEST_0, array).as(array.getName()));
   }
 
-  private List<CommonTableExpression<?>> branchCtes(
+  private List<CommonTableExpression<?>> listTableCtes(
       SelectedTable table, @Nullable SelectedTable aggregated) {
     List<CommonTableExpression<?>> result = new ArrayList<>();
     for (SelectedTable linked : table.linkedTables()) {
       if (aggregated == null ? linked.hasDimensions() : linked.leadsTo(aggregated)) {
-        result.addAll(branchCtes(linked, aggregated));
+        result.addAll(listTableCtes(linked, aggregated));
         if (linked.isList()) {
-          result.add(branchCte(linked, aggregated));
+          result.add(listTableCte(linked, aggregated));
         }
       }
     }
     return result;
   }
 
-  private CommonTableExpression<?> branchCte(
+  private CommonTableExpression<?> listTableCte(
       SelectedTable list, @Nullable SelectedTable aggregated) {
-    return branchAlias(list, aggregated).as(branchSelect(list, aggregated));
+    return listTableAlias(list, aggregated).as(listTableSelect(list, aggregated));
   }
 
-  private Table<?> branchTable(SelectedTable list, @Nullable SelectedTable aggregated) {
-    Name alias = branchAlias(list, aggregated);
+  private Table<?> listTable(SelectedTable list, @Nullable SelectedTable aggregated) {
+    Name alias = listTableAlias(list, aggregated);
     return alias.equals(list.alias()) ? table(alias) : table(alias).as(list.alias());
   }
 
-  private Name branchAlias(SelectedTable list, @Nullable SelectedTable aggregated) {
-    Branch branch = new Branch(list, list.leadsTo(aggregated) ? aggregated : null);
-    if (!branchAliases.containsKey(branch)) {
-      boolean isFirst = !branchAliases.containsValue(list.alias());
-      branchAliases.put(branch, isFirst ? list.alias() : selection.uniqueTableAlias(list.name()));
+  private Name listTableAlias(SelectedTable list, @Nullable SelectedTable aggregated) {
+    ListTableCte cte = new ListTableCte(list, list.leadsTo(aggregated) ? aggregated : null);
+    if (!listTableAliases.containsKey(cte)) {
+      boolean isFirst = !listTableAliases.containsValue(list.alias());
+      listTableAliases.put(cte, isFirst ? list.alias() : selection.uniqueTableAlias(list.name()));
     }
-    return branchAliases.get(branch);
+    return listTableAliases.get(cte);
   }
 
-  private Select<Record> branchSelect(SelectedTable list, @Nullable SelectedTable aggregated) {
+  private Select<Record> listTableSelect(SelectedTable list, @Nullable SelectedTable aggregated) {
     List<CubeColumn> columns = new ArrayList<>(list.groupingColumns());
     if (aggregated != null) {
       columns.addAll(aggregated.aggregateColumns());
@@ -268,15 +268,15 @@ class CubeSqlBuilder {
         linked.parentLinkColumn(), linked.parent().name(), linked.name(), UnaryOperator.identity());
   }
 
-  private static List<Field<?>> aliasedFields(SelectedTable branch, List<CubeColumn> columns) {
+  private static List<Field<?>> aliasedFields(SelectedTable table, List<CubeColumn> columns) {
     List<Field<?>> result = new ArrayList<>();
-    columns.forEach(column -> result.add(fieldInBranch(branch, column).as(column.alias())));
+    columns.forEach(column -> result.add(fieldSeenFrom(table, column).as(column.alias())));
     return result;
   }
 
-  private static Field<?> fieldInBranch(SelectedTable branch, CubeColumn column) {
-    SelectedTable lowerBranch = branch.branchTowards(column.table());
-    return lowerBranch == null ? column.sourceField() : column.fieldFrom(lowerBranch.alias());
+  private static Field<?> fieldSeenFrom(SelectedTable table, CubeColumn column) {
+    SelectedTable list = table.firstListTableTowards(column.table());
+    return list == null ? column.sourceField() : column.fieldFrom(list.alias());
   }
 
   private static List<Field<?>> fieldsFrom(Name tableAlias, List<CubeColumn> columns) {
@@ -294,19 +294,19 @@ class CubeSqlBuilder {
   }
 
   private Condition sameGroup(Name counts) {
-    if (!root.hasDimensions()) {
+    if (!base.hasDimensions()) {
       return trueCondition();
     }
     // records compare nulls as equal and allow a merge join, which "is not distinct from" does not
     return condition(
         "cast(row({0}) as record) = cast(row({1}) as record)",
-        list(fieldsFrom(groups, root.groupingColumns())),
-        list(fieldsFrom(counts, root.groupingColumns())));
+        list(fieldsFrom(groups, base.groupingColumns())),
+        list(fieldsFrom(counts, base.groupingColumns())));
   }
 
   private Table<?> labelJoins(Table<?> answer) {
     Table<?> result = answer;
-    for (SelectedTable labelled : root.withLinkedTables()) {
+    for (SelectedTable labelled : base.withLinkedTables()) {
       if (!labelled.groupKey().isEmpty()) {
         List<Condition> sameKey =
             labelled.groupKey().stream()
@@ -320,14 +320,14 @@ class CubeSqlBuilder {
   }
 
   private List<Field<?>> resultFields() {
-    List<Field<?>> result = new ArrayList<>(fieldsFrom(groups, root.groupingColumns()));
-    root.aggregates().forEach(aggregate -> result.add(field(groups.append(aggregate.alias()))));
+    List<Field<?>> result = new ArrayList<>(fieldsFrom(groups, base.groupingColumns()));
+    base.aggregates().forEach(aggregate -> result.add(field(groups.append(aggregate.alias()))));
     aggregatedTables.forEach(
         (aggregated, alias) ->
             aggregated
                 .aggregates()
                 .forEach(aggregate -> result.add(sharedAggregate(alias, aggregate))));
-    for (SelectedTable table : root.withLinkedTables()) {
+    for (SelectedTable table : base.withLinkedTables()) {
       for (SelectedField selected : table.fields().values()) {
         if (selected instanceof SelectedLabel label) {
           result.add(
@@ -346,7 +346,7 @@ class CubeSqlBuilder {
   private List<SortField<?>> orderFields() {
     List<SortField<?>> result = new ArrayList<>();
     selection.orderBy().forEach((field, order) -> result.add(sorted(orderField(field), order)));
-    for (CubeColumn column : root.groupingColumns()) {
+    for (CubeColumn column : base.groupingColumns()) {
       Order order = column.isHasRows() ? Order.DESC : Order.ASC;
       result.add(sorted(column.fieldFrom(groups), order));
     }

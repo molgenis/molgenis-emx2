@@ -130,12 +130,12 @@ final class SelectedTable implements SelectedField {
     return numberColumns.get(column);
   }
 
-  boolean isRoot() {
+  boolean isBase() {
     return parent == null;
   }
 
   boolean isList() {
-    return !isRoot() && !parentLinkColumn.isRef();
+    return !isBase() && !parentLinkColumn.isRef();
   }
 
   boolean hasFilter() {
@@ -143,7 +143,7 @@ final class SelectedTable implements SelectedField {
   }
 
   boolean isRequired() {
-    return !parent.isRoot()
+    return !parent.isBase()
         && !hasFilter()
         && parentLinkColumn.isRequired()
         // null for a column of a subclass, which other rows of the parent do not have
@@ -163,7 +163,7 @@ final class SelectedTable implements SelectedField {
         result.addAll(linked.groupingColumns());
       }
     }
-    if (!result.isEmpty() && !isRoot() && (isList() || groupKey.isEmpty())) {
+    if (!result.isEmpty() && !isBase() && (isList() || groupKey.isEmpty())) {
       result.addFirst(hasRowsColumn);
     }
     return result;
@@ -212,13 +212,13 @@ final class SelectedTable implements SelectedField {
   }
 
   @Nullable
-  SelectedTable branchTowards(SelectedTable table) {
-    SelectedTable branch = null;
+  SelectedTable firstListTableTowards(SelectedTable table) {
+    SelectedTable first = null;
     for (SelectedTable current = table; current != this; current = current.parent) {
       if (current.isList()) {
-        branch = current;
+        first = current;
       }
     }
-    return branch;
+    return first;
   }
 }

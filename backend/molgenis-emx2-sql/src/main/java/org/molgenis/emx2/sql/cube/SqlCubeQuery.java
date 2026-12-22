@@ -33,7 +33,7 @@ public class SqlCubeQuery extends QueryBean {
     CubeSelection selection = new CubeSelection(table, this);
     Select<Record> cube = cubeSelect(selection);
     List<Record> groups = fetchGroups(cube);
-    return CubeJson.toJson(table.getIdentifier() + CUBE, selection.root(), groups);
+    return CubeJson.toJson(table.getIdentifier() + CUBE, selection.base(), groups);
   }
 
   private Select<Record> cubeSelect(CubeSelection selection) {
