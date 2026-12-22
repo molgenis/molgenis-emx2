@@ -12,7 +12,8 @@
     "format": "prettier . --write --config ../.prettierrc.js --ignore-path ../.prettierignore",
     "checkFormat": "prettier . --check --config ../.prettierrc.js --ignore-path ../.prettierignore",
     "e2e": "playwright test",
-    "test": "vitest"
+    "test": "vitest",
+    "test-ci": "vitest run"
   },
   "dependencies": {
     "@vuepic/vue-datepicker": "11.0.3",

@@ -11,6 +11,7 @@ import java.util.Optional;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.beaconv2.BeaconSpec;
 import org.molgenis.emx2.beaconv2.QueryEntryType;
 import org.molgenis.emx2.beaconv2.Templates;
 import org.molgenis.emx2.beaconv2.endpoints.*;
@@ -96,7 +97,7 @@ public final class BeaconApi {
 
   private static void getFilteringTerms(Context ctx) {
     Database database = APPLICATION_CACHE.getDatabaseForUser(ctx);
-    ctx.json(new FilteringTerms(database));
+    ctx.json(new FilteringTerms(database, BeaconSpec.findByPath(ctx.attribute("specification"))));
   }
 
   private static void getEntryType(Context ctx) {

@@ -5,6 +5,7 @@ import static org.molgenis.emx2.Privileges.*;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.executeDropTable;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.jooq.DDLQuery;
@@ -130,9 +131,8 @@ final class SqlSchemaMetadataExecutor {
           .getTablesSorted()
           .forEach(
               table -> {
-                table
-                    .getMetadata()
-                    .getColumns()
+                table.getMetadata().getColumns().stream()
+                    .sorted(Comparator.comparing((Column c) -> c.getRefLink() == null))
                     .forEach(
                         column -> {
                           if (column.isReference() && !column.isPrimaryKey()) {

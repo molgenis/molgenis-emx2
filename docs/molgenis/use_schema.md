@@ -225,6 +225,11 @@ Text value that describes the column, or when columnName is empty, the table.
 ### form label
 
 Optional string value that defines a label to shown when the field is used within the context of a form.
+
+### position
+
+Optional whole number that sets the order of the column in its table. Ignored if columnName is empty. When you leave it empty, the column gets the position of its row in the file. Give a column a high number, such as 10000, to put it after all other columns when you upload it to a table that already exists.
+
 ## Cross-references
 
 You can define cross-references from one table to another by using the types listed in the [relationship types](#relationships) section. In postgresql, these cross-references translate, and array of foreign key with triggers protecting foreign key constraints respectively. When using cross-references, the name of the reference table (_refTable_) is required.

@@ -7,4 +7,7 @@ export default defineConfig(({ command }) => ({
   server: {
     proxy: require("../dev-proxy.config"),
   },
+  test: {
+    environment: "jsdom",
+  },
 }));

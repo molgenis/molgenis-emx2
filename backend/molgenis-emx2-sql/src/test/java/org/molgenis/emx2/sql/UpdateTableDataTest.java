@@ -360,6 +360,31 @@ class UpdateTableDataTest {
     return projectTable;
   }
 
+  @Test
+  void testDropSchemaWithRefLinkToNonKeyRef() {
+    Database database = TestDatabaseFactory.getTestDatabase();
+    String schemaName = this.getClass().getSimpleName() + "DropRefLink";
+    Schema schema = database.dropCreateSchema(schemaName);
+    schema.create(table("Individuals").add(column("id").setPkey()));
+    schema.create(
+        table("Observations")
+            .add(column("individual").setType(ColumnType.REF).setRefTable("Individuals").setPkey())
+            .add(column("id").setPkey()));
+    schema.create(
+        table("Interpretations")
+            .add(column("id").setPkey())
+            .add(column("individual").setType(ColumnType.REF).setRefTable("Individuals"))
+            .add(
+                column("observation")
+                    .setType(ColumnType.REF)
+                    .setRefTable("Observations")
+                    .setRefLink("individual")));
+
+    database.dropSchema(schemaName);
+
+    assertNull(database.getSchema(schemaName));
+  }
+
   private Table createTableWithRefLinkToCompositeKey() {
     Database database = TestDatabaseFactory.getTestDatabase();
     Schema schema = database.dropCreateSchema(this.getClass().getSimpleName());

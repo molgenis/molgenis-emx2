@@ -139,4 +139,48 @@ class ValidatePkeyProcessorTest {
 
     assertDoesNotThrow(() -> processor.process(rows, store));
   }
+
+  @Test
+  void givenAutoIdInTheKey_whenTheIdIsAbsentOrEmpty_thenRowsOfOnePersonAreNoDuplicates() {
+    TableMetadata observed =
+        TableMetadata.table(
+            "Observation",
+            column("person").setType(ColumnType.STRING).setPkey(),
+            column("id").setType(ColumnType.AUTO_ID).setPkey(),
+            column("note").setType(ColumnType.STRING));
+    schema.create(observed);
+    List<List<Row>> uploads =
+        List.of(
+            List.of(row("person", "p1", "note", "a"), row("person", "p1", "note", "b")),
+            List.of(row("person", "p1", "id", null), row("person", "p1", "id", null)),
+            List.of(row("person", "p1", "id", ""), row("person", "p1", "id", "")));
+
+    for (List<Row> upload : uploads) {
+      Task task = new Task().start();
+      ValidatePkeyProcessor processor = new ValidatePkeyProcessor(observed, task);
+
+      assertDoesNotThrow(
+          () -> processor.process(upload.iterator(), new TableStoreForCsvInMemory()));
+      assertNotEquals(TaskStatus.ERROR, task.getStatus(), upload.toString());
+    }
+  }
+
+  @Test
+  void givenAutoIdInTheKey_whenTheSameIdIsGivenTwice_thenTaskFails() {
+    TableMetadata observed =
+        TableMetadata.table(
+            "Observation",
+            column("person").setType(ColumnType.STRING).setPkey(),
+            column("id").setType(ColumnType.AUTO_ID).setPkey());
+    schema.create(observed);
+    Task task = new Task().start();
+    ValidatePkeyProcessor processor = new ValidatePkeyProcessor(observed, task);
+    Iterator<Row> rows =
+        List.of(row("person", "p1", "id", "x1"), row("person", "p1", "id", "x1")).iterator();
+
+    assertThrows(
+        MolgenisException.class, () -> processor.process(rows, new TableStoreForCsvInMemory()));
+    assertTrue(
+        task.getDescription().startsWith("Duplicate keys found in table Observation: [p1,x1]"));
+  }
 }

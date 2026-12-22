@@ -20,15 +20,14 @@ public enum EntryType {
       "Person",
       List.of(BEACON_V2, BEACON_VP),
       List.of(SEX, DISEASE, PHENOTYPE, CAUSAL_GENE, AGE_THIS_YEAR, AGE_OF_ONSET, AGE_AT_DIAG)),
-  //  BIOSAMPLES(
-  //      "Samples",
-  //      "Biosamples",
-  //      "biosamples",
-  //      "Biosample",
-  //      "NCIT:C70699",
-  //      "Biospecimen",
-  //      List.of(BEACON_V2, BEACON_VP),
-  //      List.of(SEX, DISEASE, AGE_THIS_YEAR, AGE_AT_DIAG, BIOSAMPLE_TYPE)),
+  BIOSAMPLES(
+      "Samples",
+      "Biosamples",
+      "biosamples",
+      "Biosample",
+      "NCIT:C70699",
+      "Biospecimen",
+      List.of(BEACON_V2)),
   CATALOGS(
       "Dataset",
       "Dataset",

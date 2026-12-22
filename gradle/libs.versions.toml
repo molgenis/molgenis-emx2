@@ -9,6 +9,7 @@ excel-streaming-reader = "5.3.2"
 graphql-java = "21.5"
 graphql-java-extended-scalars = "20.2"
 hikaricp = "5.1.0"
+htsjdk = "4.3.0"
 jackson-annotations = "2.22"
 jackson = "2.22.3"
 javalin = "6.7.0"
@@ -55,6 +56,7 @@ excel-streaming-reader = { module = "com.github.pjfanning:excel-streaming-reader
 graphql-java = { module = "com.graphql-java:graphql-java", version.ref = "graphql-java" }
 graphql-java-extended-scalars = { module = "com.graphql-java:graphql-java-extended-scalars", version.ref = "graphql-java-extended-scalars" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
+htsjdk = { module = "com.github.samtools:htsjdk", version.ref = "htsjdk" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson-annotations" }
 jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }

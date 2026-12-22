@@ -52,6 +52,7 @@ You can upload data in:
 
 * Excel
 * CSV+ZIP (including file attachments in subfolder _files)
+* VCF, in a registry that takes part in the [variants beta](use_variants.md)
 
 It is possible to _delete_ rows from a table in EMX2 by using the upload functionality.
 You can do so by adding a column named `mg_delete` to your Excel or CSV sheet and mark those rows as `true` in this

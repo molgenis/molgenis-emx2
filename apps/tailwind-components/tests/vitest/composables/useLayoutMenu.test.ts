@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { filterMenuForUser } from "../../../app/composables/useLayoutMenu";
+import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
+import { readBody } from "h3";
+import { clearNuxtData } from "nuxt/app";
+import { beforeEach, describe, expect, it } from "vitest";
+import { defineComponent, h, ref } from "vue";
+import {
+  filterMenuForUser,
+  useLayoutMenu,
+} from "../../../app/composables/useLayoutMenu";
 import type { MenuItem } from "../../../types/types";
 
 const menu: MenuItem[] = [
@@ -36,5 +43,83 @@ describe("filterMenuForUser", () => {
     expect(
       labels(filterMenuForUser(menu, false, ["Viewer", "Editor"]))
     ).toEqual(["Tables", "Schema", "Up/Download"]);
+  });
+});
+
+let tableIds = ["Individuals", "ObservedVariants"];
+
+registerEndpoint("/vcfdemo/graphql", async (event) => {
+  const { query } = await readBody(event);
+  if (query.includes("_settings")) {
+    return { data: { _settings: [] } };
+  }
+  return {
+    data: { _schema: { tables: tableIds.map((id) => ({ id })) } },
+  };
+});
+
+async function menuOf(role: string[], isAdmin = false) {
+  const MenuItems = defineComponent({
+    async setup() {
+      const { userMenuItems } = await useLayoutMenu(
+        ref("vcfdemo"),
+        ref(isAdmin),
+        ref(role)
+      );
+      return () =>
+        h(
+          "ul",
+          userMenuItems.value.map((item) =>
+            h("li", { "data-location": item.location }, item.label)
+          )
+        );
+    },
+  });
+  clearNuxtData();
+  const wrapper = await mountSuspended(MenuItems, { route: "/vcfdemo" });
+  return wrapper.findAll("li");
+}
+
+describe("useLayoutMenu", () => {
+  beforeEach(() => {
+    tableIds = ["Individuals", "ObservedVariants"];
+  });
+
+  it.each([["Count"], ["Aggregator"], ["Range"], ["Exists"]])(
+    "offers Beacon to a user whose only role is %s, in a registry with Observed variants",
+    async (role) => {
+      const items = await menuOf([role]);
+
+      expect(items.map((item) => item.text())).toEqual([
+        "Tables",
+        "Beacon",
+        "GraphQL",
+        "Help",
+      ]);
+      expect(
+        items
+          .find((item) => item.text() === "Beacon")!
+          .attributes("data-location")
+      ).toBe("/vcfdemo/beacon");
+    }
+  );
+
+  it.each([["Count"], ["Aggregator"], ["Range"], ["Exists"], ["Viewer"]])(
+    "does not offer Beacon to a user with the role %s in a registry without Observed variants",
+    async (role) => {
+      tableIds = ["Individuals"];
+
+      const items = await menuOf([role]);
+
+      expect(items.map((item) => item.text())).not.toContain("Beacon");
+    }
+  );
+
+  it("does not offer Beacon to an admin in a registry without Observed variants", async () => {
+    tableIds = ["Individuals"];
+
+    const items = await menuOf([], true);
+
+    expect(items.map((item) => item.text())).not.toContain("Beacon");
   });
 });

@@ -26,6 +26,17 @@ public class TestLoaders {
   public static final String PATIENT_REGISTRY_DEMO = "patientRegistryDemo";
   public static final String PATIENT_REGISTRY = "patientRegistry";
   public static final String PAGES_SCHEMA = "pagesSchema";
+  public static final String PATIENT_REGISTRY_BETA_TEST = "PatientRegistryBetaTest";
+  public static final String PATIENT_REGISTRY_BETA_TEST_JOIN = PATIENT_REGISTRY_BETA_TEST + "_join";
+  public static final String PATIENT_REGISTRY_BETA_TEST_COPY = PATIENT_REGISTRY_BETA_TEST + "_copy";
+  public static final String VCF_API_TEST = "VcfApiTest";
+  public static final String VCF_API_TEST_PLAIN = VCF_API_TEST + "_plain";
+  public static final String BEACON_COUNTS_TEST = "BeaconCountsTest";
+  public static final String BEACON_COUNTS_TEST_PLAIN = BEACON_COUNTS_TEST + "_plain";
+  public static final String BEACON_COUNTS_TEST_LOAD = BEACON_COUNTS_TEST + "_load";
+  public static final String BEACON_COUNTS_TEST_ODD = BEACON_COUNTS_TEST + "_odd";
+  public static final String BEACON_COUNTS_TEST_REGION = BEACON_COUNTS_TEST + "_region";
+  public static final String BEACON_COUNTS_TEST_NOSTOP = BEACON_COUNTS_TEST + "_nostop";
 
   protected static Database database;
 
@@ -62,6 +73,20 @@ public class TestLoaders {
       database.dropSchemaIfExists(PATIENT_REGISTRY_DEMO);
       database.dropSchemaIfExists(PATIENT_REGISTRY);
       database.dropSchemaIfExists(PAGES_SCHEMA);
+      database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST);
+      database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_JOIN);
+      database.dropSchemaIfExists(PATIENT_REGISTRY_BETA_TEST_COPY);
+      database.dropSchemaIfExists(VCF_API_TEST);
+      database.dropSchemaIfExists(VCF_API_TEST_PLAIN);
+      for (int i = 0; i < 3; i++) {
+        database.dropSchemaIfExists(VCF_API_TEST + "_odd" + i);
+      }
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_PLAIN);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_LOAD);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_ODD);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_REGION);
+      database.dropSchemaIfExists(BEACON_COUNTS_TEST_NOSTOP);
 
       // delete ontologies last
       database.dropSchemaIfExists(DIRECTORY_ONTOLOGIES);
