@@ -1,3 +1,8 @@
+import type {
+  ColumnType,
+  IColumn,
+  ITableMetaData,
+} from "../../../metadata-utils/src/types";
 export interface ILocalizedValue {
   locale: string;
   value: string;
@@ -802,4 +807,153 @@ export async function fetchSchemaTables(
     body: { query: REF_SCHEMA_QUERY },
   });
   return response.data._schema.tables ?? [];
+}
+
+const TOP_OF_FORM = "mg_top_of_form";
+
+function toIdentifier(name: string, firstUpper: boolean): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((word, index) => {
+      const first =
+        index > 0 || firstUpper
+          ? word[0]!.toUpperCase()
+          : word[0]!.toLowerCase();
+      return first + word.slice(1);
+    })
+    .join("");
+}
+
+function localized(values: ILocalizedValue[] | undefined): string | undefined {
+  const value =
+    values?.find((entry) => entry.locale === "en" && entry.value) ??
+    values?.find((entry) => entry.value);
+  return value?.value;
+}
+
+function tableLineage(rootTable: IEditorTable, tableName: string): string[] {
+  const byName = new Map(
+    withSubclasses(rootTable).map((table) => [table.name, table])
+  );
+  const lineage: string[] = [];
+  let current = byName.get(tableName);
+  while (current && !lineage.includes(current.name)) {
+    lineage.push(current.name);
+    current = current.inheritName ? byName.get(current.inheritName) : undefined;
+  }
+  return lineage;
+}
+
+function defaultRefLabel(
+  schema: IEditorSchema,
+  refTableName: string | undefined
+): string | undefined {
+  const refRoot = findRootTable(
+    [...schema.tables, ...schema.ontologies],
+    refTableName
+  );
+  const keyNames = refRoot?.columns
+    .filter((column) => column.key === 1 && !column.drop)
+    .map((column) => `\${${column.name}}`);
+  return keyNames?.length ? keyNames.join(" ") : undefined;
+}
+
+function toFormColumn(
+  schema: IEditorSchema,
+  schemaId: string,
+  tableName: string,
+  column: IEditorColumn
+): IColumn {
+  const isReference = column.refTableName !== undefined;
+  return {
+    id: toIdentifier(column.name, false),
+    name: column.name,
+    label: localized(column.labels) ?? column.name,
+    description: localized(column.descriptions),
+    columnType: column.columnType as ColumnType,
+    table: column.table,
+    inherited: column.table !== tableName,
+    key: column.key,
+    position: column.position,
+    required: column.required,
+    readonly:
+      column.readonly === undefined ? undefined : String(column.readonly),
+    defaultValue: column.defaultValue,
+    validation: column.validation,
+    visible: column.visible,
+    computed: column.computed,
+    formLabel: column.formLabel,
+    allowedValues: column.allowedValues,
+    semantics: column.semantics,
+    refSchemaId: isReference ? column.refSchemaName ?? schemaId : undefined,
+    refTableId: isReference
+      ? toIdentifier(column.refTableName!, true)
+      : undefined,
+    refLinkId: column.refLinkName
+      ? toIdentifier(column.refLinkName, false)
+      : undefined,
+    refBackId: column.refBackName
+      ? toIdentifier(column.refBackName, false)
+      : undefined,
+    refLabel: column.refLabel,
+    refLabelDefault: isReference
+      ? defaultRefLabel(schema, column.refTableName)
+      : undefined,
+  };
+}
+
+export function toFormMetadata(
+  schema: IEditorSchema,
+  schemaId: string,
+  tableName: string
+): ITableMetaData | undefined {
+  const rootTable = findRootTable(schema.tables, tableName);
+  const table = rootTable
+    ? withSubclasses(rootTable).find((owner) => owner.name === tableName)
+    : undefined;
+  if (!rootTable || !table) {
+    return undefined;
+  }
+  const lineage = tableLineage(rootTable, tableName);
+  const columns = rootTable.columns
+    .filter((column) => lineage.includes(column.table) && !column.drop)
+    .map((column) => toFormColumn(schema, schemaId, tableName, column));
+  return {
+    id: toIdentifier(table.name, true),
+    schemaId,
+    name: table.name,
+    label: localized(table.labels) ?? table.name,
+    description: localized(table.descriptions),
+    tableType: "DATA",
+    columns: withSectionsAndHeadings(columns, table.name),
+  };
+}
+
+function withSectionsAndHeadings(
+  columns: IColumn[],
+  tableName: string
+): IColumn[] {
+  let section = TOP_OF_FORM;
+  let heading: string | undefined;
+  const placed: IColumn[] = columns.map((column) => {
+    if (column.columnType === "SECTION") {
+      section = column.id;
+      heading = undefined;
+    } else if (column.columnType === "HEADING") {
+      heading = column.id;
+    }
+    return { ...column, section, heading };
+  });
+  if (placed.length && placed[0]!.columnType !== "SECTION") {
+    placed.unshift({
+      id: TOP_OF_FORM,
+      name: TOP_OF_FORM,
+      label: "_top",
+      columnType: "SECTION",
+      section: TOP_OF_FORM,
+      table: tableName,
+    });
+  }
+  return placed;
 }

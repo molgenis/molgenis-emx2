@@ -19,6 +19,7 @@ import { errorToMessage } from "../../../../tailwind-components/app/utils/errorT
 import { toStringValue } from "../../../../tailwind-components/app/utils/typeUtils";
 import type { Crumb } from "../../../../tailwind-components/types/types";
 import ColumnModal from "../../components/schema/ColumnModal.vue";
+import FormPreviewModal from "../../components/schema/FormPreviewModal.vue";
 import SchemaLegend from "../../components/schema/SchemaLegend.vue";
 import LocalizedValues from "../../components/schema/LocalizedValues.vue";
 import RowActions from "../../components/schema/RowActions.vue";
@@ -38,6 +39,7 @@ import {
   SCHEMA_EDITOR_QUERY,
   toEditorSchema,
   toggleDropColumn,
+  toFormMetadata,
   toggleDropTable,
   toSaveTables,
   updateTable,
@@ -145,6 +147,19 @@ const { activeId, goToSection } = useActiveSection(
   sectionIds,
   SECTION_SCROLL_OFFSET_PX
 );
+
+const previewTableName = ref<string>();
+const previewVisible = ref(false);
+const previewMetadata = computed(() =>
+  previewTableName.value
+    ? toFormMetadata(schema.value, schemaId, previewTableName.value)
+    : undefined
+);
+
+function openFormPreview(tableName: string) {
+  previewTableName.value = tableName;
+  previewVisible.value = true;
+}
 
 function openTableModal(state: ITableModalState) {
   tableModal.value = state;
@@ -335,6 +350,7 @@ onBeforeRouteLeave(
               (target) => edit(() => toggleDropTable(schema, target))
             "
             @addSubclass="openTableModal({ kind: 'table', rootTable: table })"
+            @previewForm="openFormPreview"
             @addColumn="
               (insertIndex, ownerTable) =>
                 openColumnModal({ rootTable: table, ownerTable, insertIndex })
@@ -415,6 +431,12 @@ onBeforeRouteLeave(
         </div>
       </template>
     </SidebarLayout>
+
+    <FormPreviewModal
+      v-if="previewMetadata && previewVisible"
+      v-model:visible="previewVisible"
+      :metadata="previewMetadata"
+    />
 
     <TableModal
       v-if="tableModal && tableModalVisible"
