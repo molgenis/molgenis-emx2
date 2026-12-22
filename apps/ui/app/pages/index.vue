@@ -206,7 +206,7 @@ function onDatabaseDeleted() {
               </template>
             </TableCell>
             <TableCell v-if="isAdmin" stacked @click.stop>
-              <div class="flex sm:justify-end">
+              <div class="flex sm:justify-end [&_button]:text-table-row">
                 <Button
                   iconOnly
                   type="inline"

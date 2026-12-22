@@ -133,15 +133,16 @@ async function monitorCreation(taskId: string) {
             :label="done ? 'Show details' : 'Show progress'"
             @click="progressVisible = true"
           />
-          <Button
-            v-if="done"
-            type="inline"
-            size="tiny"
-            icon="cross"
-            iconOnly
-            label="Dismiss"
-            @click="emit('dismiss')"
-          />
+          <div v-if="done" class="[&_button]:text-current">
+            <Button
+              type="inline"
+              size="tiny"
+              icon="cross"
+              iconOnly
+              label="Dismiss"
+              @click="emit('dismiss')"
+            />
+          </div>
         </div>
       </Message>
     </div>

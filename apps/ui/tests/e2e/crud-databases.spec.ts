@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { request as apiRequest, expect, test } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
 import { deleteSchema, gql, RUN_ID, signinAdmin } from "./e2eUtils";
@@ -10,6 +10,17 @@ const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
 const EMPTY_DATABASE = `db crud empty ${RUN_ID}`;
 const TEMPLATE_DATABASE = `db crud template ${RUN_ID}`;
 const TAKEN_DATABASE = `db crud taken ${RUN_ID}`;
+
+const THEMES = [
+  "light",
+  "dark",
+  "molgenis",
+  "umcg",
+  "aumc",
+  "hdsu",
+  "uncan-connect",
+];
+const MIN_ICON_CONTRAST = 3;
 
 let api: APIRequestContext;
 
@@ -53,6 +64,39 @@ function clickCreate(page: Page) {
 
 function status(page: Page) {
   return page.getByRole("status").filter({ hasText: /database/i });
+}
+
+// WCAG contrast ratio between an element and the first opaque background behind it
+function contrastRatio(locator: Locator) {
+  return locator.evaluate((element) => {
+    const channels = (color: string) =>
+      (color.match(/[\d.]+/g) ?? []).map(Number);
+    const luminance = (color: string) => {
+      const [red = 0, green = 0, blue = 0] = channels(color).map((channel) => {
+        const value = channel / 255;
+        return value <= 0.03928
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    let surface: Element | null = element;
+    let background = "rgb(255, 255, 255)";
+    while (surface) {
+      const color = getComputedStyle(surface).backgroundColor;
+      if ((channels(color)[3] ?? 1) === 1) {
+        background = color;
+        break;
+      }
+      surface = surface.parentElement;
+    }
+    const foreground = luminance(getComputedStyle(element).color);
+    const behind = luminance(background);
+    return (
+      (Math.max(foreground, behind) + 0.05) /
+      (Math.min(foreground, behind) + 0.05)
+    );
+  });
 }
 
 test("create, edit and delete a database", async ({ page }) => {
@@ -149,6 +193,29 @@ test("does not offer to delete the system database", async ({ page }) => {
     page.getByRole("button", { name: "Delete database: _SYSTEM_" })
   ).toHaveCount(0);
 });
+
+for (const theme of THEMES) {
+  test(`row actions are readable in the ${theme} theme`, async ({ page }) => {
+    await openAsAdmin(page);
+    const editButton = page.getByRole("button", {
+      name: "Edit database: _SYSTEM_",
+    });
+    await expect(editButton).toBeVisible();
+    await page.evaluate(
+      (name) => document.documentElement.setAttribute("data-theme", name),
+      theme
+    );
+
+    await expect
+      .poll(() => contrastRatio(editButton))
+      .toBeGreaterThanOrEqual(MIN_ICON_CONTRAST);
+    await editButton.hover();
+    await page.waitForTimeout(500);
+    expect(await contrastRatio(editButton)).toBeGreaterThanOrEqual(
+      MIN_ICON_CONTRAST
+    );
+  });
+}
 
 test("does not offer database management to anonymous users", async ({
   page,

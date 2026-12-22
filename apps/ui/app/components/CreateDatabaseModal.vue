@@ -89,7 +89,7 @@ async function create() {
     title="Create database"
     max-width="max-w-3xl"
   >
-    <div class="p-8 flex flex-col gap-8">
+    <div class="surface-content p-8 flex flex-col gap-8">
       <FormError
         v-if="errorMessage"
         id="create-database-error"
