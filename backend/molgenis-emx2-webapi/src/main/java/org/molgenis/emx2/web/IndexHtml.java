@@ -6,14 +6,17 @@ import java.util.regex.Pattern;
 /**
  * Puts the base path in the URLs of a served index.html: './' becomes the folder of the served
  * file, a leading '/' in an attribute or '/apps/' in a quoted string gets the base path in front.
- * Other relative URLs stay, and so do theme.css, graphql and api/, which belong to the schema.
+ * Other relative URLs stay, and so do theme.css, graphql and api/, which belong to the schema, and
+ * './' in a link, a form or before '#', '?' or '../', which points to the page itself.
  */
 final class IndexHtml {
 
   private static final Pattern URL =
       Pattern.compile(
-          "(?<attr>(?:src|href|action)=[\"'])(?<attrUrl>/(?!/))"
-              + "|(?<quote>[\"'])(?<strUrl>\\./(?!theme\\.css|graphql[\"'?]|api/)|/(?=apps/))",
+          "(?<page><(?:a|form)\\s[^>]*?(?:href|action)=[\"']\\./)"
+              + "|(?<attr>(?:src|href|action)=[\"'])(?<attrUrl>/(?!/))"
+              + "|(?<quote>[\"'])(?<strUrl>\\./(?!theme\\.css|graphql[\"'?]|api/|[#?\"']|\\.\\./)"
+              + "|/(?=apps/))",
           Pattern.CASE_INSENSITIVE);
   private static final Pattern HEAD =
       Pattern.compile("<head(?=[\\s>/])[^>]*>", Pattern.CASE_INSENSITIVE);
@@ -32,6 +35,9 @@ final class IndexHtml {
         URL.matcher(html)
             .replaceAll(
                 match -> {
+                  if (match.group("page") != null) {
+                    return Matcher.quoteReplacement(match.group());
+                  }
                   boolean isAttribute = match.group("attr") != null;
                   String prefix = isAttribute ? match.group("attr") : match.group("quote");
                   String url = isAttribute ? match.group("attrUrl") : match.group("strUrl");

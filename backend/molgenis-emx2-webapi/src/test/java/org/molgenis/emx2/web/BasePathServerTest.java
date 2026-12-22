@@ -369,6 +369,11 @@ class BasePathServerTest {
       assertTrue(html.contains("fetch(\"./graphql\")"), html);
       assertTrue(html.contains("fetch(\"./api/csv\")"), html);
       assertTrue(html.contains("/apps/base-path-root/graphql-client.js\""), html);
+      assertTrue(html.contains("<a href=\"./\">"), html);
+      assertTrue(html.contains("<a href=\"./#/x\">"), html);
+      assertTrue(html.contains("<a href=\"./../tables/\">"), html);
+      assertTrue(html.contains("<form action=\"./\">"), html);
+      assertTrue(html.contains("\"./#/y\""), html);
     }
   }
 
