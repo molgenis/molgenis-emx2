@@ -23,13 +23,42 @@
             bulk.
           </p>
           <div>
-            <p>
-              Import data by uploading files in excel, csv, zip, json or yaml
-              format.
-            </p>
+            <p>Import data by uploading files in {{ formats }} format.</p>
             <form class="form-inline">
-              <InputFile v-model="file" />
-              <ButtonAction @click="upload" v-if="file != undefined">
+              <InputFile id="updownload-file" v-model="file" />
+              <div v-if="showVcfControls" class="w-100 mt-2">
+                <div class="form-check">
+                  <input
+                    id="vcf-grch38"
+                    v-model="vcfGrch38"
+                    type="checkbox"
+                    class="form-check-input"
+                    aria-describedby="vcf-grch38-help"
+                    :disabled="loading"
+                  />
+                  <label for="vcf-grch38" class="form-check-label">
+                    The file uses genome build GRCh38
+                  </label>
+                  <small id="vcf-grch38-help" class="form-text text-muted">
+                    Tick this when the file header does not say so.
+                  </small>
+                </div>
+                <div class="form-group">
+                  <label for="vcf-experiment">Experiment id (optional)</label>
+                  <input
+                    id="vcf-experiment"
+                    v-model="vcfExperiment"
+                    type="text"
+                    class="form-control"
+                    :disabled="loading"
+                  />
+                </div>
+              </div>
+              <ButtonAction
+                @click="upload"
+                v-if="file != undefined"
+                :disabled="loading"
+              >
                 Import
               </ButtonAction>
               <Spinner v-if="loading" />
@@ -127,6 +156,8 @@ import {
 } from "molgenis-components";
 import { request } from "graphql-request";
 
+const VCF_TABLE_ID = "ObservedVariants";
+const VCF_FILE_NAME = /\.vcf(\.gz)?$/i;
 /** Data import tool */
 export default {
   components: {
@@ -149,11 +180,26 @@ export default {
       warning: null,
       success: null,
       loading: false,
+      vcfGrch38: false,
+      vcfExperiment: "",
       taskId: null,
       taskDone: false,
     };
   },
   computed: {
+    vcfOffered() {
+      return (this.tables ?? []).some((table) => table.id === VCF_TABLE_ID);
+    },
+    showVcfControls() {
+      return (
+        this.vcfOffered && !!this.file && VCF_FILE_NAME.test(this.file.name)
+      );
+    },
+    formats() {
+      return this.vcfOffered
+        ? "excel, csv, zip, json, yaml or vcf"
+        : "excel, csv, zip, json or yaml";
+    },
     canUpload() {
       return (
         this.session?.roles?.includes("Editor") ||
@@ -194,18 +240,66 @@ export default {
       request("graphql", "{_schema{id,label,tables{id,label,tableType}}}")
         .then((data) => {
           this.schema = data._schema.id;
-          this.tables = data._schema.tables;
+          this.tables = data._schema.tables ?? [];
         })
         .catch((error) => {
           this.error = error.response.errors[0].message;
         })
         .finally((this.loading = false));
     },
+    vcfUrl() {
+      const parameters = ["async=true"];
+      if (this.vcfGrch38) {
+        parameters.push("assembly=GRCh38");
+      }
+      const experiment = this.vcfExperiment.trim();
+      if (experiment) {
+        parameters.push(`experiment=${encodeURIComponent(experiment)}`);
+      }
+      return `/${this.schema}/api/vcf?${parameters.join("&")}`;
+    },
+    send(url, options) {
+      fetch(url, options)
+        .then((response) => {
+          if (response.ok) {
+            response.json().then((response) => {
+              if (response.id) {
+                // if identifier is present it's a task
+                this.taskId = response.id;
+              } else {
+                // it's a regular response
+                this.success = response.message;
+                this.warning = response.warning ? response.warning : null;
+              }
+              this.error = null;
+            });
+          } else {
+            response.json().then((error) => {
+              this.success = null;
+              this.error = error.errors[0].message;
+            });
+          }
+        })
+        .catch((error) => {
+          this.error = error;
+        })
+        .finally(() => {
+          this.file = null;
+          this.vcfGrch38 = false;
+          this.vcfExperiment = "";
+          this.loading = false;
+          this.loadSchema();
+        });
+    },
     upload() {
       this.error = null;
       this.success = null;
       this.loading = true;
       this.taskDone = false;
+      if (this.showVcfControls) {
+        this.send(this.vcfUrl(), { method: "POST", body: this.file });
+        return;
+      }
       const splitFileName = this.file.name.split(".");
       const fileName = splitFileName[0];
       const type = splitFileName[splitFileName.length - 1];
@@ -219,35 +313,7 @@ export default {
             body: reader.result,
             headers: { fileName: fileName },
           };
-          fetch(url, options)
-            .then((response) => {
-              if (response.ok) {
-                response.json().then((response) => {
-                  if (response.id) {
-                    // if identifier is present it's a task
-                    this.taskId = response.id;
-                  } else {
-                    // it's a regular response
-                    this.success = response.message;
-                    this.warning = response.warning ? response.warning : null;
-                  }
-                  this.error = null;
-                });
-              } else {
-                response.json().then((error) => {
-                  this.success = null;
-                  this.error = error.errors[0].message;
-                });
-              }
-            })
-            .catch((error) => {
-              this.error = error;
-            })
-            .finally(() => {
-              this.file = null;
-              this.loading = false;
-              this.loadSchema();
-            });
+          this.send(url, options);
         };
       } else if (["xlsx", "zip"].includes(type)) {
         let formData = new FormData();
@@ -285,6 +351,7 @@ export default {
           });
       } else {
         this.error = "File extension " + type + " not supported";
+        this.loading = false;
       }
     },
     taskUpdated(task) {

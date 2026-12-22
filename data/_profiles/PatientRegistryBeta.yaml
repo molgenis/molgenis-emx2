@@ -1,0 +1,13 @@
+---
+name: Patient registry beta
+description: Patient registry and data catalogue, with observed variants (beta)
+
+profileTags: Patient registry, Patient registry beta, DataCatalogueFlat
+
+demoData: _demodata/applications/patient_registry, _demodata/applications/patient_registry_beta
+
+# special options
+#setViewPermission: anonymous
+ontologiesToFixedSchema: CatalogueOntologies
+setFixedSchemaViewPermission: anonymous
+additionalFixedSchemaModel: _models/specific/CatalogueOntologies

@@ -134,6 +134,7 @@ public class MolgenisWebservice {
     SiteMapService.create(app);
     CsvApi.create(app);
     ZipApi.create(app);
+    VcfApi.create(app);
     ExcelApi.create(app);
     JsonApi.create(app);
     FileApi.create(app);
@@ -144,6 +145,7 @@ public class MolgenisWebservice {
     RDFApi.create(app);
     BeaconApi.create(app);
     CafeVariomeApi.create(app);
+    LensApi.create(app);
     BootstrapThemeService.create(app);
     ProfilesApi.create(app);
     AnalyticsApi.create(app);

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useFetch, useHead, useRoute } from "nuxt/app";
-import { FetchError } from "ofetch";
 import { computed, onBeforeUnmount, ref } from "vue";
 import type {
   ITableMetaData,
@@ -8,9 +7,11 @@ import type {
 } from "../../../../metadata-utils/src/types";
 import BreadCrumbs from "../../../../tailwind-components/app/components/BreadCrumbs.vue";
 import Button from "../../../../tailwind-components/app/components/Button.vue";
+import InputCheckbox from "../../../../tailwind-components/app/components/input/Checkbox.vue";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
 import ContentBlock from "../../../../tailwind-components/app/components/content/ContentBlock.vue";
 import InputFile from "../../../../tailwind-components/app/components/input/File.vue";
+import InputString from "../../../../tailwind-components/app/components/input/String.vue";
 import Message from "../../../../tailwind-components/app/components/Message.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import TaskProgressModal from "../../../../tailwind-components/app/components/task/ProgressModal.vue";
@@ -80,10 +81,29 @@ const visibleTables = computed<ITableMetaData[]>(() => {
   );
 });
 
+const VCF_TABLE_ID = "ObservedVariants";
+const VCF_FILE_NAME = /\.vcf(\.gz)?$/i;
+
+const vcfOffered = computed(() =>
+  (schemaData.value?.data?._schema?.tables ?? []).some(
+    (table) => table.id === VCF_TABLE_ID
+  )
+);
+const formatList = computed(() =>
+  vcfOffered.value
+    ? "excel, csv, zip, json, yaml or vcf"
+    : "excel, csv, zip, json or yaml"
+);
+
 const TEXT_FORMATS = ["csv", "json", "yaml"];
 const BINARY_FORMATS: Record<string, string> = { xlsx: "excel", zip: "zip" };
 
 const file = ref<File | null>(null);
+const vcfGrch38 = ref(false);
+const vcfExperiment = ref("");
+const showVcfControls = computed(
+  () => vcfOffered.value && !!file.value && VCF_FILE_NAME.test(file.value.name)
+);
 const fileError = ref<string | null>(null);
 const importFileName = ref("");
 const progressVisible = ref(false);
@@ -101,7 +121,31 @@ interface UploadResponse {
   warning?: string;
 }
 
+function refusalMessage(cause: unknown): string | null {
+  const data = (cause as { data?: { errors?: { message?: string }[] } })?.data;
+  return data?.errors?.[0]?.message ?? null;
+}
+
+function createVcfRequest(upload: File): Promise<UploadResponse> {
+  const parameters = ["async=true"];
+  if (vcfGrch38.value) {
+    parameters.push("assembly=GRCh38");
+  }
+  const experiment = vcfExperiment.value.trim();
+  if (experiment) {
+    parameters.push(`experiment=${encodeURIComponent(experiment)}`);
+  }
+  return $fetch<UploadResponse>(`/${schema}/api/vcf?${parameters.join("&")}`, {
+    baseURL: "/",
+    method: "POST",
+    body: upload,
+  });
+}
+
 function createUploadRequest(upload: File): Promise<UploadResponse> | null {
+  if (showVcfControls.value) {
+    return createVcfRequest(upload);
+  }
   const nameParts = upload.name.split(".");
   const extension = nameParts[nameParts.length - 1]?.toLowerCase() ?? "";
   if (TEXT_FORMATS.includes(extension)) {
@@ -123,7 +167,7 @@ function createUploadRequest(upload: File): Promise<UploadResponse> | null {
       { baseURL: "/", method: "POST", body: formData }
     );
   }
-  fileError.value = `Files with extension '${extension}' cannot be imported. Use an excel, csv, zip, json or yaml file.`;
+  fileError.value = `Files with extension '${extension}' cannot be imported. Use an ${formatList.value} file.`;
   return null;
 }
 
@@ -150,6 +194,8 @@ async function upload() {
   } catch (uploadError) {
     error.value = toErrorMessage(uploadError);
   } finally {
+    vcfGrch38.value = false;
+    vcfExperiment.value = "";
     importRunning.value = false;
     importFinished.value = true;
     refreshSchema();
@@ -180,10 +226,10 @@ const importFailed = computed(
 );
 
 function toErrorMessage(cause: unknown): string {
-  if (cause instanceof FetchError) {
-    return cause.data?.errors?.[0]?.message ?? cause.message;
-  }
-  return cause instanceof Error ? cause.message : String(cause);
+  return (
+    refusalMessage(cause) ??
+    (cause instanceof Error ? cause.message : String(cause))
+  );
 }
 
 onBeforeUnmount(() => stopMonitor?.());
@@ -264,8 +310,7 @@ onBeforeUnmount(() => stopMonitor?.());
       </Message>
       <div v-else class="flex flex-col gap-3">
         <label for="updownload-file-file-input">
-          Import data by uploading files in excel, csv, zip, json or yaml
-          format.
+          Import data by uploading files in {{ formatList }} format.
         </label>
         <Message v-if="fileError" id="updownload-file-error" invalid>
           {{ fileError }}
@@ -273,6 +318,35 @@ onBeforeUnmount(() => stopMonitor?.());
         <div class="flex flex-wrap items-start gap-3">
           <div class="grow max-w-xl">
             <InputFile id="updownload-file" v-model="file" />
+          </div>
+          <div v-if="showVcfControls" class="flex flex-col gap-3 w-full">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2">
+                <InputCheckbox
+                  id="vcf-grch38"
+                  v-model="vcfGrch38"
+                  aria-describedby="vcf-grch38-help"
+                  :disabled="importRunning"
+                />
+                <label for="vcf-grch38"
+                  >The file uses genome build GRCh38</label
+                >
+              </div>
+              <p
+                id="vcf-grch38-help"
+                class="text-body-sm text-input-description"
+              >
+                Tick this when the file header does not say so.
+              </p>
+            </div>
+            <div class="flex flex-col gap-1 max-w-xl">
+              <label for="vcf-experiment">Experiment id (optional)</label>
+              <InputString
+                id="vcf-experiment"
+                v-model="vcfExperiment"
+                :disabled="importRunning"
+              />
+            </div>
           </div>
           <div v-if="file" class="flex items-center h-input">
             <Button

@@ -32,3 +32,5 @@ Individuals,,created at source by,select,,,,Contacts,,,,,"obo:NCIT_C51820,obo:NC
 Individuals,,date updated at source,date,,,,,,,,,"dcterms:modified,obo:NCIT_C16493",The date the record was updated at the source,Patient registry
 Individuals,,updated at source by,select,,,,Contacts,,,,,"obo:NCIT_C51820,obo:NCIT_C16493",The person who updated the record at the source,Patient registry
 Individuals,,comments,text,,,,,,,,,obo:NCIT_C25393,"A written explanation, observation or criticism added to textual material.",Patient registry
+Individuals,,subpopulations,multiselect,,,,Subpopulations,,,,,,The subpopulations (groups of a study) this individual is part of,Patient registry beta
+Individuals,,variant interpretations,refback,,,,Variant interpretations,,individual,,,,The interpretations of variants of this individual,Patient registry beta

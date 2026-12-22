@@ -1,0 +1,5 @@
+resource,name,cohort role,description
+EGAD00001008392,Case cohort,case,People with a rare disease in the study
+EGAD00001008392,Control cohort,control,People of the study without the disease under study
+EMX2 API,Case cohort,case,Example people with the disease under study
+EMX2 API,Control cohort,control,Example people without the disease under study

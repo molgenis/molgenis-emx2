@@ -77,6 +77,14 @@ export default {
       default: null,
     },
   },
+  watch: {
+    modelValue(value) {
+      if (!value) {
+        this.filename = "";
+        this.$refs.file.value = "";
+      }
+    },
+  },
   methods: {
     handleFileUpload(event) {
       const target = event.target;
