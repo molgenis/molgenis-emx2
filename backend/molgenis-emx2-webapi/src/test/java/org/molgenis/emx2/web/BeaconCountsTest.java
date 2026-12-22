@@ -94,6 +94,7 @@ class BeaconCountsTest extends ApiTestBase {
           T_SAMPLES,
           T_RESOURCES,
           T_OBSERVED,
+          T_VARIANTS,
           T_SUBPOPULATIONS,
           T_CLINICAL,
           T_DISEASES);
@@ -130,7 +131,7 @@ class BeaconCountsTest extends ApiTestBase {
         .run();
     database
         .getSchema(SCHEMA_NOSTOP)
-        .getTable(T_OBSERVED)
+        .getTable(T_VARIANTS)
         .getMetadata()
         .dropColumn("stop position");
     Schema schema = database.getSchema(SCHEMA_NAME);
@@ -534,17 +535,12 @@ class BeaconCountsTest extends ApiTestBase {
         new Row()
             .setString("variant", variantId)
             .setString(INDIVIDUAL, person)
-            .setString(SAMPLE, sample == null ? ownSample(schema, person) : sample)
-            .setString("genomic assembly id", assembly)
-            .setString("chromosome", chromosome)
-            .setLong("start position", start);
+            .setString(SAMPLE, sample == null ? ownSample(schema, person) : sample);
     if (ref != null) {
       variantRow.setString("reference allele", ref).setString("alternate allele", alt);
-      row.setString("reference allele", ref).setString("alternate allele", alt);
     }
     if (stop != null) {
       variantRow.setLong("stop position", stop);
-      row.setLong("stop position", stop);
     }
     if (filter != null) {
       row.setString(FILTER, filter);
@@ -980,8 +976,8 @@ class BeaconCountsTest extends ApiTestBase {
         """;
     String csv =
         """
-        variant,individual,sample,genomic assembly id,chromosome,start position,reference allele,alternate allele,filter
-        GRCh38:19:9000:T:C,PC,SPC,GRCh38,19,9000,T,C,PASS
+        individual,variant,sample,filter
+        PC,GRCh38:19:9000:T:C,SPC,PASS
         """;
     Response vcfResponse =
         given().sessionId(sessionId).body(vcf).when().post("/" + SCHEMA_LOAD + "/api/vcf");
@@ -1004,13 +1000,7 @@ class BeaconCountsTest extends ApiTestBase {
   }
 
   private static List<String> columnsOf(Row row) {
-    return Arrays.asList(
-        row.getString("genomic assembly id"),
-        row.getString("chromosome"),
-        String.valueOf(row.getLong("start position")),
-        row.getString("reference allele"),
-        row.getString("alternate allele"),
-        row.getString(FILTER));
+    return Arrays.asList(row.getString("variant"), row.getString(FILTER));
   }
 
   @Test
@@ -1273,13 +1263,22 @@ class BeaconCountsTest extends ApiTestBase {
     String biosamplesAndVariant = BIOSAMPLES + "?" + ask(V1);
     Map<String, String> askedWhenMissing =
         Map.of(
-            T_INDIVIDUALS, INDIVIDUALS + "?filters=" + ICD_A00,
-            T_SAMPLES, individualsAndVariant,
-            T_RESOURCES, biosamplesAndVariant,
-            T_OBSERVED, individualsAndVariant,
-            T_SUBPOPULATIONS, INDIVIDUALS + "?filters=" + ROLE_CASE,
-            T_CLINICAL, INDIVIDUALS + "?filters=" + ICD_A00,
-            T_DISEASES, BIOSAMPLES + "?filters=" + ICD_A00);
+            T_INDIVIDUALS,
+            INDIVIDUALS + "?filters=" + ICD_A00,
+            T_SAMPLES,
+            individualsAndVariant,
+            T_RESOURCES,
+            biosamplesAndVariant,
+            T_OBSERVED,
+            individualsAndVariant,
+            T_VARIANTS,
+            individualsAndVariant,
+            T_SUBPOPULATIONS,
+            INDIVIDUALS + "?filters=" + ROLE_CASE,
+            T_CLINICAL,
+            INDIVIDUALS + "?filters=" + ICD_A00,
+            T_DISEASES,
+            BIOSAMPLES + "?filters=" + ICD_A00);
     for (String missing : TABLES_THAT_ARE_READ) {
       memberOf(PARTIAL_USER, roleWithout(missing));
       Response refused = get(PARTIAL_USER, SCHEMA_NAME, askedWhenMissing.get(missing));
@@ -1304,6 +1303,7 @@ class BeaconCountsTest extends ApiTestBase {
             T_SAMPLES, BIOSAMPLES,
             T_RESOURCES, INDIVIDUALS + "?" + ask(V1),
             T_OBSERVED, INDIVIDUALS + "?" + ask(V1),
+            T_VARIANTS, INDIVIDUALS + "?" + ask(V1),
             T_SUBPOPULATIONS, INDIVIDUALS + "?filters=" + ROLE_CASE,
             T_CLINICAL, INDIVIDUALS + "?filters=" + ICD_A00,
             T_DISEASES, INDIVIDUALS + "?filters=" + ICD_A00);

@@ -66,7 +66,7 @@ public record CountsQuestion(
           "skip",
           "limit");
 
-  /** A variant in the form that {@code Variant observations} stores, with the VCF position. */
+  /** A variant in the form that {@code Genomic variants} stores, with the VCF position. */
   public record Variant(String chromosome, long position, String ref, String alt) {}
 
   /** The VCF positions {@code first} to {@code last} of a chromosome, both included. */

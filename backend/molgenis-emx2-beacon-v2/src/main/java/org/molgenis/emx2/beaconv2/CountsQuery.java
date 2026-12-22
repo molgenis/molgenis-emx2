@@ -39,6 +39,7 @@ import org.slf4j.LoggerFactory;
 final class CountsQuery {
 
   static final String OBSERVED = "Variant observations";
+  private static final String VARIANTS = "Genomic variants";
   private static final String INDIVIDUALS = "Individuals";
   private static final String SAMPLES = "Samples";
   private static final String RESOURCES = "Resources";
@@ -54,17 +55,16 @@ final class CountsQuery {
       Map.of(
           INDIVIDUALS, List.of(ID, "included in resources", "subpopulations"),
           SAMPLES, List.of(ID, "individuals", "included in resources"),
-          OBSERVED,
+          OBSERVED, List.of("individual", "variant", "sample", "filter"),
+          VARIANTS,
               List.of(
-                  "individual",
-                  "sample",
+                  ID,
                   "chromosome",
                   "start position",
                   "reference allele",
                   "alternate allele",
                   "genomic assembly id",
-                  "stop position",
-                  "filter"),
+                  "stop position"),
           SUBPOPULATIONS, List.of("resource", "name", "cohort role"),
           CLINICAL, List.of(ID, "individuals"),
           DISEASES, List.of("part of clinical observation", "clinical diagnosis"));
@@ -170,6 +170,7 @@ final class CountsQuery {
     tables.add(RESOURCES);
     if (asksPosition()) {
       tables.add(OBSERVED);
+      tables.add(VARIANTS);
     }
     if (!question.diagnoses().isEmpty()) {
       tables.add(CLINICAL);
@@ -319,12 +320,13 @@ final class CountsQuery {
     parameters.put("last", region.last());
     parameters.put("grch38", GRCH38);
     return ("obs(person, sample) AS (SELECT DISTINCT o.\"individual\", o.\"sample\" FROM %s o"
-            + " WHERE o.\"chromosome\" = ${chromosome} AND o.\"start position\" <= ${last:long}"
-            + " AND CASE WHEN coalesce(o.\"reference allele\", '') <> ''"
-            + " THEN o.\"start position\" + length(o.\"reference allele\") - 1"
-            + " ELSE coalesce(o.\"stop position\", o.\"start position\") END >= ${first:long}"
-            + " AND o.\"genomic assembly id\" ~ ${grch38}%s)")
-        .formatted(quote(root(OBSERVED)), failedCondition());
+            + " JOIN %s g ON g.\"id\" = o.\"variant\""
+            + " WHERE g.\"chromosome\" = ${chromosome} AND g.\"start position\" <= ${last:long}"
+            + " AND CASE WHEN coalesce(g.\"reference allele\", '') <> ''"
+            + " THEN g.\"start position\" + length(g.\"reference allele\") - 1"
+            + " ELSE coalesce(g.\"stop position\", g.\"start position\") END >= ${first:long}"
+            + " AND g.\"genomic assembly id\" ~ ${grch38}%s)")
+        .formatted(quote(root(OBSERVED)), quote(root(VARIANTS)), failedCondition());
   }
 
   private String failedCondition() {
@@ -340,10 +342,11 @@ final class CountsQuery {
     parameters.put("alt", variant.alt());
     parameters.put("grch38", GRCH38);
     return ("obs(person, sample) AS (SELECT DISTINCT o.\"individual\", o.\"sample\" FROM %s o"
-            + " WHERE o.\"chromosome\" = ${chromosome} AND o.\"start position\" = ${position:long}"
-            + " AND o.\"reference allele\" = ${ref} AND o.\"alternate allele\" = ${alt}"
-            + " AND o.\"genomic assembly id\" ~ ${grch38}%s)")
-        .formatted(quote(root(OBSERVED)), failedCondition());
+            + " JOIN %s g ON g.\"id\" = o.\"variant\""
+            + " WHERE g.\"chromosome\" = ${chromosome} AND g.\"start position\" = ${position:long}"
+            + " AND g.\"reference allele\" = ${ref} AND g.\"alternate allele\" = ${alt}"
+            + " AND g.\"genomic assembly id\" ~ ${grch38}%s)")
+        .formatted(quote(root(OBSERVED)), quote(root(VARIANTS)), failedCondition());
   }
 
   private String candidates() {
