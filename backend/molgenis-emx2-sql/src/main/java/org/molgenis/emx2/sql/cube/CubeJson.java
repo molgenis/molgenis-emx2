@@ -12,7 +12,6 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
-import org.molgenis.emx2.sql.cube.StepField.HasRowsField;
 
 class CubeJson {
 
@@ -33,8 +32,8 @@ class CubeJson {
   private static Object value(SelectedField field, Record group) {
     return switch (field) {
       case SelectedTable table -> isPresent(table, group) ? tableValue(table, group) : null;
-      case SelectedDimension dimension -> group.get(dimension.alias());
-      case SelectedLabel label -> labelValue(group.get(label.alias(), JSONB.class));
+      case SelectedDimension dimension -> group.get(dimension.column().alias());
+      case SelectedLabel label -> labelValue(group.get(label.column().alias(), JSONB.class));
       case SelectedAggregate aggregate -> aggregateValue(aggregate, group);
       case SelectedAggregateMap aggregateMap ->
           values(aggregateMap.aggregatesByJsonFieldName(), group);
@@ -56,9 +55,9 @@ class CubeJson {
     if (!table.hasDimensions()) {
       return true;
     }
-    StepField presence = table.presenceField();
+    CubeColumn presence = table.presenceColumn();
     Object value = group.get(presence.alias());
-    return presence instanceof HasRowsField ? Boolean.TRUE.equals(value) : value != null;
+    return presence.isHasRows() ? Boolean.TRUE.equals(value) : value != null;
   }
 
   private static Object labelValue(JSONB label) {

@@ -33,7 +33,6 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
-import org.molgenis.emx2.sql.cube.StepField.AggregateColumn;
 
 class CubeSelection {
 
@@ -124,8 +123,7 @@ class CubeSelection {
       String link = table.parentLinkColumn().getName();
       String name = keys.size() == 1 ? link : link + "." + key.getName();
       table.addGroupKey(
-          new SelectedDimension(
-              columnAliases.unique(name), table, table.sourceField(key.getName())));
+          new CubeColumn(columnAliases.unique(name), table, table.sourceField(key.getName())));
     }
   }
 
@@ -141,7 +139,7 @@ class CubeSelection {
   }
 
   private SelectedAggregate toSelectedAggregate(
-      SelectedTable table, AggregateFunction function, @Nullable AggregateColumn column) {
+      SelectedTable table, AggregateFunction function, @Nullable CubeColumn column) {
     Name alias =
         column == null
             ? table.rowCountAlias()
@@ -160,18 +158,18 @@ class CubeSelection {
       }
       result.put(
           jsonFieldName(table.metadata(), selected),
-          toSelectedAggregate(table, function, toAggregateColumn(table, column)));
+          toSelectedAggregate(table, function, toNumberColumn(table, column)));
     }
     return new SelectedAggregateMap(result);
   }
 
-  private AggregateColumn toAggregateColumn(SelectedTable table, Column column) {
-    if (table.aggregateColumn(column.getName()) == null) {
+  private CubeColumn toNumberColumn(SelectedTable table, Column column) {
+    if (table.numberColumn(column.getName()) == null) {
       Name alias = columnAliases.unique(table.name() + "_" + column.getName());
-      table.addAggregateColumn(
-          column.getName(), new AggregateColumn(alias, table, table.sourceField(column.getName())));
+      table.addNumberColumn(
+          column.getName(), new CubeColumn(alias, table, table.sourceField(column.getName())));
     }
-    return table.aggregateColumn(column.getName());
+    return table.numberColumn(column.getName());
   }
 
   private SelectedField columnToSelectedField(SelectedTable table, SelectColumn select) {
@@ -202,7 +200,8 @@ class CubeSelection {
 
   private SelectedLabel toSelectedLabel(SelectedTable table, Column column) {
     return new SelectedLabel(
-        columnAliases.unique(column.getName()), table, table.sourceField(column.getName()));
+        new CubeColumn(
+            columnAliases.unique(column.getName()), table, table.sourceField(column.getName())));
   }
 
   private SelectedDimension toSelectedDimension(SelectedTable table, Column column) {
@@ -212,7 +211,8 @@ class CubeSelection {
       table.addUnnestedArray(elements, sourceField);
       sourceField = field(elements.append(column.getName()));
     }
-    return new SelectedDimension(columnAliases.unique(column.getName()), table, sourceField);
+    return new SelectedDimension(
+        new CubeColumn(columnAliases.unique(column.getName()), table, sourceField));
   }
 
   private static boolean isOntology(SelectedTable table) {
@@ -225,8 +225,8 @@ class CubeSelection {
 
   private SelectedField orderByField(String path) {
     SelectedField field = root;
-    for (String step : path.split("\\.")) {
-      field = field instanceof SelectedTable table ? table.fields().get(step) : null;
+    for (String fieldName : path.split("\\.")) {
+      field = field instanceof SelectedTable table ? table.fields().get(fieldName) : null;
     }
     if (field == null || field instanceof SelectedTable || field instanceof SelectedAggregateMap) {
       throw new MolgenisException(

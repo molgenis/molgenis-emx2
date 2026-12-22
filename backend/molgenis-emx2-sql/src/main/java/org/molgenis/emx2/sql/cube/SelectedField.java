@@ -2,9 +2,7 @@ package org.molgenis.emx2.sql.cube;
 
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
-import org.jooq.Field;
 import org.jooq.Name;
-import org.molgenis.emx2.sql.cube.StepField.AggregateColumn;
 
 sealed interface SelectedField
     permits SelectedTable,
@@ -13,11 +11,9 @@ sealed interface SelectedField
         SelectedField.SelectedAggregate,
         SelectedField.SelectedAggregateMap {
 
-  record SelectedDimension(Name alias, SelectedTable table, Field<Object> sourceField)
-      implements SelectedField, StepField {}
+  record SelectedDimension(CubeColumn column) implements SelectedField {}
 
-  record SelectedLabel(Name alias, SelectedTable table, Field<Object> sourceField)
-      implements SelectedField {}
+  record SelectedLabel(CubeColumn column) implements SelectedField {}
 
   enum AggregateFunction {
     COUNT,
@@ -27,7 +23,7 @@ sealed interface SelectedField
     AVG
   }
 
-  record SelectedAggregate(Name alias, AggregateFunction function, @Nullable AggregateColumn column)
+  record SelectedAggregate(Name alias, AggregateFunction function, @Nullable CubeColumn column)
       implements SelectedField {
 
     boolean isRowCount() {

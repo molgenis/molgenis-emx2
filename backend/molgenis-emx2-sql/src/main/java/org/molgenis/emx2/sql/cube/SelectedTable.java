@@ -8,13 +8,12 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 import org.jooq.Field;
 import org.jooq.Name;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.cube.StepField.AggregateColumn;
-import org.molgenis.emx2.sql.cube.StepField.HasRowsField;
 
 final class SelectedTable implements SelectedField {
 
@@ -24,12 +23,12 @@ final class SelectedTable implements SelectedField {
   private final TableMetadata metadata;
   private final Filter filter;
   private final Map<String, SelectedField> fields = new LinkedHashMap<>();
-  private final List<SelectedDimension> groupKey = new ArrayList<>();
-  private final List<AggregateColumn> rowKey = new ArrayList<>();
-  private final Map<String, AggregateColumn> aggregateColumns = new LinkedHashMap<>();
+  private final List<CubeColumn> groupKey = new ArrayList<>();
+  private final List<CubeColumn> rowKey = new ArrayList<>();
+  private final Map<String, CubeColumn> numberColumns = new LinkedHashMap<>();
   private final Map<Name, Field<Object>> unnestedArrays = new LinkedHashMap<>();
   private final Name rowCountAlias;
-  private final HasRowsField hasRowsField;
+  private final CubeColumn hasRowsColumn;
 
   SelectedTable(
       Name alias,
@@ -46,16 +45,17 @@ final class SelectedTable implements SelectedField {
     this.rowCountAlias = columnAliases.unique(name() + "_count");
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
       rowKey.add(
-          new AggregateColumn(
+          new CubeColumn(
               columnAliases.unique(name() + "_" + key.getName()),
               this,
               sourceField(key.getName())));
     }
-    this.hasRowsField =
-        new HasRowsField(
-            columnAliases.unique("has_" + name()),
-            this,
-            isList() ? inline(true) : field(rowKey.getFirst().sourceField().isNotNull()));
+    this.hasRowsColumn =
+        new CubeColumn(columnAliases.unique("has_" + name()), this, hasRows().coerce(Object.class));
+  }
+
+  private Field<Boolean> hasRows() {
+    return isList() ? inline(true) : field(rowKey.getFirst().sourceField().isNotNull());
   }
 
   Field<Object> sourceField(String column) {
@@ -66,12 +66,12 @@ final class SelectedTable implements SelectedField {
     fields.put(jsonFieldName, field);
   }
 
-  void addGroupKey(SelectedDimension key) {
+  void addGroupKey(CubeColumn key) {
     groupKey.add(key);
   }
 
-  void addAggregateColumn(String column, AggregateColumn aggregateColumn) {
-    aggregateColumns.put(column, aggregateColumn);
+  void addNumberColumn(String column, CubeColumn numberColumn) {
+    numberColumns.put(column, numberColumn);
   }
 
   void addUnnestedArray(Name elements, Field<Object> array) {
@@ -88,6 +88,10 @@ final class SelectedTable implements SelectedField {
 
   Name rowCountAlias() {
     return rowCountAlias;
+  }
+
+  CubeColumn hasRowsColumn() {
+    return hasRowsColumn;
   }
 
   Map<Name, Field<Object>> unnestedArrays() {
@@ -114,16 +118,16 @@ final class SelectedTable implements SelectedField {
     return fields;
   }
 
-  List<SelectedDimension> groupKey() {
+  List<CubeColumn> groupKey() {
     return groupKey;
   }
 
-  List<AggregateColumn> rowKey() {
+  List<CubeColumn> rowKey() {
     return rowKey;
   }
 
-  AggregateColumn aggregateColumn(String column) {
-    return aggregateColumns.get(column);
+  CubeColumn numberColumn(String column) {
+    return numberColumns.get(column);
   }
 
   boolean isRoot() {
@@ -147,31 +151,31 @@ final class SelectedTable implements SelectedField {
   }
 
   boolean hasDimensions() {
-    return !groupingFields().isEmpty();
+    return !groupingColumns().isEmpty();
   }
 
-  List<StepField> groupingFields() {
-    List<StepField> result = new ArrayList<>(groupKey);
+  List<CubeColumn> groupingColumns() {
+    List<CubeColumn> result = new ArrayList<>(groupKey);
     for (SelectedField field : fields.values()) {
       if (field instanceof SelectedDimension dimension) {
-        result.add(dimension);
+        result.add(dimension.column());
       } else if (field instanceof SelectedTable linked) {
-        result.addAll(linked.groupingFields());
+        result.addAll(linked.groupingColumns());
       }
     }
     if (!result.isEmpty() && !isRoot() && (isList() || groupKey.isEmpty())) {
-      result.addFirst(hasRowsField);
+      result.addFirst(hasRowsColumn);
     }
     return result;
   }
 
-  StepField presenceField() {
-    return isList() || groupKey.isEmpty() ? hasRowsField : groupKey.getFirst();
+  CubeColumn presenceColumn() {
+    return isList() || groupKey.isEmpty() ? hasRowsColumn : groupKey.getFirst();
   }
 
-  List<AggregateColumn> countedColumns() {
-    List<AggregateColumn> result = new ArrayList<>(rowKey);
-    result.addAll(aggregateColumns.values());
+  List<CubeColumn> aggregateColumns() {
+    List<CubeColumn> result = new ArrayList<>(rowKey);
+    result.addAll(numberColumns.values());
     return result;
   }
 
@@ -207,13 +211,14 @@ final class SelectedTable implements SelectedField {
     return withLinkedTables().contains(table);
   }
 
-  SelectedTable firstListTowards(SelectedTable table) {
-    SelectedTable first = null;
-    for (SelectedTable step = table; step != this; step = step.parent) {
-      if (step.isList()) {
-        first = step;
+  @Nullable
+  SelectedTable branchTowards(SelectedTable table) {
+    SelectedTable branch = null;
+    for (SelectedTable current = table; current != this; current = current.parent) {
+      if (current.isList()) {
+        branch = current;
       }
     }
-    return first;
+    return branch;
   }
 }
