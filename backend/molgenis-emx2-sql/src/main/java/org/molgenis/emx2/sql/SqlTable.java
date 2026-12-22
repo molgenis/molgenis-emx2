@@ -667,9 +667,7 @@ public class SqlTable implements Table {
   private Map<String, Object> getSelectedRowValues(List<Column> selection, Row row) {
     Map<String, Object> selectedValues = new LinkedHashMap<>();
     for (Column column : selection) {
-      if (AUTO_ID.equals(column.getColumnType())
-          && !metadata.getColumn(column.getName()).isReference()
-          && row.isNull(column.getName(), column.getPrimitiveColumnType())) {
+      if (generatesAutoId(column, row)) {
         selectedValues.put(column.getName(), new IdGeneratorService().generateIdForColumn(column));
       } else {
         selectedValues.put(column.getName(), getTypedValue(column, row));
@@ -677,6 +675,15 @@ public class SqlTable implements Table {
     }
 
     return selectedValues;
+  }
+
+  /** A part of a reference to an auto id key has no column of its own, and is never generated. */
+  private boolean generatesAutoId(Column column, Row row) {
+    Column own = metadata.getColumn(column.getName());
+    return AUTO_ID.equals(column.getColumnType())
+        && own != null
+        && !own.isReference()
+        && row.isNull(column.getName(), column.getPrimitiveColumnType());
   }
 
   private Condition getUpdateCondition(Row row, List<Column> pkeyFields) {

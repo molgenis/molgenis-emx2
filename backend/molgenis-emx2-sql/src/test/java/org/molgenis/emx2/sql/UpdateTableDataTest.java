@@ -385,6 +385,49 @@ class UpdateTableDataTest {
     assertNull(database.getSchema(schemaName));
   }
 
+  @Test
+  void testInsertRefLinkToCompositeKeyWithAnAutoIdPart() {
+    Database database = TestDatabaseFactory.getTestDatabase();
+    Schema schema = database.dropCreateSchema(this.getClass().getSimpleName() + "AutoIdPart");
+    schema.create(table("Individuals").add(column("id").setPkey()));
+    schema.create(table("Variants").add(column("id").setPkey()));
+    schema.create(table("Samples").add(column("id").setType(ColumnType.AUTO_ID).setPkey()));
+    schema.create(
+        table("Observations")
+            .add(column("individual").setType(ColumnType.REF).setRefTable("Individuals").setPkey())
+            .add(column("variant").setType(ColumnType.REF).setRefTable("Variants").setPkey())
+            .add(column("sample").setType(ColumnType.REF).setRefTable("Samples").setPkey()));
+    Table interpretations =
+        schema.create(
+            table("Interpretations")
+                .add(column("id").setType(ColumnType.AUTO_ID).setPkey())
+                .add(column("individual").setType(ColumnType.REF).setRefTable("Individuals"))
+                .add(
+                    column("observation")
+                        .setType(ColumnType.REF)
+                        .setRefTable("Observations")
+                        .setRefLink("individual")));
+    schema.getTable("Individuals").insert(Row.row("id", "p1"));
+    schema.getTable("Variants").insert(Row.row("id", "v1"));
+    schema.getTable("Samples").insert(Row.row("id", "s1"));
+    schema
+        .getTable("Observations")
+        .insert(Row.row("individual", "p1", "variant", "v1", "sample", "s1"));
+
+    interpretations.insert(
+        Row.row(
+            "id",
+            "i1",
+            "individual",
+            "p1",
+            "observation.variant",
+            "v1",
+            "observation.sample",
+            "s1"));
+
+    assertEquals("s1", interpretations.retrieveRows().getFirst().getString("observation.sample"));
+  }
+
   private Table createTableWithRefLinkToCompositeKey() {
     Database database = TestDatabaseFactory.getTestDatabase();
     Schema schema = database.dropCreateSchema(this.getClass().getSimpleName());
