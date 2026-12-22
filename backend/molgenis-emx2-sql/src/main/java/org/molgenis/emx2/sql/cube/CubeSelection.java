@@ -2,13 +2,13 @@ package org.molgenis.emx2.sql.cube;
 
 import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
-import static org.molgenis.emx2.sql.cube.CubeField.Dimension.Kind.ELEMENT;
-import static org.molgenis.emx2.sql.cube.CubeField.Dimension.Kind.VALUE;
-import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.AVG;
-import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.COUNT;
-import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.EXISTS;
-import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.RANGE;
-import static org.molgenis.emx2.sql.cube.CubeField.Measure.Function.SUM;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.COUNT;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.RANGE;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.SUM;
+import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.ELEMENT;
+import static org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension.Kind.VALUE;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,26 +27,27 @@ import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
-import org.molgenis.emx2.sql.cube.CubeField.Dimension;
-import org.molgenis.emx2.sql.cube.CubeField.Label;
-import org.molgenis.emx2.sql.cube.CubeField.Measure;
-import org.molgenis.emx2.sql.cube.CubeField.MeasuredColumns;
+import org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
 
 class CubeSelection {
 
-  private final CubeNames aliases = new CubeNames();
-  private final CubeNames columns = new CubeNames();
-  private final CubeTable root;
+  private final CubeNames tableAliases = new CubeNames();
+  private final CubeNames columnAliases = new CubeNames();
+  private final SelectedTable root;
   private final Query query;
-  private final Map<CubeField, Order> orderBy = new LinkedHashMap<>();
+  private final Map<SelectedField, Order> orderBy = new LinkedHashMap<>();
 
   CubeSelection(TableMetadata table, Query query) {
     this.query = query;
-    this.root = readTable(null, null, table, query.getSelect(), query.getFilter());
-    query.getOrderBy().forEach((path, order) -> orderBy.put(selectedField(path), order));
+    this.root = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
+    query.getOrderBy().forEach((path, order) -> orderBy.put(orderByField(path), order));
   }
 
-  CubeTable root() {
+  SelectedTable root() {
     return root;
   }
 
@@ -54,7 +55,7 @@ class CubeSelection {
     return query.getSearchTerms();
   }
 
-  Map<CubeField, Order> orderBy() {
+  Map<SelectedField, Order> orderBy() {
     return orderBy;
   }
 
@@ -66,43 +67,48 @@ class CubeSelection {
     return query.getSelect().getOffset();
   }
 
-  String uniqueAlias(String name) {
-    return aliases.unique(name);
+  String uniqueTableAlias(String name) {
+    return tableAliases.unique(name);
   }
 
-  private CubeTable readTable(
-      CubeTable parent, Column link, TableMetadata metadata, SelectColumn select, Filter filter) {
+  private SelectedTable toSelectedTable(
+      SelectedTable parent,
+      Column parentLinkColumn,
+      TableMetadata metadata,
+      SelectColumn select,
+      Filter filter) {
     checkCanView(metadata);
-    checkFilter(metadata, filter);
-    CubeTable table =
-        new CubeTable(
-            aliases.unique(pathOf(parent, metadata, select)),
+    checkCanViewFilter(metadata, filter);
+    SelectedTable table =
+        new SelectedTable(
+            tableAliases.unique(pathNameForTable(parent, metadata, select)),
             parent,
-            link,
+            parentLinkColumn,
             metadata,
             filter,
-            columns);
+            columnAliases);
     if (select.getSubselect().isEmpty()) {
       throw new MolgenisException(
           "Select at least one field of '" + select.getResultKey() + "' in the cube");
     }
     for (SelectColumn field : select.getSubselect()) {
-      table.addField(resultKey(metadata, field), readField(table, field));
+      table.addField(jsonFieldName(metadata, field), toSelectedField(table, field));
     }
-    if (table.fields().values().stream().anyMatch(Label.class::isInstance)) {
-      addGroupKey(table);
+    if (table.fields().values().stream().anyMatch(SelectedLabel.class::isInstance)) {
+      groupByPrimaryKey(table);
     }
     return table;
   }
 
-  private static String pathOf(CubeTable parent, TableMetadata metadata, SelectColumn select) {
+  private static String pathNameForTable(
+      SelectedTable parent, TableMetadata metadata, SelectColumn select) {
     if (parent == null) {
       return metadata.getTableName();
     }
     return parent.isRoot() ? select.getResultKey() : parent.name() + "_" + select.getResultKey();
   }
 
-  private static String resultKey(TableMetadata table, SelectColumn select) {
+  private static String jsonFieldName(TableMetadata table, SelectColumn select) {
     if (select.getAlias() != null) {
       return select.getAlias();
     }
@@ -110,66 +116,69 @@ class CubeSelection {
     return column == null ? select.getColumn() : column.getIdentifier();
   }
 
-  private void addGroupKey(CubeTable table) {
+  private void groupByPrimaryKey(SelectedTable table) {
     List<Field<?>> keys = table.metadata().getPrimaryKeyFields();
     for (Field<?> key : keys) {
-      String link = table.link().getName();
+      String link = table.parentLinkColumn().getName();
       String name = keys.size() == 1 ? link : link + "." + key.getName();
-      table.addGroupKey(columns.unique(name), key.getName());
+      table.addGroupKey(columnAliases.unique(name), key.getName());
     }
   }
 
-  private CubeField readField(CubeTable table, SelectColumn select) {
+  private SelectedField toSelectedField(SelectedTable table, SelectColumn select) {
     return switch (select.getColumn()) {
-      case "_count" -> rowCount(table, COUNT);
-      case "_exists" -> rowCount(table, EXISTS);
-      case "_range" -> rowCount(table, RANGE);
-      case "_sum" -> measuredColumns(table, SUM, select);
-      case "_avg" -> measuredColumns(table, AVG, select);
-      default -> readColumn(table, select);
+      case "_count" -> toSelectedAggregate(table, COUNT);
+      case "_exists" -> toSelectedAggregate(table, EXISTS);
+      case "_range" -> toSelectedAggregate(table, RANGE);
+      case "_sum" -> toSelectedAggregateMap(table, SUM, select);
+      case "_avg" -> toSelectedAggregateMap(table, AVG, select);
+      default -> columnToSelectedField(table, select);
     };
   }
 
-  private static Measure rowCount(CubeTable table, Measure.Function function) {
-    return new Measure(table.rowCountName(), function, null);
+  private static SelectedAggregate toSelectedAggregate(
+      SelectedTable table, AggregateFunction function) {
+    return new SelectedAggregate(table.rowCountName(), function, null);
   }
 
-  private MeasuredColumns measuredColumns(
-      CubeTable table, Measure.Function function, SelectColumn select) {
-    Map<String, Measure> result = new LinkedHashMap<>();
+  private SelectedAggregateMap toSelectedAggregateMap(
+      SelectedTable table, AggregateFunction function, SelectColumn select) {
+    Map<String, SelectedAggregate> result = new LinkedHashMap<>();
     for (SelectColumn selected : select.getSubselect()) {
-      Column column = checkedColumn(table.metadata(), selected.getColumn());
+      Column column = checkAndGetColumn(table.metadata(), selected.getColumn());
       if (!column.getColumnType().isNumericType()) {
         throw new MolgenisException(
             describe(column) + " is not a number, so a cube has no sum or average of it");
       }
       String path = table.name() + "_" + column.getName();
-      if (table.measuredColumn(column.getName()) == null) {
-        table.addMeasuredColumn(columns.unique(path), column.getName());
+      if (table.aggregateColumn(column.getName()) == null) {
+        table.addAggregateColumn(columnAliases.unique(path), column.getName());
       }
-      String name = columns.unique(path + "_" + function.name().toLowerCase());
+      String name = columnAliases.unique(path + "_" + function.name().toLowerCase());
       result.put(
-          resultKey(table.metadata(), selected), new Measure(name, function, column.getName()));
+          jsonFieldName(table.metadata(), selected),
+          new SelectedAggregate(name, function, column.getName()));
     }
-    return new MeasuredColumns(result);
+    return new SelectedAggregateMap(result);
   }
 
-  private CubeField readColumn(CubeTable table, SelectColumn select) {
-    Column column = checkedColumn(table.metadata(), select.getColumn());
+  private SelectedField columnToSelectedField(SelectedTable table, SelectColumn select) {
+    Column column = checkAndGetColumn(table.metadata(), select.getColumn());
     if (select.getLevel() != null) {
       throw new MolgenisException("A cube does not support 'level' yet");
     }
     if (column.isReference()) {
-      return readTable(table, column, column.getRefTable(), select, select.getFilter());
+      return toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
     }
     if (!table.isRoot() && column.isPrimaryKey()) {
-      return label(table, column);
+      return toSelectedLabel(table, column);
     }
     ColumnType type = column.getColumnType();
     if (type.isEnum() || type == BOOL || type == BOOL_ARRAY) {
       return type.isArray()
-          ? dimension(table, column, aliases.unique(table.name() + "_" + column.getName()), ELEMENT)
-          : dimension(table, column, table.name(), VALUE);
+          ? toSelectedDimension(
+              table, column, tableAliases.unique(table.name() + "_" + column.getName()), ELEMENT)
+          : toSelectedDimension(table, column, table.name(), VALUE);
     }
     if (type.isStringyType() || isOntology(table)) {
       if (table.isRoot()) {
@@ -177,20 +186,22 @@ class CubeSelection {
             describe(column)
                 + " cannot be a dimension. It is a label, which you can select from a linked row");
       }
-      return label(table, column);
+      return toSelectedLabel(table, column);
     }
     throw new MolgenisException(describe(column) + " cannot be a dimension");
   }
 
-  private Label label(CubeTable table, Column column) {
-    return new Label(columns.unique(column.getName()), table, column.getName());
+  private SelectedLabel toSelectedLabel(SelectedTable table, Column column) {
+    return new SelectedLabel(columnAliases.unique(column.getName()), table, column.getName());
   }
 
-  private Dimension dimension(CubeTable table, Column column, String alias, Dimension.Kind kind) {
-    return new Dimension(columns.unique(column.getName()), table, alias, column.getName(), kind);
+  private SelectedDimension toSelectedDimension(
+      SelectedTable table, Column column, String alias, SelectedDimension.Kind kind) {
+    return new SelectedDimension(
+        columnAliases.unique(column.getName()), table, alias, column.getName(), kind);
   }
 
-  private static boolean isOntology(CubeTable table) {
+  private static boolean isOntology(SelectedTable table) {
     return table.metadata().getTableType() == TableType.ONTOLOGIES;
   }
 
@@ -198,19 +209,19 @@ class CubeSelection {
     return "Column '" + column.getName() + "' of table '" + column.getTableName() + "'";
   }
 
-  private CubeField selectedField(String path) {
-    CubeField field = root;
+  private SelectedField orderByField(String path) {
+    SelectedField field = root;
     for (String step : path.split("\\.")) {
-      field = field instanceof CubeTable table ? table.fields().get(step) : null;
+      field = field instanceof SelectedTable table ? table.fields().get(step) : null;
     }
-    if (field == null || field instanceof CubeTable || field instanceof MeasuredColumns) {
+    if (field == null || field instanceof SelectedTable || field instanceof SelectedAggregateMap) {
       throw new MolgenisException(
           "orderby '" + path + "' is not a count, dimension or label that the cube selects");
     }
     return field;
   }
 
-  private static Column checkedColumn(TableMetadata table, String name) {
+  private static Column checkAndGetColumn(TableMetadata table, String name) {
     Column column = table.getColumnByNameIncludingSubclasses(name);
     if (column == null) {
       throw new MolgenisException(
@@ -220,10 +231,10 @@ class CubeSelection {
     return column;
   }
 
-  private static void checkFilter(TableMetadata table, Filter filter) {
+  private static void checkCanViewFilter(TableMetadata table, Filter filter) {
     for (Filter part : filter.getSubfilters()) {
       if (part.getOperator() == Operator.AND || part.getOperator() == Operator.OR) {
-        checkFilter(table, part);
+        checkCanViewFilter(table, part);
         continue;
       }
       Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
@@ -231,7 +242,7 @@ class CubeSelection {
         checkCanView(column.getTable());
         if (part.getOperator() == null && column.isReference()) {
           checkCanView(column.getRefTable());
-          checkFilter(column.getRefTable(), part);
+          checkCanViewFilter(column.getRefTable(), part);
         }
       }
     }

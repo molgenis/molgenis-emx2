@@ -8,10 +8,10 @@ import java.util.Map;
 import org.jooq.JSONB;
 import org.jooq.Record;
 import org.molgenis.emx2.MolgenisException;
-import org.molgenis.emx2.sql.cube.CubeField.Dimension;
-import org.molgenis.emx2.sql.cube.CubeField.Label;
-import org.molgenis.emx2.sql.cube.CubeField.Measure;
-import org.molgenis.emx2.sql.cube.CubeField.MeasuredColumns;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
 
 class CubeJson {
 
@@ -20,7 +20,7 @@ class CubeJson {
 
   private CubeJson() {}
 
-  static String toJson(String field, CubeTable root, List<Record> groups) {
+  static String toJson(String field, SelectedTable root, List<Record> groups) {
     try {
       return MAPPER.writeValueAsString(
           Map.of(field, groups.stream().map(group -> tableValue(root, group)).toList()));
@@ -29,33 +29,37 @@ class CubeJson {
     }
   }
 
-  private static Object value(CubeField field, Record group) {
+  private static Object value(SelectedField field, Record group) {
     return switch (field) {
-      case CubeTable table -> isPresent(table, group) ? tableValue(table, group) : null;
-      case Dimension dimension -> group.get(dimension.name());
-      case Label label -> labelValue(group.get(label.name(), JSONB.class));
-      case Measure measure -> measureValue(measure, group);
-      case MeasuredColumns measured -> values(measured.columns(), group);
+      case SelectedTable table -> isPresent(table, group) ? tableValue(table, group) : null;
+      case SelectedDimension dimension -> group.get(dimension.name());
+      case SelectedLabel label -> labelValue(group.get(label.name(), JSONB.class));
+      case SelectedAggregate aggregate -> aggregateValue(aggregate, group);
+      case SelectedAggregateMap aggregateMap ->
+          values(aggregateMap.aggregatesByJsonFieldName(), group);
     };
   }
 
-  private static Object tableValue(CubeTable table, Record group) {
+  private static Object tableValue(SelectedTable table, Record group) {
     return values(table.fields(), group);
   }
 
-  private static Map<String, Object> values(Map<String, ? extends CubeField> fields, Record group) {
+  private static Map<String, Object> values(
+      Map<String, ? extends SelectedField> fields, Record group) {
     Map<String, Object> result = new LinkedHashMap<>();
     fields.forEach((key, field) -> result.put(key, value(field, group)));
     return result;
   }
 
-  private static boolean isPresent(CubeTable table, Record group) {
+  private static boolean isPresent(SelectedTable table, Record group) {
     if (!table.hasDimensions()) {
       return true;
     }
-    Dimension presence = table.presence();
+    SelectedDimension presence = table.presenceDimension();
     Object value = group.get(presence.name());
-    return presence.kind() == Dimension.Kind.HAS ? Boolean.TRUE.equals(value) : value != null;
+    return presence.kind() == SelectedDimension.Kind.HAS
+        ? Boolean.TRUE.equals(value)
+        : value != null;
   }
 
   private static Object labelValue(JSONB label) {
@@ -66,12 +70,12 @@ class CubeJson {
     }
   }
 
-  private static Object measureValue(Measure measure, Record group) {
-    return switch (measure.function()) {
-      case COUNT, SUM, AVG -> group.get(measure.name());
-      case EXISTS -> group.get(measure.name(), Long.class) > 0;
+  private static Object aggregateValue(SelectedAggregate aggregate, Record group) {
+    return switch (aggregate.function()) {
+      case COUNT, SUM, AVG -> group.get(aggregate.name());
+      case EXISTS -> group.get(aggregate.name(), Long.class) > 0;
       case RANGE -> {
-        long from = group.get(measure.name(), Long.class) / RANGE_STEP * RANGE_STEP;
+        long from = group.get(aggregate.name(), Long.class) / RANGE_STEP * RANGE_STEP;
         Map<String, Long> range = new LinkedHashMap<>();
         range.put("from", from);
         range.put("to", from + RANGE_STEP - 1);
