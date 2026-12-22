@@ -276,3 +276,10 @@ export interface TablePermission {
   delete: boolean;
   select: boolean;
 }
+
+export interface RowActionItem {
+  label: string;
+  icon: string;
+  opensDialog?: boolean;
+  onSelect: () => void;
+}

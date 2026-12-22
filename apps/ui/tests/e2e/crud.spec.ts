@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
+import { clickRowMenuAction } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -25,8 +26,7 @@ test.afterEach(async ({ page }) => {
   await page.getByRole("searchbox", { name: "Search Pet" }).click();
   await page.getByRole("searchbox", { name: "Search Pet" }).fill("e2e");
   await expect(page.getByRole("row")).toHaveCount(2);
-  await page.getByRole("row").nth(1).hover();
-  await page.getByRole("button", { name: 'delete {"name":"e2e"}' }).click();
+  await clickRowMenuAction(page, page.getByRole("row").nth(1), "Delete");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
 });
 
