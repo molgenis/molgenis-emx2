@@ -267,8 +267,10 @@ class SqlTableMetadata extends TableMetadata {
       executeDropKey(tm.getJooq(), oldColumn.getTable(), oldColumn.getKey());
     }
 
-    // drop referential constraints around this column
-    executeRemoveRefConstraints(tm.getJooq(), oldColumn);
+    boolean refConstraintsChanged = ColumnChanges.refConstraintsChanged(oldColumn, newColumn);
+    if (refConstraintsChanged) {
+      executeRemoveRefConstraints(tm.getJooq(), oldColumn);
+    }
 
     // add ontology table if needed
     if (newColumn.isOntology()) {
@@ -315,8 +317,9 @@ class SqlTableMetadata extends TableMetadata {
       }
     }
 
-    // reapply ref constrainst
-    executeCreateRefConstraints(tm.getJooq(), newColumn);
+    if (refConstraintsChanged) {
+      executeCreateRefConstraints(tm.getJooq(), newColumn);
+    }
 
     // create/update key, if touched
     if (newColumn.getKey() != oldColumn.getKey()) {

@@ -329,7 +329,7 @@ public class SqlSchema implements Schema {
 
           if (oldColumn != null && !newColumn.isDrop()) {
             if (!created.contains(newColumn.getTableName() + "." + newColumn.getName())) {
-              oldTable.alterColumn(oldColumn.getName(), newColumn);
+              alterColumnIfChanged(oldTable, oldColumn, newColumn);
             }
           } else
           // don't forget to add the refbacks
@@ -352,6 +352,13 @@ public class SqlSchema implements Schema {
     // finally, update settings if changes are provided
     if (!mergeSchema.getSettings().isEmpty()) {
       targetSchema.setSettings(mergeSchema.getSettings());
+    }
+  }
+
+  private static void alterColumnIfChanged(
+      TableMetadata table, Column oldColumn, Column newColumn) {
+    if (!ColumnChanges.isUnchanged(oldColumn, new Column(table, newColumn))) {
+      table.alterColumn(oldColumn.getName(), newColumn);
     }
   }
 
