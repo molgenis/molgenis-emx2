@@ -17,6 +17,7 @@ import {
   resolveInheritName,
   tableNameError,
   toEditorSchema,
+  toFormMetadata,
   toggleDropColumn,
   toggleDropTable,
   toInheritSchemaName,
@@ -565,6 +566,74 @@ describe("keeping the saved positions", () => {
       ["name", 1],
       ["country", 2],
       ["city", 5],
+    ]);
+  });
+});
+
+describe("previewing the form of a table", () => {
+  it("builds the form from the current columns, including unsaved changes", () => {
+    const schema = hospitalSchema();
+    const patient = patientTable(schema);
+    patient.columns.find((c) => c.name === "name")!.labels = [
+      { locale: "en", value: "Full name" },
+    ];
+    patient.columns.find((c) => c.name === "hospital")!.drop = true;
+
+    const form = toFormMetadata(schema, SCHEMA_NAME, "Patient")!;
+
+    expect(form.id).toBe("Patient");
+    expect(form.columns.map((c) => [c.id, c.label, c.section])).toEqual([
+      ["mg_top_of_form", "_top", "mg_top_of_form"],
+      ["id", "id", "mg_top_of_form"],
+      ["name", "Full name", "mg_top_of_form"],
+    ]);
+  });
+
+  it("points references at the referenced table", () => {
+    const form = toFormMetadata(hospitalSchema(), SCHEMA_NAME, "Patient")!;
+
+    expect(form.columns.find((c) => c.id === "hospital")).toMatchObject({
+      columnType: "REF",
+      refTableId: "Hospital",
+      refSchemaId: SCHEMA_NAME,
+      refLabelDefault: "${name}",
+    });
+  });
+
+  it("shows a subclass with the columns it inherits", () => {
+    const form = toFormMetadata(hospitalSchema(), SCHEMA_NAME, "Inpatient")!;
+
+    expect(
+      form.columns
+        .filter((c) => c.columnType !== "SECTION")
+        .map((c) => [c.id, c.inherited])
+    ).toEqual([
+      ["id", true],
+      ["name", true],
+      ["hospital", true],
+      ["ward", false],
+    ]);
+  });
+
+  it("places columns in the section and heading above them", () => {
+    const schema = hospitalSchema();
+    const patient = patientTable(schema);
+    patient.columns.splice(
+      1,
+      0,
+      column("Admission details", "Patient", { columnType: "SECTION" }),
+      column("Ward info", "Patient", { columnType: "HEADING" })
+    );
+
+    const form = toFormMetadata(schema, SCHEMA_NAME, "Patient")!;
+
+    expect(form.columns.map((c) => [c.id, c.section, c.heading])).toEqual([
+      ["mg_top_of_form", "mg_top_of_form", undefined],
+      ["id", "mg_top_of_form", undefined],
+      ["admissionDetails", "admissionDetails", undefined],
+      ["wardInfo", "admissionDetails", "wardInfo"],
+      ["name", "admissionDetails", "wardInfo"],
+      ["hospital", "admissionDetails", "wardInfo"],
     ]);
   });
 });

@@ -31,6 +31,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  previewForm: [tableName: string];
   editTable: [table: IEditorTable];
   toggleDropTable: [table: IEditorTable];
   addSubclass: [];
@@ -103,8 +104,17 @@ function isStruck(column: IEditorColumn): boolean {
       <span v-if="table.drop" class="text-invalid font-bold">
         Will be deleted on save
       </span>
-      <div v-if="canEdit" class="flex gap-1">
+      <div class="flex gap-1">
         <Button
+          :id="`preview-form-${table.name}`"
+          type="inline"
+          icon="visible"
+          iconOnly
+          :label="`Preview the form of ${table.name}`"
+          @click="emit('previewForm', table.name)"
+        />
+        <Button
+          v-if="canEdit"
           :id="`edit-table-${table.name}`"
           type="inline"
           icon="edit"
@@ -113,6 +123,7 @@ function isStruck(column: IEditorColumn): boolean {
           @click="emit('editTable', table)"
         />
         <Button
+          v-if="canEdit"
           :id="`drop-table-${table.name}`"
           type="inline"
           :icon="table.drop ? 'restart-alt' : 'trash'"
@@ -186,8 +197,18 @@ function isStruck(column: IEditorColumn): boolean {
             disabled
           >
             <TableCell class="relative font-bold text-link">
-              <RowActions v-if="canEdit">
+              <RowActions>
                 <Button
+                  :id="`preview-form-${subclass.name}`"
+                  type="inline"
+                  size="small"
+                  icon="visible"
+                  iconOnly
+                  :label="`Preview the form of ${subclass.name}`"
+                  @click="emit('previewForm', subclass.name)"
+                />
+                <Button
+                  v-if="canEdit"
                   :id="`drop-subclass-${subclass.name}`"
                   type="inline"
                   size="small"
@@ -201,6 +222,7 @@ function isStruck(column: IEditorColumn): boolean {
                   @click="emit('toggleDropTable', subclass)"
                 />
                 <Button
+                  v-if="canEdit"
                   :id="`edit-subclass-${subclass.name}`"
                   type="inline"
                   size="small"
