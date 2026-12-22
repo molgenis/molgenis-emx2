@@ -72,9 +72,9 @@ class CubeSqlBuilder {
   Select<Record> cubeSelect(DSLContext jooq) {
     List<CommonTableExpression<?>> ctes = new ArrayList<>(branchCtes(root, null));
     aggregatedTables.keySet().forEach(aggregated -> ctes.addAll(branchCtes(root, aggregated)));
-    ctes.add(groups.as(rootCountSelect()));
+    ctes.add(groups.as(groupsSelect()));
     aggregatedTables.forEach(
-        (aggregated, alias) -> ctes.add(alias.as(sharedRowCountSelect(aggregated))));
+        (aggregated, alias) -> ctes.add(alias.as(aggregatesSelect(aggregated))));
     SelectQuery<Record> cube =
         jooq.with(ctes)
             .select(resultFields())
@@ -90,7 +90,7 @@ class CubeSqlBuilder {
     return cube;
   }
 
-  private Select<Record> rootCountSelect() {
+  private Select<Record> groupsSelect() {
     List<Field<?>> grouping = new ArrayList<>();
     root.groupingColumns().forEach(column -> grouping.add(fieldInBranch(root, column)));
     List<Field<?>> fields = new ArrayList<>(aliasedFields(root, root.groupingColumns()));
@@ -101,7 +101,7 @@ class CubeSqlBuilder {
     return select(fields).from(joinedRows(root, null)).groupBy(grouping);
   }
 
-  private Select<Record> sharedRowCountSelect(SelectedTable aggregated) {
+  private Select<Record> aggregatesSelect(SelectedTable aggregated) {
     List<CubeColumn> columns = new ArrayList<>(root.groupingColumns());
     columns.addAll(aggregated.aggregateColumns());
     Table<?> rows =
