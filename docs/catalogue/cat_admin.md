@@ -131,9 +131,9 @@ Leave the column empty for collections that are neither. The collections page ha
 
 In an uploaded file, name the column `rwd type`.
 
-### Upgrade to 9.5.0: what to do per situation
+### Upgrade to 9.6.0: what to do per situation
 
-The 9.5.0 app needs the 9.5.0 model. Before you update the app:
+The 9.6.0 app needs the 9.6.0 model. Before you update the app:
 
 1. Update the model of the catalogue schemas: reload the updated molgenis.csv, or change it in the schema editor.
 2. Load `Catalogue CTAs.csv`, `RWD types.csv` and `Resource types.csv` into `CatalogueOntologies`. `Resource types.csv` loads so that two of its definitions load in full.
@@ -142,7 +142,7 @@ Then follow the steps that match your server.
 
 #### The server uses cohortOnly
 
-Before 9.5.0, single mode showed Collections alone. To keep that page, do nothing, as long as the main catalogue has no `Catalogue settings` row with a filled slot. To show other buttons in single mode, add a `Catalogue settings` row for the main catalogue and fill `cta1` to `cta3`. Slots on other catalogues have no effect in single mode.
+Before 9.6.0, single mode showed Collections alone. To keep that page, do nothing, as long as the main catalogue has no `Catalogue settings` row with a filled slot. To show other buttons in single mode, add a `Catalogue settings` row for the main catalogue and fill `cta1` to `cta3`. Slots on other catalogues have no effect in single mode.
 
 #### The server changed the CTA text settings
 
@@ -166,7 +166,7 @@ The Aggregates button no longer depends on the id of the network. The data manag
 
 #### The server lists data sources or databanks
 
-Before 9.5.0 the model had no `rwd type`. Set `rwd type` to `Data source` or `Databank` on those collections. Their `type` stays as it is, for example `Registry` or `Health records`. To give them landing-page buttons, fill a slot with the `Catalogue CTAs` term `Data source` or `Databank`.
+Before 9.6.0 the model had no `rwd type`. Set `rwd type` to `Data source` or `Databank` on those collections. Their `type` stays as it is, for example `Registry` or `Health records`. To give them landing-page buttons, fill a slot with the `Catalogue CTAs` term `Data source` or `Databank`.
 
 ### Landing page information cards
 
@@ -387,4 +387,5 @@ Note that the list only goes back to the most recent breaking change, i.e. the m
 | 9.2.0   | Edits to data model for hricore v2.1.0 compatbility. Add Provenance table and changes to semantics. Variables.format to enum. To update reload updated molgenis.csv to catalogue and staging schemas or update in schema editor                                                                                                                                                         |
 | 9.3.0   | Delete 'Contacts.statement of consent personal data', add a disclaimer note. To update download staging areas with UMCGCohortsStaging profile and reupload with updated molgenis.csv                                                                                                                                                         |
 | 9.4.0   | Add imaging metadata attributes and ontology look-ups. To update reload updated molgenis.csv to catalogue and staging schemas.                                                                                                                                                         |
-| 9.5.0   | Add 'Catalogues.homepage'. When set, the catalogue landing page links to this page instead of to the catalogue on this server. Add the table 'Catalogue settings' with 'cta1' to 'cta3', the column 'Collections.rwd type' and the ontologies 'Catalogue CTAs' and 'RWD types'. To update reload updated molgenis.csv to catalogue and network staging schemas or update in schema editor, then load 'Catalogue CTAs.csv', 'RWD types.csv' and 'Resource types.csv' into CatalogueOntologies, before you update the app. See [upgrade to 9.5.0](#upgrade-to-950-what-to-do-per-situation). |
+| 9.5.0   | Add 'Catalogues.homepage'. When set, the catalogue landing page links to this page instead of to the catalogue on this server. To update reload updated molgenis.csv to catalogue and network staging schemas or update in schema editor.                                              |
+| 9.6.0   | Add the table 'Catalogue settings' with 'cta1' to 'cta3', the column 'Collections.rwd type' and the ontologies 'Catalogue CTAs' and 'RWD types'. To update reload updated molgenis.csv to catalogue schemas or update in schema editor, then load 'Catalogue CTAs.csv', 'RWD types.csv' and 'Resource types.csv' into CatalogueOntologies, before you update the app. See [upgrade to 9.6.0](#upgrade-to-960-what-to-do-per-situation). |
