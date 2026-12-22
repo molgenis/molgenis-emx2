@@ -88,6 +88,7 @@ public class TestLoaders {
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_REGION);
       database.dropSchemaIfExists(BEACON_COUNTS_TEST_NOSTOP);
       database.dropSchemaIfExists("BeaconDemoDataTest");
+      database.dropSchemaIfExists("VariantInterpretationApiTest");
 
       // delete ontologies last
       database.dropSchemaIfExists(DIRECTORY_ONTOLOGIES);

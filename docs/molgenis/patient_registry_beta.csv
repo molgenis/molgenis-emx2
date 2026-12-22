@@ -10,6 +10,7 @@ Variant observations,,zygosity,ontology,,,CatalogueOntologies,Zygosity,,,,,,,,,T
 Variant observations,,read depth,int,,,,,,,,,,,,,The read depth of the call,Patient registry beta
 Variant observations,,filter,text,,,,,,,,,,,,,PASS or the names of the filters that failed. Empty when the file applied none,Patient registry beta
 Subpopulations,,cohort role,enum,,,,,,,,,,"case,control",10002,,Which side of a study this group is. Empty when it is neither,Patient registry beta
+Variant interpretations,,individual,select,,TRUE,,Individuals,,,,,,,,http://www.ebi.ac.uk/efo/EFO_0000542,An individual used as a specimen in an analysis,"Patient registry, Patient registry beta"
 Variant interpretations,,variant,select,,TRUE,,Genomic variants,,,,if (observedVariant?.variant?.id && variant?.id !== observedVariant.variant.id) 'The variant must be the variant of the observed variant',,,,obo:NCIT_C164813,"The variant under consensus. For an interpretation of an observation, the variant of that observation",Patient registry beta
 Variant interpretations,,observed variant,select,,,,Variant observations,individual,,${variant.id} ${sample.id},,,,10003,,The observation of the person that was judged. Empty for an interpretation without an observation,Patient registry beta
 Genomic variants,,carriers,refback,,,,Variant observations,,variant,,,,,10004,,Every sample that carries this variant,Patient registry beta

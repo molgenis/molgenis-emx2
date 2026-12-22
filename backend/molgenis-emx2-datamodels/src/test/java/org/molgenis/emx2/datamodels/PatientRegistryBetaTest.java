@@ -250,8 +250,9 @@ public class PatientRegistryBetaTest extends TestLoaders {
   }
 
   @Test
-  void betaDemoData_hasAVariantRowForEachObservationAndInterpretationsOfTwoSamplesAndOneGeneral()
-      throws IOException {
+  void
+      betaDemoData_hasVariantRowsWithTheirCoordinatesAndThreeInterpretationsOfPersonsOfWhichTwoHaveAnObservation()
+          throws IOException {
     for (Row variant : schema.getTable(VARIANTS).retrieveRows()) {
       if (variant.getString(ID).startsWith(GRCH38 + ":")) {
         String expected =
@@ -310,6 +311,12 @@ public class PatientRegistryBetaTest extends TestLoaders {
     assertNull(joinSchema.getTable("Subpopulations").getMetadata().getColumn("cohort role"));
     assertNull(joinSchema.getTable(INTERPRETATIONS).getMetadata().getColumn("observed variant"));
 
+    TableMetadata interpretations = joinSchema.getTable(INTERPRETATIONS).getMetadata();
+    interpretations.alterColumn(
+        INDIVIDUAL, interpretations.getColumn(INDIVIDUAL).setRequired(false));
+    assertFalse(
+        joinSchema.getTable(INTERPRETATIONS).getMetadata().getColumn(INDIVIDUAL).isRequired());
+
     Files.copy(new File(BETA_FILE).toPath(), tempDir.resolve("molgenis.csv"));
     MolgenisIO.fromDirectory(tempDir, joinSchema, true);
 
@@ -323,6 +330,8 @@ public class PatientRegistryBetaTest extends TestLoaders {
     Column interpretedVariant =
         joinSchema.getTable(INTERPRETATIONS).getMetadata().getColumn(VARIANT);
     assertTrue(interpretedVariant.isRequired());
+    assertTrue(
+        joinSchema.getTable(INTERPRETATIONS).getMetadata().getColumn(INDIVIDUAL).isRequired());
     assertNotNull(interpretedVariant.getValidation());
 
     Path export = Files.createDirectory(tempDir.resolve("export"));
