@@ -19,8 +19,8 @@ import org.molgenis.emx2.tasks.Task;
 
 /**
  * POST /{schema}/api/vcf: one VCF file as body, plain, gzipped or bgzipped, loaded in one
- * transaction into `Variant observations`, and into `Genomic variants` for new variants. Optional
- * parameters: assembly=GRCh38, experiment=id.
+ * transaction into `Variant observations` for the samples of the file, and into `Genomic variants`
+ * for new variants. Optional parameters: assembly=GRCh38, experiment=id.
  */
 public final class VcfApi {
 
@@ -90,22 +90,18 @@ public final class VcfApi {
   }
 
   private static void requireRights(Schema schema) {
-    Table observed = requireTable(schema, VcfImport.OBSERVED);
+    requireTable(schema, VcfImport.OBSERVED);
     Table variants = requireTable(schema, VcfImport.VARIANTS);
-    boolean allowed =
-        PermissionEvaluator.isAdmin(schema)
-            || (PermissionEvaluator.canInsert(schema, observed.getMetadata())
-                && PermissionEvaluator.canUpdate(schema, observed.getMetadata())
-                && PermissionEvaluator.canInsert(schema, variants.getMetadata()));
-    if (!allowed) {
+    if (!PermissionEvaluator.isAdmin(schema)
+        && !PermissionEvaluator.canInsert(schema, variants.getMetadata())) {
       throw new MolgenisException(
-          "Permission denied: you need insert and update rights on '"
-              + VcfImport.OBSERVED
-              + "' and insert rights on '"
+          "Permission denied: you need insert rights on '"
               + VcfImport.VARIANTS
               + "' in schema "
               + schema.getName()
-              + " to load a VCF file");
+              + " to load a VCF file, and for a file with samples also insert and update rights on '"
+              + VcfImport.OBSERVED
+              + "'");
     }
   }
 
