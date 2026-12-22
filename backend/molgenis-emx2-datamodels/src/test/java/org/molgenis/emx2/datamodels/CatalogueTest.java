@@ -11,7 +11,7 @@ public class CatalogueTest extends TestLoaders {
 
   @Test
   void test06DataCatalogueLoader() throws Exception {
-    assertEquals(30, dataCatalogue.getTableNames().size());
+    assertEquals(34, dataCatalogue.getTableNames().size());
 
     Column rwdType = dataCatalogue.getTable("Collections").getMetadata().getColumn("rwd type");
     assertEquals("rwdType", rwdType.getIdentifier());
@@ -25,16 +25,16 @@ public class CatalogueTest extends TestLoaders {
 
   @Test
   public void test07DataCatalogueCohortStagingLoader() {
-    assertEquals(23, cohortStaging.getTableNames().size());
+    assertEquals(21, cohortStaging.getTableNames().size());
   }
 
   @Test
   public void test08DataCatalogueRWEStagingLoader() {
-    assertEquals(21, rweStaging.getTableNames().size());
+    assertEquals(19, rweStaging.getTableNames().size());
   }
 
   @Test
   public void test08DataCatalogueNetworkStagingLoader() {
-    assertEquals(16, networkStaging.getTableNames().size());
+    assertEquals(14, networkStaging.getTableNames().size());
   }
 }

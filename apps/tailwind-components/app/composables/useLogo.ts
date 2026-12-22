@@ -3,30 +3,41 @@ import { useSchemaSettings } from "./useSchemaSettings";
 import type { Settings } from "../../types/types";
 
 const LOGO_URL_SETTING = "logoURL";
+const LOGO_URL_DARK_SETTING = "logoURLDark";
+const LOGO_SETTINGS = [LOGO_URL_SETTING, LOGO_URL_DARK_SETTING];
 
-function toLogoUrl(settings?: Settings): string | undefined {
-  const value = settings?.[LOGO_URL_SETTING];
-  return typeof value === "string" ? value : undefined;
+export interface LogoUrls {
+  light?: string;
+  dark?: string;
 }
 
-export async function useLogo(
-  schema?: string | string[]
-): Promise<string | undefined> {
-  let logoUrl: string | undefined = undefined;
+function toUrl(settings: Settings | undefined, key: string) {
+  const value = settings?.[key];
+  return typeof value === "string" && value ? value : undefined;
+}
 
-  const systemSettings = await useSettings(new Set([LOGO_URL_SETTING]));
-  const systemLogoUrl = toLogoUrl(systemSettings.value);
-  if (systemLogoUrl) {
-    logoUrl = systemLogoUrl;
+function toLogoUrls(settings?: Settings): LogoUrls | undefined {
+  const light = toUrl(settings, LOGO_URL_SETTING);
+  if (!light) {
+    return undefined;
   }
+  return { light, dark: toUrl(settings, LOGO_URL_DARK_SETTING) };
+}
 
+/**
+ * The light and dark logo are taken as a pair, from the schema settings when
+ * the schema sets a logo and else from the system settings, so a schema logo
+ * is never shown next to the dark logo of another brand.
+ */
+export async function useLogo(schema?: string | string[]): Promise<LogoUrls> {
   if (schema) {
-    const schemaSettings = await useSchemaSettings(new Set([LOGO_URL_SETTING]));
-    const schemaLogoUrl = toLogoUrl(schemaSettings?.value);
-    if (schemaLogoUrl) {
-      logoUrl = schemaLogoUrl;
+    const schemaSettings = await useSchemaSettings(new Set(LOGO_SETTINGS));
+    const schemaLogo = toLogoUrls(schemaSettings?.value);
+    if (schemaLogo) {
+      return schemaLogo;
     }
   }
 
-  return logoUrl;
+  const systemSettings = await useSettings(new Set(LOGO_SETTINGS));
+  return toLogoUrls(systemSettings.value) ?? {};
 }

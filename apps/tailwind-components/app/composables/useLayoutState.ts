@@ -2,7 +2,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "#app/composables/router";
 import { useSchemaPermissions } from "../composables/useSchemaPermissions";
 import { useSession } from "../composables/useSession";
-import { useLogo } from "../composables/useLogo";
+import { useLogo, type LogoUrls } from "../composables/useLogo";
 import { useLayoutHead } from "./useLayoutHead";
 import { useLayoutMenu } from "./useLayoutMenu";
 
@@ -13,12 +13,12 @@ export async function useLayoutState() {
     useSession(),
     useSchemaPermissions(schema),
   ]);
-  const logoUrl = ref<string | undefined>(undefined);
+  const logoUrls = ref<LogoUrls>({});
 
   watch(
     () => route.params.schema,
     async (currentSchema) => {
-      logoUrl.value = await useLogo(currentSchema);
+      logoUrls.value = await useLogo(currentSchema);
     },
     { immediate: true }
   );
@@ -36,7 +36,7 @@ export async function useLayoutState() {
 
   return {
     isSignedIn,
-    logoUrl,
+    logoUrls,
     menuItems,
     mobileMenuItems,
     session,

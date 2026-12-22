@@ -8,6 +8,7 @@ withDefaults(
   defineProps<{
     link?: string;
     image?: string;
+    imageDark?: string;
     alt?: string;
     inverted?: boolean;
   }>(),
@@ -37,12 +38,20 @@ if (logoFileName) {
       :alt="alt ?? 'logo'"
       class="object-contain max-h-25 max-w-96 py-2"
     />
-    <img
-      v-else-if="image"
-      :src="image"
-      :alt="alt"
-      class="object-contain h-16 w-96"
-    />
+    <template v-else-if="image">
+      <img
+        :src="image"
+        :alt="alt"
+        class="object-contain h-16 w-96"
+        :class="{ 'logo-for-light-theme': imageDark }"
+      />
+      <img
+        v-if="imageDark"
+        :src="imageDark"
+        :alt="alt"
+        class="object-contain h-16 w-96 logo-for-dark-theme"
+      />
+    </template>
     <svg
       v-else
       xmlns="http://www.w3.org/2000/svg"
