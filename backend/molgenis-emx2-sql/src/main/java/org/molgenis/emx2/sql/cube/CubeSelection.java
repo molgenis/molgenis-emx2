@@ -95,9 +95,6 @@ class CubeSelection {
     if (table.fields().values().stream().anyMatch(Label.class::isInstance)) {
       addGroupKey(table);
     }
-    if (!table.isRoot() && !table.measures().isEmpty()) {
-      throw new MolgenisException("A cube does not measure linked tables yet");
-    }
     return table;
   }
 
@@ -146,6 +143,9 @@ class CubeSelection {
             describe(column) + " is not a number, so a cube has no sum or average of it");
       }
       String path = table.name() + "_" + column.getName();
+      if (table.measuredColumn(column.getName()) == null) {
+        table.addMeasuredColumn(columns.unique(path), column.getName());
+      }
       String name = columns.unique(path + "_" + function.name().toLowerCase());
       result.put(resultKey(selected), new Measure(name, function, column.getName()));
     }
@@ -158,9 +158,6 @@ class CubeSelection {
       throw new MolgenisException("A cube does not support 'level' yet");
     }
     if (column.isReference()) {
-      if (!column.isRef()) {
-        throw new MolgenisException("A cube does not follow lists yet");
-      }
       return readTable(table, column, column.getRefTable(), select, select.getFilter());
     }
     if (!table.isRoot() && column.isPrimaryKey()) {

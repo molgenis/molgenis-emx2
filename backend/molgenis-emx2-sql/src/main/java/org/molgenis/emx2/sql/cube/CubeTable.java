@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jooq.Field;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.TableMetadata;
@@ -22,6 +23,8 @@ final class CubeTable implements CubeField {
   private final Filter filter;
   private final Map<String, CubeField> fields = new LinkedHashMap<>();
   private final List<Dimension> groupKey = new ArrayList<>();
+  private final List<Dimension> rowKey = new ArrayList<>();
+  private final Map<String, Dimension> measuredColumns = new LinkedHashMap<>();
   private final String rowCountName;
   private final Dimension has;
 
@@ -43,8 +46,11 @@ final class CubeTable implements CubeField {
     this.metadata = metadata;
     this.filter = filter;
     this.rowCountName = columns.unique(name + "_count");
-    String key = metadata.getPrimaryKeyFields().getFirst().getName();
-    this.has = new Dimension(columns.unique("has_" + name), this, name, key, HAS);
+    for (Field<?> key : metadata.getPrimaryKeyFields()) {
+      rowKey.add(column(columns.unique(name + "_" + key.getName()), key.getName()));
+    }
+    this.has =
+        new Dimension(columns.unique("has_" + name), this, name, rowKey.getFirst().column(), HAS);
   }
 
   private Dimension column(String columnName, String column) {
@@ -58,6 +64,10 @@ final class CubeTable implements CubeField {
   /** Makes the cube group by a key column of this table. */
   void addGroupKey(String columnName, String column) {
     groupKey.add(column(columnName, column));
+  }
+
+  void addMeasuredColumn(String columnName, String column) {
+    measuredColumns.put(column, column(columnName, column));
   }
 
   String name() {
@@ -93,8 +103,22 @@ final class CubeTable implements CubeField {
     return groupKey;
   }
 
+  /** The key columns that identify one row, for a count or for the step below. */
+  List<Dimension> rowKey() {
+    return rowKey;
+  }
+
+  Dimension measuredColumn(String column) {
+    return measuredColumns.get(column);
+  }
+
   boolean isRoot() {
     return parent == null;
+  }
+
+  /** Whether one row of the parent can lead to many rows here. */
+  boolean isList() {
+    return !isRoot() && !link.isRef();
   }
 
   boolean hasFilter() {
@@ -123,7 +147,7 @@ final class CubeTable implements CubeField {
         result.addAll(linked.dimensions());
       }
     }
-    if (!result.isEmpty() && !isRoot() && groupKey.isEmpty()) {
+    if (!result.isEmpty() && !isRoot() && (isList() || groupKey.isEmpty())) {
       result.addFirst(has);
     }
     return result;
@@ -131,7 +155,14 @@ final class CubeTable implements CubeField {
 
   /** The dimension that is null or false in a group without a row of this table. */
   Dimension presence() {
-    return groupKey.isEmpty() ? has : groupKey.getFirst();
+    return isList() || groupKey.isEmpty() ? has : groupKey.getFirst();
+  }
+
+  /** The columns that a count of this table reads per row. */
+  List<Dimension> countedColumns() {
+    List<Dimension> result = new ArrayList<>(rowKey);
+    result.addAll(measuredColumns.values());
+    return result;
   }
 
   Collection<Measure> measures() {
@@ -158,5 +189,20 @@ final class CubeTable implements CubeField {
     List<CubeTable> result = new ArrayList<>(List.of(this));
     links().forEach(linked -> result.addAll(linked.withLinkedTables()));
     return result;
+  }
+
+  boolean leadsTo(CubeTable table) {
+    return withLinkedTables().contains(table);
+  }
+
+  /** The first list on the way to the table, or null when no list lies between. */
+  CubeTable firstListTowards(CubeTable table) {
+    CubeTable first = null;
+    for (CubeTable step = table; step != this; step = step.parent) {
+      if (step.isList()) {
+        first = step;
+      }
+    }
+    return first;
   }
 }
