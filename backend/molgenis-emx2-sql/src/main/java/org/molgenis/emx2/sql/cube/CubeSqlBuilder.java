@@ -275,7 +275,7 @@ class CubeSqlBuilder {
   }
 
   private static Field<?> fieldSeenFrom(SelectedTable table, CubeColumn column) {
-    SelectedTable list = table.firstListTableTowards(column.table());
+    SelectedTable list = table.firstListTableOnPathTo(column.table());
     return list == null ? column.sourceField() : column.fieldFrom(list.alias());
   }
 

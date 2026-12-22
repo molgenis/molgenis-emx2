@@ -212,7 +212,7 @@ final class SelectedTable implements SelectedField {
   }
 
   @Nullable
-  SelectedTable firstListTableTowards(SelectedTable table) {
+  SelectedTable firstListTableOnPathTo(SelectedTable table) {
     SelectedTable first = null;
     for (SelectedTable current = table; current != this; current = current.parent) {
       if (current.isList()) {
