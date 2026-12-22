@@ -108,7 +108,9 @@ test("a manager adds a table with a reference column", async ({ page }) => {
   await chooseOption(page, "column-modal-ref-table-input", "Hospital");
   await page.getByRole("button", { name: "Apply" }).click();
 
-  await expect(page.getByText("ref(Hospital)")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^ref\s*to\s*Hospital$/ })
+  ).toBeVisible();
   await save(page);
 
   const patient = (await savedTables()).find(
