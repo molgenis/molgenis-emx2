@@ -20,6 +20,34 @@
         label="Set logo url"
         v-model="logoURL"
       />
+      <InputString
+        id="theme-url-dark-input"
+        label="Set dark mode logo url"
+        description="Shown instead of the logo above when the dark theme is on. Only used if a logo url is set."
+        v-model="logoURLDark"
+      />
+      <div v-if="logoURL" class="mb-3">
+        <p class="mb-1"><b>Preview of the logo in the menu</b></p>
+        <div class="d-flex flex-wrap">
+          <figure
+            v-for="preview in logoPreviews"
+            :key="preview.theme"
+            class="mr-3"
+          >
+            <div
+              class="p-2 border"
+              :style="{ backgroundColor: preview.background }"
+            >
+              <img
+                :src="preview.image"
+                :alt="`logo on the ${preview.theme} menu`"
+                style="max-height: 4rem; max-width: 24rem; object-fit: contain"
+              />
+            </div>
+            <figcaption>{{ preview.caption }}</figcaption>
+          </figure>
+        </div>
+      </div>
       <InputText
         id="additional-css-input"
         label="Additional Css"
@@ -61,6 +89,11 @@ import { ColorPicker } from "vue3-colorpicker";
 import "vue3-colorpicker/style.css";
 import { request } from "graphql-request";
 
+// menu background colours of the light and dark tailwind themes, see
+// --background-color-navigation in apps/tailwind-components/app/assets/css
+const LIGHT_THEME_MENU_COLOR = "#fff";
+const DARK_THEME_MENU_COLOR = "#1e1e1e";
+
 export default {
   components: {
     InputString,
@@ -79,6 +112,7 @@ export default {
       primaryColor: null,
       secondaryColor: null,
       logoURL: null,
+      logoURLDark: null,
       loading: false,
       graphqlError: null,
       success: null,
@@ -86,6 +120,26 @@ export default {
       additionalFooterHtml: null,
       additionalJs: null,
     };
+  },
+  computed: {
+    logoPreviews() {
+      return [
+        {
+          theme: "light",
+          caption: "Light theme",
+          background: LIGHT_THEME_MENU_COLOR,
+          image: this.logoURL,
+        },
+        {
+          theme: "dark",
+          caption: this.logoURLDark
+            ? "Dark theme"
+            : "Dark theme (no dark mode logo set)",
+          background: DARK_THEME_MENU_COLOR,
+          image: this.logoURLDark || this.logoURL,
+        },
+      ];
+    },
   },
   created() {
     this.loadSettings();
@@ -101,6 +155,7 @@ export default {
       this.additionalFooterHtml = this.session?.settings?.additionalFooterHtml;
       this.additionalJs = this.session?.settings?.additionalJs;
       this.logoURL = this.session.settings.logoURL;
+      this.logoURLDark = this.session.settings.logoURLDark;
       if (this.session?.settings?.cssURL) {
         const urlParams = new URL(
           this.session.settings.cssURL,
@@ -132,6 +187,11 @@ export default {
         settingsAlter.push({ key: "logoURL", value: this.logoURL });
       } else {
         settingsDrop.push({ key: "logoURL" });
+      }
+      if (this.logoURLDark) {
+        settingsAlter.push({ key: "logoURLDark", value: this.logoURLDark });
+      } else {
+        settingsDrop.push({ key: "logoURLDark" });
       }
       if (this.additionalCss) {
         settingsAlter.push({ key: "additionalCss", value: this.additionalCss });

@@ -418,3 +418,11 @@
   .v-popper__wrapper {
   transform: translateY(100%);
 }
+
+/* Both logos are rendered and the theme picks one, so the right logo is
+   there on the server render, before the color mode is known. Kept outside
+   a layer so apps that scan other content paths do not purge it. */
+:root[data-theme="dark"] .logo-for-light-theme,
+:root:not([data-theme="dark"]) .logo-for-dark-theme {
+  display: none;
+}

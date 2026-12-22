@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { request as apiRequest, expect, test } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
 import { deleteSchema, gql, RUN_ID, signinAdmin } from "./e2eUtils";
+import { clickRowMenuAction } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -121,10 +122,7 @@ test("role crud", async ({ page }) => {
   await expect(createdRow).not.toContainText("Hospital");
   await expect(createdRow).toContainText(ROLE_USER);
 
-  await createdRow.hover();
-  await page
-    .getByRole("button", { name: `Edit role: ${ROLE} (${SCHEMA})` })
-    .click();
+  await clickRowMenuAction(page, createdRow, "Edit role");
   await expect(
     page.getByRole("checkbox", { name: "Update Doctor" })
   ).toBeChecked();
@@ -135,10 +133,7 @@ test("role crud", async ({ page }) => {
   await searchRoles(page);
   await expect(roleRow(page, ROLE)).not.toContainText(ROLE_USER);
 
-  await roleRow(page, ROLE).hover();
-  await page
-    .getByRole("button", { name: `Copy role: ${ROLE} (${SCHEMA})` })
-    .click();
+  await clickRowMenuAction(page, roleRow(page, ROLE), "Copy role");
   await expect(page.locator("#role-modal-name-input")).toHaveValue(COPIED_ROLE);
   await expect(
     page.getByRole("checkbox", { name: "Select Patient" })

@@ -20,53 +20,95 @@ describe("useLogo", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns system logo when no schema is provided", async () => {
+  it("returns the system logos when no schema is provided", async () => {
     vi.mocked(useSettings).mockResolvedValue(
-      settingsRef({ logoURL: "system-logo.svg" }) as never
+      settingsRef({
+        logoURL: "system-logo.svg",
+        logoURLDark: "system-logo-dark.svg",
+      }) as never
     );
     vi.mocked(useSchemaSettings).mockResolvedValue(
       settingsRef({ logoURL: "schema-logo.svg" }) as never
     );
 
-    const logoUrl = await useLogo();
+    const logo = await useLogo();
 
-    expect(logoUrl).toBe("system-logo.svg");
+    expect(logo).toEqual({
+      light: "system-logo.svg",
+      dark: "system-logo-dark.svg",
+    });
     expect(useSchemaSettings).not.toHaveBeenCalled();
   });
 
-  it("returns schema logo when schema setting exists", async () => {
+  it("returns the schema logos when the schema sets a logo", async () => {
     vi.mocked(useSettings).mockResolvedValue(
       settingsRef({ logoURL: "system-logo.svg" }) as never
+    );
+    vi.mocked(useSchemaSettings).mockResolvedValue(
+      settingsRef({
+        logoURL: "schema-logo.svg",
+        logoURLDark: "schema-logo-dark.svg",
+      }) as never
+    );
+
+    const logo = await useLogo("test-schema");
+
+    expect(logo).toEqual({
+      light: "schema-logo.svg",
+      dark: "schema-logo-dark.svg",
+    });
+    expect(useSchemaSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not pair a schema logo with the system dark logo", async () => {
+    vi.mocked(useSettings).mockResolvedValue(
+      settingsRef({
+        logoURL: "system-logo.svg",
+        logoURLDark: "system-logo-dark.svg",
+      }) as never
     );
     vi.mocked(useSchemaSettings).mockResolvedValue(
       settingsRef({ logoURL: "schema-logo.svg" }) as never
     );
 
-    const logoUrl = await useLogo("test-schema");
+    const logo = await useLogo("test-schema");
 
-    expect(logoUrl).toBe("schema-logo.svg");
-    expect(useSchemaSettings).toHaveBeenCalledTimes(1);
+    expect(logo).toEqual({ light: "schema-logo.svg", dark: undefined });
   });
 
-  it("falls back to system logo when schema logo is not a string", async () => {
+  it("ignores a dark logo without a logo", async () => {
+    vi.mocked(useSettings).mockResolvedValue(
+      settingsRef({ logoURLDark: "system-logo-dark.svg" }) as never
+    );
+    vi.mocked(useSchemaSettings).mockResolvedValue(settingsRef({}) as never);
+
+    const logo = await useLogo("test-schema");
+
+    expect(logo).toEqual({});
+  });
+
+  it("falls back to the system logos when the schema logo is not a string", async () => {
     vi.mocked(useSettings).mockResolvedValue(
       settingsRef({ logoURL: "system-logo.svg" }) as never
     );
     vi.mocked(useSchemaSettings).mockResolvedValue(
-      settingsRef({ logoURL: 123 }) as never
+      settingsRef({
+        logoURL: 123,
+        logoURLDark: "schema-logo-dark.svg",
+      }) as never
     );
 
-    const logoUrl = await useLogo("test-schema");
+    const logo = await useLogo("test-schema");
 
-    expect(logoUrl).toBe("system-logo.svg");
+    expect(logo).toEqual({ light: "system-logo.svg", dark: undefined });
   });
 
-  it("returns undefined when no valid logo setting exists", async () => {
+  it("returns no logos when no valid logo setting exists", async () => {
     vi.mocked(useSettings).mockResolvedValue(settingsRef({}) as never);
     vi.mocked(useSchemaSettings).mockResolvedValue(settingsRef({}) as never);
 
-    const logoUrl = await useLogo("test-schema");
+    const logo = await useLogo("test-schema");
 
-    expect(logoUrl).toBeUndefined();
+    expect(logo).toEqual({});
   });
 });
