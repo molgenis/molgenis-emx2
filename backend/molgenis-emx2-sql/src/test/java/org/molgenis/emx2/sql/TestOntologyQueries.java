@@ -237,4 +237,17 @@ public class TestOntologyQueries {
     assertTrue(jsonResult.contains("extra"));
     assertFalse(result.toString().contains("pooky"));
   }
+
+  @Test
+  void ontologyFunctions_areStable_soThatAFilterDoesNotCallThemPerRow() {
+    List<String> volatileFunctions =
+        schema
+            .getJooq()
+            .fetch(
+                "select proname from pg_proc where pronamespace = '\"MOLGENIS\"'::regnamespace"
+                    + " and proname like '%\\_terms\\_including\\_%'"
+                    + " and (provolatile <> 's' or proparallel <> 's')")
+            .getValues(0, String.class);
+    assertEquals(List.of(), volatileFunctions);
+  }
 }
