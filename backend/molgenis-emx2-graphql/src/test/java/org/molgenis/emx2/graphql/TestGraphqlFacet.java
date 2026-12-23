@@ -40,6 +40,10 @@ class TestGraphqlFacet {
                   nested: Order_facet(path: ["pet.tags"], filter: {pet: {name: {equals: "spike"}}}) {
                     name parent count
                   }
+                  pets: Order_facet(path: ["pet"], filter: {pet: {name: {equals: "spike"}}}) {
+                    name label count
+                  }
+                  spike: Order_agg(filter: {pet: {name: {equals: "spike"}}}) { count }
                   red: Pet_agg(filter: {tags: {_match_any_including_children: ["red"]}}) { count }
                 }
                 """)
@@ -50,6 +54,7 @@ class TestGraphqlFacet {
     assertEquals(1, countOf(data.get("filtered"), "colors"));
     assertEquals(data.get("filtered"), data.get("searched"));
     assertEquals(1, countOf(data.get("nested"), "red"));
+    assertEquals(data.at("/spike/count").asInt(), countOf(data.get("pets"), "spike"));
   }
 
   @Test

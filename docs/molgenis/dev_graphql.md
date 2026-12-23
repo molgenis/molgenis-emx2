@@ -671,7 +671,7 @@ Finally, for each table there are the following functions:
 - query (has the name of the table)
 - `<table>_agg` - aggregate companion query: `count` / `exists` over the (optionally filtered) table
 - `<table>_groupBy` - grouped `count` and numeric aggregates (`sum`, …) per column or referenced table
-- `<table>_facet` - ontology terms in use with their `count`, to build filter options
+- `<table>_facet` - ontology terms or referenced rows in use with their `count`, to build filter options
 - insert - to add rows
 - update - to update rows
 - save - to insert or if exist update rows
@@ -721,7 +721,8 @@ A simple query combining a row selection, `_agg` and `_groupBy`:
 ### facet query example
 
 Use `<table>_facet` to show filter options with counts. It returns only the ontology terms that are in
-use, together with their ancestors, in a single query. Terms with a count of 0 are left out.
+use, together with their ancestors, or the referenced rows that are in use, in a single query. Options
+with a count of 0 are left out.
 
 ```graphql
 {
@@ -736,11 +737,19 @@ use, together with their ancestors, in a single query. Terms with a count of 0 a
     name
     count
   }
+  pets: Order_facet(path: ["pet"]) {
+    name
+    count
+  }
 }
 ```
 
-- `path` lists the ontology columns to count. Use dots to follow references. With more than one path, a
-  row counts once if any of the paths has the term. All paths must refer to the same ontology.
+- `path` lists the ontology or reference columns to count. Use dots to follow references. With more than
+  one path, a row counts once if any of the paths has the option. All paths must refer to the same
+  ontology or table.
+- For a reference, `name` is the key of the referenced row, and `label`, `definition` and `parent` are
+  empty. The referenced table must have a key of one column. Refback columns can be followed with a dot,
+  but not counted themselves.
 - `count` is the number of rows of the table, not of the referenced table. A row also counts for all
   ancestors of its terms, as with the `_match_any_including_children` filter.
 - The count of an option equals the count from `_agg` when you add that option to `filter` at `path`.

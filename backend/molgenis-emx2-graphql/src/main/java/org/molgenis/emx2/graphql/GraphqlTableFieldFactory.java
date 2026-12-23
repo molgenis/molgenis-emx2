@@ -51,9 +51,15 @@ public class GraphqlTableFieldFactory {
       GraphQLObjectType.newObject()
           .name("MolgenisFacetOption")
           .field(
-              GraphQLFieldDefinition.newFieldDefinition().name("name").type(Scalars.GraphQLString))
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name("name")
+                  .description("Name of the term, or the key of the referenced row")
+                  .type(Scalars.GraphQLString))
           .field(
-              GraphQLFieldDefinition.newFieldDefinition().name("label").type(Scalars.GraphQLString))
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name("label")
+                  .description("Label of the term, empty for references")
+                  .type(Scalars.GraphQLString))
           .field(
               GraphQLFieldDefinition.newFieldDefinition()
                   .name("definition")
@@ -141,15 +147,15 @@ public class GraphqlTableFieldFactory {
   public GraphQLFieldDefinition tableFacetField(TableMetadata table) {
     return GraphQLFieldDefinition.newFieldDefinition()
         .name(table.getIdentifier() + FACET_SUFFIX)
-        .description("Ontology terms in use, with the number of rows for each")
+        .description("Ontology terms or referenced rows in use, with the number of rows for each")
         .type(GraphQLList.list(FACET_OPTION))
         .dataFetcher(fetcherForTableFacetField(table))
         .argument(
             GraphQLArgument.newArgument()
                 .name(FACET_PATH)
                 .description(
-                    "Ontology columns to count, for example \"tags\" or \"orders.tags\". A row counts"
-                        + " once if any of the paths has the term.")
+                    "Ontology or reference columns to count, for example \"tags\" or"
+                        + " \"orders.pet\". A row counts once if any of the paths has the option.")
                 .type(
                     GraphQLNonNull.nonNull(
                         GraphQLList.list(GraphQLNonNull.nonNull(Scalars.GraphQLString))))
