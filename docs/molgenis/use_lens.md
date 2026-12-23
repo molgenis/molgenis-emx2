@@ -333,7 +333,7 @@ For example, a path through a `ref_array` column `homes` to a column `climate`:
 - A value from Lens without a code is compared as it is. Comparison is exact, with capitals.
 - Put quotes around a term that holds a comma, a colon, or a bracket.
 
-A stratifier returns the code of a term, or the term itself when no code lists it. If two codes list the same term, the first code counts. A stratifier without `values` uses the `values` of the filter with the same name in its block.
+A stratifier returns the code of a term, or the term itself when no code lists it. If two codes list the same term, the first code counts. If your data holds a term that is spelled like one of your codes, list that term under the code too. Otherwise the stratifier counts it there, but the filter does not find it. A stratifier without `values` uses the `values` of the filter with the same name in its block.
 
 The stratifier does not take the `type` of that filter. For a date of birth, write `type: age` on the stratifier too. Without it, the stratifier returns every date of birth.
 
@@ -448,7 +448,7 @@ A total is rounded in the same way as each stratifier value. A group of ages is 
 
 A user needs a role on every schema that holds tables on your paths, for example a schema with ontologies. Give Viewer there.
 
-For a user below Count, a query that matches fewer than 10 patients returns the totals and no stratifier values, in both blocks. The answer does not say that values were left out. An Aggregator who asks for women gets:
+For a user below Count, a query that matches fewer than 10 patients returns the totals and no stratifier values, in both blocks. When 10 or more patients match but fewer than 10 samples, only the `specimen` stratifiers stay empty. The answer does not say that values were left out. An Aggregator who asks for women gets:
 
 ```json
 {"stratifiers":{"gender":{},"diagnosis":{},"age_at_diagnosis":{},"sample_kind":{}},"totals":{"patient":10,"specimen":14}}
@@ -477,6 +477,7 @@ A count of 0 with status 200 is not an error. Check the spelling and capitals of
 | 400 | `Unsupported operand '...'` | Use `AND` or `OR`. |
 | 400 | `The value of filter key '...' must be a string or a list of strings` | Add `value`. Put numbers in quotes for `EQUALS`. |
 | 400 | `Value '...' of filter key '...' is not a ...` | Send a value of the type of the column. |
+| 400 | `A value of filter key '...' holds a NUL character` | Remove the character. |
 | 400 | `The range of filter key '...' ...` | Send `min`, `max`, or both, as whole years or `YYYY-MM-DD`. |
 | 400 | `... is not of the form chr:pos, ...` | Use a [position form](#genomic-positions). |
 | 400 | `The body is not JSON`, or a message about `operand`, `key`, or `children` | Fix the query. |

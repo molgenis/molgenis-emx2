@@ -56,6 +56,9 @@ The same number of matching rows is reported differently per role in `Pet_agg { 
 
 Notes:
 
+* The [Lens API](use_lens.md#roles-and-privacy) has its own rule for grouped counts. If a schema has the
+  setting `lens_config`, **Range**, **Aggregator** and **Count** also get counts per value of the columns
+  that this setting lists as stratifiers. A **Manager** can change that setting.
 * A query field that your role does not allow is left out of the GraphQL schema, so asking for it
   returns a validation error rather than an empty result.
 * A custom role that has been granted **select** on a table gets the same access as **viewer** on
