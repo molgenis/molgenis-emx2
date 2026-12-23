@@ -173,6 +173,7 @@ Disease history,,age group at onset,ontology,,,,,CatalogueOntologies,Age groups 
 Disease history,,age at onset,period,,,,,,,,,,,,efo:EFO_0004847,"The age at which manifestations of the disease first appeared (e.g., ""P32Y6M1D"")","Patient registry, FAIR Genomes",
 Disease history,,age group at diagnosis,ontology,,,,,CatalogueOntologies,Age groups,,,,,,"efo:EFO_0004918,obo:NCIT_C20587","A categorical value that groups this individual's age at diagnosis into groups (e.g., ""Adult"", ""18-24 years"", etc.)","Patient registry, FAIR Genomes",
 Disease history,,age at diagnosis,period,,,,,,,,,,,,efo:EFO_0004918,"The age at which the diagnosis was made (e.g., ""P32Y6M1D"")","Patient registry, FAIR Genomes",
+Disease history,,date of diagnosis,date,,,,,,,,,,,,,The date on which this disease was diagnosed,"Patient registry, FAIR Genomes",
 Disease history,,has family history,bool,,,,,,,,,,,,obo:HP_0032316,An indication if the diagnosis is present in one or more family members or other relatives,Patient registry,
 Disease history,,disease severity,ontology,,,,,CatalogueOntologies,Severity,,,,,,obo:HP_0012824,"A value that describes the intensity of the disease (e.g., ""Profound"")","Patient registry, FAIR Genomes",
 Disease history,,disease stage,ontology,,,,,CatalogueOntologies,Disease stage,,,,,,obo:OBI_0000278,"A part of an occurrence of a disease process which is associated with position in the normal progression of the disease (e.g., ""acute onset"")","Patient registry, FAIR Genomes",

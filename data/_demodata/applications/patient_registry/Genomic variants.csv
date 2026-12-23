@@ -5,3 +5,7 @@ id,variant type,reference allele,alternate allele,genomic assembly id,refseq ass
 20:2447961..2447963c>g,Single Nucleotide Polymorphism,c,g,GRCh37,20,20,2447961,2447963,SNORD119,,,
 CaseLevelVar1,Single Nucleotide Polymorphism,c,g,GRCh37,20,20,2447971,2447973,SNORD119,,,
 CaseLevelVar2,Single Nucleotide Polymorphism,t,a,GRCh37,20,20,2447981,2447983,SNORD119,,,
+20:2448100..2448100c>g,Single Nucleotide Polymorphism,c,g,GRCh37,20,20,2448100,2448100,,,,
+1:2447951..2447952c>g,Single Nucleotide Polymorphism,c,g,GRCh37,1,1,2447951,2447952,,,,
+17:43057063..43057063g>a,Single Nucleotide Polymorphism,g,a,GRCh38,17,17,43057063,43057063,,,,
+2:47414420c>t,Single Nucleotide Polymorphism,c,t,GRCh37.p13,2,2,47414420,,,,,
