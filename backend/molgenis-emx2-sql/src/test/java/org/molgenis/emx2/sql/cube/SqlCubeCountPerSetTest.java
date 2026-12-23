@@ -2,6 +2,8 @@ package org.molgenis.emx2.sql.cube;
 
 import static org.jooq.impl.DSL.name;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.REF;
@@ -16,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Select;
@@ -106,8 +109,13 @@ class SqlCubeCountPerSetTest {
         table(
             "Studies",
             column(ID).setPkey(),
+            column("size").setType(INT),
             column("sites").setType(REF_ARRAY).setRefTable("Sites")),
-        table("Visits", column(ID).setPkey(), column("site").setType(REF).setRefTable("Sites")));
+        table(
+            "Visits",
+            column(ID).setPkey(),
+            column("site").setType(REF).setRefTable("Sites"),
+            column("visitor").setType(REF).setRefTable(PATIENTS)));
     schema
         .getTable("Sites")
         .getMetadata()
@@ -123,15 +131,17 @@ class SqlCubeCountPerSetTest {
     schema
         .getTable("Studies")
         .insert(
-            row(ID, "S1", "sites.region", regions, "sites.nr", new Integer[] {2, 1}),
-            row(ID, "S2", "sites.region", regions, "sites.nr", new Integer[] {1, 2}));
+            row(ID, "S1", "size", 1, "sites.region", regions, "sites.nr", new Integer[] {2, 1}),
+            row(ID, "S2", "size", 10, "sites.region", regions, "sites.nr", new Integer[] {1, 2}),
+            row(ID, "S3", "size", 2, "sites.region", regions, "sites.nr", new Integer[] {2, 1}),
+            row(ID, "S4", "size", 20, "sites.region", regions, "sites.nr", new Integer[] {1, 2}));
     schema
         .getTable("Visits")
         .insert(
-            row(ID, "v1", "site.region", "x", "site.nr", 2),
-            row(ID, "v2", "site.region", "y", "site.nr", 1),
+            row(ID, "v1", "site.region", "x", "site.nr", 2, "visitor", "P1"),
+            row(ID, "v2", "site.region", "y", "site.nr", 1, "visitor", "P1"),
             row(ID, "v3", "site.region", "x", "site.nr", 1),
-            row(ID, "v4"));
+            row(ID, "v4", "visitor", "P1"));
   }
 
   private static void analyze(String... tables) {
@@ -170,6 +180,47 @@ class SqlCubeCountPerSetTest {
     List<Integer> runs = new ArrayList<>();
     collectRunsOfLookups(new ObjectMapper().readTree(plan), runs);
     assertEquals(List.of(2), runs, plan);
+  }
+
+  @Test
+  void valuesThatShareNoSet_areCountedWithoutLookups() {
+    SqlCubeQuery cube = new SqlCubeQuery((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
+    cube.select(s(COUNT), s("instrument", s("variables", s("topic", s(ID)))));
+    String sql = cube.cubeSelect().getSQL(ParamType.INLINED);
+    assertFalse(sql.contains("variables_sets"), sql);
+  }
+
+  @Test
+  void aggregatesOfASharedTable_joinTheGroupsByHash() {
+    SqlCubeQuery cube = new SqlCubeQuery((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
+    cube.select(s(COUNT), s("patient", s(ID)), s("instrument", s(COUNT)));
+    String sql = cube.cubeSelect().getSQL(ParamType.INLINED);
+    String plan =
+        jooq()
+            .transactionResult(
+                tx -> {
+                  tx.dsl().execute("set local enable_nestloop = off");
+                  tx.dsl().execute("set local enable_mergejoin = off");
+                  return tx.dsl().fetch("explain " + sql).formatCSV(false);
+                });
+    assertTrue(Pattern.compile("Hash Cond: .*instrument_aggregates").matcher(plan).find(), plan);
+  }
+
+  @Test
+  void aggregatesOfSharedTables_joinGroupsOfACompositeKey() {
+    assertEquals(
+        "{\"Visits_cube\":["
+            + "{\"_count\":1,\"site\":{\"region\":\"x\",\"nr\":1,\"studies\":{\"_sum\":{\"size\":30}}},\"visitor\":{\"_count\":0}},"
+            + "{\"_count\":1,\"site\":{\"region\":\"x\",\"nr\":2,\"studies\":{\"_sum\":{\"size\":3}}},\"visitor\":{\"_count\":1}},"
+            + "{\"_count\":1,\"site\":{\"region\":\"y\",\"nr\":1,\"studies\":{\"_sum\":{\"size\":3}}},\"visitor\":{\"_count\":1}},"
+            + "{\"_count\":1,\"site\":null,\"visitor\":{\"_count\":1}}]}",
+        schema
+            .cube("Visits")
+            .select(
+                s(COUNT),
+                s("site", s("region"), s("nr"), s("studies", s("_sum", s("size")))),
+                s("visitor", s(COUNT)))
+            .retrieveJSON());
   }
 
   private static void collectRunsOfLookups(JsonNode node, List<Integer> runs) {
@@ -225,6 +276,8 @@ class SqlCubeCountPerSetTest {
         "{\"Visits_cube\":["
             + "{\"_count\":2,\"site\":{\"studies\":{\"id\":\"S1\"}}},"
             + "{\"_count\":1,\"site\":{\"studies\":{\"id\":\"S2\"}}},"
+            + "{\"_count\":2,\"site\":{\"studies\":{\"id\":\"S3\"}}},"
+            + "{\"_count\":1,\"site\":{\"studies\":{\"id\":\"S4\"}}},"
             + "{\"_count\":1,\"site\":null}]}",
         schema.cube("Visits").select(s(COUNT), s("site", s("studies", s(ID)))).retrieveJSON());
   }

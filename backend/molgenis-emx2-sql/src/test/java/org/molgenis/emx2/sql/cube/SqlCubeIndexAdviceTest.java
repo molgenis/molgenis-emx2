@@ -98,7 +98,8 @@ class SqlCubeIndexAdviceTest {
         .insert(
             row(ID, "v0", "instruments", "i0"),
             row(ID, "v1", "instruments", "i0"),
-            row(ID, "v2", "instruments", "i1"));
+            row(ID, "v2", "instruments", "i1"),
+            row(ID, "v3", "instruments", "i1"));
     List<Row> records = new ArrayList<>();
     for (int i = 0; i < 20_000; i++) {
       records.add(
@@ -184,6 +185,7 @@ class SqlCubeIndexAdviceTest {
   private static String settings(DSLContext jooq) {
     return jooq.fetch(
             "select name, setting from pg_settings where name in ('work_mem', 'enable_sort',"
+                + " 'enable_nestloop',"
                 + " 'max_parallel_workers_per_gather', 'parallel_tuple_cost', 'statement_timeout')"
                 + " order by name")
         .formatCSV();

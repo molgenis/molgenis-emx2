@@ -23,6 +23,8 @@ import org.jooq.Table;
  */
 record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name sets, Name links) {
 
+  private static final int MIN_VALUES_PER_SET = 2;
+
   @Nullable
   static SelectedTable firstListBehindARef(SelectedTable base) {
     return base.withLinkedTables().stream()
@@ -30,6 +32,23 @@ record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name set
         .filter(table -> !table.parent().isBase() && !table.parent().isList())
         .findFirst()
         .orElse(null);
+  }
+
+  Field<Boolean> areShared() {
+    return field(
+        "count(*) >= {0} * count(distinct {1})",
+        Boolean.class, inline(MIN_VALUES_PER_SET), field(links));
+  }
+
+  Table<?> linksPerValue() {
+    Field<?> linksOfValue =
+        field(
+            "sum(hashtextextended(cast(row({0}) as text), 0))",
+            list(fieldsFrom(listTable.alias(), listTable.parent().rowKey())));
+    return select(linksOfValue.as(links))
+        .from(table(listTable.alias()))
+        .groupBy(fieldsFrom(listTable.alias(), listTable.groupingColumns()))
+        .asTable(sets);
   }
 
   boolean hasColumn(CubeColumn column) {

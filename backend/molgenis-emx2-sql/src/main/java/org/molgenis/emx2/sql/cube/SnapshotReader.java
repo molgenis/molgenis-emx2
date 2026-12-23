@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jooq.Configuration;
 import org.jooq.DSLContext;
 import org.jooq.conf.SettingsTools;
@@ -19,7 +20,8 @@ import org.molgenis.emx2.MolgenisException;
 
 /**
  * Runs the queries of one cube within its time limit. Several queries run at the same time, on
- * connections that all see the data of one moment.
+ * connections that all see the data of one moment. A query asks for a new context before each
+ * statement, so that all its statements together stay within the limit.
  */
 class SnapshotReader {
 
@@ -38,13 +40,13 @@ class SnapshotReader {
   }
 
   /** Other connections do not see the changes of an open transaction, so this uses only its own. */
-  <T> List<T> readInOpenTransaction(List<Function<DSLContext, T>> queries) {
+  <T> List<T> readInOpenTransaction(List<Function<Supplier<DSLContext>, T>> queries) {
     List<T> result = new ArrayList<>();
-    queries.forEach(query -> result.add(query.apply(withTimeLeft(configuration).dsl())));
+    queries.forEach(query -> result.add(query.apply(() -> withTimeLeft(configuration).dsl())));
     return result;
   }
 
-  <T> List<T> read(List<Function<DSLContext, T>> queries) {
+  <T> List<T> read(List<Function<Supplier<DSLContext>, T>> queries) {
     int workers = queries.size() == 1 ? 4 : 2;
     return withoutSavepoints()
         .dsl()
@@ -52,21 +54,22 @@ class SnapshotReader {
             tx -> {
               setReadOnly(tx.dsl(), workers);
               if (queries.size() == 1) {
-                return List.of(queries.getFirst().apply(tx.dsl()));
+                return List.of(queries.getFirst().apply(() -> withTimeLeft(tx).dsl()));
               }
-              return readTogether(tx.dsl(), queries, workers);
+              return readTogether(tx, queries, workers);
             });
   }
 
   private <T> List<T> readTogether(
-      DSLContext first, List<Function<DSLContext, T>> queries, int workers) {
-    String snapshot = first.fetchSingle("select pg_export_snapshot()").into(String.class);
+      Configuration first, List<Function<Supplier<DSLContext>, T>> queries, int workers) {
+    String snapshot = first.dsl().fetchSingle("select pg_export_snapshot()").into(String.class);
     List<Future<T>> others = new ArrayList<>();
     try {
-      for (Function<DSLContext, T> query : queries.subList(1, queries.size())) {
+      for (Function<Supplier<DSLContext>, T> query : queries.subList(1, queries.size())) {
         others.add(THREADS.submit(() -> readOnSnapshot(snapshot, query, workers)));
       }
-      List<T> result = new ArrayList<>(List.of(queries.getFirst().apply(first)));
+      List<T> result =
+          new ArrayList<>(List.of(queries.getFirst().apply(() -> withTimeLeft(first).dsl())));
       for (Future<T> other : others) {
         result.add(other.get());
       }
@@ -83,14 +86,15 @@ class SnapshotReader {
     }
   }
 
-  private <T> T readOnSnapshot(String snapshot, Function<DSLContext, T> query, int workers) {
+  private <T> T readOnSnapshot(
+      String snapshot, Function<Supplier<DSLContext>, T> query, int workers) {
     return withoutSavepoints()
         .dsl()
         .transactionResult(
             tx -> {
               setReadOnly(tx.dsl(), workers);
               tx.dsl().execute("set transaction snapshot {0}", inline(snapshot));
-              return query.apply(tx.dsl());
+              return query.apply(() -> withTimeLeft(tx).dsl());
             });
   }
 

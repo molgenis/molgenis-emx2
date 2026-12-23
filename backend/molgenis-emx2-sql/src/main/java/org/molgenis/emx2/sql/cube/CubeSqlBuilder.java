@@ -36,10 +36,12 @@ import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Name;
 import org.jooq.Record;
+import org.jooq.Record1;
 import org.jooq.Select;
 import org.jooq.SelectQuery;
 import org.jooq.SortField;
 import org.jooq.Table;
+import org.jooq.WithStep;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
@@ -61,7 +63,7 @@ class CubeSqlBuilder {
   private final Map<SelectedTable, Name> aggregatedTables = new LinkedHashMap<>();
   private final Map<ListTableCte, Name> listTableAliases = new LinkedHashMap<>();
 
-  @Nullable private final SetsOfLinks sets;
+  @Nullable private SetsOfLinks sets;
 
   private record ListTableCte(SelectedTable list, @Nullable SelectedTable aggregated) {}
 
@@ -114,11 +116,21 @@ class CubeSqlBuilder {
     return partialAggregates.stream().filter(partial -> table.isOnPathTo(partial.table())).toList();
   }
 
+  /** Tells whether the lookup per set saves work, or is null when this cube has no such lookup. */
+  @Nullable
+  Select<Record1<Boolean>> valuesShareSetsSelect(DSLContext jooq) {
+    return sets == null
+        ? null
+        : with(jooq, listTableCtes()).select(sets.areShared()).from(sets.linksPerValue());
+  }
+
+  Select<Record> cubeSelectWithoutSets(DSLContext jooq) {
+    sets = null;
+    return cubeSelect(jooq);
+  }
+
   Select<Record> cubeSelect(DSLContext jooq) {
-    List<CommonTableExpression<?>> ctes = new ArrayList<>(ancestorsCtes());
-    boolean isRecursive = !ctes.isEmpty();
-    ctes.addAll(filteredRows.keyCtes());
-    ctes.addAll(listTableCtes(base, Part.GROUPS));
+    List<CommonTableExpression<?>> ctes = listTableCtes();
     aggregatedTables
         .keySet()
         .forEach(aggregated -> ctes.addAll(listTableCtes(base, new Part(aggregated, false))));
@@ -132,7 +144,7 @@ class CubeSqlBuilder {
     aggregatedTables.forEach(
         (aggregated, alias) -> ctes.add(alias.as(aggregatesSelect(aggregated))));
     SelectQuery<Record> cube =
-        (isRecursive ? jooq.withRecursive(ctes) : jooq.with(ctes))
+        with(jooq, ctes)
             .select(resultFields())
             .from(labelJoins(aggregateJoins(table(groups))))
             .orderBy(orderFields())
@@ -144,6 +156,17 @@ class CubeSqlBuilder {
       cube.addOffset(selection.offset());
     }
     return cube;
+  }
+
+  private WithStep with(DSLContext jooq, List<CommonTableExpression<?>> ctes) {
+    return ancestorsCtes().isEmpty() ? jooq.with(ctes) : jooq.withRecursive(ctes);
+  }
+
+  private List<CommonTableExpression<?>> listTableCtes() {
+    List<CommonTableExpression<?>> result = new ArrayList<>(ancestorsCtes());
+    result.addAll(filteredRows.keyCtes());
+    result.addAll(listTableCtes(base, Part.GROUPS));
+    return result;
   }
 
   private List<CommonTableExpression<?>> ancestorsCtes() {
@@ -417,9 +440,9 @@ class CubeSqlBuilder {
     if (!base.hasDimensions()) {
       return trueCondition();
     }
-    // records compare nulls as equal and allow a merge join, which "is not distinct from" does not
+    // text compares nulls as equal and allows a hash join, which a record does not
     return condition(
-        "cast(row({0}) as record) = cast(row({1}) as record)",
+        "cast(row({0}) as text) = cast(row({1}) as text)",
         list(fieldsFrom(groups, base.groupingColumns())),
         list(fieldsFrom(aggregates, base.groupingColumns())));
   }

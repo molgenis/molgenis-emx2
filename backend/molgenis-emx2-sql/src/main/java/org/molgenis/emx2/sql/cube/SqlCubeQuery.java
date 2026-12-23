@@ -5,9 +5,11 @@ import static java.util.Objects.requireNonNull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.jooq.Record1;
 import org.jooq.Select;
 import org.jooq.conf.ParamType;
 import org.jooq.exception.DataAccessException;
@@ -52,22 +54,28 @@ public class SqlCubeQuery extends QueryBean {
     groups
         .subtotals()
         .forEach(totalOver -> selections.add(new CubeSelection(table, this, totalOver)));
-    List<Function<DSLContext, List<Object>>> cubes = new ArrayList<>();
+    boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
+    List<Function<Supplier<DSLContext>, List<Object>>> cubes = new ArrayList<>();
     for (CubeSelection selection : selections) {
-      Select<Record> cube = cubeSelect(selection);
-      cubes.add(jooq -> CubeJson.values(selection.base(), fetchGroups(jooq, cube)));
+      CubeStatements statements = statements(selection);
+      cubes.add(
+          jooq ->
+              CubeJson.values(selection.base(), fetchGroups(jooq, statements, isInTransaction)));
     }
     int timeoutSeconds = CubeLimits.checkTimeout(timeout, schema());
     List<List<Object>> answers =
         CubeLimits.runInTurn(
-            timeoutSeconds, () -> readAll(cubes, new TimeoutAdvice(groups.base(), timeoutSeconds)));
+            timeoutSeconds,
+            () ->
+                readAll(cubes, new TimeoutAdvice(groups.base(), timeoutSeconds), isInTransaction));
     return CubeJson.toJson(
         table.getIdentifier() + CUBE, answers.stream().flatMap(List::stream).toList());
   }
 
   private List<List<Object>> readAll(
-      List<Function<DSLContext, List<Object>>> cubes, TimeoutAdvice advice) {
-    boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
+      List<Function<Supplier<DSLContext>, List<Object>>> cubes,
+      TimeoutAdvice advice,
+      boolean isInTransaction) {
     SnapshotReader reader = new SnapshotReader(table.getJooq(), advice.timeoutSeconds());
     try {
       return isInTransaction ? reader.readInOpenTransaction(cubes) : reader.read(cubes);
@@ -86,17 +94,38 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   Select<Record> cubeSelect() {
-    return cubeSelect(new CubeSelection(table, this));
+    return statements(new CubeSelection(table, this)).choose(table::getJooq);
   }
 
-  private Select<Record> cubeSelect(CubeSelection selection) {
+  private record CubeStatements(
+      @Nullable Select<Record1<Boolean>> valuesShareSets,
+      @Nullable Select<Record> withSets,
+      Select<Record> withoutSets) {
+
+    Select<Record> choose(Supplier<DSLContext> jooq) {
+      boolean isPerSet =
+          valuesShareSets != null && jooq.get().fetchSingle(valuesShareSets).value1();
+      return isPerSet ? withSets : withoutSets;
+    }
+  }
+
+  private CubeStatements statements(CubeSelection selection) {
     SqlQuery filters = new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName());
-    return new CubeSqlBuilder(selection, filters).cubeSelect(table.getJooq());
+    CubeSqlBuilder builder = new CubeSqlBuilder(selection, filters);
+    DSLContext jooq = table.getJooq();
+    Select<Record1<Boolean>> valuesShareSets = builder.valuesShareSetsSelect(jooq);
+    Select<Record> withSets = valuesShareSets == null ? null : builder.cubeSelect(jooq);
+    return new CubeStatements(valuesShareSets, withSets, builder.cubeSelectWithoutSets(jooq));
   }
 
-  private static List<Record> fetchGroups(DSLContext jooq, Select<Record> cube) {
+  private static List<Record> fetchGroups(
+      Supplier<DSLContext> jooq, CubeStatements statements, boolean isInTransaction) {
     long start = System.currentTimeMillis();
-    List<Record> groups = jooq.fetch(cube);
+    Select<Record> cube = statements.choose(jooq);
+    if (cube == statements.withoutSets() && !isInTransaction) {
+      jooq.get().execute("set local enable_nestloop = off");
+    }
+    List<Record> groups = jooq.get().fetch(cube);
     if (logger.isInfoEnabled()) {
       logger.info(
           "cube in {}ms: {}", System.currentTimeMillis() - start, cube.getSQL(ParamType.INLINED));

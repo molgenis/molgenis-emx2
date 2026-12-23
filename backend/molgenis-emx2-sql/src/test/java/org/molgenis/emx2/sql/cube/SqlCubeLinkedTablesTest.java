@@ -19,11 +19,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
+import org.jooq.conf.ParamType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class SqlCubeLinkedTablesTest {
@@ -255,6 +257,16 @@ class SqlCubeLinkedTablesTest {
                     + text(group, PATIENT, SAMPLES, "_sum", "weight"),
             s(COUNT),
             s(PATIENT, s(SAMPLES, s(COUNT), s("_sum", s("weight"))))));
+  }
+
+  @Test
+  void aFilterOnTheBaseTable_runsOnce() {
+    SqlCubeQuery cube =
+        new SqlCubeQuery(
+            (SqlTableMetadata) database.getSchema(BELOW).getTable(PATIENTS).getMetadata());
+    cube.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))).where(f(ID, EQUALS, "P1"));
+    String sql = cube.cubeSelect().getSQL(ParamType.INLINED);
+    assertEquals(2, sql.split("'P1'", -1).length, sql);
   }
 
   @Test

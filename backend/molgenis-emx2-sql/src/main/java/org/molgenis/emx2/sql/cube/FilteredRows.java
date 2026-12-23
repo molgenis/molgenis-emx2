@@ -2,6 +2,8 @@ package org.molgenis.emx2.sql.cube;
 
 import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.asterisk;
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.noCondition;
 import static org.jooq.impl.DSL.row;
 import static org.jooq.impl.DSL.select;
@@ -54,6 +56,18 @@ class FilteredRows {
   }
 
   Table<?> rowsOf(SelectedTable table) {
+    if (!keyAliases.containsKey(table)) {
+      return filterRowsOf(table);
+    }
+    List<Field<?>> key = new ArrayList<>();
+    table.rowKey().forEach(column -> key.add(field(name(column.sourceField().getName()))));
+    return select(asterisk())
+        .from(tableWithInheritanceJoin(table.metadata()))
+        .where(hasKeyIn(table, key))
+        .asTable(table.alias());
+  }
+
+  private Table<?> filterRowsOf(SelectedTable table) {
     if (!hasFilter(table)) {
       return tableWithInheritanceJoin(table.metadata()).as(table.alias());
     }
@@ -69,7 +83,8 @@ class FilteredRows {
         (table, alias) -> {
           List<Field<?>> key = new ArrayList<>();
           table.rowKey().forEach(column -> key.add(column.sourceField()));
-          result.add(alias.as(select(key).from(rowsOf(table)).where(isBelowFilteredRows(table))));
+          result.add(
+              alias.as(select(key).from(filterRowsOf(table)).where(isBelowFilteredRows(table))));
         });
     return result;
   }
@@ -79,8 +94,10 @@ class FilteredRows {
   }
 
   Condition linksToFilteredRows(SelectedTable list, List<Field<?>> parentKey) {
-    return hasKeysOfParent(list)
-        ? row(parentKey).in(select(asterisk()).from(table(keyAliases.get(list.parent()))))
-        : noCondition();
+    return hasKeysOfParent(list) ? hasKeyIn(list.parent(), parentKey) : noCondition();
+  }
+
+  private Condition hasKeyIn(SelectedTable table, List<Field<?>> key) {
+    return row(key).in(select(asterisk()).from(table(keyAliases.get(table))));
   }
 }
