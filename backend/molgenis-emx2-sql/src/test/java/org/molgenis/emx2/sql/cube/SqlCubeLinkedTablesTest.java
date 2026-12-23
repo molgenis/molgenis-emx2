@@ -265,7 +265,7 @@ class SqlCubeLinkedTablesTest {
         new SqlCubeQuery(
             (SqlTableMetadata) database.getSchema(BELOW).getTable(PATIENTS).getMetadata());
     cube.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME)))).where(f(ID, EQUALS, "P1"));
-    String sql = cube.cubeSelect().getSQL(ParamType.INLINED);
+    String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
     assertEquals(2, sql.split("'P1'", -1).length, sql);
   }
 

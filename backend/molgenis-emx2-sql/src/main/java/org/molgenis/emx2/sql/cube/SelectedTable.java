@@ -40,26 +40,27 @@ final class SelectedTable implements SelectedField {
       @Nullable Column parentLinkColumn,
       TableMetadata metadata,
       Filter filter,
-      CubeNames columnAliases) {
+      CubeAliases columnAliases) {
     this.alias = requireNonNull(alias);
     this.parent = parent;
     this.parentLinkColumn = parentLinkColumn;
     this.metadata = requireNonNull(metadata);
     this.filter = requireNonNull(filter);
-    this.rowCountAlias = columnAliases.unique(name() + "_count");
+    this.rowCountAlias = columnAliases.makeUniqueAlias(name() + "_count");
     this.shownCountAlias =
         CubePermissions.seesRoundedCounts(metadata)
-            ? columnAliases.unique(name() + "_count_rounded")
+            ? columnAliases.makeUniqueAlias(name() + "_count_rounded")
             : rowCountAlias;
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
       rowKey.add(
           new CubeColumn(
-              columnAliases.unique(name() + "_" + key.getName()),
+              columnAliases.makeUniqueAlias(name() + "_" + key.getName()),
               this,
               sourceField(key.getName())));
     }
     this.hasRowsColumn =
-        new CubeColumn(columnAliases.unique("has_" + name()), this, hasRows().coerce(Object.class));
+        new CubeColumn(
+            columnAliases.makeUniqueAlias("has_" + name()), this, hasRows().coerce(Object.class));
   }
 
   private Field<Boolean> hasRows() {

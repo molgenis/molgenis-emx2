@@ -6,7 +6,7 @@ import static org.jooq.impl.DSL.list;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectDistinct;
 import static org.jooq.impl.DSL.table;
-import static org.molgenis.emx2.sql.cube.CubeColumn.fieldsFrom;
+import static org.molgenis.emx2.sql.cube.CubeColumn.columnsToFields;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +21,8 @@ import org.jooq.Table;
  * The distinct sets of ref rows that the groups of a list table link to. Example: 1,000 variables
  * link to 27 sets of instruments, and all variables of a set have the same counts.
  */
-record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name sets, Name links) {
+record LinkSetSubqueries(
+    SelectedTable listTable, Name alias, Name setNumber, Name sets, Name links) {
 
   private static final int MIN_VALUES_PER_SET = 2;
 
@@ -44,10 +45,10 @@ record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name set
     Field<?> linksOfValue =
         field(
             "sum(hashtextextended(cast(row({0}) as text), 0))",
-            list(fieldsFrom(listTable.alias(), listTable.parent().rowKey())));
+            list(columnsToFields(listTable.alias(), listTable.parent().rowKey())));
     return select(linksOfValue.as(links))
         .from(table(listTable.alias()))
-        .groupBy(fieldsFrom(listTable.alias(), listTable.groupingColumns()))
+        .groupBy(columnsToFields(listTable.alias(), listTable.groupingColumns()))
         .asTable(sets);
   }
 
@@ -56,8 +57,8 @@ record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name set
   }
 
   CommonTableExpression<?> setsCte() {
-    List<Field<?>> dimensions = fieldsFrom(listTable.alias(), listTable.groupingColumns());
-    List<Field<?>> keys = fieldsFrom(listTable.alias(), listTable.parent().rowKey());
+    List<Field<?>> dimensions = columnsToFields(listTable.alias(), listTable.groupingColumns());
+    List<Field<?>> keys = columnsToFields(listTable.alias(), listTable.parent().rowKey());
     List<Field<?>> fields = new ArrayList<>(dimensions);
     List<Field<?>> linkArrays = new ArrayList<>();
     for (int i = 0; i < keys.size(); i++) {
@@ -70,7 +71,7 @@ record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name set
   }
 
   Table<?> distinctSets() {
-    List<Field<?>> fields = fieldsFrom(alias, listTable.parent().rowKey());
+    List<Field<?>> fields = columnsToFields(alias, listTable.parent().rowKey());
     fields.add(field(alias.append(setNumber)));
     return selectDistinct(fields).from(table(alias)).asTable(sets);
   }
@@ -84,12 +85,15 @@ record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name set
     List<Field<?>> names = new ArrayList<>();
     keys.forEach(key -> names.add(field(key.alias())));
     Table<?> unnested =
-        table("unnest({0}) as {1}({2})", list(fieldsFrom(sets, keys)), links, list(names));
-    return select(withHasRows(fieldsFrom(links, keys))).from(unnested).asTable(listTable.alias());
+        table("unnest({0}) as {1}({2})", list(columnsToFields(sets, keys)), links, list(names));
+    return select(withHasRows(columnsToFields(links, keys)))
+        .from(unnested)
+        .asTable(listTable.alias());
   }
 
   Table<?> linksOfAnySet() {
-    return selectDistinct(withHasRows(fieldsFrom(listTable.alias(), listTable.parent().rowKey())))
+    return selectDistinct(
+            withHasRows(columnsToFields(listTable.alias(), listTable.parent().rowKey())))
         .from(table(listTable.alias()))
         .asTable(listTable.alias());
   }

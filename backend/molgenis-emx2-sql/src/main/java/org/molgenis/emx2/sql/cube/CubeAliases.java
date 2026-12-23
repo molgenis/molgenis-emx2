@@ -7,13 +7,13 @@ import java.util.HashSet;
 import java.util.Set;
 import org.jooq.Name;
 
-class CubeNames {
+class CubeAliases {
 
   private static final int MAX_BYTES = 63;
 
   private final Set<String> used = new HashSet<>();
 
-  Name unique(String name) {
+  Name makeUniqueAlias(String name) {
     String result = name;
     for (int number = 2; bytes(result) > MAX_BYTES || !used.add(result); number++) {
       String suffix = "_" + number;

@@ -60,11 +60,12 @@ public class SqlCubeQuery extends QueryBean {
       CubeStatements statements = statements(selection);
       cubes.add(
           jooq ->
-              CubeJson.values(selection.base(), fetchGroups(jooq, statements, isInTransaction)));
+              CubeJson.groupsToJson(
+                  selection.base(), fetchGroups(jooq, statements, isInTransaction)));
     }
-    int timeoutSeconds = CubeLimits.checkTimeout(timeout, schema());
+    int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     List<List<Object>> answers =
-        CubeLimits.runInTurn(
+        CubeSettings.runInTurn(
             timeoutSeconds,
             () ->
                 readAll(cubes, new TimeoutAdvice(groups.base(), timeoutSeconds), isInTransaction));
@@ -76,7 +77,7 @@ public class SqlCubeQuery extends QueryBean {
       List<Function<Supplier<DSLContext>, List<Object>>> cubes,
       TimeoutAdvice advice,
       boolean isInTransaction) {
-    SnapshotReader reader = new SnapshotReader(table.getJooq(), advice.timeoutSeconds());
+    CubeRunner reader = new CubeRunner(table.getJooq(), advice.timeoutSeconds());
     try {
       return isInTransaction ? reader.readInOpenTransaction(cubes) : reader.read(cubes);
     } catch (DataAccessException e) {
@@ -93,18 +94,17 @@ public class SqlCubeQuery extends QueryBean {
     return ((SqlSchemaMetadata) table.getSchema()).getDatabase().getSchema(table.getSchemaName());
   }
 
-  Select<Record> cubeSelect() {
+  Select<Record> toJooqSelect() {
     return statements(new CubeSelection(table, this)).choose(table::getJooq);
   }
 
   private record CubeStatements(
-      @Nullable Select<Record1<Boolean>> valuesShareSets,
-      @Nullable Select<Record> withSets,
+      @Nullable Select<Record1<Boolean>> areSetsShared,
+      Select<Record> withSets,
       Select<Record> withoutSets) {
 
     Select<Record> choose(Supplier<DSLContext> jooq) {
-      boolean isPerSet =
-          valuesShareSets != null && jooq.get().fetchSingle(valuesShareSets).value1();
+      boolean isPerSet = areSetsShared != null && jooq.get().fetchSingle(areSetsShared).value1();
       return isPerSet ? withSets : withoutSets;
     }
   }
@@ -113,9 +113,10 @@ public class SqlCubeQuery extends QueryBean {
     SqlQuery filters = new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName());
     CubeSqlBuilder builder = new CubeSqlBuilder(selection, filters);
     DSLContext jooq = table.getJooq();
-    Select<Record1<Boolean>> valuesShareSets = builder.valuesShareSetsSelect(jooq);
-    Select<Record> withSets = valuesShareSets == null ? null : builder.cubeSelect(jooq);
-    return new CubeStatements(valuesShareSets, withSets, builder.cubeSelectWithoutSets(jooq));
+    return new CubeStatements(
+        builder.toSelectWhetherSetsAreShared(jooq),
+        builder.toJooqSelect(jooq),
+        builder.withoutLinkSets().toJooqSelect(jooq));
   }
 
   private static List<Record> fetchGroups(
@@ -126,7 +127,7 @@ public class SqlCubeQuery extends QueryBean {
       jooq.get().execute("set local enable_nestloop = off");
     }
     List<Record> groups = jooq.get().fetch(cube);
-    CubeLimits.checkNumberOfGroups(groups.size());
+    CubeSettings.checkNumberOfGroups(groups.size());
     if (logger.isInfoEnabled()) {
       logger.info(
           "cube in {}ms: {}", System.currentTimeMillis() - start, cube.getSQL(ParamType.INLINED));

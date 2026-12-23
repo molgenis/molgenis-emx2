@@ -172,7 +172,7 @@ class SqlCubeCountPerSetTest {
     SqlCubeQuery cube =
         new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
     cube.select(s(COUNT), s("records", INSTRUMENT_WITH_VARIABLES));
-    Select<Record> statement = cube.cubeSelect();
+    Select<Record> statement = cube.toJooqSelect();
     String plan =
         jooq()
             .fetchSingle("explain (analyze, format json) " + statement.getSQL(ParamType.INLINED))
@@ -186,7 +186,7 @@ class SqlCubeCountPerSetTest {
   void valuesThatShareNoSet_areCountedWithoutLookups() {
     SqlCubeQuery cube = new SqlCubeQuery((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
     cube.select(s(COUNT), s("instrument", s("variables", s("topic", s(ID)))));
-    String sql = cube.cubeSelect().getSQL(ParamType.INLINED);
+    String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
     assertFalse(sql.contains("variables_sets"), sql);
   }
 
@@ -194,7 +194,7 @@ class SqlCubeCountPerSetTest {
   void aggregatesOfASharedTable_joinTheGroupsByHash() {
     SqlCubeQuery cube = new SqlCubeQuery((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
     cube.select(s(COUNT), s("patient", s(ID)), s("instrument", s(COUNT)));
-    String sql = cube.cubeSelect().getSQL(ParamType.INLINED);
+    String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
     String plan =
         jooq()
             .transactionResult(

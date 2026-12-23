@@ -3,10 +3,10 @@ package org.molgenis.emx2.sql.cube;
 import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.field;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanCount;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanFilter;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanSelect;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanView;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkCountPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkFilterPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkSelectPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewPermitted;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.COUNT;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
@@ -40,8 +40,8 @@ class CubeSelection {
 
   private static final int MAX_DIMENSIONS_WITH_SUBTOTALS = 3;
 
-  private final CubeNames tableAliases = new CubeNames();
-  private final CubeNames columnAliases = new CubeNames();
+  private final CubeAliases tableAliases = new CubeAliases();
+  private final CubeAliases columnAliases = new CubeAliases();
   private final SelectedTable base;
   private final Query query;
   private final List<String> totalOver;
@@ -56,7 +56,7 @@ class CubeSelection {
     this.query = requireNonNull(query);
     this.totalOver = requireNonNull(totalOver);
     if (query.getSearchTerms().length > 0) {
-      checkCanView(table);
+      checkViewPermitted(table);
     }
     this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
     query.getOrderBy().keySet().forEach(this::checkOrderBy);
@@ -127,11 +127,11 @@ class CubeSelection {
   }
 
   Name uniqueColumnAlias(String name) {
-    return columnAliases.unique(name);
+    return columnAliases.makeUniqueAlias(name);
   }
 
   Name uniqueTableAlias(String name) {
-    return tableAliases.unique(name);
+    return tableAliases.makeUniqueAlias(name);
   }
 
   private SelectedTable toSelectedTable(
@@ -140,12 +140,12 @@ class CubeSelection {
       TableMetadata metadata,
       SelectColumn select,
       Filter filter) {
-    checkCanCount(metadata);
+    checkCountPermitted(metadata);
     checkHasPrimaryKey(metadata);
-    checkCanFilter(metadata, filter);
+    checkFilterPermitted(metadata, filter);
     SelectedTable table =
         new SelectedTable(
-            tableAliases.unique(pathNameForTable(parent, metadata, select)),
+            tableAliases.makeUniqueAlias(pathNameForTable(parent, metadata, select)),
             parent,
             parentLinkColumn,
             metadata,
@@ -160,7 +160,7 @@ class CubeSelection {
     }
     if (select.getLevel() != null) {
       checkSelectsNoDimension(table);
-      Name ancestors = tableAliases.unique(table.name() + "_ancestors");
+      Name ancestors = tableAliases.makeUniqueAlias(table.name() + "_ancestors");
       table.setLevel(new OntologyLevel(ancestors, metadata, select.getLevel()));
     }
     if (table.fields().values().stream().anyMatch(SelectedLabel.class::isInstance)) {
@@ -194,7 +194,7 @@ class CubeSelection {
       if (table.level() != null) {
         value = table.level().ancestorOf(value);
       }
-      table.addGroupKey(new CubeColumn(columnAliases.unique(name), table, value));
+      table.addGroupKey(new CubeColumn(columnAliases.makeUniqueAlias(name), table, value));
     }
   }
 
@@ -217,7 +217,8 @@ class CubeSelection {
     Name alias =
         column == null
             ? table.rowCountAlias()
-            : columnAliases.unique(column.alias().last() + "_" + function.name().toLowerCase());
+            : columnAliases.makeUniqueAlias(
+                column.alias().last() + "_" + function.name().toLowerCase());
     return new SelectedAggregate(
         alias, function, column, column == null ? table.shownCountAlias() : alias);
   }
@@ -227,7 +228,7 @@ class CubeSelection {
     Map<String, SelectedAggregate> result = new LinkedHashMap<>();
     for (SelectColumn selected : select.getSubselect()) {
       Column column = getColumn(table.metadata(), selected.getColumn());
-      checkCanView(column.getTable());
+      checkViewPermitted(column.getTable());
       if (!column.getColumnType().isNumericType()) {
         throw new MolgenisException(
             describe(column) + " is not a number, so a cube has no sum or average of it");
@@ -241,7 +242,7 @@ class CubeSelection {
 
   private CubeColumn toNumberColumn(SelectedTable table, Column column) {
     if (table.numberColumn(column.getName()) == null) {
-      Name alias = columnAliases.unique(table.name() + "_" + column.getName());
+      Name alias = columnAliases.makeUniqueAlias(table.name() + "_" + column.getName());
       table.addNumberColumn(
           column.getName(), new CubeColumn(alias, table, table.sourceField(column.getName())));
     }
@@ -253,7 +254,7 @@ class CubeSelection {
     if (select.getLevel() != null) {
       checkLevel(column, select.getLevel());
     }
-    checkCanSelect(table.metadata(), table.isBase(), column);
+    checkSelectPermitted(table.metadata(), table.isBase(), column);
     return switch (CubeFieldType.of(table.metadata(), table.isBase(), column)) {
       case LINK -> toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
       case VALUE, BIN -> toSelectedDimension(table, column);
@@ -273,7 +274,9 @@ class CubeSelection {
     }
     return new SelectedLabel(
         new CubeColumn(
-            columnAliases.unique(column.getName()), table, table.sourceField(column.getName())));
+            columnAliases.makeUniqueAlias(column.getName()),
+            table,
+            table.sourceField(column.getName())));
   }
 
   private SelectedDimension toSelectedDimension(SelectedTable table, Column column) {
@@ -287,12 +290,12 @@ class CubeSelection {
       value = bins.binNumber(value).coerce(Object.class);
     }
     if (isArray) {
-      Name elements = tableAliases.unique(table.name() + "_" + column.getName());
+      Name elements = tableAliases.makeUniqueAlias(table.name() + "_" + column.getName());
       table.addUnnestedArray(elements, value.as(column.getName()));
       value = field(elements.append(column.getName()));
     }
     return new SelectedDimension(
-        new CubeColumn(columnAliases.unique(column.getName()), table, value), bins);
+        new CubeColumn(columnAliases.makeUniqueAlias(column.getName()), table, value), bins);
   }
 
   private static void checkLevel(Column column, int level) {

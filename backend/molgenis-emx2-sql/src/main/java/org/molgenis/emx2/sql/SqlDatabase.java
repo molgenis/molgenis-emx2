@@ -21,7 +21,7 @@ import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.*;
-import org.molgenis.emx2.sql.cube.CubeLimits;
+import org.molgenis.emx2.sql.cube.CubeSettings;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.generator.SnowflakeIdGenerator;
 import org.slf4j.Logger;
@@ -158,7 +158,7 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setUsername(postgresUser);
       dataSource.setPassword(pass);
       dataSource.setMinimumIdle(CONNECTIONS_WITHOUT_CUBES);
-      dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeLimits.maxConnections());
+      dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeSettings.maxConnections());
       dataSource.setConnectionInitSql(
           "DO $$ BEGIN IF current_setting('server_version_num')::int < 160000 THEN"
               + " RAISE EXCEPTION 'MOLGENIS needs PostgreSQL 18, this server runs PostgreSQL %',"

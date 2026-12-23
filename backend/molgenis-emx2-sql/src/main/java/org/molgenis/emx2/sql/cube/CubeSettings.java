@@ -15,18 +15,18 @@ import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 
 /** The time, the memory, the groups and the number of places that cubes may use on this server. */
-public final class CubeLimits {
+public final class CubeSettings {
 
   static final int MAX_GROUPS = 250_000;
   private static final int DEFAULT_TIMEOUT_SECONDS = 10;
   private static final int MAX_CONCURRENT = setting(MOLGENIS_CUBE_MAX_CONCURRENT, 3);
   private static final Semaphore PLACES = new Semaphore(MAX_CONCURRENT, true);
 
-  private CubeLimits() {}
+  private CubeSettings() {}
 
   /** The database connections that all cubes together use at most. */
   public static int maxConnections() {
-    return MAX_CONCURRENT + SnapshotReader.MAX_EXTRA_CONNECTIONS;
+    return MAX_CONCURRENT + CubeRunner.MAX_EXTRA_CONNECTIONS;
   }
 
   static int maxTimeoutSeconds() {

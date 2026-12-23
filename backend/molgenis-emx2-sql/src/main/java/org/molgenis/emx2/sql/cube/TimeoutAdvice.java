@@ -46,7 +46,7 @@ class TimeoutAdvice {
         + " Add a filter to the cube, or split it per group: run one cube per value of a dimension."
         + " A Manager of the schema or an admin can run the cube with a longer time limit, up to the"
         + " server maximum of %d seconds, with the timeout argument."
-            .formatted(CubeLimits.maxTimeoutSeconds());
+            .formatted(CubeSettings.maxTimeoutSeconds());
   }
 
   /** Names and paths only, because a filter value can be personal data. */
@@ -113,7 +113,7 @@ class TimeoutAdvice {
     if (!list.groupKey().isEmpty()) {
       return Set.of();
     }
-    SelectedTable listBehindARef = SetsOfLinks.firstListBehindARef(base);
+    SelectedTable listBehindARef = LinkSetSubqueries.firstListBehindARef(base);
     LinkedHashSet<String> result = new LinkedHashSet<>();
     for (SelectedField field : list.fields().values()) {
       if (field instanceof SelectedDimension dimension) {

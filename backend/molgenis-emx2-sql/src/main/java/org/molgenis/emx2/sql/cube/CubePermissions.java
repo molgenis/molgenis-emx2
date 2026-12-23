@@ -37,73 +37,73 @@ public class CubePermissions {
 
   public static boolean canSelect(TableMetadata table, boolean isBase, Column column) {
     CubeFieldType type = CubeFieldType.of(table, isBase, column);
-    return type != CubeFieldType.NONE && refusalToSelect(isBase, column, type) == null;
+    return type != CubeFieldType.NONE && getRefusalToSelect(isBase, column, type) == null;
   }
 
-  static void checkCanSelect(TableMetadata table, boolean isBase, Column column) {
-    check(refusalToSelect(isBase, column, CubeFieldType.of(table, isBase, column)));
+  static void checkSelectPermitted(TableMetadata table, boolean isBase, Column column) {
+    throwIfRefused(getRefusalToSelect(isBase, column, CubeFieldType.of(table, isBase, column)));
   }
 
-  static void checkCanCount(TableMetadata table) {
-    check(refusalToCount(table));
+  static void checkCountPermitted(TableMetadata table) {
+    throwIfRefused(getRefusalToCount(table));
   }
 
-  static void checkCanView(TableMetadata table) {
-    check(refusalToView(table));
+  static void checkViewPermitted(TableMetadata table) {
+    throwIfRefused(getRefusalToView(table));
   }
 
-  private static void check(@Nullable String refusal) {
+  private static void throwIfRefused(@Nullable String refusal) {
     if (refusal != null) {
       throw new MolgenisException(refusal);
     }
   }
 
   @Nullable
-  private static String refusalToCount(TableMetadata table) {
+  private static String getRefusalToCount(TableMetadata table) {
     return canCount(table)
         ? null
         : "A cube needs COUNT or AGGREGATOR on table '" + table.getTableName() + "'";
   }
 
   @Nullable
-  private static String refusalToView(TableMetadata table) {
+  private static String getRefusalToView(TableMetadata table) {
     return canView(table) ? null : "A cube needs VIEWER on table '" + table.getTableName() + "'";
   }
 
   @Nullable
-  private static String refusalToSelect(boolean isBase, Column column, CubeFieldType type) {
+  private static String getRefusalToSelect(boolean isBase, Column column, CubeFieldType type) {
     boolean isEnoughToCount =
         type == CubeFieldType.VALUE || type == CubeFieldType.BIN && column.getCubeBins() != null;
     if (type == CubeFieldType.LINK) {
-      return refusalToFollow(isBase, column);
+      return getRefusalToFollow(isBase, column);
     }
     return isBase && isEnoughToCount
-        ? refusalToCount(column.getTable())
-        : refusalToView(column.getTable());
+        ? getRefusalToCount(column.getTable())
+        : getRefusalToView(column.getTable());
   }
 
   @Nullable
-  private static String refusalToFollow(boolean isFromBase, Column link) {
+  private static String getRefusalToFollow(boolean isFromBase, Column link) {
     if (link.isOntology()) {
-      return refusalToCount(link.getTable());
+      return getRefusalToCount(link.getTable());
     }
     if (canView(link.getTable())) {
-      return refusalToCount(link.getRefTable());
+      return getRefusalToCount(link.getRefTable());
     }
     if (isFromBase && canCount(link.getTable())) {
-      return refusalToView(link.getRefTable());
+      return getRefusalToView(link.getRefTable());
     }
-    return refusalToView(link.getTable());
+    return getRefusalToView(link.getTable());
   }
 
-  static void checkCanFilter(TableMetadata table, Filter filter) {
+  static void checkFilterPermitted(TableMetadata table, Filter filter) {
     for (Filter part : filter.getSubfilters()) {
       if (part.getOperator() == Operator.AND || part.getOperator() == Operator.OR) {
-        checkCanFilter(table, part);
+        checkFilterPermitted(table, part);
       } else if (isAboutTheRow(part)) {
-        checkCanView(table);
+        checkViewPermitted(table);
       } else {
-        checkCanFilterColumn(table, part);
+        checkFilterColumnPermitted(table, part);
       }
     }
   }
@@ -113,7 +113,7 @@ public class CubePermissions {
         || (part.getOperator() != null && part.getOperator().getName().equals(part.getColumn()));
   }
 
-  private static void checkCanFilterColumn(TableMetadata table, Filter part) {
+  private static void checkFilterColumnPermitted(TableMetadata table, Filter part) {
     Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
     if (column == null) {
       throw new MolgenisException(
@@ -127,9 +127,9 @@ public class CubePermissions {
               .formatted(part.getColumn(), table.getTableName()));
     }
     if (!canView(column.getTable())) {
-      checkCanCount(column.getTable());
+      checkCountPermitted(column.getTable());
       if (column.isReference()) {
-        checkCanView(column.getRefTable());
+        checkViewPermitted(column.getRefTable());
       } else if (!isEnumOrBoolean(column)) {
         throw new MolgenisException(
             "A filter on column '%s' needs VIEWER on table '%s'"
@@ -137,7 +137,7 @@ public class CubePermissions {
       }
     }
     if (isNested) {
-      checkCanFilter(column.getRefTable(), part);
+      checkFilterPermitted(column.getRefTable(), part);
     }
   }
 

@@ -148,7 +148,9 @@ class SqlCubeIndexAdviceTest {
     SqlCubeQuery cube =
         new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
     cube.select(s(COUNT), RECORDS_PER_VARIABLE_AND_EVENT);
-    return jooq().fetch("explain " + cube.cubeSelect().getSQL(ParamType.INLINED)).formatCSV(false);
+    return jooq()
+        .fetch("explain " + cube.toJooqSelect().getSQL(ParamType.INLINED))
+        .formatCSV(false);
   }
 
   @Test

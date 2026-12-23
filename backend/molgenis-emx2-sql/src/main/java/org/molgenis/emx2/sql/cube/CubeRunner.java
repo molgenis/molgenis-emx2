@@ -23,7 +23,7 @@ import org.molgenis.emx2.MolgenisException;
  * connections that all see the data of one moment. A query asks for a new context before each
  * statement, so that all its statements together stay within the limit.
  */
-class SnapshotReader {
+class CubeRunner {
 
   static final int MAX_EXTRA_CONNECTIONS = 3;
 
@@ -34,7 +34,7 @@ class SnapshotReader {
   private final Configuration configuration;
   private final long deadline;
 
-  SnapshotReader(DSLContext jooq, int timeoutSeconds) {
+  CubeRunner(DSLContext jooq, int timeoutSeconds) {
     this.configuration = requireNonNull(jooq).configuration();
     this.deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
   }
@@ -119,6 +119,6 @@ class SnapshotReader {
             // the lower cost goes with the workers: more workers at the default cost are slower
             + " set local max_parallel_workers_per_gather = {1}; set local parallel_tuple_cost = 0.01;"
             + " set local parallel_setup_cost = 10000",
-        inline(CubeLimits.workMemoryInMb() + "MB"), inline(workers));
+        inline(CubeSettings.workMemoryInMb() + "MB"), inline(workers));
   }
 }
