@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.DATE_ARRAY;
+import static org.molgenis.emx2.ColumnType.DECIMAL;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
@@ -12,10 +13,14 @@ import static org.molgenis.emx2.TableMetadata.table;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -67,5 +72,14 @@ class SqlCubeBinsAndLevelsTest {
         schema.cube(PATIENTS).select(s(COUNT), s(DISEASE, s(NAME), s("parent", s(NAME))).level(1));
     MolgenisException exception = assertThrows(MolgenisException.class, cube::retrieveJSON);
     assertTrue(exception.getMessage().contains("only labels and aggregates"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"NaN", "1,Infinity", "1,1e400"})
+  void aBoundaryThatIsNotAFiniteNumber_isRefusedWhenTheColumnIsSaved(String cubeBins) {
+    TableMetadata patients = schema.getTable(PATIENTS).getMetadata();
+    Column weight = column("weight").setType(DECIMAL).setCubeBins(cubeBins);
+    MolgenisException exception = assertThrows(MolgenisException.class, () -> patients.add(weight));
+    assertTrue(exception.getMessage().contains("ascending numbers"), exception.getMessage());
   }
 }

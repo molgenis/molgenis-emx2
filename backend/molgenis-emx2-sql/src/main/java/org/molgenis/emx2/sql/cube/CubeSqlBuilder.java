@@ -148,7 +148,7 @@ class CubeSqlBuilder {
     if (table.level() != null) {
       OntologyLevel level = table.level();
       Field<Object> term = table.rowKey().getFirst().sourceField();
-      rows = rows.leftJoin(table(level.ancestorsAlias())).on(level.isTerm(term));
+      rows = rows.leftJoin(table(level.ancestorsAlias())).on(level.sameTerm(term));
     }
     for (SelectedTable linked : table.linkedTables()) {
       if (!linked.hasDimensions() && !linked.isOnPathTo(aggregated)) {

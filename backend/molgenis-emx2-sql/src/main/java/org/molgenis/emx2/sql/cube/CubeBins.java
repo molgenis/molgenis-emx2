@@ -7,6 +7,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -72,7 +73,7 @@ public sealed interface CubeBins {
     } catch (IllegalArgumentException | DateTimeException e) {
       throw invalidCubeBins(cubeBins, type);
     }
-    if (boundaries.length == 0) {
+    if (boundaries.length == 0 || !Arrays.stream(boundaries).allMatch(CubeBins::isFinite)) {
       throw invalidCubeBins(cubeBins, type);
     }
     for (int i = 1; i < boundaries.length; i++) {
@@ -89,8 +90,13 @@ public sealed interface CubeBins {
       case LONG -> TypeUtils.toLongArray(cubeBins);
       case DECIMAL -> TypeUtils.toDecimalArray(cubeBins);
       case DATE, DATE_ARRAY -> TypeUtils.toDateArray(cubeBins);
-      default -> TypeUtils.toDateTimeArray(cubeBins);
+      case DATETIME, DATETIME_ARRAY -> TypeUtils.toDateTimeArray(cubeBins);
+      default -> throw new IllegalArgumentException("No bins for " + type);
     };
+  }
+
+  private static boolean isFinite(Object boundary) {
+    return !(boundary instanceof Double number) || Double.isFinite(number);
   }
 
   @SuppressWarnings("unchecked")

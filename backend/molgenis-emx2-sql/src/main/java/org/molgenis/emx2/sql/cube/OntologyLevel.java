@@ -45,10 +45,10 @@ record OntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level) {
                             parentLevel.plus(inline(1)))
                         .from(terms)
                         .join(table(ancestorsAlias))
-                        .on(isTerm(parent))));
+                        .on(sameTerm(parent))));
   }
 
-  Condition isTerm(Field<Object> term) {
+  Condition sameTerm(Field<Object> term) {
     return field(ancestorsAlias.append(TERM)).eq(term);
   }
 
