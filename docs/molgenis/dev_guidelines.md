@@ -13,14 +13,12 @@ One could for example use [stacked pull requests](https://docs.github.com/en/pul
 
 ### We label review comments that block the merge
 
-To make clear what must be resolved before a PR can be merged, we start a review comment with `blocking` when it must be resolved first. Comments without that label, such as `minor` or `nitpick`, do not block the merge:
+We use the pattern of [Conventional Comments](https://conventionalcomments.org/): a review comment starts with a label. Only `blocking:` is required, for a comment that must be resolved before the PR can be merged. The reviewer is free to choose other labels, such as `minor:` or `suggestion:`. Comments without `blocking:` do not block the merge.
 
 ```
 blocking: this query runs without checking the user's permissions.
 minor: this method could be split up to make it easier to read.
 ```
-
-This is inspired by [Conventional Comments](https://conventionalcomments.org/). Following the other rules is up to the reviewer, for example `suggestion: ...`.
 
 ## For frontend development
 
