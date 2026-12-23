@@ -82,18 +82,13 @@ describe("buildQueryFilter", () => {
         config: {
           label: "Cohorts",
           type: "REF_ARRAY",
-          refTableId: "Cohorts",
+          facetPaths: ["mappings.source"],
           buildFilterFunction: (_: any, conditions: IFilterCondition[]) => {
             return {
               mappings: {
                 source: { equals: conditions.map((c) => ({ id: c.name })) },
               },
             };
-          },
-          refFields: {
-            key: "id",
-            name: "id",
-            description: "name",
           },
         },
         conditions: [

@@ -25,6 +25,7 @@ import {
   buildQueryFilter,
   matchTerms,
 } from "../../../utils/buildQueryFilter";
+import { fetchGql } from "../../../composables/fetchGql";
 import type { CountedTable } from "../../../utils/facetFilter";
 import { computed } from "vue";
 import LayoutsSearchPage from "../../../components/layouts/SearchPage.vue";
@@ -104,6 +105,42 @@ const pageIcon = computed(() => {
 
 const offset = computed(() => (currentPage.value - 1) * pageSize);
 
+const sourcesScope = scoped
+  ? {
+      _and: [
+        { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
+        { mg_tableclass: { not_equals: `${schema}.Networks` } },
+        {
+          _or: [
+            {
+              parentNetworks: { equals: [{ id: catalogueRouteParam }] },
+            },
+            {
+              partOfNetworks: {
+                _or: [
+                  { equals: [{ id: catalogueRouteParam }] },
+                  {
+                    childNetworks: { equals: [{ id: catalogueRouteParam }] },
+                  },
+                  {
+                    parentNetworks: { equals: [{ id: catalogueRouteParam }] },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    }
+  : {
+      _and: [
+        { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
+        { mg_tableclass: { not_equals: `${schema}.Networks` } },
+      ],
+    };
+
+const harmonised = { match: { name: { equals: ["complete", "partial"] } } };
+
 const pageFilterTemplate: IFilter[] = [
   {
     id: "search",
@@ -145,7 +182,9 @@ const pageFilterTemplate: IFilter[] = [
     config: {
       label: "Sources",
       type: "REF_ARRAY",
-      refTableId: "Resources",
+      facetPaths: ["mappings.source"],
+      facetFilter: { mappings: { ...harmonised, source: sourcesScope } },
+      describeOptions: fetchResourceNames,
       initialCollapsed: false,
       buildFilterFunction: (
         filterBuilder: Record<string, Record<string, any>>,
@@ -156,73 +195,27 @@ const pageFilterTemplate: IFilter[] = [
           ...{
             mappings: {
               source: { equals: conditions.map((c) => ({ id: c.name })) },
-              match: { name: { equals: ["complete", "partial"] } },
+              ...harmonised,
             },
           },
         };
       },
-      refFields: {
-        name: "id",
-        description: "name",
-      },
     },
-    options: fetchResourceOptions,
     conditions: [],
   },
 ];
 
-async function fetchResourceOptions(): Promise<INode[]> {
-  const orPart = `{ _or: [
-    {
-      partOfNetworks: { equals: [{ id: "${catalogueRouteParam}" }] },
-    },
-    {
-      parentNetworks: { equals: [{ id: "${catalogueRouteParam}" }] },
-    },
-    {
-      partOfNetworks: {
-        childNetworks: {
-          equals: [{ id: "${catalogueRouteParam}" }],
-        },
-      },
-    },
-    {
-      partOfNetworks: {
-        parentNetworks: {
-          equals: [{ id: "${catalogueRouteParam}" }],
-        },
-      },
-    },
-    ]}`;
-
-  const { data, error } = await $fetch(`/${schema}/graphql`, {
-    method: "POST",
-    body: {
-      query: `
-         { 
-            Resources(filter: {
-              _and: [
-                {mg_tableclass: {not_equals: "${schema}.Catalogues"}}
-                {mg_tableclass: {not_equals: "${schema}.Networks"}}
-                ${scoped ? orPart : ""}
-              ]
-            }, orderby: { id: ASC }) {
-                id
-                name
-                mg_tableclass
-            }
-          }`,
-    },
-  });
-
-  return data?.Resources?.length
-    ? data.Resources.map((option: { id: string; name?: string }) => {
-        return {
-          name: option.id,
-          description: option.name,
-        } as INode;
-      })
-    : [];
+async function fetchResourceNames(ids: string[]): Promise<INode[]> {
+  const { data } = await fetchGql<{ id: string; name?: string }>(
+    `query Resources($filter: ResourcesFilter) {
+      Resources(filter: $filter) { id name }
+    }`,
+    { filter: { id: { equals: ids } } }
+  );
+  return (data.Resources ?? []).map(({ id, name }) => ({
+    name: id,
+    description: name,
+  }));
 }
 
 const filters = computed(() => {
@@ -329,41 +322,7 @@ const countedTable: CountedTable = {
 };
 
 const fetchData = async () => {
-  let resourcesFilter: any = {};
-
-  resourcesFilter = scoped
-    ? {
-        _and: [
-          { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
-          { mg_tableclass: { not_equals: `${schema}.Networks` } },
-          {
-            _or: [
-              {
-                parentNetworks: { equals: [{ id: catalogueRouteParam }] },
-              },
-              {
-                partOfNetworks: {
-                  _or: [
-                    { equals: [{ id: catalogueRouteParam }] },
-                    {
-                      childNetworks: { equals: [{ id: catalogueRouteParam }] },
-                    },
-                    {
-                      parentNetworks: { equals: [{ id: catalogueRouteParam }] },
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        ],
-      }
-    : {
-        _and: [
-          { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
-          { mg_tableclass: { not_equals: `${schema}.Networks` } },
-        ],
-      };
+  let resourcesFilter: Record<string, any> = sourcesScope;
 
   // add 'special' filter for harmonisation x-axis if 'resources' filter is set
   const resourceConditions = (
@@ -379,7 +338,7 @@ const fetchData = async () => {
     ? {
         mappings: {
           source: { id: { equals: resourceConditions.map((c) => c.name) } },
-          match: { name: { equals: ["complete", "partial"] } },
+          ...harmonised,
         },
       }
     : undefined;

@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
-import type { IFilter, IOntologyFilter } from "../../interfaces/types";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  IFilter,
+  IOntologyFilter,
+  IRefArrayFilter,
+} from "../../interfaces/types";
 import { matchTerms } from "./buildQueryFilter";
 import {
   addTermsWithoutResults,
   buildFacetRequest,
   findMissingNames,
+  withDescriptions,
 } from "./facetFilter";
 
 const scope = [{ mg_tableclass: { equals: "demo.Collections" } }];
@@ -82,6 +87,72 @@ describe("buildFacetRequest", () => {
     expect(request.filter).toEqual({
       _and: [{ ...finland, ...survey }, ...scope],
     });
+  });
+});
+
+describe("buildFacetRequest for a reference", () => {
+  it("applies the facet filter to the row that holds the reference", () => {
+    const facetFilter = { mappings: { match: { name: { equals: ["full"] } } } };
+    const sources: IRefArrayFilter = {
+      id: "sources",
+      config: {
+        label: "Sources",
+        type: "REF_ARRAY",
+        facetPaths: ["mappings.source"],
+        facetFilter,
+        buildFilterFunction: () => ({ mappings: { source: "selected" } }),
+      },
+      conditions: [{ name: "GenR" }],
+    };
+    const topics = ontologyFilter("topics", ["Diet"]);
+
+    const request = buildFacetRequest([topics, sources], sources, countedTable);
+
+    expect(request.paths).toEqual(["mappings.source"]);
+    expect(request.filter).toEqual({
+      ...facetFilter,
+      _and: [{ topics: { _match_any_including_children: ["Diet"] } }, ...scope],
+    });
+  });
+});
+
+describe("withDescriptions", () => {
+  const request = {
+    schemaId: "demo",
+    tableId: "Variables",
+    paths: [],
+    filter: {},
+  };
+  const genr = { name: "GenR", count: 2 };
+  const moba = { name: "MoBa", count: 1 };
+
+  it("loads the description of each option once", async () => {
+    const loadFacet = vi
+      .fn()
+      .mockResolvedValueOnce([genr])
+      .mockResolvedValue([genr, moba]);
+    const describeOptions = vi.fn(async (names: string[]) =>
+      names.map((name) => ({ name, description: `About ${name}` }))
+    );
+    const load = withDescriptions(loadFacet, describeOptions);
+
+    await load(request);
+    expect(await load(request)).toEqual([
+      { ...genr, description: "About GenR" },
+      { ...moba, description: "About MoBa" },
+    ]);
+    await load(request);
+
+    expect(describeOptions.mock.calls).toEqual([[["GenR"]], [["MoBa"]]]);
+  });
+
+  it("returns the options when the descriptions cannot be loaded", async () => {
+    const load = withDescriptions(
+      async () => [genr],
+      async () => Promise.reject(new Error("down"))
+    );
+
+    expect(await load(request)).toMatchObject([genr]);
   });
 });
 

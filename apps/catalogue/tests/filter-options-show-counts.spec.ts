@@ -59,6 +59,21 @@ for (const { listing, filter } of [
   });
 }
 
+test("sources are counted within the network, and hidden without variables", async ({
+  page,
+  goto,
+}) => {
+  await goto("/testNetwork1/variables", { waitUntil: "hydration" });
+
+  const counts = await countPerOption(page, "Sources");
+  expect(counts.every((count) => count > 0)).toBe(true);
+
+  const source = options(page, "Sources").first();
+  await source.click();
+  await expect(results(page)).toContainText(`${counts[0]} variable`);
+  await expect(source).toContainText(`(${counts[0]})`);
+});
+
 test("options of the other filters follow the selection, with one request", async ({
   page,
   goto,

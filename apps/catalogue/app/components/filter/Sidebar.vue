@@ -2,17 +2,16 @@
 import type {
   IFilter,
   IFilterCondition,
-  IOntologyFilter,
+  IConditionsFilter,
   IOntologyRespItem,
-  IRefArrayFilter,
 } from "../../../interfaces/types";
 const props = withDefaults(
   defineProps<{
     title: string;
     filters: IFilter[];
     mobileDisplay?: boolean;
-    /** Shows the number of results per ontology option, and hides the options without results */
-    countedTable?: CountedTable;
+    /** The options show their number of results in this table, options without results are hidden */
+    countedTable: CountedTable;
   }>(),
   {
     mobileDisplay: false,
@@ -22,42 +21,54 @@ import { computed } from "vue";
 import FilterFacet from "./Facet.vue";
 import FilterContainer from "./Container.vue";
 import FilterSearch from "../../../../tailwind-components/app/components/filter/Search.vue";
-import FilterOntology from "./Ontology.vue";
-import FilterList from "./List.vue";
 import { createFacetLoader } from "../../../../tailwind-components/app/utils/facetLoader";
 import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
 import { fetchOntology } from "../../composables/fetchOntology";
-import { buildFacetRequest, type CountedTable } from "../../utils/facetFilter";
+import {
+  buildFacetRequest,
+  withDescriptions,
+  type CountedTable,
+} from "../../utils/facetFilter";
+import { isConditionFilter } from "../../utils/filterUtils";
 
 const emit = defineEmits(["update:filters"]);
 
 const loadFacet = createFacetLoader(fetchGraphql);
 
-const facetRequests = computed(() => {
-  const countedTable = props.countedTable;
-  if (!countedTable) return {};
-  return Object.fromEntries(
+const describedLoaders = Object.fromEntries(
+  props.filters.flatMap(({ id, config }) =>
+    config.type === "REF_ARRAY" && config.describeOptions
+      ? [[id, withDescriptions(loadFacet, config.describeOptions)]]
+      : []
+  )
+);
+
+const facetRequests = computed(() =>
+  Object.fromEntries(
     props.filters
-      .filter((filter) => filter.config.type === "ONTOLOGY")
+      .filter(isConditionFilter)
       .map((filter) => [
         filter.id,
-        buildFacetRequest(
-          props.filters,
-          filter as IOntologyFilter,
-          countedTable
-        ),
+        buildFacetRequest(props.filters, filter, props.countedTable),
       ])
-  );
-});
+  )
+);
 
 async function loadTerms(
-  tableId: string,
+  { config }: IConditionsFilter,
   names: string[]
 ): Promise<IOntologyRespItem[]> {
-  const response = await fetchOntology(tableId, {
+  if (config.type === "REF_ARRAY") {
+    const options = (await config.describeOptions?.(names)) ?? [];
+    return options.map(({ name, description }) => ({
+      name,
+      definition: description,
+    }));
+  }
+  const response = await fetchOntology(config.ontologyTableId, {
     filter: { name: { equals: names } },
   });
-  return response.data[tableId] ?? [];
+  return response.data[config.ontologyTableId] ?? [];
 }
 
 function handleFilerUpdate(filter: IFilter) {
@@ -84,8 +95,8 @@ function handleFilerUpdate(filter: IFilter) {
       <FilterContainer
         v-for="filter in filters"
         :title="filter.config.label"
-        :conditions="(filter as IOntologyFilter | IRefArrayFilter).conditions ? (filter as IOntologyFilter | IRefArrayFilter).conditions : []"
-        @update:conditions="(value: IFilterCondition[]) => {(filter as IOntologyFilter).conditions = value; handleFilerUpdate(filter)}"
+        :conditions="(filter as IConditionsFilter).conditions ?? []"
+        @update:conditions="(value: IFilterCondition[]) => {(filter as IConditionsFilter).conditions = value; handleFilerUpdate(filter)}"
         :search="filter.search"
         @update:search="
           (value: string | undefined) => {
@@ -108,36 +119,14 @@ function handleFilerUpdate(filter: IFilter) {
           "
         />
         <FilterFacet
-          v-else-if="
-            filter.config.type === 'ONTOLOGY' && facetRequests[filter.id]
-          "
+          v-else
           :label="filter.config.label"
           :request="facetRequests[filter.id]!"
-          :loadFacet="loadFacet"
-          :loadTerms="(names: string[]) => loadTerms((filter as IOntologyFilter).config.ontologyTableId, names)"
+          :loadFacet="describedLoaders[filter.id] ?? loadFacet"
+          :loadTerms="(names: string[]) => loadTerms(filter as IConditionsFilter, names)"
           :mobileDisplay="mobileDisplay"
-          :modelValue="(filter as IOntologyFilter).conditions"
-          @update:modelValue="(value: IFilterCondition[]) => {(filter as IOntologyFilter).conditions = value; handleFilerUpdate(filter)}"
-        />
-        <FilterOntology
-          v-else-if="filter.config.type === 'ONTOLOGY'"
-          :table-id="filter.config.ontologyTableId"
-          :filter="filter.config.filter || {}"
-          :mobileDisplay="mobileDisplay"
-          :filterLabel="filter.config.label"
-          :options="(filter as IOntologyFilter).options"
-          :model-value="(filter as IOntologyFilter).conditions "
-          @update:model-value="(value: IFilterCondition[]) => {(filter as IOntologyFilter).conditions = value; handleFilerUpdate(filter)}"
-        />
-        <FilterList
-          v-else-if="filter.config.type === 'REF_ARRAY'"
-          :table-id="filter.config.refTableId"
-          :mobileDisplay="mobileDisplay"
-          :name-field="filter.config.refFields?.name"
-          :descriptionField="filter.config.refFields?.description"
-          :options="(filter as IRefArrayFilter).options"
-          :model-value="(filter as IRefArrayFilter).conditions"
-          @update:model-value="(value: IFilterCondition[]) => {(filter as IRefArrayFilter).conditions = value; handleFilerUpdate(filter)}"
+          :modelValue="(filter as IConditionsFilter).conditions"
+          @update:modelValue="(value: IFilterCondition[]) => {(filter as IConditionsFilter).conditions = value; handleFilerUpdate(filter)}"
         />
       </FilterContainer>
     </template>

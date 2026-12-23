@@ -2,10 +2,11 @@ import type { IGraphQLFilter } from "../../../tailwind-components/types/filters"
 import type { FacetRequest } from "../../../tailwind-components/app/utils/facetLoader";
 import type { CountedOption } from "../../../tailwind-components/app/utils/fetchCounts";
 import type {
+  IConditionsFilter,
   IFilter,
-  IOntologyFilter,
   IOntologyRespItem,
 } from "../../interfaces/types";
+import type { INode } from "../../../tailwind-components/types/types";
 import { addClauses, buildQueryFilter } from "./buildQueryFilter";
 
 /** Describes which rows the options of a filter are counted in. */
@@ -22,13 +23,14 @@ export interface CountedTable {
  */
 export function buildFacetRequest(
   filters: IFilter[],
-  filter: IOntologyFilter,
+  filter: IConditionsFilter,
   { schemaId, tableId, scope }: CountedTable
 ): FacetRequest {
   const otherFilters = buildQueryFilter(
     filters.filter(({ id }) => id !== filter.id)
   );
-  const { buildFilterFunction } = filter.config;
+  const { config } = filter;
+  const facetFilter = config.type === "REF_ARRAY" ? config.facetFilter : {};
 
   return {
     schemaId,
@@ -36,19 +38,18 @@ export function buildFacetRequest(
     paths: getFacetPaths(filter),
     // Conditions on a sub table at the top level apply to the same sub table row as the facet.
     // A custom filter function adds a separate clause, so there they must not be tied to that row.
-    filter: (buildFilterFunction
-      ? { _and: [otherFilters, ...scope] }
+    filter: (config.buildFilterFunction
+      ? { ...facetFilter, _and: [otherFilters, ...scope] }
       : addClauses(otherFilters, scope)) as IGraphQLFilter,
   };
 }
 
-function getFacetPaths({ config }: IOntologyFilter): string[] {
-  if (config.facetPaths) return config.facetPaths;
-  return [
-    config.filterTable
-      ? `${config.filterTable}.${config.columnId}`
-      : `${config.columnId}`,
-  ];
+function getFacetPaths({ config }: IConditionsFilter): string[] {
+  if (config.type === "REF_ARRAY") return config.facetPaths;
+  const { facetPaths, filterTable, columnId } = config;
+  return (
+    facetPaths ?? [filterTable ? `${filterTable}.${columnId}` : `${columnId}`]
+  );
 }
 
 export function findMissingNames(
@@ -105,4 +106,31 @@ export function addTermsWithoutResults(
       .filter(({ parent }) => !parent || absentParents.has(parent.name))
       .map(toOption),
   ];
+}
+
+type FacetLoader = (request: FacetRequest) => Promise<CountedOption[]>;
+
+/** Adds descriptions to the options. Each description is loaded once, options work without it. */
+export function withDescriptions(
+  loadFacet: FacetLoader,
+  describeOptions: (names: string[]) => Promise<INode[]>
+): FacetLoader {
+  const descriptions = new Map<string, string | undefined>();
+
+  return async (request) => {
+    const options = await loadFacet(request);
+    const unknown = options
+      .map(({ name }) => name)
+      .filter((name) => !descriptions.has(name));
+    if (unknown.length > 0) {
+      const described = await describeOptions(unknown).catch(() => []);
+      described.forEach(({ name, description }) =>
+        descriptions.set(name, description)
+      );
+    }
+    return options.map((option) => ({
+      ...option,
+      description: descriptions.get(option.name),
+    }));
+  };
 }
