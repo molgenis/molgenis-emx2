@@ -65,11 +65,11 @@ Component interfaces should have a clear and unique name.
 
 ```vue
 <script setup lang="ts">
-interface IComponent {
+interface CounterProps {
   count: number;
 }
 
-const props = withDefaults(defineProps<IComponent>(), {
+const props = withDefaults(defineProps<CounterProps>(), {
   count: 0,
 });
 </script>
@@ -110,16 +110,11 @@ There are additional things to consider. Please refer to the [Accessibility guid
 
 ### 6. Naming conventions
 
-**Types, interfaces and enums: PascalCase.**
+**Types, interfaces and enums: PascalCase, without an `I` prefix.** Existing names with an `I` prefix do not need to be renamed.
 
 ```ts
 export type TableRow = { _rowId: string };
-```
-
-**Interfaces: `I` prefix.** (House style; the broader TypeScript ecosystem has dropped this prefix.)
-
-```ts
-interface ITableSettings { ... }
+interface TableSettings { ... }
 ```
 
 **Prop and event bindings: camelCase.** Kebab-case only for HTML-native attributes such as `aria-*` and `data-*`.
@@ -158,6 +153,8 @@ End-to-end / Integration tests are run by Playwright and use `.spec.ts`.
 ### Which e2e suites run in CI
 
 CI runs the Playwright suites in the `test-e2e` job of [`.circleci/config.yml`](https://github.com/molgenis/molgenis-emx2/blob/master/.circleci/config.yml). To see what a suite runs against, check `webServer` and `baseURL` in its `playwright.config.ts`. Only the catalogue suite ([`apps/catalogue/playwright.config.ts`](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/playwright.config.ts)) starts the real SSR server, so use it for changes on the SSR path.
+
+To run a suite locally against the same demo schemas, see [Demo data for the e2e suites](dev_quickstart.md#demo-data-for-the-e2e-suites).
 
 For a test that simulates how visitors really arrive, see [page-renders-for-visitor-from-other-site.spec.ts](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/tests/page-renders-for-visitor-from-other-site.spec.ts).
 

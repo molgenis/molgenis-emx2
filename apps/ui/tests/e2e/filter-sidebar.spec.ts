@@ -86,6 +86,11 @@ test.describe("filter sidebar", () => {
     const value = await searchInput.inputValue();
     expect(value).toBe("test");
 
+    await expect(page).toHaveURL(/[?&]_search=test/);
+    expect(page.url()).not.toMatch(/mg_search=/);
+    await page.reload();
+    await expect(searchInput).toHaveValue("test");
+
     await searchInput.clear();
     const clearedValue = await searchInput.inputValue();
     expect(clearedValue).toBe("");
@@ -111,13 +116,34 @@ test.describe("filter sidebar", () => {
     await page.waitForTimeout(500);
   });
 
+  test("sorting does not filter on a column named like a sort parameter", async ({
+    page,
+  }) => {
+    await page.goto(`${route}catalogue-demo/VariableValues`);
+    const rows = page
+      .locator("div.overflow-x-auto table")
+      .last()
+      .locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+
+    await page
+      .getByRole("columnheader", { name: "table" })
+      .getByText("table")
+      .click();
+
+    await expect(page).toHaveURL(/[?&]_sort=table(&|$)/);
+    await page.waitForLoadState("networkidle");
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByText(/NaN/)).toHaveCount(0);
+  });
+
   test("nested REF filter expands and allows selecting leaf columns (catalogue-demo)", async ({
     page,
   }) => {
     // Test verifies that nested REF selection creates a dotted path filter
     // and displays the breadcrumb notation in the sidebar
-    // Parent: "internal identifiers" → Leaf: "identifier" (TEXT type)
-    // Expected filter ID: "internalIdentifiers.identifier"
+    // Parent: "publications" → Leaf: "title" (TEXT type)
+    // Expected filter ID: "publications.title"
 
     await page.goto(`${route}catalogue-demo/Resources`);
     await page.waitForTimeout(5000);
@@ -130,42 +156,42 @@ test.describe("filter sidebar", () => {
     const modal = page.locator('[role="dialog"]');
     await expect(modal).toBeVisible({ timeout: 30000 });
 
-    // Find "internal identifiers → InternalIdentifiers" expander
-    const internalIdRef = modal.locator(
-      '[data-column-id]:has-text("internal identifiers") button'
+    // Find "publications → Publications" expander
+    const publicationsRef = modal.locator(
+      '[data-column-id="publications"] button'
     );
-    await expect(internalIdRef).toBeVisible({ timeout: 10000 });
+    await expect(publicationsRef).toBeVisible({ timeout: 10000 });
 
     // Click to expand nested columns
-    await internalIdRef.click();
+    await publicationsRef.click();
     await page.waitForTimeout(1000);
 
     // Find nested leaf nodes (items with padding-left > 0)
-    // Specifically, find the "identifier" field nested under internal identifiers
-    // It will have padding-left: 1.5rem and contain "identifierInternal identifier"
+    // Specifically, find the "title" field nested under publications
+    // It will have padding-left: 1.5rem and contain "titlePublication title"
     const nestedItems = modal.locator(
       'li[style*="padding-left: 1.5rem"] label'
     );
     const itemCount = await nestedItems.count();
     expect(itemCount).toBeGreaterThan(0);
 
-    // Find the first occurrence of the nested "identifier" field
-    // It should contain the text pattern "identifierInternal identifier"
-    let identifierLeaf = null;
+    // Find the first occurrence of the nested "title" field
+    // It should contain the text pattern "titlePublication title"
+    let titleLeaf = null;
     for (let i = 0; i < itemCount; i++) {
       const item = nestedItems.nth(i);
       const text = await item.textContent();
-      // Match "identifier" at the start of label (not "type")
-      if (text && /^identifier[A-Z]/.test(text)) {
-        identifierLeaf = item;
+      // Match "title" at the start of label
+      if (text && /^title[A-Z]/.test(text)) {
+        titleLeaf = item;
         break;
       }
     }
 
-    expect(identifierLeaf).not.toBeNull();
+    expect(titleLeaf).not.toBeNull();
 
     // Verify it's not already checked
-    const checkbox = identifierLeaf!.locator('input[type="checkbox"]');
+    const checkbox = titleLeaf!.locator('input[type="checkbox"]');
     let wasChecked = await checkbox.isChecked();
     if (wasChecked) {
       // Toggle off so we can toggle it on to test the change
@@ -174,7 +200,7 @@ test.describe("filter sidebar", () => {
     }
 
     // Click the checkbox to select the nested leaf
-    await identifierLeaf!.click();
+    await titleLeaf!.click();
     await page.waitForTimeout(500);
 
     // Verify checkbox is now checked
@@ -193,33 +219,31 @@ test.describe("filter sidebar", () => {
     // Verify URL contains dotted path filter (NOT a top-level column)
     const url = page.url();
     expect(url).toContain("mg_filters=");
-    expect(url).toContain("internalIdentifiers.identifier");
+    expect(url).toContain("publications.title");
 
     // Verify sidebar shows breadcrumb notation with →
     const sidebarHeadings = page.locator("h3");
     const breadcrumbHeading = sidebarHeadings.filter({
-      hasText: /internal identifiers\s*→\s*identifier/i,
+      hasText: /publications\s*→\s*title/i,
     });
     await expect(breadcrumbHeading).toBeVisible();
 
     // Prove nested filter is functional: type into the new section's text filter
     // and verify URL changes
     const sidebarSection = page.locator("h3", {
-      hasText: /internal identifiers\s*→\s*identifier/i,
+      hasText: /publications\s*→\s*title/i,
     });
     await expect(sidebarSection).toBeVisible();
 
-    const lastInput = page
-      .getByPlaceholder(/^Search internal identifiers/i)
-      .first();
+    const lastInput = page.getByPlaceholder(/^Search publications/i).first();
     await lastInput.fill("test");
     // Wait for debounce to flush and URL to update (auto-retrying assertion)
-    // The filter value appears as internalIdentifiers.identifier.*=test in the URL
-    await page.waitForURL(/internalIdentifiers\.identifier.*=test/);
+    // The filter value appears as publications.title.*=test in the URL
+    await page.waitForURL(/publications\.title.*=test/);
 
     // Verify URL changed to include the nested filter value
     const updatedUrl = page.url();
-    expect(updatedUrl).toContain("internalIdentifiers.identifier");
+    expect(updatedUrl).toContain("publications.title");
     expect(updatedUrl).not.toBe(url);
   });
 
@@ -402,7 +426,7 @@ test.describe("filter sidebar", () => {
   test("pagination OF count decreases but stays visible when filter leaves >pageSize results", async ({
     page,
   }) => {
-    await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
+    await page.goto(`${route}catalogue-demo/Resources?_pagesize=10`);
     await page.waitForTimeout(8000);
 
     // Wait for main heading to appear, indicating page has loaded
@@ -473,10 +497,26 @@ test.describe("filter sidebar", () => {
       .toBeLessThan(initialPages);
   });
 
+  test("pagination hides page controls when all rows fit on one page", async ({
+    page,
+  }) => {
+    await page.goto(`${route}catalogue-demo/VariableValues`);
+    const pagination = page.locator('nav[role="navigation"]');
+    const pageSizeSelect = pagination.locator("#page-size-select");
+    await expect(pagination.getByText(/OF \d+/)).toBeVisible();
+
+    await pageSizeSelect.selectOption("50");
+    await expect(pagination.getByText(/OF \d+/)).toHaveCount(0);
+    await expect(pagination.getByText("Results per page")).toBeVisible();
+
+    await pageSizeSelect.selectOption("10");
+    await expect(pagination.getByText("OF 3")).toBeVisible();
+  });
+
   test("filtering by a low-count country leaves ≤pageSize results: pagination collapses to a single page", async ({
     page,
   }) => {
-    await page.goto(`${route}catalogue-demo/Resources?pagesize=10`);
+    await page.goto(`${route}catalogue-demo/Resources?_pagesize=10`);
     await page.waitForTimeout(8000);
 
     // Wait for main heading to appear, indicating page has loaded
@@ -526,26 +566,7 @@ test.describe("filter sidebar", () => {
     // Wait a moment for the page to update after filtering
     await page.waitForTimeout(1000);
 
-    // Check if pagination nav is visible; if ≤pageSize results, it should collapse
-    const paginationVisible = await paginationNav
-      .isVisible()
-      .catch(() => false);
-
-    if (paginationVisible) {
-      // Pagination nav is still visible; verify it shows "OF 1" (single page)
-      const updatedOfSpan = page
-        .locator('nav[role="navigation"] span')
-        .filter({ hasText: /OF/ })
-        .first();
-      const updatedText = await updatedOfSpan.textContent();
-      expect(updatedText).toMatch(/OF \d+/);
-      const updatedPages = parseInt(updatedText!.replace(/OF /g, "").trim());
-      expect(updatedPages).toBe(1);
-    } else {
-      // Pagination nav is hidden for single-page result set
-      // Verify this by checking the nav is not visible
-      await expect(paginationNav).not.toBeVisible();
-    }
+    await expect(paginationNav).not.toBeVisible();
 
     // Assert that the result set is smaller than the initial multi-page count
     const filteredRowCount = await page

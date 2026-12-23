@@ -12,7 +12,12 @@ import type {
   IGraphQLFilter,
   UseFilters,
 } from "../../../types/filters";
-import type { cellPayload, ITableSettings } from "../../../types/types";
+import type {
+  cellPayload,
+  RowActionItem,
+  TableColumn,
+  ITableSettings,
+} from "../../../types/types";
 import type { CountedOption } from "../../utils/fetchCounts";
 import { buildGraphQLFilter } from "../../utils/buildGqlFilter";
 import { formatFilterValue } from "../../utils/formatFilterValue";
@@ -74,7 +79,7 @@ const doctors = [
 const patientNames = [
   "John Doe",
   "Jane Smith",
-  "Alice Johnson",
+  "Alice Johnson with a very very long name that should be truncated in the table cell to avoid overflow issues",
   "Bob Brown",
   "Charlie Davis",
   "David Evans",
@@ -145,17 +150,18 @@ const settings = ref<ITableSettings>({
   pageSize: 10,
   orderby: { column: "name", direction: "ASC" },
   search: "",
-  orderedVisibleColumnsIds: columns
-    .filter((column) => column.id !== "notes")
-    .map((column) => column.id),
 });
 
 const selectedRows = ref<Map<string, Record<string, columnValue>>>(new Map());
 
-const sortedVisibleColumns = computed<IColumn[] | undefined>(() =>
-  settings.value.orderedVisibleColumnsIds
-    ?.map((id) => columns.find((column) => column.id === id))
-    .filter((column): column is IColumn => !!column)
+const orderedColumns = ref<TableColumn[]>(
+  columns.map((column) => ({ column, visible: column.id !== "notes" }))
+);
+
+const sortedVisibleColumns = computed<IColumn[]>(() =>
+  orderedColumns.value
+    .filter(({ visible }) => visible)
+    .map(({ column }) => column)
 );
 
 const filterColumns = columns.filter((column) =>
@@ -163,6 +169,7 @@ const filterColumns = columns.filter((column) =>
 );
 const filterStates = ref<Map<string, IFilterValue>>(new Map());
 const visibleFilterIds = ref<string[]>(["hospital", "doctor", "insured"]);
+const userHasCustomized = ref(false);
 const collapsedFilterIds = ref(new Set<string>());
 const searchValue = computed(() => settings.value.search ?? "");
 
@@ -232,6 +239,7 @@ function clearFilters() {
 }
 
 function toggleFilter(columnId: string) {
+  userHasCustomized.value = true;
   if (visibleFilterIds.value.includes(columnId)) {
     visibleFilterIds.value = visibleFilterIds.value.filter(
       (id) => id !== columnId
@@ -253,6 +261,7 @@ const filters: UseFilters = {
   removeFilter: (columnId: string) => setFilter(columnId, null),
   columns: ref(filterColumns),
   visibleFilterIds,
+  userHasCustomized,
   visibleColumns: computed(() =>
     visibleFilterIds.value
       .map((id) => filterColumns.find((column) => column.id === id))
@@ -261,6 +270,7 @@ const filters: UseFilters = {
   toggleFilter,
   resetFilters: () => {
     clearFilters();
+    userHasCustomized.value = false;
     visibleFilterIds.value = ["hospital", "doctor", "insured"];
   },
   getCountedOptions: (columnId: string) =>
@@ -357,16 +367,35 @@ function log(message: string) {
   eventLog.value = [message, ...eventLog.value].slice(0, 10);
 }
 
+function rowActions(row: TableRow): RowActionItem[] {
+  const actions: RowActionItem[] = [];
+  if (permissions.value.canUpdate) {
+    actions.push({
+      label: "Edit",
+      icon: "edit",
+      onSelect: () => log(`edit ${row._rowIdString}`),
+    });
+  }
+  if (permissions.value.canInsert) {
+    actions.push({
+      label: "Copy",
+      icon: "copy",
+      onSelect: () => log(`copy ${row._rowIdString}`),
+    });
+  }
+  if (permissions.value.canDelete) {
+    actions.push({
+      label: "Delete",
+      icon: "trash",
+      onSelect: () => log(`delete ${row._rowIdString}`),
+    });
+  }
+  return actions;
+}
+
 function handleUpdateSettings(value: ITableSettings) {
   settings.value = value;
   log(`update:settings ${JSON.stringify(value)}`);
-}
-
-function handleColumnsUpdate(visibleColumns: IColumn[]) {
-  settings.value = {
-    ...settings.value,
-    orderedVisibleColumnsIds: visibleColumns.map((column) => column.id),
-  };
 }
 
 function toggleRowSelection(row: TableRow) {
@@ -490,6 +519,7 @@ const permissionOptions = [
       :selectedRows="selectedRows"
       :sortedVisibleColumns="sortedVisibleColumns"
       :tableMetadata="tableMetadata"
+      :rowActions="rowActions"
       searchPlaceholder="Search patients"
       @update:settings="handleUpdateSettings"
       @toggleRowSelection="toggleRowSelection"
@@ -507,38 +537,8 @@ const permissionOptions = [
           >
             Add Patient
           </Button>
-          <TableControlColumns
-            :columns="columns"
-            @update:columns="handleColumnsUpdate"
-          />
+          <TableControlColumns v-model:columns="orderedColumns" />
         </div>
-      </template>
-
-      <template #row-action="{ row }">
-        <Button
-          v-if="permissions.canDelete"
-          :icon-only="true"
-          type="inline"
-          icon="trash"
-          label="delete"
-          @click="log(`delete ${row._rowIdString}`)"
-        />
-        <Button
-          v-if="permissions.canUpdate"
-          :icon-only="true"
-          type="inline"
-          icon="edit"
-          label="edit"
-          @click="log(`edit ${row._rowIdString}`)"
-        />
-        <Button
-          v-if="permissions.canInsert"
-          :icon-only="true"
-          type="inline"
-          icon="copy"
-          label="copy"
-          @click="log(`copy ${row._rowIdString}`)"
-        />
       </template>
     </TableInteractive>
   </div>

@@ -11,6 +11,7 @@ import {
 } from "./e2eUtils";
 import {
   addRlsToTables,
+  clickRowMenuAction,
   findAndDeleteRow,
   findRow,
   insertRow,
@@ -158,8 +159,8 @@ test.describe("when selecting a permission for a row", () => {
     await findRow(page, "Pet", "smaug");
     await expect(page.getByRole("cell", { name: DRAGON_KEEPER })).toBeVisible();
 
-    await page.getByRole("cell", { name: "smaug" }).hover();
-    await page.getByRole("button", { name: 'edit {"name":"smaug"}' }).click();
+    const smaugRow = page.getByRole("row").filter({ hasText: "smaug" });
+    await clickRowMenuAction(page, smaugRow, "Edit");
 
     await page.getByRole("combobox", { name: "Access group" }).click();
     await page.getByRole("option", { name: "Global" }).click();
@@ -170,8 +171,7 @@ test.describe("when selecting a permission for a row", () => {
       page.getByRole("cell", { name: DRAGON_KEEPER })
     ).not.toBeVisible();
 
-    await page.locator('tr:has-text("smaug")').hover();
-    await page.getByRole("button", { name: 'edit {"name":"smaug"}' }).click();
+    await clickRowMenuAction(page, smaugRow, "Edit");
     await page.getByRole("combobox", { name: "Access group" }).click();
     await page.getByRole("option", { name: DRAGON_KEEPER }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();

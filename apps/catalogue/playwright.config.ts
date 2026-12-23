@@ -2,12 +2,21 @@ import { defineConfig, devices } from "@playwright/test";
 import type { ConfigOptions } from "@nuxt/test-utils/playwright";
 
 export default defineConfig<ConfigOptions>({
-  webServer: {
-    command: "node .output/server/index.mjs",
-    url: "http://127.0.0.1:3000",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120 * 1000,
-  },
+  webServer: [
+    {
+      command: "node .output/server/index.mjs",
+      url: "http://127.0.0.1:3000",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120 * 1000,
+    },
+    {
+      command: "node .output/server/index.mjs",
+      url: "http://127.0.0.1:3001",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120 * 1000,
+      env: { PORT: "3001", NUXT_PUBLIC_PRIVATE_CATALOGUE: "true" },
+    },
+  ],
   testDir: "./tests",
   /* Run tests in files in parallel */
   fullyParallel: true,

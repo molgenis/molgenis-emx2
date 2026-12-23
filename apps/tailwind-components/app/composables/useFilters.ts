@@ -1,5 +1,6 @@
 import {
   ref,
+  readonly,
   shallowRef,
   computed,
   watch,
@@ -31,6 +32,7 @@ import { BOOL_LABELS, isBoolColumnType } from "../utils/filterUtils";
 import {
   serializeFiltersToUrl,
   parseFiltersFromUrl,
+  SEARCH_PARAM,
 } from "../utils/filterUrlParams";
 import {
   fetchCounts,
@@ -42,8 +44,6 @@ import fetchTableMetadata from "./fetchTableMetadata";
 import fetchGraphql from "./fetchGraphql";
 
 export const MG_FILTERS_PARAM = "mg_filters";
-export const MG_SEARCH_PARAM = "mg_search";
-export const MAX_VISIBLE_FILTERS = 25;
 export const FILTER_DEBOUNCE = 500;
 type RouteQuery = Record<
   string,
@@ -76,7 +76,7 @@ export function preserveExternalQueryParams(
   const columnIds = new Set(cols.map((c) => c.id));
   const preserved: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(query)) {
-    if (key === MG_SEARCH_PARAM) continue;
+    if (key === SEARCH_PARAM) continue;
     const firstSegment = key.split(".")[0] ?? key;
     if (columnIds.has(firstSegment)) continue;
     preserved[key] = value;
@@ -188,8 +188,7 @@ export function useFilters(
       return urlParam
         .split(",")
         .map((id) => id.trim())
-        .filter(Boolean)
-        .slice(0, MAX_VISIBLE_FILTERS);
+        .filter(Boolean);
     }
     return [...defaultFilterIds.value];
   }
@@ -313,6 +312,8 @@ export function useFilters(
         refLabel,
         fullFilter
       );
+
+      if (controller.signal.aborted) return;
 
       if (fetchFailed) {
         countErrors.value = new Set(countErrors.value).add(columnId);
@@ -550,7 +551,7 @@ export function useFilters(
         (id) => id !== columnId
       );
       removeFilter(columnId);
-    } else if (visibleFilterIds.value.length < MAX_VISIBLE_FILTERS) {
+    } else {
       visibleFilterIds.value = [...visibleFilterIds.value, columnId];
       fetchMissingCounts([columnId]);
     }
@@ -794,7 +795,7 @@ export function useFilters(
       if (urlSync) {
         const currentQuery = { ...route.query };
         delete currentQuery[MG_FILTERS_PARAM];
-        delete currentQuery[MG_SEARCH_PARAM];
+        delete currentQuery[SEARCH_PARAM];
         router.replace({ query: currentQuery });
       }
     }
@@ -811,6 +812,7 @@ export function useFilters(
     removeFilter,
     columns,
     visibleFilterIds,
+    userHasCustomized: readonly(userHasCustomized),
     visibleColumns,
     toggleFilter,
     resetFilters,

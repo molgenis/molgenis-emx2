@@ -33,6 +33,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.io.tablestore.TableStore;
@@ -753,6 +755,49 @@ class WebApiSmokeTests extends ApiTestBase {
   @Test
   void testMolgenisWebservice_robotsDotTxt() {
     when().get("/robots.txt").then().statusCode(200).body(equalTo("User-agent: *\nAllow: /"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/api/rdf?schemas=pet store",
+        "/api/rdf?shacls",
+        "/pet store/api/rdf",
+        "/pet store/api/rdf/Pet",
+        "/pet store/api/rdf/Pet/name=pooky",
+        "/pet store/api/rdf/Pet/column/weight",
+        "/pet store/api/ttl",
+        "/pet store/api/jsonld"
+      })
+  void testRdfApiRequestMethods(String endpoint) {
+    final String url = "http://localhost:" + port + endpoint;
+
+    for (String method : List.of("GET", "HEAD")) {
+      given()
+          .when()
+          .request(method, url)
+          .then()
+          .statusCode(200)
+          .header("Allow", "GET, HEAD, OPTIONS");
+    }
+
+    given().when().options(url).then().statusCode(204).header("Allow", "GET, HEAD, OPTIONS");
+
+    for (String method : List.of("POST", "PUT", "PATCH", "DELETE", "TRACE")) {
+      given()
+          .when()
+          .request(method, url)
+          .then()
+          .statusCode(405)
+          .header("Allow", "GET, HEAD, OPTIONS");
+    }
+  }
+
+  @Test
+  void testRdfApiRequestMethodsOnError() {
+    final String url = "http://localhost:" + port + "/pet store/api/rdf/doesnotexist";
+
+    given().when().get(url).then().statusCode(400).header("Allow", "GET, HEAD, OPTIONS");
   }
 
   @Test

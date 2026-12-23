@@ -9,8 +9,10 @@ import Button from "../../../../tailwind-components/app/components/Button.vue";
 import CellDetailModal from "../../../../tailwind-components/app/components/table/cellDetail/CellDetailModal.vue";
 import TableInteractive from "../../../../tailwind-components/app/components/table/TableInteractive.vue";
 import { errorToMessage } from "../../../../tailwind-components/app/utils/errorToMessage";
+import { useSession } from "../../../../tailwind-components/app/composables/useSession";
 import type {
   cellPayload,
+  RowActionItem,
   ITableSettings,
 } from "../../../../tailwind-components/types/types.ts";
 import DeleteUserConfirmation from "../../components/DeleteUserConfirmation.vue";
@@ -45,6 +47,7 @@ const DEFAULT_TABLE_SETTINGS: ITableSettings = {
 const tableFeatures = {
   showSearch: true,
   showStickyHeader: true,
+  showViewDetails: false,
 };
 
 const tablePermissions = {
@@ -99,6 +102,8 @@ const selectedUser = ref<User | null>(null);
 const deleteUsersErrorMessage = ref<string>();
 const deletingUsers = ref(false);
 
+const { session } = await useSession();
+
 const selectedRows = ref<Map<string, User>>(new Map());
 const usersForDeletion = ref<User[]>([]);
 const skippedSystemUsers = ref<User[]>([]);
@@ -107,8 +112,21 @@ const tableSettings = ref<ITableSettings>(DEFAULT_TABLE_SETTINGS);
 const adminSettings = await useAdminSettings();
 
 const matchingUsers = computed<User[]>(() => {
-  const search = tableSettings.value.search?.toLowerCase() || "";
-  const filteredUsers = filterUsers(search, adminSettings.users);
+  const notLoggedIn = (user: User) => user.email !== session.value?.email;
+  const matchesSearch = (user: User) => {
+    const search = tableSettings.value.search?.toLowerCase() || "";
+    return !search
+      ? user
+      : user.email?.toLowerCase().includes(search) ||
+          user.roles?.some((role: string) =>
+            role.toLowerCase().includes(search)
+          );
+  };
+
+  const filteredUsers = adminSettings.users
+    .filter(notLoggedIn)
+    .filter(matchesSearch);
+
   return sortRows(
     filteredUsers,
     tableSettings.value.orderby?.column || "email",
@@ -231,6 +249,35 @@ function onDeleteUser(usersToDelete: User[]) {
 function rowToUser(row: TableRow): User {
   return row as User;
 }
+
+function userRowActions(row: TableRow): RowActionItem[] {
+  const user = rowToUser(row);
+  const actions: RowActionItem[] = [
+    {
+      label: "Edit user",
+      icon: "edit",
+      opensDialog: true,
+      onSelect: () => openEditUserModal(user),
+    },
+  ];
+  if (Array.isArray(row.tokens) && row.tokens.length) {
+    actions.push({
+      label: `Manage tokens (${row.tokens.length})`,
+      icon: "list",
+      opensDialog: true,
+      onSelect: () => openManageTokensModal(user),
+    });
+  }
+  if (!SYSTEM_USERS.includes(user.email)) {
+    actions.push({
+      label: "Delete user",
+      icon: "trash",
+      opensDialog: true,
+      onSelect: () => showDeleteUserConfirmation(user),
+    });
+  }
+  return actions;
+}
 </script>
 
 <template>
@@ -242,41 +289,14 @@ function rowToUser(row: TableRow): User {
     :selectedRows="selectedRows"
     :settings="tableSettings"
     :tableMetadata="tableMetadata"
+    :rowActions="userRowActions"
+    :rowActionsAsMenu="true"
     searchPlaceholder="Search users"
     @update:settings="handleUpdateSettings"
     @cellClicked="handleCellClicked"
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
   >
-    <template #row-action="{ row }">
-      <Button
-        :id="`edit-user-${row.email}`"
-        iconOnly
-        type="inline"
-        icon="edit"
-        :label="`Edit user: ${row.email}`"
-        @click="openEditUserModal(rowToUser(row))"
-      />
-      <Button
-        v-if="!SYSTEM_USERS.includes(rowToUser(row).email)"
-        :id="`delete-user-${row.email}`"
-        iconOnly
-        type="inline"
-        icon="trash"
-        :label="`Delete user: ${row.email}`"
-        @click="showDeleteUserConfirmation(rowToUser(row))"
-      />
-      <Button
-        v-if="Array.isArray(row.tokens) && row.tokens.length"
-        :id="`manage-tokens-${row.email}`"
-        type="inline"
-        size="tiny"
-        @click="openManageTokensModal(rowToUser(row))"
-      >
-        {{ row.tokens?.length }} tokens
-      </Button>
-    </template>
-
     <template #buttons>
       <Button
         type="primary"

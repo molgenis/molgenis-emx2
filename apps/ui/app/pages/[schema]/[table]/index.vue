@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import {
+  assertString,
+  toStringValue,
+} from "../../../../../tailwind-components/app/utils/typeUtils";
+import { computed, ref } from "vue";
 import type {
   Crumb,
+  RowActionItem,
   ITableSettings,
-  sortDirection,
 } from "../../../../../tailwind-components/types/types";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
 import { useRoute, useRouter } from "#app/composables/router";
-import { useSession } from "../../../../../tailwind-components/app/composables/useSession";
+import { useSchemaPermissions } from "../../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { useTablePermission } from "../../../../../tailwind-components/app/composables/useTablePermission";
 import Message from "../../../../../tailwind-components/app/components/Message.vue";
 import { watch } from "vue";
@@ -17,16 +21,19 @@ import BreadCrumbs from "../../../../../tailwind-components/app/components/Bread
 import PageHeader from "../../../../../tailwind-components/app/components/PageHeader.vue";
 import { getPrimaryKey } from "../../../../../tailwind-components/app/utils/getPrimaryKey";
 import { keySlug } from "../../../../../tailwind-components/app/utils/navigationUtils";
-import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import constants from "../../../../../tailwind-components/app/utils/constants";
+import {
+  columnOrderFromUrlParam,
+  columnOrderToUrlParam,
+} from "../../../../../tailwind-components/app/utils/columnOrderParam";
 import { definePageMeta } from "#imports";
 import Container from "../../../../../tailwind-components/app/components/Container.vue";
 import type { IRow } from "../../../../../metadata-utils/src/types";
 
 const route = useRoute();
 const router = useRouter();
-const schemaId = route.params.schema as string;
-const tableId = route.params.table as string;
+const schemaId = toStringValue(route.params.schema, "schema route parameter");
+const tableId = toStringValue(route.params.table, "table route parameter");
 
 useHead({ title: `${tableId} - ${schemaId}  - Molgenis` });
 
@@ -35,14 +42,14 @@ definePageMeta({
 });
 
 const currentPage = computed(() => {
-  const queryPageNumber = Number(route.query?.page);
+  const queryPageNumber = Number(route.query?._page);
   return !isNaN(queryPageNumber) && typeof queryPageNumber === "number"
     ? Math.round(queryPageNumber)
     : 1;
 });
 
 const currentPageSize = computed(() => {
-  const queryPageSizeNumber = Number(route.query?.pagesize);
+  const queryPageSizeNumber = Number(route.query?._pagesize);
   if (!constants.PAGE_SIZE_OPTIONS.includes(queryPageSizeNumber)) {
     return constants.PAGE_SIZE_DEFAULT;
   }
@@ -51,24 +58,30 @@ const currentPageSize = computed(() => {
     : constants.PAGE_SIZE_DEFAULT;
 });
 
-const orderbyColumn = computed(() => route.query.orderby as string);
-const orderbyDirection = computed(() =>
-  route.query.order ? (route.query.order as sortDirection) : "ASC"
-);
+const search = computed(() => route.query._search as string);
 
-const search = computed(() => route.query.search as string);
+function sortFromRoute(): ITableSettings["orderby"] {
+  const sort = typeof route.query._sort === "string" ? route.query._sort : "";
+  return sort.startsWith("-")
+    ? { column: sort.slice(1), direction: "DESC" }
+    : { column: sort, direction: "ASC" };
+}
+
+function sortToQuery({ column, direction }: ITableSettings["orderby"]) {
+  if (!column) {
+    return undefined;
+  }
+  return direction === "DESC" ? `-${column}` : column;
+}
 
 function settingsFromRoute(): ITableSettings {
   return {
     page: currentPage.value,
     pageSize: currentPageSize.value,
-    orderby: {
-      column: orderbyColumn.value,
-      direction: orderbyDirection.value,
-    },
+    orderby: sortFromRoute(),
     search: search.value || "",
-    orderedVisibleColumnsIds: route.query.columns
-      ? (route.query.columns as string).split(",")
+    orderedColumns: route.query._columns
+      ? columnOrderFromUrlParam(route.query._columns as string)
       : undefined,
   };
 }
@@ -90,23 +103,32 @@ const tableMetadata = await fetchTableMetadata(schemaId, tableId);
 function handleSettingsUpdate() {
   const query = {
     ...route.query,
-    orderby: tableSettings.value.orderby.column,
-    order: !tableSettings.value.orderby.column
-      ? undefined
-      : tableSettings.value.orderby.direction,
-    search:
+    _sort: sortToQuery(tableSettings.value.orderby),
+    _search:
       tableSettings.value.search === ""
         ? undefined
         : tableSettings.value.search,
-    page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
-    columns: tableSettings.value.orderedVisibleColumnsIds?.join(","),
-    pagesize:
+    _page: tableSettings.value.page < 2 ? undefined : tableSettings.value.page,
+    _columns:
+      tableSettings.value.orderedColumns &&
+      columnOrderToUrlParam(tableSettings.value.orderedColumns),
+    _pagesize:
       tableSettings.value.pageSize === constants.PAGE_SIZE_DEFAULT
         ? undefined
         : tableSettings.value.pageSize,
   };
 
   router.push({ query });
+}
+
+function viewDetailsAction(row: IRow): RowActionItem[] {
+  return [
+    {
+      label: "View details",
+      icon: "info",
+      onSelect: () => handleViewRowRequest(row),
+    },
+  ];
 }
 
 async function handleViewRowRequest(row: IRow) {
@@ -131,9 +153,9 @@ const currentBreadCrumb = computed(
 
 watch(tableSettings, handleSettingsUpdate, { deep: true });
 
-const { session } = await useSession(schemaId);
+const schemaPermissions = await useSchemaPermissions(schemaId);
 const { canView, canInsert, canUpdate, canDelete, isRowLevel, userRoles } =
-  useTablePermission(session, schemaId, tableId, tableMetadata.tableType);
+  useTablePermission(schemaPermissions, tableId, tableMetadata.tableType);
 const enableFilters = true;
 </script>
 <template>
@@ -164,18 +186,9 @@ const enableFilters = true;
       :canDelete="canDelete"
       :isRowLevel="isRowLevel"
       :userRoles="userRoles"
+      :leadingRowActions="viewDetailsAction"
       @view-details="handleViewRowRequest"
     >
-      <template #additional-row-actions="{ row }">
-        <Button
-          :id="useId()"
-          :icon-only="true"
-          type="inline"
-          icon="info"
-          label="view row details"
-          @click="handleViewRowRequest(row)"
-        />
-      </template>
     </TableEMX2>
   </Container>
 </template>

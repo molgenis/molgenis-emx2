@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { request as apiRequest, expect, test } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
 import { deleteSchema, gql, RUN_ID, signinAdmin } from "./e2eUtils";
+import { clickRowMenuAction } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -96,10 +97,7 @@ async function openEditUserModal(page: Page) {
   await page
     .getByRole("searchbox", { name: "Search users" })
     .fill(E2E_TEST_USER);
-  await page.getByRole("cell", { name: E2E_TEST_USER, exact: true }).hover();
-  await page
-    .getByRole("button", { name: `Edit user: ${E2E_TEST_USER}` })
-    .click();
+  await clickRowMenuAction(page, userRow(page), "Edit user");
 }
 
 function userRow(page: Page) {
@@ -117,6 +115,16 @@ function assignedRole(page: Page, role: string) {
 }
 
 test("user crud", async ({ page }) => {
+  await expect(
+    page.getByRole("cell", { name: "anonymous", exact: true }),
+    "Expected anonymous user to be listed"
+  ).toBeVisible();
+
+  await expect(
+    page.getByRole("cell", { name: "admin", exact: true }),
+    "the signed-in user should not be listed"
+  ).toHaveCount(0);
+
   await page.getByRole("button", { name: "Create user" }).click();
   await page.locator("#new-user-modal-username-input").fill(E2E_TEST_USER);
   await page.locator("#new-user-modal-password-input").fill("short");
@@ -164,12 +172,7 @@ test("user crud", async ({ page }) => {
   await expect(assignedRole(page, CUSTOM_ROLE)).toHaveCount(0);
   await page.getByRole("button", { name: "Cancel" }).click();
 
-  await userRow(page).hover();
-  await page
-    .getByRole("button", { name: `Delete user: ${E2E_TEST_USER}` })
-    .click();
+  await clickRowMenuAction(page, userRow(page), "Delete user");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: `Edit user: ${E2E_TEST_USER}` })
-  ).not.toBeVisible();
+  await expect(userRow(page)).toHaveCount(0);
 });

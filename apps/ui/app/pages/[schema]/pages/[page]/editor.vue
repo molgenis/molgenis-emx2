@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { toStringValue } from "../../../../../../tailwind-components/app/utils/typeUtils";
 import { ref, watch, computed } from "vue";
 import { useRoute } from "vue-router";
 import { useHead } from "#app";
@@ -32,11 +33,9 @@ interface ModelStatus {
 }
 
 const route = useRoute();
-const schema = Array.isArray(route.params.schema)
-  ? route.params.schema[0]
-  : route.params.schema ?? "";
+const schema = toStringValue(route.params.schema, "schema route parameter");
 const page = route.params.page as string;
-const { isAdmin } = await useSession(schema);
+const { isAdmin } = await useSession();
 
 useHead({ title: `Edit - ${page} - Pages - ${schema} - Molgenis` });
 
