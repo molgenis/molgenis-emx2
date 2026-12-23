@@ -1,12 +1,15 @@
 package org.molgenis.emx2.sql.cube;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.DATE_ARRAY;
 import static org.molgenis.emx2.ColumnType.DECIMAL;
+import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
+import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -72,6 +75,16 @@ class SqlCubeBinsAndLevelsTest {
         schema.cube(PATIENTS).select(s(COUNT), s(DISEASE, s(NAME), s("parent", s(NAME))).level(1));
     MolgenisException exception = assertThrows(MolgenisException.class, cube::retrieveJSON);
     assertTrue(exception.getMessage().contains("only labels and aggregates"));
+  }
+
+  @Test
+  void aNewColumnType_keepsTheCubeBinsThatFitIt_andDropsTheOthers() {
+    TableMetadata patients = schema.getTable(PATIENTS).getMetadata();
+    patients.add(column("height").setType(INT).setCubeBins("150,180"));
+    patients.alterColumn("height", column("height").setType(DECIMAL));
+    assertEquals("150,180", patients.getColumn("height").getCubeBins());
+    patients.alterColumn("height", column("height").setType(STRING));
+    assertNull(patients.getColumn("height").getCubeBins());
   }
 
   @ParameterizedTest

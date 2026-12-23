@@ -792,6 +792,42 @@ class TestGraphqlSchemaFields {
   }
 
   @Test
+  void aSaveWithoutCubeBins_keepsThem_andNullOrEmptyClearsThem() throws IOException {
+    for (boolean inTables : List.of(false, true)) {
+      for (String empty : List.of("null", "\"\"")) {
+        saveBinnedColumn(inTables, ", cubeBins:\"5,10\"");
+        assertEquals("\"5,10\"", cubeBins());
+        saveBinnedColumn(inTables, ", visible:\"true\"");
+        assertEquals("\"5,10\"", cubeBins());
+        saveBinnedColumn(inTables, ", cubeBins:" + empty);
+        assertEquals("null", cubeBins());
+      }
+    }
+    execute("mutation{drop(columns:[{table:\"Pet\", column:\"binned\"}]){message}}");
+  }
+
+  private void saveBinnedColumn(boolean inTables, String properties) throws IOException {
+    String column = "name:\"binned\", columnType:\"INT\"" + properties + "}";
+    execute(
+        inTables
+            ? "mutation{change(tables:{name:\"Pet\", columns:{" + column + "}){message}}"
+            : "mutation{change(columns:{table:\"Pet\", " + column + "){message}}");
+    database.clearCache();
+  }
+
+  private String cubeBins() throws IOException {
+    for (JsonNode table :
+        execute("{_schema{tables{name columns{name cubeBins}}}}").at("/_schema/tables")) {
+      for (JsonNode column : table.get("columns")) {
+        if ("binned".equals(column.get("name").asText())) {
+          return String.valueOf(column.get("cubeBins"));
+        }
+      }
+    }
+    return "no column";
+  }
+
+  @Test
   void testNamesWithSpaces() throws IOException {
     try {
       Schema myschema = database.dropCreateSchema("testNamesWithSpaces");

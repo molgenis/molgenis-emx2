@@ -51,6 +51,15 @@ public sealed interface CubeBins {
     }
   }
 
+  static boolean isValid(Column column) {
+    try {
+      checkCubeBins(column);
+      return true;
+    } catch (MolgenisException e) {
+      return false;
+    }
+  }
+
   static CubeBins of(Column column) {
     ColumnType type = column.getColumnType();
     if (!isDate(type) && !type.isNumericType()) {

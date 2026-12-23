@@ -7,13 +7,17 @@ import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.io.emx2.Emx2;
+import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class TestImportExportCubeBins {
@@ -52,6 +56,26 @@ class TestImportExportCubeBins {
     assertEquals("5 years", binsOf(copy, "born"));
     assertEquals("2000-01-01,2010-01-01", binsOf(copy, "seen"));
     assertNull(binsOf(copy, "weight"));
+  }
+
+  @Test
+  void importWithoutCubeBins_keepsThem_andAnEmptyCellClearsThem() {
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_keep");
+    schema.migrate(fromCsv("cubeBins", "\"18,65\""));
+    assertEquals("18,65", binsOf(schema, "age"));
+    schema.migrate(fromCsv("description", "years"));
+    assertEquals("18,65", binsOf(schema, "age"));
+    schema.migrate(fromCsv("cubeBins", ""));
+    assertNull(binsOf(schema, "age"));
+  }
+
+  private static SchemaMetadata fromCsv(String property, String value) {
+    String csv =
+        "tableName,columnName,columnType,key,%s%nPatients,id,,1,%nPatients,age,int,,%s%n"
+            .formatted(property, value);
+    List<Row> rows = new ArrayList<>();
+    CsvTableReader.read(new StringReader(csv)).forEach(rows::add);
+    return Emx2.fromRowList(rows);
   }
 
   private static String exportedBins(List<Row> rows, String column) {

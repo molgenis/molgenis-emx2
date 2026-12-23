@@ -49,6 +49,7 @@ public class Column {
   private String[] semantics = null;
   private String[] profiles = null;
   private String[] allowedValues = null;
+  private String cubeBins = null;
 
   private boolean inherited = false;
 
@@ -123,6 +124,7 @@ public class Column {
             ? null
             : stream(column.getSemantics()).map(Semantic::toString).toArray(String[]::new);
     this.allowedValues = column.getAllowedValues();
+    this.cubeBins = column.getCubeBins();
     this.visible = column.getVisible();
     this.computed = column.getComputed();
     this.profiles = column.getProfiles();
@@ -161,6 +163,9 @@ public class Column {
             .collect(Collectors.toMap(LanguageValue::locale, LanguageValue::value)));
     c.setSemantics(semantics);
     c.setAllowedValues(allowedValues);
+    if (cubeBins != null) {
+      c.setCubeBins(cubeBins);
+    }
     c.setVisible(visible);
     c.setComputed(computed);
     c.setReadonly(readonly);
@@ -459,6 +464,15 @@ public class Column {
     this.heading = heading;
   }
 
+  public String getCubeBins() {
+    return cubeBins;
+  }
+
+  /** Null clears the bins. A save that does not call this method keeps them. */
+  public void setCubeBins(String cubeBins) {
+    this.cubeBins = cubeBins == null ? "" : cubeBins;
+  }
+
   public String getFormLabel() {
     return formLabel;
   }
@@ -506,7 +520,8 @@ public class Column {
         && columnType == column.columnType
         && Objects.deepEquals(semantics, column.semantics)
         && Objects.deepEquals(profiles, column.profiles)
-        && Objects.deepEquals(allowedValues, column.allowedValues);
+        && Objects.deepEquals(allowedValues, column.allowedValues)
+        && Objects.equals(cubeBins, column.cubeBins);
   }
 
   @Override
@@ -547,6 +562,7 @@ public class Column {
         Arrays.hashCode(semantics),
         Arrays.hashCode(profiles),
         Arrays.hashCode(allowedValues),
+        cubeBins,
         inherited);
   }
 

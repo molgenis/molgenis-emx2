@@ -496,6 +496,8 @@ On a number, date or datetime column, 'cubeBins' turns the value into a few grou
 
 A cube never groups by the exact value. On an array of dates, each date falls in its own group, and a row counts once per group.
 
+A save or an import that leaves out 'cubeBins' keeps the old value. To clear it, leave the cell empty in molgenis.csv, or send null or an empty text in the API. When you change the type of a column and the old bins do not fit the new type, MOLGENIS removes them.
+
 | tableName | columnName | columnType | cubeBins |
 |-----------|------------|------------|----------|
 | Patients  | age        | int        | 18,65    |

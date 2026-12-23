@@ -179,7 +179,7 @@ public final class Emx2 {
           if (row.notEmpty(PROFILES)) {
             column.setProfiles(row.getStringArray(PROFILES));
           }
-          if (row.notEmpty(CUBE_BINS)) {
+          if (row.getColumnNames().contains(CUBE_BINS)) {
             column.setCubeBins(row.getString(CUBE_BINS));
           }
           if (row.notEmpty(REF_JS_TEMPLATE)) {

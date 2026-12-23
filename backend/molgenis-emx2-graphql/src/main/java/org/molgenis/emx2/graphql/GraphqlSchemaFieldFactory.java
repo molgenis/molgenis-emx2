@@ -317,6 +317,10 @@ public class GraphqlSchemaFieldFactory {
               GraphQLFieldDefinition.newFieldDefinition()
                   .name(ALLOWED_VALUES)
                   .type(GraphQLList.list(Scalars.GraphQLString)))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(CUBE_BINS)
+                  .type(Scalars.GraphQLString))
           .build();
   private static final GraphQLObjectType outputTableType =
       new GraphQLObjectType.Builder()
@@ -474,6 +478,10 @@ public class GraphqlSchemaFieldFactory {
               GraphQLInputObjectField.newInputObjectField()
                   .name(ALLOWED_VALUES)
                   .type(GraphQLList.list(Scalars.GraphQLString)))
+          .field(
+              GraphQLInputObjectField.newInputObjectField()
+                  .name(CUBE_BINS)
+                  .type(Scalars.GraphQLString))
           .field(
               GraphQLInputObjectField.newInputObjectField().name(DROP).type(Scalars.GraphQLBoolean))
           .build();
@@ -932,6 +940,7 @@ public class GraphqlSchemaFieldFactory {
         if (tm == null) {
           throw new GraphqlException("Table '" + tableName + "' not found");
         }
+        emptyCubeBinsForNull(c);
         String json = JsonUtil.getWriter().writeValueAsString(c);
         Column column = JsonUtil.jsonToColumn(json);
         if (column.getOldName() != null) {
@@ -940,6 +949,13 @@ public class GraphqlSchemaFieldFactory {
           tm.add(column);
         }
       }
+    }
+  }
+
+  /** The JSON writer leaves out nulls, and a column without cubeBins keeps its old value. */
+  private static void emptyCubeBinsForNull(Map<String, String> column) {
+    if (column.containsKey(CUBE_BINS)) {
+      column.putIfAbsent(CUBE_BINS, "");
     }
   }
 
@@ -955,9 +971,14 @@ public class GraphqlSchemaFieldFactory {
 
   private void changeTables(Schema schema, DataFetchingEnvironment dataFetchingEnvironment)
       throws IOException {
-    Object tables = dataFetchingEnvironment.getArgument(TABLES);
+    List<Map<String, Object>> tables = dataFetchingEnvironment.getArgument(TABLES);
     // tables
     if (tables != null) {
+      for (Map<String, Object> table : tables) {
+        if (table.get(COLUMNS) instanceof List<?> columns) {
+          columns.forEach(column -> emptyCubeBinsForNull((Map<String, String>) column));
+        }
+      }
       Map<String, ?> tableMap = Map.of("tables", tables);
       String json = JsonUtil.getWriter().writeValueAsString(tableMap);
       SchemaMetadata otherSchema = jsonToSchema(json);

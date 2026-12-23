@@ -673,7 +673,9 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
-    c.setCubeBins(col.get(COLUMN_CUBE_BINS, String.class));
+    if (col.get(COLUMN_CUBE_BINS) != null) {
+      c.setCubeBins(col.get(COLUMN_CUBE_BINS));
+    }
     return c;
   }
 
