@@ -1,0 +1,103 @@
+package org.molgenis.emx2.sql;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.REF_ARRAY;
+import static org.molgenis.emx2.TableMetadata.table;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.molgenis.emx2.Database;
+import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Row;
+import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SchemaMetadata;
+import org.molgenis.emx2.TableMetadata;
+
+class TestRenameReferencedTableOrKey {
+  private static final String SCHEMA_NAME = TestRenameReferencedTableOrKey.class.getSimpleName();
+
+  private static Database database;
+  private static Schema schema;
+
+  @BeforeEach
+  void setUp() {
+    database = TestDatabaseFactory.getTestDatabase();
+    schema = database.dropCreateSchema(SCHEMA_NAME);
+    SchemaMetadata initial = new SchemaMetadata();
+    initial.create(table("Hospital").add(column("name").setPkey()));
+    initial.create(patient("Hospital"));
+    schema.migrate(initial);
+    schema.getTable("Hospital").insert(new Row().setString("name", "h1"));
+  }
+
+  @Test
+  void renamingTheReferencedTableInAWholeSchemaSaveKeepsTheRefArrayWorking() {
+    SchemaMetadata whole = new SchemaMetadata();
+    whole.create(table("Clinic").setOldName("Hospital").add(column("name").setPkey()));
+    whole.create(patient("Clinic"));
+    schema.migrate(whole);
+
+    assertRefArrayWorks("Clinic", "name");
+  }
+
+  @Test
+  void renamingTheReferencedTableAloneKeepsTheRefArrayWorking() {
+    SchemaMetadata changes = new SchemaMetadata();
+    changes.create(table("Clinic").setOldName("Hospital").add(column("name").setPkey()));
+    schema.migrate(changes);
+
+    assertRefArrayWorks("Clinic", "name");
+  }
+
+  @Test
+  void renamingTheReferencedKeyInAWholeSchemaSaveKeepsTheRefArrayWorking() {
+    SchemaMetadata whole = new SchemaMetadata();
+    whole.create(table("Hospital").add(column("code").setOldName("name").setPkey()));
+    whole.create(patient("Hospital"));
+    schema.migrate(whole);
+
+    assertRefArrayWorks("Hospital", "code");
+  }
+
+  @Test
+  void renamingTheReferencedKeyAloneKeepsTheRefArrayWorking() {
+    SchemaMetadata changes = new SchemaMetadata();
+    changes.create(table("Hospital").add(column("code").setOldName("name").setPkey()));
+    schema.migrate(changes);
+
+    assertRefArrayWorks("Hospital", "code");
+  }
+
+  private static TableMetadata patient(String hospitalTable) {
+    return table("Patient")
+        .add(column("id").setPkey())
+        .add(column("hospitals").setType(REF_ARRAY).setRefTable(hospitalTable));
+  }
+
+  private static void assertRefArrayWorks(String hospitalTable, String hospitalKey) {
+    Schema current = database.getSchema(SCHEMA_NAME);
+    assertDoesNotThrow(
+        () ->
+            current
+                .getTable("Patient")
+                .insert(new Row().setString("id", "p1").setStringArray("hospitals", "h1")));
+    assertForeignKeyRefusal(() -> current.getTable("Patient").insert(missingHospital()));
+    assertForeignKeyRefusal(
+        () -> current.getTable(hospitalTable).delete(new Row().setString(hospitalKey, "h1")));
+  }
+
+  private static void assertForeignKeyRefusal(Executable action) {
+    MolgenisException refusal = assertThrows(MolgenisException.class, action);
+    assertTrue(
+        refusal.getMessage().contains("foreign key"),
+        () -> "expected a foreign key refusal, got: " + refusal.getMessage());
+  }
+
+  private static Row missingHospital() {
+    return new Row().setString("id", "p2").setStringArray("hospitals", "unknown");
+  }
+}
