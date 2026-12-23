@@ -295,7 +295,9 @@ class CubeSelection {
       value = field(elements.append(column.getName()));
     }
     return new SelectedDimension(
-        new CubeColumn(columnAliases.makeUniqueAlias(column.getName()), table, value), bins);
+        new CubeColumn(columnAliases.makeUniqueAlias(column.getName()), table, value),
+        column.getName(),
+        bins);
   }
 
   private static void checkLevel(Column column, int level) {

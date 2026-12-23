@@ -9,6 +9,8 @@ import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
+import static org.molgenis.emx2.FilterBean.f;
+import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -76,6 +78,10 @@ class SqlCubeCountPerSetTest {
         .getTable(INSTRUMENTS)
         .getMetadata()
         .add(column("variables").setType(REFBACK).setRefTable(VARIABLES).setRefBack("instruments"));
+    schema
+        .getTable("Topics")
+        .getMetadata()
+        .add(column("variables").setType(REFBACK).setRefTable(VARIABLES).setRefBack("topic"));
 
     schema.getTable(PATIENTS).insert(row(ID, "P1"), row(ID, "P2"), row(ID, "P3"), row(ID, "P4"));
     schema.getTable(INSTRUMENTS).insert(row(ID, "i1"), row(ID, "i2"), row(ID, "unused"));
@@ -188,6 +194,26 @@ class SqlCubeCountPerSetTest {
     cube.select(s(COUNT), s("instrument", s("variables", s("topic", s(ID)))));
     String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
     assertFalse(sql.contains("variables_sets"), sql);
+  }
+
+  @Test
+  void aListTableWithAFilter_isReadOnce_alsoWhenTheCubeUnpacksItsArray() throws IOException {
+    SqlCubeQuery cube =
+        new SqlCubeQuery((SqlTableMetadata) schema.getTable("Topics").getMetadata());
+    cube.select(
+        s(COUNT),
+        s("variables", s("instruments", s(ID))).where(f(ID, EQUALS, "a00", "b00", "b01")));
+    String plan =
+        jooq()
+            .fetchSingle("explain (format json) " + cube.toJooqSelect().getSQL(ParamType.INLINED))
+            .get(0, String.class);
+    assertEquals(
+        1,
+        new ObjectMapper()
+            .readTree(plan).findValuesAsText("Relation Name").stream()
+                .filter(VARIABLES::equals)
+                .count(),
+        plan);
   }
 
   @Test

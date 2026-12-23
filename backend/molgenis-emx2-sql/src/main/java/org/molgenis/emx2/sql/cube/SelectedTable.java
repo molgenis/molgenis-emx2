@@ -9,8 +9,10 @@ import static org.jooq.impl.DSL.when;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -248,6 +250,29 @@ final class SelectedTable implements SelectedField {
       }
     }
     return result;
+  }
+
+  /**
+   * The columns that the groups and the aggregates need. Labels come later, from the full table.
+   */
+  Set<String> columnsToRead() {
+    Set<String> result = new LinkedHashSet<>(numberColumns.keySet());
+    rowKey.forEach(key -> result.add(key.sourceField().getName()));
+    if (isList() && parentLinkColumn.isRefback()) {
+      addLinkColumns(result, parentLinkColumn.getRefBackColumn());
+    }
+    for (SelectedField field : fields.values()) {
+      if (field instanceof SelectedDimension dimension) {
+        result.add(dimension.sourceColumn());
+      } else if (field instanceof SelectedTable linked && !linked.parentLinkColumn.isRefback()) {
+        addLinkColumns(result, linked.parentLinkColumn);
+      }
+    }
+    return result;
+  }
+
+  private static void addLinkColumns(Set<String> columns, Column link) {
+    link.getReferences().forEach(reference -> columns.add(reference.getColumnName()));
   }
 
   /** True when no two base rows can share a row of this table. The model alone decides it. */

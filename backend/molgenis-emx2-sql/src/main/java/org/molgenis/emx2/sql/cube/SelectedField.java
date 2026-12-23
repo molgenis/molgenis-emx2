@@ -13,7 +13,8 @@ sealed interface SelectedField
         SelectedField.SelectedAggregateMap,
         SelectedField.SelectedTotalOver {
 
-  record SelectedDimension(CubeColumn column, @Nullable CubeBins bins) implements SelectedField {}
+  record SelectedDimension(CubeColumn column, String sourceColumn, @Nullable CubeBins bins)
+      implements SelectedField {}
 
   record SelectedLabel(CubeColumn column) implements SelectedField {}
 

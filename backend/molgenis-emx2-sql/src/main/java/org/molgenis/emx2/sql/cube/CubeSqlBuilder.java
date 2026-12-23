@@ -201,7 +201,7 @@ class CubeSqlBuilder {
 
   private List<CommonTableExpression<?>> listTableCtes() {
     List<CommonTableExpression<?>> result = new ArrayList<>(ancestorsCtes());
-    result.addAll(filteredRows.keyCtes());
+    result.addAll(filteredRows.ctes());
     result.addAll(listTableCtes(base, SelectPart.GROUPS));
     return result;
   }
@@ -383,13 +383,12 @@ class CubeSqlBuilder {
     fields.addAll(aliasedFields(list, columns));
     List<PartialAggregate> partials =
         selectPart.aggregated() == null ? partialAggregatesFrom(list) : List.of();
-    Condition isBelowFilteredRows = filteredRows.isBelowFilteredRows(list);
     List<Field<?>> positions = positionsOf(fields);
     for (PartialAggregate partial : partials) {
       SelectedTable listBelow = list.firstListTableOnPathTo(partial.table());
       fields.addAll(listBelow == null ? partial.ofRows() : partial.addedUpFrom(listBelow.alias()));
     }
-    return select(fields).from(rows).where(isBelowFilteredRows).groupBy(positions);
+    return select(fields).from(rows).groupBy(positions);
   }
 
   /** For "group by", because "select distinct" can be very slow with parallel workers. */
@@ -418,11 +417,8 @@ class CubeSqlBuilder {
 
   private Table<?> arrayElements(SelectedTable list) {
     List<Field<?>> fields = new ArrayList<>();
-    List<Field<?>> parentKey = new ArrayList<>();
     for (CubeColumn key : list.parent().rowKey()) {
-      Field<?> column = field(name(key.sourceField().getName()));
-      parentKey.add(column);
-      fields.add(column.as(key.alias()));
+      fields.add(field(name(key.sourceField().getName())).as(key.alias()));
     }
     for (Reference reference : list.parentLinkColumn().getReferences()) {
       Field<?> column = field(name(reference.getColumnName()));
@@ -430,10 +426,7 @@ class CubeSqlBuilder {
           elementOf(reference, list.parentLinkColumn(), column)
               .as(name(reference.getReferencedColumnName())));
     }
-    return select(fields)
-        .from(tableWithInheritanceJoin(list.parentLinkColumn().getTable()))
-        .where(filteredRows.linksToFilteredRows(list, parentKey))
-        .asTable(elements);
+    return select(fields).from(filteredRows.parentRowsOf(list)).asTable(elements);
   }
 
   private static Field<?> elementOf(Reference reference, Column column, Field<?> field) {
