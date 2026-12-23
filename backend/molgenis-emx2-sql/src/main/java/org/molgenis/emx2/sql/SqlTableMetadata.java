@@ -142,7 +142,10 @@ class SqlTableMetadata extends TableMetadata {
     List<Column> incomingRefs =
         refColumns.stream()
             .filter(ref -> ref.isRef() || ref.isRefArray())
-            .filter(ref -> !isColumnOf(ref, schemaName, tableName))
+            .filter(
+                ref ->
+                    !ref.getSchemaName().equals(schemaName)
+                        || !ref.getTableName().equals(tableName))
             .toList();
     incomingRefs.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
 
@@ -185,19 +188,15 @@ class SqlTableMetadata extends TableMetadata {
         .map(Column::getSchemaName)
         .distinct()
         .forEach(name -> ((SqlSchemaMetadata) db.getSchemaMetadata(name)).reload());
-    createRefConstraintsOf(db, incomingRefs);
+    createIncomingRefConstraints(db, incomingRefs);
 
     return tm;
-  }
-
-  private static boolean isColumnOf(Column column, String schemaName, String tableName) {
-    return column.getSchemaName().equals(schemaName) && column.getTableName().equals(tableName);
   }
 
   /**
    * Ref_array triggers hold the referenced table and key names as text, so renames rebuild them.
    */
-  private static void createRefConstraintsOf(Database db, List<Column> refs) {
+  private static void createIncomingRefConstraints(Database db, List<Column> refs) {
     for (Column ref : refs) {
       Column current =
           db.getSchemaMetadata(ref.getSchemaName())
@@ -207,7 +206,7 @@ class SqlTableMetadata extends TableMetadata {
     }
   }
 
-  private static List<Column> refsToSinglePrimaryKey(
+  private static List<Column> incomingRefsWhenPrimaryKeyRenamed(
       SqlTableMetadata tm, Column oldColumn, Column newColumn) {
     List<Column> primaryKey = tm.getPrimaryKeyColumns();
     boolean renamesSinglePrimaryKey =
@@ -317,7 +316,7 @@ class SqlTableMetadata extends TableMetadata {
     if (refConstraintsChanged) {
       executeRemoveRefConstraints(tm.getJooq(), oldColumn);
     }
-    List<Column> incomingRefs = refsToSinglePrimaryKey(tm, oldColumn, newColumn);
+    List<Column> incomingRefs = incomingRefsWhenPrimaryKeyRenamed(tm, oldColumn, newColumn);
     incomingRefs.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
 
     // add ontology table if needed
@@ -368,7 +367,7 @@ class SqlTableMetadata extends TableMetadata {
     if (refConstraintsChanged) {
       executeCreateRefConstraints(tm.getJooq(), newColumn);
     }
-    createRefConstraintsOf(db, incomingRefs);
+    createIncomingRefConstraints(db, incomingRefs);
 
     // create/update key, if touched
     if (newColumn.getKey() != oldColumn.getKey()) {
