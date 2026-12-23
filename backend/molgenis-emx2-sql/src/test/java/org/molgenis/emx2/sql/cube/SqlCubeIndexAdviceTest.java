@@ -185,7 +185,7 @@ class SqlCubeIndexAdviceTest {
   private static String settings(DSLContext jooq) {
     return jooq.fetch(
             "select name, setting from pg_settings where name in ('work_mem', 'enable_sort',"
-                + " 'enable_nestloop',"
+                + " 'enable_nestloop', 'enable_mergejoin',"
                 + " 'max_parallel_workers_per_gather', 'parallel_tuple_cost', 'statement_timeout')"
                 + " order by name")
         .formatCSV();
