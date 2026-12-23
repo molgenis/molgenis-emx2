@@ -1121,107 +1121,6 @@ describe("useFilters — H1 regression: mg_filters survives setFilter after cust
   });
 });
 
-describe("useFilters — delta counts (overlap groupBy calls)", () => {
-  const ageGroupRows = [
-    {
-      count: 8,
-      ageGroup: {
-        name: "Adolescent",
-        label: "Adolescent",
-        parent: null,
-      },
-    },
-    {
-      count: 6,
-      ageGroup: {
-        name: "Adult",
-        label: "Adult",
-        parent: null,
-      },
-    },
-  ];
-
-  beforeEach(async () => {
-    const { default: fetchGraphql } = await import(
-      "../../../app/composables/fetchGraphql"
-    );
-    vi.mocked(fetchGraphql).mockClear();
-    vi.mocked(fetchGraphql).mockResolvedValue({
-      Patient_groupBy: ageGroupRows,
-    });
-  });
-
-  it("fires TWO groupBy calls for ONTOLOGY_ARRAY when facet has a selection (overlap fetch)", async () => {
-    const { default: fetchGraphql } = await import(
-      "../../../app/composables/fetchGraphql"
-    );
-
-    const ageGroupColumn: IColumn = {
-      id: "ageGroup",
-      label: "Age Group",
-      columnType: "ONTOLOGY_ARRAY",
-    } as unknown as IColumn;
-
-    const columns = ref<IColumn[]>([ageGroupColumn]);
-    const { setFilter } = useFilters(columns, {
-      schemaId: "test",
-      tableId: "Patient",
-      debounceMs: 300,
-    });
-
-    await flushPromises();
-    const callsAfterBase = vi
-      .mocked(fetchGraphql)
-      .mock.calls.filter(
-        ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_groupBy")
-      ).length;
-    expect(callsAfterBase).toBe(1);
-
-    setFilter("ageGroup", { operator: "equals", value: ["Adolescent"] });
-
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await flushPromises();
-
-    const totalGroupByCalls = vi
-      .mocked(fetchGraphql)
-      .mock.calls.filter(
-        ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_groupBy")
-      ).length;
-    expect(totalGroupByCalls).toBeGreaterThanOrEqual(3);
-  });
-
-  it("fires ONE groupBy call when facet has no selection (no overlap fetch)", async () => {
-    const { default: fetchGraphql } = await import(
-      "../../../app/composables/fetchGraphql"
-    );
-
-    const ageGroupColumn: IColumn = {
-      id: "ageGroup",
-      label: "Age Group",
-      columnType: "ONTOLOGY_ARRAY",
-    } as unknown as IColumn;
-
-    const columns = ref<IColumn[]>([ageGroupColumn]);
-    useFilters(columns, {
-      schemaId: "test",
-      tableId: "Patient",
-      debounceMs: 300,
-    });
-
-    await flushPromises();
-
-    const groupByCalls = vi
-      .mocked(fetchGraphql)
-      .mock.calls.filter(
-        ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_groupBy")
-      );
-    expect(groupByCalls.length).toBe(1);
-  });
-});
-
 describe("useFilters — H4: Picker adds filters in selection order", () => {
   it("H4: filters added via Picker preserve selection order", () => {
     const columns = ref<IColumn[]>([
@@ -1260,9 +1159,7 @@ describe("useFilters — async columns: count fetch fires when columns load afte
     } as IColumn;
 
     vi.mocked(fetchGraphql).mockResolvedValue({
-      Resources_groupBy: [
-        { count: 3, status: { name: "active", label: "Active", parent: null } },
-      ],
+      f0: [{ name: "active", label: "Active", parent: null, count: 3 }],
     });
 
     const rawColumns = ref<IColumn[]>([]);
@@ -1277,7 +1174,7 @@ describe("useFilters — async columns: count fetch fires when columns load afte
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_groupBy")
+          typeof q === "string" && q.includes("_facet")
       ).length;
     expect(callsBefore).toBe(0);
 
@@ -1288,7 +1185,7 @@ describe("useFilters — async columns: count fetch fires when columns load afte
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_groupBy")
+          typeof q === "string" && q.includes("_facet")
       ).length;
     expect(callsAfter).toBeGreaterThan(0);
   });
@@ -1303,12 +1200,8 @@ describe("useFilters — URL-load cross-filter refetch", () => {
     vi.mocked(fetchGraphql).mockClear();
 
     vi.mocked(fetchGraphql).mockResolvedValue({
-      Resources_groupBy: [
-        {
-          count: 2,
-          continents: { name: "Oceania", label: "Oceania", parent: null },
-        },
-      ],
+      f0: [{ name: "Oceania", label: "Oceania", parent: null, count: 2 }],
+      f1: [{ name: "France", label: "France", parent: null, count: 4 }],
     });
 
     makeUrlSync({
@@ -1342,7 +1235,7 @@ describe("useFilters — URL-load cross-filter refetch", () => {
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_groupBy")
+          typeof q === "string" && q.includes("_facet")
       ).length;
     expect(callsBeforeColumns).toBe(0);
 
@@ -1351,17 +1244,16 @@ describe("useFilters — URL-load cross-filter refetch", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     await flushPromises();
 
-    const groupByCalls = vi
+    const facetQueries = vi
       .mocked(fetchGraphql)
-      .mock.calls.filter(
-        ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_groupBy")
-      );
+      .mock.calls.map(([, q]) => q)
+      .filter((q) => q.includes("_facet"));
 
-    // 2 columns × 1 base call each = 2 base calls
-    // cross-filter refetch triggers 2 more calls (one per column, useBase=false)
-    // total should be > 2 (i.e., cross-filter calls happened)
-    expect(groupByCalls.length).toBeGreaterThan(2);
+    expect(facetQueries).toHaveLength(2);
+    expect(facetQueries[0]).toContain('Resources_facet(path: ["continents"])');
+    expect(facetQueries[0]).toContain('Resources_facet(path: ["countries"])');
+    expect(facetQueries[1]).toContain('path: ["countries"], filter:');
+    expect(facetQueries[1]).not.toContain('path: ["continents"]');
   });
 });
 
@@ -1384,19 +1276,17 @@ describe("useFilters — H5 regression: resetFilters re-applies count>0 pruning"
     } as IColumn;
 
     vi.mocked(fetchGraphql).mockImplementation(
-      (_schema: string, query: string) => {
-        if (typeof query === "string" && query.includes("registry")) {
-          return Promise.resolve({ Patient_groupBy: [] });
-        }
-        return Promise.resolve({
-          Patient_groupBy: [
-            {
-              count: 5,
-              status: { name: "active", label: "Active", parent: null },
-            },
-          ],
-        });
-      }
+      async (_schema: string, query: string) =>
+        Object.fromEntries(
+          [...query.matchAll(/(f\d+): \w+_facet\(path: \["(\w+)"\]/g)].map(
+            ([, alias, path]) => [
+              alias,
+              path === "registry"
+                ? []
+                : [{ name: "active", label: "Active", parent: null, count: 5 }],
+            ]
+          )
+        )
     );
 
     const columns = ref<IColumn[]>([zeroCountColumn, nonZeroColumn]);
@@ -1627,7 +1517,7 @@ describe("useFilters — count error surfacing", () => {
 
     expect(hasCountError("status").value).toBe(true);
 
-    vi.mocked(fetchGraphql).mockResolvedValue({ status_groupBy: [] });
+    vi.mocked(fetchGraphql).mockResolvedValue({ f0: [] });
     columns.value = [...columns.value];
     await flushPromises();
 

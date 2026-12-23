@@ -116,28 +116,25 @@ const columns: IColumn[] = [
 
 const mockCounts: Record<string, CountedOption[]> = {
   "owner.city": [
-    { name: "amsterdam", label: "Amsterdam", count: 34, overlap: 0 },
-    { name: "rotterdam", label: "Rotterdam", count: 21, overlap: 0 },
+    { name: "amsterdam", label: "Amsterdam", count: 34 },
+    { name: "rotterdam", label: "Rotterdam", count: 21 },
   ],
   species: [
     {
       name: "Mammalia",
       label: "Mammals",
       count: 142,
-      overlap: 0,
       children: [
         {
           name: "Homo sapiens",
           label: "Human",
           count: 98,
-          overlap: 0,
           children: [],
         },
         {
           name: "Mus musculus",
           label: "Mouse",
           count: 44,
-          overlap: 0,
           children: [],
         },
       ],
@@ -146,27 +143,25 @@ const mockCounts: Record<string, CountedOption[]> = {
       name: "Aves",
       label: "Birds",
       count: 27,
-      overlap: 0,
       children: [
         {
           name: "Gallus gallus",
           label: "Chicken",
           count: 27,
-          overlap: 0,
           children: [],
         },
       ],
     },
   ],
   available: [
-    { name: "true", label: "Yes", count: 113, overlap: 0 },
-    { name: "false", label: "No", count: 56, overlap: 0 },
-    { name: "_null_", label: "Not set", count: 9, overlap: 0 },
+    { name: "true", label: "Yes", count: 113 },
+    { name: "false", label: "No", count: 56 },
+    { name: "_null_", label: "Not set", count: 9 },
   ],
   status: [
-    { name: "active", label: "Active", count: 89, overlap: 0 },
-    { name: "archived", label: "Archived", count: 52, overlap: 0 },
-    { name: "pending", label: "Pending", count: 28, overlap: 0 },
+    { name: "active", label: "Active", count: 89 },
+    { name: "archived", label: "Archived", count: 52 },
+    { name: "pending", label: "Pending", count: 28 },
   ],
 };
 

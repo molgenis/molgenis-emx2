@@ -180,7 +180,6 @@ function countOptions(columnId: string, names: string[]): CountedOption[] {
     count: allRows.filter(
       (row) => (row[columnId] as { name: string } | undefined)?.name === name
     ).length,
-    overlap: 0,
   }));
 }
 
@@ -191,12 +190,10 @@ const countedOptions: Record<string, CountedOption[]> = {
     {
       name: "true",
       count: allRows.filter((row) => row.insured).length,
-      overlap: 0,
     },
     {
       name: "false",
       count: allRows.filter((row) => !row.insured).length,
-      overlap: 0,
     },
   ],
 };

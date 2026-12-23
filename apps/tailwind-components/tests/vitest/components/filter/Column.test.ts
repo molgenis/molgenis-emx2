@@ -78,8 +78,8 @@ function datetimeColumn(): IColumn {
 }
 
 const sampleOptions: CountedOption[] = [
-  { name: "dogs", label: "Dogs", count: 10, overlap: 0 },
-  { name: "cats", label: "Cats", count: 5, overlap: 0 },
+  { name: "dogs", label: "Dogs", count: 10 },
+  { name: "cats", label: "Cats", count: 5 },
 ];
 
 function mountColumn(
@@ -160,8 +160,8 @@ describe("Column dispatcher", () => {
         refTableId: "Category",
       } as IColumn;
       const singleKeyOptions: CountedOption[] = [
-        { name: "dogs", keyObject: { name: "dogs" }, count: 5, overlap: 0 },
-        { name: "cats", keyObject: { name: "cats" }, count: 3, overlap: 0 },
+        { name: "dogs", keyObject: { name: "dogs" }, count: 5 },
+        { name: "cats", keyObject: { name: "cats" }, count: 3 },
       ];
       const wrapper = mountColumn(col, singleKeyOptions);
       const tree = wrapper.findComponent(FilterTree);
@@ -183,13 +183,11 @@ describe("Column dispatcher", () => {
           name: "A, 1",
           keyObject: { id: "A", code: "1" },
           count: 5,
-          overlap: 0,
         },
         {
           name: "B, 2",
           keyObject: { id: "B", code: "2" },
           count: 3,
-          overlap: 0,
         },
       ];
       const wrapper = mountColumn(col, compositeKeyOptions);
@@ -247,9 +245,9 @@ describe("Column dispatcher", () => {
       "%s renders FilterTree and no boolean component",
       (columnType) => {
         const wrapper = mountColumn({ ...boolColumn(), columnType }, [
-          { name: "true", label: "Yes", count: 4, overlap: 0 },
-          { name: "false", label: "No", count: 2, overlap: 0 },
-          { name: "_null_", label: "Not set", count: 7, overlap: 0 },
+          { name: "true", label: "Yes", count: 4 },
+          { name: "false", label: "No", count: 2 },
+          { name: "_null_", label: "Not set", count: 7 },
         ]);
         expect(wrapper.findComponent(FilterTree).exists()).toBe(true);
         expect(wrapper.findComponent({ name: "Bool" }).exists()).toBe(false);

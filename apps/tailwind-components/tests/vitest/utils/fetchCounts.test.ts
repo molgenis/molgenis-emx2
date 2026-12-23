@@ -14,47 +14,6 @@ function makeFetcher(rows: any[], tableId: string) {
   return vi.fn().mockResolvedValue({ [`${tableId}_groupBy`]: rows });
 }
 
-describe("fetchCounts - nested dotted paths (ONTOLOGY)", () => {
-  it("builds nested GraphQL and parses nested response for ontology", async () => {
-    const rows = [
-      {
-        count: 4,
-        self: {
-          ontologySmallType: { name: "typeA", label: "Type A", parent: null },
-        },
-      },
-      {
-        count: 2,
-        self: {
-          ontologySmallType: {
-            name: "typeB",
-            label: "Type B",
-            parent: { name: "typeA" },
-          },
-        },
-      },
-    ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "self.ontologySmallType",
-      "ONTOLOGY",
-      {},
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledOnce();
-    const query: string = fetcher.mock.calls[0][1];
-    expect(query).toContain("self {");
-    expect(query).toContain("ontologySmallType { name label parent { name } }");
-    expect(query).not.toContain("self.ontologySmallType");
-    expect(result.options).toHaveLength(1);
-    expect(result.options[0].name).toBe("typeA");
-    expect(result.options[0].children).toHaveLength(1);
-    expect(result.options[0].children![0].name).toBe("typeB");
-  });
-});
-
 describe("fetchCounts - RADIO with key field expansion", () => {
   it("expands single key field in _groupBy query", async () => {
     const { getColumnIds } = await import(
@@ -86,12 +45,11 @@ describe("fetchCounts - RADIO with key field expansion", () => {
       "s"
     );
     expect(result.options).toEqual([
-      { name: "active", keyObject: { name: "active" }, count: 7, overlap: 0 },
+      { name: "active", keyObject: { name: "active" }, count: 7 },
       {
         name: "inactive",
         keyObject: { name: "inactive" },
         count: 1,
-        overlap: 0,
       },
     ]);
   });
@@ -119,8 +77,8 @@ describe("fetchCounts - RADIO with key field expansion", () => {
     );
 
     expect(result.options).toEqual([
-      { name: "A, 1", keyObject: { id: "A", code: "1" }, count: 5, overlap: 0 },
-      { name: "B, 2", keyObject: { id: "B", code: "2" }, count: 3, overlap: 0 },
+      { name: "A, 1", keyObject: { id: "A", code: "1" }, count: 5 },
+      { name: "B, 2", keyObject: { id: "B", code: "2" }, count: 3 },
     ]);
   });
 
@@ -140,8 +98,8 @@ describe("fetchCounts - RADIO with key field expansion", () => {
     );
 
     expect(result.options).toEqual([
-      { name: "active", count: 7, overlap: 0 },
-      { name: "inactive", count: 1, overlap: 0 },
+      { name: "active", count: 7 },
+      { name: "inactive", count: 1 },
     ]);
     expect(result.options[0]).not.toHaveProperty("keyObject");
   });
@@ -191,8 +149,8 @@ describe("fetchCounts - nested dotted paths (RADIO)", () => {
     const query: string = fetcher.mock.calls[0][1];
     expect(query).toContain("self { status }");
     expect(result.options).toEqual([
-      { name: "active", count: 7, overlap: 0 },
-      { name: "inactive", count: 1, overlap: 0 },
+      { name: "active", count: 7 },
+      { name: "inactive", count: 1 },
     ]);
   });
 });
@@ -254,404 +212,6 @@ describe("fetchCounts - limit and saturation", () => {
   });
 });
 
-describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
-  function makeHierarchicalFetcher(
-    ancestorTerms: Array<{
-      name: string;
-      label?: string;
-      parent?: { name: string } | null;
-    }>,
-    groupByRows: Array<{ count: number; [key: string]: any }>,
-    aggCountsByParent: Record<string, number>
-  ) {
-    return vi.fn().mockImplementation((_schemaId: string, query: string) => {
-      if (query.includes("_match_any_including_parents")) {
-        return Promise.resolve({ OntologyTable: ancestorTerms });
-      }
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: groupByRows });
-      }
-      if (query.includes("_agg")) {
-        const match = query.match(
-          /_match_any_including_children:\s*\["([^"]+)"\]/
-        );
-        const parentName = match?.[1];
-        const count = parentName ? aggCountsByParent[parentName] ?? 0 : 0;
-        return Promise.resolve({ Patient_agg: { count } });
-      }
-      return Promise.resolve({});
-    });
-  }
-
-  it("uses two queries: _groupBy then _match_any_including_parents", async () => {
-    const groupByRows = [
-      {
-        count: 3,
-        disease: { name: "child1", label: "Child 1", parent: { name: "root" } },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "root", label: "Root", parent: null },
-      { name: "child1", label: "Child 1", parent: { name: "root" } },
-    ];
-    const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {});
-
-    await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    const queries: string[] = fetcher.mock.calls.map(
-      ([_s, q]: [string, string]) => q
-    );
-    expect(queries.some((q) => q.includes("_groupBy"))).toBe(true);
-    expect(
-      queries.some((q) => q.includes("_match_any_including_parents"))
-    ).toBe(true);
-    expect(queries.some((q) => q.includes("_agg"))).toBe(false);
-  });
-
-  it("fetches only counted terms and their ancestors, applies leaf counts", async () => {
-    const groupByRows = [
-      {
-        count: 3,
-        disease: { name: "child1", label: "Child 1", parent: { name: "root" } },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "root", label: "Root", parent: null },
-      { name: "child1", label: "Child 1", parent: { name: "root" } },
-    ];
-    const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {});
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    expect(result.options).toHaveLength(1);
-    expect(result.options[0].name).toBe("root");
-    expect(result.options[0].count).toBe(3);
-    expect(result.options[0].children).toHaveLength(1);
-    expect(result.options[0].children![0].name).toBe("child1");
-    expect(result.options[0].children![0].count).toBe(3);
-  });
-
-  it("rolls up counts from children for ONTOLOGY (non-array) — no _agg needed", async () => {
-    const groupByRows = [
-      {
-        count: 4,
-        disease: {
-          name: "leafA",
-          label: "Leaf A",
-          parent: { name: "branch" },
-        },
-      },
-      {
-        count: 2,
-        disease: {
-          name: "leafB",
-          label: "Leaf B",
-          parent: { name: "branch" },
-        },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "branch", label: "Branch", parent: { name: "root" } },
-      { name: "root", label: "Root", parent: null },
-      { name: "leafA", label: "Leaf A", parent: { name: "branch" } },
-      { name: "leafB", label: "Leaf B", parent: { name: "branch" } },
-    ];
-    const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {});
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    expect(result.options).toHaveLength(1);
-    expect(result.options[0].name).toBe("root");
-    expect(result.options[0].count).toBe(6);
-    expect(result.options[0].children![0].name).toBe("branch");
-    expect(result.options[0].children![0].count).toBe(6);
-
-    const aggCalls = fetcher.mock.calls.filter(([_s, q]: [string, string]) =>
-      q.includes("_agg")
-    );
-    expect(aggCalls).toHaveLength(0);
-  });
-
-  it("uses _agg queries for parent counts with ONTOLOGY_ARRAY", async () => {
-    const groupByRows = [
-      {
-        count: 3,
-        disease: {
-          name: "child1",
-          label: "Child 1",
-          parent: { name: "root" },
-        },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "root", label: "Root", parent: null },
-      { name: "child1", label: "Child 1", parent: { name: "root" } },
-    ];
-    const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {
-      root: 3,
-    });
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY_ARRAY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    expect(result.options).toHaveLength(1);
-    expect(result.options[0].name).toBe("root");
-    expect(result.options[0].count).toBe(3);
-
-    const aggCalls = fetcher.mock.calls.filter(([_s, q]: [string, string]) =>
-      q.includes("_agg")
-    );
-    expect(aggCalls.length).toBeGreaterThan(0);
-  });
-
-  it("handles multiple ancestor levels returned in one query", async () => {
-    const groupByRows = [
-      {
-        count: 2,
-        disease: {
-          name: "leaf",
-          label: "Leaf",
-          parent: { name: "mid" },
-        },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "root", label: "Root", parent: null },
-      { name: "mid", label: "Mid", parent: { name: "root" } },
-      { name: "leaf", label: "Leaf", parent: { name: "mid" } },
-    ];
-    const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {});
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    expect(result.options).toHaveLength(1);
-    expect(result.options[0].name).toBe("root");
-    expect(result.options[0].children![0].name).toBe("mid");
-    expect(result.options[0].children![0].children![0].name).toBe("leaf");
-
-    const ancestorQueryCalls = fetcher.mock.calls.filter(
-      ([_s, q]: [string, string]) => q.includes("_match_any_including_parents")
-    );
-    expect(ancestorQueryCalls).toHaveLength(1);
-  });
-
-  it("does NOT fetch entire ontology table — uses filtered ancestor queries", async () => {
-    const groupByRows = [
-      {
-        count: 1,
-        disease: { name: "leaf", label: "Leaf", parent: { name: "root" } },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "root", label: "Root", parent: null },
-      { name: "leaf", label: "Leaf", parent: { name: "root" } },
-    ];
-    const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {});
-
-    await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    const unfilteredTreeFetch = fetcher.mock.calls.find(
-      ([_schema, query]: [string, string]) =>
-        query.includes("OntologyTable {") && !query.includes("filter:")
-    );
-    expect(unfilteredTreeFetch).toBeUndefined();
-  });
-
-  it("uses refSchemaId for ancestor fetch queries", async () => {
-    const groupByRows = [
-      { count: 1, disease: { name: "termX", label: "Term X", parent: null } },
-    ];
-    const ancestorTerms = [{ name: "termX", label: "Term X", parent: null }];
-    const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {});
-
-    await fetchCounts(
-      "mainSchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      "sharedSchema"
-    );
-
-    const ancestorFetchCall = fetcher.mock.calls.find(
-      ([_schema, query]: [string, string]) =>
-        query.includes("_match_any_including_parents")
-    );
-    expect(ancestorFetchCall).toBeDefined();
-    expect(ancestorFetchCall![0]).toBe("sharedSchema");
-  });
-
-  it("falls back to groupBy when refTableId is not provided", async () => {
-    const rows = [
-      { count: 5, disease: { name: "termA", label: "Term A", parent: null } },
-    ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher
-    );
-
-    expect(fetcher).toHaveBeenCalledOnce();
-    expect(result.options).toHaveLength(1);
-    expect(result.options[0].name).toBe("termA");
-    expect(result.options[0].count).toBe(5);
-  });
-
-  it("applies cross-filter to _agg parent count queries for ONTOLOGY_ARRAY", async () => {
-    const groupByRows = [
-      {
-        count: 2,
-        disease: {
-          name: "child1",
-          label: "Child 1",
-          parent: { name: "parent1" },
-        },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "parent1", label: "Parent 1", parent: null },
-      { name: "child1", label: "Child 1", parent: { name: "parent1" } },
-    ];
-    const crossFilter = { status: { equals: "active" } };
-    const capturedAggQueries: string[] = [];
-
-    const fetcher = vi
-      .fn()
-      .mockImplementation((_schemaId: string, query: string) => {
-        if (query.includes("_match_any_including_parents")) {
-          return Promise.resolve({ OntologyTable: ancestorTerms });
-        }
-        if (query.includes("_groupBy")) {
-          return Promise.resolve({ Patient_groupBy: groupByRows });
-        }
-        if (query.includes("_agg")) {
-          capturedAggQueries.push(query);
-          return Promise.resolve({ Patient_agg: { count: 2 } });
-        }
-        return Promise.resolve({});
-      });
-
-    await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY_ARRAY",
-      crossFilter,
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    expect(capturedAggQueries).toHaveLength(1);
-    expect(capturedAggQueries[0]).toContain("status");
-    expect(capturedAggQueries[0]).toContain("_match_any_including_children");
-  });
-
-  it("returns empty array when groupBy fetch fails", async () => {
-    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_groupBy")) {
-        return Promise.reject(new Error("network error"));
-      }
-      return Promise.resolve({});
-    });
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    expect(result.options).toEqual([]);
-  });
-
-  it("returns empty array when groupBy returns no rows", async () => {
-    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: [] });
-      }
-      return Promise.resolve({});
-    });
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    expect(result.options).toEqual([]);
-  });
-});
-
 describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fetchFlatGroupBy strategy", () => {
   it("REF column uses RADIO/CHECKBOX shape: Resources_groupBy { count, <col> { key } }", async () => {
     const { getColumnIds } = await import(
@@ -680,13 +240,11 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
         name: "Cohort study",
         keyObject: { name: "Cohort study" },
         count: 5,
-        overlap: 0,
       },
       {
         name: "Registry",
         keyObject: { name: "Registry" },
         count: 3,
-        overlap: 0,
       },
     ]);
     expect(fetcher).toHaveBeenCalled();
@@ -719,8 +277,8 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
     );
 
     expect(result.options).toEqual([
-      { name: "A, 1", keyObject: { id: "A", code: "1" }, count: 7, overlap: 0 },
-      { name: "B, 2", keyObject: { id: "B", code: "2" }, count: 2, overlap: 0 },
+      { name: "A, 1", keyObject: { id: "A", code: "1" }, count: 7 },
+      { name: "B, 2", keyObject: { id: "B", code: "2" }, count: 2 },
     ]);
   });
 
@@ -815,13 +373,11 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
         name: "Alice",
         keyObject: { name: "Alice" },
         count: 5,
-        overlap: 0,
       },
       {
         name: "Bob",
         keyObject: { name: "Bob" },
         count: 3,
-        overlap: 0,
       },
     ]);
     const query: string = fetcher.mock.calls[0][1];
@@ -939,287 +495,6 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
   });
 });
 
-describe("fetchCounts - delta semantics (overlap parameter)", () => {
-  it("returns overlap counts for ONTOLOGY_ARRAY when crossFilterIncludeAll is provided", async () => {
-    const soloRows = [
-      {
-        count: 6,
-        ageGroup: { name: "Adult", label: "Adult", parent: null },
-      },
-      {
-        count: 8,
-        ageGroup: { name: "Adolescent", label: "Adolescent", parent: null },
-      },
-    ];
-    const overlapRows = [
-      {
-        count: 2,
-        ageGroup: { name: "Adult", label: "Adult", parent: null },
-      },
-      {
-        count: 8,
-        ageGroup: { name: "Adolescent", label: "Adolescent", parent: null },
-      },
-    ];
-
-    let soloCallDone = false;
-    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_groupBy")) {
-        if (!soloCallDone) {
-          soloCallDone = true;
-          return Promise.resolve({ Patient_groupBy: soloRows });
-        }
-        return Promise.resolve({ Patient_groupBy: overlapRows });
-      }
-      return Promise.resolve({});
-    });
-
-    const crossFilterExcludeSelf = {};
-    const crossFilterIncludeAll = {
-      ageGroup: { _match_any_including_children: ["Adolescent"] },
-    };
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "ageGroup",
-      "ONTOLOGY_ARRAY",
-      crossFilterExcludeSelf,
-      fetcher,
-      undefined,
-      undefined,
-      undefined,
-      crossFilterIncludeAll
-    );
-
-    const adult = result.options.find((o) => o.name === "Adult");
-    const adolescent = result.options.find((o) => o.name === "Adolescent");
-    expect(adult).toBeDefined();
-    expect(adult!.count).toBe(6);
-    expect(adult!.overlap).toBe(2);
-    expect(adolescent).toBeDefined();
-    expect(adolescent!.count).toBe(8);
-    expect(adolescent!.overlap).toBe(8);
-  });
-
-  it("skips overlap groupBy and returns overlap=0 everywhere when crossFilterIncludeAll is undefined", async () => {
-    const rows = [
-      {
-        count: 6,
-        ageGroup: { name: "Adult", label: "Adult", parent: null },
-      },
-    ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
-
-    const result = await fetchCounts(
-      "mySchema",
-      "Patient",
-      "ageGroup",
-      "ONTOLOGY_ARRAY",
-      {},
-      fetcher
-    );
-
-    const groupByCalls = fetcher.mock.calls.filter(
-      ([_s, q]: [string, string]) => q.includes("_groupBy")
-    );
-    expect(groupByCalls).toHaveLength(1);
-
-    const adult = result.options.find((o) => o.name === "Adult");
-    expect(adult!.overlap).toBe(0);
-  });
-
-  it("uses _match_any_including_children agg against full filter for ONTOLOGY_ARRAY parent overlap", async () => {
-    const soloGroupByRows = [
-      {
-        count: 3,
-        disease: {
-          name: "child1",
-          label: "Child 1",
-          parent: { name: "parent1" },
-        },
-      },
-    ];
-    const overlapGroupByRows = [
-      {
-        count: 2,
-        disease: {
-          name: "child1",
-          label: "Child 1",
-          parent: { name: "parent1" },
-        },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "parent1", label: "Parent 1", parent: null },
-      { name: "child1", label: "Child 1", parent: { name: "parent1" } },
-    ];
-
-    const aggQueries: string[] = [];
-    let soloGroupByDone = false;
-
-    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_match_any_including_parents")) {
-        return Promise.resolve({ OntologyTable: ancestorTerms });
-      }
-      if (query.includes("_groupBy")) {
-        if (!soloGroupByDone) {
-          soloGroupByDone = true;
-          return Promise.resolve({ Patient_groupBy: soloGroupByRows });
-        }
-        return Promise.resolve({ Patient_groupBy: overlapGroupByRows });
-      }
-      if (query.includes("_agg")) {
-        aggQueries.push(query);
-        return Promise.resolve({ Patient_agg: { count: 3 } });
-      }
-      return Promise.resolve({});
-    });
-
-    const crossFilterIncludeAll = { otherCol: { equals: "something" } };
-
-    await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY_ARRAY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null,
-      undefined,
-      crossFilterIncludeAll
-    );
-
-    const overlapAggQueries = aggQueries.filter(
-      (q) =>
-        q.includes("_match_any_including_children") && q.includes("otherCol")
-    );
-    expect(overlapAggQueries.length).toBeGreaterThan(0);
-  });
-
-  it("keeps the column's own selection in the parent overlap agg query", async () => {
-    const groupByRows = [
-      {
-        count: 2,
-        disease: {
-          name: "child1",
-          label: "Child 1",
-          parent: { name: "parent1" },
-        },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "parent1", label: "Parent 1", parent: null },
-      { name: "child1", label: "Child 1", parent: { name: "parent1" } },
-      { name: "child2", label: "Child 2", parent: { name: "parent1" } },
-    ];
-    const aggQueries: string[] = [];
-    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_match_any_including_parents")) {
-        return Promise.resolve({ OntologyTable: ancestorTerms });
-      }
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: groupByRows });
-      }
-      if (query.includes("_agg")) {
-        aggQueries.push(query);
-        return Promise.resolve({ Patient_agg: { count: 2 } });
-      }
-      return Promise.resolve({});
-    });
-    const crossFilterIncludeAll = { disease: { equals: [{ name: "child1" }] } };
-
-    await fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY_ARRAY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null,
-      undefined,
-      crossFilterIncludeAll
-    );
-
-    expect(aggQueries).toContainEqual(
-      expect.stringContaining(
-        '_and: [{disease: {equals: [{name: "child1"}]}}, {disease: {_match_any_including_children: ["parent1"]}}]'
-      )
-    );
-    expect(crossFilterIncludeAll).toEqual({
-      disease: { equals: [{ name: "child1" }] },
-    });
-  });
-
-  it("keeps a nested parent term and its sibling filter on the same ref row", async () => {
-    const groupByRows = [
-      {
-        count: 2,
-        orders: {
-          disease: {
-            name: "child1",
-            label: "Child 1",
-            parent: { name: "parent1" },
-          },
-        },
-      },
-    ];
-    const ancestorTerms = [
-      { name: "parent1", label: "Parent 1", parent: null },
-      { name: "child1", label: "Child 1", parent: { name: "parent1" } },
-      { name: "child2", label: "Child 2", parent: { name: "parent1" } },
-    ];
-    const aggQueries: string[] = [];
-    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_match_any_including_parents")) {
-        return Promise.resolve({ OntologyTable: ancestorTerms });
-      }
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: groupByRows });
-      }
-      if (query.includes("_agg")) {
-        aggQueries.push(query);
-        return Promise.resolve({ Patient_agg: { count: 2 } });
-      }
-      return Promise.resolve({});
-    });
-    const crossFilter = { orders: { status: { equals: ["open"] } } };
-    const crossFilterIncludeAll = {
-      orders: {
-        status: { equals: ["open"] },
-        disease: { equals: [{ name: "child1" }] },
-      },
-    };
-
-    await fetchCounts(
-      "mySchema",
-      "Patient",
-      "orders.disease",
-      "ONTOLOGY_ARRAY",
-      crossFilter,
-      fetcher,
-      "OntologyTable",
-      null,
-      undefined,
-      crossFilterIncludeAll
-    );
-
-    const mergedParentFilter =
-      '{orders: {status: {equals: ["open"]}, disease: {_match_any_including_children: ["parent1"]}}}';
-    expect(aggQueries).toContainEqual(
-      expect.stringContaining(`_agg(filter: ${mergedParentFilter})`)
-    );
-    expect(aggQueries).toContainEqual(
-      expect.stringContaining(
-        `_and: [{orders: {status: {equals: ["open"]}, disease: {equals: [{name: "child1"}]}}}, ${mergedParentFilter}]`
-      )
-    );
-    expect(crossFilter).toEqual({ orders: { status: { equals: ["open"] } } });
-  });
-});
-
 describe("fetchCounts - BOOL and BOOL_ARRAY via three aliased _agg counts", () => {
   const counts = { yes: { count: 4 }, no: { count: 2 }, empty: { count: 7 } };
 
@@ -1245,9 +520,9 @@ describe("fetchCounts - BOOL and BOOL_ARRAY via three aliased _agg counts", () =
       );
       expect(result.saturated).toBe(false);
       expect(result.options).toEqual([
-        { name: "true", label: "Yes", count: 4, overlap: 0 },
-        { name: "false", label: "No", count: 2, overlap: 0 },
-        { name: "_null_", label: "Not set", count: 7, overlap: 0 },
+        { name: "true", label: "Yes", count: 4 },
+        { name: "false", label: "No", count: 2 },
+        { name: "_null_", label: "Not set", count: 7 },
       ]);
     }
   );
