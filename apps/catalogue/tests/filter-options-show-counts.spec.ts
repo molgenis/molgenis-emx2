@@ -37,20 +37,24 @@ function collectFacetRequests(page: Page) {
   return requests;
 }
 
-for (const resourceType of ["collections", "networks"]) {
-  test(`the count of an option equals the number of ${resourceType} after selecting it`, async ({
+for (const { listing, filter } of [
+  { listing: "collections", filter: "Countries" },
+  { listing: "networks", filter: "Countries" },
+  { listing: "variables", filter: "Topics" },
+]) {
+  test(`the count of an option equals the number of ${listing} after selecting it`, async ({
     page,
     goto,
   }) => {
-    await goto(`/all/${resourceType}`, { waitUntil: "hydration" });
-    await sidebar(page).getByRole("heading", { name: "Countries" }).click();
+    await goto(`/all/${listing}`, { waitUntil: "hydration" });
+    await sidebar(page).getByRole("heading", { name: filter }).click();
 
-    const counts = await countPerOption(page, "Countries");
+    const counts = await countPerOption(page, filter);
     expect(counts.every((count) => count > 0)).toBe(true);
 
-    await options(page, "Countries").first().click();
+    await options(page, filter).first().click();
     await expect(results(page)).toContainText(
-      `${counts[0]} ${resourceType.slice(0, -1)}`
+      `${counts[0]} ${listing.slice(0, -1)}`
     );
   });
 }
