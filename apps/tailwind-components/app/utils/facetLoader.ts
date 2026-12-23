@@ -14,6 +14,7 @@ export interface FacetRequest {
 interface FacetTerm {
   name: string;
   label?: string | null;
+  definition?: string | null;
   parent?: string | null;
   count: number;
 }
@@ -61,7 +62,7 @@ async function sendBatch(batch: QueuedFacet[], fetcher: Fetcher) {
     const filterArg = buildFilterArg(request.filter, {
       path: request.paths,
     });
-    return `f${index}: ${request.tableId}_facet${filterArg} { name label parent count }`;
+    return `f${index}: ${request.tableId}_facet${filterArg} { name label definition parent count }`;
   });
   const signal = abortedWhenAllAre(batch.map(({ request }) => request.signal));
 
@@ -104,9 +105,15 @@ function abortedWhenAllAre(signals: (AbortSignal | undefined)[]): AbortSignal {
 
 export function facetTermsToTree(terms: FacetTerm[]): CountedOption[] {
   const options = new Map<string, CountedOption>(
-    terms.map(({ name, label, count }) => [
+    terms.map(({ name, label, definition, count }) => [
       name,
-      { name, label: label ?? undefined, count, children: [] },
+      {
+        name,
+        label: label ?? undefined,
+        description: definition ?? undefined,
+        count,
+        children: [],
+      },
     ])
   );
   const roots: CountedOption[] = [];

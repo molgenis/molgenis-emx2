@@ -8,6 +8,16 @@ import type {
 
 import { isConditionFilter } from "./filterUtils";
 
+/** Matches the terms and everything below them in the ontology. */
+export const matchTerms = (conditions: IFilterCondition[]) => ({
+  _match_any_including_children: conditions.map(({ name }) => name),
+});
+
+const buildCondition = (filter: IConditionsFilter) =>
+  filter.config.type === "ONTOLOGY"
+    ? matchTerms(filter.conditions)
+    : { equals: filter.conditions };
+
 const buildFilterVariables = (filters: IConditionsFilter[]) => {
   const filtersVariables = filters.reduce<
     Record<string, Record<string, any | string> | string>
@@ -23,9 +33,8 @@ const buildFilterVariables = (filters: IConditionsFilter[]) => {
           accum[filter.config.filterTable] = {};
         }
         // @ts-ignore
-        accum[filter.config.filterTable][filter.config.columnId] = {
-          equals: filter.conditions,
-        };
+        accum[filter.config.filterTable][filter.config.columnId] =
+          buildCondition(filter);
       } else if (
         (filter.config as IRefArrayFilterCustomConfig).buildFilterFunction
       ) {
@@ -37,7 +46,7 @@ const buildFilterVariables = (filters: IConditionsFilter[]) => {
         }
       } else {
         // @ts-ignore
-        accum[filter.config.columnId] = { equals: filter.conditions };
+        accum[filter.config.columnId] = buildCondition(filter);
       }
     }
 
@@ -47,18 +56,14 @@ const buildFilterVariables = (filters: IConditionsFilter[]) => {
   return filtersVariables;
 };
 
-export const mergeFilterAndClauses = (
-  filterBuilder: IFilterCondition,
-  additionalClauses: IFilterCondition[] = []
-) => {
-  if (!additionalClauses.length) {
-    return filterBuilder;
-  }
-
-  return {
-    _and: [filterBuilder, { _or: additionalClauses }],
-  };
-};
+/** Adds clauses that all have to match, next to the filter that is already there. */
+export const addClauses = (
+  filter: Record<string, any>,
+  clauses: Record<string, any>[]
+): Record<string, any> =>
+  clauses.length > 0
+    ? { ...filter, _and: [...(filter._and ?? []), ...clauses] }
+    : filter;
 
 export const buildQueryFilter = (filters: IFilter[]) => {
   // build the active (non search) filters

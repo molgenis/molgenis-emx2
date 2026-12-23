@@ -28,6 +28,7 @@ const props = defineProps<{
   loading: boolean;
   saturated?: boolean;
   hasCountError?: boolean;
+  inverted?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -84,6 +85,14 @@ const treeNodes = computed<ITreeNode[]>(() =>
   )
 );
 
+const textClass = computed(() =>
+  props.inverted ? "text-title-contrast" : "text-search-filter-group-title"
+);
+
+const messageClass = computed(() =>
+  props.inverted ? "!text-title-contrast" : "!text-search-filter-group-title"
+);
+
 /* --- nodeMap state machine --- */
 
 const nodeMap = ref({} as Record<string, ITreeNodeState>);
@@ -113,6 +122,7 @@ function buildNodeMap(nodes: ITreeNode[]) {
     nodeMap.value[node.name] = cloneToState(node);
   });
   autoExpandSmallTree();
+  expandToSelection();
 }
 
 function autoExpandSmallTree() {
@@ -122,6 +132,15 @@ function autoExpandSmallTree() {
       if (node.children && node.children.length > 0) {
         node.expanded = true;
       }
+    }
+  }
+}
+
+function expandToSelection() {
+  for (const name of treeSelection.value) {
+    const node = nodeMap.value[name];
+    if (node) {
+      getAllAncestors(node).forEach((ancestor) => (ancestor.expanded = true));
     }
   }
 }
@@ -403,13 +422,14 @@ function countedOptionToTreeNode(
     <TextNoResultsMessage
       v-else-if="options.length === 0"
       label="No options available given current filters"
-      class="!text-search-filter-group-title"
+      :class="messageClass"
     />
 
     <template v-else>
       <span
         v-if="saturated"
-        class="block text-body-sm text-search-filter-group-title italic mb-2"
+        class="block text-body-sm italic mb-2"
+        :class="textClass"
       >
         too many options, please search
       </span>
@@ -427,7 +447,7 @@ function countedOptionToTreeNode(
       <TextNoResultsMessage
         v-if="visibleOptions.length === 0"
         label="No options available given current filters"
-        class="!text-search-filter-group-title"
+        :class="messageClass"
       />
 
       <fieldset v-else :id="treeId">
@@ -438,6 +458,7 @@ function countedOptionToTreeNode(
           :id="treeId"
           :parentNode="virtualRootNode"
           :isRoot="true"
+          :inverted="inverted"
           :multiselect="true"
           @toggleSelect="toggleSelect"
           @toggleExpand="toggleExpand"
@@ -447,7 +468,12 @@ function countedOptionToTreeNode(
       <button
         v-if="showMoreButton"
         type="button"
-        class="text-body-sm text-search-filter-action hover:underline cursor-pointer mt-1"
+        class="text-body-sm hover:underline cursor-pointer mt-1"
+        :class="
+          inverted
+            ? 'text-search-filter-action-mobile'
+            : 'text-search-filter-action'
+        "
         @click="onShowMoreClick"
       >
         {{ showMoreLabel }}

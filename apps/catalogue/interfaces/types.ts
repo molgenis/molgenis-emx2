@@ -208,10 +208,11 @@ export interface GqlResp<T> {
 }
 export interface IOntologyRespItem {
   name: string;
+  label?: string;
   definition?: string;
   code?: string;
   order?: number;
-  parent: {
+  parent?: {
     name: string;
   };
 }
@@ -273,6 +274,8 @@ export interface IOntologyFilterConfig extends IFilterConfig {
   ontologySchema: string;
   filter?: Record<string, IFilter>;
   columnId?: string;
+  // ontology columns to count the options in, when these differ from the filterTable and columnId
+  facetPaths?: string[];
   refFields?: filterRefField;
   // optional function to build the filter based on the selected options
   // if empty the default builder will be used

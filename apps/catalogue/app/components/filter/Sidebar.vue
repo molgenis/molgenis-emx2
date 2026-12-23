@@ -3,6 +3,7 @@ import type {
   IFilter,
   IFilterCondition,
   IOntologyFilter,
+  IOntologyRespItem,
   IRefArrayFilter,
 } from "../../../interfaces/types";
 const props = withDefaults(
@@ -10,17 +11,54 @@ const props = withDefaults(
     title: string;
     filters: IFilter[];
     mobileDisplay?: boolean;
+    /** Shows the number of results per ontology option, and hides the options without results */
+    countedTable?: CountedTable;
   }>(),
   {
     mobileDisplay: false,
   }
 );
+import { computed } from "vue";
+import FilterFacet from "./Facet.vue";
 import FilterContainer from "./Container.vue";
 import FilterSearch from "../../../../tailwind-components/app/components/filter/Search.vue";
 import FilterOntology from "./Ontology.vue";
 import FilterList from "./List.vue";
+import { createFacetLoader } from "../../../../tailwind-components/app/utils/facetLoader";
+import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
+import { fetchOntology } from "../../composables/fetchOntology";
+import { buildFacetRequest, type CountedTable } from "../../utils/facetFilter";
 
 const emit = defineEmits(["update:filters"]);
+
+const loadFacet = createFacetLoader(fetchGraphql);
+
+const facetRequests = computed(() => {
+  const countedTable = props.countedTable;
+  if (!countedTable) return {};
+  return Object.fromEntries(
+    props.filters
+      .filter((filter) => filter.config.type === "ONTOLOGY")
+      .map((filter) => [
+        filter.id,
+        buildFacetRequest(
+          props.filters,
+          filter as IOntologyFilter,
+          countedTable
+        ),
+      ])
+  );
+});
+
+async function loadTerms(
+  tableId: string,
+  names: string[]
+): Promise<IOntologyRespItem[]> {
+  const response = await fetchOntology(tableId, {
+    filter: { name: { equals: names } },
+  });
+  return response.data[tableId] ?? [];
+}
 
 function handleFilerUpdate(filter: IFilter) {
   const index = props.filters.findIndex((f: IFilter) => f.id === filter.id);
@@ -68,6 +106,18 @@ function handleFilerUpdate(filter: IFilter) {
               handleFilerUpdate(filter);
             }
           "
+        />
+        <FilterFacet
+          v-else-if="
+            filter.config.type === 'ONTOLOGY' && facetRequests[filter.id]
+          "
+          :label="filter.config.label"
+          :request="facetRequests[filter.id]!"
+          :loadFacet="loadFacet"
+          :loadTerms="(names: string[]) => loadTerms((filter as IOntologyFilter).config.ontologyTableId, names)"
+          :mobileDisplay="mobileDisplay"
+          :modelValue="(filter as IOntologyFilter).conditions"
+          @update:modelValue="(value: IFilterCondition[]) => {(filter as IOntologyFilter).conditions = value; handleFilerUpdate(filter)}"
         />
         <FilterOntology
           v-else-if="filter.config.type === 'ONTOLOGY'"

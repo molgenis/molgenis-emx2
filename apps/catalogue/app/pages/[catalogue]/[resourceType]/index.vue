@@ -33,9 +33,11 @@ import {
   toPathQueryConditions,
 } from "../../../utils/filterUtils";
 import {
+  addClauses,
   buildQueryFilter,
-  mergeFilterAndClauses,
+  matchTerms,
 } from "../../../utils/buildQueryFilter";
+import type { CountedTable } from "../../../utils/facetFilter";
 import { computed, ref } from "vue";
 import { logError } from "../../../utils/errorLogger";
 import type { Crumb } from "../../../../../tailwind-components/types/types";
@@ -99,8 +101,6 @@ if (route.params.resourceType === "collections") {
       type: "ONTOLOGY",
       ontologyTableId: "ResourceTypes",
       ontologySchema: "CatalogueOntologies",
-      // @ts-ignore
-      filter: { tags: { equals: "collection" } },
       columnId: "type",
       initialCollapsed: true,
     },
@@ -174,6 +174,7 @@ pageFilterTemplate = pageFilterTemplate.concat([
       ontologyTableId: "AreasOfInformationCohorts",
       ontologySchema: "CatalogueOntologies",
       columnId: "areasOfInformation",
+      facetPaths: ["areasOfInformation", "collectionEvents.areasOfInformation"],
       buildFilterFunction: (
         filterBuilder: Record<string, Record<string, any>>,
         conditions: IFilterCondition[]
@@ -183,10 +184,10 @@ pageFilterTemplate = pageFilterTemplate.concat([
           ...(Array.isArray(filterBuilder._and) ? filterBuilder._and : []),
           {
             _or: [
-              { areasOfInformation: { equals: conditions } },
+              { areasOfInformation: matchTerms(conditions) },
               {
                 collectionEvents: {
-                  areasOfInformation: { equals: conditions },
+                  areasOfInformation: matchTerms(conditions),
                 },
               },
             ],
@@ -272,34 +273,32 @@ const query = computed(() => {
 
 const orderby = { acronym: "ASC" };
 
-const gqlFilter = computed(() => {
-  let result: any = {};
+const countedTable: CountedTable = {
+  schemaId: schema,
+  tableId: "Resources",
+  scope: getPageScope(),
+};
 
-  result = buildQueryFilter(filters.value);
+const gqlFilter = computed(() =>
+  addClauses(buildQueryFilter(filters.value), countedTable.scope)
+);
 
+function getPageScope(): Record<string, any>[] {
+  const scope = [];
   if (route.params.resourceType === "collections") {
-    result.mg_tableclass = { equals: `${schema}.Collections` };
+    scope.push({ mg_tableclass: { equals: `${schema}.Collections` } });
   } else if (route.params.resourceType === "networks") {
-    result = mergeFilterAndClauses(result, [
-      { mg_tableclass: { equals: `${schema}.Networks` } },
-      { mg_tableclass: { equals: `${schema}.Catalogues` } },
-    ]);
+    scope.push({
+      mg_tableclass: {
+        equals: [`${schema}.Networks`, `${schema}.Catalogues`],
+      },
+    });
   }
-
-  // add hard coded page specific filters
-  if ("all" === route.params.catalogue) {
-    return result;
-  } else {
-    return {
-      _and: [
-        result,
-        {
-          _or: getParentOrPartOfFilter(),
-        },
-      ],
-    };
+  if (route.params.catalogue !== "all") {
+    scope.push({ _or: getParentOrPartOfFilter() });
   }
-});
+  return scope;
+}
 
 function getParentOrPartOfFilter() {
   if (route.params.resourceType === "collections") {
@@ -390,6 +389,7 @@ const crumbs: Crumb[] = [
       <FilterSidebar
         title="Filters"
         :filters="filters"
+        :countedTable="countedTable"
         @update:filters="onFilterChange"
       />
     </template>
@@ -427,6 +427,7 @@ const crumbs: Crumb[] = [
                 <FilterSidebar
                   title="Filters"
                   :filters="filters"
+                  :countedTable="countedTable"
                   @update:filters="onFilterChange"
                   :mobileDisplay="true"
                 />
