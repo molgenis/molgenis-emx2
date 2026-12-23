@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.molgenis.emx2.Username;
@@ -35,6 +36,17 @@ abstract class LensApiTestBase extends ApiTestBase {
 
   static Map<String, Object> is(String key, Object value) {
     return Map.of("key", key, "type", "EQUALS", "system", "", "value", value);
+  }
+
+  static Map<String, Object> between(String key, Object min, Object max) {
+    Map<String, Object> range = new HashMap<>();
+    if (min != null) {
+      range.put("min", min);
+    }
+    if (max != null) {
+      range.put("max", max);
+    }
+    return Map.of("key", key, "type", "BETWEEN", "system", "", "value", range);
   }
 
   static Map<String, Object> and(Object... children) {

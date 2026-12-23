@@ -5,6 +5,8 @@ import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.not;
 import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.FilterBean.referencedBy;
+import static org.molgenis.emx2.FilterBean.yearsBetween;
+import static org.molgenis.emx2.Operator.BETWEEN;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Operator.IS_NULL;
 
@@ -34,12 +36,13 @@ final class LensQuery {
       new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
   private static final String OPERAND = "operand";
   private static final String FILTER_KEY = "filter key '";
+  private static final int QUOTED_LENGTH = 100;
 
   private sealed interface Node {}
 
   private record Group(Operator operator, List<Node> children) implements Node {}
 
-  private record Criterion(LensMapping.Key key, List<String> terms) implements Node {}
+  private record Criterion(LensMapping.Key key, List<LensMatch> matches) implements Node {}
 
   private final LensMapping mapping;
   private final Node root;
@@ -104,24 +107,58 @@ final class LensQuery {
   }
 
   private static Filter ownFilter(Criterion criterion) {
-    List<String> path = criterion.key().path();
-    Object[] present = criterion.terms().stream().filter(Objects::nonNull).toArray();
-    List<Filter> anyOf = new ArrayList<>();
-    if (present.length > 0) {
-      anyOf.add(along(path, EQUALS, present));
+    LensMapping.Key key = criterion.key();
+    List<String> terms = new ArrayList<>();
+    List<Object> rangeEnds = new ArrayList<>();
+    List<Filter> periods = new ArrayList<>();
+    List<Filter> variants = new ArrayList<>();
+    for (LensMatch match : criterion.matches()) {
+      switch (match) {
+        case LensMatch.Term term -> terms.add(term.value());
+        case LensRange range -> {
+          rangeEnds.add(range.from());
+          rangeEnds.add(range.to());
+        }
+        case LensMatch.Years years ->
+            periods.add(yearsBetween(key.path().getLast(), years.min(), years.max()));
+        case LensPosition position -> variants.add(position.filter(key.definition().columns()));
+      }
     }
-    if (present.length < criterion.terms().size()) {
-      anyOf.add(not(along(path, IS_NULL, false)));
+    List<Filter> anyOf = new ArrayList<>(termFilters(key.path(), terms));
+    if (!rangeEnds.isEmpty()) {
+      anyOf.add(along(key.path(), BETWEEN, rangeEnds.toArray()));
+    }
+    if (!periods.isEmpty()) {
+      anyOf.add(nested(key.path().subList(0, key.path().size() - 1), or(periods)));
+    }
+    if (!variants.isEmpty()) {
+      anyOf.add(nested(key.path(), or(variants)));
     }
     return anyOf.size() == 1 ? anyOf.getFirst() : or(anyOf);
   }
 
-  private static Filter along(List<String> path, Operator operator, Object... values) {
-    Filter filter = f(path.getLast(), operator, values);
-    for (int step = path.size() - 2; step >= 0; step--) {
-      filter = f(path.get(step), filter);
+  private static List<Filter> termFilters(List<String> path, List<String> terms) {
+    List<Filter> anyOf = new ArrayList<>();
+    Object[] present = terms.stream().filter(Objects::nonNull).toArray();
+    if (present.length > 0) {
+      anyOf.add(along(path, EQUALS, present));
     }
-    return filter;
+    if (present.length < terms.size()) {
+      anyOf.add(not(along(path, IS_NULL, false)));
+    }
+    return anyOf;
+  }
+
+  private static Filter along(List<String> path, Operator operator, Object... values) {
+    return nested(path.subList(0, path.size() - 1), f(path.getLast(), operator, values));
+  }
+
+  private static Filter nested(List<String> path, Filter filter) {
+    Filter outer = filter;
+    for (int step = path.size() - 1; step >= 0; step--) {
+      outer = f(path.get(step), outer);
+    }
+    return outer;
   }
 
   private static Node node(JsonNode json, LensMapping mapping) {
@@ -136,7 +173,8 @@ final class LensQuery {
         switch (operand) {
           case "AND" -> Operator.AND;
           case "OR" -> Operator.OR;
-          default -> throw new BadRequestResponse("Unsupported operand '" + operand + "'");
+          default ->
+              throw new BadRequestResponse("Unsupported operand '" + shortened(operand) + "'");
         };
     if (!json.path("children").isArray()) {
       throw new BadRequestResponse("A group needs an array 'children'");
@@ -155,8 +193,8 @@ final class LensQuery {
         byKey
             .computeIfAbsent(
                 criterion.key().name(), name -> new Criterion(criterion.key(), new ArrayList<>()))
-            .terms()
-            .addAll(criterion.terms());
+            .matches()
+            .addAll(criterion.matches());
       } else {
         merged.add(child);
       }
@@ -172,23 +210,37 @@ final class LensQuery {
     String name = json.get("key").asText();
     LensMapping.Key key = mapping.filters().get(name);
     if (key == null) {
-      throw new BadRequestResponse("unknown " + FILTER_KEY + name + "'");
-    }
-    if (key.definition().type() != null) {
-      throw new BadRequestResponse(
-          FILTER_KEY + name + "' of type " + key.definition().type() + " is not supported yet");
+      throw new BadRequestResponse("unknown " + FILTER_KEY + shortened(name) + "'");
     }
     String type = json.path("type").asText();
-    if (!EQUALS.name().equals(type)) {
-      throw new BadRequestResponse(
-          "Unsupported type '" + type + "' for " + FILTER_KEY + name + "'");
+    JsonNode value = json.path("value");
+    if (BETWEEN.name().equals(type)) {
+      return new Criterion(key, List.of(LensRange.parse(value, key)));
+    }
+    if (!EQUALS.name().equals(type) || key.kind() == LensMapping.Kind.AGE) {
+      throw unsupportedType(type, name);
+    }
+    return new Criterion(key, equalTo(key, codes(value, name)));
+  }
+
+  private static BadRequestResponse unsupportedType(String type, String name) {
+    return new BadRequestResponse(
+        "Unsupported type '" + shortened(type) + "' for " + FILTER_KEY + name + "'");
+  }
+
+  private static List<LensMatch> equalTo(LensMapping.Key key, List<String> codes) {
+    if (key.kind() == LensMapping.Kind.POSITION) {
+      return codes.stream().<LensMatch>map(code -> LensPosition.parse(code, key)).toList();
     }
     List<String> terms =
-        codes(json.path("value"), name).stream()
+        codes.stream()
             .flatMap(code -> key.values().getOrDefault(code, List.of(code)).stream())
             .toList();
+    if (key.kind() == LensMapping.Kind.PERIOD && terms.stream().anyMatch(Objects::nonNull)) {
+      throw unsupportedType(EQUALS.name(), key.name());
+    }
     terms.stream().filter(Objects::nonNull).forEach(term -> checkType(key, term));
-    return new Criterion(key, terms);
+    return terms.stream().<LensMatch>map(LensMatch.Term::new).toList();
   }
 
   private static List<String> codes(JsonNode value, String name) {
@@ -205,6 +257,14 @@ final class LensQuery {
     return items.stream().map(JsonNode::asText).toList();
   }
 
+  /** Text of the caller as an error message repeats it */
+  static String shortened(String text) {
+    if (text.codePointCount(0, text.length()) <= QUOTED_LENGTH) {
+      return text;
+    }
+    return text.substring(0, text.offsetByCodePoints(0, QUOTED_LENGTH)) + "...";
+  }
+
   private static void checkType(LensMapping.Key key, String term) {
     if (term.indexOf(0) >= 0) {
       throw new BadRequestResponse(
@@ -217,7 +277,7 @@ final class LensQuery {
     } catch (RuntimeException e) {
       logger.debug("Value of the wrong type", e);
       throw new BadRequestResponse(
-          "Value '" + term + "' of " + FILTER_KEY + key.name() + "' is not a " + type);
+          "Value '" + shortened(term) + "' of " + FILTER_KEY + key.name() + "' is not a " + type);
     }
   }
 }

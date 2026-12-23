@@ -208,6 +208,8 @@ class LensSchemaTest extends LensApiTestBase {
                 170,
                 "joined",
                 "2020-01-01",
+                "waited",
+                "P3Y",
                 "active",
                 true,
                 "homes.country",
@@ -310,6 +312,18 @@ class LensSchemaTest extends LensApiTestBase {
   }
 
   @Test
+  void keyColumnOfATableWithSubclassesIsOneColumn() {
+    configure(SCHEMA, "subject: { table: Persons, filters: { visit: { path: visits.nr } } }");
+    assertEquals(Map.of("subject", 1), answer(SCHEMA, viewer, is("visit", "v3")).get("totals"));
+  }
+
+  @Test
+  void periodColumnFiltersOnARangeOfYears() {
+    assertTotals(between("waited", 3, 3), 1, 3);
+    assertTotals(between("waited", 4, null), 0, 0);
+  }
+
+  @Test
   void rowIsWithoutAValueOnlyWhenNoRouteEndsInOne() {
     assertTotals(is("illness", "none"), 2, 2);
     assertTotals(is("illness", List.of("none", "cold")), 3, 4);
@@ -372,7 +386,7 @@ class LensSchemaTest extends LensApiTestBase {
 
   @Test
   void databaseFailureThatIsNoTimeOutDoesNotSayItTookTooLong() {
-    Response response = post(SCHEMA, viewer, json(is("waited", "P200000000Y")));
+    Response response = post(SCHEMA, viewer, json(is("joined", "+999999999-01-01")));
     assertRefused(response, 500, "could not count");
     assertFalse(response.asString().contains("too long"), response.asString());
     assertFalse(response.asString().toLowerCase().contains("select"), response.asString());
@@ -421,6 +435,15 @@ class LensSchemaTest extends LensApiTestBase {
   }
 
   @Test
+  void positionColumnInAnOntologySchemaNamesThatSchemaToACallerWithoutRole() {
+    configure(
+        SCHEMA,
+        "subject: { table: Persons, filters: { x: { path: guardian, type: position, columns: "
+            + "{ build: code, chromosome: sex, start: height, stop: height, ref: code, alt: code } } } }");
+    assertRefused(post(SCHEMA, signIn(WITHOUT_TERMS), json(is("x", "1:1"))), 403, TERMS_SCHEMA);
+  }
+
+  @Test
   void callerWithOnlyTableGrantsGetsAnAnswerForThoseTablesAndIsRefusedForOthers() {
     String session = signIn(SELECT_ONLY);
     assertRefused(post(SCHEMA, session, json(or())), 403, "Range");
@@ -452,7 +475,6 @@ class LensSchemaTest extends LensApiTestBase {
         "{\"key\":\"shoe size\",\"type\":\"EQUALS\",\"value\":\"1\"} | shoe size",
         "{\"key\":\"sex\",\"type\":\"LIKE\",\"value\":\"F\"} | LIKE",
         "{\"key\":\"height\",\"type\":\"BETWEEN\",\"value\":{\"min\":1}} | BETWEEN",
-        "{\"key\":\"years\",\"type\":\"EQUALS\",\"value\":\"1\"} | age",
         "{\"key\":\"sex\",\"type\":\"EQUALS\",\"value\":1} | sex",
         "{\"key\":\"sex\",\"type\":\"EQUALS\",\"value\":[]} | sex",
         "{\"key\":\"sex\",\"type\":\"EQUALS\",\"value\":[1]} | sex",
@@ -471,14 +493,6 @@ class LensSchemaTest extends LensApiTestBase {
   @Test
   void schemaWithoutMappingIsNotFound() {
     assertRefused(post(UNMAPPED, viewer, json(or())), 404, "lens_config");
-  }
-
-  @Test
-  void stratifierInGroupsOfYearsIsNotSupportedYet() {
-    configure(
-        SCHEMA,
-        "subject: { table: Persons, stratifiers: { joined: { path: joined, groupSize: 10 } } }");
-    assertRefused(post(SCHEMA, viewer, json(or())), 400, "joined", "groupSize");
   }
 
   @ParameterizedTest
@@ -506,7 +520,20 @@ class LensSchemaTest extends LensApiTestBase {
         "subject: { table: Persons, filters: { x: { path: sex }, x: { path: height } } } | Duplicate | x",
         "subject: { table: Persons, filters: { x: { path: . } } } | x | path '.'",
         "subject: { table: Persons, filters: { x: { path: visits.remark } } } | x | visits.remark",
-        "subject: { table: Persons, stratifiers: { x: { path: visits.remark } } } | x | visits.remark"
+        "subject: { table: Persons, stratifiers: { x: { path: visits.remark } } } | x | visits.remark",
+        "subject: { table: Persons, filters: { x: { path: height, type: shoe } } } | x | shoe",
+        "subject: { table: Persons, filters: { x: { path: height, type: age } } } | x | date",
+        "subject: { table: Persons, filters: { x: { path: height, type: position } } } | x | columns",
+        "subject: { table: Persons, filters: { x: { path: joined, columns: { ref: code } } } } | x | columns",
+        "subject: { table: Persons, stratifiers: { x: { path: joined, groupSize: 10 } } } | x | groupSize",
+        "subject: { table: Persons, stratifiers: { x: { path: waited, groupSize: 0 } } } | x | groupSize",
+        "subject: { table: Persons, stratifiers: { x: { path: joined, type: age, groupSize: -5 } } } | x | groupSize",
+        "subject: { table: Persons, filters: { x: { path: height, type: position, columns: { build: ward, chromosome: ward, start: nr, stop: nr, ref: ward, alt: ward } } } } | x | height",
+        "subject: { table: Persons, filters: { x: { path: guardian, type: position, columns: { build: code, chromosome: code, start: height, stop: height, ref: code, alt: shoe } } } } | x | shoe",
+        "subject: { table: Persons, filters: { x: { path: guardian, type: position, columns: { build: code, chromosome: code, start: code, stop: height, ref: code, alt: code } } } } | x | code",
+        "subject: { table: Persons, filters: { x: { path: guardian, type: position, columns: { build: code, chromosome: code, start: height, stop: height, ref: code } } } } | x | alt",
+        "subject: { table: Persons, stratifiers: { x: { path: guardian, type: position, columns: { build: code, chromosome: code, start: height, stop: height, ref: code, alt: code } } } } | x | stratifier",
+        "subject: { table: Persons, stratifiers: { x: { path: waited, groupSize: 2.5 } } } | lens_config | groupSize"
       })
   void wrongMappingNamesWhatIsWrong(String mapping, String key, String named) {
     configure(SCHEMA, mapping.replace("\\n", "\n"));
@@ -523,6 +550,17 @@ class LensSchemaTest extends LensApiTestBase {
     configure(SCHEMA, "subject: { table: " + yamlText + " }");
     assertRefused(post(SCHEMA, viewer, json(or())), 500, "unknown table");
     configure(SCHEMA, "subject: { table: Persons, filters: { x: { path: " + yamlText + " } } }");
+    assertRefused(post(SCHEMA, viewer, json(or())), 500, "unknown column");
+    configure(
+        SCHEMA,
+        "subject: { table: Persons, filters: { x: { path: sex, type: " + yamlText + " } } }");
+    assertRefused(post(SCHEMA, viewer, json(or())), 500, "unknown type");
+    configure(
+        SCHEMA,
+        "subject: { table: Persons, filters: { x: { path: guardian, type: position, columns: "
+            + "{ build: code, chromosome: "
+            + yamlText
+            + ", start: height, stop: height, ref: code, alt: code } } } }");
     assertRefused(post(SCHEMA, viewer, json(or())), 500, "unknown column");
     configure(
         SCHEMA,

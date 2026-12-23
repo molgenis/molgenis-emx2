@@ -17,9 +17,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
@@ -35,10 +37,23 @@ record LensMapping(
 
   static final String SETTING = "lens_config";
   private static final Logger logger = LoggerFactory.getLogger(LensMapping.class);
+  private static final Set<ColumnType> NAMES =
+      Set.of(ColumnType.STRING, ColumnType.TEXT, ColumnType.REF);
+  private static final Set<ColumnType> NUMBERS = Set.of(ColumnType.INT, ColumnType.LONG);
+  private static final Set<ColumnType> ALLELES = Set.of(ColumnType.STRING, ColumnType.TEXT);
+  private static final Map<String, Set<ColumnType>> POSITION_COLUMNS =
+      Map.of(
+          LensPosition.BUILD, NAMES,
+          LensPosition.CHROMOSOME, NAMES,
+          LensPosition.START, NUMBERS,
+          LensPosition.STOP, NUMBERS,
+          LensPosition.REF, ALLELES,
+          LensPosition.ALT, ALLELES);
   private static final ObjectMapper YAML =
       new ObjectMapper(new YAMLFactory())
           .enable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
-          .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+          .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+          .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
 
   record Block(
       String table,
@@ -51,6 +66,15 @@ record LensMapping(
     }
   }
 
+  /** What a filter of a key can ask for */
+  enum Kind {
+    VALUE,
+    DATE,
+    PERIOD,
+    AGE,
+    POSITION
+  }
+
   record Definition(
       String path,
       @Nullable String type,
@@ -58,7 +82,7 @@ record LensMapping(
       @Nullable Map<String, List<String>> values,
       @Nullable Integer groupSize) {}
 
-  /** A filter or stratifier, with the tables and the last column that its path reads */
+  /** A filter or stratifier, with the tables that it reads and the last column of its path */
   record Key(
       String name,
       String block,
@@ -66,7 +90,18 @@ record LensMapping(
       List<String> path,
       List<TableMetadata> tables,
       Column end,
-      Map<String, List<String>> values) {}
+      Map<String, List<String>> values,
+      Kind kind) {
+
+    /** The size of an age group, or null when the key does not count in years */
+    @Nullable
+    Integer yearsPerGroup() {
+      if (kind != Kind.AGE && kind != Kind.PERIOD) {
+        return null;
+      }
+      return requireNonNullElse(definition.groupSize(), 1);
+    }
+  }
 
   static LensMapping read(Schema schema) {
     Map<String, Block> blocks = parse(schema);
@@ -95,10 +130,14 @@ record LensMapping(
           block
               .stratifiers()
               .forEach(
-                  (key, definition) ->
-                      add(
-                          stratifiers,
-                          resolve(key, name, table, definition, valuesOf(block, key, definition))));
+                  (key, definition) -> {
+                    Key stratifier =
+                        resolve(key, name, table, definition, valuesOf(block, key, definition));
+                    if (stratifier.kind() == Kind.POSITION) {
+                      throw wrong("key '" + key + "': a position cannot be a stratifier");
+                    }
+                    add(stratifiers, stratifier);
+                  });
         });
     return new LensMapping(blocks, patientBlock, filters, stratifiers);
   }
@@ -212,19 +251,90 @@ record LensMapping(
         current = refTable(column);
         tables.add(current);
       }
-      column = current.getColumnByNameIncludingSubclasses(step);
-      if (column == null) {
-        throw wrong(where + "unknown column '" + step + "'");
-      }
-      if (isDeclaredBySeveralTables(current, step)) {
-        throw wrong(where + "more than one table has a column '" + step + "'");
-      }
+      column = column(current, step, where);
       tables.add(column.getTable());
     }
-    if (definition.type() == null && !hasSingleValue(column)) {
+    Kind kind = kind(definition, column, where);
+    if (kind == Kind.POSITION) {
+      checkPositionColumns(definition, column, tables, where);
+    } else if (definition.columns() != null) {
+      throw wrong(where + "only the type position has 'columns'");
+    } else if (!hasSingleValue(column)) {
       throw wrong(where + "does not end in a column with a single value");
     }
-    return new Key(name, block, definition, path, tables, column, terms);
+    checkGroupSize(definition, kind, where);
+    return new Key(name, block, definition, path, tables, column, terms, kind);
+  }
+
+  private static Column column(TableMetadata table, String name, String where) {
+    Column column = table.getColumnByNameIncludingSubclasses(name);
+    if (column == null) {
+      throw wrong(where + "unknown column '" + name + "'");
+    }
+    if (table.getColumn(name) == null && isDeclaredBySeveralTables(table, name)) {
+      throw wrong(where + "more than one table has a column '" + name + "'");
+    }
+    return column;
+  }
+
+  private static Kind kind(Definition definition, Column column, String where) {
+    ColumnType type = column.getColumnType().getBaseType();
+    boolean isDate = type == ColumnType.DATE || type == ColumnType.DATE_ARRAY;
+    if (definition.type() == null) {
+      if (isDate) {
+        return Kind.DATE;
+      }
+      boolean isPeriod = type == ColumnType.PERIOD || type == ColumnType.PERIOD_ARRAY;
+      return isPeriod ? Kind.PERIOD : Kind.VALUE;
+    }
+    return switch (definition.type()) {
+      case "age" -> {
+        if (!isDate) {
+          throw wrong(where + "the type age needs a date column");
+        }
+        yield Kind.AGE;
+      }
+      case "position" -> Kind.POSITION;
+      default -> throw wrong(where + "unknown type '" + definition.type() + "'");
+    };
+  }
+
+  private static void checkGroupSize(Definition definition, Kind kind, String where) {
+    Integer groupSize = definition.groupSize();
+    if (groupSize == null) {
+      return;
+    }
+    if (kind != Kind.AGE && kind != Kind.PERIOD) {
+      throw wrong(where + "groupSize needs a period column or the type age");
+    }
+    if (groupSize < 1) {
+      throw wrong(where + "groupSize must be 1 or more");
+    }
+  }
+
+  private static void checkPositionColumns(
+      Definition definition, Column end, List<TableMetadata> tables, String where) {
+    Map<String, String> columns = requireNonNullElse(definition.columns(), Map.of());
+    if (!columns.keySet().equals(POSITION_COLUMNS.keySet())) {
+      throw wrong(where + "the type position needs 'columns' " + POSITION_COLUMNS.keySet());
+    }
+    if (!end.isReference() || end.isOntology()) {
+      throw wrong(where + "the type position needs a path that ends at a table of variants");
+    }
+    TableMetadata variants = refTable(end);
+    tables.add(variants);
+    POSITION_COLUMNS.forEach(
+        (part, types) -> {
+          Column column = column(variants, columns.get(part), where);
+          if (column.isReference()) {
+            refTable(column);
+          }
+          if (!types.contains(column.getColumnType().getBaseType())) {
+            throw wrong(
+                where + "column '" + column.getName() + "' of '" + part + "' is not " + types);
+          }
+          tables.add(column.getTable());
+        });
   }
 
   private static boolean isDeclaredBySeveralTables(TableMetadata table, String columnName) {

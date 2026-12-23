@@ -27,6 +27,7 @@ import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Privileges;
+import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.TableType;
@@ -374,6 +376,36 @@ class TestCountDistinct {
     assertAll(
         () -> assertEquals(3, count(PATIENTS, fluOrCold)),
         () -> assertEquals(Map.of(FLU, 3, COLD, 1), countPer(PATIENTS, DIAGNOSIS_PATH)));
+  }
+
+  @Test
+  void keepsNoPreparedPlanOnTheConnectionForTheNextValueList() {
+    List<Integer> found = new ArrayList<>();
+    database.tx(
+        inOneConnection -> {
+          Query query =
+              inOneConnection
+                  .getSchema(SCHEMA_NAME)
+                  .query(PATIENTS)
+                  .where(f(GENDER, EQUALS, FEMALE, MALE));
+          // the driver prepares a statement on the server from its fifth execution
+          for (int run = 0; run < 10; run++) {
+            found.add(query.countDistinct(COUNT));
+            found.add(
+                query
+                    .countDistinctPer(new CountGroup(List.of(GENDER), Map.of(), null), COUNT)
+                    .size());
+          }
+          found.add(
+              ((SqlDatabase) inOneConnection)
+                  .getJooq()
+                  .fetch(
+                      "select statement from pg_prepared_statements where statement like ?",
+                      "%count_rows%")
+                  .size());
+        });
+    assertEquals(List.of(14, 2), found.subList(0, 2));
+    assertEquals(0, found.getLast());
   }
 
   @Test

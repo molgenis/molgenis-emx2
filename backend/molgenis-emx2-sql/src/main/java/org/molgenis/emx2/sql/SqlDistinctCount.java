@@ -3,6 +3,7 @@ package org.molgenis.emx2.sql;
 import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.*;
 
+import java.sql.SQLException;
 import java.util.*;
 import java.util.Comparator;
 import java.util.function.BinaryOperator;
@@ -13,6 +14,7 @@ import org.jooq.conf.ParamType;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.SQLDataType;
 import org.molgenis.emx2.*;
+import org.postgresql.PGStatement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,6 +35,10 @@ final class SqlDistinctCount {
 
   private static final Logger logger = LoggerFactory.getLogger(SqlDistinctCount.class);
 
+  // every value list is one array, so one SQL text: a prepared plan would be reused for any length
+  private static final ExecuteListener NEVER_PREPARED_ON_SERVER =
+      ExecuteListener.onPrepareEnd(SqlDistinctCount::keepUnprepared);
+
   private final SqlQuery query;
   private final SqlSchemaMetadata schema;
 
@@ -46,12 +52,8 @@ final class SqlDistinctCount {
     Field<Integer> count = SqlQuery.getCountField(lowestLevel(atMost, List.of(table)));
     List<SelectFieldOrAsterisk> keys = List.copyOf(table.getPrimaryKeyFields());
     try {
-      return table
-          .getJooq()
-          .select(count)
-          .from(filteredRows(table, keys).asTable(COUNT_ROWS))
-          .fetchOne()
-          .value1();
+      return plannedForItsValues(table)
+          .fetchValue(select(count).from(filteredRows(table, keys).asTable(COUNT_ROWS)));
     } catch (DataAccessException e) {
       throw new SqlMolgenisException(SqlQuery.QUERY_FAILED, e);
     }
@@ -64,11 +66,25 @@ final class SqlDistinctCount {
     }
     Map<String, Integer> result = new LinkedHashMap<>();
     try {
-      counts.forEach(found -> result.put(found.value1(), found.value2()));
+      plannedForItsValues(queriedTable())
+          .fetch(counts)
+          .forEach(found -> result.put(found.value1(), found.value2()));
     } catch (DataAccessException e) {
       throw new SqlMolgenisException(SqlQuery.QUERY_FAILED, e);
     }
     return result;
+  }
+
+  private static DSLContext plannedForItsValues(SqlTableMetadata table) {
+    return table.getJooq().configuration().deriveAppending(NEVER_PREPARED_ON_SERVER).dsl();
+  }
+
+  private static void keepUnprepared(ExecuteContext context) {
+    try {
+      context.statement().unwrap(PGStatement.class).setPrepareThreshold(0);
+    } catch (SQLException e) {
+      throw new MolgenisException(SqlQuery.QUERY_FAILED + "cannot configure the statement", e);
+    }
   }
 
   Select<Record2<String, Integer>> countPerQuery(CountGroup group, AggregateLevel atMost) {
@@ -243,12 +259,9 @@ final class SqlDistinctCount {
               + " in groups of years");
     }
     Field<Integer> years =
-        field(
-            isPeriod
-                ? "extract(year from age(timestamp '2001-01-01' + {0}, timestamp '2001-01-01'))::int"
-                : "extract(year from age(current_date, {0}))::int",
-            Integer.class,
-            value);
+        isPeriod
+            ? SqlQuery.completedYears(value)
+            : field("extract(year from age(current_date, {0}))::int", Integer.class, value);
     return years.div(inline(yearsPerGroup)).mul(inline(yearsPerGroup)).cast(SQLDataType.VARCHAR);
   }
 

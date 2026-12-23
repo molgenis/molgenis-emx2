@@ -37,6 +37,10 @@ public class FilterBean implements Filter {
     return new NotFilter(filters);
   }
 
+  public static Filter yearsBetween(String column, Integer min, Integer max) {
+    return new YearsBetweenFilter(column, min, max);
+  }
+
   public static Filter f(String columnName, Filter... filters) {
     return new FilterBean(columnName, filters);
   }

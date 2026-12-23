@@ -4,7 +4,6 @@ import static org.molgenis.emx2.web.MolgenisWebservice.SCHEMA;
 import static org.molgenis.emx2.web.MolgenisWebservice.getSchema;
 
 import io.javalin.Javalin;
-import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import io.javalin.http.ForbiddenResponse;
 import io.javalin.http.InternalServerErrorResponse;
@@ -48,7 +47,6 @@ public final class LensApi {
       throw forbidden(ctx.pathParam(SCHEMA));
     }
     LensMapping mapping = LensMapping.read(schema);
-    mapping.stratifiers().values().forEach(LensApi::checkSupported);
     LensQuery query = LensQuery.parse(ctx.body(), mapping);
     AggregateLevel level = lowestLevel(schema, mapping, query);
     try {
@@ -62,13 +60,6 @@ public final class LensApi {
 
   private static boolean isTimeOut(MolgenisException exception) {
     return String.valueOf(exception.getMessage()).contains("due to timeout");
-  }
-
-  private static void checkSupported(LensMapping.Key stratifier) {
-    if (stratifier.definition().type() != null || stratifier.definition().groupSize() != null) {
-      throw new BadRequestResponse(
-          "Stratifier '" + stratifier.name() + "': type and groupSize are not supported yet");
-    }
   }
 
   private static AggregateLevel lowestLevel(Schema schema, LensMapping mapping, LensQuery query) {
@@ -132,7 +123,7 @@ public final class LensApi {
     stratifier
         .values()
         .forEach((code, terms) -> terms.forEach(term -> codes.putIfAbsent(term, code)));
-    return new CountGroup(stratifier.path(), codes, null);
+    return new CountGroup(stratifier.path(), codes, stratifier.yearsPerGroup());
   }
 
   /**

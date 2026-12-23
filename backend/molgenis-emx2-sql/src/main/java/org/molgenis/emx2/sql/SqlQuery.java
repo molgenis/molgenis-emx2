@@ -491,6 +491,8 @@ public class SqlQuery extends QueryBean {
               referencedByCondition(table, table.getPrimaryKeyFields(), referencedBy, subAlias));
         } else if (f instanceof NotFilter not) {
           conditions.add(notCondition(table, table.getPrimaryKeyFields(), not, subAlias));
+        } else if (f instanceof YearsBetweenFilter years) {
+          conditions.add(yearsBetweenCondition(table, subAlias, years));
         } else if (f.getOperator() != null) {
           conditions.add(
               jsonFilterQueryConditions(table, column, tableAlias, subAlias, searchTerms, f));
@@ -1224,6 +1226,9 @@ public class SqlQuery extends QueryBean {
     if (filters instanceof NotFilter not) {
       return notCondition((SqlTableMetadata) table, aliasedKey(table, tableAlias), not, NEGATED);
     }
+    if (filters instanceof YearsBetweenFilter years) {
+      return yearsBetweenCondition(table, tableAlias, years);
+    }
     List<Condition> conditions = new ArrayList<>();
     if (OR.equals(filters.getOperator())) {
       conditions.add(
@@ -1275,6 +1280,36 @@ public class SqlQuery extends QueryBean {
       }
     }
     return conditions.isEmpty() ? null : and(conditions);
+  }
+
+  private Condition yearsBetweenCondition(
+      TableMetadata table, String tableAlias, YearsBetweenFilter filter) {
+    Column column = getColumnByName(table, filter.getColumn());
+    ColumnType type = column.getColumnType().getBaseType();
+    if (type != ColumnType.PERIOD && type != ColumnType.PERIOD_ARRAY) {
+      throw new MolgenisException(
+          QUERY_FAILED + "yearsBetween needs a period column, not " + column.getName());
+    }
+    Name columnName = name(alias(tableAlias), column.getName());
+    Field<Integer> years =
+        completedYears(column.isArray() ? field(name("years_element", "v")) : field(columnName));
+    Condition inRange =
+        and(
+            years.isNotNull(),
+            filter.getMin() == null ? noCondition() : years.ge(filter.getMin()),
+            filter.getMax() == null ? noCondition() : years.le(filter.getMax()));
+    if (!column.isArray()) {
+      return inRange;
+    }
+    return condition(
+        "exists (select 1 from unnest({0}) as years_element(v) where {1})", columnName, inRange);
+  }
+
+  /** Counted from 1 January 2001, so that a period in days gives one number everywhere */
+  static Field<Integer> completedYears(Field<?> period) {
+    return field(
+        "extract(year from age(timestamp '2001-01-01' + {0}, timestamp '2001-01-01'))::int",
+        Integer.class, period);
   }
 
   private Condition whereColumnOperator(
