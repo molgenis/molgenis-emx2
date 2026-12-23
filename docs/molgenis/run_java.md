@@ -78,6 +78,7 @@ A [cube](dev_graphql.md#cube-count-rows-per-group) reads a lot of data, so MOLGE
 | `work_mem` | `64MB`, from `MOLGENIS_CUBE_WORK_MEM_MB` | With 4 MB, some cubes took twice as long. More than 64 MB did not help in our measurements |
 | `max_parallel_workers_per_gather` | `4`, or `2` for a cube with subtotals | Uses more cores for one cube |
 | `parallel_tuple_cost` | `0.01` | Without it, 4 workers made one of our cubes 3 times slower |
+| `parallel_setup_cost` | `10000` | With the default of 1000, a small step can take the workers, and the largest step then runs in one process. We chose the value on tables of up to 15 million rows |
 | `enable_sort` | `off` | PostgreSQL then groups in memory where it can, and does not sort first |
 | `enable_mergejoin` | `off` | A merge join needs sorted rows, and with a composite key PostgreSQL sometimes matches on its first column only |
 | `enable_nestloop` | `off`, except for a cube that counts once per set of links | With a filter, PostgreSQL often expects too few rows and then looks them up one by one |

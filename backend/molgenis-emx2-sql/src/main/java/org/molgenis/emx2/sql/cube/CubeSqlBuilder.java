@@ -226,10 +226,12 @@ class CubeSqlBuilder {
   private Select<Record> aggregatesSelect(SelectedTable aggregated) {
     List<CubeColumn> columns = new ArrayList<>(base.groupingColumns());
     columns.addAll(aggregated.aggregateColumns());
+    List<Field<?>> distinct = aliasedFields(base, columns);
     Table<?> rows =
-        selectDistinct(aliasedFields(base, columns))
+        select(distinct)
             .from(joinedRows(base, new Part(aggregated, false)))
             .where(fieldSeenFrom(base, aggregated.rowKey().getFirst()).isNotNull())
+            .groupBy(positionsOf(distinct))
             .asTable(countedRows);
 
     List<Field<?>> grouping = fieldsFrom(countedRows, base.groupingColumns());
@@ -344,16 +346,19 @@ class CubeSqlBuilder {
     List<PartialAggregate> partials =
         part.aggregated() == null ? partialAggregatesFrom(list) : List.of();
     Condition isBelowFilteredRows = filteredRows.isBelowFilteredRows(list);
-    if (partials.isEmpty()) {
-      return selectDistinct(fields).from(rows).where(isBelowFilteredRows);
-    }
-    List<Field<?>> positions = new ArrayList<>();
-    fields.forEach(field -> positions.add(inline(positions.size() + 1)));
+    List<Field<?>> positions = positionsOf(fields);
     for (PartialAggregate partial : partials) {
       SelectedTable listBelow = list.firstListTableOnPathTo(partial.table());
       fields.addAll(listBelow == null ? partial.ofRows() : partial.addedUpFrom(listBelow.alias()));
     }
     return select(fields).from(rows).where(isBelowFilteredRows).groupBy(positions);
+  }
+
+  /** For "group by", because "select distinct" can be very slow with parallel workers. */
+  private static List<Field<?>> positionsOf(List<Field<?>> fields) {
+    List<Field<?>> result = new ArrayList<>();
+    fields.forEach(field -> result.add(inline(result.size() + 1)));
+    return result;
   }
 
   private List<Field<?>> parentKeyFields(SelectedTable list) {

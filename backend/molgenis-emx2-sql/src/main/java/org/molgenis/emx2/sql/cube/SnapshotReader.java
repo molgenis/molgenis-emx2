@@ -117,7 +117,8 @@ class SnapshotReader {
     jooq.execute(
         "set local work_mem = {0}; set local enable_sort = off; set local enable_mergejoin = off;"
             // the lower cost goes with the workers: more workers at the default cost are slower
-            + " set local max_parallel_workers_per_gather = {1}; set local parallel_tuple_cost = 0.01",
+            + " set local max_parallel_workers_per_gather = {1}; set local parallel_tuple_cost = 0.01;"
+            + " set local parallel_setup_cost = 10000",
         inline(CubeLimits.workMemoryInMb() + "MB"), inline(workers));
   }
 }
