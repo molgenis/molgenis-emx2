@@ -1504,10 +1504,10 @@ public class SqlQuery extends QueryBean {
             .in(
                 getRefBackSelect(columnDefinition)
                     .where(
-                        condition(
-                            ANY_SQL,
+                        isAnyOf(
                             field(name(columnDefinition.getRefTable().getPrimaryKeys().get(0))),
-                            getTypedValue(values, columnDefinition.getPrimitiveColumnType()))));
+                            (Object[])
+                                getTypedValue(values, columnDefinition.getPrimitiveColumnType()))));
       } else {
         return row(columnDefinition.getTable().getPrimaryKeyFields())
             .in(
@@ -1522,8 +1522,15 @@ public class SqlQuery extends QueryBean {
     } else if (type.isArray()) {
       return condition("{0} && {1}", field(columnName), values);
     } else {
-      return condition(ANY_SQL, field(columnName), values);
+      return isAnyOf(field(columnName), values);
     }
+  }
+
+  private static Condition isAnyOf(Field<?> field, Object[] values) {
+    // PostgreSQL estimates the rows of "= value" much better than those of "= ANY (one value)"
+    return values.length == 1
+        ? condition("{0} = {1}", field, value(values[0]))
+        : condition(ANY_SQL, field, values);
   }
 
   private static @NotNull Condition whereColumnContainsAll(
