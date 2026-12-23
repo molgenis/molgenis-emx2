@@ -156,7 +156,13 @@ class CubeSqlBuilder {
   }
 
   private Select<Record> countPerSetSelect() {
-    Table<?> counts = groupsSelect(Part.ONE_SET, noCondition()).asTable(countedRows);
+    // offset 0 keeps the lookup apart, or PostgreSQL may run it once per variable
+    Table<?> counts =
+        select(asterisk())
+            .from(sets.distinctSets())
+            .crossJoin(lateral(groupsSelect(Part.ONE_SET, noCondition()).asTable(countedRows)))
+            .offset(inline(0))
+            .asTable(countedRows);
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
       Name source = sets.hasColumn(column) ? sets.alias() : countedRows;
@@ -166,11 +172,7 @@ class CubeSqlBuilder {
         .forEach(aggregate -> fields.add(field(countedRows.append(aggregate.alias()))));
     partialAggregates.forEach(
         partial -> fields.add(field(countedRows.append(partial.aggregate().alias()))));
-    return select(fields)
-        .from(sets.distinctSets())
-        .crossJoin(lateral(counts))
-        .join(table(sets.alias()))
-        .on(sets.isSameSet());
+    return select(fields).from(counts).join(table(sets.alias())).on(sets.sameSet(countedRows));
   }
 
   private Select<Record> groupsSelect(Part part, Condition condition) {
@@ -256,7 +258,7 @@ class CubeSqlBuilder {
     if (base.firstListTableOnPathTo(sets.listTable()) == sets.listTable()) {
       return filteredRows(base);
     }
-    // offset 0 makes PostgreSQL read the base table once, not look up each row again for every set
+    // offset 0 stops PostgreSQL from looking up base rows one by one when it expects too few
     return select(asterisk()).from(filteredRows(base)).offset(inline(0)).asTable(base.alias());
   }
 

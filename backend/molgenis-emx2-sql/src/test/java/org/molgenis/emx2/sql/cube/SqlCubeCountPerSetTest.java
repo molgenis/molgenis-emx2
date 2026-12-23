@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.jooq.impl.DSL.name;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.INT;
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Select;
 import org.jooq.conf.ParamType;
@@ -51,9 +53,11 @@ class SqlCubeCountPerSetTest {
     schema.create(
         table(PATIENTS, column(ID).setPkey()),
         table(INSTRUMENTS, column(ID).setPkey()),
+        table("Topics", column(ID).setPkey()),
         table(
             VARIABLES,
             column(ID).setPkey(),
+            column("topic").setType(REF).setRefTable("Topics"),
             column("instruments").setType(REF_ARRAY).setRefTable(INSTRUMENTS)),
         table(
             RECORDS,
@@ -72,11 +76,15 @@ class SqlCubeCountPerSetTest {
 
     schema.getTable(PATIENTS).insert(row(ID, "P1"), row(ID, "P2"), row(ID, "P3"), row(ID, "P4"));
     schema.getTable(INSTRUMENTS).insert(row(ID, "i1"), row(ID, "i2"), row(ID, "unused"));
+    schema.getTable("Topics").insert(row(ID, "A"), row(ID, "B"));
     List<Row> variables = new ArrayList<>();
     for (int i = 0; i < VARIABLES_PER_SET; i++) {
-      variables.add(row(ID, "a%02d".formatted(i), "instruments", new String[] {"i1"}));
-      variables.add(row(ID, "b%02d".formatted(i), "instruments", new String[] {"i1", "i2"}));
-      variables.add(row(ID, "c%02d".formatted(i), "instruments", new String[] {"i2", "i1"}));
+      variables.add(
+          row(ID, "a%02d".formatted(i), "topic", "A", "instruments", new String[] {"i1"}));
+      variables.add(
+          row(ID, "b%02d".formatted(i), "topic", "B", "instruments", new String[] {"i1", "i2"}));
+      variables.add(
+          row(ID, "c%02d".formatted(i), "topic", "B", "instruments", new String[] {"i2", "i1"}));
     }
     schema.getTable(VARIABLES).insert(variables);
     schema
@@ -88,6 +96,52 @@ class SqlCubeCountPerSetTest {
             row(ID, "r4", "patient", "P2", "instrument", "i2", "score", null),
             row(ID, "r5", "patient", "P2", "instrument", "unused", "score", 5),
             row(ID, "r6", "patient", "P3", "score", 7));
+    createCompositeKeys();
+    analyze(PATIENTS, INSTRUMENTS, VARIABLES, RECORDS);
+  }
+
+  private static void createCompositeKeys() {
+    schema.create(
+        table("Sites", column("region").setPkey(), column("nr").setType(INT).setPkey()),
+        table(
+            "Studies",
+            column(ID).setPkey(),
+            column("sites").setType(REF_ARRAY).setRefTable("Sites")),
+        table("Visits", column(ID).setPkey(), column("site").setType(REF).setRefTable("Sites")));
+    schema
+        .getTable("Sites")
+        .getMetadata()
+        .add(column("studies").setType(REFBACK).setRefTable("Studies").setRefBack("sites"));
+    schema
+        .getTable("Sites")
+        .insert(
+            row("region", "x", "nr", 1),
+            row("region", "x", "nr", 2),
+            row("region", "y", "nr", 1),
+            row("region", "y", "nr", 2));
+    String[] regions = {"x", "y"};
+    schema
+        .getTable("Studies")
+        .insert(
+            row(ID, "S1", "sites.region", regions, "sites.nr", new Integer[] {2, 1}),
+            row(ID, "S2", "sites.region", regions, "sites.nr", new Integer[] {1, 2}));
+    schema
+        .getTable("Visits")
+        .insert(
+            row(ID, "v1", "site.region", "x", "site.nr", 2),
+            row(ID, "v2", "site.region", "y", "site.nr", 1),
+            row(ID, "v3", "site.region", "x", "site.nr", 1),
+            row(ID, "v4"));
+  }
+
+  private static void analyze(String... tables) {
+    for (String table : tables) {
+      jooq().execute("analyze {0}", name(SCHEMA_NAME, table));
+    }
+  }
+
+  private static DSLContext jooq() {
+    return ((SqlDatabase) schema.getDatabase()).getJooq();
   }
 
   private static List<String> groups(String table, SelectColumn... columns) throws IOException {
@@ -110,8 +164,7 @@ class SqlCubeCountPerSetTest {
     cube.select(s(COUNT), s("records", INSTRUMENT_WITH_VARIABLES));
     Select<Record> statement = cube.cubeSelect();
     String plan =
-        ((SqlDatabase) schema.getDatabase())
-            .getJooq()
+        jooq()
             .fetchSingle("explain (analyze, format json) " + statement.getSQL(ParamType.INLINED))
             .get(0, String.class);
     List<Integer> runs = new ArrayList<>();
@@ -164,5 +217,42 @@ class SqlCubeCountPerSetTest {
             "{\"_count\":1,\"_sum\":{\"score\":5},\"instrument\":{\"variables\":null}}",
             "{\"_count\":1,\"_sum\":{\"score\":7},\"instrument\":null}"),
         found);
+  }
+
+  @Test
+  void setsOfLinksWithACompositeKey_keepTheKeysOfALinkTogether() {
+    assertEquals(
+        "{\"Visits_cube\":["
+            + "{\"_count\":2,\"site\":{\"studies\":{\"id\":\"S1\"}}},"
+            + "{\"_count\":1,\"site\":{\"studies\":{\"id\":\"S2\"}}},"
+            + "{\"_count\":1,\"site\":null}]}",
+        schema.cube("Visits").select(s(COUNT), s("site", s("studies", s(ID)))).retrieveJSON());
+  }
+
+  @Test
+  void aDimensionBelowTheListBehindARef_countsPerValue() {
+    assertEquals(
+        "{\"Patients_cube\":["
+            + "{\"_count\":1,\"records\":{\"instrument\":{\"variables\":{\"topic\":{\"id\":\"A\"}}}}},"
+            + "{\"_count\":2,\"records\":{\"instrument\":{\"variables\":{\"topic\":{\"id\":\"B\"}}}}},"
+            + "{\"_count\":1,\"records\":{\"instrument\":{\"variables\":null}}},"
+            + "{\"_count\":1,\"records\":{\"instrument\":null}},"
+            + "{\"_count\":1,\"records\":null}]}",
+        schema
+            .cube(PATIENTS)
+            .select(s(COUNT), s("records", s("instrument", s("variables", s("topic", s(ID))))))
+            .retrieveJSON());
+  }
+
+  @Test
+  void aCountOfTheRefRowsNextToTheirList_countsEachRefRowOnce() throws IOException {
+    assertEquals(
+        List.of(
+            "{\"_count\":1,\"instrument\":{\"_count\":1,\"variables\":{\"id\":\"a00\"}}}",
+            "{\"_count\":4,\"instrument\":{\"_count\":2,\"variables\":{\"id\":\"b00\"}}}",
+            "{\"_count\":4,\"instrument\":{\"_count\":2,\"variables\":{\"id\":\"c00\"}}}",
+            "{\"_count\":1,\"instrument\":{\"_count\":1,\"variables\":null}}",
+            "{\"_count\":1,\"instrument\":null}"),
+        groups(RECORDS, s(COUNT), s("instrument", s(COUNT), s("variables", s(ID)))));
   }
 }

@@ -26,7 +26,7 @@ record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name set
   @Nullable
   static SelectedTable firstListBehindARef(SelectedTable base) {
     return base.withLinkedTables().stream()
-        .filter(table -> table.isList() && table.hasDimensions())
+        .filter(SelectedTable::isList)
         .filter(table -> !table.parent().isBase() && !table.parent().isList())
         .findFirst()
         .orElse(null);
@@ -56,8 +56,8 @@ record SetsOfLinks(SelectedTable listTable, Name alias, Name setNumber, Name set
     return selectDistinct(fields).from(table(alias)).asTable(sets);
   }
 
-  Condition isSameSet() {
-    return field(alias.append(setNumber)).eq(field(sets.append(setNumber)));
+  Condition sameSet(Name countedRows) {
+    return field(alias.append(setNumber)).eq(field(countedRows.append(setNumber)));
   }
 
   Table<?> linksOfOneSet() {
