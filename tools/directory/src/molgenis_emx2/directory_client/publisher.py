@@ -133,6 +133,11 @@ class Publisher:
                     state.report.add_node_warnings(Node.of(code), [warning])
 
     async def _withdraw_rows(self, staging_table: Table, state: PublishingState):
+        """
+        Sets the 'withdrawn' attribute to True for rows which have been deleted
+        from the staging area. Identifies deleted rows in other tables which
+        link to these rows and prevents deletion of those.
+        """
         data_to_withdraw = []
         deleted_ids = state.deleted_ids[staging_table.type]
         # TODO: when CSV update mode is implemented in pyclient, use that instead of updownload
@@ -145,6 +150,22 @@ class Publisher:
             )[0]
             row_to_withdraw["withdrawn"] = True
             data_to_withdraw.append(row_to_withdraw)
+            # Prevent deletion of rows linked to withdrawn rows
+            values_to_check = [
+                x for v in row_to_withdraw.values() for x in (v if isinstance(v, list) else [v])
+            ]
+            for table in state.data_to_publish.import_order:
+                if "withdrawn" not in table.meta.attributes:
+                    ids_to_check = state.deleted_ids[table.type].copy()
+                    for id_to_check in ids_to_check:
+                        if id_to_check in values_to_check:
+                            warning = DirectoryWarning(
+                                f" Preventing the deletion of {table.meta.table_name} row"
+                                f" {id_to_check}; it is referenced from "
+                                f"{staging_table.meta.table_name} row {row_to_withdraw['id']}."
+                            )
+                            self.printer.print_warning(warning)
+                            state.deleted_ids[table.type].remove(id_to_check)
         try:
             self.session.save_table(
                 schema=self.session.directory_schema,
