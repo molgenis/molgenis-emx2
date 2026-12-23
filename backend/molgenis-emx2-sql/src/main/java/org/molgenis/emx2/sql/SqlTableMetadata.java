@@ -139,6 +139,12 @@ class SqlTableMetadata extends TableMetadata {
     // get references pointing to 'me'
     List<Column> refColumns =
         MetadataUtils.getReferencesToTable(tm.getJooq(), schemaName, tableName);
+    List<Column> incomingRefs =
+        refColumns.stream()
+            .filter(ref -> ref.isRef() || ref.isRefArray())
+            .filter(ref -> !isColumnOf(ref, schemaName, tableName))
+            .toList();
+    incomingRefs.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
 
     // get refbacks pointing to 'me'
     List<Column> refbackColumns =
@@ -175,7 +181,47 @@ class SqlTableMetadata extends TableMetadata {
       executeCreateRefConstraints(tm.getJooq(), column);
     }
 
+    incomingRefs.stream()
+        .map(Column::getSchemaName)
+        .distinct()
+        .forEach(name -> ((SqlSchemaMetadata) db.getSchemaMetadata(name)).reload());
+    createRefConstraintsOf(db, incomingRefs);
+
     return tm;
+  }
+
+  private static boolean isColumnOf(Column column, String schemaName, String tableName) {
+    return column.getSchemaName().equals(schemaName) && column.getTableName().equals(tableName);
+  }
+
+  /**
+   * Ref_array triggers hold the referenced table and key names as text, so renames rebuild them.
+   */
+  private static void createRefConstraintsOf(Database db, List<Column> refs) {
+    for (Column ref : refs) {
+      Column current =
+          db.getSchemaMetadata(ref.getSchemaName())
+              .getTableMetadata(ref.getTableName())
+              .getLocalColumn(ref.getName());
+      executeCreateRefConstraints(((SqlDatabase) db).getJooq(), current);
+    }
+  }
+
+  private static List<Column> refsToSinglePrimaryKey(
+      SqlTableMetadata tm, Column oldColumn, Column newColumn) {
+    List<Column> primaryKey = tm.getPrimaryKeyColumns();
+    boolean renamesSinglePrimaryKey =
+        oldColumn.isPrimaryKey()
+            && !oldColumn.getName().equals(newColumn.getName())
+            && primaryKey.size() == 1
+            && !oldColumn.isReference();
+    if (!renamesSinglePrimaryKey) {
+      return List.of();
+    }
+    return MetadataUtils.getReferencesToTable(tm.getJooq(), tm.getSchemaName(), tm.getTableName())
+        .stream()
+        .filter(ref -> ref.isRef() || ref.isRefArray())
+        .toList();
   }
 
   @Override
@@ -271,6 +317,8 @@ class SqlTableMetadata extends TableMetadata {
     if (refConstraintsChanged) {
       executeRemoveRefConstraints(tm.getJooq(), oldColumn);
     }
+    List<Column> incomingRefs = refsToSinglePrimaryKey(tm, oldColumn, newColumn);
+    incomingRefs.forEach(ref -> executeRemoveRefConstraints(tm.getJooq(), ref));
 
     // add ontology table if needed
     if (newColumn.isOntology()) {
@@ -320,6 +368,7 @@ class SqlTableMetadata extends TableMetadata {
     if (refConstraintsChanged) {
       executeCreateRefConstraints(tm.getJooq(), newColumn);
     }
+    createRefConstraintsOf(db, incomingRefs);
 
     // create/update key, if touched
     if (newColumn.getKey() != oldColumn.getKey()) {
