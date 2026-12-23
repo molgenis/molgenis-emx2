@@ -48,8 +48,8 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
   private Semantic[] semantics = null;
   // profiles to which this table belongs
   private String[] profiles;
-  // entries separated by ';', each entry its columns in order, separated by ','
-  private String indexes = null;
+  // per index its columns in order, separated by ','
+  private String[] indexes = null;
 
   @Nullable
   @Override
@@ -685,22 +685,28 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
   }
 
   @Nullable
-  public String getIndexes() {
+  public String[] getIndexes() {
     return indexes;
   }
 
-  public TableMetadata setIndexes(String indexes) {
-    this.indexes = indexes == null ? null : indexes.trim();
+  public TableMetadata setIndexes(String... indexes) {
+    this.indexes =
+        indexes == null
+            ? null
+            : stream(indexes)
+                .filter(entry -> entry != null && !entry.isBlank())
+                .map(String::trim)
+                .toArray(String[]::new);
     return this;
   }
 
   /** The entries of the indexes property, each a list of column names in order. */
   public List<List<String>> getIndexEntries() {
-    if (indexes == null || indexes.isBlank()) {
+    if (indexes == null) {
       return List.of();
     }
     List<List<String>> entries = new ArrayList<>();
-    for (String entry : indexes.split(";")) {
+    for (String entry : indexes) {
       List<String> names =
           stream(entry.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList();
       if (names.size() < 2) {
@@ -708,8 +714,8 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
             "indexes of table "
                 + tableName
                 + ": entry '"
-                + entry.trim()
-                + "' needs at least one dimension and the column that leads to the root");
+                + entry
+                + "' needs at least one dimension and the column that leads to the base table");
       }
       entries.add(names);
     }
@@ -726,7 +732,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
         entries.stream()
             .map(entry -> entry.stream().map(n -> n.equals(oldName) ? newName : n).toList())
             .map(entry -> String.join(",", entry))
-            .collect(Collectors.joining("; ")));
+            .toArray(String[]::new));
     return true;
   }
 
@@ -743,7 +749,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
           entries.stream()
               .filter(entry -> !entry.contains(columnName))
               .map(entry -> String.join(",", entry))
-              .collect(Collectors.joining("; ")));
+              .toArray(String[]::new));
     }
     return removed;
   }

@@ -49,7 +49,7 @@ public class Column {
   private String[] semantics = null;
   private String[] profiles = null;
   private String[] allowedValues = null;
-  private String cubeBins = null;
+  private String[] groupBreaks = null;
 
   private boolean inherited = false;
 
@@ -124,7 +124,7 @@ public class Column {
             ? null
             : stream(column.getSemantics()).map(Semantic::toString).toArray(String[]::new);
     this.allowedValues = column.getAllowedValues();
-    this.cubeBins = column.getCubeBins();
+    this.groupBreaks = column.getGroupBreaks();
     this.visible = column.getVisible();
     this.computed = column.getComputed();
     this.profiles = column.getProfiles();
@@ -163,9 +163,7 @@ public class Column {
             .collect(Collectors.toMap(LanguageValue::locale, LanguageValue::value)));
     c.setSemantics(semantics);
     c.setAllowedValues(allowedValues);
-    if (cubeBins != null) {
-      c.setCubeBins(cubeBins);
-    }
+    c.setGroupBreaks(groupBreaks);
     c.setVisible(visible);
     c.setComputed(computed);
     c.setReadonly(readonly);
@@ -464,13 +462,12 @@ public class Column {
     this.heading = heading;
   }
 
-  public String getCubeBins() {
-    return cubeBins;
+  public String[] getGroupBreaks() {
+    return groupBreaks;
   }
 
-  /** Null clears the bins. A save that does not call this method keeps them. */
-  public void setCubeBins(String cubeBins) {
-    this.cubeBins = cubeBins == null ? "" : cubeBins;
+  public void setGroupBreaks(String[] groupBreaks) {
+    this.groupBreaks = groupBreaks;
   }
 
   public String getFormLabel() {
@@ -521,7 +518,7 @@ public class Column {
         && Objects.deepEquals(semantics, column.semantics)
         && Objects.deepEquals(profiles, column.profiles)
         && Objects.deepEquals(allowedValues, column.allowedValues)
-        && Objects.equals(cubeBins, column.cubeBins);
+        && Objects.deepEquals(groupBreaks, column.groupBreaks);
   }
 
   @Override
@@ -562,7 +559,7 @@ public class Column {
         Arrays.hashCode(semantics),
         Arrays.hashCode(profiles),
         Arrays.hashCode(allowedValues),
-        cubeBins,
+        Arrays.hashCode(groupBreaks),
         inherited);
   }
 

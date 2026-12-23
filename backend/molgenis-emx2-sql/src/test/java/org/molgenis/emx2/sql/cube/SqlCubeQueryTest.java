@@ -502,8 +502,8 @@ class SqlCubeQueryTest {
             column("terms").setType(ONTOLOGY_ARRAY).setRefTable("Terms"),
             column("friend").setType(REF).setRefTable("Peers"),
             column("site").setType(REF).setRefTable("Sites"),
-            column("age").setType(INT).setCubeBins("5,10"),
-            column("born").setType(DATE).setCubeBins("2000-01-01,2010-01-01"),
+            column("age").setType(INT).setGroupBreaks("5", "10"),
+            column("born").setType(DATE).setGroupBreaks("2000-01-01", "2010-01-01"),
             column("weight").setType(INT)));
     ops.getTable("Terms").insert(row(NAME, "t1", "since", "2020-04-01"));
     ops.getTable("Peers").insert(row("code", "p1", "region", "n", "size", 2));

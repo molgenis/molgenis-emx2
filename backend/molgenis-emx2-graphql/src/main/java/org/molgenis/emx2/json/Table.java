@@ -25,6 +25,7 @@ public class Table {
   private List<Setting> settings = new ArrayList<>();
   private String[] semantics;
   private String[] profiles = null;
+  private String[] indexes = null;
   private String id;
   private TableType tableType;
 
@@ -98,6 +99,7 @@ public class Table {
     }
     this.tableType = tableMetadata.getTableType();
     this.profiles = tableMetadata.getProfiles();
+    this.indexes = tableMetadata.getIndexes();
   }
 
   public String getName() {
@@ -252,6 +254,14 @@ public class Table {
     this.profiles = profiles;
   }
 
+  public String[] getIndexes() {
+    return indexes;
+  }
+
+  public void setIndexes(String[] indexes) {
+    this.indexes = indexes;
+  }
+
   public String getSchemaId() {
     return schemaId;
   }
@@ -281,6 +291,7 @@ public class Table {
         && Objects.equals(settings, table.settings)
         && Objects.deepEquals(semantics, table.semantics)
         && Objects.deepEquals(profiles, table.profiles)
+        && Objects.deepEquals(indexes, table.indexes)
         && Objects.equals(id, table.id)
         && tableType == table.tableType;
   }
@@ -305,6 +316,7 @@ public class Table {
         settings,
         Arrays.hashCode(semantics),
         Arrays.hashCode(profiles),
+        Arrays.hashCode(indexes),
         id,
         tableType);
   }
@@ -354,6 +366,8 @@ public class Table {
         + Arrays.toString(semantics)
         + ", profiles="
         + Arrays.toString(profiles)
+        + ", indexes="
+        + Arrays.toString(indexes)
         + ", id='"
         + id
         + '\''

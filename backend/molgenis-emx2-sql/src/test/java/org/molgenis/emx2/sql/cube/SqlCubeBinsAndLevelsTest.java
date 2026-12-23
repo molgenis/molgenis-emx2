@@ -1,7 +1,7 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
@@ -60,7 +60,7 @@ class SqlCubeBinsAndLevelsTest {
   }
 
   @Test
-  void anArrayOfDatesWithoutCubeBins_countsABaseRowOncePerYear() {
+  void anArrayOfDatesWithoutGroupBreaks_countsABaseRowOncePerYear() {
     assertEquals(
         "{\"Patients_cube\":["
             + "{\"_count\":2,\"visits\":{\"from\":\"2019-01-01\",\"to\":\"2020-01-01\"}},"
@@ -78,20 +78,28 @@ class SqlCubeBinsAndLevelsTest {
   }
 
   @Test
-  void aNewColumnType_keepsTheCubeBinsThatFitIt_andDropsTheOthers() {
+  void aNewColumnTypeThatTheGroupBreaksDoNotFit_isRefused_andTheColumnStaysTheSame() {
     TableMetadata patients = schema.getTable(PATIENTS).getMetadata();
-    patients.add(column("height").setType(INT).setCubeBins("150,180"));
-    patients.alterColumn("height", column("height").setType(DECIMAL));
-    assertEquals("150,180", patients.getColumn("height").getCubeBins());
-    patients.alterColumn("height", column("height").setType(STRING));
-    assertNull(patients.getColumn("height").getCubeBins());
+    patients.add(column("height").setType(INT).setGroupBreaks("150", "180"));
+    Column text = column("height").setType(STRING).setGroupBreaks("150", "180");
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> patients.alterColumn("height", text));
+    assertTrue(exception.getMessage().contains("groupBreaks"), exception.getMessage());
+    Column height =
+        TestDatabaseFactory.getTestDatabase()
+            .getSchema(SCHEMA_NAME)
+            .getTable(PATIENTS)
+            .getMetadata()
+            .getColumn("height");
+    assertEquals(INT, height.getColumnType());
+    assertArrayEquals(new String[] {"150", "180"}, height.getGroupBreaks());
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"NaN", "1,Infinity", "1,1e400"})
-  void aBoundaryThatIsNotAFiniteNumber_isRefusedWhenTheColumnIsSaved(String cubeBins) {
+  void aBoundaryThatIsNotAFiniteNumber_isRefusedWhenTheColumnIsSaved(String groupBreaks) {
     TableMetadata patients = schema.getTable(PATIENTS).getMetadata();
-    Column weight = column("weight").setType(DECIMAL).setCubeBins(cubeBins);
+    Column weight = column("weight").setType(DECIMAL).setGroupBreaks(groupBreaks.split(","));
     MolgenisException exception = assertThrows(MolgenisException.class, () -> patients.add(weight));
     assertTrue(exception.getMessage().contains("ascending numbers"), exception.getMessage());
   }

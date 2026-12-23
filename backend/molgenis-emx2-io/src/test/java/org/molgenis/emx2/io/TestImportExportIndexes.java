@@ -42,7 +42,7 @@ class TestImportExportIndexes {
             column("instrument").setType(REF).setRefTable("Instruments").setPkey(),
             column("event").setType(REF).setRefTable("Events").setPkey()));
     SchemaMetadata merge = new SchemaMetadata();
-    merge.create(table("Records").setIndexes(ENTRIES));
+    merge.create(table("Records").setIndexes(ENTRIES.split(";")));
     source.migrate(merge);
 
     List<Row> exported = Emx2.toRowList(source.getMetadata());
@@ -57,7 +57,7 @@ class TestImportExportIndexes {
 
     Schema copy = database.dropCreateSchema(COPY_NAME);
     copy.migrate(Emx2.fromRowList(exported));
-    assertEquals(ENTRIES, copy.getMetadata().getTableMetadata("Records").getIndexes());
+    assertEquals(ENTRIES, indexesOf(copy));
     assertEquals(List.of("Records_1_INDEX", "Records_2_INDEX"), declaredIndexNames(COPY_NAME));
   }
 
@@ -73,13 +73,17 @@ class TestImportExportIndexes {
             column("kind"),
             column("instrument").setType(REF).setRefTable("Instruments")));
     SchemaMetadata merge = new SchemaMetadata();
-    merge.create(table("Records").setIndexes("kind,id; instrument,id"));
+    merge.create(table("Records").setIndexes("kind,id", "instrument,id"));
     source.migrate(merge);
     source.getTable("Records").getMetadata().dropColumn("kind");
 
     Schema copy = database.dropCreateSchema(name + "_copy");
     copy.migrate(Emx2.fromRowList(Emx2.toRowList(source.getMetadata())));
-    assertEquals("instrument,id", copy.getMetadata().getTableMetadata("Records").getIndexes());
+    assertEquals("instrument,id", indexesOf(copy));
+  }
+
+  private static String indexesOf(Schema schema) {
+    return String.join("; ", schema.getMetadata().getTableMetadata("Records").getIndexes());
   }
 
   private static List<String> declaredIndexNames(String schemaName) {

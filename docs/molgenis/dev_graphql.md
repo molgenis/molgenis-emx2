@@ -819,8 +819,8 @@ In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")
 |---|---|
 | ref, ref_array, refback, ontology, ontology_array, select, radio, multiselect, checkbox | one group per referenced row. The fields you select from it, such as `country { name }`, are labels, so two countries with the same name stay two groups |
 | enum, enum_array, bool, bool_array | one group per value |
-| int, long, decimal, non_negative_int | only through bins declared with `cubeBins` |
-| date, datetime | per year, or through bins declared with `cubeBins` |
+| int, long, decimal, non_negative_int | only through bins declared with `groupBreaks` |
+| date, datetime | per year, or through bins declared with `groupBreaks` |
 | every other type | never |
 
 An array splits: each element makes its own group. A string column is a label of its table: you can select it from a linked row, but on the base table it is an error. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
@@ -876,7 +876,7 @@ Select `_totalOver` on the base table to get subtotals in the same answer. The c
 - An empty dimension is missing, unless `_totalOver` names it. The third row above holds the patients without samples.
 - The groups come first, and the overall total is last. `orderby` orders the rows within the groups and within each combination.
 - A cube with `_totalOver` takes at most three dimensions, because each dimension doubles the number of combinations. It takes no `limit` or `offset`.
-- MOLGENIS runs one query per combination, up to four at the same time, on the same moment of the data. A cube with subtotals therefore takes longer than one without.
+- MOLGENIS runs one query per combination, up to four at the same time. A cube with subtotals therefore takes longer than one without. When someone saves rows during the cube, a subtotal can differ from its groups. Run the cube again to get matching numbers.
 
 #### Filters
 
@@ -925,7 +925,7 @@ An ontology's cube type also has `order`, so you can sort its terms in ontology 
 
 #### Bins and ontology levels
 
-A data modeller declares bins on a number or date column with the column property [`cubeBins`](use_schema.md#cubebins):
+A data modeller declares bins on a number or date column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
 
 - boundaries for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
 - boundaries for a date: `2000-01-01,2010-01-01`;
@@ -943,11 +943,11 @@ An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then
 
 MOLGENIS runs the cubes in one GraphQL request one after another. Do you need several slow cubes? Send each one in its own request, at the same time. The server runs at most 3 cubes at once by default, and the others wait in line.
 
-Cubes in separate requests can see different moments of the data. When someone saves rows in between, their counts may not match. Do you need a total that matches its groups? Use [`_totalOver`](#subtotals).
+When someone saves rows between two cubes, their counts may not match.
 
 #### Indexes for a cube
 
-A cube over millions of rows can need an index on the table it passes through. A data modeller declares one with the table property [`indexes`](use_schema.md#indexes), such as `instrument,participant; collection event,instrument,participant`. Per entry, give the dimensions in order, then the column that leads one step toward the base table. Use the column names of the model, such as `collection event`, not the GraphQL names. MOLGENIS creates the indexes when the schema is saved. When a cube times out and an entry that is not declared yet would serve it, the error proposes that entry.
+A cube over millions of rows can need an index on the table it passes through. A data modeller declares one with the table property [`indexes`](use_schema.md#indexes), in the schema editor, in molgenis.csv, or in the `change` mutation: `change(tables: { name: "Records", indexes: ["instrument,participant", "collection event,instrument,participant"] })`. Per entry, give the dimensions in order, then the column that leads one step toward the base table. Use the column names of the model, such as `collection event`, not the GraphQL names. MOLGENIS creates the indexes when the schema is saved. When a cube times out and an entry that is not declared yet would serve it, the error proposes that entry.
 
 ### Cube time limit
 

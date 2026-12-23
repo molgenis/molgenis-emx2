@@ -67,7 +67,7 @@ class SqlCubePermissionsTest {
             column(ID).setPkey(),
             column(SEX).setType(ENUM).setAllowedValues("female", "male"),
             column("alive").setType(BOOL),
-            column("age").setType(INT).setCubeBins("50"),
+            column("age").setType(INT).setGroupBreaks("50"),
             column("born").setType(DATE),
             column(SITE).setType(REF).setRefTable(SITES)),
         table(

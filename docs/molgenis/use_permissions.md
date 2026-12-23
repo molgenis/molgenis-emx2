@@ -44,7 +44,7 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | `Pet_cube { _count }` | – | – | – | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_cube { _exists, _range }` | – | – | – | ✓ | ✓ | ✓ |
 | `Pet_cube { _sum, _avg }` | – | – | – | – | – | ✓ |
-| Group a cube by an ontology, an enum, a boolean or a column with `cubeBins`: `Pet_cube { _count, tags { name } }` | – | – | – | ✓ | ✓ | ✓ |
+| Group a cube by an ontology, an enum, a boolean or a column with `groupBreaks`: `Pet_cube { _count, tags { name } }` | – | – | – | ✓ | ✓ | ✓ |
 | Group a cube by a column of a linked table: `Pet_cube { _count, category { name } }` | – | – | – | with **viewer** on the linked table | with **viewer** on the linked table | ✓ |
 | Group a cube by any other column, such as a date per year | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |

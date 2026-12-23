@@ -20,9 +20,9 @@ import org.molgenis.emx2.io.emx2.Emx2;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
-class TestImportExportCubeBins {
+class TestImportExportGroupBreaks {
 
-  private static final String SCHEMA_NAME = TestImportExportCubeBins.class.getSimpleName();
+  private static final String SCHEMA_NAME = TestImportExportGroupBreaks.class.getSimpleName();
   private static final String COPY_NAME = SCHEMA_NAME + "_copy";
   private static final String PATIENTS = "Patients";
   private static Database database;
@@ -34,39 +34,40 @@ class TestImportExportCubeBins {
   }
 
   @Test
-  void cubeBins_surviveMolgenisCsvExportAndImport() {
+  void groupBreaks_surviveMolgenisCsvExportAndImport() {
     Schema source = database.dropCreateSchema(SCHEMA_NAME);
     source.create(
         table(
             PATIENTS,
             column("id").setPkey(),
-            column("age").setType(INT).setCubeBins("18,65"),
-            column("born").setType(DATE).setCubeBins("5 years"),
-            column("seen").setType(DATE).setCubeBins("2000-01-01,2010-01-01"),
+            column("age").setType(INT).setGroupBreaks("18", "65"),
+            column("born").setType(DATE).setGroupBreaks("5 years"),
+            column("seen").setType(DATE).setGroupBreaks("2000-01-01", "2010-01-01"),
             column("weight").setType(INT)));
 
     List<Row> exported = Emx2.toRowList(source.getMetadata());
-    assertEquals("18,65", exportedBins(exported, "age"));
-    assertEquals("5 years", exportedBins(exported, "born"));
-    assertNull(exportedBins(exported, "weight"));
+    assertEquals("18,65", exportedBreaks(exported, "age"));
+    assertEquals("5 years", exportedBreaks(exported, "born"));
+    assertNull(exportedBreaks(exported, "weight"));
 
     Schema copy = database.dropCreateSchema(COPY_NAME);
     copy.migrate(Emx2.fromRowList(exported));
-    assertEquals("18,65", binsOf(copy, "age"));
-    assertEquals("5 years", binsOf(copy, "born"));
-    assertEquals("2000-01-01,2010-01-01", binsOf(copy, "seen"));
-    assertNull(binsOf(copy, "weight"));
+    assertEquals("18,65", breaksOf(copy, "age"));
+    assertEquals("5 years", breaksOf(copy, "born"));
+    assertEquals("2000-01-01,2010-01-01", breaksOf(copy, "seen"));
+    assertNull(breaksOf(copy, "weight"));
   }
 
   @Test
-  void importWithoutCubeBins_keepsThem_andAnEmptyCellClearsThem() {
-    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_keep");
-    schema.migrate(fromCsv("cubeBins", "\"18,65\""));
-    assertEquals("18,65", binsOf(schema, "age"));
-    schema.migrate(fromCsv("description", "years"));
-    assertEquals("18,65", binsOf(schema, "age"));
-    schema.migrate(fromCsv("cubeBins", ""));
-    assertNull(binsOf(schema, "age"));
+  void importWithoutGroupBreaks_orWithAnEmptyCell_clearsThem() {
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_cleared");
+    for (SchemaMetadata withoutBreaks :
+        List.of(fromCsv("description", "years"), fromCsv("groupBreaks", ""))) {
+      schema.migrate(fromCsv("groupBreaks", "\"18,65\""));
+      assertEquals("18,65", breaksOf(schema, "age"));
+      schema.migrate(withoutBreaks);
+      assertNull(breaksOf(schema, "age"));
+    }
   }
 
   private static SchemaMetadata fromCsv(String property, String value) {
@@ -78,15 +79,16 @@ class TestImportExportCubeBins {
     return Emx2.fromRowList(rows);
   }
 
-  private static String exportedBins(List<Row> rows, String column) {
+  private static String exportedBreaks(List<Row> rows, String column) {
     return rows.stream()
         .filter(row -> column.equals(row.getString("columnName")))
         .findFirst()
         .orElseThrow()
-        .getString("cubeBins");
+        .getString("groupBreaks");
   }
 
-  private static String binsOf(Schema schema, String column) {
-    return schema.getTable(PATIENTS).getMetadata().getColumn(column).getCubeBins();
+  private static String breaksOf(Schema schema, String column) {
+    String[] breaks = schema.getTable(PATIENTS).getMetadata().getColumn(column).getGroupBreaks();
+    return breaks == null ? null : String.join(",", breaks);
   }
 }

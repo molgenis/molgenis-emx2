@@ -792,22 +792,31 @@ class TestGraphqlSchemaFields {
   }
 
   @Test
-  void aSaveWithoutCubeBins_keepsThem_andNullOrEmptyClearsThem() throws IOException {
+  void aSaveWithoutGroupBreaks_clearsThem() throws IOException {
     for (boolean inTables : List.of(false, true)) {
-      for (String empty : List.of("null", "\"\"")) {
-        saveBinnedColumn(inTables, ", cubeBins:\"5,10\"");
-        assertEquals("\"5,10\"", cubeBins());
-        saveBinnedColumn(inTables, ", visible:\"true\"");
-        assertEquals("\"5,10\"", cubeBins());
-        saveBinnedColumn(inTables, ", cubeBins:" + empty);
-        assertEquals("null", cubeBins());
-      }
+      saveColumnWithBreaks(inTables, "");
+      assertEquals("null", groupBreaks());
+      saveColumnWithBreaks(inTables, ", groupBreaks:[\"5\",\"10\"]");
+      assertEquals("[\"5\",\"10\"]", groupBreaks());
+      saveColumnWithBreaks(inTables, ", visible:\"true\"");
+      assertEquals("null", groupBreaks());
     }
-    execute("mutation{drop(columns:[{table:\"Pet\", column:\"binned\"}]){message}}");
+    execute("mutation{drop(columns:[{table:\"Pet\", column:\"withBreaks\"}]){message}}");
   }
 
-  private void saveBinnedColumn(boolean inTables, String properties) throws IOException {
-    String column = "name:\"binned\", columnType:\"INT\"" + properties + "}";
+  @Test
+  void groupBreaksThatDoNotFitTheColumnType_areRefused_andTheColumnStaysTheSame()
+      throws IOException {
+    saveColumnWithBreaks(true, ", groupBreaks:[\"5\",\"10\"]");
+    assertThrows(
+        MolgenisException.class, () -> saveColumnWithBreaks(true, ", groupBreaks:[\"10\",\"5\"]"));
+    database.clearCache();
+    assertEquals("[\"5\",\"10\"]", groupBreaks());
+    execute("mutation{drop(columns:[{table:\"Pet\", column:\"withBreaks\"}]){message}}");
+  }
+
+  private void saveColumnWithBreaks(boolean inTables, String properties) throws IOException {
+    String column = "name:\"withBreaks\", columnType:\"INT\"" + properties + "}";
     execute(
         inTables
             ? "mutation{change(tables:{name:\"Pet\", columns:{" + column + "}){message}}"
@@ -815,16 +824,45 @@ class TestGraphqlSchemaFields {
     database.clearCache();
   }
 
-  private String cubeBins() throws IOException {
-    for (JsonNode table :
-        execute("{_schema{tables{name columns{name cubeBins}}}}").at("/_schema/tables")) {
-      for (JsonNode column : table.get("columns")) {
-        if ("binned".equals(column.get("name").asText())) {
-          return String.valueOf(column.get("cubeBins"));
-        }
+  private String groupBreaks() throws IOException {
+    for (JsonNode column : petTable("columns{name groupBreaks}").get("columns")) {
+      if ("withBreaks".equals(column.get("name").asText())) {
+        return String.valueOf(column.get("groupBreaks"));
       }
     }
     return "no column";
+  }
+
+  private JsonNode petTable(String fields) throws IOException {
+    for (JsonNode table : execute("{_schema{tables{name " + fields + "}}}").at("/_schema/tables")) {
+      if ("Pet".equals(table.get("name").asText())) {
+        return table;
+      }
+    }
+    throw new IllegalStateException("No table Pet");
+  }
+
+  @Test
+  void indexes_areSavedReadAndCleared_andASaveWithoutThemKeepsThem() throws IOException {
+    assertEquals("null", indexes());
+    saveIndexes(", indexes:[\"category,name\",\"weight,category,name\"]");
+    assertEquals("[\"category,name\",\"weight,category,name\"]", indexes());
+    saveIndexes("");
+    assertEquals("[\"category,name\",\"weight,category,name\"]", indexes());
+    assertThrows(MolgenisException.class, () -> saveIndexes(", indexes:[\"nothing,name\"]"));
+    database.clearCache();
+    assertEquals("[\"category,name\",\"weight,category,name\"]", indexes());
+    saveIndexes(", indexes:[]");
+    assertEquals("[]", indexes());
+  }
+
+  private void saveIndexes(String properties) throws IOException {
+    execute("mutation{change(tables:{name:\"Pet\"" + properties + "}){message}}");
+    database.clearCache();
+  }
+
+  private String indexes() throws IOException {
+    return String.valueOf(petTable("indexes").get("indexes"));
   }
 
   @Test

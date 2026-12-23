@@ -7,6 +7,7 @@ import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.utils.TypeUtils;
@@ -40,7 +41,7 @@ public final class Emx2 {
   private static final String TABLE_TYPE = "tableType";
   private static final String PROFILES = "profiles";
   private static final String INDEXES = "indexes";
-  private static final String CUBE_BINS = "cubeBins";
+  private static final String GROUP_BREAKS = "groupBreaks";
   private static final String COLUMN_FORM_LABEL = "formLabel";
   private static final String CASCADE_DELETE = "cascadeDelete";
 
@@ -73,7 +74,7 @@ public final class Emx2 {
         schema.getTableMetadata(tableName).setImportSchema(row.getString(REF_SCHEMA));
         schema.getTableMetadata(tableName).setSemantics(row.getStringArray(SEMANTICS, false));
         schema.getTableMetadata(tableName).setProfiles(row.getStringArray(PROFILES, false));
-        schema.getTableMetadata(tableName).setIndexes(row.getString(INDEXES, false));
+        schema.getTableMetadata(tableName).setIndexes(splitIndexes(row.getString(INDEXES, false)));
         if (row.getString(TABLE_TYPE) != null) {
           schema
               .getTableMetadata(tableName)
@@ -179,8 +180,8 @@ public final class Emx2 {
           if (row.notEmpty(PROFILES)) {
             column.setProfiles(row.getStringArray(PROFILES));
           }
-          if (row.getColumnNames().contains(CUBE_BINS)) {
-            column.setCubeBins(row.getString(CUBE_BINS));
+          if (row.notEmpty(GROUP_BREAKS)) {
+            column.setGroupBreaks(row.getStringArray(GROUP_BREAKS));
           }
           if (row.notEmpty(REF_JS_TEMPLATE)) {
             column.setRefLabel(row.getString(REF_JS_TEMPLATE));
@@ -264,7 +265,7 @@ public final class Emx2 {
                 ALLOWED_VALUES,
                 PROFILES,
                 INDEXES,
-                CUBE_BINS));
+                GROUP_BREAKS));
     // add label locales that are used
     schema
         .getLocales()
@@ -334,8 +335,8 @@ public final class Emx2 {
       if (table.getProfiles() != null) {
         row.setStringArray(PROFILES, table.getProfiles());
       }
-      if (table.getIndexes() != null && !table.getIndexes().isBlank()) {
-        row.setString(INDEXES, table.getIndexes());
+      if (table.getIndexes() != null && table.getIndexes().length > 0) {
+        row.setString(INDEXES, String.join("; ", table.getIndexes()));
       }
       for (Map.Entry<String, String> entry : table.getLabels().entrySet()) {
         if ("en".equals(entry.getKey())) {
@@ -423,8 +424,8 @@ public final class Emx2 {
         if (column.getProfiles() != null) {
           row.set(PROFILES, column.getProfiles());
         }
-        if (column.getCubeBins() != null) {
-          row.set(CUBE_BINS, column.getCubeBins());
+        if (column.getGroupBreaks() != null) {
+          row.set(GROUP_BREAKS, column.getGroupBreaks());
         }
         for (Map.Entry<String, String> label : column.getLabels().entrySet()) {
           if ("en".equals(label.getKey())) {
@@ -437,5 +438,11 @@ public final class Emx2 {
       }
     }
     return result;
+  }
+
+  /** A comma separates the columns of one index, so a semicolon separates the indexes. */
+  @Nullable
+  private static String[] splitIndexes(@Nullable String indexes) {
+    return indexes == null ? null : indexes.split(";");
   }
 }

@@ -260,7 +260,7 @@ class CubeSelection {
       case VALUE, BIN -> toSelectedDimension(table, column);
       case LABEL -> toSelectedLabel(table, column);
       case NONE -> {
-        String advice = column.getColumnType().isNumericType() ? " without 'cubeBins'" : "";
+        String advice = column.getColumnType().isNumericType() ? " without 'groupBreaks'" : "";
         throw new MolgenisException(describe(column) + " cannot be a dimension" + advice);
       }
     };

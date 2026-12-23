@@ -71,13 +71,13 @@ class CubeBinsTest {
         table(
             PEOPLE,
             column("id").setPkey(),
-            column("age").setType(INT).setCubeBins("18,65"),
-            column("weight").setType(DECIMAL).setCubeBins("50.5,80"),
-            column("big").setType(LONG).setCubeBins("10000000000"),
+            column("age").setType(INT).setGroupBreaks("18", "65"),
+            column("weight").setType(DECIMAL).setGroupBreaks("50.5", "80"),
+            column("big").setType(LONG).setGroupBreaks("10000000000"),
             column("visits").setType(INT),
-            column("born").setType(DATE).setCubeBins("5 years"),
-            column("seen").setType(DATE).setCubeBins("2000-01-01,2010-01-01"),
-            column("stamp").setType(DATETIME).setCubeBins("2000-01-01"),
+            column("born").setType(DATE).setGroupBreaks("5 years"),
+            column("seen").setType(DATE).setGroupBreaks("2000-01-01", "2010-01-01"),
+            column("stamp").setType(DATETIME).setGroupBreaks("2000-01-01"),
             column("collected").setType(DATE),
             column("logged").setType(DATETIME),
             column("odd").setType(ONTOLOGY).setRefTable("Plain"),
@@ -305,18 +305,22 @@ class CubeBinsTest {
         Arguments.of("a boundary that is no date", column("x").setType(DATE), "2000-13-01"),
         Arguments.of("a period that is no number of years", column("x").setType(DATE), "x years"),
         Arguments.of("a period of zero years", column("x").setType(DATE), "0 years"),
+        Arguments.of("an empty break", column("x").setType(INT), " "),
+        Arguments.of("an empty break between two others", column("x").setType(INT), "18, ,65"),
         Arguments.of("bins on a string", column("x").setType(STRING), "1,2"));
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("invalidBins")
-  void invalidCubeBins_areRejectedWhenTheColumnIsSaved(String name, Column column, String bins) {
+  void invalidGroupBreaks_areRejectedWhenTheColumnIsSaved(String name, Column column, String bins) {
     database.dropSchemaIfExists(VALIDATION_SCHEMA);
     Schema schema = database.createSchema(VALIDATION_SCHEMA);
     MolgenisException exception =
         assertThrows(
             MolgenisException.class,
-            () -> schema.create(table("T", column("id").setPkey(), column.setCubeBins(bins))));
-    assertTrue(exception.getMessage().contains("cubeBins"), exception.getMessage());
+            () ->
+                schema.create(
+                    table("T", column("id").setPkey(), column.setGroupBreaks(bins.split(",")))));
+    assertTrue(exception.getMessage().contains("groupBreaks"), exception.getMessage());
   }
 }

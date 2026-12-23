@@ -34,6 +34,7 @@ export const schemaQuery = gql`
           value
         }
         semantics
+        indexes
         columns {
           name
           labels {
@@ -64,6 +65,7 @@ export const schemaQuery = gql`
           formLabel
           cascadeDelete
           allowedValues
+          groupBreaks
         }
       }
     }

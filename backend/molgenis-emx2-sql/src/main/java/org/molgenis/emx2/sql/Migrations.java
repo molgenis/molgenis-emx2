@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 
 public final class Migrations {
   // version the current software needs to work
-  private static final int SOFTWARE_DATABASE_VERSION = 42;
+  private static final int SOFTWARE_DATABASE_VERSION = 41;
   public static final int MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS = 180;
   private static Logger logger = LoggerFactory.getLogger(Migrations.class);
 
@@ -258,12 +258,7 @@ public final class Migrations {
             executeMigrationFile(
                 tdb,
                 "migration40.sql",
-                "add table_metadata.table_indexes and column_metadata.cubeBins for the cube");
-          }
-
-          if (version < 42) {
-            executeMigrationFile(
-                tdb, "migration41.sql", "let PostgreSQL run the ontology functions once per query");
+                "add table_metadata.table_indexes and column_metadata.groupBreaks for the cube, and let PostgreSQL run the ontology functions once per query");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION

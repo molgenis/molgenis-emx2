@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Objects;
 import org.jooq.DSLContext;
 import org.molgenis.emx2.*;
-import org.molgenis.emx2.sql.cube.CubeBins;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -233,23 +232,6 @@ public class SqlTableMetadata extends TableMetadata {
     return this;
   }
 
-  /** Bins that do not fit a new column type are dropped, so that they cannot block the change. */
-  private static void keepCubeBinsWhenNotGiven(Column newColumn, Column oldColumn) {
-    if (newColumn.isCubeBinsGiven() || oldColumn.getCubeBins() == null) {
-      return;
-    }
-    newColumn.setCubeBins(oldColumn.getCubeBins());
-    if (!CubeBins.isValid(newColumn)) {
-      newColumn.setCubeBins(null);
-      logger.info(
-          "removed cubeBins '{}' of column {}.{} because they do not fit type {}",
-          oldColumn.getCubeBins(),
-          oldColumn.getTableName(),
-          oldColumn.getName(),
-          newColumn.getColumnType());
-    }
-  }
-
   // static to ensure we don't touch 'this' until transaction succesfull
   private static SqlTableMetadata alterColumnTransaction(
       String schemaName, String tableName, String columnName, Column column, Database db) {
@@ -257,8 +239,6 @@ public class SqlTableMetadata extends TableMetadata {
         (SqlTableMetadata) db.getSchemaMetadata(schemaName).getTableMetadata(tableName);
     Column newColumn = new Column(tm, column);
     Column oldColumn = tm.getColumn(columnName);
-
-    keepCubeBinsWhenNotGiven(newColumn, oldColumn);
 
     // primary keys by definition are required
     if (newColumn.getKey() == 1) {

@@ -486,26 +486,26 @@ Example:
 
 A [cube](dev_graphql.md#cube-count-rows-per-group) counts rows per group. Two settings prepare a model for it.
 
-### cubeBins
+### groupBreaks
 
-On a number, date or datetime column, 'cubeBins' turns the value into a few groups, so the cube can group by it. Without it, a cube cannot group by a number, and groups a date per year.
+On a number, date or datetime column, 'groupBreaks' gives the values where a new group starts, so the cube can group by it. Without it, a cube cannot group by a number, and groups a date per year.
 
-- Boundaries for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over.
-- Boundaries for a date or datetime: `2000-01-01,2010-01-01`.
+- Breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over.
+- Breaks for a date or datetime: `2000-01-01,2010-01-01`.
 - A period for a date or datetime: `5 years`.
 
 A cube never groups by the exact value. On an array of dates, each date falls in its own group, and a row counts once per group.
 
-A save or an import that leaves out 'cubeBins' keeps the old value. To clear it, leave the cell empty in molgenis.csv, or send null or an empty text in the API. When you change the type of a column and the old bins do not fit the new type, MOLGENIS removes them.
+As with every column property, a save or an import that leaves out 'groupBreaks' clears it. When the breaks do not fit the type of the column, the save gives an error. In the API and the schema editor, 'groupBreaks' is a list: `["18", "65"]` or `["5 years"]`.
 
-| tableName | columnName | columnType | cubeBins |
-|-----------|------------|------------|----------|
-| Patients  | age        | int        | 18,65    |
-| Patients  | diagnosed  | date       | 5 years  |
+| tableName | columnName | columnType | groupBreaks |
+|-----------|------------|------------|-------------|
+| Patients  | age        | int        | 18,65       |
+| Patients  | diagnosed  | date       | 5 years     |
 
 ### indexes
 
-On a table row (columnName empty), 'indexes' declares indexes that make a cube over a large table faster. Separate entries with `;`. Per entry, give the columns the cube groups by, in order, then the column that leads one step toward the table the cube counts. MOLGENIS creates the indexes when the schema is saved.
+On a table row (columnName empty), 'indexes' declares indexes that make a cube over a large table faster. Separate entries with `;`. In the API and the schema editor, 'indexes' is a list with one text per entry: `["instrument,participant"]`. An import that has no 'indexes' column keeps the indexes, and an empty cell removes them. Per entry, give the columns the cube groups by, in order, then the column that leads one step toward the table the cube counts. MOLGENIS creates the indexes when the schema is saved.
 
 | tableName | columnName | indexes                                                         |
 |-----------|------------|-----------------------------------------------------------------|

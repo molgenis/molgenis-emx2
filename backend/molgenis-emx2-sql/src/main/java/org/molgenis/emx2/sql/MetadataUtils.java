@@ -54,8 +54,8 @@ public final class MetadataUtils {
   private static final Field<String[]> TABLE_SEMANTICS =
       field(name("table_semantics"), VARCHAR.getArrayDataType().nullable(true));
   private static final Field<String> TABLE_TYPE = field(name("table_type"), VARCHAR.nullable(true));
-  private static final Field<String> TABLE_INDEXES =
-      field(name("table_indexes"), VARCHAR.nullable(true));
+  private static final Field<String[]> TABLE_INDEXES =
+      field(name("table_indexes"), VARCHAR.nullable(true).getArrayType());
 
   // column
   private static final Field<String> COLUMN_NAME =
@@ -101,8 +101,8 @@ public final class MetadataUtils {
       field(name("defaultValue"), VARCHAR.nullable(true));
   private static final Field<String[]> COLUMN_ALLOWED_VALUES =
       field(name("allowedValues"), VARCHAR.nullable(true).getArrayType());
-  private static final Field<String> COLUMN_CUBE_BINS =
-      field(name("cubeBins"), VARCHAR.nullable(true));
+  private static final Field<String[]> COLUMN_GROUP_BREAKS =
+      field(name("groupBreaks"), VARCHAR.nullable(true).getArrayType());
 
   // users
   public static final Field<String> USER_NAME = field(name("username"), VARCHAR);
@@ -254,7 +254,7 @@ public final class MetadataUtils {
                         COLUMN_DESCRIPTION,
                         COLUMN_SEMANTICS,
                         COLUMN_ALLOWED_VALUES,
-                        COLUMN_CUBE_BINS,
+                        COLUMN_GROUP_BREAKS,
                         COLUMN_VISIBLE,
                         COLUMN_FORM_LABEL)
                     .constraints(
@@ -534,7 +534,7 @@ public final class MetadataUtils {
     if (r.get(TABLE_TYPE, String.class) != null) {
       table.setTableType(TableType.valueOf(r.get(TABLE_TYPE, String.class)));
     }
-    table.setIndexes(r.get(TABLE_INDEXES, String.class));
+    table.setIndexes(r.get(TABLE_INDEXES, String[].class));
     return table;
   }
 
@@ -578,7 +578,7 @@ public final class MetadataUtils {
             COLUMN_PROFILES,
             COLUMN_VISIBLE,
             COLUMN_ALLOWED_VALUES,
-            COLUMN_CUBE_BINS)
+            COLUMN_GROUP_BREAKS)
         .values(
             column.getTable().getSchema().getName(),
             column.getTable().getTableName(),
@@ -605,7 +605,7 @@ public final class MetadataUtils {
             column.getProfiles(),
             column.getVisible(),
             column.getAllowedValues(),
-            column.getCubeBins())
+            column.getGroupBreaks())
         .onConflict(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME)
         .doUpdate()
         .set(COLUMN_LABEL, column.getLabels())
@@ -630,7 +630,7 @@ public final class MetadataUtils {
         .set(COLUMN_VISIBLE, column.getVisible())
         .set(COLUMN_DEFAULT, column.getDefaultValue())
         .set(COLUMN_ALLOWED_VALUES, column.getAllowedValues())
-        .set(COLUMN_CUBE_BINS, column.getCubeBins())
+        .set(COLUMN_GROUP_BREAKS, column.getGroupBreaks())
         .execute();
   }
 
@@ -673,9 +673,7 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
-    if (col.get(COLUMN_CUBE_BINS) != null) {
-      c.setCubeBins(col.get(COLUMN_CUBE_BINS));
-    }
+    c.setGroupBreaks(col.get(COLUMN_GROUP_BREAKS, String[].class));
     return c;
   }
 

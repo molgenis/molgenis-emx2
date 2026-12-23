@@ -491,7 +491,7 @@ public final class SqlColumnExecutor {
         }
       }
       validateAllowedValues(c);
-      CubeBins.checkCubeBins(c);
+      CubeBins.checkGroupBreaks(c);
       // fix required
       if (c.getKey() == 1 && !c.isRequired()) {
         c.setRequired(true);

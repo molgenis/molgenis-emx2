@@ -318,7 +318,7 @@ class SqlCubeTimeoutTest {
 
   private static SchemaMetadata indexes(String indexes) {
     SchemaMetadata metadata = new SchemaMetadata();
-    metadata.create(table(RECORDS).setIndexes(indexes));
+    metadata.create(table(RECORDS).setIndexes(indexes.split(";")));
     return metadata;
   }
 }

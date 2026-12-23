@@ -167,7 +167,8 @@ class TableIndexesTest {
   }
 
   private static String indexesOf(String schemaName) {
-    return database.getSchema(schemaName).getTable(RECORDS).getMetadata().getIndexes();
+    return String.join(
+        "; ", database.getSchema(schemaName).getTable(RECORDS).getMetadata().getIndexes());
   }
 
   private static Map<String, Long> indexIdentities(String schemaName) {
@@ -215,7 +216,7 @@ class TableIndexesTest {
 
   private static SchemaMetadata indexes(String tableName, String indexes) {
     SchemaMetadata metadata = new SchemaMetadata();
-    metadata.create(table(tableName).setIndexes(indexes));
+    metadata.create(table(tableName).setIndexes(indexes.split(";")));
     return metadata;
   }
 }

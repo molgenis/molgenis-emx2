@@ -33,7 +33,7 @@ public enum CubeFieldType {
       return VALUE;
     }
     boolean isOntology = table.getTableType() == TableType.ONTOLOGIES;
-    if (column.getCubeBins() != null && !isOntology) {
+    if (column.getGroupBreaks() != null && !isOntology) {
       return BIN;
     }
     if (type.isStringyType() || isOntology) {

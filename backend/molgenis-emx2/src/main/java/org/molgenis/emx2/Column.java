@@ -47,7 +47,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   private Semantic[] semantics = null; // absolute IRI or prefixed name
   private String[] profiles = null; // comma-separated strings
   private String[] allowedValues = null; // permitted values of ENUM/ENUM_ARRAY, in order
-  private String cubeBins = null; // null when not given, so that a save keeps the old value
+  private String[] groupBreaks = null; // where a cube starts a new group, or one period
 
   private Boolean readonly = false;
   private String defaultValue = null;
@@ -138,17 +138,13 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     return this;
   }
 
-  /** The boundaries or the period that bin this column in a cube. */
-  public String getCubeBins() {
-    return cubeBins == null || cubeBins.isEmpty() ? null : cubeBins;
+  /** The values where a cube starts a new group, such as 18 and 65, or one period: 5 years. */
+  public String[] getGroupBreaks() {
+    return groupBreaks;
   }
 
-  public boolean isCubeBinsGiven() {
-    return cubeBins != null;
-  }
-
-  public Column setCubeBins(String cubeBins) {
-    this.cubeBins = cubeBins == null ? "" : cubeBins.trim();
+  public Column setGroupBreaks(String... groupBreaks) {
+    this.groupBreaks = groupBreaks == null || groupBreaks.length == 0 ? null : groupBreaks;
     return this;
   }
 
@@ -179,7 +175,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     profiles = column.profiles;
     visible = column.visible;
     allowedValues = column.allowedValues;
-    cubeBins = column.cubeBins;
+    groupBreaks = column.groupBreaks;
   }
 
   public TableMetadata getTable() {

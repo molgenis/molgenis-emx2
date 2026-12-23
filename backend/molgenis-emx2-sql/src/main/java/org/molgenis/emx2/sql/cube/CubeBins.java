@@ -20,8 +20,8 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.TypeUtils;
 
 /**
- * Maps the numbers or dates of a column to bins, as its {@code cubeBins} describes. A date without
- * {@code cubeBins} has a bin per year.
+ * Maps the numbers or dates of a column to bins, as its {@code groupBreaks} describes. A date
+ * without {@code groupBreaks} has a bin per year.
  */
 public sealed interface CubeBins {
 
@@ -42,70 +42,65 @@ public sealed interface CubeBins {
   }
 
   static boolean hasBins(Column column) {
-    return column.getCubeBins() != null || isDate(column.getColumnType());
+    return column.getGroupBreaks() != null || isDate(column.getColumnType());
   }
 
-  static void checkCubeBins(Column column) {
-    if (column.getCubeBins() != null) {
+  static void checkGroupBreaks(Column column) {
+    if (column.getGroupBreaks() != null) {
       of(column);
-    }
-  }
-
-  static boolean isValid(Column column) {
-    try {
-      checkCubeBins(column);
-      return true;
-    } catch (MolgenisException e) {
-      return false;
     }
   }
 
   static CubeBins of(Column column) {
     ColumnType type = column.getColumnType();
     if (!isDate(type) && !type.isNumericType()) {
-      throw new MolgenisException("cubeBins needs a column with a number or a date, not " + type);
+      throw new MolgenisException(
+          "groupBreaks needs a column with a number or a date, not " + type);
     }
     if (isDate(type)) {
       Matcher period =
-          PERIOD.matcher(column.getCubeBins() == null ? "1 year" : column.getCubeBins());
+          PERIOD.matcher(
+              column.getGroupBreaks() == null
+                  ? "1 year"
+                  : String.join(",", column.getGroupBreaks()));
       if (period.matches()) {
         return new Years(Integer.parseInt(period.group(1)), isDatetime(type));
       }
     }
-    return new Boundaries(checkAndGetBoundaries(column.getCubeBins(), type));
+    return new Boundaries(checkAndGetBoundaries(column.getGroupBreaks(), type));
   }
 
-  private static Object[] checkAndGetBoundaries(String cubeBins, ColumnType type) {
+  private static Object[] checkAndGetBoundaries(String[] groupBreaks, ColumnType type) {
     Object[] boundaries;
     try {
-      boundaries = toBoundaries(cubeBins, type);
+      boundaries = toBoundaries(groupBreaks, type);
     } catch (IllegalArgumentException | DateTimeException e) {
-      throw invalidCubeBins(cubeBins, type);
+      throw invalidGroupBreaks(groupBreaks, type);
     }
     if (boundaries.length == 0 || !Arrays.stream(boundaries).allMatch(CubeBins::isFinite)) {
-      throw invalidCubeBins(cubeBins, type);
+      throw invalidGroupBreaks(groupBreaks, type);
     }
     for (int i = 1; i < boundaries.length; i++) {
       if (!isAscending(boundaries[i - 1], boundaries[i])) {
-        throw invalidCubeBins(cubeBins, type);
+        throw invalidGroupBreaks(groupBreaks, type);
       }
     }
     return boundaries;
   }
 
-  private static Object[] toBoundaries(String cubeBins, ColumnType type) {
+  private static Object[] toBoundaries(String[] groupBreaks, ColumnType type) {
     return switch (type.getBaseType()) {
-      case INT -> TypeUtils.toIntArray(cubeBins);
-      case LONG -> TypeUtils.toLongArray(cubeBins);
-      case DECIMAL -> TypeUtils.toDecimalArray(cubeBins);
-      case DATE, DATE_ARRAY -> TypeUtils.toDateArray(cubeBins);
-      case DATETIME, DATETIME_ARRAY -> TypeUtils.toDateTimeArray(cubeBins);
+      case INT -> TypeUtils.toIntArray(groupBreaks);
+      case LONG -> TypeUtils.toLongArray(groupBreaks);
+      case DECIMAL -> TypeUtils.toDecimalArray(groupBreaks);
+      case DATE, DATE_ARRAY -> TypeUtils.toDateArray(groupBreaks);
+      case DATETIME, DATETIME_ARRAY -> TypeUtils.toDateTimeArray(groupBreaks);
       default -> throw new IllegalArgumentException("No bins for " + type);
     };
   }
 
-  private static boolean isFinite(Object boundary) {
-    return !(boundary instanceof Double number) || Double.isFinite(number);
+  private static boolean isFinite(@Nullable Object boundary) {
+    return boundary != null && (!(boundary instanceof Double number) || Double.isFinite(number));
   }
 
   @SuppressWarnings("unchecked")
@@ -113,12 +108,13 @@ public sealed interface CubeBins {
     return ((Comparable<Object>) lower).compareTo(higher) < 0;
   }
 
-  private static MolgenisException invalidCubeBins(String cubeBins, ColumnType type) {
+  private static MolgenisException invalidGroupBreaks(String[] groupBreaks, ColumnType type) {
     String expected =
         isDate(type)
             ? "ascending dates such as '2000-01-01,2010-01-01', or a period such as '5 years'"
             : "ascending numbers of type " + type + " such as '18,65'";
-    return new MolgenisException("cubeBins '" + cubeBins + "' must be " + expected);
+    return new MolgenisException(
+        "groupBreaks '" + String.join(",", groupBreaks) + "' must be " + expected);
   }
 
   private static boolean isDate(ColumnType type) {

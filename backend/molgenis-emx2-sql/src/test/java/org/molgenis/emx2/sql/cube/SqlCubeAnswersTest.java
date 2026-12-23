@@ -220,7 +220,7 @@ class SqlCubeAnswersTest {
         table(
                 PATIENTS,
                 column(ALIVE).setType(BOOL),
-                column(AGE).setType(INT).setCubeBins("18,35"),
+                column(AGE).setType(INT).setGroupBreaks("18", "35"),
                 column(DISEASE).setType(ONTOLOGY).setRefTable(DISEASES_TABLE),
                 column(DISEASES).setType(ONTOLOGY_ARRAY).setRefTable(DISEASES_TABLE),
                 column(WARD).setType(REF).setRefTable("Wards"),
@@ -228,7 +228,7 @@ class SqlCubeAnswersTest {
                 column("flags").setType(BOOL_ARRAY),
                 column(GRADE).setType(ENUM).setAllowedValues(LOW, HIGH),
                 column(GRADES).setType(ENUM_ARRAY).setAllowedValues(LOW, HIGH),
-                column(VISITS).setType(DATE_ARRAY).setCubeBins("2020-01-01"))
+                column(VISITS).setType(DATE_ARRAY).setGroupBreaks("2020-01-01"))
             .setInheritName(PERSONS),
         table(
             SAMPLES_TABLE,
@@ -239,14 +239,14 @@ class SqlCubeAnswersTest {
             column("score").setType(DECIMAL),
             column(MARKS).setType(BOOL_ARRAY),
             column(COLLECTED).setType(DATE),
-            column(SEEN).setType(DATE).setCubeBins("2020-04-01,2021-03-01"),
-            column(RECEIVED).setType(DATE).setCubeBins("2 years"),
+            column(SEEN).setType(DATE).setGroupBreaks("2020-04-01", "2021-03-01"),
+            column(RECEIVED).setType(DATE).setGroupBreaks("2 years"),
             column(DX).setType(ONTOLOGY).setRefTable(DISEASES_TABLE),
             column(DXS).setType(ONTOLOGY_ARRAY).setRefTable(DISEASES_TABLE),
             column(LABELS).setType(REF_ARRAY).setRefTable(TYPES),
             column(GRADE).setType(ENUM).setAllowedValues(LOW, HIGH),
             column(GRADES).setType(ENUM_ARRAY).setAllowedValues(LOW, HIGH),
-            column(TAKENS).setType(DATE_ARRAY).setCubeBins("2020-01-01")));
+            column(TAKENS).setType(DATE_ARRAY).setGroupBreaks("2020-01-01")));
     schema.create(
         table(
             "Aliquots",

@@ -377,7 +377,7 @@ class CsvApiTest extends ApiTestBase {
 
     // full table header present in exported table metadata
     String header =
-        "tableName,tableExtends,tableType,columnName,formLabel,columnType,key,required,readonly,refSchema,refTable,refLink,refBack,cascadeDelete,refLabel,defaultValue,validation,visible,computed,semantics,allowedValues,profiles,indexes,cubeBins,label,description\n";
+        "tableName,tableExtends,tableType,columnName,formLabel,columnType,key,required,readonly,refSchema,refTable,refLink,refBack,cascadeDelete,refLabel,defaultValue,validation,visible,computed,semantics,allowedValues,profiles,indexes,groupBreaks,label,description\n";
 
     // add new table with description and semantics as metadata
     addUpdateTableAndCompare(

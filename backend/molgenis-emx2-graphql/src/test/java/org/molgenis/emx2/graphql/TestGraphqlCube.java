@@ -665,9 +665,9 @@ class TestGraphqlCube {
             column("alive").setType(BOOL),
             column("tags").setType(ENUM_ARRAY).setAllowedValues("a", "b"),
             column("age").setType(INT),
-            column("weight").setType(DECIMAL).setCubeBins("60.5"),
-            column("rank").setType(INT).setCubeBins("3"),
-            column("visits").setType(LONG).setCubeBins("100"),
+            column("weight").setType(DECIMAL).setGroupBreaks("60.5"),
+            column("rank").setType(INT).setGroupBreaks("3"),
+            column("visits").setType(LONG).setGroupBreaks("100"),
             column("ats").setType(DATETIME_ARRAY)),
         table(
             BOOKS,
@@ -1295,7 +1295,7 @@ class TestGraphqlCube {
             column("id").setPkey(),
             column(KIND).setType(ENUM).setAllowedValues(BIRD, CAT, DOG, FISH),
             column("weight").setType(INT),
-            column(AGE).setType(INT).setCubeBins("5,10"),
+            column(AGE).setType(INT).setGroupBreaks("5", "10"),
             column(HERD_COUNT).setType(ENUM).setAllowedValues("small", "large"),
             column(DIAGNOSIS).setType(ONTOLOGY).setRefTable(DIAGNOSES),
             column(NAME),
@@ -1935,14 +1935,14 @@ class TestGraphqlCube {
             column("reason").setType(ONTOLOGY).setRefTable("Reasons")),
         table("Days", column("day").setType(DATE).setPkey()),
         table("Sizes", column("size").setType(ENUM).setAllowedValues("small", "large").setPkey()),
-        table("Codes", column("code").setType(INT).setPkey().setCubeBins("5,10")),
+        table("Codes", column("code").setType(INT).setPkey().setGroupBreaks("5", "10")),
         table(
             "Beasts",
             column("id").setPkey(),
             column(NAME),
             column(KIND).setType(ENUM).setAllowedValues(CAT, DOG),
             column("born").setType(DATE),
-            column(AGE).setType(INT).setCubeBins("5,10"),
+            column(AGE).setType(INT).setGroupBreaks("5", "10"),
             column("neutered").setType(BOOL)),
         table(
             "Things",
@@ -2345,7 +2345,7 @@ class TestGraphqlCube {
             column("participant").setType(REF).setRefTable("Participants"),
             column("instrument").setType(ONTOLOGY).setRefTable("Instruments"),
             column("event").setType(ONTOLOGY).setRefTable("Events"),
-            column(AGE).setType(INT).setCubeBins("18,65")));
+            column(AGE).setType(INT).setGroupBreaks("18", "65")));
     schema
         .getTable("Participants")
         .getMetadata()
@@ -2411,7 +2411,7 @@ class TestGraphqlCube {
             "Excerpts",
             column("id").setPkey(),
             column("patient").setType(REF).setRefTable(PATIENTS),
-            column("year").setType(INT).setCubeBins("2000,2010,2020"),
+            column("year").setType(INT).setGroupBreaks("2000", "2010", "2020"),
             column("topography").setType(ONTOLOGY_ARRAY).setRefTable("Topography"),
             column("morphology").setType(ONTOLOGY_ARRAY).setRefTable("Morphology")));
     schema

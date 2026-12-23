@@ -34,7 +34,8 @@ public final class GraphqlConstants {
   public static final String INHERIT_ID = "inheritId";
   public static final String INHERITED = "inherited";
   public static final String ALLOWED_VALUES = "allowedValues";
-  public static final String CUBE_BINS = "cubeBins";
+  public static final String GROUP_BREAKS = "groupBreaks";
+  public static final String INDEXES = "indexes";
   public static final String FILTER = "Filter";
   public static final String FILTER_IS_NULL = "_is_null";
   public static final String TABLES = "tables";

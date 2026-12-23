@@ -96,7 +96,7 @@ class SqlCubeSubtotalsTest {
             column(SITE).setType(REF).setRefTable("Sites"),
             column(ALIVE).setType(BOOL),
             column(STAGES).setType(ENUM_ARRAY).setAllowedValues("a", "b"),
-            column(AGE).setType(INT).setCubeBins("50"),
+            column(AGE).setType(INT).setGroupBreaks("50"),
             column(WEIGHT).setType(INT),
             column(DIAGNOSIS).setType(ONTOLOGY).setRefTable("Diagnoses")),
         table(

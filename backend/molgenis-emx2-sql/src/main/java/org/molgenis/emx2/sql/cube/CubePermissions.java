@@ -73,7 +73,7 @@ public class CubePermissions {
   @Nullable
   private static String getRefusalToSelect(boolean isBase, Column column, CubeFieldType type) {
     boolean isEnoughToCount =
-        type == CubeFieldType.VALUE || type == CubeFieldType.BIN && column.getCubeBins() != null;
+        type == CubeFieldType.VALUE || type == CubeFieldType.BIN && column.getGroupBreaks() != null;
     if (type == CubeFieldType.LINK) {
       return getRefusalToFollow(isBase, column);
     }
