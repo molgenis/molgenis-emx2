@@ -90,7 +90,7 @@ final class SqlDistinctCount {
   Select<Record2<String, Integer>> countPerQuery(CountGroup group, AggregateLevel atMost) {
     SqlTableMetadata table = queriedTable();
     AggregateLevel ofQueried = lowestLevel(atMost, List.of(table));
-    SqlQuery.getCountField(ofQueried);
+    SqlQuery.requireRange(ofQueried);
     List<String> path = group.path();
     if (path.isEmpty()) {
       throw new MolgenisException(SqlQuery.QUERY_FAILED + "path to group by is empty");
@@ -101,6 +101,7 @@ final class SqlDistinctCount {
     String currentAlias = COUNT_ROWS;
     for (int step = 0; step < path.size() - 1; step++) {
       Column column = pathColumn(current, path.get(step));
+      tables.add(column.getTable());
       if (!column.isReference()) {
         throw new MolgenisException(
             SqlQuery.QUERY_FAILED + "path cannot continue after column " + column.getName());
@@ -112,6 +113,7 @@ final class SqlDistinctCount {
       currentAlias = nextAlias;
     }
     Column column = pathColumn(current, path.get(path.size() - 1));
+    tables.add(column.getTable());
     Field<Object> value = field(name(currentAlias, valueColumnName(column)));
     if (column.isArray()) {
       joined =
@@ -279,8 +281,10 @@ final class SqlDistinctCount {
   }
 
   private Select<Record> filteredRows(SqlTableMetadata table, List<SelectFieldOrAsterisk> fields) {
-    return query.jsonFilterQuery(
-        table, fields, null, COUNT_ROWS, COUNT_ROWS, query.getFilter(), query.getSearchTerms());
+    return query
+        .countingConditions()
+        .jsonFilterQuery(
+            table, fields, null, COUNT_ROWS, COUNT_ROWS, query.getFilter(), query.getSearchTerms());
   }
 
   private static Column pathColumn(TableMetadata table, String columnName) {

@@ -53,6 +53,7 @@ import org.molgenis.emx2.Username;
 
 class TestCountDistinct {
   private static final String SCHEMA_NAME = TestCountDistinct.class.getSimpleName();
+  private static final String LATE_SUBCLASS_SCHEMA = SCHEMA_NAME + "_lateSubclass";
   private static final String ONTOLOGY_SCHEMA = SCHEMA_NAME + "_ontology";
   private static final String OTHER_SCHEMA = SCHEMA_NAME + "_other";
   private static final String PREFIX = SCHEMA_NAME + "_";
@@ -802,6 +803,26 @@ class TestCountDistinct {
     assertEquals(
         Map.of("north", north, "south", south),
         as(user).query(REFERRALS).countDistinctPer(city, COUNT));
+  }
+
+  @Test
+  void theTableThatDeclaresAColumnOfAPathLowersTheLevel() {
+    Schema late = database.dropCreateSchema(LATE_SUBCLASS_SCHEMA);
+    late.create(table("Visits", column("id").setPkey()));
+    String role = "Grants";
+    late.createRole(role);
+    late.grant(role, new TablePermission("Visits").select(true));
+    late.addMember(user(role), Privileges.RANGE.toString());
+    late.addMember(user(role), role);
+    // a subclass made after the grant does not get it, so the user has only Range there
+    late.create(table("SpecialVisits", column("ward")).setInheritName("Visits"));
+    late.getTable("SpecialVisits").insert(row("id", "v1", "ward", "B"));
+
+    database.setActiveUser(user(role));
+    Query visits = database.getSchema(LATE_SUBCLASS_SCHEMA).query("Visits");
+
+    assertEquals(
+        Map.of(), visits.countDistinctPer(new CountGroup(List.of("ward"), Map.of(), null), COUNT));
   }
 
   @Test

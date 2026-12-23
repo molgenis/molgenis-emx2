@@ -52,22 +52,39 @@ public class SqlQuery extends QueryBean {
       "Operator BETWEEEN a AND b expects even number of parameters to define each pair of a,b. Found: %s";
   private static final String REFERRING = "referring";
   private static final String NEGATED = "negated";
-  private static final int INDEXED_KEY_LIMIT = 100;
+  private static final String NEEDS_RANGE = "Need permission >= RANGE to perform count queries";
 
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
   private final SqlSchemaMetadata schema;
   private final List<String> tableAliasList = new LinkedList<>();
+  private final boolean hashesArrayKeys;
 
   public SqlQuery(SqlSchemaMetadata schema, String field) {
     super(field);
     this.schema = schema;
+    this.hashesArrayKeys = false;
   }
 
   public SqlQuery(SqlSchemaMetadata schema, String field, SelectColumn[] selection) {
     super(field);
     this.schema = schema;
     this.select(selection);
+    this.hashesArrayKeys = false;
+  }
+
+  private SqlQuery(SqlQuery counted) {
+    super(counted.getSelect().getColumn());
+    this.schema = counted.schema;
+    this.hashesArrayKeys = true;
+  }
+
+  /**
+   * Builds the conditions of a count, with array filters that stay fast when thousands of keys
+   * match. It holds no filter or search terms of its own: pass those of this query.
+   */
+  SqlQuery countingConditions() {
+    return new SqlQuery(this);
   }
 
   /** Create alias that is short enough for postgresql to not complain */
@@ -789,8 +806,14 @@ public class SqlQuery extends QueryBean {
       case AGGREGATOR -> field("GREATEST(COUNT(*),{0})", Integer.class, AGGREGATE_COUNT_THRESHOLD);
       case RANGE ->
           field("CEIL(COUNT(*)::numeric / {0}) * {0}", Integer.class, AGGREGATE_RANGE_STEPSIZE);
-      default -> throw new MolgenisException("Need permission >= RANGE to perform count queries");
+      default -> throw new MolgenisException(NEEDS_RANGE);
     };
+  }
+
+  static void requireRange(AggregateLevel level) {
+    if (!level.isAtLeast(AggregateLevel.RANGE)) {
+      throw new MolgenisException(NEEDS_RANGE);
+    }
   }
 
   private Field<Object> jsonGroupBySelect(
@@ -1169,10 +1192,9 @@ public class SqlQuery extends QueryBean {
     List<Reference> references = refBack.getReferences();
     if (references.size() == 1) {
       Reference ref = references.get(0);
-      return condition(
-          ANY_SQL,
-          field(name(alias(tableAlias), ref.getReferencedColumnName())),
-          field(name(alias(subAlias), ref.getColumnName())));
+      Field<Object> key = field(name(alias(tableAlias), ref.getReferencedColumnName()));
+      Field<Object> held = field(name(alias(subAlias), ref.getColumnName()));
+      return ref.isOverlappingRef() ? key.eq(held) : condition(ANY_SQL, key, held);
     }
     // unnest all parts together: matching each on its own also matches keys no row holds
     List<Field<Object>> key =
@@ -1742,7 +1764,9 @@ public class SqlQuery extends QueryBean {
     if (c.isRefArray()) {
       // if not composite it is simple array overlap
       if (c.getReferences().size() == 1) {
-        return refArrayHoldsAny(c, subQuery);
+        return hashesArrayKeys
+            ? hashedArrayHoldsAny(c, subQuery)
+            : condition("{0} && ARRAY({1})", name(c.getName()), subQuery);
       } else {
         // otherwise exists(unnest(ref_array) natural join (filterQuery))
         List<Field<?>> unnest =
@@ -1768,21 +1792,16 @@ public class SqlQuery extends QueryBean {
   }
 
   /**
-   * Array overlap can use the index on the column, but compares each element with each key: it
-   * takes seconds for thousands of keys. The other branch hashes the keys, but only while the
-   * {@code in} stands in the select list, where it is not turned into a join.
+   * Array overlap compares each element with each key, which takes seconds for thousands of keys. A
+   * count unnests the array and hashes the keys instead; it cannot use the index on the column.
    */
-  private static Condition refArrayHoldsAny(Column column, Select subQuery) {
-    Field<Object[]> array = field(name(column.getName()), Object[].class);
+  private static Condition hashedArrayHoldsAny(Column column, Select subQuery) {
     Field<Object> element = field(name("ref_array_element", "element"));
-    Field<Integer> keysUpToLimit =
-        field(selectCount().from(DSL.select().from(subQuery).limit(INDEXED_KEY_LIMIT + 1)));
-    Field<Boolean> overlaps = field(condition("{0} && array({1})", array, subQuery));
-    Field<Boolean> holdsElement =
-        field(
-            DSL.select(boolOr(element.in(subQuery)))
-                .from(unnest(array).as("ref_array_element", "element")));
-    return condition(when(keysUpToLimit.le(INDEXED_KEY_LIMIT), overlaps).otherwise(holdsElement));
+    Table<?> elements =
+        unnest(field(name(column.getName()), Object[].class)).as("ref_array_element", "element");
+    // "is true" keeps the "in" from being turned into a join, which would lose the hashing
+    return exists(
+        selectOne().from(elements).where(condition("({0}) is true", element.in(subQuery))));
   }
 
   /** Rows whose {@code key} is held by {@code refColumn} in a row that {@code subQuery} selects */

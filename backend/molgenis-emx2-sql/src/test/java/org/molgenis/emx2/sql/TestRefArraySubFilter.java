@@ -1,6 +1,8 @@
 package org.molgenis.emx2.sql;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.molgenis.emx2.AggregateLevel.COUNT;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.and;
@@ -12,16 +14,15 @@ import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.molgenis.emx2.CountGroup;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
-import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 
 class TestRefArraySubFilter {
@@ -45,10 +46,15 @@ class TestRefArraySubFilter {
             column("id").setPkey(),
             column("items").setType(REF_ARRAY).setRefTable(ITEMS)));
     schema.create(table(SPECIAL).setInheritName(HOLDERS));
-    List<Row> items = new ArrayList<>();
-    IntStream.range(0, 300)
-        .forEach(i -> items.add(row("id", "i" + i, "group", i < 3 ? "few" : "many")));
-    schema.getTable(ITEMS).insert(items);
+    schema
+        .getTable(ITEMS)
+        .insert(
+            row("id", "i0", "group", "few"),
+            row("id", "i1", "group", "few"),
+            row("id", "i2", "group", "few"),
+            row("id", "i200", "group", "many"),
+            row("id", "i250", "group", "many"),
+            row("id", "i299", "group", "many"));
     schema
         .getTable(HOLDERS)
         .insert(
@@ -71,13 +77,13 @@ class TestRefArraySubFilter {
     "nothing, ''",
   })
   void selectsTheRowsThatHoldOneOfTheMatchingItems(String group, String expected) {
-    assertEquals(expected, ids(HOLDERS, itemsIn(group)));
+    assertSelects(HOLDERS, itemsIn(group), expected);
   }
 
   @ParameterizedTest
   @CsvSource({"few, special", "many, special"})
   void selectsRowsOfASubclassThroughAColumnOfItsParent(String group, String expected) {
-    assertEquals(expected, ids(SPECIAL, itemsIn(group)));
+    assertSelects(SPECIAL, itemsIn(group), expected);
   }
 
   @ParameterizedTest
@@ -93,18 +99,23 @@ class TestRefArraySubFilter {
           case "OR" -> or(itemsIn("few"), itemsIn("many"));
           default -> not(itemsIn("many"));
         };
-    assertEquals(expected, ids(HOLDERS, filter));
+    assertSelects(HOLDERS, filter, expected);
   }
 
-  private static String ids(String tableName, Filter filter) {
-    String json =
-        database
-            .getSchema(SCHEMA_NAME)
-            .query(tableName)
-            .select(s("id"))
-            .where(filter)
-            .retrieveJSON();
-    return String.join(
-        ",", ID.matcher(json).results().map(found -> found.group(1)).sorted().toList());
+  /** A query for rows and a count build different SQL for the same filter */
+  private static void assertSelects(String tableName, Filter filter, String expected) {
+    Schema schema = database.getSchema(SCHEMA_NAME);
+    String json = schema.query(tableName).select(s("id")).where(filter).retrieveJSON();
+    String rows =
+        String.join(",", ID.matcher(json).results().map(found -> found.group(1)).sorted().toList());
+    CountGroup perId = new CountGroup(List.of("id"), Map.of(), null);
+    Map<String, Integer> counted =
+        schema.query(tableName).where(filter).countDistinctPer(perId, COUNT);
+    assertAll(
+        () -> assertEquals(expected, rows),
+        () -> assertEquals(expected, String.join(",", counted.keySet())),
+        () ->
+            assertEquals(
+                counted.size(), schema.query(tableName).where(filter).countDistinct(COUNT)));
   }
 }
