@@ -165,6 +165,11 @@ public class SqlSchema implements Schema {
   }
 
   @Override
+  public Query facet(String tableName) {
+    return getTable(tableName).facet();
+  }
+
+  @Override
   public Query query(String field, SelectColumn... selection) {
     return new SqlQuery(this.getMetadata(), field, selection);
   }

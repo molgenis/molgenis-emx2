@@ -671,6 +671,7 @@ Finally, for each table there are the following functions:
 - query (has the name of the table)
 - `<table>_agg` - aggregate companion query: `count` / `exists` over the (optionally filtered) table
 - `<table>_groupBy` - grouped `count` and numeric aggregates (`sum`, …) per column or referenced table
+- `<table>_facet` - ontology terms in use with their `count`, to build filter options
 - insert - to add rows
 - update - to update rows
 - save - to insert or if exist update rows
@@ -716,6 +717,36 @@ A simple query combining a row selection, `_agg` and `_groupBy`:
   }
 }
 ```
+
+### facet query example
+
+Use `<table>_facet` to show filter options with counts. It returns only the ontology terms that are in
+use, together with their ancestors, in a single query. Terms with a count of 0 are left out.
+
+```graphql
+{
+  tags: Pet_facet(path: ["tags"], filter: { category: { name: { equals: "cat" } } }) {
+    name
+    label
+    definition
+    parent
+    count
+  }
+  orderedTags: Order_facet(path: ["pet.tags"]) {
+    name
+    count
+  }
+}
+```
+
+- `path` lists the ontology columns to count. Use dots to follow references. With more than one path, a
+  row counts once if any of the paths has the term. All paths must refer to the same ontology.
+- `count` is the number of rows of the table, not of the referenced table. A row also counts for all
+  ancestors of its terms, as with the `_match_any_including_children` filter.
+- The count of an option equals the count from `_agg` when you add that option to `filter` at `path`.
+  Conditions nested in the same object therefore apply to the same referenced row. Wrap conditions in
+  `_and` to keep them independent.
+- To let users select more than one option, leave the selection of the facet itself out of `filter`.
 
 Query including search
 
