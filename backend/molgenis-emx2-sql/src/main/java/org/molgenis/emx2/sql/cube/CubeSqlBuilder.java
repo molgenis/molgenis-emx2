@@ -18,6 +18,7 @@ import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectDistinct;
 import static org.jooq.impl.DSL.table;
 import static org.jooq.impl.DSL.trueCondition;
+import static org.molgenis.emx2.sql.SqlQuery.AGGREGATE_COUNT_THRESHOLD;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.SqlQuery.refJoinCondition;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
@@ -441,14 +442,20 @@ class CubeSqlBuilder {
 
   private List<Field<?>> resultFields() {
     List<Field<?>> result = new ArrayList<>(fieldsFrom(groups, base.groupingColumns()));
-    base.aggregates().forEach(aggregate -> result.add(field(groups.append(aggregate.alias()))));
+    base.aggregates()
+        .forEach(
+            aggregate -> addAggregate(result, aggregate, field(groups.append(aggregate.alias()))));
     partialAggregates.forEach(
-        partial -> result.add(field(groups.append(partial.aggregate().alias()))));
+        partial ->
+            addAggregate(
+                result, partial.aggregate(), field(groups.append(partial.aggregate().alias()))));
     aggregatedTables.forEach(
         (aggregated, alias) ->
             aggregated
                 .aggregates()
-                .forEach(aggregate -> result.add(linkedAggregate(alias, aggregate))));
+                .forEach(
+                    aggregate ->
+                        addAggregate(result, aggregate, linkedAggregate(alias, aggregate))));
     for (SelectedTable table : base.withLinkedTables()) {
       for (SelectedField selected : table.fields().values()) {
         if (selected instanceof SelectedLabel label) {
@@ -462,7 +469,16 @@ class CubeSqlBuilder {
 
   private static Field<?> linkedAggregate(Name aggregates, SelectedAggregate aggregate) {
     Field<?> value = field(aggregates.append(aggregate.alias()));
-    return (aggregate.isRowCount() ? coalesce(value, inline(0L)) : value).as(aggregate.alias());
+    return aggregate.isRowCount() ? coalesce(value, inline(0L)) : value;
+  }
+
+  private static void addAggregate(
+      List<Field<?>> fields, SelectedAggregate aggregate, Field<?> value) {
+    fields.add(value.as(aggregate.alias()));
+    if (!aggregate.shownAlias().equals(aggregate.alias())) {
+      fields.add(
+          field("greatest({0}, {1})", value, AGGREGATE_COUNT_THRESHOLD).as(aggregate.shownAlias()));
+    }
   }
 
   private List<SortField<?>> orderFields() {
@@ -479,7 +495,7 @@ class CubeSqlBuilder {
     return switch (selected) {
       case SelectedDimension dimension -> dimension.column().fieldFrom(groups);
       case SelectedLabel label -> label.column().sourceField();
-      case SelectedAggregate aggregate -> field(aggregate.alias());
+      case SelectedAggregate aggregate -> field(aggregate.shownAlias());
       default -> throw new MolgenisException("A cube cannot be ordered by " + selected);
     };
   }

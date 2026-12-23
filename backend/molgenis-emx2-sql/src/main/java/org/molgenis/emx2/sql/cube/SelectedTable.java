@@ -30,6 +30,7 @@ final class SelectedTable implements SelectedField {
   private final Map<String, CubeColumn> numberColumns = new LinkedHashMap<>();
   private final Map<Name, Field<Object>> unnestedArrays = new LinkedHashMap<>();
   private final Name rowCountAlias;
+  private final Name shownCountAlias;
   private final CubeColumn hasRowsColumn;
   private OntologyLevel level;
 
@@ -46,6 +47,10 @@ final class SelectedTable implements SelectedField {
     this.metadata = requireNonNull(metadata);
     this.filter = requireNonNull(filter);
     this.rowCountAlias = columnAliases.unique(name() + "_count");
+    this.shownCountAlias =
+        CubePermissions.seesSmallCountsAsTen(metadata)
+            ? columnAliases.unique(name() + "_count_from_10")
+            : rowCountAlias;
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
       rowKey.add(
           new CubeColumn(
@@ -162,6 +167,10 @@ final class SelectedTable implements SelectedField {
 
   Name rowCountAlias() {
     return rowCountAlias;
+  }
+
+  Name shownCountAlias() {
+    return shownCountAlias;
   }
 
   CubeColumn hasRowsColumn() {

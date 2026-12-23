@@ -2,9 +2,13 @@ package org.molgenis.emx2.sql.cube;
 
 import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.field;
-import static org.molgenis.emx2.ColumnType.BOOL;
-import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanCount;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanFilter;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanFollow;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanGroupBy;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanView;
+import static org.molgenis.emx2.sql.cube.CubePermissions.isEnumOrBoolean;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.COUNT;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
@@ -22,15 +26,11 @@ import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
-import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
-import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Query;
-import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.TableType;
-import org.molgenis.emx2.sql.SqlSchemaMetadata;
 import org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
@@ -59,6 +59,9 @@ class CubeSelection {
   CubeSelection(TableMetadata table, Query query, List<String> totalOver) {
     this.query = requireNonNull(query);
     this.totalOver = requireNonNull(totalOver);
+    if (query.getSearchTerms().length > 0) {
+      checkCanView(table);
+    }
     this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
     query.getOrderBy().keySet().forEach(this::checkOrderBy);
     totalOver.forEach(base::removeDimension);
@@ -141,9 +144,9 @@ class CubeSelection {
       TableMetadata metadata,
       SelectColumn select,
       Filter filter) {
-    checkCanView(metadata);
+    checkCanCount(metadata);
     checkHasPrimaryKey(metadata);
-    checkCanViewFilter(metadata, filter);
+    checkCanFilter(metadata, filter);
     SelectedTable table =
         new SelectedTable(
             tableAliases.unique(pathNameForTable(parent, metadata, select)),
@@ -219,14 +222,16 @@ class CubeSelection {
         column == null
             ? table.rowCountAlias()
             : columnAliases.unique(column.alias().last() + "_" + function.name().toLowerCase());
-    return new SelectedAggregate(alias, function, column);
+    return new SelectedAggregate(
+        alias, function, column, column == null ? table.shownCountAlias() : alias);
   }
 
   private SelectedAggregateMap toSelectedAggregateMap(
       SelectedTable table, AggregateFunction function, SelectColumn select) {
     Map<String, SelectedAggregate> result = new LinkedHashMap<>();
     for (SelectColumn selected : select.getSubselect()) {
-      Column column = checkAndGetColumn(table.metadata(), selected.getColumn());
+      Column column = getColumn(table.metadata(), selected.getColumn());
+      checkCanView(column.getTable());
       if (!column.getColumnType().isNumericType()) {
         throw new MolgenisException(
             describe(column) + " is not a number, so a cube has no sum or average of it");
@@ -248,20 +253,25 @@ class CubeSelection {
   }
 
   private SelectedField columnToSelectedField(SelectedTable table, SelectColumn select) {
-    Column column = checkAndGetColumn(table.metadata(), select.getColumn());
+    Column column = getColumn(table.metadata(), select.getColumn());
     if (select.getLevel() != null) {
       checkLevel(column, select.getLevel());
     }
     if (column.isReference()) {
+      checkCanFollow(table, column);
       return toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
     }
     if (!table.isBase() && column.isPrimaryKey()) {
+      checkCanView(column.getTable());
       return toSelectedLabel(table, column);
     }
-    ColumnType type = column.getColumnType();
-    if (type.isEnum() || type == BOOL || type == BOOL_ARRAY) {
+    boolean hasDeclaredBins = column.getCubeBins() != null && !isOntology(table);
+    if (isEnumOrBoolean(column) || hasDeclaredBins) {
+      checkCanGroupBy(table, column);
       return toSelectedDimension(table, column);
     }
+    checkCanView(column.getTable());
+    ColumnType type = column.getColumnType();
     if (type.isStringyType() || isOntology(table)) {
       if (table.isBase()) {
         throw new MolgenisException(
@@ -352,13 +362,12 @@ class CubeSelection {
     }
   }
 
-  private static Column checkAndGetColumn(TableMetadata table, String name) {
+  private static Column getColumn(TableMetadata table, String name) {
     Column column = table.getColumnByNameIncludingSubclasses(name);
     if (column == null) {
       throw new MolgenisException(
           "Column '" + name + "' is unknown in table '" + table.getTableName() + "'");
     }
-    checkCanView(column.getTable());
     return column;
   }
 
@@ -366,31 +375,6 @@ class CubeSelection {
     if (table.getPrimaryKeyFields().isEmpty()) {
       throw new MolgenisException(
           "A cube needs a primary key on table '" + table.getTableName() + "'");
-    }
-  }
-
-  private static void checkCanViewFilter(TableMetadata table, Filter filter) {
-    for (Filter part : filter.getSubfilters()) {
-      if (part.getOperator() == Operator.AND || part.getOperator() == Operator.OR) {
-        checkCanViewFilter(table, part);
-        continue;
-      }
-      Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
-      if (column != null) {
-        checkCanView(column.getTable());
-        if (part.getOperator() == null && column.isReference()) {
-          checkCanView(column.getRefTable());
-          checkCanViewFilter(column.getRefTable(), part);
-        }
-      }
-    }
-  }
-
-  private static void checkCanView(TableMetadata table) {
-    Schema schema =
-        ((SqlSchemaMetadata) table.getSchema()).getDatabase().getSchema(table.getSchemaName());
-    if (schema == null || !PermissionEvaluator.canView(schema, table)) {
-      throw new MolgenisException("A cube needs VIEWER on table '" + table.getTableName() + "'");
     }
   }
 }

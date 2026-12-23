@@ -1,0 +1,217 @@
+package org.molgenis.emx2.sql.cube;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.BOOL;
+import static org.molgenis.emx2.ColumnType.DATE;
+import static org.molgenis.emx2.ColumnType.ENUM;
+import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.REF;
+import static org.molgenis.emx2.ColumnType.REFBACK;
+import static org.molgenis.emx2.FilterBean.f;
+import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Row.row;
+import static org.molgenis.emx2.SelectColumn.s;
+import static org.molgenis.emx2.TableMetadata.table;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.UnaryOperator;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.molgenis.emx2.Database;
+import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Order;
+import org.molgenis.emx2.Query;
+import org.molgenis.emx2.Row;
+import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.TablePermission;
+import org.molgenis.emx2.Username;
+import org.molgenis.emx2.sql.TestDatabaseFactory;
+
+/** Twelve women in site A, three men in site B, and one patient without a sex or a site. */
+class SqlCubePermissionsTest {
+
+  private static final String SCHEMA_NAME = SqlCubePermissionsTest.class.getSimpleName();
+  private static final String PATIENTS = "Patients";
+  private static final String SITES = "Sites";
+  private static final String REGIONS = "Regions";
+  private static final String COUNT = "_count";
+  private static final String ID = "id";
+  private static final String NAME = "name";
+  private static final String SEX = "sex";
+  private static final String SITE = "site";
+  private static final String REGION = "region";
+  private static final String VIEWER_ROLE = "Viewer";
+  private static final String COUNT_ROLE = "Count";
+  private static final String AGGREGATOR_ROLE = "Aggregator";
+
+  private static Database database;
+
+  @BeforeAll
+  static void setup() {
+    database = TestDatabaseFactory.getTestDatabase();
+    database.becomeAdmin();
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME);
+    schema.create(
+        table(REGIONS, column(NAME).setPkey()),
+        table(SITES, column(NAME).setPkey(), column(REGION).setType(REF).setRefTable(REGIONS)),
+        table(
+            PATIENTS,
+            column(ID).setPkey(),
+            column(SEX).setType(ENUM).setAllowedValues("female", "male"),
+            column("alive").setType(BOOL),
+            column("age").setType(INT).setCubeBins("50"),
+            column("born").setType(DATE),
+            column(SITE).setType(REF).setRefTable(SITES)),
+        table(
+            "Visits",
+            column(ID).setPkey(),
+            column("urgent").setType(BOOL),
+            column("patient").setType(REF).setRefTable(PATIENTS)));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column("visits").setType(REFBACK).setRefTable("Visits").setRefBack("patient"));
+    schema.getTable(REGIONS).insert(row(NAME, "north"));
+    schema.getTable(SITES).insert(row(NAME, "A", REGION, "north"), row(NAME, "B"));
+    List<Row> patients = new ArrayList<>(List.of(row(ID, "x")));
+    for (int i = 0; i < 12; i++) {
+      patients.add(
+          row(ID, "f" + i, SEX, "female", "alive", true, "age", 40, SITE, "A")
+              .setString("born", "1980-01-01"));
+    }
+    for (int i = 0; i < 3; i++) {
+      patients.add(row(ID, "m" + i, SEX, "male", "alive", false, "age", 60, SITE, "B"));
+    }
+    schema.getTable(PATIENTS).insert(patients);
+    schema.getTable("Visits").insert(row(ID, "v1", "patient", "f0", "urgent", true));
+    createRole(schema, SITES, SITES);
+    createRole(schema, REGIONS, REGIONS);
+    createRole(schema, SITES + REGIONS, SITES, REGIONS);
+    createRole(schema, PATIENTS + REGIONS, PATIENTS, REGIONS);
+    for (String role : List.of(VIEWER_ROLE, COUNT_ROLE, AGGREGATOR_ROLE)) {
+      addMember(schema, role, role);
+      addMember(schema, role + SITES, role, "See" + SITES);
+      addMember(schema, role + REGIONS, role, "See" + REGIONS);
+      addMember(schema, role + SITES + REGIONS, role, "See" + SITES + REGIONS);
+      addMember(schema, role + PATIENTS + REGIONS, role, "See" + PATIENTS + REGIONS);
+    }
+    addMember(schema, "Range", "Range");
+  }
+
+  private static void createRole(Schema schema, String name, String... tables) {
+    schema.createRole("See" + name);
+    for (String table : tables) {
+      schema.grant("See" + name, new TablePermission(table).select(true));
+    }
+  }
+
+  private static void addMember(Schema schema, String name, String... roles) {
+    Username user = user(name);
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
+    for (String role : roles) {
+      schema.addMember(user, role);
+    }
+  }
+
+  private static Username user(String name) {
+    return new Username(SCHEMA_NAME + "_" + name);
+  }
+
+  @Test
+  void count_groupsByAnEnumABooleanAndABin_likeViewer() {
+    assertEquals(
+        "[{_count:12,sex:female},{_count:3,sex:male},{_count:1,sex:null}]",
+        cubeAs(COUNT_ROLE, s(COUNT), s(SEX)));
+    for (String column : List.of(SEX, "alive", "age")) {
+      assertEquals(
+          cubeAs(VIEWER_ROLE, s(COUNT), s(column)), cubeAs(COUNT_ROLE, s(COUNT), s(column)));
+    }
+  }
+
+  @Test
+  void aggregator_hasTheRightsOfCount_andSeesASmallCountAsTen() {
+    assertEquals(
+        "[{_count:12,sex:female},{_count:10,sex:male},{_count:10,sex:null}]",
+        cubeAs(AGGREGATOR_ROLE, s(COUNT), s(SEX)));
+  }
+
+  @Test
+  void aggregator_cannotSeeInTheOrderWhichSmallGroupIsLarger() {
+    UnaryOperator<Query> smallestFirst =
+        q -> q.select(s(COUNT), s(SEX)).orderBy(Map.of(COUNT, Order.ASC));
+    assertEquals(
+        "[{_count:1,sex:null},{_count:3,sex:male},{_count:12,sex:female}]",
+        cubeAs(COUNT_ROLE, smallestFirst));
+    assertEquals(
+        "[{_count:10,sex:male},{_count:10,sex:null},{_count:12,sex:female}]",
+        cubeAs(AGGREGATOR_ROLE, smallestFirst));
+  }
+
+  @Test
+  void aggregator_seesSmallSubtotalsAsTen() {
+    assertEquals(
+        "[{_count:10,_totalOver:null,sex:male},{_count:10,_totalOver:[sex]}]",
+        cubeAs(
+            AGGREGATOR_ROLE,
+            q -> q.select(s(COUNT), s("_totalOver"), s(SEX)).where(f(SEX, EQUALS, "male"))));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE})
+  void aLinkedTable_needsViewerOnItAndOnEachTableOnItsPath(String role) {
+    SelectColumn site = s(SITE, s(NAME));
+    SelectColumn region = s(SITE, s(REGION, s(NAME)));
+    assertTrue(cubeAs(role + SITES, s(COUNT), site).startsWith("[{_count:12,site:{name:A}}"));
+    assertTrue(
+        cubeAs(role + SITES + REGIONS, s(COUNT), region)
+            .startsWith("[{_count:12,site:{region:{name:north}}}"));
+    assertRefused(role, SITES, s(COUNT), site);
+    assertRefused(role + SITES, REGIONS, s(COUNT), region);
+    assertRefused(role + REGIONS, SITES, s(COUNT), region);
+    assertRefused(role + PATIENTS + REGIONS, SITES, s(COUNT), region);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE})
+  void aYearASumAndAColumnOfALinkedTable_needViewer(String role) {
+    assertRefused(role, PATIENTS, s(COUNT), s("born"));
+    assertRefused(role, PATIENTS, s("_sum", s("age")));
+    assertRefused(role, "Visits", s(COUNT), s("visits", s("urgent")));
+    assertThrows(MolgenisException.class, () -> cubeAs(role, q -> q.select(s(COUNT)).search("f1")));
+  }
+
+  @Test
+  void range_getsNoCube() {
+    assertRefused("Range", PATIENTS, s(COUNT));
+  }
+
+  private static void assertRefused(String user, String table, SelectColumn... columns) {
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> cubeAs(user, columns));
+    assertTrue(exception.getMessage().contains("'" + table + "'"), exception.getMessage());
+  }
+
+  private static String cubeAs(String user, SelectColumn... columns) {
+    return cubeAs(user, q -> q.select(columns));
+  }
+
+  private static String cubeAs(String user, UnaryOperator<Query> shape) {
+    try {
+      database.setActiveUser(user(user));
+      String json = shape.apply(database.getSchema(SCHEMA_NAME).cube(PATIENTS)).retrieveJSON();
+      return json.substring("{\"Patients_cube\":".length(), json.length() - 1).replace("\"", "");
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+}

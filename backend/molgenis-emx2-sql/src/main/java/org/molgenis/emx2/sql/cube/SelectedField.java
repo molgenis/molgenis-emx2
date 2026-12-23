@@ -25,7 +25,9 @@ sealed interface SelectedField
     AVG
   }
 
-  record SelectedAggregate(Name alias, AggregateFunction function, @Nullable CubeColumn column)
+  /** The shown alias differs from the alias when the user sees a small count as 10. */
+  record SelectedAggregate(
+      Name alias, AggregateFunction function, @Nullable CubeColumn column, Name shownAlias)
       implements SelectedField {
 
     boolean isRowCount() {

@@ -41,12 +41,14 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | `Pet_groupBy { sum }` | – | – | – | – | - | ✓ |
 | Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
-| `Pet_cube { _count, _exists, _range }` | – | – | – | – | exact | exact |
+| `Pet_cube { _count }` | – | – | – | exact, but at least 10 | exact | exact |
+| `Pet_cube { _exists, _range }` | – | – | – | ✓ | ✓ | ✓ |
 | `Pet_cube { _sum, _avg }` | – | – | – | – | – | ✓ |
-| Group a cube by an ontology column: `Pet_cube { _count, tags { name } }` | – | – | – | – | ✓ | ✓ |
-| Group a cube by any other column, or follow a link: `Pet_cube { _count, category { name } }` | – | – | – | – | – | ✓ |
+| Group a cube by an ontology, an enum, a boolean or a column with `cubeBins`: `Pet_cube { _count, tags { name } }` | – | – | – | ✓ | ✓ | ✓ |
+| Group a cube by a column of a linked table: `Pet_cube { _count, category { name } }` | – | – | – | with **viewer** on the linked table | with **viewer** on the linked table | ✓ |
+| Group a cube by any other column, such as a date per year | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | – | – | – | ✓ | ✓ |
+| `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | – | – | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by any other column | – | – | – | – | – | ✓ |
 | `search` argument, or `_search` in a filter, on `Pet_cube` | – | – | – | – | – | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -69,11 +71,14 @@ Notes:
   that table, limited to the rows it may see when [row-level security](#row-level-security) is
   enabled. Without **select** on a table, a custom role cannot query that table at all.
 * Ontology tables can be read by every role, including **member**.
+* In a cube, **aggregator** has the same rights as **count**. The only difference is that it sees a
+  `_count` below 10 as 10. `orderby` sorts by the number that the user sees.
 * A cube checks each table on its own, with your role in the schema of that table. A label, a
-  dimension, a sum, an average or a search of a linked table needs **viewer** on that table. A count of its rows
-  needs **count**, and so does an ontology column.
+  dimension, a sum, an average or a search of a linked table needs **viewer** on that table and on each linked
+  table on its path. An ontology column of a linked table needs only **count** or **aggregator** there, and so
+  does a count of its rows.
 * A filter on a cube checks your role on the table that holds the filtered column. If you have
-  **count** and not **viewer** there, a filter on a ref, ref_array or refback also needs **viewer** on
+  **count** or **aggregator** and not **viewer** there, a filter on a ref, ref_array or refback also needs **viewer** on
   the table it points to. A filter that your role does not allow returns an error.
 
 ## Custom roles

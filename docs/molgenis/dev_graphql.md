@@ -844,7 +844,7 @@ An aggregate belongs to the table it is on. A linked table that holds only aggre
 }
 ```
 
-Counts are exact, and a cube leaves no group out. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
+Counts are exact, and a cube leaves no group out. Only the role **aggregator** sees a count below 10 as 10. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
 
 With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
 

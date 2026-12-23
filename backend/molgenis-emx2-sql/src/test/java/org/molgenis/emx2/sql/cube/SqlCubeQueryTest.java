@@ -452,10 +452,14 @@ class SqlCubeQueryTest {
 
   @Test
   void aColumnInheritedFromAnotherSchema_followsTheUsersRoleInThatSchema() {
-    UnaryOperator<Query> sex = q -> q.select(s(COUNT), s(SEX));
-    String refused = jsonAs(MIXED_USER, CHILD, "Employee", sex);
+    UnaryOperator<Query> onId = q -> q.select(s(COUNT)).where(f(ID, Operator.EQUALS, "e1"));
+    String refused = jsonAs(MIXED_USER, CHILD, "Employee", onId);
     assertTrue(refused.startsWith(REFUSED) && refused.contains("Person"), refused);
-    assertFalse(jsonAs(VIEWER_USER, CHILD, "Employee", sex).startsWith(REFUSED));
+    assertFalse(jsonAs(VIEWER_USER, CHILD, "Employee", onId).startsWith(REFUSED));
+
+    UnaryOperator<Query> sex = q -> q.select(s(COUNT), s(SEX));
+    assertEquals(
+        jsonAs(VIEWER_USER, CHILD, "Employee", sex), jsonAs(MIXED_USER, CHILD, "Employee", sex));
 
     UnaryOperator<Query> country = q -> q.select(s(COUNT), s("country", s(NAME)));
     String expected = jsonAs(VIEWER_USER, CHILD, "Employee", country);
@@ -686,10 +690,9 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void atCount_aCubeAndGroupByGroupByAnOntologyColumnOnly() {
+  void atCount_aCubeAndGroupByGroupByAnOntologyColumn_andNotByAColumnOfALinkedTable() {
     assertCubeAndGroupBy(true, COUNTER, s("term", s(NAME)));
     assertCubeAndGroupBy(true, COUNTER, s("terms", s(NAME)));
-    assertCubeAndGroupBy(false, COUNTER, s("a"));
     assertCubeAndGroupBy(false, COUNTER, s("friend", s("code")));
   }
 
@@ -733,11 +736,10 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void anAggregator_getsNoCube() {
-    for (String measure : List.of(COUNT, EXISTS_FIELD, "_range")) {
-      String json = jsonAs(AGGREGATOR_USER, OPS, "Things", q -> q.select(s(measure)));
-      assertTrue(json.startsWith(REFUSED), json);
-    }
+  void anAggregator_seesACountBelowTenAsTen() {
+    assertEquals(
+        "{\"Things_cube\":[{\"_count\":10}]}",
+        jsonAs(AGGREGATOR_USER, OPS, "Things", q -> q.select(s(COUNT))));
   }
 
   @Test

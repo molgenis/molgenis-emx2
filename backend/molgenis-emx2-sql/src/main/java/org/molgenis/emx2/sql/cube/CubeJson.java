@@ -85,7 +85,7 @@ class CubeJson {
 
   private static Object aggregateValue(SelectedAggregate aggregate, Record group) {
     return switch (aggregate.function()) {
-      case COUNT, SUM, AVG -> group.get(aggregate.alias());
+      case COUNT, SUM, AVG -> group.get(aggregate.shownAlias());
       case EXISTS -> group.get(aggregate.alias(), Long.class) > 0;
       case RANGE -> {
         long from = group.get(aggregate.alias(), Long.class);
