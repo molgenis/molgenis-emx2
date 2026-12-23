@@ -12,6 +12,7 @@ import TableInteractive from "../../../../tailwind-components/app/components/tab
 import type {
   cellPayload,
   ITableSettings,
+  RowActionItem,
 } from "../../../../tailwind-components/types/types.ts";
 import DeleteSettingsConfirmation from "../../components/DeleteSettingsConfirmation.vue";
 import SettingModal from "../../components/SettingModal.vue";
@@ -130,6 +131,29 @@ function handleToggleRowSelection(row: TableRow) {
   }
 }
 
+function settingRowActions({ _rowIdString }: TableRow): RowActionItem[] {
+  return [
+    {
+      label: "View setting",
+      icon: "info",
+      opensDialog: true,
+      onSelect: () => openSettingModal("view", _rowIdString),
+    },
+    {
+      label: "Edit setting",
+      icon: "edit",
+      opensDialog: true,
+      onSelect: () => openSettingModal("edit", _rowIdString),
+    },
+    {
+      label: "Delete setting",
+      icon: "trash",
+      opensDialog: true,
+      onSelect: () => openDeleteModal([_rowIdString]),
+    },
+  ];
+}
+
 function handleRowAction({ action }: { action: string }) {
   const selectedKeys = Array.from(selectedRows.value.keys());
   switch (action) {
@@ -171,39 +195,13 @@ function handleRowAction({ action }: { action: string }) {
     :selectedRows="selectedRows"
     :settings="tableSettings"
     :tableMetadata="TABLE_METADATA"
+    :rowActions="settingRowActions"
     searchPlaceholder="Search settings"
     @update:settings="tableSettings = $event"
     @cellClicked="handleCellClicked"
     @rowAction="handleRowAction"
     @toggleRowSelection="handleToggleRowSelection"
   >
-    <template #row-action="{ row }">
-      <Button
-        :id="`edit-setting-${row._rowIdString}`"
-        iconOnly
-        type="inline"
-        icon="edit"
-        label="Edit"
-        @click="openSettingModal('edit', row._rowIdString)"
-      />
-      <Button
-        :id="`delete-setting-${row._rowIdString}`"
-        iconOnly
-        type="inline"
-        icon="trash"
-        label="Delete"
-        @click="openDeleteModal([row._rowIdString])"
-      />
-      <Button
-        :id="`view-setting-${row._rowIdString}`"
-        iconOnly
-        type="inline"
-        icon="info"
-        label="View setting"
-        @click="openSettingModal('view', row._rowIdString)"
-      />
-    </template>
-
     <template #buttons>
       <Button
         id="create-setting"

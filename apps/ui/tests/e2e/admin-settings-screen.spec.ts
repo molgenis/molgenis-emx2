@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { request as apiRequest, expect, test } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
 import { addPasswordToUser, gql, RUN_ID, signinAdmin } from "./e2eUtils";
+import { clickRowMenuAction } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -54,17 +55,8 @@ function settingRow(page: Page, key: string) {
     .filter({ has: page.getByRole("cell", { name: key, exact: true }) });
 }
 
-function rowAction(
-  page: Page,
-  action: "view" | "edit" | "delete",
-  key: string
-) {
-  return page.locator(`[id="${action}-setting-${key}"]`);
-}
-
 async function openViewModal(page: Page, key: string) {
-  await settingRow(page, key).hover();
-  await rowAction(page, "view", key).click();
+  await clickRowMenuAction(page, settingRow(page, key), "View setting");
   await expect(page.locator("#setting-modal-view-key")).toHaveText(key);
 }
 
@@ -82,16 +74,14 @@ test("admin creates, edits and deletes a setting", async ({ page }) => {
   await page.getByRole("button", { name: "Save" }).click();
   await expect(row).toContainText("first");
 
-  await row.hover();
-  await rowAction(page, "edit", CRUD_KEY).click();
+  await clickRowMenuAction(page, row, "Edit setting");
   await expect(page.locator("#setting-modal-key-input")).toHaveCount(0);
   await expect(page.locator("#setting-modal-value-input")).toHaveValue("first");
   await page.locator("#setting-modal-value-input").fill("second");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(row).toContainText("second");
 
-  await row.hover();
-  await rowAction(page, "delete", CRUD_KEY).click();
+  await clickRowMenuAction(page, row, "Delete setting");
   await expect(page.getByRole("dialog")).toContainText(CRUD_KEY);
   await page
     .getByRole("dialog")
@@ -143,12 +133,13 @@ test("copy the key and value from the view modal", async ({
   expect(await clipboard()).toBe("readable");
 });
 
-for (const action of ["view", "edit"] as const) {
-  test(`${action} modal opens without showing a tooltip`, async ({ page }) => {
+for (const action of ["View setting", "Edit setting"]) {
+  test(`"${action}" opens the modal without showing a tooltip`, async ({
+    page,
+  }) => {
     await signinAdmin(page.request, route);
     await page.goto(`${route}admin/settings`);
-    await settingRow(page, READ_KEY).hover();
-    await rowAction(page, action, READ_KEY).click();
+    await clickRowMenuAction(page, settingRow(page, READ_KEY), action);
     await expect(page.getByRole("dialog")).toBeVisible();
     // tooltips open with a delay
     await page.waitForTimeout(1000);
