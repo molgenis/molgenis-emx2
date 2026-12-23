@@ -14,6 +14,10 @@ Schema settings currently supported:
 
 ### New ui (tailwind-based) settings (Alpha non-stable feature)
 
+In the new ui, the settings are listed on the 'Settings' tab of the admin page (```/admin/settings```).
+Only admins can open this page to view, create, edit and delete settings.
+The settings themselves can be read by everyone through the API, so do not store secrets in them.
+
 #### Landing page
 Set the landing page with the optional SYSTEM_LANDING_PAGE setting
 
