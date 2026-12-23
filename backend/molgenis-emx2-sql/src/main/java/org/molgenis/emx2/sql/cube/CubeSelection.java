@@ -70,6 +70,10 @@ class CubeSelection {
     return query.getSelect().getOffset();
   }
 
+  Name uniqueColumnAlias(String name) {
+    return columnAliases.unique(name);
+  }
+
   Name uniqueTableAlias(String name) {
     return tableAliases.unique(name);
   }

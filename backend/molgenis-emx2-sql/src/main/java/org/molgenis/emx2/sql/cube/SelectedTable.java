@@ -152,6 +152,14 @@ final class SelectedTable implements SelectedField {
     return !isBase() && !parentLinkColumn.isRef();
   }
 
+  /** True when no two base rows can share a row of this table. The model alone decides it. */
+  boolean hasOneBaseRow() {
+    return isBase()
+        || (parentLinkColumn.isRefback()
+            && parentLinkColumn.getRefBackColumn().isRef()
+            && parent.hasOneBaseRow());
+  }
+
   boolean hasFilter() {
     return !filter.getSubfilters().isEmpty();
   }

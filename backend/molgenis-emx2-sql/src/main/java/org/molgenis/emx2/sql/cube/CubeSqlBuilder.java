@@ -52,6 +52,7 @@ class CubeSqlBuilder {
   private final Name groups;
   private final Name countedRows;
   private final Name elements;
+  private final List<PartialAggregate> partialAggregates = new ArrayList<>();
   private final Map<SelectedTable, Name> aggregatedTables = new LinkedHashMap<>();
   private final Map<ListTableCte, Name> listTableAliases = new LinkedHashMap<>();
 
@@ -65,10 +66,24 @@ class CubeSqlBuilder {
     this.countedRows = selection.uniqueTableAlias("counted_rows");
     this.elements = selection.uniqueTableAlias("elements");
     for (SelectedTable table : base.withLinkedTables()) {
-      if (table != base && !table.aggregates().isEmpty()) {
+      if (table == base || table.aggregates().isEmpty()) {
+        continue;
+      }
+      if (table.hasOneBaseRow()) {
+        table.aggregates().forEach(aggregate -> addPartialAggregate(table, aggregate));
+      } else {
         aggregatedTables.put(table, selection.uniqueTableAlias(table.name() + "_aggregates"));
       }
     }
+  }
+
+  private void addPartialAggregate(SelectedTable table, SelectedAggregate aggregate) {
+    Name valueCount = selection.uniqueColumnAlias(aggregate.alias().last() + "_values");
+    partialAggregates.add(new PartialAggregate(table, aggregate, valueCount));
+  }
+
+  private List<PartialAggregate> partialAggregatesFrom(SelectedTable table) {
+    return partialAggregates.stream().filter(partial -> table.isOnPathTo(partial.table())).toList();
   }
 
   Select<Record> cubeSelect(DSLContext jooq) {
@@ -112,6 +127,9 @@ class CubeSqlBuilder {
       Field<?> column = aggregate.isRowCount() ? null : aggregate.column().sourceField();
       fields.add(aggregateField(aggregate, column));
     }
+    for (PartialAggregate partial : partialAggregates) {
+      fields.add(partial.totalFrom(base.firstListTableOnPathTo(partial.table()).alias()));
+    }
     return select(fields).from(joinedRows(base, null)).groupBy(grouping);
   }
 
@@ -151,7 +169,7 @@ class CubeSqlBuilder {
       rows = rows.leftJoin(table(level.ancestorsAlias())).on(level.sameTerm(term));
     }
     for (SelectedTable linked : table.linkedTables()) {
-      if (!linked.hasDimensions() && !linked.isOnPathTo(aggregated)) {
+      if (!linked.hasDimensions() && !isReadForAggregates(linked, aggregated)) {
         continue;
       }
       if (linked.isList()) {
@@ -169,6 +187,12 @@ class CubeSqlBuilder {
     return rows;
   }
 
+  private boolean isReadForAggregates(SelectedTable linked, @Nullable SelectedTable aggregated) {
+    return aggregated == null
+        ? !partialAggregatesFrom(linked).isEmpty()
+        : linked.isOnPathTo(aggregated);
+  }
+
   private Table<?> filteredRows(SelectedTable table) {
     String[] searchTerms = table.isBase() ? selection.searchTerms() : new String[0];
     if (!table.hasFilter() && searchTerms.length == 0) {
@@ -183,7 +207,8 @@ class CubeSqlBuilder {
       SelectedTable table, @Nullable SelectedTable aggregated) {
     List<CommonTableExpression<?>> result = new ArrayList<>();
     for (SelectedTable linked : table.linkedTables()) {
-      if (aggregated == null ? linked.hasDimensions() : linked.isOnPathTo(aggregated)) {
+      boolean isRead = isReadForAggregates(linked, aggregated);
+      if (isRead || (aggregated == null && linked.hasDimensions())) {
         result.addAll(listTableCtes(linked, aggregated));
         if (linked.isList()) {
           result.add(listTableCte(linked, aggregated));
@@ -223,7 +248,17 @@ class CubeSqlBuilder {
     }
     List<Field<?>> fields = new ArrayList<>(parentKeyFields(list));
     fields.addAll(aliasedFields(list, columns));
-    return selectDistinct(fields).from(rows);
+    List<PartialAggregate> partials = aggregated == null ? partialAggregatesFrom(list) : List.of();
+    if (partials.isEmpty()) {
+      return selectDistinct(fields).from(rows);
+    }
+    List<Field<?>> positions = new ArrayList<>();
+    fields.forEach(field -> positions.add(inline(positions.size() + 1)));
+    for (PartialAggregate partial : partials) {
+      SelectedTable listBelow = list.firstListTableOnPathTo(partial.table());
+      fields.addAll(listBelow == null ? partial.ofRows() : partial.addedUpFrom(listBelow.alias()));
+    }
+    return select(fields).from(rows).groupBy(positions);
   }
 
   private List<Field<?>> parentKeyFields(SelectedTable list) {
@@ -338,6 +373,8 @@ class CubeSqlBuilder {
   private List<Field<?>> resultFields() {
     List<Field<?>> result = new ArrayList<>(fieldsFrom(groups, base.groupingColumns()));
     base.aggregates().forEach(aggregate -> result.add(field(groups.append(aggregate.alias()))));
+    partialAggregates.forEach(
+        partial -> result.add(field(groups.append(partial.aggregate().alias()))));
     aggregatedTables.forEach(
         (aggregated, alias) ->
             aggregated
