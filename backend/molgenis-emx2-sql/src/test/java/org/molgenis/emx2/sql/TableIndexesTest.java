@@ -1,6 +1,8 @@
 package org.molgenis.emx2.sql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
@@ -18,6 +20,7 @@ import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
+import org.molgenis.emx2.TableMetadata;
 
 class TableIndexesTest {
 
@@ -126,6 +129,25 @@ class TableIndexesTest {
     assertEquals(changed, indexIdentities(schemaName));
     schema.migrate(indexes("event,patient; instrument,patient"));
     assertEquals(changed, indexIdentities(schemaName));
+  }
+
+  @Test
+  void schemaSaveWithoutIndexes_removesThem() {
+    String schemaName = SCHEMA_NAME + "_left_out";
+    createFixture(schemaName);
+    Schema schema = database.getSchema(schemaName);
+    schema.migrate(indexes("instrument,patient"));
+    assertEquals(Map.of("Records_1_INDEX", "instrument,patient"), indexColumns(schemaName));
+
+    SchemaMetadata withoutIndexes = new SchemaMetadata();
+    withoutIndexes.create(table(RECORDS, column("note")));
+    schema.migrate(withoutIndexes);
+
+    database.clearCache();
+    TableMetadata records = database.getSchema(schemaName).getTable(RECORDS).getMetadata();
+    assertNotNull(records.getColumn("note"));
+    assertNull(records.getIndexes());
+    assertEquals(Map.of(), indexColumns(schemaName));
   }
 
   @Test

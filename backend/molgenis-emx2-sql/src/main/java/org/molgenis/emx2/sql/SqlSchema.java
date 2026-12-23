@@ -287,8 +287,7 @@ public class SqlSchema implements Schema {
         }
         // TableType is DATA by default and therefore never null
         oldTable.setTableType(mergeTable.getTableType());
-        if (mergeTable.getIndexes() != null
-            && !Arrays.equals(mergeTable.getIndexes(), oldTable.getIndexes())) {
+        if (!Arrays.equals(mergeTable.getIndexes(), oldTable.getIndexes())) {
           oldTable.setIndexes(mergeTable.getIndexes());
           indexesChanged.add(oldTable);
         }

@@ -843,11 +843,13 @@ class TestGraphqlSchemaFields {
   }
 
   @Test
-  void indexes_areSavedReadAndCleared_andASaveWithoutThemKeepsThem() throws IOException {
+  void indexes_areSavedReadAndCleared_alsoByASaveWithoutThem() throws IOException {
+    assertEquals("null", indexes());
+    saveIndexes(", indexes:[\"category,name\"]");
+    assertEquals("[\"category,name\"]", indexes());
+    saveIndexes("");
     assertEquals("null", indexes());
     saveIndexes(", indexes:[\"category,name\",\"weight,category,name\"]");
-    assertEquals("[\"category,name\",\"weight,category,name\"]", indexes());
-    saveIndexes("");
     assertEquals("[\"category,name\",\"weight,category,name\"]", indexes());
     assertThrows(MolgenisException.class, () -> saveIndexes(", indexes:[\"nothing,name\"]"));
     database.clearCache();

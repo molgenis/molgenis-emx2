@@ -505,7 +505,7 @@ As with every column property, a save or an import that leaves out 'groupBreaks'
 
 ### indexes
 
-On a table row (columnName empty), 'indexes' declares indexes that make a cube over a large table faster. Separate entries with `;`. In the API and the schema editor, 'indexes' is a list with one text per entry: `["instrument,participant"]`. An import that has no 'indexes' column keeps the indexes, and an empty cell removes them. Per entry, give the columns the cube groups by, in order, then the column that leads one step toward the table the cube counts. MOLGENIS creates the indexes when the schema is saved.
+On a table row (columnName empty), 'indexes' declares indexes that make a cube over a large table faster. Separate entries with `;`. In the API and the schema editor, 'indexes' is a list with one text per entry: `["instrument,participant"]`. An import or save that leaves out the 'indexes' of a table removes them. Per entry, give the columns the cube groups by, in order, then the column that leads one step toward the table the cube counts. MOLGENIS creates the indexes when the schema is saved.
 
 | tableName | columnName | indexes                                                         |
 |-----------|------------|-----------------------------------------------------------------|
