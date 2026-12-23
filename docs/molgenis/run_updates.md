@@ -20,7 +20,7 @@ Two steps are needed besides the dump and the restore:
 
 - Remove the `GRANTED BY` clauses from the dump. PostgreSQL 18 refuses them in a dump from 15, and
   without them nobody keeps their permissions.
-- After the restore, run [upgrade-postgres-15-to-18.sql](https://github.com/molgenis/molgenis-emx2/blob/master/backend/molgenis-emx2-sql/src/main/resources/org/molgenis/emx2/sql/utility-sql/upgrade-postgres-15-to-18.sql) once as superuser. Without it,
+- After the restore, run [upgrade-postgres-15-to-18.sql](https://github.com/molgenis/molgenis-emx2/blob/master/docs/molgenis/upgrade-postgres-15-to-18.sql) once as superuser. Without it,
   MOLGENIS cannot drop schemas or remove members that existed before the upgrade.
 
 ### Docker compose
@@ -33,7 +33,7 @@ Two steps are needed besides the dump and the restore:
 3. Stop the containers: `docker compose down`.
 4. Move the old data folder aside: `mv psql_data psql_data_15`.
 5. Download the new [docker-compose.yml](https://github.com/molgenis/molgenis-emx2/blob/master/docker-compose.yml)
-   and [upgrade-postgres-15-to-18.sql](https://github.com/molgenis/molgenis-emx2/blob/master/backend/molgenis-emx2-sql/src/main/resources/org/molgenis/emx2/sql/utility-sql/upgrade-postgres-15-to-18.sql).
+   and [upgrade-postgres-15-to-18.sql](https://github.com/molgenis/molgenis-emx2/blob/master/docs/molgenis/upgrade-postgres-15-to-18.sql).
 6. Start only PostgreSQL: `docker compose up -d postgres`.
 7. Restore the dump:
    `docker compose exec -T postgres psql -U postgres -d postgres < molgenis-15.sql`.
