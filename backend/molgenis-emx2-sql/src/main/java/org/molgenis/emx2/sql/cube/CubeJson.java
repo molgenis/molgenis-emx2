@@ -59,12 +59,7 @@ class CubeJson {
   }
 
   private static boolean hasLinkedRow(SelectedTable table, Record group) {
-    if (!table.hasDimensions()) {
-      return true;
-    }
-    CubeColumn presence = table.presenceColumn();
-    Object value = group.get(presence.alias());
-    return presence.isHasRows() ? Boolean.TRUE.equals(value) : value != null;
+    return !table.hasDimensions() || group.get(table.columnOfLinkedRow().alias()) != null;
   }
 
   private static Object dimensionToJson(SelectedDimension dimension, Record group) {

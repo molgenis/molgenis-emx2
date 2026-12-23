@@ -9,27 +9,27 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jooq.Configuration;
 import org.jooq.DSLContext;
 import org.jooq.conf.SettingsTools;
-import org.jooq.impl.DefaultTransactionProvider;
 import org.molgenis.emx2.MolgenisException;
 
 /**
- * Runs the queries of one cube within its time limit. Several queries run at the same time, on
- * connections that all see the data of one moment. A query asks for a new context before each
- * statement, so that all its statements together stay within the limit.
+ * Runs the statements of one cube within its time limit. Groups and subtotals run at the same time,
+ * each on its own connection. A query asks for a new context before each statement, so that all its
+ * statements together stay within the limit.
  */
 class CubeRunner {
 
-  static final int MAX_EXTRA_CONNECTIONS = 3;
-
+  private static final Semaphore PLACES = new Semaphore(CubeSettings.MAX_CONCURRENT, true);
   private static final ExecutorService THREADS =
       Executors.newFixedThreadPool(
-          MAX_EXTRA_CONNECTIONS, Thread.ofPlatform().daemon().name("cube-subtotals-", 0).factory());
+          CubeSettings.MAX_EXTRA_CONNECTIONS,
+          Thread.ofPlatform().daemon().name("cube-subtotals-", 0).factory());
 
   private final Configuration configuration;
   private final long deadline;
@@ -39,37 +39,41 @@ class CubeRunner {
     this.deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
   }
 
+  /** Waits in line for a place, for at most the time limit of the cube, and then runs it. */
+  static <T> T runInTurn(int timeoutSeconds, Supplier<T> cube) {
+    try {
+      if (!PLACES.tryAcquire(timeoutSeconds, TimeUnit.SECONDS)) {
+        throw new MolgenisException(
+            "The server ran %d cubes for the whole %d seconds this cube waited. Try again later."
+                .formatted(CubeSettings.MAX_CONCURRENT, timeoutSeconds));
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new MolgenisException("Cube was interrupted", e);
+    }
+    try {
+      return cube.get();
+    } finally {
+      PLACES.release();
+    }
+  }
+
   /** Other connections do not see the changes of an open transaction, so this uses only its own. */
-  <T> List<T> readInOpenTransaction(List<Function<Supplier<DSLContext>, T>> queries) {
+  <T> List<T> runInOpenTransaction(List<Function<Supplier<DSLContext>, T>> queries) {
     List<T> result = new ArrayList<>();
     queries.forEach(query -> result.add(query.apply(() -> withTimeLeft(configuration).dsl())));
     return result;
   }
 
-  <T> List<T> read(List<Function<Supplier<DSLContext>, T>> queries) {
+  <T> List<T> run(List<Function<Supplier<DSLContext>, T>> queries) {
     int workers = queries.size() == 1 ? 4 : 2;
-    return withoutSavepoints()
-        .dsl()
-        .transactionResult(
-            tx -> {
-              setReadOnly(tx.dsl(), workers);
-              if (queries.size() == 1) {
-                return List.of(queries.getFirst().apply(() -> withTimeLeft(tx).dsl()));
-              }
-              return readTogether(tx, queries, workers);
-            });
-  }
-
-  private <T> List<T> readTogether(
-      Configuration first, List<Function<Supplier<DSLContext>, T>> queries, int workers) {
-    String snapshot = first.dsl().fetchSingle("select pg_export_snapshot()").into(String.class);
     List<Future<T>> others = new ArrayList<>();
     try {
       for (Function<Supplier<DSLContext>, T> query : queries.subList(1, queries.size())) {
-        others.add(THREADS.submit(() -> readOnSnapshot(snapshot, query, workers)));
+        others.add(THREADS.submit(() -> runInOwnTransaction(query, workers)));
       }
-      List<T> result =
-          new ArrayList<>(List.of(queries.getFirst().apply(() -> withTimeLeft(first).dsl())));
+      List<T> result = new ArrayList<>();
+      result.add(runInOwnTransaction(queries.getFirst(), workers));
       for (Future<T> other : others) {
         result.add(other.get());
       }
@@ -86,22 +90,14 @@ class CubeRunner {
     }
   }
 
-  private <T> T readOnSnapshot(
-      String snapshot, Function<Supplier<DSLContext>, T> query, int workers) {
-    return withoutSavepoints()
+  private <T> T runInOwnTransaction(Function<Supplier<DSLContext>, T> query, int workers) {
+    return withTimeLeft(configuration)
         .dsl()
         .transactionResult(
-            tx -> {
-              setReadOnly(tx.dsl(), workers);
-              tx.dsl().execute("set transaction snapshot {0}", inline(snapshot));
-              return query.apply(() -> withTimeLeft(tx).dsl());
+            transaction -> {
+              applySettings(transaction.dsl(), workers);
+              return query.apply(() -> withTimeLeft(transaction).dsl());
             });
-  }
-
-  private Configuration withoutSavepoints() {
-    // PostgreSQL refuses a snapshot after a savepoint, which jOOQ sets unless nesting is off
-    return withTimeLeft(configuration)
-        .derive(new DefaultTransactionProvider(configuration.connectionProvider(), false));
   }
 
   private Configuration withTimeLeft(Configuration configuration) {
@@ -112,8 +108,8 @@ class CubeRunner {
         SettingsTools.clone(configuration.settings()).withQueryTimeout(timeout));
   }
 
-  private static void setReadOnly(DSLContext jooq, int workers) {
-    jooq.execute("set transaction isolation level repeatable read, read only");
+  private static void applySettings(DSLContext jooq, int workers) {
+    jooq.execute("set transaction read only");
     jooq.execute(
         "set local work_mem = {0}; set local enable_sort = off; set local enable_mergejoin = off;"
             // the lower cost goes with the workers: more workers at the default cost are slower

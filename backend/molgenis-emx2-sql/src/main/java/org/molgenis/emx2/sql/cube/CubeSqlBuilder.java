@@ -175,7 +175,7 @@ class CubeSqlBuilder {
     if (sets == null) {
       ctes.add(groups.as(groupsSelect(SelectPart.GROUPS, noCondition())));
     } else {
-      Condition isInNoSet = fieldSeenFrom(base, sets.listTable().hasRowsColumn()).isNull();
+      Condition isInNoSet = fieldSeenFrom(base, sets.listTable().linkedRowExistsColumn()).isNull();
       ctes.add(sets.setsCte());
       ctes.add(groups.as(countPerSetSelect().unionAll(groupsSelect(SelectPart.GROUPS, isInNoSet))));
     }
@@ -554,8 +554,7 @@ class CubeSqlBuilder {
     List<SortField<?>> result = new ArrayList<>();
     selection.orderBy().forEach((field, order) -> result.add(sorted(orderField(field), order)));
     for (CubeColumn column : base.groupingColumns()) {
-      Order order = column.isHasRows() ? Order.DESC : Order.ASC;
-      result.add(sorted(column.fieldFromTable(groups), order));
+      result.add(sorted(column.fieldFromTable(groups), Order.ASC));
     }
     return result;
   }

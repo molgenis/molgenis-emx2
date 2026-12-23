@@ -100,17 +100,19 @@ public class CubePermissions {
     for (Filter part : filter.getSubfilters()) {
       if (part.getOperator() == Operator.AND || part.getOperator() == Operator.OR) {
         checkFilterPermitted(table, part);
-      } else if (isAboutTheRow(part)) {
-        checkViewPermitted(table);
-      } else {
+      } else if (isColumnFilter(part)) {
         checkFilterColumnPermitted(table, part);
+      } else {
+        checkViewPermitted(table);
       }
     }
   }
 
-  private static boolean isAboutTheRow(Filter part) {
-    return TEXT_SEARCH_COLUMN_NAME.equals(part.getColumn())
-        || (part.getOperator() != null && part.getOperator().getName().equals(part.getColumn()));
+  /** False for a filter on the whole row: a text search, or an operator in place of a column. */
+  private static boolean isColumnFilter(Filter part) {
+    boolean isOperatorOnRow =
+        part.getOperator() != null && part.getOperator().getName().equals(part.getColumn());
+    return !isOperatorOnRow && !TEXT_SEARCH_COLUMN_NAME.equals(part.getColumn());
   }
 
   private static void checkFilterColumnPermitted(TableMetadata table, Filter part) {

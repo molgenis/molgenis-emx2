@@ -18,8 +18,9 @@ import org.jooq.Name;
 import org.jooq.Table;
 
 /**
- * The distinct sets of ref rows that the groups of a list table link to. Example: 1,000 variables
- * link to 27 sets of instruments, and all variables of a set have the same counts.
+ * Writes the subqueries for the link sets of a list table. A link set is the rows that one value
+ * links to, such as the instruments of one variable. Example: 1,000 variables have only 27
+ * different link sets, and all variables with the same link set have the same counts.
  */
 record LinkSetSubqueries(
     SelectedTable listTable, Name alias, Name setNumber, Name sets, Name links) {
@@ -53,7 +54,8 @@ record LinkSetSubqueries(
   }
 
   boolean hasColumn(CubeColumn column) {
-    return listTable.isOnPathTo(column.table()) && !column.equals(listTable.hasRowsColumn());
+    return listTable.isOnPathTo(column.table())
+        && !column.equals(listTable.linkedRowExistsColumn());
   }
 
   CommonTableExpression<?> setsCte() {
@@ -86,21 +88,21 @@ record LinkSetSubqueries(
     keys.forEach(key -> names.add(field(key.alias())));
     Table<?> unnested =
         table("unnest({0}) as {1}({2})", list(columnsToFields(sets, keys)), links, list(names));
-    return select(withHasRows(columnsToFields(links, keys)))
+    return select(withLinkedRowExists(columnsToFields(links, keys)))
         .from(unnested)
         .asTable(listTable.alias());
   }
 
   Table<?> linksOfAnySet() {
     return selectDistinct(
-            withHasRows(columnsToFields(listTable.alias(), listTable.parent().rowKey())))
+            withLinkedRowExists(columnsToFields(listTable.alias(), listTable.parent().rowKey())))
         .from(table(listTable.alias()))
         .asTable(listTable.alias());
   }
 
-  private List<Field<?>> withHasRows(List<Field<?>> keys) {
+  private List<Field<?>> withLinkedRowExists(List<Field<?>> keys) {
     List<Field<?>> fields = new ArrayList<>(keys);
-    fields.add(inline(true).as(listTable.hasRowsColumn().alias()));
+    fields.add(inline(true).as(listTable.linkedRowExistsColumn().alias()));
     return fields;
   }
 }

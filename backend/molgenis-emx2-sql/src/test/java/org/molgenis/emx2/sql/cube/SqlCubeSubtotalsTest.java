@@ -24,10 +24,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Constants;
@@ -47,7 +43,6 @@ class SqlCubeSubtotalsTest {
   private static final String SCHEMA_NAME = SqlCubeSubtotalsTest.class.getSimpleName();
   private static final String SCHEMA_NAME_TX = SCHEMA_NAME + "_tx";
   private static final String SCHEMA_NAME_HIDDEN = SCHEMA_NAME + "_hidden";
-  private static final String SCHEMA_NAME_BUSY = SCHEMA_NAME + "_busy";
   private static final String TEAM = "Team";
   private static final String PATIENTS = "Patients";
   private static final String COUNT = "_count";
@@ -452,37 +447,6 @@ class SqlCubeSubtotalsTest {
           Map.of());
     } finally {
       database.becomeAdmin();
-    }
-  }
-
-  @Test
-  void groupsAndSubtotals_showTheSameMoment_whileRowsAreAdded() throws Exception {
-    Schema busy = database.dropCreateSchema(SCHEMA_NAME_BUSY);
-    busy.create(table(PATIENTS, column(ID).setPkey(), column(ALIVE).setType(BOOL)));
-    AtomicBoolean isDone = new AtomicBoolean();
-    try (ExecutorService writer = Executors.newSingleThreadExecutor()) {
-      Future<Integer> written =
-          writer.submit(
-              () -> {
-                int count = 0;
-                while (!isDone.get()) {
-                  busy.getTable(PATIENTS).insert(row(ID, "P" + count++, ALIVE, true));
-                }
-                return count;
-              });
-      try {
-        for (int i = 0; i < 100; i++) {
-          List<String> answer = rows(busy.cube(PATIENTS).select(s(COUNT), s(ALIVE), s(TOTAL_OVER)));
-          if (answer.size() == 2) {
-            assertEquals(
-                answer.getFirst().replace(",alive:true", ""),
-                answer.getLast().replace(",_totalOver:[alive]", ""));
-          }
-        }
-      } finally {
-        isDone.set(true);
-      }
-      assertTrue(written.get() > 100, "too few rows were added during the cubes");
     }
   }
 

@@ -18,8 +18,4 @@ record CubeColumn(Name alias, SelectedTable table, Field<Object> sourceField) {
     columns.forEach(column -> result.add(column.fieldFromTable(tableAlias)));
     return result;
   }
-
-  boolean isHasRows() {
-    return equals(table.hasRowsColumn());
-  }
 }

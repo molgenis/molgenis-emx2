@@ -3,6 +3,8 @@ package org.molgenis.emx2.sql.cube;
 import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
+import static org.jooq.impl.DSL.trueCondition;
+import static org.jooq.impl.DSL.when;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -10,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
+import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Name;
 import org.molgenis.emx2.Column;
@@ -31,7 +34,7 @@ final class SelectedTable implements SelectedField {
   private final Map<Name, Field<Object>> unnestedArrays = new LinkedHashMap<>();
   private final Name rowCountAlias;
   private final Name shownCountAlias;
-  private final CubeColumn hasRowsColumn;
+  private final CubeColumn linkedRowExistsColumn;
   private OntologyLevel level;
 
   SelectedTable(
@@ -58,13 +61,18 @@ final class SelectedTable implements SelectedField {
               this,
               sourceField(key.getName())));
     }
-    this.hasRowsColumn =
+    this.linkedRowExistsColumn =
         new CubeColumn(
-            columnAliases.makeUniqueAlias("has_" + name()), this, hasRows().coerce(Object.class));
+            columnAliases.makeUniqueAlias("has_" + name()),
+            this,
+            when(linkedRowExists(), inline(true)).coerce(Object.class));
   }
 
-  private Field<Boolean> hasRows() {
-    return isList() ? inline(true) : field(rowKey.getFirst().sourceField().isNotNull());
+  /**
+   * The CTE of a list table holds only linked rows. A ref table is joined, so its key can be null.
+   */
+  private Condition linkedRowExists() {
+    return isList() ? trueCondition() : rowKey.getFirst().sourceField().isNotNull();
   }
 
   Field<Object> sourceField(String column) {
@@ -174,8 +182,9 @@ final class SelectedTable implements SelectedField {
     return shownCountAlias;
   }
 
-  CubeColumn hasRowsColumn() {
-    return hasRowsColumn;
+  /** True, or null without a linked row. */
+  CubeColumn linkedRowExistsColumn() {
+    return linkedRowExistsColumn;
   }
 
   Map<Name, Field<Object>> unnestedArrays() {
@@ -272,13 +281,14 @@ final class SelectedTable implements SelectedField {
       }
     }
     if (!result.isEmpty() && !isBase() && (isList() || groupKey.isEmpty())) {
-      result.addFirst(hasRowsColumn);
+      result.addFirst(linkedRowExistsColumn);
     }
     return result;
   }
 
-  CubeColumn presenceColumn() {
-    return isList() || groupKey.isEmpty() ? hasRowsColumn : groupKey.getFirst();
+  /** Null in a group without a linked row. */
+  CubeColumn columnOfLinkedRow() {
+    return isList() || groupKey.isEmpty() ? linkedRowExistsColumn : groupKey.getFirst();
   }
 
   List<CubeColumn> aggregateColumns() {

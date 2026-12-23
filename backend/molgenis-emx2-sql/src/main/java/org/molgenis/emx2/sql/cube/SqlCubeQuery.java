@@ -65,21 +65,20 @@ public class SqlCubeQuery extends QueryBean {
     }
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     List<List<Object>> answers =
-        CubeSettings.runInTurn(
+        CubeRunner.runInTurn(
             timeoutSeconds,
-            () ->
-                readAll(cubes, new TimeoutAdvice(groups.base(), timeoutSeconds), isInTransaction));
+            () -> runAll(cubes, new TimeoutAdvice(groups.base(), timeoutSeconds), isInTransaction));
     return CubeJson.toJson(
         table.getIdentifier() + CUBE, answers.stream().flatMap(List::stream).toList());
   }
 
-  private List<List<Object>> readAll(
+  private List<List<Object>> runAll(
       List<Function<Supplier<DSLContext>, List<Object>>> cubes,
       TimeoutAdvice advice,
       boolean isInTransaction) {
-    CubeRunner reader = new CubeRunner(table.getJooq(), advice.timeoutSeconds());
+    CubeRunner runner = new CubeRunner(table.getJooq(), advice.timeoutSeconds());
     try {
-      return isInTransaction ? reader.readInOpenTransaction(cubes) : reader.read(cubes);
+      return isInTransaction ? runner.runInOpenTransaction(cubes) : runner.run(cubes);
     } catch (DataAccessException e) {
       if (!QUERY_CANCELED.equals(e.sqlState())) {
         throw new SqlMolgenisException("Cube failed", e);
