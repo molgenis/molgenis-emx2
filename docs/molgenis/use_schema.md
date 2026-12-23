@@ -494,7 +494,7 @@ On a number, date or datetime column, 'cubeBins' turns the value into a few grou
 - Boundaries for a date or datetime: `2000-01-01,2010-01-01`.
 - A period for a date or datetime: `5 years`.
 
-A cube never groups by the exact value.
+A cube never groups by the exact value. On an array of dates, each date falls in its own group, and a row counts once per group.
 
 | tableName | columnName | columnType | cubeBins |
 |-----------|------------|------------|----------|

@@ -30,6 +30,7 @@ final class SelectedTable implements SelectedField {
   private final Map<Name, Field<Object>> unnestedArrays = new LinkedHashMap<>();
   private final Name rowCountAlias;
   private final CubeColumn hasRowsColumn;
+  private OntologyLevel level;
 
   SelectedTable(
       Name alias,
@@ -63,6 +64,15 @@ final class SelectedTable implements SelectedField {
     return field(alias.append(column));
   }
 
+  void setLevel(OntologyLevel level) {
+    this.level = level;
+  }
+
+  @Nullable
+  OntologyLevel level() {
+    return level;
+  }
+
   void addField(String jsonFieldName, SelectedField field) {
     fields.put(jsonFieldName, field);
   }
@@ -75,8 +85,8 @@ final class SelectedTable implements SelectedField {
     numberColumns.put(column, numberColumn);
   }
 
-  void addUnnestedArray(Name elements, Field<Object> array) {
-    unnestedArrays.put(elements, array);
+  void addUnnestedArray(Name elements, Field<Object> element) {
+    unnestedArrays.put(elements, element);
   }
 
   Name alias() {

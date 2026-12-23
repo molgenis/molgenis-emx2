@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.field;
 import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.BOOL_ARRAY;
+import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.COUNT;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
@@ -97,6 +98,11 @@ class CubeSelection {
     for (SelectColumn field : select.getSubselect()) {
       table.addField(jsonFieldName(metadata, field), toSelectedField(table, field));
     }
+    if (select.getLevel() != null) {
+      checkSelectsNoDimension(table);
+      Name ancestors = tableAliases.unique(table.name() + "_ancestors");
+      table.setLevel(new OntologyLevel(ancestors, metadata, select.getLevel()));
+    }
     if (table.fields().values().stream().anyMatch(SelectedLabel.class::isInstance)) {
       groupByPrimaryKey(table);
     }
@@ -124,8 +130,11 @@ class CubeSelection {
     for (Field<?> key : keys) {
       String link = table.parentLinkColumn().getName();
       String name = keys.size() == 1 ? link : link + "." + key.getName();
-      table.addGroupKey(
-          new CubeColumn(columnAliases.unique(name), table, table.sourceField(key.getName())));
+      Field<Object> value = table.sourceField(key.getName());
+      if (table.level() != null) {
+        value = table.level().ancestorOf(value);
+      }
+      table.addGroupKey(new CubeColumn(columnAliases.unique(name), table, value));
     }
   }
 
@@ -177,7 +186,7 @@ class CubeSelection {
   private SelectedField columnToSelectedField(SelectedTable table, SelectColumn select) {
     Column column = checkAndGetColumn(table.metadata(), select.getColumn());
     if (select.getLevel() != null) {
-      throw new MolgenisException("A cube does not support 'level' yet");
+      checkLevel(column, select.getLevel());
     }
     if (column.isReference()) {
       return toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
@@ -197,7 +206,11 @@ class CubeSelection {
       }
       return toSelectedLabel(table, column);
     }
-    throw new MolgenisException(describe(column) + " cannot be a dimension");
+    if (CubeBins.hasBins(column)) {
+      return toSelectedDimension(table, column);
+    }
+    String advice = type.isNumericType() ? " without 'cubeBins'" : "";
+    throw new MolgenisException(describe(column) + " cannot be a dimension" + advice);
   }
 
   private SelectedLabel toSelectedLabel(SelectedTable table, Column column) {
@@ -207,14 +220,44 @@ class CubeSelection {
   }
 
   private SelectedDimension toSelectedDimension(SelectedTable table, Column column) {
-    Field<Object> sourceField = table.sourceField(column.getName());
-    if (column.getColumnType().isArray()) {
+    boolean isArray = column.getColumnType().isArray();
+    CubeBins bins = CubeBins.hasBins(column) ? CubeBins.of(column) : null;
+    Field<Object> value = table.sourceField(column.getName());
+    if (isArray) {
+      value = field(UNNEST_0, Object.class, value);
+    }
+    if (bins != null) {
+      value = bins.binNumber(value).coerce(Object.class);
+    }
+    if (isArray) {
       Name elements = tableAliases.unique(table.name() + "_" + column.getName());
-      table.addUnnestedArray(elements, sourceField);
-      sourceField = field(elements.append(column.getName()));
+      table.addUnnestedArray(elements, value.as(column.getName()));
+      value = field(elements.append(column.getName()));
     }
     return new SelectedDimension(
-        new CubeColumn(columnAliases.unique(column.getName()), table, sourceField));
+        new CubeColumn(columnAliases.unique(column.getName()), table, value), bins);
+  }
+
+  private static void checkLevel(Column column, int level) {
+    if (!column.isOntology()) {
+      throw new MolgenisException("'level' needs an ontology. " + describe(column) + " is not one");
+    }
+    if (level < 1) {
+      throw new MolgenisException("'level' must be 1 or higher, not " + level);
+    }
+    if (column.getRefTable().getColumn(OntologyLevel.PARENT) == null) {
+      throw new MolgenisException(
+          "'level' needs table '" + column.getRefTableName() + "' to have a parent column");
+    }
+  }
+
+  private static void checkSelectsNoDimension(SelectedTable table) {
+    for (SelectedField field : table.fields().values()) {
+      if (field instanceof SelectedDimension || field instanceof SelectedTable) {
+        throw new MolgenisException(
+            "With 'level', select only labels and aggregates of '" + table.name() + "'");
+      }
+    }
   }
 
   private static boolean isOntology(SelectedTable table) {

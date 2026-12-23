@@ -11,7 +11,7 @@ sealed interface SelectedField
         SelectedField.SelectedAggregate,
         SelectedField.SelectedAggregateMap {
 
-  record SelectedDimension(CubeColumn column) implements SelectedField {}
+  record SelectedDimension(CubeColumn column, @Nullable CubeBins bins) implements SelectedField {}
 
   record SelectedLabel(CubeColumn column) implements SelectedField {}
 

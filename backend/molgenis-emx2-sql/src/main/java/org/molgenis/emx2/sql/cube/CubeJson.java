@@ -33,7 +33,7 @@ class CubeJson {
   private static Object value(SelectedField field, Record group) {
     return switch (field) {
       case SelectedTable table -> isPresent(table, group) ? tableValue(table, group) : null;
-      case SelectedDimension dimension -> group.get(dimension.column().alias());
+      case SelectedDimension dimension -> dimensionValue(dimension, group);
       case SelectedLabel label -> labelValue(group.get(label.column().alias(), JSONB.class));
       case SelectedAggregate aggregate -> aggregateValue(aggregate, group);
       case SelectedAggregateMap aggregateMap ->
@@ -59,6 +59,14 @@ class CubeJson {
     CubeColumn presence = table.presenceColumn();
     Object value = group.get(presence.alias());
     return presence.isHasRows() ? Boolean.TRUE.equals(value) : value != null;
+  }
+
+  private static Object dimensionValue(SelectedDimension dimension, Record group) {
+    if (dimension.bins() == null) {
+      return group.get(dimension.column().alias());
+    }
+    Integer binNumber = group.get(dimension.column().alias(), Integer.class);
+    return binNumber == null ? null : dimension.bins().toRange(binNumber);
   }
 
   private static Object labelValue(JSONB label) {

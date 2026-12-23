@@ -72,13 +72,15 @@ class CubeSqlBuilder {
   }
 
   Select<Record> cubeSelect(DSLContext jooq) {
-    List<CommonTableExpression<?>> ctes = new ArrayList<>(listTableCtes(base, null));
+    List<CommonTableExpression<?>> ctes = new ArrayList<>(ancestorsCtes());
+    boolean isRecursive = !ctes.isEmpty();
+    ctes.addAll(listTableCtes(base, null));
     aggregatedTables.keySet().forEach(aggregated -> ctes.addAll(listTableCtes(base, aggregated)));
     ctes.add(groups.as(groupsSelect()));
     aggregatedTables.forEach(
         (aggregated, alias) -> ctes.add(alias.as(aggregatesSelect(aggregated))));
     SelectQuery<Record> cube =
-        jooq.with(ctes)
+        (isRecursive ? jooq.withRecursive(ctes) : jooq.with(ctes))
             .select(resultFields())
             .from(labelJoins(aggregateJoins(table(groups))))
             .orderBy(orderFields())
@@ -90,6 +92,16 @@ class CubeSqlBuilder {
       cube.addOffset(selection.offset());
     }
     return cube;
+  }
+
+  private List<CommonTableExpression<?>> ancestorsCtes() {
+    List<CommonTableExpression<?>> result = new ArrayList<>();
+    for (SelectedTable table : base.withLinkedTables()) {
+      if (table.level() != null) {
+        result.add(table.level().ancestorsCte());
+      }
+    }
+    return result;
   }
 
   private Select<Record> groupsSelect() {
@@ -133,6 +145,11 @@ class CubeSqlBuilder {
 
   private Table<?> joinedRows(SelectedTable table, @Nullable SelectedTable aggregated) {
     Table<?> rows = filteredRows(table);
+    if (table.level() != null) {
+      OntologyLevel level = table.level();
+      Field<Object> term = table.rowKey().getFirst().sourceField();
+      rows = rows.leftJoin(table(level.ancestorsAlias())).on(level.isTerm(term));
+    }
     for (SelectedTable linked : table.linkedTables()) {
       if (!linked.hasDimensions() && !linked.isOnPathTo(aggregated)) {
         continue;
@@ -146,7 +163,7 @@ class CubeSqlBuilder {
       }
     }
     for (Map.Entry<Name, Field<Object>> array : table.unnestedArrays().entrySet()) {
-      Table<?> elementRows = distinctElements(array.getValue()).asTable(array.getKey());
+      Table<?> elementRows = selectDistinct(array.getValue()).asTable(array.getKey());
       rows = rows.leftJoin(lateral(elementRows)).on(trueCondition());
     }
     return rows;
@@ -160,10 +177,6 @@ class CubeSqlBuilder {
     return filters
         .filteredRows((SqlTableMetadata) table.metadata(), "rows", table.filter(), searchTerms)
         .asTable(table.alias());
-  }
-
-  private static Select<?> distinctElements(Field<Object> array) {
-    return selectDistinct(field(UNNEST_0, array).as(array.getName()));
   }
 
   private List<CommonTableExpression<?>> listTableCtes(
@@ -310,10 +323,11 @@ class CubeSqlBuilder {
     Table<?> result = answer;
     for (SelectedTable labelled : base.withLinkedTables()) {
       if (!labelled.groupKey().isEmpty()) {
-        List<Condition> sameKey =
-            labelled.groupKey().stream()
-                .map(key -> key.sourceField().eq(key.fieldFrom(groups)))
-                .toList();
+        List<Condition> sameKey = new ArrayList<>();
+        for (int i = 0; i < labelled.groupKey().size(); i++) {
+          Field<Object> key = labelled.rowKey().get(i).sourceField();
+          sameKey.add(key.eq(labelled.groupKey().get(i).fieldFrom(groups)));
+        }
         Table<?> labels = tableWithInheritanceJoin(labelled.metadata()).as(labelled.alias());
         result = result.leftJoin(labels).on(and(sameKey));
       }
