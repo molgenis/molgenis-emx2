@@ -1,0 +1,138 @@
+package org.molgenis.emx2.sql.cube;
+
+import static java.util.Objects.requireNonNull;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.molgenis.emx2.Filter;
+import org.molgenis.emx2.Operator;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
+
+/** What a user and an administrator can do about a cube that reached its time limit. */
+class TimeoutAdvice {
+
+  private final SelectedTable base;
+  private final int timeoutSeconds;
+
+  TimeoutAdvice(SelectedTable base, int timeoutSeconds) {
+    this.base = requireNonNull(base);
+    this.timeoutSeconds = timeoutSeconds;
+  }
+
+  int timeoutSeconds() {
+    return timeoutSeconds;
+  }
+
+  String message() {
+    List<String> lists = new ArrayList<>();
+    for (SelectedTable table : base.withLinkedTables()) {
+      if (table.isList()) {
+        lists.add(baseName() + "." + table.path());
+      }
+    }
+    List<String> entries = indexEntries();
+    return "Cube on %s did not finish within %d seconds. List steps in the query: %s. %s."
+            .formatted(
+                baseName(),
+                timeoutSeconds,
+                lists.isEmpty() ? "none" : String.join(", ", lists),
+                entries.isEmpty()
+                    ? "No indexes entry applies"
+                    : "An indexes entry would serve it: " + String.join(" and ", entries))
+        + " Add a filter to the cube, or split it per group: run one cube per value of a dimension."
+        + " A Manager of the schema or an admin can run the cube with a longer time limit, up to the"
+        + " server maximum of %d seconds, with the timeout argument."
+            .formatted(CubeLimits.maxTimeoutSeconds());
+  }
+
+  /** Names and paths only, because a filter value can be personal data. */
+  String logMessage() {
+    Set<String> dimensions = new LinkedHashSet<>();
+    Set<String> filters = new LinkedHashSet<>();
+    for (SelectedTable table : base.withLinkedTables()) {
+      String prefix = table.isBase() ? "" : table.path() + ".";
+      table
+          .fields()
+          .forEach(
+              (name, field) -> {
+                if (field instanceof SelectedDimension || field instanceof SelectedLabel) {
+                  dimensions.add(prefix + name);
+                }
+              });
+      addFilterPaths(prefix, table.filter(), filters);
+    }
+    return "Cube timed out: schema %s, table %s, limit %d seconds, dimensions %s, filters %s"
+        .formatted(
+            base.metadata().getSchemaName(), baseName(), timeoutSeconds, dimensions, filters);
+  }
+
+  private static void addFilterPaths(String prefix, Filter filter, Set<String> paths) {
+    for (Filter part : filter.getSubfilters()) {
+      boolean isGroup = part.getOperator() == Operator.AND || part.getOperator() == Operator.OR;
+      String path = isGroup ? prefix : prefix + part.getColumn();
+      if (part.getSubfilters().isEmpty()) {
+        paths.add(path);
+      } else {
+        addFilterPaths(isGroup ? path : path + ".", part, paths);
+      }
+    }
+  }
+
+  private String baseName() {
+    return base.metadata().getTableName();
+  }
+
+  private List<String> indexEntries() {
+    List<String> result = new ArrayList<>();
+    for (SelectedTable table : base.withLinkedTables()) {
+      if (!table.isListOverRef()) {
+        continue;
+      }
+      List<String> entry = new ArrayList<>(storedDimensions(table));
+      if (!entry.isEmpty()) {
+        entry.add(table.parentLinkColumn().getRefBackColumn().getName());
+        if (!isDeclared(table, entry)) {
+          result.add("table " + table.metadata().getTableName() + ": " + String.join(",", entry));
+        }
+      }
+    }
+    return result;
+  }
+
+  private static boolean isDeclared(SelectedTable table, List<String> entry) {
+    return table.metadata().getIndexEntries().stream()
+        .anyMatch(declared -> new HashSet<>(declared).equals(new HashSet<>(entry)));
+  }
+
+  /** Empty when the list also groups by a value that an index on its columns does not hold. */
+  private Set<String> storedDimensions(SelectedTable list) {
+    if (!list.groupKey().isEmpty()) {
+      return Set.of();
+    }
+    SelectedTable listBehindARef = SetsOfLinks.firstListBehindARef(base);
+    LinkedHashSet<String> result = new LinkedHashSet<>();
+    for (SelectedField field : list.fields().values()) {
+      if (field instanceof SelectedDimension dimension) {
+        if (dimension.bins() != null || list.isUnnestedArray(dimension)) {
+          return Set.of();
+        }
+        result.add(dimension.column().sourceField().getName());
+      } else if (field instanceof SelectedTable linked && linked.hasDimensions()) {
+        if (linked.isList() && linked.parentLinkColumn().isRefArray()) {
+          return Set.of();
+        }
+        String column = linked.parentLinkColumn().getName();
+        if (linked.isOnPathTo(listBehindARef)) {
+          result.addFirst(column);
+        } else if (!linked.isList()) {
+          result.addLast(column);
+        }
+      }
+    }
+    return result;
+  }
+}

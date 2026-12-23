@@ -110,7 +110,7 @@ final class SelectedTable implements SelectedField {
     String name = dot < 0 ? path : path.substring(0, dot);
     SelectedField field = fields.get(name);
     if (field instanceof SelectedDimension dimension) {
-      unnestedArrays.remove(dimension.column().sourceField().getQualifiedName().qualifier());
+      unnestedArrays.remove(elementsOf(dimension));
       fields.remove(name);
     } else if (field instanceof SelectedTable linked) {
       if (dot < 0) {
@@ -122,6 +122,24 @@ final class SelectedTable implements SelectedField {
         fields.remove(name);
       }
     }
+  }
+
+  boolean isUnnestedArray(SelectedDimension dimension) {
+    return unnestedArrays.containsKey(elementsOf(dimension));
+  }
+
+  private static Name elementsOf(SelectedDimension dimension) {
+    return dimension.column().sourceField().getQualifiedName().qualifier();
+  }
+
+  /** The names in the answer that lead to this table. */
+  String path() {
+    for (Map.Entry<String, SelectedField> field : parent.fields.entrySet()) {
+      if (field.getValue() == this) {
+        return parent.isBase() ? field.getKey() : parent.path() + "." + field.getKey();
+      }
+    }
+    throw new IllegalStateException("Table '" + name() + "' is not selected");
   }
 
   private void removeLabels() {

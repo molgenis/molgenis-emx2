@@ -5,14 +5,17 @@ import static java.util.Objects.requireNonNull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Select;
 import org.jooq.conf.ParamType;
 import org.jooq.exception.DataAccessException;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Query;
 import org.molgenis.emx2.QueryBean;
 import org.molgenis.emx2.Row;
+import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.sql.SqlMolgenisException;
 import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
@@ -26,11 +29,20 @@ public class SqlCubeQuery extends QueryBean {
 
   private static final String CUBE = "_cube";
 
+  private static final String QUERY_CANCELED = "57014";
+
   private final SqlTableMetadata table;
+  @Nullable private Integer timeout;
 
   public SqlCubeQuery(SqlTableMetadata table) {
     super(requireNonNull(table).getTableName() + CUBE);
     this.table = table;
+  }
+
+  @Override
+  public Query timeout(int seconds) {
+    this.timeout = seconds;
+    return this;
   }
 
   @Override
@@ -45,17 +57,32 @@ public class SqlCubeQuery extends QueryBean {
       Select<Record> cube = cubeSelect(selection);
       cubes.add(jooq -> CubeJson.values(selection.base(), fetchGroups(jooq, cube)));
     }
-    List<Object> answer = readAll(cubes).stream().flatMap(List::stream).toList();
-    return CubeJson.toJson(table.getIdentifier() + CUBE, answer);
+    int timeoutSeconds = CubeLimits.checkTimeout(timeout, schema());
+    List<List<Object>> answers =
+        CubeLimits.runInTurn(
+            timeoutSeconds, () -> readAll(cubes, new TimeoutAdvice(groups.base(), timeoutSeconds)));
+    return CubeJson.toJson(
+        table.getIdentifier() + CUBE, answers.stream().flatMap(List::stream).toList());
   }
 
-  private List<List<Object>> readAll(List<Function<DSLContext, List<Object>>> cubes) {
-    // other connections do not see the changes of an open transaction
+  private List<List<Object>> readAll(
+      List<Function<DSLContext, List<Object>>> cubes, TimeoutAdvice advice) {
     boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
-    if (cubes.size() == 1 || isInTransaction) {
-      return cubes.stream().map(cube -> cube.apply(table.getJooq())).toList();
+    SnapshotReader reader = new SnapshotReader(table.getJooq(), advice.timeoutSeconds());
+    try {
+      return isInTransaction ? reader.readInOpenTransaction(cubes) : reader.read(cubes);
+    } catch (DataAccessException e) {
+      if (!QUERY_CANCELED.equals(e.sqlState())) {
+        throw new SqlMolgenisException("Cube failed", e);
+      }
+      logger.warn(advice.logMessage());
+      MolgenisException timedOut = new MolgenisException(advice.message());
+      throw isInTransaction ? timedOut : new SqlMolgenisException("Transaction failed", timedOut);
     }
-    return SnapshotReader.readAll(table.getJooq(), cubes);
+  }
+
+  private Schema schema() {
+    return ((SqlSchemaMetadata) table.getSchema()).getDatabase().getSchema(table.getSchemaName());
   }
 
   Select<Record> cubeSelect() {
@@ -69,16 +96,12 @@ public class SqlCubeQuery extends QueryBean {
 
   private static List<Record> fetchGroups(DSLContext jooq, Select<Record> cube) {
     long start = System.currentTimeMillis();
-    try {
-      List<Record> groups = jooq.fetch(cube);
-      if (logger.isInfoEnabled()) {
-        logger.info(
-            "cube in {}ms: {}", System.currentTimeMillis() - start, cube.getSQL(ParamType.INLINED));
-      }
-      return groups;
-    } catch (DataAccessException e) {
-      throw new SqlMolgenisException("Cube failed", e);
+    List<Record> groups = jooq.fetch(cube);
+    if (logger.isInfoEnabled()) {
+      logger.info(
+          "cube in {}ms: {}", System.currentTimeMillis() - start, cube.getSQL(ParamType.INLINED));
     }
+    return groups;
   }
 
   @Override
