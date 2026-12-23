@@ -240,6 +240,24 @@ class SqlCubeLinkedTablesTest {
   }
 
   @Test
+  void listBehindARef_countsARowOnceWhenBaseRowsShareIt() throws IOException {
+    assertEquals(
+        List.of("base=3 samples=3 weight=17"),
+        groups(
+            BELOW,
+            SAMPLES_TABLE,
+            group ->
+                "base="
+                    + text(group, COUNT)
+                    + " samples="
+                    + text(group, PATIENT, SAMPLES, COUNT)
+                    + " weight="
+                    + text(group, PATIENT, SAMPLES, "_sum", "weight"),
+            s(COUNT),
+            s(PATIENT, s(SAMPLES, s(COUNT), s("_sum", s("weight"))))));
+  }
+
+  @Test
   void emptyFilterOnARefback_selectsTheRowsWithAnyMember() {
     assertEquals(
         "{\"Patients\": [{\"id\": \"P1\"}, {\"id\": \"P2\"}]}",
