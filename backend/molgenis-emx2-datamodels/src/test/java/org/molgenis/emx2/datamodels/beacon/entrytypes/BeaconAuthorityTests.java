@@ -153,8 +153,11 @@ class BeaconAuthorityTests extends TestLoaders {
     QueryEntryType queryEntryType = new QueryEntryType(beaconRequest);
     JsonNode json = queryEntryType.query(patientRegistry);
     assertTrue(json.get("responseSummary").get("exists").booleanValue());
-    assertEquals(23, json.get("response").get("resultSets").get(0).get("resultsCount").intValue());
-    assertNull(json.get("response").get("resultSets").get(0).get("results"));
+    JsonNode resultSet = json.get("response").get("resultSets").get(0);
+    assertEquals(30, resultSet.get("resultsCount").intValue());
+    assertEquals(
+        21, resultSet.get("info").get("resultCountDescription").get("minRange").intValue());
+    assertNull(resultSet.get("results"));
   }
 
   @Test

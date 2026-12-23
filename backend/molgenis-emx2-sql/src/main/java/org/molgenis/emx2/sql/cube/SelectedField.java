@@ -25,13 +25,17 @@ sealed interface SelectedField
     AVG
   }
 
-  /** The shown alias differs from the alias when the user sees a small count as 10. */
+  /** The shown alias differs from the alias when the user sees the count rounded up to tens. */
   record SelectedAggregate(
       Name alias, AggregateFunction function, @Nullable CubeColumn column, Name shownAlias)
       implements SelectedField {
 
     boolean isRowCount() {
       return column == null;
+    }
+
+    boolean isShownRounded() {
+      return !shownAlias.equals(alias);
     }
   }
 

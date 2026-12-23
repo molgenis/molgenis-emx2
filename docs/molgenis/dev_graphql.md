@@ -832,7 +832,7 @@ An aggregate belongs to the table it is on. A linked table that holds only aggre
 - `_count` counts the distinct rows of its table in the group.
 - `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
 - `_exists` is true when the group holds a row of the table.
-- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. A bin, by contrast, does not include its `to`.
+- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the role **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, does not include its `to`.
 
 ```graphql
 {
@@ -844,7 +844,7 @@ An aggregate belongs to the table it is on. A linked table that holds only aggre
 }
 ```
 
-Counts are exact, and a cube leaves no group out. Only the role **aggregator** sees a count below 10 as 10. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
+Counts are exact, and a cube leaves no group out. Only the role **aggregator** sees each count rounded up to tens. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
 
 With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
 

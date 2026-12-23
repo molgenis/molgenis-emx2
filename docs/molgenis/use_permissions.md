@@ -8,7 +8,7 @@ Currently we have as standard roles:
   columns (i.e. change the schema)
 * **editor** - context: schema. Has permission to insert, update, delete rows in tables. Can NOT change schema.
 * **viewer** - context: schema. Has permission to view data.
-* **aggregator** - context: schema. Has permission to count table rows (unless <10), and to view ontology data
+* **aggregator** - context: schema. Has permission to count table rows, rounded up to 10, 20, 30, …, and to view ontology data
 
 In addition we have special roles to allow for specific permissions around aggregation which currently only have effect on graphql and beacon APIs"
 
@@ -35,13 +35,13 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 |-------|--------|--------|-------|------------|-------|---------------|
 | Retrieve rows: `Pet { name }` | – | – | – | – | – | ✓ |
 | `Pet_agg { exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `Pet_agg { count }` | – | – | rounded up to 10, 20, 30, … | exact, but at least 10 | exact | exact |
+| `Pet_agg { count }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_agg { min, max, avg, sum }` | – | – | – | – | – | ✓ |
 | `Pet_groupBy { count }` | – | – | – | – | exact | exact |
 | `Pet_groupBy { sum }` | – | – | – | – | - | ✓ |
 | Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
-| `Pet_cube { _count }` | – | – | – | exact, but at least 10 | exact | exact |
+| `Pet_cube { _count }` | – | – | – | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_cube { _exists, _range }` | – | – | – | ✓ | ✓ | ✓ |
 | `Pet_cube { _sum, _avg }` | – | – | – | – | – | ✓ |
 | Group a cube by an ontology, an enum, a boolean or a column with `cubeBins`: `Pet_cube { _count, tags { name } }` | – | – | – | ✓ | ✓ | ✓ |
@@ -57,11 +57,11 @@ The same number of matching rows is reported differently per role in `Pet_agg { 
 
 | Actual number of rows | Range | Aggregator | Count, Viewer and up |
 |-----------------------|-------|------------|----------------------|
-| 0 | 0 | 10 | 0 |
+| 0 | 0 | 0 | 0 |
 | 3 | 10 | 10 | 3 |
 | 10 | 10 | 10 | 10 |
-| 14 | 20 | 14 | 14 |
-| 27 | 30 | 27 | 27 |
+| 14 | 20 | 20 | 14 |
+| 27 | 30 | 30 | 27 |
 
 Notes:
 
@@ -71,8 +71,9 @@ Notes:
   that table, limited to the rows it may see when [row-level security](#row-level-security) is
   enabled. Without **select** on a table, a custom role cannot query that table at all.
 * Ontology tables can be read by every role, including **member**.
-* In a cube, **aggregator** has the same rights as **count**. The only difference is that it sees a
-  `_count` below 10 as 10. `orderby` sorts by the number that the user sees.
+* In a cube, **aggregator** has the same rights as **count**. The only difference is that it sees each
+  `_count` rounded up to tens. A small group then cannot be found by subtracting the other groups from an exact total.
+  `orderby` sorts by the number that the user sees.
 * A cube checks each table on its own, with your role in the schema of that table. A label, a
   dimension, a sum, an average or a search of a linked table needs **viewer** on that table and on each linked
   table on its path. An ontology column of a linked table needs only **count** or **aggregator** there, and so

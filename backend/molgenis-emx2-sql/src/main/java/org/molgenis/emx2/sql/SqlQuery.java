@@ -32,7 +32,6 @@ public class SqlQuery extends QueryBean {
 
   private static final String OVERLAP_ALIAS = "overlap_keys";
   private static final String REFBACK_PREFIX = "_refback_";
-  public static final int AGGREGATE_COUNT_THRESHOLD = 10;
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
   public static final String COUNT_FIELD = "count";
   public static final String EXISTS_FIELD = "exists";
@@ -767,8 +766,7 @@ public class SqlQuery extends QueryBean {
   private Field<Integer> getCountField(SqlTableMetadata table) {
     return switch (PermissionEvaluator.getAggregateLevel(getSchema(), table)) {
       case COUNT -> count();
-      case AGGREGATOR -> field("GREATEST(COUNT(*),{0})", Integer.class, AGGREGATE_COUNT_THRESHOLD);
-      case RANGE ->
+      case AGGREGATOR, RANGE ->
           field("CEIL(COUNT(*)::numeric / {0}) * {0}", Integer.class, AGGREGATE_RANGE_STEPSIZE);
       default -> throw new MolgenisException("Need permission >= RANGE to perform count queries");
     };
@@ -819,11 +817,7 @@ public class SqlQuery extends QueryBean {
                   Column col = getColumnByName(table, sub.getColumn());
                   sumFields.add(
                       key(col.getIdentifier())
-                          .value(
-                              field(
-                                  "SUM({0})",
-                                  field(name(alias(subAlias), col.getName())),
-                                  AGGREGATE_COUNT_THRESHOLD)));
+                          .value(field("SUM({0})", field(name(alias(subAlias), col.getName())))));
                   nonArraySourceFields.add(col.getJooqField());
                 });
         aggregationFields.add(jsonObject(sumFields).as(field.getColumn()));

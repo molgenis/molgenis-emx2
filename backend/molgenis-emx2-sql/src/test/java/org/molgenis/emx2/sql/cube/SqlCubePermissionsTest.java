@@ -139,9 +139,9 @@ class SqlCubePermissionsTest {
   }
 
   @Test
-  void aggregator_hasTheRightsOfCount_andSeesASmallCountAsTen() {
+  void aggregator_hasTheRightsOfCount_andSeesCountsRoundedUpToTens() {
     assertEquals(
-        "[{_count:12,sex:female},{_count:10,sex:male},{_count:10,sex:null}]",
+        "[{_count:20,sex:female},{_count:10,sex:male},{_count:10,sex:null}]",
         cubeAs(AGGREGATOR_ROLE, s(COUNT), s(SEX)));
   }
 
@@ -153,17 +153,34 @@ class SqlCubePermissionsTest {
         "[{_count:1,sex:null},{_count:3,sex:male},{_count:12,sex:female}]",
         cubeAs(COUNT_ROLE, smallestFirst));
     assertEquals(
-        "[{_count:10,sex:male},{_count:10,sex:null},{_count:12,sex:female}]",
+        "[{_count:10,sex:male},{_count:10,sex:null},{_count:20,sex:female}]",
         cubeAs(AGGREGATOR_ROLE, smallestFirst));
   }
 
   @Test
-  void aggregator_seesSmallSubtotalsAsTen() {
+  void aggregator_getsARangeThatEndsAtTheRoundedCount() {
+    SelectColumn range = s("_range", s("from"), s("to"));
+    UnaryOperator<Query> females = q -> q.select(range).where(f(SEX, EQUALS, "female"));
+    UnaryOperator<Query> nobody = q -> q.select(range).where(f(SEX, EQUALS, "unknown"));
+    assertEquals("[{_range:{from:10,to:19}}]", cubeAs(COUNT_ROLE, females));
+    assertEquals("[{_range:{from:11,to:20}}]", cubeAs(AGGREGATOR_ROLE, females));
+    assertEquals("[{_range:{from:0,to:0}}]", cubeAs(AGGREGATOR_ROLE, nobody));
+  }
+
+  @Test
+  void aggregator_cannotSubtractTheGroupsFromAnExactTotal() {
     assertEquals(
-        "[{_count:10,_totalOver:null,sex:male},{_count:10,_totalOver:[sex]}]",
-        cubeAs(
-            AGGREGATOR_ROLE,
-            q -> q.select(s(COUNT), s("_totalOver"), s(SEX)).where(f(SEX, EQUALS, "male"))));
+        "[{_count:20,_totalOver:null,sex:female},{_count:10,_totalOver:null,sex:male},"
+            + "{_count:10,_totalOver:null,sex:null},{_count:20,_totalOver:[sex]}]",
+        cubeAs(AGGREGATOR_ROLE, s(COUNT), s("_totalOver"), s(SEX)));
+  }
+
+  @Test
+  void aggregator_seesTheSameCountInAggAsInACube_andZeroStaysZero() {
+    assertEquals("[{_count:20}]", cubeAs(AGGREGATOR_ROLE, s(COUNT)));
+    assertEquals("{Patients_agg:{count:20}}", aggAs(AGGREGATOR_ROLE, q -> q));
+    UnaryOperator<Query> nobody = q -> q.where(f(ID, EQUALS, "nobody"));
+    assertEquals("{Patients_agg:{count:0}}", aggAs(AGGREGATOR_ROLE, nobody));
   }
 
   @ParameterizedTest
@@ -171,10 +188,11 @@ class SqlCubePermissionsTest {
   void aLinkedTable_needsViewerOnItAndOnEachTableOnItsPath(String role) {
     SelectColumn site = s(SITE, s(NAME));
     SelectColumn region = s(SITE, s(REGION, s(NAME)));
-    assertTrue(cubeAs(role + SITES, s(COUNT), site).startsWith("[{_count:12,site:{name:A}}"));
+    String count = "[{_count:" + (AGGREGATOR_ROLE.equals(role) ? 20 : 12);
+    assertTrue(cubeAs(role + SITES, s(COUNT), site).startsWith(count + ",site:{name:A}}"));
     assertTrue(
         cubeAs(role + SITES + REGIONS, s(COUNT), region)
-            .startsWith("[{_count:12,site:{region:{name:north}}}"));
+            .startsWith(count + ",site:{region:{name:north}}}"));
     assertRefused(role, SITES, s(COUNT), site);
     assertRefused(role + SITES, REGIONS, s(COUNT), region);
     assertRefused(role + REGIONS, SITES, s(COUNT), region);
@@ -183,9 +201,10 @@ class SqlCubePermissionsTest {
 
   @ParameterizedTest
   @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE})
-  void aYearASumAndAColumnOfALinkedTable_needViewer(String role) {
+  void aYearASumAnAverageAndAColumnOfALinkedTable_needViewer(String role) {
     assertRefused(role, PATIENTS, s(COUNT), s("born"));
     assertRefused(role, PATIENTS, s("_sum", s("age")));
+    assertRefused(role, PATIENTS, s("_avg", s("age")));
     assertRefused(role, "Visits", s(COUNT), s("visits", s("urgent")));
     assertThrows(MolgenisException.class, () -> cubeAs(role, q -> q.select(s(COUNT)).search("f1")));
   }
@@ -203,6 +222,16 @@ class SqlCubePermissionsTest {
 
   private static String cubeAs(String user, SelectColumn... columns) {
     return cubeAs(user, q -> q.select(columns));
+  }
+
+  private static String aggAs(String user, UnaryOperator<Query> shape) {
+    try {
+      database.setActiveUser(user(user));
+      Query query = database.getSchema(SCHEMA_NAME).query("Patients_agg", s("count"));
+      return shape.apply(query).retrieveJSON().replaceAll("[\" ]", "");
+    } finally {
+      database.becomeAdmin();
+    }
   }
 
   private static String cubeAs(String user, UnaryOperator<Query> shape) {

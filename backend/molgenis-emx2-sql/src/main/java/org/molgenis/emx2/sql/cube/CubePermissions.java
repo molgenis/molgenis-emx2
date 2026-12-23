@@ -16,13 +16,13 @@ import org.molgenis.emx2.sql.SqlSchemaMetadata;
 
 /**
  * What the active user may use in a cube. Count and Aggregator have the same rights, but Aggregator
- * sees a count below 10 as 10. Each table is checked with the role in its own schema.
+ * sees counts rounded up to tens. Each table is checked with the role in its own schema.
  */
 public class CubePermissions {
 
   private CubePermissions() {}
 
-  static boolean seesSmallCountsAsTen(TableMetadata table) {
+  static boolean seesRoundedCounts(TableMetadata table) {
     return level(table) == AggregateLevel.AGGREGATOR;
   }
 

@@ -48,8 +48,8 @@ final class SelectedTable implements SelectedField {
     this.filter = requireNonNull(filter);
     this.rowCountAlias = columnAliases.unique(name() + "_count");
     this.shownCountAlias =
-        CubePermissions.seesSmallCountsAsTen(metadata)
-            ? columnAliases.unique(name() + "_count_from_10")
+        CubePermissions.seesRoundedCounts(metadata)
+            ? columnAliases.unique(name() + "_count_rounded")
             : rowCountAlias;
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
       rowKey.add(

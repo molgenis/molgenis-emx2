@@ -18,7 +18,7 @@ import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectDistinct;
 import static org.jooq.impl.DSL.table;
 import static org.jooq.impl.DSL.trueCondition;
-import static org.molgenis.emx2.sql.SqlQuery.AGGREGATE_COUNT_THRESHOLD;
+import static org.molgenis.emx2.sql.SqlQuery.AGGREGATE_RANGE_STEPSIZE;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.SqlQuery.refJoinCondition;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
@@ -498,9 +498,12 @@ class CubeSqlBuilder {
   private static void addAggregate(
       List<Field<?>> fields, SelectedAggregate aggregate, Field<?> value) {
     fields.add(value.as(aggregate.alias()));
-    if (!aggregate.shownAlias().equals(aggregate.alias())) {
+    if (aggregate.isShownRounded()) {
       fields.add(
-          field("greatest({0}, {1})", value, AGGREGATE_COUNT_THRESHOLD).as(aggregate.shownAlias()));
+          field(
+                  "ceil({0}::numeric / {1}) * {1}",
+                  Long.class, value, inline(AGGREGATE_RANGE_STEPSIZE))
+              .as(aggregate.shownAlias()));
     }
   }
 

@@ -88,13 +88,26 @@ class CubeJson {
       case COUNT, SUM, AVG -> group.get(aggregate.shownAlias());
       case EXISTS -> group.get(aggregate.alias(), Long.class) > 0;
       case RANGE -> {
-        long from = group.get(aggregate.alias(), Long.class);
-        from -= from % AGGREGATE_RANGE_STEPSIZE;
-        Map<String, Long> range = new LinkedHashMap<>();
-        range.put("from", from);
-        range.put("to", from + AGGREGATE_RANGE_STEPSIZE - 1);
-        yield range;
+        long count = group.get(aggregate.shownAlias(), Long.class);
+        yield aggregate.isShownRounded() ? rangeUpTo(count) : rangeAround(count);
       }
     };
+  }
+
+  private static Map<String, Long> rangeAround(long count) {
+    long from = count - count % AGGREGATE_RANGE_STEPSIZE;
+    return range(from, from + AGGREGATE_RANGE_STEPSIZE - 1);
+  }
+
+  /** Ends at the rounded count, because a range with other steps would narrow that count down. */
+  private static Map<String, Long> rangeUpTo(long roundedCount) {
+    return range(Math.max(0, roundedCount - AGGREGATE_RANGE_STEPSIZE + 1), roundedCount);
+  }
+
+  private static Map<String, Long> range(long from, long to) {
+    Map<String, Long> result = new LinkedHashMap<>();
+    result.put("from", from);
+    result.put("to", to);
+    return result;
   }
 }

@@ -1503,7 +1503,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aggregatorRole_getsTheFieldsOfCount_andSeesASmallCountAsTen() throws IOException {
+  void aggregatorRole_getsTheFieldsOfCount_andSeesCountsRoundedUpToTens() throws IOException {
     List<List<String>> fields = new ArrayList<>();
     for (String user : List.of(USER_COUNT, USER_AGGREGATOR)) {
       asUser(user, graphql -> fields.add(fieldNames(graphql, ANIMALS_CUBE)));
@@ -1515,7 +1515,7 @@ class TestGraphqlCube {
           Map<String, JsonNode> groups =
               byKind(execute(graphql, "{Animals_cube{kind _count}}").get(ANIMALS_CUBE));
           assertEquals(10, groups.get(CAT).get(COUNT).asInt());
-          assertEquals(14, groups.get(BIRD).get(COUNT).asInt());
+          assertEquals(20, groups.get(BIRD).get(COUNT).asInt());
         });
   }
 

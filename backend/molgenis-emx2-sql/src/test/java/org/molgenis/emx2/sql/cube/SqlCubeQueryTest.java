@@ -736,7 +736,7 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void anAggregator_seesACountBelowTenAsTen() {
+  void anAggregator_seesACountRoundedUpToTens() {
     assertEquals(
         "{\"Things_cube\":[{\"_count\":10}]}",
         jsonAs(AGGREGATOR_USER, OPS, "Things", q -> q.select(s(COUNT))));
