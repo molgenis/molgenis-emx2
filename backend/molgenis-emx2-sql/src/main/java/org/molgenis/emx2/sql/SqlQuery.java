@@ -936,10 +936,11 @@ public class SqlQuery extends QueryBean {
   }
 
   /**
-   * Counts, in one statement, the rows per ontology term that is used in any of the selected paths.
-   * A row also counts for all ancestors of its terms, and at most once per term. The count of a
-   * term equals the count of the same query with that term added to the filter at the selected
-   * path, so filters nested along the path apply to the same referenced row that holds the term.
+   * Counts, in one statement, the rows per ontology term or referenced row that is used in any of
+   * the selected paths. A row counts at most once per option, and for ontologies also for all
+   * ancestors of its terms. The count of an option equals the count of the same query with that
+   * option added to the filter at the selected path, so filters nested along the path apply to the
+   * same referenced row that holds the option.
    */
   private Field<?> jsonFacetSelect(
       SqlTableMetadata table, SelectColumn select, Filter filter, String[] searchTerms) {
@@ -948,13 +949,15 @@ public class SqlQuery extends QueryBean {
           "Need permission >= COUNT to perform facet queries on table: " + table.getTableName());
     }
     List<List<Column>> paths = getFacetPaths(table, select);
-    TableMetadata ontology = getFacetOntology(paths);
+    Column facetColumn = getFacetColumn(paths);
+    boolean isOntology = facetColumn.isOntology();
 
     Field<Long> rowId = field(name(FACET_ROW_ID), Long.class);
     Field<String> term = field(name(FACET_TERM), String.class);
     Field<String> ancestor = field(name(FACET_ANCESTOR), String.class);
     Field<String> parent = field(name(ITEM, "parent"), String.class);
-    Table<Record> ontologyTable = ontology.getJooqTable().as(ITEM);
+    Field<?> key = field(name(ITEM, facetColumn.getReferences().get(0).getReferencedColumnName()));
+    Table<Record> optionTable = facetColumn.getRefTable().getJooqTable().as(ITEM);
 
     CommonTableExpression<?> rows =
         name(FACET_ROWS).as(facetRowsSelect(table, paths, filter, searchTerms));
@@ -974,36 +977,46 @@ public class SqlQuery extends QueryBean {
                     .union(
                         DSL.select(term, parent.cast(SQLDataType.VARCHAR))
                             .from(name(FACET_ANCESTORS))
-                            .join(ontologyTable)
+                            .join(optionTable)
                             .on(field(name(ITEM, "name"), String.class).eq(ancestor))
                             .where(parent.isNotNull())));
     CommonTableExpression<?> counts =
         name(FACET_COUNTS)
             .as(
-                DSL.select(ancestor, count().as(COUNT_FIELD))
-                    .from(
-                        selectDistinct(rowId, ancestor)
-                            .from(name(FACET_ROW_TERMS))
-                            .join(name(FACET_ANCESTORS))
-                            .using(term))
-                    .groupBy(ancestor));
+                isOntology
+                    ? DSL.select(ancestor, count().as(COUNT_FIELD))
+                        .from(
+                            selectDistinct(rowId, ancestor)
+                                .from(name(FACET_ROW_TERMS))
+                                .join(name(FACET_ANCESTORS))
+                                .using(term))
+                        .groupBy(ancestor)
+                    : DSL.select(term.as(FACET_ANCESTOR), count().as(COUNT_FIELD))
+                        .from(name(FACET_ROW_TERMS))
+                        .groupBy(term));
+    List<CommonTableExpression<?>> expressions =
+        isOntology ? List.of(rows, rowTerms, ancestors, counts) : List.of(rows, rowTerms, counts);
+    Field<String> none = castNull(SQLDataType.VARCHAR);
 
     Table<?> options =
         DSL.select(
-                field(name(ITEM, "name")),
-                field(name(ITEM, "label")),
-                field(name(ITEM, "definition")),
-                parent,
+                key.cast(SQLDataType.VARCHAR).as("name"),
+                (isOntology ? field(name(ITEM, "label")) : none).as("label"),
+                (isOntology ? field(name(ITEM, "definition")) : none).as("definition"),
+                (isOntology ? parent : none).as("parent"),
                 field(name(FACET_COUNTS, COUNT_FIELD)))
             .from(name(FACET_COUNTS))
-            .join(ontologyTable)
-            .on(field(name(ITEM, "name"), String.class).eq(ancestor))
-            .orderBy(field(name(ITEM, "order")).asc().nullsLast(), field(name(ITEM, "name")))
+            .join(optionTable)
+            .on(key.cast(SQLDataType.VARCHAR).eq(ancestor))
+            .orderBy(
+                isOntology
+                    ? List.of(field(name(ITEM, "order")).asc().nullsLast(), key.asc())
+                    : List.of(key.asc()))
             .asTable(ITEM);
     return field(
         table
             .getJooq()
-            .withRecursive(rows, rowTerms, ancestors, counts)
+            .withRecursive(expressions)
             .select(field("COALESCE(" + JSON_AGG_SQL + ", '[]'::jsonb)"))
             .from(options));
   }
@@ -1048,9 +1061,10 @@ public class SqlQuery extends QueryBean {
       tableAlias = subAlias;
     }
 
-    Column ontologyColumn = path.get(path.size() - 1);
-    Field<?> value = field(name(alias(tableAlias), ontologyColumn.getName()));
-    Field<?> term = ontologyColumn.isArray() ? field(UNNEST_0, value) : value;
+    Column facetColumn = path.get(path.size() - 1);
+    Field<?> value =
+        field(name(alias(tableAlias), facetColumn.getReferences().get(0).getColumnName()));
+    Field<?> term = facetColumn.isArray() ? field(UNNEST_0, value) : value;
     return selectDistinct(
             field(name(FACET_ROWS, FACET_ROW_ID), Long.class),
             term.cast(SQLDataType.VARCHAR).as(name(FACET_TERM)))
@@ -1070,14 +1084,7 @@ public class SqlQuery extends QueryBean {
     for (SelectColumn sub : select.getSubselect()) {
       Column column = getColumnByName(table, sub.getColumn());
       if (sub.getSubselect().isEmpty()) {
-        if (!column.isOntology()) {
-          throw new MolgenisException(
-              "Facet query failed: column '"
-                  + column.getName()
-                  + "' in table "
-                  + table.getTableName()
-                  + " is not an ontology column");
-        }
+        checkCanBeCounted(table, column);
         paths.add(List.of(column));
       } else {
         if (!column.isReference()) {
@@ -1100,6 +1107,22 @@ public class SqlQuery extends QueryBean {
     return paths;
   }
 
+  private void checkCanBeCounted(TableMetadata table, Column column) {
+    if (column.isOntology()) {
+      return;
+    }
+    if (!column.isReference() || column.isRefback() || column.getReferences().size() != 1) {
+      throw new MolgenisException(
+          "Facet query failed: column '"
+              + column.getName()
+              + "' in table "
+              + table.getTableName()
+              + " must be an ontology, or a reference to a table with a key of one column");
+    }
+    checkCanFollowReferencesOf(table);
+    checkCanFollowReferencesOf(column.getRefTable());
+  }
+
   private void checkCanFollowReferencesOf(TableMetadata table) {
     Schema owner = schema.getDatabase().getSchema(table.getSchemaName());
     if (!PermissionEvaluator.canView(owner, table)) {
@@ -1108,21 +1131,23 @@ public class SqlQuery extends QueryBean {
     }
   }
 
-  private static TableMetadata getFacetOntology(List<List<Column>> paths) {
+  /** Returns the last column of the paths, which must all refer to the same options. */
+  private static Column getFacetColumn(List<List<Column>> paths) {
     if (paths.isEmpty()) {
       throw new MolgenisException("Facet query failed: at least one path is required");
     }
-    List<TableMetadata> ontologies =
-        paths.stream().map(path -> path.get(path.size() - 1).getRefTable()).toList();
-    TableMetadata first = ontologies.get(0);
-    for (TableMetadata other : ontologies) {
-      if (!first.getSchemaName().equals(other.getSchemaName())
-          || !first.getTableName().equals(other.getTableName())) {
+    List<Column> columns = paths.stream().map(path -> path.get(path.size() - 1)).toList();
+    Column first = columns.get(0);
+    for (Column other : columns) {
+      if (first.isOntology() != other.isOntology()
+          || !first.getRefSchemaName().equals(other.getRefSchemaName())
+          || !first.getRefTableName().equals(other.getRefTableName())) {
         throw new MolgenisException(
-            "Facet query failed: all paths must refer to the same ontology, found "
-                + first.getTableName()
-                + " and "
-                + other.getTableName());
+            "Facet query failed: all paths must refer to the same ontology or table, found '"
+                + first.getName()
+                + "' and '"
+                + other.getName()
+                + "'");
       }
     }
     return first;

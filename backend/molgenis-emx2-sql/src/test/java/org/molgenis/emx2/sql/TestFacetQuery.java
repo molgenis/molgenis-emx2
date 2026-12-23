@@ -47,7 +47,10 @@ class TestFacetQuery {
             .add(column("id").setPkey())
             .add(column("topics", ONTOLOGY_ARRAY).setRefTable("Topic"))
             .add(column("main topic", ONTOLOGY).setRefTable("Topic"))
-            .add(column("related", REF_ARRAY).setRefTable("Study")),
+            .add(column("related", REF_ARRAY).setRefTable("Study"))
+            .add(column("site", REF).setRefTable("Site"))
+            .add(column("other sites", REF_ARRAY).setRefTable("Site")),
+        table("Site").add(column("number", INT).setPkey()),
         table("Cohort")
             .setInheritName("Study")
             .add(column("design", ONTOLOGY).setRefTable("Topic")),
@@ -55,7 +58,9 @@ class TestFacetQuery {
             .add(column("study", REF).setRefTable("Study").setPkey())
             .add(column("name").setPkey())
             .add(column("topics", ONTOLOGY_ARRAY).setRefTable("Topic"))
-            .add(column("age", ONTOLOGY).setRefTable("Age")));
+            .add(column("age", ONTOLOGY).setRefTable("Age"))
+            .add(column("site", REF).setRefTable("Site")),
+        table("Report").add(column("id").setPkey()).add(column("event", REF).setRefTable("Event")));
     schema
         .getTable("Study")
         .getMetadata()
@@ -69,20 +74,21 @@ class TestFacetQuery {
             row("name", "lung", "order", 2, "parent", "health"),
             row("name", "asthma", "order", 4, "parent", "lung"),
             row("name", "unused", "order", 5));
+    schema.getTable("Site").insert(row("number", 2), row("number", 10), row("number", 30));
     schema.getTable("Age").insert(row("name", "child"), row("name", "adult"));
     schema
         .getTable("Study")
         .insert(
-            row("id", "s1", "topics", "heart,asthma", "main topic", "heart"),
-            row("id", "s2", "topics", "heart", "main topic", "asthma", "related", "s1"),
-            row("id", "s3"));
+            row("id", "s1", "topics", "heart,asthma", "main topic", "heart", "site", 10),
+            row("id", "s2", "topics", "heart", "main topic", "asthma", "related", "s1", "site", 10),
+            row("id", "s3", "site", 2, "other sites", "2,10"));
     schema.getTable("Cohort").insert(row("id", "c1", "topics", "lung", "design", "heart"));
     schema
         .getTable("Event")
         .insert(
-            row("study", "s1", "name", "e1", "topics", "heart", "age", "child"),
-            row("study", "s1", "name", "e2", "topics", "heart", "age", "child"),
-            row("study", "s1", "name", "e3", "topics", "lung", "age", "adult"),
+            row("study", "s1", "name", "e1", "topics", "heart", "age", "child", "site", 2),
+            row("study", "s1", "name", "e2", "topics", "heart", "age", "child", "site", 2),
+            row("study", "s1", "name", "e3", "topics", "lung", "age", "adult", "site", 10),
             row("study", "s3", "name", "e1", "topics", "asthma", "age", "adult"));
   }
 
@@ -177,6 +183,52 @@ class TestFacetQuery {
   }
 
   @Test
+  void shouldCountReferencedRowsInKeyOrder() {
+    JsonNode options = options(facet().select(s("site")));
+    assertEquals(
+        List.of("2", "10"),
+        options.valueStream().map(option -> option.get("name").asText()).toList());
+    assertTrue(options.get(0).get("label").isNull());
+    assertTrue(options.get(0).get("parent").isNull());
+    assertEquals(Map.of("2", 1, "10", 2), counts(facet().select(s("site"))));
+    assertEquals(Map.of("2", 1, "10", 1), counts(facet().select(s("other sites"))));
+    assertEquals(Map.of("s1", 1), counts(facet().select(s("related"))));
+  }
+
+  @Test
+  void shouldCountRowOnceWhenSeveralPathsReferToTheSameRow() {
+    assertEquals(Map.of("2", 1, "10", 3), counts(facet().select(s("site"), s("other sites"))));
+    assertEquals(Map.of("2", 1, "10", 1), counts(facet().select(s("events", s("site")))));
+  }
+
+  @Test
+  void shouldApplyNestedFilterToTheRowThatHoldsTheReference() {
+    Filter adult = f("age", EQUALS, "adult");
+    Map<String, Integer> counts =
+        counts(facet().select(s("events", s("site"))).where(f("events", adult)));
+    assertEquals(Map.of("10", 1), counts);
+
+    for (int site : List.of(2, 10)) {
+      Filter added = f("events", adult, f("site", f("number", EQUALS, site)));
+      int expected =
+          json(schema.agg("Study").select(s("count")).where(added), "Study_agg")
+              .get("count")
+              .asInt();
+      assertEquals(expected, counts.getOrDefault(String.valueOf(site), 0), "site " + site);
+    }
+  }
+
+  @Test
+  void shouldRejectReferencesWithoutASingleKeyColumn() {
+    Query compositeKey = schema.facet("Report").select(s("event"));
+    assertThrows(MolgenisException.class, compositeKey::retrieveJSON);
+    Query refback = facet().select(s("events"));
+    assertThrows(MolgenisException.class, refback::retrieveJSON);
+    Query differentTables = facet().select(s("site"), s("related"));
+    assertThrows(MolgenisException.class, differentTables::retrieveJSON);
+  }
+
+  @Test
   void shouldRejectInvalidPaths() {
     assertThrows(MolgenisException.class, () -> facet().retrieveJSON());
     assertThrows(MolgenisException.class, () -> facet().select(s("id")).retrieveJSON());
@@ -194,8 +246,10 @@ class TestFacetQuery {
     asRole(Privileges.COUNT);
     assertEquals(3, counts(facet().select(TOPICS)).get("health"));
     assertThrows(MolgenisException.class, () -> facet().select(EVENT_TOPICS).retrieveJSON());
+    assertThrows(MolgenisException.class, () -> facet().select(s("site")).retrieveJSON());
 
     asRole(Privileges.VIEWER);
+    assertEquals(2, counts(facet().select(s("site"))).get("10"));
     assertEquals(2, counts(facet().select(EVENT_TOPICS)).get("health"));
   }
 

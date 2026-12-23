@@ -900,6 +900,20 @@ describe("expand state preserved across options updates", () => {
     }));
   }
 
+  it("opens the branch that holds a selected option, also in a large tree", () => {
+    const wrapper = mountTree(ontologyColumn(), makeHierarchicalOptions(4, 5), {
+      operator: "equals",
+      value: ["child2_3"],
+    });
+    const isExpanded = (name: string) =>
+      wrapper
+        .find(`button[aria-controls='${name}']`)
+        .attributes("aria-expanded");
+
+    expect(isExpanded("parent1")).toBe("false");
+    expect(isExpanded("parent2")).toBe("true");
+  });
+
   it("preserves expand state when options prop updates with new counts", async () => {
     const initialOpts = makeHierarchicalOptions(3, 2);
     const wrapper = mountTree(ontologyColumn(), initialOpts);

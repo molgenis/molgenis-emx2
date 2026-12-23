@@ -208,10 +208,11 @@ export interface GqlResp<T> {
 }
 export interface IOntologyRespItem {
   name: string;
+  label?: string;
   definition?: string;
   code?: string;
   order?: number;
-  parent: {
+  parent?: {
     name: string;
   };
 }
@@ -271,9 +272,9 @@ export interface IOntologyFilterConfig extends IFilterConfig {
   type: "ONTOLOGY";
   ontologyTableId: string;
   ontologySchema: string;
-  filter?: Record<string, IFilter>;
   columnId?: string;
-  refFields?: filterRefField;
+  // ontology columns to count the options in, when these differ from the filterTable and columnId
+  facetPaths?: string[];
   // optional function to build the filter based on the selected options
   // if empty the default builder will be used
   buildFilterFunction?: Function;
@@ -281,9 +282,12 @@ export interface IOntologyFilterConfig extends IFilterConfig {
 
 export interface IRefArrayFilterAbstractConfig extends IFilterConfig {
   type: "REF_ARRAY";
-  refTableId: string;
-  refSchema?: string;
-  refFields?: filterRefField;
+  // reference columns to count the options in
+  facetPaths: string[];
+  // conditions that always apply to the row that holds the reference
+  facetFilter?: Record<string, any>;
+  // optional function to load the descriptions of options, shown as tooltip
+  describeOptions?: (names: string[]) => Promise<INode[]>;
   // optional function to build the filter bases on the selected options
   // if empty the defualt builder will be used
   buildFilterFunction?: Function;
@@ -301,30 +305,20 @@ export interface IRefArrayFilterCustomConfig
   buildFilterFunction?: Function;
 }
 
-type filterRefField = {
-  [key: string]: string;
-};
-
 export type IFilterCondition = {
   [id: string]: IFilterCondition | string;
 };
 
 export interface IOntologyFilter extends IAbstractFilter {
   conditions: IFilterCondition[];
-  options?: IOntologyRespItem[];
   config: IOntologyFilterConfig;
 }
 
 export type IConditionsFilter = IOntologyFilter | IRefArrayFilter;
 
-export interface optionsFetchFn {
-  (): Promise<INode[]>;
-}
-
 export interface IRefArrayFilter extends IAbstractFilter {
   conditions: IFilterCondition[];
   config: IRefArrayFilterCustomConfig | IRefArrayFilterDefaultConfig;
-  options?: INode[] | optionsFetchFn;
 }
 
 export interface IPathCondition {

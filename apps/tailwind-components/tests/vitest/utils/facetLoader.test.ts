@@ -6,7 +6,13 @@ import {
 
 const terms = [
   { name: "colors", label: "Colors", parent: null, count: 3 },
-  { name: "red", label: null, parent: "colors", count: 2 },
+  {
+    name: "red",
+    label: null,
+    parent: "colors",
+    count: 2,
+    definition: "Like blood",
+  },
 ];
 
 const colorsTree = [
@@ -14,7 +20,15 @@ const colorsTree = [
     name: "colors",
     label: "Colors",
     count: 3,
-    children: [{ name: "red", label: undefined, count: 2, children: [] }],
+    children: [
+      {
+        name: "red",
+        label: undefined,
+        description: "Like blood",
+        count: 2,
+        children: [],
+      },
+    ],
   },
 ];
 
@@ -52,7 +66,7 @@ describe("createFacetLoader", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0]!.slice(0, 2)).toEqual([
       "pet store",
-      '{ f0: Order_facet(path: ["tags", "pet.tags"], filter: {status: {equals: ["open"]}}) { name label parent count } }',
+      '{ f0: Order_facet(path: ["tags", "pet.tags"], filter: {status: {equals: ["open"]}}) { name label definition parent count } }',
     ]);
   });
 

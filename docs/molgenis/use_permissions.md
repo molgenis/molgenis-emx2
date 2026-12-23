@@ -42,6 +42,7 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
 | Count per term of an ontology column: `Pet_facet(path: ["tags"]) { name, count }` | – | – | – | – | ✓ | ✓ |
+| Count per referenced row: `Pet_facet(path: ["category"]) { name, count }` | – | – | – | – | – | ✓ |
 | Count per term via a reference: `Order_facet(path: ["pet.tags"]) { name, count }` | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on the queries above | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

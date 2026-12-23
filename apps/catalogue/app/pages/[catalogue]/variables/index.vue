@@ -20,7 +20,13 @@ import {
   createError,
 } from "#app";
 import { moduleToString } from "../../../../../tailwind-components/app/utils/moduleToString";
-import { buildQueryFilter } from "../../../utils/buildQueryFilter";
+import {
+  addClauses,
+  buildQueryFilter,
+  matchTerms,
+} from "../../../utils/buildQueryFilter";
+import { fetchGql } from "../../../composables/fetchGql";
+import type { CountedTable } from "../../../utils/facetFilter";
 import { computed } from "vue";
 import LayoutsSearchPage from "../../../components/layouts/SearchPage.vue";
 import FilterSidebar from "../../../components/filter/Sidebar.vue";
@@ -99,6 +105,42 @@ const pageIcon = computed(() => {
 
 const offset = computed(() => (currentPage.value - 1) * pageSize);
 
+const sourcesScope = scoped
+  ? {
+      _and: [
+        { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
+        { mg_tableclass: { not_equals: `${schema}.Networks` } },
+        {
+          _or: [
+            {
+              parentNetworks: { equals: [{ id: catalogueRouteParam }] },
+            },
+            {
+              partOfNetworks: {
+                _or: [
+                  { equals: [{ id: catalogueRouteParam }] },
+                  {
+                    childNetworks: { equals: [{ id: catalogueRouteParam }] },
+                  },
+                  {
+                    parentNetworks: { equals: [{ id: catalogueRouteParam }] },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    }
+  : {
+      _and: [
+        { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
+        { mg_tableclass: { not_equals: `${schema}.Networks` } },
+      ],
+    };
+
+const harmonised = { match: { name: { equals: ["complete", "partial"] } } };
+
 const pageFilterTemplate: IFilter[] = [
   {
     id: "search",
@@ -116,6 +158,7 @@ const pageFilterTemplate: IFilter[] = [
       type: "ONTOLOGY",
       ontologyTableId: "Keywords",
       ontologySchema: "CatalogueOntologies",
+      facetPaths: ["keywords", "generated_keywords"],
       initialCollapsed: true,
       buildFilterFunction: (
         filterBuilder: Record<string, Record<string, any>>,
@@ -125,16 +168,8 @@ const pageFilterTemplate: IFilter[] = [
           ...filterBuilder,
           ...{
             _or: [
-              {
-                keywords: {
-                  equals: conditions,
-                },
-              },
-              {
-                generated_keywords: {
-                  equals: conditions,
-                },
-              },
+              { keywords: matchTerms(conditions) },
+              { generated_keywords: matchTerms(conditions) },
             ],
           },
         };
@@ -147,7 +182,9 @@ const pageFilterTemplate: IFilter[] = [
     config: {
       label: "Sources",
       type: "REF_ARRAY",
-      refTableId: "Resources",
+      facetPaths: ["mappings.source"],
+      facetFilter: { mappings: { ...harmonised, source: sourcesScope } },
+      describeOptions: fetchResourceNames,
       initialCollapsed: false,
       buildFilterFunction: (
         filterBuilder: Record<string, Record<string, any>>,
@@ -158,73 +195,27 @@ const pageFilterTemplate: IFilter[] = [
           ...{
             mappings: {
               source: { equals: conditions.map((c) => ({ id: c.name })) },
-              match: { name: { equals: ["complete", "partial"] } },
+              ...harmonised,
             },
           },
         };
       },
-      refFields: {
-        name: "id",
-        description: "name",
-      },
     },
-    options: fetchResourceOptions,
     conditions: [],
   },
 ];
 
-async function fetchResourceOptions(): Promise<INode[]> {
-  const orPart = `{ _or: [
-    {
-      partOfNetworks: { equals: [{ id: "${catalogueRouteParam}" }] },
-    },
-    {
-      parentNetworks: { equals: [{ id: "${catalogueRouteParam}" }] },
-    },
-    {
-      partOfNetworks: {
-        childNetworks: {
-          equals: [{ id: "${catalogueRouteParam}" }],
-        },
-      },
-    },
-    {
-      partOfNetworks: {
-        parentNetworks: {
-          equals: [{ id: "${catalogueRouteParam}" }],
-        },
-      },
-    },
-    ]}`;
-
-  const { data, error } = await $fetch(`/${schema}/graphql`, {
-    method: "POST",
-    body: {
-      query: `
-         { 
-            Resources(filter: {
-              _and: [
-                {mg_tableclass: {not_equals: "${schema}.Catalogues"}}
-                {mg_tableclass: {not_equals: "${schema}.Networks"}}
-                ${scoped ? orPart : ""}
-              ]
-            }, orderby: { id: ASC }) {
-                id
-                name
-                mg_tableclass
-            }
-          }`,
-    },
-  });
-
-  return data?.Resources?.length
-    ? data.Resources.map((option: { id: string; name?: string }) => {
-        return {
-          name: option.id,
-          description: option.name,
-        } as INode;
-      })
-    : [];
+async function fetchResourceNames(ids: string[]): Promise<INode[]> {
+  const { data } = await fetchGql<{ id: string; name?: string }>(
+    `query Resources($filter: ResourcesFilter) {
+      Resources(filter: $filter) { id name }
+    }`,
+    { filter: { id: { equals: ids } } }
+  );
+  return (data.Resources ?? []).map(({ id, name }) => ({
+    name: id,
+    description: name,
+  }));
 }
 
 const filters = computed(() => {
@@ -290,42 +281,48 @@ const filter = computed(() => {
   return buildQueryFilter(filters.value);
 });
 
-const fetchData = async () => {
-  let resourcesFilter: any = {};
-
-  resourcesFilter = scoped
-    ? {
-        _and: [
-          { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
-          { mg_tableclass: { not_equals: `${schema}.Networks` } },
+const scopedResourceFilter = {
+  _or: [
+    { resource: { id: { equals: catalogueRouteParam } } },
+    {
+      resource: {
+        parentNetworks: { id: { equals: catalogueRouteParam } },
+      },
+    },
+    {
+      reusedInResources: {
+        _or: [
+          { resource: { id: { equals: catalogueRouteParam } } },
           {
-            _or: [
-              {
-                parentNetworks: { equals: [{ id: catalogueRouteParam }] },
+            resource: {
+              parentNetworks: {
+                id: { equals: catalogueRouteParam },
               },
-              {
-                partOfNetworks: {
-                  _or: [
-                    { equals: [{ id: catalogueRouteParam }] },
-                    {
-                      childNetworks: { equals: [{ id: catalogueRouteParam }] },
-                    },
-                    {
-                      parentNetworks: { equals: [{ id: catalogueRouteParam }] },
-                    },
-                  ],
-                },
-              },
-            ],
+            },
           },
         ],
-      }
-    : {
-        _and: [
-          { mg_tableclass: { not_equals: `${schema}.Catalogues` } },
-          { mg_tableclass: { not_equals: `${schema}.Networks` } },
-        ],
-      };
+      },
+    },
+  ],
+};
+
+const nonScopedResourceFilter = {
+  resource: {
+    _or: [
+      { mg_tableclass: { equals: `${schema}.Networks` } },
+      { mg_tableclass: { equals: `${schema}.Catalogues` } },
+    ],
+  },
+};
+
+const countedTable: CountedTable = {
+  schemaId: schema,
+  tableId: "Variables",
+  scope: [scoped ? scopedResourceFilter : nonScopedResourceFilter],
+};
+
+const fetchData = async () => {
+  let resourcesFilter: Record<string, any> = sourcesScope;
 
   // add 'special' filter for harmonisation x-axis if 'resources' filter is set
   const resourceConditions = (
@@ -341,53 +338,16 @@ const fetchData = async () => {
     ? {
         mappings: {
           source: { id: { equals: resourceConditions.map((c) => c.name) } },
-          match: { name: { equals: ["complete", "partial"] } },
+          ...harmonised,
         },
       }
     : undefined;
 
-  const scopedResourceFilter = {
-    _or: [
-      { resource: { id: { equals: catalogueRouteParam } } },
-      {
-        resource: {
-          parentNetworks: { id: { equals: catalogueRouteParam } },
-        },
-      },
-      {
-        reusedInResources: {
-          _or: [
-            { resource: { id: { equals: catalogueRouteParam } } },
-            {
-              resource: {
-                parentNetworks: {
-                  id: { equals: catalogueRouteParam },
-                },
-              },
-            },
-          ],
-        },
-      },
-    ],
-  };
-
-  const nonScopedResourceFilter = {
-    resource: {
-      _or: [
-        { mg_tableclass: { equals: `${schema}.Networks` } },
-        { mg_tableclass: { equals: `${schema}.Catalogues` } },
-      ],
-    },
-  };
-
   const variables = {
-    variablesFilter: {
-      _and: [
-        filter.value,
-        ...(variableResourceFilter ? [variableResourceFilter] : []),
-        ...(scoped ? [scopedResourceFilter] : [nonScopedResourceFilter]),
-      ],
-    },
+    variablesFilter: addClauses(filter.value, [
+      ...(variableResourceFilter ? [variableResourceFilter] : []),
+      ...countedTable.scope,
+    ]),
     resourcesFilter,
   };
 
@@ -441,6 +401,7 @@ const crumbs: Crumb[] = [
       <FilterSidebar
         title="Filters"
         :filters="filters"
+        :countedTable="countedTable"
         @update:filters="onFilterChange"
       />
     </template>
@@ -482,6 +443,7 @@ const crumbs: Crumb[] = [
                 <FilterSidebar
                   title="Filters"
                   :filters="filters"
+                  :countedTable="countedTable"
                   @update:filters="onFilterChange"
                   :mobileDisplay="true"
                 />
