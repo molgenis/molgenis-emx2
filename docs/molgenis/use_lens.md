@@ -488,7 +488,7 @@ A count of 0 with status 200 is not an error. Check the spelling and capitals of
 | 404 | `Schema ... has no setting lens_config` | Save the mapping. |
 | 500 | `lens_config: ...` | Fix the mapping. See below. |
 | 500 | `The database could not count.` | Ask your system administrator to look in the server log. |
-| 500 | `The database could not count. The query took too long.` | Ask for less. A database query stops after 10 seconds. |
+| 500 | `The database could not count. The query took too long.` | Ask for less. A database query stops after 10 seconds. After a large import, wait some minutes and try again. |
 
 The mapping is checked at each request, so a mistake in it shows at your next query. These are the messages after `lens_config:`.
 
