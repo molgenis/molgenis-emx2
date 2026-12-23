@@ -118,6 +118,11 @@ public class TestMigration {
     migration5addMgTableclassUpdateTrigger(database);
 
     executeMigrationFile(database, "migration22.sql", "test migration for deletion of refback");
+
+    // migration9 brings back an old policy that hides schemas from users below Aggregator
+    jooq.execute(
+        "ALTER POLICY \"schema_metadata_POLICY\" ON \"MOLGENIS\".schema_metadata USING"
+            + " (pg_has_role(concat('MG_ROLE_', table_schema, '/Member')::name, 'MEMBER'))");
   }
 
   @Test
