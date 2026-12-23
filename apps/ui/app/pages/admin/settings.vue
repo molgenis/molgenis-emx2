@@ -99,12 +99,22 @@ async function loadSettings() {
   loadErrorMessage.value = "";
   try {
     settings.value = await getSettings();
+    goToExistingPage();
   } catch (error) {
     loadErrorMessage.value = getAdminErrorMessage(
       error,
       "Error loading settings"
     );
   }
+}
+
+function goToExistingPage() {
+  const { page, pageSize } = tableSettings.value;
+  const lastPage = Math.max(
+    1,
+    Math.ceil(matchingSettings.value.length / pageSize)
+  );
+  tableSettings.value.page = Math.min(page, lastPage);
 }
 
 function openSettingModal(mode: SettingModalMode, key?: string) {

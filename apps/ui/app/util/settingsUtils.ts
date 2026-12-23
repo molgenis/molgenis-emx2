@@ -36,7 +36,7 @@ export async function deleteSettings(keys: string[]) {
 }
 
 export function toSettingsRow({ key, value }: ISetting): SettingsRow {
-  return { key, value, _rowId: { key }, _rowIdString: key };
+  return { key, value: value ?? "", _rowId: { key }, _rowIdString: key };
 }
 
 export function filterSettings(

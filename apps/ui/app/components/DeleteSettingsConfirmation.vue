@@ -45,7 +45,7 @@ async function confirmDelete() {
     v-model:visible="visible"
     title="Delete setting(s)"
     max-width="max-w-3xl"
-    size="small"
+    size="medium"
   >
     <div class="p-8 flex flex-col gap-4 text-title-contrast">
       <FormError

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ISetting } from "../../../metadata-utils/src";
 import {
   filterSettings,
   getSettingKeyError,
@@ -16,6 +17,11 @@ describe("toSettingsRow", () => {
       _rowId: { key: "UI_THEME" },
       _rowIdString: "UI_THEME",
     });
+  });
+
+  it.each([null, undefined])("uses an empty text for value %s", (value) => {
+    const setting = { key: "empty", value } as unknown as ISetting;
+    expect(toSettingsRow(setting).value).toBe("");
   });
 });
 
