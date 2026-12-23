@@ -30,13 +30,13 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
 class FilteredRows {
 
   private final CubeSelection selection;
-  private final SqlQuery filters;
+  private final Map<SelectedTable, Table<?>> filterRows = new LinkedHashMap<>();
   private final Map<SelectedTable, Name> cteAliases = new LinkedHashMap<>();
 
   FilteredRows(CubeSelection selection, SqlQuery filters) {
     this.selection = requireNonNull(selection);
-    this.filters = requireNonNull(filters);
     for (SelectedTable table : selection.base().withLinkedTables()) {
+      filterRows.put(table, filterRowsOf(table, filters));
       boolean isLimited = hasFilter(table) || isBelowCte(table);
       if (isLimited && table.linkedTables().stream().anyMatch(FilteredRows::canBeLimited)) {
         cteAliases.put(table, selection.uniqueTableAlias(table.name() + "_rows"));
@@ -60,7 +60,7 @@ class FilteredRows {
     if (cteAliases.containsKey(table)) {
       return table(cteAliases.get(table)).as(table.alias());
     }
-    return isBelowCte(table) ? limitedRows(table).asTable(table.alias()) : filterRowsOf(table);
+    return isBelowCte(table) ? limitedRows(table).asTable(table.alias()) : filterRows.get(table);
   }
 
   /** The rows with the arrays that this list unpacks. */
@@ -80,11 +80,11 @@ class FilteredRows {
     List<Field<?>> columns = new ArrayList<>();
     table.columnsToRead().forEach(column -> columns.add(table.sourceField(column)));
     return select(columns)
-        .from(filterRowsOf(table))
+        .from(filterRows.get(table))
         .where(isBelowCte(table) ? linksToParentRows(table) : noCondition());
   }
 
-  private Table<?> filterRowsOf(SelectedTable table) {
+  private Table<?> filterRowsOf(SelectedTable table, SqlQuery filters) {
     if (!hasFilter(table)) {
       return tableWithInheritanceJoin(table.metadata()).as(table.alias());
     }

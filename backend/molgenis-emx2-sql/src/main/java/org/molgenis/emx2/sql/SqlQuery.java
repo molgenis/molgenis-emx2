@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 
 public class SqlQuery extends QueryBean {
 
+  private static final int MAX_KEYS_FOR_OVERLAP = 100;
   private static final String OVERLAP_ALIAS = "overlap_keys";
   private static final String REFBACK_PREFIX = "_refback_";
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
@@ -1665,9 +1666,8 @@ public class SqlQuery extends QueryBean {
 
   private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {
     if (c.isRefArray()) {
-      // if not composite it is simple array overlap
       if (c.getReferences().size() == 1) {
-        return condition("{0} && ARRAY({1})", name(c.getName()), subQuery);
+        return arrayHasOneOf(name(c.getName()), subQuery);
       } else if (c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).count() == 1) {
         return overlapWithArray(c, subQuery, outerAlias);
       } else {
@@ -1715,6 +1715,21 @@ public class SqlQuery extends QueryBean {
       List<Field> refs = c.getReferences().stream().map(Reference::getJooqField).toList();
       return row(refs).in(subQuery);
     }
+  }
+
+  /**
+   * An overlap uses the index on the array, but compares each array with all keys. With many keys
+   * it is much faster to look up each element of the array in a hash of the keys.
+   */
+  private Condition arrayHasOneOf(Name array, Select<?> keys) {
+    int count =
+        schema
+            .getJooq()
+            .fetchCount(DSL.selectOne().from(keys.asTable("keys")).limit(MAX_KEYS_FOR_OVERLAP + 1));
+    return count <= MAX_KEYS_FOR_OVERLAP
+        ? condition("{0} && ARRAY({1})", array, keys)
+        : condition(
+            "(select bool_or(element.key in ({1})) from unnest({0}) as element(key))", array, keys);
   }
 
   /**
