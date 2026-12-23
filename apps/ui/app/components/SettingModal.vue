@@ -101,7 +101,7 @@ async function save() {
     :title="TITLES[currentMode]"
     :subtitle="isEditing ? setting?.key : undefined"
     max-width="max-w-3xl"
-    size="medium"
+    size="large"
   >
     <div class="p-8 flex flex-col gap-8">
       <FormError
