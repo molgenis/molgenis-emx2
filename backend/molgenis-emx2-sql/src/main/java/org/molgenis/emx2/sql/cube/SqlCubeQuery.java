@@ -126,6 +126,7 @@ public class SqlCubeQuery extends QueryBean {
       jooq.get().execute("set local enable_nestloop = off");
     }
     List<Record> groups = jooq.get().fetch(cube);
+    CubeLimits.checkNumberOfGroups(groups.size());
     if (logger.isInfoEnabled()) {
       logger.info(
           "cube in {}ms: {}", System.currentTimeMillis() - start, cube.getSQL(ParamType.INLINED));

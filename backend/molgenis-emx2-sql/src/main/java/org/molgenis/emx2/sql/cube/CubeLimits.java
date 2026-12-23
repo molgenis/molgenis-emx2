@@ -14,9 +14,10 @@ import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 
-/** The time, the memory and the number of places that cubes may use on this server. */
+/** The time, the memory, the groups and the number of places that cubes may use on this server. */
 public final class CubeLimits {
 
+  static final int MAX_GROUPS = 250_000;
   private static final int DEFAULT_TIMEOUT_SECONDS = 10;
   private static final int MAX_CONCURRENT = setting(MOLGENIS_CUBE_MAX_CONCURRENT, 3);
   private static final Semaphore PLACES = new Semaphore(MAX_CONCURRENT, true);
@@ -51,6 +52,14 @@ public final class CubeLimits {
               .formatted(DEFAULT_TIMEOUT_SECONDS, schema.getName()));
     }
     return seconds;
+  }
+
+  static void checkNumberOfGroups(int groups) {
+    if (groups > MAX_GROUPS) {
+      throw new MolgenisException(
+          "This cube has more than %d groups. Use fewer dimensions, a higher level or a filter, or ask for the first groups with a limit"
+              .formatted(MAX_GROUPS));
+    }
   }
 
   /** Waits in line for a place, for at most the time limit of the cube, and then runs it. */

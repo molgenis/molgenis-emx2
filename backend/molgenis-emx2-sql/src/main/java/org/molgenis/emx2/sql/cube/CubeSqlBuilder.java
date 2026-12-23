@@ -149,9 +149,8 @@ class CubeSqlBuilder {
             .from(labelJoins(aggregateJoins(table(groups))))
             .orderBy(orderFields())
             .getQuery();
-    if (selection.limit() > 0) {
-      cube.addLimit(selection.limit());
-    }
+    int oneTooMany = CubeLimits.MAX_GROUPS + 1;
+    cube.addLimit(selection.limit() > 0 ? Math.min(selection.limit(), oneTooMany) : oneTooMany);
     if (selection.offset() > 0) {
       cube.addOffset(selection.offset());
     }
