@@ -2,7 +2,10 @@ package org.molgenis.emx2.sql.cube;
 
 import static java.util.Objects.requireNonNull;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Select;
 import org.jooq.conf.ParamType;
@@ -32,10 +35,27 @@ public class SqlCubeQuery extends QueryBean {
 
   @Override
   public String retrieveJSON() {
-    CubeSelection selection = new CubeSelection(table, this);
-    Select<Record> cube = cubeSelect(selection);
-    List<Record> groups = fetchGroups(cube);
-    return CubeJson.toJson(table.getIdentifier() + CUBE, selection.base(), groups);
+    CubeSelection groups = new CubeSelection(table, this);
+    List<CubeSelection> selections = new ArrayList<>(List.of(groups));
+    groups
+        .subtotals()
+        .forEach(totalOver -> selections.add(new CubeSelection(table, this, totalOver)));
+    List<Function<DSLContext, List<Object>>> cubes = new ArrayList<>();
+    for (CubeSelection selection : selections) {
+      Select<Record> cube = cubeSelect(selection);
+      cubes.add(jooq -> CubeJson.values(selection.base(), fetchGroups(jooq, cube)));
+    }
+    List<Object> answer = readAll(cubes).stream().flatMap(List::stream).toList();
+    return CubeJson.toJson(table.getIdentifier() + CUBE, answer);
+  }
+
+  private List<List<Object>> readAll(List<Function<DSLContext, List<Object>>> cubes) {
+    // other connections do not see the changes of an open transaction
+    boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
+    if (cubes.size() == 1 || isInTransaction) {
+      return cubes.stream().map(cube -> cube.apply(table.getJooq())).toList();
+    }
+    return SnapshotReader.readAll(table.getJooq(), cubes);
   }
 
   Select<Record> cubeSelect() {
@@ -47,10 +67,10 @@ public class SqlCubeQuery extends QueryBean {
     return new CubeSqlBuilder(selection, filters).cubeSelect(table.getJooq());
   }
 
-  private static List<Record> fetchGroups(Select<Record> cube) {
+  private static List<Record> fetchGroups(DSLContext jooq, Select<Record> cube) {
     long start = System.currentTimeMillis();
     try {
-      List<Record> groups = cube.fetch();
+      List<Record> groups = jooq.fetch(cube);
       if (logger.isInfoEnabled()) {
         logger.info(
             "cube in {}ms: {}", System.currentTimeMillis() - start, cube.getSQL(ParamType.INLINED));

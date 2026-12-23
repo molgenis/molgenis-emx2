@@ -774,11 +774,12 @@ In this case, `not_equals` compares against the primary key (`name` for Pet).
 
 Terms:
 
-- The **root** is the table you count, such as `Patients` in `Patients_cube`.
-- A **node** is the root, or a table that the cube reaches from it through a link, such as `samples`.
-- A **dimension** is a value you group by. It can be a column of any node.
-- A **measure** is a number per group on a node: `_count`, `_sum`, `_avg`, `_exists` or `_range`.
+- The **base table** is the table you count, such as `Patients` in `Patients_cube`.
+- A **linked table** is a table that the cube reaches from the base table through a link, such as `samples`.
+- A **dimension** is a value you group by. It can be a column of the base table or of a linked table.
+- An **aggregate** is a number per group, on the base table or on a linked table: `_count`, `_sum`, `_avg`, `_exists` or `_range`.
 - A **group** is one combination of dimension values. A cube returns a list of groups.
+- A **subtotal** is a row that adds one or more dimensions together. You get subtotals when you select `_totalOver`.
 
 #### A first cube
 
@@ -804,9 +805,9 @@ Take four patients and their samples: P1 has a tumour and a normal sample, P2 ha
 ]}
 ```
 
-- The root `_count` counts distinct patients in the group. The `_count` under `samples` counts distinct samples.
+- The `_count` of the base table counts distinct patients in the group. The `_count` under `samples` counts distinct samples.
 - `samples` is a list, and a list splits: each member makes its own group. In one group a list holds one member, so the cube type shows `samples` as an object.
-- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Ask for a total as its own cube; never add groups up.
+- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Never add groups up. Select [`_totalOver`](#subtotals) to get the totals.
 - P4 has no samples and lands in the group `samples: null`. GraphQL leaves null fields out of the response, so that group arrives without the `samples` key. A patient with a sample that has no type is another group: `samples: { type: null }`.
 - A cube without dimensions returns one group: the total.
 
@@ -822,15 +823,15 @@ In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")
 | date, datetime | per year, or through bins declared with `cubeBins` |
 | every other type | never |
 
-An array splits: each element makes its own group. A string column is a label of its table: you can select it from a linked row, but at the root it is an error. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
+An array splits: each element makes its own group. A string column is a label of its table: you can select it from a linked row, but on the base table it is an error. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
 
-#### Measures
+#### Aggregates
 
-A measure belongs to the node it is on. A node that holds only measures does not split groups.
+An aggregate belongs to the table it is on. A linked table that holds only aggregates does not split groups.
 
-- `_count` counts the distinct rows of its node in the group.
-- `_sum { column }` and `_avg { column }` take the numeric columns of their node. Each value counts once, at its own node: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the node has no values.
-- `_exists` is true when the group holds a row of the node.
+- `_count` counts the distinct rows of its table in the group.
+- `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
+- `_exists` is true when the group holds a row of the table.
 - `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. A bin, by contrast, does not include its `to`.
 
 ```graphql
@@ -847,9 +848,39 @@ Counts are exact, and a cube leaves no group out. Which fields you can use depen
 
 With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
 
+#### Subtotals
+
+Select `_totalOver` on the base table to get subtotals in the same answer. The cube then also returns a row for each combination of the other dimensions, and the overall total.
+
+```graphql
+{
+  Patients_cube {
+    _count
+    _totalOver
+    samples { type { name } _count }
+  }
+}
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
+  { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
+  { "_count": 1 },
+  { "_count": 4, "_totalOver": ["samples.type"], "samples": { "_count": 5 } }
+]}
+```
+
+- `_totalOver` names the dimensions that a subtotal adds together, by their path in the answer. A group has no `_totalOver`.
+- A subtotal is the row that the same cube gives without those dimensions. P1 is in two groups and counts once in the total.
+- An empty dimension is missing, unless `_totalOver` names it. The third row above holds the patients without samples.
+- The groups come first, and the overall total is last. `orderby` orders the rows within the groups and within each combination.
+- A cube with `_totalOver` takes at most three dimensions, because each dimension doubles the number of combinations. It takes no `limit` or `offset`.
+- MOLGENIS runs one query per combination, up to four at the same time, on the same moment of the data. A cube with subtotals therefore takes longer than one without.
+
 #### Filters
 
-The top-level `filter` is the filter of the row query, written from the root. It selects roots, and it does not limit the members that form groups. This counts, per instrument, the participants who did BP, and shows all instruments they did:
+The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table, and it does not limit the members that form groups. This counts, per instrument, the participants who did BP, and shows all instruments they did:
 
 ```graphql
 {
@@ -860,7 +891,7 @@ The top-level `filter` is the filter of the row query, written from the root. It
 }
 ```
 
-Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which members of that node form groups and are measured, at any depth. This counts, per instrument, the participants who did that instrument in event 1A:
+Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which members of that linked table form groups and count in the aggregates, at any depth. This counts, per instrument, the participants who did that instrument in event 1A:
 
 ```graphql
 {
@@ -873,7 +904,7 @@ Each link in the selection takes its own `filter`, the row query's filter on tha
 }
 ```
 
-A root without a matching member lands in the group without `records`, so that group means "no matching members". To ask for participants who have each of two things, use `_and` in the top filter, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own node, and a root counts once per combination of its members. `search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
+A row of the base table without a matching member lands in the group without `records`, so that group means "no matching members". To ask for participants who have each of two things, use `_and` in the top filter, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own linked table, and a row of the base table counts once per combination of its members. `search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
 
 #### Order and paging
 
@@ -908,9 +939,15 @@ An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then
 { Patients_cube { _count diagnosis(level: 2) { name } } }
 ```
 
+#### Several slow cubes
+
+MOLGENIS runs the cubes in one GraphQL request one after another. Do you need several slow cubes? Send each one in its own request, at the same time. The server runs at most 3 cubes at once by default, and the others wait in line.
+
+Cubes in separate requests can see different moments of the data. When someone saves rows in between, their counts may not match. Do you need a total that matches its groups? Use [`_totalOver`](#subtotals).
+
 #### Indexes for a cube
 
-A cube over millions of rows can need an index on the table it passes through. A data modeller declares one with the table property [`indexes`](use_schema.md#indexes), such as `instrument,participant; collection event,instrument,participant`. Per entry, give the dimensions in order, then the column that leads one step toward the root. Use the column names of the model, such as `collection event`, not the GraphQL names. MOLGENIS creates the indexes when the schema is saved. When a cube times out and an entry that is not declared yet would serve it, the error proposes that entry.
+A cube over millions of rows can need an index on the table it passes through. A data modeller declares one with the table property [`indexes`](use_schema.md#indexes), such as `instrument,participant; collection event,instrument,participant`. Per entry, give the dimensions in order, then the column that leads one step toward the base table. Use the column names of the model, such as `collection event`, not the GraphQL names. MOLGENIS creates the indexes when the schema is saved. When a cube times out and an entry that is not declared yet would serve it, the error proposes that entry.
 
 ### Cube time limit
 

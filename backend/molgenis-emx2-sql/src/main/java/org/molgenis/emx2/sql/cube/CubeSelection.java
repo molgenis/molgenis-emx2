@@ -11,6 +11,7 @@ import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.RANGE;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.SUM;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,19 +36,75 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedTotalOver;
 
 class CubeSelection {
+
+  static final String TOTAL_OVER = "_totalOver";
+
+  private static final int MAX_DIMENSIONS_WITH_SUBTOTALS = 3;
 
   private final CubeNames tableAliases = new CubeNames();
   private final CubeNames columnAliases = new CubeNames();
   private final SelectedTable base;
   private final Query query;
+  private final List<String> totalOver;
   private final Map<SelectedField, Order> orderBy = new LinkedHashMap<>();
 
   CubeSelection(TableMetadata table, Query query) {
+    this(table, query, List.of());
+  }
+
+  /** The same cube without the dimensions that it adds together. */
+  CubeSelection(TableMetadata table, Query query, List<String> totalOver) {
     this.query = requireNonNull(query);
+    this.totalOver = requireNonNull(totalOver);
     this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
-    query.getOrderBy().forEach((path, order) -> orderBy.put(orderByField(path), order));
+    query.getOrderBy().keySet().forEach(this::checkOrderBy);
+    totalOver.forEach(base::removeDimension);
+    query
+        .getOrderBy()
+        .forEach(
+            (path, order) -> {
+              SelectedField field = fieldAt(path);
+              if (field != null) {
+                orderBy.put(field, order);
+              }
+            });
+  }
+
+  /** The dimensions to add together per subtotal, with the overall total last. */
+  List<List<String>> subtotals() {
+    if (base.fields().values().stream().noneMatch(SelectedTotalOver.class::isInstance)) {
+      return List.of();
+    }
+    List<String> dimensions = base.dimensionPaths();
+    checkCanHaveSubtotals(dimensions.size());
+    List<List<String>> result = new ArrayList<>(List.of(List.of()));
+    for (String dimension : dimensions) {
+      List<List<String>> longer = new ArrayList<>();
+      for (List<String> combination : result) {
+        longer.add(combination);
+        List<String> withDimension = new ArrayList<>(combination);
+        withDimension.add(dimension);
+        longer.add(withDimension);
+      }
+      result = longer;
+    }
+    return result.subList(1, result.size());
+  }
+
+  private void checkCanHaveSubtotals(int dimensions) {
+    if (dimensions > MAX_DIMENSIONS_WITH_SUBTOTALS) {
+      throw new MolgenisException(
+          "A cube with '%s' takes at most %d dimensions, not %d"
+              .formatted(TOTAL_OVER, MAX_DIMENSIONS_WITH_SUBTOTALS, dimensions));
+    }
+    if (limit() > 0 || offset() > 0) {
+      throw new MolgenisException(
+          "A cube with '%s' takes no limit or offset, because subtotals would take the places of groups"
+              .formatted(TOTAL_OVER));
+    }
   }
 
   SelectedTable base() {
@@ -143,6 +200,9 @@ class CubeSelection {
   }
 
   private SelectedField toSelectedField(SelectedTable table, SelectColumn select) {
+    if (table.isBase() && select.getColumn().equals(TOTAL_OVER)) {
+      return new SelectedTotalOver(totalOver);
+    }
     return switch (select.getColumn()) {
       case "_count" -> toSelectedAggregate(table, COUNT, null);
       case "_exists" -> toSelectedAggregate(table, EXISTS, null);
@@ -272,16 +332,24 @@ class CubeSelection {
     return "Column '" + column.getName() + "' of table '" + column.getTableName() + "'";
   }
 
-  private SelectedField orderByField(String path) {
+  @Nullable
+  private SelectedField fieldAt(String path) {
     SelectedField field = base;
     for (String fieldName : path.split("\\.")) {
       field = field instanceof SelectedTable table ? table.fields().get(fieldName) : null;
     }
-    if (field == null || field instanceof SelectedTable || field instanceof SelectedAggregateMap) {
+    return field;
+  }
+
+  private void checkOrderBy(String path) {
+    SelectedField field = fieldAt(path);
+    if (field == null
+        || field instanceof SelectedTable
+        || field instanceof SelectedAggregateMap
+        || field instanceof SelectedTotalOver) {
       throw new MolgenisException(
           "orderby '" + path + "' is not a count, dimension or label that the cube selects");
     }
-    return field;
   }
 
   private static Column checkAndGetColumn(TableMetadata table, String name) {

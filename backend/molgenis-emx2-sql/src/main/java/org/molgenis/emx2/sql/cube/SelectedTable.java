@@ -90,6 +90,50 @@ final class SelectedTable implements SelectedField {
     unnestedArrays.put(elements, element);
   }
 
+  /** The dimensions by their path in the answer. A table with labels is one dimension. */
+  List<String> dimensionPaths() {
+    List<String> result = new ArrayList<>();
+    fields.forEach(
+        (name, field) -> {
+          if (field instanceof SelectedDimension || isLabelled(field)) {
+            result.add(name);
+          }
+          if (field instanceof SelectedTable linked) {
+            linked.dimensionPaths().forEach(path -> result.add(name + "." + path));
+          }
+        });
+    return result;
+  }
+
+  void removeDimension(String path) {
+    int dot = path.indexOf('.');
+    String name = dot < 0 ? path : path.substring(0, dot);
+    SelectedField field = fields.get(name);
+    if (field instanceof SelectedDimension dimension) {
+      unnestedArrays.remove(dimension.column().sourceField().getQualifiedName().qualifier());
+      fields.remove(name);
+    } else if (field instanceof SelectedTable linked) {
+      if (dot < 0) {
+        linked.removeLabels();
+      } else {
+        linked.removeDimension(path.substring(dot + 1));
+      }
+      if (linked.fields.isEmpty()) {
+        fields.remove(name);
+      }
+    }
+  }
+
+  private void removeLabels() {
+    groupKey.clear();
+    level = null;
+    fields.values().removeIf(SelectedLabel.class::isInstance);
+  }
+
+  private static boolean isLabelled(SelectedField field) {
+    return field instanceof SelectedTable linked && !linked.groupKey.isEmpty();
+  }
+
   Name alias() {
     return alias;
   }

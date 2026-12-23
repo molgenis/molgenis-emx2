@@ -193,6 +193,9 @@ class CubeSqlBuilder {
     for (PartialAggregate partial : partialAggregates) {
       fields.add(partial.totalFrom(base.firstListTableOnPathTo(partial.table()).alias()));
     }
+    if (fields.isEmpty()) {
+      fields.add(count());
+    }
     return select(fields).from(joinedRows(base, part)).where(condition).groupBy(grouping);
   }
 

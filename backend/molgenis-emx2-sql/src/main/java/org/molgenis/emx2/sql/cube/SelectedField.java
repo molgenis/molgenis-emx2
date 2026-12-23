@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.jooq.Name;
@@ -9,7 +10,8 @@ sealed interface SelectedField
         SelectedField.SelectedDimension,
         SelectedField.SelectedLabel,
         SelectedField.SelectedAggregate,
-        SelectedField.SelectedAggregateMap {
+        SelectedField.SelectedAggregateMap,
+        SelectedField.SelectedTotalOver {
 
   record SelectedDimension(CubeColumn column, @Nullable CubeBins bins) implements SelectedField {}
 
@@ -33,4 +35,7 @@ sealed interface SelectedField
 
   record SelectedAggregateMap(Map<String, SelectedAggregate> aggregatesByJsonFieldName)
       implements SelectedField {}
+
+  /** The dimensions that a subtotal adds together. A cube that gives the groups has none. */
+  record SelectedTotalOver(List<String> dimensions) implements SelectedField {}
 }

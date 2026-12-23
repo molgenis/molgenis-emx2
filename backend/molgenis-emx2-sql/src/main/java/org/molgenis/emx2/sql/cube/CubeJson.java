@@ -14,6 +14,7 @@ import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.SelectedField.SelectedTotalOver;
 
 class CubeJson {
 
@@ -21,10 +22,13 @@ class CubeJson {
 
   private CubeJson() {}
 
-  static String toJson(String field, SelectedTable base, List<Record> groups) {
+  static List<Object> values(SelectedTable base, List<Record> groups) {
+    return groups.stream().map(group -> tableValue(base, group)).toList();
+  }
+
+  static String toJson(String field, List<Object> groups) {
     try {
-      return MAPPER.writeValueAsString(
-          Map.of(field, groups.stream().map(group -> tableValue(base, group)).toList()));
+      return MAPPER.writeValueAsString(Map.of(field, groups));
     } catch (JsonProcessingException e) {
       throw new MolgenisException("Cannot write the answer of the cube", e);
     }
@@ -38,6 +42,8 @@ class CubeJson {
       case SelectedAggregate aggregate -> aggregateValue(aggregate, group);
       case SelectedAggregateMap aggregateMap ->
           values(aggregateMap.aggregatesByJsonFieldName(), group);
+      case SelectedTotalOver totalOver ->
+          totalOver.dimensions().isEmpty() ? null : totalOver.dimensions();
     };
   }
 
