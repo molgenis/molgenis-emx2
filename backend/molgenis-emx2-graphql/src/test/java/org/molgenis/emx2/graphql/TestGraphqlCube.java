@@ -1127,6 +1127,44 @@ class TestGraphqlCube {
   }
 
   @Test
+  void subtotals_nameTheDimensionsTheyAddTogether_onTheBaseTableOnly() throws IOException {
+    assertEquals(
+        "[{'_count':1,'samples':{'type':{'name':'normal'},'_count':1}},"
+            + "{'_count':3,'samples':{'type':{'name':'tumour'},'_count':4}},"
+            + "{'_count':1},"
+            + "{'_count':4,'_totalOver':['samples.type'],'samples':{'_count':5}}]",
+        patientGroups("{Patients_cube{_count _totalOver samples{type{name} _count}}}"));
+    String samples = linkTypeName(patientsGraphql, CUBE_PATIENTS, SAMPLES);
+    assertFalse(fieldNames(patientsGraphql, samples).contains("_totalOver"));
+  }
+
+  @Test
+  void anAlias_namesTheFieldInTheAnswer_andOrderbyTakesTheFieldName() throws IOException {
+    assertEquals(
+        "[{'n':3,'s':{'t':{'name':'tumour'},'n':4,'m':4}},"
+            + "{'n':1,'s':{'t':{'name':'normal'},'n':1,'m':1}},{'n':1}]",
+        patientGroups(
+            "{Patients_cube(orderby:[{samples:{type:{name:DESC}}}])"
+                + "{n:_count s:samples{t:type{name} n:_count m:_count}}}"));
+    assertEquals(
+        "[{'s':{'type':{'name':'tumour'}}},{'s':{'type':{'name':'normal'}}},{}]",
+        patientGroups("{Patients_cube(orderby:[{_count:DESC}]){s:samples{type{name}}}}"));
+  }
+
+  @Test
+  void orderbyAFieldThatTheCubeDoesNotSelect_isRefusedByName() {
+    MolgenisException refused =
+        assertThrows(
+            MolgenisException.class,
+            () -> patientGroups("{Patients_cube(orderby:[{samples:{_count:DESC}}]){_count}}"));
+    assertTrue(refused.getMessage().contains(SAMPLES), refused.getMessage());
+  }
+
+  private static String patientGroups(String query) throws IOException {
+    return execute(patientsGraphql, query).get(CUBE_PATIENTS).toString().replace('"', '\'');
+  }
+
+  @Test
   void orderbyCountWithoutSelectingIt_andNullLimitAndOffset_work() throws IOException {
     JsonNode groups =
         execute(
@@ -1419,8 +1457,8 @@ class TestGraphqlCube {
   }
 
   @Test
-  void rolesBelowCount_haveNoCubeField() throws IOException {
-    for (String user : List.of(USER_EXISTS, USER_RANGE, USER_AGGREGATOR)) {
+  void rolesBelowAggregator_haveNoCubeField() throws IOException {
+    for (String user : List.of(USER_EXISTS, USER_RANGE)) {
       asUser(
           user,
           graphql -> {
@@ -1434,14 +1472,19 @@ class TestGraphqlCube {
   }
 
   @Test
-  void countAndViewerRoles_getTheDimensionsOfGroupBy() throws IOException {
+  void countAndViewerRoles_getTheDimensionsOfGroupBy_andCountGroupsACubeByAnEnumToo()
+      throws IOException {
     for (String user : List.of(USER_COUNT, USER_VIEWER)) {
       boolean viewer = USER_VIEWER.equals(user);
       asUser(
           user,
           graphql -> {
             assertCubeAndGroupBy(graphql, true, "diagnosis{name}");
-            assertCubeAndGroupBy(graphql, viewer, KIND);
+            assertEquals(
+                4, execute(graphql, "{Animals_cube{_count kind}}").get(ANIMALS_CUBE).size());
+            if (!viewer) {
+              assertRefused(graphql, "{Animals_groupBy{count kind}}");
+            }
             assertCubeAndGroupBy(graphql, viewer, "visits{reason}");
           });
     }
@@ -1457,6 +1500,23 @@ class TestGraphqlCube {
     } else {
       assertRefused(graphql, groupBy, cube);
     }
+  }
+
+  @Test
+  void aggregatorRole_getsTheFieldsOfCount_andSeesASmallCountAsTen() throws IOException {
+    List<List<String>> fields = new ArrayList<>();
+    for (String user : List.of(USER_COUNT, USER_AGGREGATOR)) {
+      asUser(user, graphql -> fields.add(fieldNames(graphql, ANIMALS_CUBE)));
+    }
+    assertEquals(fields.get(0), fields.get(1));
+    asUser(
+        USER_AGGREGATOR,
+        graphql -> {
+          Map<String, JsonNode> groups =
+              byKind(execute(graphql, "{Animals_cube{kind _count}}").get(ANIMALS_CUBE));
+          assertEquals(10, groups.get(CAT).get(COUNT).asInt());
+          assertEquals(14, groups.get(BIRD).get(COUNT).asInt());
+        });
   }
 
   @Test
@@ -2211,8 +2271,15 @@ class TestGraphqlCube {
   }
 
   @Test
-  void anOntologyReachedThroughARefback_needsViewerOnTheTableOfTheRefback() throws IOException {
-    asOnto(graphql -> assertRefused(graphql, "{Plain_cube{_exists terms{name}}}"));
+  void anOntologyReachedThroughARefback_isOfferedAtCount_becauseEveryRoleMayViewAnOntology()
+      throws IOException {
+    asOnto(
+        graphql ->
+            assertEquals(
+                "t1",
+                execute(graphql, "{Plain_cube{_exists terms{name}}}")
+                    .at("/Plain_cube/0/terms/name")
+                    .asText()));
   }
 
   @Test
@@ -2226,12 +2293,15 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aColumnInheritedFromAnotherSchema_needsViewerInThatSchema() throws IOException {
+  void aColumnInheritedFromAnotherSchema_followsTheRoleInThatSchema() throws IOException {
     asUser(
         SCHEMA_NAME_CHILD,
         PARENT_COUNT_CHILD_VIEWER,
         graphql -> {
-          assertRefused(graphql, "{Employee_cube{_count sex}}");
+          assertRefused(graphql, "{Employee_cube(filter:{id:{equals:\"e0\"}}){_count}}");
+          assertEquals(
+              "f",
+              execute(graphql, "{Employee_cube{_count sex}}").at("/Employee_cube/0/sex").asText());
           assertEquals(
               "x",
               execute(graphql, "{Employee_cube{_count dept}}")

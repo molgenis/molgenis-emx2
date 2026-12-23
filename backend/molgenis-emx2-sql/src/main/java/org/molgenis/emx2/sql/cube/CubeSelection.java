@@ -5,10 +5,8 @@ import static org.jooq.impl.DSL.field;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanCount;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanFilter;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanFollow;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanGroupBy;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanSelect;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkCanView;
-import static org.molgenis.emx2.sql.cube.CubePermissions.isEnumOrBoolean;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.COUNT;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
@@ -23,14 +21,12 @@ import org.jetbrains.annotations.Nullable;
 import org.jooq.Field;
 import org.jooq.Name;
 import org.molgenis.emx2.Column;
-import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
@@ -257,37 +253,24 @@ class CubeSelection {
     if (select.getLevel() != null) {
       checkLevel(column, select.getLevel());
     }
-    if (column.isReference()) {
-      checkCanFollow(table, column);
-      return toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
-    }
-    if (!table.isBase() && column.isPrimaryKey()) {
-      checkCanView(column.getTable());
-      return toSelectedLabel(table, column);
-    }
-    boolean hasDeclaredBins = column.getCubeBins() != null && !isOntology(table);
-    if (isEnumOrBoolean(column) || hasDeclaredBins) {
-      checkCanGroupBy(table, column);
-      return toSelectedDimension(table, column);
-    }
-    checkCanView(column.getTable());
-    ColumnType type = column.getColumnType();
-    if (type.isStringyType() || isOntology(table)) {
-      if (table.isBase()) {
-        throw new MolgenisException(
-            describe(column)
-                + " cannot be a dimension. It is a label, which you can select from a linked row");
+    checkCanSelect(table.metadata(), table.isBase(), column);
+    return switch (CubeFieldType.of(table.metadata(), table.isBase(), column)) {
+      case LINK -> toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
+      case VALUE, BIN -> toSelectedDimension(table, column);
+      case LABEL -> toSelectedLabel(table, column);
+      case NONE -> {
+        String advice = column.getColumnType().isNumericType() ? " without 'cubeBins'" : "";
+        throw new MolgenisException(describe(column) + " cannot be a dimension" + advice);
       }
-      return toSelectedLabel(table, column);
-    }
-    if (CubeBins.hasBins(column)) {
-      return toSelectedDimension(table, column);
-    }
-    String advice = type.isNumericType() ? " without 'cubeBins'" : "";
-    throw new MolgenisException(describe(column) + " cannot be a dimension" + advice);
+    };
   }
 
   private SelectedLabel toSelectedLabel(SelectedTable table, Column column) {
+    if (table.isBase()) {
+      throw new MolgenisException(
+          describe(column)
+              + " cannot be a dimension. It is a label, which you can select from a linked row");
+    }
     return new SelectedLabel(
         new CubeColumn(
             columnAliases.unique(column.getName()), table, table.sourceField(column.getName())));
@@ -332,10 +315,6 @@ class CubeSelection {
             "With 'level', select only labels and aggregates of '" + table.name() + "'");
       }
     }
-  }
-
-  private static boolean isOntology(SelectedTable table) {
-    return table.metadata().getTableType() == TableType.ONTOLOGIES;
   }
 
   private static String describe(Column column) {

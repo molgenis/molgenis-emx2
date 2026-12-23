@@ -2,6 +2,7 @@ package org.molgenis.emx2.sql.cube;
 
 import static org.molgenis.emx2.Constants.TEXT_SEARCH_COLUMN_NAME;
 
+import org.jetbrains.annotations.Nullable;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
@@ -17,7 +18,7 @@ import org.molgenis.emx2.sql.SqlSchemaMetadata;
  * What the active user may use in a cube. Count and Aggregator have the same rights, but Aggregator
  * sees a count below 10 as 10. Each table is checked with the role in its own schema.
  */
-class CubePermissions {
+public class CubePermissions {
 
   private CubePermissions() {}
 
@@ -25,39 +26,74 @@ class CubePermissions {
     return level(table) == AggregateLevel.AGGREGATOR;
   }
 
+  public static boolean canCount(TableMetadata table) {
+    return level(table).isAtLeast(AggregateLevel.AGGREGATOR);
+  }
+
+  public static boolean canView(TableMetadata table) {
+    Schema schema = schemaOf(table);
+    return schema != null && PermissionEvaluator.canView(schema, table);
+  }
+
+  public static boolean canSelect(TableMetadata table, boolean isBase, Column column) {
+    CubeFieldType type = CubeFieldType.of(table, isBase, column);
+    return type != CubeFieldType.NONE && refusalToSelect(isBase, column, type) == null;
+  }
+
+  static void checkCanSelect(TableMetadata table, boolean isBase, Column column) {
+    check(refusalToSelect(isBase, column, CubeFieldType.of(table, isBase, column)));
+  }
+
   static void checkCanCount(TableMetadata table) {
-    if (!level(table).isAtLeast(AggregateLevel.AGGREGATOR)) {
-      throw new MolgenisException(
-          "A cube needs COUNT or AGGREGATOR on table '" + table.getTableName() + "'");
-    }
+    check(refusalToCount(table));
   }
 
   static void checkCanView(TableMetadata table) {
-    if (!canView(table)) {
-      throw new MolgenisException("A cube needs VIEWER on table '" + table.getTableName() + "'");
+    check(refusalToView(table));
+  }
+
+  private static void check(@Nullable String refusal) {
+    if (refusal != null) {
+      throw new MolgenisException(refusal);
     }
   }
 
-  /** An enum, a boolean or a bin. */
-  static void checkCanGroupBy(SelectedTable table, Column column) {
-    if (table.isBase()) {
-      checkCanCount(column.getTable());
-    } else {
-      checkCanView(column.getTable());
-    }
+  @Nullable
+  private static String refusalToCount(TableMetadata table) {
+    return canCount(table)
+        ? null
+        : "A cube needs COUNT or AGGREGATOR on table '" + table.getTableName() + "'";
   }
 
-  static void checkCanFollow(SelectedTable from, Column link) {
+  @Nullable
+  private static String refusalToView(TableMetadata table) {
+    return canView(table) ? null : "A cube needs VIEWER on table '" + table.getTableName() + "'";
+  }
+
+  @Nullable
+  private static String refusalToSelect(boolean isBase, Column column, CubeFieldType type) {
+    boolean isEnoughToCount =
+        type == CubeFieldType.VALUE || type == CubeFieldType.BIN && column.getCubeBins() != null;
+    if (type == CubeFieldType.LINK) {
+      return refusalToFollow(isBase, column);
+    }
+    return isBase && isEnoughToCount
+        ? refusalToCount(column.getTable())
+        : refusalToView(column.getTable());
+  }
+
+  @Nullable
+  private static String refusalToFollow(boolean isFromBase, Column link) {
     if (link.isOntology()) {
-      checkCanCount(link.getTable());
-    } else if (canView(link.getTable())) {
-      checkCanCount(link.getRefTable());
-    } else if (from.isBase()) {
-      checkCanCount(link.getTable());
-      checkCanView(link.getRefTable());
-    } else {
-      checkCanView(link.getTable());
+      return refusalToCount(link.getTable());
     }
+    if (canView(link.getTable())) {
+      return refusalToCount(link.getRefTable());
+    }
+    if (isFromBase && canCount(link.getTable())) {
+      return refusalToView(link.getRefTable());
+    }
+    return refusalToView(link.getTable());
   }
 
   static void checkCanFilter(TableMetadata table, Filter filter) {
@@ -108,11 +144,6 @@ class CubePermissions {
   static boolean isEnumOrBoolean(Column column) {
     ColumnType type = column.getColumnType();
     return type.isEnum() || type == ColumnType.BOOL || type == ColumnType.BOOL_ARRAY;
-  }
-
-  private static boolean canView(TableMetadata table) {
-    Schema schema = schemaOf(table);
-    return schema != null && PermissionEvaluator.canView(schema, table);
   }
 
   private static AggregateLevel level(TableMetadata table) {

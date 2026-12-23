@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
 public class GraphqlTableFieldFactory {
   private static final Logger logger = LoggerFactory.getLogger(GraphqlTableFieldFactory.class);
   // static types
-  private static final GraphQLEnumType orderByEnum =
+  static final GraphQLEnumType orderByEnum =
       GraphQLEnumType.newEnum()
           .name("MolgenisOrderByEnum")
           .value(Order.ASC.name(), Order.ASC)
@@ -64,7 +64,7 @@ public class GraphqlTableFieldFactory {
   }
 
   // helper to generate globally unique identifiers
-  private String getTableTypeIdentifier(TableMetadata table) {
+  String getTableTypeIdentifier(TableMetadata table) {
     if (table.getSchemaName().equals(schema.getName())) {
       // local types we keep as was before
       return table.getIdentifier();
@@ -399,7 +399,7 @@ public class GraphqlTableFieldFactory {
     return tableAggTypes.get(tableAggregationType);
   }
 
-  private GraphQLNamedInputType getTableFilterInputType(TableMetadata table) {
+  GraphQLNamedInputType getTableFilterInputType(TableMetadata table) {
     String tableFilterInputType = getTableTypeIdentifier(table) + FILTER;
     if (!tableFilterInputTypes.containsKey(tableFilterInputType)) {
       // put reference in case of self reference\
@@ -545,7 +545,7 @@ public class GraphqlTableFieldFactory {
     return columnFilterInputTypes.get(type);
   }
 
-  private GraphQLScalarType graphQLTypeOf(Column col) {
+  GraphQLScalarType graphQLTypeOf(Column col) {
     switch (col.getColumnType().getBaseType()) {
       case BOOL, BOOL_ARRAY:
         return Scalars.GraphQLBoolean;
