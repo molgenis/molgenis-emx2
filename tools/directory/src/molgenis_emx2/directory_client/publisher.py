@@ -180,6 +180,6 @@ class Publisher:
                 self.printer.print_warning(warning)
             # Set PIDs for withdrawn biobanks to withdrawn
             if staging_table.type == TableType.BIOBANKS:
-                self.pid_manager.withdraw_biobanks(deleted_ids)
+                self.pid_manager.withdraw_biobanks([row['pid'] for row in data_to_withdraw])
         except MolgenisRequestError as e:
             raise DirectoryError("Error importing data to combined tables") from e
