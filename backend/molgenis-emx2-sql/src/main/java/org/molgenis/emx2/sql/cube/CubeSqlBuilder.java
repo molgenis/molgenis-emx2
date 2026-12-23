@@ -44,7 +44,6 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.sql.SqlQuery;
-import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
@@ -53,7 +52,7 @@ class CubeSqlBuilder {
 
   private final CubeSelection selection;
   private final SelectedTable base;
-  private final SqlQuery filters;
+  private final FilteredRows filteredRows;
   private final Name groups;
   private final Name countedRows;
   private final Name elements;
@@ -74,7 +73,7 @@ class CubeSqlBuilder {
   CubeSqlBuilder(CubeSelection selection, SqlQuery filters) {
     this.selection = requireNonNull(selection);
     this.base = selection.base();
-    this.filters = requireNonNull(filters);
+    this.filteredRows = new FilteredRows(selection, filters);
     this.groups = selection.uniqueTableAlias("groups");
     this.countedRows = selection.uniqueTableAlias("counted_rows");
     this.elements = selection.uniqueTableAlias("elements");
@@ -117,6 +116,7 @@ class CubeSqlBuilder {
   Select<Record> cubeSelect(DSLContext jooq) {
     List<CommonTableExpression<?>> ctes = new ArrayList<>(ancestorsCtes());
     boolean isRecursive = !ctes.isEmpty();
+    ctes.addAll(filteredRows.keyCtes());
     ctes.addAll(listTableCtes(base, Part.GROUPS));
     aggregatedTables
         .keySet()
@@ -225,7 +225,8 @@ class CubeSqlBuilder {
   }
 
   private Table<?> joinedRows(SelectedTable table, Part part) {
-    Table<?> rows = table.isBase() && part.isOneSet() ? baseRowsOfOneSet() : filteredRows(table);
+    Table<?> rows =
+        table.isBase() && part.isOneSet() ? baseRowsOfOneSet() : filteredRows.rowsOf(table);
     if (table.level() != null) {
       OntologyLevel level = table.level();
       Field<Object> term = table.rowKey().getFirst().sourceField();
@@ -256,20 +257,13 @@ class CubeSqlBuilder {
 
   private Table<?> baseRowsOfOneSet() {
     if (base.firstListTableOnPathTo(sets.listTable()) == sets.listTable()) {
-      return filteredRows(base);
+      return filteredRows.rowsOf(base);
     }
     // offset 0 stops PostgreSQL from looking up base rows one by one when it expects too few
-    return select(asterisk()).from(filteredRows(base)).offset(inline(0)).asTable(base.alias());
-  }
-
-  private Table<?> filteredRows(SelectedTable table) {
-    String[] searchTerms = table.isBase() ? selection.searchTerms() : new String[0];
-    if (!table.hasFilter() && searchTerms.length == 0) {
-      return tableWithInheritanceJoin(table.metadata()).as(table.alias());
-    }
-    return filters
-        .filteredRows((SqlTableMetadata) table.metadata(), "rows", table.filter(), searchTerms)
-        .asTable(table.alias());
+    return select(asterisk())
+        .from(filteredRows.rowsOf(base))
+        .offset(inline(0))
+        .asTable(base.alias());
   }
 
   private List<CommonTableExpression<?>> listTableCtes(SelectedTable table, Part part) {
@@ -322,8 +316,9 @@ class CubeSqlBuilder {
     fields.addAll(aliasedFields(list, columns));
     List<PartialAggregate> partials =
         part.aggregated() == null ? partialAggregatesFrom(list) : List.of();
+    Condition isBelowFilteredRows = filteredRows.isBelowFilteredRows(list);
     if (partials.isEmpty()) {
-      return selectDistinct(fields).from(rows);
+      return selectDistinct(fields).from(rows).where(isBelowFilteredRows);
     }
     List<Field<?>> positions = new ArrayList<>();
     fields.forEach(field -> positions.add(inline(positions.size() + 1)));
@@ -331,7 +326,7 @@ class CubeSqlBuilder {
       SelectedTable listBelow = list.firstListTableOnPathTo(partial.table());
       fields.addAll(listBelow == null ? partial.ofRows() : partial.addedUpFrom(listBelow.alias()));
     }
-    return select(fields).from(rows).groupBy(positions);
+    return select(fields).from(rows).where(isBelowFilteredRows).groupBy(positions);
   }
 
   private List<Field<?>> parentKeyFields(SelectedTable list) {
@@ -353,8 +348,11 @@ class CubeSqlBuilder {
 
   private Table<?> arrayElements(SelectedTable list) {
     List<Field<?>> fields = new ArrayList<>();
+    List<Field<?>> parentKey = new ArrayList<>();
     for (CubeColumn key : list.parent().rowKey()) {
-      fields.add(field(name(key.sourceField().getName())).as(key.alias()));
+      Field<?> column = field(name(key.sourceField().getName()));
+      parentKey.add(column);
+      fields.add(column.as(key.alias()));
     }
     for (Reference reference : list.parentLinkColumn().getReferences()) {
       Field<?> column = field(name(reference.getColumnName()));
@@ -364,6 +362,7 @@ class CubeSqlBuilder {
     }
     return select(fields)
         .from(tableWithInheritanceJoin(list.parentLinkColumn().getTable()))
+        .where(filteredRows.linksToFilteredRows(list, parentKey))
         .asTable(elements);
   }
 

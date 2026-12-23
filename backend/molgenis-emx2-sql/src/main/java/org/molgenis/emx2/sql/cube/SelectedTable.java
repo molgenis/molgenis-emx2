@@ -14,6 +14,7 @@ import org.jooq.Field;
 import org.jooq.Name;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
+import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.TableMetadata;
 
 final class SelectedTable implements SelectedField {
@@ -152,12 +153,25 @@ final class SelectedTable implements SelectedField {
     return !isBase() && !parentLinkColumn.isRef();
   }
 
+  boolean isListOverRef() {
+    return isList() && parentLinkColumn.isRefback() && parentLinkColumn.getRefBackColumn().isRef();
+  }
+
+  List<Field<?>> parentKeyFields() {
+    List<Field<?>> result = new ArrayList<>();
+    for (CubeColumn key : parent.rowKey) {
+      for (Reference reference : parentLinkColumn.getRefBackColumn().getReferences()) {
+        if (reference.getReferencedColumnName().equals(key.sourceField().getName())) {
+          result.add(sourceField(reference.getColumnName()));
+        }
+      }
+    }
+    return result;
+  }
+
   /** True when no two base rows can share a row of this table. The model alone decides it. */
   boolean hasOneBaseRow() {
-    return isBase()
-        || (parentLinkColumn.isRefback()
-            && parentLinkColumn.getRefBackColumn().isRef()
-            && parent.hasOneBaseRow());
+    return isBase() || (isListOverRef() && parent.hasOneBaseRow());
   }
 
   boolean hasFilter() {
