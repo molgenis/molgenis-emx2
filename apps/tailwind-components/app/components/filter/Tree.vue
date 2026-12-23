@@ -68,6 +68,7 @@ const visibleOptions = computed<CountedOption[]>(() => {
   return applyCollapseView(props.options, {
     hideZero: showsCounts.value && !hasUserExpanded.value,
     limit: isFullyExpanded.value ? null : visibleRootCount.value,
+    selected: new Set(treeSelection.value),
   });
 });
 
@@ -77,19 +78,9 @@ const treeSelection = computed(() =>
   filterValueToTreeSelection(props.modelValue, props.options)
 );
 
-const optionsShowingTotal = computed(() => {
-  const names = new Set<string>();
-  collectSelectedOrWithSelectedDescendant(
-    props.options,
-    treeSelection.value,
-    names
-  );
-  return names;
-});
-
 const treeNodes = computed<ITreeNode[]>(() =>
   visibleOptions.value.map((opt) =>
-    countedOptionToTreeNode(opt, optionsShowingTotal.value, showsCounts.value)
+    countedOptionToTreeNode(opt, showsCounts.value)
   )
 );
 
@@ -312,23 +303,19 @@ watch(localSearch, (newVal, oldVal) => {
 
 /* --- Low-level pure helpers --- */
 
-function hasNonZeroDescendant(node: CountedOption): boolean {
-  if (!node.children || node.children.length === 0) return false;
-  return node.children.some(
-    (child) => child.count > 0 || hasNonZeroDescendant(child)
-  );
-}
-
-function pruneZeros(nodes: CountedOption[]): CountedOption[] {
+function pruneZeros(
+  nodes: CountedOption[],
+  selected: Set<string>
+): CountedOption[] {
   return nodes
-    .filter((node) => node.count > 0 || hasNonZeroDescendant(node))
     .map((node) => ({
       ...node,
-      children:
-        node.children && node.children.length > 0
-          ? pruneZeros(node.children)
-          : node.children,
-    }));
+      children: node.children && pruneZeros(node.children, selected),
+    }))
+    .filter(
+      (node) =>
+        node.count > 0 || selected.has(node.name) || node.children?.length
+    );
 }
 
 function countAllNodes(nodes: CountedOption[]): number {
@@ -344,9 +331,13 @@ function countAllNodes(nodes: CountedOption[]): number {
 
 function applyCollapseView(
   options: CountedOption[],
-  { hideZero, limit }: { hideZero: boolean; limit: number | null }
+  {
+    hideZero,
+    limit,
+    selected,
+  }: { hideZero: boolean; limit: number | null; selected: Set<string> }
 ): CountedOption[] {
-  const afterZeroFilter = hideZero ? pruneZeros(options) : options;
+  const afterZeroFilter = hideZero ? pruneZeros(options, selected) : options;
   if (limit === null) return afterZeroFilter;
   if (afterZeroFilter.length <= limit) return afterZeroFilter;
   return afterZeroFilter.slice(0, limit);
@@ -383,43 +374,17 @@ function filterOptionsBySearch(
     .filter((node): node is CountedOption => node !== null);
 }
 
-function collectSelectedOrWithSelectedDescendant(
-  options: CountedOption[],
-  selected: string[],
-  result: Set<string>
-): boolean {
-  let anySelected = false;
-  for (const option of options) {
-    const hasSelectedDescendant = collectSelectedOrWithSelectedDescendant(
-      option.children ?? [],
-      selected,
-      result
-    );
-    if (hasSelectedDescendant || selected.includes(option.name)) {
-      result.add(option.name);
-      anySelected = true;
-    }
-  }
-  return anySelected;
-}
-
-function displayCount(option: CountedOption, showsTotal: Set<string>): number {
-  if (showsTotal.has(option.name)) return option.count;
-  return Math.max(0, option.count - (option.overlap ?? 0));
-}
-
 function countedOptionToTreeNode(
   option: CountedOption,
-  showsTotal: Set<string>,
   withCount: boolean
 ): ITreeNode {
   const text = option.label || option.name;
   return {
     ...option,
-    label: withCount ? `${text} (${displayCount(option, showsTotal)})` : text,
+    label: withCount ? `${text} (${option.count})` : text,
     children:
       option.children?.map((child) =>
-        countedOptionToTreeNode(child, showsTotal, withCount)
+        countedOptionToTreeNode(child, withCount)
       ) ?? [],
   };
 }

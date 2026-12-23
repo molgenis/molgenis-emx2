@@ -27,6 +27,7 @@ import {
   isCountableType,
   isEnumColumnType,
   isExcludedColumn,
+  isOntologyColumnType,
 } from "../utils/filterUtils";
 import { BOOL_LABELS, isBoolColumnType } from "../utils/filterUtils";
 import {
@@ -34,8 +35,10 @@ import {
   parseFiltersFromUrl,
   SEARCH_PARAM,
 } from "../utils/filterUrlParams";
+import { createFacetLoader } from "../utils/facetLoader";
 import {
   fetchCounts,
+  GROUP_BY_SATURATION_THRESHOLD,
   type CountedOption,
   type FetchCountsResult,
 } from "../utils/fetchCounts";
@@ -114,10 +117,16 @@ function mergeWithBaseCounts(
     return {
       ...baseOpt,
       count: match?.count ?? 0,
-      overlap: match?.overlap ?? 0,
       ...(mergedChildren !== undefined ? { children: mergedChildren } : {}),
     };
   });
+}
+
+function countOptions(options: CountedOption[]): number {
+  return options.reduce(
+    (total, option) => total + 1 + countOptions(option.children ?? []),
+    0
+  );
 }
 
 export function useFilters(
@@ -239,17 +248,106 @@ export function useFilters(
     } as IColumn;
   }
 
+  const collapsed = ref(new Set<string>());
+
+  const collapsedIds = computed(() => collapsed.value);
+
+  function applyDefaultCollapse() {
+    if (options.defaultCollapsed) {
+      collapsed.value = new Set(options.defaultCollapsed);
+      return;
+    }
+    const ids = visibleFilterIds.value;
+    const next = new Set<string>();
+    ids.forEach((id, index) => {
+      if (index >= 5 && !filterStates.value.has(id)) {
+        next.add(id);
+      }
+    });
+    collapsed.value = next;
+  }
+
+  const collapsedStorageKey = computed(
+    () => `mg_collapsed:${schemaId.value}:${tableId.value}`
+  );
+
+  function persistCollapsed(next: Set<string>) {
+    if (typeof window === "undefined") return;
+    if (next.size === 0) {
+      sessionStorage.removeItem(collapsedStorageKey.value);
+    } else {
+      sessionStorage.setItem(collapsedStorageKey.value, [...next].join(","));
+    }
+  }
+
+  function toggleCollapse(columnId: string) {
+    const next = new Set(collapsed.value);
+    if (next.has(columnId)) {
+      next.delete(columnId);
+    } else {
+      next.add(columnId);
+    }
+    collapsed.value = next;
+    persistCollapsed(next);
+    if (!next.has(columnId)) updateCounts([columnId]);
+  }
+
+  function isCollapsed(columnId: string): boolean {
+    return collapsed.value.has(columnId);
+  }
+
+  {
+    const stored =
+      typeof window !== "undefined"
+        ? sessionStorage.getItem(collapsedStorageKey.value)
+        : null;
+    if (stored && stored.trim()) {
+      const ids = stored
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      collapsed.value = new Set(ids);
+    } else {
+      applyDefaultCollapse();
+    }
+  }
+
   const countsMap = shallowRef<Map<string, CountedOption[]>>(new Map());
   const loadingSet = shallowRef<Set<string>>(new Set());
   const baseCounts = shallowRef<Map<string, CountedOption[]>>(new Map());
   const saturatedMap = shallowRef<Map<string, boolean>>(new Map());
   const countErrors = ref<Set<string>>(new Set());
   const abortControllers = new Map<string, AbortController>();
+  const countedCrossFilters = new Map<string, string>();
+  const loadFacet = createFacetLoader(fetchGraphql);
 
   function buildCrossFilter(excludeColumnId: string): IGraphQLFilter {
     const crossStates = new Map(filterStates.value);
     crossStates.delete(excludeColumnId);
-    return buildGraphQLFilter(crossStates, columns.value, searchValue.value);
+    return buildGraphQLFilter(
+      crossStates,
+      columns.value,
+      searchValue.value,
+      columnTypeMap.value
+    );
+  }
+
+  async function fetchFacetCounts(
+    columnId: string,
+    filter: IGraphQLFilter,
+    signal: AbortSignal
+  ): Promise<FetchCountsResult> {
+    const options = await loadFacet({
+      schemaId: schemaId.value,
+      tableId: tableId.value,
+      paths: [columnId],
+      filter,
+      signal,
+    });
+    return {
+      options,
+      saturated: countOptions(options) >= GROUP_BY_SATURATION_THRESHOLD,
+    };
   }
 
   async function fetchColumnCounts(columnId: string, useBase = false) {
@@ -272,9 +370,7 @@ export function useFilters(
 
     try {
       const crossFilter = useBase ? {} : buildCrossFilter(columnId);
-      const refTableId = col?.refTableId ?? null;
-      const refSchemaId = col?.refSchemaId ?? null;
-      const refLabel = col?.refLabel ?? col?.refLabelDefault ?? null;
+      countedCrossFilters.set(columnId, JSON.stringify(crossFilter));
       let fetchFailed = false;
       const signalledFetcher = async (
         sId: string,
@@ -291,31 +387,24 @@ export function useFilters(
         }
       };
 
-      const facetHasSelection = !useBase && filterStates.value.has(columnId);
-      const allFacetsFilter = buildGraphQLFilter(
-        filterStates.value,
-        columns.value,
-        searchValue.value,
-        columnTypeMap.value
-      );
-      const fullFilter = facetHasSelection ? allFacetsFilter : undefined;
-
-      const result: FetchCountsResult = await fetchCounts(
-        schemaId.value,
-        tableId.value,
-        columnId,
-        columnType,
-        crossFilter,
-        signalledFetcher,
-        refTableId,
-        refSchemaId,
-        refLabel,
-        fullFilter
-      );
+      const result: FetchCountsResult = isOntologyColumnType(columnType)
+        ? await fetchFacetCounts(columnId, crossFilter, controller.signal)
+        : await fetchCounts(
+            schemaId.value,
+            tableId.value,
+            columnId,
+            columnType,
+            crossFilter,
+            signalledFetcher,
+            col?.refTableId ?? null,
+            col?.refSchemaId ?? null,
+            col?.refLabel ?? col?.refLabelDefault ?? null
+          );
 
       if (controller.signal.aborted) return;
 
       if (fetchFailed) {
+        countedCrossFilters.delete(columnId);
         countErrors.value = new Set(countErrors.value).add(columnId);
       } else {
         const { options: results, saturated } = result;
@@ -345,6 +434,7 @@ export function useFilters(
     } catch (err: any) {
       if (!controller.signal.aborted) {
         console.error(`fetchColumnCounts failed for ${columnId}:`, err);
+        countedCrossFilters.delete(columnId);
         countErrors.value = new Set(countErrors.value).add(columnId);
       }
     } finally {
@@ -357,13 +447,50 @@ export function useFilters(
     }
   }
 
-  const debouncedRefetchCounts = useDebounceFn(async () => {
-    const countableIds = visibleFilterIds.value.filter((id) => {
-      const colType = resolveColumn(id)?.columnType ?? null;
-      return colType && isCountableType(colType);
-    });
-    await Promise.all(countableIds.map((id) => fetchColumnCounts(id, false)));
-  }, debounceMs);
+  function isCountable(columnId: string): boolean {
+    const columnType = resolveColumn(columnId)?.columnType;
+    return columnType !== undefined && isCountableType(columnType);
+  }
+
+  function hasOutdatedCounts(columnId: string): boolean {
+    return (
+      countedCrossFilters.get(columnId) !==
+      JSON.stringify(buildCrossFilter(columnId))
+    );
+  }
+
+  /**
+   * Counts the options of the expanded filters that are not up to date. Counts without any filter come
+   * first, because these determine which options exist. Filters with a selection need those options to
+   * label the selection, also when collapsed.
+   */
+  async function updateCounts(columnIds: string[]) {
+    const countable = columnIds.filter(isCountable);
+    await Promise.all(
+      countable
+        .filter(
+          (id) =>
+            !baseCounts.value.has(id) &&
+            (!isCollapsed(id) || filterStates.value.has(id))
+        )
+        .map((id) => fetchColumnCounts(id, true))
+    );
+    await Promise.all(
+      countable
+        .filter(
+          (id) =>
+            baseCounts.value.has(id) &&
+            !isCollapsed(id) &&
+            hasOutdatedCounts(id)
+        )
+        .map((id) => fetchColumnCounts(id, false))
+    );
+  }
+
+  const debouncedRefetchCounts = useDebounceFn(
+    () => updateCounts(visibleFilterIds.value),
+    debounceMs
+  );
 
   watch(filterStates, () => {
     if (baseCounts.value.size > 0) {
@@ -377,21 +504,9 @@ export function useFilters(
     }
   });
 
-  watch(nestedColumnMeta, async (meta) => {
-    const newCountable: string[] = [];
-    for (const [id, m] of meta) {
-      if (
-        isCountableType(m.columnType) &&
-        !baseCounts.value.has(id) &&
-        visibleFilterIds.value.includes(id)
-      ) {
-        newCountable.push(id);
-      }
-    }
-    if (newCountable.length > 0) {
-      await Promise.all(newCountable.map((id) => fetchColumnCounts(id, true)));
-    }
-  });
+  watch(nestedColumnMeta, (meta) =>
+    updateCounts(visibleFilterIds.value.filter((id) => meta.has(id)))
+  );
 
   const countedOptionsCache = new Map<string, ComputedRef<CountedOption[]>>();
   const countLoadingCache = new Map<string, ComputedRef<boolean>>();
@@ -454,37 +569,14 @@ export function useFilters(
     });
   }
 
-  async function fetchMissingCounts(ids: string[]) {
-    const missing = ids.filter((id) => {
-      const colType = resolveColumn(id)?.columnType ?? null;
-      return colType && isCountableType(colType) && !baseCounts.value.has(id);
-    });
-    await Promise.all(
-      missing.map(async (id) => {
-        await fetchColumnCounts(id, true);
-        const hasActiveFilters =
-          filterStates.value.size > 0 || (searchValue.value ?? "").length > 0;
-        if (hasActiveFilters) await fetchColumnCounts(id, false);
-      })
-    );
-  }
-
   async function initializeCountsForColumns(cols: IColumn[]) {
     if (cols.length === 0 || baseCounts.value.size > 0) return;
     if (!userHasCustomized.value && visibleFilterIds.value.length === 0) {
       visibleFilterIds.value = [...defaultFilterIds.value];
+      if (collapsed.value.size === 0) applyDefaultCollapse();
     }
-    const countableIds = visibleFilterIds.value.filter((id) => {
-      const colType = resolveColumn(id)?.columnType ?? null;
-      return colType && isCountableType(colType);
-    });
-    await Promise.all(countableIds.map((id) => fetchColumnCounts(id, true)));
+    await updateCounts(visibleFilterIds.value);
     pruneVisibleByBaseCount();
-    const hasInitialFilters =
-      filterStates.value.size > 0 || (searchValue.value ?? "").length > 0;
-    if (hasInitialFilters) {
-      debouncedRefetchCounts();
-    }
   }
 
   watch(columns, initializeCountsForColumns, { immediate: true });
@@ -553,7 +645,7 @@ export function useFilters(
       removeFilter(columnId);
     } else {
       visibleFilterIds.value = [...visibleFilterIds.value, columnId];
-      fetchMissingCounts([columnId]);
+      updateCounts([columnId]);
     }
   }
 
@@ -562,7 +654,7 @@ export function useFilters(
     userHasCustomized.value = false;
     visibleFilterIds.value = [...defaultFilterIds.value];
     pruneVisibleByBaseCount();
-    fetchMissingCounts(visibleFilterIds.value);
+    updateCounts(visibleFilterIds.value);
     if (urlSync) {
       const currentQuery = { ...route.query };
       delete currentQuery[MG_FILTERS_PARAM];
@@ -611,69 +703,6 @@ export function useFilters(
       )
       .filter((entry): entry is ActiveFilter => entry !== null)
   );
-
-  const collapsed = ref(new Set<string>());
-
-  const collapsedIds = computed(() => collapsed.value);
-
-  function applyDefaultCollapse() {
-    if (options.defaultCollapsed) {
-      collapsed.value = new Set(options.defaultCollapsed);
-      return;
-    }
-    const ids = visibleFilterIds.value;
-    const next = new Set<string>();
-    ids.forEach((id, index) => {
-      if (index >= 5 && !filterStates.value.has(id)) {
-        next.add(id);
-      }
-    });
-    collapsed.value = next;
-  }
-
-  const collapsedStorageKey = computed(
-    () => `mg_collapsed:${schemaId.value}:${tableId.value}`
-  );
-
-  function persistCollapsed(next: Set<string>) {
-    if (typeof window === "undefined") return;
-    if (next.size === 0) {
-      sessionStorage.removeItem(collapsedStorageKey.value);
-    } else {
-      sessionStorage.setItem(collapsedStorageKey.value, [...next].join(","));
-    }
-  }
-
-  function toggleCollapse(columnId: string) {
-    const next = new Set(collapsed.value);
-    if (next.has(columnId)) {
-      next.delete(columnId);
-    } else {
-      next.add(columnId);
-    }
-    collapsed.value = next;
-    persistCollapsed(next);
-  }
-
-  function isCollapsed(columnId: string): boolean {
-    return collapsed.value.has(columnId);
-  }
-
-  {
-    const stored =
-      typeof window !== "undefined"
-        ? sessionStorage.getItem(collapsedStorageKey.value)
-        : null;
-    if (stored && stored.trim()) {
-      const ids = stored
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      collapsed.value = new Set(ids);
-    } else {
-      applyDefaultCollapse();
-    }
-  }
 
   function registerNestedColumn(id: string, meta: NestedColumnMeta) {
     const next = new Map(nestedColumnMeta.value);
@@ -771,6 +800,7 @@ export function useFilters(
   function clearCounts() {
     for (const controller of abortControllers.values()) controller.abort();
     abortControllers.clear();
+    countedCrossFilters.clear();
     countsMap.value = new Map();
     baseCounts.value = new Map();
     saturatedMap.value = new Map();

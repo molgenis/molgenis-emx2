@@ -30,8 +30,8 @@ function ontologyColumn(): IColumn {
 }
 
 const sampleOptions: CountedOption[] = [
-  { name: "dogs", label: "Dogs", count: 10, overlap: 0 },
-  { name: "cats", label: "Cats", count: 5, overlap: 0 },
+  { name: "dogs", label: "Dogs", count: 10 },
+  { name: "cats", label: "Cats", count: 5 },
 ];
 
 function mountTree(
@@ -51,7 +51,6 @@ function makeOptions(count: number, withZeros = false): CountedOption[] {
     name: `opt${i}`,
     label: `Option ${i}`,
     count: withZeros && i % 3 === 0 ? 0 : i + 1,
-    overlap: 0,
   }));
 }
 
@@ -488,13 +487,11 @@ describe("FilterTree", () => {
           name: `opt${i}`,
           label: `Option ${i}`,
           count: i + 1,
-          overlap: 0,
         })),
         ...Array.from({ length: 5 }, (_, i) => ({
           name: `zero${i}`,
           label: `Zero Option ${i}`,
           count: 0,
-          overlap: 0,
         })),
       ];
       const wrapper = mountTree(ontologyColumn(), opts);
@@ -515,13 +512,11 @@ describe("FilterTree", () => {
           name: `opt${i}`,
           label: `Option ${i}`,
           count: i + 1,
-          overlap: 0,
         })),
         ...Array.from({ length: 5 }, (_, i) => ({
           name: `zero${i}`,
           label: `Zero Option ${i}`,
           count: 0,
-          overlap: 0,
         })),
       ];
       const wrapper = mountTree(ontologyColumn(), opts);
@@ -543,9 +538,9 @@ describe("FilterTree", () => {
 
     it("shows 'No options available given current filters' when all options have count 0 (cross-filter zero)", async () => {
       const opts: CountedOption[] = [
-        { name: "true", label: "Yes", count: 0, overlap: 0 },
-        { name: "false", label: "No", count: 0, overlap: 0 },
-        { name: "_null_", label: "Not set", count: 0, overlap: 0 },
+        { name: "true", label: "Yes", count: 0 },
+        { name: "false", label: "No", count: 0 },
+        { name: "_null_", label: "Not set", count: 0 },
       ];
       const wrapper = mountTree(ontologyColumn(), opts);
       expect(wrapper.findComponent(NoResultsMessage).exists()).toBe(true);
@@ -727,122 +722,46 @@ describe("FilterTree", () => {
   });
 });
 
-describe("FilterTree — delta display counts", () => {
-  it("unselected option shows delta count (count - overlap) when overlap > 0", () => {
-    const col = ontologyColumn();
-    const options: CountedOption[] = [
-      { name: "Adult", label: "Adult", count: 6, overlap: 2 },
-      { name: "Adolescent", label: "Adolescent", count: 8, overlap: 0 },
-    ];
-    const modelValue: IFilterValue = {
+describe("FilterTree — counts with a selection", () => {
+  const colors: CountedOption[] = [
+    {
+      name: "colors",
+      label: "Colors",
+      count: 7,
+      children: [
+        { name: "red", label: "Red", count: 4 },
+        { name: "green", label: "Green", count: 0 },
+        { name: "blue", label: "Blue", count: 0 },
+      ],
+    },
+    { name: "shapes", label: "Shapes", count: 0 },
+  ];
+
+  it("shows the total of each option, selected or not", () => {
+    const wrapper = mountTree(ontologyColumn(), sampleOptions, {
       operator: "equals",
-      value: ["Adolescent"],
-    };
-    const wrapper = mountTree(col, options, modelValue);
-    expect(wrapper.text()).toContain("Adult");
-    expect(wrapper.text()).toContain("(4)");
-    expect(wrapper.text()).not.toContain("Adult (6)");
-  });
-
-  it("selected option shows solo count (not delta)", () => {
-    const col = ontologyColumn();
-    const options: CountedOption[] = [
-      { name: "Adult", label: "Adult", count: 6, overlap: 2 },
-      { name: "Adolescent", label: "Adolescent", count: 8, overlap: 8 },
-    ];
-    const modelValue: IFilterValue = { operator: "equals", value: ["Adult"] };
-    const wrapper = mountTree(col, options, modelValue);
-    expect(wrapper.text()).toContain("Adult (6)");
-  });
-
-  it("parent ontology node unselected shows delta (count - overlap)", () => {
-    const col = ontologyColumn();
-    const options: CountedOption[] = [
-      {
-        name: "AgeGroup",
-        label: "Age Group",
-        count: 10,
-        overlap: 3,
-        children: [{ name: "Adult", label: "Adult", count: 6, overlap: 2 }],
-      },
-    ];
-    const wrapper = mountTree(col, options, undefined);
-    expect(wrapper.text()).toContain("Age Group (7)");
-    expect(wrapper.text()).not.toContain("Age Group (10)");
-  });
-
-  it("partly selected parent shows its total count, not the delta", () => {
-    const col = ontologyColumn();
-    const options: CountedOption[] = [
-      {
-        name: "colors",
-        label: "Colors",
-        count: 7,
-        overlap: 5,
-        children: [
-          { name: "red", label: "Red", count: 4, overlap: 2 },
-          { name: "green", label: "Green", count: 3, overlap: 3 },
-          { name: "blue", label: "Blue", count: 2, overlap: 2 },
-        ],
-      },
-    ];
-    const modelValue: IFilterValue = {
-      operator: "equals",
-      value: ["green", "blue"],
-    };
-    const wrapper = mountTree(col, options, modelValue);
-    expect(wrapper.text()).toContain("Colors (7)");
-    expect(wrapper.text()).toContain("Red (2)");
-  });
-
-  it("partly selected parent keeps its total count while searching for an unselected child", async () => {
-    const col = ontologyColumn();
-    const options: CountedOption[] = [
-      {
-        name: "colors",
-        label: "Colors",
-        count: 7,
-        overlap: 5,
-        children: [
-          { name: "red", label: "Red", count: 4, overlap: 2 },
-          { name: "green", label: "Green", count: 3, overlap: 3 },
-          { name: "blue", label: "Blue", count: 2, overlap: 2 },
-        ],
-      },
-      ...makeOptions(15),
-    ];
-    const modelValue: IFilterValue = {
-      operator: "equals",
-      value: ["green", "blue"],
-    };
-    const wrapper = mountTree(col, options, modelValue);
-    const searchInput = wrapper
-      .findAllComponents(InputSearch)
-      .find((w) => w.props("id")?.startsWith("filter-search-"));
-    await searchInput!.vm.$emit("update:modelValue", "red");
-    await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("Colors (7)");
-  });
-
-  it("selected Adolescent count stays stable when Adult is added to selection", async () => {
-    const col = ontologyColumn();
-    const options: CountedOption[] = [
-      { name: "Adult", label: "Adult", count: 6, overlap: 2 },
-      { name: "Adolescent", label: "Adolescent", count: 8, overlap: 8 },
-    ];
-    const modelValueAdolescent: IFilterValue = {
-      operator: "equals",
-      value: ["Adolescent"],
-    };
-    const wrapper = mountTree(col, options, modelValueAdolescent);
-
-    expect(wrapper.text()).toContain("Adolescent (8)");
-
-    await wrapper.setProps({
-      modelValue: { operator: "equals", value: ["Adolescent", "Adult"] },
+      value: ["dogs"],
     });
+    expect(wrapper.text()).toContain("Dogs (10)");
+    expect(wrapper.text()).toContain("Cats (5)");
+  });
 
-    expect(wrapper.text()).toContain("Adolescent (8)");
+  it("keeps a selected option without results visible, so it can be deselected", async () => {
+    const wrapper = mountTree(ontologyColumn(), colors, {
+      operator: "equals",
+      value: ["green", "shapes"],
+    });
+    expect(wrapper.text()).toContain("Colors (7)");
+    expect(wrapper.text()).toContain("Green (0)");
+    expect(wrapper.text()).toContain("Shapes (0)");
+    expect(wrapper.text()).not.toContain("Blue");
+  });
+
+  it("hides options without results that are not selected", () => {
+    const wrapper = mountTree(ontologyColumn(), colors);
+    expect(wrapper.text()).toContain("Red (4)");
+    expect(wrapper.text()).not.toContain("Green");
+    expect(wrapper.text()).not.toContain("Shapes");
   });
 });
 
@@ -896,12 +815,10 @@ describe("auto-expand on small trees", () => {
       name: `parent${parentIndex + 1}`,
       label: `Parent ${parentIndex + 1}`,
       count: childrenPerParent + 1,
-      overlap: 0,
       children: Array.from({ length: childrenPerParent }, (__, childIndex) => ({
         name: `child${parentIndex + 1}_${childIndex + 1}`,
         label: `Child ${parentIndex + 1}-${childIndex + 1}`,
         count: 1,
-        overlap: 0,
       })),
     }));
   }
@@ -975,12 +892,10 @@ describe("expand state preserved across options updates", () => {
       name: `parent${parentIndex + 1}`,
       label: `Parent ${parentIndex + 1}`,
       count: (childrenPerParent + 1) * countMultiplier,
-      overlap: 0,
       children: Array.from({ length: childrenPerParent }, (__, childIndex) => ({
         name: `child${parentIndex + 1}_${childIndex + 1}`,
         label: `Child ${parentIndex + 1}-${childIndex + 1}`,
         count: countMultiplier,
-        overlap: 0,
       })),
     }));
   }
@@ -1022,9 +937,9 @@ describe("expand state preserved across options updates", () => {
 
 describe("FilterTree for BOOL and BOOL_ARRAY", () => {
   const boolOptions: CountedOption[] = [
-    { name: "true", label: "Yes", count: 4, overlap: 0 },
-    { name: "false", label: "No", count: 2, overlap: 0 },
-    { name: "_null_", label: "Not set", count: 7, overlap: 0 },
+    { name: "true", label: "Yes", count: 4 },
+    { name: "false", label: "No", count: 2 },
+    { name: "_null_", label: "Not set", count: 7 },
   ];
 
   function boolColumn(columnType: "BOOL" | "BOOL_ARRAY"): IColumn {

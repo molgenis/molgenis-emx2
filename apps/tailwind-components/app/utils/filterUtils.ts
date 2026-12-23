@@ -104,6 +104,9 @@ export const enumValueOptions = (
 export const isCountableType = (columnType: string): boolean =>
   COUNTABLE_TYPES.has(columnType);
 
+export const isOntologyColumnType = (columnType: string): boolean =>
+  columnType === "ONTOLOGY" || columnType === "ONTOLOGY_ARRAY";
+
 export const isRangeType = (columnType: string): boolean =>
   RANGE_TYPES.has(columnType);
 
