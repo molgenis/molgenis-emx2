@@ -66,6 +66,6 @@ export interface CreatedDatabase {
   taskId?: string | null;
 }
 
-export type Setting = ISetting & TableRow;
+export type SettingsRow = ISetting & TableRow;
 
 export type SettingModalMode = "create" | "edit" | "view";

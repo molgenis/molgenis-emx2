@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   filterSettings,
   getSettingKeyError,
-  toSettingRow,
+  toSettingsRow,
 } from "../../app/util/settingsUtils";
 
-const theme = toSettingRow({ key: "UI_THEME", value: "umcg" });
-const locales = toSettingRow({ key: "locales", value: '["en"]' });
+const theme = toSettingsRow({ key: "UI_THEME", value: "umcg" });
+const locales = toSettingsRow({ key: "locales", value: '["en"]' });
 
-describe("toSettingRow", () => {
+describe("toSettingsRow", () => {
   it("identifies the row by the setting key", () => {
     expect(theme).toEqual({
       key: "UI_THEME",

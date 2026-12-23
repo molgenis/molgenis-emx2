@@ -16,7 +16,10 @@ import type {
 } from "../../../../tailwind-components/types/types.ts";
 import DeleteSettingsConfirmation from "../../components/DeleteSettingsConfirmation.vue";
 import SettingModal from "../../components/SettingModal.vue";
-import type { Setting, SettingModalMode } from "../../interfaces/interfaces.ts";
+import type {
+  SettingsRow,
+  SettingModalMode,
+} from "../../interfaces/interfaces.ts";
 import {
   getAdminErrorMessage,
   paginateRows,
@@ -56,9 +59,9 @@ const TABLE_METADATA: ITableMetaData = {
   ],
 };
 
-const settings = ref<Setting[]>([]);
+const settings = ref<SettingsRow[]>([]);
 const loadErrorMessage = ref("");
-const selectedRows = ref<Map<string, Setting>>(new Map());
+const selectedRows = ref<Map<string, SettingsRow>>(new Map());
 const tableSettings = ref<ITableSettings>({
   page: 1,
   pageSize: 50,
@@ -68,13 +71,13 @@ const showCellDetailSideModal = ref(false);
 const cellDetailPayload = ref<cellPayload>();
 const showSettingModal = ref(false);
 const settingModalMode = ref<SettingModalMode>("create");
-const settingInModal = ref<Setting>();
+const settingInModal = ref<SettingsRow>();
 const showDeleteModal = ref(false);
 const keysToDelete = ref<string[]>([]);
 
 const settingKeys = computed(() => settings.value.map(({ key }) => key));
 
-const matchingSettings = computed<Setting[]>(() =>
+const matchingSettings = computed<SettingsRow[]>(() =>
   sortRows(
     filterSettings(settings.value, tableSettings.value.search),
     tableSettings.value.orderby.column,
@@ -82,7 +85,7 @@ const matchingSettings = computed<Setting[]>(() =>
   )
 );
 
-const settingsShown = computed<Setting[]>(() =>
+const settingsShown = computed<SettingsRow[]>(() =>
   paginateRows(
     matchingSettings.value,
     tableSettings.value.page,
@@ -127,7 +130,7 @@ function handleCellClicked(payload: cellPayload) {
 
 function handleToggleRowSelection(row: TableRow) {
   if (!selectedRows.value.delete(row._rowIdString)) {
-    selectedRows.value.set(row._rowIdString, row as Setting);
+    selectedRows.value.set(row._rowIdString, row as SettingsRow);
   }
 }
 

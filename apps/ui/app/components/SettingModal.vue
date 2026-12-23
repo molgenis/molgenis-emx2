@@ -8,7 +8,10 @@ import DefinitionListTerm from "../../../tailwind-components/app/components/Defi
 import Field from "../../../tailwind-components/app/components/Field.vue";
 import FormError from "../../../tailwind-components/app/components/form/Error.vue";
 import Modal from "../../../tailwind-components/app/components/Modal.vue";
-import type { Setting, SettingModalMode } from "../interfaces/interfaces.ts";
+import type {
+  SettingsRow,
+  SettingModalMode,
+} from "../interfaces/interfaces.ts";
 import { getAdminErrorMessage } from "../util/adminUtils";
 import { getSettingKeyError, saveSetting } from "../util/settingsUtils";
 
@@ -16,7 +19,7 @@ const props = defineProps<{
   mode: SettingModalMode;
   existingKeys: string[];
   /** the setting to view or edit, leave out to create a new setting */
-  setting?: Setting;
+  setting?: SettingsRow;
 }>();
 
 const visible = defineModel<boolean>("visible", {
@@ -98,7 +101,7 @@ async function save() {
     :title="TITLES[currentMode]"
     :subtitle="isEditing ? setting?.key : undefined"
     max-width="max-w-3xl"
-    :size="setting ? 'medium' : 'large'"
+    size="medium"
   >
     <div class="p-8 flex flex-col gap-8">
       <FormError

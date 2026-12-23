@@ -1,10 +1,10 @@
 import { $fetch } from "ofetch";
 import type { ISetting } from "../../../metadata-utils/src";
-import type { Setting } from "../interfaces/interfaces";
+import type { SettingsRow } from "../interfaces/interfaces";
 
 const API_GRAPHQL = "/api/graphql";
 
-export async function getSettings(): Promise<Setting[]> {
+export async function getSettings(): Promise<SettingsRow[]> {
   const response = await $fetch<{ data: { _settings: ISetting[] } }>(
     API_GRAPHQL,
     {
@@ -12,7 +12,7 @@ export async function getSettings(): Promise<Setting[]> {
       body: { query: "{_settings{key,value}}" },
     }
   );
-  return response.data._settings.map(toSettingRow);
+  return response.data._settings.map(toSettingsRow);
 }
 
 export async function saveSetting(setting: ISetting) {
@@ -35,11 +35,14 @@ export async function deleteSettings(keys: string[]) {
   });
 }
 
-export function toSettingRow({ key, value }: ISetting): Setting {
+export function toSettingsRow({ key, value }: ISetting): SettingsRow {
   return { key, value, _rowId: { key }, _rowIdString: key };
 }
 
-export function filterSettings(settings: Setting[], search = ""): Setting[] {
+export function filterSettings(
+  settings: SettingsRow[],
+  search = ""
+): SettingsRow[] {
   const term = search.trim().toLowerCase();
   return settings.filter(({ key, value }) =>
     [key, value].some((text) => text.toLowerCase().includes(term))
