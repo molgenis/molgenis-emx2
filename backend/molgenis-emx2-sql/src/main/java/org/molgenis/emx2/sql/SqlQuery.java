@@ -31,7 +31,11 @@ import org.slf4j.LoggerFactory;
 public class SqlQuery extends QueryBean {
 
   private static final int MAX_KEYS_FOR_OVERLAP = 100;
+  private static final String INCLUDING_PARENTS = "get_terms_including_parents";
+  private static final String INCLUDING_CHILDREN = "get_terms_including_children";
+  private static final String SEARCH_INCLUDING_PARENTS_FUNCTION = "search_terms_including_parents";
   private static final String OVERLAP_ALIAS = "overlap_keys";
+  private static final String ARRAY_ELEMENT = "array_element";
   private static final String REFBACK_PREFIX = "_refback_";
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
   public static final String COUNT_FIELD = "count";
@@ -1287,89 +1291,35 @@ public class SqlQuery extends QueryBean {
       case BETWEEN:
         return whereColumnBetween(columnName, columnType.isArray(), values);
       case MATCH_ANY_INCLUDING_PARENTS:
-        return whereColumnMatchAnyIncludingParents(column, columnName, values);
+        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS, values);
       case SEARCH_INCLUDING_PARENTS:
-        return whereColumnSearchIncludingParents(column, columnName, values);
+        return whereColumnHasOneOfTerms(
+            tableAlias, column, SEARCH_INCLUDING_PARENTS_FUNCTION, values);
       case MATCH_ANY_INCLUDING_CHILDREN:
-        return whereColumnMatchAnyIncludingChildren(column, columnName, values);
+        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN, values);
       case MATCH_PATH:
         return or(
-            whereColumnMatchAnyIncludingParents(column, columnName, values),
-            whereColumnMatchAnyIncludingChildren(column, columnName, values));
+            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS, values),
+            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN, values));
       default:
         throw new MolgenisException("Unknown operator: " + operator);
     }
   }
 
-  private Condition whereColumnMatchAnyIncludingChildren(
-      Column column, Name columnName, Object[] values) {
-    if (column.isArray()) {
-      return condition(
-          "{0} && ARRAY({1})",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
-    } else {
-      return condition(
-          "{0} = ANY(ARRAY({1}))",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
-    }
-  }
-
-  private Condition whereColumnMatchAnyIncludingParents(
-      Column column, Name columnName, Object[] values) {
-    if (column.isArray()) {
-      return condition(
-          "{0} && ARRAY({1})",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    } else {
-      return condition(
-          "{0} = ANY(ARRAY({1}))",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    }
-  }
-
-  private Condition whereColumnSearchIncludingParents(
-      Column column, Name columnName, Object[] values) {
-    if (column.isArray()) {
-      return condition(
-          "{0} && ARRAY({1})",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".search_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    } else {
-      return condition(
-          "{0} = ANY(ARRAY({1}))",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".search_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    }
+  private Condition whereColumnHasOneOfTerms(
+      String tableAlias, Column column, String termsFunction, Object[] values) {
+    Select<?> terms =
+        DSL.select(
+            field(
+                    "unnest({0}({1},{2},{3}))",
+                    name("MOLGENIS", termsFunction),
+                    value(column.getRefSchemaName()),
+                    value(column.getRefTableName()),
+                    value(toStringArray(values)))
+                .as("name"));
+    return column.isArray()
+        ? arrayHasOneOf(column, tableAlias, terms)
+        : condition("{0} = ANY(ARRAY({1}))", name(alias(tableAlias), column.getName()), terms);
   }
 
   private static @NotNull Condition whereColumnTextSearch(
@@ -1667,7 +1617,7 @@ public class SqlQuery extends QueryBean {
   private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {
     if (c.isRefArray()) {
       if (c.getReferences().size() == 1) {
-        return arrayHasOneOf(name(c.getName()), subQuery);
+        return arrayHasOneOf(c, outerAlias, subQuery);
       } else if (c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).count() == 1) {
         return overlapWithArray(c, subQuery, outerAlias);
       } else {
@@ -1719,17 +1669,30 @@ public class SqlQuery extends QueryBean {
 
   /**
    * An overlap uses the index on the array, but compares each array with all keys. With many keys
-   * it is much faster to look up each element of the array in a hash of the keys.
+   * it is faster to join the elements of all arrays with the keys.
    */
-  private Condition arrayHasOneOf(Name array, Select<?> keys) {
+  private Condition arrayHasOneOf(Column column, String tableAlias, Select<?> keys) {
+    Name array = name(alias(tableAlias), column.getName());
     int count =
         schema
             .getJooq()
             .fetchCount(DSL.selectOne().from(keys.asTable("keys")).limit(MAX_KEYS_FOR_OVERLAP + 1));
-    return count <= MAX_KEYS_FOR_OVERLAP
-        ? condition("{0} && ARRAY({1})", array, keys)
-        : condition(
-            "(select bool_or(element.key in ({1})) from unnest({0}) as element(key))", array, keys);
+    if (count <= MAX_KEYS_FOR_OVERLAP) {
+      return condition("{0} && ARRAY({1})", array, keys);
+    }
+    List<Field<?>> primaryKey = column.getTable().getPrimaryKeyFields();
+    List<Field<?>> outerKey = new ArrayList<>();
+    primaryKey.forEach(key -> outerKey.add(field(name(alias(tableAlias), key.getName()))));
+    Table<Record> elements =
+        DSL.select(primaryKey)
+            .select(field(UNNEST_0, name(column.getName())).as(ARRAY_ELEMENT))
+            .from(column.getTable().getJooqTable())
+            .asTable("elements");
+    return row(outerKey)
+        .in(
+            DSL.select(primaryKey)
+                .from(elements)
+                .where(condition("{0} in ({1})", name("elements", ARRAY_ELEMENT), keys)));
   }
 
   /**
