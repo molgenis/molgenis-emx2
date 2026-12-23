@@ -1,0 +1,168 @@
+package org.molgenis.emx2.sql.cube;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.REF;
+import static org.molgenis.emx2.ColumnType.REFBACK;
+import static org.molgenis.emx2.ColumnType.REF_ARRAY;
+import static org.molgenis.emx2.Row.row;
+import static org.molgenis.emx2.SelectColumn.s;
+import static org.molgenis.emx2.TableMetadata.table;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import org.jooq.Record;
+import org.jooq.Select;
+import org.jooq.conf.ParamType;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.molgenis.emx2.Database;
+import org.molgenis.emx2.Row;
+import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.sql.SqlDatabase;
+import org.molgenis.emx2.sql.SqlTableMetadata;
+import org.molgenis.emx2.sql.TestDatabaseFactory;
+
+class SqlCubeCountPerSetTest {
+
+  private static final String SCHEMA_NAME = SqlCubeCountPerSetTest.class.getSimpleName();
+  private static final String COUNT = "_count";
+  private static final String ID = "id";
+  private static final String PATIENTS = "Patients";
+  private static final String RECORDS = "Records";
+  private static final String INSTRUMENTS = "Instruments";
+  private static final String VARIABLES = "Variables";
+  private static final int VARIABLES_PER_SET = 20;
+  private static final SelectColumn INSTRUMENT_WITH_VARIABLES =
+      s("instrument", s("variables", s(ID)));
+
+  private static Schema schema;
+
+  @BeforeAll
+  static void setup() {
+    Database database = TestDatabaseFactory.getTestDatabase();
+    database.becomeAdmin();
+    schema = database.dropCreateSchema(SCHEMA_NAME);
+    schema.create(
+        table(PATIENTS, column(ID).setPkey()),
+        table(INSTRUMENTS, column(ID).setPkey()),
+        table(
+            VARIABLES,
+            column(ID).setPkey(),
+            column("instruments").setType(REF_ARRAY).setRefTable(INSTRUMENTS)),
+        table(
+            RECORDS,
+            column(ID).setPkey(),
+            column("patient").setType(REF).setRefTable(PATIENTS),
+            column("instrument").setType(REF).setRefTable(INSTRUMENTS),
+            column("score").setType(INT)));
+    schema
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column("records").setType(REFBACK).setRefTable(RECORDS).setRefBack("patient"));
+    schema
+        .getTable(INSTRUMENTS)
+        .getMetadata()
+        .add(column("variables").setType(REFBACK).setRefTable(VARIABLES).setRefBack("instruments"));
+
+    schema.getTable(PATIENTS).insert(row(ID, "P1"), row(ID, "P2"), row(ID, "P3"), row(ID, "P4"));
+    schema.getTable(INSTRUMENTS).insert(row(ID, "i1"), row(ID, "i2"), row(ID, "unused"));
+    List<Row> variables = new ArrayList<>();
+    for (int i = 0; i < VARIABLES_PER_SET; i++) {
+      variables.add(row(ID, "a%02d".formatted(i), "instruments", new String[] {"i1"}));
+      variables.add(row(ID, "b%02d".formatted(i), "instruments", new String[] {"i1", "i2"}));
+      variables.add(row(ID, "c%02d".formatted(i), "instruments", new String[] {"i2", "i1"}));
+    }
+    schema.getTable(VARIABLES).insert(variables);
+    schema
+        .getTable(RECORDS)
+        .insert(
+            row(ID, "r1", "patient", "P1", "instrument", "i1", "score", 1),
+            row(ID, "r2", "patient", "P1", "instrument", "i2", "score", 2),
+            row(ID, "r3", "patient", "P1", "instrument", "i2", "score", 6),
+            row(ID, "r4", "patient", "P2", "instrument", "i2", "score", null),
+            row(ID, "r5", "patient", "P2", "instrument", "unused", "score", 5),
+            row(ID, "r6", "patient", "P3", "score", 7));
+  }
+
+  private static List<String> groups(String table, SelectColumn... columns) throws IOException {
+    String json = schema.cube(table).select(columns).retrieveJSON();
+    List<String> found = new ArrayList<>();
+    for (JsonNode group : new ObjectMapper().readTree(json).get(table + "_cube")) {
+      JsonNode instrument = group.has("records") ? group.path("records") : group;
+      String variable = instrument.path("instrument").path("variables").path(ID).asText();
+      if (variable.isEmpty() || variable.endsWith("00")) {
+        found.add(group.toString());
+      }
+    }
+    return found;
+  }
+
+  @Test
+  void theLookup_runsOncePerSet() throws IOException {
+    SqlCubeQuery cube =
+        new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
+    cube.select(s(COUNT), s("records", INSTRUMENT_WITH_VARIABLES));
+    Select<Record> statement = cube.cubeSelect();
+    String plan =
+        ((SqlDatabase) schema.getDatabase())
+            .getJooq()
+            .fetchSingle("explain (analyze, format json) " + statement.getSQL(ParamType.INLINED))
+            .get(0, String.class);
+    List<Integer> runs = new ArrayList<>();
+    collectRunsOfLookups(new ObjectMapper().readTree(plan), runs);
+    assertEquals(List.of(2), runs, plan);
+  }
+
+  private static void collectRunsOfLookups(JsonNode node, List<Integer> runs) {
+    if (node.path("Node Type").asText().equals("Nested Loop")) {
+      JsonNode children = node.get("Plans");
+      if (readsOnlySets(children.get(0)) && children.get(1).toString().contains("\"Records\"")) {
+        runs.add(children.get(1).get("Actual Loops").asInt());
+        return;
+      }
+    }
+    node.forEach(child -> collectRunsOfLookups(child, runs));
+  }
+
+  private static boolean readsOnlySets(JsonNode plan) {
+    return plan.toString().contains("variables_sets") && !plan.toString().contains("\"Records\"");
+  }
+
+  @Test
+  void countsAndAveragesOfTheRecords_countEachRecordOncePerVariable() throws IOException {
+    List<String> found =
+        groups(
+            PATIENTS,
+            s(COUNT),
+            s("records", s(COUNT), s("_avg", s("score")), INSTRUMENT_WITH_VARIABLES));
+    assertEquals(
+        List.of(
+            "{\"_count\":1,\"records\":{\"_count\":1,\"_avg\":{\"score\":1.0},\"instrument\":{\"variables\":{\"id\":\"a00\"}}}}",
+            "{\"_count\":2,\"records\":{\"_count\":4,\"_avg\":{\"score\":3.0},\"instrument\":{\"variables\":{\"id\":\"b00\"}}}}",
+            "{\"_count\":2,\"records\":{\"_count\":4,\"_avg\":{\"score\":3.0},\"instrument\":{\"variables\":{\"id\":\"c00\"}}}}",
+            "{\"_count\":1,\"records\":{\"_count\":1,\"_avg\":{\"score\":5.0},\"instrument\":{\"variables\":null}}}",
+            "{\"_count\":1,\"records\":{\"_count\":1,\"_avg\":{\"score\":7.0},\"instrument\":null}}",
+            "{\"_count\":1,\"records\":null}"),
+        found);
+  }
+
+  @Test
+  void aListBehindARefOfTheBaseTable_countsPerVariable() throws IOException {
+    List<String> found =
+        groups(RECORDS, s(COUNT), s("_sum", s("score")), INSTRUMENT_WITH_VARIABLES);
+    assertEquals(
+        List.of(
+            "{\"_count\":1,\"_sum\":{\"score\":1},\"instrument\":{\"variables\":{\"id\":\"a00\"}}}",
+            "{\"_count\":4,\"_sum\":{\"score\":9},\"instrument\":{\"variables\":{\"id\":\"b00\"}}}",
+            "{\"_count\":4,\"_sum\":{\"score\":9},\"instrument\":{\"variables\":{\"id\":\"c00\"}}}",
+            "{\"_count\":1,\"_sum\":{\"score\":5},\"instrument\":{\"variables\":null}}",
+            "{\"_count\":1,\"_sum\":{\"score\":7},\"instrument\":null}"),
+        found);
+  }
+}

@@ -38,6 +38,10 @@ public class SqlCubeQuery extends QueryBean {
     return CubeJson.toJson(table.getIdentifier() + CUBE, selection.base(), groups);
   }
 
+  Select<Record> cubeSelect() {
+    return cubeSelect(new CubeSelection(table, this));
+  }
+
   private Select<Record> cubeSelect(CubeSelection selection) {
     SqlQuery filters = new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName());
     return new CubeSqlBuilder(selection, filters).cubeSelect(table.getJooq());
