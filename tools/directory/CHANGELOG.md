@@ -4,6 +4,7 @@
 
 - Fix handling of deleted rows linked to withdrawn Collections, Biobanks or Networks
 - Fix bug causing file ingest to fail on files with a header but no rows
+- Fix bug in PID withdrawal for biobanks
 
 ## Version 1.6.2
 
