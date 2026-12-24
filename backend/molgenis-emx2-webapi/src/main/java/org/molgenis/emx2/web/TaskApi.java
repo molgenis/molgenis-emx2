@@ -22,7 +22,8 @@ import org.molgenis.emx2.tasks.*;
 
 public final class TaskApi {
 
-  public static final TaskService taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, hostUrl);
+  public static final TaskService taskService =
+      new TaskServiceInDatabase(SYSTEM_SCHEMA, () -> hostUrl);
   private static final ApplicationCachePerUser APPLICATION_CACHE =
       ApplicationCachePerUser.getInstance();
 

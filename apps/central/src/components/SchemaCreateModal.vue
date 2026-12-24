@@ -159,6 +159,7 @@ export default {
         "DATA_CATALOGUE_AGGREGATES",
         "TYPE_TEST",
         "PATIENT_REGISTRY_DEMO",
+        "INTERCEPT_STAGING",
       ],
       includeDemoData: false,
     };
