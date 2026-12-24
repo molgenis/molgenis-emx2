@@ -29,7 +29,7 @@ import org.jooq.impl.DSL;
  * One statement for the groups and their subtotals, so that PostgreSQL reads the rows once. The
  * column {@link #SELECTION_NUMBER} is 0 for the groups, and then counts the subtotals.
  */
-class CubeSqlStatement {
+class CubeSqlStatementBuilder {
 
   static final String SELECTION_NUMBER = "_selection";
   private static final String POSITION = "_position";
@@ -40,7 +40,7 @@ class CubeSqlStatement {
   private final CubeSqlBuilder groups;
   private final List<CubeSqlBuilder> subtotals;
 
-  CubeSqlStatement(List<CubeSqlBuilder> groupsAndSubtotals) {
+  CubeSqlStatementBuilder(List<CubeSqlBuilder> groupsAndSubtotals) {
     this.groups = groupsAndSubtotals.getFirst();
     this.subtotals = groupsAndSubtotals.subList(1, groupsAndSubtotals.size());
   }
