@@ -52,7 +52,7 @@ class CubeSelection {
     if (query.getSearchTerms().length > 0) {
       checkSearchPermitted(table);
     }
-    this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
+    this.base = createSelectedTable(null, null, table, query.getSelect(), query.getFilter());
     query.getOrderBy().keySet().forEach(this::checkOrderBy);
     if (hasSubtotals()) {
       checkCanHaveSubtotals(base.dimensionPaths().size());
@@ -110,7 +110,7 @@ class CubeSelection {
     return aliases;
   }
 
-  private CubeSelectedTable toSelectedTable(
+  private CubeSelectedTable createSelectedTable(
       CubeSelectedTable parent,
       Column parentLinkColumn,
       TableMetadata metadata,
@@ -134,7 +134,7 @@ class CubeSelection {
           "Select at least one field of '" + select.getResultKey() + "' in the cube");
     }
     for (SelectColumn field : select.getSubselect()) {
-      table.addField(jsonFieldName(metadata, field), toSelectedField(table, field));
+      table.addField(jsonFieldName(metadata, field), createSelectedField(table, field));
     }
     if (select.getLevel() != null) {
       checkSelectsNoDimension(table);
@@ -203,29 +203,29 @@ class CubeSelection {
     }
   }
 
-  private CubeSelected toSelectedField(CubeSelectedTable table, SelectColumn select) {
+  private CubeSelected createSelectedField(CubeSelectedTable table, SelectColumn select) {
     if (table.isBase() && select.getColumn().equals(TOTAL_OVER)) {
       return new CubeSelectedTotalOver(totalOver);
     }
     return switch (select.getColumn()) {
       case "_exists" -> table.rowCount(EXISTS);
-      case "_count" -> toSelectedCount(table, COUNT);
-      case "_range" -> toSelectedCount(table, RANGE);
-      case "_sum" -> toSelectedColumnAggregate(table, SUM, select);
-      case "_avg" -> toSelectedColumnAggregate(table, AVG, select);
-      case "_min" -> toSelectedColumnAggregate(table, MIN, select);
-      case "_max" -> toSelectedColumnAggregate(table, MAX, select);
-      default -> columnToSelectedField(table, select);
+      case "_count" -> createSelectedCount(table, COUNT);
+      case "_range" -> createSelectedCount(table, RANGE);
+      case "_sum" -> createSelectedColumnAggregate(table, SUM, select);
+      case "_avg" -> createSelectedColumnAggregate(table, AVG, select);
+      case "_min" -> createSelectedColumnAggregate(table, MIN, select);
+      case "_max" -> createSelectedColumnAggregate(table, MAX, select);
+      default -> createSelectedColumn(table, select);
     };
   }
 
-  private CubeSelectedAggregate toSelectedCount(
+  private CubeSelectedAggregate createSelectedCount(
       CubeSelectedTable table, CubeAggregateFunction function) {
     checkCountPermitted(table.metadata());
     return table.rowCount(function);
   }
 
-  private CubeSelectedColumnAggregate toSelectedColumnAggregate(
+  private CubeSelectedColumnAggregate createSelectedColumnAggregate(
       CubeSelectedTable table, CubeAggregateFunction function, SelectColumn select) {
     Map<String, CubeSelectedAggregate> result = new LinkedHashMap<>();
     for (SelectColumn selected : select.getSubselect()) {
@@ -246,16 +246,17 @@ class CubeSelection {
     return new CubeSelectedColumnAggregate(result);
   }
 
-  private CubeSelected columnToSelectedField(CubeSelectedTable table, SelectColumn select) {
+  private CubeSelected createSelectedColumn(CubeSelectedTable table, SelectColumn select) {
     Column column = getColumn(table.metadata(), select.getColumn());
     if (select.getLevel() != null) {
       checkLevel(column, select.getLevel());
     }
     checkSelectPermitted(table.metadata(), table.isBase(), column);
     return switch (CubeFieldType.of(table.metadata(), table.isBase(), column)) {
-      case LINK -> toSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
-      case VALUE, BIN -> toSelectedDimension(table, column);
-      case LABEL -> toSelectedLabel(table, column);
+      case LINK ->
+          createSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
+      case VALUE, BIN -> createSelectedDimension(table, column);
+      case LABEL -> createSelectedLabel(table, column);
       case NONE -> {
         String advice = column.getColumnType().isNumericType() ? " without 'groupBreaks'" : "";
         throw new MolgenisException(describe(column) + " cannot be a dimension" + advice);
@@ -263,13 +264,13 @@ class CubeSelection {
     };
   }
 
-  private CubeSelectedLabel toSelectedLabel(CubeSelectedTable table, Column column) {
+  private CubeSelectedLabel createSelectedLabel(CubeSelectedTable table, Column column) {
     return new CubeSelectedLabel(
         new CubeColumn(
             aliases.makeColumnAlias(column.getName()), table, table.sourceField(column.getName())));
   }
 
-  private CubeSelectedDimension toSelectedDimension(CubeSelectedTable table, Column column) {
+  private CubeSelectedDimension createSelectedDimension(CubeSelectedTable table, Column column) {
     boolean isArray = column.getColumnType().isArray();
     CubeBins bins = CubeBins.hasBins(column) ? CubeBins.of(column) : null;
     Field<Object> value = table.sourceField(column.getName());
