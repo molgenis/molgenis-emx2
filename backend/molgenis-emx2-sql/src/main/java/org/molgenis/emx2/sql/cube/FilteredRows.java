@@ -39,7 +39,7 @@ class FilteredRows {
       filterRows.put(table, filterRowsOf(table, filters));
       boolean isLimited = hasFilter(table) || isBelowCte(table);
       if (isLimited && table.linkedTables().stream().anyMatch(FilteredRows::canBeLimited)) {
-        cteAliases.put(table, selection.uniqueTableAlias(table.name() + "_rows"));
+        cteAliases.put(table, selection.makeUniqueTableAlias(table.name() + "_rows"));
       }
     }
   }
@@ -97,7 +97,7 @@ class FilteredRows {
   private Condition linksToParentRows(SelectedTable list) {
     List<Field<?>> parentKey = new ArrayList<>();
     list.parent().rowKey().forEach(key -> parentKey.add(field(name(key.sourceField().getName()))));
-    return row(list.parentKeyFields())
+    return row(list.linkToParentFields())
         .in(select(parentKey).from(table(cteAliases.get(list.parent()))));
   }
 }

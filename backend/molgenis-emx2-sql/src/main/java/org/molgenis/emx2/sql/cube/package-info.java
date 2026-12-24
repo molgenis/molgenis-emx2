@@ -32,6 +32,19 @@
  *   <li><b>Category</b>: one value of a dimension, {@code blood}.
  *   <li><b>Group</b>: one combination of categories, and one row of the answer. A row counts once
  *       in every group that it belongs to.
+ *   <li><b>Subtotal</b>: a row that adds one or more dimensions together.
+ * </ul>
+ *
+ * <p>Statement:
+ *
+ * <ul>
+ *   <li><b>Link set</b>: the rows of a ref table that one category links to, such as the
+ *       instruments of one variable. Categories with the same link set have the same counts, so the
+ *       cube looks these up once.
+ *   <li><b>Partial aggregate</b>: an aggregate of a linked table, worked out in the CTE of a list
+ *       table and added up in the groups. It is possible when each row belongs to one base row.
+ *   <li><b>Aggregated table</b>: a linked table whose rows can belong to several base rows. Its
+ *       aggregates need their own subquery, which counts each row once per group.
  * </ul>
  */
 package org.molgenis.emx2.sql.cube;

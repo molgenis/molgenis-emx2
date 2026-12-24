@@ -22,7 +22,7 @@ public class CubePermissions {
 
   private CubePermissions() {}
 
-  static boolean seesRoundedCounts(TableMetadata table) {
+  static boolean hasRoundedCounts(TableMetadata table) {
     return level(table) == AggregateLevel.AGGREGATOR;
   }
 
@@ -73,7 +73,8 @@ public class CubePermissions {
   @Nullable
   private static String getRefusalToSelect(boolean isBase, Column column, CubeFieldType type) {
     boolean isEnoughToCount =
-        type == CubeFieldType.VALUE || type == CubeFieldType.BIN && column.getGroupBreaks() != null;
+        type == CubeFieldType.VALUE
+            || (type == CubeFieldType.BIN && column.getGroupBreaks() != null);
     if (type == CubeFieldType.LINK) {
       return getRefusalToFollow(isBase, column);
     }
@@ -82,6 +83,10 @@ public class CubePermissions {
         : getRefusalToView(column.getTable());
   }
 
+  /**
+   * Following a link needs Viewer on the table that holds it, and Count on the table it points to.
+   * From the base table, Count is enough with Viewer on the table that the link points to.
+   */
   @Nullable
   private static String getRefusalToFollow(boolean isFromBase, Column link) {
     if (link.isOntology()) {

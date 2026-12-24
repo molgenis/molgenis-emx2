@@ -127,11 +127,11 @@ class CubeSelection {
     return query.getSelect().getOffset();
   }
 
-  Name uniqueColumnAlias(String name) {
+  Name makeUniqueColumnAlias(String name) {
     return columnAliases.makeUniqueAlias(name);
   }
 
-  Name uniqueTableAlias(String name) {
+  Name makeUniqueTableAlias(String name) {
     return tableAliases.makeUniqueAlias(name);
   }
 

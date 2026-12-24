@@ -30,9 +30,9 @@ import org.slf4j.LoggerFactory;
 
 public class SqlQuery extends QueryBean {
 
-  private static final int MAX_KEYS_FOR_OVERLAP = 100;
-  private static final String INCLUDING_PARENTS = "get_terms_including_parents";
-  private static final String INCLUDING_CHILDREN = "get_terms_including_children";
+  static final int MAX_KEYS_FOR_OVERLAP = 100;
+  private static final String INCLUDING_PARENTS_FUNCTION = "get_terms_including_parents";
+  private static final String INCLUDING_CHILDREN_FUNCTION = "get_terms_including_children";
   private static final String SEARCH_INCLUDING_PARENTS_FUNCTION = "search_terms_including_parents";
   private static final String OVERLAP_ALIAS = "overlap_keys";
   private static final String ARRAY_ELEMENT = "array_element";
@@ -491,13 +491,13 @@ public class SqlQuery extends QueryBean {
         } else {
           // nested query
           Column c = getColumnByName(table, f.getColumn());
-          boolean correlated = c.isRefback() && c.getRefBackColumn().isRef();
+          boolean isCorrelated = c.isRefback() && c.getRefBackColumn().isRef();
           SelectSelectStep subQuery =
               (SelectSelectStep<?>)
                   jsonFilterQuery(
                       (SqlTableMetadata) c.getRefTable(),
-                      correlated ? c : column,
-                      correlated ? subAlias : tableAlias,
+                      isCorrelated ? c : column,
+                      isCorrelated ? subAlias : tableAlias,
                       subAlias,
                       f,
                       new String[0]);
@@ -1291,16 +1291,16 @@ public class SqlQuery extends QueryBean {
       case BETWEEN:
         return whereColumnBetween(columnName, columnType.isArray(), values);
       case MATCH_ANY_INCLUDING_PARENTS:
-        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS, values);
+        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values);
       case SEARCH_INCLUDING_PARENTS:
         return whereColumnHasOneOfTerms(
             tableAlias, column, SEARCH_INCLUDING_PARENTS_FUNCTION, values);
       case MATCH_ANY_INCLUDING_CHILDREN:
-        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN, values);
+        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values);
       case MATCH_PATH:
         return or(
-            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS, values),
-            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN, values));
+            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values),
+            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values));
       default:
         throw new MolgenisException("Unknown operator: " + operator);
     }

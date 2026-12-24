@@ -53,7 +53,7 @@ final class SelectedTable implements SelectedField {
     this.filter = requireNonNull(filter);
     this.rowCountAlias = columnAliases.makeUniqueAlias(name() + "_count");
     this.shownCountAlias =
-        CubePermissions.seesRoundedCounts(metadata)
+        CubePermissions.hasRoundedCounts(metadata)
             ? columnAliases.makeUniqueAlias(name() + "_count_rounded")
             : rowCountAlias;
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
@@ -240,7 +240,7 @@ final class SelectedTable implements SelectedField {
     return isList() && parentLinkColumn.isRefback() && parentLinkColumn.getRefBackColumn().isRef();
   }
 
-  List<Field<?>> parentKeyFields() {
+  List<Field<?>> linkToParentFields() {
     List<Field<?>> result = new ArrayList<>();
     for (CubeColumn key : parent.rowKey) {
       for (Reference reference : parentLinkColumn.getRefBackColumn().getReferences()) {
@@ -284,7 +284,7 @@ final class SelectedTable implements SelectedField {
     return !filter.getSubfilters().isEmpty();
   }
 
-  boolean needsInnerJoin() {
+  boolean isRequiredByItsParent() {
     return !parent.isBase()
         && !hasFilter()
         && parentLinkColumn.isRequired()

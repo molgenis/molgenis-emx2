@@ -78,9 +78,9 @@ class CubeSqlBuilder {
     this.selection = requireNonNull(selection);
     this.base = selection.base();
     this.filteredRows = new FilteredRows(selection, filters);
-    this.groups = selection.uniqueTableAlias("groups");
-    this.countedRows = selection.uniqueTableAlias("counted_rows");
-    this.elements = selection.uniqueTableAlias("elements");
+    this.groups = selection.makeUniqueTableAlias("groups");
+    this.countedRows = selection.makeUniqueTableAlias("counted_rows");
+    this.elements = selection.makeUniqueTableAlias("elements");
     for (SelectedTable table : base.withLinkedTables()) {
       if (table == base || table.aggregates().isEmpty()) {
         continue;
@@ -88,7 +88,7 @@ class CubeSqlBuilder {
       if (table.hasOneBaseRow()) {
         table.aggregates().forEach(aggregate -> addPartialAggregate(table, aggregate));
       } else {
-        aggregatedTables.put(table, selection.uniqueTableAlias(table.name() + "_aggregates"));
+        aggregatedTables.put(table, selection.makeUniqueTableAlias(table.name() + "_aggregates"));
       }
     }
     addListTableAliases();
@@ -121,10 +121,10 @@ class CubeSqlBuilder {
     }
     return new LinkSetSubqueries(
         list,
-        selection.uniqueTableAlias(list.name() + "_sets"),
-        selection.uniqueColumnAlias("set_number"),
-        selection.uniqueTableAlias("sets"),
-        selection.uniqueTableAlias("links"));
+        selection.makeUniqueTableAlias(list.name() + "_sets"),
+        selection.makeUniqueColumnAlias("set_number"),
+        selection.makeUniqueTableAlias("sets"),
+        selection.makeUniqueTableAlias("links"));
   }
 
   /** An aggregated table has its own copy of each list table on its path, with its own alias. */
@@ -141,7 +141,7 @@ class CubeSqlBuilder {
         if (list.isOnPathTo(aggregated)) {
           listTableAliases.put(
               new ListTableCte(list, aggregated),
-              isAliasTaken ? selection.uniqueTableAlias(list.name()) : list.alias());
+              isAliasTaken ? selection.makeUniqueTableAlias(list.name()) : list.alias());
           isAliasTaken = true;
         }
       }
@@ -149,7 +149,7 @@ class CubeSqlBuilder {
   }
 
   private void addPartialAggregate(SelectedTable table, SelectedAggregate aggregate) {
-    Name valueCount = selection.uniqueColumnAlias(aggregate.alias().last() + "_values");
+    Name valueCount = selection.makeUniqueColumnAlias(aggregate.alias().last() + "_values");
     partialAggregates.add(new PartialAggregate(table, aggregate, valueCount));
   }
 
@@ -164,7 +164,7 @@ class CubeSqlBuilder {
   Select<Record1<Boolean>> toSelectWhetherSetsAreShared(DSLContext jooq) {
     return sets == null
         ? null
-        : with(jooq, listTableCtes()).select(sets.areShared()).from(sets.linksPerValue());
+        : with(jooq, listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
   }
 
   Select<Record> toJooqSelect(DSLContext jooq) {
@@ -227,14 +227,17 @@ class CubeSqlBuilder {
             .asTable(countedRows);
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
-      Name source = sets.hasColumn(column) ? sets.alias() : countedRows;
+      Name source = sets.hasColumn(column) ? sets.setPerCategory() : countedRows;
       fields.add(column.fieldFromTable(source).as(column.alias()));
     }
     base.aggregates()
         .forEach(aggregate -> fields.add(field(countedRows.append(aggregate.alias()))));
     partialAggregates.forEach(
         partial -> fields.add(field(countedRows.append(partial.aggregate().alias()))));
-    return select(fields).from(counts).join(table(sets.alias())).on(sets.sameSet(countedRows));
+    return select(fields)
+        .from(counts)
+        .join(table(sets.setPerCategory()))
+        .on(sets.sameSet(countedRows));
   }
 
   private Select<Record> groupsSelect(SelectPart selectPart, Condition condition) {
@@ -305,10 +308,10 @@ class CubeSqlBuilder {
         continue;
       }
       Table<?> linkedRows =
-          linked.isList() ? listTable(linked, selectPart) : joinedRows(linked, selectPart);
+          linked.isList() ? listTableRows(linked, selectPart) : joinedRows(linked, selectPart);
       Condition isLinked = linked.isList() ? sameParent(linked) : refCondition(linked);
       boolean isOnPathToSets = selectPart.isOneSet() && linked.isOnPathTo(sets.listTable());
-      boolean isInnerJoin = isOnPathToSets || (!linked.isList() && linked.needsInnerJoin());
+      boolean isInnerJoin = isOnPathToSets || (!linked.isList() && linked.isRequiredByItsParent());
       rows = rows.join(linkedRows, isInnerJoin ? JOIN : LEFT_OUTER_JOIN).on(isLinked);
     }
     for (Map.Entry<Name, Field<Object>> array : table.unnestedArrays().entrySet()) {
@@ -351,7 +354,7 @@ class CubeSqlBuilder {
     return result;
   }
 
-  private Table<?> listTable(SelectedTable list, SelectPart selectPart) {
+  private Table<?> listTableRows(SelectedTable list, SelectPart selectPart) {
     if (sets != null && list == sets.listTable()) {
       return selectPart.isOneSet() ? sets.linksOfOneSet() : sets.linksOfAnySet();
     }

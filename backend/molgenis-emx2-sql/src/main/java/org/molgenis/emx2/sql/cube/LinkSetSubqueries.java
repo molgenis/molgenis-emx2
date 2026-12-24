@@ -18,14 +18,13 @@ import org.jooq.Name;
 import org.jooq.Table;
 
 /**
- * Writes the subqueries for the link sets of a list table. A link set is the rows that one value
- * links to, such as the instruments of one variable. Example: 1,000 variables have only 27
+ * Writes the subqueries for the link sets of a list table. Example: 1,000 variables have only 27
  * different link sets, and all variables with the same link set have the same counts.
  */
 record LinkSetSubqueries(
-    SelectedTable listTable, Name alias, Name setNumber, Name sets, Name links) {
+    SelectedTable listTable, Name setPerCategory, Name setNumber, Name sets, Name links) {
 
-  private static final int MIN_VALUES_PER_SET = 2;
+  private static final int MIN_CATEGORIES_PER_SET = 2;
 
   @Nullable
   static SelectedTable firstListBehindARef(SelectedTable base) {
@@ -36,18 +35,18 @@ record LinkSetSubqueries(
         .orElse(null);
   }
 
-  Field<Boolean> areShared() {
+  Field<Boolean> areSharedField() {
     return field(
         "count(*) >= {0} * count(distinct {1})",
-        Boolean.class, inline(MIN_VALUES_PER_SET), field(links));
+        Boolean.class, inline(MIN_CATEGORIES_PER_SET), field(links));
   }
 
-  Table<?> linksPerValue() {
-    Field<?> linksOfValue =
+  Table<?> linksPerCategory() {
+    Field<?> linksOfCategory =
         field(
             "sum(hashtextextended(cast(row({0}) as text), 0))",
             list(columnsToFields(listTable.alias(), listTable.parent().rowKey())));
-    return select(linksOfValue.as(links))
+    return select(linksOfCategory.as(links))
         .from(table(listTable.alias()))
         .groupBy(columnsToFields(listTable.alias(), listTable.groupingColumns()))
         .asTable(sets);
@@ -69,17 +68,17 @@ record LinkSetSubqueries(
       fields.add(linkArray.as(listTable.parent().rowKey().get(i).alias()));
     }
     fields.add(field("dense_rank() over (order by {0})", list(linkArrays)).as(setNumber));
-    return alias.as(select(fields).from(table(listTable.alias())).groupBy(dimensions));
+    return setPerCategory.as(select(fields).from(table(listTable.alias())).groupBy(dimensions));
   }
 
   Table<?> distinctSets() {
-    List<Field<?>> fields = columnsToFields(alias, listTable.parent().rowKey());
-    fields.add(field(alias.append(setNumber)));
-    return selectDistinct(fields).from(table(alias)).asTable(sets);
+    List<Field<?>> fields = columnsToFields(setPerCategory, listTable.parent().rowKey());
+    fields.add(field(setPerCategory.append(setNumber)));
+    return selectDistinct(fields).from(table(setPerCategory)).asTable(sets);
   }
 
   Condition sameSet(Name countedRows) {
-    return field(alias.append(setNumber)).eq(field(countedRows.append(setNumber)));
+    return field(setPerCategory.append(setNumber)).eq(field(countedRows.append(setNumber)));
   }
 
   Table<?> linksOfOneSet() {

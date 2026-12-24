@@ -34,7 +34,7 @@ import org.molgenis.emx2.Schema;
 class SqlReferenceFilterTest {
 
   private static final String SCHEMA_NAME = SqlReferenceFilterTest.class.getSimpleName();
-  private static final int MANY = 120;
+  private static final int MANY = SqlQuery.MAX_KEYS_FOR_OVERLAP + 20;
   private static final String BOXES = "Boxes";
   private static final String ID = "id";
   private static final String GROUP = "group";
