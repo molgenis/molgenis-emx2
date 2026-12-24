@@ -16,16 +16,19 @@ move the data with a dump and a restore. If you start the new version on the old
 stops with `database files are incompatible with server`, and MOLGENIS does not start. Your data stays
 in the folder.
 
+Take the server offline for your users before you make the dump, and keep it offline until the restore is done. What
+somebody saves after the dump is lost. Tell your users in advance, because a large database takes a while.
+
 Two steps are needed besides the dump and the restore:
 
-- Remove the `GRANTED BY` clauses from the dump. PostgreSQL 18 refuses them in a dump from 15, and
-  without them nobody keeps their permissions.
+- Remove the `GRANTED BY` clauses from the dump. PostgreSQL 18 refuses each `GRANT` line that still has one, and
+  then your users lose their permissions.
 - After the restore, run [upgrade-postgres-15-to-18.sql](https://github.com/molgenis/molgenis-emx2/blob/master/docs/molgenis/upgrade-postgres-15-to-18.sql) once as superuser. Without it,
   MOLGENIS cannot drop schemas or remove members that existed before the upgrade.
 
 ### Docker compose
 
-1. With the old version still running, dump the database:
+1. Stop MOLGENIS and keep PostgreSQL running: `docker compose stop emx2`. Then dump the database:
    `docker compose exec -T postgres pg_dumpall -U postgres > molgenis-15.sql`.
    Check that `molgenis-15.sql` is not empty.
 2. Remove the `GRANTED BY` clauses:
@@ -48,7 +51,8 @@ Two steps are needed besides the dump and the restore:
 The chart runs PostgreSQL and MOLGENIS in one pod, and its volume claim ends in `-postgres-pv`.
 Uninstalling the release deletes that claim, so from step 3 on the dump is your only copy.
 
-1. Dump the database from the running pod:
+1. Block the traffic to the server, for example at your ingress, because MOLGENIS keeps running in the same pod. Then
+   dump the database:
    `kubectl exec <pod> -c postgres -- pg_dumpall -U postgres > molgenis-15.sql`.
    Check that `molgenis-15.sql` is not empty.
 2. Remove the `GRANTED BY` clauses:
