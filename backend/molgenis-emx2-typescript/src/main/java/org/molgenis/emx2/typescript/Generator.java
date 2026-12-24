@@ -44,6 +44,7 @@ public class Generator {
                     }
 
                     export interface IOntologyNode extends ITreeNode {
+                        label?: string;
                         code?: string;
                         definition?: string;
                         ontologyTermURI?: string;

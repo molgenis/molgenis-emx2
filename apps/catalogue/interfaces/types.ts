@@ -208,6 +208,7 @@ export interface GqlResp<T> {
 }
 export interface IOntologyRespItem {
   name: string;
+  label?: string;
   definition?: string;
   code?: string;
   order?: number;

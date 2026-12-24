@@ -21,6 +21,7 @@ export interface ITreeNode {
 }
 
 export interface IOntologyNode extends ITreeNode {
+  label?: string;
   code?: string;
   definition?: string;
   ontologyTermURI?: string;
@@ -145,6 +146,51 @@ export interface ICatalogueOntologies_CatalogueTypes extends IMgTableClass {
 }
 
 export interface ICatalogueOntologies_CatalogueTypes_agg {
+  count: number;
+}
+
+export interface ICatalogueOntologies_CatalogueCTAs extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_CatalogueCTAs;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_CatalogueCTAs[];
+}
+
+export interface ICatalogueOntologies_CatalogueCTAs_agg {
+  count: number;
+}
+
+export interface ICatalogueOntologies_RWDTypes extends IMgTableClass {
+  order?: number;
+  name: string;
+  label?: string;
+  tags?: string[];
+  parent?: ICatalogueOntologies_RWDTypes;
+  codesystem?: string;
+  code?: string;
+  ontologyTermURI?: string;
+  definition?: string;
+  children?: ICatalogueOntologies_RWDTypes[];
+}
+
+export interface ICatalogueOntologies_RWDTypes_agg {
+  count: number;
+}
+
+export interface ICatalogueSettings extends IMgTableClass {
+  catalogue: ICatalogues;
+  cta1?: IOntologyNode;
+  cta2?: IOntologyNode;
+  cta3?: IOntologyNode;
+}
+
+export interface ICatalogueSettings_agg {
   count: number;
 }
 
@@ -318,6 +364,7 @@ export interface ICollections extends IMgTableClass {
   localName?: string;
   acronym?: string;
   type: IOntologyNode[];
+  rwdType?: IOntologyNode;
   cohortType?: IOntologyNode[];
   clinicalStudyType?: IOntologyNode[];
   registryOrHealthRecordType?: IOntologyNode[];
@@ -1403,6 +1450,7 @@ export interface IResources extends IMgTableClass {
   documentation?: IDocumentation[];
   applicableLegislation?: IOntologyNode[];
   type: IOntologyNode[];
+  rwdType?: IOntologyNode;
   cohortType?: IOntologyNode[];
   clinicalStudyType?: IOntologyNode[];
   registryOrHealthRecordType?: IOntologyNode[];

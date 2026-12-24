@@ -180,7 +180,7 @@ testNetworkofNetworks,Cynexo,,Cynexo,,example@example.org,,False,Cynexo ,https:
 testNetwork1,Cynexo,,Cynexo,,example@example.org,,False,Cynexo ,https://placeholderpid,https://test-website.org
 OOM,Malta Congenital Anomalies Registry Directorate for Health Information and Research,,Malta Congenital Anomalies Registry Directorate for Health Information and Research,,example@example.org,,False,Malta Congenital Anomalies Registry Directorate for Health Information and Research,https://placeholderpid,https://test-website.org
 UMCG,UMCG,University Medical Center Groningen,,,example@example.org,Data originator,True,University Medical Center Groningen,https://ror.org/03cv38k47,https://www.umcg.nl
-testUMC,testUMC (organisation),,testUMC (organisation),,example@example.org,,False,testUMC,https://placeholderpid,https://test-umc@example.org
+vac4eu,testUMC (organisation),,testUMC (organisation),,example@example.org,,False,testUMC,https://placeholderpid,https://test-umc@example.org
 TestDataSourceID,UCL,University College London,,,example@example.org,Researcher,False,University College London,https://ror.org/02jx3x895,http://www.ucl.ac.uk/
 TestDataSourceID,INSERM,Inserm,,,example@example.org,Researcher,False,Inserm,https://ror.org/02vjkv261,https://www.inserm.fr
 TestDataSourceID,Amsterdam University Medical Centers,Amsterdam University Medical Centers,,,example@example.org,Data originator,True,Amsterdam University Medical Centers,https://ror.org/05grdyy37,https://www.amsterdamumc.org

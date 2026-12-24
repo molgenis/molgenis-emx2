@@ -36,6 +36,7 @@ import {
   buildQueryFilter,
   mergeFilterAndClauses,
 } from "../../../utils/buildQueryFilter";
+import { collectionsPageFilters } from "../../../utils/collectionsFilters";
 import { computed, ref } from "vue";
 import { logError } from "../../../utils/errorLogger";
 import type { Crumb } from "../../../../../tailwind-components/types/types";
@@ -92,20 +93,7 @@ let pageFilterTemplate: IFilter[] = [
 ];
 
 if (route.params.resourceType === "collections") {
-  pageFilterTemplate.push({
-    id: "type",
-    config: {
-      label: "Collection type",
-      type: "ONTOLOGY",
-      ontologyTableId: "ResourceTypes",
-      ontologySchema: "CatalogueOntologies",
-      // @ts-ignore
-      filter: { tags: { equals: "collection" } },
-      columnId: "type",
-      initialCollapsed: true,
-    },
-    conditions: [],
-  });
+  pageFilterTemplate.push(...collectionsPageFilters());
 }
 
 pageFilterTemplate = pageFilterTemplate.concat([

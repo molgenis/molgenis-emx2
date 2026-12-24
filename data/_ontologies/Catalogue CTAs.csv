@@ -1,0 +1,8 @@
+name,label,definition
+Collections,Collections,Data & sample collections
+Networks,Networks,Networks & Consortia
+Variables,Variables,Harmonised variables
+Aggregates,Aggregates,Aggregated counts across the collections
+Cohort study,Cohorts,"An observational (often longitudinal) study of a defined population, including the use of e.g. questionnaires and surveys"
+Data source,Data sources,A collection of one or more databanks whose collected data share the same or an overlapping target population.
+Databank,Databanks,"A body of collected data, for example health records or a registry, held by one organisation."

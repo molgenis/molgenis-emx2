@@ -74,43 +74,101 @@ Description text or subtitle shown on landing page
 
 "Select one of the content categories listed below."
 
-### Landing page call-to-action (CTA) labels
+### Landing page call-to-action (CTA) buttons
 
 #### keys
 
-`CATALOGUE_LANDING_COHORTS_CTA`
-
-`CATALOGUE_LANDING_NETWORKS_CTA`
-
-`CATALOGUE_LANDING_VARIABLES_CTA`
+The columns `cta1`, `cta2` and `cta3` in the `Catalogue settings` table. Its key is `catalogue`, a reference to `Catalogues`, so each catalogue has at most one row.
 
 #### description
 
-The label shown on landing CTA element for each of the main sections
+Each catalogue chooses up to three buttons for its landing page. To choose them, add a row for the catalogue to `Catalogue settings`. Each column holds one term of the table `Catalogue CTAs` in the schema `CatalogueOntologies`. The page shows one card per filled slot, in slot order. A button the catalogue chose in its own row shows even when its listing has 0 rows.
+
+The `label` of a term is the card title and the button text. The `definition` of a term is the card text. To change the wording of a button, edit these two fields in the term.
+
+What a term does depends on its `name`:
+
+- `Collections`, `Networks` and `Variables` link to `/<catalogue>/collections`, `/<catalogue>/networks` and `/<catalogue>/variables`. The card shows the row count.
+- `Aggregates` opens `/Aggregates/aggregates/#/` in a new tab. The card shows no count.
+- A term named like a term of `Resource types` (for example `Cohort study`) links to the collections page, filtered on that type. The card shows the number of collections of that type in this catalogue.
+- A term named like a term of `RWD types` (`Data source` or `Databank`) links to the collections page, filtered on `RWD type`. The card shows the number of collections with that RWD type in this catalogue.
+- Any other term renders the message "Unknown CTA option <name>" in place of a card.
+
+`Catalogue CTAs` holds only the buttons in use. To offer a button for another collection type, add a term with the same `name` as the type, and a plural `label`.
+
+#### order
+
+The landing page picks its buttons in this order, and uses the first level that applies:
+
+1. The slots of the catalogue's own `Catalogue settings` row, if at least one of them is filled.
+2. The slots of the main catalogue's `Catalogue settings` row. The main catalogue is the `Catalogues` row with `main catalogue` = true. If several main catalogues have a settings row, the one with the lowest `id` counts. A button from this row shows only when its count is above 0, except in single mode.
+3. Collections, Networks and Variables. Each shows only when its count is above 0.
+
+The page `/all` has no catalogue of its own, so it starts at level 2.
+
+#### single mode
+
+Single mode is on when the runtime config `cohortOnly` is true (environment variable `NUXT_PUBLIC_COHORT_ONLY`) or when the URL has `?cohort-only=true`. In single mode the landing page ignores the slots of the catalogue itself. It shows the slots of the main catalogue, or Collections alone when those are empty. Collections alone is hidden when it has 0 rows.
+
+`cohortOnly` still controls the header menu in the same way as before: it hides Networks, Variables, Other catalogues and Add data, and adds Introduction and About.
 
 #### default
 
-"Cohorts", "Networks", "Variables"
+Collections, Networks and Variables, each shown only when its count is above 0. Their label and definition come from the terms of the same name in `Catalogue CTAs`. Without that ontology, the titles are "Collections", "Networks" and "Variables", and the card texts are "Data & sample collections", "Networks & Consortia" and "Harmonised variables".
 
-### Landing page call-to-action (CTA) descriptions
+### RWD type of a collection
 
 #### keys
 
-`CATALOGUE_LANDING_COHORTS_TEXT`
-
-`CATALOGUE_LANDING_NETWORKS_TEXT`
-
-`CATALOGUE_LANDING_VARIABLES_TEXT`
+The column `rwd type` in the `Collections` table. It is in the profiles `DataCatalogueFlat` and `RWEStaging`.
 
 #### description
 
-The descriptive text shown underneath each CTA element
+The real-world data level of a collection. The column holds one term of `RWD types` in the schema `CatalogueOntologies`:
 
-#### default
+- `Data source`: a collection of one or more databanks whose collected data share the same or an overlapping target population.
+- `Databank`: a body of collected data, for example health records or a registry, held by one organisation.
 
-- `CATALOGUE_LANDING_COHORTS_TEXT`: "A complete overview of all cohorts and biobanks."
-- `CATALOGUE_LANDING_NETWORKS_TEXT`: "Collaborations of multiple institutions and/or cohorts with a common objective."
-- `CATALOGUE_LANDING_VARIABLES_TEXT`: "A complete overview of available variables."
+Leave the column empty for collections that are neither. The collections page has an "RWD type" filter right after "Collection type".
+
+In an uploaded file, name the column `rwd type`.
+
+### Upgrade to 10.2.0: what to do per situation
+
+The catalogue app of this release needs model 10.2.0. Before you update the app:
+
+1. Update the model of the catalogue schemas: reload the updated molgenis.csv, or change it in the schema editor.
+2. Load `Catalogue CTAs.csv`, `RWD types.csv` and `Resource types.csv` into `CatalogueOntologies`. `Resource types.csv` loads so that two of its definitions load in full.
+
+Then follow the steps that match your server.
+
+#### The server uses cohortOnly
+
+Before 10.2.0, single mode showed Collections alone. To keep that page, do nothing, as long as the main catalogue has no `Catalogue settings` row with a filled slot. To show other buttons in single mode, add a `Catalogue settings` row for the main catalogue and fill `cta1` to `cta3`. Slots on other catalogues have no effect in single mode.
+
+#### The server changed the CTA text settings
+
+The page no longer reads the settings that start with `CATALOGUE_LANDING_`, continue with `COHORTS`, `NETWORKS`, `VARIABLES` or `DATASOURCES`, and end with `_CTA` or `_TEXT`. The `DATASOURCES` settings were never shown on the page, so delete them without copying. For each setting you changed:
+
+1. Open the matching term in `Catalogue CTAs`. The settings for cohorts match the term `Collections`. The settings for networks and variables match `Networks` and `Variables`.
+2. Copy the `_CTA` value into the `label` of the term, and the `_TEXT` value into the `definition`. The label is both the card title and the button text.
+3. Delete the setting.
+
+Your wording stays until `Catalogue CTAs.csv` is imported again. That happens without a warning when a release changes the file, and after a manual upload of the file the next time someone creates a schema from a template. Copy your wording back after each import.
+
+This works whether or not any catalogue has a `Catalogue settings` row: the default buttons read the same terms.
+
+#### The server has several catalogues and wants the same buttons on all of them
+
+Add a `Catalogue settings` row for the main catalogue and fill `cta1` to `cta3`. Give the other catalogues no row, or a row with empty slots. A catalogue that fills its own slots overrides this choice.
+
+#### The server shows the FORCE-NEN catalogue
+
+The Aggregates button no longer depends on the id of the network. The data manager of FORCE-NEN adds a `Catalogue settings` row for `FORCE-NEN collections` with `cta1` Collections, `cta2` Variables and `cta3` Aggregates. Until then the Aggregates button does not show.
+
+#### The server lists data sources or databanks
+
+Before 10.2.0 the model had no `rwd type`. Set `rwd type` to `Data source` or `Databank` on those collections. Their `type` stays as it is, for example `Registry` or `Health records`. To give them landing-page buttons, fill a slot with the `Catalogue CTAs` term `Data source` or `Databank`.
 
 ### Landing page information cards
 
@@ -128,9 +186,9 @@ The descriptive text shown underneath each CTA element
 
 `CATALOGUE_LANDING_DESIGN_TEXT`
 
-`CATALOGUE_LANDING_SUBCOHORTS_LABEL`
+`CATALOGUE_LANDING_SUBPOPULATIONS_LABEL`
 
-`CATALOGUE_LANDING_SUBCOHORTS_TEXT`
+`CATALOGUE_LANDING_SUBPOPULATIONS_TEXT`
 
 #### description
 
@@ -144,8 +202,8 @@ Labels and descriptive texts for the information cards on the landing page
 - `CATALOGUE_LANDING_SAMPLES_TEXT`: "The cumulative number of participants with samples collected of all datasets combined."
 - `CATALOGUE_LANDING_DESIGN_LABEL`: "Longitudinal"
 - `CATALOGUE_LANDING_DESIGN_TEXT`: "Percentage of longitudinal datasets. The remaining datasets are cross-sectional"
-- `CATALOGUE_LANDING_SUBCOHORTS_LABEL`: "Subcohorts"
-- `CATALOGUE_LANDING_SUBCOHORTS_TEXT`: "The total number of subcohorts included"
+- `CATALOGUE_LANDING_SUBPOPULATIONS_LABEL`: "Subpopulations"
+- `CATALOGUE_LANDING_SUBPOPULATIONS_TEXT`: "The total number of subpopulations included"
 
 ### All data page additional html content
 
@@ -334,3 +392,4 @@ Note that the list only goes back to the most recent breaking change, i.e. the m
 | 9.5.0   | Add 'Catalogues.homepage'. When set, the catalogue landing page links to this page instead of to the catalogue on this server. To update reload updated molgenis.csv to catalogue and network staging schemas or update in schema editor.                                              |
 | 10.0.0   | Merge of BBMRI directory model into catalogue model. To update run migrations with run.py and update_10_0.py, see [README](https://github.com/molgenis/molgenis-emx2/raw/master/data/scripts/catalogue/README).                                                                                                                                                        |
 | 10.1.0   | Add Tools table as extension of Resources. To update upload molgenis.csv to catalogue and staging schemas                                          |
+| 10.2.0   | Add the table 'Catalogue settings' with 'cta1' to 'cta3', the column 'Collections.rwd type' and the ontologies 'Catalogue CTAs' and 'RWD types'. To update reload updated molgenis.csv to catalogue and RWE staging schemas or update in schema editor, then load 'Catalogue CTAs.csv', 'RWD types.csv' and 'Resource types.csv' into CatalogueOntologies, before you update the app. See [upgrade to 10.2.0](#upgrade-to-1020-what-to-do-per-situation). |

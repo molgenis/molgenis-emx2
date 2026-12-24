@@ -1,0 +1,3 @@
+name,label,parent,tags,codesystem,code,ontologyTermURI,definition,
+Data source,,,,,,,"A collection of one or more databanks whose collected data share the same or an overlapping target population.",
+Databank,,,,,,,"A body of collected data, for example health records or a registry, held by one organisation.",
