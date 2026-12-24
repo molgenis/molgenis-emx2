@@ -127,10 +127,12 @@ class CubeSelection {
     return query.getSelect().getOffset();
   }
 
+  // REVIEW 0240: was uniqueColumnAlias. It changes state: each call takes an alias.
   Name makeUniqueColumnAlias(String name) {
     return columnAliases.makeUniqueAlias(name);
   }
 
+  // REVIEW 0240: was uniqueTableAlias. It changes state: each call takes an alias.
   Name makeUniqueTableAlias(String name) {
     return tableAliases.makeUniqueAlias(name);
   }

@@ -33,7 +33,9 @@ import org.slf4j.LoggerFactory;
 public class SqlQuery extends QueryBean {
 
   static final int MAX_KEYS_FOR_OVERLAP = 100;
+  // REVIEW 0240: was INCLUDING_PARENTS.
   private static final String INCLUDING_PARENTS_FUNCTION = "get_terms_including_parents";
+  // REVIEW 0240: was INCLUDING_CHILDREN.
   private static final String INCLUDING_CHILDREN_FUNCTION = "get_terms_including_children";
   private static final String SEARCH_INCLUDING_PARENTS_FUNCTION = "search_terms_including_parents";
   private static final String OVERLAP_ALIAS = "overlap_keys";
@@ -62,6 +64,7 @@ public class SqlQuery extends QueryBean {
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
   private final SqlSchemaMetadata schema;
+  // REVIEW 0240: new. The cube passes one with its time limit.
   private final Supplier<DSLContext> jooqForKeys;
   private final List<String> tableAliasList = new LinkedList<>();
 
@@ -499,6 +502,7 @@ public class SqlQuery extends QueryBean {
         } else {
           // nested query
           Column c = getColumnByName(table, f.getColumn());
+          // REVIEW 0240: was correlated.
           boolean isCorrelated = c.isRefback() && c.getRefBackColumn().isRef();
           SelectSelectStep subQuery =
               (SelectSelectStep<?>)
@@ -1675,6 +1679,7 @@ public class SqlQuery extends QueryBean {
     }
   }
 
+  // REVIEW 0240: same name, new body: it reads at most 101 keys, once.
   /**
    * An overlap uses the index on the array, but compares each array with all keys. With many keys
    * it is faster to join the elements of all arrays with the keys.

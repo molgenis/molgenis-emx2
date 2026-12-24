@@ -56,6 +56,7 @@ public class SqlCubeQuery extends QueryBean {
     return CubeJson.toJson(table.getIdentifier() + CUBE, groups);
   }
 
+  // REVIEW 0240: new. The groups first, then each subtotal.
   private List<CubeSelection> groupsAndSubtotals() {
     CubeSelection groups = new CubeSelection(table, this);
     List<CubeSelection> result = new ArrayList<>(List.of(groups));
@@ -63,6 +64,7 @@ public class SqlCubeQuery extends QueryBean {
     return result;
   }
 
+  // REVIEW 0240: was runAll. It runs the cube within its time limit and explains a time-out.
   private List<Object> fetchGroups(List<CubeSelection> selections, TimeoutAdvice advice) {
     boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
     CubeRunner runner = new CubeRunner(table.getJooq(), advice.timeoutSeconds());
@@ -80,6 +82,7 @@ public class SqlCubeQuery extends QueryBean {
     }
   }
 
+  // REVIEW 0240: same name, now for the groups and all subtotals.
   private List<Object> fetchGroups(
       Supplier<DSLContext> jooq, List<CubeSelection> selections, boolean isInTransaction) {
     long start = System.currentTimeMillis();
@@ -104,12 +107,14 @@ public class SqlCubeQuery extends QueryBean {
     return result;
   }
 
+  // REVIEW 0240: new. Number 0 gives the groups.
   private static List<Record> rowsOfSubtotal(List<Record> rows, int number) {
     return rows.stream()
         .filter(row -> row.get(CubeSqlBuilder.SUBTOTAL_NUMBER, Integer.class) == number)
         .toList();
   }
 
+  // REVIEW 0240: was statements. One builder for the groups and one per subtotal.
   private List<CubeSqlBuilder> sqlBuilders(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     SqlQuery filters =
@@ -121,6 +126,7 @@ public class SqlCubeQuery extends QueryBean {
         .toList();
   }
 
+  // REVIEW 0240: was CubeStatements.choose.
   private boolean savesWorkWithLinkSets(CubeSqlBuilder cube, Supplier<DSLContext> jooq) {
     Select<Record1<Boolean>> areSetsShared = cube.toSelectWhetherSetsAreShared(table.getJooq());
     return areSetsShared != null && jooq.get().fetchSingle(areSetsShared).value1();

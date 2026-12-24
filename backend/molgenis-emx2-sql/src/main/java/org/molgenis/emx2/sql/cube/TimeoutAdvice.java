@@ -107,6 +107,7 @@ class TimeoutAdvice {
     return result;
   }
 
+  // REVIEW 0240: new.
   /** Without the columns that a subclass inherits, except the key. */
   private static List<String> storedColumnNames(TableMetadata table) {
     return table.getStoredColumns().stream().map(Column::getName).toList();

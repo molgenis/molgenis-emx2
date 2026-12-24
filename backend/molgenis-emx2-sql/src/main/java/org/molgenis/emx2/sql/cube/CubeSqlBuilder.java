@@ -120,6 +120,7 @@ class CubeSqlBuilder {
     this.sets = sets;
   }
 
+  // REVIEW 0240: new.
   boolean hasLinkSets() {
     return sets != null;
   }
@@ -183,6 +184,7 @@ class CubeSqlBuilder {
         : with(jooq, listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
   }
 
+  // REVIEW 0240: new.
   /**
    * One statement for the groups and their subtotals, so that PostgreSQL reads the rows once. The
    * column {@link #SUBTOTAL_NUMBER} is 0 for the groups.
@@ -211,12 +213,15 @@ class CubeSqlBuilder {
     return result.orderBy(field(name(SUBTOTAL_NUMBER)), field(name(POSITION)));
   }
 
+  // REVIEW 0240: new.
   private Set<String> resultColumns() {
     return resultFields().stream()
         .map(Field::getName)
         .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
+  // REVIEW 0240: new. The outer select: the number of the subtotal, and each column or an empty
+  // one.
   private List<Field<?>> numberedFields(int number, Set<String> columns, Field<?> empty) {
     Set<String> own = resultColumns();
     List<Field<?>> result = new ArrayList<>();
@@ -227,12 +232,14 @@ class CubeSqlBuilder {
     return result;
   }
 
+  // REVIEW 0240: new. The inner select: the result, with the position of each row.
   private List<Field<?>> orderedFields() {
     List<Field<?>> result = new ArrayList<>(resultFields());
     result.add(rowNumber().over(orderBy(orderFields())).as(POSITION));
     return result;
   }
 
+  // REVIEW 0240: new.
   private Table<?> orderedRows(SelectSelectStep<Record> select) {
     return select.from(resultRows()).limit(oneTooMany()).asTable("ordered_rows");
   }
@@ -251,14 +258,17 @@ class CubeSqlBuilder {
     return cube;
   }
 
+  // REVIEW 0240: new. One group more than allowed, to notice that there are too many.
   private static int oneTooMany() {
     return CubeSettings.MAX_GROUPS + 1;
   }
 
+  // REVIEW 0240: new, split off from toJooqSelect.
   private Table<?> resultRows() {
     return labelJoins(aggregateJoins(table(groups)));
   }
 
+  // REVIEW 0240: new, split off from toJooqSelect.
   private List<CommonTableExpression<?>> ctes(List<CommonTableExpression<?>> listTables) {
     List<CommonTableExpression<?>> ctes = new ArrayList<>(listTables);
     aggregatedTables
@@ -287,6 +297,7 @@ class CubeSqlBuilder {
     return result;
   }
 
+  // REVIEW 0240: new.
   /**
    * The list tables of a subtotal. It uses a list table of the groups as it is, or with fewer
    * columns. Partial aggregates do not add up over the rows that a dimension splits, so a list with
@@ -315,6 +326,7 @@ class CubeSqlBuilder {
     return result;
   }
 
+  // REVIEW 0240: new.
   /** Inside this CTE its own name still means the CTE of the groups. */
   private Select<Record> selectFromGroupsCte(SelectedTable list) {
     List<Field<?>> fields = columnsToFields(list.alias(), list.parent().rowKey());
@@ -322,10 +334,12 @@ class CubeSqlBuilder {
     return select(fields).from(table(list.alias())).groupBy(positionsOf(fields));
   }
 
+  // REVIEW 0240: new.
   private Set<Name> dimensionAliases(SelectedTable list) {
     return dimensionsInCte(list).stream().map(CubeColumn::alias).collect(Collectors.toSet());
   }
 
+  // REVIEW 0240: new, split off from listTableSelect.
   private List<CubeColumn> dimensionsInCte(SelectedTable list) {
     List<CubeColumn> result = new ArrayList<>(list.groupingColumns());
     if (sets != null && list != sets.listTable() && list.isOnPathTo(sets.listTable())) {
@@ -475,6 +489,7 @@ class CubeSqlBuilder {
     return result;
   }
 
+  // REVIEW 0240: new, split off from listTableCtes.
   /** The list tables below this table, with each list table after the ones that it reads. */
   private List<SelectedTable> listTablesToRead(SelectedTable table, SelectPart selectPart) {
     List<SelectedTable> result = new ArrayList<>();
@@ -490,6 +505,7 @@ class CubeSqlBuilder {
     return result;
   }
 
+  // REVIEW 0240: was listTable.
   private Table<?> listTableRows(SelectedTable list, SelectPart selectPart) {
     if (sets != null && list == sets.listTable()) {
       return selectPart.isOneSet() ? sets.linksOfOneSet() : sets.linksOfAnySet();

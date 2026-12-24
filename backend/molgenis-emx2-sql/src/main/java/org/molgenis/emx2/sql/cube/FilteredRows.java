@@ -77,6 +77,7 @@ class FilteredRows {
         : tableWithInheritanceJoin(list.parentLinkColumn().getTable());
   }
 
+  // REVIEW 0240: new.
   Collection<Name> cteAliases() {
     return cteAliases.values();
   }

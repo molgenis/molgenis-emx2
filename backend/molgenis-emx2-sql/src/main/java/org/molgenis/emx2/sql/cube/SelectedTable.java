@@ -240,6 +240,7 @@ final class SelectedTable implements SelectedField {
     return isList() && parentLinkColumn.isRefback() && parentLinkColumn.getRefBackColumn().isRef();
   }
 
+  // REVIEW 0240: was parentKeyFields. The columns of this list that hold the key of the parent.
   List<Field<?>> linkToParentFields() {
     List<Field<?>> result = new ArrayList<>();
     for (CubeColumn key : parent.rowKey) {
@@ -284,6 +285,7 @@ final class SelectedTable implements SelectedField {
     return !filter.getSubfilters().isEmpty();
   }
 
+  // REVIEW 0240: was needsInnerJoin. True when each parent row has a linked row.
   boolean isRequiredByItsParent() {
     return !parent.isBase()
         && !hasFilter()

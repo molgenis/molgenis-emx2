@@ -48,11 +48,13 @@ class CubeRunner {
     }
   }
 
+  // REVIEW 0240: same name, now for one cube in place of a list.
   /** Changes no settings, because these would stay for the rest of the transaction. */
   <T> T runInOpenTransaction(Function<Supplier<DSLContext>, T> cube) {
     return cube.apply(() -> withTimeLeft(configuration).dsl());
   }
 
+  // REVIEW 0240: same name, now for one cube in place of a list, without threads.
   <T> T run(Function<Supplier<DSLContext>, T> cube) {
     return withTimeLeft(configuration)
         .dsl()

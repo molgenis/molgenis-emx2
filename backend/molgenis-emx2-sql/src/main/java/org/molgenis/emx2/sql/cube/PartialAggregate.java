@@ -25,6 +25,7 @@ record PartialAggregate(SelectedTable table, SelectedAggregate aggregate, Name v
     };
   }
 
+  // REVIEW 0240: same name, new body: a switch over all aggregates.
   List<Field<?>> addedUpFrom(Name listTable) {
     Field<?> sum = sumFrom(listTable, aggregate.alias()).as(aggregate.alias());
     return switch (aggregate.function()) {
