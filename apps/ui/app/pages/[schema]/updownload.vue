@@ -355,8 +355,8 @@ onBeforeUnmount(() => stopMonitor?.());
           />.
         </p>
         <div v-if="visibleTables.length">
-          Export specific tables (json gives the first 1000 rows, csv and excel
-          give all rows):
+          Export specific tables (json gives the first 1000 rows, csv, excel and
+          parquet give all rows):
           <ul class="list-disc pl-6">
             <li v-for="table in visibleTables" :key="table.id">
               {{ table.label }}:
@@ -377,12 +377,19 @@ onBeforeUnmount(() => stopMonitor?.());
                 :to="`/${schema}/api/json/${table.id}`"
                 label="json"
               />
+              /
+              <Hyperlink
+                type="static"
+                :to="`/${schema}/api/parquet/${table.id}`"
+                label="parquet"
+              />
             </li>
           </ul>
         </div>
         <p>
-          Note to programmers: the GET endpoints above also accept http POST
-          requests for updates, and DELETE requests for deletions.
+          Note to programmers: the GET endpoints above, except parquet, also
+          accept http POST requests for updates, and DELETE requests for
+          deletions.
         </p>
       </div>
     </ContentBlock>
