@@ -55,6 +55,9 @@ class CubeSelection {
     }
     this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
     query.getOrderBy().keySet().forEach(this::checkOrderBy);
+    if (hasSubtotals()) {
+      checkCanHaveSubtotals(base.dimensionPaths().size());
+    }
     totalOver.forEach(base::removeDimension);
     query
         .getOrderBy()
@@ -67,23 +70,19 @@ class CubeSelection {
             });
   }
 
-  /** One list per subtotal, with the paths of its dimensions. The overall total is last. */
-  List<List<String>> dimensionsToAddTogether() {
-    if (base.fields().values().stream().noneMatch(CubeSelectedTotalOver.class::isInstance)) {
-      return List.of();
-    }
-    List<String> dimensions = base.dimensionPaths();
-    checkCanHaveSubtotals(dimensions.size());
+  boolean hasSubtotals() {
+    return base.fields().values().stream().anyMatch(CubeSelectedTotalOver.class::isInstance);
+  }
+
+  /** Every combination of one or more dimensions, by their paths. The last one has them all. */
+  List<List<String>> getDimensionCombinations() {
     List<List<String>> result = new ArrayList<>(List.of(List.of()));
-    for (String dimension : dimensions) {
-      List<List<String>> longer = new ArrayList<>();
-      for (List<String> combination : result) {
-        longer.add(combination);
+    for (String dimension : base.dimensionPaths().reversed()) {
+      for (List<String> combination : List.copyOf(result)) {
         List<String> withDimension = new ArrayList<>(combination);
-        withDimension.add(dimension);
-        longer.add(withDimension);
+        withDimension.addFirst(dimension);
+        result.add(withDimension);
       }
-      result = longer;
     }
     return result.subList(1, result.size());
   }

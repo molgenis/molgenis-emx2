@@ -54,10 +54,12 @@ public class Cube extends QueryBean {
 
   /** The groups first, then each subtotal, with the overall total last. */
   private List<CubeSelection> createGroupsAndSubtotalSelections() {
-    CubeSelection groups = new CubeSelection(table, this, List.of());
-    List<CubeSelection> result = new ArrayList<>(List.of(groups));
-    for (List<String> totalOver : groups.dimensionsToAddTogether()) {
-      result.add(new CubeSelection(table, this, totalOver));
+    CubeSelection groupSelection = new CubeSelection(table, this, List.of());
+    List<CubeSelection> result = new ArrayList<>(List.of(groupSelection));
+    if (groupSelection.hasSubtotals()) {
+      for (List<String> totalOver : groupSelection.getDimensionCombinations()) {
+        result.add(new CubeSelection(table, this, totalOver));
+      }
     }
     return result;
   }
