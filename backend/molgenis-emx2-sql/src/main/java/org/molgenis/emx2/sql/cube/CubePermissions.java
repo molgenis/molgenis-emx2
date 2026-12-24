@@ -96,26 +96,42 @@ public class CubePermissions {
     return getRefusalToView(link.getTable());
   }
 
-  static void checkFilterPermitted(TableMetadata table, Filter filter) {
+  static void checkFilterPermitted(TableMetadata table, boolean isBase, Filter filter) {
     for (Filter part : filter.getSubfilters()) {
       if (part.getOperator() == Operator.AND || part.getOperator() == Operator.OR) {
-        checkFilterPermitted(table, part);
+        checkFilterPermitted(table, isBase, part);
       } else if (isColumnFilter(part)) {
-        checkFilterColumnPermitted(table, part);
+        checkFilterColumnPermitted(table, isBase, part);
       } else {
-        checkViewPermitted(table);
+        checkSearchPermitted(table);
       }
     }
   }
 
-  /** False for a filter on the whole row: a text search, or an operator in place of a column. */
-  private static boolean isColumnFilter(Filter part) {
-    boolean isOperatorOnRow =
-        part.getOperator() != null && part.getOperator().getName().equals(part.getColumn());
-    return !isOperatorOnRow && !TEXT_SEARCH_COLUMN_NAME.equals(part.getColumn());
+  /** A text search also reads the tables that this table inherits from. */
+  static void checkSearchPermitted(TableMetadata table) {
+    for (TableMetadata searched = table;
+        searched != null;
+        searched = searched.getInheritedTable()) {
+      checkViewPermitted(searched);
+    }
   }
 
-  private static void checkFilterColumnPermitted(TableMetadata table, Filter part) {
+  /**
+   * False for a filter on the whole row: an operator in place of a column, or a text search, which
+   * ignores the column it is under.
+   */
+  private static boolean isColumnFilter(Filter part) {
+    Operator operator = part.getOperator();
+    boolean isOperatorOnRow = operator != null && operator.getName().equals(part.getColumn());
+    boolean isTextSearch =
+        operator == Operator.TEXT_SEARCH
+            || operator == Operator.TRIGRAM_SEARCH
+            || TEXT_SEARCH_COLUMN_NAME.equals(part.getColumn());
+    return !isOperatorOnRow && !isTextSearch;
+  }
+
+  private static void checkFilterColumnPermitted(TableMetadata table, boolean isBase, Filter part) {
     Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
     if (column == null) {
       throw new MolgenisException(
@@ -128,6 +144,9 @@ public class CubePermissions {
           "Filter '%s' of table '%s' cannot hold a nested filter. Only a link without an operator can"
               .formatted(part.getColumn(), table.getTableName()));
     }
+    if (!isBase) {
+      checkViewPermitted(column.getTable());
+    }
     if (!canView(column.getTable())) {
       checkCountPermitted(column.getTable());
       if (column.isReference()) {
@@ -139,7 +158,7 @@ public class CubePermissions {
       }
     }
     if (isNested) {
-      checkFilterPermitted(column.getRefTable(), part);
+      checkFilterPermitted(column.getRefTable(), false, part);
     }
   }
 

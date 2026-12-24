@@ -457,6 +457,11 @@ class SqlCubeQueryTest {
     assertTrue(refused.startsWith(REFUSED) && refused.contains("Person"), refused);
     assertFalse(jsonAs(VIEWER_USER, CHILD, "Employee", onId).startsWith(REFUSED));
 
+    UnaryOperator<Query> search = q -> q.select(s(COUNT)).search("e14");
+    refused = jsonAs(MIXED_USER, CHILD, "Employee", search);
+    assertTrue(refused.startsWith(REFUSED) && refused.contains("Person"), refused);
+    assertTrue(jsonAs(VIEWER_USER, CHILD, "Employee", search).contains("\"_count\":1"));
+
     UnaryOperator<Query> sex = q -> q.select(s(COUNT), s(SEX));
     assertEquals(
         jsonAs(VIEWER_USER, CHILD, "Employee", sex), jsonAs(MIXED_USER, CHILD, "Employee", sex));

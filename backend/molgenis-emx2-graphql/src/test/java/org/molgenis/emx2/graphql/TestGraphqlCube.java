@@ -1737,7 +1737,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aFilterOnATableAtCount_takesItsEnum_andOffersNoLabelOfThatTable() throws IOException {
+  void aFilterOnATableAtCount_isRefused_alsoOnItsEnum() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
@@ -1745,19 +1745,13 @@ class TestGraphqlCube {
               graphql,
               "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){animal{id} _count}}",
               "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}",
+              "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){_count}}",
               "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}");
-          Map<String, Integer> visitsPerFilter =
-              Map.of(
-                  "{animal:{kind:{equals:\"cat\"}}}", 6,
-                  "{reason:{like:\"reason-cat1\"}}", 2);
-          for (Map.Entry<String, Integer> entry : visitsPerFilter.entrySet()) {
-            assertEquals(
-                entry.getValue(),
-                execute(graphql, "{Visits_cube(filter:" + entry.getKey() + "){_count}}")
-                    .at("/Visits_cube/0/_count")
-                    .asInt(),
-                entry.getKey());
-          }
+          assertEquals(
+              2,
+              execute(graphql, "{Visits_cube(filter:{reason:{like:\"reason-cat1\"}}){_count}}")
+                  .at("/Visits_cube/0/_count")
+                  .asInt());
         });
   }
 
@@ -2060,11 +2054,7 @@ class TestGraphqlCube {
             assertEquals(
                 List.of(), dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, link)));
           }
-          assertEquals(
-              2,
-              execute(graphql, "{Things_cube(filter:{beast:{kind:{equals:\"cat\"}}}){_count}}")
-                  .at("/Things_cube/0/_count")
-                  .asInt());
+          assertRefused(graphql, "{Things_cube(filter:{beast:{kind:{equals:\"cat\"}}}){_count}}");
         });
   }
 

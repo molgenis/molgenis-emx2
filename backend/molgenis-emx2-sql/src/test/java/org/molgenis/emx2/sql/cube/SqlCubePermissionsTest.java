@@ -11,6 +11,7 @@ import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.FilterBean.f;
+import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
@@ -25,7 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
@@ -209,14 +212,45 @@ class SqlCubePermissionsTest {
     assertThrows(MolgenisException.class, () -> cubeAs(role, q -> q.select(s(COUNT)).search("f1")));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE})
+  void aTextSearchUnderAColumn_searchesTheWholeRow_andNeedsViewerOnItsTable(String role) {
+    for (Operator search : List.of(Operator.TEXT_SEARCH, Operator.TRIGRAM_SEARCH)) {
+      Filter underSex = f(SEX, search, "m2");
+      assertEquals("[{_count:1}]", cubeAs(VIEWER_ROLE, q -> q.select(s(COUNT)).where(underSex)));
+      assertFilterRefused(role, PATIENTS, underSex);
+      assertFilterRefused(role, PATIENTS, or(f(SEX, EQUALS, "male"), underSex));
+      assertFilterRefused(
+          role + PATIENTS + REGIONS, "Visits", f("visits", f("urgent", search, "v1")));
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE})
+  void aFilterOnALinkedTable_needsViewerThere_alsoOnAnEnumOrABoolean(String role) {
+    Filter urgent = f("urgent", EQUALS, true);
+    assertEquals(
+        "[{_count:1}]", cubeAs(VIEWER_ROLE, q -> q.select(s(COUNT)).where(f("visits", urgent))));
+    String seesPatients = role + PATIENTS + REGIONS;
+    assertFilterRefused(seesPatients, "Visits", f("visits", urgent));
+    assertRefused(seesPatients, "Visits", s(COUNT), s("visits", s(COUNT)).where(urgent));
+  }
+
   @Test
   void range_getsNoCube() {
     assertRefused("Range", PATIENTS, s(COUNT));
   }
 
   private static void assertRefused(String user, String table, SelectColumn... columns) {
-    MolgenisException exception =
-        assertThrows(MolgenisException.class, () -> cubeAs(user, columns));
+    assertRefused(user, table, q -> q.select(columns));
+  }
+
+  private static void assertFilterRefused(String user, String table, Filter filter) {
+    assertRefused(user, table, q -> q.select(s(COUNT)).where(filter));
+  }
+
+  private static void assertRefused(String user, String table, UnaryOperator<Query> shape) {
+    MolgenisException exception = assertThrows(MolgenisException.class, () -> cubeAs(user, shape));
     assertTrue(exception.getMessage().contains("'" + table + "'"), exception.getMessage());
   }
 

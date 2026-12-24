@@ -5,6 +5,7 @@ import static org.jooq.impl.DSL.field;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkCountPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkFilterPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkSearchPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkSelectPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewPermitted;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
@@ -56,7 +57,7 @@ class CubeSelection {
     this.query = requireNonNull(query);
     this.totalOver = requireNonNull(totalOver);
     if (query.getSearchTerms().length > 0) {
-      checkViewPermitted(table);
+      checkSearchPermitted(table);
     }
     this.base = toSelectedTable(null, null, table, query.getSelect(), query.getFilter());
     query.getOrderBy().keySet().forEach(this::checkOrderBy);
@@ -142,7 +143,7 @@ class CubeSelection {
       Filter filter) {
     checkCountPermitted(metadata);
     checkHasPrimaryKey(metadata);
-    checkFilterPermitted(metadata, filter);
+    checkFilterPermitted(metadata, parent == null, filter);
     SelectedTable table =
         new SelectedTable(
             tableAliases.makeUniqueAlias(pathNameForTable(parent, metadata, select)),

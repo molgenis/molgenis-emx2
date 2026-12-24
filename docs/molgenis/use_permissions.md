@@ -80,7 +80,10 @@ Notes:
   does a count of its rows.
 * A filter on a cube checks your role on the table that holds the filtered column. If you have
   **count** or **aggregator** and not **viewer** there, a filter on a ref, ref_array or refback also needs **viewer** on
-  the table it points to. A filter that your role does not allow returns an error.
+  the table it points to. A filter on a column of a linked table always needs **viewer** on that linked table, and a text
+  search needs it on the table it searches. A filter that your role does not allow returns an error.
+* An **aggregator** sees counts rounded up to tens, but zero stays 0. With a filter that selects one row, a count of 0 or 10
+  tells whether that row matches. Do not give **count** or **aggregator** on small tables with data that must stay private.
 
 ## Custom roles
 
