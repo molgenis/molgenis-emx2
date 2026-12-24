@@ -16,7 +16,6 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.QueryBean;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
-import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.slf4j.Logger;
@@ -81,12 +80,11 @@ public class Cube extends QueryBean {
   private List<Map<String, Object>> fetchJsonRows(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
-    CubeSqlStatementBuilder builder =
-        new CubeSqlStatementBuilder(createSqlBuilders(selections, jooq));
+    CubeSqlStatementBuilder builder = new CubeSqlStatementBuilder(table, selections, jooq);
     if (!isInOpenTransaction() && !builder.hasLinkSets()) {
       jooq.get().execute("set local enable_nestloop = off");
     }
-    Select<Record> statement = builder.toJooqSelect(table.getJooq());
+    Select<Record> statement = builder.toJooqSelect();
     List<Record> rows = jooq.get().fetch(statement);
     CubeSettings.checkNumberOfGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
@@ -104,31 +102,9 @@ public class Cube extends QueryBean {
     return result;
   }
 
-  private List<CubeSqlBuilder> createSqlBuilders(
-      List<CubeSelection> selections, Supplier<DSLContext> jooq) {
-    SqlQuery filters =
-        new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), jooq);
-    CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selections.getFirst(), filters);
-    List<CubeSqlBuilder> builders = new ArrayList<>();
-    for (CubeSelection selection : selections) {
-      CubeSqlPlan plan = new CubeSqlPlan(selection, filteredRows.cteAliases());
-      CubeSqlBuilder builder = new CubeSqlBuilder(plan, filteredRows);
-      if (plan.linkSets() != null && !areLinkSetsShared(builder, jooq)) {
-        builder = new CubeSqlBuilder(plan.withoutLinkSets(), filteredRows);
-      }
-      builders.add(builder);
-    }
-    return builders;
-  }
-
-  private boolean areLinkSetsShared(CubeSqlBuilder builder, Supplier<DSLContext> jooq) {
-    return jooq.get().fetchSingle(builder.toSelectWhetherSetsAreShared(table.getJooq())).value1();
-  }
-
   Select<Record> toJooqSelect() {
     List<CubeSelection> selections = createGroupsAndSubtotalSelections();
-    return new CubeSqlStatementBuilder(createSqlBuilders(selections, table::getJooq))
-        .toJooqSelect(table.getJooq());
+    return new CubeSqlStatementBuilder(table, selections, table::getJooq).toJooqSelect();
   }
 
   private boolean isInOpenTransaction() {

@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Name;
@@ -24,6 +25,9 @@ import org.jooq.SelectQuery;
 import org.jooq.SelectSelectStep;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
+import org.molgenis.emx2.sql.SqlQuery;
+import org.molgenis.emx2.sql.SqlSchemaMetadata;
+import org.molgenis.emx2.sql.SqlTableMetadata;
 
 /**
  * One statement for the groups and their subtotals, so that PostgreSQL reads the rows once. The
@@ -37,12 +41,42 @@ class CubeSqlStatementBuilder {
   /** One group more than allowed, to notice that there are too many. */
   private static final int ONE_TOO_MANY = CubeSettings.MAX_GROUPS + 1;
 
+  private final DSLContext jooq;
   private final CubeSqlBuilder groups;
   private final List<CubeSqlBuilder> subtotals;
 
-  CubeSqlStatementBuilder(List<CubeSqlBuilder> groupsAndSubtotals) {
-    this.groups = groupsAndSubtotals.getFirst();
-    this.subtotals = groupsAndSubtotals.subList(1, groupsAndSubtotals.size());
+  /** Runs small queries for the filters and the link sets, within the time limit of the cube. */
+  CubeSqlStatementBuilder(
+      SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
+    this.jooq = table.getJooq();
+    List<CubeSqlBuilder> builders = createSqlBuilders(table, selections, limitedJooq);
+    this.groups = builders.getFirst();
+    this.subtotals = builders.subList(1, builders.size());
+  }
+
+  private static List<CubeSqlBuilder> createSqlBuilders(
+      SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
+    SqlQuery filters =
+        new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), limitedJooq);
+    CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selections.getFirst(), filters);
+    List<CubeSqlBuilder> result = new ArrayList<>();
+    for (CubeSelection selection : selections) {
+      CubeSqlPlan plan = new CubeSqlPlan(selection, filteredRows.cteAliases());
+      CubeSqlBuilder builder = new CubeSqlBuilder(plan, filteredRows);
+      if (plan.linkSets() != null && !areLinkSetsShared(builder, table, limitedJooq)) {
+        builder = new CubeSqlBuilder(plan.withoutLinkSets(), filteredRows);
+      }
+      result.add(builder);
+    }
+    return result;
+  }
+
+  private static boolean areLinkSetsShared(
+      CubeSqlBuilder builder, SqlTableMetadata table, Supplier<DSLContext> limitedJooq) {
+    return limitedJooq
+        .get()
+        .fetchSingle(builder.toSelectWhetherSetsAreShared(table.getJooq()))
+        .value1();
   }
 
   /** The lookup per link set is a nested loop, so PostgreSQL must be free to use one. */
@@ -51,11 +85,11 @@ class CubeSqlStatementBuilder {
         || subtotals.stream().anyMatch(subtotal -> subtotal.plan().linkSets() != null);
   }
 
-  Select<Record> toJooqSelect(DSLContext jooq) {
-    return subtotals.isEmpty() ? selectGroups(jooq) : selectGroupsAndSubtotals(jooq);
+  Select<Record> toJooqSelect() {
+    return subtotals.isEmpty() ? selectGroups() : selectGroupsAndSubtotals();
   }
 
-  private Select<Record> selectGroups(DSLContext jooq) {
+  private Select<Record> selectGroups() {
     SelectQuery<Record> result =
         groups
             .withCtes(jooq)
@@ -72,7 +106,7 @@ class CubeSqlStatementBuilder {
     return result;
   }
 
-  private Select<Record> selectGroupsAndSubtotals(DSLContext jooq) {
+  private Select<Record> selectGroupsAndSubtotals() {
     Set<String> columns = new LinkedHashSet<>(columnNames(groups));
     subtotals.forEach(subtotal -> columns.addAll(columnNames(subtotal)));
     // the groups come first and give each column its type. They lack only columns "has_..."
