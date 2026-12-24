@@ -59,12 +59,12 @@ public class Cube extends QueryBean {
     if (!isInOpenTransaction() && builders.stream().noneMatch(CubeSqlBuilder::hasLinkSets)) {
       jooq.get().execute("set local enable_nestloop = off");
     }
-    Select<Record> statement = toJooqSelect(builders);
+    Select<Record> statement = new CubeSqlStatement(builders).toJooqSelect(table.getJooq());
     List<Record> rows = jooq.get().fetch(statement);
     CubeSettings.checkNumberOfGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
     for (Record row : rows) {
-      int selectionNumber = row.get(CubeSqlBuilder.SELECTION_NUMBER, Integer.class);
+      int selectionNumber = row.get(CubeSqlStatement.SELECTION_NUMBER, Integer.class);
       CubeSelection selection = selections.get(selectionNumber);
       result.add(CubeJson.groupToJson(selection.base(), row));
     }
@@ -97,12 +97,10 @@ public class Cube extends QueryBean {
     return jooq.get().fetchSingle(builder.toSelectWhetherSetsAreShared(table.getJooq())).value1();
   }
 
-  private Select<Record> toJooqSelect(List<CubeSqlBuilder> builders) {
-    return builders.getFirst().toJooqSelect(table.getJooq(), builders.subList(1, builders.size()));
-  }
-
   Select<Record> toJooqSelect() {
-    return toJooqSelect(sqlBuilders(CubeSelection.groupsAndSubtotals(table, this), table::getJooq));
+    List<CubeSelection> selections = CubeSelection.groupsAndSubtotals(table, this);
+    return new CubeSqlStatement(sqlBuilders(selections, table::getJooq))
+        .toJooqSelect(table.getJooq());
   }
 
   private boolean isInOpenTransaction() {

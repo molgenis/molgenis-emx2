@@ -14,8 +14,6 @@ import static org.jooq.impl.DSL.lateral;
 import static org.jooq.impl.DSL.list;
 import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.noCondition;
-import static org.jooq.impl.DSL.orderBy;
-import static org.jooq.impl.DSL.rowNumber;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.table;
 import static org.jooq.impl.DSL.trueCondition;
@@ -28,7 +26,6 @@ import static org.molgenis.emx2.sql.cube.CubeColumn.fieldsIn;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,22 +40,16 @@ import org.jooq.Name;
 import org.jooq.Record;
 import org.jooq.Record1;
 import org.jooq.Select;
-import org.jooq.SelectOrderByStep;
-import org.jooq.SelectQuery;
-import org.jooq.SelectSelectStep;
 import org.jooq.SortField;
 import org.jooq.Table;
 import org.jooq.WithStep;
-import org.jooq.impl.DSL;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Reference;
 
+/** Writes the parts of the SQL for one selection: the groups, or one subtotal. */
 class CubeSqlBuilder {
-
-  static final String SELECTION_NUMBER = "_selection";
-  private static final String POSITION = "_position";
 
   private final CubeSelection selection;
   private final CubeSelectedTable base;
@@ -129,7 +120,7 @@ class CubeSqlBuilder {
 
   @Nullable
   private CubeSqlLinkSets linkSets() {
-    CubeSelectedTable list = CubeSqlLinkSets.firstListBehindARef(base);
+    CubeSelectedTable list = CubeSqlLinkSets.findFirstListBehindRef(base);
     if (list == null || !aggregatedTables.isEmpty()) {
       return null;
     }
@@ -176,91 +167,31 @@ class CubeSqlBuilder {
     return with(jooq, listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
   }
 
-  /**
-   * One statement for the groups and their subtotals, so that PostgreSQL reads the rows once. The
-   * column {@link #SELECTION_NUMBER} is 0 for the groups, and then counts the subtotals.
-   */
-  Select<Record> toJooqSelect(DSLContext jooq, List<CubeSqlBuilder> subtotals) {
-    if (subtotals.isEmpty()) {
-      return toJooqSelect(jooq);
-    }
-    Set<String> columns = new LinkedHashSet<>(resultColumns());
-    subtotals.forEach(subtotal -> columns.addAll(subtotal.resultColumns()));
-    // the groups come first and give each column its type. They lack only columns "has_..."
-    SelectOrderByStep<Record> result =
-        with(jooq, ctes(listTableCtes()))
-            .select(numberedFields(0, columns, field("cast(null as boolean)")))
-            .from(orderedRows(select(orderedFields())));
-    for (int i = 0; i < subtotals.size(); i++) {
-      CubeSqlBuilder subtotal = subtotals.get(i);
-      SelectSelectStep<Record> ownRows =
-          DSL.with(subtotal.ctes(subtotal.listTableCtesFrom(this)))
-              .select(subtotal.orderedFields());
-      result =
-          result.unionAll(
-              select(subtotal.numberedFields(i + 1, columns, field("null")))
-                  .from(subtotal.orderedRows(ownRows)));
-    }
-    return result.orderBy(field(name(SELECTION_NUMBER)), field(name(POSITION))).limit(oneTooMany());
+  CubeSelection selection() {
+    return selection;
   }
 
-  // REVIEW 0240: new.
-  private Set<String> resultColumns() {
-    return resultFields().stream()
-        .map(Field::getName)
-        .collect(Collectors.toCollection(LinkedHashSet::new));
+  WithStep withCtes(DSLContext jooq) {
+    return with(jooq, ctes(listTableCtes()));
   }
 
-  // REVIEW 0240: new. The outer select: the number of the selection, and each column or an empty
-  // one.
-  private List<Field<?>> numberedFields(int number, Set<String> columns, Field<?> empty) {
-    Set<String> own = resultColumns();
-    List<Field<?>> result = new ArrayList<>();
-    result.add(inline(number).as(SELECTION_NUMBER));
-    result.add(field(name(POSITION)));
-    columns.forEach(
-        column -> result.add(own.contains(column) ? field(name(column)) : empty.as(column)));
+  /** A subtotal reads the list tables of the groups where it can. */
+  List<CommonTableExpression<?>> ctesOfSubtotal(Map<Name, Set<Name>> dimensionsInGroups) {
+    return ctes(listTableCtesOfSubtotal(dimensionsInGroups));
+  }
+
+  /** The aliases of the dimensions in the CTE of each list table. */
+  Map<Name, Set<Name>> dimensionsPerListTable() {
+    Map<Name, Set<Name>> result = new LinkedHashMap<>();
+    listTablesToRead(base, SelectPart.GROUPS)
+        .forEach(list -> result.put(list.alias(), dimensionAliases(list)));
     return result;
   }
 
-  // REVIEW 0240: new. The inner select: the result, with the position of each row.
-  private List<Field<?>> orderedFields() {
-    List<Field<?>> result = new ArrayList<>(resultFields());
-    result.add(rowNumber().over(orderBy(orderFields())).as(POSITION));
-    return result;
-  }
-
-  // REVIEW 0240: new.
-  private Table<?> orderedRows(SelectSelectStep<Record> select) {
-    return select.from(resultRows()).asTable("ordered_rows");
-  }
-
-  private Select<Record> toJooqSelect(DSLContext jooq) {
-    SelectQuery<Record> cube =
-        with(jooq, ctes(listTableCtes()))
-            .select(resultFields())
-            .select(inline(0).as(SELECTION_NUMBER))
-            .from(resultRows())
-            .orderBy(orderFields())
-            .getQuery();
-    cube.addLimit(selection.limit() > 0 ? Math.min(selection.limit(), oneTooMany()) : oneTooMany());
-    if (selection.offset() > 0) {
-      cube.addOffset(selection.offset());
-    }
-    return cube;
-  }
-
-  // REVIEW 0240: new. One group more than allowed, to notice that there are too many.
-  private static int oneTooMany() {
-    return CubeSettings.MAX_GROUPS + 1;
-  }
-
-  // REVIEW 0240: new, split off from toJooqSelect.
-  private Table<?> resultRows() {
+  Table<?> resultRows() {
     return labelJoins(aggregateJoins(table(groups)));
   }
 
-  // REVIEW 0240: new, split off from toJooqSelect.
   private List<CommonTableExpression<?>> ctes(List<CommonTableExpression<?>> listTables) {
     List<CommonTableExpression<?>> ctes = new ArrayList<>(listTables);
     aggregatedTables
@@ -289,20 +220,16 @@ class CubeSqlBuilder {
     return result;
   }
 
-  // REVIEW 0240: new.
   /**
    * The list tables of a subtotal. It uses a list table of the groups as it is, or with fewer
    * columns. Partial aggregates do not add up over the rows that a dimension splits, so a list with
    * those gets its own CTE.
    */
-  private List<CommonTableExpression<?>> listTableCtesFrom(CubeSqlBuilder groupsCube) {
-    Map<Name, Set<Name>> columnsInGroups = new LinkedHashMap<>();
-    groupsCube
-        .listTablesToRead(groupsCube.base, SelectPart.GROUPS)
-        .forEach(list -> columnsInGroups.put(list.alias(), groupsCube.dimensionAliases(list)));
+  private List<CommonTableExpression<?>> listTableCtesOfSubtotal(
+      Map<Name, Set<Name>> dimensionsInGroups) {
     List<CommonTableExpression<?>> result = new ArrayList<>();
     for (CubeSelectedTable list : listTablesToRead(base, SelectPart.GROUPS)) {
-      Set<Name> available = columnsInGroups.get(list.alias());
+      Set<Name> available = dimensionsInGroups.get(list.alias());
       if (available.equals(dimensionAliases(list))) {
         continue;
       }
@@ -318,7 +245,6 @@ class CubeSqlBuilder {
     return result;
   }
 
-  // REVIEW 0240: new.
   /** Inside this CTE its own name still means the CTE of the groups. */
   private Select<Record> selectFromGroupsCte(CubeSelectedTable list) {
     List<Field<?>> fields = fieldsIn(list.alias(), list.parent().rowKey());
@@ -326,12 +252,10 @@ class CubeSqlBuilder {
     return select(fields).from(table(list.alias())).groupBy(positionsOf(fields));
   }
 
-  // REVIEW 0240: new.
   private Set<Name> dimensionAliases(CubeSelectedTable list) {
     return dimensionsInCte(list).stream().map(CubeColumn::alias).collect(Collectors.toSet());
   }
 
-  // REVIEW 0240: new, split off from listTableSelect.
   private List<CubeColumn> dimensionsInCte(CubeSelectedTable list) {
     List<CubeColumn> result = new ArrayList<>(list.groupingColumns());
     if (sets != null && list != sets.listTable() && list.isOnPathTo(sets.listTable())) {
@@ -390,7 +314,7 @@ class CubeSqlBuilder {
       fields.add(aggregateField(aggregate, column));
     }
     for (CubeSqlPartialAggregate partial : partialAggregates) {
-      fields.add(partial.totalFrom(base.findFirstListTableOnPathTo(partial.table()).alias()));
+      fields.add(partial.totalFromList(base.findFirstListTableOnPathTo(partial.table()).alias()));
     }
     if (fields.isEmpty()) {
       fields.add(count());
@@ -488,7 +412,6 @@ class CubeSqlBuilder {
     return result;
   }
 
-  // REVIEW 0240: new, split off from listTableCtes.
   /** The list tables below this table, with each list table after the ones that it reads. */
   private List<CubeSelectedTable> listTablesToRead(CubeSelectedTable table, SelectPart selectPart) {
     List<CubeSelectedTable> result = new ArrayList<>();
@@ -504,7 +427,6 @@ class CubeSqlBuilder {
     return result;
   }
 
-  // REVIEW 0240: was listTable.
   private Table<?> listTableRows(CubeSelectedTable list, SelectPart selectPart) {
     if (sets != null && list == sets.listTable()) {
       return selectPart.isOneSet() ? sets.linksOfOneSet() : sets.linksOfAnySet();
@@ -537,7 +459,8 @@ class CubeSqlBuilder {
     List<Field<?>> positions = positionsOf(fields);
     for (CubeSqlPartialAggregate partial : partials) {
       CubeSelectedTable listBelow = list.findFirstListTableOnPathTo(partial.table());
-      fields.addAll(listBelow == null ? partial.ofRows() : partial.addedUpFrom(listBelow.alias()));
+      fields.addAll(
+          listBelow == null ? partial.fromRows() : partial.fromListBelow(listBelow.alias()));
     }
     return select(fields).from(rows).groupBy(positions);
   }
@@ -577,7 +500,7 @@ class CubeSqlBuilder {
           elementOf(reference, list.parentLinkColumn(), column)
               .as(name(reference.getReferencedColumnName())));
     }
-    return select(fields).from(filteredRows.parentRowsOf(list)).asTable(elements);
+    return select(fields).from(filteredRows.parentRowsToUnpack(list)).asTable(elements);
   }
 
   private static Field<?> elementOf(Reference reference, Column column, Field<?> field) {
@@ -653,7 +576,7 @@ class CubeSqlBuilder {
     return result;
   }
 
-  private List<Field<?>> resultFields() {
+  List<Field<?>> resultFields() {
     List<Field<?>> result = new ArrayList<>(fieldsIn(groups, base.groupingColumns()));
     base.aggregates()
         .forEach(
@@ -697,7 +620,7 @@ class CubeSqlBuilder {
     }
   }
 
-  private List<SortField<?>> orderFields() {
+  List<SortField<?>> orderFields() {
     List<SortField<?>> result = new ArrayList<>();
     selection.orderBy().forEach((field, order) -> result.add(sorted(orderField(field), order)));
     for (CubeColumn column : base.groupingColumns()) {

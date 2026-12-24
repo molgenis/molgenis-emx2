@@ -16,7 +16,7 @@ import org.jooq.Name;
 record CubeSqlPartialAggregate(
     CubeSelectedTable table, CubeSelectedAggregate aggregate, Name valueCountAlias) {
 
-  List<Field<?>> ofRows() {
+  List<Field<?>> fromRows() {
     return switch (aggregate.function()) {
       case COUNT, EXISTS, RANGE -> List.of(count().as(aggregate.alias()));
       case SUM -> List.of(sum(aggregate.column().sourceField()).as(aggregate.alias()));
@@ -29,8 +29,7 @@ record CubeSqlPartialAggregate(
     };
   }
 
-  // REVIEW 0240: same name, new body: a switch over all aggregates.
-  List<Field<?>> addedUpFrom(Name listTable) {
+  List<Field<?>> fromListBelow(Name listTable) {
     Field<?> combined = combinedFrom(listTable).as(aggregate.alias());
     return switch (aggregate.function()) {
       case COUNT, EXISTS, RANGE, SUM, MIN, MAX -> List.of(combined);
@@ -38,7 +37,7 @@ record CubeSqlPartialAggregate(
     };
   }
 
-  Field<?> totalFrom(Name listTable) {
+  Field<?> totalFromList(Name listTable) {
     Field<?> combined = combinedFrom(listTable);
     Field<?> total =
         switch (aggregate.function()) {

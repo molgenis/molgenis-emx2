@@ -77,13 +77,12 @@ class CubeSqlFilteredRows {
   }
 
   /** The rows with the arrays that this list unpacks. */
-  Table<?> parentRowsOf(CubeSelectedTable list) {
+  Table<?> parentRowsToUnpack(CubeSelectedTable list) {
     return cteAliases.containsKey(list.parent().alias())
         ? table(cteAliases.get(list.parent().alias()))
         : tableWithInheritanceJoin(list.parentLinkColumn().getTable());
   }
 
-  // REVIEW 0240: new.
   Collection<Name> cteAliases() {
     return cteAliases.values();
   }

@@ -236,10 +236,10 @@ class CubeSelection {
       case "_exists" -> table.rowCount(EXISTS);
       case "_count" -> toSelectedCount(table, COUNT);
       case "_range" -> toSelectedCount(table, RANGE);
-      case "_sum" -> toSelectedNumberAggregates(table, SUM, select);
-      case "_avg" -> toSelectedNumberAggregates(table, AVG, select);
-      case "_min" -> toSelectedNumberAggregates(table, MIN, select);
-      case "_max" -> toSelectedNumberAggregates(table, MAX, select);
+      case "_sum" -> toSelectedColumnAggregate(table, SUM, select);
+      case "_avg" -> toSelectedColumnAggregate(table, AVG, select);
+      case "_min" -> toSelectedColumnAggregate(table, MIN, select);
+      case "_max" -> toSelectedColumnAggregate(table, MAX, select);
       default -> columnToSelectedField(table, select);
     };
   }
@@ -250,7 +250,7 @@ class CubeSelection {
     return table.rowCount(function);
   }
 
-  private CubeSelectedNumberAggregates toSelectedNumberAggregates(
+  private CubeSelectedColumnAggregate toSelectedColumnAggregate(
       CubeSelectedTable table, CubeAggregateFunction function, SelectColumn select) {
     Map<String, CubeSelectedAggregate> result = new LinkedHashMap<>();
     for (SelectColumn selected : select.getSubselect()) {
@@ -268,7 +268,7 @@ class CubeSelection {
           jsonFieldName(table.metadata(), selected),
           new CubeSelectedAggregate(alias, function, number, alias));
     }
-    return new CubeSelectedNumberAggregates(result);
+    return new CubeSelectedColumnAggregate(result);
   }
 
   private CubeSelected columnToSelectedField(CubeSelectedTable table, SelectColumn select) {
@@ -356,7 +356,7 @@ class CubeSelection {
     CubeSelected field = fieldAt(path);
     if (field == null
         || field instanceof CubeSelectedTable
-        || field instanceof CubeSelectedNumberAggregates
+        || field instanceof CubeSelectedColumnAggregate
         || field instanceof CubeSelectedTotalOver) {
       throw new MolgenisException(
           "orderby '" + path + "' is not a count, dimension or label that the cube selects");

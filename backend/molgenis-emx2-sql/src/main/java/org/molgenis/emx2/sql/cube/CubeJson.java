@@ -36,7 +36,7 @@ class CubeJson {
       case CubeSelectedDimension dimension -> dimensionToJson(dimension, group);
       case CubeSelectedLabel label -> labelToJson(group.get(label.column().alias(), JSONB.class));
       case CubeSelectedAggregate aggregate -> aggregateToJson(aggregate, group);
-      case CubeSelectedNumberAggregates numbers ->
+      case CubeSelectedColumnAggregate numbers ->
           fieldsToJson(numbers.aggregatesByJsonFieldName(), group);
       case CubeSelectedTotalOver totalOver ->
           totalOver.dimensions().isEmpty() ? null : totalOver.dimensions();

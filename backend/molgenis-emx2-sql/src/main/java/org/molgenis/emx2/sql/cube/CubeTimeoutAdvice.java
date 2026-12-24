@@ -121,7 +121,7 @@ class CubeTimeoutAdvice {
     if (!list.labelKey().isEmpty()) {
       return Set.of();
     }
-    CubeSelectedTable listBehindARef = CubeSqlLinkSets.firstListBehindARef(base);
+    CubeSelectedTable listBehindARef = CubeSqlLinkSets.findFirstListBehindRef(base);
     LinkedHashSet<String> result = new LinkedHashSet<>();
     for (CubeSelected field : list.fields().values()) {
       if (field instanceof CubeSelectedDimension dimension) {

@@ -274,7 +274,7 @@ final class CubeSelectedTable implements CubeSelected {
     for (CubeSelected field : fields.values()) {
       if (field instanceof CubeSelectedAggregate aggregate) {
         result.put(aggregate.alias(), aggregate);
-      } else if (field instanceof CubeSelectedNumberAggregates numbers) {
+      } else if (field instanceof CubeSelectedColumnAggregate numbers) {
         numbers
             .aggregatesByJsonFieldName()
             .values()
