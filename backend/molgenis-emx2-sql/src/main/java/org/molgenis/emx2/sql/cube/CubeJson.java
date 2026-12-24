@@ -21,9 +21,9 @@ class CubeJson {
     return fieldsToJson(base.fields(), group);
   }
 
-  static String toJson(String field, List<Map<String, Object>> groups) {
+  static String toJson(String field, List<Map<String, Object>> rows) {
     try {
-      return MAPPER.writeValueAsString(Map.of(field, groups));
+      return MAPPER.writeValueAsString(Map.of(field, rows));
     } catch (JsonProcessingException e) {
       throw new MolgenisException("Cannot write the answer of the cube", e);
     }
