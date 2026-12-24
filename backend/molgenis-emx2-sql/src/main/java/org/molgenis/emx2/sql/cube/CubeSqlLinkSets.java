@@ -30,7 +30,7 @@ record CubeSqlLinkSets(
 
   @Nullable
   static CubeSelectedTable firstListBehindARef(CubeSelectedTable base) {
-    return base.withLinkedTables().stream()
+    return base.withAllLinkedTables().stream()
         .filter(CubeSelectedTable::isList)
         .filter(table -> !table.parent().isBase() && !table.parent().isList())
         .findFirst()

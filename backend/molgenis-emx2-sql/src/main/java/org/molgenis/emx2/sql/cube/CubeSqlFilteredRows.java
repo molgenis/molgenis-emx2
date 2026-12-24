@@ -12,8 +12,10 @@ import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jooq.CommonTableExpression;
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -21,6 +23,8 @@ import org.jooq.Name;
 import org.jooq.Record;
 import org.jooq.Select;
 import org.jooq.Table;
+import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlTableMetadata;
 
@@ -38,10 +42,11 @@ class CubeSqlFilteredRows {
 
   CubeSqlFilteredRows(CubeSelection selection, SqlQuery filters) {
     this.selection = requireNonNull(selection);
-    for (CubeSelectedTable table : selection.base().withLinkedTables()) {
+    for (CubeSelectedTable table : selection.base().withAllLinkedTables()) {
       filterRows.put(table.alias(), filterRowsOf(table, filters));
       boolean isLimited = hasFilter(table) || isBelowCte(table);
-      if (isLimited && table.linkedTables().stream().anyMatch(CubeSqlFilteredRows::canBeLimited)) {
+      if (isLimited
+          && table.directLinkedTables().stream().anyMatch(CubeSqlFilteredRows::canBeLimited)) {
         Name alias = selection.aliases().makeTableAlias(table.name() + "_rows");
         cteAliases.put(table.alias(), alias);
         ctes.add(alias.as(limitedRows(table)));
@@ -54,11 +59,12 @@ class CubeSqlFilteredRows {
   }
 
   private static boolean canBeLimited(CubeSelectedTable linked) {
-    return linked.isListOverRef() || (linked.isList() && linked.parentLinkColumn().isRefArray());
+    return linked.isRefbackOfSingleRef()
+        || (linked.isList() && linked.parentLinkColumn().isRefArray());
   }
 
   private boolean isBelowCte(CubeSelectedTable table) {
-    return table.isListOverRef() && cteAliases.containsKey(table.parent().alias());
+    return table.isRefbackOfSingleRef() && cteAliases.containsKey(table.parent().alias());
   }
 
   Table<?> rowsOf(CubeSelectedTable table) {
@@ -88,10 +94,34 @@ class CubeSqlFilteredRows {
 
   private Select<Record> limitedRows(CubeSelectedTable table) {
     List<Field<?>> columns = new ArrayList<>();
-    table.columnsToRead().forEach(column -> columns.add(table.sourceField(column)));
+    columnsToRead(table).forEach(column -> columns.add(table.sourceField(column)));
     return select(columns)
         .from(filterRows.get(table.alias()))
         .where(isBelowCte(table) ? linksToParentRows(table) : noCondition());
+  }
+
+  /**
+   * The columns that the groups and the aggregates need. Labels come later, from the full table.
+   */
+  private static Set<String> columnsToRead(CubeSelectedTable table) {
+    Set<String> result = new LinkedHashSet<>();
+    table.aggregateColumns().forEach(column -> result.add(column.sourceField().getName()));
+    if (table.isList() && table.parentLinkColumn().isRefback()) {
+      addLinkColumns(result, table.parentLinkColumn().getRefBackColumn());
+    }
+    for (CubeSelected field : table.fields().values()) {
+      if (field instanceof CubeSelectedDimension dimension) {
+        result.add(dimension.sourceColumn());
+      } else if (field instanceof CubeSelectedTable linked
+          && !linked.parentLinkColumn().isRefback()) {
+        addLinkColumns(result, linked.parentLinkColumn());
+      }
+    }
+    return result;
+  }
+
+  private static void addLinkColumns(Set<String> columns, Column link) {
+    link.getReferences().forEach(reference -> columns.add(reference.getColumnName()));
   }
 
   private Table<?> filterRowsOf(CubeSelectedTable table, SqlQuery filters) {
@@ -104,10 +134,23 @@ class CubeSqlFilteredRows {
         .asTable(table.alias());
   }
 
+  /** The columns of this list that hold the key of the parent. */
+  private static List<Field<?>> linkToParentFields(CubeSelectedTable list) {
+    List<Field<?>> result = new ArrayList<>();
+    for (CubeColumn key : list.parent().rowKey()) {
+      for (Reference reference : list.parentLinkColumn().getRefBackColumn().getReferences()) {
+        if (reference.getReferencedColumnName().equals(key.sourceField().getName())) {
+          result.add(list.sourceField(reference.getColumnName()));
+        }
+      }
+    }
+    return result;
+  }
+
   private Condition linksToParentRows(CubeSelectedTable list) {
     List<Field<?>> parentKey = new ArrayList<>();
     list.parent().rowKey().forEach(key -> parentKey.add(field(name(key.sourceField().getName()))));
-    return row(list.linkToParentFields())
+    return row(linkToParentFields(list))
         .in(select(parentKey).from(table(cteAliases.get(list.parent().alias()))));
   }
 }

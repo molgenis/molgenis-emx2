@@ -11,8 +11,6 @@ import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedDimension;
-import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedLabel;
 
 /** What a user and an administrator can do about a cube that reached its time limit. */
 class CubeTimeoutAdvice {
@@ -31,7 +29,7 @@ class CubeTimeoutAdvice {
 
   String message() {
     List<String> lists = new ArrayList<>();
-    for (CubeSelectedTable table : base.withLinkedTables()) {
+    for (CubeSelectedTable table : base.withAllLinkedTables()) {
       if (table.isList()) {
         lists.add(baseName() + "." + table.path());
       }
@@ -55,13 +53,13 @@ class CubeTimeoutAdvice {
   String logMessage() {
     Set<String> dimensions = new LinkedHashSet<>();
     Set<String> filters = new LinkedHashSet<>();
-    for (CubeSelectedTable table : base.withLinkedTables()) {
+    for (CubeSelectedTable table : base.withAllLinkedTables()) {
       String prefix = table.isBase() ? "" : table.path() + ".";
       table
           .fields()
           .forEach(
               (name, field) -> {
-                if (field instanceof SelectedDimension || field instanceof SelectedLabel) {
+                if (field instanceof CubeSelectedDimension || field instanceof CubeSelectedLabel) {
                   dimensions.add(prefix + name);
                 }
               });
@@ -90,8 +88,8 @@ class CubeTimeoutAdvice {
 
   private List<String> indexEntries() {
     List<String> result = new ArrayList<>();
-    for (CubeSelectedTable table : base.withLinkedTables()) {
-      if (!table.isListOverRef()) {
+    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+      if (!table.isRefbackOfSingleRef()) {
         continue;
       }
       Column linkToParent = table.parentLinkColumn().getRefBackColumn();
@@ -120,14 +118,14 @@ class CubeTimeoutAdvice {
 
   /** Empty when the list also groups by a value that an index on its columns does not hold. */
   private Set<String> storedDimensions(CubeSelectedTable list) {
-    if (!list.groupKey().isEmpty()) {
+    if (!list.labelKey().isEmpty()) {
       return Set.of();
     }
     CubeSelectedTable listBehindARef = CubeSqlLinkSets.firstListBehindARef(base);
     LinkedHashSet<String> result = new LinkedHashSet<>();
-    for (CubeSelectedField field : list.fields().values()) {
-      if (field instanceof SelectedDimension dimension) {
-        if (dimension.bins() != null || list.isUnnestedArray(dimension)) {
+    for (CubeSelected field : list.fields().values()) {
+      if (field instanceof CubeSelectedDimension dimension) {
+        if (dimension.bins() != null || dimension.elements() != null) {
           return Set.of();
         }
         result.add(dimension.column().sourceField().getName());
