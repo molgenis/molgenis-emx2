@@ -7,8 +7,10 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.Operator;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
 
@@ -92,19 +94,26 @@ class TimeoutAdvice {
       if (!table.isListOverRef()) {
         continue;
       }
+      Column linkToParent = table.parentLinkColumn().getRefBackColumn();
+      TableMetadata storage = linkToParent.getTable();
       List<String> entry = new ArrayList<>(storedDimensions(table));
-      if (!entry.isEmpty()) {
-        entry.add(table.parentLinkColumn().getRefBackColumn().getName());
-        if (!isDeclared(table, entry)) {
-          result.add("table " + table.metadata().getTableName() + ": " + String.join(",", entry));
+      if (!entry.isEmpty() && storedColumnNames(storage).containsAll(entry)) {
+        entry.add(linkToParent.getName());
+        if (!isDeclared(storage, entry)) {
+          result.add("table " + storage.getTableName() + ": " + String.join(",", entry));
         }
       }
     }
     return result;
   }
 
-  private static boolean isDeclared(SelectedTable table, List<String> entry) {
-    return table.metadata().getIndexEntries().stream()
+  /** Without the columns that a subclass inherits, except the key. */
+  private static List<String> storedColumnNames(TableMetadata table) {
+    return table.getStoredColumns().stream().map(Column::getName).toList();
+  }
+
+  private static boolean isDeclared(TableMetadata table, List<String> entry) {
+    return table.getIndexEntries().stream()
         .anyMatch(declared -> new HashSet<>(declared).equals(new HashSet<>(entry)));
   }
 

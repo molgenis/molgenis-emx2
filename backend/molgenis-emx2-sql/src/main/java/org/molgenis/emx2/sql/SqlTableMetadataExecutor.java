@@ -164,6 +164,8 @@ final class SqlTableMetadataExecutor {
                 + "cross join lateral unnest(i.indkey) with ordinality as k(attnum, ord) "
                 + "join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum "
                 + "where n.nspname = ? and t.relname = ? and c.relname like '%\\_INDEX' "
+                // the index of an array column is named table/column
+                + "and c.relname not like '%/%' "
                 + "group by c.relname order by c.relname",
             table.getSchemaName(), table.getTableName())
         .forEach(

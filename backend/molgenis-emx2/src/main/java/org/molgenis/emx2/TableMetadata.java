@@ -758,16 +758,16 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
   public List<String> getIndexDatabaseColumns(List<String> columnNames) {
     Set<String> result = new LinkedHashSet<>();
     for (String columnName : columnNames) {
-      Column column = getColumn(columnName);
-      if (column == null || column.isRefback()) {
-        throw new MolgenisException(
-            "indexes of table "
-                + tableName
-                + ": '"
-                + columnName
-                + "' is not a column stored in this table");
-      }
-      column.getCompositeFields().forEach(field -> result.add(field.getName()));
+      Column stored =
+          getStoredColumns().stream()
+              .filter(column -> column.getName().equals(columnName))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new MolgenisException(
+                          "indexes of table %s: '%s' is not a column stored in this table"
+                              .formatted(tableName, columnName)));
+      stored.getCompositeFields().forEach(field -> result.add(field.getName()));
     }
     return new ArrayList<>(result);
   }

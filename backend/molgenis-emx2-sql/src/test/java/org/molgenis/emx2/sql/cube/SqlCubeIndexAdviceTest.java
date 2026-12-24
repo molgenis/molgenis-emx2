@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
@@ -75,7 +76,9 @@ class SqlCubeIndexAdviceTest {
             "Samples",
             column(ID).setPkey(),
             column("type").setType(ENUM).setAllowedValues("blood", "tissue"),
-            column("patient").setType(REF).setRefTable(PATIENTS)));
+            column("patient").setType(REF).setRefTable(PATIENTS)),
+        table("Tissues", column("frozen").setType(BOOL)).setInheritName("Samples"));
+    addRefback(PATIENTS, "tissues", "Tissues", "patient");
     addRefback(PATIENTS, "records", RECORDS, PATIENT);
     addRefback(PATIENTS, "samples", "Samples", "patient");
     addRefback("Instruments", "variables", "Variables", "instruments");
@@ -163,6 +166,14 @@ class SqlCubeIndexAdviceTest {
                 + " serve it: table Samples: type,patient and table Records:"
                 + " collection event,participant ref. Add"),
         message);
+  }
+
+  @Test
+  void aCubeOverASubclass_namesTheTableThatStoresTheColumns() throws Exception {
+    String inherited = timeoutMessage(s(COUNT), s("tissues", s("type")));
+    assertTrue(inherited.contains("serve it: table Samples: type,patient."), inherited);
+    String inTwoTables = timeoutMessage(s(COUNT), s("tissues", s("frozen")));
+    assertTrue(inTwoTables.contains("No indexes entry applies"), inTwoTables);
   }
 
   @Test

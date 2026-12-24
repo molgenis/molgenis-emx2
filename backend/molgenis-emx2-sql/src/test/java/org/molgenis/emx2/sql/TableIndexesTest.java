@@ -9,6 +9,7 @@ import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
+import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
 
@@ -148,6 +149,40 @@ class TableIndexesTest {
     assertNotNull(records.getColumn("note"));
     assertNull(records.getIndexes());
     assertEquals(Map.of(), indexColumns(schemaName));
+  }
+
+  @Test
+  void aRefArrayColumnWithANameThatEndsInIndex_keepsItsIndex() {
+    String schemaName = SCHEMA_NAME + "_name";
+    createFixture(schemaName);
+    Schema schema = database.getSchema(schemaName);
+    schema
+        .getTable(RECORDS)
+        .getMetadata()
+        .add(column("EVENTS_INDEX").setType(REF_ARRAY).setRefTable("Events"));
+    Map<String, String> ofTheColumn = Map.of("Records/EVENTS_INDEX", "EVENTS_INDEX");
+    assertEquals(ofTheColumn, indexColumns(schemaName));
+
+    schema.migrate(indexes("instrument,patient"));
+    schema.migrate(indexes(""));
+    assertEquals(ofTheColumn, indexColumns(schemaName));
+  }
+
+  @Test
+  void anInheritedColumn_isRefusedInTheIndexesOfTheSubclass() {
+    String schemaName = SCHEMA_NAME + "_subclass";
+    createFixture(schemaName);
+    Schema schema = database.getSchema(schemaName);
+    schema.create(
+        table(LONG_TABLE, column(ID).setPkey(), column("note")),
+        table("Notes", column("text")).setInheritName(LONG_TABLE));
+    SchemaMetadata inherited = new SchemaMetadata();
+    inherited.create(table("Notes").setInheritName(LONG_TABLE).setIndexes("text,note"));
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> schema.migrate(inherited));
+    assertTrue(
+        exception.getMessage().contains("'note' is not a column stored in this table"),
+        exception.getMessage());
   }
 
   @Test
