@@ -217,6 +217,15 @@ class SqlCubeCountPerSetTest {
   }
 
   @Test
+  void aFilter_alsoLimitsTheRowsOfTheListBelowIt() {
+    SqlCubeQuery cube =
+        new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
+    cube.select(s(COUNT), s("records", s("instrument", s(ID)))).where(f(ID, EQUALS, "P1"));
+    String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
+    assertTrue(sql.contains("in (select \"id\" from \"Patients_rows\")"), sql);
+  }
+
+  @Test
   void aggregatesOfASharedTable_joinTheGroupsByHash() {
     SqlCubeQuery cube = new SqlCubeQuery((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
     cube.select(s(COUNT), s("patient", s(ID)), s("instrument", s(COUNT)));
