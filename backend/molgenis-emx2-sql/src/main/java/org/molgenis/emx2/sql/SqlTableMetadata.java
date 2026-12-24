@@ -8,6 +8,7 @@ import static org.molgenis.emx2.sql.SqlColumnExecutor.*;
 import static org.molgenis.emx2.sql.SqlSchemaMetadata.validateTableIdentifierIsUnique;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -87,14 +88,32 @@ class SqlTableMetadata extends TableMetadata {
 
   private static void validateColumnIdentifierIsUnique(
       SqlTableMetadata existingTableMetadata, Column column) {
-    for (Column existingColumn : existingTableMetadata.getColumns()) {
+    if (existingTableMetadata.getColumn(column.getName()) != null) {
+      return;
+    }
+    validateColumnIdentifierIsFree(existingTableMetadata.getColumns(), column);
+  }
+
+  static void validateColumnIdentifiersAreUnique(TableMetadata table) {
+    List<Column> seen = new ArrayList<>();
+    for (Column column : table.getColumns()) {
+      validateColumnIdentifierIsFree(seen, column);
+      seen.add(column);
+    }
+  }
+
+  private static void validateColumnIdentifierIsFree(List<Column> existing, Column column) {
+    for (Column existingColumn : existing) {
       if (!MG_TABLECLASS.equals(column.getName())
           && !column.getName().equals(existingColumn.getName())
-          && existingColumn.getIdentifier().equals(column.getIdentifier())) {
+          && existingColumn.getIdentifier().equalsIgnoreCase(column.getIdentifier())) {
         throw new MolgenisException(
             String.format(
-                "Cannot create/alter column because name resolves to same identifier: '%s' has same identifier as '%s' (both resolve to identifier '%s')",
-                column.getName(), existingColumn.getName(), column.getIdentifier()));
+                "Cannot create/alter column: identifiers of '%s' ('%s') and '%s' ('%s') are the same or differ only in case",
+                column.getName(),
+                column.getIdentifier(),
+                existingColumn.getName(),
+                existingColumn.getIdentifier()));
       }
     }
   }
