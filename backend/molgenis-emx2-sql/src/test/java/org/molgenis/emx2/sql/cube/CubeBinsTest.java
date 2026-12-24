@@ -216,13 +216,6 @@ class CubeBinsTest {
   }
 
   @Test
-  void numberColumnWithoutBins_cannotBeADimension() {
-    MolgenisException exception =
-        assertThrows(MolgenisException.class, () -> cube(s(COUNT), s("visits")));
-    assertTrue(exception.getMessage().contains("cannot be a dimension"));
-  }
-
-  @Test
   void levelTwo_rollsATermUpToItsAncestorAndKeepsATermAboveThatDepth() {
     assertEquals(
         CUBE

@@ -13,7 +13,7 @@ public enum CubeFieldType {
   VALUE,
   /** A dimension with one group per bin or per year. */
   BIN,
-  /** A value of a linked row, which makes no groups of its own. */
+  /** A value of a linked row. The key of that row makes the groups. */
   LABEL,
   /** A column that a cube cannot use. */
   NONE;
@@ -32,11 +32,14 @@ public enum CubeFieldType {
     if (CubePermissions.isEnumOrBoolean(column)) {
       return VALUE;
     }
-    boolean isOntology = table.getTableType() == TableType.ONTOLOGIES;
-    if (column.getGroupBreaks() != null && !isOntology) {
+    boolean isLinkedOntology = !isBase && table.getTableType() == TableType.ONTOLOGIES;
+    if (column.getGroupBreaks() != null && !isLinkedOntology) {
       return BIN;
     }
-    if (type.isStringyType() || isOntology) {
+    if (isBase && (type.isStringyType() || type.isNumericType())) {
+      return VALUE;
+    }
+    if (type.isStringyType() || isLinkedOntology) {
       return LABEL;
     }
     return CubeBins.hasBins(column) ? BIN : NONE;

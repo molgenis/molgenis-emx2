@@ -15,8 +15,9 @@ import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 
 /**
- * What the active user may use in a cube. Count and Aggregator have the same rights, but Aggregator
- * sees counts rounded up to tens. Each table is checked with the role in its own schema.
+ * What the active user may use in a cube. Count, Aggregator and Range have the same rights, but
+ * only Count sees exact counts. Exists sees no count, only which groups exist. Each table is
+ * checked with the role in its own schema.
  */
 public class CubePermissions {
 
@@ -24,11 +25,15 @@ public class CubePermissions {
 
   // REVIEW 0240: was seesRoundedCounts.
   static boolean hasRoundedCounts(TableMetadata table) {
-    return level(table) == AggregateLevel.AGGREGATOR;
+    return !level(table).isAtLeast(AggregateLevel.COUNT);
+  }
+
+  public static boolean canUse(TableMetadata table) {
+    return level(table).isAtLeast(AggregateLevel.EXISTS);
   }
 
   public static boolean canCount(TableMetadata table) {
-    return level(table).isAtLeast(AggregateLevel.AGGREGATOR);
+    return level(table).isAtLeast(AggregateLevel.RANGE);
   }
 
   public static boolean canView(TableMetadata table) {
@@ -50,8 +55,13 @@ public class CubePermissions {
     throwIfRefused(getRefusalToSelect(isBase, column, CubeFieldType.of(table, isBase, column)));
   }
 
+  static void checkUsePermitted(TableMetadata table) {
+    throwIfRefused(getRefusalToUse(table));
+  }
+
   static void checkCountPermitted(TableMetadata table) {
-    throwIfRefused(getRefusalToCount(table));
+    throwIfRefused(
+        canCount(table) ? null : "A count needs RANGE on table '" + table.getTableName() + "'");
   }
 
   static void checkViewPermitted(TableMetadata table) {
@@ -65,10 +75,11 @@ public class CubePermissions {
   }
 
   @Nullable
-  private static String getRefusalToCount(TableMetadata table) {
-    return canCount(table)
+  private static String getRefusalToUse(TableMetadata table) {
+    return canUse(table)
         ? null
-        : "A cube needs COUNT or AGGREGATOR on table '" + table.getTableName() + "'";
+        : "A cube needs EXISTS on table '%s', or RANGE to see a count"
+            .formatted(table.getTableName());
   }
 
   @Nullable
@@ -78,30 +89,29 @@ public class CubePermissions {
 
   @Nullable
   private static String getRefusalToSelect(boolean isBase, Column column, CubeFieldType type) {
-    boolean isEnoughToCount =
-        type == CubeFieldType.VALUE
-            || (type == CubeFieldType.BIN && column.getGroupBreaks() != null);
+    boolean needsNoViewer =
+        isEnumOrBoolean(column) || (type == CubeFieldType.BIN && column.getGroupBreaks() != null);
     if (type == CubeFieldType.LINK) {
       return getRefusalToFollow(isBase, column);
     }
-    return isBase && isEnoughToCount
-        ? getRefusalToCount(column.getTable())
+    return isBase && needsNoViewer
+        ? getRefusalToUse(column.getTable())
         : getRefusalToView(column.getTable());
   }
 
   /**
-   * Following a link needs Viewer on the table that holds it, and Count on the table it points to.
-   * From the base table, Count is enough with Viewer on the table that the link points to.
+   * Following a link needs Viewer on the table that holds it, and Exists on the table it points to.
+   * From the base table, Exists is enough with Viewer on the table that the link points to.
    */
   @Nullable
   private static String getRefusalToFollow(boolean isFromBase, Column link) {
     if (link.isOntology()) {
-      return getRefusalToCount(link.getTable());
+      return getRefusalToUse(link.getTable());
     }
     if (canView(link.getTable())) {
-      return getRefusalToCount(link.getRefTable());
+      return getRefusalToUse(link.getRefTable());
     }
-    if (isFromBase && canCount(link.getTable())) {
+    if (isFromBase && canUse(link.getTable())) {
       return getRefusalToView(link.getRefTable());
     }
     return getRefusalToView(link.getTable());
@@ -160,7 +170,7 @@ public class CubePermissions {
       checkViewPermitted(column.getTable());
     }
     if (!canView(column.getTable())) {
-      checkCountPermitted(column.getTable());
+      checkUsePermitted(column.getTable());
       if (column.isReference()) {
         checkViewPermitted(column.getRefTable());
       } else if (!isEnumOrBoolean(column)) {

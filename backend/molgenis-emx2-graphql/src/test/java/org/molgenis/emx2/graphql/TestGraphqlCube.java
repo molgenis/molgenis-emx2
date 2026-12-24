@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -811,15 +812,14 @@ class TestGraphqlCube {
   }
 
   @Test
-  void stringColumn_isNeverAGroupKeyAndSelectingItAtTheRootIsAnError() throws IOException {
-    MolgenisException exception =
-        assertThrows(
-            MolgenisException.class, () -> execute(dimsGraphql, "{Books_cube{_count title}}"));
-    assertTrue(exception.getMessage().contains("label"));
-    assertThrows(MolgenisException.class, () -> execute(dimsGraphql, "{Authors_cube{notes}}"));
-    List<String> authors = fieldNames(dimsGraphql, AUTHORS_CUBE);
-    assertFalse(authors.contains("age"));
-
+  void aText_groupsAtTheRoot_andIsALabelOfALinkedRow() throws IOException {
+    assertEquals(
+        2,
+        execute(dimsGraphql, "{Countries_cube{_count name}}")
+            .at("/Countries_cube/0/_count")
+            .asInt());
+    assertCubeAndGroupByAgree(AUTHORS, "id");
+    assertCubeAndGroupByAgree(AUTHORS, "age");
     JsonNode labelled =
         execute(dimsGraphql, "{Authors_cube{_count country{name}}}").get(AUTHORS_CUBE);
     assertEquals(3, labelled.size());
@@ -865,6 +865,23 @@ class TestGraphqlCube {
     }
   }
 
+  private static void assertCubeAndGroupByAgree(String table, String column) throws IOException {
+    JsonNode answer =
+        execute(
+            dimsGraphql,
+            "{%1$s_cube{_count %2$s} %1$s_groupBy{count %2$s}}".formatted(table, column));
+    Map<String, Integer> cube = new HashMap<>();
+    answer
+        .get(table + "_cube")
+        .forEach(group -> cube.put(group.path(column).asText(), group.get(COUNT).asInt()));
+    Map<String, Integer> groupBy = new HashMap<>();
+    answer
+        .get(table + "_groupBy")
+        .forEach(group -> groupBy.put(group.path(column).asText(), group.get("count").asInt()));
+    assertTrue(cube.size() > 1, cube.toString());
+    assertEquals(groupBy, cube);
+  }
+
   @Test
   void enumBoolAndDateDimensions_groupByValueAndYear() throws IOException {
     JsonNode statuses = execute(dimsGraphql, "{Authors_cube{_count status}}").get(AUTHORS_CUBE);
@@ -894,11 +911,10 @@ class TestGraphqlCube {
   }
 
   @Test
-  void binnedNumberColumns_returnFromAndToTypedAsTheColumn_andColumnWithoutBinsIsNoField()
+  void binnedNumberColumns_returnFromAndToTypedAsTheColumn_andColumnWithoutBinsItsValue()
       throws IOException {
     List<String> authors = fieldNames(dimsGraphql, AUTHORS_CUBE);
-    assertTrue(authors.containsAll(List.of("weight", "rank", "visits")));
-    assertFalse(authors.contains("age"));
+    assertTrue(authors.containsAll(List.of("weight", "rank", "visits", "age")));
     JsonNode types =
         execute(dimsGraphql, "{__type(name:\"Authors_cube\"){fields{name type{name}}}}")
             .get("__type")
@@ -1203,6 +1219,32 @@ class TestGraphqlCube {
   }
 
   @Test
+  void crossSchemaLinkWithOnlyExistsInTheLinkedSchema_offersOnlyExists_andNothingToOrderBy()
+      throws IOException {
+    database.getSchema(SCHEMA_NAME_CROSS_1).addMember(new Username(CROSS_USER), "Exists");
+    database.getSchema(SCHEMA_NAME_CROSS_2).addMember(new Username(CROSS_USER), "Viewer");
+    asUser(
+        SCHEMA_NAME_CROSS_2,
+        CROSS_USER,
+        graphql -> {
+          assertTrue(
+              execute(graphql, "{Child_cube{_count parent{_exists}}}")
+                  .at("/Child_cube/0/parent/_exists")
+                  .asBoolean());
+          assertRefused(graphql, "{Child_cube{parent{_count}}}");
+          for (JsonNode type :
+              execute(graphql, "{__schema{types{name kind inputFields{name}}}}")
+                  .at("/__schema/types")) {
+            assertFalse(
+                type.get("kind").asText().equals("INPUT_OBJECT")
+                    && type.get(NAME).asText().contains("_cube")
+                    && type.path("inputFields").isEmpty(),
+                type.toString());
+          }
+        });
+  }
+
+  @Test
   void tableLevelSelectOnRootOnly_hidesLinkToTableWithoutSelect() throws IOException {
     Schema schema = database.getSchema(SCHEMA_NAME);
     schema.createRole(ROOT_ONLY_ROLE);
@@ -1457,18 +1499,22 @@ class TestGraphqlCube {
   }
 
   @Test
-  void rolesBelowAggregator_haveNoCubeField() throws IOException {
-    for (String user : List.of(USER_EXISTS, USER_RANGE)) {
-      asUser(
-          user,
-          graphql -> {
-            JsonNode fields =
-                execute(graphql, "{__schema{queryType{fields{name}}}}")
-                    .at("/__schema/queryType/fields");
-            assertFalse(containsField(fields, ANIMALS_CUBE), user);
-            assertRefused(graphql, "{Animals_cube{_exists}}");
-          });
-    }
+  void existsRole_getsGroupsWithoutACount() throws IOException {
+    asUser(
+        USER_EXISTS,
+        graphql -> {
+          JsonNode groups = execute(graphql, "{Animals_cube{_exists kind}}").get(ANIMALS_CUBE);
+          assertEquals(4, groups.size());
+          groups.forEach(group -> assertTrue(group.get(EXISTS).asBoolean()));
+          List<String> fields = fieldNames(graphql, ANIMALS_CUBE);
+          for (String number : List.of(COUNT, RANGE, SUM, AVG, "_min", "_max")) {
+            assertFalse(fields.contains(number), number);
+          }
+          assertRefused(
+              graphql,
+              "{Animals_cube{_count}}",
+              "{Animals_cube(orderby:[{_count:ASC}]){_exists kind}}");
+        });
   }
 
   @Test
@@ -1505,10 +1551,11 @@ class TestGraphqlCube {
   @Test
   void aggregatorRole_getsTheFieldsOfCount_andSeesCountsRoundedUpToTens() throws IOException {
     List<List<String>> fields = new ArrayList<>();
-    for (String user : List.of(USER_COUNT, USER_AGGREGATOR)) {
+    for (String user : List.of(USER_COUNT, USER_AGGREGATOR, USER_RANGE)) {
       asUser(user, graphql -> fields.add(fieldNames(graphql, ANIMALS_CUBE)));
     }
     assertEquals(fields.get(0), fields.get(1));
+    assertEquals(fields.get(0), fields.get(2));
     asUser(
         USER_AGGREGATOR,
         graphql -> {
@@ -1526,7 +1573,27 @@ class TestGraphqlCube {
         graphql -> {
           List<String> fields = fieldNames(graphql, ANIMALS_CUBE);
           assertTrue(fields.containsAll(List.of(EXISTS, RANGE, COUNT)), fields.toString());
-          assertFalse(fields.contains(SUM) || fields.contains(AVG), fields.toString());
+          for (String number : List.of(SUM, AVG, "_min", "_max", "weight", "nickname")) {
+            assertFalse(fields.contains(number), number);
+          }
+        });
+  }
+
+  @Test
+  void viewerRole_getsMinimumsAndMaximums_andGroupsByATextAndANumber() throws IOException {
+    asUser(
+        USER_VIEWER,
+        graphql -> {
+          JsonNode total =
+              execute(
+                  graphql,
+                  "{Animals_cube{_min{weight} _max{weight}} Animals_agg{min{weight} max{weight}}}");
+          for (String function : List.of("min", "max")) {
+            assertEquals(
+                total.at("/Animals_agg/" + function), total.at("/Animals_cube/0/_" + function));
+          }
+          assertCubeAndGroupBy(graphql, true, "weight");
+          assertCubeAndGroupBy(graphql, true, "nickname");
         });
   }
 

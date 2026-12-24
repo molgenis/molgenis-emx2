@@ -7,10 +7,13 @@ import static org.molgenis.emx2.sql.cube.CubePermissions.checkCountPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkFilterPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkSearchPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkSelectPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkUsePermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewPermitted;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.AVG;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.COUNT;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.MAX;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.MIN;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.RANGE;
 import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.SUM;
 
@@ -143,7 +146,7 @@ class CubeSelection {
       TableMetadata metadata,
       SelectColumn select,
       Filter filter) {
-    checkCountPermitted(metadata);
+    checkUsePermitted(metadata);
     checkHasPrimaryKey(metadata);
     checkFilterPermitted(metadata, parent == null, filter);
     Name alias = tableAliases.makeUniqueAlias(pathNameForTable(parent, metadata, select));
@@ -230,13 +233,20 @@ class CubeSelection {
       return new SelectedTotalOver(totalOver);
     }
     return switch (select.getColumn()) {
-      case "_count" -> toSelectedAggregate(table, COUNT, null);
       case "_exists" -> toSelectedAggregate(table, EXISTS, null);
-      case "_range" -> toSelectedAggregate(table, RANGE, null);
+      case "_count" -> toSelectedCount(table, COUNT);
+      case "_range" -> toSelectedCount(table, RANGE);
       case "_sum" -> toSelectedAggregateMap(table, SUM, select);
       case "_avg" -> toSelectedAggregateMap(table, AVG, select);
+      case "_min" -> toSelectedAggregateMap(table, MIN, select);
+      case "_max" -> toSelectedAggregateMap(table, MAX, select);
       default -> columnToSelectedField(table, select);
     };
+  }
+
+  private SelectedAggregate toSelectedCount(SelectedTable table, AggregateFunction function) {
+    checkCountPermitted(table.metadata());
+    return toSelectedAggregate(table, function, null);
   }
 
   private SelectedAggregate toSelectedAggregate(
@@ -258,7 +268,8 @@ class CubeSelection {
       checkViewPermitted(column.getTable());
       if (!column.getColumnType().isNumericType()) {
         throw new MolgenisException(
-            describe(column) + " is not a number, so a cube has no sum or average of it");
+            describe(column)
+                + " is not a number, so a cube has no %s of it".formatted(select.getColumn()));
       }
       result.put(
           jsonFieldName(table.metadata(), selected),
@@ -294,11 +305,6 @@ class CubeSelection {
   }
 
   private SelectedLabel toSelectedLabel(SelectedTable table, Column column) {
-    if (table.isBase()) {
-      throw new MolgenisException(
-          describe(column)
-              + " cannot be a dimension. It is a label, which you can select from a linked row");
-    }
     return new SelectedLabel(
         new CubeColumn(
             columnAliases.makeUniqueAlias(column.getName()),

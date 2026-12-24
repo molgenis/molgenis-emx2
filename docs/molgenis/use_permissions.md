@@ -41,14 +41,14 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | `Pet_groupBy { sum }` | – | – | – | – | - | ✓ |
 | Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
-| `Pet_cube { _count }` | – | – | – | rounded up to 10, 20, 30, … | exact | exact |
-| `Pet_cube { _exists, _range }` | – | – | – | ✓ | ✓ | ✓ |
-| `Pet_cube { _sum, _avg }` | – | – | – | – | – | ✓ |
-| Group a cube by an ontology, an enum, a boolean or a column with `groupBreaks`: `Pet_cube { _count, tags { name } }` | – | – | – | ✓ | ✓ | ✓ |
-| Group a cube by a column of a linked table: `Pet_cube { _count, category { name } }` | – | – | – | with **viewer** on the linked table | with **viewer** on the linked table | ✓ |
-| Group a cube by any other column, such as a date per year | – | – | – | – | – | ✓ |
+| `Pet_cube { _exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `Pet_cube { _count, _range }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
+| `Pet_cube { _min, _max, _avg, _sum }` | – | – | – | – | – | ✓ |
+| Group a cube by an ontology, an enum, a boolean or a column with `groupBreaks`: `Pet_cube { _exists, tags { name } }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Group a cube by a column of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | ✓ |
+| Group a cube by any other column, such as a text, or a date per year | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | – | – | ✓ | ✓ | ✓ |
+| `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by any other column | – | – | – | – | – | ✓ |
 | `search` argument, or `_search` in a filter, on `Pet_cube` | – | – | – | – | – | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -71,19 +71,21 @@ Notes:
   that table, limited to the rows it may see when [row-level security](#row-level-security) is
   enabled. Without **select** on a table, a custom role cannot query that table at all.
 * Ontology tables can be read by every role, including **member**.
-* In a cube, **aggregator** has the same rights as **count**. The only difference is that it sees each
+* In a cube, **range** and **aggregator** have the same rights as **count**. The only difference is that they see each
   `_count` rounded up to tens. A small group then cannot be found by subtracting the other groups from an exact total.
   `orderby` sorts by the number that the user sees.
+* In a cube, **exists** groups and filters as **count** does. It sees which groups exist, and no count.
 * A cube checks each table on its own, with your role in the schema of that table. A label, a
-  dimension, a sum, an average or a search of a linked table needs **viewer** on that table and on each linked
-  table on its path. An ontology column of a linked table needs only **count** or **aggregator** there, and so
-  does a count of its rows.
+  dimension, a sum, an average, a minimum, a maximum or a search of a linked table needs **viewer** on that table and on
+  each linked table on its path. An ontology column of a linked table needs only **exists** there. A count of the
+  rows of a linked table needs **range** there.
 * A filter on a cube checks your role on the table that holds the filtered column. If you have
-  **count** or **aggregator** and not **viewer** there, a filter on a ref, ref_array or refback also needs **viewer** on
+  a role from **exists** to **count** there, and not **viewer**, a filter on a ref, ref_array or refback also needs **viewer** on
   the table it points to. A filter on a column of a linked table always needs **viewer** on that linked table, and a text
   search needs it on the table it searches. A filter that your role does not allow returns an error.
-* An **aggregator** sees counts rounded up to tens, but zero stays 0. With a filter that selects one row, a count of 0 or 10
-  tells whether that row matches. Do not give **count** or **aggregator** on small tables with data that must stay private.
+* With **range** or **aggregator** you see counts rounded up to tens, but zero stays 0. With a filter that selects one row, a
+  count of 0 or 10 tells whether that row matches, and so does `_exists`. Do not give a role from **exists** to **count** on
+  small tables with data that must stay private.
 
 ## Custom roles
 

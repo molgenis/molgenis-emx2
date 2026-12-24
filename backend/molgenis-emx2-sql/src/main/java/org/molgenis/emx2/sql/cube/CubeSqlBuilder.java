@@ -25,6 +25,7 @@ import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.SqlQuery.refJoinCondition;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 import static org.molgenis.emx2.sql.cube.CubeColumn.columnsToFields;
+import static org.molgenis.emx2.sql.cube.SelectedField.AggregateFunction.EXISTS;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -433,6 +434,8 @@ class CubeSqlBuilder {
           case COUNT, EXISTS, RANGE -> count();
           case SUM -> field("sum({0})", column);
           case AVG -> field("avg({0})", column);
+          case MIN -> field("min({0})", column);
+          case MAX -> field("max({0})", column);
         };
     return result.as(aggregate.alias());
   }
@@ -714,6 +717,8 @@ class CubeSqlBuilder {
     return switch (selected) {
       case SelectedDimension dimension -> dimension.column().fieldFromTable(groups);
       case SelectedLabel label -> label.column().sourceField();
+      case SelectedAggregate aggregate when aggregate.function() == EXISTS ->
+          field("{0} > 0", field(aggregate.alias()));
       case SelectedAggregate aggregate -> field(aggregate.shownAlias());
       default -> throw new MolgenisException("A cube cannot be ordered by " + selected);
     };

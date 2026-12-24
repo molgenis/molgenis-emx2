@@ -777,7 +777,7 @@ Terms:
 - The **base table** is the table you count, such as `Patients` in `Patients_cube`.
 - A **linked table** is a table that the cube reaches from the base table through a link, such as `samples`.
 - A **dimension** is a value you group by. It can be a column of the base table or of a linked table.
-- An **aggregate** is a number per group, on the base table or on a linked table: `_count`, `_sum`, `_avg`, `_exists` or `_range`.
+- An **aggregate** is a number per group, on the base table or on a linked table: `_count`, `_sum`, `_avg`, `_min`, `_max`, `_exists` or `_range`.
 - A **group** is one combination of dimension values. A cube returns a list of groups.
 - A **subtotal** is a row that adds one or more dimensions together. You get subtotals when you select `_totalOver`.
 
@@ -819,11 +819,12 @@ In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")
 |---|---|
 | ref, ref_array, refback, ontology, ontology_array, select, radio, multiselect, checkbox | one group per referenced row. The fields you select from it, such as `country { name }`, are labels, so two countries with the same name stay two groups |
 | enum, enum_array, bool, bool_array | one group per value |
-| int, long, decimal, non_negative_int | only through bins declared with `groupBreaks` |
+| int, long, decimal, non_negative_int | through bins declared with `groupBreaks`. Without bins, one group per value, on the base table only |
 | date, datetime | per year, or through bins declared with `groupBreaks` |
+| string, text, email, hyperlink, auto_id, and their arrays | one group per value, on the base table only |
 | every other type | never |
 
-An array splits: each element makes its own group. A string column is a label of its table: you can select it from a linked row, but on the base table it is an error. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
+An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
 
 #### Aggregates
 
@@ -831,8 +832,9 @@ An aggregate belongs to the table it is on. A linked table that holds only aggre
 
 - `_count` counts the distinct rows of its table in the group.
 - `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
+- `_min { column }` and `_max { column }` give the lowest and the highest number of a column, with the same rules.
 - `_exists` is true when the group holds a row of the table.
-- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the role **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, does not include its `to`.
+- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the roles **range** and **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, does not include its `to`.
 
 ```graphql
 {
@@ -844,7 +846,7 @@ An aggregate belongs to the table it is on. A linked table that holds only aggre
 }
 ```
 
-Counts are exact, and a cube leaves no group out. Only the role **aggregator** sees each count rounded up to tens. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
+Counts are exact, and a cube leaves no group out. Only the roles **range** and **aggregator** see each count rounded up to tens. The role **exists** sees no count. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
 
 With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
 
@@ -931,7 +933,7 @@ A data modeller declares bins on a number or date column with the column propert
 - boundaries for a date: `2000-01-01,2010-01-01`;
 - a period for a date: `5 years`.
 
-A binned column keeps its name in the cube type and returns `{ from to }`. A cube never groups by the exact value.
+A binned column keeps its name in the cube type and returns `{ from to }`. A cube then never groups by the exact value.
 
 An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
 

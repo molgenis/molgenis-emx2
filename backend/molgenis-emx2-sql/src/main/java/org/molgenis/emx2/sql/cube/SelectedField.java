@@ -23,7 +23,9 @@ sealed interface SelectedField
     EXISTS,
     RANGE,
     SUM,
-    AVG
+    AVG,
+    MIN,
+    MAX
   }
 
   /** The shown alias differs from the alias when the user sees the count rounded up to tens. */

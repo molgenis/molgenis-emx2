@@ -247,6 +247,29 @@ class SqlCubeGroupsTest {
   }
 
   @Test
+  void aMinimumAndAMaximum_areOfTheRowsInTheGroup() {
+    assertEquals(
+        "{\"Patients_cube\":["
+            + "{\"alive\":false,\"samples\":{\"_min\":{\"weight\":1},\"_max\":{\"weight\":8}},"
+            + "\"visits\":{\"results\":{\"_min\":{\"score\":null},\"_max\":{\"score\":null}}}},"
+            + "{\"alive\":true,\"samples\":{\"_min\":{\"weight\":5},\"_max\":{\"weight\":9}},"
+            + "\"visits\":{\"results\":{\"_min\":{\"score\":1},\"_max\":{\"score\":2}}}}]}",
+        clinicCube(
+                PATIENTS,
+                s("alive"),
+                s(SAMPLES, s("_min", s(WEIGHT)), s("_max", s(WEIGHT))),
+                s("visits", s("results", s("_min", s("score")), s("_max", s("score")))))
+            .retrieveJSON());
+    assertEquals(
+        "{\"Samples_cube\":["
+            + "{\"_min\":{\"weight\":5},\"_max\":{\"weight\":9},\"patient\":{\"id\":\"P1\"}},"
+            + "{\"_min\":{\"weight\":7},\"_max\":{\"weight\":7},\"patient\":{\"id\":\"P2\"}},"
+            + "{\"_min\":{\"weight\":1},\"_max\":{\"weight\":8},\"patient\":{\"id\":\"P4\"}}]}",
+        clinicCube("Samples", s("_min", s(WEIGHT)), s("_max", s(WEIGHT)), s(PATIENT, s(ID)))
+            .retrieveJSON());
+  }
+
+  @Test
   void aSummedListBelowAList_countsEachMemberOncePerGroup() {
     assertStored(
         "aSummedListBelowAList",

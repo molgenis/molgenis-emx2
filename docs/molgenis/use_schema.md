@@ -488,7 +488,7 @@ A [cube](dev_graphql.md#cube-count-rows-per-group) counts rows per group. Two se
 
 ### groupBreaks
 
-On a number, date or datetime column, 'groupBreaks' gives the values where a new group starts, so the cube can group by it. Without it, a cube cannot group by a number, and groups a date per year.
+On a number, date or datetime column, 'groupBreaks' gives the values where a new group starts, so the cube groups by ranges. Without it, a cube makes one group per number, on the base table only, and one group per year for a date.
 
 - Breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over.
 - Breaks for a date or datetime: `2000-01-01,2010-01-01`.

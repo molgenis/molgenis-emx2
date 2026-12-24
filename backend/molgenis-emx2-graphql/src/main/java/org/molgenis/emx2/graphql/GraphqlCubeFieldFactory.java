@@ -9,6 +9,7 @@ import static org.molgenis.emx2.graphql.GraphqlConstants.ORDERBY;
 import static org.molgenis.emx2.graphql.GraphqlConstants.SEARCH;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canCount;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canSelect;
+import static org.molgenis.emx2.sql.cube.CubePermissions.canUse;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canView;
 
 import graphql.Scalars;
@@ -48,6 +49,8 @@ class GraphqlCubeFieldFactory {
   private static final String COUNT = "_count";
   private static final String SUM = "_sum";
   private static final String AVG = "_avg";
+  private static final String MIN = "_min";
+  private static final String MAX = "_max";
   private static final String LEVEL = "level";
   private static final String TIMEOUT = "timeout";
 
@@ -72,7 +75,7 @@ class GraphqlCubeFieldFactory {
   }
 
   boolean hasCube(TableMetadata table) {
-    return canCount(table) && !table.getPrimaryKeyFields().isEmpty();
+    return canUse(table) && !table.getPrimaryKeyFields().isEmpty();
   }
 
   GraphQLFieldDefinition tableCubeField(TableMetadata table) {
@@ -98,11 +101,10 @@ class GraphqlCubeFieldFactory {
     if (!cubeTypes.containsKey(name)) {
       cubeTypes.put(name, GraphQLTypeReference.typeRef(name));
       GraphQLObjectType.Builder type =
-          GraphQLObjectType.newObject()
-              .name(name)
-              .field(field(COUNT, Scalars.GraphQLInt))
-              .field(field("_exists", Scalars.GraphQLBoolean))
-              .field(field("_range", INT_RANGE));
+          GraphQLObjectType.newObject().name(name).field(field("_exists", Scalars.GraphQLBoolean));
+      if (canCount(table)) {
+        type.field(field(COUNT, Scalars.GraphQLInt)).field(field("_range", INT_RANGE));
+      }
       if (isBase) {
         type.field(field("_totalOver", GraphQLList.list(Scalars.GraphQLString)));
       }
@@ -128,12 +130,19 @@ class GraphqlCubeFieldFactory {
     }
     GraphQLObjectType.Builder sums = GraphQLObjectType.newObject().name(typeName + SUM);
     GraphQLObjectType.Builder averages = GraphQLObjectType.newObject().name(typeName + AVG);
+    GraphQLObjectType.Builder minimums = GraphQLObjectType.newObject().name(typeName + MIN);
+    GraphQLObjectType.Builder maximums = GraphQLObjectType.newObject().name(typeName + MAX);
     for (Column number : numbers) {
+      minimums.field(field(number.getIdentifier(), tableFields.graphQLTypeOf(number)));
+      maximums.field(field(number.getIdentifier(), tableFields.graphQLTypeOf(number)));
       boolean isDecimal = number.getColumnType().getBaseType() == ColumnType.DECIMAL;
       sums.field(field(number.getIdentifier(), isDecimal ? Scalars.GraphQLFloat : GraphQLLong));
       averages.field(field(number.getIdentifier(), Scalars.GraphQLFloat));
     }
-    type.field(field(SUM, sums.build())).field(field(AVG, averages.build()));
+    type.field(field(SUM, sums.build()))
+        .field(field(AVG, averages.build()))
+        .field(field(MIN, minimums.build()))
+        .field(field(MAX, maximums.build()));
   }
 
   private GraphQLFieldDefinition columnField(TableMetadata table, boolean isBase, Column column) {
@@ -170,12 +179,12 @@ class GraphqlCubeFieldFactory {
     String name = typeName(table, isBase) + "_" + ORDERBY;
     if (!orderByTypes.containsKey(name)) {
       orderByTypes.put(name, GraphQLTypeReference.typeRef(name));
-      GraphQLInputObjectType.Builder type =
-          GraphQLInputObjectType.newInputObject()
-              .name(name)
-              .field(inputField(COUNT, GraphqlTableFieldFactory.orderByEnum));
+      GraphQLInputObjectType.Builder type = GraphQLInputObjectType.newInputObject().name(name);
+      if (canCount(table)) {
+        type.field(inputField(COUNT, GraphqlTableFieldFactory.orderByEnum));
+      }
       for (Column column : table.getColumnsIncludingSubclasses()) {
-        if (canSelect(table, isBase, column)) {
+        if (canOrderBy(table, isBase, column)) {
           type.field(
               inputField(
                   column.getIdentifier(),
@@ -187,6 +196,12 @@ class GraphqlCubeFieldFactory {
       orderByTypes.put(name, type.build());
     }
     return orderByTypes.get(name);
+  }
+
+  /** A linked table without a count has no fields to order by, and GraphQL forbids such a type. */
+  private static boolean canOrderBy(TableMetadata table, boolean isBase, Column column) {
+    return canSelect(table, isBase, column)
+        && (!column.isReference() || canCount(column.getRefTable()));
   }
 
   private String typeName(TableMetadata table, boolean isBase) {
@@ -223,7 +238,7 @@ class GraphqlCubeFieldFactory {
     Column column = table.getColumnByIdIncludingSubclasses(field.getName());
     if (column == null) {
       SelectColumn aggregate = new SelectColumn(field.getName()).as(field.getResultKey());
-      return List.of(SUM, AVG).contains(field.getName())
+      return List.of(SUM, AVG, MIN, MAX).contains(field.getName())
           ? aggregate.subselect(toSelectColumns(table, field.getSelectionSet()))
           : aggregate;
     }

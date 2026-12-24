@@ -1,6 +1,7 @@
 package org.molgenis.emx2.sql.cube;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
@@ -56,6 +57,8 @@ class SqlCubePermissionsTest {
   private static final String VIEWER_ROLE = "Viewer";
   private static final String COUNT_ROLE = "Count";
   private static final String AGGREGATOR_ROLE = "Aggregator";
+  private static final String RANGE_ROLE = "Range";
+  private static final String EXISTS_ROLE = "Exists";
 
   private static Database database;
 
@@ -74,6 +77,7 @@ class SqlCubePermissionsTest {
             column("alive").setType(BOOL),
             column("age").setType(INT).setGroupBreaks("50"),
             column("born").setType(DATE),
+            column("height").setType(INT),
             column(SITE).setType(REF).setRefTable(SITES)),
         table(
             "Visits",
@@ -108,7 +112,8 @@ class SqlCubePermissionsTest {
       addMember(schema, role + SITES + REGIONS, role, "See" + SITES + REGIONS);
       addMember(schema, role + PATIENTS + REGIONS, role, "See" + PATIENTS + REGIONS);
     }
-    addMember(schema, "Range", "Range");
+    addMember(schema, RANGE_ROLE, RANGE_ROLE);
+    addMember(schema, EXISTS_ROLE, EXISTS_ROLE);
   }
 
   private static void createRole(Schema schema, String name, String... tables) {
@@ -239,8 +244,47 @@ class SqlCubePermissionsTest {
   }
 
   @Test
-  void range_getsNoCube() {
-    assertRefused("Range", PATIENTS, s(COUNT));
+  void range_seesTheSameAsAggregator() {
+    SelectColumn[] columns = {s(COUNT), s("_exists"), s("_range", s("from"), s("to")), s(SEX)};
+    assertEquals(cubeAs(AGGREGATOR_ROLE, columns), cubeAs(RANGE_ROLE, columns));
+    assertRefused(RANGE_ROLE, SITES, s(COUNT), s(SITE, s(NAME)));
+    assertRefused(RANGE_ROLE, PATIENTS, s("_sum", s("age")));
+  }
+
+  @Test
+  void exists_seesWhichGroupsExist_andNoCount() {
+    assertEquals(
+        "[{_exists:true,sex:female},{_exists:true,sex:male},{_exists:true,sex:null}]",
+        cubeAs(EXISTS_ROLE, s("_exists"), s(SEX)));
+    assertEquals(
+        "[{_exists:false}]",
+        cubeAs(EXISTS_ROLE, q -> q.select(s("_exists")).where(f(SEX, EQUALS, "unknown"))));
+    assertRefused(EXISTS_ROLE, PATIENTS, s(COUNT));
+    assertRefused(EXISTS_ROLE, PATIENTS, s("_range", s("from")));
+    assertRefused(EXISTS_ROLE, PATIENTS, s("_sum", s("age")));
+    assertRefused(EXISTS_ROLE, PATIENTS, s("_exists"), s("born"));
+    assertRefused(EXISTS_ROLE, SITES, s("_exists"), s(SITE, s(NAME)));
+    assertFilterRefused(EXISTS_ROLE, PATIENTS, f(ID, EQUALS, "f1"));
+  }
+
+  @Test
+  void exists_cannotSeeInTheOrderWhichGroupIsLarger() {
+    assertEquals(
+        "[{_exists:true,sex:female},{_exists:true,sex:male},{_exists:true,sex:null}]",
+        cubeAs(
+            EXISTS_ROLE,
+            q -> q.select(s("_exists"), s(SEX)).orderBy(Map.of("_exists", Order.ASC))));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
+  void aTextANumberAMinimumAndAMaximum_needViewer(String role) {
+    for (SelectColumn column : List.of(s(ID), s("height"))) {
+      assertRefused(role, PATIENTS, s("_exists"), column);
+      assertFalse(cubeAs(VIEWER_ROLE, s("_exists"), column).isEmpty());
+    }
+    assertRefused(role, PATIENTS, s("_min", s("age")));
+    assertRefused(role, PATIENTS, s("_max", s("age")));
   }
 
   @Test

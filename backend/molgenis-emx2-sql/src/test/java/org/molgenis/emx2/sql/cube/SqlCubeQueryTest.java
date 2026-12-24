@@ -812,11 +812,26 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void numberColumn_cannotBeADimension() {
+  void aTextOrANumberOfTheBaseTable_givesOneGroupPerValue() {
+    assertEquals(
+        "{\"Patients_cube\":[{\"_count\":1,\"age\":3},{\"_count\":1,\"age\":4}]}",
+        cubeJsonAs(VIEWER_USER, s(COUNT), s("age")));
+    assertEquals(
+        "{\"Patients_cube\":[{\"_count\":1,\"id\":\"P1\"},{\"_count\":1,\"id\":\"P2\"}]}",
+        cubeJsonAs(VIEWER_USER, s(COUNT), s("id")));
+  }
+
+  @Test
+  void aNumberOfALinkedTable_cannotBeADimension() {
     MolgenisException exception =
         assertThrows(
             MolgenisException.class,
-            () -> database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s("age")).retrieveJSON());
+            () ->
+                database
+                    .getSchema(SCHEMA_NAME)
+                    .cube("Samples")
+                    .select(s("patient", s("age")))
+                    .retrieveJSON());
     assertTrue(exception.getMessage().contains("cannot be a dimension"));
   }
 
