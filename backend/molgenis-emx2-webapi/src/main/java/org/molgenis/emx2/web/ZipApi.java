@@ -1,8 +1,8 @@
 package org.molgenis.emx2.web;
 
 import static org.molgenis.emx2.settings.ReportUtils.getReportAsRows;
+import static org.molgenis.emx2.web.ApiUtils.includeSystemColumns;
 import static org.molgenis.emx2.web.Constants.TABLE;
-import static org.molgenis.emx2.web.DownloadApiUtils.includeSystemColumns;
 import static org.molgenis.emx2.web.MolgenisWebservice.SCHEMA;
 import static org.molgenis.emx2.web.MolgenisWebservice.getSchema;
 
