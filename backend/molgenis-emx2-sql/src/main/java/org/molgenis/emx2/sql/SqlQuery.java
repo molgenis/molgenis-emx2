@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql;
 
+import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.*;
 import static org.molgenis.emx2.Constants.*;
 import static org.molgenis.emx2.Operator.*;
@@ -11,6 +12,7 @@ import static org.molgenis.emx2.utils.TypeUtils.*;
 
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
@@ -60,16 +62,22 @@ public class SqlQuery extends QueryBean {
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
   private final SqlSchemaMetadata schema;
+  private final Supplier<DSLContext> jooqForKeys;
   private final List<String> tableAliasList = new LinkedList<>();
 
   public SqlQuery(SqlSchemaMetadata schema, String field) {
+    this(schema, field, schema::getJooq);
+  }
+
+  /** The third argument runs the queries for the keys of a filter, so it can carry a time limit. */
+  public SqlQuery(SqlSchemaMetadata schema, String field, Supplier<DSLContext> jooqForKeys) {
     super(field);
     this.schema = schema;
+    this.jooqForKeys = requireNonNull(jooqForKeys);
   }
 
   public SqlQuery(SqlSchemaMetadata schema, String field, SelectColumn[] selection) {
-    super(field);
-    this.schema = schema;
+    this(schema, field);
     this.select(selection);
   }
 
@@ -1672,13 +1680,16 @@ public class SqlQuery extends QueryBean {
    * it is faster to join the elements of all arrays with the keys.
    */
   private Condition arrayHasOneOf(Column column, String tableAlias, Select<?> keys) {
-    Name array = name(alias(tableAlias), column.getName());
-    int count =
-        schema
-            .getJooq()
-            .fetchCount(DSL.selectOne().from(keys.asTable("keys")).limit(MAX_KEYS_FOR_OVERLAP + 1));
-    if (count <= MAX_KEYS_FOR_OVERLAP) {
-      return condition("{0} && ARRAY({1})", array, keys);
+    Object[] firstKeys =
+        jooqForKeys
+            .get()
+            .selectFrom(keys.asTable("keys"))
+            .limit(MAX_KEYS_FOR_OVERLAP + 1)
+            .fetchArray(0);
+    if (firstKeys.length <= MAX_KEYS_FOR_OVERLAP) {
+      Name array = name(alias(tableAlias), column.getName());
+      DataType<?> arrayType = column.getReferences().getFirst().getJooqField().getDataType();
+      return condition("{0} && {1}", array, DSL.val(firstKeys, arrayType));
     }
     List<Field<?>> primaryKey = column.getTable().getPrimaryKeyFields();
     List<Field<?>> outerKey = new ArrayList<>();

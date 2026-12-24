@@ -57,11 +57,11 @@ public class SqlCubeQuery extends QueryBean {
     boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
     List<Function<Supplier<DSLContext>, List<Object>>> cubes = new ArrayList<>();
     for (CubeSelection selection : selections) {
-      CubeStatements statements = statements(selection);
       cubes.add(
           jooq ->
               CubeJson.groupsToJson(
-                  selection.base(), fetchGroups(jooq, statements, isInTransaction)));
+                  selection.base(),
+                  fetchGroups(jooq, statements(selection, jooq), isInTransaction)));
     }
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     List<List<Object>> answers =
@@ -94,7 +94,7 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   Select<Record> toJooqSelect() {
-    return statements(new CubeSelection(table, this)).choose(table::getJooq);
+    return statements(new CubeSelection(table, this), table::getJooq).choose(table::getJooq);
   }
 
   private record CubeStatements(
@@ -108,8 +108,9 @@ public class SqlCubeQuery extends QueryBean {
     }
   }
 
-  private CubeStatements statements(CubeSelection selection) {
-    SqlQuery filters = new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName());
+  private CubeStatements statements(CubeSelection selection, Supplier<DSLContext> jooqForKeys) {
+    SqlQuery filters =
+        new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), jooqForKeys);
     CubeSqlBuilder builder = new CubeSqlBuilder(selection, filters);
     DSLContext jooq = table.getJooq();
     return new CubeStatements(
