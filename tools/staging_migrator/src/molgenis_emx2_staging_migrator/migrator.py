@@ -174,7 +174,7 @@ class StagingMigrator(Client):
                     "UMCGCohortsStaging",
                     "UMCUCohorts",
                 ]:
-                    if table.id == "Organisations":
+                    if table.id == "OrganisationRoles":
                         updated_table = self.process_organisations(updated_table)
                     if table.id == "Contacts":
                         collections = load_table(
@@ -323,8 +323,8 @@ class StagingMigrator(Client):
             return source_df
 
         # Create mapping of indices from the source table to the target table
-        merge_df = source_df.reset_index().merge(
-            target_df.reset_index(), on=primary_keys
+        merge_df = source_df.copy().reset_index().merge(
+            target_df.copy().reset_index(), on=primary_keys
         )
 
         # Filter rows not present in the target's table
@@ -355,21 +355,21 @@ class StagingMigrator(Client):
     def process_organisations(self, source_orgs: pd.DataFrame) -> pd.DataFrame:
         """Processes the organisations table by combining information from CatalogueOntologies."""
         ontology_organisations = self.get(
-            "Organisations", schema="CatalogueOntologies", as_df=True
+            "ROR organisations", schema="CatalogueOntologies", as_df=True
         )
 
         def pid_func(org: str):
             return (
                 ontology_organisations.set_index("name")["ontologyTermURI"]
                 .to_dict()
-                .get(org, None)
+                .get(org)
             )
 
         def website_func(org: str):
             return (
                 ontology_organisations.set_index("name")["website"]
                 .to_dict()
-                .get(org, None)
+                .get(org)
             )
 
         missing_orgs = source_orgs.loc[

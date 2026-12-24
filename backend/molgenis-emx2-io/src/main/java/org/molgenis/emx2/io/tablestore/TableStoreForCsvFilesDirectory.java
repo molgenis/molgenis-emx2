@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.molgenis.emx2.BinaryFileWrapper;
@@ -14,6 +15,7 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.io.readers.CsvTableWriter;
 import org.molgenis.emx2.io.tablestore.processor.RowProcessor;
+import org.molgenis.emx2.utils.NameMatch;
 
 public class TableStoreForCsvFilesDirectory implements TableAndFileStore {
   public static final String CSV_EXTENSION = ".csv";
@@ -68,9 +70,12 @@ public class TableStoreForCsvFilesDirectory implements TableAndFileStore {
 
   @Override
   public Iterable<Row> readTable(String name) {
-    Path relativePath = directoryPath.resolve(name + CSV_EXTENSION);
     try {
-      Reader reader = Files.newBufferedReader(relativePath);
+      Path path =
+          findCsvFile(name)
+              .orElseThrow(
+                  () -> new MolgenisException("file " + name + CSV_EXTENSION + " not found"));
+      Reader reader = Files.newBufferedReader(path);
       return CsvTableReader.read(reader);
     } catch (Exception ioe) {
       throw new MolgenisException("Import '" + name + "' failed: " + ioe.getMessage(), ioe);
@@ -84,8 +89,27 @@ public class TableStoreForCsvFilesDirectory implements TableAndFileStore {
 
   @Override
   public boolean containsTable(String name) {
-    Path path = directoryPath.resolve(name + CSV_EXTENSION);
-    return path.toFile().exists();
+    return findCsvFile(name).isPresent();
+  }
+
+  private Optional<Path> findCsvFile(String name) {
+    try (Stream<Path> files = Files.list(directoryPath)) {
+      List<Path> matches =
+          files
+              .filter(Files::isRegularFile)
+              .filter(
+                  file -> {
+                    return NameMatch.sameName(file.getFileName().toString(), name + CSV_EXTENSION);
+                  })
+              .toList();
+      if (matches.size() > 1) {
+        throw new MolgenisException(
+            "Import failed, directory contains multiple files matching table name " + name);
+      }
+      return matches.stream().findFirst();
+    } catch (IOException e) {
+      throw new MolgenisException("Import failed: cannot list directory " + directoryPath, e);
+    }
   }
 
   @Override

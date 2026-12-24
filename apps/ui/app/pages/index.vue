@@ -3,6 +3,7 @@ import { useFetch } from "#app/composables/fetch";
 import { computed, ref } from "vue";
 import { navigateTo } from "#app/composables/router";
 import { useSession } from "../../../tailwind-components/app/composables/useSession";
+import Button from "../../../tailwind-components/app/components/Button.vue";
 import PageHeader from "../../../tailwind-components/app/components/PageHeader.vue";
 import Container from "../../../tailwind-components/app/components/Container.vue";
 
@@ -14,6 +15,11 @@ import TableCell from "../../../tailwind-components/app/components/TableCell.vue
 import InputSearch from "../../../tailwind-components/app/components/input/Search.vue";
 import ContentBlock from "../../../tailwind-components/app/components/content/ContentBlock.vue";
 import { definePageMeta } from "#imports";
+import CreateDatabaseModal from "../components/CreateDatabaseModal.vue";
+import CreateDatabaseProgress from "../components/CreateDatabaseProgress.vue";
+import DeleteDatabaseConfirmation from "../components/DeleteDatabaseConfirmation.vue";
+import EditDatabaseModal from "../components/EditDatabaseModal.vue";
+import type { CreatedDatabase } from "../interfaces/interfaces";
 
 interface Schema {
   id: string;
@@ -38,6 +44,8 @@ interface IDatabasesResponse {
   };
 }
 
+const SYSTEM_DATABASE = "_SYSTEM_";
+
 definePageMeta({
   middleware: ["system-landing-page"],
 });
@@ -46,7 +54,7 @@ const { isAdmin } = await useSession();
 
 const lastUpdateFragment = "_lastUpdate { schemaName, tableName, stamp }";
 
-const { data } = await useFetch<IDatabasesResponse>("/graphql", {
+const { data, refresh } = await useFetch<IDatabasesResponse>("/graphql", {
   key: "databases",
   method: "POST",
   body: computed(() => ({
@@ -90,19 +98,75 @@ const handleSearchRequest = (search: string) => {
   filter.value = search;
 };
 const filter = ref("");
+
+const databaseNames = computed(() =>
+  (data.value?.data?._schemas ?? []).map((schema) => schema.id)
+);
+
+const showCreateModal = ref(false);
+const showEditModal = ref(false);
+const showDeleteModal = ref(false);
+const selectedDatabase = ref<IDatabase | null>(null);
+const createdDatabase = ref<CreatedDatabase | null>(null);
+const creationRunning = ref(false);
+
+function openEditModal(database: IDatabase) {
+  selectedDatabase.value = database;
+  showEditModal.value = true;
+}
+
+function openDeleteModal(database: IDatabase) {
+  selectedDatabase.value = database;
+  showDeleteModal.value = true;
+}
+
+function onDatabaseCreated(database: CreatedDatabase) {
+  creationRunning.value = true;
+  createdDatabase.value = database;
+}
+
+function onCreationFinished() {
+  creationRunning.value = false;
+  refresh();
+}
+
+function onDatabaseDeleted() {
+  if (createdDatabase.value?.name === selectedDatabase.value?.id) {
+    createdDatabase.value = null;
+  }
+  refresh();
+}
 </script>
 <template>
   <Container>
     <PageHeader title="Databases" />
 
-    <div class="flex flex-row justify-center items-center mb-4">
+    <div class="flex flex-wrap justify-center items-center gap-4 mb-4">
       <InputSearch
         v-model="filter"
         placeholder="Search databases"
         id="search-input"
         class="w-full sm:w-auto"
       />
+      <Button
+        v-if="isAdmin"
+        type="primary"
+        icon="add-circle"
+        :disabled="creationRunning"
+        @click="showCreateModal = true"
+      >
+        Create database
+      </Button>
     </div>
+
+    <CreateDatabaseProgress
+      v-if="createdDatabase"
+      :key="createdDatabase.taskId ?? createdDatabase.name"
+      class="mb-2"
+      :database="createdDatabase"
+      @finished="onCreationFinished"
+      @dismiss="createdDatabase = null"
+    />
 
     <ContentBlock class="mt-1" title="" description="">
       <Table>
@@ -111,6 +175,9 @@ const filter = ref("");
             <TableHead>name</TableHead>
             <TableHead>description</TableHead>
             <TableHead v-if="isAdmin">last updated</TableHead>
+            <TableHead v-if="isAdmin">
+              <span class="sr-only">actions</span>
+            </TableHead>
           </TableHeadRow>
         </template>
         <template #body>
@@ -138,9 +205,49 @@ const filter = ref("");
                 ({{ database.lastUpdate.tableName }})
               </template>
             </TableCell>
+            <TableCell v-if="isAdmin" stacked @click.stop>
+              <div class="flex sm:justify-end [&_button]:text-table-row">
+                <Button
+                  iconOnly
+                  type="inline"
+                  size="small"
+                  icon="edit"
+                  :label="`Edit database: ${database.label}`"
+                  @click="openEditModal(database)"
+                />
+                <Button
+                  v-if="database.id !== SYSTEM_DATABASE"
+                  iconOnly
+                  type="inline"
+                  size="small"
+                  icon="trash"
+                  :label="`Delete database: ${database.label}`"
+                  @click="openDeleteModal(database)"
+                />
+              </div>
+            </TableCell>
           </TableRow>
         </template>
       </Table>
     </ContentBlock>
+
+    <template v-if="isAdmin">
+      <CreateDatabaseModal
+        v-model:visible="showCreateModal"
+        :existingNames="databaseNames"
+        @created="onDatabaseCreated"
+      />
+      <EditDatabaseModal
+        v-model:visible="showEditModal"
+        :databaseId="selectedDatabase?.id ?? ''"
+        :databaseDescription="selectedDatabase?.description ?? ''"
+        @updated="refresh"
+      />
+      <DeleteDatabaseConfirmation
+        v-model:visible="showDeleteModal"
+        :databaseId="selectedDatabase?.id ?? ''"
+        @deleted="onDatabaseDeleted"
+      />
+    </template>
   </Container>
 </template>

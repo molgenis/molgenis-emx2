@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.StreamSupport;
 import org.molgenis.emx2.*;
 import org.molgenis.emx2.graphql.GraphqlConstants;
 import org.molgenis.emx2.io.ImportTableTask;
@@ -41,6 +42,7 @@ import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.io.readers.CsvTableWriter;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.io.tablestore.TableStoreForCsvInMemory;
+import org.molgenis.emx2.io.tablestore.processor.HeaderMapper;
 import org.molgenis.emx2.sql.row.resolvers.ResolveComputedValue;
 import org.molgenis.emx2.tasks.Task;
 
@@ -155,7 +157,7 @@ public final class CsvApi {
         String id = TaskApi.submit(task, parentTaskId);
         ctx.result(new TaskReference(id, table.getSchema()).toString());
       } else {
-        int count = table.save(getRowList(ctx));
+        int count = table.save(mapHeaders(table, getRowList(ctx)));
         ctx.status(200);
         ctx.contentType(ACCEPT_CSV);
         ctx.result("{ \"message\": \"imported number of rows: \" + " + count + " }");
@@ -331,12 +333,18 @@ public final class CsvApi {
     ctx.result(String.valueOf(task.getProgress()));
   }
 
+  private static List<Row> mapHeaders(Table table, Iterable<Row> rows) {
+    HeaderMapper headerMapper = new HeaderMapper(table.getMetadata());
+    return StreamSupport.stream(rows.spliterator(), false).map(headerMapper::map).toList();
+  }
+
   private static Iterable<Row> getRowList(Context ctx) {
     return CsvTableReader.read(new StringReader(ctx.body()));
   }
 
   private static void tableDelete(Context ctx) {
-    int count = MolgenisWebservice.getTableByIdOrName(ctx).delete(getRowList(ctx));
+    Table table = MolgenisWebservice.getTableByIdOrName(ctx);
+    int count = table.delete(mapHeaders(table, getRowList(ctx)));
     ctx.contentType(ACCEPT_CSV);
     ctx.status(200);
     ctx.result(String.valueOf(count));

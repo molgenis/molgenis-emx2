@@ -58,6 +58,7 @@
   --text-color-button-tertiary-hover: var(--color-white);
   --text-color-button-outline: var(--color-umcg-dark-blue);
   --text-color-button-outline-hover: var(--color-umcg-dark-blue);
+  --text-color-button-inline-hover: var(--text-color-title-contrast);
   --text-color-button-disabled: var(--color-gray-600);
   --text-color-button-disabled-hover: var(--color-gray-600);
   --text-color-menu: var(--color-umcg-dark-blue);

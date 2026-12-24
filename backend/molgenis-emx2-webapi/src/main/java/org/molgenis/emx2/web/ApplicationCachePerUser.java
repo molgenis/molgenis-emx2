@@ -74,6 +74,7 @@ public final class ApplicationCachePerUser {
   private final Cache<UserSchemaKey, Schema> schemaCache;
   private final Cache<UserKey, GraphqlExecutor> graphqlDatabaseCache;
   private final Cache<UserSchemaKey, GraphqlExecutor> graphqlSchemaCache;
+  private final SqlDatabase tokenDatabase = new SqlDatabase(false);
   private static final ApplicationCachePerUser INSTANCE = new ApplicationCachePerUser();
 
   private ApplicationCachePerUser() {
@@ -205,12 +206,27 @@ public final class ApplicationCachePerUser {
     // check if we have a token using local admin database
     String authTokenKey = findUsedAuthTokenKey(request);
     if (authTokenKey != null) {
-      SqlDatabase database = new SqlDatabase(false);
-      return new UserKey(JWTgenerator.getUserFromToken(database, request.getHeader(authTokenKey)));
+      return new UserKey(
+          JWTgenerator.getUserFromToken(tokenDatabase, request.getHeader(authTokenKey)));
+    }
+
+    String bearerToken = findBearerToken(request);
+    if (bearerToken != null) {
+      return new UserKey(
+          JWTgenerator.findUserFromToken(tokenDatabase, bearerToken).orElse(SqlDatabase.ANONYMOUS));
     }
 
     // default user
     return new UserKey(SqlDatabase.ANONYMOUS);
+  }
+
+  private static String findBearerToken(HttpServletRequest request) {
+    String header = request.getHeader(Constants.AUTHORIZATION);
+    int prefixLength = Constants.BEARER_PREFIX.length();
+    if (header != null && header.regionMatches(true, 0, Constants.BEARER_PREFIX, 0, prefixLength)) {
+      return header.substring(prefixLength).trim();
+    }
+    return null;
   }
 
   public String findUsedAuthTokenKey(HttpServletRequest request) {

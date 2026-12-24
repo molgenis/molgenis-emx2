@@ -34,7 +34,7 @@ def main(args):
     if not server_url:
         raise ValueError("Did not get value for server url.")
 
-    staging_areas = args[-1].split(',')
+    staging_areas = ['testCohort']
 
     with StagingMigrator(url=server_url, token=token, target=CATALOGUE) as migrator:
 

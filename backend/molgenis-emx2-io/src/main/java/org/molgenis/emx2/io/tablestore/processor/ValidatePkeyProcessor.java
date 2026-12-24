@@ -1,7 +1,5 @@
 package org.molgenis.emx2.io.tablestore.processor;
 
-import static org.molgenis.emx2.Constants.MG_DELETE;
-
 import java.util.*;
 import java.util.stream.Collectors;
 import org.jooq.Field;
@@ -52,10 +50,7 @@ public class ValidatePkeyProcessor implements RowProcessor {
 
       // column warning
       if (task.getProgress() == 0) {
-        List<String> columnNames =
-            new ArrayList<>(
-                metadata.getDownloadColumnNames().stream().map(Column::getName).toList());
-        columnNames.add(MG_DELETE);
+        List<String> columnNames = HeaderMapper.acceptedNames(metadata);
 
         warningColumns =
             row.getColumnNames().stream()

@@ -7,7 +7,12 @@ the databases then a warning will be shown.
 
 If you cannot find it please go to https://servername/apps/central (Replace servername with your MOLGENIS instance)
 
-If you have admin permissions you can create new databases using the '+' sign.
+If you have admin permissions you can:
+
+* create a database, using the 'Create database' button (or the '+' sign in the central app). You can start from a template
+  and choose to include its demo data. The progress is shown while the database is being created.
+* edit the description of a database, using the pencil icon.
+* delete a database, using the trash icon. You are asked for confirmation first.
 
 ### Naming requirements
 Each database name must be unique (among the database names on the server).

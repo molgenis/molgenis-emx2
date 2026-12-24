@@ -53,3 +53,19 @@ export type CustomRoleUpdate = {
   addedUsers: string[];
   removedUsers: string[];
 };
+
+export interface NewDatabase {
+  name: string;
+  description: string;
+  template: string | null;
+  includeDemoData: boolean;
+}
+
+export interface CreatedDatabase {
+  name: string;
+  taskId?: string | null;
+}
+
+export type SettingsRow = ISetting & TableRow;
+
+export type SettingModalMode = "create" | "edit" | "view";

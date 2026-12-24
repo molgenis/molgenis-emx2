@@ -94,7 +94,7 @@ test("Custom order is kept when hiding a column after a reload", async ({
     .locator('label:has-text("name")')
     .dragTo(page.locator('label:has-text("tags")'));
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveURL(/columns=category/);
+  await expect(page).toHaveURL(/[?&]_columns=category/);
 
   await page.reload();
   await page.getByRole("button", { name: "Columns" }).click();
@@ -182,7 +182,7 @@ test("Sort by shows the current column order after a reload", async ({
   await page.getByRole("button", { name: "Columns" }).click();
   await sortBy.selectOption("Descending");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveURL(/columns=weight/);
+  await expect(page).toHaveURL(/[?&]_columns=weight/);
 
   await page.reload();
   await page.getByRole("button", { name: "Columns" }).click();
@@ -207,12 +207,13 @@ test("Hidden columns keep their place in Ascending order", async ({ page }) => {
   await page.locator('label:has-text("orders")').click();
   await page.locator('label:has-text("status")').click();
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveURL(/columns=category[^&]*-orders/);
+  await expect(page).toHaveURL(/[?&]_columns=category[^&]*-orders/);
 
   await page.reload();
   await page.getByRole("button", { name: "Columns" }).click();
   await expect(page.locator("#column-sorting-select")).toHaveValue("Ascending");
   await expect(page.getByRole("dialog").locator("label")).toHaveText([
+    "Select all",
     "Category",
     "Name",
     "Orders",

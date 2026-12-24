@@ -17,6 +17,7 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.io.readers.CsvTableReader;
 import org.molgenis.emx2.io.readers.CsvTableWriter;
 import org.molgenis.emx2.io.tablestore.processor.RowProcessor;
+import org.molgenis.emx2.utils.NameMatch;
 
 public class TableStoreForCsvInZipFile implements TableAndFileStore {
   static final String CSV_EXTENSION = ".csv";
@@ -179,17 +180,13 @@ public class TableStoreForCsvInZipFile implements TableAndFileStore {
   }
 
   private ZipEntry getEntry(ZipFile zf, String name) {
-    String nameWithoutSpaces = name.replace(" ", "").toLowerCase();
+    String foldedName = NameMatch.fold(name);
     List<? extends ZipEntry> result =
-        // find all files that have name as prefix
         zf.stream()
             .filter(
                 entry ->
-                    new File(entry.getName())
-                        .getName()
-                        .replace(" ", "")
-                        .toLowerCase()
-                        .startsWith(nameWithoutSpaces + "."))
+                    NameMatch.fold(new File(entry.getName()).getName())
+                        .startsWith(foldedName + "."))
             .toList();
     if (result.size() > 1) {
       throw new MolgenisException(

@@ -146,18 +146,21 @@ async def test_withdraw_rows(publisher, node_data: NodeData):
     state: PublishingState = MagicMock()
     state.deleted_ids = {table_type: set() for table_type in TableType}
     state.deleted_ids[TableType.BIOBANKS] = {"delete_this_row"}
+    dummy_pid = "FAKE-PREFIX/1.0974-b133-d3c0"
 
     warning = DirectoryWarning(" Deleted Biobank delete_this_row has been 'withdrawn'.")
 
-    publisher.session.get.return_value = [{"id": "delete_this_row"}]
+    publisher.session.get.return_value = [
+        {"id": "delete_this_row", "pid": dummy_pid}
+    ]
     await publisher._withdraw_rows(node_data.biobanks, state)
 
     publisher.session.save_table.assert_called_with(
         schema=publisher.session.directory_schema,
         table="Biobanks",
-        data=[{"id": "delete_this_row", "withdrawn": True}],
+        data=[{"id": "delete_this_row", "pid": dummy_pid, "withdrawn": True}],
     )
     publisher.printer.print_warning.assert_called_with(warning)
     publisher.pid_manager.withdraw_biobanks.assert_called_with(
-        state.deleted_ids[TableType.BIOBANKS]
+        [dummy_pid]
     )
