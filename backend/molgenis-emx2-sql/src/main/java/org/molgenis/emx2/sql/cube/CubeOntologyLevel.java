@@ -29,21 +29,21 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
   private static final Name TERM_LEVEL = name("term_level");
 
   /**
-   * Starts at the top terms, and then adds the children of the terms found so far, until there are
-   * no more. A term in a loop of parents is never found.
+   * Recursive: starts at the top terms, and then recurses into their children until there are no
+   * more. A term in a loop of parents is never found.
    */
   CommonTableExpression<?> recursiveAncestorsCte() {
     return ancestorsAlias
         .fields(TERM, ANCESTOR, TERM_LEVEL)
-        .as(topTermsSelect().unionAll(childrenOfFoundTermsSelect()));
+        .as(topTermsSelect().unionAll(recursiveChildrenSelect()));
   }
 
   private Select<Record3<Object, Object, Integer>> topTermsSelect() {
     return select(term(), term(), inline(1)).from(terms()).where(parent().isNull());
   }
 
-  /** Reads the CTE that it is part of, and that makes it recursive. */
-  private Select<Record3<Object, Object, Integer>> childrenOfFoundTermsSelect() {
+  /** The recursion: it joins the CTE that it is part of, so PostgreSQL repeats it per level. */
+  private Select<Record3<Object, Object, Integer>> recursiveChildrenSelect() {
     Field<Integer> parentLevel = field(name(ancestorsAlias, TERM_LEVEL), Integer.class);
     Field<Object> ancestor = when(parentLevel.lt(inline(level)), term()).otherwise(ancestor());
     return select(term(), ancestor, parentLevel.plus(inline(1)))
