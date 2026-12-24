@@ -45,6 +45,12 @@ class CubeSqlStatementBuilder {
     this.subtotals = groupsAndSubtotals.subList(1, groupsAndSubtotals.size());
   }
 
+  /** The lookup per link set is a nested loop, so PostgreSQL must be free to use one. */
+  boolean hasLinkSets() {
+    return groups.plan().linkSets() != null
+        || subtotals.stream().anyMatch(subtotal -> subtotal.plan().linkSets() != null);
+  }
+
   Select<Record> toJooqSelect(DSLContext jooq) {
     return subtotals.isEmpty() ? selectGroups(jooq) : selectGroupsAndSubtotals(jooq);
   }

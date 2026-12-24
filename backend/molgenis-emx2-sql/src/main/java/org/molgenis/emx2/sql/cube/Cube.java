@@ -58,7 +58,7 @@ public class Cube extends QueryBean {
     List<CubeSelection> result = new ArrayList<>(List.of(groupSelection));
     if (groupSelection.hasSubtotals()) {
       List<String> dimensions = groupSelection.base().dimensionPaths();
-      for (List<String> totalOver : getCombinations(dimensions)) {
+      for (List<String> totalOver : getDimensionCombinations(dimensions)) {
         result.add(new CubeSelection(table, this, totalOver));
       }
     }
@@ -66,7 +66,7 @@ public class Cube extends QueryBean {
   }
 
   /** Every combination of one or more dimensions. The last one has them all. */
-  private static List<List<String>> getCombinations(List<String> dimensions) {
+  private static List<List<String>> getDimensionCombinations(List<String> dimensions) {
     List<List<String>> result = new ArrayList<>(List.of(List.of()));
     for (String dimension : dimensions.reversed()) {
       for (List<String> combination : List.copyOf(result)) {
@@ -81,12 +81,12 @@ public class Cube extends QueryBean {
   private List<Map<String, Object>> fetchJsonRows(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
-    List<CubeSqlBuilder> builders = createSqlBuilders(selections, jooq);
-    if (!isInOpenTransaction()
-        && builders.stream().allMatch(builder -> builder.plan().linkSets() == null)) {
+    CubeSqlStatementBuilder builder =
+        new CubeSqlStatementBuilder(createSqlBuilders(selections, jooq));
+    if (!isInOpenTransaction() && !builder.hasLinkSets()) {
       jooq.get().execute("set local enable_nestloop = off");
     }
-    Select<Record> statement = new CubeSqlStatementBuilder(builders).toJooqSelect(table.getJooq());
+    Select<Record> statement = builder.toJooqSelect(table.getJooq());
     List<Record> rows = jooq.get().fetch(statement);
     CubeSettings.checkNumberOfGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
