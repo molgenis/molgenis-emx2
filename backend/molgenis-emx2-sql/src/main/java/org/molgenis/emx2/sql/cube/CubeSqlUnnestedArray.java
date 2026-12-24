@@ -30,10 +30,10 @@ record CubeSqlUnnestedArray(Field<Object> array, Name elements) {
   }
 
   private Field<Object> position() {
-    return field(elements.append(POSITION));
+    return field(name(elements, POSITION));
   }
 
   private Field<Object> element() {
-    return field(elements.append(ELEMENT));
+    return field(name(elements, ELEMENT));
   }
 }

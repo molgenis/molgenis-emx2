@@ -8,6 +8,7 @@ import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.list;
+import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.orderBy;
 import static org.jooq.impl.DSL.row;
 import static org.jooq.impl.DSL.select;
@@ -16,7 +17,7 @@ import static org.jooq.impl.DSL.sum;
 import static org.jooq.impl.DSL.table;
 import static org.jooq.impl.SQLDataType.BIGINT;
 import static org.jooq.impl.SQLDataType.CLOB;
-import static org.molgenis.emx2.sql.cube.CubeColumn.fieldsIn;
+import static org.molgenis.emx2.sql.cube.CubeColumn.qualifiedFields;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,11 +57,12 @@ record CubeSqlLinkSets(
             function(
                 "hashtextextended",
                 BIGINT,
-                field(row(fieldsIn(listTable.alias(), listTable.parent().rowKey()))).cast(CLOB),
+                field(row(qualifiedFields(listTable.alias(), listTable.parent().rowKey())))
+                    .cast(CLOB),
                 inline(0)));
     return select(linksOfCategory.as(links))
         .from(table(listTable.alias()))
-        .groupBy(fieldsIn(listTable.alias(), listTable.groupingColumns()))
+        .groupBy(qualifiedFields(listTable.alias(), listTable.groupingColumns()))
         .asTable(sets);
   }
 
@@ -70,8 +72,8 @@ record CubeSqlLinkSets(
   }
 
   CommonTableExpression<?> setsCte() {
-    List<Field<?>> dimensions = fieldsIn(listTable.alias(), listTable.groupingColumns());
-    List<Field<?>> keys = fieldsIn(listTable.alias(), listTable.parent().rowKey());
+    List<Field<?>> dimensions = qualifiedFields(listTable.alias(), listTable.groupingColumns());
+    List<Field<?>> keys = qualifiedFields(listTable.alias(), listTable.parent().rowKey());
     List<Field<?>> fields = new ArrayList<>(dimensions);
     List<Field<?>> linkArrays = new ArrayList<>();
     for (int i = 0; i < keys.size(); i++) {
@@ -84,13 +86,13 @@ record CubeSqlLinkSets(
   }
 
   Table<?> distinctSets() {
-    List<Field<?>> fields = fieldsIn(setPerCategory, listTable.parent().rowKey());
-    fields.add(field(setPerCategory.append(setNumber)));
+    List<Field<?>> fields = qualifiedFields(setPerCategory, listTable.parent().rowKey());
+    fields.add(field(name(setPerCategory, setNumber)));
     return selectDistinct(fields).from(table(setPerCategory)).asTable(sets);
   }
 
   Condition sameSet(Name countedRows) {
-    return field(setPerCategory.append(setNumber)).eq(field(countedRows.append(setNumber)));
+    return field(name(setPerCategory, setNumber)).eq(field(name(countedRows, setNumber)));
   }
 
   Table<?> linksOfOneSet() {
@@ -98,15 +100,15 @@ record CubeSqlLinkSets(
     List<Field<?>> names = new ArrayList<>();
     keys.forEach(key -> names.add(field(key.alias())));
     Table<?> unnested =
-        table("unnest({0}) as {1}({2})", list(fieldsIn(sets, keys)), links, list(names));
-    return select(withLinkedRowExists(fieldsIn(links, keys)))
+        table("unnest({0}) as {1}({2})", list(qualifiedFields(sets, keys)), links, list(names));
+    return select(withLinkedRowExists(qualifiedFields(links, keys)))
         .from(unnested)
         .asTable(listTable.alias());
   }
 
   Table<?> linksOfAnySet() {
     return selectDistinct(
-            withLinkedRowExists(fieldsIn(listTable.alias(), listTable.parent().rowKey())))
+            withLinkedRowExists(qualifiedFields(listTable.alias(), listTable.parent().rowKey())))
         .from(table(listTable.alias()))
         .asTable(listTable.alias());
   }

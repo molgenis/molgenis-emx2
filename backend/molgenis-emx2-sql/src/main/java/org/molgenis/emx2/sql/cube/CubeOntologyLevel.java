@@ -31,7 +31,7 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
     Table<?> terms = tableWithInheritanceJoin(ontology).as(TERMS);
     Field<Object> term = field(TERMS.append(ontology.getPrimaryKeyFields().getFirst().getName()));
     Field<Object> parent = field(TERMS.append(PARENT));
-    Field<Integer> parentLevel = field(ancestorsAlias.append(TERM_LEVEL), Integer.class);
+    Field<Integer> parentLevel = field(name(ancestorsAlias, TERM_LEVEL), Integer.class);
     return ancestorsAlias
         .fields(TERM, ANCESTOR, TERM_LEVEL)
         .as(
@@ -49,7 +49,7 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
   }
 
   Condition sameTerm(Field<Object> term) {
-    return field(ancestorsAlias.append(TERM)).eq(term);
+    return field(name(ancestorsAlias, TERM)).eq(term);
   }
 
   Field<Object> ancestorOf(Field<Object> term) {
@@ -57,6 +57,6 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
   }
 
   private Field<Object> ancestor() {
-    return field(ancestorsAlias.append(ANCESTOR));
+    return field(name(ancestorsAlias, ANCESTOR));
   }
 }

@@ -6,6 +6,7 @@ import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.max;
 import static org.jooq.impl.DSL.min;
+import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.nullif;
 import static org.jooq.impl.SQLDataType.BIGINT;
 
@@ -56,7 +57,7 @@ record CubeSqlPartialAggregate(
   }
 
   private Field<BigDecimal> combinedFrom(Name listTable) {
-    Field<BigDecimal> parts = field(listTable.append(aggregate.alias()), BigDecimal.class);
+    Field<BigDecimal> parts = field(name(listTable, aggregate.alias()), BigDecimal.class);
     return switch (aggregate.function()) {
       case COUNT, EXISTS, RANGE, SUM, AVG -> sum(parts);
       case MIN -> min(parts);
@@ -65,7 +66,7 @@ record CubeSqlPartialAggregate(
   }
 
   private static Field<BigDecimal> sumFrom(Name listTable, Name alias) {
-    return sum(field(listTable.append(alias)));
+    return sum(field(name(listTable, alias)));
   }
 
   private static Field<BigDecimal> sum(Field<?> values) {
