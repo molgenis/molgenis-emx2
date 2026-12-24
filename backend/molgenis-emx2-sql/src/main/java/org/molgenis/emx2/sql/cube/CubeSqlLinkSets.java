@@ -22,16 +22,16 @@ import org.jooq.Table;
  * Writes the subqueries for the link sets of a list table. Example: 1,000 variables have only 27
  * different link sets, and all variables with the same link set have the same counts.
  */
-record LinkSetSubqueries(
-    SelectedTable listTable, Name setPerCategory, Name setNumber, Name sets, Name links) {
+record CubeSqlLinkSets(
+    CubeSelectedTable listTable, Name setPerCategory, Name setNumber, Name sets, Name links) {
 
   // REVIEW 0240: was MIN_VALUES_PER_SET.
   private static final int MIN_CATEGORIES_PER_SET = 2;
 
   @Nullable
-  static SelectedTable firstListBehindARef(SelectedTable base) {
+  static CubeSelectedTable firstListBehindARef(CubeSelectedTable base) {
     return base.withLinkedTables().stream()
-        .filter(SelectedTable::isList)
+        .filter(CubeSelectedTable::isList)
         .filter(table -> !table.parent().isBase() && !table.parent().isList())
         .findFirst()
         .orElse(null);

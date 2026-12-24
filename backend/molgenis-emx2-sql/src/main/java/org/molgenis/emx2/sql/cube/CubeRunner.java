@@ -69,7 +69,7 @@ class CubeRunner {
     long secondsLeft = TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime() + 999_999_999);
     if (secondsLeft <= 0) {
       throw new DataAccessException(
-          "Cube timed out", new SQLException("Cube timed out", SqlCubeQuery.QUERY_CANCELED));
+          "Cube timed out", new SQLException("Cube timed out", Cube.QUERY_CANCELED));
     }
     return configuration.derive(
         SettingsTools.clone(configuration.settings()).withQueryTimeout((int) secondsLeft));

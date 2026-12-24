@@ -17,7 +17,7 @@ import org.jooq.Table;
 import org.molgenis.emx2.TableMetadata;
 
 /** Replaces the terms of an ontology by their ancestor at a level. Level 1 holds the top terms. */
-record OntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level) {
+record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level) {
 
   static final String PARENT = "parent";
 

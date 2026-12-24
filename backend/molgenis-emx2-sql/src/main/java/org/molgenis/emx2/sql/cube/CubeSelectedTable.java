@@ -25,15 +25,15 @@ import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.Reference;
 import org.molgenis.emx2.TableMetadata;
 
-final class SelectedTable implements SelectedField {
+final class CubeSelectedTable implements CubeSelectedField {
 
   private final Name alias;
-  private final SelectedTable parent;
+  private final CubeSelectedTable parent;
   private final Column parentLinkColumn;
   private final Name elements;
   private final TableMetadata metadata;
   private final Filter filter;
-  private final Map<String, SelectedField> fields = new LinkedHashMap<>();
+  private final Map<String, CubeSelectedField> fields = new LinkedHashMap<>();
   private final List<CubeColumn> groupKey = new ArrayList<>();
   private final List<CubeColumn> rowKey = new ArrayList<>();
   private final Map<String, CubeColumn> numberColumns = new LinkedHashMap<>();
@@ -41,12 +41,12 @@ final class SelectedTable implements SelectedField {
   private final Name rowCountAlias;
   private final Name shownCountAlias;
   private final CubeColumn linkedRowExistsColumn;
-  private OntologyLevel level;
+  private CubeOntologyLevel level;
 
   /** With an alias for the elements, the rows of the parent unpack the array of refs in place. */
-  SelectedTable(
+  CubeSelectedTable(
       Name alias,
-      @Nullable SelectedTable parent,
+      @Nullable CubeSelectedTable parent,
       @Nullable Column parentLinkColumn,
       @Nullable Name elements,
       TableMetadata metadata,
@@ -88,16 +88,16 @@ final class SelectedTable implements SelectedField {
     return field(alias.append(column));
   }
 
-  void setLevel(OntologyLevel level) {
+  void setLevel(CubeOntologyLevel level) {
     this.level = level;
   }
 
   @Nullable
-  OntologyLevel level() {
+  CubeOntologyLevel level() {
     return level;
   }
 
-  void addField(String jsonFieldName, SelectedField field) {
+  void addField(String jsonFieldName, CubeSelectedField field) {
     fields.put(jsonFieldName, field);
   }
 
@@ -121,7 +121,7 @@ final class SelectedTable implements SelectedField {
           if (field instanceof SelectedDimension || isLabelled(field)) {
             result.add(name);
           }
-          if (field instanceof SelectedTable linked) {
+          if (field instanceof CubeSelectedTable linked) {
             linked.dimensionPaths().forEach(path -> result.add(name + "." + path));
           }
         });
@@ -131,11 +131,11 @@ final class SelectedTable implements SelectedField {
   void removeDimension(String path) {
     int dot = path.indexOf('.');
     String name = dot < 0 ? path : path.substring(0, dot);
-    SelectedField field = fields.get(name);
+    CubeSelectedField field = fields.get(name);
     if (field instanceof SelectedDimension dimension) {
       unnestedArrays.remove(elementsOf(dimension));
       fields.remove(name);
-    } else if (field instanceof SelectedTable linked) {
+    } else if (field instanceof CubeSelectedTable linked) {
       if (dot < 0) {
         linked.removeLabels();
       } else {
@@ -157,7 +157,7 @@ final class SelectedTable implements SelectedField {
 
   /** The names in the answer that lead to this table. */
   String path() {
-    for (Map.Entry<String, SelectedField> field : parent.fields.entrySet()) {
+    for (Map.Entry<String, CubeSelectedField> field : parent.fields.entrySet()) {
       if (field.getValue() == this) {
         return parent.isBase() ? field.getKey() : parent.path() + "." + field.getKey();
       }
@@ -171,8 +171,8 @@ final class SelectedTable implements SelectedField {
     fields.values().removeIf(SelectedLabel.class::isInstance);
   }
 
-  private static boolean isLabelled(SelectedField field) {
-    return field instanceof SelectedTable linked && !linked.groupKey.isEmpty();
+  private static boolean isLabelled(CubeSelectedField field) {
+    return field instanceof CubeSelectedTable linked && !linked.groupKey.isEmpty();
   }
 
   Name alias() {
@@ -201,7 +201,7 @@ final class SelectedTable implements SelectedField {
   }
 
   @Nullable
-  SelectedTable parent() {
+  CubeSelectedTable parent() {
     return parent;
   }
 
@@ -218,7 +218,7 @@ final class SelectedTable implements SelectedField {
     return filter;
   }
 
-  Map<String, SelectedField> fields() {
+  Map<String, CubeSelectedField> fields() {
     return fields;
   }
 
@@ -293,10 +293,11 @@ final class SelectedTable implements SelectedField {
     if (isList() && parentLinkColumn.isRefback()) {
       addLinkColumns(result, parentLinkColumn.getRefBackColumn());
     }
-    for (SelectedField field : fields.values()) {
+    for (CubeSelectedField field : fields.values()) {
       if (field instanceof SelectedDimension dimension) {
         result.add(dimension.sourceColumn());
-      } else if (field instanceof SelectedTable linked && !linked.parentLinkColumn.isRefback()) {
+      } else if (field instanceof CubeSelectedTable linked
+          && !linked.parentLinkColumn.isRefback()) {
         addLinkColumns(result, linked.parentLinkColumn);
       }
     }
@@ -332,10 +333,10 @@ final class SelectedTable implements SelectedField {
 
   List<CubeColumn> groupingColumns() {
     List<CubeColumn> result = new ArrayList<>(groupKey);
-    for (SelectedField field : fields.values()) {
+    for (CubeSelectedField field : fields.values()) {
       if (field instanceof SelectedDimension dimension) {
         result.add(dimension.column());
-      } else if (field instanceof SelectedTable linked) {
+      } else if (field instanceof CubeSelectedTable linked) {
         result.addAll(linked.groupingColumns());
       }
     }
@@ -358,7 +359,7 @@ final class SelectedTable implements SelectedField {
 
   Collection<SelectedAggregate> aggregates() {
     Map<Name, SelectedAggregate> result = new LinkedHashMap<>();
-    for (SelectedField field : fields.values()) {
+    for (CubeSelectedField field : fields.values()) {
       if (field instanceof SelectedAggregate aggregate) {
         result.put(aggregate.alias(), aggregate);
       } else if (field instanceof SelectedAggregateMap aggregateMap) {
@@ -371,27 +372,27 @@ final class SelectedTable implements SelectedField {
     return result.values();
   }
 
-  List<SelectedTable> linkedTables() {
+  List<CubeSelectedTable> linkedTables() {
     return fields.values().stream()
-        .filter(SelectedTable.class::isInstance)
-        .map(SelectedTable.class::cast)
+        .filter(CubeSelectedTable.class::isInstance)
+        .map(CubeSelectedTable.class::cast)
         .toList();
   }
 
-  List<SelectedTable> withLinkedTables() {
-    List<SelectedTable> result = new ArrayList<>(List.of(this));
+  List<CubeSelectedTable> withLinkedTables() {
+    List<CubeSelectedTable> result = new ArrayList<>(List.of(this));
     linkedTables().forEach(linked -> result.addAll(linked.withLinkedTables()));
     return result;
   }
 
-  boolean isOnPathTo(SelectedTable table) {
+  boolean isOnPathTo(CubeSelectedTable table) {
     return withLinkedTables().contains(table);
   }
 
   @Nullable
-  SelectedTable firstListTableOnPathTo(SelectedTable table) {
-    SelectedTable first = null;
-    for (SelectedTable current = table; current != this; current = current.parent) {
+  CubeSelectedTable firstListTableOnPathTo(CubeSelectedTable table) {
+    CubeSelectedTable first = null;
+    for (CubeSelectedTable current = table; current != this; current = current.parent) {
       if (current.isList()) {
         first = current;
       }

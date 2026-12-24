@@ -24,9 +24,9 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class SqlCubeQuery extends QueryBean {
+public class Cube extends QueryBean {
 
-  private static final Logger logger = LoggerFactory.getLogger(SqlCubeQuery.class);
+  private static final Logger logger = LoggerFactory.getLogger(Cube.class);
 
   private static final String CUBE = "_cube";
 
@@ -35,7 +35,7 @@ public class SqlCubeQuery extends QueryBean {
   private final SqlTableMetadata table;
   @Nullable private Integer timeout;
 
-  public SqlCubeQuery(SqlTableMetadata table) {
+  public Cube(SqlTableMetadata table) {
     super(requireNonNull(table).getTableName() + CUBE);
     this.table = table;
   }
@@ -50,7 +50,7 @@ public class SqlCubeQuery extends QueryBean {
   public String retrieveJSON() {
     List<CubeSelection> selections = groupsAndSubtotals();
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
-    TimeoutAdvice advice = new TimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
+    CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
     List<Object> groups =
         CubeRunner.runInTurn(timeoutSeconds, () -> fetchGroups(selections, advice));
     return CubeJson.toJson(table.getIdentifier() + CUBE, groups);
@@ -65,7 +65,7 @@ public class SqlCubeQuery extends QueryBean {
   }
 
   // REVIEW 0240: was runAll. It runs the cube within its time limit and explains a time-out.
-  private List<Object> fetchGroups(List<CubeSelection> selections, TimeoutAdvice advice) {
+  private List<Object> fetchGroups(List<CubeSelection> selections, CubeTimeoutAdvice advice) {
     boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
     CubeRunner runner = new CubeRunner(table.getJooq(), advice.timeoutSeconds());
     try {
@@ -119,7 +119,7 @@ public class SqlCubeQuery extends QueryBean {
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     SqlQuery filters =
         new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), jooq);
-    FilteredRows filteredRows = new FilteredRows(selections.getFirst(), filters);
+    CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selections.getFirst(), filters);
     return selections.stream()
         .map(selection -> new CubeSqlBuilder(selection, filteredRows))
         .map(cube -> savesWorkWithLinkSets(cube, jooq) ? cube : cube.withoutLinkSets())

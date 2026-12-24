@@ -8,13 +8,14 @@ import static org.jooq.impl.DSL.min;
 import java.util.List;
 import org.jooq.Field;
 import org.jooq.Name;
-import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedAggregate;
 
 /**
  * An aggregate that the CTE of its list table already computes per parent row. Each CTE above it,
  * and the groups, combine the numbers. An average needs a sum and the number of values.
  */
-record PartialAggregate(SelectedTable table, SelectedAggregate aggregate, Name valueCountAlias) {
+record CubeSqlPartialAggregate(
+    CubeSelectedTable table, SelectedAggregate aggregate, Name valueCountAlias) {
 
   List<Field<?>> ofRows() {
     return switch (aggregate.function()) {

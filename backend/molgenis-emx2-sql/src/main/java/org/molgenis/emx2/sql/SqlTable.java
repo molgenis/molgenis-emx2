@@ -17,7 +17,7 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.sql.autoid.IdGeneratorService;
-import org.molgenis.emx2.sql.cube.SqlCubeQuery;
+import org.molgenis.emx2.sql.cube.Cube;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -906,7 +906,7 @@ public class SqlTable implements Table {
 
   @Override
   public Query cube() {
-    return new SqlCubeQuery(metadata);
+    return new Cube(metadata);
   }
 
   @Override

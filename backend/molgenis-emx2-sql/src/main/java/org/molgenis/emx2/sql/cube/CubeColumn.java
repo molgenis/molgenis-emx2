@@ -7,7 +7,7 @@ import java.util.List;
 import org.jooq.Field;
 import org.jooq.Name;
 
-record CubeColumn(Name alias, SelectedTable table, Field<Object> sourceField) {
+record CubeColumn(Name alias, CubeSelectedTable table, Field<Object> sourceField) {
 
   Field<Object> fieldFromTable(Name tableAlias) {
     return field(tableAlias.append(alias));

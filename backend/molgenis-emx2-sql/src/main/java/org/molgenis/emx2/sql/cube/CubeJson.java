@@ -10,11 +10,11 @@ import java.util.Map;
 import org.jooq.JSONB;
 import org.jooq.Record;
 import org.molgenis.emx2.MolgenisException;
-import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregate;
-import org.molgenis.emx2.sql.cube.SelectedField.SelectedAggregateMap;
-import org.molgenis.emx2.sql.cube.SelectedField.SelectedDimension;
-import org.molgenis.emx2.sql.cube.SelectedField.SelectedLabel;
-import org.molgenis.emx2.sql.cube.SelectedField.SelectedTotalOver;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedAggregate;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedAggregateMap;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedDimension;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedTotalOver;
 
 class CubeJson {
 
@@ -22,7 +22,7 @@ class CubeJson {
 
   private CubeJson() {}
 
-  static List<Object> groupsToJson(SelectedTable base, List<Record> groups) {
+  static List<Object> groupsToJson(CubeSelectedTable base, List<Record> groups) {
     return groups.stream().map(group -> tableToJson(base, group)).toList();
   }
 
@@ -34,9 +34,9 @@ class CubeJson {
     }
   }
 
-  private static Object fieldToJson(SelectedField field, Record group) {
+  private static Object fieldToJson(CubeSelectedField field, Record group) {
     return switch (field) {
-      case SelectedTable table -> hasLinkedRow(table, group) ? tableToJson(table, group) : null;
+      case CubeSelectedTable table -> hasLinkedRow(table, group) ? tableToJson(table, group) : null;
       case SelectedDimension dimension -> dimensionToJson(dimension, group);
       case SelectedLabel label -> labelToJson(group.get(label.column().alias(), JSONB.class));
       case SelectedAggregate aggregate -> aggregateToJson(aggregate, group);
@@ -47,18 +47,18 @@ class CubeJson {
     };
   }
 
-  private static Object tableToJson(SelectedTable table, Record group) {
+  private static Object tableToJson(CubeSelectedTable table, Record group) {
     return fieldsToJson(table.fields(), group);
   }
 
   private static Map<String, Object> fieldsToJson(
-      Map<String, ? extends SelectedField> fields, Record group) {
+      Map<String, ? extends CubeSelectedField> fields, Record group) {
     Map<String, Object> result = new LinkedHashMap<>();
     fields.forEach((key, field) -> result.put(key, fieldToJson(field, group)));
     return result;
   }
 
-  private static boolean hasLinkedRow(SelectedTable table, Record group) {
+  private static boolean hasLinkedRow(CubeSelectedTable table, Record group) {
     return !table.hasDimensions() || group.get(table.columnOfLinkedRow().alias()) != null;
   }
 

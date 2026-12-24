@@ -5,18 +5,18 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 import org.jooq.Name;
 
-sealed interface SelectedField
-    permits SelectedTable,
-        SelectedField.SelectedDimension,
-        SelectedField.SelectedLabel,
-        SelectedField.SelectedAggregate,
-        SelectedField.SelectedAggregateMap,
-        SelectedField.SelectedTotalOver {
+sealed interface CubeSelectedField
+    permits CubeSelectedTable,
+        CubeSelectedField.SelectedDimension,
+        CubeSelectedField.SelectedLabel,
+        CubeSelectedField.SelectedAggregate,
+        CubeSelectedField.SelectedAggregateMap,
+        CubeSelectedField.SelectedTotalOver {
 
   record SelectedDimension(CubeColumn column, String sourceColumn, @Nullable CubeBins bins)
-      implements SelectedField {}
+      implements CubeSelectedField {}
 
-  record SelectedLabel(CubeColumn column) implements SelectedField {}
+  record SelectedLabel(CubeColumn column) implements CubeSelectedField {}
 
   enum AggregateFunction {
     COUNT,
@@ -31,7 +31,7 @@ sealed interface SelectedField
   /** The shown alias differs from the alias when the user sees the count rounded up to tens. */
   record SelectedAggregate(
       Name alias, AggregateFunction function, @Nullable CubeColumn column, Name shownAlias)
-      implements SelectedField {
+      implements CubeSelectedField {
 
     boolean isRowCount() {
       return column == null;
@@ -43,8 +43,8 @@ sealed interface SelectedField
   }
 
   record SelectedAggregateMap(Map<String, SelectedAggregate> aggregatesByJsonFieldName)
-      implements SelectedField {}
+      implements CubeSelectedField {}
 
   /** The dimensions that a subtotal adds together. A cube that gives the groups has none. */
-  record SelectedTotalOver(List<String> dimensions) implements SelectedField {}
+  record SelectedTotalOver(List<String> dimensions) implements CubeSelectedField {}
 }

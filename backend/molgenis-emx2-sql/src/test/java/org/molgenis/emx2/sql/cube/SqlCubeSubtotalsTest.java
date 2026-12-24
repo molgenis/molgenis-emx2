@@ -455,8 +455,7 @@ class SqlCubeSubtotalsTest {
 
   @Test
   void theGroupsAndTheirSubtotals_readTheListTableOnce() throws IOException {
-    SqlCubeQuery cube =
-        new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
+    Cube cube = new Cube((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
     cube.select(s(COUNT), s(SAMPLES, s(TYPE), s(FROZEN)), s(TOTAL_OVER));
     String plan =
         ((SqlDatabase) schema.getDatabase())

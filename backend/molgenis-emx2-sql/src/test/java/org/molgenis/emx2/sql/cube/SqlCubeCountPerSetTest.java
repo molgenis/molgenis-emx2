@@ -175,8 +175,7 @@ class SqlCubeCountPerSetTest {
 
   @Test
   void theLookup_runsOncePerSet() throws IOException {
-    SqlCubeQuery cube =
-        new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
+    Cube cube = new Cube((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
     cube.select(s(COUNT), s("records", INSTRUMENT_WITH_VARIABLES));
     Select<Record> statement = cube.toJooqSelect();
     String plan =
@@ -190,7 +189,7 @@ class SqlCubeCountPerSetTest {
 
   @Test
   void valuesThatShareNoSet_areCountedWithoutLookups() {
-    SqlCubeQuery cube = new SqlCubeQuery((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
+    Cube cube = new Cube((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
     cube.select(s(COUNT), s("instrument", s("variables", s("topic", s(ID)))));
     String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
     assertFalse(sql.contains("variables_sets"), sql);
@@ -198,8 +197,7 @@ class SqlCubeCountPerSetTest {
 
   @Test
   void aListTableWithAFilter_isReadOnce_alsoWhenTheCubeUnpacksItsArray() throws IOException {
-    SqlCubeQuery cube =
-        new SqlCubeQuery((SqlTableMetadata) schema.getTable("Topics").getMetadata());
+    Cube cube = new Cube((SqlTableMetadata) schema.getTable("Topics").getMetadata());
     cube.select(
         s(COUNT),
         s("variables", s("instruments", s(ID))).where(f(ID, EQUALS, "a00", "b00", "b01")));
@@ -218,8 +216,7 @@ class SqlCubeCountPerSetTest {
 
   @Test
   void anArrayOfTheBaseTable_isUnpackedInPlace_soTheTableIsReadOnce() throws IOException {
-    SqlCubeQuery cube =
-        new SqlCubeQuery((SqlTableMetadata) schema.getTable(VARIABLES).getMetadata());
+    Cube cube = new Cube((SqlTableMetadata) schema.getTable(VARIABLES).getMetadata());
     cube.select(s(COUNT), s("instruments", s(ID)));
     String plan =
         jooq()
@@ -236,8 +233,7 @@ class SqlCubeCountPerSetTest {
 
   @Test
   void aFilter_alsoLimitsTheRowsOfTheListBelowIt() {
-    SqlCubeQuery cube =
-        new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
+    Cube cube = new Cube((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
     cube.select(s(COUNT), s("records", s("instrument", s(ID)))).where(f(ID, EQUALS, "P1"));
     String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
     assertTrue(sql.contains("in (select \"id\" from \"Patients_rows\")"), sql);
@@ -245,7 +241,7 @@ class SqlCubeCountPerSetTest {
 
   @Test
   void aggregatesOfASharedTable_joinTheGroupsByHash() {
-    SqlCubeQuery cube = new SqlCubeQuery((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
+    Cube cube = new Cube((SqlTableMetadata) schema.getTable(RECORDS).getMetadata());
     cube.select(s(COUNT), s("patient", s(ID)), s("instrument", s(COUNT)));
     String sql = cube.toJooqSelect().getSQL(ParamType.INLINED);
     String plan =
