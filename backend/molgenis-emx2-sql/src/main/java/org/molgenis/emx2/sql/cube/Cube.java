@@ -80,7 +80,7 @@ public class Cube extends QueryBean {
   private List<Map<String, Object>> fetchJsonRows(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
-    CubeSqlStatementBuilder builder = new CubeSqlStatementBuilder(table, selections, jooq);
+    CubeSqlBuilder builder = new CubeSqlBuilder(table, selections, jooq);
     if (!isInOpenTransaction() && !builder.hasLinkSets()) {
       jooq.get().execute("set local enable_nestloop = off");
     }
@@ -89,7 +89,7 @@ public class Cube extends QueryBean {
     CubeSettings.checkNumberOfGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
     for (Record row : rows) {
-      int selectionNumber = row.get(CubeSqlStatementBuilder.SELECTION_NUMBER, Integer.class);
+      int selectionNumber = row.get(CubeSqlBuilder.SELECTION_NUMBER, Integer.class);
       CubeSelection selection = selections.get(selectionNumber);
       result.add(CubeJson.groupToJson(selection.base(), row));
     }
@@ -104,7 +104,7 @@ public class Cube extends QueryBean {
 
   Select<Record> toJooqSelect() {
     List<CubeSelection> selections = createGroupsAndSubtotalSelections();
-    return new CubeSqlStatementBuilder(table, selections, table::getJooq).toJooqSelect();
+    return new CubeSqlBuilder(table, selections, table::getJooq).toJooqSelect();
   }
 
   private boolean isInOpenTransaction() {

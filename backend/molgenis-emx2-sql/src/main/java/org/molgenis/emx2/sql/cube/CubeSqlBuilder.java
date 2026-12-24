@@ -33,7 +33,7 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
  * One statement for the groups and their subtotals, so that PostgreSQL reads the rows once. The
  * column {@link #SELECTION_NUMBER} is 0 for the groups, and then counts the subtotals.
  */
-class CubeSqlStatementBuilder {
+class CubeSqlBuilder {
 
   static final String SELECTION_NUMBER = "_selection";
   private static final String POSITION = "_position";
@@ -46,7 +46,7 @@ class CubeSqlStatementBuilder {
   private final List<CubeSqlSelectionBuilder> subtotals;
 
   /** Runs small queries for the filters and the link sets, within the time limit of the cube. */
-  CubeSqlStatementBuilder(
+  CubeSqlBuilder(
       SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
     this.jooq = table.getJooq();
     List<CubeSqlSelectionBuilder> builders = createSqlBuilders(table, selections, limitedJooq);
