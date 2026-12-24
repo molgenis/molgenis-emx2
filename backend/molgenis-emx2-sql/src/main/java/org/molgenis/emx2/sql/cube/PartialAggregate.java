@@ -26,10 +26,11 @@ record PartialAggregate(SelectedTable table, SelectedAggregate aggregate, Name v
   }
 
   List<Field<?>> addedUpFrom(Name listTable) {
-    return ofRows().stream()
-        .<Field<?>>map(
-            number -> sumFrom(listTable, number.getUnqualifiedName()).as(number.getName()))
-        .toList();
+    Field<?> sum = sumFrom(listTable, aggregate.alias()).as(aggregate.alias());
+    return switch (aggregate.function()) {
+      case COUNT, EXISTS, RANGE, SUM -> List.of(sum);
+      case AVG -> List.of(sum, sumFrom(listTable, valueCountAlias).as(valueCountAlias));
+    };
   }
 
   Field<?> totalFrom(Name listTable) {
