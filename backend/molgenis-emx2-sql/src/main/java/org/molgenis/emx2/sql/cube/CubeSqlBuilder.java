@@ -372,7 +372,7 @@ class CubeSqlBuilder {
       }
       Table<?> linkedRows =
           linked.isList() ? listTableRows(linked, selectPart) : joinedRows(linked, selectPart);
-      CubeSqlUnpackedArray array = linked.unpackedArray();
+      CubeSqlUnnestedArray array = linked.unnestedArray();
       if (array != null) {
         rows = rows.leftJoin(lateral(array.numberedElements())).on(array.isFirstPosition());
       }
@@ -507,7 +507,7 @@ class CubeSqlBuilder {
           elementOf(reference, list.parentLinkColumn(), column)
               .as(name(reference.getReferencedColumnName())));
     }
-    return select(fields).from(filteredRows.parentRowsToUnpack(list)).asTable(elements);
+    return select(fields).from(filteredRows.parentRowsToUnnest(list)).asTable(elements);
   }
 
   private static Field<?> elementOf(Reference reference, Column column, Field<?> field) {
@@ -530,8 +530,8 @@ class CubeSqlBuilder {
   }
 
   private static Condition refCondition(CubeSelectedTable linked) {
-    if (linked.unpackedArray() != null) {
-      return linked.unpackedArray().isLinkedTo(linked);
+    if (linked.unnestedArray() != null) {
+      return linked.unnestedArray().isLinkedTo(linked);
     }
     return refJoinCondition(
         linked.parentLinkColumn(), linked.parent().name(), linked.name(), UnaryOperator.identity());

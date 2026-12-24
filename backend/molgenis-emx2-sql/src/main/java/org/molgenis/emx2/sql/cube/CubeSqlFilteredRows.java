@@ -76,8 +76,8 @@ class CubeSqlFilteredRows {
         : filterRows.get(table.alias());
   }
 
-  /** The rows with the arrays that this list unpacks. */
-  Table<?> parentRowsToUnpack(CubeSelectedTable list) {
+  /** The rows with the arrays that this list unnests. */
+  Table<?> parentRowsToUnnest(CubeSelectedTable list) {
     return cteAliases.containsKey(list.parent().alias())
         ? table(cteAliases.get(list.parent().alias()))
         : tableWithInheritanceJoin(list.parentLinkColumn().getTable());

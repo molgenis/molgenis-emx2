@@ -25,7 +25,7 @@ final class CubeSelectedTable implements CubeSelected {
   private final Name alias;
   private final CubeSelectedTable parent;
   private final Column parentLinkColumn;
-  private final CubeSqlUnpackedArray unpackedArray;
+  private final CubeSqlUnnestedArray unnestedArray;
   private final TableMetadata metadata;
   private final Filter filter;
   private final Map<String, CubeSelected> fields = new LinkedHashMap<>();
@@ -42,14 +42,14 @@ final class CubeSelectedTable implements CubeSelected {
       Name alias,
       @Nullable CubeSelectedTable parent,
       @Nullable Column parentLinkColumn,
-      @Nullable CubeSqlUnpackedArray unpackedArray,
+      @Nullable CubeSqlUnnestedArray unnestedArray,
       TableMetadata metadata,
       Filter filter,
       CubeAliases aliases) {
     this.alias = requireNonNull(alias);
     this.parent = parent;
     this.parentLinkColumn = parentLinkColumn;
-    this.unpackedArray = unpackedArray;
+    this.unnestedArray = unnestedArray;
     this.metadata = requireNonNull(metadata);
     this.filter = requireNonNull(filter);
     this.aliases = requireNonNull(aliases);
@@ -213,12 +213,12 @@ final class CubeSelectedTable implements CubeSelected {
   }
 
   boolean isList() {
-    return !isBase() && !parentLinkColumn.isRef() && unpackedArray == null;
+    return !isBase() && !parentLinkColumn.isRef() && unnestedArray == null;
   }
 
   @Nullable
-  CubeSqlUnpackedArray unpackedArray() {
-    return unpackedArray;
+  CubeSqlUnnestedArray unnestedArray() {
+    return unnestedArray;
   }
 
   boolean isRefbackOfSingleRef() {

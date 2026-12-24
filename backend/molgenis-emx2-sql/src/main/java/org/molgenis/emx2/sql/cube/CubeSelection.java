@@ -135,15 +135,15 @@ class CubeSelection {
     checkHasPrimaryKey(metadata);
     checkFilterPermitted(metadata, parent == null, filter);
     Name alias = aliases.makeTableAlias(pathNameForTable(parent, metadata, select));
-    CubeSqlUnpackedArray unpackedArray =
-        canUnpackInPlace(parent, parentLinkColumn, select, filter)
-            ? new CubeSqlUnpackedArray(
+    CubeSqlUnnestedArray unnestedArray =
+        canUnnestWithoutCte(parent, parentLinkColumn, select, filter)
+            ? new CubeSqlUnnestedArray(
                 parent.sourceField(parentLinkColumn.getReferences().getFirst().getColumnName()),
                 aliases.makeTableAlias(alias.last() + "_elements"))
             : null;
     CubeSelectedTable table =
         new CubeSelectedTable(
-            alias, parent, parentLinkColumn, unpackedArray, metadata, filter, aliases);
+            alias, parent, parentLinkColumn, unnestedArray, metadata, filter, aliases);
     if (select.getSubselect().isEmpty()) {
       throw new MolgenisException(
           "Select at least one field of '" + select.getResultKey() + "' in the cube");
@@ -166,7 +166,7 @@ class CubeSelection {
    * An array of refs needs no CTE when each element that the user sees gives its own group: labels
    * group by the key of the linked row. A hidden or filtered element would give an empty group.
    */
-  private static boolean canUnpackInPlace(
+  private static boolean canUnnestWithoutCte(
       @Nullable CubeSelectedTable parent,
       @Nullable Column link,
       SelectColumn select,

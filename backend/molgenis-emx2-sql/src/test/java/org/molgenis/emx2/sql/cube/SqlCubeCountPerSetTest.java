@@ -196,7 +196,7 @@ class SqlCubeCountPerSetTest {
   }
 
   @Test
-  void aListTableWithAFilter_isReadOnce_alsoWhenTheCubeUnpacksItsArray() throws IOException {
+  void aListTableWithAFilter_isReadOnce_alsoWhenTheCubeUnnestsItsArray() throws IOException {
     Cube cube = new Cube((SqlTableMetadata) schema.getTable("Topics").getMetadata());
     cube.select(
         s(COUNT),
@@ -215,7 +215,7 @@ class SqlCubeCountPerSetTest {
   }
 
   @Test
-  void anArrayOfTheBaseTable_isUnpackedInPlace_soTheTableIsReadOnce() throws IOException {
+  void anArrayOfTheBaseTable_isUnnestedWithoutCte_soTheTableIsReadOnce() throws IOException {
     Cube cube = new Cube((SqlTableMetadata) schema.getTable(VARIABLES).getMetadata());
     cube.select(s(COUNT), s("instruments", s(ID)));
     String plan =

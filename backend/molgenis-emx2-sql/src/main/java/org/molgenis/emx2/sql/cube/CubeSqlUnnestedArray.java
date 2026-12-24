@@ -9,8 +9,8 @@ import org.jooq.Field;
 import org.jooq.Name;
 import org.jooq.Table;
 
-/** An array of refs that the rows of the parent table unpack in place, without a CTE. */
-record CubeSqlUnpackedArray(Field<Object> array, Name elements) {
+/** An array of refs that the query unnests in the rows of the parent table, without a CTE. */
+record CubeSqlUnnestedArray(Field<Object> array, Name elements) {
 
   Table<?> numberedElements() {
     return table("unnest({0}) with ordinality as {1}(element, position)", array, elements);

@@ -12,7 +12,8 @@
  *   <li><b>List table</b>: a row can lead to many rows, {@code samples}, through a refback or an
  *       array of refs. It gets its own CTE, so that its rows do not multiply the base rows. An
  *       array of plain values is not a list table but a dimension. An array of refs with only
- *       labels is not a list table either: the rows of its parent unpack it in place.
+ *       labels is not a list table either: the query unnests it in the rows of its parent.
+ *   <li><b>Unnest</b>: turn one row with an array into one row per element of that array.
  *   <li><b>Path</b>: the linked tables between the base table and a field. Dimensions whose paths
  *       share a list table share its CTE.
  * </ul>
@@ -24,7 +25,7 @@
  *   <li><b>Label</b>: text of a linked row, {@code name}. The cube groups by the key of that row
  *       and joins the text to the finished groups.
  *   <li><b>Aggregate</b>: a number per group: {@code _count}, {@code _exists}, {@code _range},
- *       {@code _sum} or {@code _avg}.
+ *       {@code _sum}, {@code _avg}, {@code _min} or {@code _max}.
  * </ul>
  *
  * <p>Answer:
