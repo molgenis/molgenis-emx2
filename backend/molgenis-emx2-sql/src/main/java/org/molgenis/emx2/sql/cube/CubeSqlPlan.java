@@ -191,7 +191,7 @@ class CubeSqlPlan {
   List<CubeColumn> dimensionsInCte(CubeSelectedTable list) {
     List<CubeColumn> result = new ArrayList<>(list.groupingColumns());
     if (linkSets != null && list != linkSets.listTable() && list.isOnPathTo(linkSets.listTable())) {
-      result.removeIf(linkSets::hasColumn);
+      result.removeIf(linkSets::isCategoryColumn);
     }
     return result;
   }

@@ -66,7 +66,7 @@ record CubeSqlLinkSets(
         .asTable(sets);
   }
 
-  boolean hasColumn(CubeColumn column) {
+  boolean isCategoryColumn(CubeColumn column) {
     return listTable.isOnPathTo(column.table())
         && !column.equals(listTable.linkedRowExistsColumn());
   }

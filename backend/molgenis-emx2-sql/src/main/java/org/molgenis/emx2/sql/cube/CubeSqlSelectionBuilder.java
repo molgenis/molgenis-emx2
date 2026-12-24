@@ -49,7 +49,6 @@ import org.jooq.Record1;
 import org.jooq.Select;
 import org.jooq.SortField;
 import org.jooq.Table;
-import org.jooq.WithStep;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
@@ -78,8 +77,8 @@ class CubeSqlSelectionBuilder {
     this.sets = plan.linkSets();
   }
 
-  CubeSqlPlan plan() {
-    return plan;
+  boolean hasLinkSets() {
+    return sets != null;
   }
 
   /** Only for a cube with link sets. The answer tells if a lookup per set saves work. */
@@ -87,13 +86,13 @@ class CubeSqlSelectionBuilder {
     return jooq.with(listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
   }
 
-  WithStep withCtes(DSLContext jooq) {
-    return jooq.with(ctes(listTableCtes()));
+  List<CommonTableExpression<?>> ctesOfGroups() {
+    return ctes(listTableCtes());
   }
 
   /** A subtotal reads the list tables of the groups where it can. */
-  List<CommonTableExpression<?>> ctesOfSubtotal(Map<Name, Set<Name>> dimensionsInGroups) {
-    return ctes(listTableCtesOfSubtotal(dimensionsInGroups));
+  List<CommonTableExpression<?>> ctesOfSubtotal(CubeSqlSelectionBuilder groupsBuilder) {
+    return ctes(listTableCtesOfSubtotal(groupsBuilder.plan.dimensionsPerListTable()));
   }
 
   Table<?> resultRows() {
@@ -182,7 +181,7 @@ class CubeSqlSelectionBuilder {
             .asTable(countedRows);
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
-      Name source = sets.hasColumn(column) ? sets.setPerCategory() : countedRows;
+      Name source = sets.isCategoryColumn(column) ? sets.setPerCategory() : countedRows;
       fields.add(field(name(source, column.alias())).as(column.alias()));
     }
     base.aggregates().forEach(aggregate -> fields.add(field(name(countedRows, aggregate.alias()))));
@@ -198,7 +197,7 @@ class CubeSqlSelectionBuilder {
     List<Field<?>> grouping = new ArrayList<>();
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
-      if (sets != null && sets.hasColumn(column)) {
+      if (sets != null && sets.isCategoryColumn(column)) {
         fields.add(inline((Object) null).as(column.alias()));
       } else {
         grouping.add(fieldSeenFrom(base, column));
@@ -254,7 +253,9 @@ class CubeSqlSelectionBuilder {
 
   private Table<?> joinedRows(CubeSelectedTable table, CubeSqlSelectPart selectPart) {
     Table<?> rows =
-        table.isBase() && selectPart.isOneSet() ? baseRowsOfOneSet() : filteredRows.rowsOf(table);
+        table.isBase() && selectPart.isOneSet()
+            ? baseRowsOfOneSet()
+            : filteredRows.tableToRead(table);
     if (table.level() != null) {
       CubeOntologyLevel level = table.level();
       Field<Object> term = table.rowKey().getFirst().sourceField();
@@ -285,11 +286,11 @@ class CubeSqlSelectionBuilder {
 
   private Table<?> baseRowsOfOneSet() {
     if (base.findFirstListTableOnPathTo(sets.listTable()) == sets.listTable()) {
-      return filteredRows.rowsOf(base);
+      return filteredRows.tableToRead(base);
     }
     // offset 0 stops PostgreSQL from looking up base rows one by one when it expects too few
     return select(asterisk())
-        .from(filteredRows.rowsOf(base))
+        .from(filteredRows.tableToRead(base))
         .offset(inline(0))
         .asTable(base.alias());
   }

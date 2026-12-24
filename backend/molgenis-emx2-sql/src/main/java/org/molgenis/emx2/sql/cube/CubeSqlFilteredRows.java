@@ -36,20 +36,21 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
 class CubeSqlFilteredRows {
 
   private final CubeSelection selection;
-  private final Map<Name, Table<?>> filterRows = new LinkedHashMap<>();
+  private final Map<Name, Table<?>> tablesWithOwnFilter = new LinkedHashMap<>();
   private final Map<Name, Name> cteAliases = new LinkedHashMap<>();
   private final List<CommonTableExpression<?>> ctes = new ArrayList<>();
 
   CubeSqlFilteredRows(CubeSelection selection, SqlQuery filters) {
     this.selection = requireNonNull(selection);
     for (CubeSelectedTable table : selection.base().withAllLinkedTables()) {
-      filterRows.put(table.alias(), filterRowsOf(table, filters));
-      boolean isLimited = hasFilter(table) || isBelowCte(table);
+      tablesWithOwnFilter.put(table.alias(), tableWithOwnFilter(table, filters));
+      boolean isLimited = hasFilter(table) || isRefbackToFilteredParent(table);
       if (isLimited
-          && table.directLinkedTables().stream().anyMatch(CubeSqlFilteredRows::canBeLimited)) {
+          && table.directLinkedTables().stream()
+              .anyMatch(CubeSqlFilteredRows::canUseFilteredParent)) {
         Name alias = selection.aliases().makeTableAlias(table.name() + "_rows");
         cteAliases.put(table.alias(), alias);
-        ctes.add(alias.as(limitedRows(table)));
+        ctes.add(alias.as(limitedRowsSelect(table)));
       }
     }
   }
@@ -58,22 +59,22 @@ class CubeSqlFilteredRows {
     return table.hasFilter() || (table.isBase() && selection.searchTerms().length > 0);
   }
 
-  private static boolean canBeLimited(CubeSelectedTable linked) {
+  private static boolean canUseFilteredParent(CubeSelectedTable linked) {
     return linked.isRefbackOfSingleRef()
         || (linked.isList() && linked.parentLinkColumn().isRefArray());
   }
 
-  private boolean isBelowCte(CubeSelectedTable table) {
+  private boolean isRefbackToFilteredParent(CubeSelectedTable table) {
     return table.isRefbackOfSingleRef() && cteAliases.containsKey(table.parent().alias());
   }
 
-  Table<?> rowsOf(CubeSelectedTable table) {
+  Table<?> tableToRead(CubeSelectedTable table) {
     if (cteAliases.containsKey(table.alias())) {
       return table(cteAliases.get(table.alias())).as(table.alias());
     }
-    return isBelowCte(table)
-        ? limitedRows(table).asTable(table.alias())
-        : filterRows.get(table.alias());
+    return isRefbackToFilteredParent(table)
+        ? limitedRowsSelect(table).asTable(table.alias())
+        : tablesWithOwnFilter.get(table.alias());
   }
 
   /** The rows with the arrays that this list unnests. */
@@ -91,12 +92,12 @@ class CubeSqlFilteredRows {
     return ctes;
   }
 
-  private Select<Record> limitedRows(CubeSelectedTable table) {
+  private Select<Record> limitedRowsSelect(CubeSelectedTable table) {
     List<Field<?>> columns = new ArrayList<>();
     columnsToRead(table).forEach(column -> columns.add(table.sourceField(column)));
     return select(columns)
-        .from(filterRows.get(table.alias()))
-        .where(isBelowCte(table) ? linksToParentRows(table) : noCondition());
+        .from(tablesWithOwnFilter.get(table.alias()))
+        .where(isRefbackToFilteredParent(table) ? linksToParentRows(table) : noCondition());
   }
 
   /**
@@ -123,7 +124,7 @@ class CubeSqlFilteredRows {
     link.getReferences().forEach(reference -> columns.add(reference.getColumnName()));
   }
 
-  private Table<?> filterRowsOf(CubeSelectedTable table, SqlQuery filters) {
+  private Table<?> tableWithOwnFilter(CubeSelectedTable table, SqlQuery filters) {
     if (!hasFilter(table)) {
       return tableWithInheritanceJoin(table.metadata()).as(table.alias());
     }

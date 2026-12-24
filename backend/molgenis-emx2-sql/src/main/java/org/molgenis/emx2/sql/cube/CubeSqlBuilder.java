@@ -12,12 +12,10 @@ import static org.jooq.impl.SQLDataType.BOOLEAN;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.jooq.DSLContext;
 import org.jooq.Field;
-import org.jooq.Name;
 import org.jooq.Record;
 import org.jooq.Select;
 import org.jooq.SelectOrderByStep;
@@ -42,6 +40,7 @@ class CubeSqlBuilder {
   private static final int ONE_TOO_MANY = CubeSettings.MAX_GROUPS + 1;
 
   private final DSLContext jooq;
+  private final CubeSelection groupSelection;
   private final CubeSqlSelectionBuilder groups;
   private final List<CubeSqlSelectionBuilder> subtotals;
 
@@ -49,6 +48,7 @@ class CubeSqlBuilder {
   CubeSqlBuilder(
       SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
     this.jooq = table.getJooq();
+    this.groupSelection = selections.getFirst();
     List<CubeSqlSelectionBuilder> builders =
         createSqlSelectionBuilders(table, selections, limitedJooq);
     this.groups = builders.getFirst();
@@ -64,7 +64,7 @@ class CubeSqlBuilder {
     for (CubeSelection selection : selections) {
       CubeSqlPlan plan = new CubeSqlPlan(selection, filteredRows.cteAliases());
       CubeSqlSelectionBuilder builder = new CubeSqlSelectionBuilder(plan, filteredRows);
-      if (plan.linkSets() != null && !areLinkSetsShared(builder, table, limitedJooq)) {
+      if (builder.hasLinkSets() && !areLinkSetsShared(builder, table, limitedJooq)) {
         builder = new CubeSqlSelectionBuilder(plan.withoutLinkSets(), filteredRows);
       }
       result.add(builder);
@@ -82,8 +82,8 @@ class CubeSqlBuilder {
 
   /** The lookup per link set is a nested loop, so PostgreSQL must be free to use one. */
   boolean hasLinkSets() {
-    return groups.plan().linkSets() != null
-        || subtotals.stream().anyMatch(subtotal -> subtotal.plan().linkSets() != null);
+    return groups.hasLinkSets()
+        || subtotals.stream().anyMatch(CubeSqlSelectionBuilder::hasLinkSets);
   }
 
   Select<Record> toJooqSelect() {
@@ -92,17 +92,16 @@ class CubeSqlBuilder {
 
   private Select<Record> selectGroups() {
     SelectQuery<Record> result =
-        groups
-            .withCtes(jooq)
+        jooq.with(groups.ctesOfGroups())
             .select(groups.resultFields())
             .select(inline(0).as(SELECTION_NUMBER))
             .from(groups.resultRows())
             .orderBy(groups.orderFields())
             .getQuery();
-    int limit = groups.plan().selection().limit();
+    int limit = groupSelection.limit();
     result.addLimit(limit > 0 ? Math.min(limit, ONE_TOO_MANY) : ONE_TOO_MANY);
-    if (groups.plan().selection().offset() > 0) {
-      result.addOffset(groups.plan().selection().offset());
+    if (groupSelection.offset() > 0) {
+      result.addOffset(groupSelection.offset());
     }
     return result;
   }
@@ -112,16 +111,13 @@ class CubeSqlBuilder {
     subtotals.forEach(subtotal -> columns.addAll(columnNames(subtotal)));
     // the groups come first and give each column its type. They lack only columns "has_..."
     SelectOrderByStep<Record> result =
-        groups
-            .withCtes(jooq)
+        jooq.with(groups.ctesOfGroups())
             .select(numberedFields(groups, 0, columns, castNull(BOOLEAN)))
             .from(rowsWithPosition(groups, select(fieldsWithPosition(groups))));
-    Map<Name, Set<Name>> dimensionsInGroups = groups.plan().dimensionsPerListTable();
     for (int i = 0; i < subtotals.size(); i++) {
       CubeSqlSelectionBuilder subtotal = subtotals.get(i);
       SelectSelectStep<Record> ownRows =
-          DSL.with(subtotal.ctesOfSubtotal(dimensionsInGroups))
-              .select(fieldsWithPosition(subtotal));
+          DSL.with(subtotal.ctesOfSubtotal(groups)).select(fieldsWithPosition(subtotal));
       result =
           result.unionAll(
               select(numberedFields(subtotal, i + 1, columns, inline((Object) null)))
