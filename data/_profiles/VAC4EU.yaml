@@ -1,0 +1,18 @@
+---
+name: VAC4EU catalogue entry
+description: "Catalogue entry for VAC4EU data sources and databanks, with its own list of resource types."
+
+profileTags: RWEStaging, VAC4EU
+
+settings: _settings/datacatalogue_rwestaging
+
+# special options
+setViewPermission: anonymous
+ontologiesToFixedSchema: VAC4EUOntologies
+setFixedSchemaViewPermission: anonymous
+additionalFixedSchemaModel: _models/specific/CatalogueOntologies
+
+firstCreateSchemasIfMissing:
+  - name: catalogue
+    profile: _profiles/DataCatalogue.yaml
+    importDemoData: false
