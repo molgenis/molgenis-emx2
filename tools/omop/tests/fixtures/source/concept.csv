@@ -1,0 +1,54 @@
+concept_id,concept_name,domain_id,vocabulary_id,concept_class_id,standard_concept,concept_code,valid_start_date,valid_end_date
+0,No matching concept,Metadata,None,Undefined,S,No matching concept,2000-01-01,2099-12-31
+8507,MALE,Gender,Gender,Gender,S,M,2000-01-01,2099-12-31
+8532,FEMALE,Gender,Gender,Gender,S,F,2000-01-01,2099-12-31
+8527,White,Race,Race,Race,S,5,2000-01-01,2099-12-31
+38003564,Not Hispanic or Latino,Ethnicity,Ethnicity,Ethnicity,S,Not Hispanic,2000-01-01,2099-12-31
+9201,Inpatient Visit,Visit,Visit,Visit,S,IP,2000-01-01,2099-12-31
+9202,Outpatient Visit,Visit,Visit,Visit,S,OP,2000-01-01,2099-12-31
+32817,EHR,Type Concept,Type Concept,Type Concept,S,OMOP4976890,2000-01-01,2099-12-31
+44818701,From physical examination,Type Concept,Type Concept,Type Concept,S,OMOP4822299,2000-01-01,2099-12-31
+32879,Registry,Type Concept,Type Concept,Type Concept,S,OMOP4976960,2000-01-01,2099-12-31
+32818,EHR administration record,Type Concept,Type Concept,Type Concept,S,OMOP4976891,2000-01-01,2099-12-31
+32819,"Prescription written [Pharmacy dispensing record, with batch (2020)] for outpatient use",Type Concept,Type Concept,Type Concept,S,OMOP4976892,2000-01-01,2099-12-31
+8876,millimeter mercury column,Unit,UCUM,Unit,S,mm[Hg],2000-01-01,2099-12-31
+8554,percent,Unit,UCUM,Unit,S,%,2000-01-01,2099-12-31
+8713,gram per deciliter,Unit,UCUM,Unit,S,g/dL,2000-01-01,2099-12-31
+8541,per minute,Unit,UCUM,Unit,S,/min,2000-01-01,2099-12-31
+9529,kilogram,Unit,UCUM,Unit,S,kg,2000-01-01,2099-12-31
+8739,pound (US),Unit,UCUM,Unit,S,[lb_av],2000-01-01,2099-12-31
+586323,degree Celsius,Unit,UCUM,Unit,S,Cel,2000-01-01,2099-12-31
+3004249,Systolic blood pressure,Measurement,LOINC,Lab Test,S,8480-6,2000-01-01,2099-12-31
+3012888,Diastolic blood pressure,Measurement,LOINC,Lab Test,S,8462-4,2000-01-01,2099-12-31
+3009542,Hematocrit [Volume Fraction] of Blood by Automated count,Measurement,LOINC,Lab Test,S,4544-3,2000-01-01,2099-12-31
+3000963,Hemoglobin [Mass/volume] in Blood,Measurement,LOINC,Lab Test,S,718-7,2000-01-01,2099-12-31
+3027018,Heart rate [#/min],Measurement,LOINC,Lab Test,S,8867-4,2000-01-01,2099-12-31
+3027019,Heart rate (#/min),Measurement,LOINC,Lab Test,S,8867-5,2000-01-01,2099-12-31
+3033333,Body weight,Measurement,LOINC,Lab Test,S,29463-7,2000-01-01,2099-12-31
+3044444,Body temperature,Measurement,LOINC,Lab Test,S,8310-5,2000-01-01,2099-12-31
+3016502,Oxygen saturation in Arterial blood by Pulse oximetry,Measurement,LOINC,Lab Test,S,2708-6,2000-01-01,2099-12-31
+3024171,Respiratory rate,Measurement,LOINC,Lab Test,S,9279-1,2000-01-01,2099-12-31
+3050000,Dipstick done,Measurement,LOINC,Lab Test,S,99999-1,2000-01-01,2099-12-31
+3055555,Glucose [Moles/volume] in Blood,Measurement,LOINC,Lab Test,S,2339-0,2000-01-01,2099-12-31
+3000001,Blood pressure panel,Measurement,LOINC,Lab Test,S,P3000001,2000-01-01,2099-12-31
+3000002,CBC panel [Blood],Measurement,LOINC,Lab Test,S,P3000002,2000-01-01,2099-12-31
+3000003,Heart and hematocrit panel [Blood],Measurement,LOINC,Lab Test,S,P3000003,2000-01-01,2099-12-31
+3000004,Metabolic panel [Blood],Measurement,LOINC,Lab Test,S,P3000004,2000-01-01,2099-12-31
+4144444,Smoking,Observation,SNOMED,Clinical Finding,S,4144444,2000-01-01,2099-12-31
+4155555,Occupation,Observation,SNOMED,Clinical Finding,S,4155555,2000-01-01,2099-12-31
+4167217,Family history of diabetes mellitus,Observation,SNOMED,Clinical Finding,S,4167217,2000-01-01,2099-12-31
+4222000,Family history of hypertension,Observation,SNOMED,Clinical Finding,S,4222000,2000-01-01,2099-12-31
+4177777,Alcohol drinking behavior frequency per week,Observation,SNOMED,Clinical Finding,S,4177777,2000-01-01,2099-12-31
+4298794,Never smoker,Observation,SNOMED,Answer,S,4298794,2000-01-01,2099-12-31
+4310250,Current smoker,Observation,SNOMED,Answer,S,4310250,2000-01-01,2099-12-31
+201826,Type 2 diabetes mellitus,Condition,SNOMED,Clinical Finding,S,201826,2000-01-01,2099-12-31
+320128,Essential hypertension,Condition,SNOMED,Clinical Finding,S,320128,2000-01-01,2099-12-31
+4112343,Acute viral pharyngitis,Condition,SNOMED,Clinical Finding,S,4112343,2000-01-01,2099-12-31
+1503297,Metformin,Drug,RxNorm,Ingredient,S,1503297,2000-01-01,2099-12-31
+1308216,Lisinopril,Drug,RxNorm,Ingredient,S,1308216,2000-01-01,2099-12-31
+4249893,Colonoscopy,Procedure,SNOMED,Procedure,S,4249893,2000-01-01,2099-12-31
+4222222,Cardiac pacemaker,Device,SNOMED,Device,S,4222222,2000-01-01,2099-12-31
+21,Measurement,Metadata,Domain,Domain,S,Measurement,2000-01-01,2099-12-31
+19,Condition,Metadata,Domain,Domain,S,Condition,2000-01-01,2099-12-31
+1147138,measurement.measurement_id,Metadata,CDM,Field,S,measurement.measurement_id,2000-01-01,2099-12-31
+1147165,observation.observation_id,Metadata,CDM,Field,S,observation.observation_id,2000-01-01,2099-12-31

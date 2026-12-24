@@ -507,6 +507,21 @@ jobs:
           tar -xzf lychee.tgz --strip-components=1 lychee-x86_64-unknown-linux-musl/lychee
           ./lychee --config docs/lychee.toml --root-dir "$PWD/docs" 'docs/**/*.md'
 
+  # Python 3.9 is the oldest python3 a server may run the omop-to-userfriendly job on.
+  test-omop:
+    docker:
+    - image: cimg/python:3.9
+    working_directory: ~/repo
+    resource_class: small
+
+    steps:
+    - checkout
+    - run:
+        name: <tools/omop> pytest
+        command: |
+          pip install --quiet ./tools/omop[test]
+          python -m pytest tools/omop
+
   test-data:
     <<: *test_config
 
@@ -830,6 +845,7 @@ workflows:
     - test-e2e
     - test-apps
     - test-docs
+    - test-omop
     - pr-preview:
         requires:
           - build-preview-images
@@ -847,6 +863,7 @@ workflows:
          - test-data
          - test-docs
          - test-e2e
+         - test-omop
          - submit_to_sonar
        filters:
          branches:
