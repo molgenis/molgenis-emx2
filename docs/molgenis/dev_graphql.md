@@ -876,7 +876,7 @@ Select `_totalOver` on the base table to get subtotals in the same answer. The c
 - An empty dimension is missing, unless `_totalOver` names it. The third row above holds the patients without samples.
 - The groups come first, and the overall total is last. `orderby` orders the rows within the groups and within each combination.
 - A cube with `_totalOver` takes at most three dimensions, because each dimension doubles the number of combinations. It takes no `limit` or `offset`.
-- MOLGENIS runs one query per combination, up to four at the same time. A cube with subtotals therefore takes longer than one without. When someone saves rows during the cube, a subtotal can differ from its groups. Run the cube again to get matching numbers.
+- One query counts the groups and all subtotals, so they match, also when someone saves rows during the cube. A cube with subtotals takes longer than one without.
 
 #### Filters
 

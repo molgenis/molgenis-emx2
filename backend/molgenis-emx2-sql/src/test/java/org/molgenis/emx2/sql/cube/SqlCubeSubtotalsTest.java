@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.jooq.conf.ParamType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Constants;
@@ -36,6 +37,8 @@ import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.Username;
+import org.molgenis.emx2.sql.SqlDatabase;
+import org.molgenis.emx2.sql.SqlTableMetadata;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class SqlCubeSubtotalsTest {
@@ -448,6 +451,25 @@ class SqlCubeSubtotalsTest {
     } finally {
       database.becomeAdmin();
     }
+  }
+
+  @Test
+  void theGroupsAndTheirSubtotals_readTheListTableOnce() throws IOException {
+    SqlCubeQuery cube =
+        new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());
+    cube.select(s(COUNT), s(SAMPLES, s(TYPE), s(FROZEN)), s(TOTAL_OVER));
+    String plan =
+        ((SqlDatabase) schema.getDatabase())
+            .getJooq()
+            .fetchSingle("explain (format json) " + cube.toJooqSelect().getSQL(ParamType.INLINED))
+            .get(0, String.class);
+    assertEquals(
+        1,
+        new ObjectMapper()
+            .readTree(plan).findValuesAsText("Relation Name").stream()
+                .filter(name -> name.equals("Samples"))
+                .count(),
+        plan);
   }
 
   @Test

@@ -10,6 +10,7 @@ import static org.jooq.impl.DSL.table;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,21 +26,25 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
 
 /**
  * The rows that pass the filters. A table with a filter also limits the lists below it: a CTE holds
- * its rows, and each list table reads only the rows that link to those rows.
+ * its rows, and each list table reads only the rows that link to those rows. A subtotal reads the
+ * same CTEs as the groups. It has its own {@code SelectedTable} with the same alias.
  */
 class FilteredRows {
 
   private final CubeSelection selection;
-  private final Map<SelectedTable, Table<?>> filterRows = new LinkedHashMap<>();
-  private final Map<SelectedTable, Name> cteAliases = new LinkedHashMap<>();
+  private final Map<Name, Table<?>> filterRows = new LinkedHashMap<>();
+  private final Map<Name, Name> cteAliases = new LinkedHashMap<>();
+  private final List<CommonTableExpression<?>> ctes = new ArrayList<>();
 
   FilteredRows(CubeSelection selection, SqlQuery filters) {
     this.selection = requireNonNull(selection);
     for (SelectedTable table : selection.base().withLinkedTables()) {
-      filterRows.put(table, filterRowsOf(table, filters));
+      filterRows.put(table.alias(), filterRowsOf(table, filters));
       boolean isLimited = hasFilter(table) || isBelowCte(table);
       if (isLimited && table.linkedTables().stream().anyMatch(FilteredRows::canBeLimited)) {
-        cteAliases.put(table, selection.makeUniqueTableAlias(table.name() + "_rows"));
+        Name alias = selection.makeUniqueTableAlias(table.name() + "_rows");
+        cteAliases.put(table.alias(), alias);
+        ctes.add(alias.as(limitedRows(table)));
       }
     }
   }
@@ -53,34 +58,38 @@ class FilteredRows {
   }
 
   private boolean isBelowCte(SelectedTable table) {
-    return table.isListOverRef() && cteAliases.containsKey(table.parent());
+    return table.isListOverRef() && cteAliases.containsKey(table.parent().alias());
   }
 
   Table<?> rowsOf(SelectedTable table) {
-    if (cteAliases.containsKey(table)) {
-      return table(cteAliases.get(table)).as(table.alias());
+    if (cteAliases.containsKey(table.alias())) {
+      return table(cteAliases.get(table.alias())).as(table.alias());
     }
-    return isBelowCte(table) ? limitedRows(table).asTable(table.alias()) : filterRows.get(table);
+    return isBelowCte(table)
+        ? limitedRows(table).asTable(table.alias())
+        : filterRows.get(table.alias());
   }
 
   /** The rows with the arrays that this list unpacks. */
   Table<?> parentRowsOf(SelectedTable list) {
-    return cteAliases.containsKey(list.parent())
-        ? table(cteAliases.get(list.parent()))
+    return cteAliases.containsKey(list.parent().alias())
+        ? table(cteAliases.get(list.parent().alias()))
         : tableWithInheritanceJoin(list.parentLinkColumn().getTable());
   }
 
+  Collection<Name> cteAliases() {
+    return cteAliases.values();
+  }
+
   List<CommonTableExpression<?>> ctes() {
-    List<CommonTableExpression<?>> result = new ArrayList<>();
-    cteAliases.forEach((table, alias) -> result.add(alias.as(limitedRows(table))));
-    return result;
+    return ctes;
   }
 
   private Select<Record> limitedRows(SelectedTable table) {
     List<Field<?>> columns = new ArrayList<>();
     table.columnsToRead().forEach(column -> columns.add(table.sourceField(column)));
     return select(columns)
-        .from(filterRows.get(table))
+        .from(filterRows.get(table.alias()))
         .where(isBelowCte(table) ? linksToParentRows(table) : noCondition());
   }
 
@@ -98,6 +107,6 @@ class FilteredRows {
     List<Field<?>> parentKey = new ArrayList<>();
     list.parent().rowKey().forEach(key -> parentKey.add(field(name(key.sourceField().getName()))));
     return row(list.linkToParentFields())
-        .in(select(parentKey).from(table(cteAliases.get(list.parent()))));
+        .in(select(parentKey).from(table(cteAliases.get(list.parent().alias()))));
   }
 }
