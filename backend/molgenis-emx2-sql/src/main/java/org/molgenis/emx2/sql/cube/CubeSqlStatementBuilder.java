@@ -58,10 +58,10 @@ class CubeSqlStatementBuilder {
             .from(groups.resultRows())
             .orderBy(groups.orderFields())
             .getQuery();
-    int limit = groups.selection().limit();
+    int limit = groups.plan().selection().limit();
     result.addLimit(limit > 0 ? Math.min(limit, ONE_TOO_MANY) : ONE_TOO_MANY);
-    if (groups.selection().offset() > 0) {
-      result.addOffset(groups.selection().offset());
+    if (groups.plan().selection().offset() > 0) {
+      result.addOffset(groups.plan().selection().offset());
     }
     return result;
   }
@@ -75,7 +75,7 @@ class CubeSqlStatementBuilder {
             .withCtes(jooq)
             .select(numberedFields(groups, 0, columns, castNull(BOOLEAN)))
             .from(rowsWithPosition(groups, select(fieldsWithPosition(groups))));
-    Map<Name, Set<Name>> dimensionsInGroups = groups.dimensionsPerListTable();
+    Map<Name, Set<Name>> dimensionsInGroups = groups.plan().dimensionsPerListTable();
     for (int i = 0; i < subtotals.size(); i++) {
       CubeSqlBuilder subtotal = subtotals.get(i);
       SelectSelectStep<Record> ownRows =

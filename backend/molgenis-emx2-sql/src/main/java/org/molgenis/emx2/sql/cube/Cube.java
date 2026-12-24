@@ -66,7 +66,8 @@ public class Cube extends QueryBean {
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
     List<CubeSqlBuilder> builders = sqlBuilders(selections, jooq);
-    if (!isInOpenTransaction() && builders.stream().noneMatch(CubeSqlBuilder::hasLinkSets)) {
+    if (!isInOpenTransaction()
+        && builders.stream().allMatch(builder -> builder.plan().linkSets() == null)) {
       jooq.get().execute("set local enable_nestloop = off");
     }
     Select<Record> statement = new CubeSqlStatementBuilder(builders).toJooqSelect(table.getJooq());
@@ -94,9 +95,10 @@ public class Cube extends QueryBean {
     CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selections.getFirst(), filters);
     List<CubeSqlBuilder> builders = new ArrayList<>();
     for (CubeSelection selection : selections) {
-      CubeSqlBuilder builder = new CubeSqlBuilder(selection, filteredRows);
-      if (builder.hasLinkSets() && !areLinkSetsShared(builder, jooq)) {
-        builder = builder.withoutLinkSets();
+      CubeSqlPlan plan = new CubeSqlPlan(selection, filteredRows.cteAliases());
+      CubeSqlBuilder builder = new CubeSqlBuilder(plan, filteredRows);
+      if (plan.linkSets() != null && !areLinkSetsShared(builder, jooq)) {
+        builder = new CubeSqlBuilder(plan.withoutLinkSets(), filteredRows);
       }
       builders.add(builder);
     }

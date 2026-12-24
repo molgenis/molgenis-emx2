@@ -36,12 +36,10 @@ import static org.molgenis.emx2.sql.cube.CubeColumn.fieldsIn;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.Nullable;
 import org.jooq.CommonTableExpression;
 import org.jooq.Condition;
@@ -59,130 +57,36 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Reference;
 
-/** Writes the parts of the SQL for one selection: the groups, or one subtotal. */
+/** Writes the parts of the SQL for one selection, the groups or one subtotal, as its plan says. */
 class CubeSqlBuilder {
 
-  private final CubeSelection selection;
+  private final CubeSqlPlan plan;
   private final CubeSelectedTable base;
   private final CubeSqlFilteredRows filteredRows;
   private final Name groups;
   private final Name countedRows;
   private final Name elements;
-  private final List<CubeSqlPartialAggregate> partialAggregates = new ArrayList<>();
-  private final Map<CubeSelectedTable, Name> aggregatedTables = new LinkedHashMap<>();
-  private final List<ListTableCte> namedListTableCtes = new ArrayList<>();
 
   /** Null when the cube has no lookup per set of links. */
   @Nullable private final CubeSqlLinkSets sets;
 
-  /**
-   * A list table can have one CTE for the groups, and one more for each aggregated table below it.
-   */
-  private record ListTableCte(
-      Name alias, CubeSelectedTable list, @Nullable CubeSelectedTable aggregated) {}
-
-  /** What a part of the statement reads: the groups, one set of links, or an aggregated table. */
-  private record SelectPart(@Nullable CubeSelectedTable aggregated, boolean isOneSet) {
-    private static final SelectPart GROUPS = new SelectPart(null, false);
-    private static final SelectPart ONE_SET = new SelectPart(null, true);
-  }
-
-  CubeSqlBuilder(CubeSelection selection, CubeSqlFilteredRows filteredRows) {
-    this.selection = requireNonNull(selection);
-    this.base = selection.base();
+  CubeSqlBuilder(CubeSqlPlan plan, CubeSqlFilteredRows filteredRows) {
+    this.plan = requireNonNull(plan);
+    this.base = plan.selection().base();
     this.filteredRows = requireNonNull(filteredRows);
-    // the groups made these aliases, so this subtotal must not use them for something else
-    filteredRows.cteAliases().forEach(alias -> selection.aliases().makeTableAlias(alias.last()));
-    this.groups = selection.aliases().makeTableAlias("groups");
-    this.countedRows = selection.aliases().makeTableAlias("counted_rows");
-    this.elements = selection.aliases().makeTableAlias("elements");
-    for (CubeSelectedTable table : base.withAllLinkedTables()) {
-      if (table == base || table.aggregates().isEmpty()) {
-        continue;
-      }
-      if (table.belongsToOneBaseRow()) {
-        table.aggregates().forEach(aggregate -> addPartialAggregate(table, aggregate));
-      } else {
-        aggregatedTables.put(
-            table, selection.aliases().makeTableAlias(table.name() + "_aggregates"));
-      }
-    }
-    addNamedListTableCtes();
-    this.sets = linkSets();
+    this.groups = plan.groups();
+    this.countedRows = plan.countedRows();
+    this.elements = plan.elements();
+    this.sets = plan.linkSets();
   }
 
-  private CubeSqlBuilder(CubeSqlBuilder other, @Nullable CubeSqlLinkSets sets) {
-    this.selection = other.selection;
-    this.base = other.base;
-    this.filteredRows = other.filteredRows;
-    this.groups = other.groups;
-    this.countedRows = other.countedRows;
-    this.elements = other.elements;
-    this.partialAggregates.addAll(other.partialAggregates);
-    this.aggregatedTables.putAll(other.aggregatedTables);
-    this.namedListTableCtes.addAll(other.namedListTableCtes);
-    this.sets = sets;
-  }
-
-  boolean hasLinkSets() {
-    return sets != null;
-  }
-
-  /** The same cube without a lookup per set of links. */
-  CubeSqlBuilder withoutLinkSets() {
-    return new CubeSqlBuilder(this, null);
-  }
-
-  @Nullable
-  private CubeSqlLinkSets linkSets() {
-    CubeSelectedTable list = CubeSqlLinkSets.findFirstListBehindRef(base);
-    if (list == null || !aggregatedTables.isEmpty()) {
-      return null;
-    }
-    return new CubeSqlLinkSets(
-        list,
-        selection.aliases().makeTableAlias(list.name() + "_sets"),
-        selection.aliases().makeColumnAlias("set_number"),
-        selection.aliases().makeTableAlias("sets"),
-        selection.aliases().makeTableAlias("links"));
-  }
-
-  private void addNamedListTableCtes() {
-    for (CubeSelectedTable list : base.withAllLinkedTables()) {
-      if (!list.isList()) {
-        continue;
-      }
-      boolean isAliasTaken = list.hasDimensions() || isNeededForAggregates(list, SelectPart.GROUPS);
-      if (isAliasTaken) {
-        namedListTableCtes.add(new ListTableCte(list.alias(), list, null));
-      }
-      for (CubeSelectedTable aggregated : aggregatedTables.keySet()) {
-        if (list.isOnPathTo(aggregated)) {
-          Name alias =
-              isAliasTaken ? selection.aliases().makeTableAlias(list.name()) : list.alias();
-          namedListTableCtes.add(new ListTableCte(alias, list, aggregated));
-          isAliasTaken = true;
-        }
-      }
-    }
-  }
-
-  private void addPartialAggregate(CubeSelectedTable table, CubeSelectedAggregate aggregate) {
-    Name valueCount = selection.aliases().makeColumnAlias(aggregate.alias().last() + "_values");
-    partialAggregates.add(new CubeSqlPartialAggregate(table, aggregate, valueCount));
-  }
-
-  private List<CubeSqlPartialAggregate> partialAggregatesFrom(CubeSelectedTable table) {
-    return partialAggregates.stream().filter(partial -> table.isOnPathTo(partial.table())).toList();
+  CubeSqlPlan plan() {
+    return plan;
   }
 
   /** Only for a cube with link sets. The answer tells if a lookup per set saves work. */
   Select<Record1<Boolean>> toSelectWhetherSetsAreShared(DSLContext jooq) {
     return with(jooq, listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
-  }
-
-  CubeSelection selection() {
-    return selection;
   }
 
   WithStep withCtes(DSLContext jooq) {
@@ -194,32 +98,27 @@ class CubeSqlBuilder {
     return ctes(listTableCtesOfSubtotal(dimensionsInGroups));
   }
 
-  /** The aliases of the dimensions in the CTE of each list table. */
-  Map<Name, Set<Name>> dimensionsPerListTable() {
-    Map<Name, Set<Name>> result = new LinkedHashMap<>();
-    listTablesToRead(base, SelectPart.GROUPS)
-        .forEach(list -> result.put(list.alias(), dimensionAliases(list)));
-    return result;
-  }
-
   Table<?> resultRows() {
     return labelJoins(aggregateJoins(table(groups)));
   }
 
   private List<CommonTableExpression<?>> ctes(List<CommonTableExpression<?>> listTables) {
     List<CommonTableExpression<?>> ctes = new ArrayList<>(listTables);
-    aggregatedTables
+    plan.aggregatedTables()
         .keySet()
-        .forEach(aggregated -> ctes.addAll(listTableCtes(new SelectPart(aggregated, false))));
+        .forEach(
+            aggregated -> ctes.addAll(listTableCtes(new CubeSqlSelectPart(aggregated, false))));
     if (sets == null) {
-      ctes.add(groups.as(groupsSelect(SelectPart.GROUPS, noCondition())));
+      ctes.add(groups.as(groupsSelect(CubeSqlSelectPart.GROUPS, noCondition())));
     } else {
       Condition isInNoSet = fieldSeenFrom(base, sets.listTable().linkedRowExistsColumn()).isNull();
       ctes.add(sets.setsCte());
-      ctes.add(groups.as(countPerSetSelect().unionAll(groupsSelect(SelectPart.GROUPS, isInNoSet))));
+      ctes.add(
+          groups.as(
+              countPerSetSelect().unionAll(groupsSelect(CubeSqlSelectPart.GROUPS, isInNoSet))));
     }
-    aggregatedTables.forEach(
-        (aggregated, alias) -> ctes.add(alias.as(aggregatesSelect(aggregated))));
+    plan.aggregatedTables()
+        .forEach((aggregated, alias) -> ctes.add(alias.as(aggregatesSelect(aggregated))));
     return ctes;
   }
 
@@ -230,7 +129,7 @@ class CubeSqlBuilder {
   private List<CommonTableExpression<?>> listTableCtes() {
     List<CommonTableExpression<?>> result = new ArrayList<>(ancestorsCtes());
     result.addAll(filteredRows.ctes());
-    result.addAll(listTableCtes(SelectPart.GROUPS));
+    result.addAll(listTableCtes(CubeSqlSelectPart.GROUPS));
     return result;
   }
 
@@ -242,19 +141,20 @@ class CubeSqlBuilder {
   private List<CommonTableExpression<?>> listTableCtesOfSubtotal(
       Map<Name, Set<Name>> dimensionsInGroups) {
     List<CommonTableExpression<?>> result = new ArrayList<>();
-    for (CubeSelectedTable list : listTablesToRead(base, SelectPart.GROUPS)) {
+    for (CubeSelectedTable list : plan.listTablesToRead(CubeSqlSelectPart.GROUPS)) {
       Set<Name> available = dimensionsInGroups.get(list.alias());
-      if (available.equals(dimensionAliases(list))) {
+      if (available.equals(plan.dimensionAliases(list))) {
         continue;
       }
       boolean hasFewerColumns =
-          available.containsAll(dimensionAliases(list)) && partialAggregatesFrom(list).isEmpty();
+          available.containsAll(plan.dimensionAliases(list))
+              && plan.partialAggregatesFrom(list).isEmpty();
       result.add(
           list.alias()
               .as(
                   hasFewerColumns
                       ? selectFromGroupsCte(list)
-                      : listTableSelect(list, SelectPart.GROUPS)));
+                      : listTableSelect(list, CubeSqlSelectPart.GROUPS)));
     }
     return result;
   }
@@ -262,20 +162,8 @@ class CubeSqlBuilder {
   /** Inside this CTE its own name still means the CTE of the groups. */
   private Select<Record> selectFromGroupsCte(CubeSelectedTable list) {
     List<Field<?>> fields = fieldsIn(list.alias(), list.parent().rowKey());
-    fields.addAll(fieldsIn(list.alias(), dimensionsInCte(list)));
+    fields.addAll(fieldsIn(list.alias(), plan.dimensionsInCte(list)));
     return select(fields).from(table(list.alias())).groupBy(positionsOf(fields));
-  }
-
-  private Set<Name> dimensionAliases(CubeSelectedTable list) {
-    return dimensionsInCte(list).stream().map(CubeColumn::alias).collect(Collectors.toSet());
-  }
-
-  private List<CubeColumn> dimensionsInCte(CubeSelectedTable list) {
-    List<CubeColumn> result = new ArrayList<>(list.groupingColumns());
-    if (sets != null && list != sets.listTable() && list.isOnPathTo(sets.listTable())) {
-      result.removeIf(sets::hasColumn);
-    }
-    return result;
   }
 
   private List<CommonTableExpression<?>> ancestorsCtes() {
@@ -294,7 +182,8 @@ class CubeSqlBuilder {
         select(asterisk())
             .from(sets.distinctSets())
             .crossJoin(
-                lateral(groupsSelect(SelectPart.ONE_SET, noCondition()).asTable(countedRows)))
+                lateral(
+                    groupsSelect(CubeSqlSelectPart.ONE_SET, noCondition()).asTable(countedRows)))
             .offset(inline(0))
             .asTable(countedRows);
     List<Field<?>> fields = new ArrayList<>();
@@ -304,15 +193,15 @@ class CubeSqlBuilder {
     }
     base.aggregates()
         .forEach(aggregate -> fields.add(field(countedRows.append(aggregate.alias()))));
-    partialAggregates.forEach(
-        partial -> fields.add(field(countedRows.append(partial.aggregate().alias()))));
+    plan.partialAggregates()
+        .forEach(partial -> fields.add(field(countedRows.append(partial.aggregate().alias()))));
     return select(fields)
         .from(counts)
         .join(table(sets.setPerCategory()))
         .on(sets.sameSet(countedRows));
   }
 
-  private Select<Record> groupsSelect(SelectPart selectPart, Condition condition) {
+  private Select<Record> groupsSelect(CubeSqlSelectPart selectPart, Condition condition) {
     List<Field<?>> grouping = new ArrayList<>();
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
@@ -327,7 +216,7 @@ class CubeSqlBuilder {
       Field<?> column = aggregate.isRowCount() ? null : aggregate.column().sourceField();
       fields.add(aggregateField(aggregate, column));
     }
-    for (CubeSqlPartialAggregate partial : partialAggregates) {
+    for (CubeSqlPartialAggregate partial : plan.partialAggregates()) {
       fields.add(partial.totalFromList(base.findFirstListTableOnPathTo(partial.table()).alias()));
     }
     if (fields.isEmpty()) {
@@ -342,7 +231,7 @@ class CubeSqlBuilder {
     List<Field<?>> distinct = aliasedFields(base, columns);
     Table<?> rows =
         select(distinct)
-            .from(joinedRows(base, new SelectPart(aggregated, false)))
+            .from(joinedRows(base, new CubeSqlSelectPart(aggregated, false)))
             .where(fieldSeenFrom(base, aggregated.rowKey().getFirst()).isNotNull())
             .groupBy(positionsOf(distinct))
             .asTable(countedRows);
@@ -369,7 +258,7 @@ class CubeSqlBuilder {
     return result.as(aggregate.alias());
   }
 
-  private Table<?> joinedRows(CubeSelectedTable table, SelectPart selectPart) {
+  private Table<?> joinedRows(CubeSelectedTable table, CubeSqlSelectPart selectPart) {
     Table<?> rows =
         table.isBase() && selectPart.isOneSet() ? baseRowsOfOneSet() : filteredRows.rowsOf(table);
     if (table.level() != null) {
@@ -378,7 +267,7 @@ class CubeSqlBuilder {
       rows = rows.leftJoin(table(level.ancestorsAlias())).on(level.sameTerm(term));
     }
     for (CubeSelectedTable linked : table.directLinkedTables()) {
-      if (!linked.hasDimensions() && !isNeededForAggregates(linked, selectPart)) {
+      if (!linked.hasDimensions() && !plan.isNeededForAggregates(linked, selectPart)) {
         continue;
       }
       Table<?> linkedRows =
@@ -400,12 +289,6 @@ class CubeSqlBuilder {
     return rows;
   }
 
-  private boolean isNeededForAggregates(CubeSelectedTable linked, SelectPart selectPart) {
-    return selectPart.aggregated() == null
-        ? !partialAggregatesFrom(linked).isEmpty()
-        : linked.isOnPathTo(selectPart.aggregated());
-  }
-
   private Table<?> baseRowsOfOneSet() {
     if (base.findFirstListTableOnPathTo(sets.listTable()) == sets.listTable()) {
       return filteredRows.rowsOf(base);
@@ -417,52 +300,28 @@ class CubeSqlBuilder {
         .asTable(base.alias());
   }
 
-  private List<CommonTableExpression<?>> listTableCtes(SelectPart selectPart) {
+  private List<CommonTableExpression<?>> listTableCtes(CubeSqlSelectPart selectPart) {
     List<CommonTableExpression<?>> result = new ArrayList<>();
-    for (CubeSelectedTable list : listTablesToRead(base, selectPart)) {
+    for (CubeSelectedTable list : plan.listTablesToRead(selectPart)) {
       result.add(
-          listTableAlias(list, selectPart.aggregated()).as(listTableSelect(list, selectPart)));
+          plan.listTableAlias(list, selectPart.aggregated()).as(listTableSelect(list, selectPart)));
     }
     return result;
   }
 
-  /** The list tables below this table, with each list table after the ones that it reads. */
-  private List<CubeSelectedTable> listTablesToRead(CubeSelectedTable table, SelectPart selectPart) {
-    List<CubeSelectedTable> result = new ArrayList<>();
-    for (CubeSelectedTable linked : table.directLinkedTables()) {
-      boolean isRead = isNeededForAggregates(linked, selectPart);
-      if (isRead || (selectPart.aggregated() == null && linked.hasDimensions())) {
-        result.addAll(listTablesToRead(linked, selectPart));
-        if (linked.isList()) {
-          result.add(linked);
-        }
-      }
-    }
-    return result;
-  }
-
-  private Table<?> listTableRows(CubeSelectedTable list, SelectPart selectPart) {
+  private Table<?> listTableRows(CubeSelectedTable list, CubeSqlSelectPart selectPart) {
     if (sets != null && list == sets.listTable()) {
       return selectPart.isOneSet() ? sets.linksOfOneSet() : sets.linksOfAnySet();
     }
     if (selectPart.isOneSet() && list.isOnPathTo(sets.listTable())) {
       return listTableSelect(list, selectPart).asTable(list.alias());
     }
-    Name alias = listTableAlias(list, selectPart.aggregated());
+    Name alias = plan.listTableAlias(list, selectPart.aggregated());
     return alias.equals(list.alias()) ? table(alias) : table(alias).as(list.alias());
   }
 
-  private Name listTableAlias(CubeSelectedTable list, @Nullable CubeSelectedTable aggregated) {
-    CubeSelectedTable readFor = list.isOnPathTo(aggregated) ? aggregated : null;
-    return namedListTableCtes.stream()
-        .filter(cte -> cte.list() == list && cte.aggregated() == readFor)
-        .findFirst()
-        .orElseThrow()
-        .alias();
-  }
-
-  private Select<Record> listTableSelect(CubeSelectedTable list, SelectPart selectPart) {
-    List<CubeColumn> columns = dimensionsInCte(list);
+  private Select<Record> listTableSelect(CubeSelectedTable list, CubeSqlSelectPart selectPart) {
+    List<CubeColumn> columns = plan.dimensionsInCte(list);
     if (selectPart.aggregated() != null) {
       columns.addAll(selectPart.aggregated().aggregateColumns());
     }
@@ -473,7 +332,7 @@ class CubeSqlBuilder {
     List<Field<?>> fields = new ArrayList<>(parentKeyFields(list));
     fields.addAll(aliasedFields(list, columns));
     List<CubeSqlPartialAggregate> partials =
-        selectPart.aggregated() == null ? partialAggregatesFrom(list) : List.of();
+        selectPart.aggregated() == null ? plan.partialAggregatesFrom(list) : List.of();
     List<Field<?>> positions = positionsOf(fields);
     for (CubeSqlPartialAggregate partial : partials) {
       CubeSelectedTable listBelow = list.findFirstListTableOnPathTo(partial.table());
@@ -561,7 +420,7 @@ class CubeSqlBuilder {
 
   private Table<?> aggregateJoins(Table<?> answer) {
     Table<?> result = answer;
-    for (Name aggregates : aggregatedTables.values()) {
+    for (Name aggregates : plan.aggregatedTables().values()) {
       result = result.leftJoin(table(aggregates)).on(sameGroup(aggregates));
     }
     return result;
@@ -598,17 +457,21 @@ class CubeSqlBuilder {
     base.aggregates()
         .forEach(
             aggregate -> addAggregate(result, aggregate, field(groups.append(aggregate.alias()))));
-    partialAggregates.forEach(
-        partial ->
-            addAggregate(
-                result, partial.aggregate(), field(groups.append(partial.aggregate().alias()))));
-    aggregatedTables.forEach(
-        (aggregated, alias) ->
-            aggregated
-                .aggregates()
-                .forEach(
-                    aggregate ->
-                        addAggregate(result, aggregate, linkedAggregate(alias, aggregate))));
+    plan.partialAggregates()
+        .forEach(
+            partial ->
+                addAggregate(
+                    result,
+                    partial.aggregate(),
+                    field(groups.append(partial.aggregate().alias()))));
+    plan.aggregatedTables()
+        .forEach(
+            (aggregated, alias) ->
+                aggregated
+                    .aggregates()
+                    .forEach(
+                        aggregate ->
+                            addAggregate(result, aggregate, linkedAggregate(alias, aggregate))));
     for (CubeSelectedTable table : base.withAllLinkedTables()) {
       for (CubeSelected selected : table.fields().values()) {
         if (selected instanceof CubeSelectedLabel label) {
@@ -639,7 +502,9 @@ class CubeSqlBuilder {
 
   List<SortField<?>> orderFields() {
     List<SortField<?>> result = new ArrayList<>();
-    selection.orderBy().forEach((field, order) -> result.add(sorted(orderField(field), order)));
+    plan.selection()
+        .orderBy()
+        .forEach((field, order) -> result.add(sorted(orderField(field), order)));
     for (CubeColumn column : base.groupingColumns()) {
       result.add(sorted(column.fieldIn(groups), Order.ASC));
     }
