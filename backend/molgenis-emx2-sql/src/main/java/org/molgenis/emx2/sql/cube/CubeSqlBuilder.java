@@ -95,7 +95,7 @@ class CubeSqlBuilder {
         jooq.with(groups.ctesOfGroups())
             .select(groups.resultFields())
             .select(inline(0).as(SELECTION_NUMBER))
-            .from(groups.resultRows())
+            .from(groups.groupsWithAggregatesAndLabels())
             .orderBy(groups.orderFields())
             .getQuery();
     int limit = groupSelection.limit();
@@ -150,6 +150,6 @@ class CubeSqlBuilder {
 
   private static Table<?> rowsWithPosition(
       CubeSqlSelectionBuilder builder, SelectSelectStep<Record> select) {
-    return select.from(builder.resultRows()).asTable("ordered_rows");
+    return select.from(builder.groupsWithAggregatesAndLabels()).asTable("ordered_rows");
   }
 }

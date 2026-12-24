@@ -95,8 +95,10 @@ class CubeSqlSelectionBuilder {
     return ctes(listTableCtesOfSubtotal(groupsBuilder.plan.dimensionsPerListTable()));
   }
 
-  Table<?> resultRows() {
-    return labelJoins(aggregateJoins(table(groups)));
+  /** The finished groups, joined to what we do not need for the grouping itself. */
+  Table<?> groupsWithAggregatesAndLabels() {
+    Table<?> groupsWithAggregates = joinAggregates(table(groups));
+    return joinLabels(groupsWithAggregates);
   }
 
   private List<CommonTableExpression<?>> ctes(List<CommonTableExpression<?>> listTables) {
@@ -413,8 +415,8 @@ class CubeSqlSelectionBuilder {
     return list == null ? column.sourceField() : field(name(list.alias(), column.alias()));
   }
 
-  private Table<?> aggregateJoins(Table<?> answer) {
-    Table<?> result = answer;
+  private Table<?> joinAggregates(Table<?> groupRows) {
+    Table<?> result = groupRows;
     for (Name aggregates : plan.aggregatedTables().values()) {
       result = result.leftJoin(table(aggregates)).on(sameGroup(aggregates));
     }
@@ -431,8 +433,8 @@ class CubeSqlSelectionBuilder {
         .eq(field(row(qualifiedFields(aggregates, base.groupingColumns()))).cast(CLOB));
   }
 
-  private Table<?> labelJoins(Table<?> answer) {
-    Table<?> result = answer;
+  private Table<?> joinLabels(Table<?> groupRows) {
+    Table<?> result = groupRows;
     for (CubeSelectedTable labelled : base.withAllLinkedTables()) {
       if (!labelled.labelKey().isEmpty()) {
         List<Condition> sameKey = new ArrayList<>();
