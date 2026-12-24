@@ -50,7 +50,7 @@ class CubeSqlFilteredRows {
               .anyMatch(CubeSqlFilteredRows::canUseFilteredParent)) {
         Name alias = selection.aliases().makeTableAlias(table.name() + "_rows");
         cteAliases.put(table.alias(), alias);
-        ctes.add(alias.as(limitedRowsSelect(table)));
+        ctes.add(alias.as(createLimitedRowsSelect(table)));
       }
     }
   }
@@ -73,7 +73,7 @@ class CubeSqlFilteredRows {
       return table(cteAliases.get(table.alias())).as(table.alias());
     }
     return isRefbackToFilteredParent(table)
-        ? limitedRowsSelect(table).asTable(table.alias())
+        ? createLimitedRowsSelect(table).asTable(table.alias())
         : tablesWithOwnFilter.get(table.alias());
   }
 
@@ -92,7 +92,7 @@ class CubeSqlFilteredRows {
     return ctes;
   }
 
-  private Select<Record> limitedRowsSelect(CubeSelectedTable table) {
+  private Select<Record> createLimitedRowsSelect(CubeSelectedTable table) {
     List<Field<?>> columns = new ArrayList<>();
     columnsToRead(table).forEach(column -> columns.add(table.sourceField(column)));
     return select(columns)

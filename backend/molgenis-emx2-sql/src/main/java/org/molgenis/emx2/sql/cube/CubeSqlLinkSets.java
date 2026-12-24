@@ -71,7 +71,7 @@ record CubeSqlLinkSets(
         && !column.equals(listTable.linkedRowExistsColumn());
   }
 
-  CommonTableExpression<?> setsCte() {
+  CommonTableExpression<?> createSetsCte() {
     List<Field<?>> dimensions = qualifiedFields(listTable.alias(), listTable.groupingColumns());
     List<Field<?>> keys = qualifiedFields(listTable.alias(), listTable.parent().rowKey());
     List<Field<?>> fields = new ArrayList<>(dimensions);

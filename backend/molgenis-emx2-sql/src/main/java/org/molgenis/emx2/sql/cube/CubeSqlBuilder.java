@@ -76,7 +76,7 @@ class CubeSqlBuilder {
       CubeSqlSelectionBuilder builder, SqlTableMetadata table, Supplier<DSLContext> limitedJooq) {
     return limitedJooq
         .get()
-        .fetchSingle(builder.toSelectWhetherSetsAreShared(table.getJooq()))
+        .fetchSingle(builder.createSelectWhetherSetsAreShared(table.getJooq()))
         .value1();
   }
 
@@ -87,12 +87,12 @@ class CubeSqlBuilder {
   }
 
   Select<Record> toJooqSelect() {
-    return subtotals.isEmpty() ? selectGroups() : selectGroupsAndSubtotals();
+    return subtotals.isEmpty() ? createGroupSelect() : createGroupAndSubtotalSelect();
   }
 
-  private Select<Record> selectGroups() {
+  private Select<Record> createGroupSelect() {
     SelectQuery<Record> result =
-        jooq.with(groups.ctesOfGroups())
+        jooq.with(groups.createCtesOfGroups())
             .select(groups.resultFields())
             .select(inline(0).as(SELECTION_NUMBER))
             .from(groups.groupsWithAggregatesAndLabels())
@@ -106,18 +106,18 @@ class CubeSqlBuilder {
     return result;
   }
 
-  private Select<Record> selectGroupsAndSubtotals() {
+  private Select<Record> createGroupAndSubtotalSelect() {
     Set<String> columns = new LinkedHashSet<>(columnNames(groups));
     subtotals.forEach(subtotal -> columns.addAll(columnNames(subtotal)));
     // the groups come first and give each column its type. They lack only columns "has_..."
     SelectOrderByStep<Record> result =
-        jooq.with(groups.ctesOfGroups())
+        jooq.with(groups.createCtesOfGroups())
             .select(numberedFields(groups, 0, columns, castNull(BOOLEAN)))
             .from(rowsWithPosition(groups, select(fieldsWithPosition(groups))));
     for (int i = 0; i < subtotals.size(); i++) {
       CubeSqlSelectionBuilder subtotal = subtotals.get(i);
       SelectSelectStep<Record> ownRows =
-          DSL.with(subtotal.ctesOfSubtotal(groups)).select(fieldsWithPosition(subtotal));
+          DSL.with(subtotal.createCtesOfSubtotal(groups)).select(fieldsWithPosition(subtotal));
       result =
           result.unionAll(
               select(numberedFields(subtotal, i + 1, columns, inline((Object) null)))

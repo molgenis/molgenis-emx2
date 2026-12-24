@@ -31,22 +31,22 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
   private static final Name TERM_LEVEL = name("term_level");
 
   /** Starts at the top terms, so a term in a loop of parents is not in the result. */
-  CommonTableExpression<?> ancestorsCte() {
+  CommonTableExpression<?> createAncestorsCte() {
     CommonTableExpression<?> foundTerms =
         FOUND_TERMS
             .fields(TERM, ANCESTOR, TERM_LEVEL)
-            .as(topTermsSelect().unionAll(childrenOfFoundTermsSelect()));
+            .as(createTopTermsSelect().unionAll(createChildrenOfFoundTermsSelect()));
     return ancestorsAlias.as(
         withRecursive(foundTerms)
             .select(field(name(FOUND_TERMS, TERM)), field(name(FOUND_TERMS, ANCESTOR)))
             .from(foundTerms));
   }
 
-  private Select<Record3<Object, Object, Integer>> topTermsSelect() {
+  private Select<Record3<Object, Object, Integer>> createTopTermsSelect() {
     return select(term(), term(), inline(1)).from(terms()).where(parent().isNull());
   }
 
-  private Select<Record3<Object, Object, Integer>> childrenOfFoundTermsSelect() {
+  private Select<Record3<Object, Object, Integer>> createChildrenOfFoundTermsSelect() {
     Field<Integer> parentLevel = field(name(FOUND_TERMS, TERM_LEVEL), Integer.class);
     Field<Object> ancestorOfParent = field(name(FOUND_TERMS, ANCESTOR));
     return select(
