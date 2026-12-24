@@ -13,6 +13,9 @@ import org.jooq.DSLContext;
 import org.jooq.conf.SettingsTools;
 import org.jooq.exception.DataAccessException;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.sql.SqlMolgenisException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Runs the statements of one cube within its time limit. A cube asks for a new context before each
@@ -20,56 +23,75 @@ import org.molgenis.emx2.MolgenisException;
  */
 class CubeRunner {
 
+  private static final Logger logger = LoggerFactory.getLogger(CubeRunner.class);
   private static final Semaphore PLACES = new Semaphore(CubeSettings.MAX_CONCURRENT, true);
-  private final Configuration configuration;
-  private final long deadline;
+  private static final String QUERY_CANCELED = "57014";
 
-  CubeRunner(DSLContext jooq, int timeoutSeconds) {
+  private final Configuration configuration;
+  private final boolean isInOpenTransaction;
+  private final CubeTimeoutAdvice advice;
+
+  CubeRunner(DSLContext jooq, boolean isInOpenTransaction, CubeTimeoutAdvice advice) {
     this.configuration = requireNonNull(jooq).configuration();
-    this.deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+    this.isInOpenTransaction = isInOpenTransaction;
+    this.advice = requireNonNull(advice);
   }
 
-  /** Waits in line for a place, for at most the time limit of the cube, and then runs it. */
-  static <T> T runInTurn(int timeoutSeconds, Supplier<T> cube) {
+  /** Waits for a place, for at most the time limit of the cube, and then runs it. */
+  <T> T run(Function<Supplier<DSLContext>, T> cube) {
+    waitForPlace();
     try {
-      if (!PLACES.tryAcquire(timeoutSeconds, TimeUnit.SECONDS)) {
-        throw new MolgenisException(
-            "The server ran %d cubes for the whole %d seconds this cube waited. Try again later."
-                .formatted(CubeSettings.MAX_CONCURRENT, timeoutSeconds));
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new MolgenisException("Cube was interrupted", e);
-    }
-    try {
-      return cube.get();
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(advice.timeoutSeconds());
+      return runInTransaction(cube, deadline);
+    } catch (DataAccessException e) {
+      throw toExplainedException(e);
     } finally {
       PLACES.release();
     }
   }
 
-  // REVIEW 0240: same name, now for one cube in place of a list.
-  /** Changes no settings, because these would stay for the rest of the transaction. */
-  <T> T runInOpenTransaction(Function<Supplier<DSLContext>, T> cube) {
-    return cube.apply(() -> withTimeLeft(configuration).dsl());
+  private void waitForPlace() {
+    try {
+      if (!PLACES.tryAcquire(advice.timeoutSeconds(), TimeUnit.SECONDS)) {
+        throw new MolgenisException(
+            "The server ran %d cubes for the whole %d seconds this cube waited. Try again later."
+                .formatted(CubeSettings.MAX_CONCURRENT, advice.timeoutSeconds()));
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new MolgenisException("Cube was interrupted", e);
+    }
   }
 
-  // REVIEW 0240: same name, now for one cube in place of a list, without threads.
-  <T> T run(Function<Supplier<DSLContext>, T> cube) {
-    return withTimeLeft(configuration)
+  private <T> T runInTransaction(Function<Supplier<DSLContext>, T> cube, long deadline) {
+    return withTimeLeft(configuration, deadline)
         .dsl()
         .transactionResult(
             transaction -> {
-              applySettings(transaction.dsl());
-              return cube.apply(() -> withTimeLeft(transaction).dsl());
+              // in an open transaction, the settings would stay on after the cube
+              if (!isInOpenTransaction) {
+                applySettings(transaction.dsl());
+              }
+              return cube.apply(() -> withTimeLeft(transaction, deadline).dsl());
             });
   }
 
-  private Configuration withTimeLeft(Configuration configuration) {
+  private MolgenisException toExplainedException(DataAccessException e) {
+    if (!QUERY_CANCELED.equals(e.sqlState())) {
+      return new SqlMolgenisException("Cube failed", e);
+    }
+    logger.warn(advice.logMessage());
+    MolgenisException timedOut = new MolgenisException(advice.message());
+    return isInOpenTransaction
+        ? timedOut
+        : new SqlMolgenisException("Transaction failed", timedOut);
+  }
+
+  private static Configuration withTimeLeft(Configuration configuration, long deadline) {
     long secondsLeft = TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime() + 999_999_999);
     if (secondsLeft <= 0) {
       throw new DataAccessException(
-          "Cube timed out", new SQLException("Cube timed out", Cube.QUERY_CANCELED));
+          "Cube timed out", new SQLException("Cube timed out", QUERY_CANCELED));
     }
     return configuration.derive(
         SettingsTools.clone(configuration.settings()).withQueryTimeout((int) secondsLeft));

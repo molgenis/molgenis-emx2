@@ -8,16 +8,13 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.jooq.DSLContext;
 import org.jooq.Record;
-import org.jooq.Record1;
 import org.jooq.Select;
 import org.jooq.conf.ParamType;
-import org.jooq.exception.DataAccessException;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.QueryBean;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
-import org.molgenis.emx2.sql.SqlMolgenisException;
 import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 import org.molgenis.emx2.sql.SqlTableMetadata;
@@ -29,8 +26,6 @@ public class Cube extends QueryBean {
   private static final Logger logger = LoggerFactory.getLogger(Cube.class);
 
   private static final String CUBE = "_cube";
-
-  static final String QUERY_CANCELED = "57014";
 
   private final SqlTableMetadata table;
   @Nullable private Integer timeout;
@@ -51,12 +46,11 @@ public class Cube extends QueryBean {
     List<CubeSelection> selections = groupsAndSubtotals();
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
-    List<Object> groups =
-        CubeRunner.runInTurn(timeoutSeconds, () -> fetchGroups(selections, advice));
+    CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
+    List<Object> groups = runner.run(jooq -> fetchGroups(selections, jooq));
     return CubeJson.toJson(table.getIdentifier() + CUBE, groups);
   }
 
-  // REVIEW 0240: new. The groups first, then each subtotal.
   private List<CubeSelection> groupsAndSubtotals() {
     CubeSelection groups = new CubeSelection(table, this);
     List<CubeSelection> result = new ArrayList<>(List.of(groups));
@@ -64,37 +58,17 @@ public class Cube extends QueryBean {
     return result;
   }
 
-  // REVIEW 0240: was runAll. It runs the cube within its time limit and explains a time-out.
-  private List<Object> fetchGroups(List<CubeSelection> selections, CubeTimeoutAdvice advice) {
-    boolean isInTransaction = ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
-    CubeRunner runner = new CubeRunner(table.getJooq(), advice.timeoutSeconds());
-    try {
-      return isInTransaction
-          ? runner.runInOpenTransaction(jooq -> fetchGroups(jooq, selections, true))
-          : runner.run(jooq -> fetchGroups(jooq, selections, false));
-    } catch (DataAccessException e) {
-      if (!QUERY_CANCELED.equals(e.sqlState())) {
-        throw new SqlMolgenisException("Cube failed", e);
-      }
-      logger.warn(advice.logMessage());
-      MolgenisException timedOut = new MolgenisException(advice.message());
-      throw isInTransaction ? timedOut : new SqlMolgenisException("Transaction failed", timedOut);
-    }
-  }
-
-  // REVIEW 0240: same name, now for the groups and all subtotals.
-  private List<Object> fetchGroups(
-      Supplier<DSLContext> jooq, List<CubeSelection> selections, boolean isInTransaction) {
+  private List<Object> fetchGroups(List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
-    List<CubeSqlBuilder> cubes = sqlBuilders(selections, jooq);
-    if (!isInTransaction && cubes.stream().noneMatch(CubeSqlBuilder::hasLinkSets)) {
+    List<CubeSqlBuilder> builders = sqlBuilders(selections, jooq);
+    if (!isInOpenTransaction() && builders.stream().noneMatch(CubeSqlBuilder::hasLinkSets)) {
       jooq.get().execute("set local enable_nestloop = off");
     }
-    Select<Record> statement = toJooqSelect(cubes);
+    Select<Record> statement = toJooqSelect(builders);
     List<Record> rows = jooq.get().fetch(statement);
     List<Object> result = new ArrayList<>();
     for (int i = 0; i < selections.size(); i++) {
-      List<Record> groups = selections.size() == 1 ? rows : rowsOfSubtotal(rows, i);
+      List<Record> groups = selections.size() == 1 ? rows : rowsOfSelection(rows, i);
       CubeSettings.checkNumberOfGroups(groups.size());
       result.addAll(CubeJson.groupsToJson(selections.get(i).base(), groups));
     }
@@ -107,37 +81,42 @@ public class Cube extends QueryBean {
     return result;
   }
 
-  // REVIEW 0240: new. Number 0 gives the groups.
-  private static List<Record> rowsOfSubtotal(List<Record> rows, int number) {
+  private static List<Record> rowsOfSelection(List<Record> rows, int selectionNumber) {
     return rows.stream()
-        .filter(row -> row.get(CubeSqlBuilder.SUBTOTAL_NUMBER, Integer.class) == number)
+        .filter(row -> row.get(CubeSqlBuilder.SUBTOTAL_NUMBER, Integer.class) == selectionNumber)
         .toList();
   }
 
-  // REVIEW 0240: was statements. One builder for the groups and one per subtotal.
   private List<CubeSqlBuilder> sqlBuilders(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     SqlQuery filters =
         new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), jooq);
     CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selections.getFirst(), filters);
-    return selections.stream()
-        .map(selection -> new CubeSqlBuilder(selection, filteredRows))
-        .map(cube -> savesWorkWithLinkSets(cube, jooq) ? cube : cube.withoutLinkSets())
-        .toList();
+    List<CubeSqlBuilder> builders = new ArrayList<>();
+    for (CubeSelection selection : selections) {
+      CubeSqlBuilder builder = new CubeSqlBuilder(selection, filteredRows);
+      if (builder.hasLinkSets() && !areLinkSetsShared(builder, jooq)) {
+        builder = builder.withoutLinkSets();
+      }
+      builders.add(builder);
+    }
+    return builders;
   }
 
-  // REVIEW 0240: was CubeStatements.choose.
-  private boolean savesWorkWithLinkSets(CubeSqlBuilder cube, Supplier<DSLContext> jooq) {
-    Select<Record1<Boolean>> areSetsShared = cube.toSelectWhetherSetsAreShared(table.getJooq());
-    return areSetsShared != null && jooq.get().fetchSingle(areSetsShared).value1();
+  private boolean areLinkSetsShared(CubeSqlBuilder builder, Supplier<DSLContext> jooq) {
+    return jooq.get().fetchSingle(builder.toSelectWhetherSetsAreShared(table.getJooq())).value1();
   }
 
-  private Select<Record> toJooqSelect(List<CubeSqlBuilder> cubes) {
-    return cubes.getFirst().toJooqSelect(table.getJooq(), cubes.subList(1, cubes.size()));
+  private Select<Record> toJooqSelect(List<CubeSqlBuilder> builders) {
+    return builders.getFirst().toJooqSelect(table.getJooq(), builders.subList(1, builders.size()));
   }
 
   Select<Record> toJooqSelect() {
     return toJooqSelect(sqlBuilders(groupsAndSubtotals(), table::getJooq));
+  }
+
+  private boolean isInOpenTransaction() {
+    return ((SqlSchemaMetadata) table.getSchema()).getDatabase().inTx();
   }
 
   private Schema schema() {

@@ -175,14 +175,9 @@ class CubeSqlBuilder {
     return partialAggregates.stream().filter(partial -> table.isOnPathTo(partial.table())).toList();
   }
 
-  /**
-   * Null when this cube has no lookup per set, and otherwise the query that tells if it saves work.
-   */
-  @Nullable
+  /** Only for a cube with link sets. The answer tells if a lookup per set saves work. */
   Select<Record1<Boolean>> toSelectWhetherSetsAreShared(DSLContext jooq) {
-    return sets == null
-        ? null
-        : with(jooq, listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
+    return with(jooq, listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
   }
 
   // REVIEW 0240: new.
