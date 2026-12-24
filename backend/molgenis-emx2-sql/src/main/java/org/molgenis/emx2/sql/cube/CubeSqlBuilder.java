@@ -451,6 +451,9 @@ class CubeSqlBuilder {
       }
       Table<?> linkedRows =
           linked.isList() ? listTableRows(linked, selectPart) : joinedRows(linked, selectPart);
+      if (linked.isUnpackedInPlace()) {
+        rows = rows.leftJoin(lateral(linked.numberedElements())).on(linked.isFirstPosition());
+      }
       Condition isLinked = linked.isList() ? sameParent(linked) : refCondition(linked);
       boolean isOnPathToSets = selectPart.isOneSet() && linked.isOnPathTo(sets.listTable());
       boolean isInnerJoin = isOnPathToSets || (!linked.isList() && linked.isRequiredByItsParent());
@@ -601,6 +604,9 @@ class CubeSqlBuilder {
   }
 
   private static Condition refCondition(SelectedTable linked) {
+    if (linked.isUnpackedInPlace()) {
+      return linked.isLinkedToElement();
+    }
     return refJoinCondition(
         linked.parentLinkColumn(), linked.parent().name(), linked.name(), UnaryOperator.identity());
   }

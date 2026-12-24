@@ -132,7 +132,7 @@ class TimeoutAdvice {
         }
         result.add(dimension.column().sourceField().getName());
       } else if (field instanceof SelectedTable linked && linked.hasDimensions()) {
-        if (linked.isList() && linked.parentLinkColumn().isRefArray()) {
+        if (linked.parentLinkColumn().isRefArray()) {
           return Set.of();
         }
         String column = linked.parentLinkColumn().getName();

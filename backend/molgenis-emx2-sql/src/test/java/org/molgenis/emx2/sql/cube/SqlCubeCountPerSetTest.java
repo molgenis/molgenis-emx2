@@ -217,6 +217,24 @@ class SqlCubeCountPerSetTest {
   }
 
   @Test
+  void anArrayOfTheBaseTable_isUnpackedInPlace_soTheTableIsReadOnce() throws IOException {
+    SqlCubeQuery cube =
+        new SqlCubeQuery((SqlTableMetadata) schema.getTable(VARIABLES).getMetadata());
+    cube.select(s(COUNT), s("instruments", s(ID)));
+    String plan =
+        jooq()
+            .fetchSingle("explain (format json) " + cube.toJooqSelect().getSQL(ParamType.INLINED))
+            .get(0, String.class);
+    assertEquals(
+        1,
+        new ObjectMapper()
+            .readTree(plan).findValuesAsText("Relation Name").stream()
+                .filter(VARIABLES::equals)
+                .count(),
+        plan);
+  }
+
+  @Test
   void aFilter_alsoLimitsTheRowsOfTheListBelowIt() {
     SqlCubeQuery cube =
         new SqlCubeQuery((SqlTableMetadata) schema.getTable(PATIENTS).getMetadata());

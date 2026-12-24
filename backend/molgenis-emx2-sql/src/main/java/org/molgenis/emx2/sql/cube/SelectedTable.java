@@ -1,8 +1,10 @@
 package org.molgenis.emx2.sql.cube;
 
 import static java.util.Objects.requireNonNull;
+import static org.jooq.impl.DSL.condition;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
+import static org.jooq.impl.DSL.table;
 import static org.jooq.impl.DSL.trueCondition;
 import static org.jooq.impl.DSL.when;
 
@@ -17,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Name;
+import org.jooq.Table;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.Reference;
@@ -27,6 +30,7 @@ final class SelectedTable implements SelectedField {
   private final Name alias;
   private final SelectedTable parent;
   private final Column parentLinkColumn;
+  private final Name elements;
   private final TableMetadata metadata;
   private final Filter filter;
   private final Map<String, SelectedField> fields = new LinkedHashMap<>();
@@ -39,16 +43,19 @@ final class SelectedTable implements SelectedField {
   private final CubeColumn linkedRowExistsColumn;
   private OntologyLevel level;
 
+  /** With an alias for the elements, the rows of the parent unpack the array of refs in place. */
   SelectedTable(
       Name alias,
       @Nullable SelectedTable parent,
       @Nullable Column parentLinkColumn,
+      @Nullable Name elements,
       TableMetadata metadata,
       Filter filter,
       CubeAliases columnAliases) {
     this.alias = requireNonNull(alias);
     this.parent = parent;
     this.parentLinkColumn = parentLinkColumn;
+    this.elements = elements;
     this.metadata = requireNonNull(metadata);
     this.filter = requireNonNull(filter);
     this.rowCountAlias = columnAliases.makeUniqueAlias(name() + "_count");
@@ -233,7 +240,31 @@ final class SelectedTable implements SelectedField {
   }
 
   boolean isList() {
-    return !isBase() && !parentLinkColumn.isRef();
+    return !isBase() && !parentLinkColumn.isRef() && !isUnpackedInPlace();
+  }
+
+  boolean isUnpackedInPlace() {
+    return elements != null;
+  }
+
+  /** The elements of the array of refs, with their position in the array. */
+  Table<?> numberedElements() {
+    return table("unnest({0}) with ordinality as {1}(element, position)", refArray(), elements);
+  }
+
+  /** A row can hold the same element twice, but counts once. */
+  Condition isFirstPosition() {
+    return condition(
+        "{0} = array_position({1}, {2})",
+        field(elements.append("position")), refArray(), field(elements.append("element")));
+  }
+
+  Condition isLinkedToElement() {
+    return rowKey.getFirst().sourceField().eq(field(elements.append("element")));
+  }
+
+  private Field<Object> refArray() {
+    return parent.sourceField(parentLinkColumn.getReferences().getFirst().getColumnName());
   }
 
   boolean isListOverRef() {
@@ -289,6 +320,7 @@ final class SelectedTable implements SelectedField {
   boolean isRequiredByItsParent() {
     return !parent.isBase()
         && !hasFilter()
+        && parentLinkColumn.isRef()
         && parentLinkColumn.isRequired()
         // null for a column of a subclass, which other rows of the parent do not have
         && parent.metadata.getColumn(parentLinkColumn.getName()) != null;

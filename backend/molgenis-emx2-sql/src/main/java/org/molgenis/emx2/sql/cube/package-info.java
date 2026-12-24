@@ -11,7 +11,8 @@
  *   <li><b>Ref table</b>: a row leads to at most one row, {@code site}. It is joined directly.
  *   <li><b>List table</b>: a row can lead to many rows, {@code samples}, through a refback or an
  *       array of refs. It gets its own CTE, so that its rows do not multiply the base rows. An
- *       array of plain values is not a list table but a dimension.
+ *       array of plain values is not a list table but a dimension. An array of refs with only
+ *       labels is not a list table either: the rows of its parent unpack it in place.
  *   <li><b>Path</b>: the linked tables between the base table and a field. Dimensions whose paths
  *       share a list table share its CTE.
  * </ul>

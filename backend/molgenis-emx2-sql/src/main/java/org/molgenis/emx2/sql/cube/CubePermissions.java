@@ -36,6 +36,11 @@ public class CubePermissions {
     return schema != null && PermissionEvaluator.canView(schema, table);
   }
 
+  static boolean isRowLevelRestricted(TableMetadata table) {
+    Schema schema = schemaOf(table);
+    return schema == null || PermissionEvaluator.isRowLevelRestricted(schema, table);
+  }
+
   public static boolean canSelect(TableMetadata table, boolean isBase, Column column) {
     CubeFieldType type = CubeFieldType.of(table, isBase, column);
     return type != CubeFieldType.NONE && getRefusalToSelect(isBase, column, type) == null;

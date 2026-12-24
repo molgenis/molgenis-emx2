@@ -146,14 +146,14 @@ class CubeSelection {
     checkCountPermitted(metadata);
     checkHasPrimaryKey(metadata);
     checkFilterPermitted(metadata, parent == null, filter);
+    Name alias = tableAliases.makeUniqueAlias(pathNameForTable(parent, metadata, select));
+    Name elements =
+        canUnpackInPlace(parent, parentLinkColumn, select, filter)
+            ? tableAliases.makeUniqueAlias(alias.last() + "_elements")
+            : null;
     SelectedTable table =
         new SelectedTable(
-            tableAliases.makeUniqueAlias(pathNameForTable(parent, metadata, select)),
-            parent,
-            parentLinkColumn,
-            metadata,
-            filter,
-            columnAliases);
+            alias, parent, parentLinkColumn, elements, metadata, filter, columnAliases);
     if (select.getSubselect().isEmpty()) {
       throw new MolgenisException(
           "Select at least one field of '" + select.getResultKey() + "' in the cube");
@@ -170,6 +170,30 @@ class CubeSelection {
       groupByPrimaryKey(table);
     }
     return table;
+  }
+
+  /**
+   * An array of refs needs no CTE when each element that the user sees gives its own group: labels
+   * group by the key of the linked row. A hidden or filtered element would give an empty group.
+   */
+  private static boolean canUnpackInPlace(
+      @Nullable SelectedTable parent, @Nullable Column link, SelectColumn select, Filter filter) {
+    if (parent == null || !link.isRefArray() || link.getReferences().size() > 1) {
+      return false;
+    }
+    TableMetadata linked = link.getRefTable();
+    boolean selectsOnlyLabelsAndAggregates =
+        select.getSubselect().stream()
+            .map(field -> linked.getColumnByNameIncludingSubclasses(field.getColumn()))
+            .allMatch(
+                column ->
+                    column == null
+                        || CubeFieldType.of(linked, false, column) == CubeFieldType.LABEL);
+    return selectsOnlyLabelsAndAggregates
+        && select.getLevel() == null
+        && filter.getSubfilters().isEmpty()
+        && (parent.isBase() || parent.isList())
+        && !CubePermissions.isRowLevelRestricted(linked);
   }
 
   private static String pathNameForTable(

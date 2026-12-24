@@ -10,6 +10,7 @@ import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
+import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.Operator.EQUALS;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.molgenis.emx2.Constants;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
@@ -239,6 +241,47 @@ class SqlCubePermissionsTest {
   @Test
   void range_getsNoCube() {
     assertRefused("Range", PATIENTS, s(COUNT));
+  }
+
+  @Test
+  void anArrayOfRefs_countsARowOncePerLinkThatTheUserMaySee() {
+    String schemaName = SCHEMA_NAME + "_rowLevel";
+    Schema hidden = database.dropCreateSchema(schemaName);
+    hidden.create(
+        table("Tags", column(NAME).setPkey()),
+        table(
+            PATIENTS, column(ID).setPkey(), column("tags").setType(REF_ARRAY).setRefTable("Tags")));
+    hidden.createRole("Team");
+    hidden.createRole("Other");
+    hidden.grant("Team", new TablePermission(PATIENTS).select(true));
+    hidden.grant("Team", new TablePermission("Tags").select(true).rowLevel(true));
+    hidden
+        .getTable("Tags")
+        .insert(
+            row(NAME, "seen").set(Constants.MG_ROLES, new String[] {"Team"}),
+            row(NAME, "hidden").set(Constants.MG_ROLES, new String[] {"Other"}));
+    hidden
+        .getTable(PATIENTS)
+        .insert(
+            row(ID, "twice", "tags", new String[] {"seen", "seen"}),
+            row(ID, "both", "tags", new String[] {"seen", "hidden"}),
+            row(ID, "one", "tags", new String[] {"hidden"}),
+            row(ID, "none"));
+    addMember(hidden, "Team", "Team");
+    try {
+      SelectColumn[] tags = {s(COUNT), s("tags", s(NAME))};
+      assertEquals(
+          "{\"Patients_cube\":[{\"_count\":2,\"tags\":{\"name\":\"hidden\"}},"
+              + "{\"_count\":2,\"tags\":{\"name\":\"seen\"}},{\"_count\":1,\"tags\":null}]}",
+          database.getSchema(schemaName).cube(PATIENTS).select(tags).retrieveJSON());
+      database.setActiveUser(user("Team"));
+      assertEquals(
+          "{\"Patients_cube\":[{\"_count\":2,\"tags\":{\"name\":\"seen\"}},"
+              + "{\"_count\":2,\"tags\":null}]}",
+          database.getSchema(schemaName).cube(PATIENTS).select(tags).retrieveJSON());
+    } finally {
+      database.becomeAdmin();
+    }
   }
 
   private static void assertRefused(String user, String table, SelectColumn... columns) {
