@@ -42,29 +42,29 @@ class CubeSqlStatementBuilder {
   private static final int ONE_TOO_MANY = CubeSettings.MAX_GROUPS + 1;
 
   private final DSLContext jooq;
-  private final CubeSqlBuilder groups;
-  private final List<CubeSqlBuilder> subtotals;
+  private final CubeSqlSelectionBuilder groups;
+  private final List<CubeSqlSelectionBuilder> subtotals;
 
   /** Runs small queries for the filters and the link sets, within the time limit of the cube. */
   CubeSqlStatementBuilder(
       SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
     this.jooq = table.getJooq();
-    List<CubeSqlBuilder> builders = createSqlBuilders(table, selections, limitedJooq);
+    List<CubeSqlSelectionBuilder> builders = createSqlBuilders(table, selections, limitedJooq);
     this.groups = builders.getFirst();
     this.subtotals = builders.subList(1, builders.size());
   }
 
-  private static List<CubeSqlBuilder> createSqlBuilders(
+  private static List<CubeSqlSelectionBuilder> createSqlBuilders(
       SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
     SqlQuery filters =
         new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), limitedJooq);
     CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selections.getFirst(), filters);
-    List<CubeSqlBuilder> result = new ArrayList<>();
+    List<CubeSqlSelectionBuilder> result = new ArrayList<>();
     for (CubeSelection selection : selections) {
       CubeSqlPlan plan = new CubeSqlPlan(selection, filteredRows.cteAliases());
-      CubeSqlBuilder builder = new CubeSqlBuilder(plan, filteredRows);
+      CubeSqlSelectionBuilder builder = new CubeSqlSelectionBuilder(plan, filteredRows);
       if (plan.linkSets() != null && !areLinkSetsShared(builder, table, limitedJooq)) {
-        builder = new CubeSqlBuilder(plan.withoutLinkSets(), filteredRows);
+        builder = new CubeSqlSelectionBuilder(plan.withoutLinkSets(), filteredRows);
       }
       result.add(builder);
     }
@@ -72,7 +72,7 @@ class CubeSqlStatementBuilder {
   }
 
   private static boolean areLinkSetsShared(
-      CubeSqlBuilder builder, SqlTableMetadata table, Supplier<DSLContext> limitedJooq) {
+      CubeSqlSelectionBuilder builder, SqlTableMetadata table, Supplier<DSLContext> limitedJooq) {
     return limitedJooq
         .get()
         .fetchSingle(builder.toSelectWhetherSetsAreShared(table.getJooq()))
@@ -117,7 +117,7 @@ class CubeSqlStatementBuilder {
             .from(rowsWithPosition(groups, select(fieldsWithPosition(groups))));
     Map<Name, Set<Name>> dimensionsInGroups = groups.plan().dimensionsPerListTable();
     for (int i = 0; i < subtotals.size(); i++) {
-      CubeSqlBuilder subtotal = subtotals.get(i);
+      CubeSqlSelectionBuilder subtotal = subtotals.get(i);
       SelectSelectStep<Record> ownRows =
           DSL.with(subtotal.ctesOfSubtotal(dimensionsInGroups))
               .select(fieldsWithPosition(subtotal));
@@ -129,13 +129,13 @@ class CubeSqlStatementBuilder {
     return result.orderBy(field(name(SELECTION_NUMBER)), field(name(POSITION))).limit(ONE_TOO_MANY);
   }
 
-  private static List<String> columnNames(CubeSqlBuilder builder) {
+  private static List<String> columnNames(CubeSqlSelectionBuilder builder) {
     return builder.resultFields().stream().map(Field::getName).toList();
   }
 
   /** Each part of a union needs the same columns, so a column that this part lacks is empty. */
   private static List<Field<?>> numberedFields(
-      CubeSqlBuilder builder, int selectionNumber, Set<String> columns, Field<?> empty) {
+      CubeSqlSelectionBuilder builder, int selectionNumber, Set<String> columns, Field<?> empty) {
     Set<String> own = Set.copyOf(columnNames(builder));
     List<Field<?>> result = new ArrayList<>();
     result.add(inline(selectionNumber).as(SELECTION_NUMBER));
@@ -145,14 +145,14 @@ class CubeSqlStatementBuilder {
     return result;
   }
 
-  private static List<Field<?>> fieldsWithPosition(CubeSqlBuilder builder) {
+  private static List<Field<?>> fieldsWithPosition(CubeSqlSelectionBuilder builder) {
     List<Field<?>> result = new ArrayList<>(builder.resultFields());
     result.add(rowNumber().over(orderBy(builder.orderFields())).as(POSITION));
     return result;
   }
 
   private static Table<?> rowsWithPosition(
-      CubeSqlBuilder builder, SelectSelectStep<Record> select) {
+      CubeSqlSelectionBuilder builder, SelectSelectStep<Record> select) {
     return select.from(builder.resultRows()).asTable("ordered_rows");
   }
 }

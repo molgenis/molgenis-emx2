@@ -58,7 +58,7 @@ import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Reference;
 
 /** Writes the parts of the SQL for one selection, the groups or one subtotal, as its plan says. */
-class CubeSqlBuilder {
+class CubeSqlSelectionBuilder {
 
   private final CubeSqlPlan plan;
   private final CubeSelectedTable base;
@@ -70,7 +70,7 @@ class CubeSqlBuilder {
   /** Null when the cube has no lookup per set of links. */
   @Nullable private final CubeSqlLinkSets sets;
 
-  CubeSqlBuilder(CubeSqlPlan plan, CubeSqlFilteredRows filteredRows) {
+  CubeSqlSelectionBuilder(CubeSqlPlan plan, CubeSqlFilteredRows filteredRows) {
     this.plan = requireNonNull(plan);
     this.base = plan.selection().base();
     this.filteredRows = requireNonNull(filteredRows);
