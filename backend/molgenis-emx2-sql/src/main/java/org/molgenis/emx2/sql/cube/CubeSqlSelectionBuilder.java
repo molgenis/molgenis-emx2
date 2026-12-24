@@ -86,11 +86,11 @@ class CubeSqlSelectionBuilder {
 
   /** Only for a cube with link sets. The answer tells if a lookup per set saves work. */
   Select<Record1<Boolean>> toSelectWhetherSetsAreShared(DSLContext jooq) {
-    return with(jooq, listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
+    return jooq.with(listTableCtes()).select(sets.areSharedField()).from(sets.linksPerCategory());
   }
 
   WithStep withCtes(DSLContext jooq) {
-    return with(jooq, ctes(listTableCtes()));
+    return jooq.with(ctes(listTableCtes()));
   }
 
   /** A subtotal reads the list tables of the groups where it can. */
@@ -122,12 +122,8 @@ class CubeSqlSelectionBuilder {
     return ctes;
   }
 
-  private WithStep with(DSLContext jooq, List<CommonTableExpression<?>> ctes) {
-    return recursiveAncestorsCtes().isEmpty() ? jooq.with(ctes) : jooq.withRecursive(ctes);
-  }
-
   private List<CommonTableExpression<?>> listTableCtes() {
-    List<CommonTableExpression<?>> result = new ArrayList<>(recursiveAncestorsCtes());
+    List<CommonTableExpression<?>> result = new ArrayList<>(ancestorsCtes());
     result.addAll(filteredRows.ctes());
     result.addAll(listTableCtes(CubeSqlSelectPart.GROUPS));
     return result;
@@ -166,11 +162,11 @@ class CubeSqlSelectionBuilder {
     return select(fields).from(table(list.alias())).groupBy(positionsOf(fields));
   }
 
-  private List<CommonTableExpression<?>> recursiveAncestorsCtes() {
+  private List<CommonTableExpression<?>> ancestorsCtes() {
     List<CommonTableExpression<?>> result = new ArrayList<>();
     for (CubeSelectedTable table : base.withAllLinkedTables()) {
       if (table.level() != null) {
-        result.add(table.level().recursiveAncestorsCte());
+        result.add(table.level().ancestorsCte());
       }
     }
     return result;
