@@ -9,7 +9,7 @@ import org.jooq.DatePart;
 import org.jooq.Field;
 
 /** The number of a bin is the year in which it starts. */
-record CubeBinsPerYears(int years, boolean withTime) implements CubeBins {
+record CubeGroupBreaksByYears(int years, boolean withTime) implements CubeGroupBreaks {
 
   @Override
   public Field<Integer> binNumber(Field<?> value) {

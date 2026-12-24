@@ -22,6 +22,10 @@
  *
  * <ul>
  *   <li><b>Dimension</b>: a value to group by, {@code type}.
+ *   <li><b>Break</b>: a value where a new group starts, as the column setting {@code groupBreaks}
+ *       gives it, such as 18 and 65 for an age. A date without that setting has a break every year.
+ *   <li><b>Bin</b>: the range between two breaks, such as 18 to 65. A number or date with breaks is
+ *       a dimension with one group per bin.
  *   <li><b>Label</b>: text of a linked row, {@code name}. The cube groups by the key of that row
  *       and joins the text to the finished groups.
  *   <li><b>Aggregate</b>: a number per group: {@code _count}, {@code _exists}, {@code _range},

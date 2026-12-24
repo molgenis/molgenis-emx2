@@ -17,10 +17,10 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.utils.TypeUtils;
 
 /**
- * Maps the numbers or dates of a column to bins, as its {@code groupBreaks} describes. A date
- * without {@code groupBreaks} has a bin per year.
+ * The values where a new group starts, as the {@code groupBreaks} of a column gives them. They tell
+ * in which bin a number or a date falls. A bin is the range between two breaks.
  */
-public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
+public sealed interface CubeGroupBreaks permits CubeGroupBreaksByValue, CubeGroupBreaksByYears {
 
   Pattern PERIOD = Pattern.compile("([1-9]\\d{0,3}) years?");
 
@@ -38,7 +38,8 @@ public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
     return range;
   }
 
-  static boolean hasBins(Column column) {
+  /** Also true for a date without {@code groupBreaks}, because that has a break every year. */
+  static boolean hasBreaks(Column column) {
     return column.getGroupBreaks() != null || isDate(column.getColumnType());
   }
 
@@ -48,7 +49,7 @@ public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
     }
   }
 
-  static CubeBins of(Column column) {
+  static CubeGroupBreaks of(Column column) {
     ColumnType type = column.getColumnType();
     if (!isDate(type) && !type.isNumericType()) {
       throw new MolgenisException(
@@ -61,31 +62,31 @@ public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
                   ? "1 year"
                   : String.join(",", column.getGroupBreaks()));
       if (period.matches()) {
-        return new CubeBinsPerYears(Integer.parseInt(period.group(1)), isDatetime(type));
+        return new CubeGroupBreaksByYears(Integer.parseInt(period.group(1)), isDatetime(type));
       }
     }
-    return new CubeBinsPerBreak(checkAndGetBoundaries(column.getGroupBreaks(), type));
+    return new CubeGroupBreaksByValue(checkAndGetBreaks(column.getGroupBreaks(), type));
   }
 
-  private static Object[] checkAndGetBoundaries(String[] groupBreaks, ColumnType type) {
-    Object[] boundaries;
+  private static Object[] checkAndGetBreaks(String[] groupBreaks, ColumnType type) {
+    Object[] breaks;
     try {
-      boundaries = toBoundaries(groupBreaks, type);
+      breaks = toBreaks(groupBreaks, type);
     } catch (IllegalArgumentException | DateTimeException e) {
       throw createInvalidGroupBreakException(groupBreaks, type);
     }
-    if (boundaries.length == 0 || !Arrays.stream(boundaries).allMatch(CubeBins::isFinite)) {
+    if (breaks.length == 0 || !Arrays.stream(breaks).allMatch(CubeGroupBreaks::isFinite)) {
       throw createInvalidGroupBreakException(groupBreaks, type);
     }
-    for (int i = 1; i < boundaries.length; i++) {
-      if (!isAscending(boundaries[i - 1], boundaries[i])) {
+    for (int i = 1; i < breaks.length; i++) {
+      if (!isAscending(breaks[i - 1], breaks[i])) {
         throw createInvalidGroupBreakException(groupBreaks, type);
       }
     }
-    return boundaries;
+    return breaks;
   }
 
-  private static Object[] toBoundaries(String[] groupBreaks, ColumnType type) {
+  private static Object[] toBreaks(String[] groupBreaks, ColumnType type) {
     return switch (type.getBaseType()) {
       case INT -> TypeUtils.toIntArray(groupBreaks);
       case LONG -> TypeUtils.toLongArray(groupBreaks);
@@ -96,8 +97,9 @@ public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
     };
   }
 
-  private static boolean isFinite(@Nullable Object boundary) {
-    return boundary != null && (!(boundary instanceof Double number) || Double.isFinite(number));
+  private static boolean isFinite(@Nullable Object groupBreak) {
+    return groupBreak != null
+        && (!(groupBreak instanceof Double number) || Double.isFinite(number));
   }
 
   @SuppressWarnings("unchecked")

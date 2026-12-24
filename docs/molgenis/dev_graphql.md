@@ -929,8 +929,8 @@ An ontology's cube type also has `order`, so you can sort its terms in ontology 
 
 A data modeller declares bins on a number or date column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
 
-- boundaries for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
-- boundaries for a date: `2000-01-01,2010-01-01`;
+- breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
+- breaks for a date: `2000-01-01,2010-01-01`;
 - a period for a date: `5 years`.
 
 A binned column keeps its name in the cube type and returns `{ from to }`. A cube then never groups by the exact value.

@@ -272,13 +272,13 @@ class CubeSelection {
 
   private CubeSelectedDimension createSelectedDimension(CubeSelectedTable table, Column column) {
     boolean isArray = column.getColumnType().isArray();
-    CubeBins bins = CubeBins.hasBins(column) ? CubeBins.of(column) : null;
+    CubeGroupBreaks breaks = CubeGroupBreaks.hasBreaks(column) ? CubeGroupBreaks.of(column) : null;
     Field<Object> value = table.sourceField(column.getName());
     if (isArray) {
       value = field(UNNEST_0, Object.class, value);
     }
-    if (bins != null) {
-      value = bins.binNumber(value).coerce(Object.class);
+    if (breaks != null) {
+      value = breaks.binNumber(value).coerce(Object.class);
     }
     Table<?> elements = null;
     if (isArray) {
@@ -289,7 +289,7 @@ class CubeSelection {
     return new CubeSelectedDimension(
         new CubeColumn(aliases.makeColumnAlias(column.getName()), table, value),
         column.getName(),
-        bins,
+        breaks,
         elements);
   }
 

@@ -124,7 +124,7 @@ class CubeTimeoutAdvice {
     LinkedHashSet<String> result = new LinkedHashSet<>();
     for (CubeSelected field : list.fields().values()) {
       if (field instanceof CubeSelectedDimension dimension) {
-        if (dimension.bins() != null || dimension.elements() != null) {
+        if (dimension.breaks() != null || dimension.elements() != null) {
           return Set.of();
         }
         result.add(dimension.column().sourceField().getName());

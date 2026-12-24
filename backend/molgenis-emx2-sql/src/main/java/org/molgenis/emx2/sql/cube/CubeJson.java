@@ -56,11 +56,11 @@ class CubeJson {
   }
 
   private static Object dimensionToJson(CubeSelectedDimension dimension, Record row) {
-    if (dimension.bins() == null) {
+    if (dimension.breaks() == null) {
       return row.get(dimension.column().alias());
     }
     Integer binNumber = row.get(dimension.column().alias(), Integer.class);
-    return binNumber == null ? null : dimension.bins().toRange(binNumber);
+    return binNumber == null ? null : dimension.breaks().toRange(binNumber);
   }
 
   private static Object labelToJson(JSONB label) {

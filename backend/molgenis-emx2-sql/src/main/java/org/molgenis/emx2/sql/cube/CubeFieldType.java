@@ -42,6 +42,6 @@ public enum CubeFieldType {
     if (type.isStringyType() || isLinkedOntology) {
       return LABEL;
     }
-    return CubeBins.hasBins(column) ? BIN : NONE;
+    return CubeGroupBreaks.hasBreaks(column) ? BIN : NONE;
   }
 }
