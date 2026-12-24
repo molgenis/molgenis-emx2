@@ -48,6 +48,7 @@ public class ImportProfileTask extends Task {
     this.start();
     try {
       runCreateSchemaTransaction();
+      installScripts();
       runOntologyTransaction();
       runDemoDataTransaction();
       this.complete();
@@ -69,6 +70,12 @@ public class ImportProfileTask extends Task {
         });
     commitTask.complete();
     schemaTask.complete();
+  }
+
+  private void installScripts() {
+    if (profiles.getScripts() != null) {
+      ScriptInstaller.install(database, profiles.getScripts());
+    }
   }
 
   private void runDemoDataTransaction() {
