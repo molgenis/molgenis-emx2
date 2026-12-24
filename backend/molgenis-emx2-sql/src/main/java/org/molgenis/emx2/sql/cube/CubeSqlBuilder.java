@@ -49,12 +49,13 @@ class CubeSqlBuilder {
   CubeSqlBuilder(
       SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
     this.jooq = table.getJooq();
-    List<CubeSqlSelectionBuilder> builders = createSqlBuilders(table, selections, limitedJooq);
+    List<CubeSqlSelectionBuilder> builders =
+        createSqlSelectionBuilders(table, selections, limitedJooq);
     this.groups = builders.getFirst();
     this.subtotals = builders.subList(1, builders.size());
   }
 
-  private static List<CubeSqlSelectionBuilder> createSqlBuilders(
+  private static List<CubeSqlSelectionBuilder> createSqlSelectionBuilders(
       SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
     SqlQuery filters =
         new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), limitedJooq);

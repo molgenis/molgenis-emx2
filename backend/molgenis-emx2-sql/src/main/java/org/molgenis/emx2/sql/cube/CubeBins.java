@@ -72,14 +72,14 @@ public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
     try {
       boundaries = toBoundaries(groupBreaks, type);
     } catch (IllegalArgumentException | DateTimeException e) {
-      throw invalidGroupBreaks(groupBreaks, type);
+      throw createInvalidGroupBreakException(groupBreaks, type);
     }
     if (boundaries.length == 0 || !Arrays.stream(boundaries).allMatch(CubeBins::isFinite)) {
-      throw invalidGroupBreaks(groupBreaks, type);
+      throw createInvalidGroupBreakException(groupBreaks, type);
     }
     for (int i = 1; i < boundaries.length; i++) {
       if (!isAscending(boundaries[i - 1], boundaries[i])) {
-        throw invalidGroupBreaks(groupBreaks, type);
+        throw createInvalidGroupBreakException(groupBreaks, type);
       }
     }
     return boundaries;
@@ -105,7 +105,8 @@ public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
     return ((Comparable<Object>) lower).compareTo(higher) < 0;
   }
 
-  private static MolgenisException invalidGroupBreaks(String[] groupBreaks, ColumnType type) {
+  private static MolgenisException createInvalidGroupBreakException(
+      String[] groupBreaks, ColumnType type) {
     String expected =
         isDate(type)
             ? "ascending dates such as '2000-01-01,2010-01-01', or a period such as '5 years'"
