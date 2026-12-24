@@ -18,8 +18,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Runs the statements of one cube within its time limit. A cube asks for a new context before each
- * statement, so that all its statements together stay within the limit.
+ * Waits for a place, and runs one cube within its time limit. One statement counts everything, but
+ * the cube can run small statements before it, to find the keys of a filter or to choose how to
+ * count. It asks for a new context before each statement, so that together they stay within the
+ * limit.
  */
 class CubeRunner {
 
