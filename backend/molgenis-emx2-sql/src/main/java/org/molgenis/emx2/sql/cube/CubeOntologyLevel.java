@@ -13,6 +13,8 @@ import org.jooq.CommonTableExpression;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Name;
+import org.jooq.Record3;
+import org.jooq.Select;
 import org.jooq.Table;
 import org.molgenis.emx2.TableMetadata;
 
@@ -26,26 +28,28 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
   private static final Name ANCESTOR = name("ancestor");
   private static final Name TERM_LEVEL = name("term_level");
 
-  /** Starts at the top terms, so a term in a loop of parents is not in the result. */
-  CommonTableExpression<?> ancestorsCte() {
-    Table<?> terms = tableWithInheritanceJoin(ontology).as(TERMS);
-    Field<Object> term = field(TERMS.append(ontology.getPrimaryKeyFields().getFirst().getName()));
-    Field<Object> parent = field(TERMS.append(PARENT));
-    Field<Integer> parentLevel = field(name(ancestorsAlias, TERM_LEVEL), Integer.class);
+  /**
+   * Starts at the top terms, and then adds the children of the terms found so far, until there are
+   * no more. A term in a loop of parents is never found.
+   */
+  CommonTableExpression<?> recursiveAncestorsCte() {
     return ancestorsAlias
         .fields(TERM, ANCESTOR, TERM_LEVEL)
-        .as(
-            select(term, term, inline(1))
-                .from(terms)
-                .where(parent.isNull())
-                .unionAll(
-                    select(
-                            term,
-                            when(parentLevel.lt(inline(level)), term).otherwise(ancestor()),
-                            parentLevel.plus(inline(1)))
-                        .from(terms)
-                        .join(table(ancestorsAlias))
-                        .on(sameTerm(parent))));
+        .as(topTermsSelect().unionAll(childrenOfFoundTermsSelect()));
+  }
+
+  private Select<Record3<Object, Object, Integer>> topTermsSelect() {
+    return select(term(), term(), inline(1)).from(terms()).where(parent().isNull());
+  }
+
+  /** Reads the CTE that it is part of, and that makes it recursive. */
+  private Select<Record3<Object, Object, Integer>> childrenOfFoundTermsSelect() {
+    Field<Integer> parentLevel = field(name(ancestorsAlias, TERM_LEVEL), Integer.class);
+    Field<Object> ancestor = when(parentLevel.lt(inline(level)), term()).otherwise(ancestor());
+    return select(term(), ancestor, parentLevel.plus(inline(1)))
+        .from(terms())
+        .join(table(ancestorsAlias))
+        .on(sameTerm(parent()));
   }
 
   Condition sameTerm(Field<Object> term) {
@@ -54,6 +58,18 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
 
   Field<Object> ancestorOf(Field<Object> term) {
     return coalesce(ancestor(), term);
+  }
+
+  private Table<?> terms() {
+    return tableWithInheritanceJoin(ontology).as(TERMS);
+  }
+
+  private Field<Object> term() {
+    return field(TERMS.append(ontology.getPrimaryKeyFields().getFirst().getName()));
+  }
+
+  private static Field<Object> parent() {
+    return field(TERMS.append(PARENT));
   }
 
   private Field<Object> ancestor() {

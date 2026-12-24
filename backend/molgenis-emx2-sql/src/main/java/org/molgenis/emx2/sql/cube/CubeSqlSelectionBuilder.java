@@ -123,11 +123,11 @@ class CubeSqlSelectionBuilder {
   }
 
   private WithStep with(DSLContext jooq, List<CommonTableExpression<?>> ctes) {
-    return ancestorsCtes().isEmpty() ? jooq.with(ctes) : jooq.withRecursive(ctes);
+    return recursiveAncestorsCtes().isEmpty() ? jooq.with(ctes) : jooq.withRecursive(ctes);
   }
 
   private List<CommonTableExpression<?>> listTableCtes() {
-    List<CommonTableExpression<?>> result = new ArrayList<>(ancestorsCtes());
+    List<CommonTableExpression<?>> result = new ArrayList<>(recursiveAncestorsCtes());
     result.addAll(filteredRows.ctes());
     result.addAll(listTableCtes(CubeSqlSelectPart.GROUPS));
     return result;
@@ -166,11 +166,11 @@ class CubeSqlSelectionBuilder {
     return select(fields).from(table(list.alias())).groupBy(positionsOf(fields));
   }
 
-  private List<CommonTableExpression<?>> ancestorsCtes() {
+  private List<CommonTableExpression<?>> recursiveAncestorsCtes() {
     List<CommonTableExpression<?>> result = new ArrayList<>();
     for (CubeSelectedTable table : base.withAllLinkedTables()) {
       if (table.level() != null) {
-        result.add(table.level().ancestorsCte());
+        result.add(table.level().recursiveAncestorsCte());
       }
     }
     return result;
