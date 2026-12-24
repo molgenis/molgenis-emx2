@@ -18,7 +18,6 @@ import static org.molgenis.emx2.sql.cube.CubePermissions.checkSelectPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkUsePermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewPermitted;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,19 +71,6 @@ class CubeSelection {
 
   boolean hasSubtotals() {
     return base.fields().values().stream().anyMatch(CubeSelectedTotalOver.class::isInstance);
-  }
-
-  /** Every combination of one or more dimensions, by their paths. The last one has them all. */
-  List<List<String>> getDimensionCombinations() {
-    List<List<String>> result = new ArrayList<>(List.of(List.of()));
-    for (String dimension : base.dimensionPaths().reversed()) {
-      for (List<String> combination : List.copyOf(result)) {
-        List<String> withDimension = new ArrayList<>(combination);
-        withDimension.addFirst(dimension);
-        result.add(withDimension);
-      }
-    }
-    return result.subList(1, result.size());
   }
 
   private void checkCanHaveSubtotals(int dimensions) {

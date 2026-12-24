@@ -57,11 +57,25 @@ public class Cube extends QueryBean {
     CubeSelection groupSelection = new CubeSelection(table, this, List.of());
     List<CubeSelection> result = new ArrayList<>(List.of(groupSelection));
     if (groupSelection.hasSubtotals()) {
-      for (List<String> totalOver : groupSelection.getDimensionCombinations()) {
+      List<String> dimensions = groupSelection.base().dimensionPaths();
+      for (List<String> totalOver : getCombinations(dimensions)) {
         result.add(new CubeSelection(table, this, totalOver));
       }
     }
     return result;
+  }
+
+  /** Every combination of one or more dimensions. The last one has them all. */
+  private static List<List<String>> getCombinations(List<String> dimensions) {
+    List<List<String>> result = new ArrayList<>(List.of(List.of()));
+    for (String dimension : dimensions.reversed()) {
+      for (List<String> combination : List.copyOf(result)) {
+        List<String> withDimension = new ArrayList<>(combination);
+        withDimension.addFirst(dimension);
+        result.add(withDimension);
+      }
+    }
+    return result.subList(1, result.size());
   }
 
   private List<Map<String, Object>> fetchJsonRows(
