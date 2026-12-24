@@ -1041,6 +1041,27 @@ function toFormColumn(
   };
 }
 
+function systemColumns(rootTable: IEditorTable): IColumn[] {
+  const system: [string, ColumnType][] = [
+    ["mg_draft", "BOOL"],
+    ["mg_insertedBy", "STRING"],
+    ["mg_insertedOn", "DATETIME"],
+    ["mg_updatedBy", "STRING"],
+    ["mg_updatedOn", "DATETIME"],
+  ];
+  if (withSubclasses(rootTable).length > 1) {
+    system.push(["mg_tableclass", "STRING"]);
+  }
+  return system.map(([id, columnType]) => ({
+    id,
+    name: id,
+    label: id,
+    columnType,
+    table: rootTable.name,
+    readonly: id === "mg_tableclass" ? "true" : undefined,
+  }));
+}
+
 export function toFormMetadata(
   schema: IEditorSchema,
   schemaId: string,
@@ -1064,9 +1085,10 @@ export function toFormMetadata(
     otherSchemaTables,
     referencingColumns: editorColumns,
   };
-  const columns = editorColumns.map((column) =>
-    toFormColumn(context, tableName, column)
-  );
+  const columns = [
+    ...editorColumns.map((column) => toFormColumn(context, tableName, column)),
+    ...systemColumns(rootTable),
+  ];
   return {
     id: toIdentifier(table.name, true),
     schemaId,

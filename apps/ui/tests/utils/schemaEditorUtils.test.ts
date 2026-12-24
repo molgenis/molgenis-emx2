@@ -571,6 +571,19 @@ describe("keeping the saved positions", () => {
   });
 });
 
+const SYSTEM_COLUMNS = [
+  "mg_draft",
+  "mg_insertedBy",
+  "mg_insertedOn",
+  "mg_updatedBy",
+  "mg_updatedOn",
+  "mg_tableclass",
+];
+
+function withoutSystemColumns(form: { columns: { id: string }[] }) {
+  return form.columns.filter((c) => !SYSTEM_COLUMNS.includes(c.id));
+}
+
 describe("previewing the form of a table", () => {
   it("builds the form from the current columns, including unsaved changes", () => {
     const schema = hospitalSchema();
@@ -583,7 +596,9 @@ describe("previewing the form of a table", () => {
     const form = toFormMetadata(schema, SCHEMA_NAME, "Patient")!;
 
     expect(form.id).toBe("Patient");
-    expect(form.columns.map((c) => [c.id, c.label, c.section])).toEqual([
+    expect(
+      withoutSystemColumns(form).map((c) => [c.id, c.label, c.section])
+    ).toEqual([
       ["mg_top_of_form", "_top", "mg_top_of_form"],
       ["id", "id", "mg_top_of_form"],
       ["name", "Full name", "mg_top_of_form"],
@@ -674,6 +689,20 @@ describe("previewing the form of a table", () => {
     ).toBe("${firstName} ${lastName}");
   });
 
+  it("includes the system columns that expressions can use", () => {
+    const schema = hospitalSchema();
+
+    const patientIds = toFormMetadata(schema, SCHEMA_NAME, "Inpatient")!
+      .columns.map((c) => c.id)
+      .filter((id) => SYSTEM_COLUMNS.includes(id));
+    const hospitalIds = toFormMetadata(schema, SCHEMA_NAME, "Hospital")!
+      .columns.map((c) => c.id)
+      .filter((id) => id.startsWith("mg_") && id !== "mg_top_of_form");
+
+    expect(patientIds).toEqual(SYSTEM_COLUMNS);
+    expect(hospitalIds).not.toContain("mg_tableclass");
+  });
+
   it("lists the other schemas a table refers to", () => {
     const schema = hospitalSchema();
     patientTable(schema).columns.push(
@@ -694,7 +723,7 @@ describe("previewing the form of a table", () => {
     const form = toFormMetadata(hospitalSchema(), SCHEMA_NAME, "Inpatient")!;
 
     expect(
-      form.columns
+      withoutSystemColumns(form)
         .filter((c) => c.columnType !== "SECTION")
         .map((c) => [c.id, c.inherited])
     ).toEqual([
@@ -717,7 +746,9 @@ describe("previewing the form of a table", () => {
 
     const form = toFormMetadata(schema, SCHEMA_NAME, "Patient")!;
 
-    expect(form.columns.map((c) => [c.id, c.section, c.heading])).toEqual([
+    expect(
+      withoutSystemColumns(form).map((c) => [c.id, c.section, c.heading])
+    ).toEqual([
       ["mg_top_of_form", "mg_top_of_form", undefined],
       ["id", "mg_top_of_form", undefined],
       ["admissionDetails", "admissionDetails", undefined],
