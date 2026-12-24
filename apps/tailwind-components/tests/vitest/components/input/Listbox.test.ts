@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Dropdown } from "floating-vue";
 import InputListbox from "../../../../app/components/input/Listbox.vue";
 
 const OPTIONS = [
@@ -561,5 +562,167 @@ describe("Listbox, load-more", () => {
 
     expect(optionEls(wrapper)).toHaveLength(3);
     expect(wrapper.emitted("load-more")).toBeUndefined();
+  });
+});
+
+describe("Listbox, secondary text and description", () => {
+  const DETAILED = [
+    {
+      value: "a",
+      label: "Group A",
+      secondary: "ontology",
+      description: "The first group",
+    },
+    { value: "b", label: "Group B", secondary: "yes/no" },
+    { value: "c", label: "Group C" },
+  ];
+
+  it("shows the secondary text after the label, muted, and only when given", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const [first, , third] = optionEls(wrapper);
+
+    expect(first!.find("[id$=-secondary]").text()).toBe("ontology");
+    expect(first!.text().indexOf("Group A")).toBeLessThan(
+      first!.text().indexOf("ontology")
+    );
+    expect(third!.find("[id$=-secondary]").exists()).toBe(false);
+  });
+
+  it("shows the (i) only on an option with a description, hidden from assistive technology", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const [first, second, third] = optionEls(wrapper);
+
+    expect(first!.find("button").exists()).toBe(true);
+    expect(
+      first!.find("button").element.closest("[aria-hidden=true]")
+    ).not.toBe(null);
+    expect(first!.text()).not.toContain("Read more");
+    expect(second!.find("button").exists()).toBe(false);
+    expect(third!.find("button").exists()).toBe(false);
+  });
+
+  it("names an option by its label and describes it by its type and description", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const textOf = (
+      option: ReturnType<typeof optionEls>[number],
+      attribute: string
+    ) =>
+      option
+        .attributes(attribute)!
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(" ");
+    const [first, second, third] = optionEls(wrapper);
+
+    expect(textOf(first!, "aria-labelledby")).toBe("Group A");
+    expect(textOf(first!, "aria-describedby")).toBe("ontology The first group");
+    expect(textOf(second!, "aria-describedby")).toBe("yes/no");
+    expect(third!.attributes("aria-labelledby")).toBeUndefined();
+    expect(third!.attributes("aria-describedby")).toBeUndefined();
+  });
+
+  it("does not pick the option when its (i) is pressed", async () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    await open(wrapper);
+
+    const button = optionEls(wrapper)[0]!.find("button");
+    await button.trigger("click");
+    await button.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(toggle(wrapper).attributes("aria-expanded")).toBe("true");
+  });
+
+  it("keeps the description for screen readers only, behind the (i) on screen", () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    const [first, second] = optionEls(wrapper);
+
+    const description = first!.find('[id$="-description"]');
+    expect(description.text()).toBe("The first group");
+    expect(description.classes()).toContain("sr-only");
+    expect(description.classes().join(" ")).not.toContain("not-sr-only");
+    expect(second!.find('[id$="-description"]').exists()).toBe(false);
+  });
+
+  it("returns the whole option, with its extra fields, when picked", async () => {
+    const wrapper = mountListbox({ options: DETAILED });
+    await open(wrapper);
+    await pick(wrapper, 1);
+
+    expect(wrapper.emitted("update:modelValue")).toEqual([[DETAILED[1]]]);
+  });
+});
+
+describe("Listbox, teleported", () => {
+  const panel = () => document.getElementById("listbox-lb-panel")!;
+  const openTeleported = async (wrapper: Wrapper) => {
+    await open(wrapper);
+    await vi.waitFor(() => expect(panel()).not.toBeNull());
+  };
+
+  it("keeps the list inside the component when the prop is off", async () => {
+    const wrapper = mountListbox();
+    await openTeleported(wrapper);
+    expect(wrapper.element.contains(panel())).toBe(true);
+  });
+
+  it("opens the list on the page body, under the toggle, as wide as it, flipping and shifting to stay in view", async () => {
+    const wrapper = mountListbox({ teleport: true });
+    await openTeleported(wrapper);
+    expect(wrapper.element.contains(panel())).toBe(false);
+    expect(document.body.contains(panel())).toBe(true);
+    expect(wrapper.findComponent(Dropdown).props()).toMatchObject({
+      shown: true,
+      placement: "bottom-start",
+      distance: 0,
+      autoSize: true,
+      autoHide: false,
+    });
+    expect(toggle(wrapper).attributes("aria-controls")).toBe(
+      document.querySelector('ul[role="listbox"]')!.id
+    );
+  });
+
+  it("does not close on a click inside the teleported list, and closes on one outside", async () => {
+    const wrapper = mountListbox({ teleport: true, enableSearch: true });
+    await openTeleported(wrapper);
+    panel()
+      .querySelector("input")!
+      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await flushPromises();
+    expect(toggle(wrapper).attributes("aria-expanded")).toBe("true");
+    document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await flushPromises();
+    expect(toggle(wrapper).attributes("aria-expanded")).toBe("false");
+  });
+
+  it("picks with the keyboard from the teleported list", async () => {
+    const wrapper = mountListbox({ teleport: true });
+    await openTeleported(wrapper);
+    document
+      .querySelectorAll('li[role="option"]')[1]!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    await flushPromises();
+    expect(wrapper.emitted("update:modelValue")).toEqual([[OPTIONS[1]]]);
+  });
+
+  it("closes on Shift+Tab from the search and gives the focus back to the toggle", async () => {
+    const wrapper = mountListbox({ teleport: true, enableSearch: true });
+    await openTeleported(wrapper);
+    panel()
+      .querySelector("input")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Tab",
+          shiftKey: true,
+          bubbles: true,
+        })
+      );
+    await flushPromises();
+    expect(toggle(wrapper).attributes("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle(wrapper).element);
   });
 });

@@ -12,6 +12,14 @@ import {
 const chartClick1 = ref<Record<string, number>>();
 const chartClick2 = ref<Record<string, number>>();
 const chartClick3 = ref<Record<string, number>>();
+const horizontalData = Array.from({ length: 12 }, (_, i) => ({
+  id: `h${i}`,
+  xValue:
+    i % 3 === 0
+      ? `Country ${i + 1}: Democratic Republic of the Congo and surroundings`
+      : `Country ${i + 1}`,
+  yValue: String(120 - i * 9),
+}));
 </script>
 
 <template>
@@ -77,6 +85,22 @@ const chartClick3 = ref<Record<string, number>>();
       <ComponentOutput class="my-2.5">
         Clicked element: {{ chartClick3 }}
       </ComponentOutput>
+    </div>
+    <div>
+      <ColumnChart
+        id="column-chart-demo-4"
+        :chartType="{ name: 'ColumnChart' }"
+        chartTitle="Horizontal bars"
+        chartDescription="Twelve groups with the horizontal prop, labels on the left axis."
+        :chartData="horizontalData"
+        x="xValue"
+        y="yValue"
+        yAxisTitle="Number of collections"
+        :chartHeight="420"
+        :horizontal="true"
+        :enableAnimations="true"
+        :enableHoverEvents="true"
+      />
     </div>
   </div>
 </template>

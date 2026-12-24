@@ -47,7 +47,11 @@ import type {
 
 import { vizDelay, vizDurations } from "../../../utils/cms/constants.ts";
 
-const props = withDefaults(defineProps<IStatisticalCharts>(), {
+interface IColumnChart extends IStatisticalCharts {
+  horizontal?: boolean;
+}
+
+const props = withDefaults(defineProps<IColumnChart>(), {
   chartWidth: 300,
   chartHeight: 300,
   yAxisMinValue: 0,
@@ -61,6 +65,7 @@ const props = withDefaults(defineProps<IStatisticalCharts>(), {
   enableClickEvents: false,
   enableAnimations: true,
   showValuesOnLegendHoverEvent: false,
+  horizontal: false,
 });
 
 const emits = defineEmits(["column-clicked"]);
@@ -69,6 +74,17 @@ const container = useTemplateRef("container");
 const parentElem = computed<HTMLElement>(() => {
   return container.value?.parentNode as HTMLElement;
 });
+
+const labelCharWidth = 7;
+const maxLabelMargin = 200;
+const maxLabelChars = Math.floor((maxLabelMargin - 20) / labelCharWidth);
+const valueCharWidth = 8;
+
+function shortLabel(label: string): string {
+  return label.length > maxLabelChars
+    ? `${label.slice(0, maxLabelChars - 1)}…`
+    : label;
+}
 
 const svg = ref(); // receives d3.select
 const chartArea = ref(); // receives d3.select
@@ -89,29 +105,63 @@ const height = computed<number>(() => {
   return props.chartHeight - props.topMargin - internalBottomMargin.value;
 });
 
+const isHorizontal = computed<boolean>(() => {
+  return props.horizontal && !isGroupedColumnChart.value;
+});
+
+const categoryAxisTitle = computed(() => props.xAxisTitle);
+const valueAxisTitle = computed(() => props.yAxisTitle);
+const bottomTitle = computed(() =>
+  isHorizontal.value ? valueAxisTitle.value : categoryAxisTitle.value
+);
+const leftTitle = computed(() =>
+  isHorizontal.value ? categoryAxisTitle.value : valueAxisTitle.value
+);
+
 const legendIcon = computed<LegendMarkerType>(() => {
   const type = props.legendMarkerType?.name || "circle";
   return type as LegendMarkerType;
 });
 
 const internalLeftMargin = computed<number>(() => {
+  if (isHorizontal.value) {
+    const longest = Math.max(
+      0,
+      ...internalChartData.value.map((row: IChartData) => row.xValue.length)
+    );
+    const labels = Math.min(longest * labelCharWidth + 20, maxLabelMargin);
+    return Math.max(props.leftMargin, labels + (props.xAxisTitle ? 20 : 0));
+  }
   return props.yAxisTitle ? props.leftMargin : 25;
 });
 
+const horizontalRightRoom = computed<number>(() => {
+  const longest = Math.max(
+    0,
+    ...internalChartData.value.map((row: IChartData) => valueLabel(row).length)
+  );
+  return Math.max(props.rightMargin + 10, 5 + longest * valueCharWidth);
+});
+
 const internalBottomMargin = computed<number>(() => {
-  return props.xAxisTitle ||
-    props.breakXAxisTickLabelsAt ||
-    hasNegativeValues.value
+  return bottomTitle.value ||
+    (!isHorizontal.value && props.breakXAxisTickLabelsAt) ||
+    (!isHorizontal.value && hasNegativeValues.value)
     ? props.bottomMargin
     : 25;
 });
 
 const internalChartData = computed<IChartData[]>(() => {
-  return props.chartData?.map((row) => {
-    row.yValue = asRoundedString(row.yValue);
-    return row;
-  }) as IChartData[];
+  return props.chartData ?? [];
 });
+
+function roundedValue(row: IChartData): string {
+  return asRoundedString(row.yValue);
+}
+
+function valueLabel(row: IChartData): string {
+  return row.yLabel || roundedValue(row);
+}
 
 const groupedChartData = computed<Record<string, IChartData[]> | undefined>(
   () => {
@@ -178,6 +228,8 @@ const xSubAxisData = computed<string[] | undefined>(() => {
 const xScale = computed(() => {
   const rangeEnd = isGroupedColumnChart.value
     ? (xSubScale.value?.bandwidth() as number)
+    : isHorizontal.value
+    ? height.value
     : width.value;
   return newCategoricalAxisGenerator({
     domains: xAxisData.value.domains,
@@ -200,7 +252,8 @@ const yScale = computed(() => {
   return newNumericAxisGenerator({
     domainLimit: yAxisData.value.limit,
     domainMin: yAxisData.value.min,
-    rangeStart: height.value,
+    rangeStart: isHorizontal.value ? 0 : height.value,
+    rangeEnd: isHorizontal.value ? width.value : 0,
   });
 });
 
@@ -224,19 +277,34 @@ const colorPalette = computed(() => {
 
 function renderChartAxes() {
   if (chartArea.value) {
-    let xAxis = d3.axisBottom(xScale.value);
+    let xAxis = isHorizontal.value
+      ? d3.axisLeft(xScale.value).tickFormat(shortLabel)
+      : d3.axisBottom(xScale.value);
     if (isGroupedColumnChart.value && xSubScale.value) {
       xAxis = d3.axisBottom(xSubScale.value);
     }
 
-    const yAxis = d3.axisLeft(yScale.value).tickValues(yAxisData.value.ticks);
+    const yAxis = (
+      isHorizontal.value
+        ? d3.axisBottom(yScale.value)
+        : d3.axisLeft(yScale.value)
+    ).tickValues(yAxisData.value.ticks);
     const chartAxisGroup = chartArea.value.select("g.axes");
 
     chartAxisGroup.select(".x-axis").call(xAxis);
     chartAxisGroup.select(".y-axis").call(yAxis);
+
+    if (isHorizontal.value) {
+      chartAxisGroup
+        .select(".x-axis")
+        .selectAll(".tick text")
+        .each(function (this: SVGTextElement, label: string) {
+          d3.select(this).append("title").text(label);
+        });
+    }
   }
 
-  if (props.breakXAxisTickLabelsAt) {
+  if (props.breakXAxisTickLabelsAt && !isHorizontal.value) {
     breakXAxisLabels(svg.value, props.breakXAxisTickLabelsAt);
   }
 }
@@ -276,25 +344,37 @@ function renderColumns() {
 
   let rectElem = chartColumns.value;
   if (props.enableAnimations) {
-    rectElem = chartColumns.value
-      .attr("y", yScale.value(0))
-      .attr("height", 0)
+    rectElem = (
+      isHorizontal.value
+        ? chartColumns.value.attr("x", yScale.value(0)).attr("width", 0)
+        : chartColumns.value.attr("y", yScale.value(0)).attr("height", 0)
+    )
       .transition()
       .delay(vizDelay)
       .duration(vizDurations.withAnimations);
   }
 
-  rectElem
-    .attr("y", (row: IChartData) => {
-      const yValue = parseFloat(row.yValue);
-      const yScaleValue = Math.max(0, yValue);
-      return yScale.value(yScaleValue);
-    })
-    .attr("height", (row: IChartData) => {
-      const yValue = parseFloat(row.yValue);
-      const yScaleValue = yScale.value(yValue) - yScale.value(0);
-      return Math.abs(yScaleValue);
-    });
+  if (isHorizontal.value) {
+    rectElem
+      .attr("x", (row: IChartData) => {
+        return yScale.value(Math.min(0, parseFloat(row.yValue)));
+      })
+      .attr("width", (row: IChartData) => {
+        return Math.abs(yScale.value(parseFloat(row.yValue)) - yScale.value(0));
+      });
+  } else {
+    rectElem
+      .attr("y", (row: IChartData) => {
+        const yValue = parseFloat(row.yValue);
+        const yScaleValue = Math.max(0, yValue);
+        return yScale.value(yScaleValue);
+      })
+      .attr("height", (row: IChartData) => {
+        const yValue = parseFloat(row.yValue);
+        const yScaleValue = yScale.value(yValue) - yScale.value(0);
+        return Math.abs(yScaleValue);
+      });
+  }
 
   if (props.enableHoverEvents) {
     chartColumns.value
@@ -376,7 +456,7 @@ watch(
   () => {
     renderChart();
   },
-  { deep: true }
+  { deep: true, flush: "post" }
 );
 </script>
 
@@ -422,11 +502,15 @@ watch(
         :width="width"
         :height="props.chartHeight"
         preserve-aspect-ratio="xMinYMin"
-        :viewBox="`0 0 ${width + internalLeftMargin} ${props.chartHeight}`"
+        :viewBox="`0 0 ${
+          width + internalLeftMargin + (isHorizontal ? horizontalRightRoom : 0)
+        } ${props.chartHeight}`"
       >
         <g
           class="chart-area"
-          :transform="`translate(${internalLeftMargin * 1.3}, ${topMargin})`"
+          :transform="`translate(${
+            isHorizontal ? internalLeftMargin : internalLeftMargin * 1.3
+          }, ${topMargin})`"
         >
           <g class="columns">
             <g
@@ -440,7 +524,7 @@ watch(
                   v-for="nestedRow in (row[1] as unknown as IChartData[])"
                   :key="nestedRow.id"
                   :data-x="nestedRow.xValue"
-                  :data-y="nestedRow.yValue"
+                  :data-y="roundedValue(nestedRow)"
                   :data-group="nestedRow.primaryGroupValue"
                   class="column"
                   :x="xScale(nestedRow.xValue as string)"
@@ -456,7 +540,7 @@ watch(
                   v-for="nestedRow in (row[1] as unknown as IChartData[])"
                   :key="nestedRow.id"
                   :data-x="nestedRow.xValue"
-                  :data-y="nestedRow.yValue"
+                  :data-y="roundedValue(nestedRow)"
                   :data-group="nestedRow.primaryGroupValue"
                   class="fill-chart-text text-body-base"
                   text-anchor="middle"
@@ -466,7 +550,7 @@ watch(
                   :dx="xScale.bandwidth() / 2"
                   :dy="parseFloat(nestedRow.yValue) < 0 ? '18px' : '-5px'"
                 >
-                  {{ nestedRow.yLabel || nestedRow.yValue }}
+                  {{ valueLabel(nestedRow) }}
                 </text>
               </g>
             </g>
@@ -476,14 +560,16 @@ watch(
               class="rect-group"
               :key="row.xValue"
               :data-x="row.xValue"
-              :data-y="row.yValue"
+              :data-y="roundedValue(row)"
             >
               <rect
                 class="column"
                 :data-x="row.xValue"
-                :data-y="row.yValue"
-                :x="xScale(row.xValue)"
-                :width="xScale.bandwidth()"
+                :data-y="roundedValue(row)"
+                :x="isHorizontal ? undefined : xScale(row.xValue)"
+                :y="isHorizontal ? xScale(row.xValue) : undefined"
+                :width="isHorizontal ? undefined : xScale.bandwidth()"
+                :height="isHorizontal ? xScale.bandwidth() : undefined"
                 :fill="(colorPalette(row.xValue) as string)"
                 :stroke="strokeColor ? strokeColor : undefined"
                 :stroke-width="strokeColor ? '1' : undefined"
@@ -491,16 +577,42 @@ watch(
 
               <text
                 class="fill-chart-text text-body-base"
-                text-anchor="middle"
+                :text-anchor="
+                  isHorizontal
+                    ? parseFloat(row.yValue) < 0
+                      ? 'end'
+                      : 'start'
+                    : 'middle'
+                "
                 :data-x="row.xValue"
-                :data-y="row.yValue"
+                :data-y="roundedValue(row)"
                 :opacity="0"
-                :x="xScale(row.xValue)"
-                :y="yScale(parseFloat(row.yValue))"
-                :dx="xScale.bandwidth() / 2"
-                :dy="parseFloat(row.yValue) < 0 ? '18px' : '-5px'"
+                :x="
+                  isHorizontal
+                    ? yScale(parseFloat(row.yValue))
+                    : xScale(row.xValue)
+                "
+                :y="
+                  isHorizontal
+                    ? xScale(row.xValue)
+                    : yScale(parseFloat(row.yValue))
+                "
+                :dx="
+                  isHorizontal
+                    ? parseFloat(row.yValue) < 0
+                      ? '-5px'
+                      : '5px'
+                    : xScale.bandwidth() / 2
+                "
+                :dy="
+                  isHorizontal
+                    ? xScale.bandwidth() / 2 + 5
+                    : parseFloat(row.yValue) < 0
+                    ? '18px'
+                    : '-5px'
+                "
               >
-                {{ row.yLabel || row.yValue }}
+                {{ valueLabel(row) }}
               </text>
             </g>
           </g>
@@ -511,47 +623,55 @@ watch(
               <line
                 class="domain"
                 stroke="black"
-                :x1="0"
-                :x2="width"
-                :y1="yScale(0)"
-                :y2="yScale(0)"
+                :x1="isHorizontal ? yScale(0) : 0"
+                :x2="isHorizontal ? yScale(0) : width"
+                :y1="isHorizontal ? 0 : yScale(0)"
+                :y2="isHorizontal ? height : yScale(0)"
               ></line>
             </g>
             <g
               class="x-axis"
-              :transform="`translate(0,${
-                hasNegativeValues ? height + 16 : height
-              })`"
+              :transform="
+                isHorizontal
+                  ? 'translate(0,0)'
+                  : `translate(0,${hasNegativeValues ? height + 16 : height})`
+              "
               :class="{
-                '[&_path]:hidden [&_line]:hidden': hasNegativeValues,
+                '[&_path]:hidden [&_line]:hidden':
+                  hasNegativeValues && !isHorizontal,
               }"
             ></g>
-            <g class="y-axis"></g>
+            <g
+              class="y-axis"
+              :transform="isHorizontal ? `translate(0,${height})` : undefined"
+            ></g>
           </g>
         </g>
         <g class="titles">
           <text
-            v-if="xAxisTitle"
+            v-if="bottomTitle"
             class="fill-chart-text text-body-base"
             :x="width / 2"
             :y="
-              yAxisData.min < 0
+              isHorizontal
+                ? height + internalBottomMargin * 0.9
+                : yAxisData.min < 0
                 ? yScale(yAxisData.min) + internalBottomMargin
                 : yScale(0) + internalBottomMargin * 0.9
             "
             dy="0.5em"
           >
-            {{ xAxisTitle }}
+            {{ bottomTitle }}
           </text>
           <text
-            v-if="yAxisTitle"
+            v-if="leftTitle"
             class="fill-chart-text -rotate-90 text-body-base"
             text-anchor="middle"
             :x="-height * 0.55"
-            :y="internalLeftMargin / 2"
+            :y="isHorizontal ? 12 : internalLeftMargin / 2"
             dy="-0.8em"
           >
-            {{ yAxisTitle }}
+            {{ leftTitle }}
           </text>
         </g>
       </svg>

@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import { ref, onBeforeMount, watch } from "vue";
+import { computed, ref, onBeforeMount, watch } from "vue";
+import type { IListboxOption } from "../../../types/listbox";
 import InputListbox from "../../components/input/Listbox.vue";
 import InputLabel from "../../components/input/Label.vue";
 import InputRadioGroup from "../../components/input/RadioGroup.vue";
@@ -14,6 +15,28 @@ const PAGE_SIZE = 20;
 const allItems = Array.from({ length: 100 }, (_, i) => `Item ${i + 1}`);
 const multipleOptions = ref<string[]>(allItems.slice(0, PAGE_SIZE));
 const multipleValue = ref<string[]>([]);
+
+const detailedOptions: IListboxOption[] = [
+  {
+    value: "design",
+    label: "Design",
+    secondary: "ontology",
+    description: "How the study collects its data, for example as a cohort.",
+  },
+  { value: "countries", label: "Countries", secondary: "ontology_array" },
+  { value: "open", label: "Open", secondary: "bool" },
+  { value: "plain", label: "An option with neither" },
+];
+const detailedValue = ref<IListboxOption | null>(null);
+const detailedSearch = ref<string>("");
+const teleportValue = ref<IListboxOption | null>(null);
+const detailedShown = computed(() =>
+  detailedOptions.filter((option) =>
+    (option.label ?? "")
+      .toLowerCase()
+      .includes(detailedSearch.value.toLowerCase())
+  )
+);
 
 function loadMoreItems() {
   multipleOptions.value = allItems.slice(
@@ -173,6 +196,44 @@ onBeforeMount(() => {
         options loaded)
       </code>
     </output>
+  </div>
+  <div class="sm:w-[65%] mt-8">
+    <h3 class="text-heading-lg mb-2">
+      With secondary text and a description, and search
+    </h3>
+    <InputLabel
+      id="listbox-detailed-label"
+      for="listbox-detailed"
+      class="block mb-3 pl-0"
+    >
+      <span>Secondary text follows the label; (i) opens the description</span>
+    </InputLabel>
+    <InputListbox
+      id="listbox-detailed"
+      v-model="detailedValue"
+      v-model:search="detailedSearch"
+      enableSearch
+      :options="detailedShown"
+    />
+    <output class="block w-full mt-6 border py-3 px-2 pl-6">
+      <code>Picked: {{ detailedValue }}</code>
+    </output>
+  </div>
+  <div class="mt-8 overflow-x-auto w-64 border p-2">
+    <h3 class="text-heading-lg mb-2">Opens on top of the page</h3>
+    <InputLabel
+      id="listbox-teleport-label"
+      for="listbox-teleport"
+      class="block mb-3 pl-0"
+    >
+      <span>The list is not clipped by this scrolling box</span>
+    </InputLabel>
+    <InputListbox
+      id="listbox-teleport"
+      v-model="teleportValue"
+      teleport
+      :options="detailedOptions"
+    />
   </div>
   <div class="mt-8">
     <h3 class="text-heading-lg mb-2">Component output</h3>

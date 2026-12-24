@@ -10,8 +10,72 @@ import type {
 
 import type { IChartData } from "../../types/cms";
 
-import { select, scaleBand, scaleLinear, min, max } from "d3";
-const d3 = { select, scaleLinear, scaleBand, min, max };
+import {
+  select,
+  scaleBand,
+  scaleLinear,
+  min,
+  max,
+  schemeBlues,
+  scaleOrdinal,
+} from "d3";
+const d3 = {
+  select,
+  scaleLinear,
+  scaleBand,
+  min,
+  max,
+  schemeBlues,
+  scaleOrdinal,
+};
+
+export const mutedColor = "#7f7f7f";
+
+export const categoricalColors: string[] = [
+  "#ea1313",
+  "#1273e2",
+  "#b3870f",
+  "#0da50d",
+  "#c116ec",
+  "#0c9366",
+  "#f1519c",
+  "#5f801b",
+  "#1099ca",
+  "#ba594a",
+  "#c06be0",
+  "#eb13c0",
+];
+
+/**
+ * @name defaultPalette
+ * @description Default chart colours: blues up to 9 groups, a categorical palette above.
+ * The categorical colours and `mutedColor` (unselected groups) reach 3:1 on every theme's chart background
+ *
+ * @param count number of groups to colour
+ * @returns an array of `count` colours, distinct up to 12 groups and repeating after that
+ */
+export function defaultPalette(count: number): string[] {
+  const scale = paletteScale(count);
+  return Array.from({ length: count }, (_, i) => scale(i));
+}
+
+/**
+ * @name defaultColors
+ * @description Maps each key to its default palette colour
+ *
+ * @param keys the groups to colour
+ * @returns a record of key to colour
+ */
+export function defaultColors(keys: string[]): Record<string, string> {
+  const scale = paletteScale(keys.length);
+  return Object.fromEntries(keys.map((key, i) => [key, scale(i)]));
+}
+
+function paletteScale(count: number) {
+  return d3.scaleOrdinal<number, string>(
+    count <= 9 ? d3.schemeBlues[Math.max(3, count)] ?? [] : categoricalColors
+  );
+}
 
 /**
  * @name setChartLegendLayoutCss
