@@ -44,7 +44,7 @@ public class Cube extends QueryBean {
 
   @Override
   public String retrieveJSON() {
-    List<CubeSelection> selections = groupsAndSubtotals();
+    List<CubeSelection> selections = createGroupsAndSubtotalSelections();
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
     CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
@@ -53,7 +53,7 @@ public class Cube extends QueryBean {
   }
 
   /** The groups first, then each subtotal, with the overall total last. */
-  private List<CubeSelection> groupsAndSubtotals() {
+  private List<CubeSelection> createGroupsAndSubtotalSelections() {
     CubeSelection groups = new CubeSelection(table, this, List.of());
     List<CubeSelection> result = new ArrayList<>(List.of(groups));
     for (List<String> totalOver : groups.dimensionsToAddTogether()) {
@@ -65,7 +65,7 @@ public class Cube extends QueryBean {
   private List<Map<String, Object>> fetchGroupsForJson(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
-    List<CubeSqlBuilder> builders = sqlBuilders(selections, jooq);
+    List<CubeSqlBuilder> builders = createSqlBuilders(selections, jooq);
     if (!isInOpenTransaction()
         && builders.stream().allMatch(builder -> builder.plan().linkSets() == null)) {
       jooq.get().execute("set local enable_nestloop = off");
@@ -88,7 +88,7 @@ public class Cube extends QueryBean {
     return result;
   }
 
-  private List<CubeSqlBuilder> sqlBuilders(
+  private List<CubeSqlBuilder> createSqlBuilders(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     SqlQuery filters =
         new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), jooq);
@@ -110,8 +110,8 @@ public class Cube extends QueryBean {
   }
 
   Select<Record> toJooqSelect() {
-    List<CubeSelection> selections = groupsAndSubtotals();
-    return new CubeSqlStatementBuilder(sqlBuilders(selections, table::getJooq))
+    List<CubeSelection> selections = createGroupsAndSubtotalSelections();
+    return new CubeSqlStatementBuilder(createSqlBuilders(selections, table::getJooq))
         .toJooqSelect(table.getJooq());
   }
 
