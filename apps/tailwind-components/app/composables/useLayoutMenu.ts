@@ -35,8 +35,7 @@ export async function useLayoutMenu(
     { label: "Tables", location: `/${schema.value}` },
     {
       label: "Schema",
-      location: `${schema.value}/schema`,
-      linkType: "internalPageLink",
+      location: `/${schema.value}/schema`,
       role: "Viewer",
     },
     {

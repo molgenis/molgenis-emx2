@@ -7,6 +7,7 @@ import {
   ref,
   watch,
 } from "vue";
+import { scheduleLayoutSteps } from "../utils/batchedLayout";
 
 const props = withDefaults(
   defineProps<{
@@ -53,27 +54,48 @@ const isExpanded = computed(
 );
 
 // Do not call this during render. Reading scrollHeight forces a synchronous reflow.
+const measurementOwner = {};
+
 function measureOverflow() {
   const element = target.value;
   if (!element || !props.truncate) return;
-  const saved = element.style.cssText;
-  element.style.display = "-webkit-box";
-  element.style.webkitBoxOrient = "vertical";
-  element.style.overflow = "hidden";
-  element.style.webkitLineClamp = String(lines.value);
-  const bounded = element.clientHeight;
-  element.style.webkitLineClamp = "unset";
-  const full = element.scrollHeight;
-  element.style.cssText = saved;
-  overflows.value = full > bounded + 1;
-  measured.value = true;
-  // Take the line height from the measurement rather than a named token. A
-  // hyperlink's own line-height is 26px where the token says 24px.
-  element.style.setProperty("--show-more-line", `${bounded / lines.value}px`);
-  const width = control.value?.offsetWidth;
-  if (width) {
-    element.style.setProperty("--show-more-clear", `${width}px`);
-  }
+  let saved = "";
+  let bounded = 0;
+  let full = 0;
+  let width: number | undefined;
+  scheduleLayoutSteps(measurementOwner, [
+    () => {
+      saved = element.style.cssText;
+      element.style.display = "-webkit-box";
+      element.style.webkitBoxOrient = "vertical";
+      element.style.overflow = "hidden";
+      element.style.webkitLineClamp = String(lines.value);
+    },
+    () => {
+      bounded = element.clientHeight;
+    },
+    () => {
+      element.style.webkitLineClamp = "unset";
+    },
+    () => {
+      full = element.scrollHeight;
+      width = control.value?.offsetWidth;
+    },
+    () => {
+      element.style.cssText = saved;
+      overflows.value = full > bounded + 1;
+      measured.value = true;
+      // Take the line height from the measurement rather than a named token. A
+      // hyperlink's own line-height is 26px where the token says 24px.
+      element.style.setProperty(
+        "--show-more-line",
+        `${bounded / lines.value}px`
+      );
+      if (width) {
+        element.style.setProperty("--show-more-clear", `${width}px`);
+      }
+    },
+  ]);
 }
 
 let sizeObserver: ResizeObserver | undefined;
