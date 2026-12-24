@@ -2,6 +2,7 @@ package org.molgenis.emx2.sql;
 
 import static org.molgenis.emx2.sql.SqlColumnExecutor.executeRemoveRefConstraints;
 import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
+import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.executeSyncCubeIndexes;
 import static org.molgenis.emx2.utils.TableSort.sortTableByDependency;
 
 import java.util.*;
@@ -166,6 +167,11 @@ public class SqlSchema implements Schema {
   }
 
   @Override
+  public Query cube(String tableName) {
+    return getTable(tableName).cube();
+  }
+
+  @Override
   public Query query(String field, SelectColumn... selection) {
     return new SqlQuery(this.getMetadata(), field, selection);
   }
@@ -251,6 +257,7 @@ public class SqlSchema implements Schema {
     //  remove triggers in case of table name or column type changes
     //  remove refback
     List<String> created = new ArrayList<>();
+    List<TableMetadata> cubeIndexesChanged = new ArrayList<>();
     for (TableMetadata mergeTable : mergeTableList) {
 
       if (!mergeTable.isDrop()) {
@@ -281,6 +288,13 @@ public class SqlSchema implements Schema {
         }
         // TableType is DATA by default and therefore never null
         oldTable.setTableType(mergeTable.getTableType());
+        if (mergeTable.getCubeIndexes() != null
+            && !mergeTable
+                .getCubeIndexes()
+                .equals(Objects.toString(oldTable.getCubeIndexes(), ""))) {
+          oldTable.setCubeIndexes(mergeTable.getCubeIndexes());
+          cubeIndexesChanged.add(oldTable);
+        }
         MetadataUtils.saveTableMetadata(targetSchema.getJooq(), oldTable);
 
         // add missing (except refback),
@@ -335,6 +349,12 @@ public class SqlSchema implements Schema {
           }
         }
       }
+    }
+
+    // indexes need the final columns
+    for (TableMetadata table : cubeIndexesChanged) {
+      executeSyncCubeIndexes(
+          targetSchema.getJooq(), targetSchema.getTableMetadata(table.getTableName()));
     }
 
     // finally, drop tables, in reverse dependency order

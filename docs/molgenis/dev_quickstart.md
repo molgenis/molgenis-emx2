@@ -24,7 +24,7 @@ it inside IntelliJ. Work on apps only? See [Frontend only: point an app at a bac
 
 ## Build whole system
 
-Requires [Postgresql 15](https://www.postgresql.org/download/) and Java 21 (e.g., [OpenJDK 21](https://adoptium.net/)):
+Requires [Postgresql 18](https://www.postgresql.org/download/) and Java 21 (e.g., [OpenJDK 21](https://adoptium.net/)):
 Optionally also install python3 for [scripts](use_scripts_jobs.md) feature.
 
 On Linux/Mac this could go as follows (Windows users, please tell us if this works for you too):
@@ -123,9 +123,9 @@ No local Postgres? Start one in Docker, with the image of `docker-compose.yml` a
 
 ```console
 docker run -d --name molgenis-pg-5435 -p 5435:5432 \
-  -e POSTGRES_PASSWORD=postgres \
-  -v molgenis-pg-5435:/var/lib/postgresql/data \
-  postgres:15-alpine
+  -e POSTGRES_PASSWORD=postgres -e PGDATA=/var/lib/postgresql \
+  -v molgenis-pg-5435:/var/lib/postgresql \
+  postgres:18-alpine
 docker exec -i molgenis-pg-5435 psql -U postgres < .circleci/initdb.sql
 ```
 

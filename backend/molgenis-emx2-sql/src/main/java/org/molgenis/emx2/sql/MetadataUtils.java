@@ -54,6 +54,8 @@ public final class MetadataUtils {
   private static final Field<String[]> TABLE_SEMANTICS =
       field(name("table_semantics"), VARCHAR.getArrayDataType().nullable(true));
   private static final Field<String> TABLE_TYPE = field(name("table_type"), VARCHAR.nullable(true));
+  private static final Field<String> TABLE_CUBE_INDEXES =
+      field(name("table_cube_indexes"), VARCHAR.nullable(true));
 
   // column
   private static final Field<String> COLUMN_NAME =
@@ -99,6 +101,8 @@ public final class MetadataUtils {
       field(name("defaultValue"), VARCHAR.nullable(true));
   private static final Field<String[]> COLUMN_ALLOWED_VALUES =
       field(name("allowedValues"), VARCHAR.nullable(true).getArrayType());
+  private static final Field<String> COLUMN_CUBE_BINS =
+      field(name("cubeBins"), VARCHAR.nullable(true));
 
   // users
   public static final Field<String> USER_NAME = field(name("username"), VARCHAR);
@@ -250,6 +254,7 @@ public final class MetadataUtils {
                         COLUMN_DESCRIPTION,
                         COLUMN_SEMANTICS,
                         COLUMN_ALLOWED_VALUES,
+                        COLUMN_CUBE_BINS,
                         COLUMN_VISIBLE,
                         COLUMN_FORM_LABEL)
                     .constraints(
@@ -361,6 +366,7 @@ public final class MetadataUtils {
               TABLE_DESCRIPTION,
               TABLE_SEMANTICS,
               TABLE_TYPE,
+              TABLE_CUBE_INDEXES,
               SETTINGS)
           .values(
               table.getSchema().getName(),
@@ -371,6 +377,7 @@ public final class MetadataUtils {
               table.getDescriptions(),
               table.getSemantics(),
               Objects.toString(table.getTableType(), null),
+              table.getCubeIndexes(),
               table.getSettings())
           .onConflict(TABLE_SCHEMA, TABLE_NAME)
           .doUpdate()
@@ -380,6 +387,7 @@ public final class MetadataUtils {
           .set(TABLE_DESCRIPTION, table.getDescriptions())
           .set(TABLE_SEMANTICS, table.getSemantics())
           .set(TABLE_TYPE, Objects.toString(table.getTableType(), null))
+          .set(TABLE_CUBE_INDEXES, table.getCubeIndexes())
           .set(SETTINGS, table.getSettings())
           .execute();
     } catch (Exception e) {
@@ -526,6 +534,7 @@ public final class MetadataUtils {
     if (r.get(TABLE_TYPE, String.class) != null) {
       table.setTableType(TableType.valueOf(r.get(TABLE_TYPE, String.class)));
     }
+    table.setCubeIndexes(r.get(TABLE_CUBE_INDEXES, String.class));
     return table;
   }
 
@@ -568,7 +577,8 @@ public final class MetadataUtils {
             COLUMN_DEFAULT,
             COLUMN_PROFILES,
             COLUMN_VISIBLE,
-            COLUMN_ALLOWED_VALUES)
+            COLUMN_ALLOWED_VALUES,
+            COLUMN_CUBE_BINS)
         .values(
             column.getTable().getSchema().getName(),
             column.getTable().getTableName(),
@@ -594,7 +604,8 @@ public final class MetadataUtils {
             column.getDefaultValue(),
             column.getProfiles(),
             column.getVisible(),
-            column.getAllowedValues())
+            column.getAllowedValues(),
+            column.getCubeBins())
         .onConflict(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME)
         .doUpdate()
         .set(COLUMN_LABEL, column.getLabels())
@@ -619,6 +630,7 @@ public final class MetadataUtils {
         .set(COLUMN_VISIBLE, column.getVisible())
         .set(COLUMN_DEFAULT, column.getDefaultValue())
         .set(COLUMN_ALLOWED_VALUES, column.getAllowedValues())
+        .set(COLUMN_CUBE_BINS, column.getCubeBins())
         .execute();
   }
 
@@ -661,6 +673,7 @@ public final class MetadataUtils {
     c.setVisible(col.get(COLUMN_VISIBLE, String.class));
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
+    c.setCubeBins(col.get(COLUMN_CUBE_BINS, String.class));
     return c;
   }
 

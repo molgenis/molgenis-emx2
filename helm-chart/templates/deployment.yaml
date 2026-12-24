@@ -98,13 +98,13 @@ spec:
             - name: POSTGRES_USER
               value: {{ .Values.postgres.username }}
             - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
+              value: /var/lib/postgresql/pgdata
 
           ports:
             - containerPort: 5432
           volumeMounts:
             - name: postgres-pv
-              mountPath: /var/lib/postgresql/data
+              mountPath: /var/lib/postgresql
             - name: postgres-initdb
               mountPath: /docker-entrypoint-initdb.d
         - image: "{{ .Values.ssrCatalogue.image.repository }}:{{ .Values.image.tag }}"

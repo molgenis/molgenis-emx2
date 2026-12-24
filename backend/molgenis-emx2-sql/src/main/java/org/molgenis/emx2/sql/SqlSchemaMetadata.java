@@ -229,7 +229,7 @@ public class SqlSchemaMetadata extends SchemaMetadata {
     }
   }
 
-  protected DSLContext getJooq() {
+  public DSLContext getJooq() {
     return getDatabase().getJooq();
   }
 
