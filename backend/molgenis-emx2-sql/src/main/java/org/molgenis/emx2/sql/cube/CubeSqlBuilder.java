@@ -5,18 +5,28 @@ import static org.jooq.JoinType.JOIN;
 import static org.jooq.JoinType.LEFT_OUTER_JOIN;
 import static org.jooq.impl.DSL.and;
 import static org.jooq.impl.DSL.asterisk;
+import static org.jooq.impl.DSL.avg;
+import static org.jooq.impl.DSL.ceil;
 import static org.jooq.impl.DSL.coalesce;
 import static org.jooq.impl.DSL.condition;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.lateral;
 import static org.jooq.impl.DSL.list;
+import static org.jooq.impl.DSL.max;
+import static org.jooq.impl.DSL.min;
 import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.noCondition;
+import static org.jooq.impl.DSL.row;
 import static org.jooq.impl.DSL.select;
+import static org.jooq.impl.DSL.sum;
 import static org.jooq.impl.DSL.table;
 import static org.jooq.impl.DSL.trueCondition;
+import static org.jooq.impl.SQLDataType.CLOB;
+import static org.jooq.impl.SQLDataType.JSONB;
+import static org.jooq.impl.SQLDataType.NUMERIC;
 import static org.molgenis.emx2.sql.SqlQuery.AGGREGATE_RANGE_STEPSIZE;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.SqlQuery.refJoinCondition;
@@ -24,6 +34,7 @@ import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.EXISTS;
 import static org.molgenis.emx2.sql.cube.CubeColumn.fieldsIn;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -306,7 +317,7 @@ class CubeSqlBuilder {
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
       if (sets != null && sets.hasColumn(column)) {
-        fields.add(field("null").as(column.alias()));
+        fields.add(inline((Object) null).as(column.alias()));
       } else {
         grouping.add(fieldSeenFrom(base, column));
         fields.add(fieldSeenFrom(base, column).as(column.alias()));
@@ -350,10 +361,10 @@ class CubeSqlBuilder {
     Field<?> result =
         switch (aggregate.function()) {
           case COUNT, EXISTS, RANGE -> count();
-          case SUM -> field("sum({0})", column);
-          case AVG -> field("avg({0})", column);
-          case MIN -> field("min({0})", column);
-          case MAX -> field("max({0})", column);
+          case SUM -> sum(column.coerce(BigDecimal.class));
+          case AVG -> avg(column.coerce(BigDecimal.class));
+          case MIN -> min(column);
+          case MAX -> max(column);
         };
     return result.as(aggregate.alias());
   }
@@ -561,10 +572,9 @@ class CubeSqlBuilder {
       return trueCondition();
     }
     // text compares nulls as equal and allows a hash join, which a record does not
-    return condition(
-        "cast(row({0}) as text) = cast(row({1}) as text)",
-        list(fieldsIn(groups, base.groupingColumns())),
-        list(fieldsIn(aggregates, base.groupingColumns())));
+    return field(row(fieldsIn(groups, base.groupingColumns())))
+        .cast(CLOB)
+        .eq(field(row(fieldsIn(aggregates, base.groupingColumns()))).cast(CLOB));
   }
 
   private Table<?> labelJoins(Table<?> answer) {
@@ -603,7 +613,7 @@ class CubeSqlBuilder {
       for (CubeSelected selected : table.fields().values()) {
         if (selected instanceof CubeSelectedLabel label) {
           result.add(
-              field("to_jsonb({0})", label.column().sourceField()).as(label.column().alias()));
+              function("to_jsonb", JSONB, label.column().sourceField()).as(label.column().alias()));
         }
       }
     }
@@ -620,9 +630,9 @@ class CubeSqlBuilder {
     fields.add(value.as(aggregate.alias()));
     if (aggregate.isShownRounded()) {
       fields.add(
-          field(
-                  "ceil({0}::numeric / {1}) * {1}",
-                  Long.class, value, inline(AGGREGATE_RANGE_STEPSIZE))
+          ceil(value.cast(NUMERIC).div(inline(AGGREGATE_RANGE_STEPSIZE)))
+              .mul(inline(AGGREGATE_RANGE_STEPSIZE))
+              .coerce(Long.class)
               .as(aggregate.shownAlias()));
     }
   }
@@ -641,7 +651,7 @@ class CubeSqlBuilder {
       case CubeSelectedDimension dimension -> dimension.column().fieldIn(groups);
       case CubeSelectedLabel label -> label.column().sourceField();
       case CubeSelectedAggregate aggregate when aggregate.function() == EXISTS ->
-          field("{0} > 0", field(aggregate.alias()));
+          field(field(aggregate.alias(), Long.class).gt(inline(0L)));
       case CubeSelectedAggregate aggregate -> field(aggregate.shownAlias());
       default -> throw new MolgenisException("A cube cannot be ordered by " + selected);
     };

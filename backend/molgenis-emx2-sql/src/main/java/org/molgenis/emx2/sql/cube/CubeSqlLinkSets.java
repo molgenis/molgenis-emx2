@@ -1,11 +1,21 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.jooq.impl.DSL.arrayAgg;
+import static org.jooq.impl.DSL.count;
+import static org.jooq.impl.DSL.countDistinct;
+import static org.jooq.impl.DSL.denseRank;
 import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.list;
+import static org.jooq.impl.DSL.orderBy;
+import static org.jooq.impl.DSL.row;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectDistinct;
+import static org.jooq.impl.DSL.sum;
 import static org.jooq.impl.DSL.table;
+import static org.jooq.impl.SQLDataType.BIGINT;
+import static org.jooq.impl.SQLDataType.CLOB;
 import static org.molgenis.emx2.sql.cube.CubeColumn.fieldsIn;
 
 import java.util.ArrayList;
@@ -37,16 +47,17 @@ record CubeSqlLinkSets(
   }
 
   Field<Boolean> areSharedField() {
-    return field(
-        "count(*) >= {0} * count(distinct {1})",
-        Boolean.class, inline(MIN_CATEGORIES_PER_SET), field(links));
+    return field(count().ge(countDistinct(field(links)).mul(inline(MIN_CATEGORIES_PER_SET))));
   }
 
   Table<?> linksPerCategory() {
     Field<?> linksOfCategory =
-        field(
-            "sum(hashtextextended(cast(row({0}) as text), 0))",
-            list(fieldsIn(listTable.alias(), listTable.parent().rowKey())));
+        sum(
+            function(
+                "hashtextextended",
+                BIGINT,
+                field(row(fieldsIn(listTable.alias(), listTable.parent().rowKey()))).cast(CLOB),
+                inline(0)));
     return select(linksOfCategory.as(links))
         .from(table(listTable.alias()))
         .groupBy(fieldsIn(listTable.alias(), listTable.groupingColumns()))
@@ -64,11 +75,11 @@ record CubeSqlLinkSets(
     List<Field<?>> fields = new ArrayList<>(dimensions);
     List<Field<?>> linkArrays = new ArrayList<>();
     for (int i = 0; i < keys.size(); i++) {
-      Field<?> linkArray = field("array_agg({0} order by {1})", keys.get(i), list(keys));
+      Field<?> linkArray = arrayAgg(keys.get(i)).orderBy(keys);
       linkArrays.add(linkArray);
       fields.add(linkArray.as(listTable.parent().rowKey().get(i).alias()));
     }
-    fields.add(field("dense_rank() over (order by {0})", list(linkArrays)).as(setNumber));
+    fields.add(denseRank().over(orderBy(linkArrays)).as(setNumber));
     return setPerCategory.as(select(fields).from(table(listTable.alias())).groupBy(dimensions));
   }
 

@@ -1,13 +1,19 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.jooq.impl.DSL.coalesce;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.max;
 import static org.jooq.impl.DSL.min;
+import static org.jooq.impl.DSL.nullif;
+import static org.jooq.impl.SQLDataType.BIGINT;
 
+import java.math.BigDecimal;
 import java.util.List;
 import org.jooq.Field;
 import org.jooq.Name;
+import org.jooq.impl.DSL;
 
 /**
  * An aggregate that the CTE of its list table already computes per parent row. Each CTE above it,
@@ -38,18 +44,19 @@ record CubeSqlPartialAggregate(
   }
 
   Field<?> totalFromList(Name listTable) {
-    Field<?> combined = combinedFrom(listTable);
+    Field<BigDecimal> combined = combinedFrom(listTable);
     Field<?> total =
         switch (aggregate.function()) {
-          case COUNT, EXISTS, RANGE -> field("cast(coalesce({0}, 0) as bigint)", combined);
+          case COUNT, EXISTS, RANGE -> coalesce(combined, inline(BigDecimal.ZERO)).cast(BIGINT);
           case SUM, MIN, MAX -> combined;
-          case AVG -> field("{0} / nullif({1}, 0)", combined, sumFrom(listTable, valueCountAlias));
+          case AVG ->
+              combined.div(nullif(sumFrom(listTable, valueCountAlias), inline(BigDecimal.ZERO)));
         };
     return total.as(aggregate.alias());
   }
 
-  private Field<?> combinedFrom(Name listTable) {
-    Field<Object> parts = field(listTable.append(aggregate.alias()));
+  private Field<BigDecimal> combinedFrom(Name listTable) {
+    Field<BigDecimal> parts = field(listTable.append(aggregate.alias()), BigDecimal.class);
     return switch (aggregate.function()) {
       case COUNT, EXISTS, RANGE, SUM, AVG -> sum(parts);
       case MIN -> min(parts);
@@ -57,11 +64,11 @@ record CubeSqlPartialAggregate(
     };
   }
 
-  private static Field<?> sumFrom(Name listTable, Name alias) {
+  private static Field<BigDecimal> sumFrom(Name listTable, Name alias) {
     return sum(field(listTable.append(alias)));
   }
 
-  private static Field<?> sum(Field<?> values) {
-    return field("sum({0})", values);
+  private static Field<BigDecimal> sum(Field<?> values) {
+    return DSL.sum(values.coerce(BigDecimal.class));
   }
 }

@@ -1,8 +1,9 @@
 package org.molgenis.emx2.sql.cube;
 
-import static org.jooq.impl.DSL.condition;
 import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.table;
+import static org.jooq.impl.DSL.function;
+import static org.jooq.impl.DSL.name;
+import static org.jooq.impl.DSL.unnest;
 
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -12,13 +13,16 @@ import org.jooq.Table;
 /** An array of refs that the query unnests in the rows of the parent table, without a CTE. */
 record CubeSqlUnnestedArray(Field<Object> array, Name elements) {
 
+  private static final Name ELEMENT = name("element");
+  private static final Name POSITION = name("position");
+
   Table<?> numberedElements() {
-    return table("unnest({0}) with ordinality as {1}(element, position)", array, elements);
+    return unnest(array.coerce(Object[].class)).withOrdinality().as(elements, ELEMENT, POSITION);
   }
 
   /** A row can hold the same element twice, but counts once. */
   Condition isFirstPosition() {
-    return condition("{0} = array_position({1}, {2})", position(), array, element());
+    return position().eq(function("array_position", Object.class, array, element()));
   }
 
   Condition isLinkedTo(CubeSelectedTable linked) {
@@ -26,10 +30,10 @@ record CubeSqlUnnestedArray(Field<Object> array, Name elements) {
   }
 
   private Field<Object> position() {
-    return field(elements.append("position"));
+    return field(elements.append(POSITION));
   }
 
   private Field<Object> element() {
-    return field(elements.append("element"));
+    return field(elements.append(ELEMENT));
   }
 }

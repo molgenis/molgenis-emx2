@@ -1,7 +1,8 @@
 package org.molgenis.emx2.sql.cube;
 
-import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
+import static org.jooq.impl.SQLDataType.INTEGER;
 
 import org.jooq.Field;
 
@@ -10,7 +11,7 @@ record CubeBinsPerBreak(Object[] boundaries) implements CubeBins {
 
   @Override
   public Field<Integer> binNumber(Field<?> value) {
-    return field("width_bucket({0}, {1})", Integer.class, value, inline(boundaries));
+    return function("width_bucket", INTEGER, value, inline(boundaries));
   }
 
   @Override

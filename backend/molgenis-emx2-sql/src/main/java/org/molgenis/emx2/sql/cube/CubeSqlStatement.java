@@ -1,11 +1,13 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.jooq.impl.DSL.castNull;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.orderBy;
 import static org.jooq.impl.DSL.rowNumber;
 import static org.jooq.impl.DSL.select;
+import static org.jooq.impl.SQLDataType.BOOLEAN;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -71,7 +73,7 @@ class CubeSqlStatement {
     SelectOrderByStep<Record> result =
         groups
             .withCtes(jooq)
-            .select(numberedFields(groups, 0, columns, field("cast(null as boolean)")))
+            .select(numberedFields(groups, 0, columns, castNull(BOOLEAN)))
             .from(rowsWithPosition(groups, select(fieldsWithPosition(groups))));
     Map<Name, Set<Name>> dimensionsInGroups = groups.dimensionsPerListTable();
     for (int i = 0; i < subtotals.size(); i++) {
@@ -81,7 +83,7 @@ class CubeSqlStatement {
               .select(fieldsWithPosition(subtotal));
       result =
           result.unionAll(
-              select(numberedFields(subtotal, i + 1, columns, field("null")))
+              select(numberedFields(subtotal, i + 1, columns, inline((Object) null)))
                   .from(rowsWithPosition(subtotal, ownRows)));
     }
     return result.orderBy(field(name(SELECTION_NUMBER)), field(name(POSITION))).limit(ONE_TOO_MANY);
