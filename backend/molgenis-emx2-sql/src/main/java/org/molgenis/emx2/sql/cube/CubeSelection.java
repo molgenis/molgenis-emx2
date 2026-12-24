@@ -134,7 +134,7 @@ class CubeSelection {
           "Select at least one field of '" + select.getResultKey() + "' in the cube");
     }
     for (SelectColumn field : select.getSubselect()) {
-      table.addField(jsonFieldName(metadata, field), createSelectedField(table, field));
+      table.addField(getFieldName(metadata, field), createSelectedField(table, field));
     }
     if (select.getLevel() != null) {
       checkSelectsNoDimension(table);
@@ -182,7 +182,7 @@ class CubeSelection {
     return parent.isBase() ? select.getResultKey() : parent.name() + "_" + select.getResultKey();
   }
 
-  private static String jsonFieldName(TableMetadata table, SelectColumn select) {
+  private static String getFieldName(TableMetadata table, SelectColumn select) {
     if (select.getAlias() != null) {
       return select.getAlias();
     }
@@ -240,7 +240,7 @@ class CubeSelection {
       Name alias =
           aliases.makeColumnAlias(number.alias().last() + "_" + function.name().toLowerCase());
       result.put(
-          jsonFieldName(table.metadata(), selected),
+          getFieldName(table.metadata(), selected),
           new CubeSelectedAggregate(alias, function, number, alias));
     }
     return new CubeSelectedColumnAggregate(result);

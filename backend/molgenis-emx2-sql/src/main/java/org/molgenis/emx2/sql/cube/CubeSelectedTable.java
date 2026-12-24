@@ -91,8 +91,8 @@ final class CubeSelectedTable implements CubeSelected {
     return level;
   }
 
-  void addField(String jsonFieldName, CubeSelected field) {
-    fields.put(jsonFieldName, field);
+  void addField(String name, CubeSelected field) {
+    fields.put(name, field);
   }
 
   void addLabelKey(CubeColumn key) {
@@ -275,7 +275,7 @@ final class CubeSelectedTable implements CubeSelected {
         result.put(aggregate.alias(), aggregate);
       } else if (field instanceof CubeSelectedColumnAggregate numbers) {
         numbers
-            .aggregatesByJsonFieldName()
+            .aggregatesByName()
             .values()
             .forEach(aggregate -> result.put(aggregate.alias(), aggregate));
       }
