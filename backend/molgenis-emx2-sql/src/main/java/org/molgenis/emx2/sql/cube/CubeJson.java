@@ -17,8 +17,10 @@ class CubeJson {
 
   private CubeJson() {}
 
-  static Map<String, Object> groupToJson(CubeSelectedTable base, Record group) {
-    return fieldsToJson(base.fields(), group);
+  static Map<String, Object> fieldsToJson(Map<String, ? extends CubeSelected> fields, Record row) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    fields.forEach((key, field) -> result.put(key, fieldToJson(field, row)));
+    return result;
   }
 
   static String toJson(String field, List<Map<String, Object>> jsonRows) {
@@ -29,29 +31,22 @@ class CubeJson {
     }
   }
 
-  private static Object fieldToJson(CubeSelected field, Record group) {
+  private static Object fieldToJson(CubeSelected field, Record row) {
     return switch (field) {
       case CubeSelectedTable table ->
-          hasLinkedRow(table, group) ? fieldsToJson(table.fields(), group) : null;
-      case CubeSelectedDimension dimension -> dimensionToJson(dimension, group);
-      case CubeSelectedLabel label -> labelToJson(group.get(label.column().alias(), JSONB.class));
-      case CubeSelectedAggregate aggregate -> aggregateToJson(aggregate, group);
+          hasLinkedRow(table, row) ? fieldsToJson(table.fields(), row) : null;
+      case CubeSelectedDimension dimension -> dimensionToJson(dimension, row);
+      case CubeSelectedLabel label -> labelToJson(row.get(label.column().alias(), JSONB.class));
+      case CubeSelectedAggregate aggregate -> aggregateToJson(aggregate, row);
       case CubeSelectedColumnAggregate numbers ->
-          fieldsToJson(numbers.aggregatesByJsonFieldName(), group);
+          fieldsToJson(numbers.aggregatesByJsonFieldName(), row);
       case CubeSelectedTotalOver totalOver ->
           totalOver.dimensions().isEmpty() ? null : totalOver.dimensions();
     };
   }
 
-  private static Map<String, Object> fieldsToJson(
-      Map<String, ? extends CubeSelected> fields, Record group) {
-    Map<String, Object> result = new LinkedHashMap<>();
-    fields.forEach((key, field) -> result.put(key, fieldToJson(field, group)));
-    return result;
-  }
-
-  private static boolean hasLinkedRow(CubeSelectedTable table, Record group) {
-    return !table.hasDimensions() || group.get(columnOfLinkedRow(table).alias()) != null;
+  private static boolean hasLinkedRow(CubeSelectedTable table, Record row) {
+    return !table.hasDimensions() || row.get(columnOfLinkedRow(table).alias()) != null;
   }
 
   /** Null in a group without a linked row. */
@@ -61,11 +56,11 @@ class CubeJson {
         : table.labelKey().getFirst();
   }
 
-  private static Object dimensionToJson(CubeSelectedDimension dimension, Record group) {
+  private static Object dimensionToJson(CubeSelectedDimension dimension, Record row) {
     if (dimension.bins() == null) {
-      return group.get(dimension.column().alias());
+      return row.get(dimension.column().alias());
     }
-    Integer binNumber = group.get(dimension.column().alias(), Integer.class);
+    Integer binNumber = row.get(dimension.column().alias(), Integer.class);
     return binNumber == null ? null : dimension.bins().toRange(binNumber);
   }
 
@@ -77,12 +72,12 @@ class CubeJson {
     }
   }
 
-  private static Object aggregateToJson(CubeSelectedAggregate aggregate, Record group) {
+  private static Object aggregateToJson(CubeSelectedAggregate aggregate, Record row) {
     return switch (aggregate.function()) {
-      case COUNT, SUM, AVG, MIN, MAX -> group.get(aggregate.shownAlias());
-      case EXISTS -> group.get(aggregate.alias(), Long.class) > 0;
+      case COUNT, SUM, AVG, MIN, MAX -> row.get(aggregate.shownAlias());
+      case EXISTS -> row.get(aggregate.alias(), Long.class) > 0;
       case RANGE -> {
-        long count = group.get(aggregate.shownAlias(), Long.class);
+        long count = row.get(aggregate.shownAlias(), Long.class);
         yield aggregate.isShownRounded() ? rangeOfRoundedCount(count) : rangeOfExactCount(count);
       }
     };

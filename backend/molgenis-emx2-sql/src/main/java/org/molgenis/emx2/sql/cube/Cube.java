@@ -86,12 +86,12 @@ public class Cube extends QueryBean {
     }
     Select<Record> statement = builder.toJooqSelect();
     List<Record> rows = jooq.get().fetch(statement);
-    CubeSettings.checkNumberOfGroups(rows.size());
+    CubeSettings.checkNotTooManyGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
     for (Record row : rows) {
       int selectionNumber = row.get(CubeSqlBuilder.SELECTION_NUMBER, Integer.class);
       CubeSelection selection = selections.get(selectionNumber);
-      result.add(CubeJson.groupToJson(selection.base(), row));
+      result.add(CubeJson.fieldsToJson(selection.base().fields(), row));
     }
     if (logger.isInfoEnabled()) {
       logger.info(
