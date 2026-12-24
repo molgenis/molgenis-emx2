@@ -48,8 +48,8 @@ public class Cube extends QueryBean {
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
     CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
-    List<Map<String, Object>> rows = runner.run(jooq -> fetchRowsForJson(selections, jooq));
-    return CubeJson.toJson(table.getIdentifier() + CUBE, rows);
+    List<Map<String, Object>> jsonRows = runner.run(jooq -> fetchJsonRows(selections, jooq));
+    return CubeJson.toJson(table.getIdentifier() + CUBE, jsonRows);
   }
 
   /** The groups first, then each subtotal, with the overall total last. */
@@ -62,7 +62,7 @@ public class Cube extends QueryBean {
     return result;
   }
 
-  private List<Map<String, Object>> fetchRowsForJson(
+  private List<Map<String, Object>> fetchJsonRows(
       List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
     List<CubeSqlBuilder> builders = createSqlBuilders(selections, jooq);
