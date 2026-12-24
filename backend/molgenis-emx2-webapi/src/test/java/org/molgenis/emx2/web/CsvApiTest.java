@@ -21,6 +21,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -254,7 +255,9 @@ class CsvApiTest extends ApiTestBase {
         """
         operation,stamp,userid,tablename,old,new
         I,%s,molgenis,test,,"{""A"":""a1"",""B"":""B"",""test_TEXT_SEARCH_COLUMN"":"" a1 B "",""mg_draft"":null,""mg_insertedBy"":""admin"",""mg_insertedOn"":"""
-            .formatted(settingsSchema.getChanges(1).getFirst().stamp());
+            .formatted(
+                DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(
+                    settingsSchema.getChanges(1).getFirst().stamp().toLocalDateTime()));
 
     assertTrue(response.body().asString().startsWith(formatted));
   }
