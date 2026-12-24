@@ -109,6 +109,10 @@ public final class ApplicationCachePerUser {
     return getDatabaseForUser(key);
   }
 
+  public Database getDatabaseForUser(Username username) {
+    return getDatabaseForUser(new UserKey(username));
+  }
+
   public Database getDatabaseForUser(UserKey key) {
     return databaseCache.get(
         key,
@@ -144,6 +148,10 @@ public final class ApplicationCachePerUser {
 
           return database;
         });
+  }
+
+  public Schema getSchemaForUser(String schemaName, Username username) {
+    return getSchemaForUser(schemaName, new UserKey(username));
   }
 
   public Schema getSchemaForUser(String schemaName, UserKey userKey) {
