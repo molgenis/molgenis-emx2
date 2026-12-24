@@ -46,18 +46,8 @@ class CubeSelection {
   private final List<String> totalOver;
   private final Map<CubeSelected, Order> orderBy = new LinkedHashMap<>();
 
-  /** The groups first, then each subtotal, with the overall total last. */
-  static List<CubeSelection> groupsAndSubtotals(TableMetadata table, Query query) {
-    CubeSelection groups = new CubeSelection(table, query, List.of());
-    List<CubeSelection> result = new ArrayList<>(List.of(groups));
-    groups
-        .dimensionsToAddTogether()
-        .forEach(totalOver -> result.add(new CubeSelection(table, query, totalOver)));
-    return result;
-  }
-
   /** Leaves out the dimensions of {@code totalOver}, because this selection adds them together. */
-  private CubeSelection(TableMetadata table, Query query, List<String> totalOver) {
+  CubeSelection(TableMetadata table, Query query, List<String> totalOver) {
     this.query = requireNonNull(query);
     this.totalOver = requireNonNull(totalOver);
     if (query.getSearchTerms().length > 0) {
@@ -77,8 +67,8 @@ class CubeSelection {
             });
   }
 
-  /** One list per subtotal, with the paths of its dimensions. */
-  private List<List<String>> dimensionsToAddTogether() {
+  /** One list per subtotal, with the paths of its dimensions. The overall total is last. */
+  List<List<String>> dimensionsToAddTogether() {
     if (base.fields().values().stream().noneMatch(CubeSelectedTotalOver.class::isInstance)) {
       return List.of();
     }

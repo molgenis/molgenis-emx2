@@ -59,12 +59,16 @@ class CubeSqlBuilder {
   private final Name elements;
   private final List<CubeSqlPartialAggregate> partialAggregates = new ArrayList<>();
   private final Map<CubeSelectedTable, Name> aggregatedTables = new LinkedHashMap<>();
-  private final Map<ListTableCte, Name> listTableAliases = new LinkedHashMap<>();
+  private final List<ListTableCte> namedListTableCtes = new ArrayList<>();
 
   /** Null when the cube has no lookup per set of links. */
   @Nullable private final CubeSqlLinkSets sets;
 
-  private record ListTableCte(CubeSelectedTable list, @Nullable CubeSelectedTable aggregated) {}
+  /**
+   * A list table can have one CTE for the groups, and one more for each aggregated table below it.
+   */
+  private record ListTableCte(
+      Name alias, CubeSelectedTable list, @Nullable CubeSelectedTable aggregated) {}
 
   /** What a part of the statement reads: the groups, one set of links, or an aggregated table. */
   private record SelectPart(@Nullable CubeSelectedTable aggregated, boolean isOneSet) {
@@ -92,7 +96,7 @@ class CubeSqlBuilder {
             table, selection.aliases().makeTableAlias(table.name() + "_aggregates"));
       }
     }
-    addListTableAliases();
+    addNamedListTableCtes();
     this.sets = linkSets();
   }
 
@@ -105,7 +109,7 @@ class CubeSqlBuilder {
     this.elements = other.elements;
     this.partialAggregates.addAll(other.partialAggregates);
     this.aggregatedTables.putAll(other.aggregatedTables);
-    this.listTableAliases.putAll(other.listTableAliases);
+    this.namedListTableCtes.addAll(other.namedListTableCtes);
     this.sets = sets;
   }
 
@@ -132,21 +136,20 @@ class CubeSqlBuilder {
         selection.aliases().makeTableAlias("links"));
   }
 
-  /** An aggregated table has its own copy of each list table on its path, with its own alias. */
-  private void addListTableAliases() {
+  private void addNamedListTableCtes() {
     for (CubeSelectedTable list : base.withAllLinkedTables()) {
       if (!list.isList()) {
         continue;
       }
       boolean isAliasTaken = list.hasDimensions() || isNeededForAggregates(list, SelectPart.GROUPS);
       if (isAliasTaken) {
-        listTableAliases.put(new ListTableCte(list, null), list.alias());
+        namedListTableCtes.add(new ListTableCte(list.alias(), list, null));
       }
       for (CubeSelectedTable aggregated : aggregatedTables.keySet()) {
         if (list.isOnPathTo(aggregated)) {
-          listTableAliases.put(
-              new ListTableCte(list, aggregated),
-              isAliasTaken ? selection.aliases().makeTableAlias(list.name()) : list.alias());
+          Name alias =
+              isAliasTaken ? selection.aliases().makeTableAlias(list.name()) : list.alias();
+          namedListTableCtes.add(new ListTableCte(alias, list, aggregated));
           isAliasTaken = true;
         }
       }
@@ -439,8 +442,12 @@ class CubeSqlBuilder {
   }
 
   private Name listTableAlias(CubeSelectedTable list, @Nullable CubeSelectedTable aggregated) {
-    return listTableAliases.get(
-        new ListTableCte(list, list.isOnPathTo(aggregated) ? aggregated : null));
+    CubeSelectedTable readFor = list.isOnPathTo(aggregated) ? aggregated : null;
+    return namedListTableCtes.stream()
+        .filter(cte -> cte.list() == list && cte.aggregated() == readFor)
+        .findFirst()
+        .orElseThrow()
+        .alias();
   }
 
   private Select<Record> listTableSelect(CubeSelectedTable list, SelectPart selectPart) {

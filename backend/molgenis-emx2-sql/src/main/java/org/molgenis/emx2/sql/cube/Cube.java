@@ -44,12 +44,22 @@ public class Cube extends QueryBean {
 
   @Override
   public String retrieveJSON() {
-    List<CubeSelection> selections = CubeSelection.groupsAndSubtotals(table, this);
+    List<CubeSelection> selections = groupsAndSubtotals();
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
     CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
     List<Map<String, Object>> groups = runner.run(jooq -> fetchGroupsForJson(selections, jooq));
     return CubeJson.toJson(table.getIdentifier() + CUBE, groups);
+  }
+
+  /** The groups first, then each subtotal, with the overall total last. */
+  private List<CubeSelection> groupsAndSubtotals() {
+    CubeSelection groups = new CubeSelection(table, this, List.of());
+    List<CubeSelection> result = new ArrayList<>(List.of(groups));
+    for (List<String> totalOver : groups.dimensionsToAddTogether()) {
+      result.add(new CubeSelection(table, this, totalOver));
+    }
+    return result;
   }
 
   private List<Map<String, Object>> fetchGroupsForJson(
@@ -98,7 +108,7 @@ public class Cube extends QueryBean {
   }
 
   Select<Record> toJooqSelect() {
-    List<CubeSelection> selections = CubeSelection.groupsAndSubtotals(table, this);
+    List<CubeSelection> selections = groupsAndSubtotals();
     return new CubeSqlStatement(sqlBuilders(selections, table::getJooq))
         .toJooqSelect(table.getJooq());
   }
