@@ -36,7 +36,7 @@ class JavascriptContextBuilderTest {
     Map<String, Object> context = JavascriptContextBuilder.fromRow(database, columns, row);
 
     assertAll(
-        () -> assertEquals(Set.of("sTRINGArray"), context.keySet()),
+        () -> assertEquals(Set.of("sTRINGArray", "mg_form"), context.keySet()),
         () ->
             assertEquals(
                 List.of("aa", "bb"), Arrays.asList((String[]) context.get("sTRINGArray"))));
@@ -86,10 +86,10 @@ class JavascriptContextBuilderTest {
   }
 
   @Test
-  void testEmptyColumnListYieldsEmptyContext() {
+  void testEmptyColumnListYieldsOnlyMgForm() {
     Map<String, Object> context = JavascriptContextBuilder.fromRow(database, List.of(), row());
 
-    assertTrue(context.isEmpty());
+    assertEquals(Map.of("mg_form", false), context);
   }
 
   @Test
@@ -127,6 +127,7 @@ class JavascriptContextBuilderTest {
     Map<String, Object> context = JavascriptContextBuilder.fromRow(database, List.of(column), row);
     Map<String, Object> tags = new HashMap<>();
     tags.put("tags", new ArrayList<>());
+    tags.put("mg_form", false);
     assertEquals(tags, context);
   }
 }

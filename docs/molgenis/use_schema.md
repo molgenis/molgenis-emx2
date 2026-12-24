@@ -443,6 +443,11 @@ throws an exception, this is shown in user interface/error message. For example:
 | visible                                   | description                                                      |
 | ----------------------------------------- | ---------------------------------------------------------------- |
 | `pets?.some(pet => pet.name === 'pooky')` | will only be shown when 'pooky' was selected in 'pets' ref_array |
+| `!mg_form`                                | hidden in the form, but filled through upload or the API         |
+
+A visible expression also applies outside the form. When a row is saved through upload or the API and the expression returns false, the value of that column is
+cleared. To hide a column in the form only, use the variable `mg_form`. It is `true` in the form and `false` everywhere else. With `visible` set to `!mg_form`,
+an uploaded value is stored, and editing the row in the form keeps it. A required column that is hidden this way is not required in the form.
 
 ## Table inheritance
 
