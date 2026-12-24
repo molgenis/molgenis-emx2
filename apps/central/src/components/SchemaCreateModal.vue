@@ -137,6 +137,7 @@ export default {
       template: null,
       templates: [
         "PET_STORE",
+        "OMOP_CDM_V5_4",
         "MG_CMS",
         "DATA_CATALOGUE",
         "DATA_CATALOGUE_COHORT_STAGING",
