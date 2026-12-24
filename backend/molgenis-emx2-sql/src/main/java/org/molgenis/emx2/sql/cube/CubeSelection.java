@@ -21,7 +21,7 @@ import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewPermitted;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.jetbrains.annotations.Nullable;
+import javax.annotation.Nullable;
 import org.jooq.Field;
 import org.jooq.Name;
 import org.jooq.Table;

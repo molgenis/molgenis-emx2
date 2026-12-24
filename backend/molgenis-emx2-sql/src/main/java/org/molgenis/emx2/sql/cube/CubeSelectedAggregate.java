@@ -1,6 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
-import org.jetbrains.annotations.Nullable;
+import javax.annotation.Nullable;
 import org.jooq.Name;
 
 /** The shown alias differs from the alias when the user sees the count rounded up to tens. */

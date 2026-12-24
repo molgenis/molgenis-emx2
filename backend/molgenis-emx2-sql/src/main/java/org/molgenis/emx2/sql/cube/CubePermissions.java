@@ -2,7 +2,7 @@ package org.molgenis.emx2.sql.cube;
 
 import static org.molgenis.emx2.Constants.TEXT_SEARCH_COLUMN_NAME;
 
-import org.jetbrains.annotations.Nullable;
+import javax.annotation.Nullable;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;

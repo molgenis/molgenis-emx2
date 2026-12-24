@@ -1,6 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
-import org.jetbrains.annotations.Nullable;
+import javax.annotation.Nullable;
 
 /** What a part of the statement reads: the groups, one set of links, or an aggregated table. */
 record CubeSqlSelectPart(@Nullable CubeSelectedTable aggregated, boolean isOneSet) {

@@ -4,7 +4,7 @@ import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_MAX_CONCURRENT;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_WORK_MEM_MB;
 
-import org.jetbrains.annotations.Nullable;
+import javax.annotation.Nullable;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.PermissionEvaluator;
