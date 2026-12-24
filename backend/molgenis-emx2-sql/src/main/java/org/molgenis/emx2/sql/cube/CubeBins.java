@@ -1,8 +1,5 @@
 package org.molgenis.emx2.sql.cube;
 
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.inline;
-
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -23,7 +20,7 @@ import org.molgenis.emx2.utils.TypeUtils;
  * Maps the numbers or dates of a column to bins, as its {@code groupBreaks} describes. A date
  * without {@code groupBreaks} has a bin per year.
  */
-public sealed interface CubeBins {
+public sealed interface CubeBins permits CubeBinsPerBreak, CubeBinsPerYears {
 
   Pattern PERIOD = Pattern.compile("([1-9]\\d{0,3}) years?");
 
@@ -45,7 +42,7 @@ public sealed interface CubeBins {
     return column.getGroupBreaks() != null || isDate(column.getColumnType());
   }
 
-  static void checkGroupBreaks(Column column) {
+  static void validateGroupBreaks(Column column) {
     if (column.getGroupBreaks() != null) {
       of(column);
     }
@@ -64,10 +61,10 @@ public sealed interface CubeBins {
                   ? "1 year"
                   : String.join(",", column.getGroupBreaks()));
       if (period.matches()) {
-        return new Years(Integer.parseInt(period.group(1)), isDatetime(type));
+        return new CubeBinsPerYears(Integer.parseInt(period.group(1)), isDatetime(type));
       }
     }
-    return new Boundaries(checkAndGetBoundaries(column.getGroupBreaks(), type));
+    return new CubeBinsPerBreak(checkAndGetBoundaries(column.getGroupBreaks(), type));
   }
 
   private static Object[] checkAndGetBoundaries(String[] groupBreaks, ColumnType type) {
@@ -131,45 +128,5 @@ public sealed interface CubeBins {
       case LocalDate date -> date.toString();
       case null, default -> bound;
     };
-  }
-
-  record Boundaries(Object[] boundaries) implements CubeBins {
-
-    @Override
-    public Field<Integer> binNumber(Field<?> value) {
-      return field("width_bucket({0}, {1})", Integer.class, value, inline(boundaries));
-    }
-
-    @Override
-    public Object lowerBound(int binNumber) {
-      return binNumber == 0 ? null : boundaries[binNumber - 1];
-    }
-
-    @Override
-    public Object upperBound(int binNumber) {
-      return binNumber == boundaries.length ? null : boundaries[binNumber];
-    }
-  }
-
-  /** The number of a bin is the year in which it starts. */
-  record Years(int years, boolean withTime) implements CubeBins {
-
-    @Override
-    public Field<Integer> binNumber(Field<?> value) {
-      return field(
-          "cast(extract(year from {0}) as integer) / {1} * {1}",
-          Integer.class, value, inline(years));
-    }
-
-    @Override
-    public Object lowerBound(int binNumber) {
-      LocalDate start = LocalDate.of(binNumber, 1, 1);
-      return withTime ? start.atStartOfDay() : start;
-    }
-
-    @Override
-    public Object upperBound(int binNumber) {
-      return lowerBound(binNumber + years);
-    }
   }
 }

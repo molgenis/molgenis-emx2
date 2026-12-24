@@ -23,7 +23,6 @@ public class CubePermissions {
 
   private CubePermissions() {}
 
-  // REVIEW 0240: was seesRoundedCounts.
   static boolean hasRoundedCounts(TableMetadata table) {
     return !level(table).isAtLeast(AggregateLevel.COUNT);
   }
@@ -129,7 +128,6 @@ public class CubePermissions {
     }
   }
 
-  // REVIEW 0240: new.
   /** A text search also reads the tables that this table inherits from. */
   static void checkSearchPermitted(TableMetadata table) {
     for (TableMetadata searched = table;

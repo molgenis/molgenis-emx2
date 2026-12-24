@@ -158,7 +158,7 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setUsername(postgresUser);
       dataSource.setPassword(pass);
       dataSource.setMinimumIdle(CONNECTIONS_WITHOUT_CUBES);
-      dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeSettings.maxConnections());
+      dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeSettings.maxConcurrentCubes());
       dataSource.setConnectionInitSql(
           "DO $$ BEGIN IF current_setting('server_version_num')::int < 160000 THEN"
               + " RAISE EXCEPTION 'MOLGENIS needs PostgreSQL 18, this server runs PostgreSQL %',"

@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
 class CubeRunner {
 
   private static final Logger logger = LoggerFactory.getLogger(CubeRunner.class);
-  private static final Semaphore PLACES = new Semaphore(CubeSettings.MAX_CONCURRENT, true);
+  private static final Semaphore PLACES = new Semaphore(CubeSettings.maxConcurrentCubes(), true);
   private static final String QUERY_CANCELED = "57014";
 
   private final Configuration configuration;
@@ -55,7 +55,7 @@ class CubeRunner {
       if (!PLACES.tryAcquire(advice.timeoutSeconds(), TimeUnit.SECONDS)) {
         throw new MolgenisException(
             "The server ran %d cubes for the whole %d seconds this cube waited. Try again later."
-                .formatted(CubeSettings.MAX_CONCURRENT, advice.timeoutSeconds()));
+                .formatted(CubeSettings.maxConcurrentCubes(), advice.timeoutSeconds()));
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -81,7 +81,7 @@ class CubeRunner {
       return new SqlMolgenisException("Cube failed", e);
     }
     logger.warn(advice.logMessage());
-    MolgenisException timedOut = new MolgenisException(advice.message());
+    MolgenisException timedOut = new MolgenisException(advice.userMessage());
     return isInOpenTransaction
         ? timedOut
         : new SqlMolgenisException("Transaction failed", timedOut);

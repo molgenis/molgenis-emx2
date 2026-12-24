@@ -27,7 +27,7 @@ class CubeTimeoutAdvice {
     return timeoutSeconds;
   }
 
-  String message() {
+  String userMessage() {
     List<String> lists = new ArrayList<>();
     for (CubeSelectedTable table : base.withAllLinkedTables()) {
       if (table.isList()) {
@@ -105,7 +105,6 @@ class CubeTimeoutAdvice {
     return result;
   }
 
-  // REVIEW 0240: new.
   /** Without the columns that a subclass inherits, except the key. */
   private static List<String> storedColumnNames(TableMetadata table) {
     return table.getStoredColumns().stream().map(Column::getName).toList();

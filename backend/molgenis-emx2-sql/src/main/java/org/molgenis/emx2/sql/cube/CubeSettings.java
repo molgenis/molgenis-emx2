@@ -16,13 +16,12 @@ public final class CubeSettings {
 
   static final int MAX_GROUPS = 250_000;
   private static final int DEFAULT_TIMEOUT_SECONDS = 10;
-  static final int MAX_CONCURRENT = setting(MOLGENIS_CUBE_MAX_CONCURRENT, 3);
 
   private CubeSettings() {}
 
-  /** The database connections that all cubes together use at most. */
-  public static int maxConnections() {
-    return MAX_CONCURRENT;
+  /** Each cube uses one database connection. */
+  public static int maxConcurrentCubes() {
+    return setting(MOLGENIS_CUBE_MAX_CONCURRENT, 3);
   }
 
   static int maxTimeoutSeconds() {
