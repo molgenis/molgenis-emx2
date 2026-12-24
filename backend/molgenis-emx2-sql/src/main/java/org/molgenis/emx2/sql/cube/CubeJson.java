@@ -11,9 +11,9 @@ import org.jooq.JSONB;
 import org.jooq.Record;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedAggregate;
-import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedNumberAggregates;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedTotalOver;
 
 class CubeJson {
@@ -22,11 +22,11 @@ class CubeJson {
 
   private CubeJson() {}
 
-  static List<Object> groupsToJson(CubeSelectedTable base, List<Record> groups) {
-    return groups.stream().map(group -> tableToJson(base, group)).toList();
+  static Map<String, Object> groupToJson(CubeSelectedTable base, Record group) {
+    return fieldsToJson(base.fields(), group);
   }
 
-  static String toJson(String field, List<Object> groups) {
+  static String toJson(String field, List<Map<String, Object>> groups) {
     try {
       return MAPPER.writeValueAsString(Map.of(field, groups));
     } catch (JsonProcessingException e) {
@@ -36,19 +36,16 @@ class CubeJson {
 
   private static Object fieldToJson(CubeSelectedField field, Record group) {
     return switch (field) {
-      case CubeSelectedTable table -> hasLinkedRow(table, group) ? tableToJson(table, group) : null;
+      case CubeSelectedTable table ->
+          hasLinkedRow(table, group) ? fieldsToJson(table.fields(), group) : null;
       case SelectedDimension dimension -> dimensionToJson(dimension, group);
       case SelectedLabel label -> labelToJson(group.get(label.column().alias(), JSONB.class));
       case SelectedAggregate aggregate -> aggregateToJson(aggregate, group);
-      case SelectedAggregateMap aggregateMap ->
-          fieldsToJson(aggregateMap.aggregatesByJsonFieldName(), group);
+      case SelectedNumberAggregates numbers ->
+          fieldsToJson(numbers.aggregatesByJsonFieldName(), group);
       case SelectedTotalOver totalOver ->
           totalOver.dimensions().isEmpty() ? null : totalOver.dimensions();
     };
-  }
-
-  private static Object tableToJson(CubeSelectedTable table, Record group) {
-    return fieldsToJson(table.fields(), group);
   }
 
   private static Map<String, Object> fieldsToJson(

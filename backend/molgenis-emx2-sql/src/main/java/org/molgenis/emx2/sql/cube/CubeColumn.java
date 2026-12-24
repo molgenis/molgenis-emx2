@@ -9,13 +9,13 @@ import org.jooq.Name;
 
 record CubeColumn(Name alias, CubeSelectedTable table, Field<Object> sourceField) {
 
-  Field<Object> fieldFromTable(Name tableAlias) {
+  Field<Object> fieldIn(Name tableAlias) {
     return field(tableAlias.append(alias));
   }
 
-  static List<Field<?>> columnsToFields(Name tableAlias, List<CubeColumn> columns) {
+  static List<Field<?>> fieldsIn(Name tableAlias, List<CubeColumn> columns) {
     List<Field<?>> result = new ArrayList<>();
-    columns.forEach(column -> result.add(column.fieldFromTable(tableAlias)));
+    columns.forEach(column -> result.add(column.fieldIn(tableAlias)));
     return result;
   }
 }

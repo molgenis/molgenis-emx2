@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.jooq.DSLContext;
@@ -43,22 +44,16 @@ public class Cube extends QueryBean {
 
   @Override
   public String retrieveJSON() {
-    List<CubeSelection> selections = groupsAndSubtotals();
+    List<CubeSelection> selections = CubeSelection.groupsAndSubtotals(table, this);
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
     CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
-    List<Object> groups = runner.run(jooq -> fetchGroups(selections, jooq));
+    List<Map<String, Object>> groups = runner.run(jooq -> fetchGroupsForJson(selections, jooq));
     return CubeJson.toJson(table.getIdentifier() + CUBE, groups);
   }
 
-  private List<CubeSelection> groupsAndSubtotals() {
-    CubeSelection groups = new CubeSelection(table, this);
-    List<CubeSelection> result = new ArrayList<>(List.of(groups));
-    groups.subtotals().forEach(totalOver -> result.add(new CubeSelection(table, this, totalOver)));
-    return result;
-  }
-
-  private List<Object> fetchGroups(List<CubeSelection> selections, Supplier<DSLContext> jooq) {
+  private List<Map<String, Object>> fetchGroupsForJson(
+      List<CubeSelection> selections, Supplier<DSLContext> jooq) {
     long start = System.currentTimeMillis();
     List<CubeSqlBuilder> builders = sqlBuilders(selections, jooq);
     if (!isInOpenTransaction() && builders.stream().noneMatch(CubeSqlBuilder::hasLinkSets)) {
@@ -66,11 +61,12 @@ public class Cube extends QueryBean {
     }
     Select<Record> statement = toJooqSelect(builders);
     List<Record> rows = jooq.get().fetch(statement);
-    List<Object> result = new ArrayList<>();
-    for (int i = 0; i < selections.size(); i++) {
-      List<Record> groups = selections.size() == 1 ? rows : rowsOfSelection(rows, i);
-      CubeSettings.checkNumberOfGroups(groups.size());
-      result.addAll(CubeJson.groupsToJson(selections.get(i).base(), groups));
+    CubeSettings.checkNumberOfGroups(rows.size());
+    List<Map<String, Object>> result = new ArrayList<>();
+    for (Record row : rows) {
+      int selectionNumber = row.get(CubeSqlBuilder.SELECTION_NUMBER, Integer.class);
+      CubeSelection selection = selections.get(selectionNumber);
+      result.add(CubeJson.groupToJson(selection.base(), row));
     }
     if (logger.isInfoEnabled()) {
       logger.info(
@@ -79,12 +75,6 @@ public class Cube extends QueryBean {
           statement.getSQL(ParamType.INLINED));
     }
     return result;
-  }
-
-  private static List<Record> rowsOfSelection(List<Record> rows, int selectionNumber) {
-    return rows.stream()
-        .filter(row -> row.get(CubeSqlBuilder.SUBTOTAL_NUMBER, Integer.class) == selectionNumber)
-        .toList();
   }
 
   private List<CubeSqlBuilder> sqlBuilders(
@@ -112,7 +102,7 @@ public class Cube extends QueryBean {
   }
 
   Select<Record> toJooqSelect() {
-    return toJooqSelect(sqlBuilders(groupsAndSubtotals(), table::getJooq));
+    return toJooqSelect(sqlBuilders(CubeSelection.groupsAndSubtotals(table, this), table::getJooq));
   }
 
   private boolean isInOpenTransaction() {

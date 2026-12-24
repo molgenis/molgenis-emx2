@@ -33,9 +33,9 @@ import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.AggregateFunction;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedAggregate;
-import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedAggregateMap;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedDimension;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedLabel;
+import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedNumberAggregates;
 import org.molgenis.emx2.sql.cube.CubeSelectedField.SelectedTotalOver;
 
 class CubeSelection {
@@ -44,19 +44,24 @@ class CubeSelection {
 
   private static final int MAX_DIMENSIONS_WITH_SUBTOTALS = 3;
 
-  private final CubeAliases tableAliases = new CubeAliases();
-  private final CubeAliases columnAliases = new CubeAliases();
+  private final CubeAliases aliases = new CubeAliases();
   private final CubeSelectedTable base;
   private final Query query;
   private final List<String> totalOver;
   private final Map<CubeSelectedField, Order> orderBy = new LinkedHashMap<>();
 
-  CubeSelection(TableMetadata table, Query query) {
-    this(table, query, List.of());
+  /** The groups first, then each subtotal, with the overall total last. */
+  static List<CubeSelection> groupsAndSubtotals(TableMetadata table, Query query) {
+    CubeSelection groups = new CubeSelection(table, query, List.of());
+    List<CubeSelection> result = new ArrayList<>(List.of(groups));
+    groups
+        .dimensionsToAddTogether()
+        .forEach(totalOver -> result.add(new CubeSelection(table, query, totalOver)));
+    return result;
   }
 
-  /** The same cube without the dimensions that it adds together. */
-  CubeSelection(TableMetadata table, Query query, List<String> totalOver) {
+  /** Leaves out the dimensions of {@code totalOver}, because this selection adds them together. */
+  private CubeSelection(TableMetadata table, Query query, List<String> totalOver) {
     this.query = requireNonNull(query);
     this.totalOver = requireNonNull(totalOver);
     if (query.getSearchTerms().length > 0) {
@@ -76,8 +81,8 @@ class CubeSelection {
             });
   }
 
-  /** The dimensions to add together per subtotal, with the overall total last. */
-  List<List<String>> subtotals() {
+  /** One list per subtotal, with the paths of its dimensions. */
+  private List<List<String>> dimensionsToAddTogether() {
     if (base.fields().values().stream().noneMatch(SelectedTotalOver.class::isInstance)) {
       return List.of();
     }
@@ -130,14 +135,8 @@ class CubeSelection {
     return query.getSelect().getOffset();
   }
 
-  // REVIEW 0240: was uniqueColumnAlias. It changes state: each call takes an alias.
-  Name makeUniqueColumnAlias(String name) {
-    return columnAliases.makeUniqueAlias(name);
-  }
-
-  // REVIEW 0240: was uniqueTableAlias. It changes state: each call takes an alias.
-  Name makeUniqueTableAlias(String name) {
-    return tableAliases.makeUniqueAlias(name);
+  CubeAliases aliases() {
+    return aliases;
   }
 
   private CubeSelectedTable toSelectedTable(
@@ -149,14 +148,13 @@ class CubeSelection {
     checkUsePermitted(metadata);
     checkHasPrimaryKey(metadata);
     checkFilterPermitted(metadata, parent == null, filter);
-    Name alias = tableAliases.makeUniqueAlias(pathNameForTable(parent, metadata, select));
+    Name alias = aliases.makeTableAlias(pathNameForTable(parent, metadata, select));
     Name elements =
         canUnpackInPlace(parent, parentLinkColumn, select, filter)
-            ? tableAliases.makeUniqueAlias(alias.last() + "_elements")
+            ? aliases.makeTableAlias(alias.last() + "_elements")
             : null;
     CubeSelectedTable table =
-        new CubeSelectedTable(
-            alias, parent, parentLinkColumn, elements, metadata, filter, columnAliases);
+        new CubeSelectedTable(alias, parent, parentLinkColumn, elements, metadata, filter, aliases);
     if (select.getSubselect().isEmpty()) {
       throw new MolgenisException(
           "Select at least one field of '" + select.getResultKey() + "' in the cube");
@@ -166,7 +164,7 @@ class CubeSelection {
     }
     if (select.getLevel() != null) {
       checkSelectsNoDimension(table);
-      Name ancestors = tableAliases.makeUniqueAlias(table.name() + "_ancestors");
+      Name ancestors = aliases.makeTableAlias(table.name() + "_ancestors");
       table.setLevel(new CubeOntologyLevel(ancestors, metadata, select.getLevel()));
     }
     if (table.fields().values().stream().anyMatch(SelectedLabel.class::isInstance)) {
@@ -227,7 +225,7 @@ class CubeSelection {
       if (table.level() != null) {
         value = table.level().ancestorOf(value);
       }
-      table.addGroupKey(new CubeColumn(columnAliases.makeUniqueAlias(name), table, value));
+      table.addGroupKey(new CubeColumn(aliases.makeColumnAlias(name), table, value));
     }
   }
 
@@ -239,10 +237,10 @@ class CubeSelection {
       case "_exists" -> toSelectedAggregate(table, EXISTS, null);
       case "_count" -> toSelectedCount(table, COUNT);
       case "_range" -> toSelectedCount(table, RANGE);
-      case "_sum" -> toSelectedAggregateMap(table, SUM, select);
-      case "_avg" -> toSelectedAggregateMap(table, AVG, select);
-      case "_min" -> toSelectedAggregateMap(table, MIN, select);
-      case "_max" -> toSelectedAggregateMap(table, MAX, select);
+      case "_sum" -> toSelectedNumberAggregates(table, SUM, select);
+      case "_avg" -> toSelectedNumberAggregates(table, AVG, select);
+      case "_min" -> toSelectedNumberAggregates(table, MIN, select);
+      case "_max" -> toSelectedNumberAggregates(table, MAX, select);
       default -> columnToSelectedField(table, select);
     };
   }
@@ -257,13 +255,12 @@ class CubeSelection {
     Name alias =
         column == null
             ? table.rowCountAlias()
-            : columnAliases.makeUniqueAlias(
-                column.alias().last() + "_" + function.name().toLowerCase());
+            : aliases.makeColumnAlias(column.alias().last() + "_" + function.name().toLowerCase());
     return new SelectedAggregate(
         alias, function, column, column == null ? table.shownCountAlias() : alias);
   }
 
-  private SelectedAggregateMap toSelectedAggregateMap(
+  private SelectedNumberAggregates toSelectedNumberAggregates(
       CubeSelectedTable table, AggregateFunction function, SelectColumn select) {
     Map<String, SelectedAggregate> result = new LinkedHashMap<>();
     for (SelectColumn selected : select.getSubselect()) {
@@ -278,12 +275,12 @@ class CubeSelection {
           jsonFieldName(table.metadata(), selected),
           toSelectedAggregate(table, function, toNumberColumn(table, column)));
     }
-    return new SelectedAggregateMap(result);
+    return new SelectedNumberAggregates(result);
   }
 
   private CubeColumn toNumberColumn(CubeSelectedTable table, Column column) {
     if (table.numberColumn(column.getName()) == null) {
-      Name alias = columnAliases.makeUniqueAlias(table.name() + "_" + column.getName());
+      Name alias = aliases.makeColumnAlias(table.name() + "_" + column.getName());
       table.addNumberColumn(
           column.getName(), new CubeColumn(alias, table, table.sourceField(column.getName())));
     }
@@ -310,9 +307,7 @@ class CubeSelection {
   private SelectedLabel toSelectedLabel(CubeSelectedTable table, Column column) {
     return new SelectedLabel(
         new CubeColumn(
-            columnAliases.makeUniqueAlias(column.getName()),
-            table,
-            table.sourceField(column.getName())));
+            aliases.makeColumnAlias(column.getName()), table, table.sourceField(column.getName())));
   }
 
   private SelectedDimension toSelectedDimension(CubeSelectedTable table, Column column) {
@@ -326,12 +321,12 @@ class CubeSelection {
       value = bins.binNumber(value).coerce(Object.class);
     }
     if (isArray) {
-      Name elements = tableAliases.makeUniqueAlias(table.name() + "_" + column.getName());
+      Name elements = aliases.makeTableAlias(table.name() + "_" + column.getName());
       table.addUnnestedArray(elements, value.as(column.getName()));
       value = field(elements.append(column.getName()));
     }
     return new SelectedDimension(
-        new CubeColumn(columnAliases.makeUniqueAlias(column.getName()), table, value),
+        new CubeColumn(aliases.makeColumnAlias(column.getName()), table, value),
         column.getName(),
         bins);
   }
@@ -375,7 +370,7 @@ class CubeSelection {
     CubeSelectedField field = fieldAt(path);
     if (field == null
         || field instanceof CubeSelectedTable
-        || field instanceof SelectedAggregateMap
+        || field instanceof SelectedNumberAggregates
         || field instanceof SelectedTotalOver) {
       throw new MolgenisException(
           "orderby '" + path + "' is not a count, dimension or label that the cube selects");

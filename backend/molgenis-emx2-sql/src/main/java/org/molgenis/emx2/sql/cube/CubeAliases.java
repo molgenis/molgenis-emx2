@@ -7,13 +7,23 @@ import java.util.HashSet;
 import java.util.Set;
 import org.jooq.Name;
 
+/** The names that one cube uses in SQL. A table and a column may have the same name. */
 class CubeAliases {
 
   private static final int MAX_BYTES = 63;
 
-  private final Set<String> used = new HashSet<>();
+  private final Set<String> usedForTables = new HashSet<>();
+  private final Set<String> usedForColumns = new HashSet<>();
 
-  Name makeUniqueAlias(String name) {
+  Name makeTableAlias(String name) {
+    return makeUnique(name, usedForTables);
+  }
+
+  Name makeColumnAlias(String name) {
+    return makeUnique(name, usedForColumns);
+  }
+
+  private static Name makeUnique(String name, Set<String> used) {
     String result = name;
     for (int number = 2; bytes(result) > MAX_BYTES || !used.add(result); number++) {
       String suffix = "_" + number;

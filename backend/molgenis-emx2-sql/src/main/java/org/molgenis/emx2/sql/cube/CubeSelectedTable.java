@@ -51,28 +51,28 @@ final class CubeSelectedTable implements CubeSelectedField {
       @Nullable Name elements,
       TableMetadata metadata,
       Filter filter,
-      CubeAliases columnAliases) {
+      CubeAliases aliases) {
     this.alias = requireNonNull(alias);
     this.parent = parent;
     this.parentLinkColumn = parentLinkColumn;
     this.elements = elements;
     this.metadata = requireNonNull(metadata);
     this.filter = requireNonNull(filter);
-    this.rowCountAlias = columnAliases.makeUniqueAlias(name() + "_count");
+    this.rowCountAlias = aliases.makeColumnAlias(name() + "_count");
     this.shownCountAlias =
         CubePermissions.hasRoundedCounts(metadata)
-            ? columnAliases.makeUniqueAlias(name() + "_count_rounded")
+            ? aliases.makeColumnAlias(name() + "_count_rounded")
             : rowCountAlias;
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
       rowKey.add(
           new CubeColumn(
-              columnAliases.makeUniqueAlias(name() + "_" + key.getName()),
+              aliases.makeColumnAlias(name() + "_" + key.getName()),
               this,
               sourceField(key.getName())));
     }
     this.linkedRowExistsColumn =
         new CubeColumn(
-            columnAliases.makeUniqueAlias("has_" + name()),
+            aliases.makeColumnAlias("has_" + name()),
             this,
             when(linkedRowExists(), inline(true)).coerce(Object.class));
   }
@@ -362,8 +362,8 @@ final class CubeSelectedTable implements CubeSelectedField {
     for (CubeSelectedField field : fields.values()) {
       if (field instanceof SelectedAggregate aggregate) {
         result.put(aggregate.alias(), aggregate);
-      } else if (field instanceof SelectedAggregateMap aggregateMap) {
-        aggregateMap
+      } else if (field instanceof SelectedNumberAggregates numbers) {
+        numbers
             .aggregatesByJsonFieldName()
             .values()
             .forEach(aggregate -> result.put(aggregate.alias(), aggregate));

@@ -10,7 +10,7 @@ sealed interface CubeSelectedField
         CubeSelectedField.SelectedDimension,
         CubeSelectedField.SelectedLabel,
         CubeSelectedField.SelectedAggregate,
-        CubeSelectedField.SelectedAggregateMap,
+        CubeSelectedField.SelectedNumberAggregates,
         CubeSelectedField.SelectedTotalOver {
 
   record SelectedDimension(CubeColumn column, String sourceColumn, @Nullable CubeBins bins)
@@ -42,7 +42,7 @@ sealed interface CubeSelectedField
     }
   }
 
-  record SelectedAggregateMap(Map<String, SelectedAggregate> aggregatesByJsonFieldName)
+  record SelectedNumberAggregates(Map<String, SelectedAggregate> aggregatesByJsonFieldName)
       implements CubeSelectedField {}
 
   /** The dimensions that a subtotal adds together. A cube that gives the groups has none. */

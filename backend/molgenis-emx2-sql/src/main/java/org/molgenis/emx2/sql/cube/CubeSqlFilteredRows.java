@@ -42,7 +42,7 @@ class CubeSqlFilteredRows {
       filterRows.put(table.alias(), filterRowsOf(table, filters));
       boolean isLimited = hasFilter(table) || isBelowCte(table);
       if (isLimited && table.linkedTables().stream().anyMatch(CubeSqlFilteredRows::canBeLimited)) {
-        Name alias = selection.makeUniqueTableAlias(table.name() + "_rows");
+        Name alias = selection.aliases().makeTableAlias(table.name() + "_rows");
         cteAliases.put(table.alias(), alias);
         ctes.add(alias.as(limitedRows(table)));
       }

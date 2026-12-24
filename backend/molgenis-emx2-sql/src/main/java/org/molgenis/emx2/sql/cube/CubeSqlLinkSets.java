@@ -6,7 +6,7 @@ import static org.jooq.impl.DSL.list;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectDistinct;
 import static org.jooq.impl.DSL.table;
-import static org.molgenis.emx2.sql.cube.CubeColumn.columnsToFields;
+import static org.molgenis.emx2.sql.cube.CubeColumn.fieldsIn;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,10 +49,10 @@ record CubeSqlLinkSets(
     Field<?> linksOfCategory =
         field(
             "sum(hashtextextended(cast(row({0}) as text), 0))",
-            list(columnsToFields(listTable.alias(), listTable.parent().rowKey())));
+            list(fieldsIn(listTable.alias(), listTable.parent().rowKey())));
     return select(linksOfCategory.as(links))
         .from(table(listTable.alias()))
-        .groupBy(columnsToFields(listTable.alias(), listTable.groupingColumns()))
+        .groupBy(fieldsIn(listTable.alias(), listTable.groupingColumns()))
         .asTable(sets);
   }
 
@@ -62,8 +62,8 @@ record CubeSqlLinkSets(
   }
 
   CommonTableExpression<?> setsCte() {
-    List<Field<?>> dimensions = columnsToFields(listTable.alias(), listTable.groupingColumns());
-    List<Field<?>> keys = columnsToFields(listTable.alias(), listTable.parent().rowKey());
+    List<Field<?>> dimensions = fieldsIn(listTable.alias(), listTable.groupingColumns());
+    List<Field<?>> keys = fieldsIn(listTable.alias(), listTable.parent().rowKey());
     List<Field<?>> fields = new ArrayList<>(dimensions);
     List<Field<?>> linkArrays = new ArrayList<>();
     for (int i = 0; i < keys.size(); i++) {
@@ -76,7 +76,7 @@ record CubeSqlLinkSets(
   }
 
   Table<?> distinctSets() {
-    List<Field<?>> fields = columnsToFields(setPerCategory, listTable.parent().rowKey());
+    List<Field<?>> fields = fieldsIn(setPerCategory, listTable.parent().rowKey());
     fields.add(field(setPerCategory.append(setNumber)));
     return selectDistinct(fields).from(table(setPerCategory)).asTable(sets);
   }
@@ -90,15 +90,15 @@ record CubeSqlLinkSets(
     List<Field<?>> names = new ArrayList<>();
     keys.forEach(key -> names.add(field(key.alias())));
     Table<?> unnested =
-        table("unnest({0}) as {1}({2})", list(columnsToFields(sets, keys)), links, list(names));
-    return select(withLinkedRowExists(columnsToFields(links, keys)))
+        table("unnest({0}) as {1}({2})", list(fieldsIn(sets, keys)), links, list(names));
+    return select(withLinkedRowExists(fieldsIn(links, keys)))
         .from(unnested)
         .asTable(listTable.alias());
   }
 
   Table<?> linksOfAnySet() {
     return selectDistinct(
-            withLinkedRowExists(columnsToFields(listTable.alias(), listTable.parent().rowKey())))
+            withLinkedRowExists(fieldsIn(listTable.alias(), listTable.parent().rowKey())))
         .from(table(listTable.alias()))
         .asTable(listTable.alias());
   }
