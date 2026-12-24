@@ -53,11 +53,36 @@ const router = createRouter({
 })
 ```
 
-**Example custom app using Vue3**
+**Example custom app**
 
-On schema: ```https://<your-molgenis-url>/pet%20store/example-app```
+The folder `custom-app/example-app` in the MOLGENIS repository holds a small app without a build step. It makes one API
+call and reads its route from the address. Open it on ```https://<your-molgenis-url>/apps/example-app```.
 
-On app: ```https://<your-molgenis-url>/apps/example-app```
+### Make your app work under a path
+
+MOLGENIS can [run under a path](run_java.md#run-under-a-path), such as `/molgenis`. To make one build of your app work on
+every site:
+
+* Use relative URLs for scripts, styles and images. With Vite, set `base: "./"`. In `index.html`, MOLGENIS also corrects
+  `src`, `href` and `action` URLs that start with `/`. It does not change URLs in your scripts and styles, or in `srcset`.
+* Put `window.MOLGENIS_BASE_PATH` in front of every API call. MOLGENIS sets it in your `index.html`. It holds the path, such
+  as `/molgenis`, or an empty string when the site has no path.
+* Hash routing needs no change. If you use a history router, put the same value in front of its base. MOLGENIS has no page at
+  the address of a route, so a reload on `/apps/my-app/about` gives a 404.
+
+```javascript
+const basePath = window.MOLGENIS_BASE_PATH ?? "";
+
+fetch(`${basePath}/api/graphql`, {
+  method: "POST",
+  body: JSON.stringify({ query: "{_schemas{id}}" }),
+});
+
+const router = createRouter({
+  history: createWebHistory(`${basePath}/apps/my-app/`),
+  routes,
+});
+```
 
 ### Customizing the folder
 

@@ -1,6 +1,6 @@
 package org.molgenis.emx2.beaconv2.endpoints;
 
-import static org.molgenis.emx2.utils.URIUtils.extractHost;
+import static org.molgenis.emx2.utils.URLUtils.extractBaseURL;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -23,7 +23,7 @@ public class Map {
   public JsonNode getResponse(Context ctx) {
     BeaconSpec spec = BeaconSpec.findByPath(ctx.attribute("specification"));
     this.entryTypes = EntryType.getEntryTypesOfSpec(spec);
-    String host = extractHost(ctx.url());
+    String host = extractBaseURL(ctx);
     String schema = ctx.pathParamMap().get("schema");
     this.url = host + (schema != null ? "/" + schema : "") + "/api/" + spec.getPath() + "/";
 

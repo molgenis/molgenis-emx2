@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { definePageMeta } from "#imports";
+import { afterReauthenticationUrl } from "../util/loginLinks";
 
 definePageMeta({
   layout: false, // disables all layouts
@@ -16,7 +17,7 @@ setTimeout(() => {
 }, 3000);
 
 if (!window.opener) {
-  window.location.href = "/";
+  window.location.href = afterReauthenticationUrl();
 }
 </script>
 

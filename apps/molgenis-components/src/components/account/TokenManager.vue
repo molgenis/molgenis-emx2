@@ -52,6 +52,7 @@
 
 <script lang="ts">
 import { ISetting } from "metadata-utils";
+import { withBasePath } from "../../../../metadata-utils/src/basePath";
 import { defineComponent } from "vue";
 import { request } from "../../client/client.js";
 import { IError } from "../../Interfaces/IError";
@@ -114,7 +115,10 @@ export default defineComponent({
   },
   methods: {
     async fetchSession() {
-      const resp: IResponse = await request("/api/graphql", query);
+      const resp: IResponse = await request(
+        withBasePath("/api/graphql"),
+        query
+      );
       this.session = resp._session;
     },
     clean() {
@@ -138,7 +142,7 @@ export default defineComponent({
         },
       };
 
-      request("/api/graphql", changeMutation, variables)
+      request(withBasePath("/api/graphql"), changeMutation, variables)
         .then(() => {
           this.successMessage = "Token removed";
           this.lastTokenValue = "";
@@ -154,7 +158,7 @@ export default defineComponent({
         email: this.session?.email,
         tokenName: this.tokenName,
       };
-      request("/api/graphql", createMutation, variables)
+      request(withBasePath("/api/graphql"), createMutation, variables)
         .then((result: { createToken: { message: string; token: string } }) => {
           this.successMessage = result.createToken.message;
           this.lastTokenValue = result.createToken.token;

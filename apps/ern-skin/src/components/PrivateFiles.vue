@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import gql from "graphql-tag";
 import { request } from "graphql-request";
+import { withBasePath } from "metadata-utils";
 
 // @ts-ignore
 import { FileList, MessageBox } from "molgenis-viz";
@@ -40,7 +41,7 @@ async function getSession() {
     }
   `;
   const response: ISessionResponse = await request(
-    "/api/graphql",
+    withBasePath("/api/graphql"),
     query,
     {},
     { credentials: "include" }

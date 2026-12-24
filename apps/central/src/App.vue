@@ -7,31 +7,32 @@
 </template>
 
 <script>
-import { Molgenis } from "molgenis-components";
+import { Molgenis, withBasePath } from "molgenis-components";
 import { request, gql } from "graphql-request";
-const defaultMenuItems = [
-  { label: "Databases", href: "/apps/central/", active: true },
-  {
-    label: "GraphQL API",
-    href: "/apps/graphql-playground/",
-  },
-  {
-    label: "Components (for developers)",
-    href: "/apps/molgenis-components/",
-  },
-  {
-    label: "New Components (Beta)",
-    href: "/apps/tailwind-components/",
-  },
-  {
-    label: "New UI (Alpha)",
-    href: "/apps/ui/",
-  },
-  {
-    label: "Help",
-    href: "/apps/docs/",
-  },
-];
+const defaultMenuItems = () =>
+  [
+    { label: "Databases", href: "/apps/central/", active: true },
+    {
+      label: "GraphQL API",
+      href: "/apps/graphql-playground/",
+    },
+    {
+      label: "Components (for developers)",
+      href: "/apps/molgenis-components/",
+    },
+    {
+      label: "New Components (Beta)",
+      href: "/apps/tailwind-components/",
+    },
+    {
+      label: "New UI (Alpha)",
+      href: "/apps/ui/",
+    },
+    {
+      label: "Help",
+      href: "/apps/docs/",
+    },
+  ].map((item) => ({ ...item, href: withBasePath(item.href) }));
 export default {
   components: {
     Molgenis,
@@ -39,7 +40,7 @@ export default {
   data: function () {
     return {
       session: {},
-      menu: defaultMenuItems,
+      menu: defaultMenuItems(),
     };
   },
   computed: {
@@ -47,7 +48,11 @@ export default {
       if (this.session && this.session.admin) {
         return [
           ...this.menu,
-          { label: "Admin", href: "/apps/central/#/admin", role: "Admin" },
+          {
+            label: "Admin",
+            href: withBasePath("/apps/central/#/admin"),
+            role: "Admin",
+          },
         ];
       } else {
         return this.menu;

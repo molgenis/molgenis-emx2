@@ -17,7 +17,7 @@ export default defineConfig(({ command }) => {
       },
     },
     plugins: [vue()],
-    base: ["dev", "serve"].includes(command) ? "/" : "apps/nestor-public/",
+    base: ["dev", "serve"].includes(command) ? "/" : "./",
     server: {
       proxy: devProxy,
     },

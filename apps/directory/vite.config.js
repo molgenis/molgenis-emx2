@@ -18,7 +18,7 @@ const opts = {
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command }) => ({
-  base: command === "serve" ? "/" : "apps/directory/",
+  base: command === "serve" ? "/" : "./",
   build: { sourcemap: true },
   plugins: [
     vue(),
@@ -49,15 +49,6 @@ export default defineConfig(({ command }) => ({
       "/api": { target: `${HOST}`, ...opts },
       "/apps": { target: `${HOST}`, ...opts },
       "/theme.css": { target: `${HOST}/${SCHEMA}`, ...opts },
-      "/public_html/apps/directory/img/": {
-        secure: false,
-        rewrite: (path) =>
-          path.replace(
-            /^\/public_html\/apps\/directory/,
-            ""
-          ) /** removes the part of the url, so this will go straight to /img in public folder */,
-        target: "http://localhost:5173",
-      },
     },
   },
 }));

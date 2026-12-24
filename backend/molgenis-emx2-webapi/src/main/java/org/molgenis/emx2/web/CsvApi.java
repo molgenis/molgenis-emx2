@@ -155,7 +155,7 @@ public final class CsvApi {
         Task task = new ImportTableTask(tableStore, table, false);
         String parentTaskId = ctx.queryParam("parentJob");
         String id = TaskApi.submit(task, parentTaskId);
-        ctx.result(new TaskReference(id, table.getSchema()).toString());
+        ctx.result(new TaskReference(id, table.getSchema(), ctx.contextPath()).toString());
       } else {
         int count = table.save(mapHeaders(table, getRowList(ctx)));
         ctx.status(200);

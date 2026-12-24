@@ -204,6 +204,12 @@ MOLGENIS_OIDC_DISCOVERY_URI // location of authentication provider (with path to
 MOLGENIS_OIDC_CALLBACK_URL // public available endpoint for molgenis service to handle the login action ( https://[public server location]/_callback, note the '_callback' is added by the molgenis server )
 ```
 
+Without `MOLGENIS_OIDC_CALLBACK_URL`, the server uses `MOLGENIS_SERVICE_URL`, and then `http://localhost:8080`.
+
+When MOLGENIS [runs under a path](run_java.md#run-under-a-path), every url in `MOLGENIS_OIDC_CALLBACK_URL` must include
+that path, for example `https://mymolgeniserver/molgenis`. The allowed redirect url in the authentication provider is then
+`https://mymolgeniserver/molgenis/_callback`.
+
 When one MOLGENIS server is reached on more than one host, for example a separate host for the
 catalogue, set `MOLGENIS_OIDC_CALLBACK_URL` to a comma separated list with one url per host:
 

@@ -50,6 +50,7 @@ import {
   MessageSuccess,
   Spinner,
   InputText,
+  withBasePath,
 } from "molgenis-components";
 
 export default {
@@ -80,7 +81,7 @@ export default {
       return "Edit database";
     },
     endpoint() {
-      return "/api/graphql";
+      return withBasePath("/api/graphql");
     },
   },
   methods: {

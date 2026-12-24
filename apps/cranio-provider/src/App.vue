@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { getCranioSchemaNames } from "./utils/getCranioSchemaNames";
 import { getSchemaName } from "./utils/getSchemaName";
 import { getOrganisation } from "./utils/getOrganisation";
 
 import type { IMgErrorResponse, ICranioSchemas } from "./types";
 import type { IOrganisations } from "../../metadata-utils/src/viz/ErnDashboard";
+import { withBasePath } from "metadata-utils";
 
 // @ts-ignore
 import { Molgenis } from "molgenis-components";
@@ -29,12 +30,17 @@ const cranioSchemas = ref<ICranioSchemas>();
 const currentSchemaName = ref<string>();
 const currentOrganisation = ref<IOrganisations>();
 const publicSchema = ref<string>();
+const publicRoot = computed(() => withBasePath(`/${publicSchema.value}`));
+
+function graphqlUrl(schemaName?: string) {
+  return withBasePath(`/${schemaName}/api/graphql`);
+}
 
 async function getAppData() {
   cranioSchemas.value = await getCranioSchemaNames();
   currentSchemaName.value = await getSchemaName();
   currentOrganisation.value = await getOrganisation(
-    `/${cranioSchemas.value?.CRANIO_PUBLIC_SCHEMA}/api/graphql`,
+    graphqlUrl(cranioSchemas.value?.CRANIO_PUBLIC_SCHEMA),
     currentSchemaName.value
   );
 }
@@ -81,9 +87,9 @@ getAppData()
             :schemaNames="cranioSchemas"
             :api="{
               graphql: {
-                current: `/${currentOrganisation?.schemaName}/api/graphql`,
-                public: `/${cranioSchemas?.CRANIO_PUBLIC_SCHEMA}/api/graphql`,
-                providers: `/${cranioSchemas?.CRANIO_PROVIDER_SCHEMA}/api/graphql`,
+                current: graphqlUrl(currentOrganisation?.schemaName),
+                public: graphqlUrl(cranioSchemas?.CRANIO_PUBLIC_SCHEMA),
+                providers: graphqlUrl(cranioSchemas?.CRANIO_PROVIDER_SCHEMA),
               },
             }"
           ></router-view>
@@ -97,32 +103,26 @@ getAppData()
     >
       <template v-slot:column-links-1>
         <li>
-          <a :href="`/${publicSchema}/cranio-public/#/`">Home</a>
+          <a :href="`${publicRoot}/cranio-public/#/`">Home</a>
         </li>
         <li>
-          <a :href="`/${publicSchema}/cranio-public/#/about`">About</a>
+          <a :href="`${publicRoot}/cranio-public/#/about`">About</a>
         </li>
         <li>
-          <a :href="`/${publicSchema}/cranio-public/#/dashboard`">
-            Dashboard
-          </a>
+          <a :href="`${publicRoot}/cranio-public/#/dashboard`"> Dashboard </a>
         </li>
       </template>
       <template v-slot:column-links-2>
         <li>
-          <a :href="`/${publicSchema}/cranio-public/#/Providers`">
-            Providers
-          </a>
+          <a :href="`${publicRoot}/cranio-public/#/Providers`"> Providers </a>
         </li>
         <li>
-          <a :href="`/${publicSchema}/cranio-public/#/Documents`">
-            Documents
-          </a>
+          <a :href="`${publicRoot}/cranio-public/#/Documents`"> Documents </a>
         </li>
       </template>
       <template v-slot:column-logos>
         <li id="project-logo-link">
-          <a :href="`/${publicSchema}/cranio-public/#/`">
+          <a :href="`${publicRoot}/cranio-public/#/`">
             <img
               src="/img/ern-cranio-logo.png"
               alt="ERN CRANIO: European Reference Network for rare and/or complex craniofacial anomalies and ear, nose and throat (ENT) disorders"

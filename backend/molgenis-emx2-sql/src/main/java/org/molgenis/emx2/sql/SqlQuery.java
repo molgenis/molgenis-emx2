@@ -24,6 +24,7 @@ import org.molgenis.emx2.*;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.utils.BasePath;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -688,7 +689,9 @@ public class SqlQuery extends QueryBean {
         } else if ("url".equals(ext)) {
           subFields.add(
               field(
-                      "'/"
+                      "'"
+                          + BasePath.get()
+                          + "/"
                           + table.getSchemaName()
                           + "/api/file/"
                           + table.getTableName()

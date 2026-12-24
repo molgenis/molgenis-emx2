@@ -8,6 +8,7 @@ import io.javalin.http.HttpStatus;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -25,7 +26,7 @@ public final class ServeStaticFile {
 
     public static AppsPath fromContext(Context ctx) {
       // Dissect the path, so we can check for the folder to serve from
-      String[] segments = ctx.path().split("/");
+      String[] segments = withoutBasePath(ctx.path(), contextPathOf(ctx)).split("/");
       List<String> parts = new ArrayList<>();
 
       for (String segment : segments) {
@@ -44,6 +45,13 @@ public final class ServeStaticFile {
       String path = String.join("/", parts);
       return new AppsPath(isFile, isUi, mimeTypeOf(path), path);
     }
+
+    private static String withoutBasePath(String requestPath, String basePath) {
+      if (!basePath.isEmpty() && requestPath.startsWith(basePath)) {
+        return requestPath.substring(basePath.length());
+      }
+      return requestPath;
+    }
   }
 
   private ServeStaticFile() {
@@ -53,6 +61,7 @@ public final class ServeStaticFile {
   private static final String CUSTOM_APP_FOLDER = "custom-app/";
   private static final String INTERNAL_APP_FOLDER = "/public_html/";
   private static final String NOT_FOUND = "File not found: ";
+  private static final String INDEX_HTML = "/index.html";
 
   public static final String CUSTOM_APP_PATH =
       (String) EnvironmentProperty.getParameter(Constants.CUSTOM_APP_PATH, "", STRING);
@@ -92,7 +101,7 @@ public final class ServeStaticFile {
     try (InputStream in = ServeStaticFile.class.getResourceAsStream(potentialJarFile)) {
       // App found inside the jar!
       if (in != null) {
-        send(ctx, in, mimeType);
+        send(ctx, in, mimeType, urlFolderOfIndex(potentialJarFile));
         return true;
       }
     } catch (Exception internalNotFound) {
@@ -101,10 +110,11 @@ public final class ServeStaticFile {
     return false;
   }
 
-  private static boolean tryServeExternalApp(Context ctx, String potentialFile, String mimeType) {
+  private static boolean tryServeExternalApp(
+      Context ctx, Path root, String potentialFile, String mimeType) {
 
     try (InputStream in = new FileInputStream(potentialFile)) {
-      send(ctx, in, mimeType);
+      send(ctx, in, mimeType, urlFolderOfExternalIndex(root, potentialFile));
       return true;
 
     } catch (Exception internalNotFound) {
@@ -124,7 +134,7 @@ public final class ServeStaticFile {
     String resourcePath = convertWindowsPathToJarPath(resolved.toString());
 
     try (InputStream in = ServeStaticFile.class.getResourceAsStream(resourcePath)) {
-      send(ctx, in, mimeTypeOf(resourcePath));
+      send(ctx, in, mimeTypeOf(resourcePath), urlFolderOfIndex(resourcePath));
     } catch (Exception e) {
       ctx.status(404).result(NOT_FOUND + ctx.path());
     }
@@ -187,19 +197,43 @@ public final class ServeStaticFile {
 
     if (appsPath.isFile) {
       boolean externalRequestFound =
-          tryServeExternalApp(ctx, requestedExternalFilePath.toString(), appsPath.mimeType);
+          tryServeExternalApp(
+              ctx, externalAppsDirectory, requestedExternalFilePath.toString(), appsPath.mimeType);
       if (externalRequestFound) {
         return;
       }
     }
 
-    boolean externalFallbackFound = tryServeExternalApp(ctx, externalFallbackFile, "text/html");
+    boolean externalFallbackFound =
+        tryServeExternalApp(ctx, externalAppsDirectory, externalFallbackFile, "text/html");
     if (externalFallbackFound) {
       return;
     }
 
     // Tried out best to serve something, sadly nothing was found!
     ctx.status(404).result(NOT_FOUND + ctx.path());
+  }
+
+  private static String contextPathOf(Context ctx) {
+    return Objects.requireNonNullElse(ctx.contextPath(), "");
+  }
+
+  /** URL folder of a served index.html, taken from the normalized file path; null for others. */
+  private static String urlFolderOfIndex(String jarFile) {
+    String file = convertWindowsPathToJarPath(jarFile);
+    if (!file.endsWith(INDEX_HTML) || !file.startsWith(INTERNAL_APP_FOLDER)) {
+      return null;
+    }
+    return file.substring(INTERNAL_APP_FOLDER.length() - 1, file.length() - "index.html".length());
+  }
+
+  private static String urlFolderOfExternalIndex(Path root, String file) {
+    Path index = Paths.get(file).toAbsolutePath().normalize();
+    if (!"index.html".equals(index.getFileName().toString()) || !index.startsWith(root)) {
+      return null;
+    }
+    String relative = convertWindowsPathToJarPath(root.relativize(index.getParent()).toString());
+    return "/apps/" + (relative.isEmpty() ? "" : relative + "/");
   }
 
   private static String mimeTypeOf(String path) {
@@ -210,7 +244,7 @@ public final class ServeStaticFile {
     return mimeType;
   }
 
-  private static void send(Context ctx, InputStream in, String mimeType) {
+  private static void send(Context ctx, InputStream in, String mimeType, String indexFolder) {
     if (in == null) {
       ctx.status(404).result(NOT_FOUND + ctx.path());
       return;
@@ -222,7 +256,16 @@ public final class ServeStaticFile {
 
     try {
       ctx.header("Content-Type", mimeType);
-      ctx.result(ByteStreams.toByteArray(in));
+      byte[] content = ByteStreams.toByteArray(in);
+      if (indexFolder != null) {
+        content =
+            IndexHtml.fill(
+                    new String(content, StandardCharsets.ISO_8859_1),
+                    contextPathOf(ctx),
+                    indexFolder)
+                .getBytes(StandardCharsets.ISO_8859_1);
+      }
+      ctx.result(content);
     } catch (Exception e) {
       ctx.status(404).result(NOT_FOUND + ctx.path());
     }

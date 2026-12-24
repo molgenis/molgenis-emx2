@@ -452,6 +452,56 @@ jobs:
       - store_artifacts:
           path: apps/catalogue/test-results
 
+      # One server at a time: the job is short of memory.
+      - run:
+          name: Restart the application under /a/b
+          command: |
+            kill $(cat application.pid)
+            for i in $(seq 1 60); do
+              curl --silent --output /dev/null http://localhost:8080/ || break
+              sleep 1
+            done
+            if curl --silent --output /dev/null http://localhost:8080/; then
+              echo "The first application did not stop"
+              exit 1
+            fi
+            export $( cat build/ci.properties | xargs )
+            export MOLGENIS_INCLUDE_CATALOGUE_DEMO=true
+            export MOLGENIS_INCLUDE_TYPE_TEST_DEMO=true
+            export MOLGENIS_INCLUDE_PATIENT_REGISTRY_DEMO=true
+            export MOLGENIS_INCLUDE_DIRECTORY_DEMO=true
+            export MOLGENIS_OIDC_CLIENT_ID=emx2-local
+            export MOLGENIS_OIDC_CLIENT_SECRET=${LOCAL_OIDC_CLIENT_SECRET}
+            export MOLGENIS_OIDC_DISCOVERY_URL=https://auth1.molgenis.net/realms/Molgenis/.well-known/openid-configuration
+            export MOLGENIS_SERVICE_URL=http://localhost:8080/a/b
+            nohup java -jar build/libs/molgenis-emx2-*-all.jar > application-base-path.log 2>&1 < /dev/null &
+            echo $! > application.pid
+            for i in $(seq 1 480); do
+              if [[ "$(curl --silent --output /dev/null --write-out "%{http_code}" "http://localhost:8080/a/b/pet%20store/tables/")" == "200" ]]; then
+                echo "Application is up under /a/b"
+                exit 0
+              fi
+              kill -0 $(cat application.pid) 2>/dev/null || break
+              sleep 1
+            done
+            echo "Application did not start under /a/b"
+            tail -200 application-base-path.log
+            exit 1
+
+      - run:
+          name: Base path e2e tests
+          command: |
+            export E2E_BASE_URL=http://localhost:8080/a/b
+            export E2E_JAR=$(ls ~/repo/build/libs/molgenis-emx2-*-all.jar)
+            npx playwright test -c playwright.base-path.config.ts
+          working_directory: e2e
+
+      - store_test_results:
+          path: e2e/test-results/base-path
+
+      - store_artifacts:
+          path: e2e/test-results/base-path
+
   test-apps:
     <<: *build_config
 

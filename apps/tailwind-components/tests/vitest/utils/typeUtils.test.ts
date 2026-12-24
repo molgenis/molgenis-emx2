@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   columnValue,
   IColumn,
@@ -413,6 +413,44 @@ describe("resolveLinkLocation", () => {
         linkType: "externalLink",
       })
     ).toBe("https://example.org/a");
+  });
+
+  describe.each([
+    ["a base path", "/a/b", "/a/b"],
+    ["the root", "", ""],
+  ])("with %s", (_name, basePath, prefix) => {
+    afterEach(() => {
+      delete window.MOLGENIS_BASE_PATH;
+    });
+
+    it("puts the base path before an internalPageLink", () => {
+      window.MOLGENIS_BASE_PATH = basePath;
+      expect(
+        resolveLinkLocation({
+          location: "apps/central/",
+          linkType: "internalPageLink",
+        })
+      ).toBe(`${prefix}/apps/central/`);
+      expect(
+        resolveLinkLocation({
+          location: "//evil.example",
+          linkType: "internalPageLink",
+        })
+      ).toBe(`${prefix}/evil.example`);
+    });
+
+    it("leaves a spaLink and an externalLink as they are", () => {
+      window.MOLGENIS_BASE_PATH = basePath;
+      expect(resolveLinkLocation({ location: "/pet%20store/Pet" })).toBe(
+        "/pet%20store/Pet"
+      );
+      expect(
+        resolveLinkLocation({
+          location: "https://example.org/a",
+          linkType: "externalLink",
+        })
+      ).toBe("https://example.org/a");
+    });
   });
 
   it("returns undefined for an unsafe externalLink", () => {

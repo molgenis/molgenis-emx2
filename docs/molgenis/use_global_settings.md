@@ -4,7 +4,7 @@ You can find the 'admin' menu when on the MOLGENIS start page, when you view the
 logo to get there). Only when signed in as 'admin' user will this menu item be shown.
 
 Database settings currently supported:
-* LANDING_PAGE - to change landing page from default /apps/central to something else
+* LANDING_PAGE - to change landing page from default /apps/central to something else. Use `{basePath}` for a page of this site, see [Links under a path](use_database_settings.md#links-under-a-path)
 * locales - to enable internationalization (i18n), experimental. Should be javascript array, default ```["en"]```
 
 Schema settings currently supported:

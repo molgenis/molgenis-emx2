@@ -53,6 +53,11 @@
 
 <script setup lang="ts">
 import { ISetting } from "metadata-utils";
+import {
+  getSchemaSegment,
+  withBasePath,
+  withoutBasePath,
+} from "../../../../metadata-utils/src/basePath";
 import { computed, onMounted, ref, watch } from "vue";
 import Client from "../../client/client";
 import { MenuItem } from "../../Interfaces/MenuItem";
@@ -151,7 +156,7 @@ const cookieWallContent = ref<string | null>(null);
 
 const schemaUrlsForCrumbs = computed(() => {
   let result: Record<string, any> = {
-    "list all databases": "/apps/central/",
+    "list all databases": withBasePath("/apps/central/"),
   };
   //all databases
   if (session.value?.schemas) {
@@ -160,7 +165,7 @@ const schemaUrlsForCrumbs = computed(() => {
         a.localeCompare(b, undefined, { sensitivity: "base" })
       )
       .forEach((schema: string) => {
-        result[schema] = "/" + schema + "/index"; // all paths are of form /:schema/:app, index will do routing to default app in schema
+        result[schema] = withBasePath("/" + schema + "/index"); // all paths are of form /:schema/:app, index will do routing to default app in schema
       });
   }
   return result;
@@ -170,10 +175,10 @@ const crumbs = computed(() => {
   let result: Record<string, any> = {};
   if (window && location) {
     let path = decodeURI(
-      window.location.pathname.replace(location.search, "")
+      withoutBasePath(window.location.pathname.replace(location.search, ""))
     ).split("/");
-    let url = "/";
-    if (window.location.pathname != "/apps/central/") {
+    let url = withBasePath("/");
+    if (withoutBasePath(window.location.pathname) != "/apps/central/") {
       let appPath = "index"; //use to get 'index' added to first breadcrumb
       path.forEach((el) => {
         if (el !== "") {
@@ -199,7 +204,7 @@ const crumbs = computed(() => {
 const logoURLorDefault = computed(() => {
   return (
     logoURL.value ??
-    "/apps/molgenis-components/assets/img/molgenis_logo_white.png"
+    withBasePath("/apps/molgenis-components/assets/img/molgenis_logo_white.png")
   );
 });
 
@@ -239,7 +244,8 @@ watch(
 );
 
 function toEmx2AppLocation(menuItems: MenuItem[]) {
-  const schemaName = window?.location?.pathname.split("/")?.filter(Boolean)[0];
+  const pathname = window?.location?.pathname;
+  const schemaName = pathname && getSchemaSegment(pathname);
 
   if (!schemaName || schemaName === "apps") {
     return menuItems;
@@ -268,10 +274,10 @@ function toEmx2AppLocation(menuItems: MenuItem[]) {
   }
 
   const parsed = menuItems.map((menuItem: MenuItem) => {
-    menuItem.href = rewriteHref(menuItem.href);
+    menuItem.href = withBasePath(rewriteHref(menuItem.href));
 
     menuItem.submenu = menuItem.submenu.map((subItem) => {
-      subItem.href = rewriteHref(subItem.href);
+      subItem.href = withBasePath(rewriteHref(subItem.href));
       return subItem;
     });
     return menuItem;
@@ -304,7 +310,7 @@ onMounted(async () => {
   <DemoItem>
     <Molgenis
       :menuItems="[
-        { label: 'Home', href: '/' },
+        { label: 'Home', href: '../molgenis-components/' },
         { label: 'My search', href: 'http://google.com' },
         { label: 'My movies', href: 'http://youtube.com' },
       ]"
@@ -322,7 +328,7 @@ onMounted(async () => {
   <DemoItem>
     <Molgenis
       :menuItems="[
-        { label: 'Home', href: '/' },
+        { label: 'Home', href: '../molgenis-components/' },
         { label: 'My search', href: 'http://google.com' },
         { label: 'My movies', href: 'http://youtube.com' },
       ]"
@@ -339,7 +345,7 @@ onMounted(async () => {
   <DemoItem>
     <Molgenis
       :menuItems="[
-        { label: 'Home', href: '/' },
+        { label: 'Home', href: '../molgenis-components/' },
         { label: 'My search', href: 'http://google.com' },
         { label: 'My movies', href: 'http://youtube.com' },
       ]"

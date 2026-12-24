@@ -23,6 +23,8 @@
 </template>
 
 <script>
+import { withBasePath } from "molgenis-components";
+
 export default {
   props: {
     css: {
@@ -31,8 +33,9 @@ export default {
       default: () => ({
         biobankSpotlight: {
           /* https://www.pexels.com/photo/close-up-of-microscope-256262/ as default image */
-          backgroundStyle:
-            'background: url("/public_html/apps/directory/img/microscope.jpg");background-size: cover;height: 30rem;width: 50%;border-radius: 1rem; color: #fff;',
+          backgroundStyle: `background: url("${withBasePath(
+            "/apps/directory/img/microscope.jpg"
+          )}");background-size: cover;height: 30rem;width: 50%;border-radius: 1rem; color: #fff;`,
           buttonClasses: "btn-primary",
           buttonStyle: "",
         },

@@ -150,6 +150,15 @@ When a plain string (for example from a route query or setting) must be narrowed
 Unit tests, run by Vitest use the `.test.ts` extension.
 End-to-end / Integration tests are run by Playwright and use `.spec.ts`.
 
+### 9. URLs that start with `/` get the base path
+
+MOLGENIS can run under a path, such as `/molgenis`. A URL that starts with `/` then points outside the site.
+
+- In the Nuxt apps, call the backend with the global `$fetch` or `useFetch`. They add the path.
+- Everywhere else, wrap the URL in `withBasePath` from `apps/metadata-utils/src/basePath.ts`. This includes `$fetch` imported from `ofetch`, `fetch`, `axios`, `href` and `window.location`.
+
+A forgotten prefix fails only under a path. See [Run under a path](run_java.md#run-under-a-path).
+
 ### Which e2e suites run in CI
 
 CI runs the Playwright suites in the `test-e2e` job of [`.circleci/config.yml`](https://github.com/molgenis/molgenis-emx2/blob/master/.circleci/config.yml). To see what a suite runs against, check `webServer` and `baseURL` in its `playwright.config.ts`. Only the catalogue suite ([`apps/catalogue/playwright.config.ts`](https://github.com/molgenis/molgenis-emx2/blob/master/apps/catalogue/playwright.config.ts)) starts the real SSR server, so use it for changes on the SSR path.
