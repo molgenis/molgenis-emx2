@@ -62,7 +62,7 @@ class CubeSelection {
         .getOrderBy()
         .forEach(
             (path, order) -> {
-              CubeSelected field = fieldAt(path);
+              CubeSelected field = findFieldAt(path);
               if (field != null) {
                 orderBy.put(field, order);
               }
@@ -119,7 +119,7 @@ class CubeSelection {
     checkUsePermitted(metadata);
     checkHasPrimaryKey(metadata);
     checkFilterPermitted(metadata, parent == null, filter);
-    Name alias = aliases.makeTableAlias(pathNameForTable(parent, metadata, select));
+    Name alias = aliases.makeTableAlias(makePathName(parent, metadata, select));
     CubeSqlUnnestedArray unnestedArray =
         canUnnestWithoutCte(parent, parentLinkColumn, select, filter)
             ? new CubeSqlUnnestedArray(
@@ -174,7 +174,7 @@ class CubeSelection {
         && !CubePermissions.isRowLevelRestricted(linked);
   }
 
-  private static String pathNameForTable(
+  private static String makePathName(
       CubeSelectedTable parent, TableMetadata metadata, SelectColumn select) {
     if (parent == null) {
       return metadata.getTableName();
@@ -320,7 +320,7 @@ class CubeSelection {
   }
 
   @Nullable
-  private CubeSelected fieldAt(String path) {
+  private CubeSelected findFieldAt(String path) {
     CubeSelected field = base;
     for (String fieldName : path.split("\\.")) {
       field = field instanceof CubeSelectedTable table ? table.fields().get(fieldName) : null;
@@ -329,7 +329,7 @@ class CubeSelection {
   }
 
   private void checkOrderBy(String path) {
-    CubeSelected field = fieldAt(path);
+    CubeSelected field = findFieldAt(path);
     if (field == null
         || field instanceof CubeSelectedTable
         || field instanceof CubeSelectedColumnAggregate

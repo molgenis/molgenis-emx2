@@ -65,7 +65,7 @@ class CubeSqlSelectionBuilder {
   private final Name elements;
 
   /** Null when the cube has no lookup per set of links. */
-  @Nullable private final CubeSqlLinkSets sets;
+  @Nullable private final CubeSqlLinkSets linkSets;
 
   CubeSqlSelectionBuilder(CubeSqlPlan plan, CubeSqlFilteredRows filteredRows) {
     this.plan = requireNonNull(plan);
@@ -74,18 +74,18 @@ class CubeSqlSelectionBuilder {
     this.groups = plan.groups();
     this.countedRows = plan.countedRows();
     this.elements = plan.elements();
-    this.sets = plan.linkSets();
+    this.linkSets = plan.linkSets();
   }
 
   boolean hasLinkSets() {
-    return sets != null;
+    return linkSets != null;
   }
 
   /** Only for a cube with link sets. The answer tells if a lookup per set saves work. */
   Select<Record1<Boolean>> createSelectWhetherSetsAreShared(DSLContext jooq) {
     return jooq.with(createListTableCtes())
-        .select(sets.areSharedField())
-        .from(sets.linksPerCategory());
+        .select(linkSets.areSharedField())
+        .from(linkSets.linksPerCategory());
   }
 
   List<CommonTableExpression<?>> createCtesOfGroups() {
@@ -93,8 +93,8 @@ class CubeSqlSelectionBuilder {
   }
 
   /** A subtotal reads the list tables of the groups where it can. */
-  List<CommonTableExpression<?>> createCtesOfSubtotal(CubeSqlSelectionBuilder groupsBuilder) {
-    return createCtes(createListTableCtesOfSubtotal(groupsBuilder.plan.dimensionsPerListTable()));
+  List<CommonTableExpression<?>> createCtesOfSubtotal(CubeSqlSelectionBuilder groupBuilder) {
+    return createCtes(createListTableCtesOfSubtotal(groupBuilder.plan.dimensionsPerListTable()));
   }
 
   /** The finished groups, joined to what we do not need for the grouping itself. */
@@ -110,11 +110,12 @@ class CubeSqlSelectionBuilder {
         .forEach(
             aggregated ->
                 ctes.addAll(createListTableCtes(new CubeSqlSelectPart(aggregated, false))));
-    if (sets == null) {
+    if (linkSets == null) {
       ctes.add(groups.as(createGroupingSelect(CubeSqlSelectPart.GROUPS, noCondition())));
     } else {
-      Condition isInNoSet = fieldSeenFrom(base, sets.listTable().linkedRowExistsColumn()).isNull();
-      ctes.add(sets.createSetsCte());
+      Condition isInNoSet =
+          fieldSeenFrom(base, linkSets.listTable().linkedRowExistsColumn()).isNull();
+      ctes.add(linkSets.createSetsCte());
       ctes.add(
           groups.as(
               createCountPerSetSelect()
@@ -179,7 +180,7 @@ class CubeSqlSelectionBuilder {
     // offset 0 keeps the lookup apart, or PostgreSQL may run it once per variable
     Table<?> counts =
         select(asterisk())
-            .from(sets.distinctSets())
+            .from(linkSets.distinctSets())
             .crossJoin(
                 lateral(
                     createGroupingSelect(CubeSqlSelectPart.ONE_SET, noCondition())
@@ -188,7 +189,7 @@ class CubeSqlSelectionBuilder {
             .asTable(countedRows);
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
-      Name source = sets.isCategoryColumn(column) ? sets.setPerCategory() : countedRows;
+      Name source = linkSets.isCategoryColumn(column) ? linkSets.setPerCategory() : countedRows;
       fields.add(field(name(source, column.alias())).as(column.alias()));
     }
     base.aggregates().forEach(aggregate -> fields.add(field(name(countedRows, aggregate.alias()))));
@@ -196,15 +197,15 @@ class CubeSqlSelectionBuilder {
         .forEach(partial -> fields.add(field(name(countedRows, partial.aggregate().alias()))));
     return select(fields)
         .from(counts)
-        .join(table(sets.setPerCategory()))
-        .on(sets.sameSet(countedRows));
+        .join(table(linkSets.setPerCategory()))
+        .on(linkSets.sameSet(countedRows));
   }
 
   private Select<Record> createGroupingSelect(CubeSqlSelectPart selectPart, Condition condition) {
     List<Field<?>> grouping = new ArrayList<>();
     List<Field<?>> fields = new ArrayList<>();
     for (CubeColumn column : base.groupingColumns()) {
-      if (sets != null && sets.isCategoryColumn(column)) {
+      if (linkSets != null && linkSets.isCategoryColumn(column)) {
         fields.add(inline((Object) null).as(column.alias()));
       } else {
         grouping.add(fieldSeenFrom(base, column));
@@ -279,7 +280,7 @@ class CubeSqlSelectionBuilder {
         rows = rows.leftJoin(lateral(array.numberedElements())).on(array.isFirstPosition());
       }
       Condition isLinked = linked.isList() ? sameParent(linked) : refCondition(linked);
-      boolean isOnPathToSets = selectPart.isOneSet() && linked.isOnPathTo(sets.listTable());
+      boolean isOnPathToSets = selectPart.isOneSet() && linked.isOnPathTo(linkSets.listTable());
       boolean isInnerJoin = isOnPathToSets || (!linked.isList() && linked.isRequiredByItsParent());
       rows = rows.join(linkedRows, isInnerJoin ? JOIN : LEFT_OUTER_JOIN).on(isLinked);
     }
@@ -292,7 +293,7 @@ class CubeSqlSelectionBuilder {
   }
 
   private Table<?> baseRowsOfOneSet() {
-    if (base.findFirstListTableOnPathTo(sets.listTable()) == sets.listTable()) {
+    if (base.findFirstListTableOnPathTo(linkSets.listTable()) == linkSets.listTable()) {
       return filteredRows.tableToRead(base);
     }
     // offset 0 stops PostgreSQL from looking up base rows one by one when it expects too few
@@ -313,10 +314,10 @@ class CubeSqlSelectionBuilder {
   }
 
   private Table<?> listTableRows(CubeSelectedTable list, CubeSqlSelectPart selectPart) {
-    if (sets != null && list == sets.listTable()) {
-      return selectPart.isOneSet() ? sets.linksOfOneSet() : sets.linksOfAnySet();
+    if (linkSets != null && list == linkSets.listTable()) {
+      return selectPart.isOneSet() ? linkSets.linksOfOneSet() : linkSets.linksOfAnySet();
     }
-    if (selectPart.isOneSet() && list.isOnPathTo(sets.listTable())) {
+    if (selectPart.isOneSet() && list.isOnPathTo(linkSets.listTable())) {
       return createListTableSelect(list, selectPart).asTable(list.alias());
     }
     Name alias = plan.listTableAlias(list, selectPart.aggregated());

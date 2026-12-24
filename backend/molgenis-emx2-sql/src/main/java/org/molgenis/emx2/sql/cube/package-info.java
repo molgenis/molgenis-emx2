@@ -46,7 +46,20 @@
  *   <li><b>Partial aggregate</b>: an aggregate of a linked table, worked out in the CTE of a list
  *       table and added up in the groups. It is possible when each row belongs to one base row.
  *   <li><b>Aggregated table</b>: a linked table whose rows can belong to several base rows. Its
- *       aggregates need their own subquery, which counts each row once per group.
+ *       aggregates get their own CTE, which counts each row once per group.
+ * </ul>
+ *
+ * <p>Classes, in reading order:
+ *
+ * <ul>
+ *   <li>{@link org.molgenis.emx2.sql.cube.Cube} runs the steps.
+ *   <li>{@code CubeSelection} is what the user asks, checked against the model and the permissions.
+ *       There is one for the groups, and one per subtotal.
+ *   <li>{@code CubeRunner} waits for a place, and applies the settings and the time limit.
+ *   <li>{@code CubeSqlBuilder} makes the one statement. For each selection, a {@code CubeSqlPlan}
+ *       decides how to count, and a {@code CubeSqlSelectionBuilder} writes the SQL. They share the
+ *       {@code CubeSqlFilteredRows}.
+ *   <li>{@code CubeJson} turns the rows into JSON.
  * </ul>
  */
 package org.molgenis.emx2.sql.cube;

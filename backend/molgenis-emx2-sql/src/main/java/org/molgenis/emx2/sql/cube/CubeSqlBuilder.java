@@ -41,8 +41,8 @@ class CubeSqlBuilder {
 
   private final DSLContext jooq;
   private final CubeSelection groupSelection;
-  private final CubeSqlSelectionBuilder groups;
-  private final List<CubeSqlSelectionBuilder> subtotals;
+  private final CubeSqlSelectionBuilder groupBuilder;
+  private final List<CubeSqlSelectionBuilder> subtotalBuilders;
 
   /** Runs small queries for the filters and the link sets, within the time limit of the cube. */
   CubeSqlBuilder(
@@ -51,8 +51,8 @@ class CubeSqlBuilder {
     this.groupSelection = selections.getFirst();
     List<CubeSqlSelectionBuilder> builders =
         createSqlSelectionBuilders(table, selections, limitedJooq);
-    this.groups = builders.getFirst();
-    this.subtotals = builders.subList(1, builders.size());
+    this.groupBuilder = builders.getFirst();
+    this.subtotalBuilders = builders.subList(1, builders.size());
   }
 
   private static List<CubeSqlSelectionBuilder> createSqlSelectionBuilders(
@@ -82,21 +82,21 @@ class CubeSqlBuilder {
 
   /** The lookup per link set is a nested loop, so PostgreSQL must be free to use one. */
   boolean hasLinkSets() {
-    return groups.hasLinkSets()
-        || subtotals.stream().anyMatch(CubeSqlSelectionBuilder::hasLinkSets);
+    return groupBuilder.hasLinkSets()
+        || subtotalBuilders.stream().anyMatch(CubeSqlSelectionBuilder::hasLinkSets);
   }
 
   Select<Record> toJooqSelect() {
-    return subtotals.isEmpty() ? createGroupSelect() : createGroupAndSubtotalSelect();
+    return subtotalBuilders.isEmpty() ? createGroupSelect() : createGroupAndSubtotalSelect();
   }
 
   private Select<Record> createGroupSelect() {
     SelectQuery<Record> result =
-        jooq.with(groups.createCtesOfGroups())
-            .select(groups.resultFields())
+        jooq.with(groupBuilder.createCtesOfGroups())
+            .select(groupBuilder.resultFields())
             .select(inline(0).as(SELECTION_NUMBER))
-            .from(groups.groupsWithAggregatesAndLabels())
-            .orderBy(groups.orderFields())
+            .from(groupBuilder.groupsWithAggregatesAndLabels())
+            .orderBy(groupBuilder.orderFields())
             .getQuery();
     int limit = groupSelection.limit();
     result.addLimit(limit > 0 ? Math.min(limit, ONE_TOO_MANY) : ONE_TOO_MANY);
@@ -107,17 +107,18 @@ class CubeSqlBuilder {
   }
 
   private Select<Record> createGroupAndSubtotalSelect() {
-    Set<String> columns = new LinkedHashSet<>(columnNames(groups));
-    subtotals.forEach(subtotal -> columns.addAll(columnNames(subtotal)));
+    Set<String> columns = new LinkedHashSet<>(columnNames(groupBuilder));
+    subtotalBuilders.forEach(subtotal -> columns.addAll(columnNames(subtotal)));
     // the groups come first and give each column its type. They lack only columns "has_..."
     SelectOrderByStep<Record> result =
-        jooq.with(groups.createCtesOfGroups())
-            .select(numberedFields(groups, 0, columns, castNull(BOOLEAN)))
-            .from(rowsWithPosition(groups, select(fieldsWithPosition(groups))));
-    for (int i = 0; i < subtotals.size(); i++) {
-      CubeSqlSelectionBuilder subtotal = subtotals.get(i);
+        jooq.with(groupBuilder.createCtesOfGroups())
+            .select(numberedFields(groupBuilder, 0, columns, castNull(BOOLEAN)))
+            .from(rowsWithPosition(groupBuilder, select(fieldsWithPosition(groupBuilder))));
+    for (int i = 0; i < subtotalBuilders.size(); i++) {
+      CubeSqlSelectionBuilder subtotal = subtotalBuilders.get(i);
       SelectSelectStep<Record> ownRows =
-          DSL.with(subtotal.createCtesOfSubtotal(groups)).select(fieldsWithPosition(subtotal));
+          DSL.with(subtotal.createCtesOfSubtotal(groupBuilder))
+              .select(fieldsWithPosition(subtotal));
       result =
           result.unionAll(
               select(numberedFields(subtotal, i + 1, columns, inline((Object) null)))

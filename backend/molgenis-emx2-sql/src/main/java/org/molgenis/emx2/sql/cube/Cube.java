@@ -47,7 +47,8 @@ public class Cube extends QueryBean {
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
     CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
     CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
-    List<Map<String, Object>> jsonRows = runner.run(jooq -> fetchJsonRows(selections, jooq));
+    List<Map<String, Object>> jsonRows =
+        runner.run(limitedJooq -> fetchJsonRows(selections, limitedJooq));
     return CubeJson.toJsonString(table.getIdentifier() + CUBE, jsonRows);
   }
 
@@ -78,14 +79,14 @@ public class Cube extends QueryBean {
   }
 
   private List<Map<String, Object>> fetchJsonRows(
-      List<CubeSelection> selections, Supplier<DSLContext> jooq) {
+      List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
     long start = System.currentTimeMillis();
-    CubeSqlBuilder builder = new CubeSqlBuilder(table, selections, jooq);
+    CubeSqlBuilder builder = new CubeSqlBuilder(table, selections, limitedJooq);
     if (!isInOpenTransaction() && !builder.hasLinkSets()) {
-      jooq.get().execute("set local enable_nestloop = off");
+      limitedJooq.get().execute("set local enable_nestloop = off");
     }
     Select<Record> statement = builder.toJooqSelect();
-    List<Record> rows = jooq.get().fetch(statement);
+    List<Record> rows = limitedJooq.get().fetch(statement);
     CubeSettings.checkNotTooManyGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
     for (Record row : rows) {
