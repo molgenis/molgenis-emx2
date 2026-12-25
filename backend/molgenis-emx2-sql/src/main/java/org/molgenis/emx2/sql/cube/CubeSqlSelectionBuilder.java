@@ -247,6 +247,9 @@ class CubeSqlSelectionBuilder {
 
   private static Field<?> aggregateField(
       CubeSelectedAggregate aggregate, @Nullable Field<?> column) {
+    if (column == null) {
+      return count().as(aggregate.alias());
+    }
     Field<?> result =
         switch (aggregate.function()) {
           case COUNT, EXISTS, RANGE -> count();

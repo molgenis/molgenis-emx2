@@ -767,6 +767,17 @@ class SqlCubeQueryTest {
   }
 
   @Test
+  void emptyEnvironmentSetting_countsAsNotSet() {
+    Query query = database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT));
+    System.setProperty(MOLGENIS_CUBE_WORK_MEM_MB, "");
+    try {
+      assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", query.retrieveJSON());
+    } finally {
+      System.clearProperty(MOLGENIS_CUBE_WORK_MEM_MB);
+    }
+  }
+
+  @Test
   void cubeOnATableWithoutAnyPermission_isRejected() {
     MolgenisException exception =
         assertThrows(MolgenisException.class, () -> cubeJsonAs(SAMPLES_READER, s(COUNT)));

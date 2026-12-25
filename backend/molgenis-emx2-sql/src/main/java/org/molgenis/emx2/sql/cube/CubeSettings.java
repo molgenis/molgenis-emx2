@@ -58,7 +58,10 @@ public final class CubeSettings {
   }
 
   private static int setting(String name, int defaultValue) {
-    int value = (Integer) EnvironmentProperty.getParameter(name, defaultValue, ColumnType.INT);
+    Integer value = (Integer) EnvironmentProperty.getParameter(name, defaultValue, ColumnType.INT);
+    if (value == null) {
+      return defaultValue;
+    }
     if (value < 1) {
       throw new MolgenisException(name + " must be 1 or higher, not " + value);
     }

@@ -156,7 +156,7 @@ class CubeSelection {
       @Nullable Column link,
       SelectColumn select,
       Filter filter) {
-    if (parent == null || !link.isRefArray() || link.getReferences().size() > 1) {
+    if (parent == null || link == null || !link.isRefArray() || link.getReferences().size() > 1) {
       return false;
     }
     TableMetadata linked = link.getRefTable();

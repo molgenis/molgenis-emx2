@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.SQLDataType.INTEGER;
@@ -7,7 +8,13 @@ import static org.jooq.impl.SQLDataType.INTEGER;
 import org.jooq.Field;
 
 /** A bin before the first break, between each two breaks, and after the last one. */
-record CubeGroupBreaksByValue(Object[] breaks) implements CubeGroupBreaks {
+final class CubeGroupBreaksByValue implements CubeGroupBreaks {
+
+  private final Object[] breaks;
+
+  CubeGroupBreaksByValue(Object[] breaks) {
+    this.breaks = requireNonNull(breaks);
+  }
 
   @Override
   public Field<Integer> binNumber(Field<?> value) {
