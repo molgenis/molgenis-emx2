@@ -793,7 +793,7 @@ class SqlCubeAnswersTest {
   private static Case[] listCubes() {
     return new Case[] {
       clinic(
-          "roots per type, with a null type, orphans and an ancestor-only member",
+          "base rows per type, with a null type, orphans and an ancestor-only list row",
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
       clinic(
           "type with a value of its own",
@@ -805,23 +805,23 @@ class SqlCubeAnswersTest {
                   s(COUNT),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(AVG, s("score")), s(TYPE, s(NAME))))),
       clinic(
-          "node filter on a ref of the list",
+          "linked table filter on a ref of the list",
           q ->
               q.select(
                   s(COUNT),
                   s(SAMPLES, s(COUNT), s(TYPE, s(NAME))).where(f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "top filter on a root column",
+          "filter on a column of the base table",
           q ->
               q.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))
                   .where(f(ALIVE, EQUALS, true))),
       clinic(
-          "top filter through the list keeps every member",
+          "base table filter through the list keeps every list row",
           q ->
               q.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, NORMAL))))),
       clinic(
-          "top filter and node filter together",
+          "base table filter and linked table filter together",
           q ->
               q.select(
                       s(COUNT),
@@ -829,7 +829,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, NORMAL))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "roots without a member through is_null on the list",
+          "base rows without a list row through is_null on the list",
           q ->
               q.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))
                   .where(f(SAMPLES, IS_NULL, true))),
@@ -854,7 +854,7 @@ class SqlCubeAnswersTest {
           "nested list below the list",
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(ALIQUOTS, s(COUNT), s(FROZEN))))),
       new Case(
-          "root is the ancestor table",
+          "base table is the ancestor table",
           CLINIC,
           PERSONS,
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
@@ -865,16 +865,17 @@ class SqlCubeAnswersTest {
     return new Case[] {
       clinic("the total only", q -> q.select(s(COUNT))),
       clinic(
-          "root dimensions through a bool and a ref",
+          "base table dimensions through a bool and a ref",
           q -> q.select(s(COUNT), s(ALIVE), s(WARD, s(NAME)))),
       clinic(
-          "sums and averages on the root",
+          "sums and averages on the base table",
           q -> q.select(s(COUNT), s(ALIVE), s(SUM, s(AGE)), s(AVG, s(AGE)))),
       clinic(
           "a ref_array with duplicate elements as a dimension",
           q -> q.select(s(COUNT), s(TAGS, s(COUNT), s(NAME)))),
       clinic(
-          "a bool_array with duplicate elements on the root", q -> q.select(s(COUNT), s("flags"))),
+          "a bool_array with duplicate elements on the base table",
+          q -> q.select(s(COUNT), s("flags"))),
       clinic(
           "ref_array and a list together",
           q -> q.select(s(COUNT), s(TAGS, s(NAME)), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
@@ -884,29 +885,29 @@ class SqlCubeAnswersTest {
   private static Case[] baseTableDimensionCubes() {
     return new Case[] {
       clinic(
-          "root dimension next to a list",
+          "base table dimension next to a list",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
       clinic(
-          "nested lists with a root dimension",
+          "nested lists with a base table dimension",
           q ->
               q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(ALIQUOTS, s(COUNT), s(FROZEN))))),
       clinic(
           "a ref below the list",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TYPE, s(MALIGNANT))))),
       clinic(
-          "measures on the list with a root dimension",
+          "aggregates on the list with a base table dimension",
           q ->
               q.select(
                   s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
       clinic(
-          "node filter on the list with a root dimension",
+          "linked table filter on the list with a base table dimension",
           q ->
               q.select(
                   s(COUNT),
                   s(ALIVE),
                   s(SAMPLES, s(COUNT), s(TYPE, s(NAME))).where(f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "top filter, order and limit with a root dimension",
+          "base table filter, order and limit with a base table dimension",
           q ->
               q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))
                   .where(f(ALIVE, EQUALS, true))
@@ -925,9 +926,10 @@ class SqlCubeAnswersTest {
                       .where(f(TYPE, f(NAME, EQUALS, NORMAL))))),
       clinic("list without dimensions", q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT)))),
       clinic(
-          "list that only holds measures", q -> q.select(s(COUNT), s(SAMPLES, s(SUM, s(WEIGHT))))),
+          "list that only holds aggregates",
+          q -> q.select(s(COUNT), s(SAMPLES, s(SUM, s(WEIGHT))))),
       clinic(
-          "order by the count of a node, limit and offset",
+          "order by the count of a linked table, limit and offset",
           q ->
               q.select(
                       s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))
@@ -935,7 +937,7 @@ class SqlCubeAnswersTest {
                   .limit(3)
                   .offset(1)),
       clinic(
-          "order by a root count, then a node count, then a dimension",
+          "order by a base table count, then a linked table count, then a dimension",
           q ->
               q.select(
                       s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))
@@ -952,7 +954,7 @@ class SqlCubeAnswersTest {
   private static Case[] keyCubes() {
     return new Case[] {
       keys(
-          "composite key: roots per type",
+          "composite key: base rows per type",
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
       keys(
           "composite key: order by count, limit and offset",
@@ -962,7 +964,7 @@ class SqlCubeAnswersTest {
                   .limit(1)
                   .offset(2)),
       keys(
-          "composite key: top filter and node filter",
+          "composite key: base table filter and linked table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -976,13 +978,13 @@ class SqlCubeAnswersTest {
           "composite key: sums",
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
       keys(
-          "a node that only holds measures, next to a root dimension",
+          "a linked table that only holds aggregates, next to a base table dimension",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(SUM, s(WEIGHT)), s(AVG, s(WEIGHT))))),
       keys(
           "self reference: children of a patient",
           q -> q.select(s(COUNT), s(CHILDREN, s(COUNT), s(ALIVE)))),
       keys(
-          "composite key list next to a root dimension",
+          "composite key list next to a base table dimension",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
     };
   }
@@ -999,15 +1001,16 @@ class SqlCubeAnswersTest {
                       RECORDS,
                       s(PHASE, s(NAME)).level(2),
                       s(INSTRUMENT, s(VARIABLES_LIST, s(NAME)))))),
-      variables("variable sets: root dimension", q -> q.select(s(COUNT), s(FEMALE), variablesOf())),
       variables(
-          "variable sets: top filter",
+          "variable sets: base table dimension", q -> q.select(s(COUNT), s(FEMALE), variablesOf())),
+      variables(
+          "variable sets: base table filter",
           q -> q.select(s(COUNT), variablesOf()).where(f(FEMALE, EQUALS, true))),
       variables(
-          "variable sets: node filter on the records",
+          "variable sets: linked table filter on the records",
           q -> q.select(s(COUNT), variablesOf().where(f(EVENT, EQUALS, "e1")))),
       variables(
-          "variable sets: node filter, top filter and root dimension",
+          "variable sets: linked table filter, base table filter and base table dimension",
           q ->
               q.select(s(COUNT), s(FEMALE), variablesOf().where(f(EVENT, EQUALS, "e1")))
                   .where(f(ID, EQUALS, "P1", "P2", "P6"))),
@@ -1024,31 +1027,32 @@ class SqlCubeAnswersTest {
           q ->
               q.select(s(COUNT), variablesOf())
                   .orderBy(orderBy("records.instrument.variables.name", Order.DESC))),
-      variables("variable sets: no total on the root", q -> q.select(s(FEMALE), variablesOf())),
       variables(
-          "sum on the root with the variables",
+          "variable sets: no total on the base table", q -> q.select(s(FEMALE), variablesOf())),
+      variables(
+          "sum on the base table with the variables",
           q -> q.select(s(COUNT), s(SUM, s(AGE)), variablesOf())),
       variables(
           "records with the instrument as dimension",
           q -> q.select(s(COUNT), s(RECORDS, s(COUNT), s(INSTRUMENT, s(NAME))))),
       variables(
-          "records with the instrument next to a root dimension",
+          "records with the instrument next to a base table dimension",
           q -> q.select(s(COUNT), s(FEMALE), s(RECORDS, s(COUNT), s(INSTRUMENT, s(NAME))))),
       variables("variable sets, ref dimension: plain", q -> q.select(s(COUNT), variablesByPhase())),
       variables(
-          "variable sets, ref dimension: node filter pins one value",
+          "variable sets, ref dimension: linked table filter pins one value",
           q -> q.select(s(COUNT), variablesByPhase().where(f(PHASE, f(NAME, EQUALS, "p1"))))),
       variables(
-          "variable sets, ref dimension: top filter and root dimension",
+          "variable sets, ref dimension: base table filter and base table dimension",
           q -> q.select(s(COUNT), s(FEMALE), variablesByPhase()).where(f(FEMALE, EQUALS, true))),
       variables(
-          "variable sets, ref dimension: top filter only",
+          "variable sets, ref dimension: base table filter only",
           q -> q.select(s(COUNT), variablesByPhase()).where(f(ID, EQUALS, "P1", "P3", "P5", "P6"))),
       variables(
-          "variable sets, ref dimension: top filter leaves out the roots with a member without ref",
+          "variable sets, ref dimension: base table filter leaves out the base rows with a list row without ref",
           q -> q.select(s(COUNT), variablesByPhase()).where(f(ID, EQUALS, "P1", "P2", "P6"))),
       variables(
-          "variable sets, ref dimension: top filter and node filter",
+          "variable sets, ref dimension: base table filter and linked table filter",
           q ->
               q.select(s(COUNT), variablesByPhase().where(f(PHASE, f(NAME, EQUALS, "p2"))))
                   .where(f(ID, EQUALS, "P1", "P2", "P3", "P6"))),
@@ -1058,13 +1062,13 @@ class SqlCubeAnswersTest {
           "variable sets, a resource column shared by the keys: plain",
           q -> q.select(s(COUNT), variablesOf())),
       shared(
-          "variable sets, a resource column shared by the keys: top filter",
+          "variable sets, a resource column shared by the keys: base table filter",
           q -> q.select(s(COUNT), variablesOf()).where(f(FEMALE, EQUALS, true))),
       shared(
-          "variable sets, a resource column shared by the keys: root dimension",
+          "variable sets, a resource column shared by the keys: base table dimension",
           q -> q.select(s(COUNT), s(FEMALE), variablesOf())),
       new Case(
-          "a root filter through a ref and a list",
+          "a base table filter through a ref and a list",
           VARIABLES,
           RECORDS_TABLE,
           q ->
@@ -1073,7 +1077,7 @@ class SqlCubeAnswersTest {
                       f(EVENT, EQUALS, "e1", "e2"),
                       f(INSTRUMENT, f(VARIABLES_LIST, f(NAME, EQUALS, "V1", "V3"))))),
       variables(
-          "a root filter, and a list filter through a ref and a list",
+          "a base table filter, and a list filter through a ref and a list",
           q ->
               q.select(
                       s(COUNT),
@@ -1082,10 +1086,10 @@ class SqlCubeAnswersTest {
                   .where(f(FEMALE, EQUALS, true))),
       composite("variable sets, composite keys: plain", q -> q.select(s(COUNT), variablesOf())),
       composite(
-          "variable sets, composite keys: root dimension",
+          "variable sets, composite keys: base table dimension",
           q -> q.select(s(COUNT), s(FEMALE), variablesOf())),
       composite(
-          "variable sets, composite keys: top filter",
+          "variable sets, composite keys: base table filter",
           q -> q.select(s(COUNT), variablesOf()).where(f(FEMALE, EQUALS, true))),
     };
   }
@@ -1093,17 +1097,17 @@ class SqlCubeAnswersTest {
   private static Case[] refbackArrayCubes() {
     return new Case[] {
       instruments(
-          "refback over a ref_array: members per root, a repeated element and roots without members",
+          "refback over a ref_array: list rows per base row, a repeated element and base rows without list rows",
           q -> q.select(s(COUNT), s(VARIABLES_LIST, s(COUNT), s(NAME)))),
       instruments(
-          "refback over a ref_array: top filter and node filter",
+          "refback over a ref_array: base table filter and linked table filter",
           q ->
               q.select(
                       s(COUNT),
                       s(VARIABLES_LIST, s(COUNT), s(NAME)).where(f(NAME, EQUALS, "V1", "V4")))
                   .where(f(NAME, EQUALS, "a", "b", "c"))),
       compositeInstruments(
-          "refback over a ref_array: a key column shared with the root key",
+          "refback over a ref_array: a key column shared with the base table key",
           q -> q.select(s(COUNT), s(VARIABLES_LIST, s(COUNT), s(NAME)))),
     };
   }
@@ -1120,22 +1124,22 @@ class SqlCubeAnswersTest {
           "a ref_array dimension of the list, grouped by a value of its table",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(LABELS, s(MALIGNANT))))),
       clinic(
-          "a ref_array with a node filter",
+          "a ref_array with a linked table filter",
           q -> q.select(s(COUNT), s(TAGS, s(COUNT), s(NAME)).where(f(NAME, EQUALS, TUMOUR)))),
     };
   }
 
   private static Case[] binCubes() {
     return new Case[] {
-      clinic("a number bin on the root", q -> q.select(s(COUNT), s(AGE), s(ALIVE))),
+      clinic("a number bin on the base table", q -> q.select(s(COUNT), s(AGE), s(ALIVE))),
       clinic(
-          "a number bin on the root next to a list",
+          "a number bin on the base table next to a list",
           q -> q.select(s(COUNT), s(AGE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
       clinic(
-          "a date boundary bin and a date period bin on the list",
+          "a date break bin and a date period bin on the list",
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(SEEN), s(RECEIVED)))),
       clinic(
-          "a date boundary bin on the list next to a root bin",
+          "a date break bin on the list next to a base table bin",
           q -> q.select(s(COUNT), s(AGE), s(SAMPLES, s(COUNT), s(SEEN)))),
       clinic(
           "bins ordered descending with a limit",
@@ -1149,12 +1153,12 @@ class SqlCubeAnswersTest {
   private static Case[] termAndKeyFilterCubes() {
     return new Case[] {
       clinic(
-          "a term with its children: top filter on an ontology_array",
+          "a term with its children: base table filter on an ontology_array",
           q ->
               q.select(s(COUNT), s(ALIVE))
                   .where(f(DISEASES, MATCH_ANY_INCLUDING_CHILDREN, "heart", "diabetes"))),
       clinic(
-          "a term with its children: top filter on an ontology, a term without children",
+          "a term with its children: base table filter on an ontology, a term without children",
           q ->
               q.select(s(COUNT), s(ALIVE))
                   .where(f(DISEASE, MATCH_ANY_INCLUDING_CHILDREN, "cardio", "hypertension"))),
@@ -1164,7 +1168,7 @@ class SqlCubeAnswersTest {
               q.select(s(COUNT), s(ALIVE))
                   .where(f(DISEASES, MATCH_ANY_INCLUDING_CHILDREN, "unknown"))),
       clinic(
-          "a term with its children: nested filter below a list, and its node filter",
+          "a term with its children: nested filter below a list, and its linked table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1173,12 +1177,12 @@ class SqlCubeAnswersTest {
                           .where(f(DXS, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))
                   .where(f(SAMPLES, f(DXS, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))),
       clinic(
-          "a term with its children: nested filter on an ontology below a list, only as a top filter",
+          "a term with its children: nested filter on an ontology below a list, only as a base table filter",
           q ->
               q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))
                   .where(f(SAMPLES, f(DX, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))),
       clinic(
-          "a term with its children: an ontology of the list in a node filter and in the top filter",
+          "a term with its children: an ontology of the list in a linked table filter and in the base table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1187,7 +1191,7 @@ class SqlCubeAnswersTest {
                           .where(f(DX, MATCH_ANY_INCLUDING_CHILDREN, "heart")))
                   .where(f(SAMPLES, f(DX, MATCH_ANY_INCLUDING_CHILDREN, "heart")))),
       clinic(
-          "a term with its children: an ontology of the list in a node filter only",
+          "a term with its children: an ontology of the list in a linked table filter only",
           q ->
               q.select(
                   s(COUNT),
@@ -1195,7 +1199,7 @@ class SqlCubeAnswersTest {
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME)))
                       .where(f(DX, MATCH_ANY_INCLUDING_CHILDREN, "cardio")))),
       clinic(
-          "a term with its children: a root ontology in the top filter and a list ontology_array in a node filter",
+          "a term with its children: an ontology of the base table in the base table filter and a list ontology_array in a linked table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1216,7 +1220,7 @@ class SqlCubeAnswersTest {
           "key filter: like on the key of an ontology",
           q -> q.select(s(COUNT), s(ALIVE)).where(f(DISEASE, f(NAME, LIKE, "%hyp%")))),
       clinic(
-          "key filter: below a list, equal to the top filter",
+          "key filter: below a list, equal to the base table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1239,24 +1243,24 @@ class SqlCubeAnswersTest {
   private static Case[] aggregatedListCubes() {
     return new Case[] {
       keys(
-          "a list with a composite key and measures",
+          "a list with a composite key and aggregates",
           q ->
               q.select(
                   s(COUNT),
                   s(ALIVE),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(AVG, s(WEIGHT)), s(TYPE, s(NAME))))),
       childless(
-          "a list that is not counted, with a counted list below it that some members lack",
+          "a list that is not counted, with a counted list below it that some list rows lack",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(ALIQUOTS, s(COUNT), s(FROZEN))))),
       clinic(
-          "a list with a measure and a ref below it",
+          "a list with an aggregate and a ref below it",
           q ->
               q.select(
                   s(COUNT),
                   s(ALIVE),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(MALIGNANT))))),
       clinic(
-          "a list with a measure and a list below it",
+          "a list with an aggregate and a list below it",
           q ->
               q.select(
                   s(COUNT),
@@ -1266,7 +1270,7 @@ class SqlCubeAnswersTest {
           "a list that is not counted",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(TYPE, s(NAME))))),
       clinic(
-          "a list with a measure and an array value",
+          "a list with an aggregate and an array value",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(MARKS)))),
     };
   }
@@ -1274,7 +1278,7 @@ class SqlCubeAnswersTest {
   private static Case[] repeatedListRowCubes() {
     return new Case[] {
       clinic(
-          "a counted list next to a ref_array of the root that repeats a value",
+          "a counted list next to a ref_array of the base table that repeats a value",
           q -> q.select(s(COUNT), s(TAGS, s(MALIGNANT)), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT))))),
       clinic(
           "a counted list next to a level that merges two terms",
@@ -1321,16 +1325,16 @@ class SqlCubeAnswersTest {
   private static Case[] levelCubes() {
     return new Case[] {
       clinic(
-          "level 2 on a ref of the root, with terms above and below it",
+          "level 2 on a ref of the base table, with terms above and below it",
           q -> q.select(s(COUNT), s(DISEASE, s(NAME)).level(2))),
       clinic(
-          "level 1 on a ref of the root next to another ref",
+          "level 1 on a ref of the base table next to another ref",
           q -> q.select(s(COUNT), s(DISEASE, s(NAME)).level(1), s(WARD, s(NAME)))),
       clinic(
-          "level 2 on an ontology_array of the root, two terms under one ancestor",
+          "level 2 on an ontology_array of the base table, two terms under one ancestor",
           q -> q.select(s(COUNT), s(DISEASES, s(NAME)).level(2))),
       clinic(
-          "level 2 on a filtered ontology_array counts a root once",
+          "level 2 on a filtered ontology_array counts a base row once",
           q ->
               q.select(
                   s(COUNT),
@@ -1338,7 +1342,7 @@ class SqlCubeAnswersTest {
                       .level(2)
                       .where(f(NAME, EQUALS, "arrhythmia", "hypertension")))),
       clinic(
-          "level 2 on the root next to a list",
+          "level 2 on the base table next to a list",
           q ->
               q.select(
                   s(COUNT), s(DISEASE, s(NAME)).level(2), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
@@ -1349,7 +1353,7 @@ class SqlCubeAnswersTest {
           "level 2 on an ontology_array of the list, read for its label only",
           q -> q.select(s(COUNT), s(SAMPLES, s(COUNT), s(DXS, s(COUNT), s(NAME)).level(2)))),
       clinic(
-          "level 2 on an ontology_array of the list with a root dimension",
+          "level 2 on an ontology_array of the list with a base table dimension",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(DXS, s(NAME)).level(2)))),
     };
   }
@@ -1357,7 +1361,7 @@ class SqlCubeAnswersTest {
   private static Case[] equalFilterCubes() {
     return new Case[] {
       clinic(
-          "node filter equal to the top filter",
+          "linked table filter equal to the base table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1365,7 +1369,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "node filter equal to the top filter, and another top filter on the root",
+          "linked table filter equal to the base table filter, and a second base table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1373,7 +1377,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
                   .where(f(ID, EQUALS, "P1", "P3"), f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "node filter equal to the top filter, with a root dimension",
+          "linked table filter equal to the base table filter, with a base table dimension",
           q ->
               q.select(
                       s(COUNT),
@@ -1382,7 +1386,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "node filter equal to the top filter, with a root dimension, and another top filter on the root",
+          "linked table filter equal to the base table filter, with a base table dimension, and a second base table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1391,7 +1395,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
                   .where(f(ID, EQUALS, "P1", "P3"), f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       clinic(
-          "node filter narrower than the top filter keeps the roots without a match",
+          "linked table filter narrower than the base table filter keeps the base rows without a match",
           q ->
               q.select(
                       s(COUNT),
@@ -1400,7 +1404,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, NORMAL))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR, NORMAL))))),
       clinic(
-          "one list under two aliases, only the first equal to the top filter",
+          "one list under two aliases, only the first equal to the base table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1412,7 +1416,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, NORMAL))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       keys(
-          "composite key list, node filter equal to the top filter",
+          "composite key list, linked table filter equal to the base table filter",
           q ->
               q.select(
                       s(COUNT),
@@ -1421,7 +1425,7 @@ class SqlCubeAnswersTest {
                           .where(f(TYPE, f(NAME, EQUALS, TUMOUR))))
                   .where(f(SAMPLES, f(TYPE, f(NAME, EQUALS, TUMOUR))))),
       variables(
-          "variable sets: node filter equal to the top filter",
+          "variable sets: linked table filter equal to the base table filter",
           q ->
               q.select(s(COUNT), variablesOf().where(f(EVENT, EQUALS, "e1")))
                   .where(f(RECORDS, f(EVENT, EQUALS, "e1")))),
@@ -1431,18 +1435,19 @@ class SqlCubeAnswersTest {
   private static Case[] enumCubes() {
     return new Case[] {
       clinic(
-          "an enum on the root next to a list",
+          "an enum on the base table next to a list",
           q -> q.select(s(COUNT), s(GRADE), s(SAMPLES, s(COUNT), s(TYPE, s(NAME))))),
       clinic(
-          "an enum on the list, with a null value and a root dimension",
+          "an enum on the list, with a null value and a base table dimension",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(GRADE)))),
       clinic(
-          "an enum_array with duplicate elements on the root", q -> q.select(s(COUNT), s(GRADES))),
+          "an enum_array with duplicate elements on the base table",
+          q -> q.select(s(COUNT), s(GRADES))),
       clinic(
           "an enum_array with duplicate elements on the list",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(GRADES)))),
       clinic(
-          "an enum and an enum_array of the root next to an enum of a summed list",
+          "an enum and an enum_array of the base table next to an enum of a summed list",
           q ->
               q.select(
                   s(COUNT),
@@ -1455,14 +1460,14 @@ class SqlCubeAnswersTest {
   private static Case[] aggregatesOnTwoTablesCubes() {
     return new Case[] {
       clinic(
-          "root and list counted, the list summed, next to a root dimension",
+          "base table and list counted, the list summed, next to a base table dimension",
           q ->
               q.select(
                   s(COUNT),
                   s(ALIVE),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(AVG, s("score")), s(TYPE, s(NAME))))),
       clinic(
-          "root and list counted, the list summed, beside a level on the root",
+          "base table and list counted, the list summed, beside a level on the base table",
           q ->
               q.select(
                   s(COUNT),
@@ -1470,7 +1475,7 @@ class SqlCubeAnswersTest {
                   s(DISEASES, s(NAME)).level(1),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
       clinic(
-          "root and list counted, the list summed, beside a value of a ref_array on the root",
+          "base table and list counted, the list summed, beside a value of a ref_array on the base table",
           q ->
               q.select(
                   s(COUNT),
@@ -1478,7 +1483,7 @@ class SqlCubeAnswersTest {
                   s(TAGS, s(MALIGNANT)),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
       clinic(
-          "root and list counted, the list summed, beside a binned array on the root",
+          "base table and list counted, the list summed, beside a binned array on the base table",
           q ->
               q.select(
                   s(COUNT),
@@ -1486,10 +1491,10 @@ class SqlCubeAnswersTest {
                   s(VISITS),
                   s(SAMPLES, s(COUNT), s(SUM, s(WEIGHT)), s(TYPE, s(NAME))))),
       clinic(
-          "root and list counted, the list beside a binned array holding two dates of one year",
+          "base table and list counted, the list beside a binned array holding two dates of one year",
           q -> q.select(s(COUNT), s(ALIVE), s(SAMPLES, s(COUNT), s(TAKENS)))),
       clinic(
-          "root, list and list below it counted and summed, next to a root dimension",
+          "base table, list and list below it counted and summed, next to a base table dimension",
           q ->
               q.select(
                   s(COUNT),
@@ -1501,7 +1506,7 @@ class SqlCubeAnswersTest {
                       s(TYPE, s(NAME)),
                       s(ALIQUOTS, s(COUNT), s(FROZEN))))),
       clinic(
-          "root and a list below a list counted, the list above it only summed, no root dimension",
+          "base table and a list below a list counted, the list above it only summed, no base table dimension",
           q ->
               q.select(
                   s(COUNT),
@@ -1511,7 +1516,7 @@ class SqlCubeAnswersTest {
                       s(TYPE, s(NAME)),
                       s(ALIQUOTS, s(COUNT), s(FROZEN))))),
       clinic(
-          "a counted and summed list with a value of a ref_array below it, next to a root dimension",
+          "a counted and summed list with a value of a ref_array below it, next to a base table dimension",
           q ->
               q.select(
                   s(COUNT),
@@ -1599,7 +1604,7 @@ class SqlCubeAnswersTest {
     SelectColumn calls =
         s("calls", s(COUNT), s(VARIANT, s("gene", s("panel"))).where(f(ID, EQUALS, "v1")));
     String json = schema.cube("Samples").select(s(COUNT), calls).retrieveJSON();
-    assertEquals(stored("aRequiredRefThatFailsItsNodeFilter"), json);
+    assertEquals(stored("aRequiredRefThatFailsTheFilterOnItsTable"), json);
   }
 
   @Test
@@ -1634,7 +1639,7 @@ class SqlCubeAnswersTest {
       database.setActiveUser(user);
       Schema asUser = database.getSchema(ABSENT);
       String json = asUser.cube("Calls").select(s(COUNT), variant).retrieveJSON();
-      assertEquals(stored("aRootThatRequiresAHiddenRow"), json);
+      assertEquals(stored("aBaseRowThatRequiresAHiddenRow"), json);
       assertEquals(
           "{\"Calls_cube\":[{\"_count\":1,\"variant\":{\"id\":\"v1\"}},"
               + "{\"_count\":1,\"variant\":{\"id\":\"v3\"}},"
@@ -1959,7 +1964,7 @@ class SqlCubeAnswersTest {
   void aListDimensionRequiredOnASubclass_isAbsentForRowsOfTheParentClass() {
     Schema schema = createSubclassRecords();
     assertStored(
-        "aMemberDimensionRequiredOnASubclass",
+        "aListDimensionRequiredOnASubclass",
         schema,
         "Participants",
         q ->

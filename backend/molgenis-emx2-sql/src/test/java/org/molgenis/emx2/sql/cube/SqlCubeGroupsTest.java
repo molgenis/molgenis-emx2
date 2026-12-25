@@ -290,7 +290,7 @@ class SqlCubeGroupsTest {
             s(SAMPLES, s(COUNT), s("wards", s(COUNT), s(NAME))));
     for (int i = 0; i < lists.size(); i++) {
       assertStored(
-          "repeatedMembers#" + i, clinicCube(PATIENTS, s(COUNT), s("alive"), lists.get(i)));
+          "repeatedListRows#" + i, clinicCube(PATIENTS, s(COUNT), s("alive"), lists.get(i)));
     }
   }
 
@@ -381,7 +381,7 @@ class SqlCubeGroupsTest {
             s("results", s(COUNT), s(WARD, s(NAME)))
                 .where(f("visit", f(PATIENT, f(WARD, f(NAME, EQUALS, "w1")))))));
     assertStored(
-        "aListFilterBackToTheRoot",
+        "aListFilterBackToTheBaseTable",
         clinicCube(
             PATIENTS,
             s(COUNT),
@@ -402,9 +402,10 @@ class SqlCubeGroupsTest {
 
   @Test
   void anArrayDimensionOfTheBaseTable_countsABaseRowOncePerTerm() {
-    assertStored("anArrayDimensionOfTheRoot", clinicCube(PATIENTS, s(COUNT), s("terms", s(NAME))));
     assertStored(
-        "anArrayDimensionOfTheRoot#level2",
+        "anArrayDimensionOfTheBaseTable", clinicCube(PATIENTS, s(COUNT), s("terms", s(NAME))));
+    assertStored(
+        "anArrayDimensionOfTheBaseTable#level2",
         clinicCube(PATIENTS, s(COUNT), s("terms", s(NAME)).level(2)));
   }
 
@@ -460,9 +461,9 @@ class SqlCubeGroupsTest {
 
   @Test
   void aggregatesOnTwoTables_countEachRowOncePerGroup() {
-    assertStored("measuresOnTwoNodes", cube(SCHEMA_NAME, recordsPerInstrumentAndEvent()));
+    assertStored("aggregatesOnTwoLinkedTables", cube(SCHEMA_NAME, recordsPerInstrumentAndEvent()));
     assertStored(
-        "measuresOnThreeNodesOfOnePath",
+        "aggregatesOnThreeLinkedTables",
         clinicCube(
             PATIENTS,
             s(COUNT),
@@ -932,9 +933,10 @@ class SqlCubeGroupsTest {
   @Test
   void patientsPerVariable_giveTheStoredAnswer() {
     Schema schema = createVariablesSchema();
-    assertStored("rootsPerVariable", schema.cube(PATIENTS).select(s(COUNT), recordsToVariables()));
     assertStored(
-        "rootsPerVariable#filtered",
+        "patientsPerVariable", schema.cube(PATIENTS).select(s(COUNT), recordsToVariables()));
+    assertStored(
+        "patientsPerVariable#filtered",
         schema
             .cube(PATIENTS)
             .select(s(COUNT), recordsToVariables())
