@@ -13,7 +13,6 @@ import static org.molgenis.emx2.utils.TypeUtils.*;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jooq.*;
@@ -463,7 +462,7 @@ public class SqlQuery extends QueryBean {
       conditions.add(jsonSearchConditions(table, filterAlias, searchTerms));
     }
     if (column != null) {
-      conditions.add(refJoinCondition(column, tableAlias, filterAlias));
+      conditions.add(refJoinCondition(column, alias(tableAlias), alias(filterAlias)));
     }
 
     // create the subquery
@@ -992,7 +991,7 @@ public class SqlQuery extends QueryBean {
               aliasList.add(subAlias);
               // the join
               join.leftJoin(tableWithInheritanceJoin(column.getRefTable()).as(alias(subAlias)))
-                  .on(refJoinCondition(column, tableAlias, subAlias));
+                  .on(refJoinCondition(column, alias(tableAlias), alias(subAlias)));
               // recurse
               join =
                   refJoins(
@@ -1079,38 +1078,30 @@ public class SqlQuery extends QueryBean {
     return join;
   }
 
-  private Condition refJoinCondition(Column column, String tableAlias, String subAlias) {
-    return refJoinCondition(column, tableAlias, subAlias, this::alias);
-  }
-
-  public static Condition refJoinCondition(
-      Column column, String tableAlias, String subAlias, UnaryOperator<String> alias) {
+  public static Condition refJoinCondition(Column column, String tableAlias, String subAlias) {
     List<Condition> foreignKeyMatch = new ArrayList<>();
 
     if (column.isRef()) {
       if (column.getReferences().size() == 1) {
         Reference ref = column.getReferences().get(0);
         foreignKeyMatch.add(
-            field(name(alias.apply(subAlias), ref.getReferencedColumnName()))
-                .eq(field(name(alias.apply(tableAlias), ref.getColumnName()))));
+            field(name(subAlias, ref.getReferencedColumnName()))
+                .eq(field(name(tableAlias, ref.getColumnName()))));
       } else {
         foreignKeyMatch.add(
             and(
                 // at least one column not null
                 or(
                     column.getReferences().stream()
-                        .map(
-                            ref ->
-                                field(name(alias.apply(tableAlias), ref.getColumnName()))
-                                    .isNotNull())
+                        .map(ref -> field(name(tableAlias, ref.getColumnName())).isNotNull())
                         .toList()),
                 // and matches on values or nulls
                 and(
                     column.getReferences().stream()
                         .map(
                             ref ->
-                                field(name(alias.apply(subAlias), ref.getReferencedColumnName()))
-                                    .eq(field(name(alias.apply(tableAlias), ref.getColumnName()))))
+                                field(name(subAlias, ref.getReferencedColumnName()))
+                                    .eq(field(name(tableAlias, ref.getColumnName()))))
                         .toList())));
       }
     } else if (column.isRefArray()) {
@@ -1120,16 +1111,13 @@ public class SqlQuery extends QueryBean {
         foreignKeyMatch.add(
             condition(
                 ANY_SQL,
-                name(alias.apply(subAlias), ref.getReferencedColumnName()),
-                name(alias.apply(tableAlias), ref.getColumnName())));
+                name(subAlias, ref.getReferencedColumnName()),
+                name(tableAlias, ref.getColumnName())));
       } else {
         // expensive 'in' query to enable join on all fields
         List<Field<Object>> to =
             column.getReferences().stream()
-                .map(
-                    ref ->
-                        field(
-                            name(alias.apply(subAlias), ref.getReferencedColumnName()).toString()))
+                .map(ref -> field(name(subAlias, ref.getReferencedColumnName()).toString()))
                 .toList();
 
         List<Field<Object>> unnest =
@@ -1137,8 +1125,8 @@ public class SqlQuery extends QueryBean {
                 .map(
                     r ->
                         r.isOverlappingRef()
-                            ? field(name(alias.apply(tableAlias), r.getColumnName()))
-                            : field(UNNEST_0, name(alias.apply(tableAlias), r.getColumnName())))
+                            ? field(name(tableAlias, r.getColumnName()))
+                            : field(UNNEST_0, name(tableAlias, r.getColumnName())))
                 .toList();
         foreignKeyMatch.add(row(to).in(DSL.select(unnest)));
       }
@@ -1149,10 +1137,8 @@ public class SqlQuery extends QueryBean {
             refBack.getReferences().stream()
                 .map(
                     ref ->
-                        field(name(alias.apply(subAlias), ref.getColumnName()))
-                            .eq(
-                                field(
-                                    name(alias.apply(tableAlias), ref.getReferencedColumnName()))))
+                        field(name(subAlias, ref.getColumnName()))
+                            .eq(field(name(tableAlias, ref.getReferencedColumnName()))))
                 .toList());
       } else if (refBack.isRefArray()) {
         foreignKeyMatch.addAll(
@@ -1160,12 +1146,12 @@ public class SqlQuery extends QueryBean {
                 .map(
                     ref ->
                         ref.isOverlappingRef()
-                            ? field(name(alias.apply(tableAlias), ref.getReferencedColumnName()))
-                                .eq(field(name(alias.apply(subAlias), ref.getColumnName())))
+                            ? field(name(tableAlias, ref.getReferencedColumnName()))
+                                .eq(field(name(subAlias, ref.getColumnName())))
                             : condition(
                                 ANY_SQL,
-                                field(name(alias.apply(tableAlias), ref.getReferencedColumnName())),
-                                field(name(alias.apply(subAlias), ref.getColumnName()))))
+                                field(name(tableAlias, ref.getReferencedColumnName())),
+                                field(name(subAlias, ref.getColumnName()))))
                 .toList());
       }
     } else {

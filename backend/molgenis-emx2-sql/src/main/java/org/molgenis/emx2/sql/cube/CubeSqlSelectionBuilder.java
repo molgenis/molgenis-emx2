@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.UnaryOperator;
 import javax.annotation.Nullable;
 import org.jooq.CommonTableExpression;
 import org.jooq.Condition;
@@ -408,8 +407,7 @@ class CubeSqlSelectionBuilder {
     if (linked.unnestedArray() != null) {
       return linked.unnestedArray().isLinkedTo(linked);
     }
-    return refJoinCondition(
-        linked.parentLinkColumn(), linked.parent().name(), linked.name(), UnaryOperator.identity());
+    return refJoinCondition(linked.parentLinkColumn(), linked.parent().name(), linked.name());
   }
 
   private static List<Field<?>> aliasedFields(CubeSelectedTable table, List<CubeColumn> columns) {
