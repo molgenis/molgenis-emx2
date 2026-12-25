@@ -294,7 +294,6 @@ public class SqlTableMetadata extends TableMetadata {
     tm.columns.remove(columnName);
     // add the new
     tm.columns.put(column.getName(), newColumn);
-    // REVIEW 0240: was renamed.
     boolean isRenamed = !columnName.equals(column.getName());
     if (isRenamed && tm.renameColumnInIndexes(columnName, column.getName())) {
       MetadataUtils.saveTableMetadata(tm.getJooq(), tm);

@@ -32,9 +32,7 @@ import org.slf4j.LoggerFactory;
 public class SqlQuery extends QueryBean {
 
   static final int MAX_KEYS_FOR_OVERLAP = 100;
-  // REVIEW 0240: was INCLUDING_PARENTS.
   private static final String INCLUDING_PARENTS_FUNCTION = "get_terms_including_parents";
-  // REVIEW 0240: was INCLUDING_CHILDREN.
   private static final String INCLUDING_CHILDREN_FUNCTION = "get_terms_including_children";
   private static final String SEARCH_INCLUDING_PARENTS_FUNCTION = "search_terms_including_parents";
   private static final String OVERLAP_ALIAS = "overlap_keys";
@@ -494,7 +492,6 @@ public class SqlQuery extends QueryBean {
         } else {
           // nested query
           Column c = getColumnByName(table, f.getColumn());
-          // REVIEW 0240: was correlated.
           boolean isCorrelated = c.isRefback() && c.getRefBackColumn().isRef();
           SelectSelectStep subQuery =
               (SelectSelectStep<?>)
@@ -1282,22 +1279,22 @@ public class SqlQuery extends QueryBean {
       case BETWEEN:
         return whereColumnBetween(columnName, columnType.isArray(), values);
       case MATCH_ANY_INCLUDING_PARENTS:
-        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values);
+        return whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values);
       case SEARCH_INCLUDING_PARENTS:
-        return whereColumnHasOneOfTerms(
+        return whereColumnContainsAnyTerm(
             tableAlias, column, SEARCH_INCLUDING_PARENTS_FUNCTION, values);
       case MATCH_ANY_INCLUDING_CHILDREN:
-        return whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values);
+        return whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values);
       case MATCH_PATH:
         return or(
-            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values),
-            whereColumnHasOneOfTerms(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values));
+            whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values),
+            whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values));
       default:
         throw new MolgenisException("Unknown operator: " + operator);
     }
   }
 
-  private Condition whereColumnHasOneOfTerms(
+  private Condition whereColumnContainsAnyTerm(
       String tableAlias, Column column, String termsFunction, Object[] values) {
     Select<?> terms =
         DSL.select(
@@ -1309,7 +1306,7 @@ public class SqlQuery extends QueryBean {
                     value(toStringArray(values)))
                 .as("name"));
     return column.isArray()
-        ? arrayHasOneOf(column, tableAlias, terms)
+        ? whereRefArrayContainsAny(column, tableAlias, terms)
         : condition("{0} = ANY(ARRAY({1}))", name(alias(tableAlias), column.getName()), terms);
   }
 
@@ -1608,9 +1605,9 @@ public class SqlQuery extends QueryBean {
   private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {
     if (c.isRefArray()) {
       if (c.getReferences().size() == 1) {
-        return arrayHasOneOf(c, outerAlias, subQuery);
+        return whereRefArrayContainsAny(c, outerAlias, subQuery);
       } else if (c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).count() == 1) {
-        return overlapWithArray(c, subQuery, outerAlias);
+        return whereCompositeRefArrayContainsAny(c, subQuery, outerAlias);
       } else {
         // otherwise exists(unnest(ref_array) natural join (filterQuery))
         List<Field<?>> unnest =
@@ -1658,12 +1655,11 @@ public class SqlQuery extends QueryBean {
     }
   }
 
-  // REVIEW 0240: same name, new body: it reads at most 101 keys, once.
   /**
    * An overlap uses the index on the array, but compares each array with all keys. With many keys
    * it is faster to join the elements of all arrays with the keys.
    */
-  private Condition arrayHasOneOf(Column column, String tableAlias, Select<?> keys) {
+  private Condition whereRefArrayContainsAny(Column column, String tableAlias, Select<?> keys) {
     Object[] firstKeys =
         jooq.get().selectFrom(keys.asTable("keys")).limit(MAX_KEYS_FOR_OVERLAP + 1).fetchArray(0);
     if (firstKeys.length <= MAX_KEYS_FOR_OVERLAP) {
@@ -1690,7 +1686,8 @@ public class SqlQuery extends QueryBean {
    * A ref_array whose key is one array column plus columns shared with the row: the row's array
    * overlaps the matching keys of the subquery that share those columns.
    */
-  private Condition overlapWithArray(Column c, SelectSelectStep subQuery, String outerAlias) {
+  private Condition whereCompositeRefArrayContainsAny(
+      Column c, SelectSelectStep subQuery, String outerAlias) {
     Reference array =
         c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).findFirst().orElseThrow();
     List<Condition> shared =
