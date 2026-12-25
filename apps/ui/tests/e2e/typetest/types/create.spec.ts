@@ -7,6 +7,7 @@ import {
   RUN_ID,
   signinAdmin,
 } from "../../e2eUtils";
+import { clickRowMenuAction } from "../../testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -99,16 +100,13 @@ test.describe("Insert type record with only required fields", () => {
     await page.waitForTimeout(3000);
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(
-      page.getByRole("cell", { name: /^.*foobar.*/i })
+      page.getByRole("cell", { name: "foobar", exact: true })
     ).toBeVisible();
 
     await page.getByRole("searchbox", { name: "Search Types" }).click();
     await page.getByRole("searchbox", { name: "Search Types" }).fill("foobar");
     await expect(page.getByRole("row")).toHaveCount(2);
-    await page.getByRole("row").nth(1).hover();
-    await page
-      .getByRole("button", { name: 'delete {"stringType":"foobar' })
-      .click();
+    await clickRowMenuAction(page, page.getByRole("row").nth(1), "Delete");
     await page.getByRole("button", { name: "Delete", exact: true }).click();
   });
 });

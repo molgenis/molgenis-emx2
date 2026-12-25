@@ -152,7 +152,7 @@ class Stager:
                 rows.append(row)
         # Create table metadata
         metadata = []
-        for column in rows[0]:
+        for column in reader.fieldnames:
             if column == 'id':
                 column_meta = Column(name=column, key=1, table=table_type.base_id)
             else:

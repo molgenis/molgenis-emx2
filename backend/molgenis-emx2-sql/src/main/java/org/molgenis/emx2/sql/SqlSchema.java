@@ -8,6 +8,7 @@ import static org.molgenis.emx2.utils.TableSort.sortTableByDependency;
 import java.util.*;
 import org.jooq.DSLContext;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.utils.NameMatch;
 
 public class SqlSchema implements Schema {
   private final SqlDatabase db;
@@ -429,13 +430,7 @@ public class SqlSchema implements Schema {
 
   @Override
   public boolean hasTableWithNameOrIdCaseInsensitive(String tableName) {
-    return getTableNames().stream()
-        .anyMatch(
-            value ->
-                value
-                    .toLowerCase()
-                    .replace(" ", "")
-                    .equals(tableName.replace(" ", "").toLowerCase()));
+    return getTableNames().stream().anyMatch(value -> NameMatch.sameName(value, tableName));
   }
 
   public DSLContext getJooq() {

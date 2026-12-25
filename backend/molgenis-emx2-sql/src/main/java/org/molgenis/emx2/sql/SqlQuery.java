@@ -14,6 +14,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.jetbrains.annotations.NotNull;
 import org.jooq.*;
 import org.jooq.Record;
@@ -195,8 +196,8 @@ public class SqlQuery extends QueryBean {
             .select(rowSelectFields(table, tableAlias, select))
             .from(tableWithInheritanceJoin(table).as(alias(tableAlias)));
 
-    // joins, only filtered tables
-    from = refJoins(table, tableAlias, from, filter, select, new ArrayList<>());
+    // joins for refback selection
+    from = refJoins(table, tableAlias, from, select, new ArrayList<>());
 
     // where
     Condition condition = whereConditions(table, tableAlias, filter, searchTerms);
@@ -917,12 +918,16 @@ public class SqlQuery extends QueryBean {
     List<Field> selectFields = new ArrayList<>();
     selectFields.addAll(aggregationFields);
     selectFields.addAll(groupByFields);
+    List<Field<?>> groupByPositions =
+        IntStream.rangeClosed(aggregationFields.size() + 1, selectFields.size())
+            .<Field<?>>mapToObj(DSL::inline)
+            .toList();
     return field(
             jooq.select(field(JSON_AGG_SQL))
                 .from(
                     jooq.select(selectFields)
                         .from(sourceQuery.asTable(name(tableAlias)))
-                        .groupBy(groupByFields)
+                        .groupBy(groupByPositions)
                         .orderBy(orderByFields)
                         .asTable(ITEM)))
         .as(convertToCamelCase(groupBy.getColumn()));
@@ -963,39 +968,9 @@ public class SqlQuery extends QueryBean {
       TableMetadata table,
       String tableAlias,
       SelectJoinStep<Record> join,
-      Filter filters,
       SelectColumn selection,
       List<String> aliasList) {
 
-    // filter based joins
-    if (filters != null) {
-      for (Filter filter : filters.getSubfilters()) {
-        if (OR.equals(filter.getOperator()) || AND.equals(filter.getOperator())) {
-          join = refJoins(table, tableAlias, join, filter, selection, aliasList);
-        } else {
-          Column column = getColumnByName(table, filter.getColumn());
-          if (column.isReference() && !filter.getSubfilters().isEmpty()) {
-            String subAlias = tableAlias + "-" + column.getName();
-            if (!aliasList.contains(subAlias)) {
-              // to ensure only join once
-              aliasList.add(subAlias);
-              // the join
-              join.leftJoin(tableWithInheritanceJoin(column.getRefTable()).as(alias(subAlias)))
-                  .on(refJoinCondition(column, alias(tableAlias), alias(subAlias)));
-              // recurse
-              join =
-                  refJoins(
-                      column.getRefTable(),
-                      subAlias,
-                      join,
-                      filter,
-                      selection != null ? selection.getSubselect(column.getName()) : null,
-                      aliasList);
-            }
-          }
-        }
-      }
-    }
     // add missing selection joins, only used for row based queries
     if (selection != null) {
       for (SelectColumn select : selection.getSubselect()) {
@@ -1199,18 +1174,22 @@ public class SqlQuery extends QueryBean {
                 + " not supported for compound key, use individual elements or nested filters.");
       }
       if (!filters.getSubfilters().isEmpty()) {
-        for (Filter subfilter : filters.getSubfilters()) {
-          if (column.isReference()) {
-            conditions.add(
-                whereConditionsFilter(
-                    column.getRefTable(), tableAlias + "-" + column.getName(), subfilter));
-          } else if (column.isFile()) {
-            Filter sub = filters.getSubfilter("id");
-            if (sub != null && EQUALS.equals(sub.getOperator())) {
-              conditions.add(field(name(column.getName())).in(sub.getValues()));
-            } else {
-              throw new MolgenisException("Invalid filter for file");
-            }
+        if (column.isReference()) {
+          return exists(
+              jsonFilterQuery(
+                  (SqlTableMetadata) column.getRefTable(),
+                  column,
+                  tableAlias,
+                  tableAlias + "-" + column.getName(),
+                  filters,
+                  new String[0]));
+        }
+        if (column.isFile()) {
+          Filter sub = filters.getSubfilter("id");
+          if (sub != null && EQUALS.equals(sub.getOperator())) {
+            conditions.add(field(name(column.getName())).in(sub.getValues()));
+          } else {
+            throw new MolgenisException("Invalid filter for file");
           }
         }
       } else {
