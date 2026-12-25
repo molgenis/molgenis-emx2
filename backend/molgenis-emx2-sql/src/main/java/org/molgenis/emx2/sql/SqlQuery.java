@@ -63,19 +63,18 @@ public class SqlQuery extends QueryBean {
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
   private final SqlSchemaMetadata schema;
-  // REVIEW 0240: new. The cube passes one with its time limit.
-  private final Supplier<DSLContext> jooqForKeys;
+  private final Supplier<DSLContext> jooq;
   private final List<String> tableAliasList = new LinkedList<>();
 
   public SqlQuery(SqlSchemaMetadata schema, String field) {
     this(schema, field, schema::getJooq);
   }
 
-  /** The third argument runs the queries for the keys of a filter, so it can carry a time limit. */
-  public SqlQuery(SqlSchemaMetadata schema, String field, Supplier<DSLContext> jooqForKeys) {
+  /** Runs all its queries with the given jOOQ context, such as the one of an open transaction. */
+  public SqlQuery(SqlSchemaMetadata schema, String field, Supplier<DSLContext> jooq) {
     super(field);
     this.schema = schema;
-    this.jooqForKeys = requireNonNull(jooqForKeys);
+    this.jooq = requireNonNull(jooq);
   }
 
   public SqlQuery(SqlSchemaMetadata schema, String field, SelectColumn[] selection) {
@@ -114,8 +113,7 @@ public class SqlQuery extends QueryBean {
   public void streamRows(Consumer<Row> consumer, Option... options) {
     SelectConnectByStep<Record> query = buildRowQuery(options);
     try {
-      schema
-          .getJooq()
+      jooq.get()
           .transaction(
               config -> {
                 query.attach(config);
@@ -195,8 +193,7 @@ public class SqlQuery extends QueryBean {
 
     // basequery
     SelectJoinStep<Record> from =
-        table
-            .getJooq()
+        jooq.get()
             .select(rowSelectFields(table, tableAlias, select))
             .from(tableWithInheritanceJoin(table).as(alias(tableAlias)));
 
@@ -316,7 +313,7 @@ public class SqlQuery extends QueryBean {
   public String retrieveJSON() {
     SelectColumn select = getSelect();
     List<Field<?>> fields = new ArrayList<>();
-    DSLContext sql = schema.getJooq();
+    DSLContext sql = jooq.get();
 
     // get the table from root select
     SqlTableMetadata table = schema.getTableMetadata(select.getColumn());
@@ -393,7 +390,7 @@ public class SqlQuery extends QueryBean {
       String[] searchTerms,
       String subAlias,
       Collection<Field<?>> selection) {
-    DSLContext jooq = table.getJooq();
+    DSLContext jooq = this.jooq.get();
 
     // query without all nested joins for the json
     // note: another optimization would be to only include fields needed instead of asterisk
@@ -467,17 +464,13 @@ public class SqlQuery extends QueryBean {
 
     // create the subquery
     if (!conditions.isEmpty()) {
-      return table
-          .getJooq()
+      return jooq.get()
           .select(selection)
           .from(tableWithInheritanceJoin(table).as(alias(filterAlias)))
           .where(conditions);
     } else {
       return (SelectConditionStep<Record>)
-          table
-              .getJooq()
-              .select(selection)
-              .from(tableWithInheritanceJoin(table).as(alias(filterAlias)));
+          jooq.get().select(selection).from(tableWithInheritanceJoin(table).as(alias(filterAlias)));
     }
   }
 
@@ -701,7 +694,7 @@ public class SqlQuery extends QueryBean {
 
   private Field<Object> jsonFileField(
       SqlTableMetadata table, String tableAlias, SelectColumn select, Column column) {
-    DSLContext jooq = table.getJooq();
+    DSLContext jooq = this.jooq.get();
     List<Field<?>> subFields = new ArrayList<>();
     for (String ext :
         new String[] {"id", "contents", "size", "filename", "extension", "mimetype", "url"}) {
@@ -795,7 +788,7 @@ public class SqlQuery extends QueryBean {
       SelectColumn groupBy,
       Filter filter,
       String[] searchTerms) {
-    DSLContext jooq = table.getJooq();
+    DSLContext jooq = this.jooq.get();
     String subAlias = tableAlias + (column != null ? "-" + column.getName() : "");
 
     if (!PermissionEvaluator.canCount(getSchema(), table)) {
@@ -1672,11 +1665,7 @@ public class SqlQuery extends QueryBean {
    */
   private Condition arrayHasOneOf(Column column, String tableAlias, Select<?> keys) {
     Object[] firstKeys =
-        jooqForKeys
-            .get()
-            .selectFrom(keys.asTable("keys"))
-            .limit(MAX_KEYS_FOR_OVERLAP + 1)
-            .fetchArray(0);
+        jooq.get().selectFrom(keys.asTable("keys")).limit(MAX_KEYS_FOR_OVERLAP + 1).fetchArray(0);
     if (firstKeys.length <= MAX_KEYS_FOR_OVERLAP) {
       Name array = name(alias(tableAlias), column.getName());
       DataType<?> arrayType = column.getReferences().getFirst().getJooqField().getDataType();
