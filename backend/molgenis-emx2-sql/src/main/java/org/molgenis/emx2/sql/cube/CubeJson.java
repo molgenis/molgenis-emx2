@@ -11,7 +11,7 @@ import org.jooq.JSONB;
 import org.jooq.Record;
 import org.molgenis.emx2.MolgenisException;
 
-class CubeJson {
+final class CubeJson {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 

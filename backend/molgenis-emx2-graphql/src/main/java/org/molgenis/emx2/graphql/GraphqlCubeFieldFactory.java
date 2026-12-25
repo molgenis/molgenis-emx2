@@ -268,7 +268,7 @@ class GraphqlCubeFieldFactory {
       return;
     }
     boolean isCountSelected =
-        selection.getImmediateFields().stream().anyMatch(field -> field.getName().equals(COUNT));
+        selection.getImmediateFields().stream().anyMatch(field -> COUNT.equals(field.getName()));
     for (Map<String, Object> entry : orderBy) {
       Map<String, Object> order = new LinkedHashMap<>(entry);
       if (!isCountSelected && order.get(COUNT) instanceof Order byCount) {

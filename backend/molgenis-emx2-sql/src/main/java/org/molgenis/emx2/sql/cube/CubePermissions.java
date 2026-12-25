@@ -19,7 +19,7 @@ import org.molgenis.emx2.sql.SqlSchemaMetadata;
  * only Count sees exact counts. Exists sees no count, only which groups exist. Each table is
  * checked with the role in its own schema.
  */
-public class CubePermissions {
+public final class CubePermissions {
 
   private CubePermissions() {}
 

@@ -1644,7 +1644,7 @@ public class SqlQuery extends QueryBean {
     if (firstKeys.length <= MAX_KEYS_FOR_OVERLAP) {
       Name array = name(alias(tableAlias), column.getName());
       DataType<?> arrayType = column.getReferences().getFirst().getJooqField().getDataType();
-      return condition("{0} && {1}", array, DSL.val(firstKeys, arrayType));
+      return condition("{0} && {1}", array, val(firstKeys, arrayType));
     }
     List<Field<?>> primaryKey = column.getTable().getPrimaryKeyFields();
     List<Field<?>> outerKey = new ArrayList<>();

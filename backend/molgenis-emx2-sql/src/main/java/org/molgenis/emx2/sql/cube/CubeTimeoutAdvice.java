@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.SequencedSet;
 import java.util.Set;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
@@ -121,7 +122,7 @@ class CubeTimeoutAdvice {
       return Set.of();
     }
     CubeSelectedTable listBehindARef = CubeSqlLinkSets.findFirstListBehindRef(base);
-    LinkedHashSet<String> result = new LinkedHashSet<>();
+    SequencedSet<String> result = new LinkedHashSet<>();
     for (CubeSelected field : list.fields().values()) {
       if (field instanceof CubeSelectedDimension dimension) {
         if (dimension.breaks() != null || dimension.elements() != null) {

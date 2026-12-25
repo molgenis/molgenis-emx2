@@ -466,7 +466,7 @@ class SqlCubeSubtotalsTest {
         1,
         new ObjectMapper()
             .readTree(plan).findValuesAsText("Relation Name").stream()
-                .filter(name -> name.equals("Samples"))
+                .filter("Samples"::equals)
                 .count(),
         plan);
   }

@@ -204,7 +204,7 @@ class CubeSelection {
   }
 
   private CubeSelected createSelectedField(CubeSelectedTable table, SelectColumn select) {
-    if (table.isBase() && select.getColumn().equals(TOTAL_OVER)) {
+    if (table.isBase() && TOTAL_OVER.equals(select.getColumn())) {
       return new CubeSelectedTotalOver(totalOver);
     }
     return switch (select.getColumn()) {

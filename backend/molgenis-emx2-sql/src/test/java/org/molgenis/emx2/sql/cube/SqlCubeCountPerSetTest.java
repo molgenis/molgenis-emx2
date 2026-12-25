@@ -273,7 +273,7 @@ class SqlCubeCountPerSetTest {
   }
 
   private static void collectRunsOfLookups(JsonNode node, List<Integer> runs) {
-    if (node.path("Node Type").asText().equals("Nested Loop")) {
+    if ("Nested Loop".equals(node.path("Node Type").asText())) {
       JsonNode children = node.get("Plans");
       if (readsOnlySets(children.get(0)) && children.get(1).toString().contains("\"Records\"")) {
         runs.add(children.get(1).get("Actual Loops").asInt());

@@ -1246,7 +1246,7 @@ class TestGraphqlCube {
               execute(graphql, "{__schema{types{name kind inputFields{name}}}}")
                   .at("/__schema/types")) {
             assertFalse(
-                type.get("kind").asText().equals("INPUT_OBJECT")
+                "INPUT_OBJECT".equals(type.get("kind").asText())
                     && type.get(NAME).asText().contains("_cube")
                     && type.path("inputFields").isEmpty(),
                 type.toString());
