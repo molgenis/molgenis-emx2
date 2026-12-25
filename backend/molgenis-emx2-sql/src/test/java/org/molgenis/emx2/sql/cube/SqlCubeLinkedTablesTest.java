@@ -126,11 +126,14 @@ class SqlCubeLinkedTablesTest {
   }
 
   private static List<String> groups(
-      String schemaName, String root, Function<JsonNode, String> describe, SelectColumn... columns)
+      String schemaName,
+      String baseTable,
+      Function<JsonNode, String> describe,
+      SelectColumn... columns)
       throws IOException {
-    String json = database.getSchema(schemaName).cube(root).select(columns).retrieveJSON();
+    String json = database.getSchema(schemaName).cube(baseTable).select(columns).retrieveJSON();
     List<String> found = new ArrayList<>();
-    for (JsonNode group : new ObjectMapper().readTree(json).get(root + "_cube")) {
+    for (JsonNode group : new ObjectMapper().readTree(json).get(baseTable + "_cube")) {
       found.add(describe.apply(group));
     }
     Collections.sort(found);
@@ -149,15 +152,18 @@ class SqlCubeLinkedTablesTest {
   }
 
   @Test
-  void memberOfARowThatIsNotARoot_isNotCounted() throws IOException {
+  void aListRowOfARowOutsideTheBaseTable_isNotCounted() throws IOException {
     assertEquals(
-        List.of("false roots=1 samples=1", "none roots=1 samples=none", "true roots=1 samples=1"),
+        List.of(
+            "false patients=1 samples=1",
+            "none patients=1 samples=none",
+            "true patients=1 samples=1"),
         groups(
             INHERIT,
             PATIENTS,
             group ->
                 text(group, SAMPLES, TUMOUR)
-                    + " roots="
+                    + " patients="
                     + text(group, COUNT)
                     + " samples="
                     + text(group, SAMPLES, COUNT),
@@ -166,13 +172,13 @@ class SqlCubeLinkedTablesTest {
   }
 
   @Test
-  void typeBelowAList_withARootDimension_groupsByTheLinkedRow() throws IOException {
+  void typeBelowAList_withADimensionOfTheBaseTable_groupsByTheLinkedRow() throws IOException {
     assertEquals(
         List.of(
-            "alive=false malignant=true roots=1 samples=1",
-            "alive=true malignant=false roots=1 samples=1",
-            "alive=true malignant=none roots=1 samples=none",
-            "alive=true malignant=true roots=1 samples=1"),
+            "alive=false malignant=true patients=1 samples=1",
+            "alive=true malignant=false patients=1 samples=1",
+            "alive=true malignant=none patients=1 samples=none",
+            "alive=true malignant=true patients=1 samples=1"),
         groups(
             BELOW,
             PATIENTS,
@@ -181,7 +187,7 @@ class SqlCubeLinkedTablesTest {
                     + text(group, ALIVE)
                     + " malignant="
                     + text(group, SAMPLES, TYPE, "malignant")
-                    + " roots="
+                    + " patients="
                     + text(group, COUNT)
                     + " samples="
                     + text(group, SAMPLES, COUNT),
@@ -191,14 +197,15 @@ class SqlCubeLinkedTablesTest {
   }
 
   @Test
-  void listBelowAList_withARootDimension_countsEachNodeOncePerGroup() throws IOException {
+  void listBelowAList_withADimensionOfTheBaseTable_countsEachLinkedRowOncePerGroup()
+      throws IOException {
     assertEquals(
         List.of(
-            "alive=false frozen=true roots=1 samples=1 aliquots=1",
-            "alive=true frozen=false roots=1 samples=1 aliquots=1",
-            "alive=true frozen=none roots=1 samples=1 aliquots=none",
-            "alive=true frozen=none roots=1 samples=none aliquots=none",
-            "alive=true frozen=true roots=1 samples=1 aliquots=1"),
+            "alive=false frozen=true patients=1 samples=1 aliquots=1",
+            "alive=true frozen=false patients=1 samples=1 aliquots=1",
+            "alive=true frozen=none patients=1 samples=1 aliquots=none",
+            "alive=true frozen=none patients=1 samples=none aliquots=none",
+            "alive=true frozen=true patients=1 samples=1 aliquots=1"),
         groups(
             BELOW,
             PATIENTS,
@@ -207,7 +214,7 @@ class SqlCubeLinkedTablesTest {
                     + text(group, ALIVE)
                     + " frozen="
                     + text(group, SAMPLES, "aliquots", "frozen")
-                    + " roots="
+                    + " patients="
                     + text(group, COUNT)
                     + " samples="
                     + text(group, SAMPLES, COUNT)
@@ -219,13 +226,14 @@ class SqlCubeLinkedTablesTest {
   }
 
   @Test
-  void nodeFilterBelowAList_withARootDimension_limitsTheLinkedRows() throws IOException {
+  void aLinkedTableFilterBelowAList_withADimensionOfTheBaseTable_limitsTheLinkedRows()
+      throws IOException {
     assertEquals(
         List.of(
-            "alive=false type=tumour roots=1",
-            "alive=true type=none roots=1",
-            "alive=true type=none roots=1",
-            "alive=true type=tumour roots=1"),
+            "alive=false type=tumour patients=1",
+            "alive=true type=none patients=1",
+            "alive=true type=none patients=1",
+            "alive=true type=tumour patients=1"),
         groups(
             BELOW,
             PATIENTS,
@@ -234,7 +242,7 @@ class SqlCubeLinkedTablesTest {
                     + text(group, ALIVE)
                     + " type="
                     + text(group, SAMPLES, TYPE, NAME)
-                    + " roots="
+                    + " patients="
                     + text(group, COUNT),
             s(COUNT),
             s(ALIVE),
@@ -269,7 +277,7 @@ class SqlCubeLinkedTablesTest {
   }
 
   @Test
-  void emptyFilterOnARefback_selectsTheRowsWithAnyMember() {
+  void emptyFilterOnARefback_selectsTheRowsWithAnyListRow() {
     assertEquals(
         "{\"Patients\": [{\"id\": \"P1\"}, {\"id\": \"P2\"}]}",
         database

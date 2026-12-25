@@ -806,7 +806,7 @@ Take four patients and their samples: P1 has a tumour and a normal sample, P2 ha
 ```
 
 - The `_count` of the base table counts distinct patients in the group. The `_count` under `samples` counts distinct samples.
-- `samples` is a list, and a list splits: each member makes its own group. In one group a list holds one member, so the cube type shows `samples` as an object.
+- `samples` is a list, and a list splits: each row of the list makes its own group. In one group a list holds one row, so the cube type shows `samples` as an object.
 - P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Never add groups up. Select [`_totalOver`](#subtotals) to get the totals.
 - P4 has no samples and lands in the group `samples: null`. GraphQL leaves null fields out of the response, so that group arrives without the `samples` key. A patient with a sample that has no type is another group: `samples: { type: null }`.
 - A cube without dimensions returns one group: the total.
@@ -882,7 +882,7 @@ Select `_totalOver` on the base table to get subtotals in the same answer. The c
 
 #### Filters
 
-The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table, and it does not limit the members that form groups. This counts, per instrument, the participants who did BP, and shows all instruments they did:
+The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table, and it does not limit the rows of a linked table that form groups. This counts, per instrument, the participants who did BP, and shows all instruments they did:
 
 ```graphql
 {
@@ -893,7 +893,7 @@ The top-level `filter` is the filter of the row query, written from the base tab
 }
 ```
 
-Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which members of that linked table form groups and count in the aggregates, at any depth. This counts, per instrument, the participants who did that instrument in event 1A:
+Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which rows of that linked table form groups and count in the aggregates, at any depth. This counts, per instrument, the participants who did that instrument in event 1A:
 
 ```graphql
 {
@@ -906,7 +906,7 @@ Each link in the selection takes its own `filter`, the row query's filter on tha
 }
 ```
 
-A row of the base table without a matching member lands in the group without `records`, so that group means "no matching members". To ask for participants who have each of two things, use `_and` in the top filter, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own linked table, and a row of the base table counts once per combination of its members. `search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
+A row of the base table without a matching record lands in the group without `records`, so that group means "no matching records". To ask for participants who have each of two things, use `_and` in the top-level `filter`, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own linked table, and a row of the base table counts once per combination of their rows. `search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
 
 #### Order and paging
 

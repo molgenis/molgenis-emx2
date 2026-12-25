@@ -53,8 +53,8 @@ class SqlCubeQueryTest {
 
   private static final String SCHEMA_NAME = SqlCubeQueryTest.class.getSimpleName();
   private static final String COUNTER = "SqlCubeQueryTestCounter";
-  private static final String ROOT_READER = "SqlCubeQueryTestRootReader";
-  private static final String ROOT_ONLY_ROLE = "RootOnly";
+  private static final String BASE_TABLE_READER = "SqlCubeQueryTestBaseTableReader";
+  private static final String BASE_TABLE_ONLY_ROLE = "BaseTableOnly";
   private static final String PATIENTS = "Patients";
   private static final String SAMPLES = "samples";
   private static final String COUNT = "_count";
@@ -90,7 +90,7 @@ class SqlCubeQueryTest {
     for (String user :
         new String[] {
           COUNTER,
-          ROOT_READER,
+          BASE_TABLE_READER,
           CROSS_USER,
           SAMPLES_READER,
           VIEWER_USER,
@@ -139,9 +139,9 @@ class SqlCubeQueryTest {
     createOperators();
     createInheritanceAcrossSchemas();
     createInheritanceInOneSchema();
-    schema.createRole(ROOT_ONLY_ROLE);
-    schema.grant(ROOT_ONLY_ROLE, new TablePermission(PATIENTS).select(true));
-    schema.addMember(new Username(ROOT_READER), ROOT_ONLY_ROLE);
+    schema.createRole(BASE_TABLE_ONLY_ROLE);
+    schema.grant(BASE_TABLE_ONLY_ROLE, new TablePermission(PATIENTS).select(true));
+    schema.addMember(new Username(BASE_TABLE_READER), BASE_TABLE_ONLY_ROLE);
     schema.createRole(SAMPLES_ONLY_ROLE);
     schema.grant(SAMPLES_ONLY_ROLE, new TablePermission("Samples").select(true));
     schema.addMember(new Username(SAMPLES_READER), SAMPLES_ONLY_ROLE);
@@ -301,7 +301,7 @@ class SqlCubeQueryTest {
     void run(ExecutorService executor) throws Exception;
   }
 
-  /** A lock on their root table keeps three cubes running until the body is done. */
+  /** A lock on their base table keeps three cubes running until the body is done. */
   private static void whileThreeCubesRun(WhileCubesRun body) throws Exception {
     CountDownLatch locked = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
@@ -435,7 +435,7 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void atViewer_aRefNodeOffersTheKeyOfItsTargetWhateverItsType() {
+  void atViewer_aRefTableOffersItsKeyWhateverItsType() {
     String items =
         jsonAs(VIEWER_USER, KEYS, "Trips", q -> q.select(s("_count"), s("item", s("nr"))));
     assertTrue(items.contains("\"nr\":1") && items.contains("\"nr\":2"), items);
@@ -711,12 +711,12 @@ class SqlCubeQueryTest {
 
   @Test
   void aSumAndAnAverage_needViewer() {
-    for (String measure : List.of("_sum", "_avg")) {
+    for (String aggregate : List.of("_sum", "_avg")) {
       String refused =
-          jsonAs(COUNTER, OPS, "Things", q -> q.select(s(COUNT), s(measure, s("weight"))));
+          jsonAs(COUNTER, OPS, "Things", q -> q.select(s(COUNT), s(aggregate, s("weight"))));
       assertTrue(refused.startsWith(REFUSED), refused);
       assertFalse(
-          jsonAs(VIEWER_USER, OPS, "Things", q -> q.select(s(COUNT), s(measure, s("weight"))))
+          jsonAs(VIEWER_USER, OPS, "Things", q -> q.select(s(COUNT), s(aggregate, s("weight"))))
               .startsWith(REFUSED));
     }
     assertCubeAndGroupBy(true, VIEWER_USER, s("_sum", s("weight")));
@@ -724,9 +724,9 @@ class SqlCubeQueryTest {
 
   @Test
   void aLinkToATableAtCount_offersItsCountsAndNoLabelDimensionOrSum() {
-    for (String measure : List.of(COUNT, EXISTS_FIELD, "_range")) {
+    for (String aggregate : List.of(COUNT, EXISTS_FIELD, "_range")) {
       String json =
-          jsonAs(COUNT_THINGS_USER, OPS, "Things", q -> q.select(s("friend", s(measure))));
+          jsonAs(COUNT_THINGS_USER, OPS, "Things", q -> q.select(s("friend", s(aggregate))));
       assertFalse(json.startsWith(REFUSED), json);
     }
     assertCubeAndGroupBy(false, COUNT_THINGS_USER, s("friend", s("code")));
@@ -780,10 +780,11 @@ class SqlCubeQueryTest {
 
   @Test
   void linkToATableWithoutAnyLevel_isRejected() {
-    assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", cubeJsonAs(ROOT_READER, s(COUNT)));
+    assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", cubeJsonAs(BASE_TABLE_READER, s(COUNT)));
     MolgenisException exception =
         assertThrows(
-            MolgenisException.class, () -> cubeJsonAs(ROOT_READER, s(COUNT), s(SAMPLES, s(COUNT))));
+            MolgenisException.class,
+            () -> cubeJsonAs(BASE_TABLE_READER, s(COUNT), s(SAMPLES, s(COUNT))));
     assertTrue(exception.getMessage().contains("Samples"));
   }
 

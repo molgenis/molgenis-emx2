@@ -207,7 +207,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aTermFilterAndAKeyFilter_selectRootsAndRecords() {
+  void aTermFilterAndAKeyFilter_selectBaseRowsAndListRows() {
     Schema schema = database.getSchema(CLINIC_SCHEMA_NAME);
     assertStored(
         "aTermFilterAndAKeyFilter",
@@ -229,7 +229,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aFilterOnATermWithThousandsOfChildren_selectsTheRootsBelowIt() {
+  void aFilterOnATermWithThousandsOfChildren_selectsTheBaseRowsBelowIt() {
     assertEquals(
         "{\"Patients_cube\":[{\"_count\":1,\"alive\":true}]}",
         clinicCube(PATIENTS, s(COUNT), s("alive"))
@@ -238,7 +238,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aCountedAndSummedList_countsEachMemberOncePerGroup() {
+  void aCountedAndSummedList_countsEachListRowOncePerGroup() {
     for (String list : List.of(SAMPLES, "tumours")) {
       assertStored(
           "aCountedAndSummedList#" + list,
@@ -270,7 +270,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aSummedListBelowAList_countsEachMemberOncePerGroup() {
+  void aSummedListBelowAList_countsEachListRowOncePerGroup() {
     assertStored(
         "aSummedListBelowAList",
         clinicCube(
@@ -281,7 +281,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void repeatedMembers_doNotRepeatARoot() {
+  void repeatedListRows_doNotRepeatABaseRow() {
     List<SelectColumn> lists =
         List.of(
             s(SAMPLES, s(WARD, s(NAME))),
@@ -372,7 +372,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aListFilterThroughRefs_limitsTheMembers() {
+  void aListFilterThroughRefs_limitsTheListRows() {
     assertStored(
         "aListFilterThroughThreeRefs",
         clinicCube(
@@ -389,7 +389,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aListFilterAndARootFilter_applyTogether() {
+  void aListFilterAndAFilterOnTheBaseTable_applyTogether() {
     Filter throughRefs = f("visit", f(PATIENT, f(WARD, f(NAME, EQUALS, "w1"))));
     assertStored("aListFilterThroughTwoRefs", resultsOfThreeVisits(throughRefs));
     assertStored("aListFilterOnAValue", resultsOfThreeVisits(f("score", EQUALS, 1)));
@@ -401,7 +401,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void anArrayDimensionOfTheRoot_countsARootOncePerTerm() {
+  void anArrayDimensionOfTheBaseTable_countsABaseRowOncePerTerm() {
     assertStored("anArrayDimensionOfTheRoot", clinicCube(PATIENTS, s(COUNT), s("terms", s(NAME))));
     assertStored(
         "anArrayDimensionOfTheRoot#level2",
@@ -409,7 +409,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void anOptionalRefBelowAList_groupsMembersWithoutItApart() {
+  void anOptionalRefBelowAList_groupsListRowsWithoutItApart() {
     String schemaName = SCHEMA_NAME + "_optionalRef";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -459,7 +459,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void measuresOnTwoTables_countEachRowOncePerGroup() {
+  void aggregatesOnTwoTables_countEachRowOncePerGroup() {
     assertStored("measuresOnTwoNodes", cube(SCHEMA_NAME, recordsPerInstrumentAndEvent()));
     assertStored(
         "measuresOnThreeNodesOfOnePath",
@@ -538,7 +538,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aListThatIsNotCounted_countsRootsPerGroup() {
+  void aListThatIsNotCounted_countsBaseRowsPerGroup() {
     String json =
         cube(SCHEMA_NAME, s(COUNT), s("records", s(INSTRUMENT, s(ID)), s(EVENT, s(ID))))
             .retrieveJSON();
@@ -552,7 +552,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void rootsWithoutMembers_doNotMultiplyTheCountsOfOtherNodes() {
+  void baseRowsWithoutListRows_doNotMultiplyTheCountsOfOtherLinkedTables() {
     String schemaName = SCHEMA_NAME + "_unmatched";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -605,7 +605,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void rootWithDuplicateArrayElement_countsOncePerGroup() {
+  void baseRowWithDuplicateArrayElement_countsOncePerGroup() {
     String schemaName = SCHEMA_NAME + "_array";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -621,7 +621,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aRefbackOverARefArray_countsAMemberOncePerRoot() {
+  void aRefbackOverARefArray_countsAListRowOncePerBaseRow() {
     String schemaName = SCHEMA_NAME + "_refbackarray";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -645,7 +645,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aRefArrayDimension_countsARootOncePerElement() {
+  void aRefArrayDimension_countsABaseRowOncePerElement() {
     String schemaName = SCHEMA_NAME + "_arraydimension";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -667,7 +667,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void aListFilterEqualToTheTopFilter_leavesNoGroupWithoutMembers() {
+  void aListFilterEqualToTheFilterOnTheBaseTable_leavesNoGroupWithoutListRows() {
     String schemaName = SCHEMA_NAME + "_equalFilters";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -721,7 +721,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void rootsWithoutMembers_areOnlyTheRootsTheFilterSelects() {
+  void baseRowsWithoutListRows_areOnlyTheBaseRowsTheFilterSelects() {
     String json =
         cube(SCHEMA_NAME, recordsPerInstrument()).where(f(ID, EQUALS, "P1", "P2")).retrieveJSON();
     assertEquals(
@@ -732,7 +732,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void twoListsOnOneRoot_countARootOncePerCombination() throws IOException {
+  void twoListsOnOneBaseTable_countABaseRowOncePerCombination() throws IOException {
     String json =
         cube(
                 SCHEMA_NAME,
@@ -745,9 +745,9 @@ class SqlCubeGroupsTest {
       found.add(
           group.get(COUNT).asInt()
               + " a:"
-              + member(group.get("a"), INSTRUMENT)
+              + valueAndCount(group.get("a"), INSTRUMENT)
               + " b:"
-              + member(group.get("b"), EVENT));
+              + valueAndCount(group.get("b"), EVENT));
     }
     Collections.sort(found);
     assertEquals(
@@ -760,15 +760,15 @@ class SqlCubeGroupsTest {
         found);
   }
 
-  private static String member(JsonNode node, String dimension) {
-    if (node == null || node.isNull()) {
+  private static String valueAndCount(JsonNode list, String dimension) {
+    if (list == null || list.isNull()) {
       return "none";
     }
-    return node.get(dimension).get(ID).asText() + ":" + node.get(COUNT).asInt();
+    return list.get(dimension).get(ID).asText() + ":" + list.get(COUNT).asInt();
   }
 
   @Test
-  void aRootFilterThroughAList_selectsTheRootsWithAMatch() {
+  void aFilterOnTheBaseTableThroughAList_selectsTheBaseRowsWithAMatch() {
     assertEquals(
         "{\"Patients_cube\":[{\"_count\":1}]}",
         cube(SCHEMA_NAME, s(COUNT))
@@ -853,7 +853,7 @@ class SqlCubeGroupsTest {
               + hasInstrument
               + " variable="
               + (variables == null || variables.isNull() ? "none" : variables.get(ID).asText())
-              + " roots="
+              + " patients="
               + group.get(COUNT).asInt());
     }
     Collections.sort(found);
@@ -869,67 +869,68 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void rootsPerVariable_countEveryOtherGroupToo() throws IOException {
+  void patientsPerVariable_countEveryOtherGroupToo() throws IOException {
     Schema schema = createVariablesSchema();
     Query query = variablesCube(schema, recordsToVariables());
     List<String> found = variableGroups(query);
     assertEquals(
         List.of(
-            "F records=true instrument=false variable=none roots=1",
-            "F records=true instrument=true variable=none roots=2",
-            "F records=true instrument=true variable=v1 roots=1",
-            "F records=true instrument=true variable=v2 roots=1",
-            "F records=true instrument=true variable=v3 roots=1",
-            "M records=false instrument=false variable=none roots=1",
-            "M records=true instrument=true variable=v1 roots=1",
-            "M records=true instrument=true variable=v2 roots=1",
-            "M records=true instrument=true variable=v3 roots=1"),
+            "F records=true instrument=false variable=none patients=1",
+            "F records=true instrument=true variable=none patients=2",
+            "F records=true instrument=true variable=v1 patients=1",
+            "F records=true instrument=true variable=v2 patients=1",
+            "F records=true instrument=true variable=v3 patients=1",
+            "M records=false instrument=false variable=none patients=1",
+            "M records=true instrument=true variable=v1 patients=1",
+            "M records=true instrument=true variable=v2 patients=1",
+            "M records=true instrument=true variable=v3 patients=1"),
         found);
   }
 
   @Test
-  void rootsPerVariable_withMembersLimitedByAFilter_andSelectedRoots() throws IOException {
+  void patientsPerVariable_withRecordsLimitedByAFilter_andSelectedPatients() throws IOException {
     Schema schema = createVariablesSchema();
     assertEquals(
         List.of(
-            "F records=true instrument=false variable=none roots=1",
-            "F records=true instrument=true variable=none roots=1",
-            "F records=true instrument=true variable=v1 roots=1",
-            "F records=true instrument=true variable=v2 roots=1",
-            "F records=true instrument=true variable=v3 roots=1",
-            "M records=false instrument=false variable=none roots=1",
-            "M records=true instrument=true variable=v1 roots=1",
-            "M records=true instrument=true variable=v2 roots=1",
-            "M records=true instrument=true variable=v3 roots=1"),
+            "F records=true instrument=false variable=none patients=1",
+            "F records=true instrument=true variable=none patients=1",
+            "F records=true instrument=true variable=v1 patients=1",
+            "F records=true instrument=true variable=v2 patients=1",
+            "F records=true instrument=true variable=v3 patients=1",
+            "M records=false instrument=false variable=none patients=1",
+            "M records=true instrument=true variable=v1 patients=1",
+            "M records=true instrument=true variable=v2 patients=1",
+            "M records=true instrument=true variable=v3 patients=1"),
         variableGroups(
             variablesCube(schema, recordsToVariables().where(f(EVENT, f(ID, EQUALS, "e1"))))));
     assertEquals(
         List.of(
-            "F records=true instrument=false variable=none roots=1",
-            "F records=true instrument=true variable=none roots=2",
-            "F records=true instrument=true variable=v1 roots=1",
-            "F records=true instrument=true variable=v2 roots=1",
-            "F records=true instrument=true variable=v3 roots=1"),
+            "F records=true instrument=false variable=none patients=1",
+            "F records=true instrument=true variable=none patients=2",
+            "F records=true instrument=true variable=v1 patients=1",
+            "F records=true instrument=true variable=v2 patients=1",
+            "F records=true instrument=true variable=v3 patients=1"),
         variableGroups(
             variablesCube(schema, recordsToVariables()).where(f(ID, EQUALS, "P1", "P3", "P5"))));
   }
 
   @Test
-  void rootsPerVariable_withoutRootDimension_ignoreMembersWithoutARoot() throws IOException {
+  void patientsPerVariable_withoutPatientDimension_ignoreRecordsWithoutAPatient()
+      throws IOException {
     Schema schema = createVariablesSchema();
     assertEquals(
         List.of(
-            "- records=false instrument=false variable=none roots=1",
-            "- records=true instrument=false variable=none roots=1",
-            "- records=true instrument=true variable=none roots=2",
-            "- records=true instrument=true variable=v1 roots=2",
-            "- records=true instrument=true variable=v2 roots=2",
-            "- records=true instrument=true variable=v3 roots=2"),
+            "- records=false instrument=false variable=none patients=1",
+            "- records=true instrument=false variable=none patients=1",
+            "- records=true instrument=true variable=none patients=2",
+            "- records=true instrument=true variable=v1 patients=2",
+            "- records=true instrument=true variable=v2 patients=2",
+            "- records=true instrument=true variable=v3 patients=2"),
         variableGroups(schema.cube(PATIENTS).select(s(COUNT), recordsToVariables())));
   }
 
   @Test
-  void rootsPerVariable_giveTheStoredAnswer() {
+  void patientsPerVariable_giveTheStoredAnswer() {
     Schema schema = createVariablesSchema();
     assertStored("rootsPerVariable", schema.cube(PATIENTS).select(s(COUNT), recordsToVariables()));
     assertStored(
@@ -941,7 +942,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void rootsPerVariable_withRootSums_sumsTheRootsOfEachGroup() throws IOException {
+  void patientsPerVariable_withASum_sumsThePatientsOfEachGroup() throws IOException {
     Schema schema = createVariablesSchema();
     JsonNode groups =
         new ObjectMapper()
@@ -979,7 +980,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void rootsPerVariable_withSharedKeyColumn_countsARootOnceAcrossSets() throws IOException {
+  void patientsPerVariable_withSharedKeyColumn_countsAPatientOnceAcrossSets() throws IOException {
     String schemaName = SCHEMA_NAME + "_composite";
     database.dropSchemaIfExists(schemaName);
     Schema schema = database.createSchema(schemaName);
@@ -1056,7 +1057,7 @@ class SqlCubeGroupsTest {
   }
 
   @Test
-  void rootsPerVariable_withAnotherDimensionOfTheMembers_countsRootsPerEventAndVariable()
+  void patientsPerVariable_withAnotherDimensionOfTheRecords_countsPatientsPerEventAndVariable()
       throws IOException {
     Schema schema = createVariablesSchema();
     JsonNode groups =
@@ -1088,8 +1089,8 @@ class SqlCubeGroupsTest {
     assertEquals(SqlCubeAnswersTest.stored(key), cube.retrieveJSON());
   }
 
-  private static Query clinicCube(String root, SelectColumn... columns) {
-    return database.getSchema(CLINIC_SCHEMA_NAME).cube(root).select(columns);
+  private static Query clinicCube(String baseTable, SelectColumn... columns) {
+    return database.getSchema(CLINIC_SCHEMA_NAME).cube(baseTable).select(columns);
   }
 
   private static Query cube(String schemaName, SelectColumn... columns) {

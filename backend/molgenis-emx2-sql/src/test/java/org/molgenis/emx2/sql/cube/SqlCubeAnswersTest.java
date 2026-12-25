@@ -57,7 +57,8 @@ import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 /**
  * Each cube must give the stored answer in {@code cube-answers.tsv}. That file has one line per
- * answer: its key, a tab, the JSON.
+ * answer: its key, a tab, the JSON. An earlier cube engine, with other SQL, gave these answers. A
+ * changed line in that file is a changed answer of the cube.
  */
 class SqlCubeAnswersTest {
 
@@ -151,8 +152,8 @@ class SqlCubeAnswersTest {
     return answers;
   }
 
-  /** One cube: its schema, root, and how it is selected. */
-  private record Case(String name, String schema, String root, UnaryOperator<Query> build) {
+  /** One cube: its schema, base table, and how it is selected. */
+  private record Case(String name, String schema, String baseTable, UnaryOperator<Query> build) {
     @Override
     public String toString() {
       return name;
@@ -772,8 +773,8 @@ class SqlCubeAnswersTest {
   static Stream<Case> cubes() {
     return Stream.of(
             listCubes(),
-            rootCubes(),
-            rootDimensionCubes(),
+            baseTableCubes(),
+            baseTableDimensionCubes(),
             keyCubes(),
             variableCubes(),
             refbackArrayCubes(),
@@ -781,11 +782,11 @@ class SqlCubeAnswersTest {
             equalFilterCubes(),
             binCubes(),
             levelCubes(),
-            repeatedMemberCubes(),
+            repeatedListRowCubes(),
             termAndKeyFilterCubes(),
-            measuredListCubes(),
+            aggregatedListCubes(),
             enumCubes(),
-            measuresOnTwoTablesCubes())
+            aggregatesOnTwoTablesCubes())
         .flatMap(Arrays::stream);
   }
 
@@ -860,7 +861,7 @@ class SqlCubeAnswersTest {
     };
   }
 
-  private static Case[] rootCubes() {
+  private static Case[] baseTableCubes() {
     return new Case[] {
       clinic("the total only", q -> q.select(s(COUNT))),
       clinic(
@@ -880,7 +881,7 @@ class SqlCubeAnswersTest {
     };
   }
 
-  private static Case[] rootDimensionCubes() {
+  private static Case[] baseTableDimensionCubes() {
     return new Case[] {
       clinic(
           "root dimension next to a list",
@@ -1235,7 +1236,7 @@ class SqlCubeAnswersTest {
     };
   }
 
-  private static Case[] measuredListCubes() {
+  private static Case[] aggregatedListCubes() {
     return new Case[] {
       keys(
           "a list with a composite key and measures",
@@ -1270,7 +1271,7 @@ class SqlCubeAnswersTest {
     };
   }
 
-  private static Case[] repeatedMemberCubes() {
+  private static Case[] repeatedListRowCubes() {
     return new Case[] {
       clinic(
           "a counted list next to a ref_array of the root that repeats a value",
@@ -1451,7 +1452,7 @@ class SqlCubeAnswersTest {
     };
   }
 
-  private static Case[] measuresOnTwoTablesCubes() {
+  private static Case[] aggregatesOnTwoTablesCubes() {
     return new Case[] {
       clinic(
           "root and list counted, the list summed, next to a root dimension",
@@ -1531,7 +1532,7 @@ class SqlCubeAnswersTest {
   @MethodSource("cubes")
   void cubeGivesTheStoredGroups(Case cube) {
     Schema schema = database.getSchema(cube.schema());
-    String json = cube.build().apply(schema.cube(cube.root())).retrieveJSON();
+    String json = cube.build().apply(schema.cube(cube.baseTable())).retrieveJSON();
     assertEquals(stored(cube.name()), json);
   }
 
@@ -1593,7 +1594,7 @@ class SqlCubeAnswersTest {
   }
 
   @Test
-  void aRequiredRefThatFailsItsNodeFilter_countsAsAbsent() {
+  void aRequiredRefThatFailsTheFilterOnItsTable_countsAsAbsent() {
     Schema schema = createAbsentRefs();
     SelectColumn calls =
         s("calls", s(COUNT), s(VARIANT, s("gene", s("panel"))).where(f(ID, EQUALS, "v1")));
@@ -1621,7 +1622,7 @@ class SqlCubeAnswersTest {
   }
 
   @Test
-  void aRootThatRequiresAHiddenRow_countsInTheNullGroup() {
+  void aBaseRowThatRequiresAHiddenRow_countsInTheNullGroup() {
     Schema schema = createAbsentRefs();
     Username user = new Username("sqlcubeanswers_teama");
     if (!database.hasUser(user)) {
@@ -1665,7 +1666,7 @@ class SqlCubeAnswersTest {
   }
 
   @Test
-  void aRowBehindARefOfTheRootThatRequiresAHiddenRow_countsAsNoRow() {
+  void aRowBehindARefOfTheBaseTableThatRequiresAHiddenRow_countsAsNoRow() {
     String schemaName = BASE + "_hiddenGene";
     database.becomeAdmin();
     database.dropSchemaIfExists(schemaName);
@@ -1955,7 +1956,7 @@ class SqlCubeAnswersTest {
   }
 
   @Test
-  void aMemberDimensionRequiredOnASubclass_isAbsentForMembersOfTheBaseTable() {
+  void aListDimensionRequiredOnASubclass_isAbsentForRowsOfTheParentClass() {
     Schema schema = createSubclassRecords();
     assertStored(
         "aMemberDimensionRequiredOnASubclass",
@@ -1968,7 +1969,7 @@ class SqlCubeAnswersTest {
   }
 
   @Test
-  void orderByTheCountOfAnotherNode_ordersAndPagesTheGroups() {
+  void orderByTheCountOfAnotherLinkedTable_ordersAndPagesTheGroups() {
     Schema schema = database.getSchema(CLINIC);
     String json =
         schema

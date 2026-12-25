@@ -30,9 +30,9 @@ import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
-class CubeBinsTest {
+class CubeGroupBreaksTest {
 
-  private static final String SCHEMA_NAME = CubeBinsTest.class.getSimpleName();
+  private static final String SCHEMA_NAME = CubeGroupBreaksTest.class.getSimpleName();
   private static final String PEOPLE = "People";
   private static final String COUNT = "_count";
   private static final String NAME = "name";
@@ -159,34 +159,34 @@ class CubeBinsTest {
   static Stream<Arguments> binForms() {
     return Stream.of(
         Arguments.of(
-            "number boundaries: outer bins open, a boundary opens the bin it starts",
+            "number breaks: outer bins open, a break opens the bin it starts",
             "age",
             "[{\"_count\":1,\"age\":{\"from\":null,\"to\":18}},"
                 + "{\"_count\":2,\"age\":{\"from\":18,\"to\":65}},"
                 + "{\"_count\":1,\"age\":{\"from\":65,\"to\":null}},"
                 + "{\"_count\":2,\"age\":null}]"),
         Arguments.of(
-            "decimal boundaries, typed as decimals",
+            "decimal breaks, typed as decimals",
             "weight",
             "[{\"_count\":1,\"weight\":{\"from\":null,\"to\":50.5}},"
                 + "{\"_count\":1,\"weight\":{\"from\":50.5,\"to\":80.0}},"
                 + "{\"_count\":1,\"weight\":{\"from\":80.0,\"to\":null}},"
                 + "{\"_count\":3,\"weight\":null}]"),
         Arguments.of(
-            "long boundaries beyond the int range",
+            "long breaks beyond the int range",
             "big",
             "[{\"_count\":1,\"big\":{\"from\":null,\"to\":10000000000}},"
                 + "{\"_count\":2,\"big\":{\"from\":10000000000,\"to\":null}},"
                 + "{\"_count\":3,\"big\":null}]"),
         Arguments.of(
-            "date boundaries",
+            "date breaks",
             "seen",
             "[{\"_count\":1,\"seen\":{\"from\":null,\"to\":\"2000-01-01\"}},"
                 + "{\"_count\":1,\"seen\":{\"from\":\"2000-01-01\",\"to\":\"2010-01-01\"}},"
                 + "{\"_count\":1,\"seen\":{\"from\":\"2010-01-01\",\"to\":null}},"
                 + "{\"_count\":3,\"seen\":null}]"),
         Arguments.of(
-            "datetime boundaries keep the time part",
+            "datetime breaks keep the time part",
             "stamp",
             "[{\"_count\":1,\"stamp\":{\"from\":null,\"to\":\"2000-01-01T00:00:00\"}},"
                 + "{\"_count\":2,\"stamp\":{\"from\":\"2000-01-01T00:00:00\",\"to\":null}},"
@@ -198,12 +198,12 @@ class CubeBinsTest {
                 + "{\"_count\":1,\"born\":{\"from\":\"2005-01-01\",\"to\":\"2010-01-01\"}},"
                 + "{\"_count\":3,\"born\":null}]"),
         Arguments.of(
-            "datetime without bins stays per year and keeps the time part",
+            "datetime without breaks stays per year and keeps the time part",
             "logged",
             "[{\"_count\":1,\"logged\":{\"from\":\"2001-01-01T00:00:00\",\"to\":\"2002-01-01T00:00:00\"}},"
                 + "{\"_count\":5,\"logged\":null}]"),
         Arguments.of(
-            "date without bins stays per year",
+            "date without breaks stays per year",
             "collected",
             "[{\"_count\":1,\"collected\":{\"from\":\"2001-01-01\",\"to\":\"2002-01-01\"}},"
                 + "{\"_count\":5,\"collected\":null}]"));
@@ -253,7 +253,7 @@ class CubeBinsTest {
   }
 
   @Test
-  void levelOnAnArray_countsARootOncePerAncestorEvenWithTwoTermsUnderIt() {
+  void levelOnAnArray_countsABaseRowOncePerAncestorEvenWithTwoTermsUnderIt() {
     assertEquals(
         CUBE
             + "{\"_count\":1,\"diseases\":{\"name\":\"cardio\"}},"
@@ -288,24 +288,25 @@ class CubeBinsTest {
     assertTrue(exception.getMessage().contains("level"));
   }
 
-  static Stream<Arguments> invalidBins() {
+  static Stream<Arguments> invalidGroupBreaks() {
     return Stream.of(
-        Arguments.of("boundaries that do not ascend", column("x").setType(INT), "65,18"),
-        Arguments.of("a boundary twice", column("x").setType(INT), "18,18"),
-        Arguments.of("a boundary that is no number", column("x").setType(INT), "18,old"),
+        Arguments.of("breaks that do not ascend", column("x").setType(INT), "65,18"),
+        Arguments.of("a break twice", column("x").setType(INT), "18,18"),
+        Arguments.of("a break that is no number", column("x").setType(INT), "18,old"),
         Arguments.of("a decimal on an int column", column("x").setType(INT), "18.5"),
         Arguments.of("a period on a number", column("x").setType(INT), "5 years"),
-        Arguments.of("a boundary that is no date", column("x").setType(DATE), "2000-13-01"),
+        Arguments.of("a break that is no date", column("x").setType(DATE), "2000-13-01"),
         Arguments.of("a period that is no number of years", column("x").setType(DATE), "x years"),
         Arguments.of("a period of zero years", column("x").setType(DATE), "0 years"),
         Arguments.of("an empty break", column("x").setType(INT), " "),
         Arguments.of("an empty break between two others", column("x").setType(INT), "18, ,65"),
-        Arguments.of("bins on a string", column("x").setType(STRING), "1,2"));
+        Arguments.of("breaks on a string", column("x").setType(STRING), "1,2"));
   }
 
   @ParameterizedTest(name = "{0}")
-  @MethodSource("invalidBins")
-  void invalidGroupBreaks_areRejectedWhenTheColumnIsSaved(String name, Column column, String bins) {
+  @MethodSource("invalidGroupBreaks")
+  void invalidGroupBreaks_areRejectedWhenTheColumnIsSaved(
+      String name, Column column, String breaks) {
     database.dropSchemaIfExists(VALIDATION_SCHEMA);
     Schema schema = database.createSchema(VALIDATION_SCHEMA);
     MolgenisException exception =
@@ -313,7 +314,7 @@ class CubeBinsTest {
             MolgenisException.class,
             () ->
                 schema.create(
-                    table("T", column("id").setPkey(), column.setGroupBreaks(bins.split(",")))));
+                    table("T", column("id").setPkey(), column.setGroupBreaks(breaks.split(",")))));
     assertTrue(exception.getMessage().contains("groupBreaks"), exception.getMessage());
   }
 }

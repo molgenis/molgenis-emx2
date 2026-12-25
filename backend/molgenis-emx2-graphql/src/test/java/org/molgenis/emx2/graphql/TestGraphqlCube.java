@@ -41,11 +41,11 @@ class TestGraphqlCube {
   private static final String SCHEMA_NAME_CROSS_1 = SCHEMA_NAME + "_cross1";
   private static final String SCHEMA_NAME_CROSS_2 = SCHEMA_NAME + "_cross2";
   private static final String SCHEMA_NAME_LONG = SCHEMA_NAME + "_long";
-  private static final String SCHEMA_NAME_MEASURES = SCHEMA_NAME + "_measures";
+  private static final String SCHEMA_NAME_AGGREGATES = SCHEMA_NAME + "_aggregates";
   private static final String SCHEMA_NAME_FILTER = SCHEMA_NAME + "_filter";
   private static final String CROSS_USER = "TestGraphqlCubeCrossUser";
-  private static final String ROOT_READER = "TestGraphqlCubeRootReader";
-  private static final String ROOT_ONLY_ROLE = "RootOnly";
+  private static final String BASE_TABLE_READER = "TestGraphqlCubeBaseTableReader";
+  private static final String BASE_TABLE_ONLY_ROLE = "BaseTableOnly";
   private static final String COUNTER = "TestGraphqlCubeCounter";
   private static final String NO_LEVEL_ROLE = "NoLevel";
   private static final String TIMEOUT_VIEWER = "TestGraphqlCubeTimeoutViewer";
@@ -67,7 +67,7 @@ class TestGraphqlCube {
   private static GraphqlExecutor dimsGraphql;
   private static GraphqlExecutor crossSchemaGraphql;
   private static GraphqlExecutor longNamesGraphql;
-  private static GraphqlExecutor measuresGraphql;
+  private static GraphqlExecutor aggregatesGraphql;
   private static GraphqlExecutor filterGraphql;
 
   @BeforeAll
@@ -76,13 +76,13 @@ class TestGraphqlCube {
     database.dropSchemaIfExists(SCHEMA_NAME);
     database.dropSchemaIfExists(SCHEMA_NAME_DIMS);
     database.setUserPassword(new Username(COUNTER), COUNTER);
-    database.setUserPassword(new Username(ROOT_READER), ROOT_READER);
+    database.setUserPassword(new Username(BASE_TABLE_READER), BASE_TABLE_READER);
     database.setUserPassword(new Username(CROSS_USER), CROSS_USER);
     patientsGraphql = new GraphqlExecutor(createPatientsSchema());
     dimsGraphql = new GraphqlExecutor(createDimsSchema());
     crossSchemaGraphql = new GraphqlExecutor(createCrossSchemas());
     longNamesGraphql = new GraphqlExecutor(createLongNamesSchema());
-    measuresGraphql = new GraphqlExecutor(createMeasuresSchema());
+    aggregatesGraphql = new GraphqlExecutor(createAggregatesSchema());
     filterGraphql = new GraphqlExecutor(createFilterSchema());
     createRolesSchema();
     createOneLevelSchemas();
@@ -148,17 +148,21 @@ class TestGraphqlCube {
   }
 
   private static final String BP = "{records:{instrument:{name:{equals:\"BP\"}}}}";
-  private static final String BP_MEMBERS = "{instrument:{name:{equals:\"BP\"}}}";
-  private static final String BMI_MEMBERS = "{instrument:{name:{equals:\"BMI\"}}}";
+  private static final String BP_RECORDS = "{instrument:{name:{equals:\"BP\"}}}";
+  private static final String BMI_RECORDS = "{instrument:{name:{equals:\"BMI\"}}}";
   private static final String PARTICIPANTS_CUBE = "Participants_cube";
 
-  private static JsonNode recordsPerInstrument(String topFilter, String recordsFilter)
+  private static JsonNode recordsPerInstrument(String baseTableFilter, String recordsFilter)
       throws IOException {
-    String top = topFilter.isEmpty() ? "" : "(filter:" + topFilter + ")";
-    String node = recordsFilter.isEmpty() ? "" : "(filter:" + recordsFilter + ")";
+    String onParticipants = baseTableFilter.isEmpty() ? "" : "(filter:" + baseTableFilter + ")";
+    String onRecords = recordsFilter.isEmpty() ? "" : "(filter:" + recordsFilter + ")";
     return execute(
             filterGraphql,
-            "{Participants_cube" + top + "{_count records" + node + "{instrument{name} _count}}}")
+            "{Participants_cube"
+                + onParticipants
+                + "{_count records"
+                + onRecords
+                + "{instrument{name} _count}}}")
         .get(PARTICIPANTS_CUBE);
   }
 
@@ -169,13 +173,13 @@ class TestGraphqlCube {
     assertEquals(records, group.at("/records/_count").asInt());
   }
 
-  private static void assertNoMembersGroup(JsonNode group, int participants) {
+  private static void assertGroupWithoutRecords(JsonNode group, int participants) {
     assertEquals(participants, group.get(COUNT).asInt());
     assertTrue(isNothing(group.get("records")));
   }
 
   @Test
-  void topFilterThroughAList_selectsRootsAndKeepsEveryMember() throws IOException {
+  void baseTableFilterThroughAList_selectsBaseRowsAndKeepsEveryListRow() throws IOException {
     JsonNode groups = recordsPerInstrument(BP, "");
     assertEquals(2, groups.size());
     assertInstrumentGroup(groups.get(0), "BMI", 1, 2);
@@ -183,16 +187,16 @@ class TestGraphqlCube {
   }
 
   @Test
-  void nodeFilterAtDepthOne_limitsMembersAndRootsWithoutMatchFallInTheNullGroup()
+  void linkedTableFilterAtDepthOne_limitsListRowsAndBaseRowsWithoutMatchFallInTheNullGroup()
       throws IOException {
-    JsonNode groups = recordsPerInstrument("", BP_MEMBERS);
+    JsonNode groups = recordsPerInstrument("", BP_RECORDS);
     assertEquals(2, groups.size());
     assertInstrumentGroup(groups.get(0), "BP", 2, 4);
-    assertNoMembersGroup(groups.get(1), 2);
+    assertGroupWithoutRecords(groups.get(1), 2);
   }
 
   @Test
-  void nodeFilterOnARefArray_sendsRootsWithoutAMatchingMemberToTheNullGroup() throws IOException {
+  void linkedTableFilterOnARefArray_sendsBaseRowsWithoutAMatchToTheNullGroup() throws IOException {
     JsonNode groups =
         execute(
                 filterGraphql,
@@ -222,7 +226,8 @@ class TestGraphqlCube {
   }
 
   @Test
-  void ontologyOperatorInANodeFilter_limitsGroupsToTheTermAndItsDescendants() throws IOException {
+  void ontologyOperatorInALinkedTableFilter_limitsGroupsToTheTermAndItsDescendants()
+      throws IOException {
     JsonNode cardio = diagnosisGroups("{_match_any_including_children:[\"cardio\"]}");
     assertEquals(4, cardio.size());
     assertDiagnosisGroup(cardio.get(0), "arrhythmia", 1);
@@ -237,7 +242,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void nodeFilterAtDepthTwo_limitsMembersAtEachDepth() throws IOException {
+  void linkedTableFilterAtDepthTwo_limitsListRowsAtEachDepth() throws IOException {
     JsonNode groups =
         execute(
                 patientsGraphql,
@@ -255,7 +260,8 @@ class TestGraphqlCube {
   }
 
   @Test
-  void nodeFilterOnARef_limitsTheReferencedRowsAndOthersFallInTheNullGroup() throws IOException {
+  void linkedTableFilterOnARef_limitsTheReferencedRowsAndOthersFallInTheNullGroup()
+      throws IOException {
     JsonNode groups =
         execute(
                 patientsGraphql,
@@ -270,17 +276,17 @@ class TestGraphqlCube {
   }
 
   @Test
-  void oneListAliasedTwice_isTwoNodesAndARootCountsOncePerCombinationOfMembers()
+  void oneListAliasedTwice_isTwoLinkedTablesAndABaseRowCountsOncePerCombinationOfListRows()
       throws IOException {
     JsonNode groups =
         execute(
                 filterGraphql,
                 "{Participants_cube{_count"
                     + " bp:records(filter:"
-                    + BP_MEMBERS
+                    + BP_RECORDS
                     + "){event{name} _count}"
                     + " bmi:records(filter:"
-                    + BMI_MEMBERS
+                    + BMI_RECORDS
                     + "){event{name} _count}}}")
             .get(PARTICIPANTS_CUBE);
     List<String> found = new ArrayList<>();
@@ -289,9 +295,9 @@ class TestGraphqlCube {
             found.add(
                 group.get(COUNT).asInt()
                     + " "
-                    + member(group.get("bp"))
+                    + eventAndCount(group.get("bp"))
                     + " "
-                    + member(group.get("bmi"))));
+                    + eventAndCount(group.get("bmi"))));
     Collections.sort(found);
     assertEquals(
         List.of(
@@ -305,7 +311,7 @@ class TestGraphqlCube {
         found);
   }
 
-  private static String member(JsonNode node) {
+  private static String eventAndCount(JsonNode node) {
     if (isNothing(node)) {
       return "none";
     }
@@ -316,22 +322,23 @@ class TestGraphqlCube {
   }
 
   @Test
-  void isNullOnAMembersValue_inANodeFilterLimitsMembers() throws IOException {
+  void isNullOnAValueOfAList_inALinkedTableFilterLimitsListRows() throws IOException {
     JsonNode withoutEvent = recordsPerInstrument("", "{event:{_is_null:true}}");
     assertEquals(3, withoutEvent.size());
     assertInstrumentGroup(withoutEvent.get(0), "BMI", 1, 1);
     assertInstrumentGroup(withoutEvent.get(1), "BP", 1, 1);
-    assertNoMembersGroup(withoutEvent.get(2), 2);
+    assertGroupWithoutRecords(withoutEvent.get(2), 2);
 
     JsonNode withEvent = recordsPerInstrument("", "{event:{_is_null:false}}");
     assertEquals(3, withEvent.size());
     assertInstrumentGroup(withEvent.get(0), "BMI", 1, 2);
     assertInstrumentGroup(withEvent.get(1), "BP", 2, 3);
-    assertNoMembersGroup(withEvent.get(2), 2);
+    assertGroupWithoutRecords(withEvent.get(2), 2);
   }
 
   @Test
-  void isNullOnARefback_inTheTopFilterSelectsRootsAndLimitsNoMembers() throws IOException {
+  void isNullOnARefback_inTheBaseTableFilterSelectsBaseRowsAndLimitsNoListRows()
+      throws IOException {
     JsonNode none =
         execute(filterGraphql, "{Participants_cube(filter:{records:{_is_null:true}}){_count}}")
             .get(PARTICIPANTS_CUBE);
@@ -345,7 +352,8 @@ class TestGraphqlCube {
   }
 
   @Test
-  void isNullOnARefArray_inTheTopFilterSelectsRootsAndLimitsNoMembers() throws IOException {
+  void isNullOnARefArray_inTheBaseTableFilterSelectsBaseRowsAndLimitsNoListRows()
+      throws IOException {
     JsonNode none =
         execute(
                 filterGraphql,
@@ -383,9 +391,9 @@ class TestGraphqlCube {
     assertInstrumentGroup(groups.get(1), "BP", 1, 1);
   }
 
-  private static Schema createMeasuresSchema() {
-    database.dropSchemaIfExists(SCHEMA_NAME_MEASURES);
-    Schema schema = database.createSchema(SCHEMA_NAME_MEASURES);
+  private static Schema createAggregatesSchema() {
+    database.dropSchemaIfExists(SCHEMA_NAME_AGGREGATES);
+    Schema schema = database.createSchema(SCHEMA_NAME_AGGREGATES);
     schema.create(table("Instruments").setTableType(TableType.ONTOLOGIES));
     schema.getTable("Instruments").insert(row(NAME, "BP"), row(NAME, "BMI"));
     schema.create(
@@ -431,14 +439,15 @@ class TestGraphqlCube {
             row("id", "N2", "participant", "P1"),
             row("id", "N3", "participant", "P1"),
             row("id", "N4", "participant", "P2"));
-    return database.getSchema(SCHEMA_NAME_MEASURES);
+    return database.getSchema(SCHEMA_NAME_AGGREGATES);
   }
 
   @Test
-  void measuresOnlyNodes_doNotSplitGroupsAndEachNodeAggregatesAtItsOwnGrain() throws IOException {
+  void linkedTablesWithOnlyAggregates_doNotSplitGroupsAndEachAggregatesItsOwnRows()
+      throws IOException {
     JsonNode groups =
         execute(
-                measuresGraphql,
+                aggregatesGraphql,
                 "{Participants_cube{_count _sum{weight big} _avg{weight}"
                     + " records{_count _sum{score} _avg{score}} notes{_count}}}")
             .get("Participants_cube");
@@ -459,7 +468,7 @@ class TestGraphqlCube {
   void valueCountsOncePerRowNotOncePerDistinctValue() throws IOException {
     JsonNode groups =
         execute(
-                measuresGraphql,
+                aggregatesGraphql,
                 "{Participants_cube{_count _sum{weight} _avg{weight}"
                     + " records{instrument{name} _count _sum{score}}}}")
             .get("Participants_cube");
@@ -480,10 +489,11 @@ class TestGraphqlCube {
   }
 
   @Test
-  void measuresOnlyNodeUnderRootWithoutMembers_hasZeroCountAndNullMeasures() throws IOException {
+  void aListWithOnlyAggregates_withoutListRows_hasZeroCountAndNullForTheOthers()
+      throws IOException {
     JsonNode groups =
         execute(
-                measuresGraphql,
+                aggregatesGraphql,
                 "{Participants_cube(filter:{id:{equals:\"P3\"}}){_count"
                     + " records{_count _sum{score} _avg{score}}}}")
             .get("Participants_cube");
@@ -495,9 +505,9 @@ class TestGraphqlCube {
   }
 
   @Test
-  void measureOnRefNode_countsEachReferencedRowOnce() throws IOException {
+  void aggregateOnARefTable_countsEachReferencedRowOnce() throws IOException {
     JsonNode groups =
-        execute(measuresGraphql, "{Records_cube{instrument{name} participant{_sum{weight}}}}")
+        execute(aggregatesGraphql, "{Records_cube{instrument{name} participant{_sum{weight}}}}")
             .get("Records_cube");
     assertEquals(2, groups.size());
     assertEquals("BMI", groups.get(0).at("/instrument/name").asText());
@@ -527,7 +537,7 @@ class TestGraphqlCube {
             column("id").setPkey(),
             column(longName("linktwo", 63)).setType(REF).setRefTable(longName("Leaf", 31))),
         table(
-            longName("Root", 31),
+            longName("Base", 31),
             column("id").setPkey(),
             column(longName("linkone", 63)).setType(REF).setRefTable(longName("Mid", 31))));
     schema
@@ -546,7 +556,7 @@ class TestGraphqlCube {
             row("id", "m1", longName("linktwo", 63), "l1"),
             row("id", "m2", longName("linktwo", 63), "l2"));
     schema
-        .getTable(longName("Root", 31))
+        .getTable(longName("Base", 31))
         .insert(
             row("id", "r1", longName("linkone", 63), "m1"),
             row("id", "r2", longName("linkone", 63), "m2"),
@@ -736,7 +746,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void patientsPerSampleType_countsEachRootAndEachSampleOncePerGroup() throws IOException {
+  void patientsPerSampleType_countsEachPatientAndEachSampleOncePerGroup() throws IOException {
     JsonNode groups =
         execute(patientsGraphql, "{Patients_cube{_count samples{type{name} _count}}}")
             .get(CUBE_PATIENTS);
@@ -751,8 +761,8 @@ class TestGraphqlCube {
     assertEquals(1, execute(patientsGraphql, "{Patients_cube{_count}}").get(CUBE_PATIENTS).size());
   }
 
-  private static void assertGroup(JsonNode group, int roots, String type, int samples) {
-    assertEquals(roots, group.get(COUNT).asInt());
+  private static void assertGroup(JsonNode group, int patients, String type, int samples) {
+    assertEquals(patients, group.get(COUNT).asInt());
     assertEquals(type, group.at("/samples/type/name").asText());
     assertEquals(samples, group.at("/samples/_count").asInt());
   }
@@ -776,7 +786,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void nestedOrderbyAndSearch_orderGroupsAndSelectRoots() throws IOException {
+  void nestedOrderbyAndSearch_orderGroupsAndSelectBaseRows() throws IOException {
     JsonNode groups =
         execute(
                 patientsGraphql,
@@ -792,7 +802,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void filterThroughRefToRefArrayWithTwoValues_countsEachRootOnce() throws IOException {
+  void filterThroughRefToRefArrayWithTwoValues_countsEachBaseRowOnce() throws IOException {
     JsonNode result =
         execute(
             patientsGraphql,
@@ -812,7 +822,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aText_groupsAtTheRoot_andIsALabelOfALinkedRow() throws IOException {
+  void aText_groupsAtTheBaseTable_andIsALabelOfALinkedRow() throws IOException {
     assertEquals(
         2,
         execute(dimsGraphql, "{Countries_cube{_count name}}")
@@ -852,7 +862,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void noMembersAndMemberWithoutValue_areDifferentGroups() throws IOException {
+  void noListRowsAndAListRowWithoutValue_areDifferentGroups() throws IOException {
     JsonNode groups =
         execute(dimsGraphql, "{Authors_cube{_count books{kind{name}}}}").get(AUTHORS_CUBE);
     assertEquals(3, groups.size());
@@ -1107,7 +1117,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void countedRefNodeWithoutDimensions_countsDistinctReferencedRows() throws IOException {
+  void countedRefTableWithoutDimensions_countsDistinctReferencedRows() throws IOException {
     JsonNode samples =
         execute(patientsGraphql, "{Samples_cube{_count patient{_count}}}").get("Samples_cube");
     assertEquals(1, samples.size());
@@ -1125,13 +1135,13 @@ class TestGraphqlCube {
     String query =
         "{%s_cube{_count %s{%s{%s{%s %s}}}}}"
             .formatted(
-                longName("Root", 31),
+                longName("Base", 31),
                 longName("linkone", 63),
                 longName("linktwo", 63),
                 longName("linkthree", 63),
                 longName("enumone", 63),
                 longName("enumtwo", 63));
-    JsonNode groups = execute(longNamesGraphql, query).get(longName("Root", 31) + "_cube");
+    JsonNode groups = execute(longNamesGraphql, query).get(longName("Base", 31) + "_cube");
     assertEquals(2, groups.size());
     assertEquals(2, groups.at("/0/_count").asInt());
     assertEquals(1, groups.at("/1/_count").asInt());
@@ -1201,9 +1211,9 @@ class TestGraphqlCube {
   @Test
   void crossSchemaLinkWithOnlyCountInTheLinkedSchema_offersNoKeyAndNoLabel() throws IOException {
     Schema linked = database.getSchema(SCHEMA_NAME_CROSS_1);
-    Schema root = database.getSchema(SCHEMA_NAME_CROSS_2);
+    Schema base = database.getSchema(SCHEMA_NAME_CROSS_2);
     linked.addMember(new Username(CROSS_USER), "Count");
-    root.addMember(new Username(CROSS_USER), "Viewer");
+    base.addMember(new Username(CROSS_USER), "Viewer");
     try {
       database.setActiveUser(new Username(CROSS_USER));
       GraphqlExecutor user = new GraphqlExecutor(database.getSchema(SCHEMA_NAME_CROSS_2));
@@ -1245,13 +1255,13 @@ class TestGraphqlCube {
   }
 
   @Test
-  void tableLevelSelectOnRootOnly_hidesLinkToTableWithoutSelect() throws IOException {
+  void tableLevelSelectOnTheBaseTableOnly_hidesLinkToTableWithoutSelect() throws IOException {
     Schema schema = database.getSchema(SCHEMA_NAME);
-    schema.createRole(ROOT_ONLY_ROLE);
-    schema.grant(ROOT_ONLY_ROLE, new TablePermission(PATIENTS).select(true));
-    schema.addMember(new Username(ROOT_READER), ROOT_ONLY_ROLE);
+    schema.createRole(BASE_TABLE_ONLY_ROLE);
+    schema.grant(BASE_TABLE_ONLY_ROLE, new TablePermission(PATIENTS).select(true));
+    schema.addMember(new Username(BASE_TABLE_READER), BASE_TABLE_ONLY_ROLE);
     try {
-      database.setActiveUser(new Username(ROOT_READER));
+      database.setActiveUser(new Username(BASE_TABLE_READER));
       GraphqlExecutor reader = new GraphqlExecutor(database.getSchema(SCHEMA_NAME));
       List<String> fields = fieldNames(reader, CUBE_PATIENTS);
       assertTrue(fields.contains(COUNT));
@@ -1639,7 +1649,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void viewerRole_groupsRootsByAValueOfAPlainRefNodeWithExactCounts() throws IOException {
+  void viewerRole_groupsBaseRowsByAValueOfALinkedTableWithExactCounts() throws IOException {
     asUser(
         USER_VIEWER,
         graphql -> {
@@ -1703,23 +1713,23 @@ class TestGraphqlCube {
 
   @Test
   void searchInAFilter_needsViewerOnTheTableItSearches() throws IOException {
-    String root = "{Animals_cube(filter:{_search:\"name-cat1\"}){_count}}";
+    String base = "{Animals_cube(filter:{_search:\"name-cat1\"}){_count}}";
     String linked = "{Animals_cube(filter:{visits:{_search:\"reason-cat1\"}}){_count}}";
     String list = "{Animals_cube{visits(filter:{_search:\"reason-cat1\"}){_count}}}";
     asUser(
         USER_VIEWER,
         graphql -> {
-          assertEquals(1, execute(graphql, root).at("/Animals_cube/0/_count").asInt());
+          assertEquals(1, execute(graphql, base).at("/Animals_cube/0/_count").asInt());
           assertFalse(isNothing(execute(graphql, linked).at("/Animals_cube/0/_count")));
           assertFalse(isNothing(execute(graphql, list).at("/Animals_cube/0/visits/_count")));
         });
     asUser(
         USER_COUNT_ANIMALS,
         graphql -> {
-          assertEquals(1, execute(graphql, root).at("/Animals_cube/0/_count").asInt());
+          assertEquals(1, execute(graphql, base).at("/Animals_cube/0/_count").asInt());
           assertRefused(graphql, linked, list);
         });
-    asUser(USER_COUNT, graphql -> assertRefused(graphql, root, linked));
+    asUser(USER_COUNT, graphql -> assertRefused(graphql, base, linked));
   }
 
   @Test
@@ -1823,7 +1833,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void isNullOnAList_selectsTheRootsWithoutMembers() throws IOException {
+  void isNullOnAList_selectsTheBaseRowsWithoutListRows() throws IOException {
     asUser(
         USER_VIEWER,
         graphql -> {
@@ -1924,7 +1934,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void isNullOnABinnedColumn_selectsRoots() throws IOException {
+  void isNullOnABinnedColumn_selectsBaseRows() throws IOException {
     asUser(
         USER_VIEWER,
         graphql -> {
@@ -2275,7 +2285,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aSubtreeOperator_worksInANodeFilterAtCount() throws IOException {
+  void aSubtreeOperator_worksInALinkedTableFilterAtCount() throws IOException {
     asOneUser(
         ONE_COUNT,
         graphql -> {
@@ -2531,10 +2541,10 @@ class TestGraphqlCube {
     return result;
   }
 
-  private static void assertRootsAndMembers(
-      Map<String, JsonNode> groups, String key, int roots, String node, int members) {
-    assertEquals(roots, groups.get(key).get(COUNT).asInt(), key);
-    assertEquals(members, groups.get(key).at("/" + node + "/_count").asInt(), key);
+  private static void assertBaseRowsAndListRows(
+      Map<String, JsonNode> groups, String key, int baseRows, String list, int listRows) {
+    assertEquals(baseRows, groups.get(key).get(COUNT).asInt(), key);
+    assertEquals(listRows, groups.get(key).at("/" + list + "/_count").asInt(), key);
   }
 
   @Test
@@ -2556,9 +2566,9 @@ class TestGraphqlCube {
             "other/BMI",
             "other/BP"),
         groups.keySet().stream().sorted().toList());
-    assertRootsAndMembers(groups, "male/BMI", 7, "records", 7);
-    assertRootsAndMembers(groups, "male/waist", 5, "records", 5);
-    assertRootsAndMembers(groups, "other/BP", 3, "records", 3);
+    assertBaseRowsAndListRows(groups, "male/BMI", 7, "records", 7);
+    assertBaseRowsAndListRows(groups, "male/waist", 5, "records", 5);
+    assertBaseRowsAndListRows(groups, "other/BP", 3, "records", 3);
   }
 
   @Test
@@ -2579,8 +2589,8 @@ class TestGraphqlCube {
                   "/records/event/name",
                   "/records/instrument/name");
           assertEquals(List.of("1a/BP", "2a/BMI"), groups.keySet().stream().sorted().toList());
-          assertRootsAndMembers(groups, "1a/BP", 24, "records", 24);
-          assertRootsAndMembers(groups, "2a/BMI", 12, "records", 12);
+          assertBaseRowsAndListRows(groups, "1a/BP", 24, "records", 24);
+          assertBaseRowsAndListRows(groups, "2a/BMI", 12, "records", 12);
         });
   }
 
@@ -2598,8 +2608,8 @@ class TestGraphqlCube {
                       .get(CUBE_PATIENTS),
                   "/excerpts/topography/name");
           assertEquals(List.of("colon", "skin"), groups.keySet().stream().sorted().toList());
-          assertRootsAndMembers(groups, "colon", 30, "excerpts", 45);
-          assertRootsAndMembers(groups, "skin", 24, "excerpts", 24);
+          assertBaseRowsAndListRows(groups, "colon", 30, "excerpts", 45);
+          assertBaseRowsAndListRows(groups, "skin", 24, "excerpts", 24);
         });
   }
 

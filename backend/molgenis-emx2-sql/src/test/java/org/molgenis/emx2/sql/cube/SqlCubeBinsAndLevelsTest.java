@@ -97,7 +97,7 @@ class SqlCubeBinsAndLevelsTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"NaN", "1,Infinity", "1,1e400"})
-  void aBoundaryThatIsNotAFiniteNumber_isRefusedWhenTheColumnIsSaved(String groupBreaks) {
+  void aBreakThatIsNotAFiniteNumber_isRefusedWhenTheColumnIsSaved(String groupBreaks) {
     TableMetadata patients = schema.getTable(PATIENTS).getMetadata();
     Column weight = column("weight").setType(DECIMAL).setGroupBreaks(groupBreaks.split(","));
     MolgenisException exception = assertThrows(MolgenisException.class, () -> patients.add(weight));
