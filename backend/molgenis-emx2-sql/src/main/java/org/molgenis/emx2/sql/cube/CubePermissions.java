@@ -2,6 +2,8 @@ package org.molgenis.emx2.sql.cube;
 
 import static org.molgenis.emx2.Constants.TEXT_SEARCH_COLUMN_NAME;
 
+import java.util.ArrayList;
+import java.util.List;
 import javax.annotation.Nullable;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
@@ -40,6 +42,10 @@ public final class CubePermissions {
     return schema != null && PermissionEvaluator.canView(schema, table);
   }
 
+  public static boolean canSearch(TableMetadata table) {
+    return getRefusalToSearch(table) == null;
+  }
+
   static boolean isRowLevelRestricted(TableMetadata table) {
     Schema schema = schemaOf(table);
     return schema == null || PermissionEvaluator.isRowLevelRestricted(schema, table);
@@ -47,11 +53,11 @@ public final class CubePermissions {
 
   public static boolean canSelect(TableMetadata table, boolean isBase, Column column) {
     CubeFieldType type = CubeFieldType.of(table, isBase, column);
-    return type != CubeFieldType.NONE && getRefusalToSelect(isBase, column, type) == null;
+    return type != CubeFieldType.NONE && getRefusalToSelect(table, column, type) == null;
   }
 
   static void checkSelectPermitted(TableMetadata table, boolean isBase, Column column) {
-    throwIfRefused(getRefusalToSelect(isBase, column, CubeFieldType.of(table, isBase, column)));
+    throwIfRefused(getRefusalToSelect(table, column, CubeFieldType.of(table, isBase, column)));
   }
 
   static void checkUsePermitted(TableMetadata table) {
@@ -61,6 +67,14 @@ public final class CubePermissions {
   static void checkCountPermitted(TableMetadata table) {
     throwIfRefused(
         canCount(table) ? null : "A count needs RANGE on table '" + table.getTableName() + "'");
+  }
+
+  static void checkExactCountPermitted(TableMetadata table) {
+    throwIfRefused(
+        hasRoundedCounts(table)
+            ? "A sum, average, minimum or maximum needs COUNT on table '%s', which the cube uses"
+                .formatted(table.getTableName())
+            : null);
   }
 
   static void checkViewPermitted(TableMetadata table) {
@@ -86,55 +100,61 @@ public final class CubePermissions {
     return canView(table) ? null : "A cube needs VIEWER on table '" + table.getTableName() + "'";
   }
 
-  @Nullable
-  private static String getRefusalToSelect(boolean isBase, Column column, CubeFieldType type) {
-    boolean needsNoViewer =
-        isEnumOrBoolean(column) || (type == CubeFieldType.BIN && column.getGroupBreaks() != null);
-    if (type == CubeFieldType.LINK) {
-      return getRefusalToFollow(isBase, column);
-    }
-    return isBase && needsNoViewer
-        ? getRefusalToUse(column.getTable())
-        : getRefusalToView(column.getTable());
-  }
-
   /**
-   * Following a link needs Viewer on the table that holds it, and Exists on the table it points to.
-   * From the base table, Exists is enough with Viewer on the table that the link points to.
+   * The same for each table: the base table, and a linked table at any depth. A label groups by the
+   * key of its row, so it needs Viewer also when it is an enum.
    */
   @Nullable
-  private static String getRefusalToFollow(boolean isFromBase, Column link) {
-    if (link.isOntology()) {
-      return getRefusalToUse(link.getTable());
+  private static String getRefusalToSelect(TableMetadata table, Column column, CubeFieldType type) {
+    if (type == CubeFieldType.LINK) {
+      String refusal = getRefusalToUse(column.getTable());
+      return refusal != null ? refusal : getRefusalToUse(column.getRefTable());
     }
-    if (canView(link.getTable())) {
-      return getRefusalToUse(link.getRefTable());
-    }
-    if (isFromBase && canUse(link.getTable())) {
-      return getRefusalToView(link.getRefTable());
-    }
-    return getRefusalToView(link.getTable());
+    boolean needsNoViewer =
+        (type == CubeFieldType.VALUE && isEnumOrBoolean(column))
+            || (type == CubeFieldType.BIN && column.getGroupBreaks() != null);
+    return needsNoViewer
+        ? getRefusalToUse(column.getTable())
+        : getRefusalToViewColumn(table, column);
   }
 
-  static void checkFilterPermitted(TableMetadata table, boolean isBase, Filter filter) {
+  /** Every role may view an ontology, but not the data table that inherits its columns. */
+  @Nullable
+  private static String getRefusalToViewColumn(TableMetadata table, Column column) {
+    String refusal = getRefusalToView(column.getTable());
+    return refusal != null ? refusal : getRefusalToView(table);
+  }
+
+  static void checkViewPermitted(TableMetadata table, Column column) {
+    throwIfRefused(getRefusalToViewColumn(table, column));
+  }
+
+  static void checkFilterPermitted(TableMetadata table, Filter filter) {
     for (Filter part : filter.getSubfilters()) {
-      if (part.getOperator() == Operator.AND || part.getOperator() == Operator.OR) {
-        checkFilterPermitted(table, isBase, part);
+      if (isGroup(part)) {
+        checkFilterPermitted(table, part);
       } else if (isColumnFilter(part)) {
-        checkFilterColumnPermitted(table, isBase, part);
+        checkFilterColumnPermitted(table, part);
       } else {
         checkSearchPermitted(table);
       }
     }
   }
 
-  /** A text search also reads the tables that this table inherits from. */
   static void checkSearchPermitted(TableMetadata table) {
-    for (TableMetadata searched = table;
-        searched != null;
-        searched = searched.getInheritedTable()) {
-      checkViewPermitted(searched);
-    }
+    throwIfRefused(getRefusalToSearch(table));
+  }
+
+  /** A text search also reads the tables that this table inherits from. */
+  @Nullable
+  private static String getRefusalToSearch(TableMetadata table) {
+    String refusal = getRefusalToView(table);
+    TableMetadata inherited = table.getInheritedTable();
+    return refusal != null || inherited == null ? refusal : getRefusalToSearch(inherited);
+  }
+
+  private static boolean isGroup(Filter part) {
+    return part.getOperator() == Operator.AND || part.getOperator() == Operator.OR;
   }
 
   /**
@@ -151,7 +171,7 @@ public final class CubePermissions {
     return !isOperatorOnRow && !isTextSearch;
   }
 
-  private static void checkFilterColumnPermitted(TableMetadata table, boolean isBase, Filter part) {
+  private static void checkFilterColumnPermitted(TableMetadata table, Filter part) {
     Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
     if (column == null) {
       throw new MolgenisException(
@@ -164,22 +184,53 @@ public final class CubePermissions {
           "Filter '%s' of table '%s' cannot hold a nested filter. Only a link without an operator can"
               .formatted(part.getColumn(), table.getTableName()));
     }
-    if (!isBase) {
-      checkViewPermitted(column.getTable());
+    if (isNested) {
+      checkUsePermitted(column.getTable());
+      checkUsePermitted(column.getRefTable());
+      checkFilterPermitted(column.getRefTable(), part);
+      return;
     }
-    if (!canView(column.getTable())) {
+    if (column.isRefback() && part.getOperator() != Operator.IS_NULL) {
+      checkViewPermitted(column.getRefTable());
+    }
+    String refusal = getRefusalToViewColumn(table, column);
+    if (refusal != null) {
       checkUsePermitted(column.getTable());
       if (column.isReference()) {
         checkViewPermitted(column.getRefTable());
       } else if (!isEnumOrBoolean(column)) {
         throw new MolgenisException(
-            "A filter on column '%s' needs VIEWER on table '%s'"
-                .formatted(column.getName(), column.getTableName()));
+            "Filter '%s' is refused. %s".formatted(column.getName(), refusal));
       }
     }
-    if (isNested) {
-      checkFilterPermitted(column.getRefTable(), false, part);
+  }
+
+  /** The tables that a filter goes through, with the table that stores each inherited column. */
+  static List<TableMetadata> filterTables(TableMetadata table, Filter filter) {
+    List<TableMetadata> result = new ArrayList<>();
+    for (Filter part : filter.getSubfilters()) {
+      if (isGroup(part)) {
+        result.addAll(filterTables(table, part));
+      } else if (isColumnFilter(part)) {
+        Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
+        result.add(column.getTable());
+        if (!part.getSubfilters().isEmpty()) {
+          result.addAll(linkTables(column));
+          result.addAll(filterTables(column.getRefTable(), part));
+        } else if (column.isRefback() && canUse(column.getRefTable())) {
+          // without a role there, this filter works as in the row query, which gives the rows
+          result.addAll(linkTables(column));
+        }
+      }
     }
+    return result;
+  }
+
+  /** The tables that a link reads. The table that a refback points to can inherit the column. */
+  static List<TableMetadata> linkTables(Column link) {
+    TableMetadata storesLink =
+        link.isRefback() ? link.getRefBackColumn().getTable() : link.getTable();
+    return List.of(link.getTable(), storesLink, link.getRefTable());
   }
 
   static boolean isEnumOrBoolean(Column column) {

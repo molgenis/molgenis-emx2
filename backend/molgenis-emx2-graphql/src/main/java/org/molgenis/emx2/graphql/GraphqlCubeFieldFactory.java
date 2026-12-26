@@ -8,6 +8,7 @@ import static org.molgenis.emx2.graphql.GraphqlConstants.OFFSET;
 import static org.molgenis.emx2.graphql.GraphqlConstants.ORDERBY;
 import static org.molgenis.emx2.graphql.GraphqlConstants.SEARCH;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canCount;
+import static org.molgenis.emx2.sql.cube.CubePermissions.canSearch;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canSelect;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canUse;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canView;
@@ -90,7 +91,7 @@ class GraphqlCubeFieldFactory {
             .argument(argument(LIMIT, Scalars.GraphQLInt))
             .argument(argument(OFFSET, Scalars.GraphQLInt))
             .argument(argument(TIMEOUT, Scalars.GraphQLInt));
-    if (canView(table)) {
+    if (canSearch(table)) {
       field.argument(argument(SEARCH, Scalars.GraphQLString));
     }
     return field.build();
@@ -120,7 +121,8 @@ class GraphqlCubeFieldFactory {
       GraphQLObjectType.Builder type, String typeName, TableMetadata table) {
     List<Column> numbers =
         table.getColumnsIncludingSubclasses().stream()
-            .filter(column -> column.getColumnType().isNumericType() && canView(column.getTable()))
+            .filter(column -> column.getColumnType().isNumericType())
+            .filter(column -> canView(table) && canView(column.getTable()))
             .toList();
     if (numbers.isEmpty()) {
       return;
@@ -195,10 +197,16 @@ class GraphqlCubeFieldFactory {
     return orderByTypes.get(name);
   }
 
-  /** A linked table without a count has no fields to order by, and GraphQL forbids such a type. */
+  /** GraphQL forbids a type without fields, so a linked table needs a field to order by. */
   private static boolean canOrderBy(TableMetadata table, boolean isBase, Column column) {
     return canSelect(table, isBase, column)
-        && (!column.isReference() || canCount(column.getRefTable()));
+        && (!column.isReference() || hasFieldToOrderBy(column.getRefTable()));
+  }
+
+  private static boolean hasFieldToOrderBy(TableMetadata linkedTable) {
+    return canCount(linkedTable)
+        || linkedTable.getColumnsIncludingSubclasses().stream()
+            .anyMatch(column -> !column.isReference() && canSelect(linkedTable, false, column));
   }
 
   private String typeName(TableMetadata table, boolean isBase) {

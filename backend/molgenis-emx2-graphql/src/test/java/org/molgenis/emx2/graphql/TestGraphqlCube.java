@@ -1210,14 +1210,14 @@ class TestGraphqlCube {
       assertTrue(fields.contains("parent"));
       String parentType = linkTypeName(user, "Child_cube", "parent");
       List<String> parentFields = dimensionFields(user, parentType);
-      assertEquals(List.of(), parentFields);
+      assertEquals(List.of("mg_draft"), parentFields);
     } finally {
       database.becomeAdmin();
     }
   }
 
   @Test
-  void crossSchemaLinkWithOnlyExistsInTheLinkedSchema_offersOnlyExists_andNothingToOrderBy()
+  void crossSchemaLinkWithOnlyExistsInTheLinkedSchema_offersNoCount_andOrdersByItsBooleans()
       throws IOException {
     database.getSchema(SCHEMA_NAME_CROSS_1).addMember(new Username(CROSS_USER), "Exists");
     database.getSchema(SCHEMA_NAME_CROSS_2).addMember(new Username(CROSS_USER), "Viewer");
@@ -1230,6 +1230,10 @@ class TestGraphqlCube {
                   .at("/Child_cube/0/parent/_exists")
                   .asBoolean());
           assertRefused(graphql, "{Child_cube{parent{_count}}}");
+          assertNotNull(
+              execute(
+                  graphql,
+                  "{Child_cube(orderby:[{parent:{mg_draft:ASC}}]){_exists parent{mg_draft}}}"));
           for (JsonNode type :
               execute(graphql, "{__schema{types{name kind inputFields{name}}}}")
                   .at("/__schema/types")) {
@@ -1656,14 +1660,14 @@ class TestGraphqlCube {
   }
 
   @Test
-  void countRole_offersNoLabelAndNoLinkToADataTable() throws IOException {
+  void countRole_offersALinkToADataTable_andNoLabel() throws IOException {
     asUser(
         USER_COUNT,
         graphql -> {
           List<String> visits = fieldNames(graphql, "Visits_cube");
           assertFalse(visits.contains("id"));
           assertFalse(visits.contains("reason"));
-          assertFalse(visits.contains("animal"));
+          assertTrue(visits.contains("animal"));
           assertRefused(
               graphql,
               "{Animals_cube{_count visits{reason}}}",
@@ -1672,19 +1676,20 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aRefToATableAtCount_offersItsOntologyColumnsOnly() throws IOException {
+  void aRefToATableAtCount_offersNoKeyAndNoLabel() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
           String animal = linkTypeName(graphql, "Visits_cube", "animal");
-          assertEquals(List.of(DIAGNOSIS), dimensionFields(graphql, animal));
+          assertEquals(
+              List.of(KIND, AGE, HERD_COUNT, DIAGNOSIS, "visits", "mg_draft"),
+              dimensionFields(graphql, animal));
           assertTrue(fieldNames(graphql, animal).contains(COUNT));
           assertFalse(fieldNames(graphql, animal).contains(SUM));
           assertRefused(
               graphql,
               "{Visits_cube{_count animal{id name}}}",
-              "{Visits_cube{_count animal{nickname}}}",
-              "{Visits_cube{_count animal{kind}}}");
+              "{Visits_cube{_count animal{nickname}}}");
           JsonNode groups =
               execute(graphql, "{Visits_cube{_count animal{diagnosis{name}}}}").get("Visits_cube");
           assertEquals(2, groups.size());
@@ -1721,17 +1726,19 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aRefbackToATableAtCount_offersItsCountsOnly() throws IOException {
+  void aRefbackToATableAtCount_offersItsCountsAndEnums_andNoKey() throws IOException {
     asUser(
         USER_COUNT_ANIMALS,
         graphql -> {
           assertEquals(
-              List.of(), dimensionFields(graphql, linkTypeName(graphql, ANIMALS_CUBE, "visits")));
+              List.of("animal", URGENCY, "mg_draft"),
+              dimensionFields(graphql, linkTypeName(graphql, ANIMALS_CUBE, "visits")));
           assertRefused(
-              graphql,
-              "{Animals_cube{visits{id _exists}}}",
-              "{Animals_cube{visits{urgency}}}",
-              "{Animals_cube{visits{animal{name}}}}");
+              graphql, "{Animals_cube{visits{id _exists}}}", "{Animals_cube{visits{reason}}}");
+          JsonNode byUrgency =
+              execute(graphql, "{Animals_cube{_count visits{urgency}}}").get(ANIMALS_CUBE);
+          assertEquals(3, byUrgency.size());
+          assertEquals(18, byUrgency.at("/0/_count").asInt());
           JsonNode total =
               execute(graphql, "{Animals_cube{_count visits{_count}}}").get(ANIMALS_CUBE);
           assertEquals(1, total.size());
@@ -1741,13 +1748,13 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aRefArrayToATableAtCount_offersItsOntologyColumnsOnly() throws IOException {
+  void aRefArrayToATableAtCount_offersNoKeyAndNoLabel() throws IOException {
     asUser(
         USER_COUNT_ROUNDS,
         graphql -> {
           List<String> animals =
               dimensionFields(graphql, linkTypeName(graphql, "Rounds_cube", "animals"));
-          assertEquals(List.of(DIAGNOSIS), animals);
+          assertEquals(List.of(KIND, AGE, HERD_COUNT, DIAGNOSIS, "visits", "mg_draft"), animals);
           assertRefused(
               graphql,
               "{Rounds_cube{animals{id name}}}",
@@ -1802,7 +1809,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aFilterOnATableAtCount_isRefused_alsoOnItsEnum() throws IOException {
+  void aFilterOnATableAtCount_takesItsEnum_andNotItsKey() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
@@ -1810,8 +1817,12 @@ class TestGraphqlCube {
               graphql,
               "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){animal{id} _count}}",
               "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}",
-              "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){_count}}",
               "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}");
+          assertEquals(
+              6,
+              execute(graphql, "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){_count}}")
+                  .at("/Visits_cube/0/_count")
+                  .asInt());
           assertEquals(
               2,
               execute(graphql, "{Visits_cube(filter:{reason:{like:\"reason-cat1\"}}){_count}}")
@@ -1893,9 +1904,11 @@ class TestGraphqlCube {
       database.setActiveUser(new Username(USER_KEYS));
       GraphqlExecutor graphql = new GraphqlExecutor(database.getSchema(SCHEMA_NAME_KEYS));
       assertEquals(
-          List.of(), dimensionFields(graphql, linkTypeName(graphql, "Things_cube", "chip")));
+          List.of("mg_draft"),
+          dimensionFields(graphql, linkTypeName(graphql, "Things_cube", "chip")));
       assertEquals(
-          List.of(), dimensionFields(graphql, linkTypeName(graphql, "Pets_cube", "owner")));
+          List.of("mg_draft"),
+          dimensionFields(graphql, linkTypeName(graphql, "Pets_cube", "owner")));
       assertRefused(graphql, "{Things_cube{chip{code}}}", "{Pets_cube{owner{ownerId fullName}}}");
     } finally {
       database.becomeAdmin();
@@ -2111,20 +2124,23 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aLinkToATableAtCount_offersNoColumnWhateverItsType() throws IOException {
+  void aLinkToATableAtCount_offersNoKeyWhateverItsType() throws IOException {
     asOneUser(
         ONE_COUNT_THINGS,
         graphql -> {
-          for (String link : List.of("day", "size", "code", "beast")) {
+          for (String link : List.of("day", "size", "code")) {
             assertEquals(
-                List.of(), dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, link)));
+                List.of("mg_draft"),
+                dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, link)));
           }
-          assertRefused(graphql, "{Things_cube(filter:{beast:{kind:{equals:\"cat\"}}}){_count}}");
+          assertEquals(
+              List.of(KIND, AGE, "neutered", "mg_draft"),
+              dimensionFields(graphql, linkTypeName(graphql, THINGS_CUBE, "beast")));
         });
   }
 
   @Test
-  void aColumnOfALinkedTable_needsViewerOnThatTable() throws IOException {
+  void aKeyOfALinkedTable_needsViewerOnThatTable() throws IOException {
     asOneUser(
         ONE_COUNT_VISITS,
         graphql -> {
@@ -2139,7 +2155,7 @@ class TestGraphqlCube {
         graphql -> {
           assertEquals(
               15, execute(graphql, "{Visits_cube{_count animal{id}}}").get("Visits_cube").size());
-          assertRefused(graphql, "{Visits_cube{_count animal{id} clinic{region}}}");
+          assertRefused(graphql, "{Visits_cube{_count animal{id} clinic{id}}}");
         });
     asOneUser(
         ONE_VIEWER_VISITS_CLINICS,
@@ -2317,11 +2333,12 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aLinkOutOfAnOntologyToADataTable_needsViewerForItsColumns() throws IOException {
+  void aLinkOutOfAnOntologyToADataTable_needsViewerForItsTexts() throws IOException {
     asOnto(
         graphql -> {
           assertNotNull(execute(graphql, "{Things_cube{_exists term{name label}}}"));
-          assertRefused(graphql, "{Things_cube{_exists term{name owner{grade}}}}");
+          assertNotNull(execute(graphql, "{Things_cube{_exists term{name owner{grade}}}}"));
+          assertRefused(graphql, "{Things_cube{_exists term{name owner{secret}}}}");
         });
   }
 
@@ -2339,7 +2356,16 @@ class TestGraphqlCube {
 
   @Test
   void aDataSubclassOfAnOntology_offersItsKeyOnlyWhereYouCanViewIt() throws IOException {
-    asOnto(graphql -> assertRefused(graphql, "{Things_cube{_exists rare{name}}}"));
+    asOnto(
+        graphql -> {
+          assertRefused(
+              graphql,
+              "{Things_cube{_exists rare{name}}}",
+              "{Things_cube(filter:{rare:{name:{equals:\"rare1\"}}}){_exists}}",
+              "{RareTerm_cube{_exists name}}",
+              "{RareTerm_cube{_sum{order}}}");
+          assertNotNull(execute(graphql, "{RareTerm_cube{_exists}}"));
+        });
   }
 
   @Test
@@ -2738,7 +2764,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void catalogueShaped_viewerGroupsWomenByProtocolAndEvent_andBySubpopulation() throws IOException {
+  void catalogueShaped_groupsWomenByProtocolAndEvent_andBySubpopulation() throws IOException {
     String grid = "{protocol{name} collectionEvent{name}}";
     String[] paths = {"/records/protocol/name", "/records/collectionEvent/name"};
     asUser(
@@ -2758,9 +2784,9 @@ class TestGraphqlCube {
         SCHEMA_NAME_CATALOGUE,
         USER_CATALOGUE_CLOSED,
         graphql ->
-            assertThrows(
-                MolgenisException.class,
-                () -> participantsPer(graphql, "(filter:" + FEMALE + ")", grid, paths)));
+            assertEquals(
+                Map.of("pregnancy/T2", 20, "respiratory/T1", 20, "respiratory/T2", 10),
+                participantsPer(graphql, "(filter:" + FEMALE + ")", grid, paths)));
   }
 
   @Test
@@ -2787,7 +2813,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void catalogueShaped_countsTheWomenWithAllCellsOfACart_atViewerOnly() throws IOException {
+  void catalogueShaped_countsTheWomenWithAllCellsOfACart_alsoAtCount() throws IOException {
     String cart =
         "(filter:{_and:["
             + FEMALE
@@ -2795,23 +2821,21 @@ class TestGraphqlCube {
             + "protocol:{variables:{name:{equals:\"gestation\"}}}}},"
             + "{records:{collectionEvent:{name:{equals:\"T1\"}},"
             + "protocol:{variables:{name:{equals:\"wheeze\"}}}}}]})";
-    asUser(
-        SCHEMA_NAME_CATALOGUE,
-        USER_CATALOGUE,
-        graphql ->
-            assertEquals(
-                10,
-                execute(graphql, "{Participants_cube" + cart + "{_count}}")
-                    .at("/Participants_cube/0/_count")
-                    .asInt()));
+    for (String user : List.of(USER_CATALOGUE, USER_CATALOGUE_CLOSED)) {
+      asUser(
+          SCHEMA_NAME_CATALOGUE,
+          user,
+          graphql ->
+              assertEquals(
+                  10,
+                  execute(graphql, "{Participants_cube" + cart + "{_count}}")
+                      .at("/Participants_cube/0/_count")
+                      .asInt()));
+    }
     asUser(
         SCHEMA_NAME_CATALOGUE,
         USER_CATALOGUE_CLOSED,
-        graphql ->
-            assertRefused(
-                graphql,
-                "{Participants_cube" + cart + "{_count}}",
-                "{Participants_cube{_count records{participant{id}}}}"));
+        graphql -> assertRefused(graphql, "{Participants_cube{_count records{participant{id}}}}"));
   }
 
   private static boolean isNothing(JsonNode node) {

@@ -651,15 +651,15 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void aFilterOnARefAtCount_needsViewerOnTheTargetTable() {
+  void aFilterOnARefAtCount_needsViewerOnTheTargetTable_exceptThroughItsEnum() {
     for (Filter filter :
         List.of(
-            f("friend", Operator.IS_NULL, false),
-            f("friend", f("region", Operator.EQUALS, "n")),
-            f("friend", f("code", Operator.EQUALS, "p1")))) {
+            f("friend", Operator.IS_NULL, false), f("friend", f("code", Operator.EQUALS, "p1")))) {
       assertTrue(thingsAs(COUNT_PEERS_USER, filter).contains("\"_count\":1"));
       assertTrue(thingsAs(COUNTER, filter).startsWith(REFUSED));
     }
+    Filter onAnEnum = f("friend", f("region", Operator.EQUALS, "n"));
+    assertTrue(thingsAs(COUNTER, onAnEnum).contains("\"_count\":1"));
   }
 
   @Test
@@ -723,14 +723,17 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void aLinkToATableAtCount_offersItsCountsAndNoLabelDimensionOrSum() {
+  void aLinkToATableAtCount_offersItsCountsAndEnums_andNoLabelOrSum() {
     for (String aggregate : List.of(COUNT, EXISTS_FIELD, "_range")) {
       String json =
           jsonAs(COUNT_THINGS_USER, OPS, "Things", q -> q.select(s("friend", s(aggregate))));
       assertFalse(json.startsWith(REFUSED), json);
     }
     assertCubeAndGroupBy(false, COUNT_THINGS_USER, s("friend", s("code")));
-    assertCubeAndGroupBy(false, COUNT_THINGS_USER, s("friend", s("region")));
+    SelectColumn anEnum = s("friend", s("region"));
+    assertEquals(
+        jsonAs(VIEWER_USER, OPS, "Things", q -> q.select(s(COUNT), anEnum)),
+        jsonAs(COUNT_THINGS_USER, OPS, "Things", q -> q.select(s(COUNT), anEnum)));
     String sum =
         jsonAs(
             COUNT_THINGS_USER,

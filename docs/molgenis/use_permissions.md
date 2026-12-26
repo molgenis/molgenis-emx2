@@ -45,7 +45,7 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | `Pet_cube { _count, _range }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_cube { _min, _max, _avg, _sum }` | – | – | – | – | – | ✓ |
 | Group a cube by an ontology, an enum, a boolean or a column with `groupBreaks`: `Pet_cube { _exists, tags { name } }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Group a cube by a column of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | ✓ |
+| Group a cube by a text or label of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | ✓ |
 | Group a cube by any other column, such as a text, or a date per year | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -75,14 +75,21 @@ Notes:
   `_count` rounded up to tens. A small group then cannot be found by subtracting the other groups from an exact total.
   `orderby` sorts by the number that the user sees.
 * In a cube, **exists** groups and filters as **count** does. It sees which groups exist, and no count.
-* A cube checks each table on its own, with your role in the schema of that table. A label, a
-  dimension, a sum, an average, a minimum, a maximum or a search of a linked table needs **viewer** on that table and on
-  each linked table on its path. An ontology column of a linked table needs only **exists** there. A count of the
-  rows of a linked table needs **range** there.
-* A filter on a cube checks your role on the table that holds the filtered column. If you have
-  a role from **exists** to **count** there, and not **viewer**, a filter on a ref, ref_array or refback also needs **viewer** on
-  the table it points to. A filter on a column of a linked table always needs **viewer** on that linked table, and a text
-  search needs it on the table it searches. A filter that your role does not allow returns an error.
+* A cube checks each table on its own, with your role in the schema of that table. The rules are the same for the
+  table you count and for a linked table. With a role from **exists** to **count** on a table you can follow its links, group by its enums, booleans
+  and columns with `groupBreaks`, and filter on its enums and booleans. Any other column, such as a text, a label, a key or a date per year, needs
+  **viewer** on its own table. The tables on the path to it do not. For example, with **count** on `Order` and `Pet` and
+  **viewer** on `Category`, you can count orders per name of the category of their pet.
+* A column that a table inherits also needs your role on the table that stores it. Such a text or key needs **viewer** on both tables,
+  because it shows which rows are in the table that inherits.
+* The weakest role decides how you see a count. It looks at the table that is counted, the path to it, and each table that a
+  group or a filter uses. If you have **aggregator** or **range** on one of them, the count is rounded up to tens. If you have **exists**
+  on one of them, the cube refuses the count and names the table.
+* A sum, an average, a minimum or a maximum needs **viewer** on its own table and on each linked table on the path to it. It
+  also needs **count** on the table you count and on each linked table that a group or a filter uses, because an exact sum per group can give away a rounded count.
+* A filter on a ref, ref_array or refback by its key needs **viewer** on the table it points to, if you do not have it on the table that holds the
+  column. A nested filter, such as `orders: { complete: { equals: true } }`, follows the rules for the column at its end. A text search
+  needs **viewer** on the table it searches. A filter that your role does not allow returns an error.
 * With **range** or **aggregator** you see counts rounded up to tens, but zero stays 0. With a filter that selects one row, a
   count of 0 or 10 tells whether that row matches, and so does `_exists`. Do not give a role from **exists** to **count** on
   small tables with data that must stay private.

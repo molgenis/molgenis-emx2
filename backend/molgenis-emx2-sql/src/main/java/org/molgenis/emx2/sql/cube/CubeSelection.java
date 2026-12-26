@@ -11,7 +11,6 @@ import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.MAX;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.MIN;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.RANGE;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.SUM;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkCountPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkFilterPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkSearchPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkSelectPermitted;
@@ -19,8 +18,10 @@ import static org.molgenis.emx2.sql.cube.CubePermissions.checkUsePermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewPermitted;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nullable;
 import org.jooq.Field;
 import org.jooq.Name;
@@ -46,7 +47,40 @@ class CubeSelection {
       checkSearchPermitted(table);
     }
     this.base = createSelectedTable(null, null, table, query.getSelect(), query.getFilter());
+    base.withAllLinkedTables().forEach(this::applyRoles);
     query.getOrderBy().forEach((path, order) -> orderBy.put(getOrderField(path), order));
+  }
+
+  /**
+   * The weakest role on the tables that a count depends on decides how the user sees it: the tables
+   * on the path to the count, and all tables that form groups.
+   */
+  private void applyRoles(CubeSelectedTable table) {
+    Set<TableMetadata> usedTables = new LinkedHashSet<>();
+    for (CubeSelectedTable used : base.withAllLinkedTables()) {
+      if (used.isOnPathTo(table) || used.hasDimensions()) {
+        usedTables.addAll(used.usedTables());
+      }
+    }
+    if (table.hasRowCount()) {
+      usedTables.forEach(CubePermissions::checkCountPermitted);
+    }
+    if (table.hasNumbers()) {
+      checkNumbersPermitted(table, usedTables);
+    }
+    if (usedTables.stream().anyMatch(CubePermissions::hasRoundedCounts)) {
+      table.roundRowCounts();
+    }
+  }
+
+  /** An exact sum per group of a table with rounded counts would give those counts away. */
+  private void checkNumbersPermitted(CubeSelectedTable table, Set<TableMetadata> usedTables) {
+    for (CubeSelectedTable linked = table;
+        !linked.isBase() && !linked.parent().isBase();
+        linked = linked.parent()) {
+      checkViewPermitted(linked.parent().metadata(), linked.parentLinkColumn());
+    }
+    usedTables.forEach(CubePermissions::checkExactCountPermitted);
   }
 
   CubeSelectedTable base() {
@@ -81,7 +115,7 @@ class CubeSelection {
       Filter filter) {
     checkUsePermitted(metadata);
     checkHasPrimaryKey(metadata);
-    checkFilterPermitted(metadata, parent == null, filter);
+    checkFilterPermitted(metadata, filter);
     Name alias = aliases.makeTableAlias(makePathName(parent, metadata, select));
     CubeSqlUnnestedArray unnestedArray =
         canUnnestWithoutCte(parent, parentLinkColumn, select, filter)
@@ -169,8 +203,8 @@ class CubeSelection {
   private CubeSelected createSelectedField(CubeSelectedTable table, SelectColumn select) {
     return switch (select.getColumn()) {
       case "_exists" -> table.rowCount(EXISTS);
-      case "_count" -> createSelectedCount(table, COUNT);
-      case "_range" -> createSelectedCount(table, RANGE);
+      case "_count" -> table.rowCount(COUNT);
+      case "_range" -> table.rowCount(RANGE);
       case "_sum" -> createSelectedColumnAggregate(table, SUM, select);
       case "_avg" -> createSelectedColumnAggregate(table, AVG, select);
       case "_min" -> createSelectedColumnAggregate(table, MIN, select);
@@ -179,18 +213,12 @@ class CubeSelection {
     };
   }
 
-  private CubeSelectedAggregate createSelectedCount(
-      CubeSelectedTable table, CubeAggregateFunction function) {
-    checkCountPermitted(table.metadata());
-    return table.rowCount(function);
-  }
-
   private CubeSelectedColumnAggregate createSelectedColumnAggregate(
       CubeSelectedTable table, CubeAggregateFunction function, SelectColumn select) {
     Map<String, CubeSelectedAggregate> result = new LinkedHashMap<>();
     for (SelectColumn selected : select.getSubselect()) {
       Column column = getColumn(table.metadata(), selected.getColumn());
-      checkViewPermitted(column.getTable());
+      checkViewPermitted(table.metadata(), column);
       if (!column.getColumnType().isNumericType()) {
         throw new MolgenisException(
             describe(column)

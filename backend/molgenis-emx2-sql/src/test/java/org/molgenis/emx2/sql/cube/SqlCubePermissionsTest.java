@@ -54,6 +54,9 @@ class SqlCubePermissionsTest {
   private static final String SEX = "sex";
   private static final String SITE = "site";
   private static final String REGION = "region";
+  private static final String VISITS_TABLE = "Visits";
+  private static final String VISITS = "visits";
+  private static final String URGENT = "urgent";
   private static final String VIEWER_ROLE = "Viewer";
   private static final String COUNT_ROLE = "Count";
   private static final String AGGREGATOR_ROLE = "Aggregator";
@@ -68,8 +71,12 @@ class SqlCubePermissionsTest {
     database.becomeAdmin();
     Schema schema = database.dropCreateSchema(SCHEMA_NAME);
     schema.create(
-        table(REGIONS, column(NAME).setPkey()),
-        table(SITES, column(NAME).setPkey(), column(REGION).setType(REF).setRefTable(REGIONS)),
+        table(REGIONS, column(NAME).setPkey(), column("area").setType(INT)),
+        table(
+            SITES,
+            column(NAME).setPkey(),
+            column("size").setType(INT),
+            column(REGION).setType(REF).setRefTable(REGIONS)),
         table(
             PATIENTS,
             column(ID).setPkey(),
@@ -80,16 +87,20 @@ class SqlCubePermissionsTest {
             column("height").setType(INT),
             column(SITE).setType(REF).setRefTable(SITES)),
         table(
-            "Visits",
+            VISITS_TABLE,
             column(ID).setPkey(),
-            column("urgent").setType(BOOL),
+            column(URGENT).setType(BOOL),
+            column("reason"),
+            column("day").setType(DATE),
+            column("minutes").setType(INT).setGroupBreaks("30"),
+            column("sites").setType(REF_ARRAY).setRefTable(SITES),
             column("patient").setType(REF).setRefTable(PATIENTS)));
     schema
         .getTable(PATIENTS)
         .getMetadata()
-        .add(column("visits").setType(REFBACK).setRefTable("Visits").setRefBack("patient"));
-    schema.getTable(REGIONS).insert(row(NAME, "north"));
-    schema.getTable(SITES).insert(row(NAME, "A", REGION, "north"), row(NAME, "B"));
+        .add(column(VISITS).setType(REFBACK).setRefTable(VISITS_TABLE).setRefBack("patient"));
+    schema.getTable(REGIONS).insert(row(NAME, "north", "area", 5));
+    schema.getTable(SITES).insert(row(NAME, "A", "size", 7, REGION, "north"), row(NAME, "B"));
     List<Row> patients = new ArrayList<>(List.of(row(ID, "x")));
     for (int i = 0; i < 12; i++) {
       patients.add(
@@ -100,20 +111,23 @@ class SqlCubePermissionsTest {
       patients.add(row(ID, "m" + i, SEX, "male", "alive", false, "age", 60, SITE, "B"));
     }
     schema.getTable(PATIENTS).insert(patients);
-    schema.getTable("Visits").insert(row(ID, "v1", "patient", "f0", "urgent", true));
+    schema
+        .getTable(VISITS_TABLE)
+        .insert(
+            row(ID, "v1", "patient", "f0", URGENT, true, "minutes", 40, "reason", "pain")
+                .setString("day", "2020-01-01")
+                .setString("sites", "A,B"));
     createRole(schema, SITES, SITES);
     createRole(schema, REGIONS, REGIONS);
     createRole(schema, SITES + REGIONS, SITES, REGIONS);
     createRole(schema, PATIENTS + REGIONS, PATIENTS, REGIONS);
-    for (String role : List.of(VIEWER_ROLE, COUNT_ROLE, AGGREGATOR_ROLE)) {
+    for (String role : List.of(VIEWER_ROLE, COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE)) {
       addMember(schema, role, role);
       addMember(schema, role + SITES, role, "See" + SITES);
       addMember(schema, role + REGIONS, role, "See" + REGIONS);
       addMember(schema, role + SITES + REGIONS, role, "See" + SITES + REGIONS);
       addMember(schema, role + PATIENTS + REGIONS, role, "See" + PATIENTS + REGIONS);
     }
-    addMember(schema, RANGE_ROLE, RANGE_ROLE);
-    addMember(schema, EXISTS_ROLE, EXISTS_ROLE);
   }
 
   private static void createRole(Schema schema, String name, String... tables) {
@@ -186,19 +200,35 @@ class SqlCubePermissionsTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE})
-  void aLinkedTable_needsViewerOnItAndOnEachTableOnItsPath(String role) {
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
+  void aLabel_needsViewerOnItsOwnTable_andNotOnTheTablesOnItsPath(String role) {
+    boolean isExact = COUNT_ROLE.equals(role);
+    SelectColumn number = s(exists(role) ? "_exists" : COUNT);
+    String women = exists(role) ? "[{_exists:true" : "[{_count:" + (isExact ? 12 : 20);
+    String one = exists(role) ? "{_exists:true" : "{_count:" + (isExact ? 1 : 10);
+    String others = exists(role) ? "{_exists:true" : "{_count:" + (isExact ? 15 : 20);
     SelectColumn site = s(SITE, s(NAME));
     SelectColumn region = s(SITE, s(REGION, s(NAME)));
-    String count = "[{_count:" + (AGGREGATOR_ROLE.equals(role) ? 20 : 12);
-    assertTrue(cubeAs(role + SITES, s(COUNT), site).startsWith(count + ",site:{name:A}}"));
-    assertTrue(
-        cubeAs(role + SITES + REGIONS, s(COUNT), region)
-            .startsWith(count + ",site:{region:{name:north}}}"));
-    assertRefused(role, SITES, s(COUNT), site);
-    assertRefused(role + SITES, REGIONS, s(COUNT), region);
-    assertRefused(role + REGIONS, SITES, s(COUNT), region);
-    assertRefused(role + PATIENTS + REGIONS, SITES, s(COUNT), region);
+    assertTrue(cubeAs(role + SITES, number, site).contains(",site:{name:A}}"));
+    assertTrue(cubeAs(role + SITES, number, site).startsWith(women));
+    for (String seesRegions : List.of(role + REGIONS, role + PATIENTS + REGIONS)) {
+      assertTrue(cubeAs(seesRegions, number, region).contains(",site:{region:{name:north}}}"));
+    }
+    assertEquals(
+        "["
+            + one
+            + ",visits:{sites:{name:A}}},"
+            + one
+            + ",visits:{sites:{name:B}}},"
+            + others
+            + ",visits:null}]",
+        cubeAs(role + SITES, number, s(VISITS, s("sites", s(NAME)))));
+    assertRefused(role, SITES, number, site);
+    assertRefused(role + SITES, REGIONS, number, region);
+  }
+
+  private static boolean exists(String role) {
+    return EXISTS_ROLE.equals(role);
   }
 
   @ParameterizedTest
@@ -207,7 +237,6 @@ class SqlCubePermissionsTest {
     assertRefused(role, PATIENTS, s(COUNT), s("born"));
     assertRefused(role, PATIENTS, s("_sum", s("age")));
     assertRefused(role, PATIENTS, s("_avg", s("age")));
-    assertRefused(role, "Visits", s(COUNT), s("visits", s("urgent")));
     assertThrows(MolgenisException.class, () -> cubeAs(role, q -> q.select(s(COUNT)).search("f1")));
   }
 
@@ -220,19 +249,243 @@ class SqlCubePermissionsTest {
       assertFilterRefused(role, PATIENTS, underSex);
       assertFilterRefused(role, PATIENTS, or(f(SEX, EQUALS, "male"), underSex));
       assertFilterRefused(
-          role + PATIENTS + REGIONS, "Visits", f("visits", f("urgent", search, "v1")));
+          role + PATIENTS + REGIONS, VISITS_TABLE, f(VISITS, f(URGENT, search, "v1")));
+    }
+  }
+
+  @Test
+  void aLinkedTable_opensItsEnumsBooleansAndBins_asTheBaseTableDoes() {
+    Filter urgent = f(URGENT, EQUALS, true);
+    for (String column : List.of(URGENT, "minutes")) {
+      SelectColumn[] visits = {s(COUNT), s(VISITS, s(column), s(COUNT))};
+      assertEquals(cubeAs(VIEWER_ROLE, visits), cubeAs(COUNT_ROLE, visits));
+    }
+    assertEquals(
+        "[{_count:10,visits:{urgent:true}},{_count:20,visits:null}]",
+        cubeAs(AGGREGATOR_ROLE, s(COUNT), s(VISITS, s(URGENT))));
+    assertEquals(
+        "[{_exists:true,visits:{urgent:true}},{_exists:true,visits:null}]",
+        cubeAs(EXISTS_ROLE, s("_exists"), s(VISITS, s(URGENT))));
+    for (String role : List.of(COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE)) {
+      String count = COUNT_ROLE.equals(role) ? "1" : "10";
+      assertEquals(
+          "[{_count:" + count + "}]",
+          cubeAs(role, q -> q.select(s(COUNT)).where(f(VISITS, urgent))));
+      assertEquals(
+          "[{visits:{_count:" + count + "}}]", cubeAs(role, s(VISITS, s(COUNT)).where(urgent)));
     }
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE})
-  void aFilterOnALinkedTable_needsViewerThere_alsoOnAnEnumOrABoolean(String role) {
-    Filter urgent = f("urgent", EQUALS, true);
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
+  void aTextAKeyAYearAndASearchOfALinkedTable_needViewerThere(String role) {
+    for (String column : List.of(ID, "reason", "day")) {
+      assertRefused(role, VISITS_TABLE, s("_exists"), s(VISITS, s(column)));
+      assertFilterRefused(role, VISITS_TABLE, f(VISITS, f(column, EQUALS, "2020-01-01")));
+    }
+    assertRefused(role, VISITS_TABLE, q -> q.select(s("_exists")).where(f(VISITS, EQUALS, "v1")));
+    assertFilterRefused(role, VISITS_TABLE, f(VISITS, f(URGENT, Operator.TEXT_SEARCH, "v1")));
+  }
+
+  @Test
+  void theWeakestRole_decidesEachCountThatDependsOnItsTable() {
+    String viewerOfPatients = AGGREGATOR_ROLE + PATIENTS + REGIONS;
+    SelectColumn urgent = s(VISITS, s(URGENT));
+    Filter isUrgent = f(URGENT, EQUALS, true);
+    assertEquals("[{_count:16}]", cubeAs(viewerOfPatients, s(COUNT)));
     assertEquals(
-        "[{_count:1}]", cubeAs(VIEWER_ROLE, q -> q.select(s(COUNT)).where(f("visits", urgent))));
-    String seesPatients = role + PATIENTS + REGIONS;
-    assertFilterRefused(seesPatients, "Visits", f("visits", urgent));
-    assertRefused(seesPatients, "Visits", s(COUNT), s("visits", s(COUNT)).where(urgent));
+        "[{_count:16,visits:{_count:10}}]",
+        cubeAs(viewerOfPatients, s(COUNT), s(VISITS, s(COUNT)).where(isUrgent)));
+    assertEquals(
+        "[{_count:10,visits:{urgent:true}},{_count:20,visits:null}]",
+        cubeAs(viewerOfPatients, s(COUNT), urgent));
+    assertEquals(
+        "[{_count:10,_range:{from:1,to:10}}]",
+        cubeAs(
+            viewerOfPatients,
+            q -> q.select(s(COUNT), s("_range", s("from"), s("to"))).where(f(VISITS, isUrgent))));
+    assertEquals(
+        "[{_count:10,sex:female,visits:{urgent:true}},{_count:10,sex:male,visits:null},"
+            + "{_count:10,sex:null,visits:null},{_count:20,sex:female,visits:null}]",
+        cubeAs(
+            viewerOfPatients,
+            q -> q.select(s(COUNT), s(SEX), urgent).orderBy(Map.of(COUNT, Order.ASC))));
+  }
+
+  @Test
+  void theRoleExists_onATableThatACountDependsOn_refusesTheCount() {
+    String viewerOfPatients = EXISTS_ROLE + PATIENTS + REGIONS;
+    SelectColumn urgent = s(VISITS, s(URGENT));
+    assertEquals("[{_count:16}]", cubeAs(viewerOfPatients, s(COUNT)));
+    assertEquals(
+        "[{_count:16,visits:{_exists:true}}]",
+        cubeAs(viewerOfPatients, s(COUNT), s(VISITS, s("_exists"))));
+    assertRefused(viewerOfPatients, VISITS_TABLE, s(COUNT), urgent);
+    assertFilterRefused(viewerOfPatients, VISITS_TABLE, f(VISITS, f(URGENT, EQUALS, true)));
+    assertEquals(
+        "[{_exists:true,visits:{urgent:true}},{_exists:true,visits:null}]",
+        cubeAs(viewerOfPatients, s("_exists"), urgent));
+  }
+
+  @Test
+  void aFilterOnARefbackItself_dependsOnTheTableThatItPointsTo() {
+    Filter hasVisit = f(VISITS, Operator.IS_NULL, false);
+    Map<String, String> counts =
+        Map.of(VIEWER_ROLE, "1", COUNT_ROLE, "1", AGGREGATOR_ROLE, "10", RANGE_ROLE, "10");
+    counts.forEach(
+        (role, count) ->
+            assertEquals(
+                "[{_count:" + count + "}]",
+                cubeAs(role + PATIENTS + REGIONS, q -> q.select(s(COUNT)).where(hasVisit))));
+    assertFilterRefused(EXISTS_ROLE + PATIENTS + REGIONS, VISITS_TABLE, hasVisit);
+    for (String role : List.of(COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE)) {
+      assertRefused(
+          role + PATIENTS + REGIONS,
+          VISITS_TABLE,
+          q -> q.select(s("_exists")).where(f(VISITS, EQUALS, "v1")));
+    }
+  }
+
+  @Test
+  void aSum_needsViewerOnItsPath_andGivesNoRoundedCountAway() {
+    SelectColumn area = s(SITE, s(REGION, s("_sum", s("area"))));
+    assertRefused(COUNT_ROLE + REGIONS, SITES, area);
+    assertEquals("[{site:{region:{_sum:{area:5}}}}]", cubeAs(COUNT_ROLE + SITES + REGIONS, area));
+    SelectColumn age = s("_sum", s("age"));
+    UnaryOperator<Query> urgent = q -> q.select(age).where(f(VISITS, f(URGENT, EQUALS, true)));
+    assertEquals("[{_sum:{age:660}}]", cubeAs(AGGREGATOR_ROLE + PATIENTS + REGIONS, age));
+    assertRefused(AGGREGATOR_ROLE + PATIENTS + REGIONS, VISITS_TABLE, urgent);
+    assertRefused(AGGREGATOR_ROLE + PATIENTS + REGIONS, VISITS_TABLE, age, s(VISITS, s(URGENT)));
+    assertEquals("[{_sum:{age:40}}]", cubeAs(COUNT_ROLE + PATIENTS + REGIONS, urgent));
+    for (String function : List.of("_sum", "_avg", "_min", "_max")) {
+      SelectColumn ofASite = s(SITE, s(function, s("size")));
+      String size = "_avg".equals(function) ? "7.0000000000000000" : "7";
+      assertEquals(
+          "[{site:{" + function + ":{size:" + size + "}}}]",
+          cubeAs(COUNT_ROLE + SITES, q -> q.select(ofASite).where(f(SEX, EQUALS, "female"))));
+      for (String role : List.of(AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE)) {
+        assertRefused(role + SITES, PATIENTS, ofASite);
+        assertRefused(role + SITES, PATIENTS, s(SEX), ofASite);
+      }
+    }
+  }
+
+  @Test
+  void aColumnInheritedFromAnotherSchema_bringsTheRoleOfThatSchema() {
+    String parentName = SCHEMA_NAME + "_parent";
+    String childName = SCHEMA_NAME + "_child";
+    createStaffThatInheritsFromPeople(parentName, childName);
+    addMember(database.getSchema(parentName), AGGREGATOR_ROLE, AGGREGATOR_ROLE, "SeeTowns");
+    addMember(database.getSchema(childName), AGGREGATOR_ROLE, VIEWER_ROLE);
+    addMember(database.getSchema(parentName), VIEWER_ROLE, VIEWER_ROLE);
+    addMember(database.getSchema(childName), VIEWER_ROLE, COUNT_ROLE);
+    try {
+      database.setActiveUser(user(AGGREGATOR_ROLE));
+      Schema staff = database.getSchema(childName);
+      Schema people = database.getSchema(parentName);
+      assertCube("[{_count:1}]", staff.cube("Staff").select(s(COUNT)));
+      assertCube("[{_count:10,sex:f}]", staff.cube("Staff").select(s(COUNT), s(SEX)));
+      assertCube("[{_count:10}]", staff.cube("Staff").select(s(COUNT)).where(f(SEX, EQUALS, "f")));
+      assertCube(
+          "[{_count:10,town:{name:T}}]", staff.cube("Staff").select(s(COUNT), s("town", s(NAME))));
+      assertCube(
+          "[{name:T,staff:{_count:10}}]",
+          people.cube("Towns").select(s(NAME), s("staff", s(COUNT))));
+      assertCube(
+          "[{_count:10}]",
+          people.cube("Towns").select(s(COUNT)).where(f("staff", Operator.IS_NULL, false)));
+
+      database.setActiveUser(user(VIEWER_ROLE));
+      Schema staffAtCount = database.getSchema(childName);
+      assertCube("[{_count:1,sex:f}]", staffAtCount.cube("Staff").select(s(COUNT), s(SEX)));
+      for (Query whoIsStaff :
+          List.of(
+              staffAtCount.cube("Staff").select(s("_exists"), s(ID)),
+              staffAtCount.cube("Staff").select(s("_sum", s("age"))),
+              staffAtCount.cube("Staff").select(s(COUNT)).where(f(ID, EQUALS, "s1")))) {
+        String refusal =
+            assertThrows(MolgenisException.class, whoIsStaff::retrieveJSON).getMessage();
+        assertTrue(refusal.contains("'Staff'"), refusal);
+      }
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  private static void createStaffThatInheritsFromPeople(String parentName, String childName) {
+    database.dropSchemaIfExists(childName);
+    Schema parent = database.dropCreateSchema(parentName);
+    Schema child = database.dropCreateSchema(childName);
+    parent.create(
+        table("Towns", column(NAME).setPkey()),
+        table(
+            "People",
+            column(ID).setPkey(),
+            column(SEX).setType(ENUM).setAllowedValues("f"),
+            column("age").setType(INT),
+            column("town").setType(REF).setRefTable("Towns")));
+    child.create(table("Staff").setImportSchema(parentName).setInheritName("People"));
+    parent
+        .getTable("Towns")
+        .getMetadata()
+        .add(
+            column("staff")
+                .setType(REFBACK)
+                .setRefSchemaName(childName)
+                .setRefTable("Staff")
+                .setRefBack("town"));
+    parent.getTable("Towns").insert(row(NAME, "T"));
+    child.getTable("Staff").insert(row(ID, "s1", SEX, "f", "age", 40, "town", "T"));
+    createRole(parent, "Towns", "Towns");
+  }
+
+  private static void assertCube(String expected, Query cube) {
+    String json = cube.retrieveJSON().replace("\"", "");
+    assertEquals(expected, json.substring(json.indexOf('['), json.length() - 1));
+  }
+
+  @Test
+  void aTableWithRowLevelRightsOnThePath_countsOnlyTheRowsThatTheUserMaySee() {
+    String schemaName = SCHEMA_NAME + "_rowLevelPath";
+    Schema hidden = database.dropCreateSchema(schemaName);
+    hidden.create(
+        table(SITES, column(NAME).setPkey()),
+        table(PATIENTS, column(ID).setPkey()),
+        table(
+            VISITS_TABLE,
+            column(ID).setPkey(),
+            column("patient").setType(REF).setRefTable(PATIENTS),
+            column(SITE).setType(REF).setRefTable(SITES)));
+    hidden
+        .getTable(PATIENTS)
+        .getMetadata()
+        .add(column(VISITS).setType(REFBACK).setRefTable(VISITS_TABLE).setRefBack("patient"));
+    hidden.createRole("Team");
+    hidden.createRole("Other");
+    hidden.grant("Team", new TablePermission(PATIENTS).select(true));
+    hidden.grant("Team", new TablePermission(SITES).select(true));
+    hidden.grant("Team", new TablePermission(VISITS_TABLE).select(true).rowLevel(true));
+    hidden.getTable(SITES).insert(row(NAME, "A"), row(NAME, "B"));
+    hidden.getTable(PATIENTS).insert(row(ID, "p1"), row(ID, "p2"));
+    hidden
+        .getTable(VISITS_TABLE)
+        .insert(
+            row(ID, "v1", "patient", "p1", SITE, "A")
+                .set(Constants.MG_ROLES, new String[] {"Team"}),
+            row(ID, "v2", "patient", "p2", SITE, "B")
+                .set(Constants.MG_ROLES, new String[] {"Other"}));
+    addMember(hidden, "Team", "Team");
+    try {
+      database.setActiveUser(user("Team"));
+      assertCube(
+          "[{_count:1,visits:{site:{name:A}}},{_count:1,visits:null}]",
+          database
+              .getSchema(schemaName)
+              .cube(PATIENTS)
+              .select(s(COUNT), s(VISITS, s(SITE, s(NAME)))));
+    } finally {
+      database.becomeAdmin();
+    }
   }
 
   @Test
