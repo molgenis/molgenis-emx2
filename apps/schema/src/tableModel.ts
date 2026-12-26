@@ -1,6 +1,7 @@
 import {
   COLUMN_DISPLAYS,
   COLUMN_ROW_DISPLAYS,
+  isFileType,
   isReferenceType,
 } from "metadata-utils";
 import type { ColumnDisplay, IColumn } from "metadata-utils";
@@ -110,9 +111,11 @@ export function displayOptions(columnType?: string): readonly ColumnDisplay[] {
   if (["HEADING", "SECTION"].includes(columnType ?? "")) {
     return [];
   }
-  return isReferenceType(columnType ?? "")
+  const displays = isReferenceType(columnType ?? "")
     ? COLUMN_DISPLAYS
     : COLUMN_ROW_DISPLAYS;
+  const refused = isFileType(columnType ?? "") ? "TITLE" : "LOGO";
+  return displays.filter((display) => display !== refused);
 }
 
 function cleanValues(column: EditorColumn): void {

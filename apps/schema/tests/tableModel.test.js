@@ -271,6 +271,10 @@ test("a column keeps only the displays its type allows", async () => {
       { name: "l", table: "T", columnType: "REF", display: "HIDDEN" },
       { name: "m", table: "T", columnType: "HEADING", display: "TITLE" },
       { name: "n", table: "T", columnType: "SECTION", display: "DETAIL" },
+      { name: "o", table: "T", columnType: "FILE", display: "LOGO" },
+      { name: "p", table: "T", columnType: "HYPERLINK", display: "LOGO" },
+      { name: "q", table: "T", columnType: "REF", display: "LOGO" },
+      { name: "r", table: "T", columnType: "FILE", display: "TITLE" },
     ])
   );
   assert.deepStrictEqual(
@@ -288,6 +292,10 @@ test("a column keeps only the displays its type allows", async () => {
       undefined,
       "TITLE",
       "HIDDEN",
+      undefined,
+      undefined,
+      "LOGO",
+      undefined,
       undefined,
       undefined,
     ]
