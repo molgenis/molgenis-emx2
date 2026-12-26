@@ -12,6 +12,7 @@ import static org.molgenis.emx2.Privileges.RANGE;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.datamodels.beacon.BeaconTestUtil.mockEntryTypeRequestRegular;
 import static org.molgenis.emx2.datamodels.beacon.BeaconTestUtil.mockIndividualsPostRequestRegular;
+import static org.molgenis.emx2.datamodels.beacon.BeaconTestUtil.mockIndividualsPostRequestVp;
 import static org.molgenis.emx2.sql.SqlDatabase.ANONYMOUS;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -33,6 +34,8 @@ class BeaconAuthorityTests extends TestLoaders {
   static final Username AGGREGATOR_TEST_USER = new Username("AGGREGATOR_TEST_USER");
   static final Username COUNT_TEST_USER = new Username("COUNT_TEST_USER");
   static final Username EXISTS_TEST_USER = new Username("EXISTS_TEST_USER");
+  static final Username INDIVIDUALS_TEST_USER = new Username("INDIVIDUALS_TEST_USER");
+  static final String INDIVIDUALS_READER = "IndividualsReader";
   static final Username RANGE_TEST_USER = new Username("RANGE_TEST_USER");
 
   @BeforeAll
@@ -158,6 +161,63 @@ class BeaconAuthorityTests extends TestLoaders {
     assertEquals(
         21, resultSet.get("info").get("resultCountDescription").get("minRange").intValue());
     assertNull(resultSet.get("results"));
+  }
+
+  @Test
+  void aFilterOnALinkedTable_countsForAnAggregator_andSkipsTheSchemaWithoutARoleOnThatTable()
+      throws JsonProcessingException {
+    assertEquals(10, countDiagnosedAtTheAgeOfTwoAs(AGGREGATOR_TEST_USER, "count"));
+
+    database.becomeAdmin();
+    patientRegistry = database.getSchema(PATIENT_REGISTRY);
+    patientRegistry.createRole(INDIVIDUALS_READER);
+    try {
+      patientRegistry.grant(
+          INDIVIDUALS_READER, new TablePermission(EntryType.INDIVIDUALS.getId()).select(true));
+      patientRegistry.addMember(INDIVIDUALS_TEST_USER, INDIVIDUALS_READER);
+      assertEquals(0, countDiagnosedAtTheAgeOfTwoAs(INDIVIDUALS_TEST_USER, "count"));
+      database.becomeAdmin();
+      database.getSchema(PATIENT_REGISTRY).addMember(INDIVIDUALS_TEST_USER, COUNT.toString());
+      assertEquals(2, countDiagnosedAtTheAgeOfTwoAs(INDIVIDUALS_TEST_USER, "count"));
+      assertEquals(0, countDiagnosedAtTheAgeOfTwoAs(INDIVIDUALS_TEST_USER, "record"));
+    } finally {
+      database.becomeAdmin();
+      patientRegistry = database.getSchema(PATIENT_REGISTRY);
+      patientRegistry.removeMember(INDIVIDUALS_TEST_USER);
+      patientRegistry.deleteRole(INDIVIDUALS_READER);
+    }
+  }
+
+  @Test
+  void aFilterOnAColumnThatTheSchemaDoesNotHave_isAnError_andNotZeroFound()
+      throws JsonProcessingException {
+    database.becomeAdmin();
+    Schema schema = database.dropCreateSchema(BeaconAuthorityTests.class.getSimpleName());
+    schema.create(TableMetadata.table(EntryType.INDIVIDUALS.getId(), new Column("id").setPkey()));
+    QueryEntryType query = new QueryEntryType(diagnosedAtTheAgeOfTwo("count"));
+    MolgenisException failure = assertThrows(MolgenisException.class, () -> query.query(schema));
+    assertTrue(failure.getMessage().contains("Validation error"), failure.getMessage());
+  }
+
+  private int countDiagnosedAtTheAgeOfTwoAs(Username user, String granularity)
+      throws JsonProcessingException {
+    database.setActiveUser(user);
+    patientRegistry = database.getSchema(PATIENT_REGISTRY);
+    JsonNode json = new QueryEntryType(diagnosedAtTheAgeOfTwo(granularity)).query(patientRegistry);
+    return json.get("responseSummary").get("numTotalResults").intValue();
+  }
+
+  private static BeaconRequestBody diagnosedAtTheAgeOfTwo(String granularity)
+      throws JsonProcessingException {
+    return mockIndividualsPostRequestVp(
+        """
+          {
+            "query": {
+              "requestedGranularity": "%s",
+              "filters": [{ "id": "ncit:C156420", "value": 2, "operator": "=" }]
+            }
+          }"""
+            .formatted(granularity));
   }
 
   @Test

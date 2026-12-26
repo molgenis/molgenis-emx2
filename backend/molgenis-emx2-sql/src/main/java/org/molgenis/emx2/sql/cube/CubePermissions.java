@@ -11,15 +11,16 @@ import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Operator;
+import org.molgenis.emx2.PermissionDeniedException;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 
 /**
- * What the active user may use in a cube. Count, Aggregator and Range have the same rights, but
- * only Count sees exact counts. Exists sees no count, only which groups exist. Each table is
- * checked with the role in its own schema.
+ * What the active user may use in a cube, and in a filter through a link of any query. Count,
+ * Aggregator and Range have the same rights, but only Count sees exact counts. Exists sees no
+ * count, only which groups exist. Each table is checked with the role in its own schema.
  */
 public final class CubePermissions {
 
@@ -83,7 +84,7 @@ public final class CubePermissions {
 
   private static void throwIfRefused(@Nullable String refusal) {
     if (refusal != null) {
-      throw new MolgenisException(refusal);
+      throw new PermissionDeniedException(refusal);
     }
   }
 
@@ -91,13 +92,15 @@ public final class CubePermissions {
   private static String getRefusalToUse(TableMetadata table) {
     return canUse(table)
         ? null
-        : "A cube needs EXISTS on table '%s', or RANGE to see a count"
+        : "This query needs EXISTS on table '%s', or RANGE to see a count"
             .formatted(table.getTableName());
   }
 
   @Nullable
   private static String getRefusalToView(TableMetadata table) {
-    return canView(table) ? null : "A cube needs VIEWER on table '" + table.getTableName() + "'";
+    return canView(table)
+        ? null
+        : "This query needs VIEWER on table '" + table.getTableName() + "'";
   }
 
   /**
@@ -129,14 +132,94 @@ public final class CubePermissions {
     throwIfRefused(getRefusalToViewColumn(table, column));
   }
 
-  static void checkFilterPermitted(TableMetadata table, Filter filter) {
-    for (Filter part : filter.getSubfilters()) {
-      if (isGroup(part)) {
-        checkFilterPermitted(table, part);
-      } else if (isColumnFilter(part)) {
-        checkFilterColumnPermitted(table, part);
+  /**
+   * For a query that returns rows of a table that the user may view: a filter through a link to a
+   * table without Viewer follows the rules of a cube.
+   */
+  public static void checkRowFilterPermitted(TableMetadata table, @Nullable Filter filter) {
+    for (LinkFilter part : filtersThroughLinks(table, filter)) {
+      TableMetadata linkedTable = part.link().getRefTable();
+      if (!part.filter().getSubfilters().isEmpty() && canView(linkedTable)) {
+        checkRowFilterPermitted(linkedTable, part.filter());
       } else {
+        checkLinkFilterPermitted(part.link(), part.filter());
+      }
+    }
+  }
+
+  /** For _agg and _groupBy: a filter through a link needs any role on the linked table. */
+  public static void checkAggregateFilterPermitted(TableMetadata table, @Nullable Filter filter) {
+    for (LinkFilter part : filtersThroughLinks(table, filter)) {
+      checkUsePermitted(part.link().getRefTable());
+      checkAggregateFilterPermitted(part.link().getRefTable(), part.filter());
+    }
+  }
+
+  private record LinkFilter(Column link, Filter filter) {}
+
+  private static List<LinkFilter> filtersThroughLinks(
+      TableMetadata table, @Nullable Filter filter) {
+    List<LinkFilter> result = new ArrayList<>();
+    for (Filter part : withoutGroups(filter)) {
+      Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
+      if (column != null && isOnColumn(table, part) && isThroughLink(column, part)) {
+        result.add(new LinkFilter(column, part));
+      }
+    }
+    return result;
+  }
+
+  /** The parts of a filter, with the parts of each AND and OR in its place. */
+  private static List<Filter> withoutGroups(@Nullable Filter filter) {
+    List<Filter> result = new ArrayList<>();
+    if (filter == null) {
+      return result;
+    }
+    for (Filter part : filter.getSubfilters()) {
+      if (part != null
+          && (part.getOperator() == Operator.AND || part.getOperator() == Operator.OR)) {
+        result.addAll(withoutGroups(part));
+      } else if (part != null) {
+        result.add(part);
+      }
+    }
+    return result;
+  }
+
+  /** False for a filter on the key of a ref, because the table that holds the ref stores it. */
+  private static boolean isThroughLink(Column column, Filter part) {
+    boolean isNested = !part.getSubfilters().isEmpty();
+    return column.isRefback()
+        || (column.isReference() && isNested && !isFilterOnKey(column.getRefTable(), part));
+  }
+
+  private static boolean isFilterOnKey(TableMetadata table, Filter filter) {
+    return withoutGroups(filter).stream()
+        .allMatch(
+            part -> !isTextSearch(part) && isOnColumn(table, part) && isPartOfKey(table, part));
+  }
+
+  private static boolean isPartOfKey(TableMetadata table, Filter part) {
+    Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
+    return column != null && column.isPrimaryKey() && !isThroughLink(column, part);
+  }
+
+  private static void checkLinkFilterPermitted(Column link, Filter part) {
+    checkUsePermitted(link.getRefTable());
+    if (!part.getSubfilters().isEmpty()) {
+      checkFilterPermitted(link.getRefTable(), part);
+    } else if (part.getOperator() != Operator.IS_NULL) {
+      checkViewPermitted(link.getRefTable());
+    }
+  }
+
+  static void checkFilterPermitted(TableMetadata table, Filter filter) {
+    for (Filter part : withoutGroups(filter)) {
+      if (isOnRow(part)) {
         checkSearchPermitted(table);
+      }
+      if (isOnColumn(table, part)) {
+        checkFilterColumnPermitted(table, part);
       }
     }
   }
@@ -153,22 +236,31 @@ public final class CubePermissions {
     return refusal != null || inherited == null ? refusal : getRefusalToSearch(inherited);
   }
 
-  private static boolean isGroup(Filter part) {
-    return part.getOperator() == Operator.AND || part.getOperator() == Operator.OR;
+  /** An operator in place of a column, or a text search, which ignores the column it is under. */
+  private static boolean isOnRow(Filter part) {
+    return isTextSearch(part) || isNamedAsItsOperator(part);
   }
 
   /**
-   * False for a filter on the whole row: an operator in place of a column, or a text search, which
-   * ignores the column it is under.
+   * A column can have the name of an operator. Then the query reads that column. A search with a
+   * nested filter ignores the search or the nested filter, depending on the query.
    */
-  private static boolean isColumnFilter(Filter part) {
-    Operator operator = part.getOperator();
-    boolean isOperatorOnRow = operator != null && operator.getName().equals(part.getColumn());
-    boolean isTextSearch =
-        operator == Operator.TEXT_SEARCH
-            || operator == Operator.TRIGRAM_SEARCH
-            || TEXT_SEARCH_COLUMN_NAME.equals(part.getColumn());
-    return !isOperatorOnRow && !isTextSearch;
+  private static boolean isOnColumn(TableMetadata table, Filter part) {
+    if (isTextSearch(part)) {
+      return !part.getSubfilters().isEmpty();
+    }
+    return !isNamedAsItsOperator(part)
+        || table.getColumnByNameIncludingSubclasses(part.getColumn()) != null;
+  }
+
+  private static boolean isNamedAsItsOperator(Filter part) {
+    return part.getOperator() != null && part.getOperator().getName().equals(part.getColumn());
+  }
+
+  private static boolean isTextSearch(Filter part) {
+    return part.getOperator() == Operator.TEXT_SEARCH
+        || part.getOperator() == Operator.TRIGRAM_SEARCH
+        || TEXT_SEARCH_COLUMN_NAME.equals(part.getColumn());
   }
 
   private static void checkFilterColumnPermitted(TableMetadata table, Filter part) {
@@ -185,13 +277,14 @@ public final class CubePermissions {
               .formatted(part.getColumn(), table.getTableName()));
     }
     if (isNested) {
-      checkUsePermitted(column.getTable());
-      checkUsePermitted(column.getRefTable());
-      checkFilterPermitted(column.getRefTable(), part);
+      if (readsLinkedTable(table, column, part)) {
+        checkUsePermitted(column.getTable());
+        checkLinkFilterPermitted(column, part);
+      }
       return;
     }
-    if (column.isRefback() && part.getOperator() != Operator.IS_NULL) {
-      checkViewPermitted(column.getRefTable());
+    if (column.isRefback()) {
+      checkLinkFilterPermitted(column, part);
     }
     String refusal = getRefusalToViewColumn(table, column);
     if (refusal != null) {
@@ -199,27 +292,29 @@ public final class CubePermissions {
       if (column.isReference()) {
         checkViewPermitted(column.getRefTable());
       } else if (!isEnumOrBoolean(column)) {
-        throw new MolgenisException(
+        throw new PermissionDeniedException(
             "Filter '%s' is refused. %s".formatted(column.getName(), refusal));
       }
     }
   }
 
+  /** A user who may not view the ref itself may not use the key in it either. */
+  private static boolean readsLinkedTable(TableMetadata table, Column column, Filter part) {
+    boolean isNested = !part.getSubfilters().isEmpty();
+    return isThroughLink(column, part)
+        || (isNested && getRefusalToViewColumn(table, column) != null);
+  }
+
   /** The tables that a filter goes through, with the table that stores each inherited column. */
   static List<TableMetadata> filterTables(TableMetadata table, Filter filter) {
     List<TableMetadata> result = new ArrayList<>();
-    for (Filter part : filter.getSubfilters()) {
-      if (isGroup(part)) {
-        result.addAll(filterTables(table, part));
-      } else if (isColumnFilter(part)) {
+    for (Filter part : withoutGroups(filter)) {
+      if (isOnColumn(table, part)) {
         Column column = table.getColumnByNameIncludingSubclasses(part.getColumn());
         result.add(column.getTable());
-        if (!part.getSubfilters().isEmpty()) {
+        if (readsLinkedTable(table, column, part)) {
           result.addAll(linkTables(column));
           result.addAll(filterTables(column.getRefTable(), part));
-        } else if (column.isRefback() && canUse(column.getRefTable())) {
-          // without a role there, this filter works as in the row query, which gives the rows
-          result.addAll(linkTables(column));
         }
       }
     }

@@ -87,9 +87,15 @@ Notes:
   on one of them, the cube refuses the count and names the table.
 * A sum, an average, a minimum or a maximum needs **viewer** on its own table and on each linked table on the path to it. It
   also needs **count** on the table you count and on each linked table that a group or a filter uses, because an exact sum per group can give away a rounded count.
-* A filter on a ref, ref_array or refback by its key needs **viewer** on the table it points to, if you do not have it on the table that holds the
-  column. A nested filter, such as `orders: { complete: { equals: true } }`, follows the rules for the column at its end. A text search
-  needs **viewer** on the table it searches. A filter that your role does not allow returns an error.
+* A filter in a cube on a column of the table you count follows the rules above: below **viewer** it takes only enums, booleans and ontologies. A text search
+  needs **viewer** on the table it searches.
+* A filter through a link, such as `orders: { complete: { equals: true } }`, follows your role on the linked table, in every query:
+  * Without at least **exists** on that table, you cannot filter through the link.
+  * With a role from **exists** to **count**, a cube and a query for rows take a filter on its enums, booleans and ontologies. Any other column, its key and a
+    text search need **viewer** there.
+  * A ref or ref_array stores the key of the linked row in its own table. With **viewer** on that table you can filter by this key without a role on the
+    linked table.
+* A filter that your role does not allow returns an error. Beacon skips a schema that refuses the filter.
 * With **range** or **aggregator** you see counts rounded up to tens, but zero stays 0. With a filter that selects one row, a
   count of 0 or 10 tells whether that row matches, and so does `_exists`. Do not give a role from **exists** to **count** on
   small tables with data that must stay private.

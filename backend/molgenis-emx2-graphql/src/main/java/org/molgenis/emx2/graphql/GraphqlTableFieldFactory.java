@@ -17,6 +17,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.sql.cube.CubePermissions;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -458,6 +459,9 @@ public class GraphqlTableFieldFactory {
               .type(GraphQLList.list(GraphQLTypeReference.typeRef(tableFilterInputType)))
               .build());
       for (Column col : table.getColumnsIncludingSubclasses()) {
+        if (col.isRefback() && !CubePermissions.canUse(col.getRefTable())) {
+          continue;
+        }
         if (col.isReference()) {
           filterBuilder.field(
               GraphQLInputObjectField.newInputObjectField()

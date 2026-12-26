@@ -8,6 +8,8 @@ import static org.molgenis.emx2.Query.Option.EXCLUDE_MG_COLUMNS;
 import static org.molgenis.emx2.Query.Option.INCLUDE_FILE_CONTENTS;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.searchColumnName;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkAggregateFilterPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkRowFilterPermitted;
 import static org.molgenis.emx2.utils.TypeUtils.*;
 
 import java.util.*;
@@ -143,6 +145,7 @@ public class SqlQuery extends QueryBean {
               + schema.getName());
     }
     checkHasViewPermission(table);
+    checkRowFilterPermitted(table, filter);
     String tableAlias = "root-" + table.getTableName();
 
     // if empty selection, we will add the default selection here, incl File and Refback
@@ -373,6 +376,7 @@ public class SqlQuery extends QueryBean {
       Filter filters,
       String[] searchTerms) {
     checkHasViewPermission(table);
+    checkRowFilterPermitted(table, filters);
     String subAlias = tableAlias + (parentColumn != null ? "-" + parentColumn.getName() : "");
     Collection<Field<?>> selection = jsonSubselectFields(table, subAlias, select);
     return jsonField(
@@ -729,6 +733,7 @@ public class SqlQuery extends QueryBean {
       SelectColumn select,
       Filter filters,
       String[] searchTerms) {
+    checkAggregateFilterPermitted(table, filters);
     String subAlias = tableAlias + (column != null ? "-" + column.getName() : "");
     List<Field<?>> fields = new ArrayList<>();
     for (SelectColumn field : select.getSubselect()) {
@@ -792,6 +797,8 @@ public class SqlQuery extends QueryBean {
       throw new MolgenisException(
           "Need permission >= COUNT to perform group by queries on table: " + table.getTableName());
     }
+
+    checkAggregateFilterPermitted(table, filter);
 
     if (groupBy.getSubselect(COUNT_FIELD) == null && groupBy.getSubselect(SUM_FIELD) == null) {
       throw new MolgenisException("COUNT or SUM is required when using group by");

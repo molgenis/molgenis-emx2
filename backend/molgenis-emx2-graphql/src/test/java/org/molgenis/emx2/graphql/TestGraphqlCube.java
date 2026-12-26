@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.PermissionDeniedException;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.TableType;
@@ -1809,7 +1810,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aFilterOnATableAtCount_takesItsEnum_andNotItsKey() throws IOException {
+  void aFilterOnATableAtCount_takesItsEnum_andTheKeyThatTheViewedTableStores() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
@@ -1817,7 +1818,12 @@ class TestGraphqlCube {
               graphql,
               "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){animal{id} _count}}",
               "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}",
-              "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}");
+              "{Visits_cube(filter:{animal:{name:{equals:\"name-cat1\"}}}){_count}}");
+          assertEquals(
+              2,
+              execute(graphql, "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}")
+                  .at("/Visits_cube/0/_count")
+                  .asInt());
           assertEquals(
               6,
               execute(graphql, "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){_count}}")
@@ -1916,21 +1922,34 @@ class TestGraphqlCube {
   }
 
   @Test
-  void isNullOnALinkToATableWithoutPermission_filtersAsInTheRowQuery() throws IOException {
+  void aFilterOnARefbackToATableWithoutARole_isNotOffered_inAnyQuery() throws IOException {
     asUser(
         USER_ANIMALS_ONLY,
+        graphql -> {
+          for (String filter : List.of("{_is_null:false}", "{reason:{equals:\"reason-cat1\"}}")) {
+            for (String query :
+                List.of(
+                    "{Animals(filter:{visits:" + filter + "}){id}}",
+                    "{Animals_agg(filter:{visits:" + filter + "}){count}}",
+                    "{Animals_cube(filter:{visits:" + filter + "}){_count}}",
+                    "{Animals_cube{visits{_count}}}")) {
+              assertThrows(GraphqlException.class, () -> execute(graphql, query), query);
+            }
+          }
+        });
+    asUser(
+        USER_COUNT_ANIMALS,
         graphql -> {
           assertEquals(
               18,
               execute(graphql, "{Animals(filter:{visits:{_is_null:false}}){id}}")
                   .get(ANIMALS)
                   .size());
-          assertEquals(
-              18,
-              execute(graphql, "{Animals_cube(filter:{visits:{_is_null:false}}){_count}}")
-                  .at("/Animals_cube/0/_count")
-                  .asInt());
-          assertRefused(graphql, "{Animals_cube{visits{_count}}}");
+          assertThrows(
+              PermissionDeniedException.class,
+              () ->
+                  execute(
+                      graphql, "{Animals(filter:{visits:{reason:{equals:\"reason-cat1\"}}}){id}}"));
         });
   }
 
@@ -2140,15 +2159,17 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aKeyOfALinkedTable_needsViewerOnThatTable() throws IOException {
+  void aGroupByTheKeyOfALinkedTable_needsViewerOnThatTable() throws IOException {
     asOneUser(
         ONE_COUNT_VISITS,
         graphql -> {
           assertRefused(
-              graphql,
-              "{Visits_cube{_count clinic{id}}}",
-              "{Visits_cube{clinic{id region}}}",
-              "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}");
+              graphql, "{Visits_cube{_count clinic{id}}}", "{Visits_cube{clinic{id region}}}");
+          assertEquals(
+              3,
+              execute(graphql, "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}")
+                  .at("/Visits_cube/0/_count")
+                  .asInt());
         });
     asOneUser(
         ONE_VISITS_ANIMALS,
