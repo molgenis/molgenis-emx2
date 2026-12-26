@@ -58,8 +58,8 @@
  *   <li>{@link org.molgenis.emx2.sql.cube.Cube} runs the steps.
  *   <li>{@code CubeSelection} is what the user asks, checked against the model and the permissions.
  *   <li>{@code CubeRunner} waits for a place, and applies the settings and the time limit.
- *   <li>{@code CubeSqlBuilder} makes the one statement. A {@code CubeSqlPlan} decides how to count,
- *       and a {@code CubeSqlSelectionBuilder} writes the SQL.
+ *   <li>{@code CubeSqlPlan} decides how to count, and {@code CubeSqlBuilder} writes the one
+ *       statement.
  *   <li>{@code CubeJson} turns the rows into JSON.
  * </ul>
  */

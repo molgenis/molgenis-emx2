@@ -55,7 +55,7 @@ public class Cube extends QueryBean {
   private List<Map<String, Object>> fetchJsonRows(
       CubeSelection selection, Supplier<DSLContext> limitedJooq) {
     long start = System.currentTimeMillis();
-    CubeSqlBuilder builder = new CubeSqlBuilder(table, selection, limitedJooq);
+    CubeSqlBuilder builder = CubeSqlBuilder.create(table, selection, limitedJooq);
     if (!isInOpenTransaction() && !builder.hasLinkSets()) {
       limitedJooq.get().execute("set local enable_nestloop = off");
     }
@@ -76,7 +76,8 @@ public class Cube extends QueryBean {
   }
 
   Select<Record> toJooqSelect() {
-    return new CubeSqlBuilder(table, new CubeSelection(table, this), table::getJooq).toJooqSelect();
+    return CubeSqlBuilder.create(table, new CubeSelection(table, this), table::getJooq)
+        .toJooqSelect();
   }
 
   private boolean isInOpenTransaction() {
