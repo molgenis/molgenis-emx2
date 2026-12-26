@@ -1,4 +1,10 @@
-import type { IColumn } from "metadata-utils";
+import {
+  COLUMN_DISPLAYS,
+  COLUMN_ROW_DISPLAYS,
+  isFileType,
+  isReferenceType,
+} from "metadata-utils";
+import type { ColumnDisplay, IColumn } from "metadata-utils";
 
 export interface EditorColumn extends Omit<Partial<IColumn>, "table"> {
   table: string;
@@ -101,7 +107,24 @@ function removeComputedFields(table: EditorTable): EditorTable {
   return table;
 }
 
+export function displayOptions(columnType?: string): readonly ColumnDisplay[] {
+  if (["HEADING", "SECTION"].includes(columnType ?? "")) {
+    return [];
+  }
+  const displays = isReferenceType(columnType ?? "")
+    ? COLUMN_DISPLAYS
+    : COLUMN_ROW_DISPLAYS;
+  const refused = isFileType(columnType ?? "") ? "TITLE" : "LOGO";
+  return displays.filter((display) => display !== refused);
+}
+
 function cleanValues(column: EditorColumn): void {
+  if (
+    column.display &&
+    !displayOptions(column.columnType).includes(column.display)
+  ) {
+    delete column.display;
+  }
   if (!["ENUM", "ENUM_ARRAY"].includes(column.columnType ?? "")) {
     delete column.allowedValues;
   } else if (column.allowedValues) {

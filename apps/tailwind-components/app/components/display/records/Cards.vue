@@ -1,87 +1,102 @@
 <script setup lang="ts">
 import {
-  isFileValue,
   type IColumn,
   type IRow,
 } from "../../../../../metadata-utils/src/types";
-import { resolveTitleAndSubtitle } from "../../../utils/displayUtils";
+import { computed } from "vue";
+import type { cellPayload } from "../../../../types/types";
+import { rowHeading } from "../../../utils/displayUtils";
 import Pairs from "./Pairs.vue";
 import ValueEMX2 from "../../value/EMX2.vue";
+import RowTitle from "./RowTitle.vue";
 
 const DESCRIPTION_LINES = 4;
 
 const props = defineProps<{
   rows: IRow[];
   titleTemplate: string;
-  subtitleTemplate?: string;
+  subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns?: IColumn[];
   logoColumn?: IColumn;
   linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
 }>();
 
-function title(row: IRow): string {
-  return resolveTitleAndSubtitle(
-    row,
-    props.titleTemplate,
-    props.subtitleTemplate
-  ).title;
-}
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
+}>();
 
-function subtitle(row: IRow): string | undefined {
-  return resolveTitleAndSubtitle(
+const headedRows = computed(() =>
+  props.rows.map((row) => ({
     row,
-    props.titleTemplate,
-    props.subtitleTemplate
-  ).subtitle;
-}
+    heading: rowHeading(
+      row,
+      props.titleTemplate,
+      props.subtitleColumn,
+      props.logoColumn
+    ),
+  }))
+);
 
-function logoUrl(row: IRow): string | undefined {
-  if (!props.logoColumn) {
-    return undefined;
-  }
-  const value = row[props.logoColumn.id];
-  return isFileValue(value) ? value.url : undefined;
-}
+const hasLogos = computed(() =>
+  headedRows.value.some(({ heading }) => heading.logoUrl)
+);
 </script>
 
 <template>
-  <ul class="grid grid-cols-1 lg:grid-cols-2" role="list">
-    <li
-      v-for="(row, rowIndex) in rows"
-      :key="rowIndex"
-      class="border p-11 relative -mb-[1px] lg:even:border-l-0"
+  <div class="@container">
+    <ul
+      class="grid grid-cols-1 pt-px @2xl:grid-cols-2 @2xl:pl-px [&>li]:-mt-px @2xl:[&>li]:-ml-px"
+      role="list"
     >
-      <img
-        v-if="logoUrl(row)"
-        :src="logoUrl(row)"
-        :alt="title(row)"
-        class="float-right ml-4 mb-2 max-h-16 max-w-[40%] object-contain"
-      />
-      <h2 class="font-extrabold text-record-heading">
-        <NuxtLink
-          v-if="linkTo"
-          :to="linkTo(row)"
-          class="text-link hover:underline hover:bg-link-hover"
-        >
-          {{ title(row) }}
-        </NuxtLink>
-        <span v-else>{{ title(row) }}</span>
-      </h2>
-      <span
-        v-if="subtitle(row)"
-        class="mt-1.5 block md:inline text-record-value"
+      <li
+        v-for="({ row, heading }, rowIndex) in headedRows"
+        :key="rowIndex"
+        class="border p-5 @2xl:p-11"
       >
-        {{ subtitle(row) }}
-      </span>
-      <div v-if="descriptionColumn" class="mt-1 text-record-value">
-        <ValueEMX2
-          :metadata="descriptionColumn"
-          :data="row[descriptionColumn.id]"
-          :maxLines="DESCRIPTION_LINES"
+        <div v-if="hasLogos" class="mb-3 h-16">
+          <img
+            v-if="heading.logoUrl"
+            :src="heading.logoUrl"
+            :alt="heading.title"
+            class="block h-full w-auto max-w-full object-contain object-left"
+          />
+        </div>
+        <h4 class="font-extrabold text-record-heading">
+          <RowTitle
+            :row="row"
+            :text="heading.title"
+            :linkTo="linkTo"
+            :rowClick="rowClick"
+            linkClass="text-link hover:underline hover:bg-link-hover"
+          />
+        </h4>
+        <span
+          v-if="heading.subtitle"
+          class="mt-1.5 block md:inline text-record-value"
+        >
+          <ValueEMX2
+            :metadata="heading.subtitle"
+            :data="row[heading.subtitle.id]"
+            @valueClick="$emit('valueClick', $event)"
+          />
+        </span>
+        <div v-if="descriptionColumn" class="mt-1 text-record-value">
+          <ValueEMX2
+            :metadata="descriptionColumn"
+            :data="row[descriptionColumn.id]"
+            @valueClick="$emit('valueClick', $event)"
+            :maxLines="DESCRIPTION_LINES"
+          />
+        </div>
+        <Pairs
+          v-if="detailColumns?.length"
+          :columns="detailColumns"
+          :row="row"
+          @valueClick="$emit('valueClick', $event)"
         />
-      </div>
-      <Pairs v-if="detailColumns?.length" :columns="detailColumns" :row="row" />
-    </li>
-  </ul>
+      </li>
+    </ul>
+  </div>
 </template>

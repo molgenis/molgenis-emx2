@@ -1,81 +1,83 @@
 <script setup lang="ts">
 import {
-  isFileValue,
   type IColumn,
   type IRow,
 } from "../../../../../metadata-utils/src/types";
-import { resolveTitleAndSubtitle } from "../../../utils/displayUtils";
+import { computed } from "vue";
+import type { cellPayload } from "../../../../types/types";
+import { rowHeading } from "../../../utils/displayUtils";
 import Pairs from "./Pairs.vue";
 import CardList from "../../CardList.vue";
 import CardListItem from "../../CardListItem.vue";
 import ValueEMX2 from "../../value/EMX2.vue";
+import RowTitle from "./RowTitle.vue";
 
 const props = defineProps<{
   rows: IRow[];
   titleTemplate: string;
-  subtitleTemplate?: string;
+  subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns?: IColumn[];
   logoColumn?: IColumn;
   linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
   showEmpty?: boolean;
 }>();
 
-function title(row: IRow): string {
-  return resolveTitleAndSubtitle(
-    row,
-    props.titleTemplate,
-    props.subtitleTemplate
-  ).title;
-}
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
+}>();
 
-function subtitle(row: IRow): string | undefined {
-  return resolveTitleAndSubtitle(
+const headedRows = computed(() =>
+  props.rows.map((row) => ({
     row,
-    props.titleTemplate,
-    props.subtitleTemplate
-  ).subtitle;
-}
-
-function logoUrl(row: IRow): string | undefined {
-  if (!props.logoColumn) {
-    return undefined;
-  }
-  const value = row[props.logoColumn.id];
-  return isFileValue(value) ? value.url : undefined;
-}
+    heading: rowHeading(
+      row,
+      props.titleTemplate,
+      props.subtitleColumn,
+      props.logoColumn
+    ),
+  }))
+);
 </script>
 
 <template>
   <CardList role="list">
-    <CardListItem v-for="(row, rowIndex) in rows" :key="rowIndex">
+    <CardListItem
+      v-for="({ row, heading }, rowIndex) in headedRows"
+      :key="rowIndex"
+    >
       <div class="py-12.5 px-5 lg:px-12.5">
         <img
-          v-if="logoUrl(row)"
-          :src="logoUrl(row)"
-          :alt="title(row)"
+          v-if="heading.logoUrl"
+          :src="heading.logoUrl"
+          :alt="heading.title"
           class="float-right ml-4 mb-2 max-h-16 max-w-[40%] object-contain"
         />
-        <h2 class="font-extrabold text-record-heading">
-          <NuxtLink
-            v-if="linkTo"
-            :to="linkTo(row)"
-            class="text-link hover:underline hover:bg-link-hover"
-          >
-            {{ title(row) }}
-          </NuxtLink>
-          <span v-else>{{ title(row) }}</span>
-        </h2>
+        <h4 class="font-extrabold text-record-heading">
+          <RowTitle
+            :row="row"
+            :text="heading.title"
+            :linkTo="linkTo"
+            :rowClick="rowClick"
+            linkClass="text-link hover:underline hover:bg-link-hover"
+          />
+        </h4>
         <span
-          v-if="subtitle(row)"
+          v-if="heading.subtitle"
           class="mt-1.5 block md:inline text-record-value"
         >
-          {{ subtitle(row) }}
+          <ValueEMX2
+            :metadata="heading.subtitle"
+            :data="row[heading.subtitle.id]"
+            @valueClick="$emit('valueClick', $event)"
+          />
         </span>
         <div v-if="descriptionColumn" class="mt-1 text-record-value">
           <ValueEMX2
             :metadata="descriptionColumn"
             :data="row[descriptionColumn.id]"
+            @valueClick="$emit('valueClick', $event)"
           />
         </div>
         <Pairs
@@ -83,6 +85,7 @@ function logoUrl(row: IRow): string | undefined {
           wide
           :columns="detailColumns"
           :row="row"
+          @valueClick="$emit('valueClick', $event)"
           :showEmpty="showEmpty"
         />
       </div>

@@ -6,6 +6,7 @@ defineProps<{
   rows: IRow[];
   titleTemplate: string;
   linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
   navLabel?: string;
 }>();
 </script>
@@ -15,6 +16,7 @@ defineProps<{
     :rows="rows"
     :titleTemplate="titleTemplate"
     :linkTo="linkTo"
+    :rowClick="rowClick"
     :navLabel="navLabel"
     inline
   />

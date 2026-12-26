@@ -5,12 +5,20 @@ import { fetchErrorToNuxtError } from "../utils/fetchErrorToNuxtError";
 import { moduleToString } from "../utils/moduleToString";
 
 const query = moduleToString(metadataGql);
-const cache = new Map<string, ISchemaMetaData>();
+const cache = new Map<string, Promise<ISchemaMetaData>>();
 
-export default async (schemaId: string): Promise<ISchemaMetaData> => {
+export default (schemaId: string): Promise<ISchemaMetaData> => {
   const cached = cache.get(schemaId);
   if (cached) return cached;
+  const pending = request(schemaId).catch((error) => {
+    cache.delete(schemaId);
+    throw error;
+  });
+  cache.set(schemaId, pending);
+  return pending;
+};
 
+async function request(schemaId: string): Promise<ISchemaMetaData> {
   const { data } = await $fetch(`/${schemaId}/graphql`, {
     method: "POST",
     body: {
@@ -23,7 +31,5 @@ export default async (schemaId: string): Promise<ISchemaMetaData> => {
       `Could not fetch schema: ${schemaId}. ${DATA_NOT_FOUND_ERROR}`
     );
   });
-
-  cache.set(schemaId, data._schema);
   return data._schema;
-};
+}

@@ -14,5 +14,5 @@ test("it should render the form", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText("id");
   await expect(page.getByRole("main")).toContainText("pid");
   await expect(page.getByRole("main")).toContainText("Name");
-  await expect(page.getByLabel("id Required", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Id Required", { exact: true })).toBeVisible();
 });

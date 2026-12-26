@@ -1,5 +1,10 @@
 import type { IQueryMetaData } from "../../../metadata-utils/src/IQueryMetaData";
-import type { IColumn, IRow } from "../../../metadata-utils/src/types";
+import {
+  isListDisplay,
+  type IColumn,
+  type IRow,
+} from "../../../metadata-utils/src/types";
+import type { IRecordThrough } from "../../types/recordConfig";
 import { createError } from "nuxt/app";
 import { FetchError } from "ofetch";
 import {
@@ -33,7 +38,9 @@ export default async (
     schemaId,
     tableId,
     expandLevel,
-    properties?.columns
+    properties?.columns,
+    true,
+    properties?.listCounts
   );
   const query = `query ${tableId}( $filter:${tableId}Filter, $orderby:[${tableId}orderby] ) {
         ${tableId}(
@@ -53,13 +60,76 @@ export default async (
   const filter = properties?.filter ? properties?.filter : {};
   const orderby = properties?.orderby ? [properties?.orderby] : [];
 
+  const data = await post(schemaId, tableId, query, { filter, orderby });
+
+  return { rows: data[tableId], count: data[`${tableId}_agg`].count };
+};
+
+const LIST_COLUMN_TYPES = [
+  "REF_ARRAY",
+  "REFBACK",
+  "ONTOLOGY_ARRAY",
+  "MULTISELECT",
+  "CHECKBOX",
+];
+
+export async function fetchNestedTableData(
+  schemaId: string,
+  tableId: string,
+  through: IRecordThrough,
+  properties?: IQueryMetaData
+): Promise<ITableDataResponse> {
+  const { columnId } = through;
+  const parentMetadata = await fetchMetadata(through.schemaId);
+  const column = parentMetadata.tables
+    .find((table) => table.id === through.tableId)
+    ?.columns.find((candidate) => candidate.id === columnId);
+  const isList = !!column && LIST_COLUMN_TYPES.includes(column.columnType);
+  const columnIds = await getColumnIds(
+    schemaId,
+    tableId,
+    properties?.expandLevel ?? 2
+  );
+  const limit = properties?.limit || 20;
+  const offset = properties?.offset || 0;
+  const order = Object.entries(properties?.orderby ?? {})
+    .map(([column, direction]) => `${column}:${direction}`)
+    .join(", ");
+  const paging = `limit:${limit}, offset:${offset}${
+    order ? `, orderby:{${order}}` : ""
+  }`;
+  const field = isList
+    ? `${columnId}(${paging}) { ${columnIds} } ${columnId}_agg { count }`
+    : `${columnId} { ${columnIds} }`;
+  const query = `query ${through.tableId}( $filter:${through.tableId}Filter ) {
+        ${through.tableId}( filter:$filter ) { ${field} }
+      }`;
+
+  const data = await post(through.schemaId, through.tableId, query, {
+    filter: through.filter,
+  });
+
+  const parent = data[through.tableId]?.[0];
+  if (isList) {
+    return {
+      rows: parent?.[columnId] ?? [],
+      count: parent?.[`${columnId}_agg`]?.count ?? 0,
+    };
+  }
+  const rows = parent?.[columnId] ? [parent[columnId]] : [];
+  return { rows, count: rows.length };
+}
+
+async function post(
+  schemaId: string,
+  tableId: string,
+  query: string,
+  variables: Record<string, unknown>
+) {
   const response = await $fetch
     .raw(`/${schemaId}/graphql`, {
       method: "POST",
-      body: {
-        query,
-        variables: { filter, orderby },
-      },
+      body: { query, variables },
     })
     .catch((error) => {
       if (isMissingReferencePermissionError(error)) {
@@ -74,11 +144,8 @@ export default async (
       console.error(message, error);
       throw fetchErrorToNuxtError(error, message);
     });
-
-  const data = response?._data.data ?? {};
-
-  return { rows: data[tableId], count: data[`${tableId}_agg`].count };
-};
+  return response?._data.data ?? {};
+}
 
 function isMissingReferencePermissionError(error: any): boolean {
   const responseBody =
@@ -92,7 +159,8 @@ export const getColumnIds = async (
   //allows expansion of ref fields to add their next layer of details.
   expandLevel: number,
   columnFilter: IColumn[] = [],
-  rootLevel = true
+  rootLevel = true,
+  listCounts = false
 ) => {
   const metadata = await fetchMetadata(schemaId);
 
@@ -104,17 +172,10 @@ export const getColumnIds = async (
   for (const col of columns) {
     //we always expand the subfields of key, but other 'ref' fields only if they do not break server
     if (expandLevel > 0 || col.key) {
-      if (
-        !rootLevel &&
-        [
-          "REF_ARRAY",
-          "REFBACK",
-          "ONTOLOGY_ARRAY",
-          "MULTISELECT",
-          "CHECKBOX",
-        ].includes(col.columnType)
-      ) {
+      if (!rootLevel && LIST_COLUMN_TYPES.includes(col.columnType)) {
         //skip
+      } else if (listCounts && isCountedList(col)) {
+        gqlFields += ` ${col.id}_agg { count }`;
       } else if (
         [
           "REF",
@@ -152,3 +213,10 @@ export const getColumnIds = async (
 
   return gqlFields;
 };
+
+function isCountedList(column: IColumn): boolean {
+  return (
+    isListDisplay(column.display) &&
+    (column.columnType === "REF_ARRAY" || column.columnType === "REFBACK")
+  );
+}

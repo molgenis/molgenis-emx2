@@ -55,6 +55,33 @@ export type CellValueType =
   | "ENUM_ARRAY";
 
 export type ColumnType = CellValueType | HeadingType;
+export const COLUMN_ROW_DISPLAYS = [
+  "TITLE",
+  "SUBTITLE",
+  "DESCRIPTION",
+  "LOGO",
+  "DETAIL",
+  "HIDDEN",
+] as const;
+export const COLUMN_LIST_DISPLAYS = [
+  "TABLE",
+  "CARDS",
+  "LIST",
+  "LINKS",
+  "BULLETS",
+] as const;
+export const COLUMN_DISPLAYS = [
+  ...COLUMN_ROW_DISPLAYS,
+  ...COLUMN_LIST_DISPLAYS,
+] as const;
+export type ColumnRowDisplay = (typeof COLUMN_ROW_DISPLAYS)[number];
+export type ColumnListDisplay = (typeof COLUMN_LIST_DISPLAYS)[number];
+export type ColumnDisplay = ColumnRowDisplay | ColumnListDisplay;
+export function isListDisplay(
+  display?: ColumnDisplay
+): display is ColumnListDisplay {
+  return COLUMN_LIST_DISPLAYS.some((layout) => layout === display);
+}
 export interface IColumn {
   columnType: ColumnType;
   id: columnId;
@@ -79,6 +106,7 @@ export interface IColumn {
   semantics?: string[];
   validation?: string;
   visible?: string;
+  display?: ColumnDisplay;
   table?: string;
   name?: string;
   inherited?: boolean;

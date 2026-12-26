@@ -63,16 +63,30 @@ describe("recordTitle", () => {
     expect(recordTitle(columns, { id: null }, "${missing}")).toBe("");
   });
 
-  test("a plain-text template renders literally; one with a stray backtick throws and falls through to the flattened row", () => {
+  test("a plain-text template renders literally; one with a stray backtick gives way to the key values", () => {
     const columns: IColumn[] = [
-      { id: "breed", label: "Breed", columnType: "STRING" },
+      { id: "breed", label: "Breed", columnType: "STRING", key: 1 },
     ];
 
     expect(recordTitle(columns, { breed: "terrier" }, "Favorite Pet")).toBe(
       "Favorite Pet"
     );
     expect(recordTitle(columns, { breed: "terrier" }, "It`s a pet")).toBe(
-      " terrier"
+      "terrier"
     );
+  });
+
+  test("a TITLE column comes before the template, and the template before the key values", () => {
+    const columns: IColumn[] = [
+      { id: "id", label: "Id", columnType: "STRING", key: 1 },
+      { id: "name", label: "Name", columnType: "STRING", display: "TITLE" },
+    ];
+    const template = "pet ${id}";
+
+    expect(recordTitle(columns, { id: "p1", name: "Fluffy" }, template)).toBe(
+      "Fluffy"
+    );
+    expect(recordTitle(columns, { id: "p1" }, template)).toBe("pet p1");
+    expect(recordTitle(columns, { id: "p1" })).toBe("p1");
   });
 });

@@ -21,10 +21,8 @@ defineEmits<{
   (e: "expand"): void;
 }>();
 
-const displayLabel = computed(
-  () =>
-    recordTitle(props.columns, props.row, props.titleTemplate) ||
-    recordTitle(props.columns, props.row)
+const displayLabel = computed(() =>
+  recordTitle(props.columns, props.row, props.titleTemplate)
 );
 </script>
 
