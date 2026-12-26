@@ -38,6 +38,10 @@ const headedRows = computed(() =>
     ),
   }))
 );
+
+const hasLogos = computed(() =>
+  headedRows.value.some(({ heading }) => heading.logoUrl)
+);
 </script>
 
 <template>
@@ -51,12 +55,14 @@ const headedRows = computed(() =>
         :key="rowIndex"
         class="border p-5 @2xl:p-11"
       >
-        <img
-          v-if="heading.logoUrl"
-          :src="heading.logoUrl"
-          :alt="heading.title"
-          class="mb-3 block h-16 w-auto max-w-full object-contain object-left"
-        />
+        <div v-if="hasLogos" class="mb-3 h-16">
+          <img
+            v-if="heading.logoUrl"
+            :src="heading.logoUrl"
+            :alt="heading.title"
+            class="block h-full w-auto max-w-full object-contain object-left"
+          />
+        </div>
         <h4 class="font-extrabold text-record-heading">
           <RowTitle
             :row="row"

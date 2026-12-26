@@ -114,6 +114,43 @@ describe("records/Cards.vue", () => {
     expect(img.attributes("alt")).toBe("Tweety");
   });
 
+  it("holds the logo's space in a card without a logo when another card has one, so the titles line up", () => {
+    const logoColumn: IColumn = {
+      id: "logo",
+      label: "Logo",
+      columnType: "FILE",
+    };
+    const logo = {
+      id: "f1",
+      size: 100,
+      filename: "tweety.png",
+      extension: "png",
+      url: "https://example.org/tweety.png",
+    };
+    const mountCards = (cardRows: IRow[]) =>
+      mount(Cards, {
+        props: { rows: cardRows, titleTemplate: "${name}", logoColumn },
+      });
+
+    const firstChildren = (cardRows: IRow[]) =>
+      mountCards(cardRows)
+        .findAll("li")
+        .map((card) => card.element.firstElementChild);
+
+    const [withLogo, withoutLogo] = firstChildren([
+      { name: "Tweety", logo },
+      { name: "Sylvester" },
+    ]);
+    expect(withLogo?.querySelector("img")).not.toBeNull();
+    expect(withoutLogo?.tagName).toBe("DIV");
+    expect(withoutLogo?.getAttribute("class")).toBe(
+      withLogo?.getAttribute("class")
+    );
+
+    const [noLogoAnywhere] = firstChildren([{ name: "Sylvester" }]);
+    expect(noLogoAnywhere?.tagName).toBe("H4");
+  });
+
   it("renders no logo when logoColumn does not resolve to a file value", () => {
     const logoColumn: IColumn = {
       id: "logo",
