@@ -30,6 +30,58 @@ public class TestCompositeForeignKeys {
   }
 
   @Test
+  void requiredCompositeRefNamesTheMissingKeyColumns() {
+    Schema schema =
+        database.dropCreateSchema(TestCompositeForeignKeys.class.getSimpleName() + "Required");
+    schema.create(
+        table("Publisher", column("resource").setPkey(), column("id").setPkey()),
+        table("Country", column("name").setPkey()),
+        table(
+            "Dataset",
+            column("name").setPkey(),
+            column("publisher", REF).setRefTable("Publisher").setRequired(true),
+            column("country", REF).setRefTable("Country").setRequired(true),
+            column("contact", REF)
+                .setRefTable("Publisher")
+                .setRequired("if(name === 'withContact') 'this dataset needs a contact'")));
+    schema.getTable("Publisher").insert(row("resource", "r1", "id", "p1"));
+    schema.getTable("Country").insert(row("name", "NL"));
+    Table dataset = schema.getTable("Dataset");
+
+    assertInsertFails(
+        dataset,
+        row("name", "d1", "publisher", "p1", "country", "NL"),
+        "columns 'publisher.resource', 'publisher.id' are required in ROW");
+    assertInsertFails(
+        dataset,
+        row("name", "d1", "publisher.id", "p1", "country", "NL"),
+        "column 'publisher.resource' is required in ROW");
+    assertInsertFails(
+        dataset,
+        row("name", "d1", "publisher.resource", "r1", "publisher.id", "p1"),
+        "column 'country' is required in ROW");
+    assertInsertFails(
+        dataset,
+        row(
+            "name", "withContact",
+            "publisher.resource", "r1",
+            "publisher.id", "p1",
+            "country", "NL",
+            "contact.id", "p1"),
+        "column 'contact.resource' is required: this dataset needs a contact in ROW");
+
+    dataset.insert(
+        row("name", "d1", "publisher.resource", "r1", "publisher.id", "p1", "country", "NL"));
+    assertEquals(1, dataset.retrieveRows().size());
+  }
+
+  private static void assertInsertFails(Table table, Row row, String expectedMessage) {
+    MolgenisException exception = assertThrows(MolgenisException.class, () -> table.insert(row));
+    String message = exception.getMessage();
+    assertTrue(message.contains(expectedMessage), () -> message);
+  }
+
+  @Test
   public void testCompositeRef() throws JsonProcessingException {
     Schema schema =
         database.dropCreateSchema(TestCompositeForeignKeys.class.getSimpleName() + "Ref");
