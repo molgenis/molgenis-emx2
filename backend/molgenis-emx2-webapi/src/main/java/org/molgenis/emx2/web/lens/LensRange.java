@@ -3,6 +3,7 @@ package org.molgenis.emx2.web.lens;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.javalin.http.BadRequestResponse;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Set;
@@ -31,7 +32,8 @@ record LensRange(@Nullable Object from, @Nullable Object to) implements LensMatc
     return switch (key.kind()) {
       case DATE -> new LensRange(date(min, key), date(max, key));
       case PERIOD -> new LensMatch.Years(years(min, key), years(max, key));
-      case AGE -> birthDates(years(min, key), years(max, key), LocalDate.now());
+      case AGE ->
+          birthDates(years(min, key), years(max, key), LocalDate.now(ZoneId.systemDefault()));
       case VALUE, POSITION ->
           throw new BadRequestResponse(
               "Unsupported type 'BETWEEN' for filter key '" + key.name() + "'");

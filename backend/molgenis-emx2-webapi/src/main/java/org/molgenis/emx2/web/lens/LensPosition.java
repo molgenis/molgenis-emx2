@@ -32,12 +32,12 @@ record LensPosition(
     @Nullable String alt)
     implements LensMatch {
 
-  static final String BUILD = "build";
-  static final String CHROMOSOME = "chromosome";
-  static final String START = "start";
-  static final String STOP = "stop";
-  static final String REF = "ref";
-  static final String ALT = "alt";
+  static final String BUILD_PART = "build";
+  static final String CHROMOSOME_PART = "chromosome";
+  static final String START_PART = "start";
+  static final String STOP_PART = "stop";
+  static final String REF_PART = "ref";
+  static final String ALT_PART = "alt";
   private static final String FORMS =
       "chr:pos, chr:pos-end or chr:pos:ref:alt, each with an optional 'build:' in front";
   private static final Pattern TEXT =
@@ -56,22 +56,22 @@ record LensPosition(
     if (!parts.matches()) {
       throw wrong(text, key);
     }
-    long start = Long.parseLong(parts.group(START));
-    long stop = parts.group(STOP) == null ? start : Long.parseLong(parts.group(STOP));
+    long start = Long.parseLong(parts.group(START_PART));
+    long stop = parts.group(STOP_PART) == null ? start : Long.parseLong(parts.group(STOP_PART));
     if (start < 1 || stop < start || stop > Integer.MAX_VALUE) {
       throw wrong(text, key);
     }
-    String chromosome = parts.group(CHROMOSOME);
+    String chromosome = parts.group(CHROMOSOME_PART);
     if (chromosome.regionMatches(true, 0, CHR, 0, CHR.length())) {
       chromosome = chromosome.substring(CHR.length());
     }
     return new LensPosition(
-        parts.group(BUILD),
+        parts.group(BUILD_PART),
         chromosome.toUpperCase(Locale.ROOT),
         (int) start,
         (int) stop,
-        parts.group(REF),
-        parts.group(ALT));
+        parts.group(REF_PART),
+        parts.group(ALT_PART));
   }
 
   private static BadRequestResponse wrong(String text, LensMapping.Key key) {
@@ -87,13 +87,13 @@ record LensPosition(
   /** The filter on one variant, under the column names of a mapping */
   Filter filter(Map<String, String> columns) {
     List<Filter> all = new ArrayList<>();
-    all.add(f(columns.get(CHROMOSOME), EQUALS, chromosome, CHR + chromosome));
+    all.add(f(columns.get(CHROMOSOME_PART), EQUALS, chromosome, CHR + chromosome));
     if (build != null) {
-      all.add(f(columns.get(BUILD), EQUALS, builds(build).toArray()));
+      all.add(f(columns.get(BUILD_PART), EQUALS, builds(build).toArray()));
     }
-    String startColumn = columns.get(START);
+    String startColumn = columns.get(START_PART);
     if (ref == null) {
-      String stopColumn = columns.get(STOP);
+      String stopColumn = columns.get(STOP_PART);
       all.add(f(startColumn, BETWEEN, null, stop));
       all.add(
           or(
@@ -101,8 +101,8 @@ record LensPosition(
               and(f(stopColumn, IS_NULL, true), f(startColumn, BETWEEN, start, null))));
     } else {
       all.add(f(startColumn, EQUALS, start));
-      all.addAll(ignoringCase(columns.get(REF), ref));
-      all.addAll(ignoringCase(columns.get(ALT), alt));
+      all.addAll(ignoringCase(columns.get(REF_PART), ref));
+      all.addAll(ignoringCase(columns.get(ALT_PART), alt));
     }
     return and(all);
   }

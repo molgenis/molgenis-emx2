@@ -512,8 +512,7 @@ class TestCountDistinct {
     Schema schema = as(role);
     CountGroup gender = new CountGroup(List.of(GENDER), Map.of(), null);
     Map<String, Integer> ofNine = female == 0 ? Map.of() : Map.of(FEMALE, female, MALE, male);
-    Map<String, Integer> ofTen =
-        female == 0 ? Map.of(FEMALE, 10, MALE, maleOfTen) : Map.of(FEMALE, 7, MALE, maleOfTen);
+    Map<String, Integer> ofTen = Map.of(FEMALE, female == 0 ? 10 : 7, MALE, maleOfTen);
     assertAll(
         () ->
             assertEquals(
@@ -589,14 +588,11 @@ class TestCountDistinct {
   void refusesALevelBelowRange(String role, AggregateLevel atMost) {
     Schema schema = as(role);
     CountGroup gender = new CountGroup(List.of(GENDER), Map.of(), null);
+    Query patients = schema.query(PATIENTS);
     assertAll(
+        () -> assertThrows(MolgenisException.class, () -> patients.countDistinct(atMost)),
         () ->
-            assertThrows(
-                MolgenisException.class, () -> schema.query(PATIENTS).countDistinct(atMost)),
-        () ->
-            assertThrows(
-                MolgenisException.class,
-                () -> schema.query(PATIENTS).countDistinctPer(gender, atMost)));
+            assertThrows(MolgenisException.class, () -> patients.countDistinctPer(gender, atMost)));
   }
 
   @Test
@@ -698,13 +694,14 @@ class TestCountDistinct {
   @Test
   void refusesReferencedByWhereItCannotApply() {
     Filter donors = referencedBy(SAMPLES, DONORS);
+    Filter donorsOfPlace = f(PLACE, donors);
     assertAll(
         () -> assertRefused(PATIENTS, referencedBy("Nothing", DONOR)),
         () -> assertRefused(PATIENTS, referencedBy(SAMPLES, "nothing")),
         () -> assertRefused(PATIENTS, referencedBy(SAMPLES, TYPE)),
         () -> assertRefused(EVENTS, donors),
-        () -> assertRefused(EVENTS, f(PLACE, donors)),
-        () -> assertThrows(MolgenisException.class, () -> ids(EVENTS, f(PLACE, donors))));
+        () -> assertRefused(EVENTS, donorsOfPlace),
+        () -> assertThrows(MolgenisException.class, () -> ids(EVENTS, donorsOfPlace)));
   }
 
   private static void assertRefused(String tableName, Filter filter) {
@@ -745,6 +742,7 @@ class TestCountDistinct {
 
   @Test
   void followsATwoPartReference() {
+    List<String> throughTwoPartKey = List.of(CASE);
     assertAll(
         () ->
             assertEquals(
@@ -753,7 +751,8 @@ class TestCountDistinct {
         () ->
             assertEquals(
                 Map.of("red", 1, "white", 1), countPer(CASE_GROUPS, List.of(CASES_COLUMN, COLOR))),
-        () -> assertThrows(MolgenisException.class, () -> countPer(CASE_VISITS, List.of(CASE))));
+        () ->
+            assertThrows(MolgenisException.class, () -> countPer(CASE_VISITS, throughTwoPartKey)));
   }
 
   @Test
@@ -829,21 +828,20 @@ class TestCountDistinct {
   void refusesALevelBelowRangeBeforeItReadsThePath() {
     Schema exists = as(Privileges.EXISTS.toString());
     CountGroup unknown = new CountGroup(List.of("nothing"), Map.of(), null);
+    Query patients = exists.query(PATIENTS);
     MolgenisException refused =
-        assertThrows(
-            MolgenisException.class, () -> exists.query(PATIENTS).countDistinctPer(unknown, COUNT));
+        assertThrows(MolgenisException.class, () -> patients.countDistinctPer(unknown, COUNT));
     assertTrue(refused.getMessage().contains("RANGE"), refused.getMessage());
   }
 
   @Test
   void requiresAPathLabelsAndALevel() {
     List<String> path = List.of(GENDER);
+    Query patients = schema().query(PATIENTS);
     assertAll(
         () -> assertThrows(NullPointerException.class, () -> new CountGroup(null, Map.of(), null)),
         () -> assertThrows(NullPointerException.class, () -> new CountGroup(path, null, null)),
-        () ->
-            assertThrows(
-                NullPointerException.class, () -> schema().query(PATIENTS).countDistinct(null)));
+        () -> assertThrows(NullPointerException.class, () -> patients.countDistinct(null)));
   }
 
   @ParameterizedTest

@@ -81,13 +81,13 @@ final class LensQuery {
 
   private Optional<Filter> filter(Node node, String block) {
     return switch (node) {
-      case Group group -> {
+      case Group(Operator operator, List<Node> nodes) -> {
         List<Filter> children =
-            group.children().stream().flatMap(child -> filter(child, block).stream()).toList();
+            nodes.stream().flatMap(child -> filter(child, block).stream()).toList();
         if (children.isEmpty()) {
           yield Optional.empty();
         }
-        yield Optional.of(group.operator() == Operator.AND ? and(children) : or(children));
+        yield Optional.of(operator == Operator.AND ? and(children) : or(children));
       }
       case Criterion criterion -> Optional.of(seenFrom(block, criterion));
     };
@@ -114,13 +114,13 @@ final class LensQuery {
     List<Filter> variants = new ArrayList<>();
     for (LensMatch match : criterion.matches()) {
       switch (match) {
-        case LensMatch.Term term -> terms.add(term.value());
+        case LensMatch.Term(String value) -> terms.add(value);
         case LensRange range -> {
           rangeEnds.add(range.from());
           rangeEnds.add(range.to());
         }
-        case LensMatch.Years years ->
-            periods.add(yearsBetween(key.path().getLast(), years.min(), years.max()));
+        case LensMatch.Years(Integer min, Integer max) ->
+            periods.add(yearsBetween(key.path().getLast(), min, max));
         case LensPosition position -> variants.add(position.filter(key.definition().columns()));
       }
     }
@@ -189,12 +189,11 @@ final class LensQuery {
     List<Node> merged = new ArrayList<>();
     Map<String, Criterion> byKey = new LinkedHashMap<>();
     for (Node child : children) {
-      if (child instanceof Criterion criterion) {
+      if (child instanceof Criterion(LensMapping.Key key, List<LensMatch> matches)) {
         byKey
-            .computeIfAbsent(
-                criterion.key().name(), name -> new Criterion(criterion.key(), new ArrayList<>()))
+            .computeIfAbsent(key.name(), name -> new Criterion(key, new ArrayList<>()))
             .matches()
-            .addAll(criterion.matches());
+            .addAll(matches);
       } else {
         merged.add(child);
       }

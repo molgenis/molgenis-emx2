@@ -36,6 +36,7 @@ record LensMapping(
     Map<String, Key> stratifiers) {
 
   static final String SETTING = "lens_config";
+  private static final String KEY_PREFIX = "key '";
   private static final Logger logger = LoggerFactory.getLogger(LensMapping.class);
   private static final Set<ColumnType> NAMES =
       Set.of(ColumnType.STRING, ColumnType.TEXT, ColumnType.REF);
@@ -43,12 +44,12 @@ record LensMapping(
   private static final Set<ColumnType> ALLELES = Set.of(ColumnType.STRING, ColumnType.TEXT);
   private static final Map<String, Set<ColumnType>> POSITION_COLUMNS =
       Map.of(
-          LensPosition.BUILD, NAMES,
-          LensPosition.CHROMOSOME, NAMES,
-          LensPosition.START, NUMBERS,
-          LensPosition.STOP, NUMBERS,
-          LensPosition.REF, ALLELES,
-          LensPosition.ALT, ALLELES);
+          LensPosition.BUILD_PART, NAMES,
+          LensPosition.CHROMOSOME_PART, NAMES,
+          LensPosition.START_PART, NUMBERS,
+          LensPosition.STOP_PART, NUMBERS,
+          LensPosition.REF_PART, ALLELES,
+          LensPosition.ALT_PART, ALLELES);
   private static final ObjectMapper YAML =
       new ObjectMapper(new YAMLFactory())
           .enable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
@@ -134,7 +135,7 @@ record LensMapping(
                     Key stratifier =
                         resolve(key, name, table, definition, valuesOf(block, key, definition));
                     if (stratifier.kind() == Kind.POSITION) {
-                      throw wrong("key '" + key + "': a position cannot be a stratifier");
+                      throw wrong(KEY_PREFIX + key + "': a position cannot be a stratifier");
                     }
                     add(stratifiers, stratifier);
                   });
@@ -154,7 +155,6 @@ record LensMapping(
       }
       return blocks;
     } catch (JsonProcessingException e) {
-      logger.debug("Cannot read {}", SETTING, e);
       throw wrong("cannot be read" + reason(e));
     }
   }
@@ -218,7 +218,7 @@ record LensMapping(
 
   private static void add(Map<String, Key> keys, Key key) {
     if (keys.put(key.name(), key) != null) {
-      throw wrong("key '" + key.name() + "' is used twice");
+      throw wrong(KEY_PREFIX + key.name() + "' is used twice");
     }
   }
 
@@ -229,16 +229,16 @@ record LensMapping(
       Definition definition,
       @Nullable Map<String, List<String>> values) {
     if (definition == null || definition.path() == null) {
-      throw wrong("key '" + name + "' has no path");
+      throw wrong(KEY_PREFIX + name + "' has no path");
     }
     Map<String, List<String>> terms = requireNonNullElse(values, Map.of());
     terms.forEach(
         (code, listed) -> {
           if (listed == null || listed.isEmpty()) {
-            throw wrong("key '" + name + "': code '" + code + "' lists no term");
+            throw wrong(KEY_PREFIX + name + "': code '" + code + "' lists no term");
           }
         });
-    String where = "key '" + name + "', path '" + definition.path() + "': ";
+    String where = KEY_PREFIX + name + "', path '" + definition.path() + "': ";
     List<String> path = List.of(definition.path().split("\\.", -1));
     List<TableMetadata> tables = new ArrayList<>(List.of(table));
     TableMetadata current = table;

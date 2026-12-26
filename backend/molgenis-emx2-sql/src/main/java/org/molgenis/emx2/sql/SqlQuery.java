@@ -514,26 +514,30 @@ public class SqlQuery extends QueryBean {
           conditions.add(
               jsonFilterQueryConditions(table, column, tableAlias, subAlias, searchTerms, f));
         } else {
-          // nested query
-          Column c = getColumnByName(table, f.getColumn());
-          if (!c.isReference()) {
-            throw new MolgenisException(
-                QUERY_FAILED + "nested filter needs a reference column, not " + c.getName());
-          }
-          SelectSelectStep subQuery =
-              (SelectSelectStep<?>)
-                  jsonFilterQuery(
-                      (SqlTableMetadata) c.getRefTable(),
-                      column,
-                      tableAlias,
-                      subAlias,
-                      f,
-                      new String[0]);
-          conditions.add(whereColumnInSubquery(c, subQuery));
+          conditions.add(nestedQueryCondition(table, column, tableAlias, subAlias, f));
         }
       }
     }
     return conditions;
+  }
+
+  private Condition nestedQueryCondition(
+      SqlTableMetadata table, Column column, String tableAlias, String subAlias, Filter filter) {
+    Column reference = getColumnByName(table, filter.getColumn());
+    if (!reference.isReference()) {
+      throw new MolgenisException(
+          QUERY_FAILED + "nested filter needs a reference column, not " + reference.getName());
+    }
+    SelectSelectStep subQuery =
+        (SelectSelectStep<?>)
+            jsonFilterQuery(
+                (SqlTableMetadata) reference.getRefTable(),
+                column,
+                tableAlias,
+                subAlias,
+                filter,
+                new String[0]);
+    return whereColumnInSubquery(reference, subQuery);
   }
 
   private Condition jsonFilterQueryConditions(
@@ -1156,13 +1160,7 @@ public class SqlQuery extends QueryBean {
                 .toList();
 
         List<Field<Object>> unnest =
-            column.getReferences().stream()
-                .map(
-                    r ->
-                        r.isOverlappingRef()
-                            ? field(name(alias(tableAlias), r.getColumnName()))
-                            : field(UNNEST_0, name(alias(tableAlias), r.getColumnName())))
-                .toList();
+            column.getReferences().stream().map(ref -> unnestedPart(ref, tableAlias)).toList();
         foreignKeyMatch.add(row(to).in(DSL.select(unnest)));
       }
     } else if (column.isRefback()) {
@@ -1201,15 +1199,13 @@ public class SqlQuery extends QueryBean {
         references.stream()
             .map(ref -> field(name(alias(tableAlias), ref.getReferencedColumnName())))
             .toList();
-    List<Field<Object>> held =
-        references.stream()
-            .map(
-                ref ->
-                    ref.isOverlappingRef()
-                        ? field(name(alias(subAlias), ref.getColumnName()))
-                        : field(UNNEST_0, name(alias(subAlias), ref.getColumnName())))
-            .toList();
+    List<Field<Object>> held = references.stream().map(ref -> unnestedPart(ref, subAlias)).toList();
     return row(key).in(DSL.select(held));
+  }
+
+  private Field<Object> unnestedPart(Reference ref, String tableAlias) {
+    Name column = name(alias(tableAlias), ref.getColumnName());
+    return ref.isOverlappingRef() ? field(column) : field(UNNEST_0, column);
   }
 
   private Condition whereConditions(
