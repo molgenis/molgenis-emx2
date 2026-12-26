@@ -84,6 +84,37 @@ describe("groupRecordSections", () => {
     ]);
   });
 
+  test("keeps a LINKS or BULLETS column as a field under its heading", () => {
+    const columns = [
+      column("more", "HEADING", "More"),
+      {
+        ...column("publications", "REFBACK", "Publications"),
+        display: "BULLETS" as const,
+      },
+      column("funding", "STRING"),
+      {
+        ...column("documentation", "REFBACK", "Documentation"),
+        display: "LINKS" as const,
+      },
+    ];
+    const rowData: IRow = {
+      publications_agg: { count: 2 },
+      funding: "grant",
+      documentation_agg: { count: 1 },
+    };
+
+    const headings = groupRecordSections(columns, rowData)[0]?.headings.map(
+      (heading) => ({
+        label: heading.label,
+        fields: heading.fields.map((field) => field.id),
+      })
+    );
+
+    expect(headings).toEqual([
+      { label: "More", fields: ["publications", "funding", "documentation"] },
+    ]);
+  });
+
   test("carries each field's label, metadata and value", () => {
     const nameColumn = column("name", "STRING", "Name");
     const sections = groupRecordSections(

@@ -1,6 +1,7 @@
 import {
   isColumnValueObject,
   isListDisplay,
+  type ColumnDisplay,
   type IColumn,
   type IRow,
 } from "../../../metadata-utils/src/types";
@@ -8,6 +9,7 @@ import type { RecordHeading, RecordSectionGroup } from "../../types/record";
 import { isEmptyValue } from "./displayUtils";
 
 const TOP_SECTION_ID = "mg_top_of_form";
+const OWN_BLOCK_DISPLAYS: readonly ColumnDisplay[] = ["TABLE", "CARDS", "LIST"];
 
 export function groupRecordSections(
   columns: IColumn[],
@@ -38,7 +40,7 @@ export function groupRecordSections(
       metadata: column,
       value: row[column.id],
     };
-    if (isListDisplay(column.display)) {
+    if (column.display && OWN_BLOCK_DISPLAYS.includes(column.display)) {
       section.headings.push({
         id: column.id,
         label: column.label,

@@ -34,6 +34,10 @@ const singleList = computed(() =>
   loneField.value ? props.lists[loneField.value.id] : undefined
 );
 
+const fieldsWithList = computed(() =>
+  props.section.fields.map((field) => ({ field, list: props.lists[field.id] }))
+);
+
 const wrapper = computed(() =>
   props.layout === "CARDS" ? ContentBlock : "div"
 );
@@ -90,12 +94,17 @@ useIntersectionObserver(
       </slot>
     </div>
     <DefinitionList v-else :compact="false">
-      <template v-for="field in section.fields" :key="field.id">
+      <template v-for="{ field, list } in fieldsWithList" :key="field.id">
         <DefinitionListTerm>
           <span>{{ field.label }}</span>
         </DefinitionListTerm>
         <DefinitionListDefinition>
-          <slot name="value" :field="field">
+          <DisplayRecords
+            v-if="list"
+            v-bind="list"
+            @valueClick="$emit('valueClick', $event)"
+          />
+          <slot v-else name="value" :field="field">
             <ValueEMX2
               :metadata="field.metadata"
               :data="field.value"

@@ -257,8 +257,9 @@ columns, so set `description` and `detail` too.
 
 **The layout of a nested list.** These values apply to a `ref`, `ref_array`, `refback`,
 `select`, `radio`, `multiselect` or `checkbox` column. On the record page, the rows behind
-the column show as a section in that layout, with the column label as its title. An
-`ontology` column takes none of them.
+the column show in that layout. With `table`, `cards` or `list` they show in a block of their
+own, with the column label as its title. With `links` or `bullets` they show as the value of an
+ordinary field, under the heading the column is in. An `ontology` column takes none of them.
 
 | display   | layout                           |
 |-----------|----------------------------------|

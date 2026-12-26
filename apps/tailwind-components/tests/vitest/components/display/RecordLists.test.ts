@@ -7,6 +7,7 @@ import type {
   IRow,
 } from "../../../../../metadata-utils/src/types";
 import DisplayRecord from "../../../../app/components/display/Record.vue";
+import RecordsBullets from "../../../../app/components/display/records/Bullets.vue";
 import RecordsCards from "../../../../app/components/display/records/Cards.vue";
 import RecordsList from "../../../../app/components/display/records/List.vue";
 import {
@@ -167,6 +168,25 @@ describe("DisplayRecord nested lists", () => {
     const list = block?.findComponent(RecordsCards);
     expect(list?.exists()).toBe(true);
     expect(list?.text()).toContain("Bird 0");
+  });
+
+  it("renders a BULLETS list as a field: the column label as its term, the bullets as its value", async () => {
+    serveLists({ pets: namedRows(2) });
+    const wrapper = mountRecord(
+      [nameColumn, speciesColumn, petsColumn],
+      row,
+      "BULLETS"
+    );
+    await flushPromises();
+
+    expect(wrapper.findAll("h3").map((title) => title.text())).not.toContain(
+      "Pets"
+    );
+    const terms = wrapper.findAll("dt");
+    const petsIndex = terms.findIndex((term) => term.text() === "Pets");
+    const value = wrapper.findAll("dd")[petsIndex];
+    expect(value?.findComponent(RecordsBullets).exists()).toBe(true);
+    expect(value?.text()).toContain("Bird 1");
   });
 
   it("labels a lone field in a block that no heading names", async () => {
