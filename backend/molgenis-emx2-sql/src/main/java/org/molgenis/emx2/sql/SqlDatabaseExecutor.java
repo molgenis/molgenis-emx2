@@ -30,6 +30,8 @@ final class SqlDatabaseExecutor {
         // all users can see what anonymous can see
         jooq.execute("GRANT {0} TO {1}", name(MG_USER_PREFIX + ANONYMOUS.value()), name(userName));
       }
+      // session_user needs each user role, for 'set role' and for what the user owns
+      jooq.execute("GRANT {0} TO session_user", name(userName));
       // save metadata
       MetadataUtils.saveUserMetadata(jooq, new User(db, username));
     } catch (DataAccessException dae) {
