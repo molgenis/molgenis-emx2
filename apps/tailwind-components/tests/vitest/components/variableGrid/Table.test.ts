@@ -1201,11 +1201,11 @@ describe("variable grid table", () => {
         });
       });
 
-      it("labels the corner with the participants axis and the variable count in view", async () => {
+      it("labels the corner with the participant count on top, then both axes", async () => {
         const grid = await mountWith();
         const corner = grid.find("thead th").text().replace(/\s+/g, " ");
         expect(corner).toMatch(
-          /Collection events →\s?\d[\d,]* participants Variables/
+          /\d[\d,]* participants Collection events →\s?Variables/
         );
         expect(corner).toMatch(/Variables \(\d+\) ↓/);
       });

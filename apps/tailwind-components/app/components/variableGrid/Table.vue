@@ -985,13 +985,13 @@ const columnCount = (event: string) =>
                 />
                 <span v-else class="h-4 w-4 shrink-0" aria-hidden="true"></span>
                 <span class="flex flex-col leading-tight">
+                  <span class="whitespace-nowrap" :title="cornerExact">{{
+                    cornerParticipants
+                  }}</span>
                   <span class="whitespace-nowrap">
                     Collection events
                     <span aria-hidden="true">→</span>
                   </span>
-                  <span class="whitespace-nowrap" :title="cornerExact">{{
-                    cornerParticipants
-                  }}</span>
                   <span
                     class="whitespace-nowrap"
                     :title="exactNumber(rows.length)"
