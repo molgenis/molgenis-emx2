@@ -96,6 +96,7 @@ public final class GraphqlFactory {
     }
 
     GraphqlTableFieldFactory tableField = new GraphqlTableFieldFactory(schema);
+    GraphqlCubeFieldFactory cubeField = new GraphqlCubeFieldFactory(schema, tableField);
     for (TableMetadata table : schema.getMetadata().getTables()) {
       if (!table.getColumns().isEmpty()) {
         if (tableField.hasViewPermission(table)) {
@@ -106,6 +107,9 @@ public final class GraphqlFactory {
         }
         if (tableField.hasGroupByPermission(table)) {
           queryBuilder.field(tableField.tableGroupByField(table));
+        }
+        if (cubeField.hasCube(table)) {
+          queryBuilder.field(cubeField.tableCubeField(table));
         }
       }
     }

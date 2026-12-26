@@ -118,6 +118,11 @@ public class TestMigration {
     migration5addMgTableclassUpdateTrigger(database);
 
     executeMigrationFile(database, "migration22.sql", "test migration for deletion of refback");
+
+    // migration9 brings back an old policy that hides schemas from users below Aggregator
+    jooq.execute(
+        "ALTER POLICY \"schema_metadata_POLICY\" ON \"MOLGENIS\".schema_metadata USING"
+            + " (pg_has_role(concat('MG_ROLE_', table_schema, '/Member')::name, 'MEMBER'))");
   }
 
   @Test
@@ -138,6 +143,32 @@ public class TestMigration {
             .fetch()
             .getValues("udt_name", String.class)
             .get(0));
+  }
+
+  @Test
+  void migration40AddsTheCubeColumnsAndRerunIsHarmless() {
+    SqlDatabase sqlDatabase = (SqlDatabase) TestDatabaseFactory.getTestDatabase();
+    DSLContext jooq = sqlDatabase.getJooq();
+    jooq.execute("ALTER TABLE \"MOLGENIS\".table_metadata DROP COLUMN table_indexes");
+    jooq.execute("ALTER TABLE \"MOLGENIS\".column_metadata DROP COLUMN \"groupBreaks\"");
+    assertEquals(List.of(), cubeColumns(jooq));
+
+    executeMigrationFile(sqlDatabase, "migration40.sql", "add the cube columns");
+    executeMigrationFile(sqlDatabase, "migration40.sql", "add the cube columns");
+
+    assertEquals(
+        List.of("column_metadata.groupBreaks", "table_metadata.table_indexes"), cubeColumns(jooq));
+  }
+
+  private static List<String> cubeColumns(DSLContext jooq) {
+    return jooq.resultQuery(
+            "SELECT table_name || '.' || column_name AS name FROM information_schema.columns"
+                + " WHERE table_schema = 'MOLGENIS' AND udt_name = '_varchar'"
+                + " AND ((table_name = 'column_metadata' AND column_name = 'groupBreaks')"
+                + " OR (table_name = 'table_metadata' AND column_name = 'table_indexes'))"
+                + " ORDER BY 1")
+        .fetch()
+        .getValues("name", String.class);
   }
 
   @Test

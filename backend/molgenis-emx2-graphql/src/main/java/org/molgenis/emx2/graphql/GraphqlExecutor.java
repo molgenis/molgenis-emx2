@@ -4,6 +4,7 @@ import static org.molgenis.emx2.Constants.ANONYMOUS_USER;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import graphql.ExceptionWhileDataFetching;
 import graphql.ExecutionInput;
 import graphql.ExecutionResult;
 import graphql.GraphQL;
@@ -13,6 +14,7 @@ import graphql.language.OperationDefinition;
 import graphql.parser.InvalidSyntaxException;
 import graphql.parser.Parser;
 import graphql.parser.ParserOptions;
+import graphql.validation.ValidationError;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -154,7 +156,7 @@ public class GraphqlExecutor {
     }
     if (!executionResult.getErrors().isEmpty()) {
       List<GraphQLError> errors = executionResult.getErrors();
-      MolgenisException exception = new MolgenisException(errors.get(0).getMessage());
+      MolgenisException exception = toException(errors.getFirst());
       for (GraphQLError remainingError : errors.subList(1, errors.size())) {
         exception.addSuppressed(new MolgenisException(remainingError.getMessage()));
       }
@@ -166,6 +168,18 @@ public class GraphqlExecutor {
     }
 
     return executionResult;
+  }
+
+  /** Keeps apart what the user may not ask, so that a caller can skip it. */
+  private static MolgenisException toException(GraphQLError error) {
+    if (error instanceof ValidationError) {
+      return new GraphqlException(error.getMessage());
+    }
+    if (error instanceof ExceptionWhileDataFetching failure
+        && failure.getException() instanceof PermissionDeniedException) {
+      return new PermissionDeniedException(error.getMessage());
+    }
+    return new MolgenisException(error.getMessage());
   }
 
   public static class DummySessionHandler implements GraphqlSessionHandlerInterface {

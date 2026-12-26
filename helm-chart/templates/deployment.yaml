@@ -98,15 +98,17 @@ spec:
             - name: POSTGRES_USER
               value: {{ .Values.postgres.username }}
             - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
+              value: /var/lib/postgresql/pgdata
 
           ports:
             - containerPort: 5432
           volumeMounts:
             - name: postgres-pv
-              mountPath: /var/lib/postgresql/data
+              mountPath: /var/lib/postgresql
             - name: postgres-initdb
               mountPath: /docker-entrypoint-initdb.d
+            - name: postgres-shm
+              mountPath: /dev/shm
         - image: "{{ .Values.ssrCatalogue.image.repository }}:{{ .Values.image.tag }}"
           name: ssr-catalogue
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -136,6 +138,10 @@ spec:
         - name: postgres-initdb
           configMap:
             name: postgres-initdb-config
+        - name: postgres-shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
         - name: postgres-pv
           persistentVolumeClaim:
             claimName: {{ include "emx2.fullname" . }}-postgres-pv

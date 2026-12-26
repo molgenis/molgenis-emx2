@@ -8,10 +8,12 @@ import java.util.Map;
 
 public class SelectColumn {
   private String column;
+  private String alias;
   private Map<String, SelectColumn> children = new LinkedHashMap<>();
   private int limit = 0;
   private int offset = 0;
   private Filter filter;
+  private Integer level;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
 
   public SelectColumn(String column) {
@@ -29,7 +31,7 @@ public class SelectColumn {
   public SelectColumn(String column, SelectColumn... subselects) {
     this(column);
     for (SelectColumn s : subselects) {
-      this.children.put(s.getColumn(), s);
+      this.children.put(s.getResultKey(), s);
     }
   }
 
@@ -48,6 +50,30 @@ public class SelectColumn {
 
   public String getColumn() {
     return column;
+  }
+
+  /** Names this selection in the result when one column is selected more than once. */
+  public SelectColumn as(String alias) {
+    this.alias = alias;
+    return this;
+  }
+
+  /** Rolls an ontology term of a cube up to its ancestor at this depth, the top being 1. */
+  public SelectColumn level(Integer level) {
+    this.level = level;
+    return this;
+  }
+
+  public Integer getLevel() {
+    return level;
+  }
+
+  public String getAlias() {
+    return alias;
+  }
+
+  public String getResultKey() {
+    return alias == null ? column : alias;
   }
 
   public boolean has(String name) {
@@ -92,7 +118,7 @@ public class SelectColumn {
 
   public SelectColumn subselect(SelectColumn... selects) {
     for (SelectColumn select : selects) {
-      this.children.put(select.getColumn(), select);
+      this.children.put(select.getResultKey(), select);
     }
     return this;
   }

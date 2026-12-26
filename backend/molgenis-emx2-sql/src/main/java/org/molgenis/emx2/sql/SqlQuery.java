@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql;
 
+import static java.util.Objects.requireNonNull;
 import static org.jooq.impl.DSL.*;
 import static org.molgenis.emx2.Constants.*;
 import static org.molgenis.emx2.Operator.*;
@@ -7,10 +8,13 @@ import static org.molgenis.emx2.Query.Option.EXCLUDE_MG_COLUMNS;
 import static org.molgenis.emx2.Query.Option.INCLUDE_FILE_CONTENTS;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.searchColumnName;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkAggregateFilterPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkRowFilterPermitted;
 import static org.molgenis.emx2.utils.TypeUtils.*;
 
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jetbrains.annotations.NotNull;
@@ -30,8 +34,12 @@ import org.slf4j.LoggerFactory;
 
 public class SqlQuery extends QueryBean {
 
+  static final int MAX_KEYS_FOR_OVERLAP = 100;
+  private static final String INCLUDING_PARENTS_FUNCTION = "get_terms_including_parents";
+  private static final String INCLUDING_CHILDREN_FUNCTION = "get_terms_including_children";
+  private static final String SEARCH_INCLUDING_PARENTS_FUNCTION = "search_terms_including_parents";
+  private static final String KEYS = "keys";
   private static final String REFBACK_PREFIX = "_refback_";
-  public static final int AGGREGATE_COUNT_THRESHOLD = 10;
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
   public static final String COUNT_FIELD = "count";
   public static final String EXISTS_FIELD = "exists";
@@ -55,16 +63,22 @@ public class SqlQuery extends QueryBean {
   private static final Logger logger = LoggerFactory.getLogger(SqlQuery.class);
 
   private final SqlSchemaMetadata schema;
+  private final Supplier<DSLContext> jooq;
   private final List<String> tableAliasList = new LinkedList<>();
 
   public SqlQuery(SqlSchemaMetadata schema, String field) {
+    this(schema, field, schema::getJooq);
+  }
+
+  /** Runs all its queries with the given jOOQ context, such as the one of an open transaction. */
+  public SqlQuery(SqlSchemaMetadata schema, String field, Supplier<DSLContext> jooq) {
     super(field);
     this.schema = schema;
+    this.jooq = requireNonNull(jooq);
   }
 
   public SqlQuery(SqlSchemaMetadata schema, String field, SelectColumn[] selection) {
-    super(field);
-    this.schema = schema;
+    this(schema, field);
     this.select(selection);
   }
 
@@ -99,8 +113,7 @@ public class SqlQuery extends QueryBean {
   public void streamRows(Consumer<Row> consumer, Option... options) {
     SelectConnectByStep<Record> query = buildRowQuery(options);
     try {
-      schema
-          .getJooq()
+      jooq.get()
           .transaction(
               config -> {
                 query.attach(config);
@@ -132,6 +145,7 @@ public class SqlQuery extends QueryBean {
               + schema.getName());
     }
     checkHasViewPermission(table);
+    checkRowFilterPermitted(table, filter);
     String tableAlias = "root-" + table.getTableName();
 
     // if empty selection, we will add the default selection here, incl File and Refback
@@ -180,8 +194,7 @@ public class SqlQuery extends QueryBean {
 
     // basequery
     SelectJoinStep<Record> from =
-        table
-            .getJooq()
+        jooq.get()
             .select(rowSelectFields(table, tableAlias, select))
             .from(tableWithInheritanceJoin(table).as(alias(tableAlias)));
 
@@ -301,7 +314,7 @@ public class SqlQuery extends QueryBean {
   public String retrieveJSON() {
     SelectColumn select = getSelect();
     List<Field<?>> fields = new ArrayList<>();
-    DSLContext sql = schema.getJooq();
+    DSLContext sql = jooq.get();
 
     // get the table from root select
     SqlTableMetadata table = schema.getTableMetadata(select.getColumn());
@@ -363,6 +376,7 @@ public class SqlQuery extends QueryBean {
       Filter filters,
       String[] searchTerms) {
     checkHasViewPermission(table);
+    checkRowFilterPermitted(table, filters);
     String subAlias = tableAlias + (parentColumn != null ? "-" + parentColumn.getName() : "");
     Collection<Field<?>> selection = jsonSubselectFields(table, subAlias, select);
     return jsonField(
@@ -378,7 +392,7 @@ public class SqlQuery extends QueryBean {
       String[] searchTerms,
       String subAlias,
       Collection<Field<?>> selection) {
-    DSLContext jooq = table.getJooq();
+    DSLContext jooq = this.jooq.get();
 
     // query without all nested joins for the json
     // note: another optimization would be to only include fields needed instead of asterisk
@@ -400,6 +414,12 @@ public class SqlQuery extends QueryBean {
             : JSON_AGG_SQL;
 
     return field(jooq.select(field(agg)).from(from.asTable(ITEM)));
+  }
+
+  /** The rows of the table that match filter and search, as the row query selects them. */
+  public SelectConditionStep<Record> filteredRows(
+      SqlTableMetadata table, String alias, Filter filter, String[] searchTerms) {
+    return jsonFilterQuery(table, List.of(asterisk()), null, alias, alias, filter, searchTerms);
   }
 
   // overload for backwards compatibility with other uses of this part
@@ -441,22 +461,18 @@ public class SqlQuery extends QueryBean {
       conditions.add(jsonSearchConditions(table, filterAlias, searchTerms));
     }
     if (column != null) {
-      conditions.add(refJoinCondition(column, tableAlias, filterAlias));
+      conditions.add(refJoinCondition(column, alias(tableAlias), alias(filterAlias)));
     }
 
     // create the subquery
     if (!conditions.isEmpty()) {
-      return table
-          .getJooq()
+      return jooq.get()
           .select(selection)
           .from(tableWithInheritanceJoin(table).as(alias(filterAlias)))
           .where(conditions);
     } else {
       return (SelectConditionStep<Record>)
-          table
-              .getJooq()
-              .select(selection)
-              .from(tableWithInheritanceJoin(table).as(alias(filterAlias)));
+          jooq.get().select(selection).from(tableWithInheritanceJoin(table).as(alias(filterAlias)));
     }
   }
 
@@ -480,16 +496,17 @@ public class SqlQuery extends QueryBean {
         } else {
           // nested query
           Column c = getColumnByName(table, f.getColumn());
+          boolean isCorrelated = c.isRefback() && c.getRefBackColumn().isRef();
           SelectSelectStep subQuery =
               (SelectSelectStep<?>)
                   jsonFilterQuery(
                       (SqlTableMetadata) c.getRefTable(),
-                      column,
-                      tableAlias,
+                      isCorrelated ? c : column,
+                      isCorrelated ? subAlias : tableAlias,
                       subAlias,
                       f,
                       new String[0]);
-          conditions.add(whereColumnInSubquery(c, subQuery));
+          conditions.add(whereColumnInSubquery(c, subQuery, subAlias));
         }
       }
     }
@@ -678,7 +695,7 @@ public class SqlQuery extends QueryBean {
 
   private Field<Object> jsonFileField(
       SqlTableMetadata table, String tableAlias, SelectColumn select, Column column) {
-    DSLContext jooq = table.getJooq();
+    DSLContext jooq = this.jooq.get();
     List<Field<?>> subFields = new ArrayList<>();
     for (String ext :
         new String[] {"id", "contents", "size", "filename", "extension", "mimetype", "url"}) {
@@ -716,6 +733,7 @@ public class SqlQuery extends QueryBean {
       SelectColumn select,
       Filter filters,
       String[] searchTerms) {
+    checkAggregateFilterPermitted(table, filters);
     String subAlias = tableAlias + (column != null ? "-" + column.getName() : "");
     List<Field<?>> fields = new ArrayList<>();
     for (SelectColumn field : select.getSubselect()) {
@@ -759,8 +777,7 @@ public class SqlQuery extends QueryBean {
   private Field<Integer> getCountField(SqlTableMetadata table) {
     return switch (PermissionEvaluator.getAggregateLevel(getSchema(), table)) {
       case COUNT -> count();
-      case AGGREGATOR -> field("GREATEST(COUNT(*),{0})", Integer.class, AGGREGATE_COUNT_THRESHOLD);
-      case RANGE ->
+      case AGGREGATOR, RANGE ->
           field("CEIL(COUNT(*)::numeric / {0}) * {0}", Integer.class, AGGREGATE_RANGE_STEPSIZE);
       default -> throw new MolgenisException("Need permission >= RANGE to perform count queries");
     };
@@ -773,13 +790,15 @@ public class SqlQuery extends QueryBean {
       SelectColumn groupBy,
       Filter filter,
       String[] searchTerms) {
-    DSLContext jooq = table.getJooq();
+    DSLContext jooq = this.jooq.get();
     String subAlias = tableAlias + (column != null ? "-" + column.getName() : "");
 
     if (!PermissionEvaluator.canCount(getSchema(), table)) {
       throw new MolgenisException(
           "Need permission >= COUNT to perform group by queries on table: " + table.getTableName());
     }
+
+    checkAggregateFilterPermitted(table, filter);
 
     if (groupBy.getSubselect(COUNT_FIELD) == null && groupBy.getSubselect(SUM_FIELD) == null) {
       throw new MolgenisException("COUNT or SUM is required when using group by");
@@ -811,11 +830,7 @@ public class SqlQuery extends QueryBean {
                   Column col = getColumnByName(table, sub.getColumn());
                   sumFields.add(
                       key(col.getIdentifier())
-                          .value(
-                              field(
-                                  "SUM({0})",
-                                  field(name(alias(subAlias), col.getName())),
-                                  AGGREGATE_COUNT_THRESHOLD)));
+                          .value(field("SUM({0})", field(name(alias(subAlias), col.getName())))));
                   nonArraySourceFields.add(col.getJooqField());
                 });
         aggregationFields.add(jsonObject(sumFields).as(field.getColumn()));
@@ -924,7 +939,7 @@ public class SqlQuery extends QueryBean {
         .as(convertToCamelCase(groupBy.getColumn()));
   }
 
-  private static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
+  public static Table<Record> tableWithInheritanceJoin(TableMetadata table) {
 
     Table<Record> result = table.getJooqTable();
     TableMetadata inheritedTable = table.getInheritedTable();
@@ -1034,30 +1049,30 @@ public class SqlQuery extends QueryBean {
     return join;
   }
 
-  private Condition refJoinCondition(Column column, String tableAlias, String subAlias) {
+  public static Condition refJoinCondition(Column column, String tableAlias, String subAlias) {
     List<Condition> foreignKeyMatch = new ArrayList<>();
 
     if (column.isRef()) {
       if (column.getReferences().size() == 1) {
         Reference ref = column.getReferences().get(0);
         foreignKeyMatch.add(
-            field(name(alias(subAlias), ref.getReferencedColumnName()))
-                .eq(field(name(alias(tableAlias), ref.getColumnName()))));
+            field(name(subAlias, ref.getReferencedColumnName()))
+                .eq(field(name(tableAlias, ref.getColumnName()))));
       } else {
         foreignKeyMatch.add(
             and(
                 // at least one column not null
                 or(
                     column.getReferences().stream()
-                        .map(ref -> field(name(alias(tableAlias), ref.getColumnName())).isNotNull())
+                        .map(ref -> field(name(tableAlias, ref.getColumnName())).isNotNull())
                         .toList()),
                 // and matches on values or nulls
                 and(
                     column.getReferences().stream()
                         .map(
                             ref ->
-                                field(name(alias(subAlias), ref.getReferencedColumnName()))
-                                    .eq(field(name(alias(tableAlias), ref.getColumnName()))))
+                                field(name(subAlias, ref.getReferencedColumnName()))
+                                    .eq(field(name(tableAlias, ref.getColumnName()))))
                         .toList())));
       }
     } else if (column.isRefArray()) {
@@ -1067,13 +1082,13 @@ public class SqlQuery extends QueryBean {
         foreignKeyMatch.add(
             condition(
                 ANY_SQL,
-                name(alias(subAlias), ref.getReferencedColumnName()),
-                name(alias(tableAlias), ref.getColumnName())));
+                name(subAlias, ref.getReferencedColumnName()),
+                name(tableAlias, ref.getColumnName())));
       } else {
         // expensive 'in' query to enable join on all fields
         List<Field<Object>> to =
             column.getReferences().stream()
-                .map(ref -> field(name(alias(subAlias), ref.getReferencedColumnName()).toString()))
+                .map(ref -> field(name(subAlias, ref.getReferencedColumnName()).toString()))
                 .toList();
 
         List<Field<Object>> unnest =
@@ -1081,8 +1096,8 @@ public class SqlQuery extends QueryBean {
                 .map(
                     r ->
                         r.isOverlappingRef()
-                            ? field(name(alias(tableAlias), r.getColumnName()))
-                            : field(UNNEST_0, name(alias(tableAlias), r.getColumnName())))
+                            ? field(name(tableAlias, r.getColumnName()))
+                            : field(UNNEST_0, name(tableAlias, r.getColumnName())))
                 .toList();
         foreignKeyMatch.add(row(to).in(DSL.select(unnest)));
       }
@@ -1093,8 +1108,8 @@ public class SqlQuery extends QueryBean {
             refBack.getReferences().stream()
                 .map(
                     ref ->
-                        field(name(alias(subAlias), ref.getColumnName()))
-                            .eq(field(name(alias(tableAlias), ref.getReferencedColumnName()))))
+                        field(name(subAlias, ref.getColumnName()))
+                            .eq(field(name(tableAlias, ref.getReferencedColumnName()))))
                 .toList());
       } else if (refBack.isRefArray()) {
         foreignKeyMatch.addAll(
@@ -1102,12 +1117,12 @@ public class SqlQuery extends QueryBean {
                 .map(
                     ref ->
                         ref.isOverlappingRef()
-                            ? field(name(alias(tableAlias), ref.getReferencedColumnName()))
-                                .eq(field(name(alias(subAlias), ref.getColumnName())))
+                            ? field(name(tableAlias, ref.getReferencedColumnName()))
+                                .eq(field(name(subAlias, ref.getColumnName())))
                             : condition(
                                 ANY_SQL,
-                                field(name(alias(tableAlias), ref.getReferencedColumnName())),
-                                field(name(alias(subAlias), ref.getColumnName()))))
+                                field(name(tableAlias, ref.getReferencedColumnName())),
+                                field(name(subAlias, ref.getColumnName()))))
                 .toList());
       }
     } else {
@@ -1249,89 +1264,35 @@ public class SqlQuery extends QueryBean {
       case BETWEEN:
         return whereColumnBetween(columnName, columnType.isArray(), values);
       case MATCH_ANY_INCLUDING_PARENTS:
-        return whereColumnMatchAnyIncludingParents(column, columnName, values);
+        return whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values);
       case SEARCH_INCLUDING_PARENTS:
-        return whereColumnSearchIncludingParents(column, columnName, values);
+        return whereColumnContainsAnyTerm(
+            tableAlias, column, SEARCH_INCLUDING_PARENTS_FUNCTION, values);
       case MATCH_ANY_INCLUDING_CHILDREN:
-        return whereColumnMatchAnyIncludingChildren(column, columnName, values);
+        return whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values);
       case MATCH_PATH:
         return or(
-            whereColumnMatchAnyIncludingParents(column, columnName, values),
-            whereColumnMatchAnyIncludingChildren(column, columnName, values));
+            whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_PARENTS_FUNCTION, values),
+            whereColumnContainsAnyTerm(tableAlias, column, INCLUDING_CHILDREN_FUNCTION, values));
       default:
         throw new MolgenisException("Unknown operator: " + operator);
     }
   }
 
-  private Condition whereColumnMatchAnyIncludingChildren(
-      Column column, Name columnName, Object[] values) {
-    if (column.isArray()) {
-      return condition(
-          "{0} && ARRAY({1})",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
-    } else {
-      return condition(
-          "{0} = ANY(ARRAY({1}))",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_children({0},{1},{2})",
-                  column.getRefSchemaName(), column.getRefTableName(), toStringArray(values))));
-    }
-  }
-
-  private Condition whereColumnMatchAnyIncludingParents(
-      Column column, Name columnName, Object[] values) {
-    if (column.isArray()) {
-      return condition(
-          "{0} && ARRAY({1})",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    } else {
-      return condition(
-          "{0} = ANY(ARRAY({1}))",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".get_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    }
-  }
-
-  private Condition whereColumnSearchIncludingParents(
-      Column column, Name columnName, Object[] values) {
-    if (column.isArray()) {
-      return condition(
-          "{0} && ARRAY({1})",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".search_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    } else {
-      return condition(
-          "{0} = ANY(ARRAY({1}))",
-          columnName,
-          DSL.select(
-              field(
-                  "\"MOLGENIS\".search_terms_including_parents({0},{1},{2})",
-                  column.getRefSchemaName(),
-                  column.getRefTableName(),
-                  value(toStringArray(values)))));
-    }
+  private Condition whereColumnContainsAnyTerm(
+      String tableAlias, Column column, String termsFunction, Object[] values) {
+    Select<?> terms =
+        DSL.select(
+            field(
+                    "unnest({0}({1},{2},{3}))",
+                    name("MOLGENIS", termsFunction),
+                    value(column.getRefSchemaName()),
+                    value(column.getRefTableName()),
+                    value(toStringArray(values)))
+                .as("name"));
+    return column.isArray()
+        ? whereRefArrayContainsAny(column, tableAlias, terms)
+        : condition("{0} = ANY(ARRAY({1}))", name(alias(tableAlias), column.getName()), terms);
   }
 
   private static @NotNull Condition whereColumnTextSearch(
@@ -1461,10 +1422,10 @@ public class SqlQuery extends QueryBean {
             .in(
                 getRefBackSelect(columnDefinition)
                     .where(
-                        condition(
-                            ANY_SQL,
+                        isAnyOf(
                             field(name(columnDefinition.getRefTable().getPrimaryKeys().get(0))),
-                            getTypedValue(values, columnDefinition.getPrimitiveColumnType()))));
+                            (Object[])
+                                getTypedValue(values, columnDefinition.getPrimitiveColumnType()))));
       } else {
         return row(columnDefinition.getTable().getPrimaryKeyFields())
             .in(
@@ -1479,8 +1440,15 @@ public class SqlQuery extends QueryBean {
     } else if (type.isArray()) {
       return condition("{0} && {1}", field(columnName), values);
     } else {
-      return condition(ANY_SQL, field(columnName), values);
+      return isAnyOf(field(columnName), values);
     }
+  }
+
+  private static Condition isAnyOf(Field<?> field, Object[] values) {
+    // PostgreSQL estimates the rows of "= value" much better than those of "= ANY (one value)"
+    return values.length == 1
+        ? condition("{0} = {1}", field, value(values[0]))
+        : condition(ANY_SQL, field, values);
   }
 
   private static @NotNull Condition whereColumnContainsAll(
@@ -1488,7 +1456,9 @@ public class SqlQuery extends QueryBean {
     ColumnType type = columnMetadata.getColumnType().getBaseType();
     if (type.isRefArray()) {
       if (columnMetadata.getReferences().size() == 1) {
-        return condition("{0} <@ {1}", values, field(columnName));
+        return condition(
+            "{0} <@ {1}",
+            getTypedValue(values, columnMetadata.getPrimitiveColumnType()), field(columnName));
       } else {
         List<Field> compositeKeyFields =
             columnMetadata.getReferences().stream()
@@ -1617,41 +1587,17 @@ public class SqlQuery extends QueryBean {
     return searchConditions.isEmpty() ? null : and(searchConditions);
   }
 
-  private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery) {
+  private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {
     if (c.isRefArray()) {
-      // if not composite it is simple array overlap
-      if (c.getReferences().size() == 1) {
-        return condition("{0} && ARRAY({1})", name(c.getName()), subQuery);
-      } else {
-        // otherwise exists(unnest(ref_array) natural join (filterQuery))
-        List<Field<?>> unnest =
-            c.getReferences().stream()
-                .map(
-                    ref ->
-                        ref.isOverlappingRef()
-                            ? field(name(ref.getColumnName()))
-                                .as(name(ref.getReferencedColumnName()))
-                            : field(UNNEST_0, name(ref.getColumnName()))
-                                .as(name(ref.getReferencedColumnName())))
-                .collect(Collectors.toCollection(ArrayList::new));
-
-        return exists(selectFrom(DSL.select(unnest).asTable().naturalJoin(subQuery)));
-      }
+      return whereRefArrayContainsAny(c, outerAlias, subQuery);
     } else if (c.isRefback()) {
       Column refBack = c.getRefBackColumn();
       List<Field<?>> pkey = c.getTable().getPrimaryKeyFields().stream().toList();
-      List<Field> backRef =
-          c.getRefBackColumn().getReferences().stream().map(Reference::getJooqField).toList();
       List<Field<?>> backRefKey =
           c.getRefBackColumn().getTable().getPrimaryKeyFields().stream().toList();
       // can be ref, ref_array (mref is checked above)
       if (refBack.isRef()) {
-        // pkey in (backref from refBack table where backrefKey in subquery)
-        return row(pkey)
-            .in(
-                DSL.select(backRef)
-                    .from(c.getRefTable().getRootTable().getJooqTable())
-                    .where(row(backRefKey).in(subQuery)));
+        return exists(subQuery);
       } else {
         // ref_array
         // pkey in (unnest(backref) from mappedByTable where backrefKey in subquery)
@@ -1674,6 +1620,85 @@ public class SqlQuery extends QueryBean {
       List<Field> refs = c.getReferences().stream().map(Reference::getJooqField).toList();
       return row(refs).in(subQuery);
     }
+  }
+
+  /**
+   * Reads the keys first, because a subquery that depends on the row runs again for each row. An
+   * overlap uses the index on the array, but compares each array with all keys. With many keys it
+   * is faster to join the elements of all arrays with the keys.
+   */
+  private Condition whereRefArrayContainsAny(Column column, String tableAlias, Select<?> keys) {
+    List<Reference> ownReferences =
+        column.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).toList();
+    if (ownReferences.size() == 1) {
+      Result<?> firstKeys =
+          jooq.get().selectFrom(keys.asTable(KEYS)).limit(MAX_KEYS_FOR_OVERLAP + 1).fetch();
+      if (firstKeys.size() <= MAX_KEYS_FOR_OVERLAP) {
+        return whereArrayOverlaps(column, tableAlias, ownReferences.getFirst(), firstKeys);
+      }
+    }
+    return whereArrayElementIsIn(column, tableAlias, keys);
+  }
+
+  /** One overlap for each combination of values in the columns that the key shares with the row. */
+  private Condition whereArrayOverlaps(
+      Column column, String tableAlias, Reference array, Result<?> keys) {
+    List<Reference> sharedReferences =
+        column.getReferences().stream().filter(Reference::isOverlappingRef).toList();
+    Map<List<Object>, List<Object>> elementsPerSharedKey = new LinkedHashMap<>();
+    for (Record key : keys) {
+      List<Object> sharedKey =
+          sharedReferences.stream().map(ref -> key.get(ref.getReferencedColumnName())).toList();
+      elementsPerSharedKey
+          .computeIfAbsent(sharedKey, k -> new ArrayList<>())
+          .add(key.get(array.getReferencedColumnName()));
+    }
+    List<Condition> overlaps = new ArrayList<>();
+    elementsPerSharedKey.forEach(
+        (sharedKey, elements) -> {
+          List<Condition> conditions = new ArrayList<>();
+          for (int i = 0; i < sharedKey.size(); i++) {
+            Name sharedColumn = name(alias(tableAlias), sharedReferences.get(i).getColumnName());
+            conditions.add(field(sharedColumn).eq(sharedKey.get(i)));
+          }
+          Name arrayColumn = name(alias(tableAlias), array.getColumnName());
+          DataType<?> arrayType = array.getJooqField().getDataType();
+          conditions.add(condition("{0} && {1}", arrayColumn, val(elements.toArray(), arrayType)));
+          overlaps.add(and(conditions));
+        });
+    return overlaps.isEmpty() ? falseCondition() : or(overlaps);
+  }
+
+  /** Rows without a primary key can only be tested one by one. */
+  private Condition whereArrayElementIsIn(Column column, String tableAlias, Select<?> keys) {
+    List<Field<?>> primaryKey = column.getTable().getPrimaryKeyFields();
+    boolean perRow = primaryKey.isEmpty();
+    List<Field<?>> elementFields = new ArrayList<>();
+    List<Field<?>> elementKey = new ArrayList<>();
+    List<Field<?>> selectedKey = new ArrayList<>();
+    for (Reference ref : column.getReferences()) {
+      Name element = name("element_" + elementKey.size());
+      Name refColumn =
+          perRow ? name(alias(tableAlias), ref.getColumnName()) : name(ref.getColumnName());
+      elementFields.add(
+          (ref.isOverlappingRef() ? field(refColumn) : field(UNNEST_0, refColumn)).as(element));
+      elementKey.add(field(element));
+      selectedKey.add(field(name(ref.getReferencedColumnName())));
+    }
+    Condition elementIsSelected =
+        row(elementKey).in(DSL.select(selectedKey).from(keys.asTable(KEYS)));
+    if (perRow) {
+      return exists(
+          selectFrom(DSL.select(elementFields).asTable("elements")).where(elementIsSelected));
+    }
+    List<Field<?>> outerKey = new ArrayList<>();
+    primaryKey.forEach(key -> outerKey.add(field(name(alias(tableAlias), key.getName()))));
+    Table<Record> elements =
+        DSL.select(primaryKey)
+            .select(elementFields)
+            .from(tableWithInheritanceJoin(column.getTable()))
+            .asTable("elements");
+    return row(outerKey).in(DSL.select(primaryKey).from(elements).where(elementIsSelected));
   }
 
   private static SelectJoinStep<Record> limitOffsetOrderBy(

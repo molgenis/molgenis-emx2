@@ -63,6 +63,14 @@
         v-model="table.semantics"
         label="Semantics"
       />
+      <ArrayInput
+        v-if="table.tableType !== 'ONTOLOGIES' && tableType !== 'ontology'"
+        id="table_indexes"
+        columnType="STRING_ARRAY"
+        v-model="table.indexes"
+        label="Indexes"
+        description="Makes counts per group faster on a large table. Per index, give the names of the columns that you group by, and then the column that links to the table that you count, separated by commas. Example: instrument,participant"
+      />
     </template>
     <template v-slot:footer>
       <ButtonAlt @click="cancel">Cancel</ButtonAlt>

@@ -119,6 +119,15 @@
                   description="The allowed values of this column, one per entry. Their order is kept."
                 />
               </div>
+              <div class="col-4" v-if="showGroupBreaksInput">
+                <ArrayInput
+                  id="column_group_breaks"
+                  columnType="STRING_ARRAY"
+                  v-model="column.groupBreaks"
+                  label="group breaks"
+                  description="Where a new group starts when you count per group, one value per entry and in ascending order. Example: 18 and 65 give under 18, 18 to 65, and 65 and over. On a date you can also give one period, such as 5 years."
+                />
+              </div>
               <div class="col-4" v-if="column.columnType === 'REFBACK'">
                 <InputSelect
                   id="column_refBack"
@@ -334,7 +343,7 @@ import {
 } from "molgenis-components";
 import columnTypes from "../columnTypes.js";
 import { addTableIdsLabelsDescription } from "../utils";
-import { findRootTable } from "../tableModel";
+import { findRootTable, hasAllowedValues, hasGroupBreaks } from "../tableModel";
 
 const AUTO_ID = "AUTO_ID";
 
@@ -511,7 +520,10 @@ export default {
       return this.operation !== "add" && this.nameInvalid;
     },
     showValuesInput() {
-      return ["ENUM", "ENUM_ARRAY"].includes(this.column.columnType);
+      return hasAllowedValues(this.column.columnType);
+    },
+    showGroupBreaksInput() {
+      return hasGroupBreaks(this.column.columnType);
     },
   },
   methods: {

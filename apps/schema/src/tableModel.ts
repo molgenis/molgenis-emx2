@@ -2,6 +2,7 @@ import type { IColumn } from "metadata-utils";
 
 export interface EditorColumn extends Omit<Partial<IColumn>, "table"> {
   table: string;
+  groupBreaks?: string[];
 }
 
 export interface EditorTable {
@@ -11,6 +12,7 @@ export interface EditorTable {
   tableType?: string;
   inheritName?: string;
   inheritSchemaName?: string;
+  indexes?: string[];
   columns?: EditorColumn[];
   subclasses?: EditorTable[];
 }
@@ -23,6 +25,26 @@ export interface EditorSchema {
 
 // The fields that where computed and should not be saved to the database
 const COMPUTED_FIELDS = ["inherited"];
+
+const ALLOWED_VALUES_TYPES = ["ENUM", "ENUM_ARRAY"];
+const GROUP_BREAKS_TYPES = [
+  "INT",
+  "NON_NEGATIVE_INT",
+  "LONG",
+  "DECIMAL",
+  "DATE",
+  "DATE_ARRAY",
+  "DATETIME",
+  "DATETIME_ARRAY",
+];
+
+export function hasAllowedValues(columnType?: string): boolean {
+  return ALLOWED_VALUES_TYPES.includes(columnType ?? "");
+}
+
+export function hasGroupBreaks(columnType?: string): boolean {
+  return GROUP_BREAKS_TYPES.includes(columnType ?? "");
+}
 
 export function applyTableRename(
   rootTable: EditorTable,
@@ -102,13 +124,22 @@ function removeComputedFields(table: EditorTable): EditorTable {
 }
 
 function cleanValues(column: EditorColumn): void {
-  if (!["ENUM", "ENUM_ARRAY"].includes(column.columnType ?? "")) {
+  if (!hasAllowedValues(column.columnType)) {
     delete column.allowedValues;
   } else if (column.allowedValues) {
-    column.allowedValues = column.allowedValues
-      .map((value) => (value ?? "").trim())
-      .filter((value) => value !== "");
+    column.allowedValues = withoutBlanks(column.allowedValues);
   }
+  if (!hasGroupBreaks(column.columnType)) {
+    delete column.groupBreaks;
+  } else if (column.groupBreaks) {
+    column.groupBreaks = withoutBlanks(column.groupBreaks);
+  }
+}
+
+function withoutBlanks(values: string[]): string[] {
+  return values
+    .map((value) => (value ?? "").trim())
+    .filter((value) => value !== "");
 }
 
 function withSubclasses(rootTable: EditorTable): EditorTable[] {

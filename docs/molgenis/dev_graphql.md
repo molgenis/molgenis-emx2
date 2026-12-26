@@ -671,6 +671,7 @@ Finally, for each table there are the following functions:
 - query (has the name of the table)
 - `<table>_agg` - aggregate companion query: `count` / `exists` over the (optionally filtered) table
 - `<table>_groupBy` - grouped `count` and numeric aggregates (`sum`, …) per column or referenced table
+- `<table>_cube` - distinct counts per group, also through linked tables, see [cube](#cube-count-rows-per-group)
 - insert - to add rows
 - update - to update rows
 - save - to insert or if exist update rows
@@ -766,6 +767,213 @@ In this case, `not_equals` compares against the primary key (`name` for Pet).
   }
 }
 ```
+
+### Cube: count rows per group
+
+> **Beta.** The form of the query and of the answer will change in a later release. You will then have to change the queries of an app that uses `<table>_cube`.
+
+`<table>_cube` counts the rows of one table per group, live from the data. You can group by values in the linked tables, also behind lists of links, and each row counts once per group. Use it to count people when the groups sit in their records, samples or visits. `<table>_groupBy` counts joined rows, so a patient with two tumour samples counts twice there, and once in a cube.
+
+Terms:
+
+- The **base table** is the table you count, such as `Patients` in `Patients_cube`.
+- A **linked table** is a table that the cube reaches from the base table through a link, such as `samples`.
+- A **dimension** is a value you group by. It can be a column of the base table or of a linked table.
+- An **aggregate** is a number per group, on the base table or on a linked table: `_count`, `_sum`, `_avg`, `_min`, `_max`, `_exists` or `_range`.
+- A **group** is one combination of dimension values. A cube returns a list of groups.
+
+#### A first cube
+
+Take four patients and their samples: P1 has a tumour and a normal sample, P2 has two tumour samples, P3 has one tumour sample, and P4 has none.
+
+```graphql
+{
+  Patients_cube {
+    _count
+    samples {
+      type { name }
+      _count
+    }
+  }
+}
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
+  { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
+  { "_count": 1 }
+]}
+```
+
+- The `_count` of the base table counts distinct patients in the group. The `_count` under `samples` counts distinct samples.
+- `samples` is a list, and a list splits: each row of the list makes its own group. In one group a list holds one row, so the cube type shows `samples` as an object.
+- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Never add groups up. Ask for the [totals](#totals) with a cube of their own.
+- P4 has no samples and lands in the group `samples: null`. GraphQL leaves null fields out of the response, so that group arrives without the `samples` key. A patient with a sample that has no type is another group: `samples: { type: null }`.
+- A cube without dimensions returns one group: the total.
+
+In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")` return a `Query`, as `agg` and `groupBy` do.
+
+#### What can be a dimension
+
+| Column type | As a dimension |
+|---|---|
+| ref, ref_array, refback, ontology, ontology_array, select, radio, multiselect, checkbox | one group per referenced row. The fields you select from it, such as `country { name }`, are labels, so two countries with the same name stay two groups |
+| enum, enum_array, bool, bool_array | one group per value |
+| int, long, decimal, non_negative_int | through bins declared with `groupBreaks`. Without bins, one group per value, on the base table only |
+| date, datetime | per year, or through bins declared with `groupBreaks` |
+| string, text, email, hyperlink, auto_id, and their arrays | one group per value, on the base table only |
+| every other type | never |
+
+An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
+
+#### Aggregates
+
+An aggregate belongs to the table it is on. A linked table that holds only aggregates does not split groups.
+
+- `_count` counts the distinct rows of its table in the group.
+- `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
+- `_min { column }` and `_max { column }` give the lowest and the highest number of a column, with the same rules.
+- `_exists` is true when the group holds a row of the table.
+- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the roles **range** and **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, does not include its `to`.
+
+```graphql
+{
+  Participants_cube {
+    _count
+    _avg { weight }
+    records { instrument { name } _count _sum { score } }
+  }
+}
+```
+
+Counts are exact, and a cube leaves no group out. Only the roles **range** and **aggregator** see each count rounded up to tens. The role **exists** sees no count. Which fields you can use depends on your role, see [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql).
+
+With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
+
+#### Totals
+
+A total is a cube with fewer dimensions. Put it beside the first cube in the same request, under its own alias:
+
+```graphql
+{
+  perType: Patients_cube {
+    _count
+    samples { type { name } _count }
+  }
+  total: Patients_cube {
+    _count
+    samples { _count }
+  }
+}
+```
+
+```json
+{
+  "perType": [
+    { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
+    { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
+    { "_count": 1 }
+  ],
+  "total": [
+    { "_count": 4, "samples": { "_count": 5 } }
+  ]
+}
+```
+
+P1 is in two groups and counts once in the total. For a table with rows, columns and all its totals, ask four cubes: with both dimensions, with only the first, with only the second, and with none. Give each cube the same filters. When someone saves rows between two cubes, a total may not match its groups. See [several slow cubes](#several-slow-cubes).
+
+#### Filters
+
+The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table, and it does not limit the rows of a linked table that form groups. This counts, per instrument, the participants who did BP, and shows all instruments they did:
+
+```graphql
+{
+  Participants_cube(filter: { records: { instrument: { name: { equals: "BP" } } } }) {
+    _count
+    records { instrument { name } }
+  }
+}
+```
+
+Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which rows of that linked table form groups and count in the aggregates, at any depth. This counts, per instrument, the participants who did that instrument in event 1A:
+
+```graphql
+{
+  Participants_cube {
+    _count
+    records(filter: { collectionEvent: { name: { equals: "1A" } } }) {
+      instrument { name }
+    }
+  }
+}
+```
+
+A row of the base table without a matching record lands in the group without `records`, so that group means "no matching records". To ask for participants who have each of two things, use `_and` in the top-level `filter`, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own linked table, and a row of the base table counts once per combination of their rows. `search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
+
+#### Order and paging
+
+Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` and the dimensions and labels that the query selects, nested as in the selection. It takes the names of the fields, also when the selection gives them an alias. `limit` and `offset` count groups. A cube with more than 250,000 groups gives an error, because the server must hold all groups in memory. Use fewer dimensions, a higher `level`, a `filter` or a `limit`. The top 20 genes by number of patients:
+
+```graphql
+{
+  Patients_cube(orderby: [{ _count: DESC }], limit: 20) {
+    _count
+    samples { mutations { gene { name } } }
+  }
+}
+```
+
+The group of patients without samples is a group like any other, so it can be one of the 20.
+
+An ontology's cube type also has `order`, so you can sort its terms in ontology order: `Patients_cube(orderby: [{ diagnosis: { order: ASC } }]) { _count diagnosis { name order } }`.
+
+#### Bins and ontology levels
+
+A data modeller declares bins on a number or date column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
+
+- breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
+- breaks for a date: `2000-01-01,2010-01-01`;
+- a period for a date: `5 years`.
+
+A binned column keeps its name in the cube type and returns `{ from to }`. A cube then never groups by the exact value.
+
+An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
+
+```graphql
+{ Patients_cube { _count diagnosis(level: 2) { name } } }
+```
+
+#### Several slow cubes
+
+MOLGENIS runs the cubes in one GraphQL request one after another. Do you need several slow cubes? Send each one in its own request, at the same time. The server runs at most 3 cubes at once by default, and the others wait in line.
+
+When someone saves rows between two cubes, their counts may not match.
+
+#### Indexes for a cube
+
+A cube over millions of rows can need an index on the table it passes through. A data modeller declares one with the table property [`indexes`](use_schema.md#indexes), in the schema editor, in molgenis.csv, or in the `change` mutation: `change(tables: { name: "Records", indexes: ["instrument,participant", "collection event,instrument,participant"] })`. Per entry, give the dimensions in order, then the column that leads one step toward the base table. Use the column names of the model, such as `collection event`, not the GraphQL names. MOLGENIS creates the indexes when the schema is saved. When a cube times out and an entry that is not declared yet would serve it, the error proposes that entry.
+
+### Cube time limit
+
+A `<table>_cube` field counts distinct rows per group. It stops after 10 seconds and says why.
+Its `timeout` argument sets another limit, in whole seconds.
+
+```graphql
+{
+  Pet_cube(timeout: 60) {
+    _count
+    category { name }
+  }
+}
+```
+
+- Anyone may set a limit of 10 seconds or less.
+- A limit above 10 seconds needs the role Manager of the schema, or admin. A user with a lower role gets an error that names the role. The engine never lowers the limit without telling you.
+- No limit may exceed the server maximum, 600 seconds by default. The system administrator sets it with the environment variable `MOLGENIS_CUBE_MAX_TIMEOUT_SECONDS`. A larger value gets an error that gives the maximum.
+- The timeout error names the limit that applied.
+- The timeout error also says that a Manager of the schema or an admin can run the cube with a longer limit, up to the server maximum.
+- The server runs at most 3 cubes at once, so slow cubes do not take every database connection. The system administrator sets the number with the environment variable `MOLGENIS_CUBE_MAX_CONCURRENT`. A cube that arrives when the server is busy waits in line, first come first served, for at most its time limit. Once it runs, it gets its full time limit. A cube that waited its whole limit is refused with an error that gives the number. Try again later.
 
 ### Fragments
 
