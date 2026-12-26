@@ -6,6 +6,7 @@
   <label class="text-title">Checked </label>
   <div>
     <Checkbox :model-value="true"></Checkbox>
+    <Checkbox :model-value="true" size="small"></Checkbox>
   </div>
 
   <label class="text-title">Indeterminate </label>

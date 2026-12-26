@@ -87,7 +87,7 @@ type OntologyVM = {
 
 function getNodeLabels(wrapper: VueWrapper): string[] {
   return wrapper
-    .findAll("span.text-body-sm.leading-normal")
+    .findAll("span.text-body-base.leading-normal")
     .map((el) => el.text());
 }
 
@@ -168,7 +168,7 @@ describe("OntologyInput", () => {
     });
     await flushPromises();
 
-    const labels = wrapper.findAll("span.text-body-sm.leading-normal");
+    const labels = wrapper.findAll("span.text-body-base.leading-normal");
     expect(labels.length).toBe(3);
     labels.forEach((label) => {
       expect(label.classes()).toContain("text-title-contrast");

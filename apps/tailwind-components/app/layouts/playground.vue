@@ -119,9 +119,15 @@ function scrollToTop() {
       </main>
     </div>
     <div
-      class="hidden z-40 fixed bottom-0 left-0 w-[100%] md:flex justify-end px-6 pb-4"
+      class="pointer-events-none hidden z-40 fixed bottom-0 left-0 w-[100%] md:flex justify-end px-6 pb-4"
     >
-      <Button size="small" type="outline" id="scrollToTop" @click="scrollToTop">
+      <Button
+        size="small"
+        type="outline"
+        id="scrollToTop"
+        class="pointer-events-auto"
+        @click="scrollToTop"
+      >
         <BaseIcon name="ArrowUp" :width="24" />
         <span class="sr-only">scroll to top</span>
       </Button>

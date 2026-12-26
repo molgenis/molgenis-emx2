@@ -130,4 +130,50 @@ describe("Tree", () => {
       expect((checkbox.element as HTMLInputElement).checked).toBe(true);
     });
   });
+
+  describe("info link", () => {
+    it("renders the uri of a node as a link that opens in a new tab", () => {
+      const wrapper = mount(Tree, {
+        props: {
+          id: "uri-tree",
+          nodes: [
+            {
+              name: "a",
+              label: "A",
+              uri: "https://example.org/a",
+              children: [],
+            },
+            { name: "b", label: "B", children: [] },
+          ],
+          modelValue: [],
+        },
+      });
+      const links = wrapper.findAll("a");
+      expect(links).toHaveLength(1);
+      expect(links[0]!.attributes("href")).toBe("https://example.org/a");
+      expect(links[0]!.attributes("target")).toBe("_blank");
+      expect(links[0]!.text()).toContain("More about a");
+    });
+
+    it("keeps the uri of a child node", async () => {
+      const wrapper = mount(Tree, {
+        props: {
+          id: "uri-tree",
+          nodes: [
+            {
+              name: "p",
+              children: [
+                { name: "c", uri: "https://example.org/c", children: [] },
+              ],
+            },
+          ],
+          modelValue: [],
+        },
+      });
+      await wrapper.find('button[aria-controls="p"]').trigger("click");
+      expect(wrapper.find("a").attributes("href")).toBe(
+        "https://example.org/c"
+      );
+    });
+  });
 });
