@@ -10,7 +10,7 @@ import org.molgenis.emx2.datamodels.profiles.SchemaFromProfile;
 class DataCatalogueColumnDisplayTest {
 
   @Test
-  void dataCatalogueModelDeclaresDisplaysAndSubclassesInheritThem() {
+  void resourcesAndCollectionsNameAreTitle() {
     SchemaMetadata schema = new SchemaFromProfile("_profiles/DataCatalogue.yaml").create();
 
     assertEquals(

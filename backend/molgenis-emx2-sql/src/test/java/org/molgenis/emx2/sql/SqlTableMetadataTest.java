@@ -29,6 +29,7 @@ class SqlTableMetadataTest {
     return Stream.of(
         Arguments.of("shown", ColumnType.STRING, ColumnDisplay.CARDS),
         Arguments.of("attachment", ColumnType.FILE, ColumnDisplay.TITLE),
+        Arguments.of("link", ColumnType.HYPERLINK, ColumnDisplay.LOGO),
         Arguments.of("section", ColumnType.HEADING, ColumnDisplay.TITLE));
   }
 

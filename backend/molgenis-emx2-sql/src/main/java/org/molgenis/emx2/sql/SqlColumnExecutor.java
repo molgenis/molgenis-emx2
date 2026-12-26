@@ -414,6 +414,8 @@ public final class SqlColumnExecutor {
       problem = "display " + display + " cannot be set on a " + type + " column";
     } else if (display == ColumnDisplay.TITLE && type == FILE) {
       problem = "display " + display + " cannot be set on a " + type + " column";
+    } else if (display == ColumnDisplay.LOGO && type != FILE) {
+      problem = "display " + display + " can only be set on a FILE column, not on " + type;
     }
     if (problem != null) {
       throw new MolgenisException(

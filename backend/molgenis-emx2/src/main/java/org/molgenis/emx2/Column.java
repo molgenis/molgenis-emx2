@@ -799,7 +799,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   }
 
   static String capitalize(String name) {
-    return name == null || name.isEmpty()
+    return name == null || name.isEmpty() || name.startsWith("mg_")
         ? name
         : name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
   }

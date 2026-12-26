@@ -41,6 +41,7 @@ public class TestTableColumnLabels {
   void labellessNameIsServedWithCapitalFirstLetter() {
     assertEquals("Foo bar", new TableMetadata("foo bar").getLabel());
     assertEquals("Int type", new Column("int type").getLabel());
+    assertEquals("mg_insertedBy", new Column("mg_insertedBy").getLabel());
     Column cm = new Column("int type").setLabel("int type", "en");
     assertEquals("int type", cm.getLabel());
     assertEquals("int type", new TableMetadata("foo").setLabel("int type", "en").getLabel());

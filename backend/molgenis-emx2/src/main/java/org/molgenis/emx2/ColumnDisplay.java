@@ -10,14 +10,24 @@ public enum ColumnDisplay {
   LOGO,
   DETAIL,
   HIDDEN,
-  TABLE,
-  CARDS,
-  LIST,
-  LINKS,
-  BULLETS;
+  TABLE(true),
+  CARDS(true),
+  LIST(true),
+  LINKS(true),
+  BULLETS(true);
+
+  private final boolean layout;
+
+  ColumnDisplay() {
+    this(false);
+  }
+
+  ColumnDisplay(boolean layout) {
+    this.layout = layout;
+  }
 
   public boolean isLayout() {
-    return ordinal() >= TABLE.ordinal();
+    return layout;
   }
 
   public static ColumnDisplay parse(String value, String tableName, String columnName) {
