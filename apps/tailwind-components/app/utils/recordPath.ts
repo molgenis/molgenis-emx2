@@ -8,9 +8,9 @@ import {
 } from "../../../metadata-utils/src/types";
 import { keyColumns as tableKeyColumns } from "./keyColumns";
 import type { Crumb } from "../../types/types";
-import type { TableConfig } from "../../types/recordConfig";
+import type { ITableConfig } from "../../types/recordConfig";
 
-export interface ResolvedRecordPath {
+export interface IResolvedRecordPath {
   tableId: string;
   filter: Record<string, unknown>;
   crumbs: Crumb[];
@@ -18,10 +18,10 @@ export interface ResolvedRecordPath {
 
 export function resolveRecordPath(
   schema: ISchemaMetaData,
-  configs: Record<string, TableConfig>,
+  configs: Record<string, ITableConfig>,
   basePath: string,
   segments: string[]
-): ResolvedRecordPath {
+): IResolvedRecordPath {
   const [rootId, rootKey, ...nested] = segments;
   if (rootId === undefined || rootKey === undefined || nested.length % 2) {
     throw new Error(`Not a record path: ${segments.join("/")}`);
@@ -72,7 +72,7 @@ export function nestedRecordLink(
   return `${recordPath}/${urlSegment(route)}/${urlSegment(values.join(","))}`;
 }
 
-export function equalsFilter(value: columnValue): Record<string, unknown> {
+function equalsFilter(value: columnValue): Record<string, unknown> {
   return isColumnValueObject(value)
     ? Object.fromEntries(
         Object.entries(value).map(([name, nested]) => [

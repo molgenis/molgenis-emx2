@@ -8,7 +8,7 @@ import type {
   LegendSection,
 } from "../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../types/types";
-import type { TableConfig, RecordList } from "../../../types/recordConfig";
+import type { ITableConfig, IRecordList } from "../../../types/recordConfig";
 import type {
   RecordHeading,
   RecordLayout,
@@ -31,7 +31,7 @@ const props = withDefaults(
     showTableOfContents?: boolean;
     layout?: RecordLayout;
     titleTemplate?: string;
-    config?: TableConfig;
+    config?: ITableConfig;
     recordPath?: string;
     schemaId?: string;
     rowFilter?: Record<string, unknown>;
@@ -54,7 +54,7 @@ const sections = computed(() =>
 
 const lists = computed(() => {
   const { schemaId, tableId, rowFilter } = props;
-  const resolved: Record<string, RecordList> = {};
+  const resolved: Record<string, IRecordList> = {};
   if (!schemaId || !tableId || !rowFilter) {
     return resolved;
   }

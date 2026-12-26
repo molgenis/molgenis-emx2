@@ -4,7 +4,7 @@ import type {
   ISchemaMetaData,
   ITableMetaData,
 } from "../../../../metadata-utils/src/types";
-import type { TableConfig } from "../../../types/recordConfig";
+import type { ITableConfig } from "../../../types/recordConfig";
 import {
   nestedRecordLink,
   resolveRecordPath,
@@ -72,7 +72,7 @@ const schema: ISchemaMetaData = {
   ],
 };
 
-const configs: Record<string, TableConfig> = {
+const configs: Record<string, ITableConfig> = {
   Owner: { columns: { pets: { route: "pets" } } },
   Pet: { columns: { visits: { route: "vet-visits" } } },
 };

@@ -13,7 +13,7 @@ import {
   type ITitle,
 } from "../../utils/displayUtils";
 import type { cellPayload } from "../../../types/types";
-import type { RecordThrough } from "../../../types/recordConfig";
+import type { IRecordThrough } from "../../../types/recordConfig";
 import fetchTableData, {
   fetchNestedTableData,
 } from "../../composables/fetchTableData";
@@ -33,7 +33,7 @@ interface IRecords extends Partial<ITitle> {
   tableId: string;
   display?: ColumnListDisplay;
   filter?: Record<string, unknown>;
-  through?: RecordThrough;
+  through?: IRecordThrough;
   pageSize?: number;
   linkTo?: (row: IRow, table: ITableMetaData) => string;
   rowClick?: (row: IRow) => void;

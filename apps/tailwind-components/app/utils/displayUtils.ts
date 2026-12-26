@@ -10,7 +10,7 @@ import {
   isSingleRefType,
 } from "../../../metadata-utils/src/fieldHelpers";
 
-export interface ResolvedDisplay {
+export interface IResolvedDisplay {
   subtitleColumn?: IColumn;
   descriptionColumn?: IColumn;
   detailColumns: IColumn[];
@@ -24,7 +24,7 @@ export interface ITitle {
 
 const MAX_DETAIL_COLUMNS = 5;
 
-export function resolveDisplay(allColumns: IColumn[]): ResolvedDisplay {
+export function resolveDisplay(allColumns: IColumn[]): IResolvedDisplay {
   const columns = allColumns.filter((column) => column.display !== "HIDDEN");
   if (
     columns.some((column) => column.display && !isListDisplay(column.display))
@@ -56,7 +56,6 @@ export function titleOfColumns(columns: IColumn[]): ITitle | undefined {
     : undefined;
 }
 
-// A column of many values has no single title text, so the row label stays the title.
 function columnTemplate(column: IColumn): string | undefined {
   const type = column.columnType;
   if (isMultiValuedType(type)) return undefined;
@@ -96,7 +95,7 @@ export function isEmptyValue(value: unknown): boolean {
   );
 }
 
-export interface RowHeading {
+export interface IRowHeading {
   title: string;
   subtitle?: IColumn;
   logoUrl?: string;
@@ -108,7 +107,9 @@ export function titleText(row: unknown, template: string): string {
   const fields = new Proxy(row as Record<string, unknown>, {
     has: (_, key) => typeof key === "string" && !key.startsWith("__"),
     get: (target, key) =>
-      typeof key === "string" ? target[key] ?? "" : undefined,
+      typeof key === "string"
+        ? (Object.hasOwn(target, key) ? target[key] : undefined) ?? ""
+        : undefined,
   });
   try {
     return new Function(
@@ -123,7 +124,6 @@ export function titleText(row: unknown, template: string): string {
   }
 }
 
-// Each row takes the first template that gives it text.
 export function firstTemplate(templates: (string | undefined)[]): string {
   const given = templates.filter((template): template is string => !!template);
   return given.length > 1
@@ -144,7 +144,7 @@ export function rowHeading(
   template: string,
   subtitleColumn?: IColumn,
   logoColumn?: IColumn
-): RowHeading {
+): IRowHeading {
   const hasSubtitle = subtitleColumn && !isEmptyValue(row[subtitleColumn.id]);
   const logo = logoColumn ? row[logoColumn.id] : undefined;
   const logoUrl = isFileValue(logo) ? logo.url : undefined;

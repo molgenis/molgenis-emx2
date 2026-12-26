@@ -3,7 +3,7 @@ import { useIntersectionObserver } from "@vueuse/core";
 import { computed, ref, type ComponentPublicInstance } from "vue";
 import type { cellPayload } from "../../../types/types";
 import type { RecordLayout, RecordSection } from "../../../types/record";
-import type { RecordList } from "../../../types/recordConfig";
+import type { IRecordList } from "../../../types/recordConfig";
 import ContentBlock from "../content/ContentBlock.vue";
 import DefinitionList from "../DefinitionList.vue";
 import DefinitionListDefinition from "../DefinitionListDefinition.vue";
@@ -16,7 +16,7 @@ const props = withDefaults(
     section: RecordSection;
     layout?: RecordLayout;
     trackInView?: boolean;
-    lists?: Record<string, RecordList>;
+    lists?: Record<string, IRecordList>;
   }>(),
   {
     layout: "CARDS",

@@ -4,7 +4,7 @@ import {
   type IColumn,
   type IRow,
 } from "../../../metadata-utils/src/types";
-import type { RecordThrough } from "../../types/recordConfig";
+import type { IRecordThrough } from "../../types/recordConfig";
 import { createError } from "nuxt/app";
 import { FetchError } from "ofetch";
 import {
@@ -76,7 +76,7 @@ const LIST_COLUMN_TYPES = [
 export async function fetchNestedTableData(
   schemaId: string,
   tableId: string,
-  through: RecordThrough,
+  through: IRecordThrough,
   properties?: IQueryMetaData
 ): Promise<ITableDataResponse> {
   const { columnId } = through;

@@ -243,6 +243,13 @@ describe("titleText", () => {
     );
   });
 
+  test.each(["${constructor.name}", "${toString}"])(
+    "gives no text for the inherited name in %s",
+    (template) => {
+      expect(titleText({ id: "x" }, template)).toBe("");
+    }
+  );
+
   test("gives no text for a field of an empty reference", () => {
     expect(titleText({ contact: null }, "${contact.name}")).toBe("");
   });

@@ -9,17 +9,12 @@ import type {
 import RecordPage from "../../../../app/pages/display/record/[schemaId]/[...path].vue";
 import { stubBackend, type IBackendCall } from "../../fixtures/backend";
 
-const fetchMetadataMock = vi.fn();
-
-vi.mock("../../../../app/composables/fetchMetadata", () => ({
-  default: (...args: unknown[]) => fetchMetadataMock(...args),
-}));
-
 function serveRecord(
   rows: unknown,
-  nested: Record<string, unknown> = {}
+  nested: Record<string, unknown> = {},
+  schemas: ISchemaMetaData[] = [schema]
 ): IBackendCall[] {
-  return stubBackend([], ({ query }) =>
+  return stubBackend(schemas, ({ query }) =>
     query.includes("Collections( filter:$filter )")
       ? { Collections: [nested] }
       : { Collections: rows, Collections_agg: { count: 1 } }
@@ -78,9 +73,9 @@ const schema: ISchemaMetaData = {
   tables: [collections, subpopulations],
 };
 
-async function mountAt(path: string) {
+async function mountAt(path: string, schemaId = "demo") {
   const wrapper = await mountSuspended(RecordPage, {
-    route: `/display/record/demo/${path}`,
+    route: `/display/record/${schemaId}/${path}`,
   });
   await flushPromises();
   return wrapper;
@@ -97,8 +92,6 @@ function crumbs(wrapper: Awaited<ReturnType<typeof mountAt>>) {
 describe("record page", () => {
   beforeEach(() => {
     clearNuxtData();
-    fetchMetadataMock.mockReset();
-    fetchMetadataMock.mockResolvedValue(schema);
   });
 
   afterEach(() => {
@@ -169,6 +162,7 @@ describe("record page", () => {
   describe("a displayed list into another schema", () => {
     const withForeignList: ITableMetaData = {
       ...collections,
+      schemaId: "foreign",
       columns: [
         ...collections.columns,
         {
@@ -182,6 +176,11 @@ describe("record page", () => {
           display: "CARDS",
         },
       ],
+    };
+    const foreign: ISchemaMetaData = {
+      ...schema,
+      id: "foreign",
+      tables: [withForeignList, { ...subpopulations, schemaId: "foreign" }],
     };
     const other: ISchemaMetaData = {
       id: "other",
@@ -202,28 +201,24 @@ describe("record page", () => {
     };
 
     it("asks the record's schema for the list, and the record query for the count", async () => {
-      fetchMetadataMock.mockImplementation(async (schemaId: string) =>
-        schemaId === "other"
-          ? other
-          : { ...schema, tables: [withForeignList, subpopulations] }
-      );
       const calls = serveRecord(
         [{ id: "c1", organisationsInvolved_agg: { count: 1 } }],
         {
           organisationsInvolved: [{ code: "umcg", name: "UMCG" }],
           organisationsInvolved_agg: { count: 1 },
-        }
+        },
+        [foreign, other]
       );
-      const wrapper = await mountAt("Collections/c1");
+      const wrapper = await mountAt("Collections/c1", "foreign");
 
       expect(wrapper.find("#record-error").exists()).toBe(false);
-      expect(calls[0]?.schemaId).toBe("demo");
+      expect(calls[0]?.schemaId).toBe("foreign");
       const asked = calls.filter((call) =>
         call.query.includes("organisationsInvolved(")
       );
       expect(asked.length).toBeGreaterThan(0);
       expect(asked.map((call) => call.schemaId)).toEqual(
-        asked.map(() => "demo")
+        asked.map(() => "foreign")
       );
       expect(wrapper.text()).toContain("UMCG");
     });

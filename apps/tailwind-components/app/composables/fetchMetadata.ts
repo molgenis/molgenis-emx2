@@ -7,7 +7,6 @@ import { moduleToString } from "../utils/moduleToString";
 const query = moduleToString(metadataGql);
 const cache = new Map<string, Promise<ISchemaMetaData>>();
 
-// Callers that ask at once share one request; a failed request is not kept.
 export default (schemaId: string): Promise<ISchemaMetaData> => {
   const cached = cache.get(schemaId);
   if (cached) return cached;
