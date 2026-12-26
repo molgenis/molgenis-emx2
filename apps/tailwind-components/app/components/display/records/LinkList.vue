@@ -37,7 +37,9 @@ withDefaults(
           :text="titleText(row, titleTemplate)"
           :linkTo="linkTo"
           :rowClick="rowClick"
-          linkClass="text-link underline"
+          :linkClass="
+            inline ? 'text-link underline' : 'block w-fit text-link underline'
+          "
         />
         <span v-if="inline && rowIndex < rows.length - 1">, </span>
       </li>

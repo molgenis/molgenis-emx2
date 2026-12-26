@@ -75,6 +75,17 @@ describe("records/Bullets.vue", () => {
     );
   });
 
+  it("renders each clickable title as a block, so a bullet stays at the first line of a title that wraps", () => {
+    const wrapper = mount(Bullets, {
+      props: { rows, titleTemplate: "${name}", rowClick: () => {} },
+      global,
+    });
+
+    const buttons = wrapper.findAll("li > button");
+    expect(buttons.length).toBe(2);
+    expect(buttons[0]?.classes()).toContain("block");
+  });
+
   it("renders no anchor and no nav when linkTo is not passed", () => {
     const wrapper = mount(Bullets, {
       props: { rows, titleTemplate: "${name}" },
