@@ -36,8 +36,7 @@ public class SqlQuery extends QueryBean {
   private static final String INCLUDING_PARENTS_FUNCTION = "get_terms_including_parents";
   private static final String INCLUDING_CHILDREN_FUNCTION = "get_terms_including_children";
   private static final String SEARCH_INCLUDING_PARENTS_FUNCTION = "search_terms_including_parents";
-  private static final String OVERLAP_ALIAS = "overlap_keys";
-  private static final String ARRAY_ELEMENT = "array_element";
+  private static final String KEYS = "keys";
   private static final String REFBACK_PREFIX = "_refback_";
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
   public static final String COUNT_FIELD = "count";
@@ -1583,25 +1582,7 @@ public class SqlQuery extends QueryBean {
 
   private Condition whereColumnInSubquery(Column c, SelectSelectStep subQuery, String outerAlias) {
     if (c.isRefArray()) {
-      if (c.getReferences().size() == 1) {
-        return whereRefArrayContainsAny(c, outerAlias, subQuery);
-      } else if (c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).count() == 1) {
-        return whereCompositeRefArrayContainsAny(c, subQuery, outerAlias);
-      } else {
-        // otherwise exists(unnest(ref_array) natural join (filterQuery))
-        List<Field<?>> unnest =
-            c.getReferences().stream()
-                .map(
-                    ref ->
-                        ref.isOverlappingRef()
-                            ? field(name(ref.getColumnName()))
-                                .as(name(ref.getReferencedColumnName()))
-                            : field(UNNEST_0, name(ref.getColumnName()))
-                                .as(name(ref.getReferencedColumnName())))
-                .collect(Collectors.toCollection(ArrayList::new));
-
-        return exists(selectFrom(DSL.select(unnest).asTable().naturalJoin(subQuery)));
-      }
+      return whereRefArrayContainsAny(c, outerAlias, subQuery);
     } else if (c.isRefback()) {
       Column refBack = c.getRefBackColumn();
       List<Field<?>> pkey = c.getTable().getPrimaryKeyFields().stream().toList();
@@ -1635,54 +1616,82 @@ public class SqlQuery extends QueryBean {
   }
 
   /**
-   * An overlap uses the index on the array, but compares each array with all keys. With many keys
-   * it is faster to join the elements of all arrays with the keys.
+   * Reads the keys first, because a subquery that depends on the row runs again for each row. An
+   * overlap uses the index on the array, but compares each array with all keys. With many keys it
+   * is faster to join the elements of all arrays with the keys.
    */
   private Condition whereRefArrayContainsAny(Column column, String tableAlias, Select<?> keys) {
-    Object[] firstKeys =
-        jooq.get().selectFrom(keys.asTable("keys")).limit(MAX_KEYS_FOR_OVERLAP + 1).fetchArray(0);
-    if (firstKeys.length <= MAX_KEYS_FOR_OVERLAP) {
-      Name array = name(alias(tableAlias), column.getName());
-      DataType<?> arrayType = column.getReferences().getFirst().getJooqField().getDataType();
-      return condition("{0} && {1}", array, val(firstKeys, arrayType));
+    List<Reference> ownReferences =
+        column.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).toList();
+    if (ownReferences.size() == 1) {
+      Result<?> firstKeys =
+          jooq.get().selectFrom(keys.asTable(KEYS)).limit(MAX_KEYS_FOR_OVERLAP + 1).fetch();
+      if (firstKeys.size() <= MAX_KEYS_FOR_OVERLAP) {
+        return whereArrayOverlaps(column, tableAlias, ownReferences.getFirst(), firstKeys);
+      }
     }
+    return whereArrayElementIsIn(column, tableAlias, keys);
+  }
+
+  /** One overlap for each combination of values in the columns that the key shares with the row. */
+  private Condition whereArrayOverlaps(
+      Column column, String tableAlias, Reference array, Result<?> keys) {
+    List<Reference> sharedReferences =
+        column.getReferences().stream().filter(Reference::isOverlappingRef).toList();
+    Map<List<Object>, List<Object>> elementsPerSharedKey = new LinkedHashMap<>();
+    for (Record key : keys) {
+      List<Object> sharedKey =
+          sharedReferences.stream().map(ref -> key.get(ref.getReferencedColumnName())).toList();
+      elementsPerSharedKey
+          .computeIfAbsent(sharedKey, k -> new ArrayList<>())
+          .add(key.get(array.getReferencedColumnName()));
+    }
+    List<Condition> overlaps = new ArrayList<>();
+    elementsPerSharedKey.forEach(
+        (sharedKey, elements) -> {
+          List<Condition> conditions = new ArrayList<>();
+          for (int i = 0; i < sharedKey.size(); i++) {
+            Name sharedColumn = name(alias(tableAlias), sharedReferences.get(i).getColumnName());
+            conditions.add(field(sharedColumn).eq(sharedKey.get(i)));
+          }
+          Name arrayColumn = name(alias(tableAlias), array.getColumnName());
+          DataType<?> arrayType = array.getJooqField().getDataType();
+          conditions.add(condition("{0} && {1}", arrayColumn, val(elements.toArray(), arrayType)));
+          overlaps.add(and(conditions));
+        });
+    return overlaps.isEmpty() ? falseCondition() : or(overlaps);
+  }
+
+  /** Rows without a primary key can only be tested one by one. */
+  private Condition whereArrayElementIsIn(Column column, String tableAlias, Select<?> keys) {
     List<Field<?>> primaryKey = column.getTable().getPrimaryKeyFields();
+    boolean perRow = primaryKey.isEmpty();
+    List<Field<?>> elementFields = new ArrayList<>();
+    List<Field<?>> elementKey = new ArrayList<>();
+    List<Field<?>> selectedKey = new ArrayList<>();
+    for (Reference ref : column.getReferences()) {
+      Name element = name("element_" + elementKey.size());
+      Name refColumn =
+          perRow ? name(alias(tableAlias), ref.getColumnName()) : name(ref.getColumnName());
+      elementFields.add(
+          (ref.isOverlappingRef() ? field(refColumn) : field(UNNEST_0, refColumn)).as(element));
+      elementKey.add(field(element));
+      selectedKey.add(field(name(ref.getReferencedColumnName())));
+    }
+    Condition elementIsSelected =
+        row(elementKey).in(DSL.select(selectedKey).from(keys.asTable(KEYS)));
+    if (perRow) {
+      return exists(
+          selectFrom(DSL.select(elementFields).asTable("elements")).where(elementIsSelected));
+    }
     List<Field<?>> outerKey = new ArrayList<>();
     primaryKey.forEach(key -> outerKey.add(field(name(alias(tableAlias), key.getName()))));
     Table<Record> elements =
         DSL.select(primaryKey)
-            .select(field(UNNEST_0, name(column.getName())).as(ARRAY_ELEMENT))
-            .from(column.getTable().getJooqTable())
+            .select(elementFields)
+            .from(tableWithInheritanceJoin(column.getTable()))
             .asTable("elements");
-    return row(outerKey)
-        .in(
-            DSL.select(primaryKey)
-                .from(elements)
-                .where(condition("{0} in ({1})", name("elements", ARRAY_ELEMENT), keys)));
-  }
-
-  /**
-   * A ref_array whose key is one array column plus columns shared with the row: the row's array
-   * overlaps the matching keys of the subquery that share those columns.
-   */
-  private Condition whereCompositeRefArrayContainsAny(
-      Column c, SelectSelectStep subQuery, String outerAlias) {
-    Reference array =
-        c.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).findFirst().orElseThrow();
-    List<Condition> shared =
-        c.getReferences().stream()
-            .filter(Reference::isOverlappingRef)
-            .map(
-                ref ->
-                    field(name(OVERLAP_ALIAS, ref.getReferencedColumnName()))
-                        .eq(field(name(alias(outerAlias), ref.getColumnName()))))
-            .toList();
-    return condition(
-        "{0} && ARRAY({1})",
-        name(alias(outerAlias), array.getColumnName()),
-        DSL.select(field(name(OVERLAP_ALIAS, array.getReferencedColumnName())))
-            .from(subQuery.asTable(OVERLAP_ALIAS))
-            .where(shared));
+    return row(outerKey).in(DSL.select(primaryKey).from(elements).where(elementIsSelected));
   }
 
   private static SelectJoinStep<Record> limitOffsetOrderBy(
