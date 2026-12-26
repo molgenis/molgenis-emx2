@@ -1097,18 +1097,7 @@ public class SqlQuery extends QueryBean {
                             .eq(field(name(alias(tableAlias), ref.getReferencedColumnName()))))
                 .toList());
       } else if (refBack.isRefArray()) {
-        foreignKeyMatch.addAll(
-            refBack.getReferences().stream()
-                .map(
-                    ref ->
-                        ref.isOverlappingRef()
-                            ? field(name(alias(tableAlias), ref.getReferencedColumnName()))
-                                .eq(field(name(alias(subAlias), ref.getColumnName())))
-                            : condition(
-                                ANY_SQL,
-                                field(name(alias(tableAlias), ref.getReferencedColumnName())),
-                                field(name(alias(subAlias), ref.getColumnName()))))
-                .toList());
+        foreignKeyMatch.add(refArrayBackCondition(refBack, tableAlias, subAlias));
       }
     } else {
       throw new SqlQueryException(
@@ -1118,6 +1107,31 @@ public class SqlQuery extends QueryBean {
               + column.getName());
     }
     return and(foreignKeyMatch);
+  }
+
+  private Condition refArrayBackCondition(Column refBack, String tableAlias, String subAlias) {
+    List<Reference> references = refBack.getReferences();
+    if (references.size() == 1) {
+      Reference ref = references.get(0);
+      return condition(
+          ANY_SQL,
+          field(name(alias(tableAlias), ref.getReferencedColumnName())),
+          field(name(alias(subAlias), ref.getColumnName())));
+    }
+    // unnest all parts together: matching each part on its own also matches keys no row holds
+    List<Field<Object>> key =
+        references.stream()
+            .map(ref -> field(name(alias(tableAlias), ref.getReferencedColumnName())))
+            .toList();
+    List<Field<Object>> held =
+        references.stream()
+            .map(
+                ref ->
+                    ref.isOverlappingRef()
+                        ? field(name(alias(subAlias), ref.getColumnName()))
+                        : field(UNNEST_0, name(alias(subAlias), ref.getColumnName())))
+            .toList();
+    return row(key).in(DSL.select(held));
   }
 
   private Condition whereConditions(
@@ -1565,7 +1579,7 @@ public class SqlQuery extends QueryBean {
                             ? field(UNNEST_0, name(ref.getName())).as(name(ref.getName()))
                             : field(name(ref.getName())))
                 .toList())
-        .from(refBack.getJooqTable())
+        .from(tableWithInheritanceJoin(columnMetadata.getRefTable()))
         .where(refBackFilter);
   }
 
@@ -1650,7 +1664,7 @@ public class SqlQuery extends QueryBean {
         return row(pkey)
             .in(
                 DSL.select(backRef)
-                    .from(c.getRefTable().getRootTable().getJooqTable())
+                    .from(refBack.getJooqTable())
                     .where(row(backRefKey).in(subQuery)));
       } else {
         // ref_array
@@ -1666,7 +1680,7 @@ public class SqlQuery extends QueryBean {
                                         : field(UNNEST_0, name(bref.getColumnName()))
                                             .as(name(bref.getColumnName())))
                             .toList())
-                    .from(c.getRefTable().getJooqTable())
+                    .from(refBack.getJooqTable())
                     .where(row(backRefKey).in(subQuery)));
       }
     } else {
@@ -1698,7 +1712,7 @@ public class SqlQuery extends QueryBean {
                                 .as(name(bref.getColumnName()))
                             : field(name(bref.getColumnName())))
                 .toList())
-        .from(column.getRefTable().getJooqTable());
+        .from(tableWithInheritanceJoin(column.getRefTable()));
   }
 
   private static Table<Record> getUnnestedRefArrayAsTable(String subAlias, Column containsColumn) {

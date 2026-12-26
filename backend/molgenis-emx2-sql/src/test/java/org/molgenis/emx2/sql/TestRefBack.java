@@ -362,4 +362,49 @@ public class TestRefBack {
             .retrieveRows();
     assertEquals(6, result.size());
   }
+
+  @Test
+  void refBackOverCompositeRefArrayListsOnlyRowsThatHoldTheWholeKey() {
+    schema.create(
+        table("Sites", column("region").setPkey(), column("nr").setPkey()),
+        table(
+            "Boxes",
+            column("id").setPkey(),
+            column("sites").setType(REF_ARRAY).setRefTable("Sites")));
+    Table sites = schema.getTable("Sites");
+    sites
+        .getMetadata()
+        .add(column("boxes").setType(REFBACK).setRefTable("Boxes").setRefBack("sites"));
+    sites.insert(
+        row("region", "x", "nr", "1"),
+        row("region", "x", "nr", "2"),
+        row("region", "y", "nr", "1"),
+        row("region", "y", "nr", "2"));
+    schema
+        .getTable("Boxes")
+        .insert(row("id", "b1").set("sites.region", "x,y").set("sites.nr", "1,2"));
+
+    assertAll(
+        () -> assertEquals(boxesJson("x", "1", true), boxesOfSite(sites, "x", "1")),
+        () -> assertEquals(boxesJson("x", "2", false), boxesOfSite(sites, "x", "2")),
+        () -> assertEquals(boxesJson("y", "1", false), boxesOfSite(sites, "y", "1")),
+        () -> assertEquals(boxesJson("y", "2", true), boxesOfSite(sites, "y", "2")));
+  }
+
+  private static String boxesOfSite(Table sites, String region, String nr) {
+    return sites
+        .select(s("region"), s("nr"), s("boxes", s("id")))
+        .where(f("region", EQUALS, region), f("nr", EQUALS, nr))
+        .retrieveJSON();
+  }
+
+  private static String boxesJson(String region, String nr, boolean holdsB1) {
+    return "{\"Sites\": [{\"nr\": \""
+        + nr
+        + "\""
+        + (holdsB1 ? ", \"boxes\": [{\"id\": \"b1\"}]" : ", \"boxes\": null")
+        + ", \"region\": \""
+        + region
+        + "\"}]}";
+  }
 }
