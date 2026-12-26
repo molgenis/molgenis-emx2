@@ -1153,18 +1153,6 @@ class TestGraphqlCube {
   }
 
   @Test
-  void subtotals_nameTheDimensionsTheyAddTogether_onTheBaseTableOnly() throws IOException {
-    assertEquals(
-        "[{'_count':1,'samples':{'type':{'name':'normal'},'_count':1}},"
-            + "{'_count':3,'samples':{'type':{'name':'tumour'},'_count':4}},"
-            + "{'_count':1},"
-            + "{'_count':4,'_totalOver':['samples.type'],'samples':{'_count':5}}]",
-        patientGroups("{Patients_cube{_count _totalOver samples{type{name} _count}}}"));
-    String samples = linkTypeName(patientsGraphql, CUBE_PATIENTS, SAMPLES);
-    assertFalse(fieldNames(patientsGraphql, samples).contains("_totalOver"));
-  }
-
-  @Test
   void anAlias_namesTheFieldInTheAnswer_andOrderbyTakesTheFieldName() throws IOException {
     assertEquals(
         "[{'n':3,'s':{'t':{'name':'tumour'},'n':4,'m':4}},"

@@ -1608,6 +1608,18 @@ class SqlCubeAnswersTest {
   }
 
   @Test
+  void aCubeInATransaction_countsTheRowsThatItAdded() {
+    createAbsentRefs();
+    database.tx(
+        db -> {
+          Schema inTransaction = db.getSchema(ABSENT);
+          inTransaction.getTable("Samples").insert(row(ID, "s3"));
+          String json = inTransaction.cube("Samples").select(s(COUNT)).retrieveJSON();
+          assertEquals("{\"Samples_cube\":[{\"_count\":3}]}", json);
+        });
+  }
+
+  @Test
   void aRecordThatRequiresAHiddenRow_countsAsNoRecord() {
     Schema schema = createAbsentRefs();
     Username user = new Username("sqlcubeanswers_teama");
@@ -1621,6 +1633,28 @@ class SqlCubeAnswersTest {
       Schema asUser = database.getSchema(ABSENT);
       String json = asUser.cube("Samples").select(s(COUNT), calls).retrieveJSON();
       assertEquals(stored("aRecordThatRequiresAHiddenRow"), json);
+    } finally {
+      database.becomeAdmin();
+    }
+  }
+
+  @Test
+  void aBaseTableWithRowLevelRights_countsOnlyTheRowsThatTheUserMaySee() {
+    Schema schema = createAbsentRefs();
+    Username user = new Username("sqlcubeanswers_teama");
+    if (!database.hasUser(user)) {
+      database.addUser(user);
+    }
+    schema.addMember(user, TEAM);
+    assertEquals(
+        "{\"Variants_cube\":[{\"_count\":3}]}",
+        schema.cube(VARIANTS).select(s(COUNT)).retrieveJSON());
+    try {
+      database.setActiveUser(user);
+      Schema asUser = database.getSchema(ABSENT);
+      assertEquals(
+          "{\"Variants_cube\":[{\"_count\":2}]}",
+          asUser.cube(VARIANTS).select(s(COUNT)).retrieveJSON());
     } finally {
       database.becomeAdmin();
     }

@@ -770,6 +770,8 @@ In this case, `not_equals` compares against the primary key (`name` for Pet).
 
 ### Cube: count rows per group
 
+> **Beta.** The form of the query and of the answer will change in a later release. You will then have to change the queries of an app that uses `<table>_cube`.
+
 `<table>_cube` counts the rows of one table per group, live from the data. You can group by values in the linked tables, also behind lists of links, and each row counts once per group. Use it to count people when the groups sit in their records, samples or visits. `<table>_groupBy` counts joined rows, so a patient with two tumour samples counts twice there, and once in a cube.
 
 Terms:
@@ -779,7 +781,6 @@ Terms:
 - A **dimension** is a value you group by. It can be a column of the base table or of a linked table.
 - An **aggregate** is a number per group, on the base table or on a linked table: `_count`, `_sum`, `_avg`, `_min`, `_max`, `_exists` or `_range`.
 - A **group** is one combination of dimension values. A cube returns a list of groups.
-- A **subtotal** is a row that adds one or more dimensions together. You get subtotals when you select `_totalOver`.
 
 #### A first cube
 
@@ -807,7 +808,7 @@ Take four patients and their samples: P1 has a tumour and a normal sample, P2 ha
 
 - The `_count` of the base table counts distinct patients in the group. The `_count` under `samples` counts distinct samples.
 - `samples` is a list, and a list splits: each row of the list makes its own group. In one group a list holds one row, so the cube type shows `samples` as an object.
-- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Never add groups up. Select [`_totalOver`](#subtotals) to get the totals.
+- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Never add groups up. Ask for the [totals](#totals) with a cube of their own.
 - P4 has no samples and lands in the group `samples: null`. GraphQL leaves null fields out of the response, so that group arrives without the `samples` key. A patient with a sample that has no type is another group: `samples: { type: null }`.
 - A cube without dimensions returns one group: the total.
 
@@ -850,35 +851,37 @@ Counts are exact, and a cube leaves no group out. Only the roles **range** and *
 
 With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
 
-#### Subtotals
+#### Totals
 
-Select `_totalOver` on the base table to get subtotals in the same answer. The cube then also returns a row for each combination of the other dimensions, and the overall total.
+A total is a cube with fewer dimensions. Put it beside the first cube in the same request, under its own alias:
 
 ```graphql
 {
-  Patients_cube {
+  perType: Patients_cube {
     _count
-    _totalOver
     samples { type { name } _count }
+  }
+  total: Patients_cube {
+    _count
+    samples { _count }
   }
 }
 ```
 
 ```json
-{ "Patients_cube": [
-  { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
-  { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
-  { "_count": 1 },
-  { "_count": 4, "_totalOver": ["samples.type"], "samples": { "_count": 5 } }
-]}
+{
+  "perType": [
+    { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
+    { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
+    { "_count": 1 }
+  ],
+  "total": [
+    { "_count": 4, "samples": { "_count": 5 } }
+  ]
+}
 ```
 
-- `_totalOver` names the dimensions that a subtotal adds together, by their path in the answer. A group has no `_totalOver`.
-- A subtotal is the row that the same cube gives without those dimensions. P1 is in two groups and counts once in the total.
-- An empty dimension is missing, unless `_totalOver` names it. The third row above holds the patients without samples.
-- The groups come first, and the overall total is last. `orderby` orders the rows within the groups and within each combination.
-- A cube with `_totalOver` takes at most three dimensions, because each dimension doubles the number of combinations. It takes no `limit` or `offset`.
-- One query counts the groups and all subtotals, so they match, also when someone saves rows during the cube. A cube with subtotals takes longer than one without.
+P1 is in two groups and counts once in the total. For a table with rows, columns and all its totals, ask four cubes: with both dimensions, with only the first, with only the second, and with none. Give each cube the same filters. When someone saves rows between two cubes, a total may not match its groups. See [several slow cubes](#several-slow-cubes).
 
 #### Filters
 
@@ -910,7 +913,7 @@ A row of the base table without a matching record lands in the group without `re
 
 #### Order and paging
 
-Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` and the dimensions and labels that the query selects, nested as in the selection. It takes the names of the fields, also when the selection gives them an alias. `limit` and `offset` count groups. A cube with more than 250,000 groups, with the subtotals included, gives an error, because the server must hold all groups in memory. Use fewer dimensions, a higher `level`, a `filter` or a `limit`. The top 20 genes by number of patients:
+Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` and the dimensions and labels that the query selects, nested as in the selection. It takes the names of the fields, also when the selection gives them an alias. `limit` and `offset` count groups. A cube with more than 250,000 groups gives an error, because the server must hold all groups in memory. Use fewer dimensions, a higher `level`, a `filter` or a `limit`. The top 20 genes by number of patients:
 
 ```graphql
 {

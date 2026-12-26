@@ -35,55 +35,18 @@ import org.molgenis.emx2.TableMetadata;
 
 class CubeSelection {
 
-  static final String TOTAL_OVER = "_totalOver";
-
-  private static final int MAX_DIMENSIONS_WITH_SUBTOTALS = 3;
-
   private final CubeAliases aliases = new CubeAliases();
   private final CubeSelectedTable base;
   private final Query query;
-  private final List<String> totalOver;
   private final Map<CubeSelected, Order> orderBy = new LinkedHashMap<>();
 
-  /** Leaves out the dimensions of {@code totalOver}, because this selection adds them together. */
-  CubeSelection(TableMetadata table, Query query, List<String> totalOver) {
+  CubeSelection(TableMetadata table, Query query) {
     this.query = requireNonNull(query);
-    this.totalOver = requireNonNull(totalOver);
     if (query.getSearchTerms().length > 0) {
       checkSearchPermitted(table);
     }
     this.base = createSelectedTable(null, null, table, query.getSelect(), query.getFilter());
-    query.getOrderBy().keySet().forEach(this::checkOrderBy);
-    if (hasSubtotals()) {
-      checkCanHaveSubtotals(base.dimensionPaths().size());
-    }
-    totalOver.forEach(base::removeDimension);
-    query
-        .getOrderBy()
-        .forEach(
-            (path, order) -> {
-              CubeSelected field = findFieldAt(path);
-              if (field != null) {
-                orderBy.put(field, order);
-              }
-            });
-  }
-
-  boolean hasSubtotals() {
-    return base.fields().values().stream().anyMatch(CubeSelectedTotalOver.class::isInstance);
-  }
-
-  private void checkCanHaveSubtotals(int dimensions) {
-    if (dimensions > MAX_DIMENSIONS_WITH_SUBTOTALS) {
-      throw new MolgenisException(
-          "A cube with '%s' takes at most %d dimensions, not %d"
-              .formatted(TOTAL_OVER, MAX_DIMENSIONS_WITH_SUBTOTALS, dimensions));
-    }
-    if (limit() > 0 || offset() > 0) {
-      throw new MolgenisException(
-          "A cube with '%s' takes no limit or offset, because subtotals would take the places of groups"
-              .formatted(TOTAL_OVER));
-    }
+    query.getOrderBy().forEach((path, order) -> orderBy.put(getOrderField(path), order));
   }
 
   CubeSelectedTable base() {
@@ -204,9 +167,6 @@ class CubeSelection {
   }
 
   private CubeSelected createSelectedField(CubeSelectedTable table, SelectColumn select) {
-    if (table.isBase() && TOTAL_OVER.equals(select.getColumn())) {
-      return new CubeSelectedTotalOver(totalOver);
-    }
     return switch (select.getColumn()) {
       case "_exists" -> table.rowCount(EXISTS);
       case "_count" -> createSelectedCount(table, COUNT);
@@ -328,15 +288,15 @@ class CubeSelection {
     return field;
   }
 
-  private void checkOrderBy(String path) {
+  private CubeSelected getOrderField(String path) {
     CubeSelected field = findFieldAt(path);
     if (field == null
         || field instanceof CubeSelectedTable
-        || field instanceof CubeSelectedColumnAggregate
-        || field instanceof CubeSelectedTotalOver) {
+        || field instanceof CubeSelectedColumnAggregate) {
       throw new MolgenisException(
           "orderby '" + path + "' is not a count, dimension or label that the cube selects");
     }
+    return field;
   }
 
   private static Column getColumn(TableMetadata table, String name) {

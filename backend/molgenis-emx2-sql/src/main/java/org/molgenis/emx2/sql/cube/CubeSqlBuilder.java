@@ -1,75 +1,44 @@
 package org.molgenis.emx2.sql.cube;
 
-import static org.jooq.impl.DSL.castNull;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.inline;
-import static org.jooq.impl.DSL.name;
-import static org.jooq.impl.DSL.orderBy;
-import static org.jooq.impl.DSL.rowNumber;
-import static org.jooq.impl.DSL.select;
-import static org.jooq.impl.SQLDataType.BOOLEAN;
+import static java.util.Objects.requireNonNull;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
 import java.util.function.Supplier;
 import org.jooq.DSLContext;
-import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.Select;
-import org.jooq.SelectOrderByStep;
 import org.jooq.SelectQuery;
-import org.jooq.SelectSelectStep;
-import org.jooq.Table;
-import org.jooq.impl.DSL;
 import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 import org.molgenis.emx2.sql.SqlTableMetadata;
 
-/**
- * One statement for the groups and their subtotals, so that PostgreSQL reads the rows once. The
- * column {@link #SELECTION_NUMBER} is 0 for the groups, and then counts the subtotals.
- */
+/** Makes the one statement of a cube. */
 class CubeSqlBuilder {
-
-  static final String SELECTION_NUMBER = "_selection";
-  private static final String POSITION = "_position";
 
   /** One group more than allowed, to notice that there are too many. */
   private static final int ONE_TOO_MANY = CubeSettings.MAX_GROUPS + 1;
 
   private final DSLContext jooq;
-  private final CubeSelection groupSelection;
-  private final CubeSqlSelectionBuilder groupBuilder;
-  private final List<CubeSqlSelectionBuilder> subtotalBuilders;
+  private final CubeSelection selection;
+  private final CubeSqlSelectionBuilder builder;
 
   /** Runs small queries for the filters and the link sets, within the time limit of the cube. */
   CubeSqlBuilder(
-      SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
+      SqlTableMetadata table, CubeSelection selection, Supplier<DSLContext> limitedJooq) {
     this.jooq = table.getJooq();
-    this.groupSelection = selections.getFirst();
-    List<CubeSqlSelectionBuilder> builders =
-        createSqlSelectionBuilders(table, selections, limitedJooq);
-    this.groupBuilder = builders.getFirst();
-    this.subtotalBuilders = builders.subList(1, builders.size());
+    this.selection = requireNonNull(selection);
+    this.builder = createSqlSelectionBuilder(table, selection, limitedJooq);
   }
 
-  private static List<CubeSqlSelectionBuilder> createSqlSelectionBuilders(
-      SqlTableMetadata table, List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
+  private static CubeSqlSelectionBuilder createSqlSelectionBuilder(
+      SqlTableMetadata table, CubeSelection selection, Supplier<DSLContext> limitedJooq) {
     SqlQuery filters =
         new SqlQuery((SqlSchemaMetadata) table.getSchema(), table.getTableName(), limitedJooq);
-    CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selections.getFirst(), filters);
-    List<CubeSqlSelectionBuilder> result = new ArrayList<>();
-    for (CubeSelection selection : selections) {
-      CubeSqlPlan plan = new CubeSqlPlan(selection, filteredRows.cteAliases());
-      CubeSqlSelectionBuilder builder = new CubeSqlSelectionBuilder(plan, filteredRows);
-      if (builder.hasLinkSets() && !areLinkSetsShared(builder, table, limitedJooq)) {
-        builder = new CubeSqlSelectionBuilder(plan.withoutLinkSets(), filteredRows);
-      }
-      result.add(builder);
-    }
-    return result;
+    CubeSqlFilteredRows filteredRows = new CubeSqlFilteredRows(selection, filters);
+    CubeSqlPlan plan = new CubeSqlPlan(selection);
+    CubeSqlSelectionBuilder builder = new CubeSqlSelectionBuilder(plan, filteredRows);
+    return builder.hasLinkSets() && !areLinkSetsShared(builder, table, limitedJooq)
+        ? new CubeSqlSelectionBuilder(plan.withoutLinkSets(), filteredRows)
+        : builder;
   }
 
   private static boolean areLinkSetsShared(
@@ -82,75 +51,21 @@ class CubeSqlBuilder {
 
   /** The lookup per link set is a nested loop, so PostgreSQL must be free to use one. */
   boolean hasLinkSets() {
-    return groupBuilder.hasLinkSets()
-        || subtotalBuilders.stream().anyMatch(CubeSqlSelectionBuilder::hasLinkSets);
+    return builder.hasLinkSets();
   }
 
   Select<Record> toJooqSelect() {
-    return subtotalBuilders.isEmpty() ? createGroupSelect() : createGroupAndSubtotalSelect();
-  }
-
-  private Select<Record> createGroupSelect() {
     SelectQuery<Record> result =
-        jooq.with(groupBuilder.createCtesOfGroups())
-            .select(groupBuilder.resultFields())
-            .select(inline(0).as(SELECTION_NUMBER))
-            .from(groupBuilder.groupsWithAggregatesAndLabels())
-            .orderBy(groupBuilder.orderFields())
+        jooq.with(builder.createCtes())
+            .select(builder.resultFields())
+            .from(builder.groupsWithAggregatesAndLabels())
+            .orderBy(builder.orderFields())
             .getQuery();
-    int limit = groupSelection.limit();
+    int limit = selection.limit();
     result.addLimit(limit > 0 ? Math.min(limit, ONE_TOO_MANY) : ONE_TOO_MANY);
-    if (groupSelection.offset() > 0) {
-      result.addOffset(groupSelection.offset());
+    if (selection.offset() > 0) {
+      result.addOffset(selection.offset());
     }
     return result;
-  }
-
-  private Select<Record> createGroupAndSubtotalSelect() {
-    Set<String> columns = new LinkedHashSet<>(columnNames(groupBuilder));
-    subtotalBuilders.forEach(subtotal -> columns.addAll(columnNames(subtotal)));
-    // the groups come first and give each column its type. They lack only columns "has_..."
-    SelectOrderByStep<Record> result =
-        jooq.with(groupBuilder.createCtesOfGroups())
-            .select(numberedFields(groupBuilder, 0, columns, castNull(BOOLEAN)))
-            .from(rowsWithPosition(groupBuilder, select(fieldsWithPosition(groupBuilder))));
-    for (int i = 0; i < subtotalBuilders.size(); i++) {
-      CubeSqlSelectionBuilder subtotal = subtotalBuilders.get(i);
-      SelectSelectStep<Record> ownRows =
-          DSL.with(subtotal.createCtesOfSubtotal(groupBuilder))
-              .select(fieldsWithPosition(subtotal));
-      result =
-          result.unionAll(
-              select(numberedFields(subtotal, i + 1, columns, inline((Object) null)))
-                  .from(rowsWithPosition(subtotal, ownRows)));
-    }
-    return result.orderBy(field(name(SELECTION_NUMBER)), field(name(POSITION))).limit(ONE_TOO_MANY);
-  }
-
-  private static List<String> columnNames(CubeSqlSelectionBuilder builder) {
-    return builder.resultFields().stream().map(Field::getName).toList();
-  }
-
-  /** Each part of a union needs the same columns, so a column that this part lacks is empty. */
-  private static List<Field<?>> numberedFields(
-      CubeSqlSelectionBuilder builder, int selectionNumber, Set<String> columns, Field<?> empty) {
-    Set<String> own = Set.copyOf(columnNames(builder));
-    List<Field<?>> result = new ArrayList<>();
-    result.add(inline(selectionNumber).as(SELECTION_NUMBER));
-    result.add(field(name(POSITION)));
-    columns.forEach(
-        column -> result.add(own.contains(column) ? field(name(column)) : empty.as(column)));
-    return result;
-  }
-
-  private static List<Field<?>> fieldsWithPosition(CubeSqlSelectionBuilder builder) {
-    List<Field<?>> result = new ArrayList<>(builder.resultFields());
-    result.add(rowNumber().over(orderBy(builder.orderFields())).as(POSITION));
-    return result;
-  }
-
-  private static Table<?> rowsWithPosition(
-      CubeSqlSelectionBuilder builder, SelectSelectStep<Record> select) {
-    return select.from(builder.groupsWithAggregatesAndLabels()).asTable("ordered_rows");
   }
 }

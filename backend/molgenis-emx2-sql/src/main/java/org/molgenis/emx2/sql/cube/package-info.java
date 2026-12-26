@@ -38,7 +38,6 @@
  *   <li><b>Category</b>: one value of a dimension, {@code blood}.
  *   <li><b>Group</b>: one combination of categories, and one row of the answer. A row counts once
  *       in every group that it belongs to.
- *   <li><b>Subtotal</b>: a row that adds one or more dimensions together.
  * </ul>
  *
  * <p>Statement:
@@ -58,11 +57,9 @@
  * <ul>
  *   <li>{@link org.molgenis.emx2.sql.cube.Cube} runs the steps.
  *   <li>{@code CubeSelection} is what the user asks, checked against the model and the permissions.
- *       There is one for the groups, and one per subtotal.
  *   <li>{@code CubeRunner} waits for a place, and applies the settings and the time limit.
- *   <li>{@code CubeSqlBuilder} makes the one statement. For each selection, a {@code CubeSqlPlan}
- *       decides how to count, and a {@code CubeSqlSelectionBuilder} writes the SQL. They share the
- *       {@code CubeSqlFilteredRows}.
+ *   <li>{@code CubeSqlBuilder} makes the one statement. A {@code CubeSqlPlan} decides how to count,
+ *       and a {@code CubeSqlSelectionBuilder} writes the SQL.
  *   <li>{@code CubeJson} turns the rows into JSON.
  * </ul>
  */

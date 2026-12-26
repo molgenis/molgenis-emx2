@@ -105,9 +105,6 @@ class GraphqlCubeFieldFactory {
       if (canCount(table)) {
         type.field(field(COUNT, Scalars.GraphQLInt)).field(field("_range", INT_RANGE));
       }
-      if (isBase) {
-        type.field(field("_totalOver", GraphQLList.list(Scalars.GraphQLString)));
-      }
       addNumberFields(type, name, table);
       for (Column column : table.getColumnsIncludingSubclasses()) {
         if (canSelect(table, isBase, column)) {

@@ -6,5 +6,4 @@ sealed interface CubeSelected
         CubeSelectedDimension,
         CubeSelectedLabel,
         CubeSelectedAggregate,
-        CubeSelectedColumnAggregate,
-        CubeSelectedTotalOver {}
+        CubeSelectedColumnAggregate {}

@@ -35,8 +35,6 @@ import static org.molgenis.emx2.sql.cube.CubeColumn.qualifiedFields;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import javax.annotation.Nullable;
 import org.jooq.CommonTableExpression;
 import org.jooq.Condition;
@@ -53,7 +51,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Reference;
 
-/** Writes the parts of the SQL for one selection, the groups or one subtotal, as its plan says. */
+/** Writes the parts of the SQL for a selection, as its plan says. */
 class CubeSqlSelectionBuilder {
 
   private final CubeSqlPlan plan;
@@ -87,23 +85,14 @@ class CubeSqlSelectionBuilder {
         .from(linkSets.linksPerCategory());
   }
 
-  List<CommonTableExpression<?>> createCtesOfGroups() {
-    return createCtes(createListTableCtes());
-  }
-
-  /** A subtotal reads the list tables of the groups where it can. */
-  List<CommonTableExpression<?>> createCtesOfSubtotal(CubeSqlSelectionBuilder groupBuilder) {
-    return createCtes(createListTableCtesOfSubtotal(groupBuilder.plan.dimensionsPerListTable()));
-  }
-
   /** The finished groups, joined to what we do not need for the grouping itself. */
   Table<?> groupsWithAggregatesAndLabels() {
     Table<?> groupsWithAggregates = joinAggregates(table(groups));
     return joinLabels(groupsWithAggregates);
   }
 
-  private List<CommonTableExpression<?>> createCtes(List<CommonTableExpression<?>> listTables) {
-    List<CommonTableExpression<?>> ctes = new ArrayList<>(listTables);
+  List<CommonTableExpression<?>> createCtes() {
+    List<CommonTableExpression<?>> ctes = createListTableCtes();
     plan.aggregatedTables()
         .keySet()
         .forEach(
@@ -130,39 +119,6 @@ class CubeSqlSelectionBuilder {
     result.addAll(filteredRows.ctes());
     result.addAll(createListTableCtes(CubeSqlSelectPart.GROUPS));
     return result;
-  }
-
-  /**
-   * The list tables of a subtotal. It uses a list table of the groups as it is, or with fewer
-   * columns. Partial aggregates do not add up over the rows that a dimension splits, so a list with
-   * those gets its own CTE.
-   */
-  private List<CommonTableExpression<?>> createListTableCtesOfSubtotal(
-      Map<Name, Set<Name>> dimensionsInGroups) {
-    List<CommonTableExpression<?>> result = new ArrayList<>();
-    for (CubeSelectedTable list : plan.listTablesToRead(CubeSqlSelectPart.GROUPS)) {
-      Set<Name> available = dimensionsInGroups.get(list.alias());
-      if (available.equals(plan.dimensionAliases(list))) {
-        continue;
-      }
-      boolean hasFewerColumns =
-          available.containsAll(plan.dimensionAliases(list))
-              && plan.partialAggregatesFrom(list).isEmpty();
-      result.add(
-          list.alias()
-              .as(
-                  hasFewerColumns
-                      ? createSelectFromGroupsCte(list)
-                      : createListTableSelect(list, CubeSqlSelectPart.GROUPS)));
-    }
-    return result;
-  }
-
-  /** Inside this CTE its own name still means the CTE of the groups. */
-  private Select<Record> createSelectFromGroupsCte(CubeSelectedTable list) {
-    List<Field<?>> fields = qualifiedFields(list.alias(), list.parent().rowKey());
-    fields.addAll(qualifiedFields(list.alias(), plan.dimensionsInCte(list)));
-    return select(fields).from(table(list.alias())).groupBy(positionsOf(fields));
   }
 
   private List<CommonTableExpression<?>> createAncestorsCtes() {

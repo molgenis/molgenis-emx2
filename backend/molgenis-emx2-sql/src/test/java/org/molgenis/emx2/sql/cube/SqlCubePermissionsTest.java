@@ -178,14 +178,6 @@ class SqlCubePermissionsTest {
   }
 
   @Test
-  void aggregator_cannotSubtractTheGroupsFromAnExactTotal() {
-    assertEquals(
-        "[{_count:20,_totalOver:null,sex:female},{_count:10,_totalOver:null,sex:male},"
-            + "{_count:10,_totalOver:null,sex:null},{_count:20,_totalOver:[sex]}]",
-        cubeAs(AGGREGATOR_ROLE, s(COUNT), s("_totalOver"), s(SEX)));
-  }
-
-  @Test
   void aggregator_seesTheSameCountInAggAsInACube_andZeroStaysZero() {
     assertEquals("[{_count:20}]", cubeAs(AGGREGATOR_ROLE, s(COUNT)));
     assertEquals("{Patients_agg:{count:20}}", aggAs(AGGREGATOR_ROLE, q -> q));

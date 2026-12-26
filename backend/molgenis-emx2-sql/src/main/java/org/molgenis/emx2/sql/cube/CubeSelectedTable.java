@@ -99,39 +99,6 @@ final class CubeSelectedTable implements CubeSelected {
     labelKey.add(key);
   }
 
-  /** The dimensions by their path in the answer. A table with labels is one dimension. */
-  List<String> dimensionPaths() {
-    List<String> result = new ArrayList<>();
-    fields.forEach(
-        (name, field) -> {
-          if (field instanceof CubeSelectedDimension || isLabelled(field)) {
-            result.add(name);
-          }
-          if (field instanceof CubeSelectedTable linked) {
-            linked.dimensionPaths().forEach(path -> result.add(name + "." + path));
-          }
-        });
-    return result;
-  }
-
-  void removeDimension(String path) {
-    int dot = path.indexOf('.');
-    String name = dot < 0 ? path : path.substring(0, dot);
-    CubeSelected field = fields.get(name);
-    if (field instanceof CubeSelectedDimension) {
-      fields.remove(name);
-    } else if (field instanceof CubeSelectedTable linked) {
-      if (dot < 0) {
-        linked.removeLabels();
-      } else {
-        linked.removeDimension(path.substring(dot + 1));
-      }
-      if (linked.fields.isEmpty()) {
-        fields.remove(name);
-      }
-    }
-  }
-
   /** The names in the answer that lead to this table. */
   String path() {
     for (Map.Entry<String, CubeSelected> field : parent.fields.entrySet()) {
@@ -140,16 +107,6 @@ final class CubeSelectedTable implements CubeSelected {
       }
     }
     throw new IllegalStateException("Table '" + name() + "' is not selected");
-  }
-
-  private void removeLabels() {
-    labelKey.clear();
-    level = null;
-    fields.values().removeIf(CubeSelectedLabel.class::isInstance);
-  }
-
-  private static boolean isLabelled(CubeSelected field) {
-    return field instanceof CubeSelectedTable linked && !linked.labelKey.isEmpty();
   }
 
   Name alias() {

@@ -3,12 +3,9 @@ package org.molgenis.emx2.sql.cube;
 import static java.util.Objects.requireNonNull;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.jooq.Name;
 
@@ -34,11 +31,9 @@ class CubeSqlPlan {
   private record ListTableCte(
       Name alias, CubeSelectedTable list, @Nullable CubeSelectedTable aggregated) {}
 
-  /** The used aliases belong to CTEs of the groups, so a subtotal cannot use them again. */
-  CubeSqlPlan(CubeSelection selection, Collection<Name> usedAliases) {
+  CubeSqlPlan(CubeSelection selection) {
     this.selection = requireNonNull(selection);
     this.base = selection.base();
-    usedAliases.forEach(alias -> selection.aliases().makeTableAlias(alias.last()));
     this.groups = selection.aliases().makeTableAlias("groups");
     this.countedRows = selection.aliases().makeTableAlias("counted_rows");
     this.elements = selection.aliases().makeTableAlias("elements");
@@ -193,18 +188,6 @@ class CubeSqlPlan {
     if (linkSets != null && list != linkSets.listTable() && list.isOnPathTo(linkSets.listTable())) {
       result.removeIf(linkSets::isCategoryColumn);
     }
-    return result;
-  }
-
-  Set<Name> dimensionAliases(CubeSelectedTable list) {
-    return dimensionsInCte(list).stream().map(CubeColumn::alias).collect(Collectors.toSet());
-  }
-
-  /** The aliases of the dimensions in the CTE of each list table. */
-  Map<Name, Set<Name>> dimensionsPerListTable() {
-    Map<Name, Set<Name>> result = new LinkedHashMap<>();
-    listTablesToRead(CubeSqlSelectPart.GROUPS)
-        .forEach(list -> result.put(list.alias(), dimensionAliases(list)));
     return result;
   }
 }

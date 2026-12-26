@@ -43,45 +43,19 @@ public class Cube extends QueryBean {
 
   @Override
   public String retrieveJSON() {
-    List<CubeSelection> selections = createGroupsAndSubtotalSelections();
+    CubeSelection selection = new CubeSelection(table, this);
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
-    CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selections.getFirst().base(), timeoutSeconds);
+    CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selection.base(), timeoutSeconds);
     CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
     List<Map<String, Object>> jsonRows =
-        runner.run(limitedJooq -> fetchJsonRows(selections, limitedJooq));
+        runner.run(limitedJooq -> fetchJsonRows(selection, limitedJooq));
     return CubeJson.toJsonString(table.getIdentifier() + CUBE, jsonRows);
   }
 
-  /** The groups first, then each subtotal, with the overall total last. */
-  private List<CubeSelection> createGroupsAndSubtotalSelections() {
-    CubeSelection groupSelection = new CubeSelection(table, this, List.of());
-    List<CubeSelection> result = new ArrayList<>(List.of(groupSelection));
-    if (groupSelection.hasSubtotals()) {
-      List<String> dimensions = groupSelection.base().dimensionPaths();
-      for (List<String> totalOver : getDimensionCombinations(dimensions)) {
-        result.add(new CubeSelection(table, this, totalOver));
-      }
-    }
-    return result;
-  }
-
-  /** Every combination of one or more dimensions. The last one has them all. */
-  private static List<List<String>> getDimensionCombinations(List<String> dimensions) {
-    List<List<String>> result = new ArrayList<>(List.of(List.of()));
-    for (String dimension : dimensions.reversed()) {
-      for (List<String> combination : List.copyOf(result)) {
-        List<String> withDimension = new ArrayList<>(combination);
-        withDimension.addFirst(dimension);
-        result.add(withDimension);
-      }
-    }
-    return result.subList(1, result.size());
-  }
-
   private List<Map<String, Object>> fetchJsonRows(
-      List<CubeSelection> selections, Supplier<DSLContext> limitedJooq) {
+      CubeSelection selection, Supplier<DSLContext> limitedJooq) {
     long start = System.currentTimeMillis();
-    CubeSqlBuilder builder = new CubeSqlBuilder(table, selections, limitedJooq);
+    CubeSqlBuilder builder = new CubeSqlBuilder(table, selection, limitedJooq);
     if (!isInOpenTransaction() && !builder.hasLinkSets()) {
       limitedJooq.get().execute("set local enable_nestloop = off");
     }
@@ -90,8 +64,6 @@ public class Cube extends QueryBean {
     CubeSettings.checkNotTooManyGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
     for (Record row : rows) {
-      int selectionNumber = row.get(CubeSqlBuilder.SELECTION_NUMBER, Integer.class);
-      CubeSelection selection = selections.get(selectionNumber);
       result.add(CubeJson.fieldsToJson(selection.base().fields(), row));
     }
     if (logger.isInfoEnabled()) {
@@ -104,8 +76,7 @@ public class Cube extends QueryBean {
   }
 
   Select<Record> toJooqSelect() {
-    List<CubeSelection> selections = createGroupsAndSubtotalSelections();
-    return new CubeSqlBuilder(table, selections, table::getJooq).toJooqSelect();
+    return new CubeSqlBuilder(table, new CubeSelection(table, this), table::getJooq).toJooqSelect();
   }
 
   private boolean isInOpenTransaction() {
