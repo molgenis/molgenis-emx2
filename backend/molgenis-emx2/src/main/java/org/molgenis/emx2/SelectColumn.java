@@ -17,6 +17,9 @@ public class SelectColumn {
   private Integer level;
   private List<SelectPath> paths = List.of();
   private boolean needsEveryPath = false;
+  private List<SelectGroup> groups = List.of();
+  private String other;
+  private String[] breaks;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
 
   public SelectColumn(String column) {
@@ -89,6 +92,36 @@ public class SelectColumn {
 
   public boolean needsEveryPath() {
     return needsEveryPath;
+  }
+
+  /** For {@code _by} in a cube: merges values into groups with a name. */
+  public SelectColumn groups(SelectGroup... groups) {
+    this.groups = List.of(groups);
+    return this;
+  }
+
+  public List<SelectGroup> getGroups() {
+    return groups;
+  }
+
+  /** The name of one group for all values that no group holds. */
+  public SelectColumn other(String other) {
+    this.other = other;
+    return this;
+  }
+
+  public String getOther() {
+    return other;
+  }
+
+  /** For {@code _by} in a cube: bins of the query, in place of those of the model. */
+  public SelectColumn breaks(String... breaks) {
+    this.breaks = breaks;
+    return this;
+  }
+
+  public String[] getBreaks() {
+    return breaks;
   }
 
   public String getAlias() {

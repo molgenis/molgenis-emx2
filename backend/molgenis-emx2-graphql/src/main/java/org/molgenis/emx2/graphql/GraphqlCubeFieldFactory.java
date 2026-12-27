@@ -44,6 +44,7 @@ import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.SelectGroup;
 import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.cube.CubeFieldType;
@@ -63,6 +64,12 @@ class GraphqlCubeFieldFactory {
   private static final String PATHS = "paths";
   private static final String ALL = "all";
   private static final String LEVEL = "level";
+  private static final String GROUPS = "groups";
+  private static final String OTHER = "other";
+  private static final String BREAKS = "breaks";
+  private static final String NAME = "name";
+  private static final String LABEL = "label";
+  private static final String VALUES = "values";
   private static final String TIMEOUT = "timeout";
 
   /** Holds a space, so it can never be the name of a field that the user selects. */
@@ -71,7 +78,15 @@ class GraphqlCubeFieldFactory {
   private static final GraphQLObjectType INT_RANGE =
       twoFieldsType("CubeIntRange", "from", "to", Scalars.GraphQLInt);
   private static final GraphQLObjectType GROUP =
-      twoFieldsType("CubeGroup", "name", "label", Scalars.GraphQLString);
+      twoFieldsType("CubeGroup", NAME, LABEL, Scalars.GraphQLString);
+  private static final GraphQLInputObjectType NAMED_GROUP =
+      GraphQLInputObjectType.newInputObject()
+          .name("CubeNamedGroup")
+          .field(inputField(NAME, GraphQLNonNull.nonNull(Scalars.GraphQLString)))
+          .field(inputField(LABEL, Scalars.GraphQLString))
+          .field(
+              inputField(VALUES, GraphQLNonNull.nonNull(GraphQLList.list(Scalars.GraphQLString))))
+          .build();
 
   private final Schema schema;
   private final GraphqlTableFieldFactory tableFields;
@@ -192,6 +207,9 @@ class GraphqlCubeFieldFactory {
                     .argument(argument(PATH, listOfNonNull(Scalars.GraphQLString)))
                     .argument(argument(PATHS, listOfNonNull(pathType(table))))
                     .argument(argument(ALL, Scalars.GraphQLBoolean))
+                    .argument(argument(GROUPS, listOfNonNull(NAMED_GROUP)))
+                    .argument(argument(OTHER, Scalars.GraphQLString))
+                    .argument(argument(BREAKS, listOfNonNull(Scalars.GraphQLString)))
                     .argument(argument(LEVEL, Scalars.GraphQLInt)));
   }
 
@@ -316,11 +334,22 @@ class GraphqlCubeFieldFactory {
               GraphqlTableFieldFactory.convertMapToFilterArray(
                   table, filter == null ? Map.of() : filter)));
     }
+    List<Map<String, Object>> groups = asList(field.getArguments().get(GROUPS));
+    Object breaks = field.getArguments().get(BREAKS);
     return new SelectColumn(BY)
         .as(field.getResultKey())
         .paths(paths.toArray(SelectPath[]::new))
         .needsEveryPath(Boolean.TRUE.equals(field.getArguments().get(ALL)))
+        .groups(
+            groups.stream().map(GraphqlCubeFieldFactory::toNamedGroup).toArray(SelectGroup[]::new))
+        .other((String) field.getArguments().get(OTHER))
+        .breaks(breaks == null ? null : ((List<?>) breaks).toArray(String[]::new))
         .level((Integer) field.getArguments().get(LEVEL));
+  }
+
+  private static SelectGroup toNamedGroup(Map<String, Object> group) {
+    return new SelectGroup(
+        (String) group.get(NAME), (String) group.get(LABEL), asList(group.get(VALUES)));
   }
 
   private static void addFilter(Query cube, TableMetadata table, Object filter) {

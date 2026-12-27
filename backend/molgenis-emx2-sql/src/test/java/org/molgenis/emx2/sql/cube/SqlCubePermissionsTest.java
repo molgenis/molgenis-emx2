@@ -1,5 +1,6 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -391,6 +392,32 @@ class SqlCubePermissionsTest {
       assertRefused(
           role, VISITS_TABLE, s("_exists"), byPaths(path("visits.minutes", f(VISITS, visits))));
     }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
+  void belowViewer_breaksCanMergeTheBinsOfTheModel_andNotSplitThem(String role) {
+    SelectColumn exists = s("_exists");
+    assertDoesNotThrow(() -> cubeAs(role, exists, by("ageAtDeath").breaks("P65Y")));
+    assertDoesNotThrow(() -> cubeAs(role, exists, by("diagnosed").breaks("10 years")));
+    assertDoesNotThrow(() -> cubeAs(role, exists, by("diagnosed").breaks("2015-01-01")));
+    assertTrue(cubeAs(role, exists, by("visits.minutes").breaks("30")).contains("name:30,"));
+
+    assertRefused(role, PATIENTS, exists, by("ageAtDeath").breaks("P18Y", "P40Y"));
+    assertRefused(role, PATIENTS, exists, by("diagnosed").breaks("1 year"));
+    assertRefused(role, PATIENTS, exists, by("diagnosed").breaks("2016-01-01"));
+    assertRefused(role, PATIENTS, exists, by("born").breaks("5 years"));
+    assertRefused(role, PATIENTS, exists, by("height").breaks("150"));
+    assertRefused(role, VISITS_TABLE, exists, by("visits.minutes").breaks("30", "35"));
+    assertRefused(
+        role, VISITS_TABLE, exists, byPaths(path("age"), path("visits.minutes")).breaks("50"));
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class, () -> cubeAs(role, exists, by("age").breaks("50", "51")));
+    assertTrue(
+        exception.getMessage().contains("'breaks' of 'age' are refused")
+            && exception.getMessage().contains("'groupBreaks': 50"),
+        exception.getMessage());
   }
 
   @Test

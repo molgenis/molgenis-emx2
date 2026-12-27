@@ -1,8 +1,11 @@
 package org.molgenis.emx2.sql.cube;
 
 import static java.util.Objects.requireNonNull;
+import static org.jooq.impl.DSL.coalesce;
 import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.noCondition;
 import static org.jooq.impl.DSL.selectDistinct;
+import static org.jooq.impl.DSL.when;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.AVG;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.COUNT;
@@ -11,6 +14,7 @@ import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.MAX;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.MIN;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.RANGE;
 import static org.molgenis.emx2.sql.cube.CubeAggregateFunction.SUM;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkBreaksPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkFilterPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkSearchPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkSelectPermitted;
@@ -25,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.annotation.Nullable;
+import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Name;
 import org.jooq.Table;
@@ -298,8 +303,12 @@ class CubeSelection {
   }
 
   private CubeSelectedDimension createSelectedDimension(CubeSelectedTable table, Column column) {
+    return createSelectedDimension(table, column, findBreaks(column, null));
+  }
+
+  private CubeSelectedDimension createSelectedDimension(
+      CubeSelectedTable table, Column column, @Nullable CubeGroupBreaks breaks) {
     boolean isArray = column.getColumnType().isArray();
-    CubeGroupBreaks breaks = CubeGroupBreaks.hasBreaks(column) ? CubeGroupBreaks.of(column) : null;
     Field<Object> value = table.sourceField(column.getName());
     if (isArray) {
       value = field(UNNEST_0, Object.class, value);
@@ -328,41 +337,119 @@ class CubeSelection {
     String name = makePathName(table, table.metadata(), select);
     List<CubePath> paths =
         select.getPaths().stream().map(path -> CubePath.of(table.metadata(), path.path())).toList();
-    paths.forEach(path -> checkSameEnd(paths.getFirst(), path));
+    paths.forEach(path -> checkSameEnd(paths.getFirst(), path, select.getBreaks() == null));
     List<CubeSelectedPath> selected = new ArrayList<>();
     for (int i = 0; i < paths.size(); i++) {
       Filter filter = select.getPaths().get(i).filter();
-      selected.add(createSelectedPath(table, name, paths.get(i), filter, select.getLevel()));
+      selected.add(createSelectedPath(table, name, paths.get(i), filter, select));
     }
+    Column end = paths.getFirst().end();
+    CubeGroupBreaks breaks = end.isReference() ? null : findBreaks(end, select.getBreaks());
+    CubeNamedGroups groups = createNamedGroups(select, end, breaks);
     Name pairs = null;
     List<CubeColumn> columns = selected.getFirst().values();
     if (selected.size() > 1 || !selected.getFirst().hasOneValuePerRow()) {
       pairs = aliases.makeTableAlias(name);
-      columns = createPairColumns(table, name, pairs, columns.size());
+      columns = createPairColumns(table, name, pairs, columns.size(), groups);
+    } else if (groups != null) {
+      columns = createGroupColumns(name, columns, groups);
     }
-    Column end = paths.getFirst().end();
+    CubeSelectedPathDimension.Label label =
+        end.isReference() ? createLabelOfPathEnd(name, end.getRefTable()) : null;
     return new CubeSelectedPathDimension(
         pairs,
+        groups,
         columns,
         selected,
         select.needsEveryPath(),
-        !end.isReference() && CubeGroupBreaks.hasBreaks(end) ? CubeGroupBreaks.of(end) : null,
-        end.isReference() ? createLabelOfPathEnd(name, end.getRefTable()) : null);
+        breaks,
+        groups != null && groups.collectsOtherValues() ? null : label);
   }
 
-  private List<CubeColumn> createPairColumns(
-      CubeSelectedTable table, String name, Name pairs, int size) {
-    List<CubeColumn> result = new ArrayList<>();
-    for (int i = 0; i < size; i++) {
-      Name alias = aliases.makeColumnAlias(name);
-      result.add(new CubeColumn(alias, table, field(pairs.append(alias))));
+  @Nullable
+  private static CubeGroupBreaks findBreaks(Column column, @Nullable String[] breaks) {
+    if (breaks != null) {
+      return CubeGroupBreaks.of("breaks", breaks, column.getColumnType());
+    }
+    return CubeGroupBreaks.hasBreaks(column) ? CubeGroupBreaks.of(column) : null;
+  }
+
+  @Nullable
+  private static CubeNamedGroups createNamedGroups(
+      SelectColumn select, Column end, @Nullable CubeGroupBreaks breaks) {
+    if (select.getGroups().isEmpty() && select.getOther() == null) {
+      return null;
+    }
+    return new CubeNamedGroups(
+        select.getGroups(),
+        select.getOther(),
+        value -> breaks == null ? value : String.valueOf(getBinNumber(end, breaks, value)));
+  }
+
+  private static int getBinNumber(Column column, CubeGroupBreaks breaks, String name) {
+    CubeBin bin = CubeBin.of(column, name);
+    Integer result = breaks.findBinNumber(bin.lowerBound(), bin.upperBound());
+    if (result == null) {
+      throw new MolgenisException(
+          "'%s' in 'groups' is not one of the bins of column '%s'"
+              .formatted(name, column.getName()));
     }
     return result;
   }
 
+  /** For one path with one value per row, where each row itself tells its group. */
+  private List<CubeColumn> createGroupColumns(
+      String name, List<CubeColumn> values, CubeNamedGroups groups) {
+    List<Field<Object>> fields = values.stream().map(CubeColumn::sourceField).toList();
+    Field<Integer> number = groups.numberOf(fields);
+    if (groups.collectsOtherValues()) {
+      number = coalesce(number, when(fields.getFirst().isNotNull(), groups.numberOfOther()));
+    }
+    number = groups.orNumberWithoutValue(number, fields.getFirst().isNull());
+    CubeSelectedTable end = values.getFirst().table();
+    List<CubeColumn> result = new ArrayList<>();
+    result.add(createColumn(name, end, number));
+    if (!groups.collectsOtherValues()) {
+      groups.partsOutsideGroups(fields).forEach(part -> result.add(createColumn(name, end, part)));
+    }
+    return result;
+  }
+
+  private CubeColumn createColumn(String name, CubeSelectedTable table, Field<?> field) {
+    return new CubeColumn(aliases.makeColumnAlias(name), table, field.coerce(Object.class));
+  }
+
+  private List<CubeColumn> createPairColumns(
+      CubeSelectedTable table,
+      String name,
+      Name pairs,
+      int size,
+      @Nullable CubeNamedGroups groups) {
+    List<CubeColumn> values = new ArrayList<>();
+    if (groups == null || !groups.collectsOtherValues()) {
+      for (int i = 0; i < size; i++) {
+        Name alias = aliases.makeColumnAlias(name);
+        values.add(new CubeColumn(alias, table, field(pairs.append(alias))));
+      }
+    }
+    if (groups == null) {
+      return values;
+    }
+    Name alias = aliases.makeColumnAlias(name + "_group");
+    Field<Integer> number = field(pairs.append(alias), Integer.class);
+    Condition hasNoValue =
+        values.isEmpty() ? noCondition() : values.getFirst().sourceField().isNull();
+    number = groups.orNumberWithoutValue(number, number.isNull().and(hasNoValue));
+    List<CubeColumn> result = new ArrayList<>();
+    result.add(new CubeColumn(alias, table, number.coerce(Object.class)));
+    result.addAll(values);
+    return result;
+  }
+
   private CubeSelectedPath createSelectedPath(
-      CubeSelectedTable table, String name, CubePath path, Filter filter, @Nullable Integer level) {
+      CubeSelectedTable table, String name, CubePath path, Filter filter, SelectColumn select) {
     Column end = path.end();
+    Integer level = select.getLevel();
     if (level != null) {
       checkLevel(end, level);
     }
@@ -385,13 +472,17 @@ class CubeSelection {
       last = next;
     }
     if (end.isReference()) {
+      if (select.getBreaks() != null) {
+        throw new MolgenisException(
+            path + ": 'breaks' needs a column with a number, a date or a period");
+      }
       if (level != null) {
         setLevel(last, level);
       }
       groupByPrimaryKey(last);
       return new CubeSelectedPath(first, null, last.labelKey());
     }
-    CubeSelectedDimension dimension = createDimensionAtPathEnd(last, path);
+    CubeSelectedDimension dimension = createDimensionAtPathEnd(last, path, select.getBreaks());
     if (first == null) {
       return new CubeSelectedPath(null, dimension, List.of(dimension.column()));
     }
@@ -399,8 +490,14 @@ class CubeSelection {
     return new CubeSelectedPath(first, null, List.of(dimension.column()));
   }
 
-  private CubeSelectedDimension createDimensionAtPathEnd(CubeSelectedTable table, CubePath path) {
+  private CubeSelectedDimension createDimensionAtPathEnd(
+      CubeSelectedTable table, CubePath path, @Nullable String[] ownBreaks) {
     Column column = path.end();
+    if (ownBreaks != null) {
+      CubeGroupBreaks breaks = findBreaks(column, ownBreaks);
+      checkBreaksPermitted(table.metadata(), table.isBase(), column, breaks);
+      return createSelectedDimension(table, column, breaks);
+    }
     CubeFieldType type = CubeFieldType.of(table.metadata(), table.isBase(), column);
     if (type != CubeFieldType.VALUE && type != CubeFieldType.BIN) {
       throw new MolgenisException(path + ": " + refusalAsDimension(column));
@@ -426,7 +523,7 @@ class CubeSelection {
         aliases.makeColumnAlias(name + "_label"));
   }
 
-  private static void checkSameEnd(CubePath first, CubePath other) {
+  private static void checkSameEnd(CubePath first, CubePath other, boolean usesGroupBreaks) {
     Column end = first.end();
     Column otherEnd = other.end();
     boolean isSame =
@@ -438,7 +535,7 @@ class CubeSelection {
           "Paths '%s' and '%s' of one '_by' must end at the same table, or at columns of the same type"
               .formatted(first, other));
     }
-    if (!Arrays.equals(end.getGroupBreaks(), otherEnd.getGroupBreaks())) {
+    if (usesGroupBreaks && !Arrays.equals(end.getGroupBreaks(), otherEnd.getGroupBreaks())) {
       throw new MolgenisException(
           "Paths '%s' and '%s' of one '_by' must end at columns with the same 'groupBreaks'"
               .formatted(first, other));

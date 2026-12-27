@@ -985,6 +985,30 @@ class TestGraphqlCube {
   }
 
   @Test
+  void by_takesNamedGroupsAndBreaks() throws IOException {
+    JsonNode result =
+        execute(
+            patientsGraphql,
+            "{Patients_cube{_count kind:_by(path:\"samples.type\", groups:["
+                + "{name:\"cancer\",label:\"Cancer\",values:[\"tumour\"]},"
+                + "{name:\"none\",values:[null]}], other:\"rest\"){name label}}}");
+    assertEquals(
+        "[{\"_count\":3,\"kind\":{\"name\":\"cancer\",\"label\":\"Cancer\"}},"
+            + "{\"_count\":1,\"kind\":{\"name\":\"none\",\"label\":\"none\"}},"
+            + "{\"_count\":1,\"kind\":{\"name\":\"rest\",\"label\":\"rest\"}}]",
+        result.get(CUBE_PATIENTS).toString());
+
+    JsonNode weights =
+        execute(
+            aggregatesGraphql,
+            "{Participants_cube{_count weight:_by(path:\"weight\", breaks:[\"75\"]){name}}}");
+    assertEquals(
+        "[{\"_count\":2,\"weight\":{\"name\":\",75\"}},"
+            + "{\"_count\":1,\"weight\":{\"name\":\"75,\"}},{\"_count\":1}]",
+        weights.get(PARTICIPANTS_CUBE).toString());
+  }
+
+  @Test
   void by_refusesAWrongPathOrArgument_andNamesIt() {
     Map<String, String> messages =
         Map.of(

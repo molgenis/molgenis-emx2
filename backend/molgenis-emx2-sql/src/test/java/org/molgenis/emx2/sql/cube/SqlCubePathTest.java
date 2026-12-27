@@ -22,10 +22,12 @@ import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
+import static org.molgenis.emx2.SelectGroup.group;
 import static org.molgenis.emx2.SelectPath.path;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,6 +41,7 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.SelectGroup;
 import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
@@ -51,14 +54,55 @@ class SqlCubePathTest {
 
   private static final String SCHEMA_NAME = SqlCubePathTest.class.getSimpleName();
   private static final String SCHEMA_NAME_BEACON = SCHEMA_NAME + "_beacon";
+  private static final String SCHEMA_NAME_LENS = SCHEMA_NAME + "_lens";
   private static final String COUNT = "_count";
   private static final String DATASET = "dataset";
   private static final SelectPath DIRECT = path("datasets");
   private static final SelectPath THROUGH_SAMPLES = path("samples.dataset");
   private static final SelectPath THROUGH_COHORTS = path("cohorts.dataset");
 
+  /** The mapping of bbmri-lens-config.yaml. */
+  private static final List<SelectGroup> LENS_GENDER =
+      List.of(
+          group("male", "assigned male at birth"),
+          group("female", "assigned female at birth"),
+          group(
+              "other",
+              "assigned diverse at birth",
+              "assigned intersex at birth",
+              "assigned indeterminate at birth",
+              "assigned nonbinary at birth",
+              "assigned third gender at birth",
+              "assigned other at birth"),
+          group("sex_uncharted", "assigned unspecified at birth", null));
+
+  private static final List<SelectGroup> LENS_SAMPLE_KIND =
+      List.of(
+          group("blood-serum", "Serum"),
+          group("blood-plasma", "Plasma"),
+          group("whole-blood", "Peripheral Blood", "Blood Sample", "EDTA Blood"),
+          group("buffy-coat", "Buffy Coat"),
+          group("peripheral-blood-cells-vital", "Peripheral Blood Mononuclear Cells"),
+          group("bone-marrow", "Whole Bone Marrow", "Bone Marrow Sample", "Bone Marrow Aspirate"),
+          group("tissue-frozen", "Tissue (Frozen)", "Frozen Tissue"),
+          group(
+              "tissue-ffpe",
+              "Tissue (FFPE)",
+              "Formalin-Fixed Paraffin-Embedded Tissue Sample",
+              "Paraffin Embedded Tissue"),
+          group("tissue-other", "Fresh Tissue", "Solid Tissue Specimen"),
+          group("urine", "Urine"),
+          group("saliva", "Saliva", "Saliva Sample"),
+          group("stool-faeces", "Faeces"),
+          group("ascites", "Ascites Fluid Sample"),
+          group("csf-liquor", "Cerebrospinal Fluid Supernatant"),
+          group("swab", "Swabbed Material", "Nasopharyngeal Swab Specimen"),
+          group("dna", "DNA", "Blood DNA"),
+          group("rna", "RNA", "Total RNA"));
+
   private static Schema schema;
   private static Schema beacon;
+  private static Schema lens;
 
   @BeforeAll
   static void setup() {
@@ -68,6 +112,8 @@ class SqlCubePathTest {
     schema = database.getSchema(SCHEMA_NAME);
     createObservations(database.dropCreateSchema(SCHEMA_NAME_BEACON));
     beacon = database.getSchema(SCHEMA_NAME_BEACON);
+    createLensSamples(database.dropCreateSchema(SCHEMA_NAME_LENS));
+    lens = database.getSchema(SCHEMA_NAME_LENS);
   }
 
   private static void createPatients(Schema target) {
@@ -339,6 +385,152 @@ class SqlCubePathTest {
   }
 
   @Test
+  void namedGroups_comeFirst_andCountARowOnce() {
+    SelectGroup blood = new SelectGroup("blood sample", "From blood", List.of("serum", "plasma"));
+    String bloodAndUnknown =
+        "{_count:2,by:{name:blood sample,label:From blood}},"
+            + "{_count:2,by:{name:unknown,label:unknown}},";
+    assertPatients(
+        bloodAndUnknown + "{_count:1,by:{name:tumour,label:Tumour}}",
+        s(COUNT),
+        by(path("samples.type")).groups(blood, group("unknown", (String) null)));
+    assertPatients(
+        bloodAndUnknown + "{_count:1,by:{name:rest,label:rest}}",
+        s(COUNT),
+        by(path("samples.type")).groups(blood, group("unknown", (String) null)).other("rest"));
+    assertPatients(
+        "{_count:1,by:{name:tumour,label:tumour}},"
+            + "{_count:1,by:{name:serum,label:Blood serum}},"
+            + "{_count:2,by:null}",
+        s(COUNT),
+        by(path("samples.type")).groups(group("tumour", "tumour", "plasma")));
+    assertPatients(
+        "{_count:2,by:{name:b,label:b}},{_count:1,by:{name:tumour,label:Tumour}},{_count:2,by:null}",
+        s(COUNT),
+        by(path("samples.type")).level(1).groups(group("b", "blood")));
+  }
+
+  @Test
+  void namedGroups_onAColumnOfTheTableItself() {
+    assertPatients(
+        "{_count:2,by:{name:uncharted,label:uncharted}},{_count:2,by:{name:male,label:male}}",
+        s(COUNT),
+        by(path("gender")).groups(group("uncharted", null, "female")));
+    assertPatients(
+        "{_count:2,by:{name:m,label:m}},{_count:1,by:{name:none,label:none}},"
+            + "{_count:1,by:{name:rest,label:rest}}",
+        s(COUNT),
+        by(path("gender")).groups(group("m", "male"), group("none", (String) null)).other("rest"));
+    assertPatients(
+        "{_count:2,by:{name:known,label:known}},{_count:2,by:null}",
+        s(COUNT),
+        by(path("alive")).other("known"));
+    assertPatients(
+        "{_count:1,by:{name:first,label:first}},"
+            + "{_count:1,by:{name:D2, adults,label:D2, adults}},"
+            + "{_count:3,by:null}",
+        s(COUNT),
+        by(path("subpopulations")).groups(group("first", "D1, adults")));
+  }
+
+  @Test
+  void namedGroups_onALinkedTable_keepARowWithoutALinkApart() {
+    assertPatients(
+        "{_count:2,samples:{by:{name:unknown,label:unknown},_count:3}},"
+            + "{_count:1,samples:{by:{name:biobank,label:biobank},_count:1}},"
+            + "{_count:1,samples:{by:{name:clinic,label:clinic},_count:1}},"
+            + "{_count:2,samples:null}",
+        s(COUNT),
+        s("samples", by(path("source")).groups(group("unknown", (String) null)), s(COUNT)));
+  }
+
+  @Test
+  void withEveryPath_namedGroupsMergeBeforeThePathsMeet_andOtherAfter() {
+    SelectColumn both = by(THROUGH_SAMPLES, THROUGH_COHORTS).needsEveryPath(true);
+    assertPatients(
+        "{_count:2,by:{name:north,label:north}},{_count:2,by:null}",
+        s(COUNT),
+        both.groups(group("north", "D1", "D2")));
+    assertPatients(
+        "{_count:1,by:{name:all,label:all}},{_count:3,by:null}",
+        s(COUNT),
+        by(THROUGH_SAMPLES, THROUGH_COHORTS).needsEveryPath(true).other("all"));
+    assertPatients(
+        "{_count:2,by:{name:any,label:any}},{_count:2,by:null}",
+        s(COUNT),
+        by(DIRECT, THROUGH_SAMPLES, THROUGH_COHORTS).other("any"));
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "age | 50 | {_count:2,by:{name:,50,label:x < 50}},{_count:1,by:{name:50,,label:x ≥ 50}},{_count:1,by:null}",
+        "samples.volume | 10 | {_count:1,by:{name:,10,label:x < 10}},{_count:1,by:{name:10,,label:x ≥ 10}},{_count:2,by:null}",
+        "weight | 70.5 | {_count:1,by:{name:70.5,,label:x ≥ 70.5}},{_count:3,by:null}",
+        "enrolled | 2019-06-01 | {_count:1,by:{name:,2019-06-01,label:x < 2019-06-01}},{_count:1,by:{name:2019-06-01,,label:x ≥ 2019-06-01}},{_count:2,by:null}",
+        "enrolled | 4 years | {_count:1,by:{name:2016-01-01,2020-01-01,label:2016-01-01 ≤ x < 2020-01-01}},{_count:1,by:{name:2020-01-01,2024-01-01,label:2020-01-01 ≤ x < 2024-01-01}},{_count:2,by:null}",
+        "seen | 2019-05-01T10:00:00 | {_count:1,by:{name:2019-05-01T10:00:00,,label:x ≥ 2019-05-01T10:00:00}},{_count:3,by:null}",
+        "follow up | P1Y | {_count:1,by:{name:P1Y,,label:x ≥ 1}},{_count:3,by:null}"
+      })
+  void breaksOfAQuery_replaceTheBinsOfTheModel(String path, String breaks, String expected) {
+    assertPatients(expected, s(COUNT), by(path(path)).breaks(breaks));
+  }
+
+  @Test
+  void breaksOfAQuery_makeBinsThatGroupsCanName() {
+    assertPatients(
+        "{_count:2,by:{name:adult,label:adult}},{_count:1,by:{name:,18,label:x < 18}},{_count:1,by:null}",
+        s(COUNT),
+        by(path("age")).breaks("18", "65").groups(group("adult", "18, 65", "65,")));
+    assertPatients(
+        "{_count:1,by:{name:early,label:early}},"
+            + "{_count:1,by:{name:2020-01-01,2021-01-01,label:2020}},"
+            + "{_count:1,by:{name:2021-01-01,2022-01-01,label:2021}},"
+            + "{_count:2,by:null}",
+        s(COUNT),
+        by(path("enrolled"), path("samples.collected"))
+            .groups(group("early", "2019-01-01,2020-01-01")));
+    assertPatients(
+        "{_count:1,by:{name:,18,label:x < 18}},"
+            + "{_count:2,by:{name:18,,label:x ≥ 18}},"
+            + "{_count:1,by:null}",
+        s(COUNT),
+        by(path("age"), path("samples.ageAtSampling")).breaks("18"));
+    assertPatients(
+        "{_count:1,by:{name:short,label:short}},{_count:3,by:null}",
+        s(COUNT),
+        by(path("follow up")).groups(group("short", ",P2Y")));
+  }
+
+  @Test
+  void wrongGroupsAndBreaks_areRefused_andTheErrorNamesThem() {
+    SelectPath type = path("samples.type");
+    assertRefused(
+        "Value 'serum' is in two groups of one '_by': 'a' and 'b'",
+        by(type).groups(group("a", "serum"), group("b", "plasma", "serum")));
+    assertRefused(
+        "Value 'null' is in two groups",
+        by(type).groups(group("a", (String) null), group("b", (String) null)));
+    assertRefused(
+        "Value '18,65' is in two groups",
+        by(path("age")).groups(group("a", "18, 65"), group("b", "18,65")));
+    assertRefused("two groups with the name 'a'", by(type).groups(group("a", "serum")).other("a"));
+    assertRefused(
+        "Group 'tumour' of '_by' has the name of a value",
+        by(type).groups(group("tumour", "serum")));
+    assertRefused(
+        "'18,64' in 'groups' is not one of the bins of column 'age'",
+        by(path("age")).groups(group("a", "18,64")));
+    assertRefused(
+        "'2019-01-01,2030-01-01' in 'groups' is not one of the bins of column 'enrolled'",
+        by(path("enrolled")).groups(group("a", "2019-01-01,2030-01-01")));
+    assertRefused("breaks '65,18' must be ascending", by(path("age")).breaks("65", "18"));
+    assertRefused("'breaks' needs a column with a number", by(type).breaks("18"));
+    assertRefused("breaks needs a column with a number", by(path("gender")).breaks("18"));
+  }
+
+  @Test
   void theFilterOfAPath_limitsTheRowsOfItsSteps() {
     SelectPath blood = path("samples.dataset", f("samples", f("type", f("name", EQUALS, "serum"))));
     assertPatients("{_count:1,by:{name:D2,label:D2}},{_count:3,by:null}", s(COUNT), by(blood));
@@ -567,7 +759,18 @@ class SqlCubePathTest {
     assertEquals("[{by:{name:A,label:A},individual:{_count:1}}]", observationsWithRole("control"));
   }
 
+  @Test
+  void beacon_countsInTotalWhoeverIsInAnyDataset() {
+    assertEquals(
+        "[{by:{name:all,label:all},individual:{_count:3}},{by:null,individual:{_count:2}}]",
+        observationsWithRole("case", "all"));
+  }
+
   private static String observationsWithRole(String role) {
+    return observationsWithRole(role, null);
+  }
+
+  private static String observationsWithRole(String role, String other) {
     Filter withRole = f("individual", f("subpopulations", f("cohort role", EQUALS, role)));
     return answer(
         beacon
@@ -576,9 +779,71 @@ class SqlCubePathTest {
                 by(
                         path("sample.included in resources"),
                         path("individual.subpopulations.resource", withRole))
-                    .needsEveryPath(true),
+                    .needsEveryPath(true)
+                    .other(other),
                 s("individual", s(COUNT)))
             .where(withRole));
+  }
+
+  /** One individual and one sample per value of the Lens mapping, and one of each without. */
+  private static void createLensSamples(Schema target) {
+    createTerms(target, "Genders", LENS_GENDER, "unmapped gender");
+    createTerms(target, "Sample types", LENS_SAMPLE_KIND, "Hair");
+    target.create(
+        table(
+            "Individuals",
+            column("id").setPkey(),
+            column("gender at birth").setType(ONTOLOGY).setRefTable("Genders")),
+        table(
+            "Samples",
+            column("id").setPkey(),
+            column("sample type").setType(ONTOLOGY).setRefTable("Sample types")));
+    insertOnePerTerm(target, "Individuals", "gender at birth", "Genders");
+    insertOnePerTerm(target, "Samples", "sample type", "Sample types");
+  }
+
+  private static void createTerms(
+      Schema target, String table, List<SelectGroup> groups, String unmapped) {
+    target.create(table(table).setTableType(TableType.ONTOLOGIES));
+    target.getTable(table).insert(row("name", unmapped));
+    for (SelectGroup group : groups) {
+      group.values().stream()
+          .filter(Objects::nonNull)
+          .forEach(value -> target.getTable(table).insert(row("name", value)));
+    }
+  }
+
+  private static void insertOnePerTerm(
+      Schema target, String table, String column, String ontology) {
+    target.getTable(table).insert(row("id", "without"));
+    for (Row term : target.getTable(ontology).retrieveRows()) {
+      String name = term.getString("name");
+      target.getTable(table).insert(row("id", name, column, name));
+    }
+  }
+
+  @Test
+  void lens_getsOneBarPerValueOfItsMapping() {
+    assertEquals(
+        "[{_count:1,by:{name:male,label:male}},{_count:1,by:{name:female,label:female}},"
+            + "{_count:6,by:{name:other,label:other}},"
+            + "{_count:2,by:{name:sex_uncharted,label:sex_uncharted}},"
+            + "{_count:1,by:{name:unmapped gender,label:unmapped gender}}]",
+        lensBars("Individuals", "gender at birth", LENS_GENDER));
+    StringBuilder expected = new StringBuilder("[");
+    for (SelectGroup kind : LENS_SAMPLE_KIND) {
+      expected.append(
+          "{_count:%d,by:{name:%s,label:%s}},"
+              .formatted(kind.values().size(), kind.name(), kind.name()));
+    }
+    expected.append("{_count:1,by:{name:Hair,label:Hair}},{_count:1,by:null}]");
+    assertEquals(expected.toString(), lensBars("Samples", "sample type", LENS_SAMPLE_KIND));
+  }
+
+  private static String lensBars(String table, String path, List<SelectGroup> groups) {
+    return answer(
+        lens.cube(table)
+            .select(s(COUNT), by(path(path)).groups(groups.toArray(SelectGroup[]::new))));
   }
 
   private static void assertPatients(String expected, SelectColumn... columns) {

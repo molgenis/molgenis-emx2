@@ -8,8 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 import org.jooq.JSONB;
-import org.jooq.Name;
 import org.jooq.Record;
 import org.molgenis.emx2.MolgenisException;
 
@@ -65,17 +65,34 @@ final class CubeJson {
   }
 
   private static Object pathDimensionToJson(CubeSelectedPathDimension dimension, Record row) {
-    Name first = dimension.columns().getFirst().alias();
-    if (row.get(first) == null) {
+    CubeNamedGroups groups = dimension.namedGroups();
+    if (groups != null) {
+      Integer number = row.get(dimension.columns().getFirst().alias(), Integer.class);
+      if (number != null) {
+        return groups.toNameAndLabel(number);
+      }
+    }
+    Map<String, Object> value = pathValueToJson(dimension, row);
+    if (groups != null && value != null) {
+      groups.checkIsNoGroupName(value.get("name"));
+    }
+    return value;
+  }
+
+  @Nullable
+  private static Map<String, Object> pathValueToJson(
+      CubeSelectedPathDimension dimension, Record row) {
+    List<CubeColumn> columns = dimension.valueColumns();
+    if (columns.isEmpty() || row.get(columns.getFirst().alias()) == null) {
       return null;
     }
     if (dimension.breaks() != null) {
-      return dimension.breaks().toNameAndLabel(row.get(first, Integer.class));
+      return dimension.breaks().toNameAndLabel(row.get(columns.getFirst().alias(), Integer.class));
     }
     String name =
-        dimension.columns().stream()
+        columns.stream()
             .map(column -> CubeGroupBreaks.toText(row.get(column.alias())))
-            .collect(joining(", "));
+            .collect(joining(CubeNamedGroups.KEY_SEPARATOR));
     Object label = dimension.label() == null ? null : row.get(dimension.label().alias());
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("name", name);

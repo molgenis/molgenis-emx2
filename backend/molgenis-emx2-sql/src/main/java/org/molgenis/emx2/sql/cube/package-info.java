@@ -33,6 +33,8 @@
  *       samples.dataset} and {@code cohorts.dataset}. The answer does not show the tables on those
  *       paths. A row counts once under each value that any path reaches, or that every path
  *       reaches.
+ *   <li><b>Named group</b>: several values of a path dimension as one group, as the query names
+ *       them. The other values stay groups of their own, or come together in one last group.
  *   <li><b>Label</b>: text of a linked row, {@code name}. The cube groups by the key of that row
  *       and joins the text to the finished groups.
  *   <li><b>Aggregate</b>: a number per group: {@code _count}, {@code _exists}, {@code _range},

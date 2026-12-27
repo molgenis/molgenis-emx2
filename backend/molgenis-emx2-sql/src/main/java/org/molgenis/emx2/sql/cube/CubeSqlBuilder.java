@@ -343,11 +343,30 @@ final class CubeSqlBuilder {
   /** Each row of the table with each value that any path reaches, or that every path reaches. */
   private Select<Record> createPairsSelect(
       CubeSelectedTable table, CubeSelectedPathDimension dimension) {
+    if (dimension.namedGroups() != null && dimension.namedGroups().collectsOtherValues()) {
+      return createPairsWithOtherSelect(table, dimension);
+    }
     if (dimension.paths().size() == 1) {
       SelectQuery<Record> pairs = createPathSelect(table, dimension, dimension.paths().getFirst());
       pairs.addGroupBy(positionsOf(List.of(pairs.fields())));
       return pairs;
     }
+    return createMergedPathsSelect(table, dimension);
+  }
+
+  /** Collects the other values last, so that with every path a row still needs a shared value. */
+  private Select<Record> createPairsWithOtherSelect(
+      CubeSelectedTable table, CubeSelectedPathDimension dimension) {
+    Table<?> values = createMergedPathsSelect(table, dimension).asTable(countedRows);
+    List<Field<?>> fields = new ArrayList<>(qualifiedFields(countedRows, table.rowKey()));
+    Name alias = dimension.columns().getFirst().alias();
+    Field<Integer> number = field(name(countedRows, alias), Integer.class);
+    fields.add(coalesce(number, dimension.namedGroups().numberOfOther()).as(alias));
+    return select(fields).from(values).groupBy(positionsOf(fields));
+  }
+
+  private Select<Record> createMergedPathsSelect(
+      CubeSelectedTable table, CubeSelectedPathDimension dimension) {
     Select<Record> result = null;
     for (CubeSelectedPath path : dimension.paths()) {
       Select<Record> pairs = createPathSelect(table, dimension, path);
@@ -380,10 +399,27 @@ final class CubeSqlBuilder {
     for (CubeColumn value : path.values()) {
       values.add(fieldSeenFrom(startsAtList ? first : table, value));
     }
-    for (int i = 0; i < values.size(); i++) {
-      fields.add(values.get(i).as(dimension.columns().get(i).alias()));
-    }
+    fields.addAll(createGroupFields(dimension, values));
     return select(fields).from(rows).where(values.getFirst().isNotNull()).getQuery();
+  }
+
+  private static List<Field<?>> createGroupFields(
+      CubeSelectedPathDimension dimension, List<Field<?>> value) {
+    List<Field<?>> fields = new ArrayList<>();
+    if (dimension.namedGroups() == null) {
+      fields.addAll(value);
+    } else {
+      fields.add(dimension.namedGroups().numberOf(value));
+      fields.addAll(dimension.namedGroups().partsOutsideGroups(value));
+    }
+    List<Field<?>> result = new ArrayList<>();
+    for (int i = 0; i < fields.size(); i++) {
+      List<CubeColumn> columns = dimension.columns();
+      // the values under other have no column in the pairs
+      Name alias = i < columns.size() ? columns.get(i).alias() : name("value " + i);
+      result.add(fields.get(i).as(alias));
+    }
+    return result;
   }
 
   private Table<?> baseRowsOfOneSet() {
@@ -544,7 +580,7 @@ final class CubeSqlBuilder {
       for (CubeSelectedPathDimension dimension : labelled.pathDimensions()) {
         CubeSelectedPathDimension.Label label = dimension.label();
         if (label != null) {
-          result = joinLabels(result, label.metadata(), label.table(), dimension.columns());
+          result = joinLabels(result, label.metadata(), label.table(), dimension.valueColumns());
         }
       }
     }

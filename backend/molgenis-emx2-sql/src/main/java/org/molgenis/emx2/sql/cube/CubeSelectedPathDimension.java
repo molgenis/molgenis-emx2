@@ -14,6 +14,7 @@ import org.molgenis.emx2.TableMetadata;
  */
 record CubeSelectedPathDimension(
     @Nullable Name pairs,
+    @Nullable CubeNamedGroups namedGroups,
     List<CubeColumn> columns,
     List<CubeSelectedPath> paths,
     boolean needsEveryPath,
@@ -34,5 +35,10 @@ record CubeSelectedPathDimension(
   CubeSelectedPathDimension {
     requireNonNull(columns);
     requireNonNull(paths);
+  }
+
+  /** The columns of the value, after the number of the named group. */
+  List<CubeColumn> valueColumns() {
+    return namedGroups == null ? columns : columns.subList(1, columns.size());
   }
 }

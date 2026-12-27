@@ -310,6 +310,30 @@ public final class CubePermissions {
     }
   }
 
+  /** Without Viewer, a user can merge the bins of the model, and not split them. */
+  static void checkBreaksPermitted(
+      TableMetadata table, boolean isBase, Column column, CubeGroupBreaks breaks) {
+    String refusal = getRefusalToViewColumn(table, column);
+    if (refusal == null) {
+      return;
+    }
+    checkUsePermitted(column.getTable());
+    boolean hasGroupBreaks =
+        column.getGroupBreaks() != null
+            && CubeFieldType.of(table, isBase, column) == CubeFieldType.BIN;
+    if (!hasGroupBreaks || !breaks.mergesBinsOf(CubeGroupBreaks.of(column))) {
+      throw new PermissionDeniedException(
+          "The 'breaks' of '%s' are refused. %s%s"
+              .formatted(
+                  column.getName(),
+                  refusal,
+                  hasGroupBreaks
+                      ? ", or breaks that are also 'groupBreaks': "
+                          + String.join(",", column.getGroupBreaks())
+                      : ""));
+    }
+  }
+
   /** Such a filter shows no more than the bins that this user sees in a cube. */
   private static boolean isFilterOnGroupBreaks(Column column, Filter part) {
     if (part.getOperator() != Operator.IN_BIN || column.getGroupBreaks() == null) {
