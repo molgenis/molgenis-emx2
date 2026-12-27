@@ -1118,20 +1118,23 @@ public class SqlQuery extends QueryBean {
           field(name(alias(tableAlias), ref.getReferencedColumnName())),
           field(name(alias(subAlias), ref.getColumnName())));
     }
-    // unnest all parts together: matching each part on its own also matches keys no row holds
-    List<Field<Object>> key =
-        references.stream()
-            .map(ref -> field(name(alias(tableAlias), ref.getReferencedColumnName())))
-            .toList();
-    List<Field<Object>> held =
-        references.stream()
-            .map(
-                ref ->
-                    ref.isOverlappingRef()
-                        ? field(name(alias(subAlias), ref.getColumnName()))
-                        : field(UNNEST_0, name(alias(subAlias), ref.getColumnName())))
-            .toList();
-    return row(key).in(DSL.select(held));
+    List<Condition> eachPartHeld = new ArrayList<>();
+    List<Field<Object>> key = new ArrayList<>();
+    List<Field<Object>> held = new ArrayList<>();
+    for (Reference ref : references) {
+      Field<Object> keyPart = field(name(alias(tableAlias), ref.getReferencedColumnName()));
+      Field<Object> column = field(name(alias(subAlias), ref.getColumnName()));
+      key.add(keyPart);
+      if (ref.isOverlappingRef()) {
+        eachPartHeld.add(keyPart.eq(column));
+        held.add(column);
+      } else {
+        eachPartHeld.add(condition(ANY_SQL, keyPart, column));
+        held.add(field(UNNEST_0, column));
+      }
+    }
+    // each part alone also matches keys no row holds, so it only narrows what the unnest checks
+    return and(eachPartHeld).and(row(key).in(DSL.select(held)));
   }
 
   private Condition whereConditions(
@@ -1552,35 +1555,37 @@ public class SqlQuery extends QueryBean {
   private static @NotNull SelectConditionStep<Record> getRefbackQuery(
       String tableAlias, Column columnMetadata) {
     Column refBack = columnMetadata.getRefBackColumn();
-    Condition refBackFilter =
-        refBack.isRef()
-            ?
-            // refback is simple ref so just equals on all columns
+    SelectJoinStep<Record> refBackSelect =
+        DSL.select(
+                refBack.getTable().getPrimaryKeyColumns().stream()
+                    .map(
+                        ref ->
+                            ref.isArray()
+                                ? field(UNNEST_0, name(ref.getName())).as(name(ref.getName()))
+                                : field(name(ref.getName())))
+                    .toList())
+            .from(tableWithInheritanceJoin(columnMetadata.getRefTable()));
+    if (refBack.isRef()) {
+      return refBackSelect.where(
+          and(
+              refBack.getReferences().stream()
+                  .map(
+                      ref ->
+                          field(name(ref.getColumnName()))
+                              .eq(field(name(tableAlias, ref.getTargetColumn()))))
+                  .toList()));
+    }
+    // equality on the joined unnest lets Postgres hash it; a correlated IN (select unnest) loops
+    return refBackSelect
+        .crossJoin(getUnnestedRefArrayAsTable(tableAlias, refBack))
+        .where(
             and(
                 refBack.getReferences().stream()
                     .map(
                         ref ->
-                            field(name(ref.getColumnName()))
+                            field(name("unnested_" + ref.getColumnName()))
                                 .eq(field(name(tableAlias, ref.getTargetColumn()))))
-                    .toList())
-            // refBack is an array so unnest
-            : row(refBack.getReferences().stream()
-                    .map(ref -> field(name(tableAlias, ref.getTargetColumn())))
-                    .toList())
-                .in(
-                    DSL.select(getUnnestedRefArrayFields(refBack))
-                        .from(getUnnestedRefArrayAsTable(tableAlias, refBack)));
-
-    return DSL.select(
-            refBack.getTable().getPrimaryKeyColumns().stream()
-                .map(
-                    ref ->
-                        ref.isArray()
-                            ? field(UNNEST_0, name(ref.getName())).as(name(ref.getName()))
-                            : field(name(ref.getName())))
-                .toList())
-        .from(tableWithInheritanceJoin(columnMetadata.getRefTable()))
-        .where(refBackFilter);
+                    .toList()));
   }
 
   private static Condition whereColumnBetween(Name columnName, boolean isArray, Object[] values) {

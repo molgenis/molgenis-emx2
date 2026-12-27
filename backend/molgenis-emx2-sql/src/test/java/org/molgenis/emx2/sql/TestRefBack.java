@@ -391,6 +391,52 @@ public class TestRefBack {
         () -> assertEquals(boxesJson("y", "2", true), boxesOfSite(sites, "y", "2")));
   }
 
+  @Test
+  void isNullOnRefBackOverCompositeRefArrayMatchesTheWholeKey() {
+    schema.create(
+        table("Areas", column("region").setPkey(), column("nr").setPkey()),
+        table(
+            "Crates",
+            column("id").setPkey(),
+            column("areas").setType(REF_ARRAY).setRefTable("Areas")));
+    Table areas = schema.getTable("Areas");
+    areas
+        .getMetadata()
+        .add(column("crates").setType(REFBACK).setRefTable("Crates").setRefBack("areas"));
+    areas.insert(
+        row("region", "x", "nr", "1"),
+        row("region", "x", "nr", "2"),
+        row("region", "y", "nr", "1"),
+        row("region", "y", "nr", "2"));
+    schema
+        .getTable("Crates")
+        .insert(row("id", "c1").set("areas.region", "x,y").set("areas.nr", "1,2"));
+
+    assertAll(
+        () -> assertEquals(areasJson("x", "2", "y", "1"), areasWhere(areas, true)),
+        () -> assertEquals(areasJson("x", "1", "y", "2"), areasWhere(areas, false)));
+  }
+
+  private static String areasWhere(Table areas, boolean withoutCrates) {
+    return areas
+        .select(s("region"), s("nr"))
+        .where(f("crates", IS_NULL, withoutCrates))
+        .orderBy("region")
+        .retrieveJSON();
+  }
+
+  private static String areasJson(String region1, String nr1, String region2, String nr2) {
+    return "{\"Areas\": [{\"nr\": \""
+        + nr1
+        + "\", \"region\": \""
+        + region1
+        + "\"}, {\"nr\": \""
+        + nr2
+        + "\", \"region\": \""
+        + region2
+        + "\"}]}";
+  }
+
   private static String boxesOfSite(Table sites, String region, String nr) {
     return sites
         .select(s("region"), s("nr"), s("boxes", s("id")))
