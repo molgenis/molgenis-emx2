@@ -488,14 +488,14 @@ A [cube](dev_graphql.md#cube-count-rows-per-group) counts rows per group. Two se
 
 ### groupBreaks
 
-On a number, date, datetime or period column, 'groupBreaks' gives the values where a new group starts, so the cube groups by ranges. Without it, a cube makes one group per number, on the base table only, and one group per year for a date.
+On a number, date, datetime or period column, 'groupBreaks' gives the values where a new group starts, so the cube groups by ranges. Without it, a cube makes one group per number, on the base table only, and one group per year for a date. A query can also choose its own ranges, with [`breaks`](dev_graphql.md#bins-and-ontology-levels). With a role below **viewer**, each of those `breaks` must also be a break of 'groupBreaks'.
 
 - Breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over.
 - Breaks for a date or datetime: `2000-01-01,2010-01-01`.
 - A period for a date or datetime: `5 years`.
-- Breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days. So 39 years, 11 months and 30 days is 39, 23 months is 1, and 7300 days is 0. A break with months or days gives an error. Without 'groupBreaks', a cube cannot group by a period.
+- Breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days. So 39 years, 11 months and 30 days is 39, 23 months is 1, and 7300 days is 0. A break with months or days gives an error. Without 'groupBreaks', a cube groups by a period only when the query gives `breaks`.
 
-A cube never groups by the exact value. On an array of dates, each date falls in its own group, and a row counts once per group.
+With 'groupBreaks', a cube never groups by the exact value of the column, and the cube answers the range instead. On an array of dates, each date falls in its own group, and a row counts once per group.
 
 As with every column property, a save or an import that leaves out 'groupBreaks' clears it. When the breaks do not fit the type of the column, the save gives an error. In the API and the schema editor, 'groupBreaks' is a list: `["18", "65"]` or `["5 years"]`.
 

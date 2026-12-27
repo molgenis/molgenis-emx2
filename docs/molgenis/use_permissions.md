@@ -84,6 +84,10 @@ Notes:
 * `in_bin` below **viewer** takes only ends that are `groupBreaks` of the column, or an open end. With the breaks 18 and 65, `["18,65"]` and
   `["65,"]` work. `["18,30"]` gives an error that names the breaks, and `between` does too.
   With `5 years` on a date, an end is 1 January of a year that you can divide by 5, such as `2000-01-01,2010-01-01`.
+* The `breaks` that a query gives to [`_by`](dev_graphql.md#a-dimension-as-a-path-_by) follow the same rule: below **viewer**, each break must be one of the
+  `groupBreaks` of the column. So you can merge the bins of the model, and you cannot split them.
+* A dimension with `_by` needs the same roles as the same column in the nested selection. With several paths, that holds for each path.
+  The `filter` of a path follows the rules for a filter through a link, and the weakest role on any path decides how you see the count.
 * A column that a table inherits also needs your role on the table that stores it. Such a label, number or date, or a text in a filter, needs **viewer** on both tables,
   because it shows which rows are in the table that inherits.
 * The weakest role decides how you see a count. It looks at the table that is counted, the path to it, and each table that a

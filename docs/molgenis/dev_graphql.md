@@ -780,13 +780,34 @@ Terms:
 
 - The **base table** is the table you count, such as `Patients` in `Patients_cube`.
 - A **linked table** is a table that the cube reaches from the base table through a link, such as `samples`.
-- A **dimension** is a value you group by. It can be a column of the base table or of a linked table.
+- A **dimension** is a value you group by. It can be a column of the base table or of a linked table, or one value reached along several links.
 - An **aggregate** is a number per group, on the base table or on a linked table: `_count`, `_sum`, `_avg`, `_min`, `_max`, `_exists` or `_range`.
 - A **group** is one combination of dimension values. A cube returns a list of groups.
 
-#### A first cube
+#### The example model
 
-Take four patients and their samples: P1 has a tumour and a normal sample, P2 has two tumour samples, P3 has one tumour sample, and P4 has none.
+The examples in this section use these tables:
+
+| Table | Columns |
+|---|---|
+| `Patients` | `id`, `gender` (ontology), `birthYear` (int, with `groupBreaks` `1950,1970,1990`), `enrolled` (date), `ageAtDiagnosis` (period), `diagnosis` (ontology_array), `datasets` (ref_array to `Datasets`), `cohorts` (ref_array to `Cohorts`), `samples` (refback) |
+| `Samples` | `id`, `patient` (ref to `Patients`), `type` (ontology), `dataset` (ref to `Datasets`), `volume` (int), `collected` (date), `mutations` (refback) |
+| `Mutations` | `id`, `sample` (ref to `Samples`), `gene` (ontology) |
+| `Cohorts` | `id`, `dataset` (ref to `Datasets`), `role` (enum: `case`, `control`) |
+| `Datasets` | `id`, `name` |
+
+They hold four patients:
+
+| Patient | Samples | `datasets` | `cohorts` | `birthYear` |
+|---|---|---|---|---|
+| P1 | a tumour sample in dataset D2 and a normal sample in dataset D1 | D1 | C1, the cases of dataset D1 | 1945 |
+| P2 | two tumour samples in dataset D2 | D2 | none | 1955 |
+| P3 | one tumour sample in dataset D3 | none | none | 1965 |
+| P4 | none | none | C1 | 1995 |
+
+The tumour samples of P1 and P2 have a mutation in the gene TP53.
+
+#### A first cube
 
 ```graphql
 {
@@ -820,31 +841,35 @@ In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")
 
 | Column type | As a dimension |
 |---|---|
-| ref, ref_array, refback, ontology, ontology_array, select, radio, multiselect, checkbox | one group per referenced row. The fields you select from it, such as `country { name }`, are labels, so two countries with the same name stay two groups |
+| ref, ref_array, refback, ontology, ontology_array, select, radio, multiselect, checkbox | one group per referenced row |
 | enum, enum_array, bool, bool_array | one group per value |
-| int, long, decimal, non_negative_int | through bins declared with `groupBreaks`. Without bins, one group per value, on the base table only |
-| date, datetime | per year, or through bins declared with `groupBreaks` |
-| period | through bins declared with `groupBreaks`, in whole years |
+| int, long, decimal, non_negative_int | through bins, from `groupBreaks` in the model or from `breaks` in the query. Without bins, one group per value, on the base table only |
+| date, datetime | per year, or through bins |
+| period | through bins, in whole years. Without bins, never |
 | every other type, such as string, text, email, hyperlink, auto_id and file | never. A column that holds categories belongs in an ontology or an enum |
 
-An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin answers `{ name label }`, see [bins and ontology levels](#bins-and-ontology-levels).
+An array splits: each element makes its own group. A year or a bin answers `{ name label }`, see [the group shape](#the-group-shape).
+
+The fields you select from a ref or an ontology, such as `gender { name }`, are labels. They show the group, and they never change it: two datasets with the same `name` stay two groups. On a linked table, a string is a label too. To show a ref as the model describes it, select the fields that its `refLabel` uses, and format them in the client. To turn a group into a filter, select its key fields: `filter: { samples: { type: { equals: [{ name: "tumour" }] } } }`.
 
 #### Aggregates
 
 An aggregate belongs to the table it is on. A linked table that holds only aggregates does not split groups.
 
 - `_count` counts the distinct rows of its table in the group.
-- `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
+- `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: the `volume` of a sample counts once, also when the sample has two mutations. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
 - `_min { column }` and `_max { column }` give the lowest and the highest number of a column, with the same rules.
 - `_exists` is true when the group holds a row of the table.
 - `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the roles **range** and **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, leaves out its end.
 
+This gives the number of samples and their average volume per gender. `samples` holds only aggregates, so it does not split the genders:
+
 ```graphql
 {
-  Participants_cube {
+  Patients_cube {
     _count
-    _avg { weight }
-    records { instrument { name } _count _sum { score } }
+    gender { name }
+    samples { _count _avg { volume } }
   }
 }
 ```
@@ -859,14 +884,8 @@ A total is a cube with fewer dimensions. Put it beside the first cube in the sam
 
 ```graphql
 {
-  perType: Patients_cube {
-    _count
-    samples { type { name } _count }
-  }
-  total: Patients_cube {
-    _count
-    samples { _count }
-  }
+  perType: Patients_cube { _count samples { type { name } _count } }
+  total: Patients_cube { _count samples { _count } }
 }
 ```
 
@@ -883,35 +902,296 @@ A total is a cube with fewer dimensions. Put it beside the first cube in the sam
 }
 ```
 
-P1 is in two groups and counts once in the total. For a table with rows, columns and all its totals, ask four cubes: with both dimensions, with only the first, with only the second, and with none. Give each cube the same filters. When someone saves rows between two cubes, a total may not match its groups. See [several slow cubes](#several-slow-cubes).
+P1 is in two groups and counts once in the total. For a table with rows, columns and all its totals, ask four cubes: with both dimensions, with only the first, with only the second, and with none. Give each cube the same filters.
 
 #### Filters
 
-The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table, and it does not limit the rows of a linked table that form groups. This counts, per instrument, the participants who did BP, and shows all instruments they did:
+The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table, and it does not limit the rows of a linked table that form groups. This counts, per sample type, the patients who have a tumour sample, and shows all the sample types they have:
 
 ```graphql
 {
-  Participants_cube(filter: { records: { instrument: { name: { equals: "BP" } } } }) {
+  Patients_cube(filter: { samples: { type: { name: { equals: "tumour" } } } }) {
     _count
-    records { instrument { name } }
+    samples { type { name } }
   }
 }
 ```
 
-Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which rows of that linked table form groups and count in the aggregates, at any depth. This counts, per instrument, the participants who did that instrument in event 1A:
+Each link in the selection takes its own `filter`, the row query's filter on that link's table. It limits which rows of that linked table form groups and count in the aggregates, at any depth. This counts, per dataset of the sample, the patients who have a tumour sample in that dataset:
 
 ```graphql
 {
-  Participants_cube {
+  Patients_cube(filter: { samples: { type: { name: { equals: "tumour" } } } }) {
     _count
-    records(filter: { collectionEvent: { name: { equals: "1A" } } }) {
-      instrument { name }
+    samples(filter: { type: { name: { equals: "tumour" } } }) {
+      dataset { id name }
     }
   }
 }
 ```
 
-A row of the base table without a matching record lands in the group without `records`, so that group means "no matching records". To ask for participants who have each of two things, use `_and` in the top-level `filter`, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own linked table, and a row of the base table counts once per combination of their rows. `search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
+The top filter drops the patients without a tumour sample. The filter on `samples` sends each patient only through their tumour samples, so P1 counts in D2, the dataset of the tumour sample, and not in D1. Leave out either filter to ask a different question:
+
+| Top filter | Filter on `samples` | The cube counts |
+|---|---|---|
+| no | no | every patient, per dataset of any of their samples |
+| yes | no | patients with a tumour sample, per dataset of any of their samples |
+| no | yes | every patient, per dataset of their tumour samples. Patients without one land in the group without `samples` |
+| yes | yes | patients with a tumour sample, per dataset of their tumour samples |
+
+A filter on a link selects a row when at least one row along that link matches. To ask for patients who have each of two things, use `_and` in the top-level `filter`, one block per thing. You can select one list twice under two GraphQL aliases, each with its own filter. Each alias is then its own linked table, and a row of the base table counts once per combination of their rows.
+
+`search` works as in the row query. In a cube, `search` and the filter `_search` need **viewer** on the table they search.
+
+#### A dimension as a path: `_by`
+
+In the examples above, the place of a field in the selection is its path. For a column several links away, the answer then gets as deep as the path. `_by` takes the path as an argument instead, and answers one flat object:
+
+```graphql
+{
+  Patients_cube {
+    _count
+    gene: _by(path: "samples.mutations.gene") { name label }
+  }
+}
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 2, "gene": { "name": "TP53", "label": "tumor protein p53" } },
+  { "_count": 2 }
+]}
+```
+
+`_by` takes these arguments:
+
+| Argument | What it does |
+|---|---|
+| `path` | One path, such as `"samples.dataset"`, or a list of paths. With a list, a row counts under every value that any path reaches |
+| `paths` | A list of paths, each with its own `filter`, see [paths](#paths). Use `path` or `paths`, not both |
+| `all` | With `true`, a row counts under a value only when every path reaches it, see [one dimension along several paths](#one-dimension-along-several-paths) |
+| `groups` | Several values as one group, see [several values as one group](#several-values-as-one-group) |
+| `other` | The name of one group for all values that are in none of the `groups` |
+| `breaks` | Bins for a number, a date or a period, see [bins and ontology levels](#bins-and-ontology-levels) |
+| `level` | The level of an ontology, see [bins and ontology levels](#bins-and-ontology-levels) |
+
+Give `_by` an alias. The alias is the name of the dimension, and you can use `_by` more than once. `_by` is on every table in the cube, and its paths start at the table where you place it.
+
+##### Paths
+
+A path is text: the names of the links with a dot between them, and last the column whose values form the groups. Use the names of the GraphQL API, such as `birthYear` for a column `birth year`.
+
+| Path from `Patients` | Follows |
+|---|---|
+| `datasets` | the refs of the patient |
+| `samples.dataset` | the samples, then their ref to `Datasets` |
+| `samples.mutations.gene` | the samples, then their mutations, then the ontology of genes |
+| `birthYear` | no link: a number of the patient |
+
+To limit the rows of a step, use `paths` and give the path its own `filter`. This counts patients per dataset of their tumour samples:
+
+```graphql
+{
+  Patients_cube {
+    _count
+    dataset: _by(paths: [
+      { path: "samples.dataset", filter: { samples: { type: { name: { equals: "tumour" } } } } }
+    ]) { name }
+  }
+}
+```
+
+- `filter` starts at the table where `_by` is, as the path does. A key that is a step of the path limits the rows of that step.
+- A key beside the path, such as `gender` here, gives an error, because it would select patients. Use the top-level `filter` for that.
+- An `_or` must stay on one step. An `_or` across two steps gives an error.
+- A path without a `filter` goes through all rows.
+- Without `all`, a patient lands in the group with no value only when no path gives it a value. A patient with one typed and one untyped sample counts only under the type.
+- A path through a list counts a row once in every group it reaches.
+
+Each step of a path must be a link, and the last step a column that can be a dimension. So `datasets.name` gives an error: end the path at `datasets`. A cube checks each path before it runs, and the error names the path and the step: `samples.mutatons.gene: Samples has no column mutatons`.
+
+##### The group shape
+
+`_by`, a bin and a year all answer `{ name label }`:
+
+| Dimension | `name` | `label` |
+|---|---|---|
+| a named group | its `name` | its `label`, or else its `name` |
+| an ontology term | the name of the term | the label of the term, or else its name |
+| a ref | the key of the row | the column `name` of the row, if the table has one, or else the key |
+| an enum or a bool | the value | the value |
+| a bin | its start and its end with a comma between them: `18,65`. An open end is empty: `,18` or `65,` | `18 ≤ x < 65`, `x < 18` or `x ≥ 65` |
+| a year | a bin of one year: `2020-01-01,2021-01-01` | `2020` |
+
+For a datetime, the ends of a bin have a time: `2020-01-01T00:00:00,2021-01-01T00:00:00`.
+
+For a key with several parts, `name` joins the parts with a comma and a space, in the order of the key columns: `LIFELINES, adults`. To show other columns of a ref, or its key columns one by one, select them through the nested field.
+
+##### One dimension along several paths
+
+A patient can belong to a dataset in more than one way: directly, through a sample in that dataset, or through a cohort of that dataset. To count each patient once per dataset, whichever way, give `_by` a list of paths:
+
+```graphql
+{
+  Patients_cube {
+    _count
+    dataset: _by(path: ["datasets", "samples.dataset", "cohorts.dataset"]) { name label }
+  }
+}
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 2, "dataset": { "name": "D1", "label": "North" } },
+  { "_count": 2, "dataset": { "name": "D2", "label": "East" } },
+  { "_count": 1, "dataset": { "name": "D3", "label": "South" } }
+]}
+```
+
+P1 reaches D1 along three paths and counts there once. P1 also has a sample in D2, so P1 counts in D2 too.
+
+The paths must end at the same table, or at columns of the same type: two enums, two bools, two ints, two dates or two periods. An int with a decimal, or a date with a datetime, gives an error. So do two columns with different `groupBreaks`, unless the query gives `breaks`. This counts patients per year in which they enrolled or gave a sample:
+
+```graphql
+{ Patients_cube { _count year: _by(path: ["enrolled", "samples.collected"]) { name label } } }
+```
+
+With `all: true`, a patient counts under a value only when every path reaches it. This counts the patients who have a sample in a dataset and are in a cohort of that same dataset:
+
+```graphql
+{
+  Patients_cube {
+    _count
+    dataset: _by(path: ["samples.dataset", "cohorts.dataset"], all: true) { name }
+  }
+}
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 1, "dataset": { "name": "D1" } },
+  { "_count": 3 }
+]}
+```
+
+P1 has a sample and a cohort in D1. The other three patients have no dataset that both paths reach, so they land in the group with no value.
+
+##### Several values as one group
+
+`groups` merges values into groups with a name. A row with two values of the same group counts once in that group.
+
+```graphql
+{
+  Patients_cube {
+    _count
+    kind: _by(path: "samples.type", groups: [
+      { name: "cancer", label: "Cancer", values: ["tumour", "metastasis"] }
+      { name: "unknown", values: [null] }
+    ]) { name label }
+  }
+}
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 3, "kind": { "name": "cancer", "label": "Cancer" } },
+  { "_count": 1, "kind": { "name": "unknown", "label": "unknown" } },
+  { "_count": 1, "kind": { "name": "normal", "label": "normal" } }
+]}
+```
+
+- `values` are the names that the dimension answers without `groups`. `null` stands for "no value".
+- A value that is in no group stays a group of its own, such as `normal`. To put all these values into one group, name it with `other`: `other: "rest"`. A row without a value does not count in `other`.
+- `other` without `groups` puts every value into one group. With `all: true`, it counts the patients who share at least one value along all paths.
+- A value in two groups gives an error, and so do two groups with one name. The cube also gives an error when a group has the name of a value that the answer holds outside that group.
+- Groups come first, in the order you give them, and then `other`. After them come the other values by name, and bins by their start. The group with no value comes last. `orderby` cannot sort by a `_by`, but it can sort by `_count`.
+
+With several paths, the cube applies `breaks`, `level` and `groups` to each path, and then brings the paths together. So with `all: true`, a patient who enrolled in May 2019 and gave a sample in July 2019 counts in 2019. `other` comes after that.
+
+In Java, a path uses the column names of the model, and `_by` is a `SelectColumn`. `all` is `needsEveryPath(true)`, and the other arguments keep their names:
+
+```java
+schema.cube("Patients").select(
+    s("_count"),
+    s("_by").as("region")
+        .paths(path("datasets"), path("samples.dataset"))
+        .groups(group("north", "D1", "D3"))
+        .other("rest"));
+```
+
+##### A path or a nested selection
+
+| | Nested selection: `samples { type { name } }` | `_by(path: "samples.type") { name }` |
+|---|---|---|
+| Shape of the answer | as deep as the path | flat, under the alias |
+| No sample, and a sample without a type | two groups | one group with no value |
+| An aggregate per group on the samples, such as `samples { type { name } _count }` | yes: the tumour samples of the patients in the group | only with `_by` inside `samples`: `samples { kind: _by(path: "type") { name } _count }` |
+| An enum, a bool, or a number without bins | the plain value | `{ name label }` |
+| Several paths, `groups`, `other`, `breaks` | no | yes |
+| Sorts by its name with `orderby` | yes | no |
+
+> **Two `_by` through the same list are not tied to the same row.** `_by(path: "samples.type")` next to `_by(path: "samples.dataset")` gives every pair of a type and a dataset that a patient has. P1 then counts under tumour and D1, although the tumour sample of P1 is in D2. To count the pairs that one sample has, use the nested selection: `samples { type { name } dataset { id } }`.
+
+#### Bins and ontology levels
+
+A data modeller declares bins on a number, date or period column with the column property [`groupBreaks`](use_schema.md#groupbreaks). A binned column keeps its name in the cube type and answers `{ name label }`. The cube then never groups by the exact value:
+
+```graphql
+{ Patients_cube { _count birthYear { name label } } }
+```
+
+```json
+{ "Patients_cube": [
+  { "_count": 1, "birthYear": { "name": ",1950", "label": "x < 1950" } },
+  { "_count": 2, "birthYear": { "name": "1950,1970", "label": "1950 ≤ x < 1970" } },
+  { "_count": 1, "birthYear": { "name": "1990,", "label": "x ≥ 1990" } }
+]}
+```
+
+A bin includes its start and leaves out its end. `orderby` sorts bins by their start, not by the text of their name. A date or a datetime without `groupBreaks` has a bin for each year.
+
+A query chooses its own bins with `breaks` on `_by`, also on a column without `groupBreaks`:
+
+```graphql
+{ Patients_cube { _count birthYear: _by(path: "birthYear", breaks: ["1960", "1980"]) { name label } } }
+```
+
+| Column | `breaks` |
+|---|---|
+| a number | `["18", "65"]` gives the groups under 18, 18 to 65, and 65 and over |
+| a date or a datetime | `["2000-01-01", "2010-01-01"]`, or a number of years: `["5 years"]` |
+| a period | `["P0Y", "P18Y", "P65Y"]` |
+
+A period counts in the whole years of its years and months, without its days: `P39Y11M30D` is 39 years. For a period, a label gives the years as numbers: `{ "name": "P18Y,P65Y", "label": "18 ≤ x < 65" }`.
+
+With a role below **viewer**, each of the `breaks` must be one of the `groupBreaks` of the column. So you can merge the bins of the model, and you cannot split them. The example above needs **viewer**, because 1960 and 1980 are not `groupBreaks` of `birthYear`.
+
+`groups` can name bins. The values are then the names of the bins:
+
+```graphql
+{
+  Patients_cube {
+    _count
+    age: _by(path: "ageAtDiagnosis", breaks: ["P0Y", "P18Y", "P65Y"], groups: [
+      { name: "adult", values: ["P18Y,P65Y"] }
+    ]) { name }
+  }
+}
+```
+
+To filter on a bin, give its `name` to `in_bin`, in any table query. So a click on a bar of a chart becomes a filter. `in_bin` works on int, long, decimal, date, datetime and period. It leaves out the end of the bin, and `between` includes both ends:
+
+```graphql
+{ Patients_cube(filter: { birthYear: { in_bin: [",1950", "1990,"] } }) { _count } }
+```
+
+The filters in the table explorer read and write the same text in the URL: `birthYear=1950,1970`, or `birthYear=,1950|1990,` for two bins. There `birthYear=1950..1970` stays the filter `between`. The URL holds a bin only for a column of the table itself, not for a column of a linked table. With a role below **viewer**, both ends of `in_bin` must be `groupBreaks` of the column, or open, and `between` gives an error. See [the notes on roles](use_permissions.md#what-each-role-can-query-in-graphql).
+
+An ontology dimension takes `level: N`, and so does `_by`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. In the nested selection, `level` allows only labels of the ancestor, such as `name`. With `groups` as well, the values are the terms at that level:
+
+```graphql
+{ Patients_cube { _count diagnosis(level: 1) { name } } }
+```
 
 #### Order and paging
 
@@ -928,37 +1208,116 @@ Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` an
 
 The group of patients without samples is a group like any other, so it can be one of the 20.
 
-An ontology's cube type also has `order`, so you can sort its terms in ontology order: `Patients_cube(orderby: [{ diagnosis: { order: ASC } }]) { _count diagnosis { name order } }`.
-
-#### Bins and ontology levels
-
-A data modeller declares bins on a number, date or period column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
-
-- breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
-- breaks for a date: `2000-01-01,2010-01-01`;
-- a period for a date: `5 years`;
-- breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days.
-
-A binned column keeps its name in the cube type and answers `{ name label }`. A cube then never groups by the exact value.
-
-- `name` is the start and the end of the bin with a comma between them: `18,65`. The bin includes its start and leaves out its end. An open end is empty: `,18` or `65,`.
-- `label` is a text to show: `18 ≤ x < 65`, `x < 18` or `x ≥ 65`. For a period it gives the years as numbers: `{ "name": "P18Y,P65Y", "label": "18 ≤ x < 65" }`.
-
-A date without `groupBreaks` has a bin for each year, with the year as its label: `{ "name": "2020-01-01,2021-01-01", "label": "2020" }`. `orderby` sorts bins by their start, not by the text of their name.
-
-To filter on a bin, give its `name` to `in_bin`, in any table query. So a click on a bar of a chart becomes a filter:
+An ontology's cube type also has `order`, so you can sort its terms in ontology order:
 
 ```graphql
-{ Patients_cube(filter: { age: { in_bin: [",18", "65,"] } }) { _count } }
+{ Patients_cube(orderby: [{ gender: { order: ASC } }]) { _count gender { name order } } }
 ```
 
-The filters in the table explorer read and write the same text in the URL: `age=18,65`, or `age=,18|65,` for two bins. There `age=18..65` stays the filter `between`. The URL holds a bin only for a column of the table itself, not for a column of a linked table.
+#### Use cases
 
-An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
+##### A dashboard
+
+A dashboard shows one chart per dimension, plus the total. Give each cube the same `filter`. Each chart is its own cube, so its bars do not split by the dimensions of the other charts:
 
 ```graphql
-{ Patients_cube { _count diagnosis(level: 2) { name } } }
+{
+  total: Patients_cube { _count }
+  gender: Patients_cube(orderby: [{ gender: { order: ASC } }]) { _count gender { name label order } }
+  diagnosis: Patients_cube(orderby: [{ _count: DESC }], limit: 11) { _count diagnosis { name label } }
+  birthYear: Patients_cube { _count birthYear { name label } }
+}
 ```
+
+- Ask for one group more than you show, such as `limit: 11` for 10 bars. Then you know whether there is a next page.
+- A click on a bar adds its `name` to the filter of each cube, such as `gender: { name: { equals: "assigned female at birth" } }` for a term and `birthYear: { in_bin: ["1950,1970"] }` for a bin. The chart of that same dimension usually leaves out its own click, so it keeps showing the other bars.
+
+##### A web shop of variables
+
+A researcher picks variables and sees how many participants have data, per variable and collection event. When a table already holds these counts, the cube adds them up with `_sum`. This example needs a table `VariableCounts` with the columns `variable`, `collectionEvent` and `numberOfParticipants`:
+
+```graphql
+{
+  cells: VariableCounts_cube {
+    _sum { numberOfParticipants }
+    variable { name }
+    collectionEvent { name }
+  }
+  perEvent: VariableCounts_cube {
+    _sum { numberOfParticipants }
+    collectionEvent { name }
+  }
+}
+```
+
+Each cell is right on its own. The second cube adds up the counts of all variables of an event, so a participant with data on two variables is in that sum twice. To count participants once per event, count the participants themselves. A sum needs **viewer**, see [the notes on roles](use_permissions.md#what-each-role-can-query-in-graphql).
+
+##### Lens
+
+A Lens query asks for the number of patients and samples, and for the numbers in each chart. A server can answer it with cubes on `Patients` under one filter, and cubes on `Samples` under the matching filter. Each `_by` is one entry of a Lens mapping, which maps the values in the database to the values in the Lens catalogue:
+
+```graphql
+{
+  patients: Patients_cube { _count }
+  samples: Samples_cube { _count }
+  gender: Patients_cube {
+    _count
+    gender: _by(path: "gender", groups: [
+      { name: "female", values: ["assigned female at birth"] }
+      { name: "male", values: ["assigned male at birth"] }
+    ], other: "other") { name }
+  }
+  age: Patients_cube {
+    _count
+    age: _by(path: "ageAtDiagnosis", breaks: ["P0Y", "P10Y", "P20Y", "P30Y", "P40Y", "P50Y", "P60Y", "P70Y", "P80Y"]) { name label }
+  }
+  sampleKind: Samples_cube {
+    _count
+    kind: _by(path: "type", groups: [{ name: "cancer", values: ["tumour", "metastasis"] }]) { name }
+  }
+}
+```
+
+A Lens filter on an age range is `in_bin` with the name of the bin, such as `P40Y,P50Y`. It holds everyone aged 40 to 49.
+
+- A patient with two diagnoses counts in the bars of both, as Lens expects.
+- A filter on samples goes into both filters: it selects the patients with such a sample, and it limits the samples that count.
+- To count a missing value in a group, add `null` to its `values`.
+- Counts follow the role of the user. Below **count**, they are rounded up to tens.
+
+##### Beacon
+
+A Beacon query asks how many individuals match, per dataset and in total. The three paths of [one dimension along several paths](#one-dimension-along-several-paths) answer it, next to a total that counts each patient once, also a patient in two datasets or in none. Counts follow the role of the user, as in every cube.
+
+With a variant in the query, a patient counts in a dataset only when the sample that carries the variant is in that dataset. So start the cube at the mutations. The top filter keeps the mutations in TP53. `sample { patient { _count } }` counts each patient once per dataset, and does not split the groups:
+
+```graphql
+{
+  Mutations_cube(filter: { gene: { name: { equals: "TP53" } } }) {
+    dataset: _by(path: "sample.dataset") { name }
+    sample { patient { _count } }
+  }
+}
+```
+
+With a cohort role as well, the dataset must hold both the sample with the variant and a cohort where the patient has that role. `all: true` asks for both, and the second path has its own filter:
+
+```graphql
+{
+  Mutations_cube(filter: {
+    gene: { name: { equals: "TP53" } }
+    sample: { patient: { cohorts: { role: { equals: "case" } } } }
+  }) {
+    dataset: _by(paths: [
+      { path: "sample.dataset" }
+      { path: "sample.patient.cohorts.dataset", filter: { sample: { patient: { cohorts: { role: { equals: "case" } } } } } }
+    ], all: true) { name }
+    sample { patient { _count } }
+  }
+}
+```
+
+The top filter keeps the mutations of patients who are a case anywhere. The filter on the second path keeps only the datasets where they are a case. Mutations without a dataset that both paths reach land in the group with no value.
 
 #### Several slow cubes
 
@@ -969,6 +1328,13 @@ When someone saves rows between two cubes, their counts may not match.
 #### Indexes for a cube
 
 A cube over millions of rows can need an index on the table it passes through. A data modeller declares one with the table property [`indexes`](use_schema.md#indexes), in the schema editor, in molgenis.csv, or in the `change` mutation: `change(tables: { name: "Records", indexes: ["instrument,participant", "collection event,instrument,participant"] })`. Per entry, give the dimensions in order, then the column that leads one step toward the base table. Use the column names of the model, such as `collection event`, not the GraphQL names. MOLGENIS creates the indexes when the schema is saved. When a cube times out and an entry that is not declared yet would serve it, the error proposes that entry.
+
+#### What a cube cannot do
+
+- It cannot reach a table that points at the current table without a refback in the model. Add a refback column to follow such a link.
+- It cannot count each row under a term and all its ancestors at once. `level` picks one level.
+- It cannot give subtotals in the same answer. Ask for them with a second cube.
+- It cannot return more than 250,000 groups.
 
 ### Cube time limit
 
