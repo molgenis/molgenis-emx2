@@ -5,11 +5,13 @@ import SchemaView from "../src/components/SchemaView.vue";
 const TABLE = 0;
 const NAME_COLUMN = 1;
 const WEIGHT_COLUMN = 2;
+const AGE_COLUMN = 3;
 
 function mountSchemaEditor() {
   const columns = [
     { name: "name", columnType: "STRING", position: 1, key: 1 },
     { name: "weight", columnType: "DECIMAL", position: 2 },
+    { name: "age", columnType: "PERIOD", position: 3 },
   ].map((column) => ({ ...column, oldName: column.name, table: "Pet" }));
   return mount(SchemaView, {
     props: {
@@ -44,16 +46,22 @@ function valueOf(wrapper: VueWrapper, selector: string) {
 }
 
 describe("the settings for counts per group", () => {
-  test("group breaks of a number column are kept after apply", async () => {
-    const wrapper = mountSchemaEditor();
+  test.each([
+    { type: "number", row: WEIGHT_COLUMN, groupBreak: "60.5" },
+    { type: "period", row: AGE_COLUMN, groupBreak: "P18Y" },
+  ])(
+    "group breaks of a $type column are kept after apply",
+    async ({ row, groupBreak }) => {
+      const wrapper = mountSchemaEditor();
 
-    await edit(wrapper, WEIGHT_COLUMN);
-    await wrapper.find("input#column_group_breaks-0").setValue("60.5");
-    await apply(wrapper);
-    await edit(wrapper, WEIGHT_COLUMN);
+      await edit(wrapper, row);
+      await wrapper.find("input#column_group_breaks-0").setValue(groupBreak);
+      await apply(wrapper);
+      await edit(wrapper, row);
 
-    expect(valueOf(wrapper, "input#column_group_breaks-0")).toBe("60.5");
-  });
+      expect(valueOf(wrapper, "input#column_group_breaks-0")).toBe(groupBreak);
+    }
+  );
 
   test("a text column has no group breaks", async () => {
     const wrapper = mountSchemaEditor();

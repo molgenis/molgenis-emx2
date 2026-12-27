@@ -5,6 +5,8 @@ import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.SQLDataType.INTEGER;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoField;
+import java.time.temporal.Temporal;
 import org.jooq.DatePart;
 import org.jooq.Field;
 
@@ -14,6 +16,17 @@ record CubeGroupBreaksByYears(int years, boolean withTime) implements CubeGroupB
   @Override
   public Field<Integer> binNumber(Field<?> value) {
     return extract(value, DatePart.YEAR).cast(INTEGER).div(inline(years)).mul(inline(years));
+  }
+
+  @Override
+  public boolean isBreak(Object value) {
+    int year = ((Temporal) value).get(ChronoField.YEAR);
+    return year % years == 0 && value.equals(lowerBound(year));
+  }
+
+  @Override
+  public String label(int binNumber) {
+    return years == 1 ? String.valueOf(binNumber) : CubeGroupBreaks.super.label(binNumber);
   }
 
   @Override

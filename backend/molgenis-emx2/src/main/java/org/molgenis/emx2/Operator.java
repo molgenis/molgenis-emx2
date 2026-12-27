@@ -20,6 +20,7 @@ public enum Operator {
   // ordinal
   BETWEEN("between", "Uses BETWEEN operator"),
   NOT_BETWEEN("not_between", "Uses NOT BETWEEN operator"),
+  IN_BIN("in_bin", "Takes bins such as '18,65' or '65,', which leave out their end"),
   // text
   LIKE("like", "Uses ILIKE '%value%'"),
   SEARCH_INCLUDING_PARENTS(

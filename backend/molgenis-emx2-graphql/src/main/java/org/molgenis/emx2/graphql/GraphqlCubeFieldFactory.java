@@ -8,6 +8,7 @@ import static org.molgenis.emx2.graphql.GraphqlConstants.OFFSET;
 import static org.molgenis.emx2.graphql.GraphqlConstants.ORDERBY;
 import static org.molgenis.emx2.graphql.GraphqlConstants.SEARCH;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canCount;
+import static org.molgenis.emx2.sql.cube.CubePermissions.canSearch;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canSelect;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canUse;
 import static org.molgenis.emx2.sql.cube.CubePermissions.canView;
@@ -57,12 +58,10 @@ class GraphqlCubeFieldFactory {
   /** Holds a space, so it can never be the name of a field that the user selects. */
   private static final String COUNT_TO_ORDER_BY = "count to order by";
 
-  private static final GraphQLObjectType INT_RANGE = rangeType("CubeIntRange", Scalars.GraphQLInt);
-  private static final GraphQLObjectType LONG_RANGE = rangeType("CubeLongRange", GraphQLLong);
-  private static final GraphQLObjectType DECIMAL_RANGE =
-      rangeType("CubeDecimalRange", Scalars.GraphQLFloat);
-  private static final GraphQLObjectType DATE_RANGE =
-      rangeType("CubeDateRange", Scalars.GraphQLString);
+  private static final GraphQLObjectType INT_RANGE =
+      twoFieldsType("CubeIntRange", "from", "to", Scalars.GraphQLInt);
+  private static final GraphQLObjectType GROUP =
+      twoFieldsType("CubeGroup", "name", "label", Scalars.GraphQLString);
 
   private final Schema schema;
   private final GraphqlTableFieldFactory tableFields;
@@ -90,7 +89,7 @@ class GraphqlCubeFieldFactory {
             .argument(argument(LIMIT, Scalars.GraphQLInt))
             .argument(argument(OFFSET, Scalars.GraphQLInt))
             .argument(argument(TIMEOUT, Scalars.GraphQLInt));
-    if (canView(table)) {
+    if (canSearch(table)) {
       field.argument(argument(SEARCH, Scalars.GraphQLString));
     }
     return field.build();
@@ -104,9 +103,6 @@ class GraphqlCubeFieldFactory {
           GraphQLObjectType.newObject().name(name).field(field("_exists", Scalars.GraphQLBoolean));
       if (canCount(table)) {
         type.field(field(COUNT, Scalars.GraphQLInt)).field(field("_range", INT_RANGE));
-      }
-      if (isBase) {
-        type.field(field("_totalOver", GraphQLList.list(Scalars.GraphQLString)));
       }
       addNumberFields(type, name, table);
       for (Column column : table.getColumnsIncludingSubclasses()) {
@@ -123,7 +119,8 @@ class GraphqlCubeFieldFactory {
       GraphQLObjectType.Builder type, String typeName, TableMetadata table) {
     List<Column> numbers =
         table.getColumnsIncludingSubclasses().stream()
-            .filter(column -> column.getColumnType().isNumericType() && canView(column.getTable()))
+            .filter(column -> column.getColumnType().isNumericType())
+            .filter(column -> canView(table) && canView(column.getTable()))
             .toList();
     if (numbers.isEmpty()) {
       return;
@@ -149,7 +146,7 @@ class GraphqlCubeFieldFactory {
     String id = column.getIdentifier();
     return switch (CubeFieldType.of(table, isBase, column)) {
       case LINK -> linkField(column);
-      case BIN -> field(id, rangeTypeOf(column));
+      case BIN -> field(id, GROUP);
       case LABEL ->
           field(
               id,
@@ -198,10 +195,16 @@ class GraphqlCubeFieldFactory {
     return orderByTypes.get(name);
   }
 
-  /** A linked table without a count has no fields to order by, and GraphQL forbids such a type. */
+  /** GraphQL forbids a type without fields, so a linked table needs a field to order by. */
   private static boolean canOrderBy(TableMetadata table, boolean isBase, Column column) {
     return canSelect(table, isBase, column)
-        && (!column.isReference() || canCount(column.getRefTable()));
+        && (!column.isReference() || hasFieldToOrderBy(column.getRefTable()));
+  }
+
+  private static boolean hasFieldToOrderBy(TableMetadata linkedTable) {
+    return canCount(linkedTable)
+        || linkedTable.getColumnsIncludingSubclasses().stream()
+            .anyMatch(column -> !column.isReference() && canSelect(linkedTable, false, column));
   }
 
   private String typeName(TableMetadata table, boolean isBase) {
@@ -268,7 +271,7 @@ class GraphqlCubeFieldFactory {
       return;
     }
     boolean isCountSelected =
-        selection.getImmediateFields().stream().anyMatch(field -> field.getName().equals(COUNT));
+        selection.getImmediateFields().stream().anyMatch(field -> COUNT.equals(field.getName()));
     for (Map<String, Object> entry : orderBy) {
       Map<String, Object> order = new LinkedHashMap<>(entry);
       if (!isCountSelected && order.get(COUNT) instanceof Order byCount) {
@@ -308,20 +311,12 @@ class GraphqlCubeFieldFactory {
     return (Map<String, Object>) value;
   }
 
-  private static GraphQLOutputType rangeTypeOf(Column column) {
-    return switch (column.getColumnType().getBaseType()) {
-      case INT -> INT_RANGE;
-      case LONG -> LONG_RANGE;
-      case DECIMAL -> DECIMAL_RANGE;
-      default -> DATE_RANGE;
-    };
-  }
-
-  private static GraphQLObjectType rangeType(String name, GraphQLScalarType type) {
+  private static GraphQLObjectType twoFieldsType(
+      String name, String first, String second, GraphQLScalarType type) {
     return GraphQLObjectType.newObject()
         .name(name)
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("from").type(type))
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("to").type(type))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name(first).type(type))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name(second).type(type))
         .build();
   }
 

@@ -36,6 +36,8 @@ const GROUP_BREAKS_TYPES = [
   "DATE_ARRAY",
   "DATETIME",
   "DATETIME_ARRAY",
+  "PERIOD",
+  "PERIOD_ARRAY",
 ];
 
 export function hasAllowedValues(columnType?: string): boolean {

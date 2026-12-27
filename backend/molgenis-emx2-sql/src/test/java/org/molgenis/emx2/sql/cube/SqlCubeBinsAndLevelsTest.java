@@ -63,8 +63,8 @@ class SqlCubeBinsAndLevelsTest {
   void anArrayOfDatesWithoutGroupBreaks_countsABaseRowOncePerYear() {
     assertEquals(
         "{\"Patients_cube\":["
-            + "{\"_count\":2,\"visits\":{\"from\":\"2019-01-01\",\"to\":\"2020-01-01\"}},"
-            + "{\"_count\":1,\"visits\":{\"from\":\"2020-01-01\",\"to\":\"2021-01-01\"}},"
+            + "{\"_count\":2,\"visits\":{\"name\":\"2019-01-01,2020-01-01\",\"label\":\"2019\"}},"
+            + "{\"_count\":1,\"visits\":{\"name\":\"2020-01-01,2021-01-01\",\"label\":\"2020\"}},"
             + "{\"_count\":1,\"visits\":null}]}",
         schema.cube(PATIENTS).select(s(COUNT), s("visits")).retrieveJSON());
   }

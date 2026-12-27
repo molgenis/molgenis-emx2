@@ -33,7 +33,6 @@ final class CubeSelectedTable implements CubeSelected {
   private final Map<String, CubeColumn> numberColumns = new LinkedHashMap<>();
   private final CubeAliases aliases;
   private final Name rowCountAlias;
-  private final Name shownCountAlias;
   private final CubeColumn linkedRowExistsColumn;
   private CubeOntologyLevel level;
 
@@ -53,10 +52,6 @@ final class CubeSelectedTable implements CubeSelected {
     this.filter = requireNonNull(filter);
     this.aliases = requireNonNull(aliases);
     this.rowCountAlias = aliases.makeColumnAlias(name() + "_count");
-    this.shownCountAlias =
-        CubePermissions.hasRoundedCounts(metadata)
-            ? aliases.makeColumnAlias(name() + "_count_rounded")
-            : rowCountAlias;
     for (Field<?> key : metadata.getPrimaryKeyFields()) {
       rowKey.add(
           new CubeColumn(
@@ -99,39 +94,6 @@ final class CubeSelectedTable implements CubeSelected {
     labelKey.add(key);
   }
 
-  /** The dimensions by their path in the answer. A table with labels is one dimension. */
-  List<String> dimensionPaths() {
-    List<String> result = new ArrayList<>();
-    fields.forEach(
-        (name, field) -> {
-          if (field instanceof CubeSelectedDimension || isLabelled(field)) {
-            result.add(name);
-          }
-          if (field instanceof CubeSelectedTable linked) {
-            linked.dimensionPaths().forEach(path -> result.add(name + "." + path));
-          }
-        });
-    return result;
-  }
-
-  void removeDimension(String path) {
-    int dot = path.indexOf('.');
-    String name = dot < 0 ? path : path.substring(0, dot);
-    CubeSelected field = fields.get(name);
-    if (field instanceof CubeSelectedDimension) {
-      fields.remove(name);
-    } else if (field instanceof CubeSelectedTable linked) {
-      if (dot < 0) {
-        linked.removeLabels();
-      } else {
-        linked.removeDimension(path.substring(dot + 1));
-      }
-      if (linked.fields.isEmpty()) {
-        fields.remove(name);
-      }
-    }
-  }
-
   /** The names in the answer that lead to this table. */
   String path() {
     for (Map.Entry<String, CubeSelected> field : parent.fields.entrySet()) {
@@ -140,16 +102,6 @@ final class CubeSelectedTable implements CubeSelected {
       }
     }
     throw new IllegalStateException("Table '" + name() + "' is not selected");
-  }
-
-  private void removeLabels() {
-    labelKey.clear();
-    level = null;
-    fields.values().removeIf(CubeSelectedLabel.class::isInstance);
-  }
-
-  private static boolean isLabelled(CubeSelected field) {
-    return field instanceof CubeSelectedTable linked && !linked.labelKey.isEmpty();
   }
 
   Name alias() {
@@ -161,7 +113,48 @@ final class CubeSelectedTable implements CubeSelected {
   }
 
   CubeSelectedAggregate rowCount(CubeAggregateFunction function) {
-    return new CubeSelectedAggregate(rowCountAlias, function, null, shownCountAlias);
+    return new CubeSelectedAggregate(rowCountAlias, function, null, rowCountAlias);
+  }
+
+  boolean hasRowCount() {
+    return fields.values().stream()
+        .anyMatch(
+            field ->
+                field instanceof CubeSelectedAggregate aggregate
+                    && aggregate.function() != CubeAggregateFunction.EXISTS);
+  }
+
+  /** From here on, the user sees each count of this table rounded up to tens. */
+  void roundRowCounts() {
+    Name rounded = aliases.makeColumnAlias(name() + "_count_rounded");
+    fields.replaceAll(
+        (name, field) ->
+            field instanceof CubeSelectedAggregate aggregate
+                ? new CubeSelectedAggregate(rowCountAlias, aggregate.function(), null, rounded)
+                : field);
+  }
+
+  boolean hasNumbers() {
+    return fields.values().stream().anyMatch(CubeSelectedColumnAggregate.class::isInstance);
+  }
+
+  /**
+   * The tables that this one reads for its groups and its filter, itself first. An inherited column
+   * counts for the table that stores it, which can be in another schema.
+   */
+  List<TableMetadata> usedTables() {
+    List<TableMetadata> result = new ArrayList<>(List.of(metadata));
+    if (!isBase()) {
+      result.addAll(CubePermissions.linkTables(parentLinkColumn));
+    }
+    for (CubeSelected field : fields.values()) {
+      if (field instanceof CubeSelectedDimension dimension) {
+        result.add(
+            metadata.getColumnByNameIncludingSubclasses(dimension.sourceColumn()).getTable());
+      }
+    }
+    result.addAll(CubePermissions.filterTables(metadata, filter));
+    return result;
   }
 
   CubeColumn findOrAddNumberColumn(String column) {

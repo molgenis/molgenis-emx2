@@ -757,6 +757,8 @@ Field-level filters apply comparison operators directly to individual fields.
 }
 ```
 
+`between` includes both of its ends. `in_bin` takes a list of ranges as text, and leaves out the end of each range: `weight: { in_bin: ["1,100"] }` finds a weight of 1 and not a weight of 100. One end can be empty: `["100,"]`. It works on a number, date, datetime and period, and on an array of these when one element is in the range. A period counts in [whole years](#bins-and-ontology-levels).
+
 Object-level filters apply logical or comparison operators to the object as a whole, rather than to individual fields. 
 In this case, `not_equals` compares against the primary key (`name` for Pet).
 
@@ -770,6 +772,8 @@ In this case, `not_equals` compares against the primary key (`name` for Pet).
 
 ### Cube: count rows per group
 
+> **Beta.** The form of the query and of the answer will change in a later release. You will then have to change the queries of an app that uses `<table>_cube`.
+
 `<table>_cube` counts the rows of one table per group, live from the data. You can group by values in the linked tables, also behind lists of links, and each row counts once per group. Use it to count people when the groups sit in their records, samples or visits. `<table>_groupBy` counts joined rows, so a patient with two tumour samples counts twice there, and once in a cube.
 
 Terms:
@@ -779,7 +783,6 @@ Terms:
 - A **dimension** is a value you group by. It can be a column of the base table or of a linked table.
 - An **aggregate** is a number per group, on the base table or on a linked table: `_count`, `_sum`, `_avg`, `_min`, `_max`, `_exists` or `_range`.
 - A **group** is one combination of dimension values. A cube returns a list of groups.
-- A **subtotal** is a row that adds one or more dimensions together. You get subtotals when you select `_totalOver`.
 
 #### A first cube
 
@@ -807,7 +810,7 @@ Take four patients and their samples: P1 has a tumour and a normal sample, P2 ha
 
 - The `_count` of the base table counts distinct patients in the group. The `_count` under `samples` counts distinct samples.
 - `samples` is a list, and a list splits: each row of the list makes its own group. In one group a list holds one row, so the cube type shows `samples` as an object.
-- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Never add groups up. Select [`_totalOver`](#subtotals) to get the totals.
+- P1 counts under tumour and under normal, so the patient counts add up to 5, not 4. Each group is right on its own. Never add groups up. Ask for the [totals](#totals) with a cube of their own.
 - P4 has no samples and lands in the group `samples: null`. GraphQL leaves null fields out of the response, so that group arrives without the `samples` key. A patient with a sample that has no type is another group: `samples: { type: null }`.
 - A cube without dimensions returns one group: the total.
 
@@ -821,10 +824,10 @@ In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")
 | enum, enum_array, bool, bool_array | one group per value |
 | int, long, decimal, non_negative_int | through bins declared with `groupBreaks`. Without bins, one group per value, on the base table only |
 | date, datetime | per year, or through bins declared with `groupBreaks` |
-| string, text, email, hyperlink, auto_id, and their arrays | one group per value, on the base table only |
-| every other type | never |
+| period | through bins declared with `groupBreaks`, in whole years |
+| every other type, such as string, text, email, hyperlink, auto_id and file | never. A column that holds categories belongs in an ontology or an enum |
 
-An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
+An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin answers `{ name label }`, see [bins and ontology levels](#bins-and-ontology-levels).
 
 #### Aggregates
 
@@ -834,7 +837,7 @@ An aggregate belongs to the table it is on. A linked table that holds only aggre
 - `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
 - `_min { column }` and `_max { column }` give the lowest and the highest number of a column, with the same rules.
 - `_exists` is true when the group holds a row of the table.
-- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the roles **range** and **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, does not include its `to`.
+- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the roles **range** and **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, leaves out its end.
 
 ```graphql
 {
@@ -850,35 +853,37 @@ Counts are exact, and a cube leaves no group out. Only the roles **range** and *
 
 With [row-level security](use_permissions.md#row-level-security), a cube counts only the rows you may see. In a list, a record does not count either when the cube groups by a required link of that record and you may not see the linked row.
 
-#### Subtotals
+#### Totals
 
-Select `_totalOver` on the base table to get subtotals in the same answer. The cube then also returns a row for each combination of the other dimensions, and the overall total.
+A total is a cube with fewer dimensions. Put it beside the first cube in the same request, under its own alias:
 
 ```graphql
 {
-  Patients_cube {
+  perType: Patients_cube {
     _count
-    _totalOver
     samples { type { name } _count }
+  }
+  total: Patients_cube {
+    _count
+    samples { _count }
   }
 }
 ```
 
 ```json
-{ "Patients_cube": [
-  { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
-  { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
-  { "_count": 1 },
-  { "_count": 4, "_totalOver": ["samples.type"], "samples": { "_count": 5 } }
-]}
+{
+  "perType": [
+    { "_count": 1, "samples": { "type": { "name": "normal" }, "_count": 1 } },
+    { "_count": 3, "samples": { "type": { "name": "tumour" }, "_count": 4 } },
+    { "_count": 1 }
+  ],
+  "total": [
+    { "_count": 4, "samples": { "_count": 5 } }
+  ]
+}
 ```
 
-- `_totalOver` names the dimensions that a subtotal adds together, by their path in the answer. A group has no `_totalOver`.
-- A subtotal is the row that the same cube gives without those dimensions. P1 is in two groups and counts once in the total.
-- An empty dimension is missing, unless `_totalOver` names it. The third row above holds the patients without samples.
-- The groups come first, and the overall total is last. `orderby` orders the rows within the groups and within each combination.
-- A cube with `_totalOver` takes at most three dimensions, because each dimension doubles the number of combinations. It takes no `limit` or `offset`.
-- One query counts the groups and all subtotals, so they match, also when someone saves rows during the cube. A cube with subtotals takes longer than one without.
+P1 is in two groups and counts once in the total. For a table with rows, columns and all its totals, ask four cubes: with both dimensions, with only the first, with only the second, and with none. Give each cube the same filters. When someone saves rows between two cubes, a total may not match its groups. See [several slow cubes](#several-slow-cubes).
 
 #### Filters
 
@@ -910,7 +915,7 @@ A row of the base table without a matching record lands in the group without `re
 
 #### Order and paging
 
-Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` and the dimensions and labels that the query selects, nested as in the selection. It takes the names of the fields, also when the selection gives them an alias. `limit` and `offset` count groups. A cube with more than 250,000 groups, with the subtotals included, gives an error, because the server must hold all groups in memory. Use fewer dimensions, a higher `level`, a `filter` or a `limit`. The top 20 genes by number of patients:
+Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` and the dimensions and labels that the query selects, nested as in the selection. It takes the names of the fields, also when the selection gives them an alias. `limit` and `offset` count groups. A cube with more than 250,000 groups gives an error, because the server must hold all groups in memory. Use fewer dimensions, a higher `level`, a `filter` or a `limit`. The top 20 genes by number of patients:
 
 ```graphql
 {
@@ -927,13 +932,27 @@ An ontology's cube type also has `order`, so you can sort its terms in ontology 
 
 #### Bins and ontology levels
 
-A data modeller declares bins on a number or date column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
+A data modeller declares bins on a number, date or period column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
 
 - breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
 - breaks for a date: `2000-01-01,2010-01-01`;
-- a period for a date: `5 years`.
+- a period for a date: `5 years`;
+- breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days.
 
-A binned column keeps its name in the cube type and returns `{ from to }`. A cube then never groups by the exact value.
+A binned column keeps its name in the cube type and answers `{ name label }`. A cube then never groups by the exact value.
+
+- `name` is the start and the end of the bin with a comma between them: `18,65`. The bin includes its start and leaves out its end. An open end is empty: `,18` or `65,`.
+- `label` is a text to show: `18 ≤ x < 65`, `x < 18` or `x ≥ 65`. For a period it gives the years as numbers: `{ "name": "P18Y,P65Y", "label": "18 ≤ x < 65" }`.
+
+A date without `groupBreaks` has a bin for each year, with the year as its label: `{ "name": "2020-01-01,2021-01-01", "label": "2020" }`. `orderby` sorts bins by their start, not by the text of their name.
+
+To filter on a bin, give its `name` to `in_bin`, in any table query. So a click on a bar of a chart becomes a filter:
+
+```graphql
+{ Patients_cube(filter: { age: { in_bin: [",18", "65,"] } }) { _count } }
+```
+
+The filters in the table explorer read and write the same text in the URL: `age=18,65`, or `age=,18|65,` for two bins. There `age=18..65` stays the filter `between`. The URL holds a bin only for a column of the table itself, not for a column of a linked table.
 
 An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
 

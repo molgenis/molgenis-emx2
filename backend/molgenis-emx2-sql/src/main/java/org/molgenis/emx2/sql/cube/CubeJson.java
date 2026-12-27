@@ -11,7 +11,7 @@ import org.jooq.JSONB;
 import org.jooq.Record;
 import org.molgenis.emx2.MolgenisException;
 
-class CubeJson {
+final class CubeJson {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -39,8 +39,6 @@ class CubeJson {
       case CubeSelectedLabel label -> labelToJson(row.get(label.column().alias(), JSONB.class));
       case CubeSelectedAggregate aggregate -> aggregateToJson(aggregate, row);
       case CubeSelectedColumnAggregate numbers -> fieldsToJson(numbers.aggregatesByName(), row);
-      case CubeSelectedTotalOver totalOver ->
-          totalOver.dimensions().isEmpty() ? null : totalOver.dimensions();
     };
   }
 
@@ -60,7 +58,7 @@ class CubeJson {
       return row.get(dimension.column().alias());
     }
     Integer binNumber = row.get(dimension.column().alias(), Integer.class);
-    return binNumber == null ? null : dimension.breaks().toRange(binNumber);
+    return binNumber == null ? null : dimension.breaks().toNameAndLabel(binNumber);
   }
 
   private static Object labelToJson(JSONB label) {

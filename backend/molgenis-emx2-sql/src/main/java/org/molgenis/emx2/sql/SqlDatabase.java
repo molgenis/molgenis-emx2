@@ -159,12 +159,10 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setPassword(pass);
       dataSource.setMinimumIdle(CONNECTIONS_WITHOUT_CUBES);
       dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeSettings.maxConcurrentCubes());
-      // without createrole_self_grant, 'set role' to a new user fails
       dataSource.setConnectionInitSql(
           "DO $$ BEGIN IF current_setting('server_version_num')::int < 160000 THEN"
               + " RAISE EXCEPTION 'MOLGENIS needs PostgreSQL 18, this server runs PostgreSQL %',"
-              + " current_setting('server_version'); END IF; END $$;"
-              + " SET createrole_self_grant = 'set, inherit'");
+              + " current_setting('server_version'); END IF; END $$");
 
       source = dataSource;
     }

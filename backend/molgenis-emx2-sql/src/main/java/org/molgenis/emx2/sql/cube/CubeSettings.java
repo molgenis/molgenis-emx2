@@ -52,13 +52,16 @@ public final class CubeSettings {
   static void checkNotTooManyGroups(int groups) {
     if (groups > MAX_GROUPS) {
       throw new MolgenisException(
-          "This cube has more than %d groups, with the subtotals included. Use fewer dimensions, a higher level or a filter, or ask for the first groups with a limit"
+          "This cube has more than %d groups. Use fewer dimensions, a higher level or a filter, or ask for the first groups with a limit"
               .formatted(MAX_GROUPS));
     }
   }
 
   private static int setting(String name, int defaultValue) {
-    int value = (Integer) EnvironmentProperty.getParameter(name, defaultValue, ColumnType.INT);
+    Integer value = (Integer) EnvironmentProperty.getParameter(name, defaultValue, ColumnType.INT);
+    if (value == null) {
+      return defaultValue;
+    }
     if (value < 1) {
       throw new MolgenisException(name + " must be 1 or higher, not " + value);
     }

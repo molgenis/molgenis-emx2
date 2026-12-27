@@ -21,10 +21,14 @@ import org.molgenis.emx2.beaconv2.filter.FilterParser;
 import org.molgenis.emx2.beaconv2.filter.FilterParserFactory;
 import org.molgenis.emx2.beaconv2.requests.BeaconQuery;
 import org.molgenis.emx2.beaconv2.requests.BeaconRequestBody;
+import org.molgenis.emx2.graphql.GraphqlException;
 import org.molgenis.emx2.graphql.GraphqlExecutor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class QueryEntryType {
 
+  private static final Logger logger = LoggerFactory.getLogger(QueryEntryType.class);
   private static final int MAX_QUERY_DEPTH = 3;
 
   private final BeaconRequestBody request;
@@ -144,6 +148,33 @@ public class QueryEntryType {
     if (!hasPermissionForGranularity(table.getSchema(), table.getMetadata())) {
       return 0;
     }
+    try {
+      return queryPermittedTable(table, filterParser, resultSets);
+    } catch (PermissionDeniedException e) {
+      return skipSchema(table, e);
+    } catch (GraphqlException e) {
+      if (hasPermissionForAllTables(table.getSchema())) {
+        throw e;
+      }
+      return skipSchema(table, e);
+    }
+  }
+
+  private static int skipSchema(Table table, MolgenisException refusal) {
+    logger.warn(
+        "Beacon skips schema [{}], because the role of the user does not allow this query: {}",
+        table.getSchema().getName(),
+        refusal.getMessage());
+    return 0;
+  }
+
+  /** Then the role of the user is not the reason that GraphQL does not know a field or a filter. */
+  private boolean hasPermissionForAllTables(Schema schema) {
+    return schema.getMetadata().getTables().stream()
+        .allMatch(table -> hasPermissionForGranularity(schema, table));
+  }
+
+  private int queryPermittedTable(Table table, FilterParser filterParser, ArrayNode resultSets) {
     int numTotalResults = 0;
     ObjectNode resultSet = mapper.createObjectNode();
     resultSet.put("id", table.getSchema().getName());

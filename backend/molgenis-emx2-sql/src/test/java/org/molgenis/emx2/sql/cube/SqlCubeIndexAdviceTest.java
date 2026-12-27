@@ -176,14 +176,6 @@ class SqlCubeIndexAdviceTest {
   }
 
   @Test
-  void aCubeWithSubtotals_stopsAtItsTimeLimit() throws Exception {
-    long start = System.nanoTime();
-    String message = timeoutMessage(s(COUNT), s("samples", s("type")), s("_totalOver"));
-    assertTrue(message.contains("did not finish within 1 seconds"), message);
-    assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start) < 5);
-  }
-
-  @Test
   void aCubeInATransaction_leavesTheSettingsOfThatTransactionAlone() {
     database.tx(
         db -> {

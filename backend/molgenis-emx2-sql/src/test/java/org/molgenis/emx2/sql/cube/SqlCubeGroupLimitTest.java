@@ -67,13 +67,6 @@ class SqlCubeGroupLimitTest {
   }
 
   @Test
-  void aSubtotal_countsForTheMaximumToo() {
-    Query query = cube().select(s("_totalOver")).where(f("id", EQUALS, "P1"));
-    String message = assertThrows(MolgenisException.class, query::retrieveJSON).getMessage();
-    assertTrue(message.contains("more than 250000 groups"), message);
-  }
-
-  @Test
   void aLimit_givesTheFirstGroupsOfACubeWithTooManyGroups() {
     assertEquals(20, groupsIn(cube().limit(20).retrieveJSON()));
     Query aboveTheMaximum = cube().limit(300_000);

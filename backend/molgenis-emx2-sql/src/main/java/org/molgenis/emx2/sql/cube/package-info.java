@@ -24,8 +24,8 @@
  *   <li><b>Dimension</b>: a value to group by, {@code type}.
  *   <li><b>Break</b>: a value where a new group starts, as the column setting {@code groupBreaks}
  *       gives it, such as 18 and 65 for an age. A date without that setting has a break every year.
- *   <li><b>Bin</b>: the range between two breaks, such as 18 to 65. A number or date with breaks is
- *       a dimension with one group per bin.
+ *   <li><b>Bin</b>: the range between two breaks, such as 18 to 65. A number, date or period with
+ *       breaks is a dimension with one group per bin.
  *   <li><b>Label</b>: text of a linked row, {@code name}. The cube groups by the key of that row
  *       and joins the text to the finished groups.
  *   <li><b>Aggregate</b>: a number per group: {@code _count}, {@code _exists}, {@code _range},
@@ -38,7 +38,6 @@
  *   <li><b>Category</b>: one value of a dimension, {@code blood}.
  *   <li><b>Group</b>: one combination of categories, and one row of the answer. A row counts once
  *       in every group that it belongs to.
- *   <li><b>Subtotal</b>: a row that adds one or more dimensions together.
  * </ul>
  *
  * <p>Statement:
@@ -58,11 +57,9 @@
  * <ul>
  *   <li>{@link org.molgenis.emx2.sql.cube.Cube} runs the steps.
  *   <li>{@code CubeSelection} is what the user asks, checked against the model and the permissions.
- *       There is one for the groups, and one per subtotal.
  *   <li>{@code CubeRunner} waits for a place, and applies the settings and the time limit.
- *   <li>{@code CubeSqlBuilder} makes the one statement. For each selection, a {@code CubeSqlPlan}
- *       decides how to count, and a {@code CubeSqlSelectionBuilder} writes the SQL. They share the
- *       {@code CubeSqlFilteredRows}.
+ *   <li>{@code CubeSqlPlan} decides how to count, and {@code CubeSqlBuilder} writes the one
+ *       statement.
  *   <li>{@code CubeJson} turns the rows into JSON.
  * </ul>
  */

@@ -10,7 +10,6 @@ import static org.jooq.impl.DSL.table;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,8 +29,7 @@ import org.molgenis.emx2.sql.SqlTableMetadata;
 
 /**
  * The rows that pass the filters. A table with a filter also limits the lists below it: a CTE holds
- * its rows, and each list table reads only the rows that link to those rows. A subtotal reads the
- * same CTEs as the groups. It has its own {@code CubeSelectedTable} with the same alias.
+ * its rows, and each list table reads only the rows that link to those rows.
  */
 class CubeSqlFilteredRows {
 
@@ -82,10 +80,6 @@ class CubeSqlFilteredRows {
     return cteAliases.containsKey(list.parent().alias())
         ? table(cteAliases.get(list.parent().alias()))
         : tableWithInheritanceJoin(list.parentLinkColumn().getTable());
-  }
-
-  Collection<Name> cteAliases() {
-    return cteAliases.values();
   }
 
   List<CommonTableExpression<?>> ctes() {

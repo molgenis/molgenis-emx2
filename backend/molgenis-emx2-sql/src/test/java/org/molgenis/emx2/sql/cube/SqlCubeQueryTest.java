@@ -5,15 +5,24 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
+import static org.molgenis.emx2.ColumnType.AUTO_ID;
 import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.DATE;
+import static org.molgenis.emx2.ColumnType.EMAIL;
+import static org.molgenis.emx2.ColumnType.EMAIL_ARRAY;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
+import static org.molgenis.emx2.ColumnType.HYPERLINK;
+import static org.molgenis.emx2.ColumnType.HYPERLINK_ARRAY;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
+import static org.molgenis.emx2.ColumnType.STRING;
+import static org.molgenis.emx2.ColumnType.STRING_ARRAY;
+import static org.molgenis.emx2.ColumnType.TEXT;
+import static org.molgenis.emx2.ColumnType.TEXT_ARRAY;
 import static org.molgenis.emx2.Constants.MOLGENIS_CUBE_WORK_MEM_MB;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Row.row;
@@ -34,6 +43,7 @@ import java.util.function.UnaryOperator;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.FilterBean;
@@ -43,6 +53,7 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.Username;
@@ -651,15 +662,15 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void aFilterOnARefAtCount_needsViewerOnTheTargetTable() {
+  void aFilterOnARefAtCount_needsViewerOnTheTargetTable_exceptThroughItsEnum() {
     for (Filter filter :
         List.of(
-            f("friend", Operator.IS_NULL, false),
-            f("friend", f("region", Operator.EQUALS, "n")),
-            f("friend", f("code", Operator.EQUALS, "p1")))) {
+            f("friend", Operator.IS_NULL, false), f("friend", f("code", Operator.EQUALS, "p1")))) {
       assertTrue(thingsAs(COUNT_PEERS_USER, filter).contains("\"_count\":1"));
       assertTrue(thingsAs(COUNTER, filter).startsWith(REFUSED));
     }
+    Filter onAnEnum = f("friend", f("region", Operator.EQUALS, "n"));
+    assertTrue(thingsAs(COUNTER, onAnEnum).contains("\"_count\":1"));
   }
 
   @Test
@@ -723,14 +734,17 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void aLinkToATableAtCount_offersItsCountsAndNoLabelDimensionOrSum() {
+  void aLinkToATableAtCount_offersItsCountsAndEnums_andNoLabelOrSum() {
     for (String aggregate : List.of(COUNT, EXISTS_FIELD, "_range")) {
       String json =
           jsonAs(COUNT_THINGS_USER, OPS, "Things", q -> q.select(s("friend", s(aggregate))));
       assertFalse(json.startsWith(REFUSED), json);
     }
     assertCubeAndGroupBy(false, COUNT_THINGS_USER, s("friend", s("code")));
-    assertCubeAndGroupBy(false, COUNT_THINGS_USER, s("friend", s("region")));
+    SelectColumn anEnum = s("friend", s("region"));
+    assertEquals(
+        jsonAs(VIEWER_USER, OPS, "Things", q -> q.select(s(COUNT), anEnum)),
+        jsonAs(COUNT_THINGS_USER, OPS, "Things", q -> q.select(s(COUNT), anEnum)));
     String sum =
         jsonAs(
             COUNT_THINGS_USER,
@@ -761,6 +775,17 @@ class SqlCubeQueryTest {
       assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", query.retrieveJSON());
       System.setProperty(MOLGENIS_CUBE_WORK_MEM_MB, "0");
       assertThrows(MolgenisException.class, query::retrieveJSON);
+    } finally {
+      System.clearProperty(MOLGENIS_CUBE_WORK_MEM_MB);
+    }
+  }
+
+  @Test
+  void emptyEnvironmentSetting_countsAsNotSet() {
+    Query query = database.getSchema(SCHEMA_NAME).cube(PATIENTS).select(s(COUNT));
+    System.setProperty(MOLGENIS_CUBE_WORK_MEM_MB, "");
+    try {
+      assertEquals("{\"Patients_cube\":[{\"_count\":2}]}", query.retrieveJSON());
     } finally {
       System.clearProperty(MOLGENIS_CUBE_WORK_MEM_MB);
     }
@@ -813,13 +838,37 @@ class SqlCubeQueryTest {
   }
 
   @Test
-  void aTextOrANumberOfTheBaseTable_givesOneGroupPerValue() {
+  void aNumberOfTheBaseTable_givesOneGroupPerValue() {
     assertEquals(
         "{\"Patients_cube\":[{\"_count\":1,\"age\":3},{\"_count\":1,\"age\":4}]}",
         cubeJsonAs(VIEWER_USER, s(COUNT), s("age")));
-    assertEquals(
-        "{\"Patients_cube\":[{\"_count\":1,\"id\":\"P1\"},{\"_count\":1,\"id\":\"P2\"}]}",
-        cubeJsonAs(VIEWER_USER, s(COUNT), s("id")));
+  }
+
+  @Test
+  void aTextOfTheBaseTable_cannotBeADimension() {
+    List<ColumnType> texts =
+        List.of(
+            STRING,
+            STRING_ARRAY,
+            TEXT,
+            TEXT_ARRAY,
+            EMAIL,
+            EMAIL_ARRAY,
+            HYPERLINK,
+            HYPERLINK_ARRAY,
+            AUTO_ID);
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_text");
+    TableMetadata notes = table("Notes", column("id").setPkey());
+    texts.forEach(type -> notes.add(column(type.name()).setType(type)));
+    schema.create(notes);
+    for (ColumnType type : texts) {
+      Query cube = schema.cube("Notes").select(s(COUNT), s(type.name()));
+      MolgenisException exception =
+          assertThrows(MolgenisException.class, cube::retrieveJSON, type.name());
+      assertTrue(
+          exception.getMessage().contains("cannot be a dimension. Use an ontology or an enum"),
+          exception.getMessage());
+    }
   }
 
   @Test
