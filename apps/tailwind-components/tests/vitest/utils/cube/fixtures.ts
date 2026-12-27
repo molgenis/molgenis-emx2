@@ -28,7 +28,6 @@ export const columnsOf: Record<string, IColumn> = Object.fromEntries(
 );
 
 export const dimension = (...path: string[]): ICubeDimension => ({
-  rootTableId: "Collections",
   path,
 });
 

@@ -37,6 +37,7 @@ import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
 type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
 
 interface ICubePanelProps {
+  root: string;
   panel: ChartPanel;
   filter?: Record<string, unknown>;
   query: CubeQuery;
@@ -64,21 +65,20 @@ const { data, error, loading, log, run } = useCubeLoad<IPanelData>(
   () => props.query
 );
 
-const rootTableId = computed(() => props.panel.dimension.rootTableId);
 const chartKind = computed(() => chooseChart(props.columns, props.panel.order));
 const overlaps = computed(() => classifyPath(props.columns) === "overlap");
 const chartId = computed(() =>
   `cube-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 const title = computed(() =>
-  countTitle(rootTableId.value, [
+  countTitle(props.root, [
     props.columns.map((column) => column.label ?? column.id).join(" > "),
   ])
 );
 
 function load() {
   return run(async (ask) => {
-    const root = rootTableId.value;
+    const root = props.root;
     const plan = planAxis(
       {
         root,
@@ -105,7 +105,7 @@ watchCube(
     JSON.stringify([
       props.filter,
       props.columns.map((column) => column.id),
-      rootTableId.value,
+      props.root,
       props.panel.order,
     ]),
   () => offset.value,

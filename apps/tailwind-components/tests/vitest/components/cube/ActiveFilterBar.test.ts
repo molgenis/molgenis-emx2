@@ -21,7 +21,7 @@ const groups = [
 const mountBar = () => mount(ActiveFilterBar, { props: { groups } });
 
 describe("ActiveFilterBar", () => {
-  it("shows one chip per selection, grouped per root", () => {
+  it("shows one chip per selection, in the groups it is given", () => {
     const wrapper = mountBar();
     expect(wrapper.findAll("h3").map((h) => h.text())).toEqual([
       "Collections",

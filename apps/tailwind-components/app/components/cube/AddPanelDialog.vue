@@ -15,10 +15,9 @@ import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 type Kind = "chart" | "pivot";
 
 interface IAddPanelDialog {
-  rootTables: string[];
   paths: IDimensionPath[] | null;
   error?: string;
-  change?: { kind: Kind; rootTableId: string };
+  change?: { kind: Kind };
 }
 
 const props = defineProps<IAddPanelDialog>();
@@ -26,12 +25,11 @@ const props = defineProps<IAddPanelDialog>();
 const visible = defineModel<boolean>("visible", { default: false });
 
 const emit = defineEmits<{
-  pickRoot: [rootTableId: string];
+  retry: [];
   submit: [kind: Kind, dimensions: ICubeDimension[]];
 }>();
 
 const chosenKind = ref<string | undefined>(props.change?.kind);
-const root = ref<string>(props.change?.rootTableId ?? "");
 const picks = ref<IDimensionPath[]>([]);
 const searchTerm = ref("");
 const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton");
@@ -60,17 +58,10 @@ watch(
   (open) => {
     if (!open) return;
     chosenKind.value = props.change?.kind;
-    root.value = props.change?.rootTableId ?? "";
     picks.value = [];
-    if (root.value) emit("pickRoot", root.value);
   },
   { immediate: true }
 );
-
-watch(root, (next) => {
-  picks.value = [];
-  if (next && !props.change) emit("pickRoot", next);
-});
 
 watch(chosenKind, () => {
   picks.value = [];
@@ -79,10 +70,6 @@ watch(chosenKind, () => {
 const shown = computed(() =>
   matchingPaths(props.paths ?? [], searchTerm.value)
 );
-
-function setRoot(value: string | null | undefined) {
-  root.value = value ?? "";
-}
 
 async function pick(option: IDimensionPath | null | undefined) {
   if (!option) return;
@@ -97,12 +84,11 @@ function clearFrom(index: number) {
 }
 
 function submit() {
-  if (!kind.value || !root.value || picks.value.length === 0) return;
-  const rootTableId = root.value;
+  if (!kind.value || picks.value.length === 0) return;
   emit(
     "submit",
     kind.value,
-    picks.value.map(({ path }) => ({ rootTableId, path }))
+    picks.value.map(({ path }) => ({ path }))
   );
   visible.value = false;
 }
@@ -124,19 +110,7 @@ function submit() {
         />
       </fieldset>
 
-      <div v-if="kind && !change">
-        <label for="cube-panel-root" class="block font-bold mb-2"
-          >Root table</label
-        >
-        <InputListbox
-          id="cube-panel-root"
-          :options="rootTables"
-          :modelValue="root || null"
-          @update:modelValue="setRoot"
-        />
-      </div>
-
-      <section v-if="kind && root" aria-label="Dimensions">
+      <section v-if="kind" aria-label="Dimensions">
         <h3 class="font-bold mb-2">
           {{ kind === "chart" ? "Dimension" : "Dimensions" }}
         </h3>
@@ -169,7 +143,7 @@ function submit() {
               type="text"
               size="small"
               label="Try again"
-              @click="emit('pickRoot', root)"
+              @click="emit('retry')"
             />
           </div>
           <TextNoResultsMessage

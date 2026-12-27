@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type { ICubePanel } from "../../../types/cube";
+import type { CubePageState, ICubePanel } from "../../../types/cube";
 import Button from "../../components/Button.vue";
 import CubePage from "../../components/cube/CubePage.vue";
 import {
@@ -9,13 +9,13 @@ import {
   SAMPLE_ROOTS,
 } from "../../utils/cube/sampleCube";
 
-const panels = ref<ICubePanel[]>([]);
+const state = ref<CubePageState>({ root: null, panels: [] });
 
 const linked: ICubePanel[] = [
   {
     id: "p1",
     kind: "chart",
-    dimension: { rootTableId: "Collections", path: ["status"] },
+    dimension: { path: ["status"] },
     view: "chart",
     drill: [],
     order: "count",
@@ -24,40 +24,42 @@ const linked: ICubePanel[] = [
   {
     id: "p2",
     kind: "pivot",
-    rows: [
-      { rootTableId: "Collections", path: ["design"] },
-      { rootTableId: "Collections", path: ["subpopulations", "status"] },
-    ],
-    columns: { rootTableId: "Collections", path: ["countries"] },
+    rows: [{ path: ["design"] }, { path: ["subpopulations", "status"] }],
+    columns: { path: ["countries"] },
     order: "count",
     selected: { rows: [], columns: [] },
   },
 ];
 
+function start() {
+  state.value = { root: null, panels: [] };
+}
+
 function loadLinked() {
-  panels.value = structuredClone(linked);
+  state.value = { root: "Collections", panels: structuredClone(linked) };
 }
 
 const spec = `
 ## Features
-- The whole cube page with no backend. A small in-memory Collections table answers every query, so counts add up and a selection in one panel changes the others on the same root.
-- Add panel asks for the type, the root table and the dimensions. Collections and Subpopulations are the two roots. The dimension is a searchable list of paths such as Subpopulations › Countries.
-- A selection shows as a removable filter, grouped per root. The panels value is the one URL key.
+- The whole cube page with no backend. A small in-memory Collections table answers every query, so counts add up and a selection in one panel changes the others.
+- A select at the top picks the root table. Collections and Subpopulations are the two roots. The page holds one root. Changing it while panels exist asks for confirmation on the page, then clears the panels.
+- Add panel asks for the type and the dimensions. The dimension is a searchable list of paths such as Subpopulations › Countries.
+- A selection shows as a removable filter in one group. The root and panels are two URL keys.
 
 ## Props
 | Prop | Type | Default |
 |------|------|---------|
-| panels (v-model) | ICubePanel[] | [] |
+| v-model | { root: string or null, panels: ICubePanel[] } | |
 | query | (query, signal) => Promise | |
-| rootTables | string[] | |
+| rootTables | { id, label }[] | |
 | loadPaths | (rootTableId) => Promise of dimension paths, up to three tables deep | |
 
 ## Test Checklist
-- [ ] Add a chart of Status and a pivot table of Design by Countries on Collections
+- [ ] Pick Collections, add a chart of Status and a pivot table of Design by Countries
 - [ ] Select a slice, then check the other panel and the filter bar
 - [ ] Remove the filter chip, the selection clears
 - [ ] Change the dimension of a panel, its own selection drops
-- [ ] Add a panel on Subpopulations, it does not share the Collections filter
+- [ ] Pick Subpopulations: the page asks first, and Change root table clears the panels
 - [ ] Open Show query on a panel
 `;
 </script>
@@ -69,7 +71,7 @@ const spec = `
         type="secondary"
         size="small"
         label="Start empty"
-        @click="panels = []"
+        @click="start"
       />
       <Button
         type="secondary"
@@ -79,19 +81,19 @@ const spec = `
       />
     </div>
     <CubePage
-      v-model:panels="panels"
+      v-model="state"
       :query="sampleQuery"
       :rootTables="SAMPLE_ROOTS"
       :loadPaths="loadSamplePaths"
     />
     <details>
       <summary class="cursor-pointer text-record-label">
-        URL state, the panels key
+        URL state, the root and panels keys
       </summary>
       <pre
         data-url-state
         class="whitespace-pre-wrap break-all text-sm text-record-value"
-        >{{ JSON.stringify(panels) }}</pre
+        >{{ JSON.stringify(state) }}</pre
       >
     </details>
     <details>

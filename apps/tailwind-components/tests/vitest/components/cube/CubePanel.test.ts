@@ -90,6 +90,7 @@ function mountPanel(
 ) {
   const wrapper = mount(CubePanel, {
     props: {
+      root: "Collections",
       panel: chartPanel(),
       query,
       columns: [columnsOf[columnsKey]!],
@@ -366,6 +367,7 @@ describe("none on a path through a list", () => {
   it("is shown in the table with the reason in view, and has no button", async () => {
     const wrapper = mount(CubePanel, {
       props: {
+        root: "Collections",
         panel: nestedPanel({ view: "table" }),
         query,
         columns: nested(),
@@ -384,7 +386,12 @@ describe("none on a path through a list", () => {
 
   it("does not select when its bar is clicked", async () => {
     const wrapper = mount(CubePanel, {
-      props: { panel: nestedPanel(), query, columns: nested() },
+      props: {
+        root: "Collections",
+        panel: nestedPanel(),
+        query,
+        columns: nested(),
+      },
       attachTo: document.body,
     });
     mounted.push(wrapper);

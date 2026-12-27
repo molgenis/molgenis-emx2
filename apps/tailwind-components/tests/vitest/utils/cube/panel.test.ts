@@ -4,7 +4,7 @@ import { parsePanels } from "../../../../app/utils/cube/panel";
 const chart = {
   id: "p1",
   kind: "chart",
-  dimension: { rootTableId: "Collections", path: ["status"] },
+  dimension: { path: ["status"] },
   view: "chart",
   drill: [],
   order: "count",
@@ -13,11 +13,8 @@ const chart = {
 const pivot = {
   id: "p2",
   kind: "pivot",
-  rows: [
-    { rootTableId: "Collections", path: ["design"] },
-    { rootTableId: "Collections", path: ["subpopulations", "countries"] },
-  ],
-  columns: { rootTableId: "Collections", path: ["countries"] },
+  rows: [{ path: ["design"] }, { path: ["subpopulations", "countries"] }],
+  columns: { path: ["countries"] },
   order: "label",
   selected: { rows: [], columns: [null] },
 };
@@ -41,23 +38,6 @@ describe("parsePanels", () => {
         { ...pivot, order },
       ])
     ).toEqual([chart, { ...pivot, order: "count" }]);
-  });
-
-  it("opens a pivot from an older URL: one row dimension becomes one level, and expanded is dropped", () => {
-    const { rows: _, ...rest } = pivot;
-    const older = {
-      ...rest,
-      rows: { rootTableId: "Collections", path: ["design"] },
-      expanded: [
-        {
-          at: ["Longitudinal"],
-          by: { rootTableId: "Collections", path: ["subpopulations"] },
-        },
-      ],
-    };
-    expect(parsePanels([older])).toEqual([
-      { ...rest, rows: [{ rootTableId: "Collections", path: ["design"] }] },
-    ]);
   });
 
   it("accepts a pivot without a column dimension", () => {

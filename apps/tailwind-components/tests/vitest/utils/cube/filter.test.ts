@@ -12,12 +12,11 @@ const chart = (
   id: string,
   path: string[],
   selected: (string | null)[],
-  drill: string[] = [],
-  rootTableId = "Collections"
+  drill: string[] = []
 ): ICubePanel => ({
   id,
   kind: "chart",
-  dimension: { rootTableId, path },
+  dimension: { path },
   view: "chart",
   drill,
   order: "count",
@@ -197,14 +196,6 @@ describe("buildRootFilter", () => {
       chart("b", ["design"], ["Longitudinal"]),
     ];
     expect(buildRootFilter(panels, "a", resolve)).toEqual(longitudinal);
-  });
-
-  it("leaves out panels on another root", () => {
-    const panels = [
-      chart("a", ["status"], ["Active"], [], "Networks"),
-      chart("b", ["design"], []),
-    ];
-    expect(buildRootFilter(panels, "b", resolve)).toBeUndefined();
   });
 
   it("keeps one entry per panel when two panels select on the same list", () => {

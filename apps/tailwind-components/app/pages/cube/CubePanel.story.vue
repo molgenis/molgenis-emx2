@@ -91,7 +91,7 @@ async function failingQuery(): Promise<unknown> {
 const chart = (id: string, column: IColumn): ChartPanel => ({
   id,
   kind: "chart",
-  dimension: { rootTableId: "Collections", path: [column.id] },
+  dimension: { path: [column.id] },
   view: "chart",
   drill: [],
   order: "count",
@@ -125,11 +125,8 @@ const paths = await loadSamplePaths("Collections");
 const pivot = ref<PivotPanel>({
   id: "pivot",
   kind: "pivot",
-  rows: [
-    { rootTableId: "Collections", path: ["design"] },
-    { rootTableId: "Collections", path: ["subpopulations", "status"] },
-  ],
-  columns: { rootTableId: "Collections", path: ["countries"] },
+  rows: [{ path: ["design"] }, { path: ["subpopulations", "status"] }],
+  columns: { path: ["countries"] },
   order: "count",
   selected: { rows: [], columns: [] },
 });
@@ -150,6 +147,7 @@ const spec = `
 ## Props
 | Prop | Type | Default |
 |------|------|---------|
+| root | string | |
 | panel | ICubePanel of kind chart | |
 | filter | cube filter | none |
 | query | (query, signal) => Promise | |
@@ -172,24 +170,28 @@ const spec = `
   <div class="flex flex-col gap-4">
     <div class="grid gap-4 grid-cols-1">
       <CubePanel
+        root="Collections"
         :panel="pie"
         :query="cannedQuery"
         :columns="[status]"
         @update:panel="pie = $event"
       />
       <CubePanel
+        root="Collections"
         :panel="bars"
         :query="cannedQuery"
         :columns="[countries]"
         @update:panel="bars = $event"
       />
       <CubePanel
+        root="Collections"
         :panel="table"
         :query="cannedQuery"
         :columns="[status]"
         @update:panel="table = $event"
       />
       <CubePivotPanel
+        root="Collections"
         :panel="pivot"
         :query="sampleQuery"
         :resolve="resolve"
@@ -197,6 +199,7 @@ const spec = `
         @update:panel="pivot = $event"
       />
       <CubePanel
+        root="Collections"
         :panel="broken"
         :query="failingQuery"
         :columns="[status]"

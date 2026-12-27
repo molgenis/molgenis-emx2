@@ -39,6 +39,7 @@ import PivotTable from "./PivotTable.vue";
 type PivotPanel = Extract<ICubePanel, { kind: "pivot" }>;
 
 interface ICubePivotPanel {
+  root: string;
   panel: PivotPanel;
   filter?: CubeFilter;
   query: CubeQuery;
@@ -61,7 +62,6 @@ const { data, error, loading, log, run } = useCubeLoad<
 const panelId = computed(() =>
   `cube-pivot-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
-const rootTableId = computed(() => props.panel.rows[0].rootTableId);
 
 const title = ref("");
 const pages = ref<Record<string, number>>({});
@@ -85,14 +85,14 @@ function load() {
     const columns = props.panel.columns
       ? props.resolve(props.panel.columns)
       : undefined;
-    title.value = countTitle(rootTableId.value, [
+    title.value = countTitle(props.root, [
       ...levelLabels.value,
       ...(columns ? [labelOf(columns)] : []),
     ]);
     const loaded = await loadPivot(
       ask,
       {
-        root: rootTableId.value,
+        root: props.root,
         levels: props.panel.rows.map(props.resolve),
         columns,
         filter: props.filter,
@@ -114,6 +114,7 @@ watchCube(
   () =>
     JSON.stringify([
       props.filter,
+      props.root,
       props.panel.rows,
       props.panel.columns,
       props.panel.order,
@@ -362,7 +363,7 @@ function pick(target: HeaderTarget, path: string[]) {
       ? columns
       : undefined;
   if (isTaken(path, held)) return table.value?.focusHeader(target);
-  const dimension = { rootTableId: rootTableId.value, path };
+  const dimension = { path };
   if (target.kind === "level") {
     const change = rows.map((row, i) => (i === target.index ? dimension : row));
     setDimensions({ rows: change }, { rows: target.index === 0 }, target);

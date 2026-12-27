@@ -64,13 +64,14 @@ export function buildRootFilter(
   forPanelId: string,
   resolve: ResolveDimension
 ): CubeFilter | undefined {
-  const own = panels.find((panel) => panel.id === forPanelId);
-  if (!own) throw new Error(`No panel ${forPanelId}`);
-  const root = rootOf(own);
-  const perPanel = panels
-    .filter((panel) => panel.id !== forPanelId && rootOf(panel) === root)
-    .map((panel) => selectionFilter(panel, resolve));
-  return andFilters(...perPanel);
+  if (!panels.some((panel) => panel.id === forPanelId)) {
+    throw new Error(`No panel ${forPanelId}`);
+  }
+  return andFilters(
+    ...panels
+      .filter((panel) => panel.id !== forPanelId)
+      .map((panel) => selectionFilter(panel, resolve))
+  );
 }
 
 function leafFilter(leaf: ICubeColumn, id: string, drillTerm?: string) {
@@ -100,12 +101,6 @@ function termFilter(leaf: ICubeColumn, id: string) {
   return Object.fromEntries(
     leaf.keyIds.map((key, i) => [key, { equals: values[i] }])
   );
-}
-
-export function rootOf(panel: ICubePanel): string {
-  return panel.kind === "chart"
-    ? panel.dimension.rootTableId
-    : panel.rows[0].rootTableId;
 }
 
 function selectionFilter(

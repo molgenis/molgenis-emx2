@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { ICubeDimension, ICubePanel } from "../../../types/cube";
+import type {
+  CubePageState,
+  ICubeDimension,
+  ICubePanel,
+} from "../../../types/cube";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
   buildRootFilter,
-  rootOf,
   type ResolveDimension,
 } from "../../utils/cube/filter";
 import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
 import Button from "../Button.vue";
+import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import ActiveFilterBar from "./ActiveFilterBar.vue";
@@ -23,21 +27,28 @@ type Selected = (string | null)[];
 
 interface ICubePage {
   query: CubeQuery;
-  rootTables: string[];
+  rootTables: { id: string; label: string }[];
   loadPaths: (rootTableId: string) => Promise<IDimensionPath[]>;
 }
 
-type DialogState =
-  | { open: false }
-  | { open: true; panelId: string | null; rootTableId: string | null };
+type DialogState = { open: false } | { open: true; panelId: string | null };
 
 const props = defineProps<ICubePage>();
 
-const panels = defineModel<ICubePanel[]>("panels", { default: () => [] });
+const state = defineModel<CubePageState>({ required: true });
+const root = computed(() => state.value.root);
+const panels = computed({
+  get: () => state.value.panels,
+  set: (next: ICubePanel[]) => {
+    state.value = { ...state.value, panels: next };
+  },
+});
+const rootField = useTemplateRef<HTMLElement>("rootField");
+const confirmButton = useTemplateRef<{ $el: HTMLElement }>("confirmButton");
 
 const pathsByRoot = ref<Record<string, IDimensionPath[]>>({});
 const rootErrors = ref<Record<string, string>>({});
-const pending = ref(0);
+const pendingRoot = ref<string | null>(null);
 const dialog = ref<DialogState>({ open: false });
 
 const started = new Map<string, Promise<void>>();
@@ -67,29 +78,53 @@ function dimensionsOf(panel: ICubePanel): ICubeDimension[] {
     : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
 }
 
-async function prepare(panel: ICubePanel) {
-  pending.value++;
-  try {
-    await Promise.all(
-      dimensionsOf(panel).map(({ rootTableId }) => ensureRoot(rootTableId))
-    );
-  } finally {
-    pending.value--;
-  }
-}
+const rootPaths = computed(() =>
+  root.value ? pathsByRoot.value[root.value] ?? null : null
+);
+const rootError = computed(() =>
+  root.value ? rootErrors.value[root.value] : undefined
+);
+const unknownRoot = computed(
+  () =>
+    root.value !== null &&
+    props.rootTables.length > 0 &&
+    !props.rootTables.some((table) => table.id === root.value)
+);
+const loading = computed(
+  () =>
+    root.value !== null &&
+    !unknownRoot.value &&
+    rootPaths.value === null &&
+    !rootError.value
+);
+const rootOptions = computed(() =>
+  props.rootTables.map(({ id, label }) => ({ value: id, label }))
+);
+const rootOption = computed(
+  () => rootOptions.value.find((option) => option.value === root.value) ?? null
+);
+const rootLabel = computed(() => rootOption.value?.label ?? root.value ?? "");
 
 watch(
-  () => JSON.stringify(panels.value.flatMap(dimensionsOf)),
-  () => panels.value.forEach(prepare),
+  [root, unknownRoot],
+  ([next, unknown]) => {
+    if (next && !unknown) ensureRoot(next);
+  },
   { immediate: true }
 );
+
+watch(root, () => {
+  labels.value = {};
+});
+
+watch([root, () => panels.value.length === 0], () => {
+  pendingRoot.value = null;
+});
 
 function resolveColumns(dimension: ICubeDimension): IColumn[] | null {
   const value = dimension.path.join("/");
   return (
-    pathsByRoot.value[dimension.rootTableId]?.find(
-      (entry) => entry.value === value
-    )?.columns ?? null
+    rootPaths.value?.find((entry) => entry.value === value)?.columns ?? null
   );
 }
 
@@ -111,8 +146,8 @@ const filters = computed(() => {
   );
 });
 
-function labelOf({ rootTableId, path }: ICubeDimension): string {
-  const known = pathsByRoot.value[rootTableId] ?? [];
+function labelOf({ path }: ICubeDimension): string {
+  const known = rootPaths.value ?? [];
   return path
     .map((id, depth) => {
       const prefix = path.slice(0, depth + 1).join("/");
@@ -125,9 +160,9 @@ function labelOf({ rootTableId, path }: ICubeDimension): string {
 }
 
 function problemOf(panel: ICubePanel): string {
-  const root = rootOf(panel);
-  const error = rootErrors.value[root];
-  if (error) return `Could not load the table ${root}. ${error}`;
+  if (rootError.value) {
+    return `Could not load the table ${root.value}. ${rootError.value}`;
+  }
   const missing = dimensionsOf(panel).find(
     (dimension) => resolveColumns(dimension) === null
   );
@@ -187,17 +222,53 @@ function submit(kind: Kind, dimensions: ICubeDimension[]) {
 }
 
 function openDialog(panelId: string | null = null) {
-  const own = panels.value.find((panel) => panel.id === panelId);
-  dialog.value = {
-    open: true,
-    panelId,
-    rootTableId: own ? rootOf(own) : null,
-  };
+  dialog.value = { open: true, panelId };
 }
 
-function pickRoot(rootTableId: string) {
-  if (dialog.value.open) dialog.value.rootTableId = rootTableId;
-  ensureRoot(rootTableId);
+function focusRootSelect() {
+  rootField.value?.querySelector<HTMLElement>("#cube-page-root")?.focus();
+}
+
+async function requestRoot(option: { value: string } | null | undefined) {
+  const next = option?.value;
+  if (!next) return;
+  if (next === root.value) {
+    pendingRoot.value = null;
+    return;
+  }
+  if (panels.value.length === 0) {
+    state.value = { root: next, panels: [] };
+    return;
+  }
+  pendingRoot.value = next;
+  await nextTick();
+  confirmButton.value?.$el.focus();
+}
+
+function confirmRoot() {
+  const next = pendingRoot.value;
+  if (next !== null) state.value = { root: next, panels: [] };
+  pendingRoot.value = null;
+  nextTick(focusRootSelect);
+}
+
+function keepRoot() {
+  pendingRoot.value = null;
+  nextTick(focusRootSelect);
+}
+
+const pendingMessage = computed(() => {
+  const count = panels.value.length;
+  const target =
+    rootOptions.value.find((option) => option.value === pendingRoot.value)
+      ?.label ?? pendingRoot.value;
+  return `Changing the root table to ${target} removes ${count} ${
+    count === 1 ? "panel" : "panels"
+  } and their selections.`;
+});
+
+function retry() {
+  if (root.value) ensureRoot(root.value);
 }
 
 const dialogVisible = computed({
@@ -212,17 +283,7 @@ const dialogChange = computed(() => {
   const own = state.open
     ? panels.value.find((panel) => panel.id === state.panelId)
     : undefined;
-  return own ? { kind: own.kind, rootTableId: rootOf(own) } : undefined;
-});
-
-const dialogPaths = computed(() => {
-  const root = dialog.value.open ? dialog.value.rootTableId : null;
-  return root ? pathsByRoot.value[root] ?? null : null;
-});
-
-const dialogError = computed(() => {
-  const root = dialog.value.open ? dialog.value.rootTableId : null;
-  return root ? rootErrors.value[root] : undefined;
+  return own ? { kind: own.kind } : undefined;
 });
 
 interface ITarget {
@@ -278,24 +339,15 @@ function valueLabel(
 
 const activeFilters = computed(() => {
   const targets = new Map<string, ITarget>();
-  const groups = new Map<
-    string,
-    { id: string; label: string; filters: { key: string; label: string }[] }
-  >();
+  const filters: { key: string; label: string }[] = [];
   for (const panel of panels.value.filter(isReady)) {
-    const rootTableId = rootOf(panel);
     for (const { part, dimension, selected } of selectionsOf(panel)) {
       const columns = resolve(dimension);
       const dimensionLabel = columns.map((column) => column.label).join(" > ");
       for (const id of selected) {
         const key = JSON.stringify([panel.id, part, id]);
         targets.set(key, { panelId: panel.id, part, id });
-        const group = groups.get(rootTableId) ?? {
-          id: rootTableId,
-          label: rootTableId,
-          filters: [],
-        };
-        group.filters.push({
+        filters.push({
           key,
           label: `${dimensionLabel}: ${valueLabel(
             columns,
@@ -303,11 +355,17 @@ const activeFilters = computed(() => {
             labels.value[JSON.stringify([panel.id, part])]
           )}`,
         });
-        groups.set(rootTableId, group);
       }
     }
   }
-  return { groups: [...groups.values()], targets };
+  const id = root.value;
+  return {
+    groups:
+      id !== null && filters.length
+        ? [{ id, label: rootLabel.value, filters }]
+        : [],
+    targets,
+  };
 });
 
 function removeFilter(key: string) {
@@ -340,102 +398,161 @@ function titleOf(panel: ICubePanel): string {
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="flex items-center gap-4">
-      <Button label="Add panel" icon="plus" @click="openDialog()" />
+    <div class="flex flex-wrap items-end gap-4">
+      <div ref="rootField" class="min-w-64">
+        <label
+          for="cube-page-root"
+          class="block font-bold mb-2 text-record-value"
+          >Root table</label
+        >
+        <InputListbox
+          id="cube-page-root"
+          :options="rootOptions"
+          :modelValue="rootOption"
+          placeholder="Pick a root table"
+          @update:modelValue="requestRoot"
+        />
+      </div>
+      <Button
+        label="Add panel"
+        icon="plus"
+        :disabled="root === null || unknownRoot"
+        @click="openDialog()"
+      />
+    </div>
+
+    <Message v-if="unknownRoot" id="cube-root-unknown" invalid>
+      Table {{ root }} does not exist or has no counts. Pick another root table.
+    </Message>
+
+    <div
+      v-if="pendingRoot !== null"
+      id="cube-root-change"
+      role="group"
+      aria-labelledby="cube-root-change-question"
+      class="flex flex-wrap items-center gap-4"
+    >
+      <Message id="cube-root-change-message" class="mr-auto">
+        <span id="cube-root-change-question">{{ pendingMessage }}</span>
+      </Message>
+      <Button
+        ref="confirmButton"
+        type="secondary"
+        size="small"
+        label="Change root table"
+        @click="confirmRoot"
+      />
+      <Button
+        type="text"
+        size="small"
+        :label="`Keep ${rootLabel}`"
+        @click="keepRoot"
+      />
     </div>
 
     <ActiveFilterBar :groups="activeFilters.groups" @remove="removeFilter" />
 
     <TextNoResultsMessage
       v-if="panels.length === 0"
-      label="No panels yet. Add a chart or a pivot table to start."
+      :label="
+        root === null
+          ? 'Pick a root table to start.'
+          : 'No panels yet. Add a chart or a pivot table to start.'
+      "
     />
 
-    <template v-for="panel in panels" :key="panel.id">
-      <template v-if="isReady(panel)">
-        <CubePanel
-          v-if="panel.kind === 'chart'"
-          :panel="panel"
-          :filter="filters[panel.id]"
-          :query="query"
-          :columns="resolve(panel.dimension)"
-          @update:panel="replace"
-          @labels="setLabels(panel.id, 'chart', $event)"
-        >
-          <template #actions>
-            <Button
-              type="text"
-              size="small"
-              label="Change dimension"
-              @click="openDialog(panel.id)"
-            />
-            <Button
-              type="text"
-              size="small"
-              label="Remove panel"
-              @click="remove(panel.id)"
-            />
-          </template>
-        </CubePanel>
-        <CubePivotPanel
+    <template v-if="root !== null">
+      <template v-for="panel in panels" :key="panel.id">
+        <template v-if="isReady(panel)">
+          <CubePanel
+            v-if="panel.kind === 'chart'"
+            :root="root"
+            :panel="panel"
+            :filter="filters[panel.id]"
+            :query="query"
+            :columns="resolve(panel.dimension)"
+            @update:panel="replace"
+            @labels="setLabels(panel.id, 'chart', $event)"
+          >
+            <template #actions>
+              <Button
+                type="text"
+                size="small"
+                icon="edit"
+                iconOnly
+                label="Change dimension"
+                @click="openDialog(panel.id)"
+              />
+              <Button
+                type="text"
+                size="small"
+                label="Remove panel"
+                @click="remove(panel.id)"
+              />
+            </template>
+          </CubePanel>
+          <CubePivotPanel
+            v-else
+            :root="root"
+            :panel="panel"
+            :filter="filters[panel.id]"
+            :query="query"
+            :resolve="resolve"
+            :paths="rootPaths ?? []"
+            @update:panel="replace"
+            @labels="(part, found) => setLabels(panel.id, part, found)"
+          >
+            <template #actions>
+              <Button
+                type="text"
+                size="small"
+                label="Remove panel"
+                @click="remove(panel.id)"
+              />
+            </template>
+          </CubePivotPanel>
+        </template>
+        <section
           v-else
-          :panel="panel"
-          :filter="filters[panel.id]"
-          :query="query"
-          :resolve="resolve"
-          :paths="pathsByRoot[panel.rows[0].rootTableId] ?? []"
-          @update:panel="replace"
-          @labels="(part, found) => setLabels(panel.id, part, found)"
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 border border-theme rounded-3px p-4 bg-content text-record-value"
+          :aria-label="titleOf(panel)"
         >
-          <template #actions>
-            <Button
-              type="text"
-              size="small"
-              label="Remove panel"
-              @click="remove(panel.id)"
-            />
-          </template>
-        </CubePivotPanel>
+          <p v-if="loading" role="status" class="mr-auto">
+            Loading {{ titleOf(panel) }}
+          </p>
+          <Message
+            v-else
+            :id="`cube-panel-${panel.id}-problem`"
+            class="mr-auto"
+            invalid
+          >
+            {{ problemOf(panel) }}
+          </Message>
+          <Button
+            v-if="panel.kind === 'chart'"
+            type="text"
+            size="small"
+            icon="edit"
+            iconOnly
+            label="Change dimension"
+            @click="openDialog(panel.id)"
+          />
+          <Button
+            type="text"
+            size="small"
+            label="Remove panel"
+            @click="remove(panel.id)"
+          />
+        </section>
       </template>
-      <section
-        v-else
-        class="flex flex-wrap items-center gap-x-4 gap-y-1 border border-theme rounded-3px p-4 bg-content text-record-value"
-        :aria-label="titleOf(panel)"
-      >
-        <p v-if="pending > 0" role="status" class="mr-auto">
-          Loading {{ titleOf(panel) }}
-        </p>
-        <Message
-          v-else
-          :id="`cube-panel-${panel.id}-problem`"
-          class="mr-auto"
-          invalid
-        >
-          {{ problemOf(panel) }}
-        </Message>
-        <Button
-          v-if="panel.kind === 'chart'"
-          type="text"
-          size="small"
-          label="Change dimension"
-          @click="openDialog(panel.id)"
-        />
-        <Button
-          type="text"
-          size="small"
-          label="Remove panel"
-          @click="remove(panel.id)"
-        />
-      </section>
     </template>
 
     <AddPanelDialog
       v-model:visible="dialogVisible"
-      :rootTables="rootTables"
-      :paths="dialogPaths"
-      :error="dialogError"
+      :paths="rootPaths"
+      :error="rootError"
       :change="dialogChange"
-      @pickRoot="pickRoot"
+      @retry="retry"
       @submit="submit"
     />
   </div>

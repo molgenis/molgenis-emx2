@@ -28,7 +28,10 @@ type Filter = Record<string, unknown>;
 
 const NULL_KEY = "￿";
 
-export const SAMPLE_ROOTS = ["Collections", "Subpopulations"];
+export const SAMPLE_ROOTS = [
+  { id: "Collections", label: "Collections" },
+  { id: "Subpopulations", label: "Subpopulations" },
+];
 
 const spread = <T>(counts: [T, number][]): T[] =>
   counts.flatMap(([value, n]) => Array<T>(n).fill(value));

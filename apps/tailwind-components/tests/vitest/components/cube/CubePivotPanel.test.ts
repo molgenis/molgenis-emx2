@@ -172,7 +172,14 @@ async function pickLevel(
 
 function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
   const wrapper = mount(CubePivotPanel, {
-    props: { panel: pivotPanel(), query, resolve, paths, ...props },
+    props: {
+      root: "Collections",
+      panel: pivotPanel(),
+      query,
+      resolve,
+      paths,
+      ...props,
+    },
     attachTo: document.body,
   });
   mounted.push(wrapper);
@@ -246,6 +253,23 @@ describe("top level", () => {
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.text()).toContain("Total: 100");
+  });
+
+  it("loads again when the root changes", async () => {
+    const cube = fakeCube().query;
+    const asked: string[] = [];
+    const wrapper = mountPanel(async (text, signal) => {
+      asked.push(text);
+      return cube(text, signal);
+    });
+    await flushPromises();
+    asked.length = 0;
+    await wrapper.setProps({ root: "Subpopulations" });
+    await flushPromises();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((text) => text.includes("Subpopulations_cube"))).toBe(
+      true
+    );
   });
 
   it("selects a row and a column through the label menu", async () => {

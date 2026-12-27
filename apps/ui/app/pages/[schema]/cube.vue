@@ -9,8 +9,8 @@ import PageHeader from "../../../../tailwind-components/app/components/PageHeade
 import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
 import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
 import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/cube/dimensionNodes";
-import type { ICubePanel } from "../../../../tailwind-components/types/cube";
-import { decodePanels, encodePanels } from "../../util/cube";
+import type { CubePageState } from "../../../../tailwind-components/types/cube";
+import { decodeState, encodeState } from "../../util/cube";
 
 const route = useRoute();
 const router = useRouter();
@@ -18,16 +18,14 @@ const schema = String(route.params.schema);
 
 useHead({ title: `Cube - ${schema} - Molgenis` });
 
-const panels = computed<ICubePanel[]>({
-  get: () => decodePanels(route.query.panels),
+const state = computed<CubePageState>({
+  get: () => decodeState(route.query),
   set: (value) => {
-    router.replace({
-      query: { ...route.query, panels: encodePanels(value) },
-    });
+    router.replace({ query: encodeState(route.query, value) });
   },
 });
 
-const rootTables = ref<string[]>([]);
+const rootTables = ref<{ id: string; label: string }[]>([]);
 const error = ref<string | null>(null);
 
 onMounted(async () => {
@@ -35,7 +33,7 @@ onMounted(async () => {
     const metadata = await fetchMetadata(schema);
     rootTables.value = metadata.tables
       .filter((table) => table.tableType === "DATA")
-      .map((table) => table.id);
+      .map((table) => ({ id: table.id, label: table.label ?? table.id }));
   } catch (reason) {
     console.error(`Could not load the tables of ${schema}`, reason);
     error.value = `Could not load the tables of ${schema}.`;
@@ -54,7 +52,7 @@ const loadPaths = (rootTableId: string) =>
     <Message v-if="error" id="cube-page-error" invalid>{{ error }}</Message>
     <ClientOnly>
       <CubePage
-        v-model:panels="panels"
+        v-model="state"
         :query="query"
         :rootTables="rootTables"
         :loadPaths="loadPaths"

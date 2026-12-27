@@ -17,7 +17,6 @@ const isIds = (value: unknown): value is (string | null)[] =>
 
 const isDimension = (value: unknown): value is ICubeDimension =>
   isObject(value) &&
-  typeof value.rootTableId === "string" &&
   Array.isArray(value.path) &&
   value.path.length > 0 &&
   value.path.every((id) => typeof id === "string");
@@ -49,19 +48,10 @@ const withOffered = (entry: unknown): unknown =>
     ? { ...entry, order: "count" }
     : entry;
 
-function withLevels(entry: unknown): unknown {
-  if (!isObject(entry) || !isDimension(entry.rows)) return entry;
-  const { expanded: _, ...rest } = entry;
-  return { ...rest, rows: [entry.rows] };
-}
-
 export function parsePanels(raw: unknown[]): ICubePanel[] {
-  return raw
-    .map(withOffered)
-    .map(withLevels)
-    .filter((entry): entry is ICubePanel => {
-      if (isPanel(entry)) return true;
-      console.error("Dropped a cube panel that does not parse", entry);
-      return false;
-    });
+  return raw.map(withOffered).filter((entry): entry is ICubePanel => {
+    if (isPanel(entry)) return true;
+    console.error("Dropped a cube panel that does not parse", entry);
+    return false;
+  });
 }

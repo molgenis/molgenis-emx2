@@ -133,6 +133,7 @@ const mountChart = (path: string[], over: Partial<ChartPanel> = {}) =>
   track(
     mount(CubePanel, {
       props: {
+        root: "Collections",
         panel: chart(path, over),
         query: sampleQuery,
         columns: path.map((id) => columnsOf[id]!),
@@ -200,7 +201,13 @@ describe("sample page components", () => {
     };
     const wrapper = track(
       mount(CubePivotPanel, {
-        props: { panel, query: sampleQuery, resolve, paths },
+        props: {
+          root: "Collections",
+          panel,
+          query: sampleQuery,
+          resolve,
+          paths,
+        },
         attachTo: document.body,
       })
     );

@@ -1,5 +1,4 @@
 export interface ICubeDimension {
-  rootTableId: string;
   path: string[];
 }
 
@@ -32,3 +31,8 @@ export type ICubePanel =
       order: CubeOrder;
       selected: { rows: (string | null)[]; columns: (string | null)[] };
     };
+
+export interface CubePageState {
+  root: string | null;
+  panels: ICubePanel[];
+}
