@@ -8,22 +8,30 @@ import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.DATETIME;
 import static org.molgenis.emx2.ColumnType.DECIMAL;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.INT_ARRAY;
 import static org.molgenis.emx2.ColumnType.LONG;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.PERIOD;
 import static org.molgenis.emx2.ColumnType.PERIOD_ARRAY;
 import static org.molgenis.emx2.ColumnType.STRING;
+import static org.molgenis.emx2.FilterBean.f;
+import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
@@ -292,6 +300,56 @@ class CubeGroupBreaksTest {
     assertTrue(exception.getMessage().contains("level"));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"age", "weight", "big", "born", "seen", "stamp", "collected", "logged"})
+  void theNameOfABin_filtersOnTheRowsOfThatBin(String column) throws JsonProcessingException {
+    for (JsonNode group :
+        new ObjectMapper().readTree(cube(s(COUNT), s(column))).get("People_cube")) {
+      if (!group.get(column).isNull()) {
+        String bin = group.get(column).get(NAME).asText();
+        Query inBin = database.getSchema(SCHEMA_NAME).query(PEOPLE).where(f(column, IN_BIN, bin));
+        assertEquals(group.get(COUNT).asInt(), inBin.retrieveRows().size(), bin);
+      }
+    }
+  }
+
+  @Test
+  void severalBins_giveTheRowsOfEachBin_andAnArrayNeedsOneElement() {
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_inBin");
+    schema.create(
+        table(
+            PEOPLE,
+            column("id").setPkey(),
+            column("numbers").setType(INT_ARRAY),
+            column("until").setType(DATE)));
+    schema
+        .getTable(PEOPLE)
+        .insert(
+            row("id", "a", "numbers", "1,70", "until", "9999-12-31"),
+            row("id", "b", "numbers", "18"),
+            row("id", "c", "numbers", "65", "until", "2020-01-01"),
+            row("id", "d"));
+    assertEquals("a", idsInBin(schema, "numbers", ",18"));
+    assertEquals("b", idsInBin(schema, "numbers", "18,65"));
+    assertEquals("a,b", idsInBin(schema, "numbers", ",2", "18,19"));
+    assertEquals("a", idsInBin(schema, "until", "9999-01-01,+10000-01-01"));
+  }
+
+  private static String idsInBin(Schema schema, String column, Object... bins) {
+    return schema.query(PEOPLE).where(f(column, IN_BIN, bins)).retrieveRows().stream()
+        .map(row -> row.getString("id"))
+        .sorted()
+        .collect(Collectors.joining(","));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"18", "18,65,80", ",", "65,18", "18,18", "old,65", "18.5,65", "18..65"})
+  void aBinThatIsNoRange_isRefused(String bin) {
+    Query query = database.getSchema(SCHEMA_NAME).query(PEOPLE).where(f("age", IN_BIN, bin));
+    MolgenisException exception = assertThrows(MolgenisException.class, query::retrieveRows);
+    assertTrue(exception.getMessage().contains("such as '18,65'"), exception.getMessage());
+  }
+
   @Test
   void aPeriod_countsInWholeYears_withoutItsDays() {
     Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_period");
@@ -323,6 +381,10 @@ class CubeGroupBreaksTest {
             + "{\"_count\":1,\"ages\":{\"name\":\"P40Y,\",\"label\":\"x ≥ 40\"}},"
             + "{\"_count\":4,\"ages\":null}]}",
         schema.cube(PEOPLE).select(s(COUNT), s("ages")).retrieveJSON());
+    assertEquals("400 days", idsInBin(schema, "age", ",P1Y"));
+    assertEquals("12 months,almost 40", idsInBin(schema, "age", "P1Y,P40Y"));
+    assertEquals("almost 40", idsInBin(schema, "age", "P30Y,P40Y"));
+    assertEquals("400 days", idsInBin(schema, "ages", "P41Y,"));
     Query withoutBreaks = schema.cube(PEOPLE).select(s(COUNT), s("noBreaks"));
     MolgenisException exception =
         assertThrows(MolgenisException.class, withoutBreaks::retrieveJSON);

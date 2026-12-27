@@ -9,12 +9,14 @@ import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.INT;
+import static org.molgenis.emx2.ColumnType.PERIOD;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -85,6 +87,8 @@ class SqlCubePermissionsTest {
             column("age").setType(INT).setGroupBreaks("50"),
             column("born").setType(DATE),
             column("height").setType(INT),
+            column("diagnosed").setType(DATE).setGroupBreaks("5 years"),
+            column("ageAtDeath").setType(PERIOD).setGroupBreaks("P18Y", "P65Y"),
             column(SITE).setType(REF).setRefTable(SITES)),
         table(
             VISITS_TABLE,
@@ -526,6 +530,53 @@ class SqlCubePermissionsTest {
     assertFalse(cubeAs(VIEWER_ROLE, s("_exists"), s("height")).isEmpty());
     assertRefused(role, PATIENTS, s("_min", s("age")));
     assertRefused(role, PATIENTS, s("_max", s("age")));
+  }
+
+  @Test
+  void belowViewer_aFilterTakesOnlyBinsWithGroupBreaksAsEnds() {
+    for (String bin : List.of(",50", "50,")) {
+      UnaryOperator<Query> inBin = q -> q.select(s(COUNT)).where(f("age", IN_BIN, bin));
+      assertEquals(cubeAs(VIEWER_ROLE, inBin), cubeAs(COUNT_ROLE, inBin));
+    }
+    UnaryOperator<Query> longVisit =
+        q -> q.select(s(COUNT)).where(f(VISITS, f("minutes", IN_BIN, "30,")));
+    assertEquals("[{_count:1}]", cubeAs(COUNT_ROLE, longVisit));
+    assertEquals("[{_count:10}]", cubeAs(AGGREGATOR_ROLE, longVisit));
+    for (Filter filter :
+        List.of(
+            f("age", IN_BIN, "50,51"),
+            f("age", IN_BIN, ",50", "49,"),
+            f("age", Operator.BETWEEN, 50, null),
+            f("age", EQUALS, 50))) {
+      UnaryOperator<Query> count = q -> q.select(s(COUNT)).where(filter);
+      String refusal =
+          assertThrows(MolgenisException.class, () -> cubeAs(COUNT_ROLE, count)).getMessage();
+      assertTrue(refusal.contains("'age'") && refusal.contains("'groupBreaks' 50"), refusal);
+    }
+    assertFilterRefused(COUNT_ROLE, PATIENTS, f("height", IN_BIN, "50,"));
+    assertFilterRefused(COUNT_ROLE, PATIENTS, f("born", IN_BIN, "1980-01-01,1981-01-01"));
+    assertFilterRefused(COUNT_ROLE, VISITS_TABLE, f(VISITS, f("minutes", IN_BIN, "31,")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
+  void belowViewer_theEndsOfABinFitTheGroupBreaks_alsoForADateAndAPeriod(String role) {
+    for (Filter fits :
+        List.of(
+            f("age", IN_BIN, "50,", ",50"),
+            f("diagnosed", IN_BIN, "2000-01-01,2010-01-01", ",2005-01-01"),
+            f("ageAtDeath", IN_BIN, "P18Y,P65Y", "P65Y,"))) {
+      assertFalse(cubeAs(role, q -> q.select(s("_exists")).where(fits)).isEmpty());
+    }
+    for (Filter doesNotFit :
+        List.of(
+            f("age", IN_BIN, "50,51"),
+            f("diagnosed", IN_BIN, "2000-01-02,"),
+            f("diagnosed", IN_BIN, "2001-01-01,2005-01-01"),
+            f("ageAtDeath", IN_BIN, "P19Y,"),
+            f("ageAtDeath", IN_BIN, "P18Y,P64Y"))) {
+      assertRefused(role, PATIENTS, q -> q.select(s("_exists")).where(doesNotFit));
+    }
   }
 
   @ParameterizedTest

@@ -2,6 +2,7 @@ package org.molgenis.emx2.graphql;
 
 import static graphql.scalars.ExtendedScalars.GraphQLLong;
 import static org.molgenis.emx2.FilterBean.*;
+import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Operator.IS_NULL;
 import static org.molgenis.emx2.graphql.GraphqlApiMutationResult.Status.SUCCESS;
 import static org.molgenis.emx2.graphql.GraphqlApiMutationResult.typeForMutationResult;
@@ -538,10 +539,12 @@ public class GraphqlTableFieldFactory {
                   .name(operator.getName())
                   .type(Scalars.GraphQLBoolean));
         } else {
+          GraphQLScalarType valueType =
+              operator == IN_BIN ? Scalars.GraphQLString : graphQLTypeOf(column);
           builder.field(
               GraphQLInputObjectField.newInputObjectField()
                   .name(operator.getName())
-                  .type(GraphQLList.list(graphQLTypeOf(column))));
+                  .type(GraphQLList.list(valueType)));
         }
       }
       columnFilterInputTypes.put(type, builder.build());

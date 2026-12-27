@@ -757,6 +757,8 @@ Field-level filters apply comparison operators directly to individual fields.
 }
 ```
 
+`between` includes both of its ends. `in_bin` takes a list of ranges as text, and leaves out the end of each range: `weight: { in_bin: ["1,100"] }` finds a weight of 1 and not a weight of 100. One end can be empty: `["100,"]`. It works on a number, date, datetime and period, and on an array of these when one element is in the range. A period counts in [whole years](#bins-and-ontology-levels).
+
 Object-level filters apply logical or comparison operators to the object as a whole, rather than to individual fields. 
 In this case, `not_equals` compares against the primary key (`name` for Pet).
 
@@ -943,6 +945,14 @@ A binned column keeps its name in the cube type and answers `{ name label }`. A 
 - `label` is a text to show: `18 ≤ x < 65`, `x < 18` or `x ≥ 65`. For a period it gives the years as numbers: `{ "name": "P18Y,P65Y", "label": "18 ≤ x < 65" }`.
 
 A date without `groupBreaks` has a bin for each year, with the year as its label: `{ "name": "2020-01-01,2021-01-01", "label": "2020" }`. `orderby` sorts bins by their start, not by the text of their name.
+
+To filter on a bin, give its `name` to `in_bin`, in any table query. So a click on a bar of a chart becomes a filter:
+
+```graphql
+{ Patients_cube(filter: { age: { in_bin: [",18", "65,"] } }) { _count } }
+```
+
+The filters in the table explorer read and write the same text in the URL: `age=18,65`, or `age=,18|65,` for two bins. There `age=18..65` stays the filter `between`. The URL holds a bin only for a column of the table itself, not for a column of a linked table.
 
 An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
 

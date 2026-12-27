@@ -5,6 +5,7 @@ import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.SQLDataType.INTEGER;
 
+import java.util.Arrays;
 import org.jooq.Field;
 
 /** A bin before the first break, between each two breaks, and after the last one. */
@@ -19,6 +20,11 @@ final class CubeGroupBreaksByValue implements CubeGroupBreaks {
   @Override
   public Field<Integer> binNumber(Field<?> value) {
     return function("width_bucket", INTEGER, value, inline(breaks));
+  }
+
+  @Override
+  public boolean isBreak(Object value) {
+    return Arrays.asList(breaks).contains(value);
   }
 
   @Override

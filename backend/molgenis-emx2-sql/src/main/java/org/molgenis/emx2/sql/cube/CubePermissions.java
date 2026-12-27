@@ -3,7 +3,9 @@ package org.molgenis.emx2.sql.cube;
 import static org.molgenis.emx2.Constants.TEXT_SEARCH_COLUMN_NAME;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import org.molgenis.emx2.AggregateLevel;
 import org.molgenis.emx2.Column;
@@ -291,11 +293,31 @@ public final class CubePermissions {
       checkUsePermitted(column.getTable());
       if (column.isReference()) {
         checkViewPermitted(column.getRefTable());
-      } else if (!isEnumOrBoolean(column)) {
+      } else if (!isEnumOrBoolean(column) && !isFilterOnGroupBreaks(column, part)) {
         throw new PermissionDeniedException(
-            "Filter '%s' is refused. %s".formatted(column.getName(), refusal));
+            "Filter '%s' is refused. %s%s"
+                .formatted(column.getName(), refusal, adviceForBins(column)));
       }
     }
+  }
+
+  /** Such a filter shows no more than the bins that this user sees in a cube. */
+  private static boolean isFilterOnGroupBreaks(Column column, Filter part) {
+    if (part.getOperator() != Operator.IN_BIN || column.getGroupBreaks() == null) {
+      return false;
+    }
+    CubeGroupBreaks breaks = CubeGroupBreaks.of(column);
+    return Arrays.stream(part.getValues())
+        .map(name -> CubeBin.of(column, String.valueOf(name)))
+        .flatMap(bin -> Stream.of(bin.lowerBound(), bin.upperBound()))
+        .allMatch(bound -> bound == null || breaks.isBreak(bound));
+  }
+
+  private static String adviceForBins(Column column) {
+    return column.getGroupBreaks() == null
+        ? ""
+        : ", or 'in_bin' with ends that fit 'groupBreaks' "
+            + String.join(",", column.getGroupBreaks());
   }
 
   /** A user who may not view the ref itself may not use the key in it either. */

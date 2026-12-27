@@ -938,6 +938,20 @@ class TestGraphqlCube {
     assertTrue(isNothing(weights.at("/2/weight")));
   }
 
+  @Test
+  void inBin_takesTheNamesOfBins_inEveryTableQuery() throws IOException {
+    String heavy = "(filter:{weight:{in_bin:[\"60.5,\"]}})";
+    JsonNode result =
+        execute(
+            dimsGraphql,
+            "{Authors_cube%1$s{_count} Authors_agg%1$s{count} Authors%1$s{weight}}"
+                .formatted(heavy));
+    int count = result.at("/Authors_cube/0/_count").asInt();
+    assertEquals(1, count);
+    assertEquals(count, result.at("/Authors_agg/count").asInt());
+    assertEquals(count, result.get(AUTHORS).size());
+  }
+
   private static String fieldType(JsonNode fields, String name) {
     for (JsonNode field : fields) {
       if (name.equals(field.get(NAME).asText())) {

@@ -49,7 +49,8 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | Group a cube by any other column, such as a number without `groupBreaks`, or a date per year | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `filter` on `Pet_cube` by any other column | – | – | – | – | – | ✓ |
+| `filter` on `Pet_cube` with `in_bin`, with ends at the `groupBreaks` of the column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` on `Pet_cube` by any other column, or with another filter on a number, date or period | – | – | – | – | – | ✓ |
 | `search` argument, or `_search` in a filter, on `Pet_cube` | – | – | – | – | – | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
@@ -77,9 +78,12 @@ Notes:
 * In a cube, **exists** groups and filters as **count** does. It sees which groups exist, and no count.
 * A cube checks each table on its own, with your role in the schema of that table. The rules are the same for the
   table you count and for a linked table. With a role from **exists** to **count** on a table you can follow its links, group by its enums, booleans
-  and columns with `groupBreaks`, and filter on its enums and booleans. Any other column, such as a label, a number, a date per year, or a text in a filter, needs
+  and columns with `groupBreaks`, and filter on its enums and booleans, and with `in_bin` on its columns with `groupBreaks`. Any other column, such as a label, a number, a date per year, or a text in a filter, needs
   **viewer** on its own table. The tables on the path to it do not. For example, with **count** on `Order` and `Pet` and
   **viewer** on `Category`, you can count orders per name of the category of their pet.
+* `in_bin` below **viewer** takes only ends that are `groupBreaks` of the column, or an open end. With the breaks 18 and 65, `["18,65"]` and
+  `["65,"]` work. `["18,30"]` gives an error that names the breaks, and `between` does too.
+  With `5 years` on a date, an end is 1 January of a year that you can divide by 5, such as `2000-01-01,2010-01-01`.
 * A column that a table inherits also needs your role on the table that stores it. Such a label, number or date, or a text in a filter, needs **viewer** on both tables,
   because it shows which rows are in the table that inherits.
 * The weakest role decides how you see a count. It looks at the table that is counted, the path to it, and each table that a
@@ -87,11 +91,11 @@ Notes:
   on one of them, the cube refuses the count and names the table.
 * A sum, an average, a minimum or a maximum needs **viewer** on its own table and on each linked table on the path to it. It
   also needs **count** on the table you count and on each linked table that a group or a filter uses, because an exact sum per group can give away a rounded count.
-* A filter in a cube on a column of the table you count follows the rules above: below **viewer** it takes only enums, booleans and ontologies. A text search
+* A filter in a cube on a column of the table you count follows the rules above: below **viewer** it takes only enums, booleans, ontologies and the bins of `groupBreaks`. A text search
   needs **viewer** on the table it searches.
 * A filter through a link, such as `orders: { complete: { equals: true } }`, follows your role on the linked table, in every query:
   * Without at least **exists** on that table, you cannot filter through the link.
-  * With a role from **exists** to **count**, a cube and a query for rows take a filter on its enums, booleans and ontologies. Any other column, its key and a
+  * With a role from **exists** to **count**, a cube and a query for rows take a filter on its enums, booleans, ontologies and the bins of `groupBreaks`. Any other column, its key and a
     text search need **viewer** there.
   * A ref or ref_array stores the key of the linked row in its own table. With **viewer** on that table you can filter by this key without a role on the
     linked table.

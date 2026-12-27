@@ -33,6 +33,9 @@ public sealed interface CubeGroupBreaks
 
   Object upperBound(int binNumber);
 
+  /** Whether a bin starts at this value. The years of a period are an Integer. */
+  boolean isBreak(Object value);
+
   /** The name is what a filter on this bin takes. An open end is empty. */
   default Map<String, Object> toNameAndLabel(int binNumber) {
     Map<String, Object> result = new LinkedHashMap<>();
@@ -105,14 +108,36 @@ public sealed interface CubeGroupBreaks
 
   private static Object[] toBreaks(String[] groupBreaks, ColumnType type) {
     return switch (type.getBaseType()) {
-      case INT -> TypeUtils.toIntArray(groupBreaks);
-      case LONG -> TypeUtils.toLongArray(groupBreaks);
-      case DECIMAL -> TypeUtils.toDecimalArray(groupBreaks);
+      case INT, INT_ARRAY -> TypeUtils.toIntArray(groupBreaks);
+      case LONG, LONG_ARRAY -> TypeUtils.toLongArray(groupBreaks);
+      case DECIMAL, DECIMAL_ARRAY -> TypeUtils.toDecimalArray(groupBreaks);
       case DATE, DATE_ARRAY -> TypeUtils.toDateArray(groupBreaks);
       case DATETIME, DATETIME_ARRAY -> TypeUtils.toDateTimeArray(groupBreaks);
       case PERIOD, PERIOD_ARRAY -> toWholeYears(TypeUtils.toPeriodArray(groupBreaks));
       default -> throw new IllegalArgumentException("No bins for " + type);
     };
+  }
+
+  static Object toBreak(String text, ColumnType type) {
+    Object result = toBreaks(new String[] {text}, type)[0];
+    if (!isFinite(result)) {
+      throw new IllegalArgumentException("Not a finite value: " + text);
+    }
+    return result;
+  }
+
+  /** The value as a break of this type compares with it: a period in whole years. */
+  @SuppressWarnings("unchecked")
+  static Field<Object> comparableTo(Field<?> value, ColumnType type) {
+    Field<?> result = isPeriod(type) ? CubeGroupBreaksByWholeYears.wholeYears(value) : value;
+    return (Field<Object>) result;
+  }
+
+  static String exampleOfBin(ColumnType type) {
+    if (isPeriod(type)) {
+      return "P18Y,P65Y";
+    }
+    return isDate(type) ? "2000-01-01,2010-01-01" : "18,65";
   }
 
   private static Integer[] toWholeYears(Period[] periods) {
@@ -132,7 +157,7 @@ public sealed interface CubeGroupBreaks
   }
 
   @SuppressWarnings("unchecked")
-  private static boolean isAscending(Object lower, Object higher) {
+  static boolean isAscending(Object lower, Object higher) {
     return ((Comparable<Object>) lower).compareTo(higher) < 0;
   }
 

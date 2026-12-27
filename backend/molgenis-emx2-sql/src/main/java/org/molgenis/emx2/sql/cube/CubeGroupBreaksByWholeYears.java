@@ -20,7 +20,16 @@ final class CubeGroupBreaksByWholeYears implements CubeGroupBreaks {
 
   @Override
   public Field<Integer> binNumber(Field<?> value) {
-    return years.binNumber(extract(value, DatePart.YEAR).cast(INTEGER));
+    return years.binNumber(wholeYears(value));
+  }
+
+  static Field<Integer> wholeYears(Field<?> period) {
+    return extract(period, DatePart.YEAR).cast(INTEGER);
+  }
+
+  @Override
+  public boolean isBreak(Object value) {
+    return years.isBreak(value);
   }
 
   @Override
