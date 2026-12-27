@@ -98,7 +98,8 @@ write `manual` in `/etc/postgresql/18/main/start.conf` and `auto` in `/etc/postg
 
 **Docker compose and Helm.** The new `docker-compose.yml` and Helm chart run PostgreSQL 18, which cannot read the volume of version
 15 and does not start on it. Start with an empty volume, or first dump the old database and restore it as in steps 5 to 7. Make
-that dump with `pg_dumpall` from the image of version 18, not from the old container.
+that dump with `pg_dumpall` from the image of version 18, not from the old container. An older MOLGENIS image does not
+start on version 18, so run `docker compose pull` before you start the new `docker-compose.yml`.
 
 ## Delete all schemas tool
 
