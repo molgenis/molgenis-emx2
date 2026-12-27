@@ -400,7 +400,7 @@ describe("label order", () => {
 describe("years", () => {
   const year = (y: number, n: number): ICubeRow => ({
     _count: n,
-    startDate: { from: `${y}-01-01`, to: `${y}-12-31` },
+    startDate: { name: `${y}-01-01,${y + 1}-01-01`, label: `${y}` },
   });
   it("lists every year in the response, the null group as none, with no totals read", () => {
     const axis = read(["startDate"], 0, {

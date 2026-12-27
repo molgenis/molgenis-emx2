@@ -3,13 +3,7 @@ export interface ICubeDimension {
   path: string[];
 }
 
-export type CubeValue =
-  | string
-  | number
-  | boolean
-  | null
-  | ICubeRow
-  | { from: unknown; to: unknown };
+export type CubeValue = string | number | boolean | null | ICubeRow;
 
 export interface ICubeRow {
   _count?: number | null;

@@ -99,7 +99,7 @@ export function leafTail(leaf: ICubeColumn): string {
       if (leaf.keyIds) return keyTail(leaf.keyIds, leaf.hasName);
       return isOntology(leaf) ? "{name label}" : "{name}";
     case "date":
-      return "{from to}";
+      return "{name label}";
     case "bool":
     case "enum":
       return "";

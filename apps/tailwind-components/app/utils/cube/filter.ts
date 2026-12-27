@@ -86,7 +86,7 @@ function leafFilter(leaf: ICubeColumn, id: string, drillTerm?: string) {
     case "enum":
       return { equals: id };
     case "date":
-      return { between: yearBounds(leaf, id) };
+      return { in_bin: [id] };
     case "other":
       throw new Error(
         `Column ${leaf.id} of type ${leaf.columnType} cannot be selected as a cube group`
@@ -100,16 +100,6 @@ function termFilter(leaf: ICubeColumn, id: string) {
   return Object.fromEntries(
     leaf.keyIds.map((key, i) => [key, { equals: values[i] }])
   );
-}
-
-function yearBounds(leaf: IColumn, id: string): [string, string] {
-  if (!/^\d{4}$/.test(id)) {
-    throw new Error(`Column ${leaf.id}: ${id} is not a year`);
-  }
-  if (leaf.columnType.startsWith("DATETIME")) {
-    return [`${id}-01-01T00:00:00`, `${id}-12-31T23:59:59.999999`];
-  }
-  return [`${id}-01-01`, `${id}-12-31`];
 }
 
 export function rootOf(panel: ICubePanel): string {

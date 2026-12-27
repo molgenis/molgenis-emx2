@@ -674,7 +674,10 @@ describe("errors and cancelling", () => {
 describe("dates", () => {
   const year = (y: number, count: number): ICubeRow => ({
     _count: count,
-    collectionStartActual: { from: `${y}-01-01`, to: `${y}-12-31` },
+    collectionStartActual: {
+      name: `${y}-01-01,${y + 1}-01-01`,
+      label: `${y}`,
+    },
   });
   const datePanel = chartPanel({
     dimension: dimension("collectionStartActual"),
@@ -684,7 +687,7 @@ describe("dates", () => {
     const sent: string[] = [];
     const query: QueryFn = async (text) => {
       sent.push(text);
-      if (!text.includes("from to")) {
+      if (!text.includes("name label")) {
         return { Collections_cube: [{ _count: 30 }] };
       }
       return {
@@ -714,7 +717,7 @@ describe("dates", () => {
     expect(cube.sent.some((text) => text.includes("limit"))).toBe(false);
     await wrapper.find('g.rect-group[data-x="2002"] rect').trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
-      [{ ...datePanel, selected: ["2002"] }],
+      [{ ...datePanel, selected: ["2002-01-01,2003-01-01"] }],
     ]);
   });
 });

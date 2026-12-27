@@ -93,7 +93,7 @@ describe("buildCubeQuery", () => {
       "a date gives every year in value order, with no limit",
       ["collectionStartActual"],
       {},
-      "{Collections_cube{_count collectionStartActual{from to}}}",
+      "{Collections_cube{_count collectionStartActual{name label}}}",
     ],
   ];
   it.each(table)("%s", (_name, path, options, expected) => {

@@ -3,7 +3,6 @@ import {
   readDimensionValue,
   classifyPath,
   chooseChart,
-  rangeLabel,
   mapGroups,
 } from "../../../../app/utils/cube/dimension";
 import type { ICubeRow } from "../../../../types/cube";
@@ -102,23 +101,6 @@ describe("chooseChart", () => {
   });
 });
 
-describe("rangeLabel", () => {
-  const table: [string, { from: unknown; to: unknown }, string][] = [
-    ["a year", { from: "2001-01-01", to: "2002-01-01" }, "2001"],
-    [
-      "a datetime year",
-      { from: "2001-01-01T00:00:00", to: "2002-01-01T00:00:00" },
-      "2001",
-    ],
-    ["lowest bin", { from: null, to: 18 }, "<18"],
-    ["middle bin", { from: 18, to: 65 }, "18–65"],
-    ["highest bin", { from: 65, to: null }, "≥65"],
-  ];
-  it.each(table)("%s", (_name, range, expected) => {
-    expect(rangeLabel(range)).toBe(expected);
-  });
-});
-
 describe("mapGroups", () => {
   const table: [string, ICubeRow[], string[], unknown][] = [
     [
@@ -175,15 +157,18 @@ describe("mapGroups", () => {
       ],
     ],
     [
-      "years are labelled by their start year",
+      "a year shows the label from the server, and its id is the bin name",
       [
         {
           _count: 2,
-          collectionStartActual: { from: "2001-01-01", to: "2002-01-01" },
+          collectionStartActual: {
+            name: "2001-01-01,2002-01-01",
+            label: "2001",
+          },
         },
       ],
       ["collectionStartActual"],
-      [{ key: "2001", label: "2001", id: "2001", count: 2 }],
+      [{ key: "2001", label: "2001", id: "2001-01-01,2002-01-01", count: 2 }],
     ],
   ];
   it.each(table)("%s", (_name, rows, path, expected) => {

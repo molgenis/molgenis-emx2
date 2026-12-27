@@ -70,7 +70,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
       "a year level asks for no value test and no order",
       [axis(["design"], ["A"]), axis(["startDate"])],
       { order: "count" },
-      '{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count design{name label} startDate{from to}}}',
+      '{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count design{name label} startDate{name label}}}',
     ],
     [
       "an ungrouped level counts the roots with a value under each parent, with no node of its own",
@@ -149,10 +149,10 @@ describe("buildCellQuery", () => {
       '{Collections_cube(filter:{_or:[{organisation:{status:{name:{equals:"A"}}}},{_or:[{organisation:{_is_null:true}},{organisation:{status:{_is_null:true}}}]}]}){_count organisation{status{name label}}}}',
     ],
     [
-      "a year leaf selects its bounds",
-      [axis(["startDate"], ["2001"])],
+      "a year leaf selects its bin by name",
+      [axis(["startDate"], ["2001-01-01,2002-01-01"])],
       {},
-      '{Collections_cube(filter:{startDate:{between:["2001-01-01","2001-12-31"]}}){_count startDate{from to}}}',
+      '{Collections_cube(filter:{startDate:{in_bin:["2001-01-01,2002-01-01"]}}){_count startDate{name label}}}',
     ],
   ];
   it.each(table)("%s", (_name, axes, options, expected) => {

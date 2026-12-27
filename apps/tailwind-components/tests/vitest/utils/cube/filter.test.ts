@@ -103,22 +103,18 @@ describe("groupFilter", () => {
       },
     ],
     [
-      "a DATE year ends on 31 December",
+      "a DATE year selects its bin by name",
       ["collectionStartActual"],
-      "2001",
+      "2001-01-01,2002-01-01",
       undefined,
-      { collectionStartActual: { between: ["2001-01-01", "2001-12-31"] } },
+      { collectionStartActual: { in_bin: ["2001-01-01,2002-01-01"] } },
     ],
     [
-      "a DATETIME year ends on the last microsecond",
+      "a DATETIME year selects its bin by name",
       ["issued"],
-      "2001",
+      "2001-01-01T00:00:00,2002-01-01T00:00:00",
       undefined,
-      {
-        issued: {
-          between: ["2001-01-01T00:00:00", "2001-12-31T23:59:59.999999"],
-        },
-      },
+      { issued: { in_bin: ["2001-01-01T00:00:00,2002-01-01T00:00:00"] } },
     ],
     [
       "none on a date",
@@ -155,12 +151,6 @@ describe("groupFilter", () => {
 });
 
 describe("groupFilter refusals", () => {
-  it("throws for a year id that is not a year", () => {
-    expect(() =>
-      groupFilter(cols("collectionStartActual"), "2001-01-01")
-    ).toThrow(/year/);
-  });
-
   it("throws for a non-date range leaf", () => {
     expect(() =>
       groupFilter([{ id: "age", label: "age", columnType: "INT" }], "18–65")

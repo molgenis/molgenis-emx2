@@ -26,17 +26,6 @@ const LIST_TYPES = new Set<string>([
 ]);
 export const NONE_LABEL = "none";
 
-function isRange(
-  value: CubeValue | undefined
-): value is { from: unknown; to: unknown } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "from" in value &&
-    "to" in value
-  );
-}
-
 function isCubeRow(value: CubeValue | undefined): value is ICubeRow {
   return typeof value === "object" && value !== null;
 }
@@ -66,13 +55,6 @@ export function chooseChart(columns: IColumn[], order: CubeOrder): ChartKind {
     : "bars";
 }
 
-export function rangeLabel(range: { from: unknown; to: unknown }): string {
-  if (typeof range.from === "string") return range.from.slice(0, 4);
-  if (range.from == null) return `<${range.to}`;
-  if (range.to == null) return `≥${range.from}`;
-  return `${range.from}–${range.to}`;
-}
-
 function firstScalar(row: ICubeRow): CubeValue | undefined {
   const key = Object.keys(row).find(
     (field) => !field.startsWith("_") && typeof row[field] === "string"
@@ -90,10 +72,6 @@ function groupOf(value: CubeValue): { id: string | null; label: string } {
   }
   if (typeof value !== "object") {
     return { id: String(value), label: String(value) };
-  }
-  if (isRange(value)) {
-    const label = rangeLabel(value);
-    return { id: label, label };
   }
   const named = value.label ?? value.name;
   const keys = Object.keys(value)
