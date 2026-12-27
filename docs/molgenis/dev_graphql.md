@@ -822,8 +822,7 @@ In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")
 | enum, enum_array, bool, bool_array | one group per value |
 | int, long, decimal, non_negative_int | through bins declared with `groupBreaks`. Without bins, one group per value, on the base table only |
 | date, datetime | per year, or through bins declared with `groupBreaks` |
-| string, text, email, hyperlink, auto_id, and their arrays | one group per value, on the base table only |
-| every other type | never |
+| every other type, such as string, text, email, hyperlink, auto_id and file | never. A column that holds categories belongs in an ontology or an enum |
 
 An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
 

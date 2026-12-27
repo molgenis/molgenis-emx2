@@ -239,17 +239,26 @@ class CubeSelection {
     if (select.getLevel() != null) {
       checkLevel(column, select.getLevel());
     }
-    checkSelectPermitted(table.metadata(), table.isBase(), column);
-    return switch (CubeFieldType.of(table.metadata(), table.isBase(), column)) {
+    CubeFieldType type = CubeFieldType.of(table.metadata(), table.isBase(), column);
+    if (type != CubeFieldType.NONE) {
+      checkSelectPermitted(table.metadata(), table.isBase(), column);
+    }
+    return switch (type) {
       case LINK ->
           createSelectedTable(table, column, column.getRefTable(), select, select.getFilter());
       case VALUE, BIN -> createSelectedDimension(table, column);
       case LABEL -> createSelectedLabel(table, column);
-      case NONE -> {
-        String advice = column.getColumnType().isNumericType() ? " without 'groupBreaks'" : "";
-        throw new MolgenisException(describe(column) + " cannot be a dimension" + advice);
-      }
+      case NONE ->
+          throw new MolgenisException(
+              describe(column) + " cannot be a dimension" + adviceForDimension(column));
     };
+  }
+
+  private static String adviceForDimension(Column column) {
+    if (column.getColumnType().isStringyType()) {
+      return ". Use an ontology or an enum";
+    }
+    return column.getColumnType().isNumericType() ? " without 'groupBreaks'" : "";
   }
 
   private CubeSelectedLabel createSelectedLabel(CubeSelectedTable table, Column column) {

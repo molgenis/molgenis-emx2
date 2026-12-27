@@ -823,13 +823,8 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aText_groupsAtTheBaseTable_andIsALabelOfALinkedRow() throws IOException {
-    assertEquals(
-        2,
-        execute(dimsGraphql, "{Countries_cube{_count name}}")
-            .at("/Countries_cube/0/_count")
-            .asInt());
-    assertCubeAndGroupByAgree(AUTHORS, "id");
+  void aText_isNoFieldOfTheBaseTable_andALabelOfALinkedRow() throws IOException {
+    assertFalse(dimensionFields(dimsGraphql, "Countries_cube").contains(NAME));
     assertCubeAndGroupByAgree(AUTHORS, "age");
     JsonNode labelled =
         execute(dimsGraphql, "{Authors_cube{_count country{name}}}").get(AUTHORS_CUBE);
@@ -1576,14 +1571,14 @@ class TestGraphqlCube {
         graphql -> {
           List<String> fields = fieldNames(graphql, ANIMALS_CUBE);
           assertTrue(fields.containsAll(List.of(EXISTS, RANGE, COUNT)), fields.toString());
-          for (String number : List.of(SUM, AVG, "_min", "_max", "weight", "nickname")) {
+          for (String number : List.of(SUM, AVG, "_min", "_max", "weight")) {
             assertFalse(fields.contains(number), number);
           }
         });
   }
 
   @Test
-  void viewerRole_getsMinimumsAndMaximums_andGroupsByATextAndANumber() throws IOException {
+  void viewerRole_getsMinimumsAndMaximums_andGroupsByANumber() throws IOException {
     asUser(
         USER_VIEWER,
         graphql -> {
@@ -1596,7 +1591,7 @@ class TestGraphqlCube {
                 total.at("/Animals_agg/" + function), total.at("/Animals_cube/0/_" + function));
           }
           assertCubeAndGroupBy(graphql, true, "weight");
-          assertCubeAndGroupBy(graphql, true, "nickname");
+          assertFalse(fieldNames(graphql, ANIMALS_CUBE).contains("nickname"));
         });
   }
 

@@ -36,10 +36,10 @@ public enum CubeFieldType {
     if (column.getGroupBreaks() != null && !isLinkedOntology) {
       return BIN;
     }
-    if (isBase && (type.isStringyType() || type.isNumericType())) {
+    if (isBase && type.isNumericType()) {
       return VALUE;
     }
-    if (type.isStringyType() || isLinkedOntology) {
+    if (!isBase && (type.isStringyType() || isLinkedOntology)) {
       return LABEL;
     }
     return CubeGroupBreaks.hasBreaks(column) ? BIN : NONE;

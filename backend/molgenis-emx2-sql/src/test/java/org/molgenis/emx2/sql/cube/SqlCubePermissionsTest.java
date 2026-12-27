@@ -388,9 +388,7 @@ class SqlCubePermissionsTest {
       assertCube("[{_count:10}]", staff.cube("Staff").select(s(COUNT)).where(f(SEX, EQUALS, "f")));
       assertCube(
           "[{_count:10,town:{name:T}}]", staff.cube("Staff").select(s(COUNT), s("town", s(NAME))));
-      assertCube(
-          "[{name:T,staff:{_count:10}}]",
-          people.cube("Towns").select(s(NAME), s("staff", s(COUNT))));
+      assertCube("[{staff:{_count:10}}]", people.cube("Towns").select(s("staff", s(COUNT))));
       assertCube(
           "[{_count:10}]",
           people.cube("Towns").select(s(COUNT)).where(f("staff", Operator.IS_NULL, false)));
@@ -398,13 +396,13 @@ class SqlCubePermissionsTest {
       database.setActiveUser(user(VIEWER_ROLE));
       Schema staffAtCount = database.getSchema(childName);
       assertCube("[{_count:1,sex:f}]", staffAtCount.cube("Staff").select(s(COUNT), s(SEX)));
-      for (Query whoIsStaff :
+      for (Query needsViewer :
           List.of(
-              staffAtCount.cube("Staff").select(s("_exists"), s(ID)),
+              staffAtCount.cube("Staff").select(s("_exists"), s("age")),
               staffAtCount.cube("Staff").select(s("_sum", s("age"))),
               staffAtCount.cube("Staff").select(s(COUNT)).where(f(ID, EQUALS, "s1")))) {
         String refusal =
-            assertThrows(MolgenisException.class, whoIsStaff::retrieveJSON).getMessage();
+            assertThrows(MolgenisException.class, needsViewer::retrieveJSON).getMessage();
         assertTrue(refusal.contains("'Staff'"), refusal);
       }
     } finally {
@@ -523,13 +521,21 @@ class SqlCubePermissionsTest {
 
   @ParameterizedTest
   @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
-  void aTextANumberAMinimumAndAMaximum_needViewer(String role) {
-    for (SelectColumn column : List.of(s(ID), s("height"))) {
-      assertRefused(role, PATIENTS, s("_exists"), column);
-      assertFalse(cubeAs(VIEWER_ROLE, s("_exists"), column).isEmpty());
-    }
+  void aNumberAMinimumAndAMaximum_needViewer(String role) {
+    assertRefused(role, PATIENTS, s("_exists"), s("height"));
+    assertFalse(cubeAs(VIEWER_ROLE, s("_exists"), s("height")).isEmpty());
     assertRefused(role, PATIENTS, s("_min", s("age")));
     assertRefused(role, PATIENTS, s("_max", s("age")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {VIEWER_ROLE, COUNT_ROLE, EXISTS_ROLE})
+  void aText_isNoDimension_andTheErrorDoesNotAskForViewer(String role) {
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, () -> cubeAs(role, s("_exists"), s(ID)));
+    assertTrue(
+        exception.getMessage().contains("cannot be a dimension. Use an ontology or an enum"),
+        exception.getMessage());
   }
 
   @Test
