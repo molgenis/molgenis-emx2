@@ -179,8 +179,7 @@ describe("cells", () => {
         },
       ],
       [rows, sub],
-      cols("countries"),
-      []
+      cols("countries")
     );
     expect([...read.keys()]).toEqual([
       JSON.stringify(["A"]),

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { useElementSize } from "@vueuse/core";
+import {
+  computed,
+  onMounted,
+  onUpdated,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubePanel } from "../../../types/cube";
 import {
@@ -33,6 +41,7 @@ import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
+import ChartLegend from "../viz/ChartLegend/ChartLegend.vue";
 
 type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
 
@@ -63,6 +72,49 @@ const cache: PageCache = new Map();
 const offset = ref(0);
 const { data, error, loading, log, run } = useCubeLoad<IPanelData>(
   () => props.query
+);
+
+const chartArea = useTemplateRef<HTMLElement>("chartArea");
+const chartBox = useTemplateRef<HTMLElement>("chartBox");
+const pieRoot = ref<HTMLElement | null>(null);
+const { width: areaWidth, height: areaHeight } = useElementSize(chartArea);
+const pieSlot = useTemplateRef<HTMLElement>("pieSlot");
+const { width: pieSlotWidth } = useElementSize(pieSlot);
+const { height: pieRootHeight } = useElementSize(pieRoot);
+const MIN_PIE_HEIGHT = 100;
+const PIE_MARGIN = 10;
+const LABEL_CHAR_WIDTH = 9;
+const overhead = ref<number | null>(null);
+const legendBeside = computed(
+  () => areaHeight.value > 0 && areaWidth.value > areaHeight.value * 1.5
+);
+
+const findPieRoot = () => {
+  pieRoot.value =
+    chartBox.value?.querySelector<HTMLElement>("[data-pie-root]") ?? null;
+};
+onMounted(findPieRoot);
+onUpdated(findPieRoot);
+
+watch(pieRootHeight, (drawn) => {
+  if (drawn > 0) overhead.value = drawn - pieHeight.value;
+});
+
+const labelRoom = computed(
+  () =>
+    String(Math.max(0, ...Object.values(pieData.value))).length *
+      LABEL_CHAR_WIDTH +
+    LABEL_CHAR_WIDTH
+);
+
+const pieHeight = computed(() => {
+  if (overhead.value === null || areaHeight.value <= 0) return 320;
+  const widthCap = pieSlotWidth.value - 2 * (labelRoom.value - PIE_MARGIN);
+  const fit = Math.min(areaHeight.value - overhead.value, widthCap);
+  return Math.max(MIN_PIE_HEIGHT, Math.round(fit));
+});
+const barsHeight = computed(() =>
+  Math.max(160, 36 * barData.value.length + 70, areaHeight.value)
 );
 
 const chartKind = computed(() => chooseChart(props.columns, props.panel.order));
@@ -207,12 +259,17 @@ function share(group: IAxisGroup): string {
 
 <template>
   <section
-    class="border border-theme rounded-3px p-4 bg-content text-record-value"
+    class="flex flex-col h-full border border-theme rounded-3px p-3 bg-content text-record-value"
     :aria-label="title"
     :aria-busy="loading"
   >
-    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2">
-      <h3 class="text-record-heading font-bold mr-auto">{{ title }}</h3>
+    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 shrink-0">
+      <h3
+        class="text-record-heading font-bold min-w-32 flex-1 truncate"
+        :title="title"
+      >
+        {{ title }}
+      </h3>
       <CubeOrderSelect
         v-if="data && chartKind !== 'valueBars'"
         :id="`${chartId}-order`"
@@ -229,115 +286,156 @@ function share(group: IAxisGroup): string {
       <slot name="actions" />
     </header>
 
-    <div v-if="error" role="alert">
-      <Message :id="`${chartId}-error`" invalid>{{ error }}</Message>
-      <Button type="text" size="small" label="Try again" @click="load()" />
-    </div>
+    <div
+      class="min-h-0 flex-1 flex flex-col overflow-auto"
+      role="region"
+      tabindex="0"
+      :aria-label="`${title}, content`"
+    >
+      <div v-if="error" role="alert">
+        <Message :id="`${chartId}-error`" invalid>{{ error }}</Message>
+        <Button type="text" size="small" label="Try again" @click="load()" />
+      </div>
 
-    <template v-else-if="data">
-      <p class="mb-2">Total: {{ data.total }}</p>
-      <p v-if="data.axis.whole !== null" class="mb-2">
-        Within the other {{ data.axis.whole }} of {{ data.total }}
-      </p>
-      <p v-if="overlaps" class="mb-2 text-sm">
-        A record can be in more than one group, so the shares can add up to more
-        than 100%.
-      </p>
-      <p v-if="selectedLabels.length" class="mb-2">
-        Selected: {{ selectedLabels.join(", ") }}
-      </p>
+      <template v-else-if="data">
+        <p class="mb-2">Total: {{ data.total }}</p>
+        <p v-if="data.axis.whole !== null" class="mb-2">
+          Within the other {{ data.axis.whole }} of {{ data.total }}
+        </p>
+        <p v-if="overlaps" class="mb-2 text-sm">
+          A record can be in more than one group, so the shares can add up to
+          more than 100%.
+        </p>
+        <p v-if="selectedLabels.length" class="mb-2">
+          Selected: {{ selectedLabels.join(", ") }}
+        </p>
 
-      <Table v-if="panel.view === 'table'">
-        <template #head>
-          <TableHeadRow>
-            <TableHead scope="col">Group</TableHead>
-            <TableHead scope="col">Count</TableHead>
-            <TableHead scope="col">Share</TableHead>
-          </TableHeadRow>
-        </template>
-        <template #body>
-          <TableRow v-for="group in groups" :key="group.key" disabled>
-            <TableCell>
-              <Button
-                v-if="group.kind === 'rest' || canSelect(group)"
-                type="text"
-                size="tiny"
-                :label="group.label"
-                :aria-pressed="
-                  group.kind === 'rest' ? undefined : isSelected(group)
-                "
-                @click="pick(group.key)"
-              />
-              <span v-else class="font-normal text-table-row">
-                {{ group.label }}
-                <span v-if="hintOf(group)" class="block text-sm">{{
-                  hintOf(group)
-                }}</span>
-              </span>
-            </TableCell>
-            <TableCell>{{ group.count }}</TableCell>
-            <TableCell>{{ share(group) }}</TableCell>
-          </TableRow>
-        </template>
-      </Table>
+        <Table v-if="panel.view === 'table'">
+          <template #head>
+            <TableHeadRow>
+              <TableHead scope="col">Group</TableHead>
+              <TableHead scope="col">Count</TableHead>
+              <TableHead scope="col">Share</TableHead>
+            </TableHeadRow>
+          </template>
+          <template #body>
+            <TableRow v-for="group in groups" :key="group.key" disabled>
+              <TableCell>
+                <Button
+                  v-if="group.kind === 'rest' || canSelect(group)"
+                  type="text"
+                  size="tiny"
+                  :label="group.label"
+                  :aria-pressed="
+                    group.kind === 'rest' ? undefined : isSelected(group)
+                  "
+                  @click="pick(group.key)"
+                />
+                <span v-else class="font-normal text-table-row">
+                  {{ group.label }}
+                  <span v-if="hintOf(group)" class="block text-sm">{{
+                    hintOf(group)
+                  }}</span>
+                </span>
+              </TableCell>
+              <TableCell>{{ group.count }}</TableCell>
+              <TableCell>{{ share(group) }}</TableCell>
+            </TableRow>
+          </template>
+        </Table>
 
-      <div v-else class="chart">
-        <PieChart
-          v-if="chartKind === 'pie'"
-          :id="chartId"
-          :title="title"
-          :margins="25"
-          :labelGap="18"
-          :showLabels="false"
-          :height="320"
-          :data="pieData"
-          :colorPalette="pieColors"
-          :showValuesAsPercentages="false"
-          :clickEventsAreEnabled="true"
-          @slice-clicked="pick(Object.keys($event)[0] ?? '')"
-        />
-        <ColumnChart
+        <div
           v-else
-          :id="chartId"
-          :chartType="{ name: 'ColumnChart' }"
-          :chartTitle="title"
-          :chartData="barData"
-          :fillColor="BAR_COLOR"
-          :enableClickEvents="true"
-          @column-clicked="pick($event.id)"
-          x="xValue"
-          y="yValue"
-          :horizontal="true"
-          :chartHeight="Math.max(160, 36 * barData.length + 70)"
-        />
-      </div>
+          ref="chartArea"
+          class="chart relative flex-[1_1_20rem] min-h-24"
+        >
+          <div ref="chartBox" class="absolute inset-0 overflow-auto">
+            <div
+              v-if="chartKind === 'pie'"
+              class="flex items-center gap-3"
+              :class="legendBeside ? 'h-full' : 'flex-col'"
+            >
+              <div
+                ref="pieSlot"
+                :class="legendBeside ? 'min-w-0 flex-1' : 'w-full'"
+              >
+                <PieChart
+                  data-pie-root
+                  :key="`${legendBeside}-${Math.round(pieSlotWidth)}`"
+                  :legendIsEnabled="!legendBeside"
+                  :id="chartId"
+                  :title="title"
+                  :margins="PIE_MARGIN"
+                  :labelGap="18"
+                  :showLabels="false"
+                  :height="pieHeight"
+                  :data="pieData"
+                  :colorPalette="pieColors"
+                  :showValuesAsPercentages="false"
+                  :clickEventsAreEnabled="true"
+                  @slice-clicked="pick(Object.keys($event)[0] ?? '')"
+                />
+              </div>
+              <ChartLegend
+                v-if="legendBeside"
+                :legendId="chartId"
+                :data="pieColors"
+                stackLegend
+                class="max-h-full max-w-[45%] shrink-0 overflow-y-auto"
+              />
+            </div>
+            <ColumnChart
+              class="bars"
+              v-else
+              :id="chartId"
+              :chartType="{ name: 'ColumnChart' }"
+              :chartTitle="title"
+              :chartData="barData"
+              :fillColor="BAR_COLOR"
+              :enableClickEvents="true"
+              @column-clicked="pick($event.id)"
+              x="xValue"
+              y="yValue"
+              :horizontal="true"
+              :chartHeight="barsHeight"
+            />
+          </div>
+        </div>
 
-      <div class="flex gap-2 mt-2">
-        <Button
-          v-if="data.axis.whole !== null"
-          type="text"
-          size="small"
-          label="Back"
-          :disabled="loading"
-          @click="page(-CUBE_PAGE_SIZE)"
-        />
-        <Button
-          v-if="data.axis.hasMore"
-          type="text"
-          size="small"
-          label="Show more"
-          :disabled="loading"
-          @click="page(CUBE_PAGE_SIZE)"
-        />
-      </div>
-    </template>
+        <div class="flex gap-2 mt-2">
+          <Button
+            v-if="data.axis.whole !== null"
+            type="text"
+            size="small"
+            label="Back"
+            :disabled="loading"
+            @click="page(-CUBE_PAGE_SIZE)"
+          />
+          <Button
+            v-if="data.axis.hasMore"
+            type="text"
+            size="small"
+            label="Show more"
+            :disabled="loading"
+            @click="page(CUBE_PAGE_SIZE)"
+          />
+        </div>
+      </template>
 
-    <CubeQueryLog :id="chartId" :log="log" />
+      <CubeQueryLog :id="chartId" :log="log" />
+    </div>
   </section>
 </template>
 
 <style scoped>
 .chart :deep([id$="-context-title"]) {
   display: none;
+}
+.chart :deep(.bars svg[id]) {
+  width: 100%;
+}
+.chart :deep(ul) {
+  max-height: 4.5rem;
+  overflow-y: auto;
 }
 </style>

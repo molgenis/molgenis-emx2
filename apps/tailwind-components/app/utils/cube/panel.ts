@@ -3,6 +3,7 @@ import type {
   ICubeDimension,
   ICubePanel,
 } from "../../../types/cube";
+import { isLayout, parseLayout } from "./layout";
 
 export const OFFERED_ORDERS: CubeOrder[] = ["count", "label"];
 
@@ -23,6 +24,7 @@ const isDimension = (value: unknown): value is ICubeDimension =>
 
 function isPanel(value: unknown): value is ICubePanel {
   if (!isObject(value) || typeof value.id !== "string") return false;
+  if (!isLayout(value.layout)) return false;
   if (value.kind === "chart") {
     return (
       isDimension(value.dimension) &&
@@ -48,10 +50,18 @@ const withOffered = (entry: unknown): unknown =>
     ? { ...entry, order: "count" }
     : entry;
 
+const withLayout = (entry: unknown): unknown =>
+  isObject(entry) && (entry.kind === "chart" || entry.kind === "pivot")
+    ? { ...entry, layout: parseLayout(entry.layout, entry.kind) }
+    : entry;
+
 export function parsePanels(raw: unknown[]): ICubePanel[] {
-  return raw.map(withOffered).filter((entry): entry is ICubePanel => {
-    if (isPanel(entry)) return true;
-    console.error("Dropped a cube panel that does not parse", entry);
-    return false;
-  });
+  return raw
+    .map(withOffered)
+    .map(withLayout)
+    .filter((entry): entry is ICubePanel => {
+      if (isPanel(entry)) return true;
+      console.error("Dropped a cube panel that does not parse", entry);
+      return false;
+    });
 }

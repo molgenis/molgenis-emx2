@@ -96,6 +96,7 @@ const chart = (id: string, column: IColumn): ChartPanel => ({
   drill: [],
   order: "count",
   selected: [],
+  layout: { height: "full", width: 1 },
 });
 
 type PivotPanel = Extract<ICubePanel, { kind: "pivot" }>;
@@ -129,6 +130,7 @@ const pivot = ref<PivotPanel>({
   columns: { path: ["countries"] },
   order: "count",
   selected: { rows: [], columns: [] },
+  layout: { height: "full", width: 2 },
 });
 
 const pie = ref<ChartPanel>(chart("pie", status));

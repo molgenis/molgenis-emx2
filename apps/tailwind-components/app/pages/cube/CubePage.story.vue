@@ -20,6 +20,7 @@ const linked: ICubePanel[] = [
     drill: [],
     order: "count",
     selected: ["Active"],
+    layout: { height: "full", width: 1 },
   },
   {
     id: "p2",
@@ -28,6 +29,17 @@ const linked: ICubePanel[] = [
     columns: { path: ["countries"] },
     order: "count",
     selected: { rows: [], columns: [] },
+    layout: { height: "full", width: 2 },
+  },
+  {
+    id: "p3",
+    kind: "chart",
+    dimension: { path: ["design"] },
+    view: "chart",
+    drill: [],
+    order: "count",
+    selected: [],
+    layout: { height: "half", width: 1 },
   },
 ];
 
@@ -45,6 +57,7 @@ const spec = `
 - A select at the top picks the root table. Collections and Subpopulations are the two roots. The page holds one root. Changing it while panels exist asks for confirmation on the page, then clears the panels.
 - Add panel asks for the type and the dimensions. The dimension is a searchable list of paths such as Subpopulations › Countries.
 - A selection shows as a removable filter in one group. The root and panels are two URL keys.
+- The panels sit in a grid of 3 columns, 2 on a medium screen and 1 on a narrow one. Each header sets the height (full or half) and the width (1 to 3 columns). Drag the handle, or use Move earlier and Move later, to reorder.
 
 ## Props
 | Prop | Type | Default |
@@ -61,6 +74,9 @@ const spec = `
 - [ ] Change the dimension of a panel, its own selection drops
 - [ ] Pick Subpopulations: the page asks first, and Change root table clears the panels
 - [ ] Open Show query on a panel
+- [ ] Load the linked panels: the half-height chart fills the gap beside the first chart
+- [ ] Set a panel to Half and to 3 columns, narrow the window, and see it shrink to fit
+- [ ] Drag a panel by its handle onto another, then use Move later with the keyboard and check that focus stays on the panel
 `;
 </script>
 

@@ -16,6 +16,7 @@ const chart = (
 ): ICubePanel => ({
   id,
   kind: "chart",
+  layout: { height: "full", width: 1 },
   dimension: { path },
   view: "chart",
   drill,
@@ -234,6 +235,7 @@ describe("buildRootFilter", () => {
     const pivot: ICubePanel = {
       id: "p",
       kind: "pivot",
+      layout: { height: "full", width: 2 },
       rows: [c.dimension("design")],
       columns: c.dimension("countries"),
       order: "count",
@@ -266,6 +268,7 @@ describe("buildRootFilter", () => {
     const pivot: ICubePanel = {
       id: "p",
       kind: "pivot",
+      layout: { height: "full", width: 2 },
       rows: [c.dimension("design")],
       order: "count",
       selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
@@ -279,6 +282,7 @@ describe("buildRootFilter", () => {
     const pivot: ICubePanel = {
       id: "p",
       kind: "pivot",
+      layout: { height: "full", width: 2 },
       rows: [c.dimension("design")],
       order: "count",
       selected: { rows: ["Longitudinal"], columns: [] },

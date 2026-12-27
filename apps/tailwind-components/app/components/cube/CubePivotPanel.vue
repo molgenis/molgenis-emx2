@@ -425,14 +425,15 @@ watch(
 
 <template>
   <section
-    class="border border-theme rounded-3px p-4 bg-content text-record-value"
+    class="flex flex-col h-full border border-theme rounded-3px p-3 bg-content text-record-value"
     :aria-labelledby="`${panelId}-title`"
     :aria-busy="loading"
   >
-    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2">
+    <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 shrink-0">
       <h3
         :id="`${panelId}-title`"
-        class="text-record-heading font-bold mr-auto"
+        class="text-record-heading font-bold min-w-32 flex-1 truncate"
+        :title="title"
       >
         {{ title }}
       </h3>
@@ -445,70 +446,81 @@ watch(
       <slot name="actions" />
     </header>
 
-    <div v-if="error" role="alert">
-      <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
-      <Button type="text" size="small" label="Try again" @click="load()" />
-    </div>
+    <div
+      class="min-h-0 flex-1 overflow-auto"
+      role="region"
+      tabindex="0"
+      :aria-label="`${title}, content`"
+    >
+      <div v-if="error" role="alert">
+        <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
+        <Button type="text" size="small" label="Try again" @click="load()" />
+      </div>
 
-    <template v-else-if="data">
-      <p class="mb-2">Total: {{ data.total }}</p>
-      <p v-if="data.overlaps" class="mb-2 text-sm">
-        A record can be in more than one group, so the counts can add up to more
-        than the total.
-      </p>
-      <div
-        v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
-        :key="noun"
-        class="flex items-center gap-4 mb-2"
-      >
-        <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
-        <Button
-          type="text"
-          size="small"
-          :label="`Back to previous ${noun.toLowerCase()}`"
-          :disabled="loading"
-          @click="step(-CUBE_PAGE_SIZE, at)"
-        />
-      </div>
-      <div role="status">
-        <Message v-if="notice" :id="`${panelId}-notice`" invalid class="mb-2">{{
-          notice
-        }}</Message>
-      </div>
-      <PivotTable
-        ref="table"
-        :id="panelId"
-        :caption="title"
-        :levels="data.levelLabels"
-        :columnLabel="data.columnLabel"
-        :paths="paths"
-        :busy="loading"
-        :columns="tableColumns"
-        :rows="rowIndex.rows"
-        :totals="totals"
-        @selectRow="selectRow"
-        @selectColumn="selectColumn"
-        @toggleRow="toggleRow"
-        @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
-        @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
-        @zoomColumn="step(CUBE_PAGE_SIZE)"
-        @pick="pick"
-        @remove="remove"
-      />
-      <div class="flex gap-4 mt-2">
-        <template v-for="(axis, i) in axes" :key="i">
+      <template v-else-if="data">
+        <p class="mb-2">Total: {{ data.total }}</p>
+        <p v-if="data.overlaps" class="mb-2 text-sm">
+          A record can be in more than one group, so the counts can add up to
+          more than the total.
+        </p>
+        <div
+          v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
+          :key="noun"
+          class="flex items-center gap-4 mb-2"
+        >
+          <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
           <Button
-            v-if="axis.hasMore"
             type="text"
             size="small"
-            :label="`Show more ${axis.noun.toLowerCase()}`"
+            :label="`Back to previous ${noun.toLowerCase()}`"
             :disabled="loading"
-            @click="step(CUBE_PAGE_SIZE, axis.at)"
+            @click="step(-CUBE_PAGE_SIZE, at)"
           />
-        </template>
-      </div>
-    </template>
+        </div>
+        <div role="status">
+          <Message
+            v-if="notice"
+            :id="`${panelId}-notice`"
+            invalid
+            class="mb-2"
+            >{{ notice }}</Message
+          >
+        </div>
+        <PivotTable
+          ref="table"
+          :id="panelId"
+          :caption="title"
+          :levels="data.levelLabels"
+          :columnLabel="data.columnLabel"
+          :paths="paths"
+          :busy="loading"
+          :columns="tableColumns"
+          :rows="rowIndex.rows"
+          :totals="totals"
+          @selectRow="selectRow"
+          @selectColumn="selectColumn"
+          @toggleRow="toggleRow"
+          @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
+          @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
+          @zoomColumn="step(CUBE_PAGE_SIZE)"
+          @pick="pick"
+          @remove="remove"
+        />
+        <div class="flex gap-4 mt-2">
+          <template v-for="(axis, i) in axes" :key="i">
+            <Button
+              v-if="axis.hasMore"
+              type="text"
+              size="small"
+              :label="`Show more ${axis.noun.toLowerCase()}`"
+              :disabled="loading"
+              @click="step(CUBE_PAGE_SIZE, axis.at)"
+            />
+          </template>
+        </div>
+      </template>
 
-    <CubeQueryLog :id="panelId" :log="log" />
+      <CubeQueryLog :id="panelId" :log="log" />
+    </div>
   </section>
 </template>

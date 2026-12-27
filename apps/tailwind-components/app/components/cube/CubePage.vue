@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { createReusableTemplate } from "@vueuse/core";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type {
   CubePageState,
   ICubeDimension,
+  ICubeLayout,
   ICubePanel,
 } from "../../../types/cube";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
@@ -12,6 +14,7 @@ import {
   type ResolveDimension,
 } from "../../utils/cube/filter";
 import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
+import { defaultLayout, movePanel } from "../../utils/cube/layout";
 import Button from "../Button.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
@@ -19,6 +22,8 @@ import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import ActiveFilterBar from "./ActiveFilterBar.vue";
 import AddPanelDialog from "./AddPanelDialog.vue";
 import CubePanel from "./CubePanel.vue";
+import CubePanelMenu from "./CubePanelMenu.vue";
+import BaseIcon from "../BaseIcon.vue";
 import CubePivotPanel from "./CubePivotPanel.vue";
 
 type Kind = ICubePanel["kind"];
@@ -33,6 +38,13 @@ interface ICubePage {
 
 type DialogState = { open: false } | { open: true; panelId: string | null };
 
+const DRAG_TYPE = "application/x-cube-panel";
+
+const BOX_CLASSES = {
+  height: { full: "row-span-2", half: "" },
+  width: { 1: "", 2: "md:col-span-2", 3: "md:col-span-2 lg:col-span-3" },
+};
+
 const props = defineProps<ICubePage>();
 
 const state = defineModel<CubePageState>({ required: true });
@@ -44,12 +56,19 @@ const panels = computed({
   },
 });
 const rootField = useTemplateRef<HTMLElement>("rootField");
+const grid = useTemplateRef<HTMLElement>("grid");
 const confirmButton = useTemplateRef<{ $el: HTMLElement }>("confirmButton");
 
 const pathsByRoot = ref<Record<string, IDimensionPath[]>>({});
 const rootErrors = ref<Record<string, string>>({});
 const pendingRoot = ref<string | null>(null);
 const dialog = ref<DialogState>({ open: false });
+const dragging = ref<string | null>(null);
+const focusAfterMove = ref<string | null>(null);
+const [DefineActions, ReuseActions] = createReusableTemplate<{
+  panel: ICubePanel;
+  index: number;
+}>();
 
 const started = new Map<string, Promise<void>>();
 
@@ -178,13 +197,15 @@ function nextId(): string {
 function buildPanel(
   id: string,
   kind: Kind,
-  dimensions: ICubeDimension[]
+  dimensions: ICubeDimension[],
+  layout: ICubeLayout
 ): ICubePanel {
   const [first, second] = dimensions;
   if (!first) throw new Error("A panel needs a dimension");
   return kind === "chart"
     ? {
         id,
+        layout,
         kind,
         dimension: first,
         view: "chart",
@@ -194,6 +215,7 @@ function buildPanel(
       }
     : {
         id,
+        layout,
         kind,
         rows: [first],
         ...(second ? { columns: second } : {}),
@@ -215,11 +237,66 @@ function remove(id: string) {
 function submit(kind: Kind, dimensions: ICubeDimension[]) {
   const target = dialog.value.open ? dialog.value.panelId : null;
   if (target === null) {
-    panels.value = [...panels.value, buildPanel(nextId(), kind, dimensions)];
+    panels.value = [
+      ...panels.value,
+      buildPanel(nextId(), kind, dimensions, defaultLayout(kind)),
+    ];
     return;
   }
-  replace(buildPanel(target, kind, dimensions));
+  const own = panels.value.find((panel) => panel.id === target);
+  replace(
+    buildPanel(target, kind, dimensions, own?.layout ?? defaultLayout(kind))
+  );
 }
+
+function startDrag(id: string, event: DragEvent) {
+  dragging.value = id;
+  const transfer = event.dataTransfer;
+  if (!transfer) return;
+  transfer.setData(DRAG_TYPE, id);
+  transfer.effectAllowed = "move";
+  const box =
+    event.target instanceof Element
+      ? event.target.closest("[data-panel-id]")
+      : null;
+  if (box) transfer.setDragImage(box, 0, 0);
+}
+
+function allowDrop(event: DragEvent) {
+  if (dragging.value !== null) event.preventDefault();
+}
+
+function drop(onId: string) {
+  const id = dragging.value;
+  dragging.value = null;
+  if (id === null || id === onId) return;
+  panels.value = movePanel(
+    panels.value,
+    id,
+    panels.value.findIndex((panel) => panel.id === onId)
+  );
+}
+
+function moveBy(id: string, direction: -1 | 1) {
+  const at = panels.value.findIndex((panel) => panel.id === id);
+  focusAfterMove.value = id;
+  panels.value = movePanel(panels.value, id, at + direction);
+}
+
+watch(
+  panels,
+  () => {
+    const id = focusAfterMove.value;
+    focusAfterMove.value = null;
+    if (id === null) return;
+    grid.value
+      ?.querySelector<HTMLElement>(
+        `[data-panel-id="${CSS.escape(id)}"] [data-panel-options]`
+      )
+      ?.focus();
+  },
+  { flush: "post" }
+);
 
 function openDialog(panelId: string | null = null) {
   dialog.value = { open: true, panelId };
@@ -461,8 +538,55 @@ function titleOf(panel: ICubePanel): string {
       "
     />
 
-    <template v-if="root !== null">
-      <template v-for="panel in panels" :key="panel.id">
+    <DefineActions v-slot="{ panel, index }">
+      <span
+        draggable="true"
+        title="Drag to move"
+        class="cursor-grab p-1"
+        aria-hidden="true"
+        @dragstart="startDrag(panel.id, $event)"
+        @dragend="dragging = null"
+      >
+        <BaseIcon name="drag" :width="16" />
+      </span>
+      <Button
+        v-if="panel.kind === 'chart'"
+        type="text"
+        size="small"
+        icon="edit"
+        iconOnly
+        label="Change dimension"
+        @click="openDialog(panel.id)"
+      />
+      <CubePanelMenu
+        :layout="panel.layout"
+        :first="index === 0"
+        :last="index === panels.length - 1"
+        @update:layout="replace({ ...panel, layout: $event })"
+        @move="moveBy(panel.id, $event)"
+        @remove="remove(panel.id)"
+      />
+    </DefineActions>
+
+    <div
+      v-if="root !== null"
+      ref="grid"
+      data-panel-grid
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 grid-flow-dense auto-rows-[22rem] gap-4"
+    >
+      <div
+        v-for="(panel, index) in panels"
+        :key="panel.id"
+        :data-panel-id="panel.id"
+        class="min-w-0 min-h-0"
+        :class="[
+          BOX_CLASSES.height[panel.layout.height],
+          BOX_CLASSES.width[panel.layout.width],
+          dragging === panel.id ? 'opacity-50' : '',
+        ]"
+        @dragover="allowDrop"
+        @drop.prevent="drop(panel.id)"
+      >
         <template v-if="isReady(panel)">
           <CubePanel
             v-if="panel.kind === 'chart'"
@@ -475,20 +599,7 @@ function titleOf(panel: ICubePanel): string {
             @labels="setLabels(panel.id, 'chart', $event)"
           >
             <template #actions>
-              <Button
-                type="text"
-                size="small"
-                icon="edit"
-                iconOnly
-                label="Change dimension"
-                @click="openDialog(panel.id)"
-              />
-              <Button
-                type="text"
-                size="small"
-                label="Remove panel"
-                @click="remove(panel.id)"
-              />
+              <ReuseActions :panel="panel" :index="index" />
             </template>
           </CubePanel>
           <CubePivotPanel
@@ -503,18 +614,13 @@ function titleOf(panel: ICubePanel): string {
             @labels="(part, found) => setLabels(panel.id, part, found)"
           >
             <template #actions>
-              <Button
-                type="text"
-                size="small"
-                label="Remove panel"
-                @click="remove(panel.id)"
-              />
+              <ReuseActions :panel="panel" :index="index" />
             </template>
           </CubePivotPanel>
         </template>
         <section
           v-else
-          class="flex flex-wrap items-center gap-x-4 gap-y-1 border border-theme rounded-3px p-4 bg-content text-record-value"
+          class="flex h-full flex-wrap content-start items-start gap-x-4 gap-y-1 border border-theme rounded-3px p-4 bg-content text-record-value"
           :aria-label="titleOf(panel)"
         >
           <p v-if="loading" role="status" class="mr-auto">
@@ -528,24 +634,10 @@ function titleOf(panel: ICubePanel): string {
           >
             {{ problemOf(panel) }}
           </Message>
-          <Button
-            v-if="panel.kind === 'chart'"
-            type="text"
-            size="small"
-            icon="edit"
-            iconOnly
-            label="Change dimension"
-            @click="openDialog(panel.id)"
-          />
-          <Button
-            type="text"
-            size="small"
-            label="Remove panel"
-            @click="remove(panel.id)"
-          />
+          <ReuseActions :panel="panel" :index="index" />
         </section>
-      </template>
-    </template>
+      </div>
+    </div>
 
     <AddPanelDialog
       v-model:visible="dialogVisible"

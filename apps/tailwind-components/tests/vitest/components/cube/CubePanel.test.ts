@@ -11,6 +11,7 @@ type QueryFn = (query: string, signal: AbortSignal) => Promise<unknown>;
 const chartPanel = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   id: "p1",
   kind: "chart",
+  layout: { height: "full", width: 1 },
   dimension: dimension("status"),
   view: "chart",
   drill: [],
@@ -154,6 +155,17 @@ describe("total and title", () => {
     expect(wrapper.find("h3").text()).toBe(
       "Count of collections grouped by status"
     );
+  });
+
+  it("scrolls inside a focusable region named after the panel, so a keyboard user can reach it", async () => {
+    const wrapper = mountPanel(statusCube().query);
+    await flushPromises();
+    const region = wrapper.find('[role="region"]');
+    expect(region.attributes("tabindex")).toBe("0");
+    expect(region.attributes("aria-label")).toBe(
+      "Count of collections grouped by status, content"
+    );
+    expect(region.text()).toContain("Total: 100");
   });
 
   it("shows 0 when the cube returns no groups", async () => {

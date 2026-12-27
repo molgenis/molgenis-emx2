@@ -16,6 +16,7 @@ type Groups = [string, number][];
 const pivotPanel = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   id: "p1",
   kind: "pivot",
+  layout: { height: "full", width: 2 },
   rows: [dimension("design")],
   columns: dimension("countries"),
   order: "count",
@@ -219,6 +220,15 @@ const pagedTo = (sent: string[], field: string, offset: number) =>
   );
 
 describe("top level", () => {
+  it("scrolls inside a focusable region named after the panel, so a keyboard user can reach it", async () => {
+    const wrapper = mountPanel(fakeCube().query);
+    await flushPromises();
+    const region = wrapper.find('[role="region"]');
+    expect(region.attributes("tabindex")).toBe("0");
+    expect(region.attributes("aria-label")).toMatch(/, content$/);
+    expect(region.find("table").exists()).toBe(true);
+  });
+
   it("shows the top 10 of the rows and columns, none on both axes, and the totals", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
@@ -776,7 +786,10 @@ describe("row levels", () => {
     });
     await flushPromises();
     await pickLevel(bare, "Add column", "Countries", "countries");
-    const base = { rows: [dimension("design")], order: "count" as const };
+    const base: Pick<PivotPanel, "rows" | "order"> = {
+      rows: [dimension("design")],
+      order: "count",
+    };
     expect(wrapper.emitted("update:panel")).toEqual([
       [
         pivotPanel({

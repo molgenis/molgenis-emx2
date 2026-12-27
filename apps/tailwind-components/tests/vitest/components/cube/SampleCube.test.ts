@@ -121,6 +121,7 @@ const track = (wrapper: VueWrapper) => {
 const chart = (path: string[], over: Partial<ChartPanel> = {}): ChartPanel => ({
   id: "p1",
   kind: "chart",
+  layout: { height: "full", width: 1 },
   dimension: dimension(...path),
   view: "chart",
   drill: [],
@@ -194,6 +195,7 @@ describe("sample page components", () => {
     const panel: PivotPanel = {
       id: "p2",
       kind: "pivot",
+      layout: { height: "full", width: 2 },
       rows: [dimension("design"), dimension("subpopulations", "status")],
       columns: dimension("countries"),
       order: "count",

@@ -1,5 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
+import { defineComponent } from "vue";
 import CubePage from "../../../../app/components/cube/CubePage.vue";
 import type { IDimensionPath } from "../../../../app/utils/cube/dimensionNodes";
 import {
@@ -20,6 +21,7 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   drill: [],
   order: "count",
   selected: [],
+  layout: { height: "full", width: 1 },
   ...over,
 });
 
@@ -30,7 +32,31 @@ const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   columns: { path: ["countries"] },
   order: "count",
   selected: { rows: [], columns: [] },
+  layout: { height: "full", width: 2 },
   ...over,
+});
+
+const VDropdownStub = defineComponent({
+  props: { shown: Boolean, triggers: { type: Array, default: () => [] } },
+  emits: ["update:shown", "applyShow"],
+  data: () => ({ open: null as boolean | null }),
+  computed: {
+    isOpen(): boolean {
+      return this.open ?? this.shown;
+    },
+  },
+  methods: {
+    toggle() {
+      if (!this.triggers.includes("click")) return;
+      this.open = !this.isOpen;
+      this.$emit("update:shown", this.open);
+    },
+    hide() {
+      this.open = false;
+      this.$emit("update:shown", false);
+    },
+  },
+  template: `<div><span @click="toggle"><slot /></span><div v-if="isOpen"><slot name="popper" :hide="hide" /></div></div>`,
 });
 
 const mounted: VueWrapper[] = [];
@@ -55,6 +81,7 @@ function mountPage(
       ...extra,
     },
     attachTo: document.body,
+    global: { stubs: { VDropdown: VDropdownStub } },
   });
   mounted.push(wrapper);
   return wrapper;
@@ -94,6 +121,19 @@ const click = async (element: Element | undefined | null) => {
   await settle();
 };
 
+const optionsButton = (wrapper: VueWrapper, id: string) =>
+  wrapper.find<HTMLElement>(`[data-panel-id="${id}"] [data-panel-options]`);
+
+const menuItem = (label: string) =>
+  [...document.querySelectorAll('[role^="menuitem"]')].find(
+    (item) => item.textContent?.trim() === label
+  );
+
+const choose = async (wrapper: VueWrapper, id: string, label: string) => {
+  if (!menuItem(label)) await click(optionsButton(wrapper, id).element);
+  await click(menuItem(label));
+};
+
 const pageButton = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll("button").find((button) => button.text() === label)!;
 
@@ -111,7 +151,7 @@ const radio = (label: string) =>
 
 const chooseRoot = async (wrapper: VueWrapper, table: string) => {
   [
-    ...wrapper.element.ownerDocument.querySelectorAll<HTMLElement>(
+    ...document.querySelectorAll<HTMLElement>(
       "#listbox-cube-page-root-options li"
     ),
   ]
@@ -210,7 +250,8 @@ describe("a dimension that cannot be shown", () => {
     expect(
       wrapper.findAll("button").map((button) => button.text())
     ).not.toContain("Change dimension");
-    expect(wrapper.text()).toContain("Remove panel");
+    await click(optionsButton(wrapper, "p2").element);
+    expect(menuItem("Remove panel")).toBeDefined();
   });
 });
 
@@ -368,7 +409,7 @@ describe("changing and removing panels", () => {
   it("removes a panel", async () => {
     const wrapper = mountPage([chart(), pivot()]);
     await settle();
-    await pageButton(wrapper, "Remove panel").trigger("click");
+    await choose(wrapper, "p1", "Remove panel");
     expect(lastPanels(wrapper)).toEqual([pivot()]);
     expect(wrapper.findAll("section[aria-label='Status']")).toHaveLength(0);
   });
@@ -421,7 +462,7 @@ const inPage = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll("button").find((button) => button.text() === label)?.element;
 
 const panelCount = (wrapper: VueWrapper) =>
-  wrapper.findAll("button").filter((b) => b.text() === "Remove panel").length;
+  wrapper.findAll("[data-panel-options]").length;
 
 const rootSelect = (wrapper: VueWrapper) =>
   wrapper.find<HTMLElement>("#cube-page-root");
@@ -609,5 +650,171 @@ describe("the pencil in a chart header", () => {
     expect(dialog().textContent).toContain("Change dimension");
     expect(inDialog("Change")).toBeDefined();
     expect(dialog().textContent).not.toContain("Panel type");
+  });
+});
+
+describe("the panel grid", () => {
+  const box = (wrapper: VueWrapper, id: string) =>
+    wrapper.find(`[data-panel-id="${id}"]`);
+  const order = (wrapper: VueWrapper) =>
+    wrapper
+      .findAll("[data-panel-id]")
+      .map((el) => el.attributes("data-panel-id"));
+  const three = () => [
+    chart({ id: "p1" }),
+    chart({ id: "p2", dimension: { path: ["design"] } }),
+    pivot({ id: "p3" }),
+  ];
+  const stateIds = (wrapper: VueWrapper) =>
+    lastPanels(wrapper).map((panel) => panel.id);
+  const hasFocus = (wrapper: VueWrapper, id: string) =>
+    document.activeElement === optionsButton(wrapper, id).element;
+
+  it("has 3 columns on a wide screen, 2 on a medium one and 1 on a narrow one, filled dense", async () => {
+    const wrapper = mountPage([chart()]);
+    await settle();
+    expect(wrapper.find("[data-panel-grid]").classes()).toEqual(
+      expect.arrayContaining([
+        "grid",
+        "grid-cols-1",
+        "md:grid-cols-2",
+        "lg:grid-cols-3",
+        "grid-flow-dense",
+      ])
+    );
+  });
+
+  it("spans a panel by its width and height, and shrinks it to the columns there are", async () => {
+    const layouts = [
+      { height: "full", width: 1 },
+      { height: "half", width: 1 },
+      { height: "full", width: 2 },
+      { height: "half", width: 3 },
+    ] as const;
+    const wrapper = mountPage(
+      layouts.map((layout, i) => chart({ id: `p${i}`, layout }))
+    );
+    await settle();
+    const spans = layouts.map((_, i) =>
+      box(wrapper, `p${i}`)
+        .classes()
+        .filter((name) => name.includes("span"))
+        .sort()
+    );
+    expect(spans).toEqual([
+      ["row-span-2"],
+      [],
+      ["md:col-span-2", "row-span-2"],
+      ["lg:col-span-3", "md:col-span-2"],
+    ]);
+  });
+
+  it("keeps the panels in the order of the state", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    expect(order(wrapper)).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("sets the height and the width of a panel from its menu, and marks the current ones", async () => {
+    const wrapper = mountPage([chart()]);
+    await settle();
+    await click(optionsButton(wrapper, "p1").element);
+    expect(menuItem("Full")?.getAttribute("aria-checked")).toBe("true");
+    expect(menuItem("Half")?.getAttribute("aria-checked")).toBe("false");
+    expect(menuItem("1 column")?.getAttribute("aria-checked")).toBe("true");
+
+    await choose(wrapper, "p1", "Half");
+    await choose(wrapper, "p1", "3 columns");
+    expect(lastPanels(wrapper)).toEqual([
+      chart({ layout: { height: "half", width: 3 } }),
+    ]);
+  });
+
+  it("moves a panel later and earlier, and disables the move at the ends", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    await click(optionsButton(wrapper, "p1").element);
+    expect(menuItem("Move earlier")?.hasAttribute("disabled")).toBe(true);
+    expect(menuItem("Move later")?.hasAttribute("disabled")).toBe(false);
+
+    await choose(wrapper, "p1", "Move later");
+    expect(stateIds(wrapper)).toEqual(["p2", "p1", "p3"]);
+    expect(order(wrapper)).toEqual(["p2", "p1", "p3"]);
+
+    await click(optionsButton(wrapper, "p3").element);
+    expect(menuItem("Move later")?.hasAttribute("disabled")).toBe(true);
+    await choose(wrapper, "p3", "Move earlier");
+    expect(stateIds(wrapper)).toEqual(["p2", "p3", "p1"]);
+  });
+
+  it("returns focus to the Panel options button of the moved panel", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    await choose(wrapper, "p1", "Move later");
+    expect(hasFocus(wrapper, "p1")).toBe(true);
+    await choose(wrapper, "p1", "Move later");
+    expect(stateIds(wrapper)).toEqual(["p2", "p3", "p1"]);
+    expect(hasFocus(wrapper, "p1")).toBe(true);
+  });
+
+  const dragData = () => {
+    const data: Record<string, string> = {};
+    return {
+      data,
+      dataTransfer: {
+        setData: (type: string, value: string) => (data[type] = value),
+        setDragImage: () => {},
+        effectAllowed: "",
+      },
+    };
+  };
+
+  it("moves the dragged panel to the position of the panel it is dropped on, with its own drag type", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    const { data, dataTransfer } = dragData();
+    await box(wrapper, "p1")
+      .find('[draggable="true"]')
+      .trigger("dragstart", { dataTransfer });
+    expect(data).toEqual({ "application/x-cube-panel": "p1" });
+    await box(wrapper, "p3").trigger("dragover");
+    await box(wrapper, "p3").trigger("drop");
+    expect(stateIds(wrapper)).toEqual(["p2", "p3", "p1"]);
+
+    await box(wrapper, "p2").find('[draggable="true"]').trigger("dragstart");
+    await box(wrapper, "p2").find('[draggable="true"]').trigger("dragend");
+    await box(wrapper, "p1").trigger("drop");
+    expect(stateIds(wrapper)).toEqual(["p2", "p3", "p1"]);
+  });
+
+  it("ignores a drop when no panel is being dragged", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    await box(wrapper, "p3").trigger("drop");
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+  });
+
+  it("keeps the layout of a panel when its dimension changes", async () => {
+    const layout = { height: "half", width: 3 } as const;
+    const wrapper = mountPage([chart({ layout })]);
+    await settle();
+    await pageButton(wrapper, "Change dimension").trigger("click");
+    await settle();
+    await pickDimension("Design");
+    await click(inDialog("Change"));
+    expect(lastPanels(wrapper)).toEqual([
+      chart({ layout, dimension: { path: ["design"] }, view: "chart" }),
+    ]);
+  });
+
+  it("gives a panel that did not load the same menu, to move or remove it", async () => {
+    const wrapper = mountPage([
+      chart({ id: "p1" }),
+      chart({ id: "p2", dimension: { path: ["status", "extra"] } }),
+    ]);
+    await settle();
+    expect(box(wrapper, "p2").find("section").classes()).toContain("h-full");
+    await choose(wrapper, "p2", "Move earlier");
+    expect(stateIds(wrapper)).toEqual(["p2", "p1"]);
   });
 });

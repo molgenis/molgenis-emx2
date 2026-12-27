@@ -9,6 +9,7 @@ const chart = {
   drill: [],
   order: "count",
   selected: ["Active", null],
+  layout: { height: "half", width: 2 },
 };
 const pivot = {
   id: "p2",
@@ -17,6 +18,7 @@ const pivot = {
   columns: { path: ["countries"] },
   order: "label",
   selected: { rows: [], columns: [null] },
+  layout: { height: "full", width: 3 },
 };
 
 describe("parsePanels", () => {

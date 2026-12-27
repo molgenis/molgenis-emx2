@@ -9,6 +9,7 @@ const panels: ICubePanel[] = [
   {
     id: "p1",
     kind: "chart",
+    layout: { height: "full", width: 1 },
     dimension: { path: ["status"] },
     view: "chart",
     drill: [],
@@ -18,6 +19,7 @@ const panels: ICubePanel[] = [
   {
     id: "p2",
     kind: "pivot",
+    layout: { height: "full", width: 2 },
     rows: [{ path: ["design"] }],
     columns: { path: ["countries"] },
     order: "count",
@@ -60,6 +62,31 @@ describe("the cube page state in the URL", () => {
       root: "Collections",
       panels: [{ ...panels[0], order: "count" }],
     });
+  });
+
+  it("keeps the size and the order of the panels through the URL", () => {
+    const resized: ICubePanel[] = [
+      { ...panels[1]!, layout: { height: "half", width: 3 } },
+      { ...panels[0]!, layout: { height: "half", width: 1 } },
+    ];
+    expect(
+      decodeState(
+        asQuery(encodeState({}, { root: "Collections", panels: resized }))
+      ).panels
+    ).toEqual(resized);
+  });
+
+  it("gives a panel from an older URL, without a layout, the default of its kind", () => {
+    const [chart, pivot] = panels.map(({ layout: _, ...older }) => older);
+    expect(
+      decodeState({
+        root: "Collections",
+        panels: JSON.stringify([chart, { ...pivot, layout: { width: 9 } }]),
+      }).panels.map((panel) => panel.layout)
+    ).toEqual([
+      { height: "full", width: 1 },
+      { height: "full", width: 2 },
+    ]);
   });
 
   it("opens empty without a root, also when the panels are there, as in an old URL", () => {

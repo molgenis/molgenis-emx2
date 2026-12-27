@@ -13,9 +13,13 @@ export interface ICubeRow {
 
 export type CubeOrder = "count" | "ontology" | "label";
 
-export type ICubePanel =
+export interface ICubeLayout {
+  height: "full" | "half";
+  width: 1 | 2 | 3;
+}
+
+export type ICubePanel = { id: string; layout: ICubeLayout } & (
   | {
-      id: string;
       kind: "chart";
       dimension: ICubeDimension;
       view: "chart" | "table";
@@ -24,13 +28,13 @@ export type ICubePanel =
       selected: (string | null)[];
     }
   | {
-      id: string;
       kind: "pivot";
       rows: [ICubeDimension, ...ICubeDimension[]];
       columns?: ICubeDimension;
       order: CubeOrder;
       selected: { rows: (string | null)[]; columns: (string | null)[] };
-    };
+    }
+);
 
 export interface CubePageState {
   root: string | null;
