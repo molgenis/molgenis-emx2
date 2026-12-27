@@ -1,5 +1,3 @@
-DROP SCHEMA IF EXISTS MOLGENIS CASCADE;
-
 DO $$
 DECLARE
     r RECORD;
@@ -21,6 +19,7 @@ DO $$
 DECLARE
     r RECORD;
     dbname TEXT := current_database();
+    roles TEXT;
 BEGIN
     FOR r IN
         SELECT rolname
@@ -30,6 +29,9 @@ BEGIN
             OR rolname LIKE 'user_%'
         LOOP
             EXECUTE format('REVOKE ALL PRIVILEGES ON DATABASE %I FROM %I;', dbname, r.rolname);
-            EXECUTE format('DROP ROLE %I;', r.rolname);
+            roles := concat_ws(', ', roles, quote_ident(r.rolname));
         END LOOP;
+    IF roles IS NOT NULL THEN
+        EXECUTE 'DROP ROLE ' || roles;
+    END IF;
 END$$;

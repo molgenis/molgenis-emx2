@@ -120,7 +120,6 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
         this.connectionProvider.clearActiveUser();
       }
     } else {
-      verifyVersion();
       // the database is assumed initialized; load its settings so getSetting works
       loadSettings();
     }
@@ -137,6 +136,24 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
           version,
           PostgresVersion.SUPPORTED_VERSION);
     }
+    if (version.majorVersion() >= 16 && hasRolesGrantedBySuperuser()) {
+      logger.warn(
+          "Members cannot be removed and schemas cannot be dropped until you run upgrade-postgres-15-to-18.sql, see 'Upgrade PostgreSQL from 15 to 18' in docs/molgenis/run_updates.md");
+    }
+  }
+
+  private boolean hasRolesGrantedBySuperuser() {
+    return jooq.fetchOne(
+            """
+            SELECT NOT (SELECT rolsuper FROM pg_roles WHERE rolname = session_user)
+              AND EXISTS (
+                SELECT 1 FROM pg_auth_members am
+                  JOIN pg_roles r ON r.oid = am.roleid
+                  JOIN pg_roles m ON m.oid = am.member
+                  JOIN pg_roles g ON g.oid = am.grantor
+                WHERE starts_with(r.rolname, 'MG_') AND m.rolname <> session_user AND g.rolsuper)
+            """)
+        .get(0, Boolean.class);
   }
 
   private static void initDataSource() {
@@ -159,10 +176,6 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setPassword(pass);
       dataSource.setMinimumIdle(CONNECTIONS_WITHOUT_CUBES);
       dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeSettings.maxConcurrentCubes());
-      dataSource.setConnectionInitSql(
-          "DO $$ BEGIN IF current_setting('server_version_num')::int < 160000 THEN"
-              + " RAISE EXCEPTION 'MOLGENIS needs PostgreSQL 18, this server runs PostgreSQL %',"
-              + " current_setting('server_version'); END IF; END $$");
 
       source = dataSource;
     }
