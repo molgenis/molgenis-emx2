@@ -4,6 +4,7 @@ package org.molgenis.emx2.sql.cube;
 sealed interface CubeSelected
     permits CubeSelectedTable,
         CubeSelectedDimension,
+        CubeSelectedPathDimension,
         CubeSelectedLabel,
         CubeSelectedAggregate,
         CubeSelectedColumnAggregate {}

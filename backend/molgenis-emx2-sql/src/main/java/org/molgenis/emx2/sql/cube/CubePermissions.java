@@ -157,7 +157,7 @@ public final class CubePermissions {
     }
   }
 
-  private record LinkFilter(Column link, Filter filter) {}
+  private record LinkFilter(@Nullable Column link, Filter filter) {}
 
   private static List<LinkFilter> filtersThroughLinks(
       TableMetadata table, @Nullable Filter filter) {
@@ -186,6 +186,15 @@ public final class CubePermissions {
       }
     }
     return result;
+  }
+
+  /** True when the filter needs no other table than this one. */
+  static boolean isStoredIn(TableMetadata table, Filter filter) {
+    return withoutGroups(filter).stream()
+        .map(
+            part ->
+                new LinkFilter(table.getColumnByNameIncludingSubclasses(part.getColumn()), part))
+        .noneMatch(part -> part.link() != null && isThroughLink(part.link(), part.filter()));
   }
 
   /** False for a filter on the key of a ref, because the table that holds the ref stores it. */

@@ -41,6 +41,7 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.sql.SqlDatabase;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -137,6 +138,17 @@ class SqlCubeTimeoutTest {
             + " cube with a longer time limit, up to the server maximum of 600 seconds, with the"
             + " timeout argument.",
         message);
+  }
+
+  @Test
+  void cubeThatTimesOutOnAPathOfBy_namesTheListsOnThatPath() throws Exception {
+    String message =
+        timeoutMessage(
+            database.getSchema(SLOW_SCHEMA_NAME),
+            s(COUNT),
+            s("_by").as("by").paths(SelectPath.path("records.instrument")));
+    assertTrue(message.contains("query: Patients.records."), message);
+    assertTrue(message.contains("table Records: instrument,patient"), message);
   }
 
   @Test

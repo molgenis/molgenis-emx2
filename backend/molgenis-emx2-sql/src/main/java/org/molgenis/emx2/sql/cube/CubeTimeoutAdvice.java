@@ -29,8 +29,8 @@ class CubeTimeoutAdvice {
   }
 
   String userMessage() {
-    List<String> lists = new ArrayList<>();
-    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+    Set<String> lists = new LinkedHashSet<>();
+    for (CubeSelectedTable table : base.withAllReadTables()) {
       if (table.isList()) {
         lists.add(baseName() + "." + table.path());
       }
@@ -54,13 +54,15 @@ class CubeTimeoutAdvice {
   String logMessage() {
     Set<String> dimensions = new LinkedHashSet<>();
     Set<String> filters = new LinkedHashSet<>();
-    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+    for (CubeSelectedTable table : base.withAllReadTables()) {
       String prefix = table.isBase() ? "" : table.path() + ".";
       table
           .fields()
           .forEach(
               (name, field) -> {
-                if (field instanceof CubeSelectedDimension || field instanceof CubeSelectedLabel) {
+                if (field instanceof CubeSelectedDimension
+                    || field instanceof CubeSelectedPathDimension
+                    || field instanceof CubeSelectedLabel) {
                   dimensions.add(prefix + name);
                 }
               });
@@ -89,7 +91,7 @@ class CubeTimeoutAdvice {
 
   private List<String> indexEntries() {
     List<String> result = new ArrayList<>();
-    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+    for (CubeSelectedTable table : base.withAllReadTables()) {
       if (!table.isRefbackOfSingleRef()) {
         continue;
       }
@@ -124,7 +126,9 @@ class CubeTimeoutAdvice {
     CubeSelectedTable listBehindARef = CubeSqlLinkSets.findFirstListBehindRef(base);
     SequencedSet<String> result = new LinkedHashSet<>();
     for (CubeSelected field : list.fields().values()) {
-      if (field instanceof CubeSelectedDimension dimension) {
+      if (field instanceof CubeSelectedPathDimension) {
+        return Set.of();
+      } else if (field instanceof CubeSelectedDimension dimension) {
         if (dimension.breaks() != null || dimension.elements() != null) {
           return Set.of();
         }

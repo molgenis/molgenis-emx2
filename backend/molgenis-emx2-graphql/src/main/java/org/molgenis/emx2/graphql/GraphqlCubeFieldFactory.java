@@ -25,23 +25,29 @@ import graphql.schema.GraphQLInputType;
 import graphql.schema.GraphQLList;
 import graphql.schema.GraphQLNamedInputType;
 import graphql.schema.GraphQLNamedOutputType;
+import graphql.schema.GraphQLNonNull;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLOutputType;
 import graphql.schema.GraphQLScalarType;
 import graphql.schema.GraphQLTypeReference;
 import graphql.schema.SelectedField;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.annotation.Nullable;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
+import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.cube.CubeFieldType;
+import org.molgenis.emx2.sql.cube.CubePath;
 
 /** Builds the types and arguments of {@code <table>_cube}, with only what the user may select. */
 class GraphqlCubeFieldFactory {
@@ -52,6 +58,10 @@ class GraphqlCubeFieldFactory {
   private static final String AVG = "_avg";
   private static final String MIN = "_min";
   private static final String MAX = "_max";
+  private static final String BY = "_by";
+  private static final String PATH = "path";
+  private static final String PATHS = "paths";
+  private static final String ALL = "all";
   private static final String LEVEL = "level";
   private static final String TIMEOUT = "timeout";
 
@@ -67,6 +77,7 @@ class GraphqlCubeFieldFactory {
   private final GraphqlTableFieldFactory tableFields;
   private final Map<String, GraphQLNamedOutputType> cubeTypes = new LinkedHashMap<>();
   private final Map<String, GraphQLNamedInputType> orderByTypes = new LinkedHashMap<>();
+  private final Map<String, GraphQLNamedInputType> pathTypes = new LinkedHashMap<>();
 
   GraphqlCubeFieldFactory(Schema schema, GraphqlTableFieldFactory tableFields) {
     this.schema = requireNonNull(schema);
@@ -105,6 +116,7 @@ class GraphqlCubeFieldFactory {
         type.field(field(COUNT, Scalars.GraphQLInt)).field(field("_range", INT_RANGE));
       }
       addNumberFields(type, name, table);
+      type.field(byField(table));
       for (Column column : table.getColumnsIncludingSubclasses()) {
         if (canSelect(table, isBase, column)) {
           type.field(columnField(table, isBase, column));
@@ -170,6 +182,32 @@ class GraphqlCubeFieldFactory {
             builder.argument(argument(LEVEL, Scalars.GraphQLInt));
           }
         });
+  }
+
+  private GraphQLFieldDefinition byField(TableMetadata table) {
+    return field(BY, GROUP)
+        .transform(
+            builder ->
+                builder
+                    .argument(argument(PATH, listOfNonNull(Scalars.GraphQLString)))
+                    .argument(argument(PATHS, listOfNonNull(pathType(table))))
+                    .argument(argument(ALL, Scalars.GraphQLBoolean))
+                    .argument(argument(LEVEL, Scalars.GraphQLInt)));
+  }
+
+  private GraphQLNamedInputType pathType(TableMetadata table) {
+    return pathTypes.computeIfAbsent(
+        tableFields.getTableTypeIdentifier(table) + CUBE + "_" + PATH,
+        name ->
+            GraphQLInputObjectType.newInputObject()
+                .name(name)
+                .field(inputField(PATH, GraphQLNonNull.nonNull(Scalars.GraphQLString)))
+                .field(inputField(FILTER_ARGUMENT, tableFields.getTableFilterInputType(table)))
+                .build());
+  }
+
+  private static GraphQLList listOfNonNull(GraphQLInputType type) {
+    return GraphQLList.list(GraphQLNonNull.nonNull(type));
   }
 
   private GraphQLNamedInputType orderByType(TableMetadata table, boolean isBase) {
@@ -238,6 +276,9 @@ class GraphqlCubeFieldFactory {
   }
 
   private static SelectColumn toSelectColumn(TableMetadata table, SelectedField field) {
+    if (BY.equals(field.getName())) {
+      return toPathDimension(table, field);
+    }
     Column column = table.getColumnByIdIncludingSubclasses(field.getName());
     if (column == null) {
       SelectColumn aggregate = new SelectColumn(field.getName()).as(field.getResultKey());
@@ -257,6 +298,29 @@ class GraphqlCubeFieldFactory {
       }
     }
     return result;
+  }
+
+  private static SelectColumn toPathDimension(TableMetadata table, SelectedField field) {
+    List<String> path = asList(field.getArguments().get(PATH));
+    List<Map<String, Object>> pathsWithFilter = asList(field.getArguments().get(PATHS));
+    if (path.isEmpty() == pathsWithFilter.isEmpty()) {
+      throw new MolgenisException("'_by' needs either 'path' or 'paths', with at least one path");
+    }
+    List<SelectPath> paths = new ArrayList<>();
+    path.forEach(text -> paths.add(SelectPath.path(CubePath.toColumnNames(table, text))));
+    for (Map<String, Object> entry : pathsWithFilter) {
+      Map<String, Object> filter = asMap(entry.get(FILTER_ARGUMENT));
+      paths.add(
+          SelectPath.path(
+              CubePath.toColumnNames(table, (String) entry.get(PATH)),
+              GraphqlTableFieldFactory.convertMapToFilterArray(
+                  table, filter == null ? Map.of() : filter)));
+    }
+    return new SelectColumn(BY)
+        .as(field.getResultKey())
+        .paths(paths.toArray(SelectPath[]::new))
+        .needsEveryPath(Boolean.TRUE.equals(field.getArguments().get(ALL)))
+        .level((Integer) field.getArguments().get(LEVEL));
   }
 
   private static void addFilter(Query cube, TableMetadata table, Object filter) {
@@ -309,6 +373,11 @@ class GraphqlCubeFieldFactory {
   @SuppressWarnings("unchecked")
   private static Map<String, Object> asMap(Object value) {
     return (Map<String, Object>) value;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T> List<T> asList(@Nullable Object value) {
+    return value == null ? List.of() : (List<T>) value;
   }
 
   private static GraphQLObjectType twoFieldsType(

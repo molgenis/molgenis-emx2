@@ -40,12 +40,14 @@ class CubeSqlFilteredRows {
 
   CubeSqlFilteredRows(CubeSelection selection, SqlQuery filters) {
     this.selection = requireNonNull(selection);
-    for (CubeSelectedTable table : selection.base().withAllLinkedTables()) {
+    for (CubeSelectedTable table : selection.base().withAllReadTables()) {
       tablesWithOwnFilter.put(table.alias(), tableWithOwnFilter(table, filters));
       boolean isLimited = hasFilter(table) || isRefbackToFilteredParent(table);
-      if (isLimited
-          && table.directLinkedTables().stream()
-              .anyMatch(CubeSqlFilteredRows::canUseFilteredParent)) {
+      boolean isReadAgain =
+          table.pathDimensions().stream().anyMatch(dimension -> dimension.pairs() != null)
+              || table.directReadTables().stream()
+                  .anyMatch(CubeSqlFilteredRows::canUseFilteredParent);
+      if (isLimited && isReadAgain) {
         Name alias = selection.aliases().makeTableAlias(table.name() + "_rows");
         cteAliases.put(table.alias(), alias);
         ctes.add(alias.as(createLimitedRowsSelect(table)));
@@ -106,8 +108,11 @@ class CubeSqlFilteredRows {
     for (CubeSelected field : table.fields().values()) {
       if (field instanceof CubeSelectedDimension dimension) {
         result.add(dimension.sourceColumn());
-      } else if (field instanceof CubeSelectedTable linked
-          && !linked.parentLinkColumn().isRefback()) {
+      }
+    }
+    table.ownDimensionsOfPaths().forEach(dimension -> result.add(dimension.sourceColumn()));
+    for (CubeSelectedTable linked : table.directReadTables()) {
+      if (!linked.parentLinkColumn().isRefback()) {
         addLinkColumns(result, linked.parentLinkColumn());
       }
     }

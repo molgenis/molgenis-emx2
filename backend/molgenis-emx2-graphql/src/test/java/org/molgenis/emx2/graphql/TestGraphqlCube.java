@@ -952,6 +952,65 @@ class TestGraphqlCube {
     assertEquals(count, result.get(AUTHORS).size());
   }
 
+  @Test
+  void by_takesPathsWithIdentifiers_andTheFilterOfEachPath() throws IOException {
+    JsonNode result =
+        execute(
+            patientsGraphql,
+            "{Patients_cube{_count"
+                + " types:_by(path:\"samples.type\"){name label}"
+                + " assays:_by(paths:[{path:\"samples.aliquots.assay\","
+                + " filter:{samples:{aliquots:{assay:{equals:\"a\"}}}}}]){name}}"
+                + " Samples_cube{sampleTypes:_by(path:[\"type\"]){name} patient{_count}}}");
+    assertEquals(
+        "[{\"_count\":1,\"types\":{\"name\":\"normal\",\"label\":\"normal\"},\"assays\":{\"name\":\"a\"}},"
+            + "{\"_count\":2,\"types\":{\"name\":\"tumour\",\"label\":\"tumour\"},\"assays\":{\"name\":\"a\"}},"
+            + "{\"_count\":1,\"types\":{\"name\":\"tumour\",\"label\":\"tumour\"}},"
+            + "{\"_count\":1}]",
+        result.get(CUBE_PATIENTS).toString());
+    assertEquals(3, result.at("/Samples_cube/1/patient/_count").asInt());
+
+    JsonNode shared =
+        execute(
+            filterGraphql,
+            "{Participants_cube{_count"
+                + " both:_by(path:[\"interests\",\"records.instrument\"],all:true){name}}"
+                + " top:Participants_cube{_count d:_by(path:\"diagnoses\",level:1){name}}}");
+    assertEquals(
+        "[{\"_count\":1,\"both\":{\"name\":\"BMI\"}},"
+            + "{\"_count\":2,\"both\":{\"name\":\"BP\"}},{\"_count\":2}]",
+        shared.get(PARTICIPANTS_CUBE).toString());
+    assertEquals(3, shared.at("/top/0/_count").asInt());
+    assertEquals("cardio", shared.at("/top/0/d/name").asText());
+  }
+
+  @Test
+  void by_refusesAWrongPathOrArgument_andNamesIt() {
+    Map<String, String> messages =
+        Map.of(
+            "path:\"samples.mutatons.gene\"",
+            "samples.mutatons.gene: Samples has no column mutatons",
+            "path:\"samples.sampleId\"",
+            "Use an ontology or an enum",
+            "paths:[{path:\"samples.type\",filter:{notes:{equals:\"x\"}}}]",
+            "cannot hold 'notes'",
+            "path:\"samples.type\",paths:[{path:\"samples.type\"}]",
+            "either 'path' or 'paths'",
+            "all:true",
+            "either 'path' or 'paths'");
+    messages.forEach(
+        (arguments, message) -> {
+          MolgenisException exception =
+              assertThrows(
+                  MolgenisException.class,
+                  () ->
+                      execute(
+                          patientsGraphql,
+                          "{Patients_cube{_count d:_by(" + arguments + "){name}}}"));
+          assertTrue(exception.getMessage().contains(message), exception.getMessage());
+        });
+  }
+
   private static String fieldType(JsonNode fields, String name) {
     for (JsonNode field : fields) {
       if (name.equals(field.get(NAME).asText())) {

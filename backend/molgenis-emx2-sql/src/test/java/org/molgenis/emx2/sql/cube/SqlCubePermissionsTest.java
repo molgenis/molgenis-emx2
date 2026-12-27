@@ -19,6 +19,7 @@ import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
+import static org.molgenis.emx2.SelectPath.path;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
+import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
@@ -125,6 +127,7 @@ class SqlCubePermissionsTest {
     createRole(schema, REGIONS, REGIONS);
     createRole(schema, SITES + REGIONS, SITES, REGIONS);
     createRole(schema, PATIENTS + REGIONS, PATIENTS, REGIONS);
+    addMember(schema, "Only" + PATIENTS, "See" + PATIENTS + REGIONS);
     for (String role : List.of(VIEWER_ROLE, COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE)) {
       addMember(schema, role, role);
       addMember(schema, role + SITES, role, "See" + SITES);
@@ -350,6 +353,83 @@ class SqlCubePermissionsTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
+  void aPathOfBy_opensTheSameColumnsAsTheNestedSelection(String role) {
+    SelectColumn number = s("_exists");
+    String oneAndOthers = "[{_exists:true,by:{name:%s}},{_exists:true,by:null}]";
+    assertEquals(
+        oneAndOthers.formatted("true,label:true"), cubeAs(role, number, by("visits.urgent")));
+    assertEquals(
+        oneAndOthers.formatted("30,,label:x ≥ 30"), cubeAs(role, number, by("visits.minutes")));
+    assertTrue(cubeAs(role + SITES, number, by("visits.sites")).contains("by:{name:A,label:A}"));
+    assertTrue(cubeAs(role + REGIONS, number, by("site.region")).contains("name:north"));
+    assertRefused(role, PATIENTS, number, by("born"));
+    assertRefused(role, PATIENTS, number, by("height"));
+    assertRefused(role, VISITS_TABLE, number, by("visits.day"));
+    assertRefused(role, SITES, number, by(SITE));
+    assertRefused(role, SITES, number, by("visits.sites"));
+    assertRefused(role + SITES, REGIONS, number, by("site.region"));
+    for (String path : List.of(ID, "visits.reason", "visits.sites.name")) {
+      String refusal =
+          assertThrows(MolgenisException.class, () -> cubeAs(role, number, by(path))).getMessage();
+      assertTrue(refusal.contains("Use an ontology or an enum"), refusal);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
+  void theFilterOfAPath_followsTheRulesOfEachFilterInACube(String role) {
+    Filter urgent = f(VISITS, f(URGENT, EQUALS, true));
+    assertTrue(
+        cubeAs(role, s("_exists"), byPaths(path("visits.minutes", urgent))).contains("name:30,"));
+    for (Filter visits :
+        List.of(
+            f("reason", EQUALS, "pain"),
+            f("minutes", Operator.BETWEEN, 35, 45),
+            f(ID, Operator.TEXT_SEARCH, "v1"))) {
+      assertRefused(
+          role, VISITS_TABLE, s("_exists"), byPaths(path("visits.minutes", f(VISITS, visits))));
+    }
+  }
+
+  @Test
+  void aWrongPath_namesNoColumnsOfATableWithoutARole() {
+    for (String path : List.of("visits.unknown", "visits.urgent")) {
+      assertRefused("Only" + PATIENTS, VISITS_TABLE, s(COUNT), by(path));
+    }
+  }
+
+  @Test
+  void theWeakestRoleOnAnyPathOfBy_decidesEachCount() {
+    SelectColumn aliveOrUrgent = byPaths(path("alive"), path("visits.urgent"));
+    assertEquals(
+        "[{_count:3,by:{name:false,label:false}},{_count:12,by:{name:true,label:true}},"
+            + "{_count:1,by:null}]",
+        cubeAs(COUNT_ROLE + PATIENTS + REGIONS, s(COUNT), aliveOrUrgent));
+    String viewerOfPatients = PATIENTS + REGIONS;
+    assertEquals(
+        cubeAs(VIEWER_ROLE, s(COUNT), by("alive")),
+        cubeAs(AGGREGATOR_ROLE + viewerOfPatients, s(COUNT), by("alive")));
+    for (String role : List.of(AGGREGATOR_ROLE, RANGE_ROLE)) {
+      assertEquals(
+          "[{_count:10,by:{name:false,label:false}},{_count:20,by:{name:true,label:true}},"
+              + "{_count:10,by:null}]",
+          cubeAs(role + viewerOfPatients, s(COUNT), aliveOrUrgent));
+    }
+    assertRefused(EXISTS_ROLE + viewerOfPatients, VISITS_TABLE, s(COUNT), aliveOrUrgent);
+    assertRefused(
+        AGGREGATOR_ROLE + viewerOfPatients, VISITS_TABLE, s("_sum", s("age")), aliveOrUrgent);
+  }
+
+  private static SelectColumn by(String path) {
+    return byPaths(path(path));
+  }
+
+  private static SelectColumn byPaths(SelectPath... paths) {
+    return s("_by").as("by").paths(paths);
+  }
+
   @Test
   void aSum_needsViewerOnItsPath_andGivesNoRoundedCountAway() {
     SelectColumn area = s(SITE, s(REGION, s("_sum", s("area"))));
@@ -485,6 +565,9 @@ class SqlCubePermissionsTest {
               .getSchema(schemaName)
               .cube(PATIENTS)
               .select(s(COUNT), s(VISITS, s(SITE, s(NAME)))));
+      assertCube(
+          "[{_count:1,by:{name:A,label:A}},{_count:1,by:null}]",
+          database.getSchema(schemaName).cube(PATIENTS).select(s(COUNT), by("visits.site")));
     } finally {
       database.becomeAdmin();
     }
@@ -625,6 +708,9 @@ class SqlCubePermissionsTest {
           "{\"Patients_cube\":[{\"_count\":2,\"tags\":{\"name\":\"seen\"}},"
               + "{\"_count\":2,\"tags\":null}]}",
           database.getSchema(schemaName).cube(PATIENTS).select(tags).retrieveJSON());
+      assertCube(
+          "[{_count:2,by:{name:seen,label:seen}},{_count:2,by:null}]",
+          database.getSchema(schemaName).cube(PATIENTS).select(s(COUNT), by("tags")));
     } finally {
       database.becomeAdmin();
     }

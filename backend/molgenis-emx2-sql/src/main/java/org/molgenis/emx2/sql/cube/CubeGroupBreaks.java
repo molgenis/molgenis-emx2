@@ -187,7 +187,7 @@ public sealed interface CubeGroupBreaks
     return type == ColumnType.DATETIME || type == ColumnType.DATETIME_ARRAY;
   }
 
-  private static String toText(@Nullable Object bound) {
+  static String toText(@Nullable Object bound) {
     return switch (bound) {
       case null -> "";
       case LocalDateTime dateTime -> dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
