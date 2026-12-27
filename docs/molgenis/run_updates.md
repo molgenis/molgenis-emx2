@@ -15,9 +15,9 @@ MOLGENIS supports PostgreSQL 18. It still starts on PostgreSQL 15, with a warnin
 upgrade. PostgreSQL 18 cannot read the data folder of version 15. You move the data with a dump and a restore, and version
 15 stays untouched until you remove it.
 
-These steps are for a server on which you installed PostgreSQL yourself, as in [Run using systemd](run_systemd.md). We tried
-the database steps with demo data. We did not try the system commands on every version of Ubuntu and Red Hat. **Follow the
-steps on a copy of your server first.** That also shows you how long MOLGENIS will be offline.
+These steps are for a server on which you installed PostgreSQL yourself, as in [Run using systemd](run_systemd.md). We did
+not test the `apt`, `dnf` and `systemctl` commands. **Follow the steps on a copy of your server first.** That also shows
+you how long MOLGENIS will be offline.
 
 > Do not use the nightly backup from [Backups](run_backup.md) for this. `pg_dump` leaves out the users and their roles.
 
