@@ -128,11 +128,7 @@ public sealed interface CubeGroupBreaks
   }
 
   static Object toBreak(String text, ColumnType type) {
-    Object result = toBreaks(new String[] {text}, type)[0];
-    if (!isFinite(result)) {
-      throw new IllegalArgumentException("Not a finite value: " + text);
-    }
-    return result;
+    return checkAndGetBreaks("A break", new String[] {text}, type)[0];
   }
 
   /** The value as a break of this type compares with it: a period in whole years. */
