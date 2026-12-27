@@ -9,6 +9,7 @@ import static org.molgenis.emx2.Constants.MOLGENIS_SERVICE_URL;
 import static org.molgenis.emx2.sql.SqlDatabase.ANONYMOUS;
 
 import io.restassured.response.Response;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
 import org.junit.jupiter.api.*;
@@ -115,7 +116,7 @@ class MolgenisWebserviceTest extends ApiTestBase {
   }
 
   @Test
-  void startRefreshesHostUrlForEachService() {
+  void startRefreshesHostUrlForEachService() throws IOException {
     URL hostUrlBeforeSecondService = MolgenisWebservice.hostUrl;
     MolgenisWebservice secondService = null;
     try {

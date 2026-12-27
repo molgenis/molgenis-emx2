@@ -34,7 +34,7 @@ class MatomoTrackingServiceTest {
 
   @BeforeAll
   static void startMatomoServer() throws IOException {
-    matomoServer = HttpServer.create(new InetSocketAddress(0), 0);
+    matomoServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     matomoServer.createContext(
         "/matomo.php",
         exchange -> {
@@ -112,7 +112,7 @@ class MatomoTrackingServiceTest {
   }
 
   private static String matomoUrl() {
-    return "http://localhost:" + matomoServer.getAddress().getPort();
+    return "http://127.0.0.1:" + matomoServer.getAddress().getPort();
   }
 
   private static Context requestWithUserAgent(String userAgent) {
