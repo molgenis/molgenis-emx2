@@ -125,7 +125,7 @@
                   columnType="STRING_ARRAY"
                   v-model="column.groupBreaks"
                   label="group breaks"
-                  description="Where a new group starts when you count per group, one value per entry and in ascending order. Example: 18 and 65 give under 18, 18 to 65, and 65 and over. On a date you can also give one period, such as 5 years."
+                  description="Where a new group starts when you count per group, one value per entry and in ascending order. Example: 18 and 65 give under 18, 18 to 65, and 65 and over. On a date you can also give one number of years, such as 5 years. On a period, give whole years, such as P18Y and P65Y."
                 />
               </div>
               <div class="col-4" v-if="column.columnType === 'REFBACK'">

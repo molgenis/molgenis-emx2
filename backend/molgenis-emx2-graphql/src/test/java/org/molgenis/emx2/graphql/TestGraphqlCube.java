@@ -901,12 +901,13 @@ class TestGraphqlCube {
     assertFalse(alive.at("/0/alive").asBoolean());
     assertTrue(alive.at("/1/alive").asBoolean());
 
-    JsonNode years = execute(dimsGraphql, "{Authors_cube{_count born{from to}}}").get(AUTHORS_CUBE);
+    JsonNode years =
+        execute(dimsGraphql, "{Authors_cube{_count born{name label}}}").get(AUTHORS_CUBE);
     assertEquals(2, years.size());
     assertEquals(2, years.at("/0/_count").asInt());
-    assertEquals("2001-01-01", years.at("/0/born/from").asText());
-    assertEquals("2002-01-01", years.at("/0/born/to").asText());
-    assertEquals("2003-01-01", years.at("/1/born/from").asText());
+    assertEquals("2001-01-01,2002-01-01", years.at("/0/born/name").asText());
+    assertEquals("2001", years.at("/0/born/label").asText());
+    assertEquals("2003", years.at("/1/born/label").asText());
 
     JsonNode tags = execute(dimsGraphql, "{Authors_cube{_count tags}}").get(AUTHORS_CUBE);
     assertEquals(3, tags.size());
@@ -917,33 +918,24 @@ class TestGraphqlCube {
   }
 
   @Test
-  void binnedNumberColumns_returnFromAndToTypedAsTheColumn_andColumnWithoutBinsItsValue()
-      throws IOException {
-    List<String> authors = fieldNames(dimsGraphql, AUTHORS_CUBE);
-    assertTrue(authors.containsAll(List.of("weight", "rank", "visits", "age")));
+  void binnedNumberColumns_answerNameAndLabel_andColumnWithoutBinsItsValue() throws IOException {
     JsonNode types =
         execute(dimsGraphql, "{__type(name:\"Authors_cube\"){fields{name type{name}}}}")
             .get("__type")
             .get("fields");
-    assertEquals("CubeDecimalRange", fieldType(types, "weight"));
-    assertEquals("CubeIntRange", fieldType(types, "rank"));
-    assertEquals("CubeLongRange", fieldType(types, "visits"));
+    for (String bin : List.of("weight", "rank", "visits", "born")) {
+      assertEquals("CubeGroup", fieldType(types, bin), bin);
+    }
+    assertEquals("Int", fieldType(types, "age"));
 
     JsonNode weights =
-        execute(dimsGraphql, "{Authors_cube{_count weight{from to}}}").get(AUTHORS_CUBE);
+        execute(dimsGraphql, "{Authors_cube{_count weight{name label}}}").get(AUTHORS_CUBE);
     assertEquals(3, weights.size());
-    assertTrue(isNothing(weights.at("/0/weight/from")));
-    assertEquals(60.5, weights.at("/0/weight/to").asDouble());
-    assertEquals(60.5, weights.at("/1/weight/from").asDouble());
-    assertTrue(isNothing(weights.at("/1/weight/to")));
+    assertEquals(",60.5", weights.at("/0/weight/name").asText());
+    assertEquals("x < 60.5", weights.at("/0/weight/label").asText());
+    assertEquals("60.5,", weights.at("/1/weight/name").asText());
+    assertEquals("x ≥ 60.5", weights.at("/1/weight/label").asText());
     assertTrue(isNothing(weights.at("/2/weight")));
-
-    JsonNode ranks = execute(dimsGraphql, "{Authors_cube{rank{from to}}}").get(AUTHORS_CUBE);
-    assertTrue(ranks.at("/1/rank/from").isIntegralNumber());
-    assertEquals(3, ranks.at("/1/rank/from").asInt());
-    JsonNode visits = execute(dimsGraphql, "{Authors_cube{visits{from to}}}").get(AUTHORS_CUBE);
-    assertEquals(100L, visits.at("/0/visits/from").asLong());
-    assertTrue(visits.at("/0/visits/from").isIntegralNumber());
   }
 
   private static String fieldType(JsonNode fields, String name) {
@@ -1187,9 +1179,10 @@ class TestGraphqlCube {
 
   @Test
   void datetimeArrayYear_keepsTheTimePart() throws IOException {
-    JsonNode groups = execute(dimsGraphql, "{Authors_cube{_count ats{from to}}}").get(AUTHORS_CUBE);
-    assertEquals("2001-01-01T00:00:00", groups.at("/0/ats/from").asText());
-    assertEquals("2002-01-01T00:00:00", groups.at("/0/ats/to").asText());
+    JsonNode groups =
+        execute(dimsGraphql, "{Authors_cube{_count ats{name label}}}").get(AUTHORS_CUBE);
+    assertEquals("2001-01-01T00:00:00,2002-01-01T00:00:00", groups.at("/0/ats/name").asText());
+    assertEquals("2001", groups.at("/0/ats/label").asText());
   }
 
   @Test

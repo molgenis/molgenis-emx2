@@ -822,9 +822,10 @@ In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")
 | enum, enum_array, bool, bool_array | one group per value |
 | int, long, decimal, non_negative_int | through bins declared with `groupBreaks`. Without bins, one group per value, on the base table only |
 | date, datetime | per year, or through bins declared with `groupBreaks` |
+| period | through bins declared with `groupBreaks`, in whole years |
 | every other type, such as string, text, email, hyperlink, auto_id and file | never. A column that holds categories belongs in an ontology or an enum |
 
-An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin arrives as `{ from to }`: the group runs from `from` up to, but not including, `to`, and an open end is null.
+An array splits: each element makes its own group. On a linked table, a string is a label: you can select it, and the key of the linked row makes the groups. A year or a bin answers `{ name label }`, see [bins and ontology levels](#bins-and-ontology-levels).
 
 #### Aggregates
 
@@ -834,7 +835,7 @@ An aggregate belongs to the table it is on. A linked table that holds only aggre
 - `_sum { column }` and `_avg { column }` take the numeric columns of their table. Each value counts once, at its own table: a participant's `weight` counts once, also with two records, and each record's `score` counts once. The sum of an Int column is a Long, so it cannot overflow. An average is a Float. Both are null for a group where the table has no values.
 - `_min { column }` and `_max { column }` give the lowest and the highest number of a column, with the same rules.
 - `_exists` is true when the group holds a row of the table.
-- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the roles **range** and **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, does not include its `to`.
+- `_range { from to }` gives the count in steps of 10, such as 10 to 19, with both ends included. For the roles **range** and **aggregator** the steps are 1 to 10, 11 to 20, so that the range ends at the rounded count. A bin, by contrast, leaves out its end.
 
 ```graphql
 {
@@ -929,13 +930,19 @@ An ontology's cube type also has `order`, so you can sort its terms in ontology 
 
 #### Bins and ontology levels
 
-A data modeller declares bins on a number or date column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
+A data modeller declares bins on a number, date or period column with the column property [`groupBreaks`](use_schema.md#groupbreaks):
 
 - breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over;
 - breaks for a date: `2000-01-01,2010-01-01`;
-- a period for a date: `5 years`.
+- a period for a date: `5 years`;
+- breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days.
 
-A binned column keeps its name in the cube type and returns `{ from to }`. A cube then never groups by the exact value.
+A binned column keeps its name in the cube type and answers `{ name label }`. A cube then never groups by the exact value.
+
+- `name` is the start and the end of the bin with a comma between them: `18,65`. The bin includes its start and leaves out its end. An open end is empty: `,18` or `65,`.
+- `label` is a text to show: `18 ≤ x < 65`, `x < 18` or `x ≥ 65`. For a period it gives the years as numbers: `{ "name": "P18Y,P65Y", "label": "18 ≤ x < 65" }`.
+
+A date without `groupBreaks` has a bin for each year, with the year as its label: `{ "name": "2020-01-01,2021-01-01", "label": "2020" }`. `orderby` sorts bins by their start, not by the text of their name.
 
 An ontology dimension takes `level: N`. Level 1 is the top terms. Each term then counts under its ancestor at level N, and a term above level N stays itself. With `level:`, select only labels of the ancestor, such as `name`:
 

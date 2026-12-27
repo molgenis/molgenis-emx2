@@ -58,7 +58,7 @@ final class CubeJson {
       return row.get(dimension.column().alias());
     }
     Integer binNumber = row.get(dimension.column().alias(), Integer.class);
-    return binNumber == null ? null : dimension.breaks().toRange(binNumber);
+    return binNumber == null ? null : dimension.breaks().toNameAndLabel(binNumber);
   }
 
   private static Object labelToJson(JSONB label) {

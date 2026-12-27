@@ -17,6 +17,11 @@ record CubeGroupBreaksByYears(int years, boolean withTime) implements CubeGroupB
   }
 
   @Override
+  public String label(int binNumber) {
+    return years == 1 ? String.valueOf(binNumber) : CubeGroupBreaks.super.label(binNumber);
+  }
+
+  @Override
   public Object lowerBound(int binNumber) {
     LocalDate start = LocalDate.of(binNumber, 1, 1);
     return withTime ? start.atStartOfDay() : start;

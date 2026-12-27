@@ -1,8 +1,9 @@
 package org.molgenis.emx2.sql.cube;
 
+import java.math.BigDecimal;
 import java.time.DateTimeException;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -18,9 +19,10 @@ import org.molgenis.emx2.utils.TypeUtils;
 
 /**
  * The values where a new group starts, as the {@code groupBreaks} of a column gives them. They tell
- * in which bin a number or a date falls. A bin is the range between two breaks.
+ * in which bin a number, a date or a period falls. A bin is the range between two breaks.
  */
-public sealed interface CubeGroupBreaks permits CubeGroupBreaksByValue, CubeGroupBreaksByYears {
+public sealed interface CubeGroupBreaks
+    permits CubeGroupBreaksByValue, CubeGroupBreaksByWholeYears, CubeGroupBreaksByYears {
 
   Pattern PERIOD = Pattern.compile("([1-9]\\d{0,3}) years?");
 
@@ -31,11 +33,23 @@ public sealed interface CubeGroupBreaks permits CubeGroupBreaksByValue, CubeGrou
 
   Object upperBound(int binNumber);
 
-  default Map<String, Object> toRange(int binNumber) {
-    Map<String, Object> range = new LinkedHashMap<>();
-    range.put("from", toJsonValue(lowerBound(binNumber)));
-    range.put("to", toJsonValue(upperBound(binNumber)));
-    return range;
+  /** The name is what a filter on this bin takes. An open end is empty. */
+  default Map<String, Object> toNameAndLabel(int binNumber) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("name", toText(lowerBound(binNumber)) + "," + toText(upperBound(binNumber)));
+    result.put("label", label(binNumber));
+    return result;
+  }
+
+  default String label(int binNumber) {
+    Object lower = lowerBound(binNumber);
+    Object upper = upperBound(binNumber);
+    if (lower == null) {
+      return "x < " + toLabelText(upper);
+    }
+    return upper == null
+        ? "x ≥ " + toLabelText(lower)
+        : toLabelText(lower) + " ≤ x < " + toLabelText(upper);
   }
 
   /** Also true for a date without {@code groupBreaks}, because that has a break every year. */
@@ -51,9 +65,12 @@ public sealed interface CubeGroupBreaks permits CubeGroupBreaksByValue, CubeGrou
 
   static CubeGroupBreaks of(Column column) {
     ColumnType type = column.getColumnType();
+    if (isPeriod(type)) {
+      return new CubeGroupBreaksByWholeYears(checkAndGetBreaks(column.getGroupBreaks(), type));
+    }
     if (!isDate(type) && !type.isNumericType()) {
       throw new MolgenisException(
-          "groupBreaks needs a column with a number or a date, not " + type);
+          "groupBreaks needs a column with a number, a date or a period, not " + type);
     }
     if (isDate(type)) {
       Matcher period =
@@ -93,8 +110,20 @@ public sealed interface CubeGroupBreaks permits CubeGroupBreaksByValue, CubeGrou
       case DECIMAL -> TypeUtils.toDecimalArray(groupBreaks);
       case DATE, DATE_ARRAY -> TypeUtils.toDateArray(groupBreaks);
       case DATETIME, DATETIME_ARRAY -> TypeUtils.toDateTimeArray(groupBreaks);
+      case PERIOD, PERIOD_ARRAY -> toWholeYears(TypeUtils.toPeriodArray(groupBreaks));
       default -> throw new IllegalArgumentException("No bins for " + type);
     };
+  }
+
+  private static Integer[] toWholeYears(Period[] periods) {
+    return Arrays.stream(periods).map(CubeGroupBreaks::toWholeYears).toArray(Integer[]::new);
+  }
+
+  private static Integer toWholeYears(@Nullable Period period) {
+    if (period == null || !period.equals(Period.ofYears(period.getYears()))) {
+      throw new IllegalArgumentException("Not a number of whole years: " + period);
+    }
+    return period.getYears();
   }
 
   private static boolean isFinite(@Nullable Object groupBreak) {
@@ -109,12 +138,20 @@ public sealed interface CubeGroupBreaks permits CubeGroupBreaksByValue, CubeGrou
 
   private static MolgenisException createInvalidGroupBreakException(
       String[] groupBreaks, ColumnType type) {
-    String expected =
-        isDate(type)
-            ? "ascending dates such as '2000-01-01,2010-01-01', or a period such as '5 years'"
-            : "ascending numbers of type " + type + " such as '18,65'";
+    String expected;
+    if (isPeriod(type)) {
+      expected = "ascending periods of whole years such as 'P0Y,P18Y,P65Y'";
+    } else if (isDate(type)) {
+      expected = "ascending dates such as '2000-01-01,2010-01-01', or a period such as '5 years'";
+    } else {
+      expected = "ascending numbers of type " + type + " such as '18,65'";
+    }
     return new MolgenisException(
         "groupBreaks '" + String.join(",", groupBreaks) + "' must be " + expected);
+  }
+
+  static boolean isPeriod(ColumnType type) {
+    return type == ColumnType.PERIOD || type == ColumnType.PERIOD_ARRAY;
   }
 
   private static boolean isDate(ColumnType type) {
@@ -125,11 +162,18 @@ public sealed interface CubeGroupBreaks permits CubeGroupBreaksByValue, CubeGrou
     return type == ColumnType.DATETIME || type == ColumnType.DATETIME_ARRAY;
   }
 
-  private static Object toJsonValue(@Nullable Object bound) {
+  private static String toText(@Nullable Object bound) {
     return switch (bound) {
+      case null -> "";
       case LocalDateTime dateTime -> dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
-      case LocalDate date -> date.toString();
-      case null, default -> bound;
+      case Double number -> BigDecimal.valueOf(number).stripTrailingZeros().toPlainString();
+      // a period of zero years would write itself as P0D
+      case Period period -> "P" + period.getYears() + "Y";
+      default -> bound.toString();
     };
+  }
+
+  private static String toLabelText(Object bound) {
+    return bound instanceof Period period ? String.valueOf(period.getYears()) : toText(bound);
   }
 }

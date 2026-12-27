@@ -58,12 +58,10 @@ class GraphqlCubeFieldFactory {
   /** Holds a space, so it can never be the name of a field that the user selects. */
   private static final String COUNT_TO_ORDER_BY = "count to order by";
 
-  private static final GraphQLObjectType INT_RANGE = rangeType("CubeIntRange", Scalars.GraphQLInt);
-  private static final GraphQLObjectType LONG_RANGE = rangeType("CubeLongRange", GraphQLLong);
-  private static final GraphQLObjectType DECIMAL_RANGE =
-      rangeType("CubeDecimalRange", Scalars.GraphQLFloat);
-  private static final GraphQLObjectType DATE_RANGE =
-      rangeType("CubeDateRange", Scalars.GraphQLString);
+  private static final GraphQLObjectType INT_RANGE =
+      twoFieldsType("CubeIntRange", "from", "to", Scalars.GraphQLInt);
+  private static final GraphQLObjectType GROUP =
+      twoFieldsType("CubeGroup", "name", "label", Scalars.GraphQLString);
 
   private final Schema schema;
   private final GraphqlTableFieldFactory tableFields;
@@ -148,7 +146,7 @@ class GraphqlCubeFieldFactory {
     String id = column.getIdentifier();
     return switch (CubeFieldType.of(table, isBase, column)) {
       case LINK -> linkField(column);
-      case BIN -> field(id, rangeTypeOf(column));
+      case BIN -> field(id, GROUP);
       case LABEL ->
           field(
               id,
@@ -313,20 +311,12 @@ class GraphqlCubeFieldFactory {
     return (Map<String, Object>) value;
   }
 
-  private static GraphQLOutputType rangeTypeOf(Column column) {
-    return switch (column.getColumnType().getBaseType()) {
-      case INT -> INT_RANGE;
-      case LONG -> LONG_RANGE;
-      case DECIMAL -> DECIMAL_RANGE;
-      default -> DATE_RANGE;
-    };
-  }
-
-  private static GraphQLObjectType rangeType(String name, GraphQLScalarType type) {
+  private static GraphQLObjectType twoFieldsType(
+      String name, String first, String second, GraphQLScalarType type) {
     return GraphQLObjectType.newObject()
         .name(name)
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("from").type(type))
-        .field(GraphQLFieldDefinition.newFieldDefinition().name("to").type(type))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name(first).type(type))
+        .field(GraphQLFieldDefinition.newFieldDefinition().name(second).type(type))
         .build();
   }
 

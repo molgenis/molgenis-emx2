@@ -11,6 +11,8 @@ import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.LONG;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
+import static org.molgenis.emx2.ColumnType.PERIOD;
+import static org.molgenis.emx2.ColumnType.PERIOD_ARRAY;
 import static org.molgenis.emx2.ColumnType.STRING;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
@@ -25,6 +27,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableType;
@@ -161,57 +164,58 @@ class CubeGroupBreaksTest {
         Arguments.of(
             "number breaks: outer bins open, a break opens the bin it starts",
             "age",
-            "[{\"_count\":1,\"age\":{\"from\":null,\"to\":18}},"
-                + "{\"_count\":2,\"age\":{\"from\":18,\"to\":65}},"
-                + "{\"_count\":1,\"age\":{\"from\":65,\"to\":null}},"
+            "[{\"_count\":1,\"age\":{\"name\":\",18\",\"label\":\"x < 18\"}},"
+                + "{\"_count\":2,\"age\":{\"name\":\"18,65\",\"label\":\"18 ≤ x < 65\"}},"
+                + "{\"_count\":1,\"age\":{\"name\":\"65,\",\"label\":\"x ≥ 65\"}},"
                 + "{\"_count\":2,\"age\":null}]"),
         Arguments.of(
             "decimal breaks, typed as decimals",
             "weight",
-            "[{\"_count\":1,\"weight\":{\"from\":null,\"to\":50.5}},"
-                + "{\"_count\":1,\"weight\":{\"from\":50.5,\"to\":80.0}},"
-                + "{\"_count\":1,\"weight\":{\"from\":80.0,\"to\":null}},"
+            "[{\"_count\":1,\"weight\":{\"name\":\",50.5\",\"label\":\"x < 50.5\"}},"
+                + "{\"_count\":1,\"weight\":{\"name\":\"50.5,80\",\"label\":\"50.5 ≤ x < 80\"}},"
+                + "{\"_count\":1,\"weight\":{\"name\":\"80,\",\"label\":\"x ≥ 80\"}},"
                 + "{\"_count\":3,\"weight\":null}]"),
         Arguments.of(
             "long breaks beyond the int range",
             "big",
-            "[{\"_count\":1,\"big\":{\"from\":null,\"to\":10000000000}},"
-                + "{\"_count\":2,\"big\":{\"from\":10000000000,\"to\":null}},"
+            "[{\"_count\":1,\"big\":{\"name\":\",10000000000\",\"label\":\"x < 10000000000\"}},"
+                + "{\"_count\":2,\"big\":{\"name\":\"10000000000,\",\"label\":\"x ≥ 10000000000\"}},"
                 + "{\"_count\":3,\"big\":null}]"),
         Arguments.of(
             "date breaks",
             "seen",
-            "[{\"_count\":1,\"seen\":{\"from\":null,\"to\":\"2000-01-01\"}},"
-                + "{\"_count\":1,\"seen\":{\"from\":\"2000-01-01\",\"to\":\"2010-01-01\"}},"
-                + "{\"_count\":1,\"seen\":{\"from\":\"2010-01-01\",\"to\":null}},"
+            "[{\"_count\":1,\"seen\":{\"name\":\",2000-01-01\",\"label\":\"x < 2000-01-01\"}},"
+                + "{\"_count\":1,\"seen\":{\"name\":\"2000-01-01,2010-01-01\",\"label\":\"2000-01-01 ≤ x < 2010-01-01\"}},"
+                + "{\"_count\":1,\"seen\":{\"name\":\"2010-01-01,\",\"label\":\"x ≥ 2010-01-01\"}},"
                 + "{\"_count\":3,\"seen\":null}]"),
         Arguments.of(
             "datetime breaks keep the time part",
             "stamp",
-            "[{\"_count\":1,\"stamp\":{\"from\":null,\"to\":\"2000-01-01T00:00:00\"}},"
-                + "{\"_count\":2,\"stamp\":{\"from\":\"2000-01-01T00:00:00\",\"to\":null}},"
+            "[{\"_count\":1,\"stamp\":{\"name\":\",2000-01-01T00:00:00\",\"label\":\"x < 2000-01-01T00:00:00\"}},"
+                + "{\"_count\":2,\"stamp\":{\"name\":\"2000-01-01T00:00:00,\",\"label\":\"x ≥ 2000-01-01T00:00:00\"}},"
                 + "{\"_count\":3,\"stamp\":null}]"),
         Arguments.of(
             "date period of five years",
             "born",
-            "[{\"_count\":2,\"born\":{\"from\":\"2000-01-01\",\"to\":\"2005-01-01\"}},"
-                + "{\"_count\":1,\"born\":{\"from\":\"2005-01-01\",\"to\":\"2010-01-01\"}},"
+            "[{\"_count\":2,\"born\":{\"name\":\"2000-01-01,2005-01-01\",\"label\":\"2000-01-01 ≤ x < 2005-01-01\"}},"
+                + "{\"_count\":1,\"born\":{\"name\":\"2005-01-01,2010-01-01\",\"label\":\"2005-01-01 ≤ x < 2010-01-01\"}},"
                 + "{\"_count\":3,\"born\":null}]"),
         Arguments.of(
             "datetime without breaks stays per year and keeps the time part",
             "logged",
-            "[{\"_count\":1,\"logged\":{\"from\":\"2001-01-01T00:00:00\",\"to\":\"2002-01-01T00:00:00\"}},"
+            "[{\"_count\":1,\"logged\":{\"name\":\"2001-01-01T00:00:00,2002-01-01T00:00:00\",\"label\":\"2001\"}},"
                 + "{\"_count\":5,\"logged\":null}]"),
         Arguments.of(
             "date without breaks stays per year",
             "collected",
-            "[{\"_count\":1,\"collected\":{\"from\":\"2001-01-01\",\"to\":\"2002-01-01\"}},"
+            "[{\"_count\":1,\"collected\":{\"name\":\"2001-01-01,2002-01-01\",\"label\":\"2001\"}},"
                 + "{\"_count\":5,\"collected\":null}]"));
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("binForms")
-  void binnedColumn_groupsByItsBinAndReturnsFromAndTo(String name, String column, String groups) {
+  void binnedColumn_groupsByItsBin_andAnswersNameAndLabel(
+      String name, String column, String groups) {
     assertEquals("{\"People_cube\":" + groups + "}", cube(s(COUNT), s(column)));
   }
 
@@ -288,6 +292,45 @@ class CubeGroupBreaksTest {
     assertTrue(exception.getMessage().contains("level"));
   }
 
+  @Test
+  void aPeriod_countsInWholeYears_withoutItsDays() {
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_period");
+    schema.create(
+        table(
+            PEOPLE,
+            column("id").setPkey(),
+            column("age").setType(PERIOD).setGroupBreaks("P0Y", "P1Y", "P40Y"),
+            column("ages").setType(PERIOD_ARRAY).setGroupBreaks("P40Y"),
+            column("noBreaks").setType(PERIOD)));
+    schema
+        .getTable(PEOPLE)
+        .insert(
+            row("id", "400 days", "age", "P400D", "ages", "P39Y,P40Y,P41Y"),
+            row("id", "12 months", "age", "P12M"),
+            row("id", "almost 40", "age", "P39Y11M30D"),
+            row("id", "40", "age", "P40Y"),
+            row("id", "no age"));
+    assertEquals(
+        CUBE
+            + "{\"_count\":1,\"age\":{\"name\":\"P0Y,P1Y\",\"label\":\"0 ≤ x < 1\"}},"
+            + "{\"_count\":2,\"age\":{\"name\":\"P1Y,P40Y\",\"label\":\"1 ≤ x < 40\"}},"
+            + "{\"_count\":1,\"age\":{\"name\":\"P40Y,\",\"label\":\"x ≥ 40\"}},"
+            + "{\"_count\":1,\"age\":null}]}",
+        schema.cube(PEOPLE).select(s(COUNT), s("age")).retrieveJSON());
+    assertEquals(
+        CUBE
+            + "{\"_count\":1,\"ages\":{\"name\":\",P40Y\",\"label\":\"x < 40\"}},"
+            + "{\"_count\":1,\"ages\":{\"name\":\"P40Y,\",\"label\":\"x ≥ 40\"}},"
+            + "{\"_count\":4,\"ages\":null}]}",
+        schema.cube(PEOPLE).select(s(COUNT), s("ages")).retrieveJSON());
+    Query withoutBreaks = schema.cube(PEOPLE).select(s(COUNT), s("noBreaks"));
+    MolgenisException exception =
+        assertThrows(MolgenisException.class, withoutBreaks::retrieveJSON);
+    assertTrue(
+        exception.getMessage().contains("cannot be a dimension without 'groupBreaks'"),
+        exception.getMessage());
+  }
+
   static Stream<Arguments> invalidGroupBreaks() {
     return Stream.of(
         Arguments.of("breaks that do not ascend", column("x").setType(INT), "65,18"),
@@ -300,7 +343,12 @@ class CubeGroupBreaksTest {
         Arguments.of("a period of zero years", column("x").setType(DATE), "0 years"),
         Arguments.of("an empty break", column("x").setType(INT), " "),
         Arguments.of("an empty break between two others", column("x").setType(INT), "18, ,65"),
-        Arguments.of("breaks on a string", column("x").setType(STRING), "1,2"));
+        Arguments.of("breaks on a string", column("x").setType(STRING), "1,2"),
+        Arguments.of("a period with months", column("x").setType(PERIOD), "P0Y,P18Y6M"),
+        Arguments.of("a period of months", column("x").setType(PERIOD), "P12M"),
+        Arguments.of("a period with days", column("x").setType(PERIOD), "P18Y1D"),
+        Arguments.of("periods that do not ascend", column("x").setType(PERIOD), "P65Y,P18Y"),
+        Arguments.of("a number on a period", column("x").setType(PERIOD), "18,65"));
   }
 
   @ParameterizedTest(name = "{0}")

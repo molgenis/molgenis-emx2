@@ -258,7 +258,9 @@ class CubeSelection {
     if (column.getColumnType().isStringyType()) {
       return ". Use an ontology or an enum";
     }
-    return column.getColumnType().isNumericType() ? " without 'groupBreaks'" : "";
+    boolean canHaveGroupBreaks =
+        column.getColumnType().isNumericType() || CubeGroupBreaks.isPeriod(column.getColumnType());
+    return canHaveGroupBreaks ? " without 'groupBreaks'" : "";
   }
 
   private CubeSelectedLabel createSelectedLabel(CubeSelectedTable table, Column column) {
