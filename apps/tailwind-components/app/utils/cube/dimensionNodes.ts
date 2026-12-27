@@ -65,7 +65,11 @@ async function readCubeTypes(schemaId: string): Promise<CubeTypes> {
   );
   return Object.fromEntries(
     data.__schema.types
-      .filter((type) => type.name.endsWith("_cube") && type.fields)
+      .filter(
+        (type) =>
+          (type.name.endsWith("_cube") || type.name.endsWith("_cube_linked")) &&
+          type.fields
+      )
       .map((type) => [
         type.name,
         Object.fromEntries(
