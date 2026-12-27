@@ -99,6 +99,16 @@ public class TestMemberRevocation {
   }
 
   @Test
+  void memberAddedByAdmin_cannotBeMadeOwnerByManager() {
+    addAs(null, SCHEMA_NAME, TARGET, VIEWER.toString());
+
+    assertThrows(
+        MolgenisException.class, () -> addAs(MANAGER_A, SCHEMA_NAME, TARGET, OWNER.toString()));
+
+    assertEquals(VIEWER.toString(), schemaAs(null, SCHEMA_NAME).getRoleForUser(TARGET));
+  }
+
+  @Test
   void roleOfMemberAddedByManager_changedByAdmin_replacesTheOldRole() {
     addAs(MANAGER_A, SCHEMA_NAME, TARGET, VIEWER.toString());
 
