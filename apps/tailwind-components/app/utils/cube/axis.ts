@@ -88,7 +88,7 @@ export function cubeRows(response: unknown, root: string): ICubeRow[] {
       : undefined;
   if (!Array.isArray(rows)) {
     throw new Error(
-      `The response holds no ${root}_cube list. Open Show query to see it.`
+      `The response holds no ${root}_cube list. Open the panel settings and Show query to see it.`
     );
   }
   return rows;

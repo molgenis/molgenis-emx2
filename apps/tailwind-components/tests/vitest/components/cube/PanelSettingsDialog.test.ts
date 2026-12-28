@@ -54,8 +54,6 @@ async function mountDialog(props: Record<string, unknown> = {}) {
       rootLabel: "Collections",
       paths,
       query: sampleQuery,
-      tableLink: (tableId: string, schemaId?: string) =>
-        `/${schemaId ?? "demo"}/${tableId}`,
       cohort: () => undefined,
       panelId: "p9",
       total: 3,
@@ -113,6 +111,10 @@ const openDimensions = async () => {
 };
 
 const pick = async (label: string, typed = label) => {
+  if (!dialog().querySelector("button#cube-panel-dimension")) {
+    await choose(label);
+    return;
+  }
   await openDimensions();
   await search(typed);
   optionsOf()
@@ -122,7 +124,21 @@ const pick = async (label: string, typed = label) => {
 };
 
 const hasDimensionList = () =>
-  dialog().querySelector("#cube-panel-dimension") !== null;
+  dialog().querySelector(
+    "#cube-panel-dimension, #cube-panel-dimension-radio-group"
+  ) !== null;
+
+const listed = () =>
+  [...dialog().querySelectorAll("#cube-panel-dimension-radio-group label")].map(
+    (entry) => entry.textContent?.trim()
+  );
+
+const checked = () =>
+  [
+    ...dialog().querySelectorAll<HTMLInputElement>(
+      "#cube-panel-dimension-radio-group input:checked"
+    ),
+  ].map((entry) => entry.closest("label")?.textContent?.trim());
 
 const applyButton = (label = "Add panel") =>
   [...dialog().querySelectorAll("button")].find(
@@ -166,7 +182,7 @@ describe("PanelSettingsDialog in add mode", () => {
 
   it("closes only the picker on Escape, and keeps the dialog", async () => {
     const wrapper = await mountDialog();
-    await choose("Chart");
+    await choose("Pivot table");
     await openDimensions();
     const toggle = dialog().querySelector("#cube-panel-dimension")!;
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -194,29 +210,32 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(wrapper.emitted("update:visible")).toEqual([[false]]);
   });
 
-  it("moves focus to the add button after the last pick", async () => {
+  it("moves focus to the add button after the last pick of a pivot table, and leaves focus in the list for a chart", async () => {
     await mountDialog();
     await choose("Chart");
     await pick("Status");
+    expect(document.activeElement).not.toBe(applyButton());
+    await choose("Pivot table");
+    await pick("Design");
+    await pick("Countries");
     expect(document.activeElement).toBe(applyButton());
   });
 
-  it("lists every path with its type, and finds Subpopulations › Countries by searching", async () => {
+  it("shows every path in a list that is always open, finds Subpopulations › Countries by searching, and updates the preview at once", async () => {
     const wrapper = await mountDialog();
     await choose("Chart");
-    await openDimensions();
-    expect(
-      optionsOf().map(
-        (entry) => entry.querySelector("[id$=-secondary]")?.textContent
-      )
-    ).toContain("ontology_array");
-    await search("countr");
-    expect(
-      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
-    ).toEqual(["Countries", "Subpopulations › Countries"]);
-    optionsOf()[1]!.click();
+    expect(listed()).toContain("Subpopulations › Countries");
+    expect(checked()).toEqual([]);
+    expect(preview()).toBeNull();
+    const searchBox =
+      dialog().querySelector<HTMLInputElement>("#cube-panel-search")!;
+    searchBox.value = "countr";
+    searchBox.dispatchEvent(new Event("input", { bubbles: true }));
     await flushPromises();
-    expect(dialog().textContent).toContain("Subpopulations › Countries");
+    expect(listed()).toEqual(["Countries", "Subpopulations › Countries"]);
+    await choose("Subpopulations › Countries");
+    expect(checked()).toEqual(["Subpopulations › Countries"]);
+    expect(preview()).not.toBeNull();
     await press("Add panel");
     expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({
       kind: "chart",
@@ -255,15 +274,11 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(wrapper.emitted("retry")).toHaveLength(1);
   });
 
-  it("offers a count tile on the root or on a table the dimension paths pass through, with half height and 1 column", async () => {
+  it("offers a count tile on the root or on a table the dimension paths pass through, with quarter height and 1 column", async () => {
     const wrapper = await mountDialog();
     await choose("Count tile");
-    await openDimensions();
-    expect(
-      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
-    ).toEqual(["Collections", "Subpopulations"]);
+    expect(listed()).toEqual(["Collections", "Subpopulations"]);
     await pick("Subpopulations");
-    expect(document.activeElement).toBe(applyButton());
     await press("Add panel");
     expect(wrapper.emitted("apply")).toEqual([
       [
@@ -271,7 +286,7 @@ describe("PanelSettingsDialog in add mode", () => {
           id: "p9",
           kind: "count",
           path: ["subpopulations"],
-          layout: { height: "half", width: 1 },
+          layout: { height: "quarter", width: 1 },
         },
         3,
       ],
@@ -295,10 +310,7 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(dialog().textContent).toContain("No dimensions to pick here");
     await choose("Count tile");
     expect(dialog().textContent).not.toContain("No dimensions to pick here");
-    await openDimensions();
-    expect(
-      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
-    ).toEqual(["Collections"]);
+    expect(listed()).toEqual(["Collections"]);
   });
 
   it("says table and not dimension for a count tile", async () => {
@@ -307,7 +319,9 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(dialog().querySelector("section")?.getAttribute("aria-label")).toBe(
       "Table"
     );
-    expect(dialog().textContent).toContain("Pick a table");
+    expect(
+      dialog().querySelector("label[for=cube-panel-search]")?.textContent
+    ).toBe("Search tables");
     expect(dialog().textContent).not.toContain("dimension");
   });
 
@@ -325,7 +339,7 @@ describe("PanelSettingsDialog in add mode", () => {
     await pick("Status");
     expect(optionTexts("order")).toEqual(["Count", "Label"]);
     expect(optionTexts("view")).toEqual(["Chart", "Table"]);
-    expect(optionTexts("height")).toEqual(["Full", "Half"]);
+    expect(optionTexts("height")).toEqual(["Full", "Half", "Quarter"]);
     expect(optionTexts("width")).toEqual([
       "1 column",
       "2 columns",
@@ -348,7 +362,8 @@ describe("PanelSettingsDialog in add mode", () => {
     await pick("Subpopulations");
     expect(field("order")).toBeNull();
     expect(field("view")).toBeNull();
-    expect(field("height")!.value).toBe("Half");
+    expect(field("height")!.value).toBe("Quarter");
+    expect(optionTexts("height")).toEqual(["Full", "Half", "Quarter"]);
   });
 
   it("gives a pivot table an order but no view", async () => {
@@ -428,21 +443,24 @@ describe("PanelSettingsDialog in edit mode", () => {
     await setField("view", "Table");
     expect(preview()!.querySelector("table")).not.toBeNull();
     await setField("width", "3 columns");
-    expect(preview()!.querySelector("[data-preview-box]")!.classList).toContain(
-      "lg:w-full"
-    );
+    expect(
+      preview()!.querySelector<HTMLElement>("[data-preview-box]")!.style.width
+    ).toBe("1112px");
     expect(wrapper.emitted("apply")).toBeUndefined();
   });
 
-  it("gives the preview the pixel size the panel has on the page grid, and no more columns than the grid has", async () => {
-    const grid = { columns: 2, columnWidth: 300, gap: 16, rowHeight: 352 };
+  it("gives the preview the pixel size the panel has on the page grid, a row being a quarter, and no more columns than the grid has", async () => {
+    const grid = { columns: 2, columnWidth: 300, gap: 16, rowHeight: 176 };
     await edit(chart(), { grid });
     const box = () =>
       preview()!.querySelector<HTMLElement>("[data-preview-box]")!;
-    expect([box().style.width, box().style.height]).toEqual(["300px", "720px"]);
+    const size = () => [box().style.width, box().style.height];
+    expect(size()).toEqual(["300px", "752px"]);
     await setField("width", "2 columns");
     await setField("height", "Half");
-    expect([box().style.width, box().style.height]).toEqual(["616px", "352px"]);
+    expect(size()).toEqual(["616px", "368px"]);
+    await setField("height", "Quarter");
+    expect(size()).toEqual(["616px", "176px"]);
     await setField("width", "3 columns");
     expect(box().style.width).toBe("616px");
   });
@@ -460,8 +478,8 @@ describe("PanelSettingsDialog in edit mode", () => {
       path: ["subpopulations"],
       layout: { height: "half", width: 1 },
     });
-    expect(preview()!.querySelector("a")?.getAttribute("href")).toBe(
-      "/catalogue-demo/Subpopulations"
+    expect(preview()!.querySelector("h3")?.textContent?.trim()).toBe(
+      "Subpopulations"
     );
   });
 
@@ -527,8 +545,7 @@ describe("PanelSettingsDialog in edit mode", () => {
     const wrapper = await edit(
       chart({ order: "label", layout: { height: "half", width: 3 } })
     );
-    await press("Change");
-    expect(hasDimensionList()).toBe(true);
+    expect(checked()).toEqual(["Status"]);
     await pick("Design");
     await press("Apply");
     expect(wrapper.emitted("apply")).toEqual([
@@ -543,6 +560,32 @@ describe("PanelSettingsDialog in edit mode", () => {
     ]);
   });
 
+  it("shows the picker open with the current pick selected, no Change button, and the preview follows a pick at once", async () => {
+    await edit(chart());
+    expect(hasButton("Change")).toBe(false);
+    expect(checked()).toEqual(["Status"]);
+    expect(preview()!.querySelector("h3")?.textContent?.trim()).toBe(
+      "Count of collections grouped by Status"
+    );
+    await pick("Design");
+    expect(checked()).toEqual(["Design"]);
+    expect(preview()!.querySelector("h3")?.textContent?.trim()).toBe(
+      "Count of collections grouped by Design"
+    );
+  });
+
+  it("never shows an order the panel does not offer: a pivot on an order that went away shows the default", async () => {
+    await edit(
+      pivot({
+        rows: [{ path: ["status"] }],
+        columns: undefined,
+        order: "ontology",
+      })
+    );
+    expect(field("order")!.value).toBe("Count");
+    expect(field("order")!.selectedIndex).toBe(0);
+  });
+
   it("changes the table of a count tile through the same picker", async () => {
     const wrapper = await edit({
       id: "p2",
@@ -550,8 +593,7 @@ describe("PanelSettingsDialog in edit mode", () => {
       path: [],
       layout: { height: "half", width: 1 },
     });
-    expect(dialog().textContent).toContain("Collections");
-    await press("Change");
+    expect(checked()).toEqual(["Collections"]);
     await pick("Subpopulations");
     await press("Apply");
     expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({

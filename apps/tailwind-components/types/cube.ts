@@ -11,10 +11,17 @@ export interface ICubeRow {
   [field: string]: CubeValue | undefined;
 }
 
+export interface GridSpec {
+  columns: number;
+  columnWidth: number;
+  gap: number;
+  rowHeight: number;
+}
+
 export type CubeOrder = "count" | "ontology" | "label";
 
 export interface ICubeLayout {
-  height: "full" | "half";
+  height: "full" | "half" | "quarter";
   width: 1 | 2 | 3;
 }
 

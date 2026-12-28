@@ -4,6 +4,7 @@ import {
   defaultOrder,
   orderChoices,
   parsePanels,
+  validOrder,
 } from "../../../../app/utils/cube/panel";
 import * as c from "./fixtures";
 
@@ -161,5 +162,32 @@ describe("defaultOrder", () => {
     expect(defaultOrder([c.withOrder(c.columnsOf.design!)])).toBe("ontology");
     expect(defaultOrder([c.columnsOf.status!])).toBe("count");
     expect(defaultOrder([c.columnsOf.startDate!])).toBe("count");
+  });
+});
+
+describe("validOrder", () => {
+  const resolve = (d: { path: string[] }) =>
+    d.path.map((id) =>
+      id === "design" ? c.withOrder(c.columnsOf[id]!) : c.columnsOf[id]!
+    );
+  const onPivot = (rows: string[], order: "count" | "ontology" | "label") =>
+    ({
+      id: "p2",
+      kind: "pivot",
+      layout: { height: "full", width: 2 },
+      rows: [{ path: rows }],
+      order,
+      selected: { rows: [], columns: [] },
+    } as ICubePanel);
+
+  it("keeps an order the axes still offer", () => {
+    const panel = onPivot(["design"], "ontology");
+    expect(validOrder(panel, resolve)).toBe(panel);
+  });
+
+  it("falls back to the default of the first axis when the order is no longer offered", () => {
+    expect(validOrder(onPivot(["status"], "ontology"), resolve)).toMatchObject({
+      order: "count",
+    });
   });
 });

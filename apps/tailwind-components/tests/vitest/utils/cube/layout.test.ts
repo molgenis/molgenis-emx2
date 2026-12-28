@@ -33,10 +33,10 @@ const count = {
 };
 
 describe("the default layout of a panel kind", () => {
-  it("is a chart full height and 1 column, a pivot table full height and 2 columns, a count tile half height and 1 column", () => {
+  it("is a chart full height and 1 column, a pivot table full height and 2 columns, a count tile quarter height and 1 column", () => {
     expect(defaultLayout("chart")).toEqual({ height: "full", width: 1 });
     expect(defaultLayout("pivot")).toEqual({ height: "full", width: 2 });
-    expect(defaultLayout("count")).toEqual({ height: "half", width: 1 });
+    expect(defaultLayout("count")).toEqual({ height: "quarter", width: 1 });
   });
 });
 
@@ -45,6 +45,17 @@ describe("parseLayout", () => {
     expect(parseLayout({ height: "half", width: 3 }, "chart")).toEqual({
       height: "half",
       width: 3,
+    });
+  });
+
+  it("keeps a quarter height, and an older URL with half or full keeps working", () => {
+    expect(parseLayout({ height: "quarter", width: 2 }, "count")).toEqual({
+      height: "quarter",
+      width: 2,
+    });
+    expect(parseLayout({ height: "full", width: 1 }, "count")).toEqual({
+      height: "full",
+      width: 1,
     });
   });
 
@@ -79,7 +90,7 @@ describe("parsePanels with a layout", () => {
     ]);
   });
 
-  it("gives a count tile without or with an invalid layout half height and 1 column", () => {
+  it("gives a count tile without or with an invalid layout quarter height and 1 column", () => {
     const { layout: _, ...bare } = count;
     expect(
       parsePanels([
@@ -87,8 +98,8 @@ describe("parsePanels with a layout", () => {
         { ...count, layout: { height: "full", width: 9 } },
       ]).map((panel) => panel.layout)
     ).toEqual([
-      { height: "half", width: 1 },
-      { height: "half", width: 1 },
+      { height: "quarter", width: 1 },
+      { height: "quarter", width: 1 },
     ]);
   });
 

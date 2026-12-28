@@ -243,9 +243,10 @@ const xScale = computed(() => {
     ? height.value
     : width.value;
   return newCategoricalAxisGenerator({
-    domains: props.moreLabel
-      ? [...xAxisData.value.domains, props.moreLabel]
-      : xAxisData.value.domains,
+    domains:
+      props.moreLabel && isHorizontal.value
+        ? [...xAxisData.value.domains, props.moreLabel]
+        : xAxisData.value.domains,
     rangeEnd: rangeEnd,
   });
 });
@@ -319,16 +320,24 @@ function renderMoreRow() {
     .select("g.axes .x-axis")
     .selectAll(".tick")
     .filter((label: string) => label === props.moreLabel);
-  row.selectAll("text, foreignObject").remove();
-  row
-    .append("foreignObject")
+  row.selectAll("text").remove();
+  const cell = row
+    .selectAll("foreignObject")
+    .data([null])
+    .join((enter: any) => {
+      const made = enter.append("foreignObject");
+      made
+        .append("xhtml:button")
+        .attr("type", "button")
+        .attr("class", "block ml-auto text-link underline text-body-base");
+      return made;
+    })
     .attr("x", -internalLeftMargin.value)
     .attr("y", -14)
     .attr("width", internalLeftMargin.value - 8)
-    .attr("height", 28)
-    .append("xhtml:button")
-    .attr("type", "button")
-    .attr("class", "block ml-auto text-link underline text-body-base")
+    .attr("height", 28);
+  cell
+    .select("button")
     .text(props.moreLabel)
     .on("click", () => emits("more-clicked"));
 }

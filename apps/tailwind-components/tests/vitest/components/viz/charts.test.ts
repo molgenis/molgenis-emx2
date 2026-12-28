@@ -355,6 +355,42 @@ describe("ColumnChart horizontal", () => {
     expect(wrapper.emitted("more-clicked")).toHaveLength(1);
   });
 
+  test("the more button keeps focus when the chart redraws with more rows", async () => {
+    const wrapper = attach(
+      ColumnChart,
+      columnProps({
+        horizontal: true,
+        fullLabels: true,
+        moreLabel: "Show next 10",
+      })
+    );
+    await nextTick();
+    const button = wrapper.get("g.x-axis foreignObject button")
+      .element as HTMLElement;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await wrapper.setProps({
+      chartData: [...rows, { xValue: "extra", yValue: 4 }].map((r) => ({
+        ...r,
+      })),
+    });
+    await nextTick();
+    expect(wrapper.findAll("g.columns rect")).toHaveLength(4);
+    expect(document.activeElement).toBe(button);
+    expect(wrapper.findAll("g.x-axis foreignObject button")).toHaveLength(1);
+  });
+
+  test("a vertical chart reserves no band for the more row", async () => {
+    const plain = attach(ColumnChart, columnProps());
+    const more = attach(
+      ColumnChart,
+      columnProps({ moreLabel: "Show next 10" })
+    );
+    await nextTick();
+    expect(attrs(more, "width")).toEqual(attrs(plain, "width"));
+    expect(more.find("g.x-axis foreignObject").exists()).toBe(false);
+  });
+
   test("without moreLabel the axis holds no button", async () => {
     const wrapper = attach(ColumnChart, columnProps({ horizontal: true }));
     await nextTick();

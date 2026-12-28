@@ -423,7 +423,7 @@ describe("years", () => {
 describe("reading a response", () => {
   it("refuses a response with no cube list and says where to look", () => {
     expect(() => cubeRows({ data: 1 }, "Collections")).toThrow(
-      /holds no Collections_cube list.*Show query/
+      /holds no Collections_cube list.*panel settings.*Show query/
     );
   });
 });

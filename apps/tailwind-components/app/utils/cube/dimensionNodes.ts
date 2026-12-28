@@ -44,8 +44,31 @@ const CUBE_TYPES_QUERY = "{__schema{types{name fields{name type{name}}}}}";
 
 const cubeTypesBySchema = new Map<string, Promise<CubeTypes>>();
 
+const termOrderByTable = new Map<string, Promise<boolean>>();
+
 export function resetCubeTypes() {
   cubeTypesBySchema.clear();
+  termOrderByTable.clear();
+}
+
+function termsCarryOrder(schemaId: string, tableId: string): Promise<boolean> {
+  const key = `${schemaId}/${tableId}`;
+  const known = termOrderByTable.get(key);
+  if (known) return known;
+  const asking = fetchGraphql(
+    schemaId,
+    `{${tableId}_agg{max{order}}}`,
+    {}
+  ).then(
+    (data) => data[`${tableId}_agg`]?.max?.order != null,
+    (reason) => {
+      termOrderByTable.delete(key);
+      console.error(`Could not read the term order of ${key}`, reason);
+      return false;
+    }
+  );
+  termOrderByTable.set(key, asking);
+  return asking;
 }
 
 function fetchCubeTypes(schemaId: string): Promise<CubeTypes> {
@@ -170,7 +193,13 @@ async function withKeys(
     leafKind(column.columnType) === "term" &&
     !KEYED_TYPES.has(column.columnType)
   ) {
-    return "order" in exposed ? { ...column, hasOrder: true } : column;
+    const { refSchemaId, refTableId } = column;
+    return "order" in exposed &&
+      refSchemaId &&
+      refTableId &&
+      (await termsCarryOrder(refSchemaId, refTableId))
+      ? { ...column, hasOrder: true }
+      : column;
   }
   if (
     !KEYED_TYPES.has(column.columnType) ||

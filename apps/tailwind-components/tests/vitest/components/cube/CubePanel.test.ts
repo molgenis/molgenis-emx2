@@ -257,7 +257,7 @@ describe("chart choice", () => {
     expect(wrapper.text()).not.toContain("more than 100%");
   });
 
-  it("draws horizontal bars with none, the note, and show more for a dimension whose groups overlap", async () => {
+  it("draws horizontal bars with none, and show next 10 for a dimension whose groups overlap", async () => {
     const cube = countriesCube();
     const wrapper = mountPanel(
       cube.query,
@@ -459,7 +459,7 @@ describe("none on a path through a list", () => {
 });
 
 describe("table view", () => {
-  it("has no toggle of its own: the view comes from the panel and is set in the panel menu", async () => {
+  it("has no toggle of its own: the view comes from the panel and is set in the panel settings", async () => {
     const wrapper = mountPanel(statusCube().query);
     await flushPromises();
     expect(buttons(wrapper)).not.toContain("Show table");

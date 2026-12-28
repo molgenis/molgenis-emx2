@@ -40,7 +40,7 @@ const count = (over: Partial<CountPanel> = {}): CountPanel => ({
   id: "p3",
   kind: "count",
   path: ["subpopulations"],
-  layout: { height: "half", width: 1 },
+  layout: { height: "quarter", width: 1 },
   ...over,
 });
 
@@ -161,7 +161,12 @@ const chooseRoot = async (wrapper: VueWrapper, table: string) => {
 const lastRoot = (wrapper: VueWrapper) => lastState(wrapper).root;
 
 const pickDimension = async (label: string) => {
-  await click(dialog().querySelector("#cube-panel-dimension"));
+  const listboxToggle = dialog().querySelector("button#cube-panel-dimension");
+  if (!listboxToggle) {
+    await click(radio(label));
+    return;
+  }
+  await click(listboxToggle);
   await click(
     [
       ...dialog().querySelectorAll("#listbox-cube-panel-dimension-options li"),
@@ -413,7 +418,6 @@ describe("changing and removing panels", () => {
     ).toBe(12);
 
     await openEdit(wrapper, "p1");
-    await click(inDialog("Change"));
     await pickDimension("Design");
     await applySettings();
 
@@ -479,7 +483,9 @@ describe("loading the paths of the root", () => {
     await click(inDialog("Try again"));
     expect(count).toBe(2);
     expect(dialog().querySelector("[role=alert]")).toBeNull();
-    expect(dialog().querySelector("#cube-panel-dimension")).not.toBeNull();
+    expect(
+      dialog().querySelector("#cube-panel-dimension-radio-group")
+    ).not.toBeNull();
   });
 });
 
@@ -682,7 +688,7 @@ describe("the pencil and the settings dialog", () => {
     const wrapper = mountPage([chart({ view: "chart" })]);
     await settle();
     await openEdit(wrapper, "p1");
-    expect(dialog().querySelector("input[type=radio]")).toBeNull();
+    expect(dialog().querySelector("#cube-panel-kind-radio-group")).toBeNull();
     expect(optionLabels("order")).toEqual(["Count", "Label"]);
     expect(fieldIn("view")!.value).toBe("Chart");
     expect(fieldIn("position")!.value).toBe("1 of 1");
@@ -764,6 +770,24 @@ describe("the pencil and the settings dialog", () => {
     expect(document.activeElement).toBe(editButton(wrapper, "p1").element);
   });
 
+  it("after Remove panel, puts focus on the pencil of the panel that took its place, or on Add panel when none is left", async () => {
+    const wrapper = mountPage([
+      chart({ id: "p1" }),
+      chart({ id: "p2", dimension: { path: ["design"] } }),
+    ]);
+    await settle();
+    await openEdit(wrapper, "p1");
+    await click(inDialog("Remove panel"));
+    await afterFocusReturn();
+    expect(document.activeElement).toBe(editButton(wrapper, "p2").element);
+    await openEdit(wrapper, "p2");
+    await click(inDialog("Remove panel"));
+    await afterFocusReturn();
+    expect(document.activeElement).toBe(
+      pageButton(wrapper, "Add panel").element
+    );
+  });
+
   it("returns focus to the Add panel button after adding", async () => {
     const wrapper = mountPage([]);
     await addPanel(wrapper, "Chart", ["Status"]);
@@ -820,7 +844,7 @@ describe("the panel grid", () => {
       { height: "full", width: 1 },
       { height: "half", width: 1 },
       { height: "full", width: 2 },
-      { height: "half", width: 3 },
+      { height: "quarter", width: 3 },
     ] as const;
     const wrapper = mountPage(
       layouts.map((layout, i) => chart({ id: `p${i}`, layout }))
@@ -833,9 +857,9 @@ describe("the panel grid", () => {
         .sort()
     );
     expect(spans).toEqual([
+      ["row-span-4"],
       ["row-span-2"],
-      [],
-      ["md:col-span-2", "row-span-2"],
+      ["md:col-span-2", "row-span-4"],
       ["lg:col-span-3", "md:col-span-2"],
     ]);
   });
@@ -922,7 +946,6 @@ describe("the panel grid", () => {
     const wrapper = mountPage([chart({ layout })]);
     await settle();
     await openEdit(wrapper, "p1");
-    await click(inDialog("Change"));
     await pickDimension("Design");
     await applySettings();
     expect(lastPanels(wrapper)).toEqual([
@@ -948,7 +971,7 @@ describe("count tiles", () => {
   const tile = (wrapper: VueWrapper, id: string) =>
     wrapper.get(`[data-panel-id="${id}"]`);
 
-  it("adds a count tile on the root or on a reached table through the dialog, half height and 1 column", async () => {
+  it("adds a count tile on the root or on a reached table through the dialog, quarter height and 1 column", async () => {
     const wrapper = mountPage([]);
     await pageButton(wrapper, "Add panel").trigger("click");
     await settle();
@@ -1054,7 +1077,6 @@ describe("count tiles", () => {
     await applySettings();
     expect(lastPanels(wrapper).map((panel) => panel.id)).toEqual(["p1", "p3"]);
     await openEdit(wrapper, "p3");
-    await click(inDialog("Change"));
     await pickDimension("Collections");
     await applySettings();
     expect(lastPanels(wrapper).at(-1)).toEqual(count({ path: [] }));

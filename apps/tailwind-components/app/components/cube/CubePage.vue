@@ -4,11 +4,12 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type {
   CubePageState,
+  GridSpec,
   ICubeDimension,
   ICubePanel,
 } from "../../../types/cube";
 import { countTable } from "../../utils/cube/count";
-import { panelDimensions } from "../../utils/cube/panel";
+import { panelDimensions, validOrder } from "../../utils/cube/panel";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
   buildRootFilter,
@@ -24,7 +25,7 @@ import ActiveFilterBar from "./ActiveFilterBar.vue";
 import CubeCountPanel from "./CubeCountPanel.vue";
 import CubePanel from "./CubePanel.vue";
 import { explorerLink } from "../../utils/cube/explorer";
-import PanelSettingsDialog, { type IGridSpec } from "./PanelSettingsDialog.vue";
+import PanelSettingsDialog from "./PanelSettingsDialog.vue";
 import BaseIcon from "../BaseIcon.vue";
 import CubePivotPanel from "./CubePivotPanel.vue";
 
@@ -43,7 +44,7 @@ type DialogState = { open: false } | { open: true; panelId: string | null };
 const DRAG_TYPE = "application/x-cube-panel";
 
 const BOX_CLASSES = {
-  height: { full: "row-span-2", half: "" },
+  height: { full: "row-span-4", half: "row-span-2", quarter: "" },
   width: { 1: "", 2: "md:col-span-2", 3: "md:col-span-2 lg:col-span-3" },
 };
 
@@ -67,11 +68,10 @@ const pendingRoot = ref<string | null>(null);
 const dialog = ref<DialogState>({ open: false });
 const dragging = ref<string | null>(null);
 const returnFocusTo = ref<string | null>(null);
-const gridSpec = ref<IGridSpec | undefined>();
+const gridSpec = ref<GridSpec | undefined>();
 const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton");
 const [DefineActions, ReuseActions] = createReusableTemplate<{
   panel: ICubePanel;
-  index: number;
 }>();
 
 const started = new Map<string, Promise<void>>();
@@ -204,8 +204,9 @@ function nextId(): string {
 }
 
 function replace(panel: ICubePanel) {
+  const valid = validOrder(panel, resolve);
   panels.value = panels.value.map((entry) =>
-    entry.id === panel.id ? panel : entry
+    entry.id === panel.id ? valid : entry
   );
 }
 
@@ -214,8 +215,23 @@ function remove(id: string) {
 }
 
 function apply(panel: ICubePanel, position: number) {
-  const rest = panels.value.filter((entry) => entry.id !== panel.id);
-  panels.value = [...rest.slice(0, position), panel, ...rest.slice(position)];
+  const known = panels.value.some((entry) => entry.id === panel.id);
+  panels.value = movePanel(
+    known
+      ? panels.value.map((entry) => (entry.id === panel.id ? panel : entry))
+      : [...panels.value, panel],
+    panel.id,
+    position
+  );
+}
+
+function removeEditing() {
+  const id = editing.value?.id;
+  if (id === undefined) return;
+  const at = panels.value.findIndex((panel) => panel.id === id);
+  returnFocusTo.value =
+    panels.value[at + 1]?.id ?? panels.value[at - 1]?.id ?? null;
+  remove(id);
 }
 
 function startDrag(id: string, event: DragEvent) {
@@ -264,7 +280,7 @@ watch(
   }
 );
 
-function measureGrid(): IGridSpec | undefined {
+function measureGrid(): GridSpec | undefined {
   const element = grid.value;
   if (!element) return undefined;
   const style = getComputedStyle(element);
@@ -549,7 +565,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       "
     />
 
-    <DefineActions v-slot="{ panel, index }">
+    <DefineActions v-slot="{ panel }">
       <span
         draggable="true"
         title="Drag to move"
@@ -575,10 +591,10 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       v-if="root !== null"
       ref="grid"
       data-panel-grid
-      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 grid-flow-dense auto-rows-[22rem] gap-4"
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 grid-flow-dense auto-rows-[11rem] gap-4"
     >
       <div
-        v-for="(panel, index) in panels"
+        v-for="panel in panels"
         :key="panel.id"
         :data-panel-id="panel.id"
         class="min-w-0 min-h-0"
@@ -602,7 +618,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
             @labels="setLabels(panel.id, 'chart', $event)"
           >
             <template #actions>
-              <ReuseActions :panel="panel" :index="index" />
+              <ReuseActions :panel="panel" />
             </template>
           </CubePanel>
           <CubeCountPanel
@@ -616,7 +632,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
             :explorer="explorer"
           >
             <template #actions>
-              <ReuseActions :panel="panel" :index="index" />
+              <ReuseActions :panel="panel" />
             </template>
           </CubeCountPanel>
           <CubePivotPanel
@@ -631,7 +647,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
             @labels="(part, found) => setLabels(panel.id, part, found)"
           >
             <template #actions>
-              <ReuseActions :panel="panel" :index="index" />
+              <ReuseActions :panel="panel" />
             </template>
           </CubePivotPanel>
         </template>
@@ -651,7 +667,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
           >
             {{ problemOf(panel) }}
           </Message>
-          <ReuseActions :panel="panel" :index="index" />
+          <ReuseActions :panel="panel" />
         </section>
       </div>
     </div>
@@ -664,7 +680,6 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       :rootLabel="rootLabel"
       :error="rootError"
       :query="query"
-      :tableLink="tableLink"
       :cohort="cohortFor"
       :grid="gridSpec"
       :panel="editing"
@@ -675,7 +690,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       "
       @retry="retry"
       @apply="apply"
-      @remove="editing && remove(editing.id)"
+      @remove="removeEditing"
     />
   </div>
 </template>

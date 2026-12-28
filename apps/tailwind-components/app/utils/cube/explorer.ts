@@ -1,4 +1,6 @@
 import { andFilters, type CubeFilter, type ResolveDimension } from "./filter";
+import type { IColumn } from "../../../../metadata-utils/src/types";
+import { parseFiltersFromUrl } from "../filterUrlParams";
 import type { ICubePanel } from "../../../types/cube";
 
 export type ExplorerLink =
@@ -36,7 +38,7 @@ export function explorerLink(
       column === undefined ||
       !["ONTOLOGY", "ONTOLOGY_ARRAY"].includes(column.columnType) ||
       names.length !== selected.length ||
-      names.some((name) => name.includes(SEPARATOR)) ||
+      !survivesParser(column, names) ||
       column.id in params
     ) {
       return { kind: "inexpressible" };
@@ -48,4 +50,14 @@ export function explorerLink(
   return withChildren
     ? { kind: "filtered", params, withChildren }
     : { kind: "all" };
+}
+
+function survivesParser(column: IColumn, names: string[]): boolean {
+  const { filters } = parseFiltersFromUrl(
+    { [column.id]: names.join(SEPARATOR) },
+    [column]
+  );
+  return (
+    JSON.stringify(filters.get(column.id)?.value) === JSON.stringify(names)
+  );
 }

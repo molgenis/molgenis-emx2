@@ -350,7 +350,7 @@ describe("label order", () => {
     expect(wrapper.find("button[data-zoom]").exists()).toBe(false);
   });
 
-  it("has no order control in its header: the order comes from the panel and is set in the panel menu", async () => {
+  it("has no order control in its header: the order comes from the panel and is set in the panel settings", async () => {
     const wrapper = mountPanel(labelCube().query);
     await flushPromises();
     expect(wrapper.text()).toContain("Total:");

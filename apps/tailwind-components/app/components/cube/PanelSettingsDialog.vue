@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import type {
   CubeOrder,
+  GridSpec,
   ICubeDimension,
   ICubePanel,
 } from "../../../types/cube";
@@ -18,9 +19,11 @@ import {
   ORDER_LABELS,
   orderChoices,
   panelDimensions,
+  validOrder,
 } from "../../utils/cube/panel";
 import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
+import InputString from "../input/String.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
@@ -33,12 +36,13 @@ import CubePivotPanel from "./CubePivotPanel.vue";
 type Kind = ICubePanel["kind"];
 type Layout = ICubePanel["layout"];
 
-export interface IGridSpec {
-  columns: number;
-  columnWidth: number;
-  gap: number;
-  rowHeight: number;
-}
+const DEFAULT_GRID: GridSpec = {
+  columns: 3,
+  columnWidth: 360,
+  gap: 16,
+  rowHeight: 176,
+};
+const ROWS = { full: 4, half: 2, quarter: 1 } as const;
 
 interface IPanelSettingsDialog {
   root: string;
@@ -46,13 +50,12 @@ interface IPanelSettingsDialog {
   rootLabel?: string;
   error?: string;
   query: CubeQuery;
-  tableLink: (tableId: string, schemaId?: string) => string;
   cohort: (draft: ICubePanel) => CubeFilter | undefined;
   panel?: ICubePanel;
   panelId: string;
   total: number;
   position?: number;
-  grid?: IGridSpec;
+  grid?: GridSpec;
 }
 
 const props = defineProps<IPanelSettingsDialog>();
@@ -70,34 +73,51 @@ const KIND_LABELS: Record<Kind, string> = {
   pivot: "Pivot table",
   count: "Count tile",
 };
+const VIEW_KEYS = ["chart", "table"] as const;
 const VIEW_LABELS = { chart: "Chart", table: "Table" } as const;
+const HEIGHT_KEYS = ["full", "half", "quarter"] as const;
 const HEIGHT_LABELS: Record<Layout["height"], string> = {
   full: "Full",
   half: "Half",
+  quarter: "Quarter",
 };
+const WIDTH_KEYS = [1, 2, 3] as const;
 const WIDTH_LABELS: Record<Layout["width"], string> = {
   1: "1 column",
   2: "2 columns",
   3: "3 columns",
 };
-const PREVIEW_WIDTH: Record<Layout["width"], string> = {
-  1: "lg:w-1/3",
-  2: "lg:w-2/3",
-  3: "lg:w-full",
-};
-const PREVIEW_HEIGHT: Record<Layout["height"], string> = {
-  full: "h-[45rem]",
-  half: "h-[22rem]",
-};
 
 const isKind = (value: unknown): value is Kind =>
   typeof value === "string" && Object.hasOwn(KIND_LABELS, value);
 
-const keyOf = <K extends string | number>(
+interface ISetting {
+  id: string;
+  label: string;
+  options: string[];
+  value: string | undefined;
+  set: (label: string) => void;
+}
+
+function choice<K extends string | number>(
+  id: string,
+  label: string,
+  keys: readonly K[],
   labels: Record<K, string>,
-  label: unknown
-): K | undefined =>
-  (Object.keys(labels) as unknown as K[]).find((key) => labels[key] === label);
+  value: K,
+  set: (key: K) => void
+): ISetting {
+  return {
+    id,
+    label,
+    options: keys.map((key) => labels[key]),
+    value: labels[value],
+    set: (picked) => {
+      const key = keys.find((entry) => labels[entry] === picked);
+      if (key !== undefined) set(key);
+    },
+  };
+}
 
 const kinds = Object.entries(KIND_LABELS).map(([value, label]) => ({
   value,
@@ -232,35 +252,18 @@ const draft = computed<ICubePanel | null>(() => {
   if (!own) return null;
   const layout = { height: height.value, width: width.value };
   if (own.kind === "count" || !ready.value) return { ...own, layout };
-  const order =
-    orderPick.value && orders.value.includes(orderPick.value)
-      ? orderPick.value
-      : own.order;
-  return own.kind === "chart"
-    ? { ...own, layout, order, view: viewPick.value ?? own.view }
-    : { ...own, layout, order };
+  const wanted = { ...own, layout, order: orderPick.value ?? own.order };
+  return validOrder(
+    own.kind === "chart"
+      ? { ...wanted, view: viewPick.value ?? own.view }
+      : wanted,
+    resolve
+  );
 });
 
 const positionLabels = computed(() => {
   const count = props.panel ? props.total : props.total + 1;
   return Array.from({ length: count }, (_, i) => `${i + 1} of ${count}`);
-});
-
-const lockedLabels = computed(() => {
-  const own = props.panel;
-  if (!own) return [];
-  if (own.kind === "count") {
-    return [
-      own.path.length
-        ? targets.value.find(
-            (entry) => entry.path.join("/") === own.path.join("/")
-          )?.label ?? own.path.join(" › ")
-        : props.rootLabel ?? props.root,
-    ];
-  }
-  return panelDimensions(own).map(
-    (dimension) => lookup(dimension)?.label ?? dimension.path.join(" › ")
-  );
 });
 
 const countLabel = (path: string[]) =>
@@ -269,77 +272,66 @@ const countLabel = (path: string[]) =>
         ?.label ?? path.join(" › ")
     : props.rootLabel ?? props.root;
 
-const countHref = (path: string[]) => {
-  const target = countTable(props.paths, path, props.root);
-  return target ? props.tableLink(target.tableId, target.schemaId) : "";
-};
+const lockedLabels = computed(() => {
+  const own = props.panel;
+  if (!own) return [];
+  if (own.kind === "count") return [countLabel(own.path)];
+  return panelDimensions(own).map(
+    (dimension) => lookup(dimension)?.label ?? dimension.path.join(" › ")
+  );
+});
 
-const setOrder = (label: unknown) => {
-  orderPick.value = keyOf(ORDER_LABELS, label);
-};
-const setView = (label: unknown) => {
-  viewPick.value = keyOf(VIEW_LABELS, label);
-};
-const setHeight = (label: unknown) => {
-  height.value = keyOf(HEIGHT_LABELS, label) ?? height.value;
-};
-const setWidth = (label: unknown) => {
-  const next = keyOf(WIDTH_LABELS, label);
-  if (next !== undefined) width.value = Number(next) as Layout["width"];
-};
-const setPosition = (label: unknown) => {
-  const at = positionLabels.value.indexOf(String(label));
-  if (at >= 0) positionPick.value = at;
-};
-
-const settings = computed(() => {
+const settings = computed<ISetting[]>(() => {
   const own = draft.value;
   if (!own) return [];
-  return [
-    ...(orders.value.length && own.kind !== "count"
-      ? [
-          {
-            id: "order",
-            label: "Order",
-            options: orders.value.map((order) => ORDER_LABELS[order]),
-            value: ORDER_LABELS[own.order],
-            set: setOrder,
-          },
-        ]
-      : []),
-    ...(own.kind === "chart" && ready.value
-      ? [
-          {
-            id: "view",
-            label: "View",
-            options: Object.values(VIEW_LABELS),
-            value: VIEW_LABELS[own.view],
-            set: setView,
-          },
-        ]
-      : []),
-    {
-      id: "height",
-      label: "Height",
-      options: Object.values(HEIGHT_LABELS),
-      value: HEIGHT_LABELS[height.value],
-      set: setHeight,
-    },
-    {
-      id: "width",
-      label: "Width",
-      options: Object.values(WIDTH_LABELS),
-      value: WIDTH_LABELS[width.value],
-      set: setWidth,
-    },
+  const list: ISetting[] = [];
+  if (own.kind !== "count" && orders.value.length) {
+    list.push(
+      choice(
+        "order",
+        "Order",
+        orders.value,
+        ORDER_LABELS,
+        own.order,
+        (next) => {
+          orderPick.value = next;
+        }
+      )
+    );
+  }
+  if (own.kind === "chart" && ready.value) {
+    list.push(
+      choice("view", "View", VIEW_KEYS, VIEW_LABELS, own.view, (next) => {
+        viewPick.value = next;
+      })
+    );
+  }
+  list.push(
+    choice(
+      "height",
+      "Height",
+      HEIGHT_KEYS,
+      HEIGHT_LABELS,
+      height.value,
+      (next) => {
+        height.value = next;
+      }
+    ),
+    choice("width", "Width", WIDTH_KEYS, WIDTH_LABELS, width.value, (next) => {
+      width.value = next;
+    }),
     {
       id: "position",
       label: "Position",
       options: positionLabels.value,
       value: positionLabels.value[positionPick.value],
-      set: setPosition,
-    },
-  ];
+      set: (label) => {
+        const at = positionLabels.value.indexOf(label);
+        if (at >= 0) positionPick.value = at;
+      },
+    }
+  );
+  return list;
 });
 
 const queryLog = ref<ICubeLogEntry[]>([]);
@@ -353,11 +345,11 @@ const previewFilter = computed(() =>
 );
 
 const previewSize = computed(() => {
-  const spec = props.grid;
+  const spec = props.grid ?? DEFAULT_GRID;
   const layout = draft.value?.layout;
-  if (!spec || !layout) return undefined;
+  if (!layout) return undefined;
   const columns = Math.min(layout.width, spec.columns);
-  const rows = layout.height === "full" ? 2 : 1;
+  const rows = ROWS[layout.height];
   return {
     width: `${columns * spec.columnWidth + (columns - 1) * spec.gap}px`,
     height: `${rows * spec.rowHeight + (rows - 1) * spec.gap}px`,
@@ -375,6 +367,23 @@ async function pick(option: IDimensionPath | null | undefined) {
   await nextTick();
   applyButton.value?.$el.focus();
 }
+
+const listOptions = computed(() =>
+  shown.value.map(({ value, label }) => ({ value, label }))
+);
+
+function choose(value: unknown) {
+  const option = (
+    kind.value === "count" ? targets.value : props.paths ?? []
+  ).find((entry) => entry.value === value);
+  if (option) picks.value = [option];
+}
+
+const onSetting = (setting: ISetting, event: Event) => {
+  if (event.target instanceof HTMLSelectElement) {
+    setting.set(event.target.value);
+  }
+};
 
 function clearFrom(index: number) {
   picks.value = effectivePicks.value.slice(0, index);
@@ -431,6 +440,43 @@ function remove() {
               {{ label }}
             </li>
           </ul>
+          <template v-else-if="kind !== 'pivot'">
+            <div v-if="error" role="alert">
+              <Message id="cube-panel-root-error" invalid>{{ error }}</Message>
+              <Button
+                type="text"
+                size="small"
+                label="Try again"
+                @click="emit('retry')"
+              />
+            </div>
+            <TextNoResultsMessage
+              v-else-if="paths && paths.length === 0 && kind !== 'count'"
+              label="No dimensions to pick here. You may not be allowed to see counts for this table."
+            />
+            <template v-else-if="paths">
+              <label for="cube-panel-search" class="sr-only">{{
+                kind === "count" ? "Search tables" : "Search dimensions"
+              }}</label>
+              <InputString
+                id="cube-panel-search"
+                v-model="searchTerm"
+                type="search"
+                :placeholder="
+                  kind === 'count' ? 'Search tables' : 'Search dimensions'
+                "
+              />
+              <div class="mt-2 max-h-[50vh] overflow-auto">
+                <InputRadioGroup
+                  id="cube-panel-dimension"
+                  :options="listOptions"
+                  :modelValue="effectivePicks[0]?.value"
+                  @update:modelValue="choose"
+                />
+              </div>
+            </template>
+            <p v-else role="status">Loading</p>
+          </template>
           <template v-else>
             <ul v-if="effectivePicks.length" class="list-none m-0 p-0 mb-2">
               <li
@@ -467,16 +513,14 @@ function remove() {
                 />
               </div>
               <TextNoResultsMessage
-                v-else-if="paths && paths.length === 0 && kind !== 'count'"
+                v-else-if="paths && paths.length === 0"
                 label="No dimensions to pick here. You may not be allowed to see counts for this table."
               />
               <InputListbox
                 v-else-if="paths"
                 id="cube-panel-dimension"
                 v-model:search="searchTerm"
-                :placeholder="
-                  kind === 'count' ? 'Pick a table' : 'Pick a dimension'
-                "
+                placeholder="Pick a dimension"
                 enableSearch
                 :options="shown"
                 :modelValue="null"
@@ -498,7 +542,7 @@ function remove() {
               :id="`cube-panel-${setting.id}`"
               :value="setting.value"
               class="w-full bg-white text-black rounded-alt h-10 pl-3 shadow-search-input border border-transparent outline outline-1 outline-select"
-              @change="setting.set(($event.target as HTMLSelectElement).value)"
+              @change="onSetting(setting, $event)"
             >
               <option
                 v-for="option in setting.options"
@@ -514,21 +558,7 @@ function remove() {
 
       <div v-if="previewPanel && ready" class="min-w-0 flex-1 overflow-auto">
         <section aria-label="Preview">
-          <div
-            data-preview-box
-            inert
-            class="shrink-0"
-            :class="
-              previewSize
-                ? ''
-                : [
-                    'w-full',
-                    PREVIEW_WIDTH[previewPanel.layout.width],
-                    PREVIEW_HEIGHT[previewPanel.layout.height],
-                  ]
-            "
-            :style="previewSize"
-          >
+          <div data-preview-box inert class="shrink-0" :style="previewSize">
             <CubePanel
               v-if="previewPanel.kind === 'chart'"
               :root="root"
@@ -545,7 +575,7 @@ function remove() {
               :filter="previewFilter"
               :query="query"
               :label="countLabel(previewPanel.path)"
-              :href="countHref(previewPanel.path)"
+              href=""
               @log="queryLog = $event"
             />
             <CubePivotPanel

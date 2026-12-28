@@ -54,6 +54,8 @@ const schemas: Record<string, ITableMetaData[]> = {
       column("name", "STRING"),
       column("status", "ONTOLOGY", {
         description: "Where the collection stands",
+        refSchemaId: "catalogue-demo",
+        refTableId: "Status",
       }),
       column("start", "DATE"),
       column("hidden", "ENUM"),
@@ -204,6 +206,7 @@ const introspection = {
   },
 };
 
+let maxOrder: number | null = 1;
 const requests: { schemaId: string; query: string }[] = [];
 
 type Answer = (url: string, options: { body: { query: string } }) => unknown;
@@ -218,11 +221,18 @@ const answer: Answer = async (url, options) => {
     }
     return { data: introspection };
   }
+  const aggregate = /\{(\w+)_agg\{max\{order\}\}\}/.exec(query);
+  if (aggregate) {
+    return {
+      data: { [`${aggregate[1]}_agg`]: { max: { order: maxOrder } } },
+    };
+  }
   return { data: { _schema: { id: schemaId, tables: schemas[schemaId] } } };
 };
 
 beforeEach(() => {
   requests.length = 0;
+  maxOrder = 1;
   resetCubeTypes();
   vi.stubGlobal("$fetch", answer);
 });
@@ -371,6 +381,25 @@ describe("loadDimensionPaths", () => {
     );
     await expect(load("Collections")).rejects.toThrow();
     expect(await load("Collections")).not.toEqual([]);
+  });
+
+  it("marks an ontology leaf whose terms carry an order value, asking the data once", async () => {
+    const collections = await load("Collections");
+    expect(
+      collections.find((entry) => entry.value === "status")!.columns.at(-1)
+    ).toMatchObject({ hasOrder: true });
+    const asked = requests.filter((entry) => entry.query.includes("_agg"));
+    expect(asked).toEqual([
+      { schemaId: "catalogue-demo", query: "{Status_agg{max{order}}}" },
+    ]);
+  });
+
+  it("does not mark an ontology whose type exposes order but whose terms hold none", async () => {
+    maxOrder = null;
+    const collections = await load("Collections");
+    expect(
+      collections.find((entry) => entry.value === "status")!.columns.at(-1)
+    ).not.toHaveProperty("hasOrder");
   });
 
   it("marks an ontology leaf whose linked cube type exposes order, and no other leaf", async () => {

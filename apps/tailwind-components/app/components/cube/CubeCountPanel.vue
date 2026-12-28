@@ -33,36 +33,29 @@ const emit = defineEmits<{
 
 const { data, error, loading, log, run } = useCubeLoad<{
   count: number;
-  explorerHolds: boolean;
+  applied: Record<string, string> | null;
 }>(() => props.query);
 
-const onRoot = computed(() => props.panel.path.length === 0);
-
-const selectionApplied = computed(
-  () => props.explorer?.kind === "filtered" && data.value?.explorerHolds
-);
+watch(log, () => emit("log", log.value), { immediate: true });
 
 const selectionDropped = computed(
   () =>
-    onRoot.value &&
     props.explorer !== undefined &&
     props.explorer.kind !== "all" &&
-    !selectionApplied.value
+    data.value?.applied === null
 );
 
 const target = computed(() =>
-  props.explorer?.kind === "filtered" && selectionApplied.value
-    ? `${props.href}?${new URLSearchParams(props.explorer.params)}`
+  data.value?.applied
+    ? `${props.href}?${new URLSearchParams(data.value.applied)}`
     : props.href
 );
 
 const linkText = computed(() =>
   selectionDropped.value
-    ? "Open all rows in the table explorer, the selection is not applied"
+    ? "Open all rows in the explorer (selection not applied)"
     : `Open ${props.label} in the table explorer`
 );
-
-watch(log, () => emit("log", log.value), { immediate: true });
 
 const tileId = computed(() =>
   `cube-count-${props.panel.id}`.replace(/[^\w-]/g, "")
@@ -82,12 +75,11 @@ function load() {
       }),
     });
     const count = readCount(responses.count, root, panel.path);
-    return {
-      count,
-      explorerHolds:
-        withChildren !== undefined &&
-        readCount(responses.inclusive, root, panel.path) === count,
-    };
+    const holds =
+      explorer?.kind === "filtered" &&
+      withChildren !== undefined &&
+      readCount(responses.inclusive, root, panel.path) === count;
+    return { count, applied: holds ? explorer.params : null };
   });
 }
 
@@ -132,7 +124,9 @@ watch(
         <span class="text-heading-7xl font-bold text-title-contrast">{{
           data.count
         }}</span>
-        <span class="text-link underline">{{ linkText }}</span>
+        <span class="text-link underline text-center text-sm">{{
+          linkText
+        }}</span>
       </NuxtLink>
       <p v-else role="status">Loading</p>
     </div>

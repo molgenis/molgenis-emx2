@@ -195,13 +195,44 @@ describe("CubeCountPanel link to the explorer", () => {
     }
   );
 
-  it("does not link a selection from a tile on a linked table", async () => {
+  it("opens all rows from a tile on a linked table, and says so when a selection exists", async () => {
     const query = counts(39, 39);
     const wrapper = mountTile(query, { explorer: filtered });
     await settle();
     expect(query).toHaveBeenCalledTimes(1);
-    expect(wrapper.get("a").attributes("href")).toBe(
-      "/catalogue-demo/Subpopulations"
-    );
+    const link = wrapper.get("a");
+    expect(link.attributes("href")).toBe("/catalogue-demo/Subpopulations");
+    expect(link.text()).toContain("all rows");
+  });
+
+  it("keeps the link of the selection it counted while the count for a new selection loads", async () => {
+    const releases: (() => void)[] = [];
+    let hold = false;
+    const query: QueryFn = async (text) => {
+      if (hold) await new Promise<void>((done) => releases.push(done));
+      return {
+        Collections_cube: [
+          {
+            _count: text.includes("_match_any_including_children") ? 39 : 39,
+          },
+        ],
+      };
+    };
+    const wrapper = rootTile(query, filtered);
+    await settle();
+    const before = wrapper.get("a").attributes("href");
+    expect(before).toContain("design=Longitudinal");
+    hold = true;
+    await wrapper.setProps({
+      explorer: {
+        ...filtered,
+        params: { ...filtered.params, countries: "Europe" },
+      },
+    });
+    await settle();
+    expect(wrapper.get("a").attributes("href")).toBe(before);
+    releases.forEach((release) => release());
+    await settle();
+    expect(wrapper.get("a").attributes("href")).toContain("countries=Europe");
   });
 });

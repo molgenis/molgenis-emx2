@@ -71,10 +71,23 @@ export function orderChoices(
   return OFFERED_ORDERS.filter((order) => ontology || order !== "ontology");
 }
 
+export function validOrder<P extends ICubePanel>(
+  panel: P,
+  resolve: ResolveDimension
+): P {
+  if (panel.kind === "count") return panel;
+  const choices = orderChoices(panel, resolve);
+  const [first] = panelDimensions(panel);
+  if (!first || choices.length === 0 || choices.includes(panel.order)) {
+    return panel;
+  }
+  return { ...panel, order: defaultOrder(resolve(first)) };
+}
+
 export const defaultOrder = (columns: IColumn[]): CubeOrder =>
   hasTermOrder(columns) ? "ontology" : "count";
 
-const carriesOrder = (column: IColumn): column is ICubeColumn =>
+const carriesOrder = (column: IColumn): boolean =>
   "hasOrder" in column && column.hasOrder === true;
 
 const hasTermOrder = (columns: IColumn[]): boolean => {
