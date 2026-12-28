@@ -4,7 +4,7 @@ import BaseIcon from "../../../tailwind-components/app/components/BaseIcon.vue";
 import Button from "../../../tailwind-components/app/components/Button.vue";
 import FormError from "../../../tailwind-components/app/components/form/Error.vue";
 import Modal from "../../../tailwind-components/app/components/Modal.vue";
-import type { Member } from "../interfaces/interfaces";
+import type { MemberRow } from "../interfaces/interfaces";
 import { getAdminErrorMessage } from "../util/adminUtils";
 import {
   getUnmanageableMembersError,
@@ -13,7 +13,7 @@ import {
 
 const props = defineProps<{
   schemaId: string;
-  members: Member[];
+  members: MemberRow[];
   assignableRoles: string[];
 }>();
 

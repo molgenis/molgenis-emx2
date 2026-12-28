@@ -76,4 +76,4 @@ export interface MemberRole {
 }
 
 /** One role of a user in a schema. A user has at most one system and one custom role per schema. */
-export type Member = MemberRole & TableRow;
+export type MemberRow = MemberRole & TableRow;

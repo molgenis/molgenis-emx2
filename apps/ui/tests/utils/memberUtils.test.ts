@@ -5,15 +5,15 @@ import {
   getAssignableRoles,
   getUnmanageableMembersError,
   hasRole,
-  toMember,
+  toMemberRow,
 } from "../../app/util/memberUtils";
 
-const viewer = toMember({ email: "ann@example.org", role: "Viewer" });
-const annCustom = toMember({ email: "ann@example.org", role: "Nurse" });
-const manager = toMember({ email: "bob", role: "Manager" });
+const viewer = toMemberRow({ email: "ann@example.org", role: "Viewer" });
+const annCustom = toMemberRow({ email: "ann@example.org", role: "Nurse" });
+const manager = toMemberRow({ email: "bob", role: "Manager" });
 const members = [viewer, annCustom, manager];
 
-describe("toMember", () => {
+describe("toMemberRow", () => {
   it("identifies the row by user and role, a user can have two roles", () => {
     expect(viewer._rowIdString).not.toBe(annCustom._rowIdString);
     expect(viewer._rowId).toEqual({ email: "ann@example.org", role: "Viewer" });

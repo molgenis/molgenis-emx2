@@ -13,7 +13,7 @@ import type {
   RowActionItem,
 } from "../../../tailwind-components/types/types.ts";
 import { useClientSideTable } from "../composables/useClientSideTable";
-import type { Member } from "../interfaces/interfaces.ts";
+import type { MemberRow } from "../interfaces/interfaces.ts";
 import { getAdminErrorMessage } from "../util/adminUtils";
 import { filterMembers, getMembers } from "../util/memberUtils";
 import MemberModal from "./MemberModal.vue";
@@ -51,15 +51,15 @@ const TABLE_METADATA: ITableMetaData = {
   ],
 };
 
-const members = ref<Member[]>([]);
+const members = ref<MemberRow[]>([]);
 const assignableRoles = ref<string[]>([]);
 const loadErrorMessage = ref("");
 const showCellDetailSideModal = ref(false);
 const cellDetailPayload = ref<cellPayload>();
 const showMemberModal = ref(false);
-const memberInModal = ref<Member>();
+const memberInModal = ref<MemberRow>();
 const showRemoveModal = ref(false);
-const membersToRemove = ref<Member[]>([]);
+const membersToRemove = ref<MemberRow[]>([]);
 
 const {
   tableSettings,
@@ -87,12 +87,12 @@ async function loadMembers() {
   }
 }
 
-function openMemberModal(member?: Member) {
+function openMemberModal(member?: MemberRow) {
   memberInModal.value = member;
   showMemberModal.value = true;
 }
 
-function openRemoveModal(candidates: Member[]) {
+function openRemoveModal(candidates: MemberRow[]) {
   membersToRemove.value = candidates;
   showRemoveModal.value = true;
 }
@@ -103,7 +103,7 @@ function handleCellClicked(payload: cellPayload) {
 }
 
 function memberRowActions(row: TableRow): RowActionItem[] {
-  const member = row as Member;
+  const member = row as MemberRow;
   return [
     {
       label: "Edit member",

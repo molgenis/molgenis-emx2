@@ -6,7 +6,7 @@ import Field from "../../../tailwind-components/app/components/Field.vue";
 import FormError from "../../../tailwind-components/app/components/form/Error.vue";
 import Message from "../../../tailwind-components/app/components/Message.vue";
 import Modal from "../../../tailwind-components/app/components/Modal.vue";
-import type { Member } from "../interfaces/interfaces";
+import type { MemberRow } from "../interfaces/interfaces";
 import { getAdminErrorMessage } from "../util/adminUtils";
 import {
   addMember,
@@ -18,10 +18,10 @@ import {
 
 const props = defineProps<{
   schemaId: string;
-  members: Member[];
+  members: MemberRow[];
   assignableRoles: string[];
   /** the member to edit, leave out to add a new member */
-  member?: Member;
+  member?: MemberRow;
 }>();
 
 const visible = defineModel<boolean>("visible", {

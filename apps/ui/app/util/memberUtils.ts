@@ -1,10 +1,10 @@
 import { $fetch } from "ofetch";
-import type { Member, MemberRole } from "../interfaces/interfaces";
+import type { MemberRow, MemberRole } from "../interfaces/interfaces";
 import { isSystemRole, schemaGraphqlUrl } from "./adminUtils";
 
 export async function getMembers(
   schemaId: string
-): Promise<{ members: Member[]; assignableRoles: string[] }> {
+): Promise<{ members: MemberRow[]; assignableRoles: string[] }> {
   const response = await $fetch<{
     data: {
       _session: { admin: boolean; roles: string[] | null };
@@ -18,7 +18,7 @@ export async function getMembers(
   });
   const { _session, _schema } = response.data;
   return {
-    members: _schema.members.map(toMember),
+    members: _schema.members.map(toMemberRow),
     assignableRoles: getAssignableRoles(
       _schema.roles.map(({ name }) => name),
       _session.admin,
@@ -123,7 +123,7 @@ export function hasRole(
   );
 }
 
-export function toMember({ email, role }: MemberRole): Member {
+export function toMemberRow({ email, role }: MemberRole): MemberRow {
   return {
     email,
     role,
@@ -132,7 +132,7 @@ export function toMember({ email, role }: MemberRole): Member {
   };
 }
 
-export function filterMembers(members: Member[], search = ""): Member[] {
+export function filterMembers(members: MemberRow[], search = ""): MemberRow[] {
   const term = search.trim().toLowerCase();
   return members.filter(({ email, role }) =>
     [email, role].some((text) => text.toLowerCase().includes(term))
