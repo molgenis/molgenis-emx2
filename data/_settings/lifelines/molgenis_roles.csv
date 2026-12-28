@@ -1,0 +1,7 @@
+role,table,select
+CatalogueReader,Assessment,true
+CatalogueReader,Variant,true
+CatalogueReader,Section,true
+CatalogueReader,Subsection,true
+CatalogueReader,Variable,true
+CatalogueReader,Variable enum,true

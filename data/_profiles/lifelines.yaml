@@ -1,0 +1,17 @@
+---
+name: Lifelines
+description: "Catalogue of the Lifelines webshop: variables, assessments and participants"
+
+profileTags: Lifelines
+
+demoData: _demodata/applications/lifelines
+
+settings: _settings/lifelines
+
+# special options
+
+# Separate, because the Range role of anonymous counts all tables in a schema, and would count orders too
+firstCreateSchemasIfMissing:
+  - name: LifelinesOrders
+    profile: _profiles/lifelines_orders.yaml
+    importDemoData: false

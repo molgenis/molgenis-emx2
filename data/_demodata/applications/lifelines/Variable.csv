@@ -1,0 +1,385 @@
+id,name,label,definition_en,definition_nl,subsections,variants,subvariable_of
+1,AGEANDGE_01,Age and gender: first measured value,"Demo variable about age and gender, first measured value.",Demovariabele AGEANDGE nummer 1.,"Age and gender,Sleep","202,302,303",
+2,AGEANDGE_02,Age and gender: last measured value,"Demo variable about age and gender, last measured value.",Demovariabele AGEANDGE nummer 2.,Age and gender,"202,401,403",
+3,AGEANDGE_03,Age and gender: measurement method,"Demo variable about age and gender, measurement method.",Demovariabele AGEANDGE nummer 3.,Age and gender,"203,502,601,801,802,803",
+4,AGEANDGE_04,Age and gender: frequency per week,"Demo variable about age and gender, frequency per week.",Demovariabele AGEANDGE nummer 4.,Age and gender,"101,103,201,202,401,403,501,503",
+5,AGEANDGE_05,Age and gender: age at first occurrence,"Demo variable about age and gender, age at first occurrence.",Demovariabele AGEANDGE nummer 5.,Age and gender,"102,103,501,502,503",
+6,AGEANDGE_06,Age and gender: present in the past year,"Demo variable about age and gender, present in the past year.",Demovariabele AGEANDGE nummer 6.,Age and gender,"102,201,202,203,401,402,403,502,503,701,702,703",
+7,AGEANDGE_07,Age and gender: severity,"Demo variable about age and gender, severity.",Demovariabele AGEANDGE nummer 7.,Age and gender,802,
+8,AGEANDGE_08,Age and gender: self-reported status,"Demo variable about age and gender, self-reported status.",Demovariabele AGEANDGE nummer 8.,Age and gender,"201,202,203,501,503,601,602,603,701,801,803",
+9,AGEANDGE_09,Age and gender: duration in months,"Demo variable about age and gender, duration in months.",Demovariabele AGEANDGE nummer 9.,Age and gender,"101,102,303,401,402,403,701,703,802,803",6
+10,AGEANDGE_10,Age and gender: reason,"Demo variable about age and gender, reason.",Demovariabele AGEANDGE nummer 10.,Age and gender,"303,701,703",6
+11,AGEANDGE_11,Age and gender: change since the previous assessment,"Demo variable about age and gender, change since the previous assessment.",Demovariabele AGEANDGE nummer 11.,Age and gender,"101,102",6
+12,AGEANDGE_12,Age and gender: remarks,"Demo variable about age and gender, remarks.",Demovariabele AGEANDGE nummer 12.,Age and gender,"101,501,502,503",
+101,EDUCATIO_01,Education: first measured value,"Demo variable about education, first measured value.",Demovariabele EDUCATIO nummer 1.,"Education,Living environment","503,802,803",
+102,EDUCATIO_02,Education: last measured value,"Demo variable about education, last measured value.",Demovariabele EDUCATIO nummer 2.,Education,"102,402,403,602,702",
+103,EDUCATIO_03,Education: measurement method,"Demo variable about education, measurement method.",Demovariabele EDUCATIO nummer 3.,Education,"101,102,103,201,202,203,402,501,801,802,803",
+104,EDUCATIO_04,Education: frequency per week,"Demo variable about education, frequency per week.",Demovariabele EDUCATIO nummer 4.,Education,"102,103,401,402,601,602,603,701,802",
+105,EDUCATIO_05,Education: age at first occurrence,"Demo variable about education, age at first occurrence.",Demovariabele EDUCATIO nummer 5.,Education,"103,503",
+106,EDUCATIO_06,Education: present in the past year,"Demo variable about education, present in the past year.",Demovariabele EDUCATIO nummer 6.,Education,"301,302,303,501,502,601,602,603,701,703",
+107,EDUCATIO_07,Education: severity,"Demo variable about education, severity.",Demovariabele EDUCATIO nummer 7.,Education,"101,301,303,801,802,803",
+108,EDUCATIO_08,Education: self-reported status,"Demo variable about education, self-reported status.",Demovariabele EDUCATIO nummer 8.,Education,"201,202,203,303,701,702,703",
+109,EDUCATIO_09,Education: duration in months,"Demo variable about education, duration in months.",Demovariabele EDUCATIO nummer 9.,Education,201,106
+110,EDUCATIO_10,Education: reason,"Demo variable about education, reason.",Demovariabele EDUCATIO nummer 10.,Education,"302,303,402,403",106
+111,EDUCATIO_11,Education: change since the previous assessment,"Demo variable about education, change since the previous assessment.",Demovariabele EDUCATIO nummer 11.,Education,503,106
+112,EDUCATIO_12,Education: remarks,"Demo variable about education, remarks.",Demovariabele EDUCATIO nummer 12.,Education,"101,102,301,302,502,701",
+201,WORKANDI_01,Work and income: first measured value,"Demo variable about work and income, first measured value.",Demovariabele WORKANDI nummer 1.,"Eating habits,Work and income","401,402,403",
+202,WORKANDI_02,Work and income: last measured value,"Demo variable about work and income, last measured value.",Demovariabele WORKANDI nummer 2.,Work and income,"201,302,401,403",
+203,WORKANDI_03,Work and income: measurement method,"Demo variable about work and income, measurement method.",Demovariabele WORKANDI nummer 3.,Work and income,101,
+204,WORKANDI_04,Work and income: frequency per week,"Demo variable about work and income, frequency per week.",Demovariabele WORKANDI nummer 4.,Work and income,"101,102,103,202,203,401,701,702,703,801,802,803",
+205,WORKANDI_05,Work and income: age at first occurrence,"Demo variable about work and income, age at first occurrence.",Demovariabele WORKANDI nummer 5.,Work and income,"501,502,503",
+206,WORKANDI_06,Work and income: present in the past year,"Demo variable about work and income, present in the past year.",Demovariabele WORKANDI nummer 6.,Work and income,"103,402,602,603,801,802,803",
+207,WORKANDI_07,Work and income: severity,"Demo variable about work and income, severity.",Demovariabele WORKANDI nummer 7.,Work and income,"202,301,303,501,502",
+208,WORKANDI_08,Work and income: self-reported status,"Demo variable about work and income, self-reported status.",Demovariabele WORKANDI nummer 8.,Work and income,602,
+209,WORKANDI_09,Work and income: duration in months,"Demo variable about work and income, duration in months.",Demovariabele WORKANDI nummer 9.,Work and income,"102,103,203,302",206
+210,WORKANDI_10,Work and income: reason,"Demo variable about work and income, reason.",Demovariabele WORKANDI nummer 10.,Work and income,"101,102,201,202,603,701,702,703,801,802,803",206
+211,WORKANDI_11,Work and income: change since the previous assessment,"Demo variable about work and income, change since the previous assessment.",Demovariabele WORKANDI nummer 11.,Work and income,"201,501,601,602",206
+212,WORKANDI_12,Work and income: remarks,"Demo variable about work and income, remarks.",Demovariabele WORKANDI nummer 12.,Work and income,"101,102,103,202,501,503,603,701,703",
+301,HOUSEHOL_01,Household: first measured value,"Demo variable about household, first measured value.",Demovariabele HOUSEHOL nummer 1.,"Dietary supplements,Household","301,302,502,702,703,801,802",
+302,HOUSEHOL_02,Household: last measured value,"Demo variable about household, last measured value.",Demovariabele HOUSEHOL nummer 2.,Household,"101,102,103,201,203,301,603,802,803",
+303,HOUSEHOL_03,Household: measurement method,"Demo variable about household, measurement method.",Demovariabele HOUSEHOL nummer 3.,Household,"201,202,203,402,403,502,503,602,803",
+304,HOUSEHOL_04,Household: frequency per week,"Demo variable about household, frequency per week.",Demovariabele HOUSEHOL nummer 4.,Household,"201,202,203,301,302,501,502,503,602,603,701",
+305,HOUSEHOL_05,Household: age at first occurrence,"Demo variable about household, age at first occurrence.",Demovariabele HOUSEHOL nummer 5.,Household,"101,103,303,401,402,403,601,603,701,703",
+306,HOUSEHOL_06,Household: present in the past year,"Demo variable about household, present in the past year.",Demovariabele HOUSEHOL nummer 6.,Household,802,
+307,HOUSEHOL_07,Household: severity,"Demo variable about household, severity.",Demovariabele HOUSEHOL nummer 7.,Household,"201,203,302,303,403,703",
+308,HOUSEHOL_08,Household: self-reported status,"Demo variable about household, self-reported status.",Demovariabele HOUSEHOL nummer 8.,Household,"201,202,203,401,402,403,501,502,503",
+309,HOUSEHOL_09,Household: duration in months,"Demo variable about household, duration in months.",Demovariabele HOUSEHOL nummer 9.,Household,"303,802",306
+310,HOUSEHOL_10,Household: reason,"Demo variable about household, reason.",Demovariabele HOUSEHOL nummer 10.,Household,"501,502,603,701,702",306
+311,HOUSEHOL_11,Household: change since the previous assessment,"Demo variable about household, change since the previous assessment.",Demovariabele HOUSEHOL nummer 11.,Household,"103,301,302,303,403,602,603",306
+312,HOUSEHOL_12,Household: remarks,"Demo variable about household, remarks.",Demovariabele HOUSEHOL nummer 12.,Household,"302,303,502,503,601,702,703",
+401,SMOKING_01,Smoking: first measured value,"Demo variable about smoking, first measured value.",Demovariabele SMOKING nummer 1.,"Drinks,Smoking","701,703",
+402,SMOKING_02,Smoking: last measured value,"Demo variable about smoking, last measured value.",Demovariabele SMOKING nummer 2.,Smoking,"401,402,403,501,503,801,803",
+403,SMOKING_03,Smoking: measurement method,"Demo variable about smoking, measurement method.",Demovariabele SMOKING nummer 3.,Smoking,"301,303,401,402,403,501,502,503,701,702,703",
+404,SMOKING_04,Smoking: frequency per week,"Demo variable about smoking, frequency per week.",Demovariabele SMOKING nummer 4.,Smoking,"102,103",
+405,SMOKING_05,Smoking: age at first occurrence,"Demo variable about smoking, age at first occurrence.",Demovariabele SMOKING nummer 5.,Smoking,"201,202,203,301,302,401,402,403,502,601",
+406,SMOKING_06,Smoking: present in the past year,"Demo variable about smoking, present in the past year.",Demovariabele SMOKING nummer 6.,Smoking,"101,103,301,302,303,401,402,403,602,801,802,803",
+407,SMOKING_07,Smoking: severity,"Demo variable about smoking, severity.",Demovariabele SMOKING nummer 7.,Smoking,"302,501,502,503,802,803",
+408,SMOKING_08,Smoking: self-reported status,"Demo variable about smoking, self-reported status.",Demovariabele SMOKING nummer 8.,Smoking,"501,502,503,801,802",
+409,SMOKING_09,Smoking: duration in months,"Demo variable about smoking, duration in months.",Demovariabele SMOKING nummer 9.,Smoking,"101,102,103,401,402,403,601",406
+410,SMOKING_10,Smoking: reason,"Demo variable about smoking, reason.",Demovariabele SMOKING nummer 10.,Smoking,"202,303,401,402,403,603",406
+411,SMOKING_11,Smoking: change since the previous assessment,"Demo variable about smoking, change since the previous assessment.",Demovariabele SMOKING nummer 11.,Smoking,"101,102,103,202,203,801",406
+412,SMOKING_12,Smoking: remarks,"Demo variable about smoking, remarks.",Demovariabele SMOKING nummer 12.,Smoking,"101,102,501,502,503,801,802",
+501,ALCOHOLU_01,Alcohol use: first measured value,"Demo variable about alcohol use, first measured value.",Demovariabele ALCOHOLU nummer 1.,"Alcohol use,Blood pressure","402,403,702",
+502,ALCOHOLU_02,Alcohol use: last measured value,"Demo variable about alcohol use, last measured value.",Demovariabele ALCOHOLU nummer 2.,Alcohol use,"401,501,601",
+503,ALCOHOLU_03,Alcohol use: measurement method,"Demo variable about alcohol use, measurement method.",Demovariabele ALCOHOLU nummer 3.,Alcohol use,"302,403,501,602",
+504,ALCOHOLU_04,Alcohol use: frequency per week,"Demo variable about alcohol use, frequency per week.",Demovariabele ALCOHOLU nummer 4.,Alcohol use,"101,102,502",
+505,ALCOHOLU_05,Alcohol use: age at first occurrence,"Demo variable about alcohol use, age at first occurrence.",Demovariabele ALCOHOLU nummer 5.,Alcohol use,"103,501,502,801",
+506,ALCOHOLU_06,Alcohol use: present in the past year,"Demo variable about alcohol use, present in the past year.",Demovariabele ALCOHOLU nummer 6.,Alcohol use,402,
+507,ALCOHOLU_07,Alcohol use: severity,"Demo variable about alcohol use, severity.",Demovariabele ALCOHOLU nummer 7.,Alcohol use,"503,602,603",
+508,ALCOHOLU_08,Alcohol use: self-reported status,"Demo variable about alcohol use, self-reported status.",Demovariabele ALCOHOLU nummer 8.,Alcohol use,"501,603,701,702,703",
+509,ALCOHOLU_09,Alcohol use: duration in months,"Demo variable about alcohol use, duration in months.",Demovariabele ALCOHOLU nummer 9.,Alcohol use,"101,102,103,202,301,302,303,401,501",506
+510,ALCOHOLU_10,Alcohol use: reason,"Demo variable about alcohol use, reason.",Demovariabele ALCOHOLU nummer 10.,Alcohol use,"101,102,103",506
+511,ALCOHOLU_11,Alcohol use: change since the previous assessment,"Demo variable about alcohol use, change since the previous assessment.",Demovariabele ALCOHOLU nummer 11.,Alcohol use,601,506
+512,ALCOHOLU_12,Alcohol use: remarks,"Demo variable about alcohol use, remarks.",Demovariabele ALCOHOLU nummer 12.,Alcohol use,"101,102,103,202,402,601,602,703",
+601,PHYSICAL_01,Physical activity: first measured value,"Demo variable about physical activity, first measured value.",Demovariabele PHYSICAL nummer 1.,"Body measurements,Physical activity","203,601,602,801,802,803",
+602,PHYSICAL_02,Physical activity: last measured value,"Demo variable about physical activity, last measured value.",Demovariabele PHYSICAL nummer 2.,Physical activity,"301,302,303,401,402,403,502,503,701,702,703,802",
+603,PHYSICAL_03,Physical activity: measurement method,"Demo variable about physical activity, measurement method.",Demovariabele PHYSICAL nummer 3.,Physical activity,"102,103,302,501,502,503",
+604,PHYSICAL_04,Physical activity: frequency per week,"Demo variable about physical activity, frequency per week.",Demovariabele PHYSICAL nummer 4.,Physical activity,"601,602,603,701,702,703,802",
+605,PHYSICAL_05,Physical activity: age at first occurrence,"Demo variable about physical activity, age at first occurrence.",Demovariabele PHYSICAL nummer 5.,Physical activity,"301,302,303,401,501,502,503,701,702,703",
+606,PHYSICAL_06,Physical activity: present in the past year,"Demo variable about physical activity, present in the past year.",Demovariabele PHYSICAL nummer 6.,Physical activity,"302,401,402,403,701,702,703",
+607,PHYSICAL_07,Physical activity: severity,"Demo variable about physical activity, severity.",Demovariabele PHYSICAL nummer 7.,Physical activity,"601,602,603,701,702,703",
+608,PHYSICAL_08,Physical activity: self-reported status,"Demo variable about physical activity, self-reported status.",Demovariabele PHYSICAL nummer 8.,Physical activity,201,
+609,PHYSICAL_09,Physical activity: duration in months,"Demo variable about physical activity, duration in months.",Demovariabele PHYSICAL nummer 9.,Physical activity,"101,701,702,703",606
+610,PHYSICAL_10,Physical activity: reason,"Demo variable about physical activity, reason.",Demovariabele PHYSICAL nummer 10.,Physical activity,"201,401,402,403,502,701,702,703,801,802,803",606
+611,PHYSICAL_11,Physical activity: change since the previous assessment,"Demo variable about physical activity, change since the previous assessment.",Demovariabele PHYSICAL nummer 11.,Physical activity,"101,102,103,302,303,401,402,403,702,801,802,803",606
+612,PHYSICAL_12,Physical activity: remarks,"Demo variable about physical activity, remarks.",Demovariabele PHYSICAL nummer 12.,Physical activity,"201,202,203,401,403,501,502,503,802,803",
+701,SLEEP_01,Sleep: first measured value,"Demo variable about sleep, first measured value.",Demovariabele SLEEP nummer 1.,Sleep,202,
+702,SLEEP_02,Sleep: last measured value,"Demo variable about sleep, last measured value.",Demovariabele SLEEP nummer 2.,Sleep,"301,302,701,702,801,802,803",
+703,SLEEP_03,Sleep: measurement method,"Demo variable about sleep, measurement method.",Demovariabele SLEEP nummer 3.,Sleep,"102,103,201,202,203,301,302,801,802",
+704,SLEEP_04,Sleep: frequency per week,"Demo variable about sleep, frequency per week.",Demovariabele SLEEP nummer 4.,Sleep,"101,403,601,701",
+705,SLEEP_05,Sleep: age at first occurrence,"Demo variable about sleep, age at first occurrence.",Demovariabele SLEEP nummer 5.,Sleep,"101,103,301,303,401",
+706,SLEEP_06,Sleep: present in the past year,"Demo variable about sleep, present in the past year.",Demovariabele SLEEP nummer 6.,Sleep,"101,102,301,302,303,401,402,403,502,503,802",
+707,SLEEP_07,Sleep: severity,"Demo variable about sleep, severity.",Demovariabele SLEEP nummer 7.,Sleep,"103,401,403,801,802,803",
+708,SLEEP_08,Sleep: self-reported status,"Demo variable about sleep, self-reported status.",Demovariabele SLEEP nummer 8.,Sleep,"503,601,602,603,701,702",
+709,SLEEP_09,Sleep: duration in months,"Demo variable about sleep, duration in months.",Demovariabele SLEEP nummer 9.,Sleep,"103,501,502,503,801,802",706
+710,SLEEP_10,Sleep: reason,"Demo variable about sleep, reason.",Demovariabele SLEEP nummer 10.,Sleep,"201,202,203,301,303,701,702,703,802,803",706
+711,SLEEP_11,Sleep: change since the previous assessment,"Demo variable about sleep, change since the previous assessment.",Demovariabele SLEEP nummer 11.,Sleep,"303,801,802,803",706
+712,SLEEP_12,Sleep: remarks,"Demo variable about sleep, remarks.",Demovariabele SLEEP nummer 12.,Sleep,"501,502,503,801",
+801,LIVINGEN_01,Living environment: first measured value,"Demo variable about living environment, first measured value.",Demovariabele LIVINGEN nummer 1.,"Heart rhythm,Living environment","301,303,403,801",
+802,LIVINGEN_02,Living environment: last measured value,"Demo variable about living environment, last measured value.",Demovariabele LIVINGEN nummer 2.,Living environment,"101,102,103,201,203,501,503,602,803",
+803,LIVINGEN_03,Living environment: measurement method,"Demo variable about living environment, measurement method.",Demovariabele LIVINGEN nummer 3.,Living environment,"501,502,503,602,801,802",
+804,LIVINGEN_04,Living environment: frequency per week,"Demo variable about living environment, frequency per week.",Demovariabele LIVINGEN nummer 4.,Living environment,"101,301,302,303",
+805,LIVINGEN_05,Living environment: age at first occurrence,"Demo variable about living environment, age at first occurrence.",Demovariabele LIVINGEN nummer 5.,Living environment,"502,801",
+806,LIVINGEN_06,Living environment: present in the past year,"Demo variable about living environment, present in the past year.",Demovariabele LIVINGEN nummer 6.,Living environment,"301,302,303,701,702,703",
+807,LIVINGEN_07,Living environment: severity,"Demo variable about living environment, severity.",Demovariabele LIVINGEN nummer 7.,Living environment,"101,102,103,201,203,303,601,602,803",
+808,LIVINGEN_08,Living environment: self-reported status,"Demo variable about living environment, self-reported status.",Demovariabele LIVINGEN nummer 8.,Living environment,"201,203,401,402,403,601,603,701,702,703,802,803",
+809,LIVINGEN_09,Living environment: duration in months,"Demo variable about living environment, duration in months.",Demovariabele LIVINGEN nummer 9.,Living environment,"101,202,203,302,303,401,501,502,503",806
+810,LIVINGEN_10,Living environment: reason,"Demo variable about living environment, reason.",Demovariabele LIVINGEN nummer 10.,Living environment,"301,302",806
+811,LIVINGEN_11,Living environment: change since the previous assessment,"Demo variable about living environment, change since the previous assessment.",Demovariabele LIVINGEN nummer 11.,Living environment,"101,102,103,202,203,401,402,403,601,602,603,702",806
+812,LIVINGEN_12,Living environment: remarks,"Demo variable about living environment, remarks.",Demovariabele LIVINGEN nummer 12.,Living environment,"101,601,602,603,701,702,703,801,802,803",
+901,EATINGHA_01,Eating habits: first measured value,"Demo variable about eating habits, first measured value.",Demovariabele EATINGHA nummer 1.,"Blood tests,Eating habits","102,103,201,202,203,501,503,601,602,603,701,703",
+902,EATINGHA_02,Eating habits: last measured value,"Demo variable about eating habits, last measured value.",Demovariabele EATINGHA nummer 2.,Eating habits,"101,102,103,201,301,302,303,701,702,703,802",
+903,EATINGHA_03,Eating habits: measurement method,"Demo variable about eating habits, measurement method.",Demovariabele EATINGHA nummer 3.,Eating habits,"202,203,601,602,603,801,803",
+904,EATINGHA_04,Eating habits: frequency per week,"Demo variable about eating habits, frequency per week.",Demovariabele EATINGHA nummer 4.,Eating habits,"201,301,403,501,502,802,803",
+905,EATINGHA_05,Eating habits: age at first occurrence,"Demo variable about eating habits, age at first occurrence.",Demovariabele EATINGHA nummer 5.,Eating habits,"302,502",
+906,EATINGHA_06,Eating habits: present in the past year,"Demo variable about eating habits, present in the past year.",Demovariabele EATINGHA nummer 6.,Eating habits,"403,502,603,802",
+907,EATINGHA_07,Eating habits: severity,"Demo variable about eating habits, severity.",Demovariabele EATINGHA nummer 7.,Eating habits,"201,202,203,701,703",
+908,EATINGHA_08,Eating habits: self-reported status,"Demo variable about eating habits, self-reported status.",Demovariabele EATINGHA nummer 8.,Eating habits,"103,201,202,203,401,402,403,603,801,802",
+909,EATINGHA_09,Eating habits: duration in months,"Demo variable about eating habits, duration in months.",Demovariabele EATINGHA nummer 9.,Eating habits,"102,203,502,503,803",906
+910,EATINGHA_10,Eating habits: reason,"Demo variable about eating habits, reason.",Demovariabele EATINGHA nummer 10.,Eating habits,"401,402,502,801,802,803",906
+911,EATINGHA_11,Eating habits: change since the previous assessment,"Demo variable about eating habits, change since the previous assessment.",Demovariabele EATINGHA nummer 11.,Eating habits,"202,203,501,502,503,701,702",906
+912,EATINGHA_12,Eating habits: remarks,"Demo variable about eating habits, remarks.",Demovariabele EATINGHA nummer 12.,Eating habits,"101,102,103,403,501,801,803",
+1001,DIETARYS_01,Dietary supplements: first measured value,"Demo variable about dietary supplements, first measured value.",Demovariabele DIETARYS nummer 1.,"Allergies,Dietary supplements","301,302,503",
+1002,DIETARYS_02,Dietary supplements: last measured value,"Demo variable about dietary supplements, last measured value.",Demovariabele DIETARYS nummer 2.,Dietary supplements,"301,302,303",
+1003,DIETARYS_03,Dietary supplements: measurement method,"Demo variable about dietary supplements, measurement method.",Demovariabele DIETARYS nummer 3.,Dietary supplements,"203,501,502,503,601,602,701,702,703",
+1004,DIETARYS_04,Dietary supplements: frequency per week,"Demo variable about dietary supplements, frequency per week.",Demovariabele DIETARYS nummer 4.,Dietary supplements,"502,602,603",
+1005,DIETARYS_05,Dietary supplements: age at first occurrence,"Demo variable about dietary supplements, age at first occurrence.",Demovariabele DIETARYS nummer 5.,Dietary supplements,503,
+1006,DIETARYS_06,Dietary supplements: present in the past year,"Demo variable about dietary supplements, present in the past year.",Demovariabele DIETARYS nummer 6.,Dietary supplements,"103,302,303,501,502,503,601",
+1007,DIETARYS_07,Dietary supplements: severity,"Demo variable about dietary supplements, severity.",Demovariabele DIETARYS nummer 7.,Dietary supplements,"201,203",
+1008,DIETARYS_08,Dietary supplements: self-reported status,"Demo variable about dietary supplements, self-reported status.",Demovariabele DIETARYS nummer 8.,Dietary supplements,"101,102,103,701,702,703",
+1009,DIETARYS_09,Dietary supplements: duration in months,"Demo variable about dietary supplements, duration in months.",Demovariabele DIETARYS nummer 9.,Dietary supplements,"401,402,403",1006
+1010,DIETARYS_10,Dietary supplements: reason,"Demo variable about dietary supplements, reason.",Demovariabele DIETARYS nummer 10.,Dietary supplements,"101,102,103,202,203,602,603",1006
+1011,DIETARYS_11,Dietary supplements: change since the previous assessment,"Demo variable about dietary supplements, change since the previous assessment.",Demovariabele DIETARYS nummer 11.,Dietary supplements,303,1006
+1012,DIETARYS_12,Dietary supplements: remarks,"Demo variable about dietary supplements, remarks.",Demovariabele DIETARYS nummer 12.,Dietary supplements,802,
+1101,DRINKS_01,Drinks: first measured value,"Demo variable about drinks, first measured value.",Demovariabele DRINKS nummer 1.,"Drinks,Heart and vessels","701,702,703,801",
+1102,DRINKS_02,Drinks: last measured value,"Demo variable about drinks, last measured value.",Demovariabele DRINKS nummer 2.,Drinks,"701,703",
+1103,DRINKS_03,Drinks: measurement method,"Demo variable about drinks, measurement method.",Demovariabele DRINKS nummer 3.,Drinks,"301,401,501,502,701,703,803",
+1104,DRINKS_04,Drinks: frequency per week,"Demo variable about drinks, frequency per week.",Demovariabele DRINKS nummer 4.,Drinks,"102,103,502,503,801,802,803",
+1105,DRINKS_05,Drinks: age at first occurrence,"Demo variable about drinks, age at first occurrence.",Demovariabele DRINKS nummer 5.,Drinks,"102,103,401,402,403,503,801,802,803",
+1106,DRINKS_06,Drinks: present in the past year,"Demo variable about drinks, present in the past year.",Demovariabele DRINKS nummer 6.,Drinks,"101,102,103,502,503,601,602,603,701,702,703,801,803",
+1107,DRINKS_07,Drinks: severity,"Demo variable about drinks, severity.",Demovariabele DRINKS nummer 7.,Drinks,"301,302,303,601",
+1108,DRINKS_08,Drinks: self-reported status,"Demo variable about drinks, self-reported status.",Demovariabele DRINKS nummer 8.,Drinks,"303,702,703,803",
+1109,DRINKS_09,Drinks: duration in months,"Demo variable about drinks, duration in months.",Demovariabele DRINKS nummer 9.,Drinks,"502,503,701,702,703",1106
+1110,DRINKS_10,Drinks: reason,"Demo variable about drinks, reason.",Demovariabele DRINKS nummer 10.,Drinks,"402,403,501",1106
+1111,DRINKS_11,Drinks: change since the previous assessment,"Demo variable about drinks, change since the previous assessment.",Demovariabele DRINKS nummer 11.,Drinks,"103,402,403",1106
+1112,DRINKS_12,Drinks: remarks,"Demo variable about drinks, remarks.",Demovariabele DRINKS nummer 12.,Drinks,"101,103,201,203,501,502,503,701,702,703,802",
+1201,BLOODPRE_01,Blood pressure: first measured value,"Demo variable about blood pressure, first measured value.",Demovariabele BLOODPRE nummer 1.,"Blood pressure,Diabetes","101,402,403,501,502,503,601,701,703",
+1202,BLOODPRE_02,Blood pressure: last measured value,"Demo variable about blood pressure, last measured value.",Demovariabele BLOODPRE nummer 2.,Blood pressure,"103,201,203,501,601,603,801",
+1203,BLOODPRE_03,Blood pressure: measurement method,"Demo variable about blood pressure, measurement method.",Demovariabele BLOODPRE nummer 3.,Blood pressure,"201,202,301,402,403,701,702,703,803",
+1204,BLOODPRE_04,Blood pressure: frequency per week,"Demo variable about blood pressure, frequency per week.",Demovariabele BLOODPRE nummer 4.,Blood pressure,"101,102,301,302,303,403,601,602,603,803",
+1205,BLOODPRE_05,Blood pressure: age at first occurrence,"Demo variable about blood pressure, age at first occurrence.",Demovariabele BLOODPRE nummer 5.,Blood pressure,"201,203,302,303,503,601,602,801,802,803",
+1206,BLOODPRE_06,Blood pressure: present in the past year,"Demo variable about blood pressure, present in the past year.",Demovariabele BLOODPRE nummer 6.,Blood pressure,"303,402,702",
+1207,BLOODPRE_07,Blood pressure: severity,"Demo variable about blood pressure, severity.",Demovariabele BLOODPRE nummer 7.,Blood pressure,"101,102,303,402,701,702,703,803",
+1208,BLOODPRE_08,Blood pressure: self-reported status,"Demo variable about blood pressure, self-reported status.",Demovariabele BLOODPRE nummer 8.,Blood pressure,"101,102,103,202,203,601,602,603,701,703",
+1209,BLOODPRE_09,Blood pressure: duration in months,"Demo variable about blood pressure, duration in months.",Demovariabele BLOODPRE nummer 9.,Blood pressure,"201,202,203,401,403,601,602,603,701,703,802",1206
+1210,BLOODPRE_10,Blood pressure: reason,"Demo variable about blood pressure, reason.",Demovariabele BLOODPRE nummer 10.,Blood pressure,"403,501,502,601,603,701,702,703",1206
+1211,BLOODPRE_11,Blood pressure: change since the previous assessment,"Demo variable about blood pressure, change since the previous assessment.",Demovariabele BLOODPRE nummer 11.,Blood pressure,"201,202,203,501,503,701,702,703,803",1206
+1212,BLOODPRE_12,Blood pressure: remarks,"Demo variable about blood pressure, remarks.",Demovariabele BLOODPRE nummer 12.,Blood pressure,"103,201,202,203,802",
+1301,BODYMEAS_01,Body measurements: first measured value,"Demo variable about body measurements, first measured value.",Demovariabele BODYMEAS nummer 1.,"Body measurements,Pain",103,
+1302,BODYMEAS_02,Body measurements: last measured value,"Demo variable about body measurements, last measured value.",Demovariabele BODYMEAS nummer 2.,Body measurements,"102,103,601,602,603,702",
+1303,BODYMEAS_03,Body measurements: measurement method,"Demo variable about body measurements, measurement method.",Demovariabele BODYMEAS nummer 3.,Body measurements,"201,202,203,301,303",
+1304,BODYMEAS_04,Body measurements: frequency per week,"Demo variable about body measurements, frequency per week.",Demovariabele BODYMEAS nummer 4.,Body measurements,"101,102,103,403,603",
+1305,BODYMEAS_05,Body measurements: age at first occurrence,"Demo variable about body measurements, age at first occurrence.",Demovariabele BODYMEAS nummer 5.,Body measurements,"301,801,803",
+1306,BODYMEAS_06,Body measurements: present in the past year,"Demo variable about body measurements, present in the past year.",Demovariabele BODYMEAS nummer 6.,Body measurements,801,
+1307,BODYMEAS_07,Body measurements: severity,"Demo variable about body measurements, severity.",Demovariabele BODYMEAS nummer 7.,Body measurements,"501,503",
+1308,BODYMEAS_08,Body measurements: self-reported status,"Demo variable about body measurements, self-reported status.",Demovariabele BODYMEAS nummer 8.,Body measurements,"201,202,203,401,601,602,603,701",
+1309,BODYMEAS_09,Body measurements: duration in months,"Demo variable about body measurements, duration in months.",Demovariabele BODYMEAS nummer 9.,Body measurements,"102,201,202,203,302,702,802,803",1306
+1310,BODYMEAS_10,Body measurements: reason,"Demo variable about body measurements, reason.",Demovariabele BODYMEAS nummer 10.,Body measurements,"301,502,602,603",1306
+1311,BODYMEAS_11,Body measurements: change since the previous assessment,"Demo variable about body measurements, change since the previous assessment.",Demovariabele BODYMEAS nummer 11.,Body measurements,"401,402,602,603,701,702",1306
+1312,BODYMEAS_12,Body measurements: remarks,"Demo variable about body measurements, remarks.",Demovariabele BODYMEAS nummer 12.,Body measurements,"503,801,802,803",
+1401,LUNGFUNC_01,Lung function: first measured value,"Demo variable about lung function, first measured value.",Demovariabele LUNGFUNC nummer 1.,"Infections,Lung function","101,102,201,202,203,301,302,303,701,702",
+1402,LUNGFUNC_02,Lung function: last measured value,"Demo variable about lung function, last measured value.",Demovariabele LUNGFUNC nummer 2.,Lung function,"203,301,302,303,702,801,802,803",
+1403,LUNGFUNC_03,Lung function: measurement method,"Demo variable about lung function, measurement method.",Demovariabele LUNGFUNC nummer 3.,Lung function,"102,103,202,301,302,303,601,602,802",
+1404,LUNGFUNC_04,Lung function: frequency per week,"Demo variable about lung function, frequency per week.",Demovariabele LUNGFUNC nummer 4.,Lung function,"401,403",
+1405,LUNGFUNC_05,Lung function: age at first occurrence,"Demo variable about lung function, age at first occurrence.",Demovariabele LUNGFUNC nummer 5.,Lung function,"202,801,802,803",
+1406,LUNGFUNC_06,Lung function: present in the past year,"Demo variable about lung function, present in the past year.",Demovariabele LUNGFUNC nummer 6.,Lung function,"201,202,203,301,302,303",
+1407,LUNGFUNC_07,Lung function: severity,"Demo variable about lung function, severity.",Demovariabele LUNGFUNC nummer 7.,Lung function,"102,201,301,303,401,601",
+1408,LUNGFUNC_08,Lung function: self-reported status,"Demo variable about lung function, self-reported status.",Demovariabele LUNGFUNC nummer 8.,Lung function,"201,202,203,501,503,801,802,803",
+1409,LUNGFUNC_09,Lung function: duration in months,"Demo variable about lung function, duration in months.",Demovariabele LUNGFUNC nummer 9.,Lung function,"402,403,601,602,603",1406
+1410,LUNGFUNC_10,Lung function: reason,"Demo variable about lung function, reason.",Demovariabele LUNGFUNC nummer 10.,Lung function,"101,102,103,801,802,803",1406
+1411,LUNGFUNC_11,Lung function: change since the previous assessment,"Demo variable about lung function, change since the previous assessment.",Demovariabele LUNGFUNC nummer 11.,Lung function,"102,103,201,301,302,701,702",1406
+1412,LUNGFUNC_12,Lung function: remarks,"Demo variable about lung function, remarks.",Demovariabele LUNGFUNC nummer 12.,Lung function,"301,601,602,802,803",
+1501,HEARTRHY_01,Heart rhythm: first measured value,"Demo variable about heart rhythm, first measured value.",Demovariabele HEARTRHY nummer 1.,"Heart rhythm,Medication use","201,202,301,303,502,601,603,802",
+1502,HEARTRHY_02,Heart rhythm: last measured value,"Demo variable about heart rhythm, last measured value.",Demovariabele HEARTRHY nummer 2.,Heart rhythm,403,
+1503,HEARTRHY_03,Heart rhythm: measurement method,"Demo variable about heart rhythm, measurement method.",Demovariabele HEARTRHY nummer 3.,Heart rhythm,"101,102,103",
+1504,HEARTRHY_04,Heart rhythm: frequency per week,"Demo variable about heart rhythm, frequency per week.",Demovariabele HEARTRHY nummer 4.,Heart rhythm,"301,302,502,503,603",
+1505,HEARTRHY_05,Heart rhythm: age at first occurrence,"Demo variable about heart rhythm, age at first occurrence.",Demovariabele HEARTRHY nummer 5.,Heart rhythm,"102,302,502,601,602,801,803",
+1506,HEARTRHY_06,Heart rhythm: present in the past year,"Demo variable about heart rhythm, present in the past year.",Demovariabele HEARTRHY nummer 6.,Heart rhythm,"201,202,203,401,403,502,601,603,701,702,703",
+1507,HEARTRHY_07,Heart rhythm: severity,"Demo variable about heart rhythm, severity.",Demovariabele HEARTRHY nummer 7.,Heart rhythm,"201,202,203,301,302,303,602,603",
+1508,HEARTRHY_08,Heart rhythm: self-reported status,"Demo variable about heart rhythm, self-reported status.",Demovariabele HEARTRHY nummer 8.,Heart rhythm,"502,801,802,803",
+1509,HEARTRHY_09,Heart rhythm: duration in months,"Demo variable about heart rhythm, duration in months.",Demovariabele HEARTRHY nummer 9.,Heart rhythm,"701,703",1506
+1510,HEARTRHY_10,Heart rhythm: reason,"Demo variable about heart rhythm, reason.",Demovariabele HEARTRHY nummer 10.,Heart rhythm,"301,302,403,501,701,702,703,801",1506
+1511,HEARTRHY_11,Heart rhythm: change since the previous assessment,"Demo variable about heart rhythm, change since the previous assessment.",Demovariabele HEARTRHY nummer 11.,Heart rhythm,"102,103,201,202,203,501,502,701,702,703",1506
+1512,HEARTRHY_12,Heart rhythm: remarks,"Demo variable about heart rhythm, remarks.",Demovariabele HEARTRHY nummer 12.,Heart rhythm,"102,301,303,402,403,601,602",
+1601,BLOODTES_01,Blood tests: first measured value,"Demo variable about blood tests, first measured value.",Demovariabele BLOODTES nummer 1.,"Blood tests,Surgery","201,202,203,402,503,601,701,702",
+1602,BLOODTES_02,Blood tests: last measured value,"Demo variable about blood tests, last measured value.",Demovariabele BLOODTES nummer 2.,Blood tests,"101,102,103,202,203,302,303,402",
+1603,BLOODTES_03,Blood tests: measurement method,"Demo variable about blood tests, measurement method.",Demovariabele BLOODTES nummer 3.,Blood tests,"102,103,203,302,701,702,803",
+1604,BLOODTES_04,Blood tests: frequency per week,"Demo variable about blood tests, frequency per week.",Demovariabele BLOODTES nummer 4.,Blood tests,"301,303,401,402,501,502,503,602,603,801,802,803",
+1605,BLOODTES_05,Blood tests: age at first occurrence,"Demo variable about blood tests, age at first occurrence.",Demovariabele BLOODTES nummer 5.,Blood tests,"301,302,502,503,601,602,603",
+1606,BLOODTES_06,Blood tests: present in the past year,"Demo variable about blood tests, present in the past year.",Demovariabele BLOODTES nummer 6.,Blood tests,"101,102,103,403",
+1607,BLOODTES_07,Blood tests: severity,"Demo variable about blood tests, severity.",Demovariabele BLOODTES nummer 7.,Blood tests,"202,602,701,702",
+1608,BLOODTES_08,Blood tests: self-reported status,"Demo variable about blood tests, self-reported status.",Demovariabele BLOODTES nummer 8.,Blood tests,"201,202,203,502,503",
+1609,BLOODTES_09,Blood tests: duration in months,"Demo variable about blood tests, duration in months.",Demovariabele BLOODTES nummer 9.,Blood tests,"201,203,501,502,503,601,602,603,701,702,802",1606
+1610,BLOODTES_10,Blood tests: reason,"Demo variable about blood tests, reason.",Demovariabele BLOODTES nummer 10.,Blood tests,"201,202,203,401,402,403",1606
+1611,BLOODTES_11,Blood tests: change since the previous assessment,"Demo variable about blood tests, change since the previous assessment.",Demovariabele BLOODTES nummer 11.,Blood tests,"201,202,301,302,303,601,602,603,701,803",1606
+1612,BLOODTES_12,Blood tests: remarks,"Demo variable about blood tests, remarks.",Demovariabele BLOODTES nummer 12.,Blood tests,"101,102,402,701,702,703",
+1701,ALLERGIE_01,Allergies: first measured value,"Demo variable about allergies, first measured value.",Demovariabele ALLERGIE nummer 1.,"Allergies,Health care visits","301,302,701,702,703",
+1702,ALLERGIE_02,Allergies: last measured value,"Demo variable about allergies, last measured value.",Demovariabele ALLERGIE nummer 2.,Allergies,"201,801",
+1703,ALLERGIE_03,Allergies: measurement method,"Demo variable about allergies, measurement method.",Demovariabele ALLERGIE nummer 3.,Allergies,"403,501,502,701,702,703,801,802,803",
+1704,ALLERGIE_04,Allergies: frequency per week,"Demo variable about allergies, frequency per week.",Demovariabele ALLERGIE nummer 4.,Allergies,"301,302,303,701,702,703,803",
+1705,ALLERGIE_05,Allergies: age at first occurrence,"Demo variable about allergies, age at first occurrence.",Demovariabele ALLERGIE nummer 5.,Allergies,"401,402,403",
+1706,ALLERGIE_06,Allergies: present in the past year,"Demo variable about allergies, present in the past year.",Demovariabele ALLERGIE nummer 6.,Allergies,"101,301,302",
+1707,ALLERGIE_07,Allergies: severity,"Demo variable about allergies, severity.",Demovariabele ALLERGIE nummer 7.,Allergies,803,
+1708,ALLERGIE_08,Allergies: self-reported status,"Demo variable about allergies, self-reported status.",Demovariabele ALLERGIE nummer 8.,Allergies,"201,202,203,401,402,403,501,502,503,601,603",
+1709,ALLERGIE_09,Allergies: duration in months,"Demo variable about allergies, duration in months.",Demovariabele ALLERGIE nummer 9.,Allergies,"101,602",1706
+1710,ALLERGIE_10,Allergies: reason,"Demo variable about allergies, reason.",Demovariabele ALLERGIE nummer 10.,Allergies,203,1706
+1711,ALLERGIE_11,Allergies: change since the previous assessment,"Demo variable about allergies, change since the previous assessment.",Demovariabele ALLERGIE nummer 11.,Allergies,"101,103,301,302,303,401,402,403,801,802,803",1706
+1712,ALLERGIE_12,Allergies: remarks,"Demo variable about allergies, remarks.",Demovariabele ALLERGIE nummer 12.,Allergies,"401,402,403,601,603,701,703",
+1801,HEARTAND_01,Heart and vessels: first measured value,"Demo variable about heart and vessels, first measured value.",Demovariabele HEARTAND nummer 1.,"Heart and vessels,Mood","301,302,303,501,503,801,803",
+1802,HEARTAND_02,Heart and vessels: last measured value,"Demo variable about heart and vessels, last measured value.",Demovariabele HEARTAND nummer 2.,Heart and vessels,"702,703,802",
+1803,HEARTAND_03,Heart and vessels: measurement method,"Demo variable about heart and vessels, measurement method.",Demovariabele HEARTAND nummer 3.,Heart and vessels,"202,502",
+1804,HEARTAND_04,Heart and vessels: frequency per week,"Demo variable about heart and vessels, frequency per week.",Demovariabele HEARTAND nummer 4.,Heart and vessels,"201,203,303,501,502,503,601,602,603",
+1805,HEARTAND_05,Heart and vessels: age at first occurrence,"Demo variable about heart and vessels, age at first occurrence.",Demovariabele HEARTAND nummer 5.,Heart and vessels,"102,103,301,401,402,403,703,801,802,803",
+1806,HEARTAND_06,Heart and vessels: present in the past year,"Demo variable about heart and vessels, present in the past year.",Demovariabele HEARTAND nummer 6.,Heart and vessels,"202,203,501,601,603,703,801,803",
+1807,HEARTAND_07,Heart and vessels: severity,"Demo variable about heart and vessels, severity.",Demovariabele HEARTAND nummer 7.,Heart and vessels,501,
+1808,HEARTAND_08,Heart and vessels: self-reported status,"Demo variable about heart and vessels, self-reported status.",Demovariabele HEARTAND nummer 8.,Heart and vessels,"403,501,503,602,603,703",
+1809,HEARTAND_09,Heart and vessels: duration in months,"Demo variable about heart and vessels, duration in months.",Demovariabele HEARTAND nummer 9.,Heart and vessels,"201,202,301,701,703",1806
+1810,HEARTAND_10,Heart and vessels: reason,"Demo variable about heart and vessels, reason.",Demovariabele HEARTAND nummer 10.,Heart and vessels,"301,302,303,601,602,603,702,703",1806
+1811,HEARTAND_11,Heart and vessels: change since the previous assessment,"Demo variable about heart and vessels, change since the previous assessment.",Demovariabele HEARTAND nummer 11.,Heart and vessels,"301,302,303,601,603",1806
+1812,HEARTAND_12,Heart and vessels: remarks,"Demo variable about heart and vessels, remarks.",Demovariabele HEARTAND nummer 12.,Heart and vessels,"401,403,702,703",
+1901,DIABETES_01,Diabetes: first measured value,"Demo variable about diabetes, first measured value.",Demovariabele DIABETES nummer 1.,"Anxiety,Diabetes","101,103,601",
+1902,DIABETES_02,Diabetes: last measured value,"Demo variable about diabetes, last measured value.",Demovariabele DIABETES nummer 2.,Diabetes,"301,302,303,801,802,803",
+1903,DIABETES_03,Diabetes: measurement method,"Demo variable about diabetes, measurement method.",Demovariabele DIABETES nummer 3.,Diabetes,"202,203,702",
+1904,DIABETES_04,Diabetes: frequency per week,"Demo variable about diabetes, frequency per week.",Demovariabele DIABETES nummer 4.,Diabetes,"401,402,403",
+1905,DIABETES_05,Diabetes: age at first occurrence,"Demo variable about diabetes, age at first occurrence.",Demovariabele DIABETES nummer 5.,Diabetes,"201,202,203,301,302,303,801,802",
+1906,DIABETES_06,Diabetes: present in the past year,"Demo variable about diabetes, present in the past year.",Demovariabele DIABETES nummer 6.,Diabetes,"101,102,103,302,303,702",
+1907,DIABETES_07,Diabetes: severity,"Demo variable about diabetes, severity.",Demovariabele DIABETES nummer 7.,Diabetes,"101,102,402,501,502,503,801,802,803",
+1908,DIABETES_08,Diabetes: self-reported status,"Demo variable about diabetes, self-reported status.",Demovariabele DIABETES nummer 8.,Diabetes,203,
+1909,DIABETES_09,Diabetes: duration in months,"Demo variable about diabetes, duration in months.",Demovariabele DIABETES nummer 9.,Diabetes,"101,103,303,601,602,603",1906
+1910,DIABETES_10,Diabetes: reason,"Demo variable about diabetes, reason.",Demovariabele DIABETES nummer 10.,Diabetes,"201,202,203,401,402,403,601,602,603",1906
+1911,DIABETES_11,Diabetes: change since the previous assessment,"Demo variable about diabetes, change since the previous assessment.",Demovariabele DIABETES nummer 11.,Diabetes,"401,701,702",1906
+1912,DIABETES_12,Diabetes: remarks,"Demo variable about diabetes, remarks.",Demovariabele DIABETES nummer 12.,Diabetes,"301,302,303,701,703",
+2001,PAIN_01,Pain: first measured value,"Demo variable about pain, first measured value.",Demovariabele PAIN nummer 1.,"Pain,Stress","102,403",
+2002,PAIN_02,Pain: last measured value,"Demo variable about pain, last measured value.",Demovariabele PAIN nummer 2.,Pain,"402,403,601,603,701",
+2003,PAIN_03,Pain: measurement method,"Demo variable about pain, measurement method.",Demovariabele PAIN nummer 3.,Pain,"801,802,803",
+2004,PAIN_04,Pain: frequency per week,"Demo variable about pain, frequency per week.",Demovariabele PAIN nummer 4.,Pain,"102,103,301,402,501,502,503,703",
+2005,PAIN_05,Pain: age at first occurrence,"Demo variable about pain, age at first occurrence.",Demovariabele PAIN nummer 5.,Pain,103,
+2006,PAIN_06,Pain: present in the past year,"Demo variable about pain, present in the past year.",Demovariabele PAIN nummer 6.,Pain,"102,103,201,303,801,802,803",
+2007,PAIN_07,Pain: severity,"Demo variable about pain, severity.",Demovariabele PAIN nummer 7.,Pain,"101,102,103,403",
+2008,PAIN_08,Pain: self-reported status,"Demo variable about pain, self-reported status.",Demovariabele PAIN nummer 8.,Pain,401,
+2009,PAIN_09,Pain: duration in months,"Demo variable about pain, duration in months.",Demovariabele PAIN nummer 9.,Pain,"301,303",2006
+2010,PAIN_10,Pain: reason,"Demo variable about pain, reason.",Demovariabele PAIN nummer 10.,Pain,"102,103,202,203,303,401,403,502,503",2006
+2011,PAIN_11,Pain: change since the previous assessment,"Demo variable about pain, change since the previous assessment.",Demovariabele PAIN nummer 11.,Pain,"102,501",2006
+2012,PAIN_12,Pain: remarks,"Demo variable about pain, remarks.",Demovariabele PAIN nummer 12.,Pain,"101,102,103,401,402,403,701,702,703",
+2101,INFECTIO_01,Infections: first measured value,"Demo variable about infections, first measured value.",Demovariabele INFECTIO nummer 1.,"Infections,Personality","301,302,303,401,402,403",
+2102,INFECTIO_02,Infections: last measured value,"Demo variable about infections, last measured value.",Demovariabele INFECTIO nummer 2.,Infections,"201,203,801,802,803",
+2103,INFECTIO_03,Infections: measurement method,"Demo variable about infections, measurement method.",Demovariabele INFECTIO nummer 3.,Infections,"203,701,702,703",
+2104,INFECTIO_04,Infections: frequency per week,"Demo variable about infections, frequency per week.",Demovariabele INFECTIO nummer 4.,Infections,"701,801,802,803",
+2105,INFECTIO_05,Infections: age at first occurrence,"Demo variable about infections, age at first occurrence.",Demovariabele INFECTIO nummer 5.,Infections,"402,403,501,502,801,802,803",
+2106,INFECTIO_06,Infections: present in the past year,"Demo variable about infections, present in the past year.",Demovariabele INFECTIO nummer 6.,Infections,"201,202,203,503,602,802,803",
+2107,INFECTIO_07,Infections: severity,"Demo variable about infections, severity.",Demovariabele INFECTIO nummer 7.,Infections,"302,303,801,802,803",
+2108,INFECTIO_08,Infections: self-reported status,"Demo variable about infections, self-reported status.",Demovariabele INFECTIO nummer 8.,Infections,"301,302,303,402,403",
+2109,INFECTIO_09,Infections: duration in months,"Demo variable about infections, duration in months.",Demovariabele INFECTIO nummer 9.,Infections,502,2106
+2110,INFECTIO_10,Infections: reason,"Demo variable about infections, reason.",Demovariabele INFECTIO nummer 10.,Infections,"101,103,502,801,802,803",2106
+2111,INFECTIO_11,Infections: change since the previous assessment,"Demo variable about infections, change since the previous assessment.",Demovariabele INFECTIO nummer 11.,Infections,"402,601,602,603,701,702,703",2106
+2112,INFECTIO_12,Infections: remarks,"Demo variable about infections, remarks.",Demovariabele INFECTIO nummer 12.,Infections,"501,502",
+2201,MEDICATI_01,Medication use: first measured value,"Demo variable about medication use, first measured value.",Demovariabele MEDICATI nummer 1.,"Medication use,Quality of life","101,102,103,201,301,303,401,403,602",
+2202,MEDICATI_02,Medication use: last measured value,"Demo variable about medication use, last measured value.",Demovariabele MEDICATI nummer 2.,Medication use,"101,103,202,302,801,802,803",
+2203,MEDICATI_03,Medication use: measurement method,"Demo variable about medication use, measurement method.",Demovariabele MEDICATI nummer 3.,Medication use,"702,703",
+2204,MEDICATI_04,Medication use: frequency per week,"Demo variable about medication use, frequency per week.",Demovariabele MEDICATI nummer 4.,Medication use,"302,303,502,801",
+2205,MEDICATI_05,Medication use: age at first occurrence,"Demo variable about medication use, age at first occurrence.",Demovariabele MEDICATI nummer 5.,Medication use,"302,303,802,803",
+2206,MEDICATI_06,Medication use: present in the past year,"Demo variable about medication use, present in the past year.",Demovariabele MEDICATI nummer 6.,Medication use,"202,303,701,702,703,801,802,803",
+2207,MEDICATI_07,Medication use: severity,"Demo variable about medication use, severity.",Demovariabele MEDICATI nummer 7.,Medication use,"101,103,201,401,501,702,703",
+2208,MEDICATI_08,Medication use: self-reported status,"Demo variable about medication use, self-reported status.",Demovariabele MEDICATI nummer 8.,Medication use,"101,102",
+2209,MEDICATI_09,Medication use: duration in months,"Demo variable about medication use, duration in months.",Demovariabele MEDICATI nummer 9.,Medication use,"502,503,601,602",2206
+2210,MEDICATI_10,Medication use: reason,"Demo variable about medication use, reason.",Demovariabele MEDICATI nummer 10.,Medication use,"202,203,601,602,603,802,803",2206
+2211,MEDICATI_11,Medication use: change since the previous assessment,"Demo variable about medication use, change since the previous assessment.",Demovariabele MEDICATI nummer 11.,Medication use,"601,602",2206
+2212,MEDICATI_12,Medication use: remarks,"Demo variable about medication use, remarks.",Demovariabele MEDICATI nummer 12.,Medication use,"103,202,501,503,601,602,603,803",
+2301,SURGERY_01,Surgery: first measured value,"Demo variable about surgery, first measured value.",Demovariabele SURGERY nummer 1.,"Surgery,""Values, beliefs, priorities""","102,103,302,401,701,702,703",
+2302,SURGERY_02,Surgery: last measured value,"Demo variable about surgery, last measured value.",Demovariabele SURGERY nummer 2.,Surgery,"101,301,401,402,403,601,602,603",
+2303,SURGERY_03,Surgery: measurement method,"Demo variable about surgery, measurement method.",Demovariabele SURGERY nummer 3.,Surgery,"201,202,203,501,502,503",
+2304,SURGERY_04,Surgery: frequency per week,"Demo variable about surgery, frequency per week.",Demovariabele SURGERY nummer 4.,Surgery,"701,703",
+2305,SURGERY_05,Surgery: age at first occurrence,"Demo variable about surgery, age at first occurrence.",Demovariabele SURGERY nummer 5.,Surgery,"303,501,503,601,602,603",
+2306,SURGERY_06,Surgery: present in the past year,"Demo variable about surgery, present in the past year.",Demovariabele SURGERY nummer 6.,Surgery,"101,102,103,301,302,303,501,503,701,702,801,802,803",
+2307,SURGERY_07,Surgery: severity,"Demo variable about surgery, severity.",Demovariabele SURGERY nummer 7.,Surgery,"302,303",
+2308,SURGERY_08,Surgery: self-reported status,"Demo variable about surgery, self-reported status.",Demovariabele SURGERY nummer 8.,Surgery,"601,602,603,802,803",
+2309,SURGERY_09,Surgery: duration in months,"Demo variable about surgery, duration in months.",Demovariabele SURGERY nummer 9.,Surgery,"201,202,203,302,303,401,402,403,701,703,801,802,803",2306
+2310,SURGERY_10,Surgery: reason,"Demo variable about surgery, reason.",Demovariabele SURGERY nummer 10.,Surgery,501,2306
+2311,SURGERY_11,Surgery: change since the previous assessment,"Demo variable about surgery, change since the previous assessment.",Demovariabele SURGERY nummer 11.,Surgery,802,2306
+2312,SURGERY_12,Surgery: remarks,"Demo variable about surgery, remarks.",Demovariabele SURGERY nummer 12.,Surgery,"101,401",
+2401,HEALTHCA_01,Health care visits: first measured value,"Demo variable about health care visits, first measured value.",Demovariabele HEALTHCA nummer 1.,"Health care visits,Social contacts",202,
+2402,HEALTHCA_02,Health care visits: last measured value,"Demo variable about health care visits, last measured value.",Demovariabele HEALTHCA nummer 2.,Health care visits,"102,103,302,701,702,703,801,802,803",
+2403,HEALTHCA_03,Health care visits: measurement method,"Demo variable about health care visits, measurement method.",Demovariabele HEALTHCA nummer 3.,Health care visits,"101,102,103,303,501,601,602,603,801,802",
+2404,HEALTHCA_04,Health care visits: frequency per week,"Demo variable about health care visits, frequency per week.",Demovariabele HEALTHCA nummer 4.,Health care visits,"201,203,601,602,603,701,702,703,801,802,803",
+2405,HEALTHCA_05,Health care visits: age at first occurrence,"Demo variable about health care visits, age at first occurrence.",Demovariabele HEALTHCA nummer 5.,Health care visits,"201,202,203,501,503,701,702,703",
+2406,HEALTHCA_06,Health care visits: present in the past year,"Demo variable about health care visits, present in the past year.",Demovariabele HEALTHCA nummer 6.,Health care visits,"403,502,503,602,701",
+2407,HEALTHCA_07,Health care visits: severity,"Demo variable about health care visits, severity.",Demovariabele HEALTHCA nummer 7.,Health care visits,"401,402,801,803",
+2408,HEALTHCA_08,Health care visits: self-reported status,"Demo variable about health care visits, self-reported status.",Demovariabele HEALTHCA nummer 8.,Health care visits,"102,301,302,303,501,503,801",
+2409,HEALTHCA_09,Health care visits: duration in months,"Demo variable about health care visits, duration in months.",Demovariabele HEALTHCA nummer 9.,Health care visits,"301,302,303,501,502,503",2406
+2410,HEALTHCA_10,Health care visits: reason,"Demo variable about health care visits, reason.",Demovariabele HEALTHCA nummer 10.,Health care visits,"502,703,801,802,803",2406
+2411,HEALTHCA_11,Health care visits: change since the previous assessment,"Demo variable about health care visits, change since the previous assessment.",Demovariabele HEALTHCA nummer 11.,Health care visits,"201,202,203,401",2406
+2412,HEALTHCA_12,Health care visits: remarks,"Demo variable about health care visits, remarks.",Demovariabele HEALTHCA nummer 12.,Health care visits,"301,303,401,402,502,503,602,603",
+2501,MOOD_01,Mood: first measured value,"Demo variable about mood, first measured value.",Demovariabele MOOD nummer 1.,"Age and gender,Mood","101,102,103,503,601,602,603",
+2502,MOOD_02,Mood: last measured value,"Demo variable about mood, last measured value.",Demovariabele MOOD nummer 2.,Mood,"101,102,103,201,202,203,401,403,801,802,803",
+2503,MOOD_03,Mood: measurement method,"Demo variable about mood, measurement method.",Demovariabele MOOD nummer 3.,Mood,"101,102,302,701,702,703",
+2504,MOOD_04,Mood: frequency per week,"Demo variable about mood, frequency per week.",Demovariabele MOOD nummer 4.,Mood,"201,202,203,301,302,602",
+2505,MOOD_05,Mood: age at first occurrence,"Demo variable about mood, age at first occurrence.",Demovariabele MOOD nummer 5.,Mood,"301,302,303,502,702,703",
+2506,MOOD_06,Mood: present in the past year,"Demo variable about mood, present in the past year.",Demovariabele MOOD nummer 6.,Mood,"201,202,203",
+2507,MOOD_07,Mood: severity,"Demo variable about mood, severity.",Demovariabele MOOD nummer 7.,Mood,"101,102,303,401,402,403,501,702",
+2508,MOOD_08,Mood: self-reported status,"Demo variable about mood, self-reported status.",Demovariabele MOOD nummer 8.,Mood,"101,102,103,201,203,301,302,601",
+2509,MOOD_09,Mood: duration in months,"Demo variable about mood, duration in months.",Demovariabele MOOD nummer 9.,Mood,"101,102,103,201,202,203,401,402,403,502,503",2506
+2510,MOOD_10,Mood: reason,"Demo variable about mood, reason.",Demovariabele MOOD nummer 10.,Mood,"101,102,103,301,402,701,702",2506
+2511,MOOD_11,Mood: change since the previous assessment,"Demo variable about mood, change since the previous assessment.",Demovariabele MOOD nummer 11.,Mood,802,2506
+2512,MOOD_12,Mood: remarks,"Demo variable about mood, remarks.",Demovariabele MOOD nummer 12.,Mood,"101,103,201,202,203,401,402,403,601,602,603,801",
+2601,ANXIETY_01,Anxiety: first measured value,"Demo variable about anxiety, first measured value.",Demovariabele ANXIETY nummer 1.,"Anxiety,Education","603,703",
+2602,ANXIETY_02,Anxiety: last measured value,"Demo variable about anxiety, last measured value.",Demovariabele ANXIETY nummer 2.,Anxiety,"101,301,302,303,403,601,602,603",
+2603,ANXIETY_03,Anxiety: measurement method,"Demo variable about anxiety, measurement method.",Demovariabele ANXIETY nummer 3.,Anxiety,"201,202,203,302,401,402,403,501,502,503,702,703",
+2604,ANXIETY_04,Anxiety: frequency per week,"Demo variable about anxiety, frequency per week.",Demovariabele ANXIETY nummer 4.,Anxiety,"201,202,203,603",
+2605,ANXIETY_05,Anxiety: age at first occurrence,"Demo variable about anxiety, age at first occurrence.",Demovariabele ANXIETY nummer 5.,Anxiety,"201,501,502,601,602,603",
+2606,ANXIETY_06,Anxiety: present in the past year,"Demo variable about anxiety, present in the past year.",Demovariabele ANXIETY nummer 6.,Anxiety,"301,302,303,701,702,703,801,802",
+2607,ANXIETY_07,Anxiety: severity,"Demo variable about anxiety, severity.",Demovariabele ANXIETY nummer 7.,Anxiety,"201,202",
+2608,ANXIETY_08,Anxiety: self-reported status,"Demo variable about anxiety, self-reported status.",Demovariabele ANXIETY nummer 8.,Anxiety,"701,702,801,802",
+2609,ANXIETY_09,Anxiety: duration in months,"Demo variable about anxiety, duration in months.",Demovariabele ANXIETY nummer 9.,Anxiety,"303,401,402,503,701,702,703",2606
+2610,ANXIETY_10,Anxiety: reason,"Demo variable about anxiety, reason.",Demovariabele ANXIETY nummer 10.,Anxiety,"401,402,403,502,601,602,603",2606
+2611,ANXIETY_11,Anxiety: change since the previous assessment,"Demo variable about anxiety, change since the previous assessment.",Demovariabele ANXIETY nummer 11.,Anxiety,"203,602,603,703,802",2606
+2612,ANXIETY_12,Anxiety: remarks,"Demo variable about anxiety, remarks.",Demovariabele ANXIETY nummer 12.,Anxiety,"101,103,201,203,301,302,303,502",
+2701,STRESS_01,Stress: first measured value,"Demo variable about stress, first measured value.",Demovariabele STRESS nummer 1.,Stress,"101,201,301,302,303",
+2702,STRESS_02,Stress: last measured value,"Demo variable about stress, last measured value.",Demovariabele STRESS nummer 2.,Stress,"202,401,503,601,703",
+2703,STRESS_03,Stress: measurement method,"Demo variable about stress, measurement method.",Demovariabele STRESS nummer 3.,Stress,"301,302,502",
+2704,STRESS_04,Stress: frequency per week,"Demo variable about stress, frequency per week.",Demovariabele STRESS nummer 4.,Stress,"203,401,402,403,501,503,601,602,603,801,802",
+2705,STRESS_05,Stress: age at first occurrence,"Demo variable about stress, age at first occurrence.",Demovariabele STRESS nummer 5.,Stress,"101,102,103,303,402,403,702,803",
+2706,STRESS_06,Stress: present in the past year,"Demo variable about stress, present in the past year.",Demovariabele STRESS nummer 6.,Stress,"203,301,302,303,403,502,701,702,703",
+2707,STRESS_07,Stress: severity,"Demo variable about stress, severity.",Demovariabele STRESS nummer 7.,Stress,"501,502,503",
+2708,STRESS_08,Stress: self-reported status,"Demo variable about stress, self-reported status.",Demovariabele STRESS nummer 8.,Stress,"801,802",
+2709,STRESS_09,Stress: duration in months,"Demo variable about stress, duration in months.",Demovariabele STRESS nummer 9.,Stress,"301,302,303",2706
+2710,STRESS_10,Stress: reason,"Demo variable about stress, reason.",Demovariabele STRESS nummer 10.,Stress,"802,803",2706
+2711,STRESS_11,Stress: change since the previous assessment,"Demo variable about stress, change since the previous assessment.",Demovariabele STRESS nummer 11.,Stress,"701,703",2706
+2712,STRESS_12,Stress: remarks,"Demo variable about stress, remarks.",Demovariabele STRESS nummer 12.,Stress,"101,202,203,301,302,303,601,603,701,703",
+2801,PERSONAL_01,Personality: first measured value,"Demo variable about personality, first measured value.",Demovariabele PERSONAL nummer 1.,"Household,Personality","101,102,103,201,301,801,802,803",
+2802,PERSONAL_02,Personality: last measured value,"Demo variable about personality, last measured value.",Demovariabele PERSONAL nummer 2.,Personality,"201,202,203,301,303,403,701",
+2803,PERSONAL_03,Personality: measurement method,"Demo variable about personality, measurement method.",Demovariabele PERSONAL nummer 3.,Personality,"101,102,301,302,303,501,502,701,703",
+2804,PERSONAL_04,Personality: frequency per week,"Demo variable about personality, frequency per week.",Demovariabele PERSONAL nummer 4.,Personality,"301,302,401,403,502",
+2805,PERSONAL_05,Personality: age at first occurrence,"Demo variable about personality, age at first occurrence.",Demovariabele PERSONAL nummer 5.,Personality,"301,302,303,401,403,601",
+2806,PERSONAL_06,Personality: present in the past year,"Demo variable about personality, present in the past year.",Demovariabele PERSONAL nummer 6.,Personality,"501,502,503",
+2807,PERSONAL_07,Personality: severity,"Demo variable about personality, severity.",Demovariabele PERSONAL nummer 7.,Personality,"102,103,201,202",
+2808,PERSONAL_08,Personality: self-reported status,"Demo variable about personality, self-reported status.",Demovariabele PERSONAL nummer 8.,Personality,"501,502,503",
+2809,PERSONAL_09,Personality: duration in months,"Demo variable about personality, duration in months.",Demovariabele PERSONAL nummer 9.,Personality,"101,102,301,302,303,501,502,503,702,801",2806
+2810,PERSONAL_10,Personality: reason,"Demo variable about personality, reason.",Demovariabele PERSONAL nummer 10.,Personality,"203,802,803",2806
+2811,PERSONAL_11,Personality: change since the previous assessment,"Demo variable about personality, change since the previous assessment.",Demovariabele PERSONAL nummer 11.,Personality,"301,302,303",2806
+2812,PERSONAL_12,Personality: remarks,"Demo variable about personality, remarks.",Demovariabele PERSONAL nummer 12.,Personality,"202,302,303,601,602,702,703",
+2901,QUALITYO_01,Quality of life: first measured value,"Demo variable about quality of life, first measured value.",Demovariabele QUALITYO nummer 1.,"Quality of life,Smoking","101,403",
+2902,QUALITYO_02,Quality of life: last measured value,"Demo variable about quality of life, last measured value.",Demovariabele QUALITYO nummer 2.,Quality of life,"103,201,202,203,603,702,703",
+2903,QUALITYO_03,Quality of life: measurement method,"Demo variable about quality of life, measurement method.",Demovariabele QUALITYO nummer 3.,Quality of life,"201,203,301,302,303",
+2904,QUALITYO_04,Quality of life: frequency per week,"Demo variable about quality of life, frequency per week.",Demovariabele QUALITYO nummer 4.,Quality of life,"101,103,403,601,602,603,701,702,703,801,802,803",
+2905,QUALITYO_05,Quality of life: age at first occurrence,"Demo variable about quality of life, age at first occurrence.",Demovariabele QUALITYO nummer 5.,Quality of life,"302,303,402,601,602,603",
+2906,QUALITYO_06,Quality of life: present in the past year,"Demo variable about quality of life, present in the past year.",Demovariabele QUALITYO nummer 6.,Quality of life,"201,302,401,402",
+2907,QUALITYO_07,Quality of life: severity,"Demo variable about quality of life, severity.",Demovariabele QUALITYO nummer 7.,Quality of life,"101,102,103,203,301,302,501,502,503,802",
+2908,QUALITYO_08,Quality of life: self-reported status,"Demo variable about quality of life, self-reported status.",Demovariabele QUALITYO nummer 8.,Quality of life,"401,402,503,601,603",
+2909,QUALITYO_09,Quality of life: duration in months,"Demo variable about quality of life, duration in months.",Demovariabele QUALITYO nummer 9.,Quality of life,"101,201,501,503,601,602,603,701,702,703",2906
+2910,QUALITYO_10,Quality of life: reason,"Demo variable about quality of life, reason.",Demovariabele QUALITYO nummer 10.,Quality of life,"101,201,203,502,601,602,603,801,802",2906
+2911,QUALITYO_11,Quality of life: change since the previous assessment,"Demo variable about quality of life, change since the previous assessment.",Demovariabele QUALITYO nummer 11.,Quality of life,"101,102,103,401,403,602,603,702,703,801,802,803",2906
+2912,QUALITYO_12,Quality of life: remarks,"Demo variable about quality of life, remarks.",Demovariabele QUALITYO nummer 12.,Quality of life,"101,102,202,602,603,801",
+3001,VALUESBE_01,"Values, beliefs, priorities: first measured value","Demo variable about values, beliefs, priorities, first measured value.",Demovariabele VALUESBE nummer 1.,"Alcohol use,""Values, beliefs, priorities""","101,102,103,401,402,403,601,602,603,701,702,703,801,802,803",
+3002,VALUESBE_02,"Values, beliefs, priorities: last measured value","Demo variable about values, beliefs, priorities, last measured value.",Demovariabele VALUESBE nummer 2.,"""Values, beliefs, priorities""","101,102,301,302,303,401,403,701,702,703",
+3003,VALUESBE_03,"Values, beliefs, priorities: measurement method","Demo variable about values, beliefs, priorities, measurement method.",Demovariabele VALUESBE nummer 3.,"""Values, beliefs, priorities""","201,202,301,302,303,501,502,503,703",
+3004,VALUESBE_04,"Values, beliefs, priorities: frequency per week","Demo variable about values, beliefs, priorities, frequency per week.",Demovariabele VALUESBE nummer 4.,"""Values, beliefs, priorities""","802,803",
+3005,VALUESBE_05,"Values, beliefs, priorities: age at first occurrence","Demo variable about values, beliefs, priorities, age at first occurrence.",Demovariabele VALUESBE nummer 5.,"""Values, beliefs, priorities""","202,203,302,303,603,702,703",
+3006,VALUESBE_06,"Values, beliefs, priorities: present in the past year","Demo variable about values, beliefs, priorities, present in the past year.",Demovariabele VALUESBE nummer 6.,"""Values, beliefs, priorities""","202,203",
+3007,VALUESBE_07,"Values, beliefs, priorities: severity","Demo variable about values, beliefs, priorities, severity.",Demovariabele VALUESBE nummer 7.,"""Values, beliefs, priorities""","201,301,302,303,402,501,502,503,701",
+3008,VALUESBE_08,"Values, beliefs, priorities: self-reported status","Demo variable about values, beliefs, priorities, self-reported status.",Demovariabele VALUESBE nummer 8.,"""Values, beliefs, priorities""","201,202,203,301,302,303,701,702,703,801,803",
+3009,VALUESBE_09,"Values, beliefs, priorities: duration in months","Demo variable about values, beliefs, priorities, duration in months.",Demovariabele VALUESBE nummer 9.,"""Values, beliefs, priorities""","301,302,303",3006
+3010,VALUESBE_10,"Values, beliefs, priorities: reason","Demo variable about values, beliefs, priorities, reason.",Demovariabele VALUESBE nummer 10.,"""Values, beliefs, priorities""","601,602,603",3006
+3011,VALUESBE_11,"Values, beliefs, priorities: change since the previous assessment","Demo variable about values, beliefs, priorities, change since the previous assessment.",Demovariabele VALUESBE nummer 11.,"""Values, beliefs, priorities""","102,103,302,801,803",3006
+3012,VALUESBE_12,"Values, beliefs, priorities: remarks","Demo variable about values, beliefs, priorities, remarks.",Demovariabele VALUESBE nummer 12.,"""Values, beliefs, priorities""","102,203,502,503,602,802",
+3101,SOCIALCO_01,Social contacts: first measured value,"Demo variable about social contacts, first measured value.",Demovariabele SOCIALCO nummer 1.,"Physical activity,Social contacts","101,102,103,403,501,502,503,701,702,801,802,803",
+3102,SOCIALCO_02,Social contacts: last measured value,"Demo variable about social contacts, last measured value.",Demovariabele SOCIALCO nummer 2.,Social contacts,"102,103,201,202,203,401,402,602,603,701",
+3103,SOCIALCO_03,Social contacts: measurement method,"Demo variable about social contacts, measurement method.",Demovariabele SOCIALCO nummer 3.,Social contacts,"201,202,401,402,403",
+3104,SOCIALCO_04,Social contacts: frequency per week,"Demo variable about social contacts, frequency per week.",Demovariabele SOCIALCO nummer 4.,Social contacts,"301,801,802,803",
+3105,SOCIALCO_05,Social contacts: age at first occurrence,"Demo variable about social contacts, age at first occurrence.",Demovariabele SOCIALCO nummer 5.,Social contacts,"402,501,603,703,802,803",
+3106,SOCIALCO_06,Social contacts: present in the past year,"Demo variable about social contacts, present in the past year.",Demovariabele SOCIALCO nummer 6.,Social contacts,"403,702",
+3107,SOCIALCO_07,Social contacts: severity,"Demo variable about social contacts, severity.",Demovariabele SOCIALCO nummer 7.,Social contacts,"201,202,203,401,402,403",
+3108,SOCIALCO_08,Social contacts: self-reported status,"Demo variable about social contacts, self-reported status.",Demovariabele SOCIALCO nummer 8.,Social contacts,"202,401,402,403,501,502,601,603",
+3109,SOCIALCO_09,Social contacts: duration in months,"Demo variable about social contacts, duration in months.",Demovariabele SOCIALCO nummer 9.,Social contacts,"201,202,203,402,403,601,603",3106
+3110,SOCIALCO_10,Social contacts: reason,"Demo variable about social contacts, reason.",Demovariabele SOCIALCO nummer 10.,Social contacts,103,3106
+3111,SOCIALCO_11,Social contacts: change since the previous assessment,"Demo variable about social contacts, change since the previous assessment.",Demovariabele SOCIALCO nummer 11.,Social contacts,203,3106
+3112,SOCIALCO_12,Social contacts: remarks,"Demo variable about social contacts, remarks.",Demovariabele SOCIALCO nummer 12.,Social contacts,"102,103,201,202,203,401,402",

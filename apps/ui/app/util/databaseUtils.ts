@@ -28,6 +28,7 @@ export const DATABASE_TEMPLATES = [
   "DATA_CATALOGUE_AGGREGATES",
   "TYPE_TEST",
   "PATIENT_REGISTRY_DEMO",
+  "LIFELINES",
 ];
 
 export function getDatabaseNameError(

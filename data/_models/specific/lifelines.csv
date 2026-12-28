@@ -1,0 +1,57 @@
+tableName,tableExtends,tableType,columnName,columnType,key,required,refSchema,refTable,refLink,refBack,refLabel,defaultValue,validation,visible,computed,allowedValues,semantics,profiles,label,description
+Age group,,ONTOLOGIES,,,,,,,,,,,,,,,,Lifelines,,Age categories at the time of an assessment
+Gender,,ONTOLOGIES,,,,,,,,,,,,,,,,Lifelines,,Gender of a participant
+Assessment,,,,,,,,,,,,,,,,,,Lifelines,,"Measurement round, for example 1a or 2a"
+Assessment,,,id,int,1,true,,,,,,,,,,,,Lifelines,,
+Assessment,,,name,string,2,true,,,,,,,,,,,,Lifelines,,
+Variant,,,,,,,,,,,,,,,,,,Lifelines,,Version of a questionnaire or measurement used in an assessment
+Variant,,,id,int,1,true,,,,,,,,,,,,Lifelines,,
+Variant,,,name,string,,,,,,,,,,,,,,Lifelines,,
+Variant,,,assessment_id,select,,true,,Assessment,,,${name},,,,,,,Lifelines,assessment,
+Section,,,,,,,,,,,,,,,,,,Lifelines,,Top level of the variable tree
+Section,,,name,string,1,true,,,,,,,,,,,,Lifelines,,
+Subsection,,,,,,,,,,,,,,,,,,Lifelines,,Second level of the variable tree
+Subsection,,,name,string,1,true,,,,,,,,,,,,Lifelines,,
+Subsection,,,sections,multiselect,,true,,Section,,,,,,,,,,Lifelines,,Sections that show this subsection
+Subsection,,,wiki,hyperlink,,,,,,,,,,,,,,Lifelines,,Lifelines wiki page with more information
+Variable,,,,,,,,,,,,,,,,,,Lifelines,,Variable that can be ordered in the webshop
+Variable,,,id,int,1,true,,,,,,,,,,,,Lifelines,,
+Variable,,,name,string,,true,,,,,,,,,,,,Lifelines,,
+Variable,,,label,string,,,,,,,,,,,,,,Lifelines,,
+Variable,,,definition_en,text,,,,,,,,,,,,,,Lifelines,definition (EN),
+Variable,,,definition_nl,text,,,,,,,,,,,,,,Lifelines,definition (NL),
+Variable,,,subsections,multiselect,,,,Subsection,,,,,,,,,,Lifelines,,Subsections that show this variable
+Variable,,,variants,multiselect,,,,Variant,,,${id},,,,,,,Lifelines,,Variants in which this variable was collected
+Variable,,,subvariable_of,select,,,,Variable,,,${id},,,,,,,Lifelines,subvariable of,Variable that this variable is a subvariable of
+Variable,,,subvariables,refback,,,,Variable,,subvariable_of,,,,,,,,Lifelines,,Variables that are a subvariable of this variable
+Variable,,,options,refback,,,,Variable enum,,variable,,,,,,,,Lifelines,,Allowed values of this variable
+Variable enum,,,,,,,,,,,,,,,,,,Lifelines,,Allowed value of a variable
+Variable enum,,,variable,select,1,true,,Variable,,,${id},,,,,,,Lifelines,,Variable that this is an enum option of
+Variable enum,,,code,int,1,true,,,,,,,,,,,,Lifelines,,Code for this option
+Variable enum,,,label_en,string,,,,,,,,,,,,,,Lifelines,label (EN),
+Variable enum,,,label_nl,string,,,,,,,,,,,,,,Lifelines,label (NL),
+Who,,,,,,,,,,,,,,,,,,Lifelines,,"Participants, without any source identifier. Not readable for visitors: they only get rounded counts"
+Who,,,ll_nr,int,1,true,,,,,,,,,,,,Lifelines,,"Row number, generated on every import. Does not identify the same participant over time"
+Who,,,gender_group,ontology,,true,,Gender,,,,,,,,,,Lifelines,,
+Who,,,age_group_at_1a,ontology,,,,Age group,,,,,,,,,,Lifelines,,
+Who,,,age_group_at_2a,ontology,,,,Age group,,,,,,,,,,Lifelines,,
+Who,,,age_group_at_3a,ontology,,,,Age group,,,,,,,,,,Lifelines,,
+Who,,,year_of_birth,int,,true,,,,,,,,,,,,Lifelines,,
+Who,,,subcohortgwas_group,bool,,true,,,,,,,,,,,,Lifelines,,
+Who,,,subcohortugli_group,bool,,true,,,,,,,,,,,,Lifelines,,
+Who,,,subcohortdeep_group,bool,,true,,,,,,,,,,,,Lifelines,,
+Who,,,subcohortdag3_group,bool,,true,,,,,,,,,,,,Lifelines,,
+Who,,,variants,multiselect,,,,Variant,,,${id},,,,,,,Lifelines,,Variants in which this participant took part
+Order,,,,,,,,,,,,,,,,,,LifelinesOrders,,Selection of variables that a researcher requests
+Order,,,orderNumber,auto_id,1,true,,,,,,,,,"${mg_autoid(format=numbers, length=8)}",,,LifelinesOrders,,
+Order,,,requestId,string,,,,,,,,,,,,,,LifelinesOrders,,Order number as known by Lifelines. Editable and not unique. Sent to the data platform as orderId
+Order,,,name,string,,,,,,,,,,,,,,LifelinesOrders,,
+Order,,,projectNumber,string,,,,,,,,,,,,,,LifelinesOrders,project number,
+Order,,,state,enum,,true,,,,,,Draft,,,,"Draft,Submitted,Approved,Rejected",,LifelinesOrders,,
+Order,,,contents,json,,true,,,,,,,,,,,,LifelinesOrders,,"Cart: selected variables per assessment, and filters. Holds ids instead of references, so that a refresh of the catalogue never changes an order"
+Order,,,applicationForm,file,,,,,,,,,,,,,,LifelinesOrders,application form,Word or text file to describe the request
+Order,,,user,string,,,,,,,,,,,,,,LifelinesOrders,,
+Order,,,email,email,,,,,,,,,,,,,,LifelinesOrders,,
+Order,,,creationDate,datetime,,,,,,,,=new Date().toISOString(),,,,,,LifelinesOrders,,
+Order,,,updateDate,datetime,,,,,,,,,,,,,,LifelinesOrders,,
+Order,,,submissionDate,datetime,,,,,,,,,,,,,,LifelinesOrders,,

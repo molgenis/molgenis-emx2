@@ -1,0 +1,33 @@
+name,sections,wiki
+Age and gender,Demographics,https://example.org/wiki/ageandge
+Alcohol use,Lifestyle & environment,
+Allergies,Diseases & symptoms,
+Anxiety,Mental health,
+Blood pressure,Physical state,https://example.org/wiki/bloodpre
+Blood tests,Physical state,
+Body measurements,Physical state,
+Diabetes,Diseases & symptoms,
+Dietary supplements,Nutrition,
+Drinks,Nutrition,
+Eating habits,Nutrition,https://example.org/wiki/eatingha
+Education,Demographics,
+Health care visits,Medical treatment,https://example.org/wiki/healthca
+Heart and vessels,Diseases & symptoms,https://example.org/wiki/heartand
+Heart rhythm,Physical state,https://example.org/wiki/heartrhy
+Household,Demographics,https://example.org/wiki/househol
+Infections,Diseases & symptoms,https://example.org/wiki/infectio
+Living environment,Lifestyle & environment,
+Lung function,Physical state,
+Medication use,Medical treatment,
+Mood,Mental health,
+Pain,Diseases & symptoms,
+Personality,Mental health,
+Physical activity,Lifestyle & environment,https://example.org/wiki/physical
+Quality of life,Wellbeing & subjective health,
+Sleep,"Lifestyle & environment,Wellbeing & subjective health",
+Smoking,Lifestyle & environment,
+Social contacts,Wellbeing & subjective health,
+Stress,"Lifestyle & environment,Mental health",https://example.org/wiki/stress
+Surgery,Medical treatment,
+"Values, beliefs, priorities",Wellbeing & subjective health,https://example.org/wiki/valuesbe
+Work and income,Demographics,
