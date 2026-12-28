@@ -74,4 +74,16 @@ describe("keySlug", () => {
 
     expect(keySlug(input)).toBe("one-two-three");
   });
+
+  it("returns the value of keys that are not text", () => {
+    expect(keySlug({ id: 1 })).toBe("1");
+    expect(keySlug({ id: 0 })).toBe("0");
+    expect(keySlug({ active: false })).toBe("false");
+  });
+
+  it("joins numbers in a composite key with a reference", () => {
+    const input = { variable: { id: 6 }, code: 2, label: "yes" };
+
+    expect(keySlug(input)).toBe("6-2-yes");
+  });
 });
