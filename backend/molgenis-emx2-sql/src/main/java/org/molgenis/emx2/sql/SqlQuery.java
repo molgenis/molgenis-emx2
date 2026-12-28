@@ -31,6 +31,7 @@ import org.slf4j.LoggerFactory;
 public class SqlQuery extends QueryBean {
 
   private static final String REFBACK_PREFIX = "_refback_";
+  private static final String UNNESTED_PREFIX = "unnested_";
   public static final int AGGREGATE_COUNT_THRESHOLD = 10;
   public static final int AGGREGATE_RANGE_STEPSIZE = 10;
   public static final String COUNT_FIELD = "count";
@@ -1616,7 +1617,7 @@ public class SqlQuery extends QueryBean {
                                     name(
                                         ref.isOverlappingRef()
                                             ? ref.getColumnName()
-                                            : "unnested_" + ref.getColumnName()))
+                                            : UNNESTED_PREFIX + ref.getColumnName()))
                                 .eq(field(name(tableAlias, ref.getReferencedColumnName()))))
                     .toList()));
   }
@@ -1768,7 +1769,7 @@ public class SqlQuery extends QueryBean {
                     .withOrdinality()
                     .as(
                         subAlias + "_" + ref.getColumnName() + "_unnested",
-                        "unnested_" + ref.getColumnName(),
+                        UNNESTED_PREFIX + ref.getColumnName(),
                         "ordinality"))
         .reduce(Table::naturalJoin)
         .orElseThrow(() -> new IllegalStateException("No references available"));
@@ -1779,7 +1780,8 @@ public class SqlQuery extends QueryBean {
         .map(
             ref ->
                 field(
-                    name("unnested_" + ref.getColumnName()), ref.getJooqType().getArrayBaseType()))
+                    name(UNNESTED_PREFIX + ref.getColumnName()),
+                    ref.getJooqType().getArrayBaseType()))
         .toList();
   }
 
