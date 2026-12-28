@@ -450,7 +450,7 @@ function onLegendMouseOver(event: string) {
     : vizDurations.withoutAnimations;
 
   const columns = chartColumns.value
-    .transition()
+    .transition("legend")
     .delay(vizDelay)
     .duration(delay);
 
@@ -459,7 +459,10 @@ function onLegendMouseOver(event: string) {
   });
 
   if (props.showValuesOnLegendHoverEvent) {
-    const text = chartLabels.value.transition().delay(vizDelay).duration(delay);
+    const text = chartLabels.value
+      .transition("legend")
+      .delay(vizDelay)
+      .duration(delay);
     text.attr("opacity", (row: IChartData) => {
       return row.xValue === event && row.yValue && parseInt(row.yValue) !== 0
         ? 1
@@ -474,13 +477,16 @@ function onLegendMouseOut() {
     : vizDurations.withoutAnimations;
 
   const columns = chartColumns.value
-    .transition()
+    .transition("legend")
     .delay(vizDelay)
     .duration(delay);
   columns.attr("opacity", 1);
 
   if (props.showValuesOnLegendHoverEvent) {
-    const text = chartLabels.value.transition().delay(vizDelay).duration(delay);
+    const text = chartLabels.value
+      .transition("legend")
+      .delay(vizDelay)
+      .duration(delay);
     text.attr("opacity", 0);
   }
 }

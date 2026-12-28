@@ -288,11 +288,11 @@ export function selectMouseOverElements({
 
   if (enableAnimations) {
     rect = rect
-      .transition()
+      .transition("hover")
       .delay(vizDelay)
       .duration(vizDurations.withAnimations);
     text = text
-      .transition()
+      .transition("hover")
       .delay(vizDelay)
       .duration(vizDurations.withAnimations);
   }

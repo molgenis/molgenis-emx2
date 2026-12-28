@@ -177,7 +177,15 @@ watch(groups, () => emit("labels", labelsOf(groups.value)), {
   immediate: true,
 });
 
-const isSelected = (group: IAxisGroup) => isPicked(group, props.panel.selected);
+const selected = computed<(string | null)[]>((previous) => {
+  const next = props.panel.selected;
+  return previous?.length === next.length &&
+    previous.every((id, i) => id === next[i])
+    ? previous
+    : next;
+});
+
+const isSelected = (group: IAxisGroup) => isPicked(group, selected.value);
 
 const anySelected = computed(() => groups.value.some(isSelected));
 
@@ -189,10 +197,10 @@ function pick(key: string) {
     return;
   }
   if (!canSelect(group)) return;
-  const selected = props.panel.selected.includes(group.id)
-    ? props.panel.selected.filter((entry) => entry !== group.id)
-    : [...props.panel.selected, group.id];
-  emit("update:panel", { ...props.panel, selected });
+  const next = selected.value.includes(group.id)
+    ? selected.value.filter((entry) => entry !== group.id)
+    : [...selected.value, group.id];
+  emit("update:panel", { ...props.panel, selected: next });
 }
 
 function page(step: number) {

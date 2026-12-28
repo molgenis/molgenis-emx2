@@ -311,6 +311,25 @@ describe("ColumnChart horizontal", () => {
     });
   });
 
+  test("a bar under the pointer still grows to its width when new data redraws the chart", async () => {
+    const wrapper = attach(
+      ColumnChart,
+      columnProps({ horizontal: true, enableAnimations: true })
+    );
+    await nextTick();
+    await new Promise((done) => setTimeout(done, 700));
+    const grown = attrs(wrapper, "width");
+
+    await wrapper.setProps({
+      chartData: rows.map((row) => ({ ...row, fillColor: "#7f7f7f" })),
+    });
+    await nextTick();
+    await wrapper.get("g.columns rect").trigger("mouseout");
+    await new Promise((done) => setTimeout(done, 700));
+
+    expect(attrs(wrapper, "width")).toEqual(grown);
+  });
+
   test("without horizontal the bars still grow upward", async () => {
     const wrapper = attach(ColumnChart, columnProps());
     await nextTick();

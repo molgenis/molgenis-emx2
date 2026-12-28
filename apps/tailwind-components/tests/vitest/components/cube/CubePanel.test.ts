@@ -1,6 +1,8 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import CubePanel from "../../../../app/components/cube/CubePanel.vue";
+import ColumnChart from "../../../../app/components/viz/ColumnChart/ColumnChart.vue";
+import PieChart from "../../../../app/components/viz/PieChart/PieChart.vue";
 import { categoricalColors, mutedColor } from "../../../../app/utils/viz";
 import type { ICubePanel, ICubeRow } from "../../../../types/cube";
 import { columnsOf, dimension } from "../../utils/cube/fixtures";
@@ -564,6 +566,39 @@ describe("selection", () => {
     );
     expect(fills["Land 2"]).not.toBe(mutedColor);
     expect(fills["Land 1"]).toBe(mutedColor);
+  });
+
+  it("hands the bars on unchanged when the page passes an equal panel again", async () => {
+    const panel = { ...countriesPanel(), selected: ["Land 2"] };
+    const wrapper = mountPanel(countriesCube().query, { panel }, "countries");
+    await flushPromises();
+    const before = wrapper.findComponent(ColumnChart).props("chartData");
+    await wrapper.setProps({
+      panel: { ...panel, selected: [...panel.selected] },
+    });
+    expect(wrapper.findComponent(ColumnChart).props("chartData")).toBe(before);
+  });
+
+  it("hands the slice colours on unchanged when the page passes an equal panel again", async () => {
+    const panel = chartPanel({ selected: ["Status 2"] });
+    const wrapper = mountPanel(statusCube().query, { panel });
+    await flushPromises();
+    const before = wrapper.findComponent(PieChart).props("colorPalette");
+    await wrapper.setProps({
+      panel: { ...panel, selected: [...panel.selected] },
+    });
+    expect(wrapper.findComponent(PieChart).props("colorPalette")).toBe(before);
+  });
+
+  it("hands the bars on new colours when the selection changes", async () => {
+    const panel = { ...countriesPanel(), selected: ["Land 2"] };
+    const wrapper = mountPanel(countriesCube().query, { panel }, "countries");
+    await flushPromises();
+    const before = wrapper.findComponent(ColumnChart).props("chartData");
+    await wrapper.setProps({ panel: { ...panel, selected: ["Land 1"] } });
+    expect(wrapper.findComponent(ColumnChart).props("chartData")).not.toBe(
+      before
+    );
   });
 
   it("keeps a group's colour when the filter reorders the counts", async () => {
