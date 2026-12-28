@@ -466,7 +466,7 @@ A user needs at least Range on the tables of the blocks, of the filters in the q
 
 A path can go through tables where the user is below Viewer. The value at its end needs one of these:
 
-- It comes from a table where the user has Viewer. Every role can view the ontology tables of its schema.
+- It comes from a table where the user has Viewer. Every role can view the ontology tables of its schema. If the path ends at a link, and the key of the linked table holds links too, the user needs Viewer on those tables as well.
 - It is a boolean or an enum.
 - It is a group of numbers, dates, or periods that the schema declares with [`groupBreaks`](use_schema.md#groupbreaks). A filter from 40 to 49 years then works, and a filter from 42 to 45 years does not.
 
