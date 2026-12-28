@@ -675,11 +675,12 @@ class SqlCubeQueryTest {
 
   @Test
   void aFilterOnAColumnOfATableWithoutPermission_isRefused() {
-    Filter region = f("friend", f("region", Operator.EQUALS, "n"));
-    String refused = thingsAs(THINGS_ONLY_USER, region);
-    assertTrue(refused.startsWith(REFUSED) && refused.contains("Peers"), refused);
-    assertTrue(
-        thingsAs(THINGS_ONLY_USER, f("friend", Operator.IS_NULL, false)).contains("\"_count\":1"));
+    for (Filter filter :
+        List.of(
+            f("friend", f("region", Operator.EQUALS, "n")), f("friend", Operator.IS_NULL, false))) {
+      String refused = thingsAs(THINGS_ONLY_USER, filter);
+      assertTrue(refused.startsWith(REFUSED) && refused.contains("Peers"), refused);
+    }
   }
 
   private static String thingsAs(String user, Filter filter) {

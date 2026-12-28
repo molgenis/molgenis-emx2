@@ -280,7 +280,7 @@ public class GraphqlTableFieldFactory {
   }
 
   boolean hasViewPermission(TableMetadata table) {
-    return PermissionEvaluator.canView(schema, table);
+    return CubePermissions.canView(table);
   }
 
   boolean hasAggregatePermission(TableMetadata table) {
@@ -322,13 +322,12 @@ public class GraphqlTableFieldFactory {
     }
 
     for (Column column : table.getColumnsIncludingSubclasses()) {
-      if (column.isReference()
-          && (PermissionEvaluator.canView(schema, table) || column.isOntology())) {
+      if (column.isReference() && (hasViewPermission(table) || column.isOntology())) {
         groupByBuilder.field(
             GraphQLFieldDefinition.newFieldDefinition()
                 .name(column.getIdentifier())
                 .type(createTableObjectType(column.getRefTable())));
-      } else if (!column.isReference() && PermissionEvaluator.canView(schema, table)) {
+      } else if (!column.isReference() && hasViewPermission(table)) {
         createTableField(column, groupByBuilder);
       }
     }
@@ -356,7 +355,7 @@ public class GraphqlTableFieldFactory {
       builder.field(
           GraphQLFieldDefinition.newFieldDefinition().name("count").type(Scalars.GraphQLInt));
     }
-    if (PermissionEvaluator.canView(schema, table)) {
+    if (hasViewPermission(table)) {
       List<Column> aggCols =
           table.getColumnsIncludingSubclasses().stream()
               .filter(c -> c.getColumnType().isNumericType())

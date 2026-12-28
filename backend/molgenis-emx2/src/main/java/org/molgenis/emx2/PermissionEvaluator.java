@@ -14,6 +14,16 @@ public final class PermissionEvaluator {
         || permissionFor(schema, table).map(TablePermission::hasSelect).orElse(false);
   }
 
+  /** A link shows the key of the row it points to, and that key can hold other links. */
+  public static boolean canViewLink(Database database, Column link) {
+    Schema schema = database.getSchema(link.getRefSchemaName());
+    return schema != null
+        && canView(schema, link.getRefTable())
+        && link.getRefTable().getPrimaryKeyColumns().stream()
+            .filter(Column::isReference)
+            .allMatch(key -> canViewLink(database, key));
+  }
+
   public static AggregateLevel getAggregateLevel(Schema schema, TableMetadata table) {
     if (canView(schema, table)) {
       return AggregateLevel.COUNT;

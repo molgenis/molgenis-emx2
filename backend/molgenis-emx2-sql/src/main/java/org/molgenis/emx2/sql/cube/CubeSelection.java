@@ -510,6 +510,7 @@ class CubeSelection {
   private CubeSelectedPathDimension.Label createLabelOfPathEnd(String name, TableMetadata table) {
     List<Column> keys = table.getPrimaryKeyColumns();
     keys.forEach(key -> checkViewPermitted(table, key));
+    keys.stream().filter(Column::isReference).forEach(CubePermissions::checkViewLinkPermitted);
     boolean isOntology = table.getTableType() == TableType.ONTOLOGIES;
     Column label = table.getColumn(isOntology ? "label" : "name");
     if (label == null || !label.getColumnType().isStringyType() || keys.equals(List.of(label))) {

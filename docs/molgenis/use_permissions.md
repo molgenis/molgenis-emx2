@@ -34,6 +34,7 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | Query | Member | Exists | Range | Aggregator | Count | Viewer and up |
 |-------|--------|--------|-------|------------|-------|---------------|
 | Retrieve rows: `Pet { name }` | – | – | – | – | – | ✓ |
+| Show, filter or search the key of a link in a query for rows, or show it in a download: `Pet { category { name } }` | – | – | – | – | – | with **viewer** on the linked table |
 | `Pet_agg { exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `Pet_agg { count }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_agg { min, max, avg, sum }` | – | – | – | – | – | ✓ |
@@ -44,11 +45,12 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | `Pet_cube { _exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `Pet_cube { _count, _range }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_cube { _min, _max, _avg, _sum }` | – | – | – | – | – | ✓ |
-| Group a cube by an ontology, an enum, a boolean or a column with `groupBreaks`: `Pet_cube { _exists, tags { name } }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Group a cube by a text or label of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | ✓ |
+| Group a cube by an enum, a boolean or a column with `groupBreaks`: `Order_cube { _exists, complete }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Group a cube by a text, key or label of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
 | Group a cube by any other column, such as a number without `groupBreaks`, or a date per year | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `filter` on `Pet_cube` by an enum, boolean, ref or ontology column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` on `Pet_cube` by an enum or boolean column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` on `Pet_cube` by the key of a link | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
 | `filter` on `Pet_cube` with `in_bin`, with ends at the `groupBreaks` of the column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by any other column, or with another filter on a number, date or period | – | – | – | – | – | ✓ |
 | `search` argument, or `_search` in a filter, on `Pet_cube` | – | – | – | – | – | ✓ |
@@ -71,7 +73,15 @@ Notes:
 * A custom role that has been granted **select** on a table gets the same access as **viewer** on
   that table, limited to the rows it may see when [row-level security](#row-level-security) is
   enabled. Without **select** on a table, a custom role cannot query that table at all.
-* Ontology tables can be read by every role, including **member**.
+* Every role in a schema, including **member**, has **viewer** on its ontology tables. The rules for links are the same for an ontology as
+  for any other table.
+* A link, which is a ref, ref_array, refback or ontology column, shows the key of the row it points to. So you see a link only with **viewer** on the table it
+  points to, and on each table in the key of that table. Your role in the schema of each table counts. With **viewer** on `Variant` and
+  **count** on `Individual`, you see the variants, and not which individual has one:
+  * A query for rows and a download leave out the link. A query in Java that names it, and a filter on it, give an error.
+  * A text search does not look at the hidden key. It still searches the other columns, but it is slower than for a user who sees all links.
+  * RDF leaves out the link. It leaves out the whole table when the hidden link is in the key of that table, because the address of a row holds its key.
+  * A cube can still follow the link, as the rules below say. So you can count individuals with a variant in a region.
 * In a cube, **range** and **aggregator** have the same rights as **count**. The only difference is that they see each
   `_count` rounded up to tens. A small group then cannot be found by subtracting the other groups from an exact total.
   `orderby` sorts by the number that the user sees.
@@ -95,14 +105,13 @@ Notes:
   on one of them, the cube refuses the count and names the table.
 * A sum, an average, a minimum or a maximum needs **viewer** on its own table and on each linked table on the path to it. It
   also needs **count** on the table you count and on each linked table that a group or a filter uses, because an exact sum per group can give away a rounded count.
-* A filter in a cube on a column of the table you count follows the rules above: below **viewer** it takes only enums, booleans, ontologies and the bins of `groupBreaks`. A text search
+* A filter in a cube on a column of the table you count follows the rules above: below **viewer** it takes only enums, booleans and the bins of `groupBreaks`. A text search
   needs **viewer** on the table it searches.
-* A filter through a link, such as `orders: { complete: { equals: true } }`, follows your role on the linked table, in every query:
-  * Without at least **exists** on that table, you cannot filter through the link.
-  * With a role from **exists** to **count**, a cube and a query for rows take a filter on its enums, booleans, ontologies and the bins of `groupBreaks`. Any other column, its key and a
-    text search need **viewer** there.
-  * A ref or ref_array stores the key of the linked row in its own table. With **viewer** on that table you can filter by this key without a role on the
-    linked table.
+* A filter through a link, such as `orders: { complete: { equals: true } }`, follows your role on the linked table:
+  * A query for rows needs **viewer** on the linked table.
+  * A cube needs at least **exists** on it. With a role from **exists** to **count**, it takes a filter on its enums, booleans and the bins of `groupBreaks`. Any other column, its key
+    and a text search need **viewer** there. `_is_null`, such as "has an order", needs only the role from **exists** up.
+  * `_agg` and `_groupBy` need at least **exists** on the linked table.
 * A filter that your role does not allow returns an error. Beacon skips a schema that refuses the filter.
 * With **range** or **aggregator** you see counts rounded up to tens, but zero stays 0. With a filter that selects one row, a
   count of 0 or 10 tells whether that row matches, and so does `_exists`. Do not give a role from **exists** to **count** on
@@ -208,7 +217,7 @@ database/schema. See: [database settings](use_database_settings.md).
 
 In addition there are three special users:
 * **anonymous** - context: whole database. Is any user that has not signed in. You can give 'view' permission to 'anonymous'
-  user (i.e, make anonymous member of your schema)
+  user (i.e, make anonymous member of your schema). Every signed-in user also has the rights that you give to 'anonymous'.
 * **user** - context: whole database. Is any user that has signed in. E.g. you can give 'edit' permission to 'user' to say that all authenticated users are authorized to edit
 * **admin** - context: whole database. Has rights to view and edit everything (cannot be changed).
 
