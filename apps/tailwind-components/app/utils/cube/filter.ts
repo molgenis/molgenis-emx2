@@ -107,6 +107,7 @@ function selectionFilter(
   panel: ICubePanel,
   resolve: ResolveDimension
 ): CubeFilter | undefined {
+  if (panel.kind === "count") return undefined;
   if (panel.kind === "chart") {
     const columns = resolve(panel.dimension);
     const term = panel.drill[panel.drill.length - 1];

@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { ref, computed, useTemplateRef, onMounted, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
+import type { Selection } from "d3";
 
 import {
   group,
@@ -49,6 +50,7 @@ import { vizDelay, vizDurations } from "../../../utils/cms/constants.ts";
 
 interface IColumnChart extends IStatisticalCharts {
   horizontal?: boolean;
+  fullLabels?: boolean;
 }
 
 const props = withDefaults(defineProps<IColumnChart>(), {
@@ -66,6 +68,7 @@ const props = withDefaults(defineProps<IColumnChart>(), {
   enableAnimations: true,
   showValuesOnLegendHoverEvent: false,
   horizontal: false,
+  fullLabels: false,
 });
 
 const emits = defineEmits(["column-clicked"]);
@@ -100,6 +103,8 @@ const groupedChartLegendPosition = computed<string>(() => {
   return props.legendPosition?.name as string;
 });
 
+const FULL_LABEL_SHARE = 0.45;
+const containerWidth = ref<number>(0);
 const width = ref<number>(0);
 const height = computed<number>(() => {
   return props.chartHeight - props.topMargin - internalBottomMargin.value;
@@ -129,7 +134,12 @@ const internalLeftMargin = computed<number>(() => {
       0,
       ...internalChartData.value.map((row: IChartData) => row.xValue.length)
     );
-    const labels = Math.min(longest * labelCharWidth + 20, maxLabelMargin);
+    const labels = Math.min(
+      longest * labelCharWidth + 20,
+      props.fullLabels
+        ? Math.max(120, containerWidth.value * FULL_LABEL_SHARE)
+        : maxLabelMargin
+    );
     return Math.max(props.leftMargin, labels + (props.xAxisTitle ? 20 : 0));
   }
   return props.yAxisTitle ? props.leftMargin : 25;
@@ -275,10 +285,38 @@ const colorPalette = computed(() => {
   return palette.generator;
 });
 
+function wrapLabel(
+  text: Selection<SVGTextElement, unknown, null, undefined>,
+  label: string
+) {
+  const perLine = Math.max(
+    8,
+    Math.floor((internalLeftMargin.value - 20) / labelCharWidth)
+  );
+  const lines = label.split(" ").reduce<string[]>((done, word) => {
+    const last = done.at(-1);
+    if (last !== undefined && last.length + 1 + word.length <= perLine) {
+      done[done.length - 1] = `${last} ${word}`;
+    } else done.push(word);
+    return done;
+  }, []);
+  const x = text.attr("x");
+  text.text(null);
+  lines.forEach((line, i) =>
+    text
+      .append("tspan")
+      .attr("x", x)
+      .attr("dy", i === 0 ? `${0.32 - (lines.length - 1) * 0.55}em` : "1.1em")
+      .text(line)
+  );
+}
+
 function renderChartAxes() {
   if (chartArea.value) {
     let xAxis = isHorizontal.value
-      ? d3.axisLeft(xScale.value).tickFormat(shortLabel)
+      ? d3
+          .axisLeft(xScale.value)
+          .tickFormat(props.fullLabels ? (label) => label : shortLabel)
       : d3.axisBottom(xScale.value);
     if (isGroupedColumnChart.value && xSubScale.value) {
       xAxis = d3.axisBottom(xSubScale.value);
@@ -299,7 +337,9 @@ function renderChartAxes() {
         .select(".x-axis")
         .selectAll(".tick text")
         .each(function (this: SVGTextElement, label: string) {
-          d3.select(this).append("title").text(label);
+          const text = d3.select(this);
+          if (props.fullLabels) wrapLabel(text, label);
+          text.append("title").text(label);
         });
     }
   }
@@ -396,10 +436,9 @@ function renderChart() {
   svg.value = d3.select(`#${props.id}`);
   chartArea.value = svg.value.select("g.chart-area");
 
+  containerWidth.value = parentElem.value?.offsetWidth || props.chartWidth;
   width.value =
-    (parentElem.value?.offsetWidth || props.chartWidth) -
-    internalLeftMargin.value -
-    props.rightMargin;
+    containerWidth.value - internalLeftMargin.value - props.rightMargin;
 
   renderChartAxes();
   renderColumns();

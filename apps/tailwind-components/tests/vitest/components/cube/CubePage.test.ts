@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import CubePage from "../../../../app/components/cube/CubePage.vue";
 import type { IDimensionPath } from "../../../../app/utils/cube/dimensionNodes";
@@ -12,6 +12,7 @@ import type { CubePageState, ICubePanel } from "../../../../types/cube";
 
 type ChartPanel = Extract<ICubePanel, { kind: "chart" }>;
 type PivotPanel = Extract<ICubePanel, { kind: "pivot" }>;
+type CountPanel = Extract<ICubePanel, { kind: "count" }>;
 
 const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   id: "p1",
@@ -33,6 +34,14 @@ const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   order: "count",
   selected: { rows: [], columns: [] },
   layout: { height: "full", width: 2 },
+  ...over,
+});
+
+const count = (over: Partial<CountPanel> = {}): CountPanel => ({
+  id: "p3",
+  kind: "count",
+  path: ["subpopulations"],
+  layout: { height: "half", width: 1 },
   ...over,
 });
 
@@ -78,6 +87,8 @@ function mountPage(
       query: loaders.query ?? sampleQuery,
       rootTables: SAMPLE_ROOTS,
       loadPaths: loaders.loadPaths ?? loadSamplePaths,
+      tableLink: (tableId: string, schemaId?: string) =>
+        `/${schemaId ?? "demo"}/${tableId}`,
       ...extra,
     },
     attachTo: document.body,
@@ -389,8 +400,7 @@ describe("changing and removing panels", () => {
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
     ).toBe(12);
 
-    await pageButton(wrapper, "Change dimension").trigger("click");
-    await settle();
+    await choose(wrapper, "p1", "Change dimension");
     await pickDimension("Design");
     await click(inDialog("Change"));
 
@@ -636,20 +646,61 @@ describe("the root table", () => {
   });
 });
 
-describe("the pencil in a chart header", () => {
-  it("is an icon button named Change dimension that opens the dimension change", async () => {
-    const wrapper = mountPage([chart()]);
+describe("the panel menu of a chart and a pivot", () => {
+  const menuLabels = () =>
+    [...document.querySelectorAll('[role^="menuitem"]')].map((entry) =>
+      entry.textContent?.trim()
+    );
+
+  it("keeps the chart header to the title and the menu", async () => {
+    const wrapper = mountPage([chart({ view: "chart" })]);
     await settle();
-    const header = wrapper.find("section[aria-label^='Count of'] header");
-    const pencil = header
-      .findAll("button")
-      .find((button) => button.text() === "Change dimension")!;
-    expect(pencil.find("svg").exists()).toBe(true);
-    expect(pencil.find("span.sr-only").text()).toBe("Change dimension");
-    await click(pencil.element);
+    const header = wrapper.get("section[aria-label^='Count of'] header");
+    expect(header.findAll("button").map((button) => button.text())).toEqual([
+      "Panel options",
+    ]);
+    expect(header.find("select, [role=combobox]").exists()).toBe(false);
+  });
+
+  it("holds Show table, Change dimension and the order of a chart, and sets each in the panel", async () => {
+    const wrapper = mountPage([chart({ view: "chart" })]);
+    await settle();
+    await click(optionsButton(wrapper, "p1").element);
+    expect(menuLabels().slice(0, 4)).toEqual([
+      "Show table",
+      "Change dimension",
+      "Count",
+      "Label",
+    ]);
+    await click(menuItem("Show table"));
+    expect(lastPanels(wrapper)).toEqual([chart({ view: "table" })]);
+    await choose(wrapper, "p1", "Label");
+    expect(lastPanels(wrapper)).toEqual([
+      chart({ view: "table", order: "label" }),
+    ]);
+    await click(optionsButton(wrapper, "p1").element);
+    expect(menuLabels()).toContain("Show chart");
+    await click(menuItem("Change dimension"));
     expect(dialog().textContent).toContain("Change dimension");
     expect(inDialog("Change")).toBeDefined();
     expect(dialog().textContent).not.toContain("Panel type");
+  });
+
+  it("sets the order of a pivot from its menu, and offers none when every axis is a year", async () => {
+    const wrapper = mountPage([pivot()]);
+    await settle();
+    await choose(wrapper, "p2", "Label");
+    expect(lastPanels(wrapper)).toEqual([pivot({ order: "label" })]);
+    expect(wrapper.get("section header").find("select").exists()).toBe(false);
+  });
+
+  it("gives a count tile no Show table and no order", async () => {
+    const wrapper = mountPage([count()]);
+    await settle();
+    await click(optionsButton(wrapper, "p3").element);
+    expect(menuLabels()).not.toContain("Show table");
+    expect(menuLabels()).not.toContain("Label");
+    expect(menuLabels()).not.toContain("Change dimension");
   });
 });
 
@@ -798,8 +849,7 @@ describe("the panel grid", () => {
     const layout = { height: "half", width: 3 } as const;
     const wrapper = mountPage([chart({ layout })]);
     await settle();
-    await pageButton(wrapper, "Change dimension").trigger("click");
-    await settle();
+    await choose(wrapper, "p1", "Change dimension");
     await pickDimension("Design");
     await click(inDialog("Change"));
     expect(lastPanels(wrapper)).toEqual([
@@ -816,5 +866,126 @@ describe("the panel grid", () => {
     expect(box(wrapper, "p2").find("section").classes()).toContain("h-full");
     await choose(wrapper, "p2", "Move earlier");
     expect(stateIds(wrapper)).toEqual(["p2", "p1"]);
+  });
+});
+
+describe("count tiles", () => {
+  const tile = (wrapper: VueWrapper, id: string) =>
+    wrapper.get(`[data-panel-id="${id}"]`);
+
+  it("adds a count tile on the root or on a reached table through the dialog, half height and 1 column", async () => {
+    const wrapper = mountPage([]);
+    await pageButton(wrapper, "Add panel").trigger("click");
+    await settle();
+    await click(radio("Count tile"));
+    await pickDimension("Subpopulations");
+    await click(inDialog("Add panel"));
+    expect(lastPanels(wrapper)).toEqual([count({ id: "p1" })]);
+    await pageButton(wrapper, "Add panel").trigger("click");
+    await settle();
+    await click(radio("Count tile"));
+    await pickDimension("Collections");
+    await click(inDialog("Add panel"));
+    expect(lastPanels(wrapper).at(-1)).toEqual(count({ id: "p2", path: [] }));
+  });
+
+  it("counts the roots on the root and the distinct rows of a reached table, and links each to its table", async () => {
+    const wrapper = mountPage([count({ id: "a", path: [] }), count()]);
+    await settle();
+    const [root, reached] = [tile(wrapper, "a"), tile(wrapper, "p3")];
+    expect(root.get("a").text()).toContain("60");
+    expect(root.get("a").attributes("href")).toBe("/demo/Collections");
+    expect(reached.get("a").text()).toContain("90");
+    expect(reached.get("a").attributes("href")).toBe(
+      "/catalogue-demo/Subpopulations"
+    );
+  });
+
+  it("follows a selection in a chart, and a tile on the root equals the filtered total", async () => {
+    const wrapper = mountPage([chart(), count({ id: "a", path: [] }), count()]);
+    await settle();
+    await click(
+      wrapper.findAll("table button").find((b) => b.text() === "Active")!
+        .element
+    );
+    const root = Number(/\d+/.exec(tile(wrapper, "a").get("a").text())![0]);
+    const reached = Number(/\d+/.exec(tile(wrapper, "p3").get("a").text())![0]);
+    expect(root).toBe(12);
+    expect(reached).toBeGreaterThan(0);
+    expect(reached).toBeLessThan(90);
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
+  });
+
+  it("makes no selection: no filter chip, and the other panels keep their totals", async () => {
+    const wrapper = mountPage([chart({ selected: ["Active"] }), count()]);
+    await settle();
+    expect(
+      wrapper
+        .findAll("section[aria-label='Active filters'] li")
+        .map((li) => li.text())
+    ).toEqual(["Status: Active , remove filter"]);
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
+  });
+
+  it("says so when its table cannot be reached, and still offers the menu", async () => {
+    const wrapper = mountPage([count({ path: ["nothing"] })]);
+    await settle();
+    expect(wrapper.text()).toContain("cannot be shown here");
+    await click(optionsButton(wrapper, "p3").element);
+    expect(menuItem("Remove panel")).toBeDefined();
+  });
+
+  it("has no Change dimension button, and moves and removes through the menu", async () => {
+    const wrapper = mountPage([count(), chart()]);
+    await settle();
+    expect(tile(wrapper, "p3").text()).not.toContain("Change dimension");
+    await choose(wrapper, "p3", "Move later");
+    expect(lastPanels(wrapper).map((panel) => panel.id)).toEqual(["p1", "p3"]);
+  });
+
+  describe("count tiles while the root loads", () => {
+    it("sends no query for a root tile before the paths are loaded, then asks within the cohort filter", async () => {
+      let release!: (paths: IDimensionPath[]) => void;
+      const held = new Promise<IDimensionPath[]>((resolve) => {
+        release = resolve;
+      });
+      const sent: string[] = [];
+      const wrapper = mountPage(
+        [chart({ selected: ["Active"] }), count({ id: "a", path: [] })],
+        {
+          loadPaths: () => held,
+          query: async (text) => {
+            sent.push(text);
+            return sampleQuery(text);
+          },
+        }
+      );
+      await settle();
+      expect(sent).toEqual([]);
+      expect(wrapper.find('[data-panel-id="a"] a').exists()).toBe(false);
+      release(await loadSamplePaths("Collections"));
+      await settle();
+      expect(wrapper.get('[data-panel-id="a"] a').text()).toContain("12");
+    });
+
+    it("sends no query for a root tile when the paths fail to load", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const sent: string[] = [];
+      const wrapper = mountPage(
+        [chart({ selected: ["Active"] }), count({ id: "a", path: [] })],
+        {
+          loadPaths: async () => {
+            throw new Error("no metadata");
+          },
+          query: async (text) => {
+            sent.push(text);
+            return sampleQuery(text);
+          },
+        }
+      );
+      await settle();
+      expect(sent).toEqual([]);
+      expect(wrapper.find('[data-panel-id="a"] a').exists()).toBe(false);
+    });
   });
 });

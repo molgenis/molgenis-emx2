@@ -26,7 +26,7 @@ import {
   type IAxisGroup,
   type PageCache,
 } from "../../utils/cube/axis";
-import { chooseChart, classifyPath } from "../../utils/cube/dimension";
+import { chooseChart } from "../../utils/cube/dimension";
 import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import { countTitle } from "../../utils/cube/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
@@ -37,7 +37,6 @@ import TableCell from "../TableCell.vue";
 import TableHead from "../TableHead.vue";
 import TableHeadRow from "../TableHeadRow.vue";
 import TableRow from "../TableRow.vue";
-import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
@@ -113,12 +112,14 @@ const pieHeight = computed(() => {
   const fit = Math.min(areaHeight.value - overhead.value, widthCap);
   return Math.max(MIN_PIE_HEIGHT, Math.round(fit));
 });
+const barRow = computed(() =>
+  barData.value.some((bar) => bar.xValue.length > 28) ? 48 : 36
+);
 const barsHeight = computed(() =>
-  Math.max(160, 36 * barData.value.length + 70, areaHeight.value)
+  Math.max(160, barRow.value * barData.value.length + 70, areaHeight.value)
 );
 
 const chartKind = computed(() => chooseChart(props.columns, props.panel.order));
-const overlaps = computed(() => classifyPath(props.columns) === "overlap");
 const chartId = computed(() =>
   `cube-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
@@ -203,14 +204,6 @@ const selectedLabels = computed(() =>
   groups.value.filter(isSelected).map((group) => group.label)
 );
 
-function setView(view: ChartPanel["view"]) {
-  emit("update:panel", { ...props.panel, view });
-}
-
-function setOrder(order: ChartPanel["order"]) {
-  emit("update:panel", { ...props.panel, order });
-}
-
 const pieData = computed<Record<string, number>>(() =>
   Object.fromEntries(groups.value.map((group) => [group.key, group.count]))
 );
@@ -245,7 +238,7 @@ const pieColors = computed<Record<string, string>>(() =>
 const barData = computed(() =>
   groups.value.map((group) => ({
     id: group.key,
-    xValue: group.label,
+    xValue: `${group.label} (${group.count})`,
     yValue: String(group.count),
     fillColor: anySelected.value && !isSelected(group) ? mutedColor : BAR_COLOR,
   }))
@@ -270,19 +263,6 @@ function share(group: IAxisGroup): string {
       >
         {{ title }}
       </h3>
-      <CubeOrderSelect
-        v-if="data && chartKind !== 'valueBars'"
-        :id="`${chartId}-order`"
-        :modelValue="panel.order"
-        @update:modelValue="setOrder"
-      />
-      <Button
-        v-if="data"
-        type="text"
-        size="small"
-        :label="panel.view === 'chart' ? 'Show table' : 'Show chart'"
-        @click="setView(panel.view === 'chart' ? 'table' : 'chart')"
-      />
       <slot name="actions" />
     </header>
 
@@ -301,10 +281,6 @@ function share(group: IAxisGroup): string {
         <p class="mb-2">Total: {{ data.total }}</p>
         <p v-if="data.axis.whole !== null" class="mb-2">
           Within the other {{ data.axis.whole }} of {{ data.total }}
-        </p>
-        <p v-if="overlaps" class="mb-2 text-sm">
-          A record can be in more than one group, so the shares can add up to
-          more than 100%.
         </p>
         <p v-if="selectedLabels.length" class="mb-2">
           Selected: {{ selectedLabels.join(", ") }}
@@ -397,6 +373,7 @@ function share(group: IAxisGroup): string {
               x="xValue"
               y="yValue"
               :horizontal="true"
+              :fullLabels="true"
               :chartHeight="barsHeight"
             />
           </div>

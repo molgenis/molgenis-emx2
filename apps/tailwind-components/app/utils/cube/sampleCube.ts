@@ -165,6 +165,16 @@ export async function sampleQuery(text: string): Promise<unknown> {
       else groups.set(key, structuredClone(out));
     }
   }
+  const grouping = fieldsOf(cube.selectionSet).some(
+    (field) => field.name.value !== "_count" && !countsOnly(field)
+  );
+  if (groups.size === 0 && !grouping) {
+    const [empty] = variants({}, cube.selectionSet);
+    groups.set("", {
+      ...empty?.out,
+      ...("_count" in (empty?.out ?? {}) ? { _count: 0 } : {}),
+    });
+  }
   const [first] = filtersOf(argumentOf(cube, "orderby"));
   const byKey = isRecord(first) && !("_count" in first);
   const sorted = [...groups.entries()]
@@ -209,7 +219,14 @@ function variants(row: IRow, set?: SelectionSetNode): IVariant[] {
     },
   ];
   for (const field of fields.filter((entry) => entry.name.value !== "_count")) {
-    const options = fieldVariants(row[field.name.value], field);
+    const options = countsOnly(field)
+      ? [
+          {
+            key: "",
+            out: { _count: new Set(asList(row[field.name.value])).size },
+          },
+        ]
+      : fieldVariants(row[field.name.value], field);
     combined = combined.flatMap((base) =>
       options.map((option) => ({
         key: `${base.key}|${option.key}`,
@@ -219,6 +236,14 @@ function variants(row: IRow, set?: SelectionSetNode): IVariant[] {
   }
   return combined;
 }
+
+const asList = (value: Value | undefined): Value[] =>
+  Array.isArray(value) ? value : value === undefined ? [] : [value];
+
+const countsOnly = (field: FieldNode): boolean => {
+  const inner = fieldsOf(field.selectionSet);
+  return inner.length === 1 && inner[0]?.name.value === "_count";
+};
 
 function fieldVariants(
   value: Value | undefined,

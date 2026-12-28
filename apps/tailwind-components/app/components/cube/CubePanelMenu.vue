@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { Dropdown as VDropdown } from "floating-vue";
 import { ref, useId, useTemplateRef } from "vue";
-import type { ICubeLayout } from "../../../types/cube";
+import type { CubeOrder, ICubeLayout } from "../../../types/cube";
+import { OFFERED_ORDERS, ORDER_LABELS } from "../../utils/cube/panel";
 import BaseIcon from "../BaseIcon.vue";
 
 interface CubePanelMenuProps {
   layout: ICubeLayout;
   first: boolean;
   last: boolean;
+  view?: "chart" | "table";
+  order?: CubeOrder;
+  canChangeDimension?: boolean;
 }
 
 const HEIGHTS = [
@@ -26,6 +30,9 @@ const props = defineProps<CubePanelMenuProps>();
 
 const emit = defineEmits<{
   "update:layout": [layout: ICubeLayout];
+  "update:view": [view: "chart" | "table"];
+  "update:order": [order: CubeOrder];
+  changeDimension: [];
   move: [direction: -1 | 1];
   remove: [];
 }>();
@@ -97,6 +104,47 @@ function onKeydown(event: KeyboardEvent, hide: () => void) {
         class="bg-form p-[10px] min-w-[200px] border border-form"
         @keydown="onKeydown($event, hide)"
       >
+        <button
+          v-if="view"
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          :class="ITEM"
+          @click="
+            choose(hide, () =>
+              emit('update:view', view === 'chart' ? 'table' : 'chart')
+            )
+          "
+        >
+          {{ view === "chart" ? "Show table" : "Show chart" }}
+        </button>
+        <button
+          v-if="canChangeDimension"
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          :class="ITEM"
+          @click="choose(hide, () => emit('changeDimension'))"
+        >
+          Change dimension
+        </button>
+        <div v-if="order" role="group" :aria-labelledby="`${uid}-order`">
+          <span :id="`${uid}-order`" class="block px-[15px] pt-2 text-sm"
+            >Order</span
+          >
+          <button
+            v-for="value in OFFERED_ORDERS"
+            :key="value"
+            type="button"
+            role="menuitemradio"
+            tabindex="-1"
+            :class="ITEM"
+            :aria-checked="order === value"
+            @click="choose(hide, () => emit('update:order', value))"
+          >
+            {{ ORDER_LABELS[value] }}
+          </button>
+        </div>
         <button
           type="button"
           role="menuitem"

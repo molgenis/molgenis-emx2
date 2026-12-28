@@ -34,6 +34,7 @@ export type ICubePanel = { id: string; layout: ICubeLayout } & (
       order: CubeOrder;
       selected: { rows: (string | null)[]; columns: (string | null)[] };
     }
+  | { kind: "count"; path: string[] }
 );
 
 export interface CubePageState {

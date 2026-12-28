@@ -3,6 +3,7 @@ import type { ICubeLayout, ICubePanel } from "../../../types/cube";
 const DEFAULT_LAYOUT: Record<ICubePanel["kind"], ICubeLayout> = {
   chart: { height: "full", width: 1 },
   pivot: { height: "full", width: 2 },
+  count: { height: "half", width: 1 },
 };
 
 export const defaultLayout = (kind: ICubePanel["kind"]): ICubeLayout => ({

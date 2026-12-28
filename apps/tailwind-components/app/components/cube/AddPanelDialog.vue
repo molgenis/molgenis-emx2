@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import type { ICubeDimension } from "../../../types/cube";
+import type { ICubeDimension, ICubePanel } from "../../../types/cube";
+import { countTargets } from "../../utils/cube/count";
 import {
   matchingPaths,
   type IDimensionPath,
@@ -12,10 +13,11 @@ import Message from "../Message.vue";
 import Modal from "../Modal.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 
-type Kind = "chart" | "pivot";
+type Kind = ICubePanel["kind"];
 
 interface IAddPanelDialog {
   paths: IDimensionPath[] | null;
+  rootLabel?: string;
   error?: string;
   change?: { kind: Kind };
 }
@@ -34,20 +36,28 @@ const picks = ref<IDimensionPath[]>([]);
 const searchTerm = ref("");
 const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton");
 
+const KIND_LABELS: Record<Kind, string> = {
+  chart: "Chart",
+  pivot: "Pivot table",
+  count: "Count tile",
+};
+
+const isKind = (value: unknown): value is Kind =>
+  typeof value === "string" && Object.hasOwn(KIND_LABELS, value);
+
 const kind = computed<Kind | undefined>(() =>
-  chosenKind.value === "chart" || chosenKind.value === "pivot"
-    ? chosenKind.value
-    : undefined
+  isKind(chosenKind.value) ? chosenKind.value : undefined
 );
 
-const kinds = [
-  { value: "chart", label: "Chart" },
-  { value: "pivot", label: "Pivot table" },
-];
+const kinds = Object.entries(KIND_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
 
 const maxPicks = computed(() => (kind.value === "pivot" ? 2 : 1));
 const prompt = computed(() => {
   if (kind.value === "chart") return "Pick a dimension.";
+  if (kind.value === "count") return "Pick the table to count.";
   return picks.value.length === 0
     ? "Pick the row dimension."
     : "Pick a column dimension, or add the panel with rows only.";
@@ -68,7 +78,12 @@ watch(chosenKind, () => {
 });
 
 const shown = computed(() =>
-  matchingPaths(props.paths ?? [], searchTerm.value)
+  matchingPaths(
+    kind.value === "count"
+      ? countTargets(props.paths ?? [], props.rootLabel ?? "Root table")
+      : props.paths ?? [],
+    searchTerm.value
+  )
 );
 
 async function pick(option: IDimensionPath | null | undefined) {
@@ -110,9 +125,18 @@ function submit() {
         />
       </fieldset>
 
-      <section v-if="kind" aria-label="Dimensions">
+      <section
+        v-if="kind"
+        :aria-label="kind === 'count' ? 'Table' : 'Dimensions'"
+      >
         <h3 class="font-bold mb-2">
-          {{ kind === "chart" ? "Dimension" : "Dimensions" }}
+          {{
+            kind === "chart"
+              ? "Dimension"
+              : kind === "count"
+              ? "Table"
+              : "Dimensions"
+          }}
         </h3>
         <ul v-if="picks.length" class="list-none m-0 p-0 mb-2">
           <li
@@ -147,14 +171,16 @@ function submit() {
             />
           </div>
           <TextNoResultsMessage
-            v-else-if="paths && paths.length === 0"
+            v-else-if="paths && paths.length === 0 && kind !== 'count'"
             label="No dimensions to pick here. You may not be allowed to see counts for this table."
           />
           <InputListbox
             v-else-if="paths"
             id="cube-panel-dimension"
             v-model:search="searchTerm"
-            placeholder="Pick a dimension"
+            :placeholder="
+              kind === 'count' ? 'Pick a table' : 'Pick a dimension'
+            "
             enableSearch
             :options="shown"
             :modelValue="null"

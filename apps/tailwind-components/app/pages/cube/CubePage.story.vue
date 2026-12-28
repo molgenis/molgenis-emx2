@@ -41,7 +41,21 @@ const linked: ICubePanel[] = [
     selected: [],
     layout: { height: "half", width: 1 },
   },
+  {
+    id: "p4",
+    kind: "count",
+    path: [],
+    layout: { height: "half", width: 1 },
+  },
+  {
+    id: "p5",
+    kind: "count",
+    path: ["subpopulations"],
+    layout: { height: "half", width: 1 },
+  },
 ];
+
+const tableLink = (tableId: string) => `#table-${tableId}`;
 
 function start() {
   state.value = { root: null, panels: [] };
@@ -55,6 +69,7 @@ const spec = `
 ## Features
 - The whole cube page with no backend. A small in-memory Collections table answers every query, so counts add up and a selection in one panel changes the others.
 - A select at the top picks the root table. Collections and Subpopulations are the two roots. The page holds one root. Changing it while panels exist asks for confirmation on the page, then clears the panels.
+- A count tile counts the root, or the distinct rows of a table reached through a link, within the other panels' selections. It makes no selection. Its number links to that table in the table explorer.
 - Add panel asks for the type and the dimensions. The dimension is a searchable list of paths such as Subpopulations › Countries.
 - A selection shows as a removable filter in one group. The root and panels are two URL keys.
 - The panels sit in a grid of 3 columns, 2 on a medium screen and 1 on a narrow one. Each header sets the height (full or half) and the width (1 to 3 columns). Drag the handle, or use Move earlier and Move later, to reorder.
@@ -66,6 +81,7 @@ const spec = `
 | query | (query, signal) => Promise | |
 | rootTables | { id, label }[] | |
 | loadPaths | (rootTableId) => Promise of dimension paths, up to three tables deep | |
+| tableLink | (tableId, schemaId?) => the link that opens the table in the table explorer | |
 
 ## Test Checklist
 - [ ] Pick Collections, add a chart of Status and a pivot table of Design by Countries
@@ -74,6 +90,7 @@ const spec = `
 - [ ] Change the dimension of a panel, its own selection drops
 - [ ] Pick Subpopulations: the page asks first, and Change root table clears the panels
 - [ ] Open Show query on a panel
+- [ ] Add a count tile on Collections and one on Subpopulations, select a slice in a chart, and see both numbers change
 - [ ] Load the linked panels: the half-height chart fills the gap beside the first chart
 - [ ] Set a panel to Half and to 3 columns, narrow the window, and see it shrink to fit
 - [ ] Drag a panel by its handle onto another, then use Move later with the keyboard and check that focus stays on the panel
@@ -92,7 +109,7 @@ const spec = `
       <Button
         type="secondary"
         size="small"
-        label="Load two linked panels"
+        label="Load linked panels"
         @click="loadLinked"
       />
     </div>
@@ -101,6 +118,7 @@ const spec = `
       :query="sampleQuery"
       :rootTables="SAMPLE_ROOTS"
       :loadPaths="loadSamplePaths"
+      :tableLink="tableLink"
     />
     <details>
       <summary class="cursor-pointer text-record-label">

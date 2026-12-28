@@ -69,11 +69,18 @@ export function orderBy(columns: IColumn[], order: CubeOrder = "count") {
   return byLabel ? byValue : `{_count:DESC},${byValue}`;
 }
 
-export function buildTotalQuery(
+export const buildTotalQuery = (
   rootTableId: string,
   filter?: Record<string, unknown>
+): string => buildCountQuery(rootTableId, [], filter);
+
+export function buildCountQuery(
+  rootTableId: string,
+  path: string[],
+  filter?: Record<string, unknown>
 ): string {
-  return cube(rootTableId, filter, "", "_count");
+  const node = path.reduceRight((inner, id) => `${id}{${inner}}`, "_count");
+  return cube(rootTableId, filter, "", node);
 }
 
 interface ISelectionNode {

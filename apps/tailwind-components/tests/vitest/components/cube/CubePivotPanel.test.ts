@@ -344,23 +344,14 @@ describe("label order", () => {
     expect(wrapper.find("button[data-zoom]").exists()).toBe(false);
   });
 
-  it("offers no order when every axis is a year, which stays in value order", async () => {
-    const wrapper = mountPanel(labelCube().query, {
-      panel: pivotPanel({ rows: [dimension("startDate")], columns: undefined }),
-    });
-    await flushPromises();
-    expect(wrapper.text()).toContain("Total:");
-    expect(wrapper.find("[role=combobox][id$=-order]").exists()).toBe(false);
-  });
-
-  it("changes the order from the control on the panel", async () => {
+  it("has no order control in its header: the order comes from the panel and is set in the panel menu", async () => {
     const wrapper = mountPanel(labelCube().query);
     await flushPromises();
-    await wrapper
-      .findAll("[role=option]")
-      .find((option) => option.text() === "Label")!
-      .trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([[labelPanel()]]);
+    expect(wrapper.text()).toContain("Total:");
+    expect(wrapper.find("[role=combobox], [role=option]").exists()).toBe(false);
+    expect(
+      [...wrapper.get("header").element.children].map((c) => c.tagName)
+    ).toEqual(["H3"]);
   });
 });
 

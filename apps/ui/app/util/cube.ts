@@ -5,6 +5,12 @@ import type {
 } from "../../../tailwind-components/types/cube";
 import { parsePanels } from "../../../tailwind-components/app/utils/cube/panel";
 
+export const cubeTableLink = (
+  schema: string,
+  tableId: string,
+  schemaId?: string
+): string => `/${schemaId ?? schema}/${tableId}`;
+
 export function encodeState(
   query: LocationQuery,
   { root, panels }: CubePageState

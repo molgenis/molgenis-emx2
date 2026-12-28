@@ -15,7 +15,6 @@ import {
   type IAxisGroup,
   type PageCache,
 } from "../../utils/cube/axis";
-import { chooseChart } from "../../utils/cube/dimension";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import type { CubeFilter, ResolveDimension } from "../../utils/cube/filter";
 import {
@@ -31,7 +30,6 @@ import {
 import { atKey, loadPivot, type IPivotData } from "../../utils/cube/pivotLoad";
 import { CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import Button from "../Button.vue";
-import CubeOrderSelect from "./CubeOrderSelect.vue";
 import CubeQueryLog from "./CubeQueryLog.vue";
 import Message from "../Message.vue";
 import PivotTable from "./PivotTable.vue";
@@ -126,16 +124,6 @@ watchCube(
     columnOffset.value = 0;
   },
   load
-);
-
-const ordersAxes = computed(() =>
-  [
-    ...props.panel.rows,
-    ...(props.panel.columns ? [props.panel.columns] : []),
-  ].some(
-    (dimension) =>
-      chooseChart(props.resolve(dimension), props.panel.order) !== "valueBars"
-  )
 );
 
 const topBlock = computed(() => data.value?.blocks.get(atKey([])));
@@ -437,12 +425,6 @@ watch(
       >
         {{ title }}
       </h3>
-      <CubeOrderSelect
-        v-if="data && ordersAxes"
-        :id="`${panelId}-order`"
-        :modelValue="panel.order"
-        @update:modelValue="emit('update:panel', { ...panel, order: $event })"
-      />
       <slot name="actions" />
     </header>
 

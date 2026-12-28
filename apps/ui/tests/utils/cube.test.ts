@@ -3,7 +3,7 @@ import type {
   CubePageState,
   ICubePanel,
 } from "../../../tailwind-components/types/cube";
-import { decodeState, encodeState } from "../../app/util/cube";
+import { cubeTableLink, decodeState, encodeState } from "../../app/util/cube";
 
 const panels: ICubePanel[] = [
   {
@@ -24,6 +24,18 @@ const panels: ICubePanel[] = [
     columns: { path: ["countries"] },
     order: "count",
     selected: { rows: [], columns: ["Netherlands"] },
+  },
+  {
+    id: "p3",
+    kind: "count",
+    layout: { height: "half", width: 1 },
+    path: ["subpopulations"],
+  },
+  {
+    id: "p4",
+    kind: "count",
+    layout: { height: "half", width: 2 },
+    path: [],
   },
 ];
 
@@ -128,4 +140,15 @@ describe("the cube page state in the URL", () => {
       expect(decodeState({ root: raw })).toEqual({ root: null, panels: [] });
     }
   );
+});
+
+describe("the link of a count tile", () => {
+  it("opens the table in the page's schema, or in the schema the link column points to", () => {
+    expect(cubeTableLink("catalogue-demo", "Subpopulations")).toBe(
+      "/catalogue-demo/Subpopulations"
+    );
+    expect(cubeTableLink("catalogue-demo", "Persons", "pedigree")).toBe(
+      "/pedigree/Persons"
+    );
+  });
 });

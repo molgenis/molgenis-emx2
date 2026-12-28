@@ -3,9 +3,31 @@ import type {
   ICubeDimension,
   ICubePanel,
 } from "../../../types/cube";
+import { chooseChart } from "./dimension";
+import type { ResolveDimension } from "./filter";
 import { isLayout, parseLayout } from "./layout";
 
 export const OFFERED_ORDERS: CubeOrder[] = ["count", "label"];
+
+export const ORDER_LABELS: Record<CubeOrder, string> = {
+  count: "Count",
+  ontology: "Ontology",
+  label: "Label",
+};
+
+export function offersOrder(
+  panel: ICubePanel,
+  resolve: ResolveDimension
+): boolean {
+  if (panel.kind === "count") return false;
+  const dimensions =
+    panel.kind === "chart"
+      ? [panel.dimension]
+      : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
+  return dimensions.some(
+    (dimension) => chooseChart(resolve(dimension), panel.order) !== "valueBars"
+  );
+}
 
 type Json = Record<string, unknown>;
 
@@ -33,6 +55,12 @@ function isPanel(value: unknown): value is ICubePanel {
       isIds(value.selected)
     );
   }
+  if (value.kind === "count") {
+    return (
+      Array.isArray(value.path) &&
+      value.path.every((id) => typeof id === "string")
+    );
+  }
   return (
     value.kind === "pivot" &&
     Array.isArray(value.rows) &&
@@ -46,12 +74,15 @@ function isPanel(value: unknown): value is ICubePanel {
 }
 
 const withOffered = (entry: unknown): unknown =>
-  isObject(entry) && !OFFERED_ORDERS.some((order) => order === entry.order)
+  isObject(entry) &&
+  entry.kind !== "count" &&
+  !OFFERED_ORDERS.some((order) => order === entry.order)
     ? { ...entry, order: "count" }
     : entry;
 
 const withLayout = (entry: unknown): unknown =>
-  isObject(entry) && (entry.kind === "chart" || entry.kind === "pivot")
+  isObject(entry) &&
+  (entry.kind === "chart" || entry.kind === "pivot" || entry.kind === "count")
     ? { ...entry, layout: parseLayout(entry.layout, entry.kind) }
     : entry;
 

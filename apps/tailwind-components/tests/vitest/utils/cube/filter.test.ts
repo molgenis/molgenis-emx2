@@ -191,6 +191,18 @@ describe("buildRootFilter", () => {
     });
   });
 
+  it("lets a count tile make no selection and still receive the others'", () => {
+    const tile: ICubePanel = {
+      id: "t",
+      kind: "count",
+      layout: { height: "half", width: 1 },
+      path: ["subpopulations"],
+    };
+    const panels = [chart("a", ["status"], ["Active"]), tile];
+    expect(buildRootFilter(panels, "t", resolve)).toEqual(active);
+    expect(buildRootFilter(panels, "a", resolve)).toBeUndefined();
+  });
+
   it("leaves out the panel's own selection", () => {
     const panels = [
       chart("a", ["status"], ["Active"]),

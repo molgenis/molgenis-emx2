@@ -22,7 +22,7 @@ const top10 = (field: string, filter = "") =>
   `{Collections_cube(${filter}orderby:[{_count:DESC},{${field}:{name:ASC}}],limit:10,offset:0){_count ${field}{name label}}}`;
 
 describe("sample cube answers", () => {
-  it("counts the roots, and 0 groups when none pass the filter", async () => {
+  it("counts the roots, and answers one row of 0 when none pass the filter, as the backend does", async () => {
     expect(await rowsOf("{Collections_cube{_count}}")).toEqual([
       { _count: 60 },
     ]);
@@ -30,7 +30,18 @@ describe("sample cube answers", () => {
       await rowsOf(
         '{Collections_cube(filter:{status:{name:{equals:"Nope"}}}){_count}}'
       )
-    ).toEqual([]);
+    ).toEqual([{ _count: 0 }]);
+  });
+
+  it("counts the members of a linked table without grouping, along a path", async () => {
+    expect(await rowsOf("{Collections_cube{subpopulations{_count}}}")).toEqual([
+      { subpopulations: { _count: 90 } },
+    ]);
+    expect(
+      await rowsOf(
+        '{Collections_cube(filter:{status:{name:{equals:"Nope"}}}){subpopulations{_count}}}'
+      )
+    ).toEqual([{ subpopulations: { _count: 0 } }]);
   });
 
   it("orders groups by count descending, and the groups of a splitting dimension add up", async () => {

@@ -25,10 +25,18 @@ const pivot = {
   layout: { height: "full", width: 1 },
 };
 
+const count = {
+  id: "p3",
+  kind: "count",
+  path: ["subpopulations"],
+  layout: { height: "full", width: 3 },
+};
+
 describe("the default layout of a panel kind", () => {
-  it("is a chart full height and 1 column, a pivot table full height and 2 columns", () => {
+  it("is a chart full height and 1 column, a pivot table full height and 2 columns, a count tile half height and 1 column", () => {
     expect(defaultLayout("chart")).toEqual({ height: "full", width: 1 });
     expect(defaultLayout("pivot")).toEqual({ height: "full", width: 2 });
+    expect(defaultLayout("count")).toEqual({ height: "half", width: 1 });
   });
 });
 
@@ -68,6 +76,19 @@ describe("parsePanels with a layout", () => {
     ).toEqual([
       { height: "full", width: 1 },
       { height: "full", width: 2 },
+    ]);
+  });
+
+  it("gives a count tile without or with an invalid layout half height and 1 column", () => {
+    const { layout: _, ...bare } = count;
+    expect(
+      parsePanels([
+        bare,
+        { ...count, layout: { height: "full", width: 9 } },
+      ]).map((panel) => panel.layout)
+    ).toEqual([
+      { height: "half", width: 1 },
+      { height: "half", width: 1 },
     ]);
   });
 

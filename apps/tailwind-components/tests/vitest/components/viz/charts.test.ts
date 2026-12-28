@@ -229,6 +229,31 @@ describe("ColumnChart horizontal", () => {
     expect(margin).toBeLessThanOrEqual(260);
   });
 
+  test("with fullLabels a long label wraps over lines and keeps all its words, and the margin stays within the share", async () => {
+    const longLabel = "Ontology term ".repeat(12).trim();
+    const wrapper = attach(
+      ColumnChart,
+      columnProps({
+        horizontal: true,
+        fullLabels: true,
+        chartData: [{ id: "a", xValue: longLabel, yValue: "10" }],
+      })
+    );
+    await nextTick();
+
+    const lines = wrapper
+      .findAll("g.x-axis g.tick text tspan")
+      .map((line) => line.text());
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(" ")).toBe(longLabel);
+    expect(lines.some((line) => line.endsWith("…"))).toBe(false);
+    expect(wrapper.get("g.x-axis g.tick text title").text()).toBe(longLabel);
+    const margin = Number(
+      wrapper.get("g.chart-area").attributes("transform")?.match(/\d+/)?.[0]
+    );
+    expect(margin).toBeLessThanOrEqual(260);
+  });
+
   test("the right edge leaves room for the value of the longest bar", async () => {
     const room = async (yLabel: string) => {
       const wrapper = attach(

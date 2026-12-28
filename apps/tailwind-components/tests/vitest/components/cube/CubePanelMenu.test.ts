@@ -2,7 +2,7 @@ import { enableAutoUnmount, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineComponent } from "vue";
 import CubePanelMenu from "../../../../app/components/cube/CubePanelMenu.vue";
-import type { ICubeLayout } from "../../../../types/cube";
+import type { CubeOrder, ICubeLayout } from "../../../../types/cube";
 
 enableAutoUnmount(afterEach);
 
@@ -13,7 +13,14 @@ const VDropdownStub = defineComponent({
 });
 
 function mountMenu(
-  over: { layout?: ICubeLayout; first?: boolean; last?: boolean } = {}
+  over: {
+    layout?: ICubeLayout;
+    first?: boolean;
+    last?: boolean;
+    view?: "chart" | "table";
+    order?: CubeOrder;
+    canChangeDimension?: boolean;
+  } = {}
 ) {
   return mount(CubePanelMenu, {
     attachTo: document.body,
@@ -114,5 +121,57 @@ describe("the panel options menu", () => {
     expect(document.activeElement).toBe(item(wrapper, "Remove panel").element);
     await menu.trigger("keydown", { key: "ArrowDown" });
     expect(document.activeElement).toBe(item(wrapper, "Move later").element);
+  });
+
+  it("for a chart lists Show table, Change dimension and the order choices before the moves", () => {
+    const wrapper = mountMenu({
+      view: "chart",
+      order: "count",
+      canChangeDimension: true,
+    });
+    expect(wrapper.findAll("button").map((button) => button.text())).toEqual([
+      "Panel options",
+      "Show table",
+      "Change dimension",
+      "Count",
+      "Label",
+      "Move earlier",
+      "Move later",
+      "Full",
+      "Half",
+      "1 column",
+      "2 columns",
+      "3 columns",
+      "Remove panel",
+    ]);
+  });
+
+  it("offers Show chart while the table shows, and the order only when the panel has one", () => {
+    const wrapper = mountMenu({ view: "table" });
+    const labels = wrapper.findAll("button").map((button) => button.text());
+    expect(labels).toContain("Show chart");
+    expect(labels).not.toContain("Show table");
+    expect(labels).not.toContain("Label");
+    expect(labels).not.toContain("Change dimension");
+  });
+
+  it("marks the current order and reports a view toggle, a dimension change and an order choice", async () => {
+    const wrapper = mountMenu({
+      view: "chart",
+      order: "label",
+      canChangeDimension: true,
+    });
+    const radios = wrapper
+      .findAll('[role="menuitemradio"]')
+      .filter((button) => button.attributes("aria-checked") === "true")
+      .map((button) => button.text());
+    expect(radios).toContain("Label");
+    expect(radios).not.toContain("Count");
+    await item(wrapper, "Show table").trigger("click");
+    await item(wrapper, "Change dimension").trigger("click");
+    await item(wrapper, "Count").trigger("click");
+    expect(wrapper.emitted("update:view")).toEqual([["table"]]);
+    expect(wrapper.emitted("changeDimension")).toHaveLength(1);
+    expect(wrapper.emitted("update:order")).toEqual([["count"]]);
   });
 });

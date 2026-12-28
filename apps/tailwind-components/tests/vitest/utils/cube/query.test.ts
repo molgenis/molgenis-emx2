@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  buildCountQuery,
   buildCubeQuery,
   buildTotalQuery,
 } from "../../../../app/utils/cube/query";
@@ -118,5 +119,38 @@ describe("buildTotalQuery", () => {
     ).toBe(
       '{Collections_cube(filter:{status:{name:{equals:"Active"}}}){_count}}'
     );
+  });
+});
+
+describe("buildCountQuery", () => {
+  const filter = { status: { name: { equals: "Active" } } };
+
+  it.each([
+    [
+      "the root, with no cohort filter",
+      [],
+      undefined,
+      "{Collections_cube{_count}}",
+    ],
+    [
+      "the root, with the cohort filter",
+      [],
+      filter,
+      '{Collections_cube(filter:{status:{name:{equals:"Active"}}}){_count}}',
+    ],
+    [
+      "a table reached through one link",
+      ["subpopulations"],
+      undefined,
+      "{Collections_cube{subpopulations{_count}}}",
+    ],
+    [
+      "a table two links away, with the cohort filter",
+      ["collectionEvents", "subpopulations"],
+      filter,
+      '{Collections_cube(filter:{status:{name:{equals:"Active"}}}){collectionEvents{subpopulations{_count}}}}',
+    ],
+  ])("asks for the count of %s", (_, path, given, expected) => {
+    expect(buildCountQuery("Collections", path, given)).toBe(expected);
   });
 });

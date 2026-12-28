@@ -1,0 +1,121 @@
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import CubeCountPanel from "../../../../app/components/cube/CubeCountPanel.vue";
+import type { ICubePanel } from "../../../../types/cube";
+
+type CountPanel = Extract<ICubePanel, { kind: "count" }>;
+type QueryFn = (query: string, signal: AbortSignal) => Promise<unknown>;
+
+const panel = (path: string[]): CountPanel => ({
+  id: "p1",
+  kind: "count",
+  layout: { height: "half", width: 1 },
+  path,
+});
+
+const mounted: VueWrapper[] = [];
+
+function mountTile(
+  query: QueryFn,
+  over: Record<string, unknown> = {}
+): VueWrapper {
+  const wrapper = mount(CubeCountPanel, {
+    props: {
+      root: "Collections",
+      panel: panel(["subpopulations"]),
+      query,
+      label: "Subpopulations",
+      href: "/catalogue-demo/Subpopulations",
+      ...over,
+    },
+    attachTo: document.body,
+    slots: { actions: '<button type="button">Menu</button>' },
+  });
+  mounted.push(wrapper);
+  return wrapper;
+}
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await flushPromises();
+};
+
+afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
+
+describe("CubeCountPanel", () => {
+  it("asks for the count along its path and shows it as a link that opens the table", async () => {
+    const query = vi.fn<QueryFn>(async () => ({
+      Collections_cube: [{ subpopulations: { _count: 64 } }],
+    }));
+    const wrapper = mountTile(query);
+    await settle();
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]![0]).toBe(
+      "{Collections_cube{subpopulations{_count}}}"
+    );
+    const link = wrapper.get("a");
+    expect(link.attributes("href")).toBe("/catalogue-demo/Subpopulations");
+    expect(link.text()).toContain("64");
+    expect(link.text()).toContain("Subpopulations");
+    expect(wrapper.get("section").attributes("aria-label")).toBe(
+      "Subpopulations"
+    );
+  });
+
+  it("counts the roots on the root, within the cohort filter", async () => {
+    const query = vi.fn<QueryFn>(async () => ({
+      Collections_cube: [{ _count: 12 }],
+    }));
+    const wrapper = mountTile(query, {
+      panel: panel([]),
+      label: "Collections",
+      filter: { status: { name: { equals: "Active" } } },
+    });
+    await settle();
+    expect(query.mock.calls[0]![0]).toBe(
+      '{Collections_cube(filter:{status:{name:{equals:"Active"}}}){_count}}'
+    );
+    expect(wrapper.get("a").text()).toContain("12");
+  });
+
+  it("asks again when the cohort filter changes, and keeps the actions slot in the header, outside the link", async () => {
+    const query = vi.fn<QueryFn>(async (text) => ({
+      Collections_cube: [
+        { subpopulations: { _count: text.includes("Active") ? 7 : 64 } },
+      ],
+    }));
+    const wrapper = mountTile(query);
+    await settle();
+    await wrapper.setProps({
+      filter: { status: { name: { equals: "Active" } } },
+    });
+    await settle();
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(wrapper.get("a").text()).toContain("7");
+    expect(wrapper.get("header").text()).toContain("Menu");
+    expect(wrapper.get("a").text()).not.toContain("Menu");
+  });
+
+  it("shows the failure and asks again on Try again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const query = vi
+      .fn<QueryFn>()
+      .mockRejectedValueOnce(new Error("The server said no"))
+      .mockResolvedValueOnce({
+        Collections_cube: [{ subpopulations: { _count: 3 } }],
+      });
+    const wrapper = mountTile(query);
+    await settle();
+    expect(wrapper.get("[role=alert]").text()).toContain("The server said no");
+    expect(wrapper.find("a").exists()).toBe(false);
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Try again")!
+      .trigger("click");
+    await settle();
+    expect(wrapper.get("a").text()).toContain("3");
+  });
+});

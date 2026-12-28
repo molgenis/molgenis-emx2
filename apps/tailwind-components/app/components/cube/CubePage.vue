@@ -8,6 +8,8 @@ import type {
   ICubeLayout,
   ICubePanel,
 } from "../../../types/cube";
+import { countTable } from "../../utils/cube/count";
+import { offersOrder } from "../../utils/cube/panel";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
   buildRootFilter,
@@ -21,6 +23,7 @@ import Message from "../Message.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import ActiveFilterBar from "./ActiveFilterBar.vue";
 import AddPanelDialog from "./AddPanelDialog.vue";
+import CubeCountPanel from "./CubeCountPanel.vue";
 import CubePanel from "./CubePanel.vue";
 import CubePanelMenu from "./CubePanelMenu.vue";
 import BaseIcon from "../BaseIcon.vue";
@@ -34,6 +37,7 @@ interface ICubePage {
   query: CubeQuery;
   rootTables: { id: string; label: string }[];
   loadPaths: (rootTableId: string) => Promise<IDimensionPath[]>;
+  tableLink: (tableId: string, schemaId?: string) => string;
 }
 
 type DialogState = { open: false } | { open: true; panelId: string | null };
@@ -92,6 +96,7 @@ function ensureRoot(rootTableId: string): Promise<void> {
 }
 
 function dimensionsOf(panel: ICubePanel): ICubeDimension[] {
+  if (panel.kind === "count") return [];
   return panel.kind === "chart"
     ? [panel.dimension]
     : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
@@ -155,8 +160,15 @@ const resolve: ResolveDimension = (dimension) => {
   return columns;
 };
 
+const countTarget = (panel: Extract<ICubePanel, { kind: "count" }>) =>
+  countTable(rootPaths.value, panel.path, root.value);
+
 const isReady = (panel: ICubePanel) =>
-  dimensionsOf(panel).every((dimension) => resolveColumns(dimension) !== null);
+  panel.kind === "count"
+    ? countTarget(panel) !== null
+    : dimensionsOf(panel).every(
+        (dimension) => resolveColumns(dimension) !== null
+      );
 
 const filters = computed(() => {
   const ready = panels.value.filter(isReady);
@@ -202,6 +214,7 @@ function buildPanel(
 ): ICubePanel {
   const [first, second] = dimensions;
   if (!first) throw new Error("A panel needs a dimension");
+  if (kind === "count") return { id, layout, kind, path: first.path };
   return kind === "chart"
     ? {
         id,
@@ -372,6 +385,7 @@ interface ITarget {
 function selectionsOf(
   panel: ICubePanel
 ): { part: Part; dimension: ICubeDimension; selected: Selected }[] {
+  if (panel.kind === "count") return [];
   if (panel.kind === "chart") {
     return [
       { part: "chart", dimension: panel.dimension, selected: panel.selected },
@@ -448,7 +462,7 @@ const activeFilters = computed(() => {
 function removeFilter(key: string) {
   const target = activeFilters.value.targets.get(key);
   const panel = panels.value.find((entry) => entry.id === target?.panelId);
-  if (!target || !panel) return;
+  if (!target || !panel || panel.kind === "count") return;
   const without = (selected: Selected) =>
     selected.filter((id) => id !== target.id);
   replace(
@@ -469,7 +483,15 @@ function removeFilter(key: string) {
 }
 
 function titleOf(panel: ICubePanel): string {
+  if (panel.kind === "count") {
+    return panel.path.length ? labelOf(panel) : rootLabel.value;
+  }
   return dimensionsOf(panel)[0]?.path.join(" > ") ?? "";
+}
+
+function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
+  const target = countTarget(panel);
+  return target ? props.tableLink(target.tableId, target.schemaId) : "";
 }
 </script>
 
@@ -534,7 +556,7 @@ function titleOf(panel: ICubePanel): string {
       :label="
         root === null
           ? 'Pick a root table to start.'
-          : 'No panels yet. Add a chart or a pivot table to start.'
+          : 'No panels yet. Add a chart, a pivot table or a count tile to start.'
       "
     />
 
@@ -549,20 +571,29 @@ function titleOf(panel: ICubePanel): string {
       >
         <BaseIcon name="drag" :width="16" />
       </span>
-      <Button
-        v-if="panel.kind === 'chart'"
-        type="text"
-        size="small"
-        icon="edit"
-        iconOnly
-        label="Change dimension"
-        @click="openDialog(panel.id)"
-      />
       <CubePanelMenu
         :layout="panel.layout"
         :first="index === 0"
         :last="index === panels.length - 1"
+        :view="
+          panel.kind === 'chart' && isReady(panel) ? panel.view : undefined
+        "
+        :order="
+          panel.kind !== 'count' &&
+          isReady(panel) &&
+          offersOrder(panel, resolve)
+            ? panel.order
+            : undefined
+        "
+        :canChangeDimension="panel.kind === 'chart'"
         @update:layout="replace({ ...panel, layout: $event })"
+        @update:view="
+          panel.kind === 'chart' && replace({ ...panel, view: $event })
+        "
+        @update:order="
+          panel.kind !== 'count' && replace({ ...panel, order: $event })
+        "
+        @changeDimension="openDialog(panel.id)"
         @move="moveBy(panel.id, $event)"
         @remove="remove(panel.id)"
       />
@@ -602,6 +633,19 @@ function titleOf(panel: ICubePanel): string {
               <ReuseActions :panel="panel" :index="index" />
             </template>
           </CubePanel>
+          <CubeCountPanel
+            v-else-if="panel.kind === 'count'"
+            :root="root"
+            :panel="panel"
+            :filter="filters[panel.id]"
+            :query="query"
+            :label="titleOf(panel)"
+            :href="hrefOf(panel)"
+          >
+            <template #actions>
+              <ReuseActions :panel="panel" :index="index" />
+            </template>
+          </CubeCountPanel>
           <CubePivotPanel
             v-else
             :root="root"
@@ -642,6 +686,7 @@ function titleOf(panel: ICubePanel): string {
     <AddPanelDialog
       v-model:visible="dialogVisible"
       :paths="rootPaths"
+      :rootLabel="rootLabel"
       :error="rootError"
       :change="dialogChange"
       @retry="retry"

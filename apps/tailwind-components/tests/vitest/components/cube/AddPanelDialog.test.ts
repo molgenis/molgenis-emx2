@@ -87,7 +87,7 @@ describe("AddPanelDialog", () => {
     expect(dialog().getAttribute("aria-modal")).toBe("true");
     expect(dialog().textContent).toContain("Panel type");
     expect(dialog().textContent).not.toContain("Root table");
-    expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(2);
+    expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(3);
     await choose("Chart");
     expect(dialog().textContent).not.toContain("Root table");
     expect(dialog().querySelector("#cube-panel-root")).toBeNull();
@@ -210,5 +210,50 @@ describe("AddPanelDialog", () => {
     );
     await press("Try again");
     expect(wrapper.emitted("retry")).toHaveLength(1);
+  });
+
+  it("offers a count tile on the root or on a table the dimension paths pass through", async () => {
+    const wrapper = await mountDialog({ rootLabel: "Collections" });
+    await choose("Count tile");
+    await openDimensions();
+    expect(
+      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
+    ).toEqual(["Collections", "Subpopulations"]);
+    await pick("Subpopulations");
+    expect(document.activeElement).toBe(addButton());
+    await press("Add panel");
+    expect(wrapper.emitted("submit")).toEqual([
+      ["count", [{ path: ["subpopulations"] }]],
+    ]);
+  });
+
+  it("adds a count tile on the root with an empty path", async () => {
+    const wrapper = await mountDialog({ rootLabel: "Collections" });
+    await choose("Count tile");
+    await pick("Collections");
+    await press("Add panel");
+    expect(wrapper.emitted("submit")).toEqual([["count", [{ path: [] }]]]);
+  });
+
+  it("offers the root as the only table when no dimension path exists, and still tells a chart there is nothing to pick", async () => {
+    await mountDialog({ rootLabel: "Collections", paths: [] });
+    await choose("Chart");
+    expect(dialog().textContent).toContain("No dimensions to pick here");
+    await choose("Count tile");
+    expect(dialog().textContent).not.toContain("No dimensions to pick here");
+    await openDimensions();
+    expect(
+      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
+    ).toEqual(["Collections"]);
+  });
+
+  it("says table and not dimension for a count tile", async () => {
+    await mountDialog({ rootLabel: "Collections" });
+    await choose("Count tile");
+    expect(dialog().querySelector("section")?.getAttribute("aria-label")).toBe(
+      "Table"
+    );
+    expect(dialog().textContent).toContain("Pick a table");
+    expect(dialog().textContent).not.toContain("dimension");
   });
 });

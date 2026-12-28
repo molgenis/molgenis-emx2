@@ -10,7 +10,7 @@ import fetchGraphql from "../../../../tailwind-components/app/composables/fetchG
 import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
 import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/cube/dimensionNodes";
 import type { CubePageState } from "../../../../tailwind-components/types/cube";
-import { decodeState, encodeState } from "../../util/cube";
+import { cubeTableLink, decodeState, encodeState } from "../../util/cube";
 
 const route = useRoute();
 const router = useRouter();
@@ -44,6 +44,8 @@ const query = (text: string, signal: AbortSignal) =>
   fetchGraphql(schema, text, {}, { signal });
 const loadPaths = (rootTableId: string) =>
   loadDimensionPaths(schema, rootTableId);
+const tableLink = (tableId: string, schemaId?: string) =>
+  cubeTableLink(schema, tableId, schemaId);
 </script>
 
 <template>
@@ -56,6 +58,7 @@ const loadPaths = (rootTableId: string) =>
         :query="query"
         :rootTables="rootTables"
         :loadPaths="loadPaths"
+        :tableLink="tableLink"
       />
     </ClientOnly>
   </Container>

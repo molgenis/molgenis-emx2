@@ -110,8 +110,11 @@ afterEach(() => {
 const sliceNames = (wrapper: VueWrapper) =>
   wrapper.findAll("g.pie-group").map((group) => group.attributes("data-group"));
 
-const barNames = (wrapper: VueWrapper) =>
+const barLabels = (wrapper: VueWrapper) =>
   wrapper.findAll("g.rect-group").map((group) => group.attributes("data-x"));
+
+const barNames = (wrapper: VueWrapper) =>
+  barLabels(wrapper).map((label) => label?.replace(/ \(\d+\)$/, ""));
 
 const buttons = (wrapper: VueWrapper) =>
   wrapper.findAll("button").map((b) => b.text());
@@ -130,6 +133,55 @@ const zoom = async (wrapper: VueWrapper) => {
 };
 
 const countriesPanel = () => chartPanel({ dimension: dimension("countries") });
+
+describe("the header", () => {
+  it("holds the title and the actions slot, with no order control and no view toggle", async () => {
+    const wrapper = mountPanel(statusCube().query, {});
+    await flushPromises();
+    const header = wrapper.get("header");
+    expect([...header.element.children].map((child) => child.tagName)).toEqual([
+      "H3",
+    ]);
+    expect(wrapper.find("[role=listbox], select, [role=option]").exists()).toBe(
+      false
+    );
+    expect(buttons(wrapper)).not.toContain("Show table");
+  });
+});
+
+describe("bar labels", () => {
+  it("show the full label followed by its count in brackets, and never a percentage", async () => {
+    const long = "A very long ontology term ".repeat(6).trim();
+    const cube = fakeCube({
+      total: 100,
+      withValue: 90,
+      field: "countries",
+      groups: [
+        [long, 40],
+        ["Short", 12],
+      ],
+    });
+    const wrapper = mountPanel(
+      cube.query,
+      { panel: countriesPanel() },
+      "countries"
+    );
+    await flushPromises();
+    expect(barLabels(wrapper)).toEqual([
+      `${long} (40)`,
+      "Short (12)",
+      "none (10)",
+    ]);
+    const ticks = wrapper.findAll("g.x-axis g.tick").map((tick) =>
+      tick
+        .findAll("tspan")
+        .map((line) => line.text())
+        .join(" ")
+    );
+    expect(ticks).toEqual([`${long} (40)`, "Short (12)", "none (10)"]);
+    expect(wrapper.find("svg").text()).not.toContain("%");
+  });
+});
 
 describe("total and title", () => {
   it("shows the root total below the title, in either view", async () => {
@@ -214,9 +266,8 @@ describe("chart choice", () => {
     expect(barNames(wrapper)).toHaveLength(11);
     expect(barNames(wrapper).at(-1)).toBe("none");
     expect(sliceNames(wrapper)).toEqual([]);
-    expect(wrapper.text()).toContain(
-      "A record can be in more than one group, so the shares can add up to more than 100%."
-    );
+    expect(wrapper.text()).not.toContain("more than one group");
+    expect(wrapper.text()).not.toContain("100%");
     expect(buttons(wrapper)).not.toContain("Back");
     await button(wrapper, "Show more").trigger("click");
     await flushPromises();
@@ -323,15 +374,6 @@ describe("label order", () => {
     ]);
   });
 
-  it("is chosen from the order control, which offers count and label", async () => {
-    const wrapper = mountPanel(statusCube().query);
-    await flushPromises();
-    const offered = wrapper.findAll("[role=option]");
-    expect(offered.map((o) => o.text())).toEqual(["Count", "Label"]);
-    await offered[1]!.trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([[labelPanel()]]);
-  });
-
   it("reloads in the new order when the order changes on a mounted panel", async () => {
     const cube = statusCube();
     const wrapper = mountPanel(cube.query);
@@ -408,19 +450,21 @@ describe("none on a path through a list", () => {
     });
     mounted.push(wrapper);
     await flushPromises();
-    await wrapper.find('g.rect-group[data-x="none"] rect').trigger("click");
+    await wrapper.find('g.rect-group[data-x^="none ("] rect').trigger("click");
     expect(wrapper.emitted("update:panel")).toBeUndefined();
   });
 });
 
 describe("table view", () => {
-  it("toggles to the table and back", async () => {
+  it("has no toggle of its own: the view comes from the panel and is set in the panel menu", async () => {
     const wrapper = mountPanel(statusCube().query);
     await flushPromises();
-    await button(wrapper, "Show table").trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [chartPanel({ view: "table" })],
-    ]);
+    expect(buttons(wrapper)).not.toContain("Show table");
+    expect(wrapper.find("table").exists()).toBe(false);
+    await wrapper.setProps({ panel: chartPanel({ view: "table" }) });
+    await flushPromises();
+    expect(buttons(wrapper)).not.toContain("Show chart");
+    expect(wrapper.find("table").exists()).toBe(true);
   });
 
   it("lists the same groups, counts and shares of the total instead of the chart", async () => {
@@ -438,8 +482,6 @@ describe("table view", () => {
       ["none", "10", "10.0%"],
     ]);
     expect(wrapper.find(".chart").exists()).toBe(false);
-    await button(wrapper, "Show chart").trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([[chartPanel()]]);
   });
 
   it("on a rest page the share follows the rest it came from", async () => {
@@ -477,7 +519,9 @@ describe("selection", () => {
     const panel = countriesPanel();
     const wrapper = mountPanel(countriesCube().query, { panel }, "countries");
     await flushPromises();
-    await wrapper.find('g.rect-group[data-x="Land 2"] rect').trigger("click");
+    await wrapper
+      .find('g.rect-group[data-x="Land 2 (30)"] rect')
+      .trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [{ ...panel, selected: ["Land 2"] }],
     ]);
@@ -513,7 +557,10 @@ describe("selection", () => {
     const fills = Object.fromEntries(
       wrapper
         .findAll("g.rect-group")
-        .map((g) => [g.attributes("data-x"), g.find("rect").attributes("fill")])
+        .map((g) => [
+          g.attributes("data-x")?.replace(/ \(\d+\)$/, ""),
+          g.find("rect").attributes("fill"),
+        ])
     );
     expect(fills["Land 2"]).not.toBe(mutedColor);
     expect(fills["Land 1"]).toBe(mutedColor);
@@ -734,7 +781,7 @@ describe("dates", () => {
     expect(buttons(wrapper)).not.toContain("Show more");
     expect(buttons(wrapper)).not.toContain("Back");
     expect(cube.sent.some((text) => text.includes("limit"))).toBe(false);
-    await wrapper.find('g.rect-group[data-x="2002"] rect').trigger("click");
+    await wrapper.find('g.rect-group[data-x^="2002 ("] rect').trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [{ ...datePanel, selected: ["2002-01-01,2003-01-01"] }],
     ]);
