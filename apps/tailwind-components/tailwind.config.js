@@ -335,6 +335,7 @@ module.exports = {
         "link-inverted": "var(--text-color-link-inverted)",
         "table-column-header": "var(--text-color-table-column-header)",
         "table-row": "var(--text-color-table-row)",
+        tab: "var(--text-color-tab)",
         "form-header": "var(--text-color-form-header)",
 
         input: "var(--text-color-input)",

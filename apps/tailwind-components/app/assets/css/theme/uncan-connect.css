@@ -90,6 +90,7 @@
   --text-color-button-tertiary: var(--uncan-fg);
   --text-color-button-tertiary-hover: var(--uncan-fg);
   --text-color-button-outline: var(--uncan-bg);
+  --text-color-tab: var(--text-color-button-outline);
   --text-color-button-outline-hover: var(--uncan-bg-alt);
   --text-color-button-disabled: var(--uncan-neutral);
   --text-color-button-disabled-hover: var(--uncan-neutral);

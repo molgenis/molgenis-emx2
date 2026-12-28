@@ -44,6 +44,7 @@
   --text-color-link-inverted: var(--color-white);
   --text-color-button-primary: var(--color-white);
   --text-color-button-primary-hover: var(--color-black);
+  --text-color-tab: var(--text-color-button-outline);
   --text-color-button-text: var(--color-white);
   --text-color-title: var(--color-white);
   --text-color-title-contrast: var(--color-black);

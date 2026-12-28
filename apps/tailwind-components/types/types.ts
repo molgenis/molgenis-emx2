@@ -97,6 +97,7 @@ export type ButtonType =
   | "text"
   | "outline"
   | "filterWell"
+  | "tab"
   | "inline";
 
 export type ButtonSize = "tiny" | "small" | "medium" | "large";
