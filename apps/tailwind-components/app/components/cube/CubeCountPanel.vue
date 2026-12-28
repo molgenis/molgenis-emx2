@@ -7,6 +7,7 @@ import {
   type ICubeLogEntry,
 } from "../../composables/useCubeLoad";
 import { readCount } from "../../utils/cube/count";
+import type { ExplorerLink } from "../../utils/cube/explorer";
 import type { CubeFilter } from "../../utils/cube/filter";
 import { buildCountQuery } from "../../utils/cube/query";
 import Button from "../Button.vue";
@@ -21,6 +22,7 @@ interface ICubeCountPanel {
   query: CubeQuery;
   label: string;
   href: string;
+  explorer?: ExplorerLink;
 }
 
 const props = defineProps<ICubeCountPanel>();
@@ -29,8 +31,35 @@ const emit = defineEmits<{
   log: [entries: ICubeLogEntry[]];
 }>();
 
-const { data, error, loading, log, run } = useCubeLoad<number>(
-  () => props.query
+const { data, error, loading, log, run } = useCubeLoad<{
+  count: number;
+  explorerHolds: boolean;
+}>(() => props.query);
+
+const onRoot = computed(() => props.panel.path.length === 0);
+
+const selectionApplied = computed(
+  () => props.explorer?.kind === "filtered" && data.value?.explorerHolds
+);
+
+const selectionDropped = computed(
+  () =>
+    onRoot.value &&
+    props.explorer !== undefined &&
+    props.explorer.kind !== "all" &&
+    !selectionApplied.value
+);
+
+const target = computed(() =>
+  props.explorer?.kind === "filtered" && selectionApplied.value
+    ? `${props.href}?${new URLSearchParams(props.explorer.params)}`
+    : props.href
+);
+
+const linkText = computed(() =>
+  selectionDropped.value
+    ? "Open all rows in the table explorer, the selection is not applied"
+    : `Open ${props.label} in the table explorer`
 );
 
 watch(log, () => emit("log", log.value), { immediate: true });
@@ -41,15 +70,35 @@ const tileId = computed(() =>
 
 function load() {
   return run(async (ask) => {
+    const { explorer, root, panel, filter } = props;
+    const withChildren =
+      explorer?.kind === "filtered" && panel.path.length === 0
+        ? explorer.withChildren
+        : undefined;
     const responses = await ask({
-      count: buildCountQuery(props.root, props.panel.path, props.filter),
+      count: buildCountQuery(root, panel.path, filter),
+      ...(withChildren && {
+        inclusive: buildCountQuery(root, panel.path, withChildren),
+      }),
     });
-    return readCount(responses.count, props.root, props.panel.path);
+    const count = readCount(responses.count, root, panel.path);
+    return {
+      count,
+      explorerHolds:
+        withChildren !== undefined &&
+        readCount(responses.inclusive, root, panel.path) === count,
+    };
   });
 }
 
 watch(
-  () => JSON.stringify([props.filter, props.root, props.panel.path]),
+  () =>
+    JSON.stringify([
+      props.filter,
+      props.root,
+      props.panel.path,
+      props.explorer,
+    ]),
   load,
   {
     immediate: true,
@@ -77,15 +126,13 @@ watch(
       </div>
       <NuxtLink
         v-else-if="data !== null"
-        :to="href"
+        :to="target"
         class="flex flex-1 flex-col items-center justify-center gap-1 rounded-3px hover:bg-hover"
       >
         <span class="text-heading-7xl font-bold text-title-contrast">{{
-          data
+          data.count
         }}</span>
-        <span class="text-link underline"
-          >Open {{ label }} in the table explorer</span
-        >
+        <span class="text-link underline">{{ linkText }}</span>
       </NuxtLink>
       <p v-else role="status">Loading</p>
     </div>

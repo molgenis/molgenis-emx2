@@ -1004,6 +1004,40 @@ describe("count tiles", () => {
     expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
   });
 
+  it("links a root tile to the explorer with the selection, and says all rows where the URL cannot hold it", async () => {
+    const wrapper = mountPage([
+      chart({ selected: ["Active", "Planned"] }),
+      count({ id: "root", path: [] }),
+      count({ id: "linked", path: ["subpopulations"] }),
+    ]);
+    await settle();
+    const hrefOf = (id: string) => {
+      const link = wrapper.get(`[data-panel-id="${id}"] a`);
+      const url = new URL(link.attributes("href")!, "http://x");
+      return [
+        url.pathname,
+        Object.fromEntries(url.searchParams),
+        link.text(),
+      ] as const;
+    };
+    const [path, params] = hrefOf("root");
+    expect(path).toBe("/demo/Collections");
+    expect(params).toEqual({ status: "Active|Planned" });
+    expect(hrefOf("linked")[0]).toMatch(/\/Subpopulations$/);
+    expect(hrefOf("linked")[1]).toEqual({});
+
+    await wrapper.setProps({
+      modelValue: {
+        root: "Collections",
+        panels: [chart({ selected: [null] }), count({ id: "root", path: [] })],
+      },
+    });
+    await settle();
+    const [, noParams, text] = hrefOf("root");
+    expect(noParams).toEqual({});
+    expect(text).toContain("all rows");
+  });
+
   it("says so when its table cannot be reached, and still offers its settings to remove it", async () => {
     const wrapper = mountPage([count({ path: ["nothing"] })]);
     await settle();

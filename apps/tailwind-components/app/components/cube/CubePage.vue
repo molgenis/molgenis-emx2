@@ -23,6 +23,7 @@ import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import ActiveFilterBar from "./ActiveFilterBar.vue";
 import CubeCountPanel from "./CubeCountPanel.vue";
 import CubePanel from "./CubePanel.vue";
+import { explorerLink } from "../../utils/cube/explorer";
 import PanelSettingsDialog, { type IGridSpec } from "./PanelSettingsDialog.vue";
 import BaseIcon from "../BaseIcon.vue";
 import CubePivotPanel from "./CubePivotPanel.vue";
@@ -168,6 +169,10 @@ const filters = computed(() => {
     ready.map((panel) => [panel.id, buildRootFilter(ready, panel.id, resolve)])
   );
 });
+
+const explorer = computed(() =>
+  explorerLink(panels.value.filter(isReady), resolve)
+);
 
 function labelOf({ path }: ICubeDimension): string {
   const known = rootPaths.value ?? [];
@@ -608,6 +613,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
             :query="query"
             :label="titleOf(panel)"
             :href="hrefOf(panel)"
+            :explorer="explorer"
           >
             <template #actions>
               <ReuseActions :panel="panel" :index="index" />

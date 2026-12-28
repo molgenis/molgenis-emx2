@@ -127,3 +127,81 @@ describe("CubeCountPanel", () => {
     expect(wrapper.get("a").text()).toContain("3");
   });
 });
+
+describe("CubeCountPanel link to the explorer", () => {
+  const filtered = {
+    kind: "filtered",
+    params: { design: "Longitudinal", countries: "Netherlands|Belgium" },
+    withChildren: {
+      design: { _match_any_including_children: ["Longitudinal"] },
+    },
+  };
+  const counts = (exact: number, withChildren: number): QueryFn =>
+    vi.fn<QueryFn>(async (text) => ({
+      Collections_cube: [
+        {
+          _count: text.includes("_match_any_including_children")
+            ? withChildren
+            : exact,
+        },
+      ],
+    }));
+  const rootTile = (query: QueryFn, explorer: unknown) =>
+    mountTile(query, {
+      panel: panel([]),
+      label: "Collections",
+      href: "/catalogue-demo/Collections",
+      filter: { design: { name: { equals: "Longitudinal" } } },
+      explorer,
+    });
+
+  it("links the selection when the count with children equals the exact count", async () => {
+    const query = counts(39, 39);
+    const wrapper = rootTile(query, filtered);
+    await settle();
+    const link = wrapper.get("a");
+    const url = new URL(link.attributes("href")!, "http://x");
+    expect(url.pathname).toBe("/catalogue-demo/Collections");
+    expect(Object.fromEntries(url.searchParams)).toEqual(filtered.params);
+    expect(link.text()).toContain("39");
+    expect(link.text()).not.toContain("all rows");
+  });
+
+  it("links all rows and says so when a selected term has children that change the count", async () => {
+    const wrapper = rootTile(counts(39, 45), filtered);
+    await settle();
+    const link = wrapper.get("a");
+    expect(link.attributes("href")).toBe("/catalogue-demo/Collections");
+    expect(link.text()).toContain("all rows");
+  });
+
+  it.each([
+    [
+      "a selection the explorer URL cannot hold",
+      { kind: "inexpressible" },
+      true,
+    ],
+    ["no selection", { kind: "all" }, false],
+  ])(
+    "links all rows for %s, and only claims it when there is a selection",
+    async (_, explorer, claims) => {
+      const query = counts(39, 39);
+      const wrapper = rootTile(query, explorer);
+      await settle();
+      expect(query).toHaveBeenCalledTimes(1);
+      const link = wrapper.get("a");
+      expect(link.attributes("href")).toBe("/catalogue-demo/Collections");
+      expect(link.text().includes("all rows")).toBe(claims);
+    }
+  );
+
+  it("does not link a selection from a tile on a linked table", async () => {
+    const query = counts(39, 39);
+    const wrapper = mountTile(query, { explorer: filtered });
+    await settle();
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(wrapper.get("a").attributes("href")).toBe(
+      "/catalogue-demo/Subpopulations"
+    );
+  });
+});
