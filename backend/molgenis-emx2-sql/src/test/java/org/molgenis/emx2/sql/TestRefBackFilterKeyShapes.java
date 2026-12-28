@@ -21,10 +21,12 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
+import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Schema;
 
 class TestRefBackFilterKeyShapes {
@@ -36,7 +38,7 @@ class TestRefBackFilterKeyShapes {
 
   private static Schema schema;
 
-  /** table, refback, key of the only linking row, filter that finds this row, names it links to */
+  /** table, refback, key of a linking row, filter that finds this row, names it links to */
   static Stream<Arguments> shapes() {
     return Stream.of(
         arguments(PERSONS, "card", "a", f("person", EQUALS, "a"), List.of("a")),
@@ -62,6 +64,15 @@ class TestRefBackFilterKeyShapes {
             row("resource", "r1", "id", "x"),
             f("id", EQUALS, "x"),
             List.of("a", "b")));
+  }
+
+  /** table, refback, keys of two linking rows that share only their link to a */
+  static Stream<Arguments> twoLinkingRows() {
+    return Stream.of(
+        arguments(PERSONS, "teams", row("code", "x", "nr", "1"), row("code", "y", "nr", "2")),
+        arguments(SAMPLES, "boxes", "x", "y"),
+        arguments(
+            SAMPLES, "racks", row("resource", "r1", "id", "x"), row("resource", "r1", "id", "y")));
   }
 
   @BeforeAll
@@ -94,6 +105,7 @@ class TestRefBackFilterKeyShapes {
             resource,
             id,
             column("samples").setType(REF_ARRAY).setRefTable(SAMPLES).setRefLink("resource")));
+    schema.getTable("Resources").getMetadata().add(refBack("samples", SAMPLES, "resource"));
     schema
         .getTable(PERSONS)
         .getMetadata()
@@ -115,7 +127,11 @@ class TestRefBackFilterKeyShapes {
     schema.getTable("Cards").insert(row("person", "a"));
     schema.getTable("Orders").insert(row("id", "x", "person", "a"));
     schema.getTable("Groups").insert(row("id", "x", "members", "a,b"));
-    schema.getTable("Teams").insert(row("code", "x", "nr", "1", "members", "a,b"));
+    schema
+        .getTable("Teams")
+        .insert(
+            row("code", "x", "nr", "1", "members", "a,b"),
+            row("code", "y", "nr", "2", "members", "a"));
     schema.getTable("Resources").insert(row("resource", "r1"));
     schema
         .getTable(SAMPLES)
@@ -126,9 +142,15 @@ class TestRefBackFilterKeyShapes {
     schema.getTable("Notes").insert(row("id", "x", "sample.resource", "r1", "sample.name", "a"));
     schema
         .getTable("Boxes")
-        .insert(row("id", "x", "samples.resource", "r1,r1", "samples.name", "a,b"));
+        .insert(
+            row("id", "x", "samples.resource", "r1,r1", "samples.name", "a,b"),
+            row("id", "y", "samples.resource", "r1", "samples.name", "a"));
     schema.getTable("Labels").insert(row("id", "x", "resource", "r1", "sample", "a"));
-    schema.getTable("Racks").insert(row("id", "x", "resource", "r1", "samples", "a,b"));
+    schema
+        .getTable("Racks")
+        .insert(
+            row("id", "x", "resource", "r1", "samples", "a,b"),
+            row("id", "y", "resource", "r1", "samples", "a"));
   }
 
   @ParameterizedTest(name = "{0}.{1}")
@@ -167,6 +189,27 @@ class TestRefBackFilterKeyShapes {
   void nestedFilterReturnsLinkedRows(
       String table, String refBack, Object key, Filter nested, List<String> linked) {
     assertEquals(json(table, linked), namesWhere(table, f(refBack, nested)));
+  }
+
+  @ParameterizedTest(name = "{0}.{1}")
+  @MethodSource("twoLinkingRows")
+  void matchAllWithTwoValuesReturnsRowsLinkedToBoth(
+      String table, String refBack, Object key, Object otherKey) {
+    assertEquals(
+        json(table, List.of("a")), namesWhere(table, f(refBack, MATCH_ALL, key, otherKey)));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = Operator.class,
+      names = {"EQUALS", "MATCH_ALL"})
+  void filterOnNestedFieldReturnsLinkedRows(Operator operator) {
+    assertEquals(
+        "{\"Resources\": [{\"samples\": [{\"name\": \"a\"}, {\"name\": \"b\"}]}]}",
+        schema
+            .query("Resources")
+            .select(s("samples", s(NAME)).where(f("boxes", operator, "x")))
+            .retrieveJSON());
   }
 
   private static Column refBack(String name, String refTable, String refBack) {
