@@ -68,6 +68,8 @@ The same number of matching rows is reported differently per role in `Pet_agg { 
 
 Notes:
 
+* The [Lens API](use_lens.md#roles-and-privacy) counts with cubes, so the rules of a cube apply to it. For a role
+  below **count**, it leaves out the counts per value when 10 patients or fewer match.
 * A query field that your role does not allow is left out of the GraphQL schema, so asking for it
   returns a validation error rather than an empty result.
 * A custom role that has been granted **select** on a table gets the same access as **viewer** on

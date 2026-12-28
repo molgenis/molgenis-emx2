@@ -1,0 +1,67 @@
+patient:
+  table: Individuals
+  filters:
+    gender:
+      path: gender at birth
+      values:
+        male: assigned male at birth
+        female: assigned female at birth
+        other: [assigned diverse at birth, assigned intersex at birth, assigned indeterminate at birth, assigned nonbinary at birth, assigned third gender at birth, assigned other at birth]
+        sex_uncharted: [assigned unspecified at birth, null]
+    diagnosis: { path: processes.diseases.clinical diagnosis.code }
+    diagnosis_age_donor: { path: processes.diseases.age at diagnosis }
+    date_of_diagnosis: { path: processes.diseases.date of diagnosis }
+    donor_age: { path: date of birth, type: age }
+    genomic_position:
+      path: analyses.variant interpretations.variant
+      type: position
+      columns:
+        build: genomic assembly id
+        chromosome: chromosome
+        start: start position
+        stop: stop position
+        ref: reference allele
+        alt: alternate allele
+  stratifiers:
+    gender: { path: gender at birth }
+    diagnosis: { path: processes.diseases.clinical diagnosis.code }
+    age_at_diagnosis: { path: processes.diseases.age at diagnosis, groupSize: 10 }
+
+specimen:
+  table: Samples
+  patient: individuals
+  filters:
+    sample_kind:
+      path: sample type
+      values:
+        blood-serum: Serum
+        blood-plasma: Plasma
+        whole-blood: [Peripheral Blood, Blood Sample, EDTA Blood]
+        buffy-coat: Buffy Coat
+        peripheral-blood-cells-vital: Peripheral Blood Mononuclear Cells
+        bone-marrow: [Whole Bone Marrow, Bone Marrow Sample, Bone Marrow Aspirate]
+        tissue-frozen: [Tissue (Frozen), Frozen Tissue]
+        tissue-ffpe: [Tissue (FFPE), Formalin-Fixed Paraffin-Embedded Tissue Sample, Paraffin Embedded Tissue]
+        tissue-other: [Fresh Tissue, Solid Tissue Specimen]
+        urine: Urine
+        saliva: [Saliva, Saliva Sample]
+        stool-faeces: Faeces
+        ascites: Ascites Fluid Sample
+        csf-liquor: Cerebrospinal Fluid Supernatant
+        swab: [Swabbed Material, Nasopharyngeal Swab Specimen]
+        dna: [DNA, Blood DNA]
+        rna: [RNA, Total RNA]
+    sampling_date: { path: date of collection }
+    storage_temperature:
+      path: storage conditions
+      values:
+        temperatureRoom: ambient (15 to 25°C)
+        temperature2to10: cold (3 to 10°C)
+        four_degrees: 4 Degrees Celsius (fridge)
+        temperature-18to-35: frozen (-18 to -35°C)
+        temperature-60to-85: "ultra frozen ( -60 to -85°C)"
+        temperatureLN: [Cryotube 1–2mL LN, Plastic cryo straw LN, Bag LN]
+        temperatureOther: Other
+        storage_temperature_uncharted: [Unknown, null]
+  stratifiers:
+    sample_kind: { path: sample type }

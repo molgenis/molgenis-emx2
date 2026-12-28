@@ -1,0 +1,9 @@
+id,individuals,sample type,sample availability,date of collection,storage conditions,included in resources,data source,date created at source
+SAMP-BB-000001,Case1C,Serum,Available,2021-04-21,frozen (-18 to -35°C),EGAD00001008392,EGAS00001005702,2021-10-22
+SAMP-BB-000002,"Case6M,Case6C",Plasma,Available,2021-04-21,ultra frozen ( -60 to -85°C),EGAD00001008392,EGAS00001005702,2021-10-22
+SAMP-BB-000003,Case5C,Tissue (FFPE),Available,2021-05-04,ambient (15 to 25°C),EGAD00001008392,EGAS00001005702,2021-10-22
+SAMP-BB-000004,Case5C,Serum,Available,2021-05-04,Cryotube 1–2mL LN,EGAD00001008392,EGAS00001005702,2021-10-22
+SAMP-BB-000005,Ind005,Urine,Available,2024-03-15,cold (3 to 10°C),EMX2 API,EMX2 API,2025-01-01
+SAMP-BB-000006,MinIndNoRefs003,Peripheral Blood,Available,2025-01-01,Other,EMX2 API,EMX2 API,2025-01-01
+SAMP-BB-000007,MinInd004,Saliva,Available,2025-01-01,4 Degrees Celsius (fridge),EMX2 API,EMX2 API,2025-01-01
+SAMP-BB-000008,Ind002,EDTA Blood,Available,2025-01-01,Unknown,EMX2 API,EMX2 API,2025-01-01

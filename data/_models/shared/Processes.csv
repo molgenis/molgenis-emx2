@@ -1,4 +1,4 @@
-tableName,tableExtends,columnName,columnType,label,computed,key,required,refSchema,refTable,refLink,refBack,refLabel,validation,defaultValue,semantics,description,profiles,visible
+tableName,tableExtends,columnName,columnType,label,computed,key,required,refSchema,refTable,refLink,refBack,refLabel,validation,defaultValue,semantics,description,profiles,visible,groupBreaks
 Processes,,,,,,,,,,,,,,,obo:NCIT_C29862,"An event (e.g., an experiment, a clinical observation) that belongs to an individual","Patient registry, FAIR Genomes",
 Processes,Experiment identifiers,,,,,,,Staging area ids,,,,,,,obo:NCIT_C29862,"An event (e.g., an experiment, a clinical observation) that belongs to an individual",Patient registry staging,
 Processes,,General Information,heading,,,,,,,,,,,,,,"Patient registry, Patient registry staging, FAIR Genomes",
@@ -172,7 +172,8 @@ Disease history,,molecular diagnosis,ontology,,,,,CatalogueOntologies,Molecular 
 Disease history,,age group at onset,ontology,,,,,CatalogueOntologies,Age groups at onset,,,,,,"efo:EFO_0004847,obo:NCIT_C20587","A categorical value that groups this individual's age of onset into groups (e.g., ""Adult"", ""18-24 years"", etc.)","Patient registry, FAIR Genomes",
 Disease history,,age at onset,period,,,,,,,,,,,,efo:EFO_0004847,"The age at which manifestations of the disease first appeared (e.g., ""P32Y6M1D"")","Patient registry, FAIR Genomes",
 Disease history,,age group at diagnosis,ontology,,,,,CatalogueOntologies,Age groups,,,,,,"efo:EFO_0004918,obo:NCIT_C20587","A categorical value that groups this individual's age at diagnosis into groups (e.g., ""Adult"", ""18-24 years"", etc.)","Patient registry, FAIR Genomes",
-Disease history,,age at diagnosis,period,,,,,,,,,,,,efo:EFO_0004918,"The age at which the diagnosis was made (e.g., ""P32Y6M1D"")","Patient registry, FAIR Genomes",
+Disease history,,age at diagnosis,period,,,,,,,,,,,,efo:EFO_0004918,"The age at which the diagnosis was made (e.g., ""P32Y6M1D"")","Patient registry, FAIR Genomes",,"P10Y,P20Y,P30Y,P40Y,P50Y,P60Y,P70Y,P80Y,P90Y,P100Y,P110Y,P120Y"
+Disease history,,date of diagnosis,date,,,,,,,,,,,,,The date on which this disease was diagnosed,"Patient registry, FAIR Genomes",
 Disease history,,has family history,bool,,,,,,,,,,,,obo:HP_0032316,An indication if the diagnosis is present in one or more family members or other relatives,Patient registry,
 Disease history,,disease severity,ontology,,,,,CatalogueOntologies,Severity,,,,,,obo:HP_0012824,"A value that describes the intensity of the disease (e.g., ""Profound"")","Patient registry, FAIR Genomes",
 Disease history,,disease stage,ontology,,,,,CatalogueOntologies,Disease stage,,,,,,obo:OBI_0000278,"A part of an occurrence of a disease process which is associated with position in the normal progression of the disease (e.g., ""acute onset"")","Patient registry, FAIR Genomes",

@@ -1,9 +1,14 @@
-part of clinical observation,clinical diagnosis,age group at onset,age at onset,age group at diagnosis,age at diagnosis,has family history,disease severity,disease stage
-Case1C,Central core disease,,,,P8Y3M26D,,,
-Case1C,Congenital myopathy,,,,P8Y3M26D,,,
-Case5C,Hereditary breast and ovarian cancer syndrome,,,,P39Y4M28D,TRUE,,
-Case5M,Hereditary breast and ovarian cancer syndrome,,,,,TRUE,,
-Case6C,Congenital myopathy,,,,P2Y3M22D,,,
-Ind001_clin_obs_01,Spinocerebellar ataxia type 34,Young adult onset,P32Y6M1D,Adult (18+ years),P20Y3M2D,FALSE,Profound,acute onset
-Ind001_clin_obs_02,Edinburgh malformation syndrome,Childhood onset,P2Y8M,Child (2-12 years),P2Y1M,TRUE,Severe,progression stage
-Ind002_clin_obs_01,Jalili syndrome,Late onset,P89Y,Adult (18+ years),P58Y,TRUE,Mild,relapse
+part of clinical observation,clinical diagnosis,age group at onset,age at onset,age group at diagnosis,age at diagnosis,has family history,disease severity,disease stage,date of diagnosis
+Case1C,Central core disease,,,,P8Y3M26D,,,,2021-04-21
+Case1C,Congenital myopathy,,,,P8Y3M26D,,,,2021-04-21
+Case5C,Hereditary breast and ovarian cancer syndrome,,,,P39Y4M28D,TRUE,,,2021-04-21
+Case5M,Hereditary breast and ovarian cancer syndrome,,,,,TRUE,,,
+Case6C,Congenital myopathy,,,,P2Y3M22D,,,,2021-04-21
+Ind001_clin_obs_01,Spinocerebellar ataxia type 34,Young adult onset,P32Y6M1D,Adult (18+ years),P20Y3M2D,FALSE,Profound,acute onset,2013-10-03
+Ind001_clin_obs_02,Edinburgh malformation syndrome,Childhood onset,P2Y8M,Child (2-12 years),P2Y1M,TRUE,Severe,progression stage,1995-08-01
+Ind002_clin_obs_01,Jalili syndrome,Late onset,P89Y,Adult (18+ years),P58Y,TRUE,Mild,relapse,
+Case1C,"G71.9 Primary disorder of muscle, unspecified",,,,P8Y3M26D,,,,2021-04-21
+Case6C,"G71.9 Primary disorder of muscle, unspecified",,,,P2Y3M22D,,,,2021-04-21
+Case5C,"C50.9 Malignant neoplasm of breast - Breast, unspecified",,,,P39Y4M28D,,,,2021-04-21
+Case2C,"H35.9 Retinal disorder, unspecified",,,,,,,,2021-04-21
+Ind005_clin_obs_01,"Q81.9 Epidermolysis bullosa, unspecified",,,,,,,,2024-03-15
