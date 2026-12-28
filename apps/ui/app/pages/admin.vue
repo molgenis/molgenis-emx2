@@ -2,11 +2,10 @@
 import { definePageMeta } from "#imports";
 import { useRoute } from "nuxt/app";
 import { computed } from "vue";
-import Button from "../../../tailwind-components/app/components/Button.vue";
-import ButtonBar from "../../../tailwind-components/app/components/ButtonBar.vue";
 import Container from "../../../tailwind-components/app/components/Container.vue";
 import ContentBlock from "../../../tailwind-components/app/components/content/ContentBlock.vue";
 import PageHeader from "../../../tailwind-components/app/components/PageHeader.vue";
+import Tab from "../../../tailwind-components/app/components/Tab.vue";
 import Users from "./admin/users.vue";
 
 const ADMIN_SECTIONS = [
@@ -49,35 +48,42 @@ const activeSection = computed(
 <template>
   <Container>
     <PageHeader title="Admin Tools" />
-    <nav aria-label="Admin sections" class="mb-3">
-      <ButtonBar>
-        <NuxtLink
-          v-for="section in ADMIN_SECTIONS"
-          :key="section.id"
-          :to="section.to"
-          custom
-          v-slot="{ href, navigate }"
-        >
-          <Button
-            :id="`admin-section-${section.id}`"
-            :href="href ?? undefined"
-            :type="activeSection.id === section.id ? 'primary' : 'outline'"
-            size="small"
-            :aria-current="activeSection.id === section.id ? 'page' : undefined"
-            @click="navigate"
-          >
-            {{ section.label }}
-          </Button>
-        </NuxtLink>
-      </ButtonBar>
-    </nav>
-    <ContentBlock
-      class="w-full"
-      :title="activeSection.title"
-      :description="activeSection.description"
+    <div
+      class="flex mb-3 overflow-x-auto"
+      role="tablist"
+      aria-label="Admin sections"
     >
-      <Users v-if="activeSection.id === 'users'" />
-      <NuxtPage v-else />
-    </ContentBlock>
+      <NuxtLink
+        v-for="section in ADMIN_SECTIONS"
+        :key="section.id"
+        :to="section.to"
+        custom
+        v-slot="{ href, navigate }"
+      >
+        <Tab
+          :id="`admin-section-${section.id}`"
+          :href="href ?? undefined"
+          :active="activeSection.id === section.id"
+          aria-controls="admin-section-panel"
+          @click="navigate"
+        >
+          {{ section.label }}
+        </Tab>
+      </NuxtLink>
+    </div>
+    <div
+      id="admin-section-panel"
+      role="tabpanel"
+      :aria-labelledby="`admin-section-${activeSection.id}`"
+    >
+      <ContentBlock
+        class="w-full"
+        :title="activeSection.title"
+        :description="activeSection.description"
+      >
+        <Users v-if="activeSection.id === 'users'" />
+        <NuxtPage v-else />
+      </ContentBlock>
+    </div>
   </Container>
 </template>

@@ -32,3 +32,29 @@ test("test admin page is shown after login and page refresh", async ({
     "Admin Tools"
   );
 });
+
+test("admin sections can be switched by mouse and keyboard", async ({
+  page,
+}) => {
+  await page.goto(`${route}admin`);
+  const tablist = page.getByRole("tablist", { name: "Admin sections" });
+  const users = tablist.getByRole("tab", { name: "Users" });
+  const roles = tablist.getByRole("tab", { name: "Roles" });
+  const settings = tablist.getByRole("tab", { name: "Settings" });
+  await expect(users).toHaveAttribute("aria-selected", "true");
+
+  await roles.click();
+  await expect(page).toHaveURL(/\/admin\/roles$/);
+  await expect(roles).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "Roles" })).toContainText(
+    "Role management"
+  );
+
+  await roles.press("ArrowRight");
+  await expect(page).toHaveURL(/\/admin\/settings$/);
+  await expect(settings).toBeFocused();
+  await expect(settings).toHaveAttribute("aria-selected", "true");
+
+  await page.goBack();
+  await expect(roles).toHaveAttribute("aria-selected", "true");
+});
