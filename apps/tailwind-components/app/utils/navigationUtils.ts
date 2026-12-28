@@ -6,8 +6,10 @@ import type { nonEmptyColumnValue } from "../../../metadata-utils/src/types";
 export function keySlug(
   keyObject: Record<string, nonEmptyColumnValue> | nonEmptyColumnValue
 ): string {
-  return Object.values(keyObject).reduce((acc: string, val) => {
-    const joiner = acc.length === 0 ? "" : "-";
-    return (acc += joiner + (typeof val === "string" ? val : keySlug(val)));
-  }, "");
+  if (typeof keyObject !== "object") {
+    return String(keyObject);
+  }
+  return Object.values(keyObject)
+    .map((value) => keySlug(value as nonEmptyColumnValue))
+    .join("-");
 }
