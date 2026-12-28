@@ -31,6 +31,7 @@ import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import { countTitle } from "../../utils/cube/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
+import InputCheckbox from "../input/Checkbox.vue";
 import Message from "../Message.vue";
 import Table from "../Table.vue";
 import TableCell from "../TableCell.vue";
@@ -208,10 +209,6 @@ function page(step: number) {
   offset.value = Math.max(0, offset.value + step);
 }
 
-const selectedLabels = computed(() =>
-  groups.value.filter(isSelected).map((group) => group.label)
-);
-
 const pieData = computed<Record<string, number>>(() =>
   Object.fromEntries(groups.value.map((group) => [group.key, group.count]))
 );
@@ -265,10 +262,7 @@ function share(group: IAxisGroup): string {
     :aria-busy="loading"
   >
     <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 shrink-0">
-      <h3
-        class="text-record-heading font-bold min-w-32 flex-1 truncate"
-        :title="title"
-      >
+      <h3 class="text-record-heading font-bold min-w-32 flex-1 break-words">
         {{ title }}
       </h3>
       <slot name="actions" />
@@ -290,9 +284,6 @@ function share(group: IAxisGroup): string {
         <p v-if="data.axis.whole !== null" class="mb-2">
           Within the other {{ data.axis.whole }} of {{ data.total }}
         </p>
-        <p v-if="selectedLabels.length" class="mb-2">
-          Selected: {{ selectedLabels.join(", ") }}
-        </p>
 
         <Table v-if="panel.view === 'table'">
           <template #head>
@@ -306,15 +297,22 @@ function share(group: IAxisGroup): string {
             <TableRow v-for="group in groups" :key="group.key" disabled>
               <TableCell>
                 <Button
-                  v-if="group.kind === 'rest' || canSelect(group)"
+                  v-if="group.kind === 'rest'"
                   type="text"
                   size="tiny"
                   :label="group.label"
-                  :aria-pressed="
-                    group.kind === 'rest' ? undefined : isSelected(group)
-                  "
                   @click="pick(group.key)"
                 />
+                <label
+                  v-else-if="canSelect(group)"
+                  class="flex items-center gap-2 font-normal text-table-row hover:cursor-pointer"
+                >
+                  <InputCheckbox
+                    :modelValue="isSelected(group)"
+                    @update:modelValue="pick(group.key)"
+                  />
+                  {{ group.label }}
+                </label>
                 <span v-else class="font-normal text-table-row">
                   {{ group.label }}
                   <span v-if="hintOf(group)" class="block text-sm">{{

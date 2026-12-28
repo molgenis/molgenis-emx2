@@ -437,6 +437,7 @@ describe("none on a path through a list", () => {
       .find((tr) => tr.find("td").text().startsWith("none"))!;
     expect(row.findAll("td")[1]!.text()).toBe("30");
     expect(row.find("button").exists()).toBe(false);
+    expect(row.find("input").exists()).toBe(false);
     expect(row.find("td").text()).toMatch(/Cannot be selected/);
   });
 
@@ -529,7 +530,7 @@ describe("selection", () => {
     ]);
   });
 
-  it("highlights the selection: every slice keeps its own colour, the unselected ones at 40% alpha, and the text names it", async () => {
+  it("highlights the selection: every slice keeps its own colour, the unselected ones at 40% alpha, and no Selected line", async () => {
     const wrapper = mountPanel(statusCube().query, {
       panel: chartPanel({ selected: ["Status 2"] }),
     });
@@ -546,7 +547,15 @@ describe("selection", () => {
     const others = Object.entries(fills).filter(([key]) => key !== "Status 2");
     others.forEach(([, fill]) => expect(fill).toMatch(/^#[0-9a-f]{6}66$/i));
     expect(new Set(others.map(([, fill]) => fill)).size).toBe(others.length);
-    expect(wrapper.text()).toContain("Selected: Status 2");
+    expect(wrapper.text()).not.toContain("Selected:");
+  });
+
+  it("lets a long title wrap onto more lines instead of cutting it", async () => {
+    const wrapper = mountPanel(statusCube().query);
+    await flushPromises();
+    const heading = wrapper.get("h3");
+    expect(heading.classes()).not.toContain("truncate");
+    expect(heading.attributes("title")).toBeUndefined();
   });
 
   it("highlights the selected bar with the muted colour on the others", async () => {
@@ -624,26 +633,32 @@ describe("selection", () => {
     expect(fillOf()).toBe(before);
   });
 
-  it("marks the selected groups in the table", async () => {
+  it("shows each group's selection as a checkbox named by the group label, and toggles it", async () => {
     const wrapper = mountPanel(statusCube().query, {
       panel: chartPanel({ view: "table", selected: ["Status 2"] }),
     });
     await flushPromises();
-    const pressed = wrapper
-      .findAll("tbody button")
-      .filter((b) => b.attributes("aria-pressed") === "true")
-      .map((b) => b.text());
-    expect(pressed).toEqual(["Status 2"]);
-    await wrapper
-      .findAll("tbody button")
-      .find((b) => b.text() === "Status 1")!
-      .trigger("click");
+    const boxes = wrapper.findAll<HTMLInputElement>(
+      'tbody input[type="checkbox"]'
+    );
+    const named = boxes.map((box) => [
+      box.element.closest("label")?.textContent?.trim(),
+      box.element.checked,
+    ]);
+    expect(named.slice(0, 3)).toEqual([
+      ["Status 1", false],
+      ["Status 2", true],
+      ["Status 3", false],
+    ]);
+    await boxes[0]!.setValue(true);
+    await boxes[1]!.setValue(false);
     expect(wrapper.emitted("update:panel")).toEqual([
       [chartPanel({ view: "table", selected: ["Status 2", "Status 1"] })],
+      [chartPanel({ view: "table", selected: [] })],
     ]);
   });
 
-  it("the rest row in the table pages instead of selecting, even when a group has the rest's name", async () => {
+  it("the rest row in the table has no checkbox and pages, and a group with the rest's name keeps its own checkbox", async () => {
     const clash = fakeCube({
       total: 100,
       withValue: 100,
@@ -654,9 +669,14 @@ describe("selection", () => {
       panel: chartPanel({ view: "table" }),
     });
     await flushPromises();
-    const labels = wrapper.findAll("tbody button").map((b) => b.text());
-    expect(labels).toContain("Other groups (2)");
-    await button(wrapper, "Other groups").trigger("click");
+    const rest = wrapper
+      .findAll("tbody tr")
+      .find((tr) => tr.text().startsWith("Other groups (2)"))!;
+    expect(rest.find("input").exists()).toBe(false);
+    const own = wrapper
+      .findAll("tbody tr")
+      .find((tr) => tr.find("label").text() === "Other groups")!;
+    await own.get('input[type="checkbox"]').setValue(true);
     expect(wrapper.emitted("update:panel")).toEqual([
       [chartPanel({ view: "table", selected: ["Other groups"] })],
     ]);

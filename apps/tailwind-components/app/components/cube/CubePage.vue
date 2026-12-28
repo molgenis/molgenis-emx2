@@ -460,6 +460,16 @@ const activeFilters = computed(() => {
   };
 });
 
+function clearFilters() {
+  panels.value = panels.value.map((panel) =>
+    panel.kind === "chart"
+      ? { ...panel, selected: [] }
+      : panel.kind === "pivot"
+      ? { ...panel, selected: { rows: [], columns: [] } }
+      : panel
+  );
+}
+
 function removeFilter(key: string) {
   const target = activeFilters.value.targets.get(key);
   const panel = panels.value.find((entry) => entry.id === target?.panelId);
@@ -550,7 +560,11 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       />
     </div>
 
-    <ActiveFilterBar :groups="activeFilters.groups" @remove="removeFilter" />
+    <ActiveFilterBar
+      :groups="activeFilters.groups"
+      @remove="removeFilter"
+      @clearAll="clearFilters"
+    />
 
     <TextNoResultsMessage
       v-if="panels.length === 0"

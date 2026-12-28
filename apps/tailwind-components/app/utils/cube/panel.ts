@@ -37,8 +37,13 @@ export function orderChoices(
 export const defaultOrder = (columns: IColumn[]): CubeOrder =>
   hasTermOrder(columns) ? "ontology" : "count";
 
-const hasTermOrder = (columns: IColumn[]): boolean =>
-  (columns.at(-1) as ICubeColumn | undefined)?.hasOrder === true;
+const carriesOrder = (column: IColumn): column is ICubeColumn =>
+  "hasOrder" in column && column.hasOrder === true;
+
+const hasTermOrder = (columns: IColumn[]): boolean => {
+  const leaf = columns.at(-1);
+  return leaf !== undefined && carriesOrder(leaf);
+};
 
 type Json = Record<string, unknown>;
 

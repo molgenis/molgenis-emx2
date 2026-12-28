@@ -275,8 +275,10 @@ describe("linked panels", () => {
     ).toBe(60);
 
     await click(
-      wrapper.findAll("table button").find((b) => b.text() === "Active")!
-        .element
+      wrapper
+        .findAll("table label")
+        .find((label) => label.text() === "Active")!
+        .get("input").element
     );
     expect(
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
@@ -386,6 +388,29 @@ describe("active filters", () => {
     expect(
       totalOf(wrapper, "Count of collections grouped by Design, Countries")
     ).toBe(60);
+    expect(wrapper.find("section[aria-label='Active filters']").exists()).toBe(
+      false
+    );
+  });
+});
+
+describe("clearing all filters", () => {
+  it("removes every selection of every panel in one state change", async () => {
+    const wrapper = mountPage([
+      chart({ selected: ["Active", "Planned"] }),
+      pivot({ selected: { rows: ["Longitudinal"], columns: [] } }),
+    ]);
+    await settle();
+    const before = wrapper.emitted("update:modelValue")?.length ?? 0;
+
+    await click(
+      [...wrapper.findAll("section[aria-label='Active filters'] button")].find(
+        (button) => button.text() === "Clear all"
+      )?.element
+    );
+
+    expect(wrapper.emitted("update:modelValue")?.length).toBe(before + 1);
+    expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
     expect(wrapper.find("section[aria-label='Active filters']").exists()).toBe(
       false
     );
@@ -905,8 +930,10 @@ describe("count tiles", () => {
     const wrapper = mountPage([chart(), count({ id: "a", path: [] }), count()]);
     await settle();
     await click(
-      wrapper.findAll("table button").find((b) => b.text() === "Active")!
-        .element
+      wrapper
+        .findAll("table label")
+        .find((label) => label.text() === "Active")!
+        .get("input").element
     );
     const root = Number(/\d+/.exec(tile(wrapper, "a").get("a").text())![0]);
     const reached = Number(/\d+/.exec(tile(wrapper, "p3").get("a").text())![0]);

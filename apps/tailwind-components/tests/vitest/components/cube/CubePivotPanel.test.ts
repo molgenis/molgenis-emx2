@@ -229,6 +229,12 @@ describe("top level", () => {
     expect(region.find("table").exists()).toBe(true);
   });
 
+  it("lets a long title wrap onto more lines instead of cutting it", async () => {
+    const wrapper = mountPanel(fakeCube().query);
+    await flushPromises();
+    expect(wrapper.get("h3").classes()).not.toContain("truncate");
+  });
+
   it("shows the top 10 of the rows and columns, none on both axes, and the totals", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();

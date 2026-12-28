@@ -13,6 +13,7 @@ defineProps<IActiveFilterBar>();
 
 const emit = defineEmits<{
   remove: [key: string];
+  clearAll: [];
 }>();
 </script>
 
@@ -44,6 +45,11 @@ const emit = defineEmits<{
           </Button>
         </li>
       </ul>
+    </div>
+    <div>
+      <Button type="text" size="tiny" @click="emit('clearAll')">
+        Clear all
+      </Button>
     </div>
   </section>
 </template>

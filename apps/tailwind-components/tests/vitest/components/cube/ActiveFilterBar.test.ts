@@ -46,7 +46,18 @@ describe("ActiveFilterBar", () => {
       "Status: Active , remove filter",
       "Countries: none , remove filter",
       "Status: Open , remove filter",
+      "Clear all",
     ]);
+  });
+
+  it("ends with Clear all, which emits clearAll and no remove", async () => {
+    const wrapper = mountBar();
+    const buttons = wrapper.findAll("button");
+    const last = buttons[buttons.length - 1]!;
+    expect(last.text()).toBe("Clear all");
+    await last.trigger("click");
+    expect(wrapper.emitted("clearAll")).toEqual([[]]);
+    expect(wrapper.emitted("remove")).toBeUndefined();
   });
 
   it("renders nothing when no filter is active", () => {

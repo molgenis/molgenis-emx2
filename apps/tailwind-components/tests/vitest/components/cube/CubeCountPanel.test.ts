@@ -65,6 +65,14 @@ describe("CubeCountPanel", () => {
     );
   });
 
+  it("lets a long title wrap onto more lines instead of cutting it", async () => {
+    const wrapper = mountTile(async () => ({
+      Collections_cube: [{ subpopulations: { _count: 64 } }],
+    }));
+    await settle();
+    expect(wrapper.get("h3").classes()).not.toContain("truncate");
+  });
+
   it("counts the roots on the root, within the cohort filter", async () => {
     const query = vi.fn<QueryFn>(async () => ({
       Collections_cube: [{ _count: 12 }],

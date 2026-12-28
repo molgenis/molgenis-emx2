@@ -420,8 +420,7 @@ watch(
     <header class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 shrink-0">
       <h3
         :id="`${panelId}-title`"
-        class="text-record-heading font-bold min-w-32 flex-1 truncate"
-        :title="title"
+        class="text-record-heading font-bold min-w-32 flex-1 break-words"
       >
         {{ title }}
       </h3>
