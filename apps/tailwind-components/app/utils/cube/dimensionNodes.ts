@@ -167,6 +167,12 @@ async function withKeys(
   exposed: Record<string, string>
 ): Promise<ICubeColumn> {
   if (
+    leafKind(column.columnType) === "term" &&
+    !KEYED_TYPES.has(column.columnType)
+  ) {
+    return "order" in exposed ? { ...column, hasOrder: true } : column;
+  }
+  if (
     !KEYED_TYPES.has(column.columnType) ||
     !column.refSchemaId ||
     !column.refTableId

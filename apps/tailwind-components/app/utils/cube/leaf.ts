@@ -1,7 +1,12 @@
 import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
+import type { CubeOrder } from "../../../types/cube";
 import { setNestedValue } from "../buildGqlFilter";
 
-export type ICubeColumn = IColumn & { keyIds?: string[]; hasName?: boolean };
+export type ICubeColumn = IColumn & {
+  keyIds?: string[];
+  hasName?: boolean;
+  hasOrder?: boolean;
+};
 export const KEY_PREFIX = "_key_";
 
 export type LeafKind = "term" | "bool" | "enum" | "date" | "other";
@@ -76,12 +81,13 @@ function keyTail(keyIds: string[], hasName: boolean | undefined): string {
 const isOntology = (leaf: IColumn) =>
   leaf.columnType === "ONTOLOGY" || leaf.columnType === "ONTOLOGY_ARRAY";
 
-export function termOrder(leaf: ICubeColumn, byLabel: boolean): string {
+export function termOrder(leaf: ICubeColumn, order: CubeOrder): string {
   const ids = leaf.keyIds ?? ["name"];
+  const byLabel = order !== "count";
   const lead = !byLabel
     ? []
     : isOntology(leaf)
-    ? ["label"]
+    ? [...(order === "ontology" && leaf.hasOrder ? ["order"] : []), "label"]
     : leaf.hasName && !ids.includes("name")
     ? ["name"]
     : [];
@@ -93,11 +99,14 @@ export function keyValues(keyIds: string[], id: string): unknown[] {
   return keyIds.length > 1 ? JSON.parse(id) : [id];
 }
 
-export function leafTail(leaf: ICubeColumn): string {
+export function leafTail(leaf: ICubeColumn, order?: CubeOrder): string {
   switch (leafKind(leaf.columnType)) {
     case "term":
       if (leaf.keyIds) return keyTail(leaf.keyIds, leaf.hasName);
-      return isOntology(leaf) ? "{name label}" : "{name}";
+      if (!isOntology(leaf)) return "{name}";
+      return order === "ontology" && leaf.hasOrder
+        ? "{name label order}"
+        : "{name label}";
     case "date":
       return "{name label}";
     case "bool":

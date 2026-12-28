@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ICubePanel } from "../../../../types/cube";
-import { offersOrder, parsePanels } from "../../../../app/utils/cube/panel";
+import {
+  defaultOrder,
+  orderChoices,
+  parsePanels,
+} from "../../../../app/utils/cube/panel";
 import * as c from "./fixtures";
 
 const chart = {
@@ -39,7 +43,6 @@ describe("parsePanels", () => {
 
   it.each([
     ["no order", undefined],
-    ["an order nobody offers yet", "ontology"],
     ["an order that does not exist", "random"],
   ])("gives a panel with %s the count order, and keeps it", (_, order) => {
     const { order: _drop, ...rest } = chart;
@@ -49,6 +52,15 @@ describe("parsePanels", () => {
         { ...pivot, order },
       ])
     ).toEqual([chart, { ...pivot, order: "count" }]);
+  });
+
+  it("keeps the ontology order of a chart and a pivot", () => {
+    expect(
+      parsePanels([
+        { ...chart, order: "ontology" },
+        { ...pivot, order: "ontology" },
+      ]).map((panel) => panel.kind !== "count" && panel.order)
+    ).toEqual(["ontology", "ontology"]);
   });
 
   it("keeps a count tile on the root, with an empty path, and one on a reached table", () => {
@@ -82,39 +94,72 @@ describe("parsePanels", () => {
   });
 });
 
-describe("offersOrder", () => {
-  const panels = (path: string[]) => ({
-    chart: { ...chart, dimension: { path } } as ICubePanel,
-    pivot: { ...pivot, rows: [{ path }], columns: undefined } as ICubePanel,
+describe("orderChoices", () => {
+  const withOrder = (id: string) => c.withOrder(c.columnsOf[id]!);
+  const resolve = (d: { path: string[] }) =>
+    d.path.map((id) => (id === "design" ? withOrder(id) : c.columnsOf[id]!));
+  const onChart = (path: string[]): ICubePanel => ({
+    id: "p1",
+    kind: "chart",
+    layout: { height: "full", width: 1 },
+    dimension: { path },
+    view: "chart",
+    drill: [],
+    order: "count",
+    selected: [],
   });
+  const onPivot = (rows: string[][], columns?: string[]): ICubePanel => ({
+    id: "p2",
+    kind: "pivot",
+    layout: { height: "full", width: 2 },
+    rows: [{ path: rows[0]! }, ...rows.slice(1).map((path) => ({ path }))],
+    ...(columns ? { columns: { path: columns } } : {}),
+    order: "count",
+    selected: { rows: [], columns: [] },
+  });
+  const count: ICubePanel = {
+    id: "p3",
+    kind: "count",
+    layout: { height: "half", width: 1 },
+    path: [],
+  };
 
   it.each([
-    ["a status", ["status"], true],
-    ["a list of countries", ["countries"], true],
-    ["a year, which stays in value order", ["startDate"], false],
-  ])("for a chart or a one-axis pivot on %s: %s", (_, path, offered) => {
-    const { chart: onChart, pivot: onPivot } = panels(path);
-    expect(offersOrder(onChart, c.resolve)).toBe(offered);
-    expect(offersOrder(onPivot, c.resolve)).toBe(offered);
+    ["a status", ["status"], ["count", "label"]],
+    [
+      "an ontology that carries order",
+      ["design"],
+      ["count", "ontology", "label"],
+    ],
+    ["a year, which stays in value order", ["startDate"], []],
+  ])("for a chart on %s", (_, path, offered) => {
+    expect(orderChoices(onChart(path), resolve)).toEqual(offered);
   });
 
-  it("is offered to a pivot while one of its axes is not a year, and never to a count tile", () => {
-    const mixed = {
-      ...pivot,
-      rows: [{ path: ["startDate"] }],
-      columns: { path: ["status"] },
-    } as ICubePanel;
-    expect(offersOrder(mixed, c.resolve)).toBe(true);
+  it("for a pivot offers what its axes offer: ontology when one axis carries order, none when every axis is a year", () => {
+    expect(orderChoices(onPivot([["status"]], ["design"]), resolve)).toEqual([
+      "count",
+      "ontology",
+      "label",
+    ]);
+    expect(orderChoices(onPivot([["status"]]), resolve)).toEqual([
+      "count",
+      "label",
+    ]);
     expect(
-      offersOrder(
-        {
-          id: "t",
-          kind: "count",
-          path: [],
-          layout: chart.layout,
-        } as ICubePanel,
-        c.resolve
-      )
-    ).toBe(false);
+      orderChoices(onPivot([["startDate"]], ["startDate"]), resolve)
+    ).toEqual([]);
+  });
+
+  it("offers a count tile nothing", () => {
+    expect(orderChoices(count, resolve)).toEqual([]);
+  });
+});
+
+describe("defaultOrder", () => {
+  it("is ontology for an ontology that carries order, and count for every other dimension", () => {
+    expect(defaultOrder([c.withOrder(c.columnsOf.design!)])).toBe("ontology");
+    expect(defaultOrder([c.columnsOf.status!])).toBe("count");
+    expect(defaultOrder([c.columnsOf.startDate!])).toBe("count");
   });
 });

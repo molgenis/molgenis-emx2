@@ -117,7 +117,9 @@ export function buildCellQuery(
     addPath(
       top,
       axis.columns,
-      axis.kind === "valued" ? null : leafTail(splitLeaf(axis.columns).leaf),
+      axis.kind === "valued"
+        ? null
+        : leafTail(splitLeaf(axis.columns).leaf, options.order),
       (depth) => [
         axis.kind !== "shown"
           ? valueTest(axis, depth + 1)

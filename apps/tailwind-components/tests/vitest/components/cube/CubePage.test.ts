@@ -989,3 +989,52 @@ describe("count tiles", () => {
     });
   });
 });
+
+describe("ontology order on a page", () => {
+  const withOrder = async (root: string) =>
+    (await loadSamplePaths(root)).map((entry) => ({
+      ...entry,
+      columns: entry.columns.map((column) =>
+        column.id === "status" ? { ...column, hasOrder: true } : column
+      ),
+    }));
+
+  it("opens a new chart on an ontology that carries order in ontology order, and any other in count order", async () => {
+    const wrapper = mountPage([], { loadPaths: withOrder });
+    await addPanel(wrapper, "Chart", ["Status"]);
+    await addPanel(wrapper, "Chart", ["Countries"]);
+    expect(
+      lastPanels(wrapper).map((panel) => panel.kind === "chart" && panel.order)
+    ).toEqual(["ontology", "count"]);
+  });
+
+  it("opens a new pivot table by the order its first row offers", async () => {
+    const wrapper = mountPage([], { loadPaths: withOrder });
+    await addPanel(wrapper, "Pivot table", ["Status", "Countries"]);
+    expect(lastPanels(wrapper)[0]).toMatchObject({
+      kind: "pivot",
+      order: "ontology",
+    });
+  });
+
+  it("offers Count, Ontology and Label in the menu for such a dimension, and Count and Label for another", async () => {
+    const wrapper = mountPage(
+      [
+        chart({ id: "a", view: "chart", dimension: { path: ["status"] } }),
+        chart({ id: "b", view: "chart", dimension: { path: ["countries"] } }),
+      ],
+      { loadPaths: withOrder }
+    );
+    await settle();
+    const offered = async (id: string) => {
+      await click(optionsButton(wrapper, id).element);
+      const found = [...document.querySelectorAll('[role="menuitemradio"]')]
+        .map((entry) => entry.textContent?.trim())
+        .filter((text) => ["Count", "Ontology", "Label"].includes(text ?? ""));
+      await click(optionsButton(wrapper, id).element);
+      return found;
+    };
+    expect(await offered("a")).toEqual(["Count", "Ontology", "Label"]);
+    expect(await offered("b")).toEqual(["Count", "Label"]);
+  });
+});

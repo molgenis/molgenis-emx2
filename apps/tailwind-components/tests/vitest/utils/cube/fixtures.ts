@@ -1,5 +1,6 @@
 import type { IColumn } from "../../../../../metadata-utils/src/types";
 import type { ICubeDimension } from "../../../../types/cube";
+import type { ICubeColumn } from "../../../../app/utils/cube/leaf";
 
 const column = (id: string, columnType: IColumn["columnType"]): IColumn => ({
   id,
@@ -37,3 +38,8 @@ export const resolve = (d: ICubeDimension): IColumn[] =>
     if (!found) throw new Error(`fixture has no column ${id}`);
     return found;
   });
+
+export const withOrder = (column: IColumn): ICubeColumn => ({
+  ...column,
+  hasOrder: true,
+});

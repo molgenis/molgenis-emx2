@@ -3,11 +3,13 @@ import type {
   ICubeDimension,
   ICubePanel,
 } from "../../../types/cube";
+import type { IColumn } from "../../../../metadata-utils/src/types";
 import { chooseChart } from "./dimension";
 import type { ResolveDimension } from "./filter";
 import { isLayout, parseLayout } from "./layout";
+import type { ICubeColumn } from "./leaf";
 
-export const OFFERED_ORDERS: CubeOrder[] = ["count", "label"];
+export const OFFERED_ORDERS: CubeOrder[] = ["count", "ontology", "label"];
 
 export const ORDER_LABELS: Record<CubeOrder, string> = {
   count: "Count",
@@ -15,19 +17,28 @@ export const ORDER_LABELS: Record<CubeOrder, string> = {
   label: "Label",
 };
 
-export function offersOrder(
+export function orderChoices(
   panel: ICubePanel,
   resolve: ResolveDimension
-): boolean {
-  if (panel.kind === "count") return false;
+): CubeOrder[] {
+  if (panel.kind === "count") return [];
   const dimensions =
     panel.kind === "chart"
       ? [panel.dimension]
       : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
-  return dimensions.some(
-    (dimension) => chooseChart(resolve(dimension), panel.order) !== "valueBars"
-  );
+  const axes = dimensions.map(resolve);
+  if (axes.every((columns) => chooseChart(columns, "count") === "valueBars")) {
+    return [];
+  }
+  const ontology = axes.some((columns) => hasTermOrder(columns));
+  return OFFERED_ORDERS.filter((order) => ontology || order !== "ontology");
 }
+
+export const defaultOrder = (columns: IColumn[]): CubeOrder =>
+  hasTermOrder(columns) ? "ontology" : "count";
+
+const hasTermOrder = (columns: IColumn[]): boolean =>
+  (columns.at(-1) as ICubeColumn | undefined)?.hasOrder === true;
 
 type Json = Record<string, unknown>;
 

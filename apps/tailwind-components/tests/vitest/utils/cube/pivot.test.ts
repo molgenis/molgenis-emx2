@@ -67,6 +67,18 @@ describe("buildCellQuery for a level: one query groups by the level and every le
       '{Collections_cube(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{label:ASC,name:ASC}}]){_count design{name label} status{name label}}}',
     ],
     [
+      "ontology order sorts the level that carries order by it, and selects it",
+      [
+        axis(["design"], ["A"]),
+        {
+          kind: "groups",
+          columns: [c.withOrder(c.columnsOf.status!)],
+        },
+      ],
+      { order: "ontology" },
+      '{Collections_cube(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{order:ASC,label:ASC,name:ASC}}]){_count design{name label} status{name label order}}}',
+    ],
+    [
       "a year level asks for no value test and no order",
       [axis(["design"], ["A"]), axis(["startDate"])],
       { order: "count" },

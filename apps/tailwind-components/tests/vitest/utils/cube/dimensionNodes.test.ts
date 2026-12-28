@@ -175,6 +175,18 @@ const cubeTypes: Record<string, Record<string, string>> = {
   },
 };
 
+cubeTypes.Status_cube_linked = {
+  _count: "Int",
+  name: "String",
+  label: "String",
+  order: "Int",
+};
+cubeTypes.Countries_cube_linked = {
+  _count: "Int",
+  name: "String",
+  label: "String",
+};
+
 const introspection = {
   __schema: {
     types: [
@@ -359,5 +371,21 @@ describe("loadDimensionPaths", () => {
     );
     await expect(load("Collections")).rejects.toThrow();
     expect(await load("Collections")).not.toEqual([]);
+  });
+
+  it("marks an ontology leaf whose linked cube type exposes order, and no other leaf", async () => {
+    const collections = await load("Collections");
+    const subpopulations = await load("Subpopulations");
+    expect(
+      collections.find((entry) => entry.value === "status")!.columns.at(-1)
+    ).toMatchObject({ hasOrder: true });
+    expect(
+      subpopulations
+        .find((entry) => entry.value === "countries")!
+        .columns.at(-1)
+    ).not.toHaveProperty("hasOrder");
+    expect(
+      collections.find((entry) => entry.value === "start")!.columns.at(-1)
+    ).not.toHaveProperty("hasOrder");
   });
 });

@@ -19,6 +19,7 @@ function mountMenu(
     last?: boolean;
     view?: "chart" | "table";
     order?: CubeOrder;
+    orders?: CubeOrder[];
     canChangeDimension?: boolean;
   } = {}
 ) {
@@ -127,6 +128,7 @@ describe("the panel options menu", () => {
     const wrapper = mountMenu({
       view: "chart",
       order: "count",
+      orders: ["count", "label"],
       canChangeDimension: true,
     });
     expect(wrapper.findAll("button").map((button) => button.text())).toEqual([
@@ -159,6 +161,7 @@ describe("the panel options menu", () => {
     const wrapper = mountMenu({
       view: "chart",
       order: "label",
+      orders: ["count", "ontology", "label"],
       canChangeDimension: true,
     });
     const radios = wrapper
@@ -173,5 +176,23 @@ describe("the panel options menu", () => {
     expect(wrapper.emitted("update:view")).toEqual([["table"]]);
     expect(wrapper.emitted("changeDimension")).toHaveLength(1);
     expect(wrapper.emitted("update:order")).toEqual([["count"]]);
+  });
+
+  it("lists Ontology between Count and Label when the dimension offers it", () => {
+    const wrapper = mountMenu({
+      view: "chart",
+      order: "ontology",
+      orders: ["count", "ontology", "label"],
+    });
+    expect(
+      wrapper
+        .findAll('[role="menuitemradio"]')
+        .map((button) => [button.text(), button.attributes("aria-checked")])
+        .slice(0, 3)
+    ).toEqual([
+      ["Count", "false"],
+      ["Ontology", "true"],
+      ["Label", "false"],
+    ]);
   });
 });

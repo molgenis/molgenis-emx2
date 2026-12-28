@@ -2,7 +2,7 @@
 import { Dropdown as VDropdown } from "floating-vue";
 import { ref, useId, useTemplateRef } from "vue";
 import type { CubeOrder, ICubeLayout } from "../../../types/cube";
-import { OFFERED_ORDERS, ORDER_LABELS } from "../../utils/cube/panel";
+import { ORDER_LABELS } from "../../utils/cube/panel";
 import BaseIcon from "../BaseIcon.vue";
 
 interface CubePanelMenuProps {
@@ -11,6 +11,7 @@ interface CubePanelMenuProps {
   last: boolean;
   view?: "chart" | "table";
   order?: CubeOrder;
+  orders?: CubeOrder[];
   canChangeDimension?: boolean;
 }
 
@@ -128,12 +129,16 @@ function onKeydown(event: KeyboardEvent, hide: () => void) {
         >
           Change dimension
         </button>
-        <div v-if="order" role="group" :aria-labelledby="`${uid}-order`">
+        <div
+          v-if="order && orders?.length"
+          role="group"
+          :aria-labelledby="`${uid}-order`"
+        >
           <span :id="`${uid}-order`" class="block px-[15px] pt-2 text-sm"
             >Order</span
           >
           <button
-            v-for="value in OFFERED_ORDERS"
+            v-for="value in orders"
             :key="value"
             type="button"
             role="menuitemradio"

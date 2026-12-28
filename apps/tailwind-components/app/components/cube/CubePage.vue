@@ -9,7 +9,7 @@ import type {
   ICubePanel,
 } from "../../../types/cube";
 import { countTable } from "../../utils/cube/count";
-import { offersOrder } from "../../utils/cube/panel";
+import { defaultOrder, orderChoices } from "../../utils/cube/panel";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
   buildRootFilter,
@@ -215,6 +215,7 @@ function buildPanel(
   const [first, second] = dimensions;
   if (!first) throw new Error("A panel needs a dimension");
   if (kind === "count") return { id, layout, kind, path: first.path };
+  const order = defaultOrder(resolve(first));
   return kind === "chart"
     ? {
         id,
@@ -223,7 +224,7 @@ function buildPanel(
         dimension: first,
         view: "chart",
         drill: [],
-        order: "count",
+        order,
         selected: [],
       }
     : {
@@ -232,7 +233,7 @@ function buildPanel(
         kind,
         rows: [first],
         ...(second ? { columns: second } : {}),
-        order: "count",
+        order,
         selected: { rows: [], columns: [] },
       };
 }
@@ -578,11 +579,10 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
         :view="
           panel.kind === 'chart' && isReady(panel) ? panel.view : undefined
         "
-        :order="
-          panel.kind !== 'count' &&
-          isReady(panel) &&
-          offersOrder(panel, resolve)
-            ? panel.order
+        :order="panel.kind !== 'count' ? panel.order : undefined"
+        :orders="
+          panel.kind !== 'count' && isReady(panel)
+            ? orderChoices(panel, resolve)
             : undefined
         "
         :canChangeDimension="panel.kind === 'chart'"

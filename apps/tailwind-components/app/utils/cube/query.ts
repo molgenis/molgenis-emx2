@@ -34,7 +34,7 @@ export function buildCubeQuery(
   options: ICubeQueryOptions = {}
 ): string {
   const { leaf } = splitLeaf(columns);
-  const tail = leafTail(leaf);
+  const tail = leafTail(leaf, options.order);
   const years = leafKind(leaf.columnType) === "date";
   const selection = newSelection();
   addPath(selection, columns, tail, (depth) => [
@@ -61,12 +61,11 @@ export function buildCubeQuery(
 
 export function orderBy(columns: IColumn[], order: CubeOrder = "count") {
   const { leaf } = splitLeaf(columns);
-  const byLabel = order === "label";
   const byValue = nested(
     columns.map((column) => column.id),
-    leafTail(leaf) ? termOrder(leaf, byLabel) : "ASC"
+    leafTail(leaf) ? termOrder(leaf, order) : "ASC"
   );
-  return byLabel ? byValue : `{_count:DESC},${byValue}`;
+  return order === "count" ? `{_count:DESC},${byValue}` : byValue;
 }
 
 export const buildTotalQuery = (

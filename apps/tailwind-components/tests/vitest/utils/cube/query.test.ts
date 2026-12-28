@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildCountQuery,
   buildCubeQuery,
+  orderBy,
   buildTotalQuery,
 } from "../../../../app/utils/cube/query";
 import * as c from "./fixtures";
@@ -152,5 +153,33 @@ describe("buildCountQuery", () => {
     ],
   ])("asks for the count of %s", (_, path, given, expected) => {
     expect(buildCountQuery("Collections", path, given)).toBe(expected);
+  });
+});
+
+describe("ontology order", () => {
+  const ordered = c.withOrder(c.columnsOf.status!);
+  const plain = c.columnsOf.status!;
+
+  it("sorts an ontology that carries order by order, then label, then name, with no count and no pie", () => {
+    expect(
+      buildCubeQuery("Collections", [ordered], { order: "ontology" })
+    ).toBe(
+      "{Collections_cube(filter:{status:{_is_null:false}},orderby:[{status:{order:ASC,label:ASC,name:ASC}}],limit:11,offset:0){_count status{name label order}}}"
+    );
+  });
+
+  it("sorts a term without order data by label, as the label order does", () => {
+    expect(buildCubeQuery("Collections", [plain], { order: "ontology" })).toBe(
+      buildCubeQuery("Collections", [plain], { order: "label" })
+    );
+  });
+
+  it("keeps the ontology leaf of a nested path in the same shape", () => {
+    expect(
+      orderBy(
+        [c.columnsOf.subpopulations!, c.withOrder(c.columnsOf.countries!)],
+        "ontology"
+      )
+    ).toBe("{subpopulations:{countries:{order:ASC,label:ASC,name:ASC}}}");
   });
 });
