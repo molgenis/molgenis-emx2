@@ -1528,7 +1528,9 @@ public class SqlQuery extends QueryBean {
       // first simplest implementation is to convert to temp table in all cases
       // might not be efficient
       // so select from refTable where values in compositeKeyTable and then check there is none that
-      if (columnMetadata.getReferences().size() == 1) {
+      if (values.length == 0) {
+        return trueCondition();
+      } else if (columnMetadata.getReferences().size() == 1) {
         return whereRefBackLinksAll(columnMetadata, values);
       } else {
         SelectConditionStep<Record> refBackSelect = getRefbackQuery(tableAlias, columnMetadata);
@@ -1553,17 +1555,11 @@ public class SqlQuery extends QueryBean {
   /** Rows whose refback links all values, grouped so Postgres needs no subquery per row. */
   private static Condition whereRefBackLinksAll(Column refBackColumn, Object[] values) {
     Field<Object> linkedKey = field(name(refBackColumn.getRefTable().getPrimaryKeys().get(0)));
-    List<Field<?>> rowKey =
-        refBackColumn.getRefBackColumn().getReferences().stream()
-            .<Field<?>>map(
-                bref ->
-                    bref.isArray()
-                        ? field(UNNEST_0, name(bref.getColumnName())).as(name(bref.getColumnName()))
-                        : field(name(bref.getColumnName())))
-            .toList();
+    String linkedKeyAlias = REFBACK_PREFIX + linkedKey.getName();
+    List<Field<?>> rowKey = refBackKeyFields(refBackColumn.getRefBackColumn());
     Table<Record> links =
         DSL.select(rowKey)
-            .select(linkedKey)
+            .select(linkedKey.as(name(linkedKeyAlias)))
             .from(tableWithInheritanceJoin(refBackColumn.getRefTable()))
             .where(
                 condition(
@@ -1579,7 +1575,7 @@ public class SqlQuery extends QueryBean {
                 .from(links)
                 .groupBy(linksRowKey)
                 .having(
-                    countDistinct(links.field(linkedKey.getName()))
+                    countDistinct(links.field(linkedKeyAlias))
                         .eq((int) Arrays.stream(values).distinct().count())));
   }
 
@@ -1745,16 +1741,18 @@ public class SqlQuery extends QueryBean {
   }
 
   private static @NotNull SelectJoinStep<Record> getRefBackSelect(Column column) {
-    return DSL.select(
-            column.getRefBackColumn().getReferences().stream()
-                .map(
-                    bref ->
-                        bref.isArray()
-                            ? field(UNNEST_0, name(bref.getColumnName()))
-                                .as(name(bref.getColumnName()))
-                            : field(name(bref.getColumnName())))
-                .toList())
+    return DSL.select(refBackKeyFields(column.getRefBackColumn()))
         .from(tableWithInheritanceJoin(column.getRefTable()));
+  }
+
+  private static List<Field<?>> refBackKeyFields(Column refBack) {
+    return refBack.getReferences().stream()
+        .<Field<?>>map(
+            bref ->
+                bref.isRef() || bref.isOverlappingRef()
+                    ? field(name(bref.getColumnName()))
+                    : field(UNNEST_0, name(bref.getColumnName())).as(name(bref.getColumnName())))
+        .toList();
   }
 
   private static Table<Record> getUnnestedRefArrayAsTable(String subAlias, Column containsColumn) {
