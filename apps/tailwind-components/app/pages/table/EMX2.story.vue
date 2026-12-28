@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { ref, useId, watch } from "vue";
-import type { ITableSettings } from "../../../types/types";
+import { ref, watch } from "vue";
+import type { RowActionItem, ITableSettings } from "../../../types/types";
 import DemoDataControls from "../../DemoDataControls.vue";
-import type { ITableMetaData } from "../../../../metadata-utils/src/types";
+import type {
+  ITableMetaData,
+  TableRow,
+} from "../../../../metadata-utils/src/types";
 import { useRoute, useRouter } from "vue-router";
 
 const tableSettings = ref<ITableSettings>({
@@ -23,7 +26,15 @@ const metadata = ref<ITableMetaData>();
 const schemaId = ref<string>((route.query.schema as string) || "");
 const tableId = ref<string>((route.query.table as string) || "");
 
-const generatedId = useId();
+function viewDetailsAction(row: TableRow): RowActionItem[] {
+  return [
+    {
+      label: "View details",
+      icon: "info",
+      onSelect: () => {},
+    },
+  ];
+}
 
 watch([schemaId, tableId], ([newSchemaId, newTableId]) => {
   router.push({
@@ -82,17 +93,8 @@ watch([schemaId, tableId], ([newSchemaId, newTableId]) => {
         :canUpdate="canUpdate"
         :canDelete="canDelete"
         :enableFilters="enableFilters"
-      >
-        <template #additional-row-actions="{ row }">
-          <Button
-            :id="generatedId"
-            :iconOnly="true"
-            type="inline"
-            icon="info"
-            label="view row details"
-          />
-        </template>
-      </TableEMX2>
+        :leadingRowActions="viewDetailsAction"
+      />
     </div>
   </div>
 </template>

@@ -7,6 +7,7 @@ import static org.molgenis.emx2.Constants.IS_CHANGELOG_ENABLED;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -124,7 +125,9 @@ class Emx2ChangelogTest {
     Map<String, Object> expected = new HashMap<>();
     expected.put(Constants.CHANGELOG_NEW, change.newRowData());
     expected.put(Constants.CHANGELOG_OLD, change.oldRowData());
-    expected.put(Constants.CHANGELOG_STAMP, String.valueOf(change.stamp()));
+    expected.put(
+        Constants.CHANGELOG_STAMP,
+        DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(change.stamp().toLocalDateTime()));
     expected.put(Constants.CHANGELOG_TABLENAME, change.tableName());
     expected.put(Constants.CHANGELOG_OPERATION, String.valueOf(change.operation()));
     expected.put(Constants.CHANGELOG_USERID, change.userId());

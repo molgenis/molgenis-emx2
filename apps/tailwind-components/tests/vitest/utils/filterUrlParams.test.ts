@@ -186,6 +186,25 @@ describe("parseFilterValue", () => {
     expect(result).toEqual({ operator: "equals", value: 25 });
   });
 
+  it.each([
+    ["DATE", "2020-01-01,2021-01-01"],
+    ["DATETIME", "2020-01-01T00:00:00,2021-01-01T00:00:00"],
+    ["PERIOD", "P18Y,P65Y"],
+    ["PERIOD_ARRAY", "P18Y,P65Y"],
+  ] as const)("a bin on a %s column survives the URL", (columnType, bin) => {
+    const filter = parseFilterValue(bin, { id: "c", columnType });
+    expect(filter).toEqual({ operator: "in_bin", value: [bin] });
+    expect(serializeFilterValue(filter!)).toBe(bin);
+  });
+
+  it("reads a period range as text bounds", () => {
+    const column: IColumn = { id: "c", columnType: "PERIOD" };
+    expect(parseFilterValue("P18Y..P65Y", column)).toEqual({
+      operator: "between",
+      value: [["P18Y", "P65Y"]],
+    });
+  });
+
   it("parses date range", () => {
     const result = parseFilterValue("2024-01-01..2024-12-31", dateColumn);
     expect(result).toEqual({
@@ -895,6 +914,20 @@ describe("multi-value filters through the whole URL", () => {
         ],
       ]),
       { age: "10..20|30..40" },
+    ],
+    [
+      "a bin of a number",
+      new Map<string, IFilterValue>([
+        ["age", { operator: "in_bin", value: ["18,65"] }],
+      ]),
+      { age: "18,65" },
+    ],
+    [
+      "several bins with open ends",
+      new Map<string, IFilterValue>([
+        ["age", { operator: "in_bin", value: [",18", "65,"] }],
+      ]),
+      { age: ",18|65," },
     ],
     [
       "STRING_ARRAY text",

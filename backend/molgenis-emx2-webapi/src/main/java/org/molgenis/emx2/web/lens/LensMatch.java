@@ -9,5 +9,18 @@ sealed interface LensMatch permits LensMatch.Term, LensMatch.Years, LensRange, L
   record Term(@Nullable String value) implements LensMatch {}
 
   /** A period in completed years, both ends included; a null end is open */
-  record Years(@Nullable Integer min, @Nullable Integer max) implements LensMatch {}
+  record Years(@Nullable Integer min, @Nullable Integer max) implements LensMatch {
+
+    static String period(int years) {
+      return "P" + years + "Y";
+    }
+
+    /** The bin of a cube, which leaves out its upper end */
+    String bin() {
+      if (min != null && max != null && min > max) {
+        return period(LensRange.MAX_YEARS + 1) + ",";
+      }
+      return (min == null ? "" : period(min)) + "," + (max == null ? "" : period(max + 1));
+    }
+  }
 }

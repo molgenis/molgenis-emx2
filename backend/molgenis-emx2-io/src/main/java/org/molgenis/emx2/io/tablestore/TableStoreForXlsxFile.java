@@ -19,6 +19,7 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.io.ExcelIOUtil;
 import org.molgenis.emx2.io.tablestore.processor.RowProcessor;
+import org.molgenis.emx2.utils.NameMatch;
 
 /** Now caches all data. Might want to change to SAX parser for XLSX. */
 public class TableStoreForXlsxFile implements TableStore {
@@ -138,7 +139,17 @@ public class TableStoreForXlsxFile implements TableStore {
 
   @Override
   public AutoCloseableIterable<Row> readTable(String name) {
-    return new WorkbookRowIterable(name);
+    return new WorkbookRowIterable(findSheetName(name).orElse(name));
+  }
+
+  private Optional<String> findSheetName(String name) {
+    List<String> matches =
+        getTableNames().stream().filter(sheet -> NameMatch.sameName(sheet, name)).toList();
+    if (matches.size() > 1) {
+      throw new MolgenisException(
+          "Import failed, excel file contains multiple sheets matching table name " + name);
+    }
+    return matches.stream().findFirst();
   }
 
   @Override
@@ -148,7 +159,7 @@ public class TableStoreForXlsxFile implements TableStore {
 
   @Override
   public boolean containsTable(String name) {
-    return this.getTableNames().contains(name);
+    return findSheetName(name).isPresent();
   }
 
   public class WorkbookRowIterable implements AutoCloseableIterable<Row> {

@@ -18,7 +18,7 @@ record LensRange(@Nullable Object from, @Nullable Object to) implements LensMatc
   private static final String MIN = "min";
   private static final String MAX = "max";
   private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-  private static final int MAX_YEARS = 1000;
+  static final int MAX_YEARS = 1000;
 
   static LensMatch parse(JsonNode value, LensMapping.Key key) {
     if (!value.isObject() || !value.properties().stream().allMatch(LensRange::isEnd)) {
@@ -51,8 +51,13 @@ record LensRange(@Nullable Object from, @Nullable Object to) implements LensMatc
   private static LensRange birthDates(
       @Nullable Integer min, @Nullable Integer max, LocalDate today) {
     return new LensRange(
-        max == null ? null : today.minusYears(max + 1L).plusDays(1),
+        max == null ? null : bornBefore(max + 1, today),
         min == null ? null : today.minusYears(min));
+  }
+
+  /** The first birth date that is too late to have this age today */
+  static LocalDate bornBefore(int age, LocalDate today) {
+    return today.minusYears(age).plusDays(1);
   }
 
   @Nullable

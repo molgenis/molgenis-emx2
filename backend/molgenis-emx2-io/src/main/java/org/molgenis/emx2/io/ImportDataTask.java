@@ -10,6 +10,7 @@ import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.tasks.Task;
+import org.molgenis.emx2.utils.NameMatch;
 
 /**
  * Task to import schema from a table store, i.e., will run ImportMetadataTask and for each table a
@@ -63,7 +64,7 @@ public class ImportDataTask extends Task {
     // check what files we skipped
     try {
       for (String tableName : tableStore.getTableNames()) {
-        String sheet = tableName.toLowerCase().replace(" ", "");
+        String sheet = NameMatch.fold(tableName);
         if (!sheet.startsWith("_files/")
             && !MOLGENIS_TABLE.equals(sheet)
             && !SETTINGS_TABLE.equals(sheet)

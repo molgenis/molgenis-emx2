@@ -36,15 +36,15 @@ Note:
 
 Prerequisites:
 * Java version 21
-* PostgreSQL version 15
+* PostgreSQL version 18
 
 Steps:
 * Download a molgenis-emx2-version-all.jar file from [releases](https://github.com/molgenis/molgenis-emx2/releases).
-* Create a PostgreSQL database with name 'molgenis' and with superadmin username/password combination 'molgenis'. 
+* Create a PostgreSQL database with name 'molgenis' and a user with username/password combination 'molgenis'. 
     ```console
     sudo -u postgres psql
     postgres=# create database molgenis;
-    postgres=# create user molgenis with superuser encrypted password 'molgenis';
+    postgres=# create user molgenis with login nosuperuser inherit createrole encrypted password 'molgenis';
     postgres=# grant all privileges on database molgenis to molgenis;
     ```
 * Start molgenis-emx2

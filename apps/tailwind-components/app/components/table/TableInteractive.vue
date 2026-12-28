@@ -8,10 +8,15 @@ import type {
   TableRow,
 } from "../../../../metadata-utils/src/types.ts";
 import type { UseFilters } from "../../../types/filters.ts";
-import type { cellPayload, ITableSettings } from "../../../types/types.ts";
+import type {
+  cellPayload,
+  RowActionItem,
+  ITableSettings,
+} from "../../../types/types.ts";
 import { useColumnResize } from "../../composables/useColumnResize";
 import { FILTER_DEBOUNCE } from "../../composables/useFilters";
 import constants from "../../utils/constants";
+import { flattenObject } from "../../utils/flattenObject";
 import { getCountMessage } from "../../utils/getCountMessage";
 import ActiveFilters from "../filter/ActiveFilters.vue";
 import FilterSidebarContent from "../filter/SidebarContent.vue";
@@ -23,8 +28,10 @@ import Sidebar from "../Sidebar.vue";
 import Button from "../Button.vue";
 import TableCellEMX2 from "./CellEMX2.vue";
 import RowControls from "./control/RowControls.vue";
+import RowActions from "./RowActions.vue";
 
-const STICKY_SELECT_COLUMN_WIDTH = 48;
+const SELECT_COLUMN_WIDTH = 48;
+const ROW_ACTIONS_BUTTON_WIDTH = 40;
 
 const props = withDefaults(
   defineProps<{
@@ -38,6 +45,8 @@ const props = withDefaults(
     selectedRows?: Map<string, Record<string, columnValue>>;
     sortedVisibleColumns?: IColumn[];
     tableMetadata: ITableMetaData;
+    rowActions?: (row: TableRow) => RowActionItem[];
+    rowActionsAsMenu?: boolean;
   }>(),
   {
     searchPlaceholder: "Search",
@@ -51,9 +60,13 @@ const emit = defineEmits<{
   (event: "cellClicked", payload: cellPayload): void;
 }>();
 
-const selectColumnStyle = {
-  width: `${STICKY_SELECT_COLUMN_WIDTH}px`,
-};
+const stickyColumnWidth = computed(
+  () => SELECT_COLUMN_WIDTH + (props.rowActions ? ROW_ACTIONS_BUTTON_WIDTH : 0)
+);
+const selectColumnStyle = computed(() => ({
+  width: `${stickyColumnWidth.value}px`,
+}));
+const rowActionsStyle = { width: `${ROW_ACTIONS_BUTTON_WIDTH}px` };
 
 const sidebarCollapsed = ref(false);
 watch(
@@ -428,7 +441,7 @@ interface Permissions {
 
           <ScrollAreaHorizontal
             class="bg-table rounded-t-base"
-            :startInset="STICKY_SELECT_COLUMN_WIDTH"
+            :startInset="stickyColumnWidth"
             @scroll="handleStickyHeaderOffset"
           >
             <div
@@ -449,7 +462,7 @@ interface Permissions {
                   :showRolesColumn="features.showRolesColumn"
                   :isResizing="isResizing"
                   :columnWidths="columnWidths"
-                  :selectColumnWidth="STICKY_SELECT_COLUMN_WIDTH"
+                  :selectColumnWidth="stickyColumnWidth"
                   @sortRequested="handleSortRequest"
                   @startResize="startResize($event.event, $event.id)"
                 />
@@ -465,7 +478,7 @@ interface Permissions {
                 :showRolesColumn="features.showRolesColumn"
                 :isResizing="isResizing"
                 :columnWidths="columnWidths"
-                :selectColumnWidth="STICKY_SELECT_COLUMN_WIDTH"
+                :selectColumnWidth="stickyColumnWidth"
                 @sortRequested="handleSortRequest"
                 @startResize="startResize($event.event, $event.id)"
               />
@@ -485,15 +498,18 @@ interface Permissions {
                     class="sticky left-0 z-20 group-hover:z-40 w-12 h-13 py-0 px-2.5 align-middle after:absolute after:inset-x-0 after:bottom-0 after:border-b after:pointer-events-none shadow-[inset_-1px_0_0_var(--border-color-theme)] bg-table group-hover:bg-hover"
                     :style="selectColumnStyle"
                   >
-                    <Checkbox
-                      class="block mx-auto"
-                      :modelValue="selectedRows?.has(row._rowIdString)"
-                      @update:modelValue="toggleRowSelection(row)"
-                    />
-                    <div
-                      class="absolute left-full top-0 bottom-px flex flex-row text-table-row bg-inherit group-hover:bg-hover invisible group-hover:visible border-none items-center justify-start flex-nowrap gap-1 [&_button]:text-table-row"
-                    >
-                      <slot name="row-action" :row="row" />
+                    <div class="flex items-center justify-center gap-1">
+                      <Checkbox
+                        :modelValue="selectedRows?.has(row._rowIdString)"
+                        @update:modelValue="toggleRowSelection(row)"
+                      />
+                      <RowActions
+                        v-if="rowActions"
+                        :style="rowActionsStyle"
+                        :actions="rowActions(row)"
+                        :accessibleRowLabel="flattenObject(row._rowId).trim()"
+                        :asMenu="rowActionsAsMenu"
+                      />
                     </div>
                   </td>
 

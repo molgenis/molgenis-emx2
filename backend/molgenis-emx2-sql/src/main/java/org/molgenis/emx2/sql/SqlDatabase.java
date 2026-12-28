@@ -21,6 +21,7 @@ import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.sql.cube.CubeSettings;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.generator.SnowflakeIdGenerator;
 import org.slf4j.Logger;
@@ -35,6 +36,7 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
 
   public static final String WITH = "with {} = {} ";
   public static final int MAX_EXECUTION_TIME_IN_SECONDS = 10;
+  private static final int CONNECTIONS_WITHOUT_CUBES = 10;
   public static final int MAX_EXECUTION_TIME_IN_SECONDS_PROLONGED = 60;
   private static final Settings DEFAULT_JOOQ_SETTINGS =
       new Settings().withQueryTimeout(MAX_EXECUTION_TIME_IN_SECONDS);
@@ -118,7 +120,6 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
         this.connectionProvider.clearActiveUser();
       }
     } else {
-      verifyVersion();
       // the database is assumed initialized; load its settings so getSetting works
       loadSettings();
     }
@@ -131,9 +132,28 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
     PostgresVersion version = PostgresVersion.fromDslContext(jooq);
     if (!version.isSupported()) {
       logger.warn(
-          "Unsupported PostgreSQL database version: {}, only PostgreSQL version 15 is supported",
-          version);
+          "Unsupported PostgreSQL database version: {}, only PostgreSQL version {} is supported",
+          version,
+          PostgresVersion.SUPPORTED_VERSION);
     }
+    if (version.majorVersion() >= 16 && hasRolesGrantedBySuperuser()) {
+      logger.warn(
+          "Members cannot be removed and schemas cannot be dropped until you run upgrade-postgres-15-to-18.sql, see 'Upgrade PostgreSQL from 15 to 18' in docs/molgenis/run_updates.md");
+    }
+  }
+
+  private boolean hasRolesGrantedBySuperuser() {
+    return jooq.fetchOne(
+            """
+            SELECT NOT (SELECT rolsuper FROM pg_roles WHERE rolname = session_user)
+              AND EXISTS (
+                SELECT 1 FROM pg_auth_members am
+                  JOIN pg_roles r ON r.oid = am.roleid
+                  JOIN pg_roles m ON m.oid = am.member
+                  JOIN pg_roles g ON g.oid = am.grantor
+                WHERE starts_with(r.rolname, 'MG_') AND m.rolname <> session_user AND g.rolsuper)
+            """)
+        .get(0, Boolean.class);
   }
 
   private static void initDataSource() {
@@ -154,6 +174,8 @@ public class SqlDatabase extends HasSettings<Database> implements Database {
       dataSource.setJdbcUrl(url);
       dataSource.setUsername(postgresUser);
       dataSource.setPassword(pass);
+      dataSource.setMinimumIdle(CONNECTIONS_WITHOUT_CUBES);
+      dataSource.setMaximumPoolSize(CONNECTIONS_WITHOUT_CUBES + CubeSettings.maxConcurrentCubes());
 
       source = dataSource;
     }

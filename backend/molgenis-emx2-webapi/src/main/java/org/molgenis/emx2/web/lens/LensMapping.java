@@ -19,12 +19,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.TableType;
+import org.molgenis.emx2.sql.cube.CubeFieldType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +36,8 @@ record LensMapping(
     Map<String, Block> blocks,
     String patientBlock,
     Map<String, Key> filters,
-    Map<String, Key> stratifiers) {
+    Map<String, Key> stratifiers,
+    Map<String, Refback> refbacks) {
 
   static final String SETTING = "lens_config";
   private static final String KEY_PREFIX = "key '";
@@ -42,6 +46,7 @@ record LensMapping(
       Set.of(ColumnType.STRING, ColumnType.TEXT, ColumnType.REF);
   private static final Set<ColumnType> NUMBERS = Set.of(ColumnType.INT, ColumnType.LONG);
   private static final Set<ColumnType> ALLELES = Set.of(ColumnType.STRING, ColumnType.TEXT);
+  private static final Set<CubeFieldType> GROUPED = Set.of(CubeFieldType.VALUE, CubeFieldType.BIN);
   private static final Map<String, Set<ColumnType>> POSITION_COLUMNS =
       Map.of(
           LensPosition.BUILD_PART, NAMES,
@@ -64,6 +69,18 @@ record LensMapping(
     Block {
       filters = requireNonNullElse(filters, Map.of());
       stratifiers = requireNonNullElse(stratifiers, Map.of());
+    }
+  }
+
+  /**
+   * The refback from the patient table to the table of a block. If it leads to a parent of that
+   * table, the table classes are those of the rows that belong to the block.
+   */
+  record Refback(String column, List<String> tableClasses) {
+
+    boolean isInherited(Key key) {
+      TableMetadata declaring = key.tables().get(1);
+      return !tableClasses.contains(tableClass(declaring));
     }
   }
 
@@ -102,6 +119,29 @@ record LensMapping(
       }
       return requireNonNullElse(definition.groupSize(), 1);
     }
+
+    /** Whether the path ends at a column of an ontology, such as the code of a term */
+    boolean isTermAttribute() {
+      return path.size() > 1
+          && !end.isReference()
+          && end.getTable().getTableType() == TableType.ONTOLOGIES;
+    }
+
+    /** Whether a cube groups the values in ranges */
+    boolean isBinned() {
+      return fieldType() == CubeFieldType.BIN;
+    }
+
+    private CubeFieldType fieldType() {
+      return CubeFieldType.of(end.getTable(), path.size() == 1, end);
+    }
+
+    private boolean canBeStratifier() {
+      if (isTermAttribute()) {
+        return !end.isArray();
+      }
+      return yearsPerGroup() != null || end.isReference() || GROUPED.contains(fieldType());
+    }
   }
 
   static LensMapping read(Schema schema) {
@@ -124,10 +164,16 @@ record LensMapping(
           block
               .filters()
               .forEach(
-                  (key, definition) ->
-                      add(
-                          filters,
-                          resolve(key, name, table, definition, valuesOf(block, key, definition))));
+                  (key, definition) -> {
+                    Key filter =
+                        resolve(key, name, table, definition, valuesOf(block, key, definition));
+                    if (filter.path().size() > 1
+                        && filter.values().values().stream().anyMatch(LensMapping::hasNull)) {
+                      throw wrong(
+                          KEY_PREFIX + key + "': a filter takes null only on a path of one column");
+                    }
+                    add(filters, filter);
+                  });
           block
               .stratifiers()
               .forEach(
@@ -137,10 +183,59 @@ record LensMapping(
                     if (stratifier.kind() == Kind.POSITION) {
                       throw wrong(KEY_PREFIX + key + "': a position cannot be a stratifier");
                     }
+                    if (!stratifier.canBeStratifier()) {
+                      throw wrong(
+                          KEY_PREFIX
+                              + key
+                              + "', path '"
+                              + definition.path()
+                              + "': cannot count per value of this column");
+                    }
                     add(stratifiers, stratifier);
                   });
         });
-    return new LensMapping(blocks, patientBlock, filters, stratifiers);
+    Map<String, Refback> refbacks = new LinkedHashMap<>();
+    blocks.forEach(
+        (name, block) -> {
+          if (block.patient() != null && !block.filters().isEmpty()) {
+            refbacks.put(name, refback(patients, blockTable(schema, name, block), block.patient()));
+          }
+        });
+    return new LensMapping(blocks, patientBlock, filters, stratifiers, refbacks);
+  }
+
+  private static boolean hasNull(List<String> terms) {
+    return terms.stream().anyMatch(Objects::isNull);
+  }
+
+  private static Refback refback(TableMetadata patients, TableMetadata rows, String patientColumn) {
+    for (TableMetadata target = rows; target != null; target = target.getInheritedTable()) {
+      for (Column column : patients.getColumns()) {
+        if (column.isRefback()
+            && patientColumn.equals(column.getRefBack())
+            && isSameTable(refTable(column), target)) {
+          return new Refback(column.getName(), target == rows ? List.of() : tableClasses(rows));
+        }
+      }
+    }
+    throw wrong(
+        "table '"
+            + patients.getTableName()
+            + "' needs a refback to column '"
+            + patientColumn
+            + "' of table '"
+            + rows.getTableName()
+            + "'");
+  }
+
+  private static List<String> tableClasses(TableMetadata table) {
+    return Stream.concat(Stream.of(table), table.getSubclassTables().stream())
+        .map(LensMapping::tableClass)
+        .toList();
+  }
+
+  private static String tableClass(TableMetadata table) {
+    return table.getSchemaName() + "." + table.getTableName();
   }
 
   private static Map<String, Block> parse(Schema schema) {

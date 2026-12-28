@@ -11,6 +11,7 @@ import io.restassured.response.Response;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -59,6 +60,8 @@ class LensValueTest extends LensApiTestBase {
           onset_group: { path: diagnoses.age, groupSize: 10 }
       """;
 
+  private static final String[] TENS =
+      IntStream.rangeClosed(1, 12).mapToObj(ten -> "P" + ten * 10 + "Y").toArray(String[]::new);
   private static final LocalDate TODAY = LocalDate.now();
   private static String viewer;
 
@@ -120,7 +123,7 @@ class LensValueTest extends LensApiTestBase {
             "Diagnoses",
             column("id").setPkey(),
             column("person").setType(REF).setRefTable("Persons"),
-            column("age").setType(PERIOD)));
+            column("age").setType(PERIOD).setGroupBreaks(TENS)));
     schema
         .getTable("Persons")
         .getMetadata()
@@ -181,7 +184,7 @@ class LensValueTest extends LensApiTestBase {
             row("id", "p12"));
   }
 
-  /** Periods that are 40 completed years, counted from 1 January 2001, and one that is 41 */
+  /** Periods of 40 years with more months or days, one in days only, and one of 41 years */
   private static void insertDurations(Schema schema) {
     schema.create(table("Durations", column("id").setPkey(), column("age").setType(PERIOD)));
     for (String period :
@@ -224,7 +227,7 @@ class LensValueTest extends LensApiTestBase {
     "P40Y11M29D, 40",
     "P40Y11M30D, 40",
     "P40Y52W, 40",
-    "P14965D, 40",
+    "P14965D, 0",
     "P40Y360D, 40",
     "P41Y, 41"
   })
@@ -283,15 +286,43 @@ class LensValueTest extends LensApiTestBase {
 
   @Test
   void groupOfAgesIsCountedBeforeItIsRounded() {
-    Map<?, ?> rounded =
-        stratifiers(
-            RANGE,
-            or(
-                is(
-                    "name",
-                    List.of(
-                        "p01", "p02", "p03", "p07", "p08", "p09", "p10", "p11", "p12", "p04"))));
-    assertEquals(Map.of("30", 10, "40", 10), rounded.get("age"));
+    configure(
+        SCHEMA,
+        """
+        subject:
+          table: Persons
+          stratifiers:
+            onset_group: { path: diagnoses.age, groupSize: 10 }
+        """);
+    assertEquals(Map.of("30", 1, "40", 3), stratifiers(VIEWER, or()).get("onset_group"));
+    assertEquals(Map.of("30", 10, "40", 10), stratifiers(RANGE, or()).get("onset_group"));
+  }
+
+  @Test
+  void ageStratifierNeedsViewerOrTheGroupsOfTheSchema() {
+    String range = signIn(RANGE);
+    for (String stratifier :
+        List.of("born, type: age, groupSize: 10", "diagnoses.age", "diagnoses.age, groupSize: 5")) {
+      configure(
+          SCHEMA, "subject: { table: Persons, stratifiers: { x: { path: " + stratifier + " } } }");
+      assertRefused(post(SCHEMA, range, json(or())), 403, "VIEWER");
+    }
+  }
+
+  @Test
+  void highestAgeGroupIsOpen() {
+    configure(
+        SCHEMA,
+        """
+        subject:
+          table: Persons
+          stratifiers:
+            onset: { path: diagnoses.age, groupSize: 41 }
+            wide: { path: diagnoses.age, groupSize: 200 }
+        """);
+    assertEquals(
+        Map.of("onset", Map.of("0", 3, "41", 1), "wide", Map.of("0", 4)),
+        stratifiers(VIEWER, or()));
   }
 
   @ParameterizedTest
@@ -427,7 +458,7 @@ class LensValueTest extends LensApiTestBase {
   }
 
   @Test
-  void tableOfVariantsCountsForTheLevelOfAPositionQuery() {
+  void positionQueryNeedsViewerOnTheTableOfVariants() {
     configure(
         SCHEMA,
         """
@@ -444,7 +475,7 @@ class LensValueTest extends LensApiTestBase {
     assertRefused(post(SCHEMA, personsOnly, json(query)), 403, "Range");
     String rangeOnVariants = signIn(RANGE_AND_PERSONS);
     assertEquals(Map.of("subject", 12), answer(SCHEMA, rangeOnVariants, or()).get("totals"));
-    assertEquals(Map.of("subject", 10), answer(SCHEMA, rangeOnVariants, query).get("totals"));
+    assertRefused(post(SCHEMA, rangeOnVariants, json(query)), 403, "VIEWER", "Variants");
   }
 
   @Test

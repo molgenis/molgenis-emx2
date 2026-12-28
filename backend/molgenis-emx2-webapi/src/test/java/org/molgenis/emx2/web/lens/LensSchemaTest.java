@@ -36,13 +36,15 @@ class LensSchemaTest extends LensApiTestBase {
   private static final String PARENT_GRANTS = "LensSchemaParentGrants";
   private static final String SCHEMA_LATE_SUBCLASS = SCHEMA + "_lateSubclass";
 
+  private static final String SCHEMA_MATERIALS = SCHEMA + "_materials";
+
   private static final String MAPPING =
       """
       subject:
         table: Persons
         filters:
           sex: { path: sex, values: { F: woman, M: man, unknown: [null] } }
-          illness: { path: visits.findings.illness, values: { airway: [flu, cold], none: [null] } }
+          illness: { path: visits.findings.illness, values: { airway: [flu, cold] } }
           sign: { path: visits.findings.signs, values: { first: cough, second: cough } }
           finding_age: { path: visits.findings.age }
           ward: { path: visits.ward }
@@ -57,10 +59,8 @@ class LensSchemaTest extends LensApiTestBase {
           waited: { path: waited }
         stratifiers:
           sex: { path: sex }
-          illness: { path: visits.findings.illness }
+          illness: { path: visits.findings.illness, values: { airway: [flu, cold], none: [null] } }
           sign: { path: visits.findings.signs }
-          climate: { path: homes.climate }
-          ward: { path: visits.ward }
       tube:
         table: Tubes
         patient: donors
@@ -80,9 +80,11 @@ class LensSchemaTest extends LensApiTestBase {
     database.dropSchemaIfExists(UNMAPPED);
     Schema terms = database.createSchema(TERMS_SCHEMA);
     terms.create(table("Terms", column("name").setPkey()).setTableType(TableType.ONTOLOGIES));
-    for (String term :
-        List.of("woman", "man", "flu", "cold", "cough", "fever", "serum", "tissue")) {
+    for (String term : List.of("woman", "man", "cough", "fever", "serum", "tissue")) {
       terms.getTable("Terms").insert(row("name", term));
+    }
+    for (String term : List.of("flu", "cold")) {
+      terms.getTable("Terms").insert(row("name", term, "code", "airway"));
     }
     database.createSchema(UNMAPPED);
     Schema schema = database.createSchema(SCHEMA);
@@ -106,6 +108,7 @@ class LensSchemaTest extends LensApiTestBase {
     schema.addMember(new Username(SELECT_ONLY), BLOCKS_ONLY);
     terms.addMember(new Username(SELECT_ONLY), Privileges.VIEWER.toString());
     createSubclassAfterGrants();
+    createMaterials();
     viewer = signIn(VIEWER);
   }
 
@@ -163,6 +166,10 @@ class LensSchemaTest extends LensApiTestBase {
                 .setType(ONTOLOGY)
                 .setRefSchemaName(TERMS_SCHEMA)
                 .setRefTable("Terms")));
+    schema
+        .getTable("Persons")
+        .getMetadata()
+        .add(column("tubes").setType(REFBACK).setRefTable("Tubes").setRefBack("donors"));
   }
 
   private static void insertEnrolments(Schema schema) {
@@ -171,8 +178,8 @@ class LensSchemaTest extends LensApiTestBase {
             "Enrolments",
             column("clinic").setType(REF).setRefTable("Clinics").setPkey(),
             column("nr").setPkey(),
-            column("note")));
-    for (int nr = 1; nr <= 10; nr++) {
+            column("seen").setType(BOOL)));
+    for (int nr = 1; nr <= 11; nr++) {
       schema
           .getTable("Enrolments")
           .insert(
@@ -183,8 +190,8 @@ class LensSchemaTest extends LensApiTestBase {
                   "a",
                   "nr",
                   String.valueOf(nr),
-                  "note",
-                  "seen"));
+                  "seen",
+                  true));
     }
   }
 
@@ -280,8 +287,6 @@ class LensSchemaTest extends LensApiTestBase {
                 "sex", Map.of("F", 1, "M", 1, "unknown", 2),
                 "illness", Map.of("airway", 2, "none", 2),
                 "sign", Map.of("first", 1, "fever", 1),
-                "climate", Map.of("mild", 2, "wet", 2),
-                "ward", Map.of("A", 1, "B", 1),
                 "material", Map.of("blood", 2, "tissue", 2, "unlabelled", 1)),
             "totals",
             Map.of("subject", 4, "tube", 5)),
@@ -324,10 +329,69 @@ class LensSchemaTest extends LensApiTestBase {
   }
 
   @Test
-  void rowIsWithoutAValueOnlyWhenNoRouteEndsInOne() {
-    assertTotals(is("illness", "none"), 2, 2);
-    assertTotals(is("illness", List.of("none", "cold")), 3, 4);
+  void codeThatListsNullMatchesRowsWithoutAValue() {
     assertTotals(is("sex", "unknown"), 2, 1);
+    assertTotals(is("sex", List.of("unknown", "F")), 3, 4);
+  }
+
+  @Test
+  void valuesOfOneCodeInAnOntologyColumnCountOnce() {
+    configure(
+        SCHEMA,
+        """
+        subject:
+          table: Persons
+          stratifiers:
+            kind: { path: visits.findings.illness.code }
+            named: { path: visits.findings.illness.code, values: { lungs: airway, none: [null] } }
+        """);
+    assertEquals(
+        Map.of("kind", Map.of("airway", 2), "named", Map.of("lungs", 2, "none", 2)),
+        answer(SCHEMA, viewer, or()).get("stratifiers"));
+  }
+
+  @Test
+  void otherSubtablesOfTheSampleTableDoNotCountAsSamples() {
+    configure(
+        SCHEMA_MATERIALS,
+        """
+        patient:
+          table: People
+        specimen:
+          table: Vials
+          patient: person
+          filters:
+            storage: { path: storage, values: { unknown: [null] } }
+            remark: { path: remark }
+        """);
+    assertEquals(
+        Map.of("patient", 1, "specimen", 1),
+        answer(SCHEMA_MATERIALS, viewer, is("storage", "unknown")).get("totals"));
+    assertEquals(
+        Map.of("patient", 1, "specimen", 1),
+        answer(SCHEMA_MATERIALS, viewer, is("remark", "seen")).get("totals"));
+  }
+
+  /** The refback of a person leads to all materials: a vial, or an image that is not a sample */
+  private static void createMaterials() {
+    Schema schema = database.dropCreateSchema(SCHEMA_MATERIALS);
+    schema.create(table("People", column("id").setPkey()));
+    schema.create(
+        table(
+            "Materials",
+            column("id").setPkey(),
+            column("remark"),
+            column("person").setType(REF).setRefTable("People")));
+    schema.create(table("Vials", column("storage")).setInheritName("Materials"));
+    schema.create(table("Images", column("format")).setInheritName("Materials"));
+    schema
+        .getTable("People")
+        .getMetadata()
+        .add(column("materials").setType(REFBACK).setRefTable("Materials").setRefBack("person"));
+    schema.getTable("People").insert(row("id", "vial"), row("id", "image"));
+    schema.getTable("Vials").insert(row("id", "v1", "person", "vial", "remark", "seen"));
+    schema.getTable("Images").insert(row("id", "i1", "person", "image", "remark", "seen"));
+    schema.addMember(new Username(VIEWER), Privileges.VIEWER.toString());
   }
 
   @Test
@@ -340,8 +404,6 @@ class LensSchemaTest extends LensApiTestBase {
   void orOnOneKeyIsMergedAndAndOnOneKeyIsNot() {
     assertTotals(or(is("sex", "F"), is("sex", "unknown")), 3, 4);
     assertTotals(and(is("sex", "F"), is("sex", "M")), 0, 1);
-    assertTotals(and(is("illness", "cold"), is("illness", "none")), 0, 1);
-    assertTotals(or(is("illness", "cold"), is("illness", "none")), 3, 4);
   }
 
   private static void createSubclassAfterGrants() {
@@ -362,9 +424,9 @@ class LensSchemaTest extends LensApiTestBase {
     }
     late.addMember(new Username(PARENT_GRANTS), Privileges.RANGE.toString());
     late.addMember(new Username(PARENT_GRANTS), PARENT_GRANTS);
-    late.create(table("Special visits", column("ward")).setInheritName("Visits"));
+    late.create(table("Special visits", column("ward").setType(BOOL)).setInheritName("Visits"));
     late.getTable("Persons").insert(row("id", "p1"));
-    late.getTable("Special visits").insert(row("id", "v1", "person", "p1", "ward", "B"));
+    late.getTable("Special visits").insert(row("id", "v1", "person", "p1", "ward", true));
   }
 
   @Test
@@ -381,7 +443,7 @@ class LensSchemaTest extends LensApiTestBase {
     assertEquals(Map.of("subject", 1), answer(SCHEMA_LATE_SUBCLASS, session, or()).get("totals"));
     assertEquals(
         Map.of("subject", 10),
-        answer(SCHEMA_LATE_SUBCLASS, session, is("ward", "B")).get("totals"));
+        answer(SCHEMA_LATE_SUBCLASS, session, is("ward", "true")).get("totals"));
   }
 
   @Test
@@ -404,9 +466,32 @@ class LensSchemaTest extends LensApiTestBase {
   }
 
   @Test
-  void tableOnAStratifierPathLowersTheLevelOfTheWholeAnswer() {
+  void tableOnAStratifierPathHidesTheValuesOfFewPatientsAndNotTheExactTotals() {
+    Map<String, Object> answer = answer(SCHEMA, signIn(BLOCKS_ONLY), or());
+    assertEquals(Map.of("subject", 4, "tube", 5), answer.get("totals"));
     assertEquals(
-        Map.of("subject", 10, "tube", 10), answer(SCHEMA, signIn(BLOCKS_ONLY), or()).get("totals"));
+        Map.of("sex", Map.of(), "illness", Map.of(), "sign", Map.of(), "material", Map.of()),
+        answer.get("stratifiers"));
+  }
+
+  @Test
+  void datesCountPerYearAndNumbersPerNumber() {
+    configure(
+        SCHEMA,
+        """
+        subject:
+          table: Persons
+          stratifiers:
+            joined: { path: joined }
+            height: { path: height }
+            active: { path: active }
+        """);
+    assertEquals(
+        Map.of(
+            "joined", Map.of("2020-01-01,2021-01-01", 1, "2021-01-01,2022-01-01", 1),
+            "height", Map.of("170", 1, "180", 1),
+            "active", Map.of("true", 1, "false", 1)),
+        answer(SCHEMA, viewer, or()).get("stratifiers"));
   }
 
   @Test
@@ -452,10 +537,10 @@ class LensSchemaTest extends LensApiTestBase {
   }
 
   @Test
-  void patientKeyThatStartsWithATwoPartReferenceStillGivesValuesForTenPatients() {
-    configure(SCHEMA, "subject: { table: Enrolments, stratifiers: { note: { path: note } } }");
+  void patientKeyThatStartsWithATwoPartReferenceStillGivesValues() {
+    configure(SCHEMA, "subject: { table: Enrolments, stratifiers: { seen: { path: seen } } }");
     assertEquals(
-        Map.of("note", Map.of("seen", 10)),
+        Map.of("seen", Map.of("true", 20)),
         answer(SCHEMA, signIn(BLOCKS_ONLY), or()).get("stratifiers"));
   }
 
@@ -533,7 +618,10 @@ class LensSchemaTest extends LensApiTestBase {
         "subject: { table: Persons, filters: { x: { path: guardian, type: position, columns: { build: code, chromosome: code, start: code, stop: height, ref: code, alt: code } } } } | x | code",
         "subject: { table: Persons, filters: { x: { path: guardian, type: position, columns: { build: code, chromosome: code, start: height, stop: height, ref: code } } } } | x | alt",
         "subject: { table: Persons, stratifiers: { x: { path: guardian, type: position, columns: { build: code, chromosome: code, start: height, stop: height, ref: code, alt: code } } } } | x | stratifier",
-        "subject: { table: Persons, stratifiers: { x: { path: waited, groupSize: 2.5 } } } | lens_config | groupSize"
+        "subject: { table: Persons, stratifiers: { x: { path: waited, groupSize: 2.5 } } } | lens_config | groupSize",
+        "subject: { table: Persons, stratifiers: { x: { path: visits.ward } } } | x | visits.ward",
+        "subject: { table: Persons, filters: { x: { path: visits.ward, values: { y: [null] } } } } | x | null",
+        "a: { table: Clinics }\\nb: { table: Enrolments, patient: clinic, filters: { x: { path: nr } } } | Clinics | refback"
       })
   void wrongMappingNamesWhatIsWrong(String mapping, String key, String named) {
     configure(SCHEMA, mapping.replace("\\n", "\n"));

@@ -118,15 +118,14 @@ The following table shows how the MOLGENIS permissions relate to the Beacon resp
 |----------------|--------|-----------------------|---------|
 | **Viewer**     | ✅      | ✅                     | ✅       |
 | **Count**      | ❌      | ✅ (exact counts)      | ✅       |
-| **Aggregator** | ❌      | ✅ (exact counts > 10) | ✅       |
+| **Aggregator** | ❌      | ✅ (step-size 10)      | ✅       |
 | **Range**      | ❌      | ✅ (step-size 10)      | ✅       |
 | **Exists**     | ❌      | ❌                     | ✅       |
 
-We have added the **Range** permission to handle inexact counts with a step size of 10 (e.g., 10, 20, 30, ..., 120, 130,
-etc.). The **Aggregator** permission wil hide counts lower than 10, while the **Count** permission will always return
-the exact count of records of a given request.
+The **Range** and **Aggregator** permissions give inexact counts with a step size of 10 (e.g., 10, 20, 30, ..., 120, 130,
+etc.). The **Count** permission will always return the exact count of records of a given request.
 
-For example, if the exact count for a given request is **74**, a user with **Range** permission will see a count of
+For example, if the exact count for a given request is **74**, a user with **Range** or **Aggregator** permission will see a count of
 **80**, along with an additional description explaining within what range the exact count falls.
 
 ```"response": {

@@ -41,6 +41,8 @@ public interface Table {
 
   Query groupBy(SelectColumn columns);
 
+  Query cube(SelectColumn columns);
+
   Query where(Filter... filters);
 
   Query search(String searchTerms);
@@ -50,6 +52,8 @@ public interface Table {
   Query agg();
 
   Query groupBy();
+
+  Query cube();
 
   List<Row> retrieveRows(Query.Option... options);
 

@@ -218,7 +218,7 @@ class GraphqlClientTest extends ApiTestBase {
       HttpServer mockServer = startMockServer(handler);
       try {
         GraphqlClient client =
-            new GraphqlClient("http://localhost:" + mockServer.getAddress().getPort(), token);
+            new GraphqlClient("http://127.0.0.1:" + mockServer.getAddress().getPort(), token);
         test.accept(client);
       } finally {
         mockServer.stop(0);
@@ -226,7 +226,7 @@ class GraphqlClientTest extends ApiTestBase {
     }
 
     private HttpServer startMockServer(HttpHandler handler) throws IOException {
-      HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+      HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
       server.createContext("/", handler);
       server.start();
       return server;

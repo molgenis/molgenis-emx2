@@ -3,9 +3,10 @@ import {
   assertString,
   toStringValue,
 } from "../../../../../tailwind-components/app/utils/typeUtils";
-import { computed, ref, useId } from "vue";
+import { computed, ref } from "vue";
 import type {
   Crumb,
+  RowActionItem,
   ITableSettings,
 } from "../../../../../tailwind-components/types/types";
 import fetchTableMetadata from "../../../../../tailwind-components/app/composables/fetchTableMetadata";
@@ -20,7 +21,6 @@ import BreadCrumbs from "../../../../../tailwind-components/app/components/Bread
 import PageHeader from "../../../../../tailwind-components/app/components/PageHeader.vue";
 import { getPrimaryKey } from "../../../../../tailwind-components/app/utils/getPrimaryKey";
 import { keySlug } from "../../../../../tailwind-components/app/utils/navigationUtils";
-import Button from "../../../../../tailwind-components/app/components/Button.vue";
 import constants from "../../../../../tailwind-components/app/utils/constants";
 import {
   columnOrderFromUrlParam,
@@ -121,6 +121,16 @@ function handleSettingsUpdate() {
   router.push({ query });
 }
 
+function viewDetailsAction(row: IRow): RowActionItem[] {
+  return [
+    {
+      label: "View details",
+      icon: "info",
+      onSelect: () => handleViewRowRequest(row),
+    },
+  ];
+}
+
 async function handleViewRowRequest(row: IRow) {
   const primaryKeys = await getPrimaryKey(row, tableId, schemaId);
 
@@ -176,18 +186,9 @@ const enableFilters = true;
       :canDelete="canDelete"
       :isRowLevel="isRowLevel"
       :userRoles="userRoles"
+      :leadingRowActions="viewDetailsAction"
       @view-details="handleViewRowRequest"
     >
-      <template #additional-row-actions="{ row }">
-        <Button
-          :id="useId()"
-          :icon-only="true"
-          type="inline"
-          icon="info"
-          label="view row details"
-          @click="handleViewRowRequest(row)"
-        />
-      </template>
     </TableEMX2>
   </Container>
 </template>

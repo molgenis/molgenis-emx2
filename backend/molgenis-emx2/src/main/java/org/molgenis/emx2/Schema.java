@@ -34,6 +34,8 @@ public interface Schema {
 
   Query groupBy(String tableName);
 
+  Query cube(String tableName);
+
   Query query(String field, SelectColumn... selection);
 
   void migrate(SchemaMetadata from);

@@ -317,6 +317,10 @@ public class GraphqlSchemaFieldFactory {
               GraphQLFieldDefinition.newFieldDefinition()
                   .name(ALLOWED_VALUES)
                   .type(GraphQLList.list(Scalars.GraphQLString)))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(GROUP_BREAKS)
+                  .type(GraphQLList.list(Scalars.GraphQLString)))
           .build();
   private static final GraphQLObjectType outputTableType =
       new GraphQLObjectType.Builder()
@@ -368,6 +372,10 @@ public class GraphqlSchemaFieldFactory {
           .field(
               GraphQLFieldDefinition.newFieldDefinition()
                   .name(SEMANTICS)
+                  .type(GraphQLList.list(Scalars.GraphQLString)))
+          .field(
+              GraphQLFieldDefinition.newFieldDefinition()
+                  .name(INDEXES)
                   .type(GraphQLList.list(Scalars.GraphQLString)))
           .field(
               GraphQLFieldDefinition.newFieldDefinition()
@@ -475,6 +483,10 @@ public class GraphqlSchemaFieldFactory {
                   .name(ALLOWED_VALUES)
                   .type(GraphQLList.list(Scalars.GraphQLString)))
           .field(
+              GraphQLInputObjectField.newInputObjectField()
+                  .name(GROUP_BREAKS)
+                  .type(GraphQLList.list(Scalars.GraphQLString)))
+          .field(
               GraphQLInputObjectField.newInputObjectField().name(DROP).type(Scalars.GraphQLBoolean))
           .build();
   private final GraphQLInputObjectType inputTableMetadataType =
@@ -516,6 +528,10 @@ public class GraphqlSchemaFieldFactory {
               GraphQLInputObjectField.newInputObjectField()
                   .name(SETTINGS)
                   .type(GraphQLList.list(inputSettingsMetadataType)))
+          .field(
+              GraphQLInputObjectField.newInputObjectField()
+                  .name(INDEXES)
+                  .type(GraphQLList.list(Scalars.GraphQLString)))
           .field(
               GraphQLInputObjectField.newInputObjectField()
                   .name(TABLE_TYPE)

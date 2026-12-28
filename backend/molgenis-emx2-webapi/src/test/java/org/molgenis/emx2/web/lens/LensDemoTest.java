@@ -288,22 +288,9 @@ class LensDemoTest extends LensApiTestBase {
     assertEquals(exactResult(), answer(SCHEMA, signIn(user), or()));
   }
 
-  @Test
-  void aggregatorGetsAtLeastTen() {
-    assertEquals(
-        result(
-            23,
-            46,
-            Map.of("male", 12, "female", 10, "other", 10, "sex_uncharted", 10),
-            diagnoses(10, 10),
-            ageGroups(10, 10),
-            sampleKinds(32, 10, 10, 10)),
-        answer(SCHEMA, signIn(AGGREGATOR), or()));
-  }
-
   @ParameterizedTest
-  @ValueSource(strings = {RANGE, RANGE_AND_PATIENTS})
-  void lowestLevelOfAnyTableAppliesToTheWholeAnswer(String user) {
+  @ValueSource(strings = {AGGREGATOR, RANGE})
+  void belowCountEachNumberIsRoundedUpToTens(String user) {
     assertEquals(
         result(
             30,
@@ -313,6 +300,19 @@ class LensDemoTest extends LensApiTestBase {
             ageGroups(10, 10),
             sampleKinds(40, 10, 10, 10)),
         answer(SCHEMA, signIn(user), or()));
+  }
+
+  @Test
+  void numberOverOnlyTablesWithViewerIsExact() {
+    assertEquals(
+        result(
+            23,
+            50,
+            Map.of("male", 12, "female", 8, "other", 1, "sex_uncharted", 2),
+            diagnoses(10, 10),
+            ageGroups(10, 10),
+            sampleKinds(40, 10, 10, 10)),
+        answer(SCHEMA, signIn(RANGE_AND_PATIENTS), or()));
   }
 
   @Test
@@ -358,32 +358,59 @@ class LensDemoTest extends LensApiTestBase {
         answer(SCHEMA, signIn(COUNT), femaleOrSerumOrOther()));
   }
 
-  @Test
-  void belowCountFewerThanTenPatientsGiveNoValuesInEitherBlock() {
-    String aggregator = signIn(AGGREGATOR);
-    String range = signIn(RANGE);
-    assertEquals(withoutValues(10, 15), answer(SCHEMA, aggregator, femaleOrSerum()));
-    assertEquals(withoutValues(10, 20), answer(SCHEMA, range, femaleOrSerum()));
-    assertEquals(withoutValues(10, 14), answer(SCHEMA, aggregator, is(GENDER, "female")));
-    assertEquals(withoutValues(10, 20), answer(SCHEMA, range, is(GENDER, "female")));
-    assertEquals(withoutValues(10, 10), answer(SCHEMA, aggregator, is(GENDER, "nobody")));
-    assertEquals(withoutValues(0, 0), answer(SCHEMA, range, is(GENDER, "nobody")));
+  @ParameterizedTest
+  @ValueSource(strings = {AGGREGATOR, RANGE})
+  void belowCountTenPatientsOrFewerGiveNoValuesInEitherBlock(String user) {
+    String session = signIn(user);
+    assertEquals(withoutValues(10, 20), answer(SCHEMA, session, femaleOrSerum()));
+    assertEquals(withoutValues(10, 20), answer(SCHEMA, session, femaleOrSerumOrOther()));
+    assertEquals(withoutValues(10, 20), answer(SCHEMA, session, is(GENDER, "female")));
+    assertEquals(withoutValues(0, 0), answer(SCHEMA, session, is(GENDER, "nobody")));
   }
 
-  @Test
-  void belowCountTenPatientsGiveValues() {
-    Map<String, Object> diagnoses =
-        each(10, "145", "1895", "1955", "597", "97245", "C50.9", "G71.9");
-    Map<String, Object> genders = each(10, "female", "male", "other");
-    Map<String, Object> ages = each(10, "0", "20", "30");
-    Map<String, Object> kinds =
-        each(10, "dna", "rna", "blood-serum", "blood-plasma", "tissue-ffpe", "whole-blood");
-    assertEquals(
-        result(10, 16, genders, diagnoses, ages, kinds),
-        answer(SCHEMA, signIn(AGGREGATOR), femaleOrSerumOrOther()));
-    assertEquals(
-        result(10, 20, genders, diagnoses, ages, kinds),
-        answer(SCHEMA, signIn(RANGE), femaleOrSerumOrOther()));
+  @ParameterizedTest
+  @ValueSource(strings = {AGGREGATOR, RANGE})
+  void belowCountMoreThanTenPatientsGiveTheValuesRoundedUp(String user) {
+    Object query = is(GENDER, "male");
+    Map<String, Object> exact = answer(SCHEMA, viewer, query);
+    assertEquals(Map.of("patient", 12, "specimen", 30), exact.get("totals"));
+    assertEquals(roundedUp(exact), answer(SCHEMA, signIn(user), query));
+  }
+
+  private static Map<String, Object> roundedUp(Map<?, ?> counts) {
+    Map<String, Object> rounded = new LinkedHashMap<>();
+    counts.forEach(
+        (name, value) ->
+            rounded.put(
+                String.valueOf(name),
+                value instanceof Map<?, ?> nested
+                    ? roundedUp(nested)
+                    : (Object) ((((Integer) value) + 9) / 10 * 10)));
+    return rounded;
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {COUNT, AGGREGATOR, RANGE})
+  void belowViewerAFilterNeedsATermOrADeclaredAgeGroup(String user) {
+    String session = signIn(user);
+    for (Object allowed :
+        List.of(
+            is(DIAGNOSIS, "145"),
+            is(SAMPLE_KIND, "blood-serum"),
+            is(STORAGE, "temperatureRoom"),
+            between(DIAGNOSIS_AGE, 20, 39))) {
+      assertNotNull(answer(SCHEMA, session, allowed));
+    }
+    for (Object refused :
+        List.of(
+            between(DIAGNOSIS_AGE, 22, 25),
+            between(DONOR_AGE, 30, 45),
+            is(DIAGNOSIS_DATE, "2024-03-15"),
+            is(SAMPLING_DATE, "2024-03-15"),
+            is(POSITION, "20:2447951"),
+            is(STORAGE, "storage_temperature_uncharted"))) {
+      assertRefused(post(SCHEMA, session, json(refused)), 403, "VIEWER");
+    }
   }
 
   @Test
@@ -574,7 +601,6 @@ class LensDemoTest extends LensApiTestBase {
     Map<String, Integer> totals =
         switch (user) {
           case VIEWER, COUNT -> Map.of("patient", 5, "specimen", 21);
-          case AGGREGATOR -> Map.of("patient", 10, "specimen", 21);
           default -> Map.of("patient", 10, "specimen", 30);
         };
     assertEquals(totals, answer.get("totals"));

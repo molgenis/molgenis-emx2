@@ -323,8 +323,8 @@ class StagingMigrator(Client):
             return source_df
 
         # Create mapping of indices from the source table to the target table
-        merge_df = source_df.reset_index().merge(
-            target_df.reset_index(), on=primary_keys
+        merge_df = source_df.copy().reset_index().merge(
+            target_df.copy().reset_index(), on=primary_keys
         )
 
         # Filter rows not present in the target's table

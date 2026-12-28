@@ -1,34 +1,41 @@
 package org.molgenis.emx2.web.lens;
 
+import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.web.MolgenisWebservice.SCHEMA;
 import static org.molgenis.emx2.web.MolgenisWebservice.getSchema;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.ForbiddenResponse;
 import io.javalin.http.InternalServerErrorResponse;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.molgenis.emx2.AggregateLevel;
-import org.molgenis.emx2.Column;
-import org.molgenis.emx2.CountGroup;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.PermissionDeniedException;
 import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.TableMetadata;
-import org.molgenis.emx2.sql.SqlQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Counts patients and their samples for a Lens query */
 public final class LensApi {
   private static final Logger logger = LoggerFactory.getLogger(LensApi.class);
+  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final String COUNT = "_count";
+
+  /** A rounded count of 10 can stand for 1 to 10 rows */
+  private static final int FEW_ROWS = 10;
+
   private static final String COUNT_FAILED = "The database could not count.";
 
   record Result(Map<String, Map<String, Integer>> stratifiers, Map<String, Integer> totals) {}
@@ -51,6 +58,8 @@ public final class LensApi {
     AggregateLevel level = lowestLevel(schema, mapping, query);
     try {
       ctx.json(count(schema, mapping, query, level));
+    } catch (PermissionDeniedException e) {
+      throw new ForbiddenResponse(e.getMessage());
     } catch (MolgenisException e) {
       logger.warn("Lens count failed", e);
       throw new InternalServerErrorResponse(
@@ -59,7 +68,9 @@ public final class LensApi {
   }
 
   private static boolean isTimeOut(MolgenisException exception) {
-    return String.valueOf(exception.getMessage()).contains("due to timeout");
+    String message = String.valueOf(exception.getMessage());
+    return Stream.of("due to timeout", "did not finish within", "Try again later")
+        .anyMatch(message::contains);
   }
 
   private static AggregateLevel lowestLevel(Schema schema, LensMapping mapping, LensQuery query) {
@@ -90,61 +101,53 @@ public final class LensApi {
   private static Result count(
       Schema schema, LensMapping mapping, LensQuery query, AggregateLevel level) {
     Map<String, Integer> totals = new LinkedHashMap<>();
-    mapping
-        .blocks()
-        .keySet()
-        .forEach(
-            block -> totals.put(block, rows(schema, mapping, query, block).countDistinct(level)));
-    boolean hidden =
-        !level.isAtLeast(AggregateLevel.COUNT)
-            && fewPatients(schema, mapping, query, level, totals.get(mapping.patientBlock()));
+    for (String block : mapping.blocks().keySet()) {
+      List<Map<String, Object>> rows = cube(schema, mapping, query, block, s(COUNT));
+      totals.put(block, rows.isEmpty() ? 0 : count(rows.getFirst()));
+    }
     Map<String, Map<String, Integer>> stratifiers = new LinkedHashMap<>();
     mapping
         .stratifiers()
         .forEach(
-            (name, key) ->
-                stratifiers.put(
-                    name,
-                    hidden
-                        ? Map.of()
-                        : rows(schema, mapping, query, key.block())
-                            .countDistinctPer(group(key), level)));
+            (name, key) -> {
+              boolean isHidden =
+                  !level.isAtLeast(AggregateLevel.COUNT)
+                      && Math.min(totals.get(mapping.patientBlock()), totals.get(key.block()))
+                          <= FEW_ROWS;
+              stratifiers.put(name, isHidden ? Map.of() : chart(schema, mapping, query, key));
+            });
     return new Result(stratifiers, totals);
   }
 
-  private static Query rows(Schema schema, LensMapping mapping, LensQuery query, String block) {
-    Query rows = schema.getTable(mapping.blocks().get(block).table()).query();
-    query.filter(block).ifPresent(rows::where);
-    return rows;
+  private static List<Map<String, Object>> cube(
+      Schema schema, LensMapping mapping, LensQuery query, String block, SelectColumn... select) {
+    Query cube = schema.cube(mapping.blocks().get(block).table()).select(select);
+    query.filter(block).ifPresent(cube::where);
+    try {
+      return JSON.readValue(
+              cube.retrieveJSON(), new TypeReference<Map<String, List<Map<String, Object>>>>() {})
+          .values()
+          .iterator()
+          .next();
+    } catch (JsonProcessingException e) {
+      throw new MolgenisException("Cannot read the cube", e);
+    }
   }
 
-  private static CountGroup group(LensMapping.Key stratifier) {
-    Map<String, String> codes = new HashMap<>();
-    stratifier
-        .values()
-        .forEach((code, terms) -> terms.forEach(term -> codes.putIfAbsent(term, code)));
-    return new CountGroup(stratifier.path(), codes, stratifier.yearsPerGroup());
+  private static Map<String, Integer> chart(
+      Schema schema, LensMapping mapping, LensQuery query, LensMapping.Key key) {
+    LensChart chart = LensChart.of(schema, key);
+    Map<String, Integer> result = new LinkedHashMap<>();
+    for (Map<String, Object> group :
+        cube(schema, mapping, query, key.block(), s(COUNT), chart.dimension())) {
+      if (group.get(LensChart.VALUE) instanceof Map<?, ?> value) {
+        result.put(chart.lensName(String.valueOf(value.get("name"))), count(group));
+      }
+    }
+    return result;
   }
 
-  /**
-   * A total of 10 below Count can stand for fewer patients, but countDistinctPer gives no values
-   * for fewer than 10 rows, so group the patients by their key and see whether anything comes back.
-   */
-  private static boolean fewPatients(
-      Schema schema, LensMapping mapping, LensQuery query, AggregateLevel level, int total) {
-    if (total != SqlQuery.AGGREGATE_COUNT_THRESHOLD) {
-      return total == 0;
-    }
-    TableMetadata patients =
-        schema.getMetadata().getTableMetadata(mapping.blocks().get(mapping.patientBlock()).table());
-    Column key = patients.getPrimaryKeyColumns().getFirst();
-    List<String> path = new ArrayList<>(List.of(key.getName()));
-    while (key.isReference() && !key.isOntology() && key.getReferences().size() > 1) {
-      key = key.getRefTable().getPrimaryKeyColumns().getFirst();
-      path.add(key.getName());
-    }
-    return rows(schema, mapping, query, mapping.patientBlock())
-        .countDistinctPer(new CountGroup(path, Map.of(), null), level)
-        .isEmpty();
+  private static int count(Map<String, Object> group) {
+    return ((Number) group.get(COUNT)).intValue();
   }
 }

@@ -38,6 +38,8 @@ You should see a list of tables with their columns. A column with `key` 1 is par
 - The table with one row per patient. In the patient registry it is `Individuals`.
 - The table with one row per sample, and the column in it that points to the patient. In the patient registry it is `Samples` with the column `individuals`. `Samples` inherits that column from `Materials`.
 
+To filter patients on their samples, the patient table also needs a refback to that column. In the patient registry it is `materials`. You do not name the refback in the mapping, because the server finds it.
+
 If you have no samples, leave out the `specimen` block in the next steps.
 
 ### 2. Save a mapping with only the tables
@@ -235,14 +237,14 @@ The setting `lens_config` holds YAML. Each top-level block gives one number unde
 | Key | Where | Meaning |
 | --- | ----- | ------- |
 | `table` | block | The table whose rows the block counts. Required. |
-| `patient` | block | The column that points to the patient table. Its type is `ref`, `select`, `radio`, `ref_array`, `multiselect`, or `checkbox`. |
+| `patient` | block | The column that points to the patient table. Its type is `ref`, `select`, `radio`, `ref_array`, `multiselect`, or `checkbox`. If the block has `filters`, the patient table needs a refback to this column. |
 | `filters` | block | Entries of the form `key: { path: ... }`, for selecting. The `key` is the name that Lens sends. |
 | `stratifiers` | block | Entries of the same form, for counting per value. |
 | `path` | filter, stratifier | One column name, or several with dots between them. It starts in the table of the block. Required. |
 | `type` | filter, stratifier | `age` or `position`. Leave it out for all other keys. |
 | `columns` | position filter | The six columns of the variant table. See [Genomic positions](#genomic-positions). |
 | `values` | filter, stratifier | Lens code to one term or a list of terms. |
-| `groupSize` | stratifier | The number of years in one group. For an age or a period only. 1 or more. |
+| `groupSize` | stratifier | The number of years in one group. For an age or a period only. 1 or more. See [Ages and periods](#ages-and-periods). |
 
 Exactly one block has no `patient` key. That block counts the patients, and its `table` is the patient table. A filter name is unique in the whole mapping, and so is a stratifier name. A filter and a stratifier can share a name.
 
@@ -307,6 +309,17 @@ The last column holds the value to compare:
 
 A path cannot end in a `refback`, file, or heading column, or in a reference to a table with a composite key. Add a step to a column of that table instead. A column name with a dot cannot be used in a path.
 
+A stratifier counts per value, so its last column must have a limited set of values:
+
+- an ontology column, or a column of the ontology table such as `code`
+- a reference to a table with a single key column
+- a boolean or enum column
+- a period column, or a date column with `type: age`
+- any other date or datetime column. It gives one value per year, such as `2020-01-01,2021-01-01`, where the last date is not included
+- a number column of the table of the block, or a number column with [`groupBreaks`](use_schema.md#groupbreaks)
+
+A text column cannot be a stratifier. To count per value of a text, change the column to an ontology.
+
 A patient can reach several rows along one path. The patient matches when at least one of them has the value. Two criteria can match on different rows: a diagnosis code and an age at diagnosis can come from two diagnoses of the same patient.
 
 For example, a path through a `ref_array` column `homes` to a column `climate`:
@@ -329,13 +342,13 @@ For example, a path through a `ref_array` column `homes` to a column `climate`:
 ```
 
 - A code lists one term or several terms.
-- `null` in a list stands for an empty column. Write `[null]`, because a bare `null` is refused. A patient is empty only when no row on the path has a value.
+- `null` in a list stands for an empty column. Write `[null]`, because a bare `null` is refused. In a filter, `null` works only on a path of one column. In a stratifier it works on every path, and a patient is empty only when no row on the path has a value.
 - A value from Lens without a code is compared as it is. Comparison is exact, with capitals.
 - Put quotes around a term that holds a comma, a colon, or a bracket.
 
-A stratifier returns the code of a term, or the term itself when no code lists it. If two codes list the same term, the first code counts. If your data holds a term that is spelled like one of your codes, list that term under the code too. Otherwise the stratifier counts it there, but the filter does not find it. A stratifier without `values` uses the `values` of the filter with the same name in its block.
+A stratifier returns the code of a term, or the term itself when no code lists it. If two codes list the same term, the first code counts. If your data holds a term that is spelled like one of your codes, list that term under the code too. Otherwise the stratifier counts it there, but the filter does not find it. A stratifier without `values` uses the `values` of the filter with the same name in its block. On an age, a date, or a number with `groupBreaks`, a stratifier uses only a code that lists `null`.
 
-The stratifier does not take the `type` of that filter. For a date of birth, write `type: age` on the stratifier too. Without it, the stratifier returns every date of birth.
+The stratifier does not take the `type` of that filter. For a date of birth, write `type: age` on the stratifier too. Without it, the stratifier returns years of birth.
 
 ### Request types per key
 
@@ -351,7 +364,7 @@ The stratifier does not take the `type` of that filter. For a date of birth, wri
 
 A number column takes no `BETWEEN`. To filter an age on a range, map a date column with `type: age` or a period column.
 
-A datetime matches only the exact stored moment, so `2024-03-15` matches midnight and no other time of that day. A time zone in the value is ignored. A stratifier returns one value per moment, such as `2024-03-15 10:30:00`.
+A datetime matches only the exact stored moment, so `2024-03-15` matches midnight and no other time of that day. A time zone in the value is ignored.
 
 Whole years run from 0 to 1000. In `BETWEEN` they are JSON numbers, not strings:
 
@@ -361,9 +374,11 @@ Whole years run from 0 to 1000. In `BETWEEN` they are JSON numbers, not strings:
 
 ### Ages and periods
 
-Ages and periods count in completed years. A maximum of 40 includes 40 years and 11 months, and excludes 41 years. `type: age` computes the age today from a date, such as a date of birth. A period given in days counts from 1 January 2001.
+Ages and periods count in completed years. A maximum of 40 includes 40 years and 11 months, and excludes 41 years. `type: age` computes the age today from a date, such as a date of birth. A period counts the years of its years and months, without its days. So `P23M` is 1 year, and `P7300D` is 0 years. Store an age in years and months.
 
-A stratifier on an age or a period returns one value per completed year. With `groupSize`, it returns the first year of each group. With `groupSize: 10`, the value `40` stands for 40 to 49 years.
+A stratifier on an age or a period returns one value per completed year. With `groupSize`, it returns the first year of each group. With `groupSize: 10`, the value `40` stands for 40 to 49 years. The last value stands for all higher ages: `120` is 120 years and older.
+
+Users below Viewer see a stratifier on a period only when the schema declares the same groups with [`groupBreaks`](use_schema.md#groupbreaks). For `groupSize: 10` that is `P10Y,P20Y`, and so on up to `P120Y`. The patient registry declares these for `age at diagnosis`.
 
 ### Genomic positions
 
@@ -437,26 +452,38 @@ The Lens filter catalogue needs a free text item for this filter:
 
 | Role | Numbers |
 | ---- | ------- |
-| Viewer, Count, and higher | exact |
-| Aggregator | at least 10 |
-| Range | tens, rounded up |
+| Viewer and higher | exact |
+| Count | exact |
+| Aggregator, Range | tens, rounded up. Zero stays 0 |
 | Exists, Member, or no role | refused with 403 |
 
-A [custom role](use_permissions.md#custom-roles) with select on a table counts as Viewer for that table. The lowest level over all the tables of the query applies to the whole answer. Those are the tables of the blocks, of the filters in the query, and of all stratifiers.
+The endpoint counts with [cubes](dev_graphql.md#cube-count-rows-per-group), so the rules of a cube apply. Each number is rounded when the user is below Count on one of the tables behind that number. A [custom role](use_permissions.md#custom-roles) with select on a table counts as Viewer for that table.
 
-A total is rounded in the same way as each stratifier value. A group of ages is counted first and rounded after. An Aggregator sees 10 for a total without a match.
+A user needs at least Range on the tables of the blocks, of the filters in the query, and of all stratifiers. That includes tables in other schemas on your paths, for example a schema with ontologies.
 
-A user needs a role on every schema that holds tables on your paths, for example a schema with ontologies. Give Viewer there.
+#### What a user below Viewer can use
 
-For a user below Count, a query that matches fewer than 10 patients returns the totals and no stratifier values, in both blocks. When 10 or more patients match but fewer than 10 samples, only the `specimen` stratifiers stay empty. The answer does not say that values were left out. An Aggregator who asks for women gets:
+A path can go through tables where the user is below Viewer. The value at its end needs one of these:
+
+- It comes from a table where the user has Viewer. Every role can view the ontology tables of its schema.
+- It is a boolean or an enum.
+- It is a group of numbers, dates, or periods that the schema declares with [`groupBreaks`](use_schema.md#groupbreaks). A filter from 40 to 49 years then works, and a filter from 42 to 45 years does not.
+
+A query that needs more gets a 403 that names the column. This holds for each filter in the query, and for each stratifier in the mapping. One stratifier that a user cannot see refuses every query of that user, so leave it out if those users must search.
+
+In the patient registry, a user below Viewer can use `gender`, `diagnosis`, `sample_kind`, and `age_at_diagnosis` with `groupSize: 10`. An age today, a date, and a genomic position need Viewer.
+
+A filter on samples needs Viewer too when the refback of the patient table leads to a parent of the sample table, and the filter uses `null` or a column of that parent. The server then has to look at the kind of each row. In the patient registry this holds for a code that lists `null` on `storage conditions`. A refback that leads to the sample table itself avoids this.
+
+#### Few patients
+
+For a user below Count, a query that matches 10 patients or fewer returns the totals and no stratifier values, in both blocks. When more than 10 patients match but 10 samples or fewer, only the `specimen` stratifiers stay empty. The answer does not say that values were left out. An Aggregator who asks for women gets:
 
 ```json
-{"stratifiers":{"gender":{},"diagnosis":{},"age_at_diagnosis":{},"sample_kind":{}},"totals":{"patient":10,"specimen":14}}
+{"stratifiers":{"gender":{},"diagnosis":{},"age_at_diagnosis":{},"sample_kind":{}},"totals":{"patient":10,"specimen":20}}
 ```
 
 > **Warning:** this rule does not stop someone who compares the answers of several queries. That person can still learn about a few patients. Give roles below Count only to people you trust with this.
-
-> **Warning:** Aggregator and Range users see which values exist in every column that you map as a stratifier. A value in a stratifier shows that at least one patient has it. Map only columns whose values these users may see.
 
 ### Errors
 
@@ -484,11 +511,12 @@ A count of 0 with status 200 is not an error. Check the spelling and capitals of
 | 400 | `Invalid token or token expired` | Create a new token. |
 | 403 | `You need at least the Range role on schema ...` | Give the user a role, and check the token. A request without a token and a wrong schema name give this too. |
 | 403 | `You need a role on schema ... to query this schema` | Give the user a role on that schema. |
+| 403 | A message that a filter, `breaks`, or the query needs `VIEWER` or another role | See [What a user below Viewer can use](#what-a-user-below-viewer-can-use). |
 | 403 | `Cross-site request rejected: origin does not match this server` | Call the endpoint from a server, not from a web page on another host. |
 | 404 | `Schema ... has no setting lens_config` | Save the mapping. |
 | 500 | `lens_config: ...` | Fix the mapping. See below. |
 | 500 | `The database could not count.` | Ask your system administrator to look in the server log. |
-| 500 | `The database could not count. The query took too long.` | Ask for less. A database query stops after 10 seconds. After a large import, wait some minutes and try again. |
+| 500 | `The database could not count. The query took too long.` | Ask for less, or try again when the server is less busy. A database query stops after a time limit. After a large import, wait some minutes and try again. |
 
 The mapping is checked at each request, so a mistake in it shows at your next query. These are the messages after `lens_config:`.
 
@@ -506,6 +534,9 @@ The mapping is checked at each request, so a mistake in it shows at your next qu
 | `key '...': code '...' lists no term` | Write `[null]` for an empty column. |
 | `key '...' is used twice` | Use each name once. |
 | `a position cannot be a stratifier` | Move the key to `filters`. |
+| `cannot count per value of this column` | Use a column that [a stratifier can count](#paths). |
+| `a filter takes null only on a path of one column` | Remove `null`, or give the stratifier its own `values`. |
+| `table '...' needs a refback to column '...' of table '...'` | Add a refback column to the patient table. |
 | `the type position needs ...` | Give all six `columns`, and end the path in a reference to the variant table. |
 | `column '...' of '...' is not ...` | Point to a column of the listed type. |
 | `only the type position has 'columns'` | Remove `columns`, or add `type: position`. |

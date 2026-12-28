@@ -1,4 +1,4 @@
-import { APIRequestContext, Page, expect } from "@playwright/test";
+import { APIRequestContext, Locator, Page, expect } from "@playwright/test";
 import playwrightConfig from "../../../playwright.config";
 import { gql } from "../e2eUtils";
 
@@ -12,14 +12,25 @@ export async function findAndDeleteRow(
   rowName: string
 ) {
   await findRow(page, tableName, rowName);
-  await page.getByRole("cell", { name: rowName }).hover();
-  await page
-    .getByRole("button", { name: `delete {"name":"${rowName}"}` })
-    .click();
+  const row = page.getByRole("row").filter({
+    has: page.getByRole("cell", { name: rowName, exact: true }),
+  });
+  await clickRowMenuAction(page, row, "Delete");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(
-    page.getByRole("cell", { name: `view row details ${rowName}` })
-  ).toBeHidden();
+  await expect(row).toHaveCount(0);
+}
+
+export async function clickRowMenuAction(
+  page: Page,
+  row: Locator,
+  action: string
+) {
+  await row.getByRole("button", { name: /^Row actions/ }).click();
+  const menuItem = page
+    .getByRole("list", { name: /^Row actions/ })
+    .getByRole("button", { name: action, exact: true });
+  await menuItem.click();
+  await expect(menuItem).toBeHidden();
 }
 
 export async function findRow(page: Page, tableName: string, rowName: string) {

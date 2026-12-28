@@ -9,8 +9,8 @@ import static org.molgenis.emx2.utils.TypeUtils.*;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import org.javers.core.metamodel.annotation.DiffIgnore;
-import org.jetbrains.annotations.Nullable;
 import org.jooq.DataType;
 import org.jooq.Field;
 import org.jooq.impl.SQLDataType;
@@ -47,6 +47,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
   private Semantic[] semantics = null; // absolute IRI or prefixed name
   private String[] profiles = null; // comma-separated strings
   private String[] allowedValues = null; // permitted values of ENUM/ENUM_ARRAY, in order
+  private String[] groupBreaks = null; // where a cube starts a new group, or one period
 
   private Boolean readonly = false;
   private String defaultValue = null;
@@ -137,6 +138,16 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     return this;
   }
 
+  /** The values where a cube starts a new group, such as 18 and 65, or one period: 5 years. */
+  public String[] getGroupBreaks() {
+    return groupBreaks;
+  }
+
+  public Column setGroupBreaks(String... groupBreaks) {
+    this.groupBreaks = groupBreaks == null || groupBreaks.length == 0 ? null : groupBreaks;
+    return this;
+  }
+
   /* copy constructor to prevent changes on in progress data */
   private void copy(Column column) {
     columnName = column.columnName;
@@ -164,6 +175,7 @@ public class Column extends HasLabelsDescriptionsAndSettings<Column>
     profiles = column.profiles;
     visible = column.visible;
     allowedValues = column.allowedValues;
+    groupBreaks = column.groupBreaks;
   }
 
   public TableMetadata getTable() {

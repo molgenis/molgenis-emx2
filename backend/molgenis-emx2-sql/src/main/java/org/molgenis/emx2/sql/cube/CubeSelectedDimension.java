@@ -1,0 +1,12 @@
+package org.molgenis.emx2.sql.cube;
+
+import javax.annotation.Nullable;
+import org.jooq.Table;
+
+/** The elements are the rows that a column with an array of values unnests into. */
+record CubeSelectedDimension(
+    CubeColumn column,
+    String sourceColumn,
+    @Nullable CubeGroupBreaks breaks,
+    @Nullable Table<?> elements)
+    implements CubeSelected {}

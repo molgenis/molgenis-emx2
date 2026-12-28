@@ -56,6 +56,8 @@ export const RANGE_TYPES = new Set([
   "DATE_ARRAY",
   "DATETIME",
   "DATETIME_ARRAY",
+  "PERIOD",
+  "PERIOD_ARRAY",
 ]);
 
 const EXCLUDED_COLUMN_TYPES = new Set(["HEADING", "SECTION", "FILE"]);

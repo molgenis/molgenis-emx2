@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
+import { clickRowMenuAction } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -64,8 +65,7 @@ test("Re-authentication flow", async ({ page }) => {
   // cleanup, so a next run can insert the row again
   await page.getByRole("searchbox", { name: "Search Category" }).fill("reauth");
   await expect(page.getByRole("row")).toHaveCount(2);
-  await page.getByRole("row").nth(1).hover();
-  await page.getByRole("button", { name: 'delete {"name":"reauth"}' }).click();
+  await clickRowMenuAction(page, page.getByRole("row").nth(1), "Delete");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(
     page.getByRole("cell", { name: "reauth", exact: true })

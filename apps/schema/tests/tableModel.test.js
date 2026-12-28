@@ -252,3 +252,30 @@ test("a column changed away from enum does not save its allowed values", async (
   assert.ok(!("allowedValues" in table.columns[0]));
   assert.ok(!("allowedValues" in table.columns[1]));
 });
+
+test("group breaks are trimmed and blank ones are not saved", async () => {
+  const { toSaveTables } = await import(moduleUrl);
+  const [table] = toSaveTables(
+    saveColumns([
+      {
+        name: "a",
+        table: "T",
+        columnType: "INT",
+        groupBreaks: [" 18 ", "", null, "65"],
+      },
+      { name: "b", table: "T", columnType: "DATE", groupBreaks: ["5 years"] },
+    ])
+  );
+  assert.deepStrictEqual(table.columns[0].groupBreaks, ["18", "65"]);
+  assert.deepStrictEqual(table.columns[1].groupBreaks, ["5 years"]);
+});
+
+test("a column changed to a type without group breaks does not save them", async () => {
+  const { toSaveTables } = await import(moduleUrl);
+  const [table] = toSaveTables(
+    saveColumns([
+      { name: "a", table: "T", columnType: "STRING", groupBreaks: ["18"] },
+    ])
+  );
+  assert.ok(!("groupBreaks" in table.columns[0]));
+});

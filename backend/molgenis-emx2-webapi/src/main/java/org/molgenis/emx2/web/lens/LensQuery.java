@@ -1,13 +1,12 @@
 package org.molgenis.emx2.web.lens;
 
+import static org.molgenis.emx2.Constants.MG_TABLECLASS;
 import static org.molgenis.emx2.FilterBean.and;
 import static org.molgenis.emx2.FilterBean.f;
-import static org.molgenis.emx2.FilterBean.not;
 import static org.molgenis.emx2.FilterBean.or;
-import static org.molgenis.emx2.FilterBean.referencedBy;
-import static org.molgenis.emx2.FilterBean.yearsBetween;
 import static org.molgenis.emx2.Operator.BETWEEN;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Operator.IS_NULL;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -99,11 +98,25 @@ final class LensQuery {
     if (source.equals(block)) {
       return own;
     }
-    LensMapping.Block from = mapping.blocks().get(source);
+    LensMapping.Refback samples = mapping.refbacks().get(source);
     Filter ofPatient =
-        from.patient() == null ? own : referencedBy(from.table(), from.patient(), own);
+        samples == null ? own : f(samples.column(), withinTable(samples, criterion, own));
     String patientColumn = mapping.blocks().get(block).patient();
     return patientColumn == null ? ofPatient : f(patientColumn, ofPatient);
+  }
+
+  /**
+   * A refback to a parent table also leads to rows of its other subtables. Only a value in a column
+   * of the own table proves that a row is not one of those.
+   */
+  private static Filter withinTable(
+      LensMapping.Refback samples, Criterion criterion, Filter filter) {
+    boolean asksForNoValue = criterion.matches().contains(new LensMatch.Term(null));
+    if (samples.tableClasses().isEmpty()
+        || (!asksForNoValue && !samples.isInherited(criterion.key()))) {
+      return filter;
+    }
+    return and(f(MG_TABLECLASS, EQUALS, samples.tableClasses().toArray()), filter);
   }
 
   private static Filter ownFilter(Criterion criterion) {
@@ -119,8 +132,7 @@ final class LensQuery {
           rangeEnds.add(range.from());
           rangeEnds.add(range.to());
         }
-        case LensMatch.Years(Integer min, Integer max) ->
-            periods.add(yearsBetween(key.path().getLast(), min, max));
+        case LensMatch.Years years -> periods.add(f(key.path().getLast(), IN_BIN, years.bin()));
         case LensPosition position -> variants.add(position.filter(key.definition().columns()));
       }
     }
@@ -144,7 +156,7 @@ final class LensQuery {
       anyOf.add(along(path, EQUALS, present));
     }
     if (present.length < terms.size()) {
-      anyOf.add(not(along(path, IS_NULL, false)));
+      anyOf.add(along(path, IS_NULL, true));
     }
     return anyOf;
   }

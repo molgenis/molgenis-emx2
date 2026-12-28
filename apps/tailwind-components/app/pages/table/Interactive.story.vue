@@ -14,6 +14,7 @@ import type {
 } from "../../../types/filters";
 import type {
   cellPayload,
+  RowActionItem,
   TableColumn,
   ITableSettings,
 } from "../../../types/types";
@@ -366,6 +367,32 @@ function log(message: string) {
   eventLog.value = [message, ...eventLog.value].slice(0, 10);
 }
 
+function rowActions(row: TableRow): RowActionItem[] {
+  const actions: RowActionItem[] = [];
+  if (permissions.value.canUpdate) {
+    actions.push({
+      label: "Edit",
+      icon: "edit",
+      onSelect: () => log(`edit ${row._rowIdString}`),
+    });
+  }
+  if (permissions.value.canInsert) {
+    actions.push({
+      label: "Copy",
+      icon: "copy",
+      onSelect: () => log(`copy ${row._rowIdString}`),
+    });
+  }
+  if (permissions.value.canDelete) {
+    actions.push({
+      label: "Delete",
+      icon: "trash",
+      onSelect: () => log(`delete ${row._rowIdString}`),
+    });
+  }
+  return actions;
+}
+
 function handleUpdateSettings(value: ITableSettings) {
   settings.value = value;
   log(`update:settings ${JSON.stringify(value)}`);
@@ -492,6 +519,7 @@ const permissionOptions = [
       :selectedRows="selectedRows"
       :sortedVisibleColumns="sortedVisibleColumns"
       :tableMetadata="tableMetadata"
+      :rowActions="rowActions"
       searchPlaceholder="Search patients"
       @update:settings="handleUpdateSettings"
       @toggleRowSelection="toggleRowSelection"
@@ -511,33 +539,6 @@ const permissionOptions = [
           </Button>
           <TableControlColumns v-model:columns="orderedColumns" />
         </div>
-      </template>
-
-      <template #row-action="{ row }">
-        <Button
-          v-if="permissions.canDelete"
-          :icon-only="true"
-          type="inline"
-          icon="trash"
-          label="delete"
-          @click="log(`delete ${row._rowIdString}`)"
-        />
-        <Button
-          v-if="permissions.canUpdate"
-          :icon-only="true"
-          type="inline"
-          icon="edit"
-          label="edit"
-          @click="log(`edit ${row._rowIdString}`)"
-        />
-        <Button
-          v-if="permissions.canInsert"
-          :icon-only="true"
-          type="inline"
-          icon="copy"
-          label="copy"
-          @click="log(`copy ${row._rowIdString}`)"
-        />
       </template>
     </TableInteractive>
   </div>

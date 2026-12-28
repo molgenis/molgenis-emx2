@@ -62,7 +62,7 @@ public class TestAggregatePermission {
   }
 
   @Test
-  public void testAggregatorCanRetrieveCountsWithMinimum10() {
+  public void testAggregatorCanRetrieveCountsRoundedUpToTens() {
     String json = schema.query("Pet_agg", s(COUNT_FIELD)).retrieveJSON();
     assertTrue(json.contains("10"));
   }
@@ -100,7 +100,7 @@ public class TestAggregatePermission {
             .valueStream()
             .map(node -> node.get(COUNT_FIELD).asInt())
             .toList();
-    assertTrue(counts.stream().anyMatch(count -> count < AGGREGATE_COUNT_THRESHOLD));
+    assertTrue(counts.stream().anyMatch(count -> count < AGGREGATE_RANGE_STEPSIZE));
     assertTrue(json.contains("16.21"));
   }
 
