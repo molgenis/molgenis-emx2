@@ -447,8 +447,11 @@ public class TestRefBack {
                 idsJson("Authors", "a1", "a2"), idsWhere(authors, f("coWritten", MATCH_ALL, "b1"))),
         () ->
             assertEquals(
-                idsJson("Authors", "a1"),
-                idsWhere(authors, f("coWritten", MATCH_ALL, "b1", "b2"))));
+                idsJson("Authors", "a1"), idsWhere(authors, f("coWritten", MATCH_ALL, "b1", "b2"))),
+        () ->
+            assertEquals(
+                idsJson("Authors", "a1", "a2"),
+                idsWhere(authors, f("coWritten", MATCH_ALL, "b1", "b1"))));
   }
 
   @Test

@@ -1210,7 +1210,8 @@ public class SqlQuery extends QueryBean {
 
   private Condition whereColumnOperator(
       String tableAlias, Column column, Operator operator, Object[] values) {
-    Name columnName = name(alias(tableAlias), column.getName());
+    String fromAlias = alias(tableAlias);
+    Name columnName = name(fromAlias, column.getName());
     ColumnType columnType = column.getColumnType();
     if (!List.of(columnType.getOperators()).contains(operator)) {
       throw new MolgenisException(
@@ -1242,18 +1243,17 @@ public class SqlQuery extends QueryBean {
                     : getTypedValue(values, getArrayType(columnType)));
       }
     }
-    String table = alias(tableAlias);
     switch (operator) {
       case MATCH_ANY, EQUALS: // equals to be deprecated for ref columns,
-        return whereContainsAnyOrEquals(table, columnName, column, values);
+        return whereContainsAnyOrEquals(fromAlias, columnName, column, values);
       case NOT_EQUALS: // non_equals to be deprecated for ref columns,
         return or(
-            whereColumnIsNullOrNotNull(table, columnName, column, new Boolean[] {true}),
-            not(whereContainsAnyOrEquals(table, columnName, column, values)));
+            whereColumnIsNullOrNotNull(fromAlias, columnName, column, new Boolean[] {true}),
+            not(whereContainsAnyOrEquals(fromAlias, columnName, column, values)));
       case MATCH_ALL:
-        return whereColumnContainsAll(table, columnName, column, values);
+        return whereColumnContainsAll(fromAlias, columnName, column, values);
       case IS_NULL:
-        return whereColumnIsNullOrNotNull(table, columnName, column, values);
+        return whereColumnIsNullOrNotNull(fromAlias, columnName, column, values);
       case LIKE:
         return whereColumnLike(columnName, columnType.isArray(), values);
       case NOT_LIKE:
@@ -1528,13 +1528,10 @@ public class SqlQuery extends QueryBean {
       // first simplest implementation is to convert to temp table in all cases
       // might not be efficient
       // so select from refTable where values in compositeKeyTable and then check there is none that
-      SelectConditionStep<Record> refBackSelect = getRefbackQuery(tableAlias, columnMetadata);
       if (columnMetadata.getReferences().size() == 1) {
-        // will be value array
-        return condition(
-            "{0} <@ ARRAY({1})",
-            getTypedValue(values, columnMetadata.getPrimitiveColumnType()), refBackSelect);
+        return whereRefBackLinksAll(columnMetadata, values);
       } else {
+        SelectConditionStep<Record> refBackSelect = getRefbackQuery(tableAlias, columnMetadata);
         // will be rows in compsite key values temp table
         List<Field> compositeKeyFields =
             columnMetadata.getReferences().stream()
@@ -1551,6 +1548,39 @@ public class SqlQuery extends QueryBean {
     } else {
       throw new MolgenisException("Can apply CONTAINS_ALL only to array columns");
     }
+  }
+
+  /** Rows whose refback links all values, grouped so Postgres needs no subquery per row. */
+  private static Condition whereRefBackLinksAll(Column refBackColumn, Object[] values) {
+    Field<Object> linkedKey = field(name(refBackColumn.getRefTable().getPrimaryKeys().get(0)));
+    List<Field<?>> rowKey =
+        refBackColumn.getRefBackColumn().getReferences().stream()
+            .<Field<?>>map(
+                bref ->
+                    bref.isArray()
+                        ? field(UNNEST_0, name(bref.getColumnName())).as(name(bref.getColumnName()))
+                        : field(name(bref.getColumnName())))
+            .toList();
+    Table<Record> links =
+        DSL.select(rowKey)
+            .select(linkedKey)
+            .from(tableWithInheritanceJoin(refBackColumn.getRefTable()))
+            .where(
+                condition(
+                    ANY_SQL,
+                    linkedKey,
+                    getTypedValue(values, refBackColumn.getPrimitiveColumnType())))
+            .asTable("links");
+    List<Field<?>> linksRowKey =
+        rowKey.stream().<Field<?>>map(f -> links.field(f.getName())).toList();
+    return row(refBackColumn.getTable().getPrimaryKeyFields())
+        .in(
+            DSL.select(linksRowKey)
+                .from(links)
+                .groupBy(linksRowKey)
+                .having(
+                    countDistinct(links.field(linkedKey.getName()))
+                        .eq((int) Arrays.stream(values).distinct().count())));
   }
 
   private static @NotNull SelectConditionStep<Record> getRefbackQuery(
