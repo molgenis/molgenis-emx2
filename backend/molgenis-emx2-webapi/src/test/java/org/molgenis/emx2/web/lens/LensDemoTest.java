@@ -398,7 +398,8 @@ class LensDemoTest extends LensApiTestBase {
             is(DIAGNOSIS, "145"),
             is(SAMPLE_KIND, "blood-serum"),
             is(STORAGE, "temperatureRoom"),
-            between(DIAGNOSIS_AGE, 20, 39))) {
+            between(DIAGNOSIS_AGE, 20, 39),
+            between(DIAGNOSIS_AGE, 0, 9))) {
       assertNotNull(answer(SCHEMA, session, allowed));
     }
     for (Object refused :

@@ -168,7 +168,7 @@ To find a path in your own schema, start at the table of the block and use the o
 
 Add the user in **Settings**, tab **Members**. The [role](#roles-and-privacy) decides how exact the numbers are. A user with the role Aggregator or Range cannot read rows, only counts.
 
-If your ontology terms live in another schema, give the user the Viewer role on that schema too.
+If your ontology terms live in another schema, give the user a role on that schema too.
 
 The user then creates a [token](use_tokens.md) for their client. Run the query of step 3 with that token to see what they see.
 
@@ -246,7 +246,7 @@ The setting `lens_config` holds YAML. Each top-level block gives one number unde
 | `values` | filter, stratifier | Lens code to one term or a list of terms. |
 | `groupSize` | stratifier | The number of years in one group. For an age or a period only. 1 or more. See [Ages and periods](#ages-and-periods). |
 
-Exactly one block has no `patient` key. That block counts the patients, and its `table` is the patient table. A filter name is unique in the whole mapping, and so is a stratifier name. A filter and a stratifier can share a name.
+Every table in the mapping needs a primary key. Exactly one block has no `patient` key. That block counts the patients, and its `table` is the patient table. A filter name is unique in the whole mapping, and so is a stratifier name. A filter and a stratifier can share a name.
 
 Table and column names are written as in the schema, with their spaces and capitals. These are the names, not the identifiers: `date of birth`, not `dateOfBirth`. Unknown YAML keys are errors, and so are duplicate keys. Indent with spaces.
 
@@ -376,7 +376,7 @@ Whole years run from 0 to 1000. In `BETWEEN` they are JSON numbers, not strings:
 
 Ages and periods count in completed years. A maximum of 40 includes 40 years and 11 months, and excludes 41 years. `type: age` computes the age today from a date, such as a date of birth. A period counts the years of its years and months, without its days. So `P23M` is 1 year, and `P7300D` is 0 years. Store an age in years and months.
 
-A stratifier on an age or a period returns one value per completed year. With `groupSize`, it returns the first year of each group. With `groupSize: 10`, the value `40` stands for 40 to 49 years. The last value stands for all higher ages: `120` is 120 years and older.
+A stratifier on an age or a period returns one value per completed year. With `groupSize`, it returns the first year of each group. With `groupSize: 10`, the value `40` stands for 40 to 49 years. The last value stands for all higher ages. With `groupSize: 10` that is `120`, for 120 years and older.
 
 Users below Viewer see a stratifier on a period only when the schema declares the same groups with [`groupBreaks`](use_schema.md#groupbreaks). For `groupSize: 10` that is `P10Y,P20Y`, and so on up to `P120Y`. The patient registry declares these for `age at diagnosis`.
 
@@ -440,6 +440,7 @@ The Lens filter catalogue needs a free text item for this filter:
 - Each patient counts once, in every total and in every stratifier value.
 - A patient with two diagnoses appears in both diagnosis values, so the values can add up to more than the total.
 - A patient without a value is not in that stratifier, unless a code lists `null`.
+- With a path to a column of an ontology table, such as `code`, a term that has no code is left out of the stratifier, also when a code lists `null`.
 - A stratifier in the patient block counts all values of the matching patients, not only the values that the query asked for.
 - A patient matches a `specimen` filter when at least one of their samples does.
 - A sample counts when it meets the query itself. A filter of the `specimen` block looks at that sample. A filter of the `patient` block looks at its patient.
@@ -459,7 +460,7 @@ The Lens filter catalogue needs a free text item for this filter:
 
 The endpoint counts with [cubes](dev_graphql.md#cube-count-rows-per-group), so the rules of a cube apply. Each number is rounded when the user is below Count on one of the tables behind that number. A [custom role](use_permissions.md#custom-roles) with select on a table counts as Viewer for that table.
 
-A user needs at least Range on the tables of the blocks, of the filters in the query, and of all stratifiers. That includes tables in other schemas on your paths, for example a schema with ontologies.
+A user needs at least Range on the tables of the blocks, of the filters in the query, and of all stratifiers. That includes tables in other schemas on your paths. For ontology tables, any role in their schema is enough.
 
 #### What a user below Viewer can use
 
@@ -469,7 +470,7 @@ A path can go through tables where the user is below Viewer. The value at its en
 - It is a boolean or an enum.
 - It is a group of numbers, dates, or periods that the schema declares with [`groupBreaks`](use_schema.md#groupbreaks). A filter from 40 to 49 years then works, and a filter from 42 to 45 years does not.
 
-A query that needs more gets a 403 that names the column. This holds for each filter in the query, and for each stratifier in the mapping. One stratifier that a user cannot see refuses every query of that user, so leave it out if those users must search.
+A query that needs more gets a 403 that names the column or the table. This holds for each filter in the query, and for each stratifier in the mapping. One stratifier that a user cannot see refuses the queries of that user, so leave it out if those users must search.
 
 In the patient registry, a user below Viewer can use `gender`, `diagnosis`, `sample_kind`, and `age_at_diagnosis` with `groupSize: 10`. An age today, a date, and a genomic position need Viewer.
 

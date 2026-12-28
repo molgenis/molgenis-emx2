@@ -141,7 +141,9 @@ public final class LensApi {
     for (Map<String, Object> group :
         cube(schema, mapping, query, key.block(), s(COUNT), chart.dimension())) {
       if (group.get(LensChart.VALUE) instanceof Map<?, ?> value) {
-        result.put(chart.lensName(String.valueOf(value.get("name"))), count(group));
+        chart
+            .lensName(String.valueOf(value.get("name")))
+            .ifPresent(name -> result.put(name, count(group)));
       }
     }
     return result;

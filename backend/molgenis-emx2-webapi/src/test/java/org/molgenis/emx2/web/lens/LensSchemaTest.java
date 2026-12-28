@@ -80,7 +80,8 @@ class LensSchemaTest extends LensApiTestBase {
     database.dropSchemaIfExists(UNMAPPED);
     Schema terms = database.createSchema(TERMS_SCHEMA);
     terms.create(table("Terms", column("name").setPkey()).setTableType(TableType.ONTOLOGIES));
-    for (String term : List.of("woman", "man", "cough", "fever", "serum", "tissue")) {
+    terms.getTable("Terms").insert(row("name", "cough", "code", "R05"));
+    for (String term : List.of("woman", "man", "fever", "serum", "tissue")) {
       terms.getTable("Terms").insert(row("name", term));
     }
     for (String term : List.of("flu", "cold")) {
@@ -351,6 +352,14 @@ class LensSchemaTest extends LensApiTestBase {
   }
 
   @Test
+  void termWithoutACodeIsNotInAStratifierOfCodes() {
+    configure(
+        SCHEMA,
+        "subject: { table: Persons, stratifiers: { kind: { path: visits.findings.signs.code } } }");
+    assertEquals(Map.of("kind", Map.of("R05", 1)), answer(SCHEMA, viewer, or()).get("stratifiers"));
+  }
+
+  @Test
   void otherSubtablesOfTheSampleTableDoNotCountAsSamples() {
     configure(
         SCHEMA_MATERIALS,
@@ -376,6 +385,7 @@ class LensSchemaTest extends LensApiTestBase {
   private static void createMaterials() {
     Schema schema = database.dropCreateSchema(SCHEMA_MATERIALS);
     schema.create(table("People", column("id").setPkey()));
+    schema.create(table("Staff").setInheritName("People"));
     schema.create(
         table(
             "Materials",
@@ -392,6 +402,12 @@ class LensSchemaTest extends LensApiTestBase {
     schema.getTable("Vials").insert(row("id", "v1", "person", "vial", "remark", "seen"));
     schema.getTable("Images").insert(row("id", "i1", "person", "image", "remark", "seen"));
     schema.addMember(new Username(VIEWER), Privileges.VIEWER.toString());
+  }
+
+  @Test
+  void patientColumnThatPointsToAParentOfThePatientTableIsRefused() {
+    configure(SCHEMA_MATERIALS, "a: { table: Staff }\nb: { table: Vials, patient: person }");
+    assertRefused(post(SCHEMA_MATERIALS, viewer, json(or())), 500, "b", "person", "Staff");
   }
 
   @Test

@@ -20,7 +20,8 @@ sealed interface LensMatch permits LensMatch.Term, LensMatch.Years, LensRange, L
       if (min != null && max != null && min > max) {
         return period(LensRange.MAX_YEARS + 1) + ",";
       }
-      return (min == null ? "" : period(min)) + "," + (max == null ? "" : period(max + 1));
+      boolean isOpen = min == null || (min == 0 && max != null);
+      return (isOpen ? "" : period(min)) + "," + (max == null ? "" : period(max + 1));
     }
   }
 }

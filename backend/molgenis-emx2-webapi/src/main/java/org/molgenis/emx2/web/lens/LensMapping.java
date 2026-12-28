@@ -284,7 +284,7 @@ record LensMapping(
     Column column = table.getColumnByNameIncludingSubclasses(columnName);
     if (column == null
         || !(column.isRef() || column.isRefArray())
-        || !isSameTable(refTable(column).getRootTable(), patients.getRootTable())) {
+        || !isSameOrSubtable(refTable(column), patients)) {
       throw wrong(
           "block '"
               + block
@@ -294,6 +294,15 @@ record LensMapping(
               + patients.getTableName()
               + "'");
     }
+  }
+
+  private static boolean isSameOrSubtable(TableMetadata table, TableMetadata parent) {
+    for (TableMetadata step = table; step != null; step = step.getInheritedTable()) {
+      if (isSameTable(step, parent)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static boolean isSameTable(TableMetadata one, TableMetadata other) {

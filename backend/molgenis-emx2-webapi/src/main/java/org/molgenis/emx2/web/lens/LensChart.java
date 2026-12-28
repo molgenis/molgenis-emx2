@@ -1,7 +1,5 @@
 package org.molgenis.emx2.web.lens;
 
-import static org.molgenis.emx2.FilterBean.f;
-import static org.molgenis.emx2.Operator.IS_NULL;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.SelectPath.path;
 
@@ -12,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.IntStream;
@@ -22,7 +21,10 @@ import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.SelectGroup;
 
-/** One stratifier as a dimension of a cube, with the Lens name of each group that the cube names */
+/**
+ * One stratifier as a dimension of a cube, with the Lens name of each group that the cube names; a
+ * group with the name null is left out
+ */
 record LensChart(SelectColumn dimension, Map<String, String> lensNames) {
   static final String VALUE = "value";
 
@@ -41,8 +43,10 @@ record LensChart(SelectColumn dimension, Map<String, String> lensNames) {
     return key.isTermAttribute() ? ofTermAttribute(schema, key) : ofValues(key);
   }
 
-  String lensName(String group) {
-    return lensNames.getOrDefault(group, group);
+  Optional<String> lensName(String group) {
+    return lensNames.containsKey(group)
+        ? Optional.ofNullable(lensNames.get(group))
+        : Optional.of(group);
   }
 
   private static SelectColumn by(List<String> path) {
@@ -91,6 +95,7 @@ record LensChart(SelectColumn dimension, Map<String, String> lensNames) {
   private static LensChart ofTermAttribute(Schema schema, LensMapping.Key key) {
     Column attribute = key.end();
     Map<String, String> codes = claimValues(key);
+    Map<String, String> names = new HashMap<>();
     Map<String, Set<String>> termsPerName = new TreeMap<>();
     for (Row term :
         schema
@@ -99,15 +104,17 @@ record LensChart(SelectColumn dimension, Map<String, String> lensNames) {
             .getTable(attribute.getTableName())
             .query()
             .select(s(TERM), s(attribute.getName()))
-            .where(f(attribute.getName(), IS_NULL, false))
             .retrieveRows()) {
       String value = term.getString(attribute.getName());
-      add(termsPerName, codes.getOrDefault(value, value), term.getString(TERM));
+      if (value == null) {
+        names.put(term.getString(TERM), null);
+      } else {
+        add(termsPerName, codes.getOrDefault(value, value), term.getString(TERM));
+      }
     }
     if (codes.containsKey(null)) {
       add(termsPerName, codes.get(null), null);
     }
-    Map<String, String> names = new HashMap<>();
     Map<String, Set<String>> groups = new TreeMap<>();
     termsPerName.forEach(
         (name, terms) -> {
