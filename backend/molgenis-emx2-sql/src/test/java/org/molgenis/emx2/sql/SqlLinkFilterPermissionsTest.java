@@ -168,29 +168,27 @@ class SqlLinkFilterPermissionsTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"Count", "Aggregator", "Range", "Exists"})
-  void belowViewerOnTheLinkedTable_aRowFilterTakesItsBooleans_andNoTextKeyOrSearch(String role) {
+  void belowViewerOnTheLinkedTable_rowsTakeNoFilterThroughTheLink_andAggTakesEach(String role) {
     String user = PATIENTS + role;
-    assertEquals(List.of("p1"), rowsInEachWay(user, PATIENTS, HAS_URGENT_VISIT));
-    assertEquals(P1_IN_JSON, as(user, schema -> json(schema, PATIENTS, HAS_VISIT)));
-    for (Filter filter : ON_A_TEXT_KEY_OR_SEARCH) {
-      assertRefused(user, schema -> json(schema, PATIENTS, filter), "");
-      assertRefused(user, schema -> rows(schema, PATIENTS, filter), "");
+    List<Filter> filters = new ArrayList<>(ON_A_TEXT_KEY_OR_SEARCH);
+    filters.addAll(ON_THE_KEY_OF_A_REFBACK);
+    filters.addAll(List.of(HAS_VISIT, HAS_URGENT_VISIT));
+    for (Filter filter : filters) {
+      assertRowsRefused(user, PATIENTS, filter, VISITS);
       assertCountsAsViewer(user, PATIENTS, filter);
-    }
-    for (Filter filter : ON_THE_KEY_OF_A_REFBACK) {
-      assertRefused(user, schema -> json(schema, PATIENTS, filter), VISITS);
     }
   }
 
   @Test
-  void aKeyThatTheAskedTableStores_needsNoRoleOnTheLinkedTable() {
+  void aKeyThatTheAskedTableStores_needsViewerOnTheLinkedTableForRows_andNoRoleForAgg() {
     for (Filter filter :
         List.of(
             f(PATIENT, f(ID, EQUALS, "p1")),
             f(PATIENT, or(f(ID, EQUALS, "p1"), f(ID, EQUALS, "p2"))),
             f(PATIENT, EQUALS, "p1"),
             f(PATIENT, IS_NULL, false))) {
-      assertEquals(List.of("v1"), rowsInEachWay(VISITS, VISITS, filter));
+      assertRowsRefused(VISITS, VISITS, filter, PATIENTS);
+      assertEquals(List.of("v1"), rowsInEachWay(PATIENTS + VISITS, VISITS, filter));
       assertCountsAsViewer(VISITS, VISITS, filter);
     }
     Filter onTheNote = f(NOTE, EQUALS, "first");
@@ -199,11 +197,12 @@ class SqlLinkFilterPermissionsTest {
   }
 
   @Test
-  void aKeyThatIsARef_isInTheAskedTable_butTheTextBehindItIsNot() {
-    Filter onTheKey = f(RESULT, f(VISIT, f(ID, EQUALS, "v1")));
-    assertEquals(List.of("r1"), rowsInEachWay(REPORTS, REPORTS, onTheKey));
-    Filter onTheNote = f(RESULT, f(VISIT, f(NOTE, EQUALS, "secret")));
-    assertRowsRefused(REPORTS, REPORTS, onTheNote, RESULTS);
+  void aFilterBehindTwoLinks_needsViewerOnTheFirstLinkedTable() {
+    for (Filter behindTheKey : List.of(f(ID, EQUALS, "v1"), f(NOTE, EQUALS, "secret"))) {
+      Filter filter = f(RESULT, f(VISIT, behindTheKey));
+      assertRowsRefused(REPORTS, REPORTS, filter, RESULTS);
+      assertEquals(List.of("r1"), rowsInEachWay(VIEWER, REPORTS, filter));
+    }
   }
 
   @Test

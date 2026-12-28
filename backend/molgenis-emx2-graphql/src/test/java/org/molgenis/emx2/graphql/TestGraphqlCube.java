@@ -1895,7 +1895,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aFilterOnATableAtCount_takesItsEnum_andTheKeyThatTheViewedTableStores() throws IOException {
+  void aFilterOnATableAtCount_takesItsEnum_andNoTextOrKey() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
@@ -1903,12 +1903,8 @@ class TestGraphqlCube {
               graphql,
               "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){animal{id} _count}}",
               "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}",
-              "{Visits_cube(filter:{animal:{name:{equals:\"name-cat1\"}}}){_count}}");
-          assertEquals(
-              2,
-              execute(graphql, "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}")
-                  .at("/Visits_cube/0/_count")
-                  .asInt());
+              "{Visits_cube(filter:{animal:{name:{equals:\"name-cat1\"}}}){_count}}",
+              "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}");
           assertEquals(
               6,
               execute(graphql, "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){_count}}")
@@ -2025,16 +2021,12 @@ class TestGraphqlCube {
     asUser(
         USER_COUNT_ANIMALS,
         graphql -> {
-          assertEquals(
-              18,
-              execute(graphql, "{Animals(filter:{visits:{_is_null:false}}){id}}")
-                  .get(ANIMALS)
-                  .size());
-          assertThrows(
-              PermissionDeniedException.class,
-              () ->
-                  execute(
-                      graphql, "{Animals(filter:{visits:{reason:{equals:\"reason-cat1\"}}}){id}}"));
+          for (String filter : List.of("{_is_null:false}", "{reason:{equals:\"reason-cat1\"}}")) {
+            String query = "{Animals(filter:{visits:" + filter + "}){id}}";
+            assertThrows(PermissionDeniedException.class, () -> execute(graphql, query), query);
+          }
+          String cube = "{Animals_cube(filter:{visits:{_is_null:false}}){_count}}";
+          assertEquals(18, execute(graphql, cube).at("/Animals_cube/0/_count").asInt());
         });
   }
 
@@ -2247,15 +2239,12 @@ class TestGraphqlCube {
   void aGroupByTheKeyOfALinkedTable_needsViewerOnThatTable() throws IOException {
     asOneUser(
         ONE_COUNT_VISITS,
-        graphql -> {
-          assertRefused(
-              graphql, "{Visits_cube{_count clinic{id}}}", "{Visits_cube{clinic{id region}}}");
-          assertEquals(
-              3,
-              execute(graphql, "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}")
-                  .at("/Visits_cube/0/_count")
-                  .asInt());
-        });
+        graphql ->
+            assertRefused(
+                graphql,
+                "{Visits_cube{_count clinic{id}}}",
+                "{Visits_cube{clinic{id region}}}",
+                "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}"));
     asOneUser(
         ONE_VISITS_ANIMALS,
         graphql -> {

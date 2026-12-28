@@ -8,8 +8,12 @@ import static org.molgenis.emx2.Query.Option.EXCLUDE_MG_COLUMNS;
 import static org.molgenis.emx2.Query.Option.INCLUDE_FILE_CONTENTS;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.searchColumnName;
+import static org.molgenis.emx2.sql.cube.CubePermissions.canView;
+import static org.molgenis.emx2.sql.cube.CubePermissions.canViewLink;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkAggregateFilterPermitted;
 import static org.molgenis.emx2.sql.cube.CubePermissions.checkRowFilterPermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkStoredNamePermitted;
+import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewLinkPermitted;
 import static org.molgenis.emx2.utils.TypeUtils.*;
 
 import java.util.*;
@@ -155,6 +159,7 @@ public class SqlQuery extends QueryBean {
     if (select.getColumnNames().isEmpty()) {
       for (Column c :
           table.getColumns().stream()
+              .filter(SqlQuery::isVisible)
               .filter(
                   column ->
                       Arrays.stream(options).noneMatch(option -> option == EXCLUDE_MG_COLUMNS)
@@ -228,8 +233,12 @@ public class SqlQuery extends QueryBean {
     return s(c.getName(), result.toArray(SelectColumn[]::new));
   }
 
+  private static boolean isVisible(Column column) {
+    return !column.isReference() || canViewLink(column);
+  }
+
   private void checkHasViewPermission(SqlTableMetadata table) {
-    if (!PermissionEvaluator.canView(getSchema(), table)) {
+    if (!canView(table)) {
       throw new MolgenisException(
           "Cannot retrieve rows: requires VIEWER permission for table: " + table.getTableName());
     }
@@ -240,7 +249,10 @@ public class SqlQuery extends QueryBean {
 
     List<Field<?>> fields = new ArrayList<>();
     for (SelectColumn select : selection.getSubselect()) {
-      Column column = getColumnByName(table, select.getColumn());
+      Column column = getSelectedColumn(table, select.getColumn());
+      if (column.isReference()) {
+        checkViewLinkPermitted(column);
+      }
       if (column.isFile()) {
         // check what they want to get, contents, mimetype, size, filename and/or extension
         if (select.getSubselect().isEmpty() || select.has("id")) {
@@ -347,7 +359,7 @@ public class SqlQuery extends QueryBean {
       // select all on root level as default
       if (select.getSubselect().isEmpty()) {
         for (Column c : table.getColumns()) {
-          if (!c.isHeading()) {
+          if (!c.isHeading() && isVisible(c)) {
             select.select(c.getName());
           }
         }
@@ -566,14 +578,14 @@ public class SqlQuery extends QueryBean {
       SqlTableMetadata table, String subAlias, String[] searchTerms) {
     // create search
     List<Condition> searchCondition = new ArrayList<>();
+    Field<?> searchText = searchText(table, subAlias);
     for (String term : searchTerms) {
       List<Condition> search = new ArrayList<>();
-      search.add(
-          field(name(alias(subAlias), searchColumnName(table.getTableName())))
-              .likeIgnoreCase("%" + term + "%"));
+      search.add(searchText.likeIgnoreCase("%" + term + "%"));
       // also search in ontology tables linked to current table
       table.getColumns().stream()
           .filter(Column::isOntology)
+          .filter(SqlQuery::isVisible)
           .forEach(
               ontologyColumn -> {
                 Table<Record> ontologyTable = ontologyColumn.getRefTable().getJooqTable();
@@ -612,14 +624,28 @@ public class SqlQuery extends QueryBean {
 
       TableMetadata parent = table.getInheritedTable();
       while (parent != null) {
-        search.add(
-            field(name(alias(subAlias), searchColumnName(parent.getTableName())))
-                .likeIgnoreCase("%" + term + "%"));
+        search.add(searchText(parent, subAlias).likeIgnoreCase("%" + term + "%"));
         parent = parent.getInheritedTable();
       }
       searchCondition.add(or(search));
     }
     return and(searchCondition);
+  }
+
+  /** The stored search text holds the key of each link, so without some links it is made here. */
+  private Field<?> searchText(TableMetadata table, String tableAlias) {
+    List<Column> columns = table.getStoredColumns();
+    if (columns.stream().allMatch(SqlQuery::isVisible)) {
+      return field(name(alias(tableAlias), searchColumnName(table.getTableName())));
+    }
+    List<Field<?>> texts = new ArrayList<>(List.of(inline("")));
+    columns.stream()
+        .filter(column -> !column.isSystemColumn() && !column.isFile() && isVisible(column))
+        .flatMap(column -> column.getCompositeFields().stream())
+        .forEach(
+            stored ->
+                texts.add(field(name(alias(tableAlias), stored.getName())).cast(String.class)));
+    return field("concat_ws(' ', {0})", String.class, list(texts));
   }
 
   private Collection<Field<?>> jsonSubselectFields(
@@ -639,9 +665,9 @@ public class SqlQuery extends QueryBean {
     for (SelectColumn select : selection.getSubselect()) {
       Column column =
           select.getColumn().endsWith("_agg") || select.getColumn().endsWith("_groupBy")
-              ? getColumnByName(
+              ? getSelectedColumn(
                   table, select.getColumn().replace("_agg", "").replace("_groupBy", ""))
-              : getColumnByName(table, select.getColumn());
+              : getSelectedColumn(table, select.getColumn());
 
       // add the fields, using subselects for references
       if (column.isFile()) {
@@ -749,7 +775,10 @@ public class SqlQuery extends QueryBean {
         checkHasViewPermission(table);
         List<JSONEntry<?>> result = new ArrayList<>();
         for (SelectColumn sub : field.getSubselect()) {
-          Column c = getColumnByName(table, sub.getColumn());
+          Column c = getSelectedColumn(table, sub.getColumn());
+          if (c.isReference()) {
+            checkViewLinkPermitted(c);
+          }
           switch (field.getColumn()) {
             case MAX_FIELD ->
                 result.add(
@@ -829,7 +858,7 @@ public class SqlQuery extends QueryBean {
             .getSubselect()
             .forEach(
                 sub -> {
-                  Column col = getColumnByName(table, sub.getColumn());
+                  Column col = getSelectedColumn(table, sub.getColumn());
                   sumFields.add(
                       key(col.getIdentifier())
                           .value(field("SUM({0})", field(name(alias(subAlias), col.getName())))));
@@ -837,7 +866,7 @@ public class SqlQuery extends QueryBean {
                 });
         aggregationFields.add(jsonObject(sumFields).as(field.getColumn()));
       } else {
-        Column col = getColumnByName(table, field.getColumn());
+        Column col = getSelectedColumn(table, field.getColumn());
         if (!col.isOntology()) {
           checkHasViewPermission(table);
         }
@@ -1182,6 +1211,10 @@ public class SqlQuery extends QueryBean {
               filters.getSubfilters().stream()
                   .map(f -> whereConditionsFilter(table, tableAlias, f))
                   .toList()));
+    } else if (isSearchBesideHiddenKeys(table, filters)) {
+      conditions.add(
+          jsonSearchConditions(
+              (SqlTableMetadata) table, tableAlias, toStringArray(filters.getValues())));
     } else {
       Column column =
           getColumnByName(
@@ -1221,6 +1254,12 @@ public class SqlQuery extends QueryBean {
       }
     }
     return conditions.isEmpty() ? null : and(conditions);
+  }
+
+  private static boolean isSearchBesideHiddenKeys(TableMetadata table, Filter filter) {
+    return TEXT_SEARCH_COLUMN_NAME.equals(filter.getColumn())
+        && List.of(TEXT_SEARCH, TRIGRAM_SEARCH).contains(filter.getOperator())
+        && !table.getStoredColumns().stream().allMatch(SqlQuery::isVisible);
   }
 
   private Condition whereColumnOperator(
@@ -1608,8 +1647,7 @@ public class SqlQuery extends QueryBean {
       for (String term : searchTerms) {
         for (String subTerm : term.split(" ")) {
           subTerm = subTerm.trim();
-          Field<Object> field =
-              field(name(alias(tableAlias), searchColumnName(table.getTableName())));
+          Field<?> field = searchText(table, tableAlias);
           // short terms with 'like', longer with trigram
           subConditions.add(field.likeIgnoreCase("%" + subTerm + "%"));
         }
@@ -1810,6 +1848,11 @@ public class SqlQuery extends QueryBean {
             refColumn.getReferences().stream()
                 .map(Reference::getTargetColumn)
                 .toArray(String[]::new));
+  }
+
+  private static Column getSelectedColumn(TableMetadata table, String columnName) {
+    checkStoredNamePermitted(table, columnName);
+    return getColumnByName(table, columnName);
   }
 
   private static Column getColumnByName(TableMetadata table, String columnName) {
