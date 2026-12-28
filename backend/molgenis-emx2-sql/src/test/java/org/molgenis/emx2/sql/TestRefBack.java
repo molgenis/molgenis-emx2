@@ -417,6 +417,152 @@ public class TestRefBack {
         () -> assertEquals(areasJson("x", "1", "y", "2"), areasWhere(areas, false)));
   }
 
+  @Test
+  void matchAllOnRefBackWorksWhenARowHasMoreThanOneLink() {
+    schema.create(
+        table("Authors", column("id").setPkey()),
+        table(
+            "Books",
+            column("id").setPkey(),
+            column("author").setType(REF).setRefTable("Authors"),
+            column("authors").setType(REF_ARRAY).setRefTable("Authors")));
+    Table authors = schema.getTable("Authors");
+    authors
+        .getMetadata()
+        .add(
+            column("books").setType(REFBACK).setRefTable("Books").setRefBack("author"),
+            column("coWritten").setType(REFBACK).setRefTable("Books").setRefBack("authors"));
+    authors.insert(row("id", "a1"), row("id", "a2"));
+    schema
+        .getTable("Books")
+        .insert(
+            row("id", "b1", "author", "a1", "authors", "a1,a2"),
+            row("id", "b2", "author", "a1", "authors", "a1"));
+
+    assertAll(
+        () ->
+            assertEquals(idsJson("Authors", "a1"), idsWhere(authors, f("books", MATCH_ALL, "b1"))),
+        () ->
+            assertEquals(
+                idsJson("Authors", "a1", "a2"), idsWhere(authors, f("coWritten", MATCH_ALL, "b1"))),
+        () ->
+            assertEquals(
+                idsJson("Authors", "a1"),
+                idsWhere(authors, f("coWritten", MATCH_ALL, "b1", "b2"))));
+  }
+
+  @Test
+  void refBackToTableWithReferenceInItsKeyFiltersAndListsLinkedRows() {
+    schema.create(
+        table("Resources", column("id").setPkey()),
+        table(
+            "Subpopulations",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("name").setPkey()),
+        table(
+            "Participants",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("id").setPkey(),
+            column("mainSubpopulation")
+                .setType(REF)
+                .setRefTable("Subpopulations")
+                .setRefLink("resource"),
+            column("subpopulations")
+                .setType(REF_ARRAY)
+                .setRefTable("Subpopulations")
+                .setRefLink("resource")));
+    Table resources = schema.getTable("Resources");
+    resources
+        .getMetadata()
+        .add(
+            column("subpopulations")
+                .setType(REFBACK)
+                .setRefTable("Subpopulations")
+                .setRefBack("resource"));
+    Table subpopulations = schema.getTable("Subpopulations");
+    subpopulations
+        .getMetadata()
+        .add(
+            column("participants")
+                .setType(REFBACK)
+                .setRefTable("Participants")
+                .setRefBack("subpopulations"),
+            column("mainOf")
+                .setType(REFBACK)
+                .setRefTable("Participants")
+                .setRefBack("mainSubpopulation"));
+    resources.insert(row("id", "r1"));
+    subpopulations.insert(
+        row("resource", "r1", "name", "a"),
+        row("resource", "r1", "name", "b"),
+        row("resource", "r1", "name", "c"));
+    schema
+        .getTable("Participants")
+        .insert(
+            row("resource", "r1", "id", "p1", "mainSubpopulation", "a", "subpopulations", "a,b"),
+            row("resource", "r1", "id", "p2", "subpopulations", "a"));
+
+    assertAll(
+        () ->
+            assertEquals(
+                namesJson("c"), namesWhere(subpopulations, f("participants", IS_NULL, true))),
+        () ->
+            assertEquals(
+                namesJson("a", "b"), namesWhere(subpopulations, f("participants", IS_NULL, false))),
+        () -> assertEquals(namesJson("a"), namesWhere(subpopulations, f("mainOf", IS_NULL, false))),
+        () ->
+            assertEquals(
+                namesJson("b", "c"), namesWhere(subpopulations, f("mainOf", IS_NULL, true))),
+        () ->
+            assertEquals(
+                "{\"Subpopulations\": [{\"name\": \"b\", \"participants\": [{\"id\": \"p1\"}]}]}",
+                subpopulations
+                    .select(s("name"), s("participants", s("id")))
+                    .where(f("name", EQUALS, "b"))
+                    .retrieveJSON()),
+        () ->
+            assertEquals(
+                "{\"Subpopulations\": [{\"name\": \"c\", \"participants\": null}]}",
+                subpopulations
+                    .select(s("name"), s("participants", s("id")))
+                    .where(f("name", EQUALS, "c"))
+                    .retrieveJSON()),
+        () ->
+            assertEquals(
+                "{\"Resources\": [{\"id\": \"r1\", \"subpopulations\": [{\"name\": \"a\"},"
+                    + " {\"name\": \"b\"}]}]}",
+                resources
+                    .select(
+                        s("id"),
+                        s("subpopulations", s("name")).where(f("participants", IS_NULL, false)))
+                    .retrieveJSON()));
+  }
+
+  private static String idsWhere(Table table, Filter filter) {
+    return table.select(s("id")).where(filter).orderBy("id").retrieveJSON();
+  }
+
+  private static String idsJson(String table, String... ids) {
+    return "{\""
+        + table
+        + "\": ["
+        + String.join(
+            ", ", java.util.Arrays.stream(ids).map(id -> "{\"id\": \"" + id + "\"}").toList())
+        + "]}";
+  }
+
+  private static String namesWhere(Table subpopulations, Filter filter) {
+    return subpopulations.select(s("name")).where(filter).orderBy("name").retrieveJSON();
+  }
+
+  private static String namesJson(String... names) {
+    return "{\"Subpopulations\": ["
+        + String.join(
+            ", ",
+            java.util.Arrays.stream(names).map(name -> "{\"name\": \"" + name + "\"}").toList())
+        + "]}";
+  }
+
   private static String areasWhere(Table areas, boolean withoutCrates) {
     return areas
         .select(s("region"), s("nr"))

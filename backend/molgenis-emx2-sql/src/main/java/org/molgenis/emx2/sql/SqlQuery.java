@@ -1242,17 +1242,18 @@ public class SqlQuery extends QueryBean {
                     : getTypedValue(values, getArrayType(columnType)));
       }
     }
+    String table = alias(tableAlias);
     switch (operator) {
       case MATCH_ANY, EQUALS: // equals to be deprecated for ref columns,
-        return whereContainsAnyOrEquals(tableAlias, columnName, column, values);
+        return whereContainsAnyOrEquals(table, columnName, column, values);
       case NOT_EQUALS: // non_equals to be deprecated for ref columns,
         return or(
-            whereColumnIsNullOrNotNull(tableAlias, columnName, column, new Boolean[] {true}),
-            not(whereContainsAnyOrEquals(tableAlias, columnName, column, values)));
+            whereColumnIsNullOrNotNull(table, columnName, column, new Boolean[] {true}),
+            not(whereContainsAnyOrEquals(table, columnName, column, values)));
       case MATCH_ALL:
-        return whereColumnContainsAll(tableAlias, columnName, column, values);
+        return whereColumnContainsAll(table, columnName, column, values);
       case IS_NULL:
-        return whereColumnIsNullOrNotNull(tableAlias, columnName, column, values);
+        return whereColumnIsNullOrNotNull(table, columnName, column, values);
       case LIKE:
         return whereColumnLike(columnName, columnType.isArray(), values);
       case NOT_LIKE:
@@ -1531,8 +1532,8 @@ public class SqlQuery extends QueryBean {
       if (columnMetadata.getReferences().size() == 1) {
         // will be value array
         return condition(
-            "{0} <@ {1}",
-            getTypedValue(values, columnMetadata.getPrimitiveColumnType()), array(refBackSelect));
+            "{0} <@ ARRAY({1})",
+            getTypedValue(values, columnMetadata.getPrimitiveColumnType()), refBackSelect);
       } else {
         // will be rows in compsite key values temp table
         List<Field> compositeKeyFields =
@@ -1572,19 +1573,25 @@ public class SqlQuery extends QueryBean {
                   .map(
                       ref ->
                           field(name(ref.getColumnName()))
-                              .eq(field(name(tableAlias, ref.getTargetColumn()))))
+                              .eq(field(name(tableAlias, ref.getReferencedColumnName()))))
                   .toList()));
     }
     // equality on the joined unnest lets Postgres hash it; a correlated IN (select unnest) loops
+    List<Reference> arrayParts =
+        refBack.getReferences().stream().filter(ref -> !ref.isOverlappingRef()).toList();
     return refBackSelect
-        .crossJoin(getUnnestedRefArrayAsTable(tableAlias, refBack))
+        .crossJoin(getUnnestedRefArrayAsTable(tableAlias, arrayParts))
         .where(
             and(
                 refBack.getReferences().stream()
                     .map(
                         ref ->
-                            field(name("unnested_" + ref.getColumnName()))
-                                .eq(field(name(tableAlias, ref.getTargetColumn()))))
+                            field(
+                                    name(
+                                        ref.isOverlappingRef()
+                                            ? ref.getColumnName()
+                                            : "unnested_" + ref.getColumnName()))
+                                .eq(field(name(tableAlias, ref.getReferencedColumnName()))))
                     .toList()));
   }
 
@@ -1721,7 +1728,12 @@ public class SqlQuery extends QueryBean {
   }
 
   private static Table<Record> getUnnestedRefArrayAsTable(String subAlias, Column containsColumn) {
-    return containsColumn.getReferences().stream()
+    return getUnnestedRefArrayAsTable(subAlias, containsColumn.getReferences());
+  }
+
+  private static Table<Record> getUnnestedRefArrayAsTable(
+      String subAlias, List<Reference> references) {
+    return references.stream()
         .map(
             ref ->
                 unnest(field(name(ref.getColumnName()), ref.getJooqType()))
