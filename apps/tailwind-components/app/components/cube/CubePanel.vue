@@ -14,6 +14,7 @@ import {
   useCubeLoad,
   watchCube,
   type CubeQuery,
+  type ICubeLogEntry,
 } from "../../composables/useCubeLoad";
 import {
   canSelect,
@@ -38,7 +39,6 @@ import TableCell from "../TableCell.vue";
 import TableHead from "../TableHead.vue";
 import TableHeadRow from "../TableHeadRow.vue";
 import TableRow from "../TableRow.vue";
-import CubeQueryLog from "./CubeQueryLog.vue";
 import PieChart from "../viz/PieChart/PieChart.vue";
 import ColumnChart from "../viz/ColumnChart/ColumnChart.vue";
 import ChartLegend from "../viz/ChartLegend/ChartLegend.vue";
@@ -66,6 +66,7 @@ const props = defineProps<ICubePanelProps>();
 const emit = defineEmits<{
   "update:panel": [panel: ChartPanel];
   labels: [labels: Record<string, string>];
+  log: [entries: ICubeLogEntry[]];
 }>();
 
 const cache: PageCache = new Map();
@@ -116,8 +117,13 @@ const pieHeight = computed(() => {
 const barRow = computed(() =>
   barData.value.some((bar) => bar.xValue.length > 28) ? 48 : 36
 );
+const moreLabel = `Show next ${CUBE_PAGE_SIZE}`;
 const barsHeight = computed(() =>
-  Math.max(160, barRow.value * barData.value.length + 70, areaHeight.value)
+  Math.max(
+    160,
+    barRow.value * (barData.value.length + (data.value?.axis.hasMore ? 1 : 0)) +
+      50
+  )
 );
 
 const chartKind = computed(() => chooseChart(props.columns, props.panel.order));
@@ -126,7 +132,7 @@ const chartId = computed(() =>
 );
 const title = computed(() =>
   countTitle(props.root, [
-    props.columns.map((column) => column.label ?? column.id).join(" > "),
+    props.columns.map((column) => column.label ?? column.id).join(" › "),
   ])
 );
 
@@ -169,6 +175,8 @@ watchCube(
   },
   load
 );
+
+watch(log, () => emit("log", log.value), { immediate: true });
 
 const groups = computed(
   () => data.value?.axis.groups.filter((group) => !group.hidden) ?? []
@@ -280,11 +288,6 @@ function share(group: IAxisGroup): string {
       </div>
 
       <template v-else-if="data">
-        <p class="mb-2">Total: {{ data.total }}</p>
-        <p v-if="data.axis.whole !== null" class="mb-2">
-          Within the other {{ data.axis.whole }} of {{ data.total }}
-        </p>
-
         <Table v-if="panel.view === 'table'">
           <template #head>
             <TableHeadRow>
@@ -322,6 +325,17 @@ function share(group: IAxisGroup): string {
               </TableCell>
               <TableCell>{{ group.count }}</TableCell>
               <TableCell>{{ share(group) }}</TableCell>
+            </TableRow>
+            <TableRow v-if="data.axis.hasMore" disabled>
+              <TableCell :colspan="3">
+                <Button
+                  type="text"
+                  size="tiny"
+                  :label="moreLabel"
+                  :disabled="loading"
+                  @click="page(CUBE_PAGE_SIZE)"
+                />
+              </TableCell>
             </TableRow>
           </template>
         </Table>
@@ -380,32 +394,31 @@ function share(group: IAxisGroup): string {
               y="yValue"
               :horizontal="true"
               :fullLabels="true"
+              :moreLabel="data.axis.hasMore ? moreLabel : undefined"
+              @more-clicked="page(CUBE_PAGE_SIZE)"
+              :topMargin="8"
               :chartHeight="barsHeight"
             />
           </div>
         </div>
 
-        <div class="flex gap-2 mt-2">
+        <div
+          class="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-2 shrink-0"
+        >
+          <p>Total: {{ data.total }}</p>
+          <p v-if="data.axis.whole !== null">
+            Within the other {{ data.axis.whole }} of {{ data.total }}
+          </p>
           <Button
             v-if="data.axis.whole !== null"
             type="text"
-            size="small"
+            size="tiny"
             label="Back"
             :disabled="loading"
             @click="page(-CUBE_PAGE_SIZE)"
           />
-          <Button
-            v-if="data.axis.hasMore"
-            type="text"
-            size="small"
-            label="Show more"
-            :disabled="loading"
-            @click="page(CUBE_PAGE_SIZE)"
-          />
         </div>
       </template>
-
-      <CubeQueryLog :id="chartId" :log="log" />
     </div>
   </section>
 </template>

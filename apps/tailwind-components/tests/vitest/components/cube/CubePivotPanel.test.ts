@@ -588,7 +588,7 @@ describe("row levels", () => {
   it("titles the panel with the count of the root table grouped by its levels and column", async () => {
     const { wrapper } = await mountSample({ columns: dimension("countries") });
     expect(wrapper.find("h3").text()).toBe(
-      "Count of collections grouped by design, subpopulations > status, countries"
+      "Count of collections grouped by design, subpopulations › status, countries"
     );
   });
 
@@ -664,7 +664,7 @@ describe("row levels", () => {
       }),
     ]);
     expect(document.activeElement).toBe(
-      button(wrapper, "Change subpopulations > status").element
+      button(wrapper, "Change subpopulations › status").element
     );
   });
 
@@ -832,7 +832,7 @@ describe("row levels", () => {
     const colspans = wrapper
       .findAll("tbody th[colspan]")
       .map((th) => Number(th.attributes("colspan")));
-    expect(heads).toEqual(["design", "subpopulations > status"]);
+    expect(heads).toEqual(["design", "subpopulations › status"]);
     expect(colspans.length).toBeGreaterThan(0);
     expect(Math.min(...colspans)).toBeGreaterThanOrEqual(1);
     expect(Math.max(...colspans)).toBeLessThanOrEqual(2);
@@ -862,7 +862,7 @@ describe("row levels", () => {
     await later();
     await flushPromises();
     expect(document.activeElement).toBe(
-      button(wrapper, "Change subpopulations > status").element
+      button(wrapper, "Change subpopulations › status").element
     );
   });
 

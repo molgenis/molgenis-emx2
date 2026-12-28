@@ -252,7 +252,7 @@ describe("chart choice", () => {
     });
     expect(barNames(wrapper)).toEqual([]);
     expect(buttons(wrapper)).not.toContain("Back");
-    expect(buttons(wrapper)).not.toContain("Show more");
+    expect(buttons(wrapper)).not.toContain("Show next 10");
     expect(wrapper.text()).not.toContain("Within the other");
     expect(wrapper.text()).not.toContain("more than 100%");
   });
@@ -271,7 +271,7 @@ describe("chart choice", () => {
     expect(wrapper.text()).not.toContain("more than one group");
     expect(wrapper.text()).not.toContain("100%");
     expect(buttons(wrapper)).not.toContain("Back");
-    await button(wrapper, "Show more").trigger("click");
+    await button(wrapper, "Show next 10").trigger("click");
     await flushPromises();
     expect(pagedTo(cube.sent, 10)).toBe(true);
   });
@@ -368,7 +368,7 @@ describe("label order", () => {
   it("shows more groups from the next page and keeps the earlier ones", async () => {
     const wrapper = mountPanel(statusCube().query, { panel: labelPanel() });
     await flushPromises();
-    await button(wrapper, "Show more").trigger("click");
+    await button(wrapper, "Show next 10").trigger("click");
     await flushPromises();
     expect(barNames(wrapper)).toEqual([
       ...statusGroups.slice(0, 20).map(([name]) => name),
@@ -686,45 +686,52 @@ describe("selection", () => {
   });
 });
 
-describe("show query", () => {
-  it("lists the queries sent and their raw responses", async () => {
+describe("query log", () => {
+  it("has no Show query in its body, and hands its queries and raw responses to the parent", async () => {
     const cube = statusCube();
     const wrapper = mountPanel(cube.query);
     await flushPromises();
-    const toggle = button(wrapper, "Show query");
-    expect(toggle.attributes("aria-expanded")).toBe("false");
-    const region = wrapper.find(`#${toggle.attributes("aria-controls")}`);
-    expect(region.exists()).toBe(true);
-    expect(region.isVisible()).toBe(false);
-    await toggle.trigger("click");
-    expect(toggle.attributes("aria-expanded")).toBe("true");
-    expect(region.isVisible()).toBe(true);
-    const shown = wrapper.findAll("[data-query]").map((e) => e.text());
-    expect(shown.sort()).toEqual([...cube.sent].sort());
+    expect(buttons(wrapper)).not.toContain("Show query");
+    const entries = wrapper.emitted("log")!.at(-1)![0] as {
+      query: string;
+      response: string;
+    }[];
+    expect(entries.map((entry) => entry.query).sort()).toEqual(
+      [...cube.sent].sort()
+    );
     expect(cube.sent).toHaveLength(3);
-    const responses = wrapper.findAll("[data-response]").map((e) => e.text());
-    expect(responses).toContain(
+    expect(entries.map((entry) => entry.response)).toContain(
       JSON.stringify({ Collections_cube: [{ _count: 100 }] }, null, 2)
     );
-    expect(buttons(wrapper)).toContain("Copy");
   });
 
-  it("clears Copied when new queries replace the log", async () => {
-    const written: string[] = [];
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async (text: string) => written.push(text) },
-      configurable: true,
-    });
-    const wrapper = mountPanel(statusCube().query);
+  it("puts show next 10 inside the chart as its last row, and the total at the bottom of the panel", async () => {
+    const wrapper = mountPanel(
+      countriesCube().query,
+      { panel: countriesPanel() },
+      "countries"
+    );
     await flushPromises();
-    await button(wrapper, "Show query").trigger("click");
-    await button(wrapper, "Copy").trigger("click");
+    const more = wrapper.get("g.x-axis foreignObject button");
+    expect(more.text()).toBe("Show next 10");
+    const footer = wrapper.get("p").element.parentElement!;
+    expect(footer.textContent).toContain("Total: 100");
+    expect(footer.textContent).not.toContain("Show");
+    expect(footer.nextElementSibling).toBeNull();
+  });
+
+  it("puts show next 10 in the table view as its last row", async () => {
+    const wrapper = mountPanel(
+      countriesCube().query,
+      { panel: { ...countriesPanel(), view: "table" } },
+      "countries"
+    );
     await flushPromises();
-    expect(wrapper.find('[role="status"]').text()).toBe("Copied");
-    expect(written).toHaveLength(1);
-    await wrapper.setProps({ filter: { design: { name: { equals: "X" } } } });
-    await flushPromises();
-    expect(wrapper.find('[role="status"]').text()).toBe("");
+    const rows = wrapper.findAll("tbody tr");
+    const last = rows.at(-1)!;
+    expect(last.text()).toBe("Show next 10");
+    expect(last.get("button").text()).toBe("Show next 10");
+    expect(rows).toHaveLength(12);
   });
 });
 
@@ -833,7 +840,7 @@ describe("dates", () => {
     await flushPromises();
     expect(barNames(wrapper)).toEqual(["2001", "2002", "2003", "none"]);
     expect(sliceNames(wrapper)).toEqual([]);
-    expect(buttons(wrapper)).not.toContain("Show more");
+    expect(buttons(wrapper)).not.toContain("Show next 10");
     expect(buttons(wrapper)).not.toContain("Back");
     expect(cube.sent.some((text) => text.includes("limit"))).toBe(false);
     await wrapper.find('g.rect-group[data-x^="2002 ("] rect').trigger("click");

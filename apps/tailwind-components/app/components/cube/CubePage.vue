@@ -5,31 +5,28 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import type {
   CubePageState,
   ICubeDimension,
-  ICubeLayout,
   ICubePanel,
 } from "../../../types/cube";
 import { countTable } from "../../utils/cube/count";
-import { defaultOrder, orderChoices } from "../../utils/cube/panel";
+import { panelDimensions } from "../../utils/cube/panel";
 import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import {
   buildRootFilter,
   type ResolveDimension,
 } from "../../utils/cube/filter";
 import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
-import { defaultLayout, movePanel } from "../../utils/cube/layout";
+import { movePanel } from "../../utils/cube/layout";
 import Button from "../Button.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import ActiveFilterBar from "./ActiveFilterBar.vue";
-import AddPanelDialog from "./AddPanelDialog.vue";
 import CubeCountPanel from "./CubeCountPanel.vue";
 import CubePanel from "./CubePanel.vue";
-import CubePanelMenu from "./CubePanelMenu.vue";
+import PanelSettingsDialog, { type IGridSpec } from "./PanelSettingsDialog.vue";
 import BaseIcon from "../BaseIcon.vue";
 import CubePivotPanel from "./CubePivotPanel.vue";
 
-type Kind = ICubePanel["kind"];
 type Part = "chart" | "rows" | "columns";
 type Selected = (string | null)[];
 
@@ -68,7 +65,9 @@ const rootErrors = ref<Record<string, string>>({});
 const pendingRoot = ref<string | null>(null);
 const dialog = ref<DialogState>({ open: false });
 const dragging = ref<string | null>(null);
-const focusAfterMove = ref<string | null>(null);
+const returnFocusTo = ref<string | null>(null);
+const gridSpec = ref<IGridSpec | undefined>();
+const addButton = useTemplateRef<{ $el: HTMLElement }>("addButton");
 const [DefineActions, ReuseActions] = createReusableTemplate<{
   panel: ICubePanel;
   index: number;
@@ -93,13 +92,6 @@ function ensureRoot(rootTableId: string): Promise<void> {
     });
   started.set(rootTableId, promise);
   return promise;
-}
-
-function dimensionsOf(panel: ICubePanel): ICubeDimension[] {
-  if (panel.kind === "count") return [];
-  return panel.kind === "chart"
-    ? [panel.dimension]
-    : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
 }
 
 const rootPaths = computed(() =>
@@ -166,7 +158,7 @@ const countTarget = (panel: Extract<ICubePanel, { kind: "count" }>) =>
 const isReady = (panel: ICubePanel) =>
   panel.kind === "count"
     ? countTarget(panel) !== null
-    : dimensionsOf(panel).every(
+    : panelDimensions(panel).every(
         (dimension) => resolveColumns(dimension) !== null
       );
 
@@ -194,7 +186,7 @@ function problemOf(panel: ICubePanel): string {
   if (rootError.value) {
     return `Could not load the table ${root.value}. ${rootError.value}`;
   }
-  const missing = dimensionsOf(panel).find(
+  const missing = panelDimensions(panel).find(
     (dimension) => resolveColumns(dimension) === null
   );
   const name = missing ? labelOf(missing) : titleOf(panel);
@@ -204,38 +196,6 @@ function problemOf(panel: ICubePanel): string {
 function nextId(): string {
   const used = panels.value.map((panel) => Number(panel.id.slice(1)) || 0);
   return `p${Math.max(0, ...used) + 1}`;
-}
-
-function buildPanel(
-  id: string,
-  kind: Kind,
-  dimensions: ICubeDimension[],
-  layout: ICubeLayout
-): ICubePanel {
-  const [first, second] = dimensions;
-  if (!first) throw new Error("A panel needs a dimension");
-  if (kind === "count") return { id, layout, kind, path: first.path };
-  const order = defaultOrder(resolve(first));
-  return kind === "chart"
-    ? {
-        id,
-        layout,
-        kind,
-        dimension: first,
-        view: "chart",
-        drill: [],
-        order,
-        selected: [],
-      }
-    : {
-        id,
-        layout,
-        kind,
-        rows: [first],
-        ...(second ? { columns: second } : {}),
-        order,
-        selected: { rows: [], columns: [] },
-      };
 }
 
 function replace(panel: ICubePanel) {
@@ -248,19 +208,9 @@ function remove(id: string) {
   panels.value = panels.value.filter((panel) => panel.id !== id);
 }
 
-function submit(kind: Kind, dimensions: ICubeDimension[]) {
-  const target = dialog.value.open ? dialog.value.panelId : null;
-  if (target === null) {
-    panels.value = [
-      ...panels.value,
-      buildPanel(nextId(), kind, dimensions, defaultLayout(kind)),
-    ];
-    return;
-  }
-  const own = panels.value.find((panel) => panel.id === target);
-  replace(
-    buildPanel(target, kind, dimensions, own?.layout ?? defaultLayout(kind))
-  );
+function apply(panel: ICubePanel, position: number) {
+  const rest = panels.value.filter((entry) => entry.id !== panel.id);
+  panels.value = [...rest.slice(0, position), panel, ...rest.slice(position)];
 }
 
 function startDrag(id: string, event: DragEvent) {
@@ -291,28 +241,40 @@ function drop(onId: string) {
   );
 }
 
-function moveBy(id: string, direction: -1 | 1) {
-  const at = panels.value.findIndex((panel) => panel.id === id);
-  focusAfterMove.value = id;
-  panels.value = movePanel(panels.value, id, at + direction);
-}
-
 watch(
-  panels,
-  () => {
-    const id = focusAfterMove.value;
-    focusAfterMove.value = null;
-    if (id === null) return;
-    grid.value
-      ?.querySelector<HTMLElement>(
-        `[data-panel-id="${CSS.escape(id)}"] [data-panel-options]`
-      )
-      ?.focus();
-  },
-  { flush: "post" }
+  () => dialog.value.open,
+  async (open, wasOpen) => {
+    if (open || !wasOpen) return;
+    const id = returnFocusTo.value;
+    await nextTick();
+    setTimeout(() => {
+      const pencil =
+        id === null
+          ? null
+          : grid.value?.querySelector<HTMLElement>(
+              `[data-panel-id="${CSS.escape(id)}"] [data-panel-edit]`
+            );
+      (pencil ?? addButton.value?.$el)?.focus();
+    });
+  }
 );
 
+function measureGrid(): IGridSpec | undefined {
+  const element = grid.value;
+  if (!element) return undefined;
+  const style = getComputedStyle(element);
+  const columns = style.gridTemplateColumns.split(" ").filter(Boolean);
+  const columnWidth = parseFloat(columns[0] ?? "");
+  const gap = parseFloat(style.columnGap);
+  const rowHeight = parseFloat(style.gridAutoRows);
+  return [columnWidth, gap, rowHeight].every(Number.isFinite)
+    ? { columns: columns.length, columnWidth, gap, rowHeight }
+    : undefined;
+}
+
 function openDialog(panelId: string | null = null) {
+  gridSpec.value = measureGrid();
+  returnFocusTo.value = panelId;
   dialog.value = { open: true, panelId };
 }
 
@@ -369,13 +331,19 @@ const dialogVisible = computed({
   },
 });
 
-const dialogChange = computed(() => {
+const editing = computed(() => {
   const state = dialog.value;
-  const own = state.open
+  return state.open
     ? panels.value.find((panel) => panel.id === state.panelId)
     : undefined;
-  return own ? { kind: own.kind } : undefined;
 });
+
+function cohortFor(draft: ICubePanel) {
+  const others = panels.value.filter(
+    (panel) => panel.id !== draft.id && isReady(panel)
+  );
+  return buildRootFilter([...others, draft], draft.id, resolve);
+}
 
 interface ITarget {
   panelId: string;
@@ -435,7 +403,7 @@ const activeFilters = computed(() => {
   for (const panel of panels.value.filter(isReady)) {
     for (const { part, dimension, selected } of selectionsOf(panel)) {
       const columns = resolve(dimension);
-      const dimensionLabel = columns.map((column) => column.label).join(" > ");
+      const dimensionLabel = columns.map((column) => column.label).join(" › ");
       for (const id of selected) {
         const key = JSON.stringify([panel.id, part, id]);
         targets.set(key, { panelId: panel.id, part, id });
@@ -497,7 +465,7 @@ function titleOf(panel: ICubePanel): string {
   if (panel.kind === "count") {
     return panel.path.length ? labelOf(panel) : rootLabel.value;
   }
-  return dimensionsOf(panel)[0]?.path.join(" > ") ?? "";
+  return panelDimensions(panel).map(labelOf).join(", ");
 }
 
 function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
@@ -524,6 +492,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
         />
       </div>
       <Button
+        ref="addButton"
         label="Add panel"
         icon="plus"
         :disabled="root === null || unknownRoot"
@@ -586,31 +555,15 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       >
         <BaseIcon name="drag" :width="16" />
       </span>
-      <CubePanelMenu
-        :layout="panel.layout"
-        :first="index === 0"
-        :last="index === panels.length - 1"
-        :view="
-          panel.kind === 'chart' && isReady(panel) ? panel.view : undefined
-        "
-        :order="panel.kind !== 'count' ? panel.order : undefined"
-        :orders="
-          panel.kind !== 'count' && isReady(panel)
-            ? orderChoices(panel, resolve)
-            : undefined
-        "
-        :canChangeDimension="panel.kind === 'chart'"
-        @update:layout="replace({ ...panel, layout: $event })"
-        @update:view="
-          panel.kind === 'chart' && replace({ ...panel, view: $event })
-        "
-        @update:order="
-          panel.kind !== 'count' && replace({ ...panel, order: $event })
-        "
-        @changeDimension="openDialog(panel.id)"
-        @move="moveBy(panel.id, $event)"
-        @remove="remove(panel.id)"
-      />
+      <button
+        type="button"
+        data-panel-edit
+        class="flex h-button-small w-button-small items-center justify-center text-button-text hover:bg-hover"
+        :aria-label="`Edit panel ${titleOf(panel)}`"
+        @click="openDialog(panel.id)"
+      >
+        <BaseIcon name="edit" :width="18" />
+      </button>
     </DefineActions>
 
     <div
@@ -697,14 +650,26 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       </div>
     </div>
 
-    <AddPanelDialog
+    <PanelSettingsDialog
+      v-if="root !== null"
       v-model:visible="dialogVisible"
+      :root="root"
       :paths="rootPaths"
       :rootLabel="rootLabel"
       :error="rootError"
-      :change="dialogChange"
+      :query="query"
+      :tableLink="tableLink"
+      :cohort="cohortFor"
+      :grid="gridSpec"
+      :panel="editing"
+      :panelId="editing?.id ?? nextId()"
+      :total="panels.length"
+      :position="
+        editing ? panels.findIndex((panel) => panel.id === editing?.id) : 0
+      "
       @retry="retry"
-      @submit="submit"
+      @apply="apply"
+      @remove="editing && remove(editing.id)"
     />
   </div>
 </template>

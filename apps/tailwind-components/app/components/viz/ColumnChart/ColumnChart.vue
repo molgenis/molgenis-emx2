@@ -51,6 +51,7 @@ import { vizDelay, vizDurations } from "../../../utils/cms/constants.ts";
 interface IColumnChart extends IStatisticalCharts {
   horizontal?: boolean;
   fullLabels?: boolean;
+  moreLabel?: string;
 }
 
 const props = withDefaults(defineProps<IColumnChart>(), {
@@ -71,7 +72,7 @@ const props = withDefaults(defineProps<IColumnChart>(), {
   fullLabels: false,
 });
 
-const emits = defineEmits(["column-clicked"]);
+const emits = defineEmits(["column-clicked", "more-clicked"]);
 
 const container = useTemplateRef("container");
 const parentElem = computed<HTMLElement>(() => {
@@ -242,7 +243,9 @@ const xScale = computed(() => {
     ? height.value
     : width.value;
   return newCategoricalAxisGenerator({
-    domains: xAxisData.value.domains,
+    domains: props.moreLabel
+      ? [...xAxisData.value.domains, props.moreLabel]
+      : xAxisData.value.domains,
     rangeEnd: rangeEnd,
   });
 });
@@ -311,6 +314,25 @@ function wrapLabel(
   );
 }
 
+function renderMoreRow() {
+  const row = chartArea.value
+    .select("g.axes .x-axis")
+    .selectAll(".tick")
+    .filter((label: string) => label === props.moreLabel);
+  row.selectAll("text, foreignObject").remove();
+  row
+    .append("foreignObject")
+    .attr("x", -internalLeftMargin.value)
+    .attr("y", -14)
+    .attr("width", internalLeftMargin.value - 8)
+    .attr("height", 28)
+    .append("xhtml:button")
+    .attr("type", "button")
+    .attr("class", "block ml-auto text-link underline text-body-base")
+    .text(props.moreLabel)
+    .on("click", () => emits("more-clicked"));
+}
+
 function renderChartAxes() {
   if (chartArea.value) {
     let xAxis = isHorizontal.value
@@ -343,6 +365,8 @@ function renderChartAxes() {
         });
     }
   }
+
+  if (props.moreLabel && isHorizontal.value) renderMoreRow();
 
   if (props.breakXAxisTickLabelsAt && !isHorizontal.value) {
     breakXAxisLabels(svg.value, props.breakXAxisTickLabelsAt);

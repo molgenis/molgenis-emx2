@@ -6,6 +6,7 @@ import {
   useCubeLoad,
   watchCube,
   type CubeQuery,
+  type ICubeLogEntry,
 } from "../../composables/useCubeLoad";
 import {
   canSelect,
@@ -30,7 +31,6 @@ import {
 import { atKey, loadPivot, type IPivotData } from "../../utils/cube/pivotLoad";
 import { CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import Button from "../Button.vue";
-import CubeQueryLog from "./CubeQueryLog.vue";
 import Message from "../Message.vue";
 import PivotTable from "./PivotTable.vue";
 
@@ -50,12 +50,15 @@ const props = defineProps<ICubePivotPanel>();
 const emit = defineEmits<{
   "update:panel": [panel: PivotPanel];
   labels: [part: "rows" | "columns", labels: Record<string, string>];
+  log: [entries: ICubeLogEntry[]];
 }>();
 
 const cache: PageCache = new Map();
 const { data, error, loading, log, run } = useCubeLoad<
   IPivotData & { levelLabels: string[]; columnLabel: string | null }
 >(() => props.query);
+
+watch(log, () => emit("log", log.value), { immediate: true });
 
 const panelId = computed(() =>
   `cube-pivot-${props.panel.id}`.replace(/[^\w-]/g, "")
@@ -69,7 +72,7 @@ const closed = ref<string[]>([]);
 const table = useTemplateRef<InstanceType<typeof PivotTable>>("table");
 
 const labelOf = (columns: IColumn[]) =>
-  columns.map((column) => column.label ?? column.id).join(" > ");
+  columns.map((column) => column.label ?? column.id).join(" › ");
 const levelLabels = computed(() =>
   props.panel.rows.map((dimension) => labelOf(props.resolve(dimension)))
 );
@@ -336,7 +339,7 @@ function isTaken(path: string[], except?: ICubeDimension) {
       dimension !== except && dimension?.path.join() === path.join()
   );
   notice.value = used
-    ? `${path.join(" > ")} is already a row level or the column dimension.`
+    ? `${path.join(" › ")} is already a row level or the column dimension.`
     : "";
   return used;
 }
@@ -500,8 +503,6 @@ watch(
           </template>
         </div>
       </template>
-
-      <CubeQueryLog :id="panelId" :log="log" />
     </div>
   </section>
 </template>

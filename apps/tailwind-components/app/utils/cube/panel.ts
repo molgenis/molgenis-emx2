@@ -1,6 +1,7 @@
 import type {
   CubeOrder,
   ICubeDimension,
+  ICubeLayout,
   ICubePanel,
 } from "../../../types/cube";
 import type { IColumn } from "../../../../metadata-utils/src/types";
@@ -8,6 +9,46 @@ import { chooseChart } from "./dimension";
 import type { ResolveDimension } from "./filter";
 import { isLayout, parseLayout } from "./layout";
 import type { ICubeColumn } from "./leaf";
+
+export function panelDimensions(panel: ICubePanel): ICubeDimension[] {
+  if (panel.kind === "count") return [];
+  return panel.kind === "chart"
+    ? [panel.dimension]
+    : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
+}
+
+export function newPanel(
+  id: string,
+  kind: ICubePanel["kind"],
+  dimensions: ICubeDimension[],
+  layout: ICubeLayout,
+  resolve: ResolveDimension
+): ICubePanel {
+  const [first, second] = dimensions;
+  if (!first) throw new Error("A panel needs a dimension");
+  if (kind === "count") return { id, layout, kind, path: first.path };
+  const order = defaultOrder(resolve(first));
+  return kind === "chart"
+    ? {
+        id,
+        layout,
+        kind,
+        dimension: first,
+        view: "chart",
+        drill: [],
+        order,
+        selected: [],
+      }
+    : {
+        id,
+        layout,
+        kind,
+        rows: [first],
+        ...(second ? { columns: second } : {}),
+        order,
+        selected: { rows: [], columns: [] },
+      };
+}
 
 export const OFFERED_ORDERS: CubeOrder[] = ["count", "ontology", "label"];
 
@@ -22,11 +63,7 @@ export function orderChoices(
   resolve: ResolveDimension
 ): CubeOrder[] {
   if (panel.kind === "count") return [];
-  const dimensions =
-    panel.kind === "chart"
-      ? [panel.dimension]
-      : [...panel.rows, ...(panel.columns ? [panel.columns] : [])];
-  const axes = dimensions.map(resolve);
+  const axes = panelDimensions(panel).map(resolve);
   if (axes.every((columns) => chooseChart(columns, "count") === "valueBars")) {
     return [];
   }

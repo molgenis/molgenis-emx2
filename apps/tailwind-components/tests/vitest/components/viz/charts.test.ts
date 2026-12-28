@@ -330,6 +330,37 @@ describe("ColumnChart horizontal", () => {
     expect(attrs(wrapper, "width")).toEqual(grown);
   });
 
+  test("with moreLabel the last row of the axis is a button that emits more-clicked, below the last bar and with no bar of its own", async () => {
+    const wrapper = attach(
+      ColumnChart,
+      columnProps({
+        horizontal: true,
+        fullLabels: true,
+        moreLabel: "Show next 10",
+      })
+    );
+    await nextTick();
+
+    const button = wrapper.get("g.x-axis foreignObject button");
+    expect(button.text()).toBe("Show next 10");
+    expect(button.attributes("type")).toBe("button");
+    expect(wrapper.findAll("g.columns rect")).toHaveLength(3);
+    const lastBarY = Math.max(...attrs(wrapper, "y"));
+    const tick = button.element.closest("g.tick")!;
+    const tickY = Number(
+      /,\s*([\d.]+)\)/.exec(tick.getAttribute("transform")!)![1]
+    );
+    expect(tickY).toBeGreaterThan(lastBarY);
+    await button.trigger("click");
+    expect(wrapper.emitted("more-clicked")).toHaveLength(1);
+  });
+
+  test("without moreLabel the axis holds no button", async () => {
+    const wrapper = attach(ColumnChart, columnProps({ horizontal: true }));
+    await nextTick();
+    expect(wrapper.find("g.x-axis foreignObject").exists()).toBe(false);
+  });
+
   test("without horizontal the bars still grow upward", async () => {
     const wrapper = attach(ColumnChart, columnProps());
     await nextTick();

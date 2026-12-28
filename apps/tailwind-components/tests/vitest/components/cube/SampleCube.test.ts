@@ -186,19 +186,15 @@ describe("sample page components", () => {
     expect(wrapper.text()).toContain("Total: 60");
   });
 
-  it("toggles to the table and opens the query log with the queries sent", async () => {
+  it("toggles to the table, and keeps the query out of the panel", async () => {
     const wrapper = mountChart(["status"], { view: "table" });
     await flushPromises();
     const rows = wrapper.findAll("tbody tr").map((tr) => tr.text());
     expect(rows[0]).toContain("Active");
     expect(rows[0]).toContain("12");
-    await wrapper
-      .findAll("button")
-      .find((b) => b.text() === "Show query")!
-      .trigger("click");
-    const sent = wrapper.findAll("[data-query]").map((pre) => pre.text());
-    expect(sent).toContain("{Collections_cube{_count}}");
-    expect(wrapper.find("[data-response]").text()).toContain('"_count": 60');
+    expect(
+      wrapper.findAll("button").map((button) => button.text())
+    ).not.toContain("Show query");
   });
 
   it("shows a pivot table of design by countries, with a second row level through subpopulations", async () => {

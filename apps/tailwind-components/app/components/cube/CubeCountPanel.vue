@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
 import type { ICubePanel } from "../../../types/cube";
-import { useCubeLoad, type CubeQuery } from "../../composables/useCubeLoad";
+import {
+  useCubeLoad,
+  type CubeQuery,
+  type ICubeLogEntry,
+} from "../../composables/useCubeLoad";
 import { readCount } from "../../utils/cube/count";
 import type { CubeFilter } from "../../utils/cube/filter";
 import { buildCountQuery } from "../../utils/cube/query";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
-import CubeQueryLog from "./CubeQueryLog.vue";
 
 type CountPanel = Extract<ICubePanel, { kind: "count" }>;
 
@@ -22,9 +25,15 @@ interface ICubeCountPanel {
 
 const props = defineProps<ICubeCountPanel>();
 
+const emit = defineEmits<{
+  log: [entries: ICubeLogEntry[]];
+}>();
+
 const { data, error, loading, log, run } = useCubeLoad<number>(
   () => props.query
 );
+
+watch(log, () => emit("log", log.value), { immediate: true });
 
 const tileId = computed(() =>
   `cube-count-${props.panel.id}`.replace(/[^\w-]/g, "")
@@ -79,7 +88,6 @@ watch(
         >
       </NuxtLink>
       <p v-else role="status">Loading</p>
-      <CubeQueryLog :id="tileId" :log="log" />
     </div>
   </section>
 </template>
