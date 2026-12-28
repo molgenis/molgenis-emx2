@@ -8,9 +8,11 @@ import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
+import static org.molgenis.emx2.FilterBean.and;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.IS_NULL;
 import static org.molgenis.emx2.Operator.MATCH_ANY_INCLUDING_CHILDREN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
@@ -206,13 +208,39 @@ class SqlReferenceFilterTest {
   }
 
   @Test
+  void anOrBesideAColumn_worksInAFilterOnALinkedTable() throws IOException {
+    Filter t2OrRest = or(f(ID, EQUALS, "t2"), f(ID, EQUALS, "rest"));
+    Filter manyOrOne = f(GROUP, EQUALS, "many", "one");
+    Filter orFirst = f("things", t2OrRest, manyOrOne);
+    assertEquals("b1", found(BOXES, ID, orFirst));
+    assertEquals("b1", found(BOXES, ID, f("things", manyOrOne, t2OrRest)));
+    assertEquals("b1", found(BOXES, ID, f("things", and(t2OrRest), manyOrOne)));
+    assertAggAndCubeCountOne(orFirst);
+  }
+
+  @Test
+  void aLinkInsideALinkWithTheSameName_worksBesideAColumn() throws IOException {
+    Filter names = f("name", EQUALS, "k1", "all", "other");
+    Filter parentIsTopTermAll = f("parent", f("parent", IS_NULL, true), f("name", EQUALS, "all"));
+    Filter parentIsOtherTerm = f("parent", f("parent", IS_NULL, true), f("name", EQUALS, "other"));
+    Filter parentHasParent =
+        f("parent", f("parent", f("name", EQUALS, "all")), f("name", EQUALS, "all"));
+    assertEquals("k1", found("Kinds", "name", and(names, parentIsTopTermAll)));
+    assertEquals("", found("Kinds", "name", and(names, parentIsOtherTerm)));
+    assertEquals("", found("Kinds", "name", and(names, parentHasParent)));
+  }
+
+  @Test
   void aCountAndACube_useTheSameFilter() {
-    Filter many = f("things", f(GROUP, EQUALS, "many"));
+    assertAggAndCubeCountOne(f("things", f(GROUP, EQUALS, "many")));
+  }
+
+  private static void assertAggAndCubeCountOne(Filter filter) {
     assertEquals(
         "{\"Boxes_agg\": {\"count\": 1}}",
-        schema.agg(BOXES).select(s("count")).where(many).retrieveJSON());
+        schema.agg(BOXES).select(s("count")).where(filter).retrieveJSON());
     assertEquals(
         "{\"Boxes_cube\":[{\"_count\":1}]}",
-        schema.cube(BOXES).select(s("_count")).where(many).retrieveJSON());
+        schema.cube(BOXES).select(s("_count")).where(filter).retrieveJSON());
   }
 }
