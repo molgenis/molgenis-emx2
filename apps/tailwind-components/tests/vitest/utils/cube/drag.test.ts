@@ -1,64 +1,106 @@
 import { describe, expect, it } from "vitest";
-import { dropTarget, type IPanelRect } from "../../../../app/utils/cube/drag";
+import type { ICubeLayout } from "../../../../types/cube";
+import {
+  dropTarget,
+  packPanels,
+  type IPackItem,
+} from "../../../../app/utils/cube/drag";
 
-const grid = { left: 0, top: 0, right: 916, bottom: 1000 };
-const rect = (
+const spec = { columns: 3, columnWidth: 300, gap: 16, rowHeight: 176 };
+const size = { width: 932, height: 1500 };
+const item = (
   id: string,
-  left: number,
-  top: number,
-  width = 300,
-  height = 176
-): IPanelRect => ({ id, left, top, width, height });
-const row = [rect("a", 0, 0), rect("b", 316, 0), rect("c", 632, 0)];
-const wide = [rect("a", 0, 0, 916), rect("b", 0, 192, 916)];
-const target = (rects: IPanelRect[], dragged: string, x: number, y: number) =>
-  dropTarget(rects, dragged, x, y, grid, 16);
+  height: ICubeLayout["height"],
+  width: ICubeLayout["width"]
+): IPackItem => ({
+  id,
+  layout: { height, width },
+});
+const owner = [
+  item("p4", 3, 1),
+  item("p1", 2, 2),
+  item("p3", 1, 1),
+  item("p2", 1, 1),
+  item("p5", 4, 3),
+];
+const cell = (column: number, row: number) => ({
+  x: column * 316 + 150,
+  y: row * 192 + 80,
+});
+const at = (dragged: string, column: number, row: number, items = owner) => {
+  const { x, y } = cell(column, row);
+  return dropTarget(items, dragged, x, y, spec, size);
+};
+const rest = (dragged: string, index: number) => {
+  const others = owner.filter((entry) => entry.id !== dragged);
+  const moved = owner.find((entry) => entry.id === dragged)!;
+  return [...others.slice(0, index), moved, ...others.slice(index)].map(
+    (entry) => entry.id
+  );
+};
 
-describe("dropTarget", () => {
-  it.each([
-    ["the left half of a panel puts the panel before it", "c", 100, 50, 0],
-    ["the right half puts it after", "c", 200, 50, 1],
-    ["the right half of a middle panel", "a", 600, 50, 1],
-    ["the right half of the last other panel is the end", "a", 800, 50, 2],
-  ])("%s", (_, dragged, x, y, index) => {
-    expect(target(row, dragged, x, y)?.index).toBe(index);
-  });
-
-  it("keeps the order when the pointer is over the dragged panel itself", () => {
-    expect(target(row, "b", 400, 50)).toMatchObject({
-      index: 1,
-      left: 316,
-      top: 0,
+describe("packPanels", () => {
+  it("places panels like dense grid flow: each in the first free spot in reading order", () => {
+    expect(packPanels(owner, 3)).toEqual({
+      p4: { column: 0, row: 0 },
+      p1: { column: 1, row: 0 },
+      p3: { column: 1, row: 2 },
+      p2: { column: 2, row: 2 },
+      p5: { column: 0, row: 3 },
     });
   });
 
-  it("splits a full-width panel by its top and bottom half", () => {
-    expect(target(wide, "b", 400, 20)?.index).toBe(0);
-    expect(target(wide, "b", 400, 150)?.index).toBe(1);
-  });
-
-  it("puts the landing at the top left of the panel that moves along", () => {
-    expect(target(row, "c", 330, 50)).toMatchObject({
-      index: 1,
-      left: 316,
-      top: 0,
+  it("narrows a panel to the columns there are", () => {
+    expect(packPanels([item("a", 1, 3), item("b", 1, 1)], 2)).toEqual({
+      a: { column: 0, row: 0 },
+      b: { column: 0, row: 1 },
     });
   });
+});
 
-  it("goes to the end below the last panel when the pointer is in the empty grid area", () => {
-    expect(target(row, "a", 100, 600)).toEqual({
-      index: 2,
+describe("dropTarget with a wide panel next to a tall one", () => {
+  it("puts the 2-column panel before the tall one from any point in the tall panel's cells", () => {
+    for (const row of [0, 1, 2]) {
+      const target = at("p1", 0, row)!;
+      expect(rest("p1", target.index)[0]).toBe("p1");
+      expect(target).toMatchObject({ index: 0, left: 0, top: 0 });
+    }
+  });
+
+  it("shows the true landing: the dragged panel's own cells, in its own size", () => {
+    expect(at("p1", 0, 0)).toMatchObject({
       left: 0,
-      top: 192,
+      top: 0,
+      width: 616,
+      height: 368,
     });
   });
 
-  it("goes before the next panel in reading order when the pointer is in a gap", () => {
-    expect(target(row, "c", 308, 50)?.index).toBe(1);
+  it("keeps the order when the pointer is over the cells the panel holds now", () => {
+    expect(at("p1", 1, 0)).toMatchObject({ index: 1, left: 316, top: 0 });
+    expect(at("p1", 2, 1)).toMatchObject({ index: 1, left: 316, top: 0 });
+  });
+
+  it("reaches every distinct landing of a panel, though dense flow gives several orders the same one", () => {
+    const landings = new Set<string>();
+    for (let row = 0; row < 8; row++) {
+      for (let column = 0; column < 3; column++) {
+        const target = at("p1", column, row);
+        if (target) landings.add(`${target.left},${target.top}`);
+      }
+    }
+    expect([...landings].sort()).toEqual(["0,0", "316,0", "316,192"]);
+  });
+
+  it("lands a dragged panel in the empty area at the end", () => {
+    const target = dropTarget(owner, "p3", 100, size.height - 10, spec, size)!;
+    expect(target.index).toBe(4);
   });
 
   it("is null outside the grid, which cancels the drag", () => {
-    expect(target(row, "a", 1200, 50)).toBeNull();
-    expect(target(row, "a", 100, -40)).toBeNull();
+    expect(dropTarget(owner, "p1", -5, 10, spec, size)).toBeNull();
+    expect(
+      dropTarget(owner, "p1", 100, size.height + 5, spec, size)
+    ).toBeNull();
   });
 });

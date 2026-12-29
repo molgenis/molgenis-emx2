@@ -1028,7 +1028,7 @@ describe("the panel grid", () => {
         const [left, top, width, height] =
           slots[this.getAttribute("data-panel-id") ?? ""] ??
           (this.hasAttribute("data-panel-grid")
-            ? [0, 0, 932, 800]
+            ? [0, 0, 932, 1700]
             : [0, 0, 0, 0]);
         return {
           left,
@@ -1090,9 +1090,45 @@ describe("the panel grid", () => {
     const wrapper = mountPage(three());
     await settle();
     await grab(wrapper, "p1");
-    await move(100, 600);
-    await release(100, 600);
+    await move(100, 1650);
+    await release(100, 1650);
     expect(stateIds(wrapper)).toEqual(["p2", "p3", "p1"]);
+  });
+
+  const tallBeside = () => [
+    chart({ id: "p4", layout: { height: 3, width: 1 } }),
+    pivot({ id: "p1", layout: { height: 2, width: 2 } }),
+    count({ id: "p3" }),
+    count({ id: "p2", path: [] }),
+    pivot({ id: "p5", layout: { height: 4, width: 3 } }),
+  ];
+
+  it("reaches the place before a tall panel from the 2-column panel at its right, and shows the true landing there", async () => {
+    const wrapper = mountPage(tallBeside());
+    await settle();
+    await grab(wrapper, "p1");
+    await move(150, 100);
+    const outline = landing(wrapper).element as HTMLElement;
+    expect([
+      outline.style.left,
+      outline.style.top,
+      outline.style.width,
+      outline.style.height,
+    ]).toEqual(["0px", "0px", "616px", "368px"]);
+    await release(150, 100);
+    expect(stateIds(wrapper)).toEqual(["p1", "p4", "p3", "p2", "p5"]);
+  });
+
+  it("keeps the order, and shows the panel where it is, when released over its own cells", async () => {
+    const wrapper = mountPage(tallBeside());
+    await settle();
+    const before = wrapper.emitted("update:modelValue")?.length ?? 0;
+    await grab(wrapper, "p1");
+    await move(700, 100);
+    const outline = landing(wrapper).element as HTMLElement;
+    expect([outline.style.left, outline.style.top]).toEqual(["316px", "0px"]);
+    await release(700, 100);
+    expect(wrapper.emitted("update:modelValue")?.length ?? 0).toBe(before);
   });
 
   it("cancels on Escape, on a drop outside the grid, and on a pointer cancel", async () => {

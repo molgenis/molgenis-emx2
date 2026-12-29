@@ -331,12 +331,7 @@ function startResize(panel: ICubePanel, event: PointerEvent) {
   };
 }
 
-interface ILanding extends IDropTarget {
-  width: number;
-  height: number;
-}
-
-const landing = ref<ILanding | null>(null);
+const landing = ref<IDropTarget | null>(null);
 let stopMove: (() => void) | null = null;
 
 function startMove(panel: ICubePanel, event: PointerEvent) {
@@ -345,26 +340,12 @@ function startMove(panel: ICubePanel, event: PointerEvent) {
   if (!element || !spec) return;
   stopMove?.();
   const box = element.getBoundingClientRect();
-  const rects = panels.value.flatMap((entry) => {
-    const found = element.querySelector(
-      `[data-panel-id="${CSS.escape(entry.id)}"]`
-    );
-    if (!found) return [];
-    const { left, top, width, height } = found.getBoundingClientRect();
-    return [{ id: entry.id, left, top, width, height }];
-  });
-  const size = layoutSize(panel.layout, spec);
-  const at = (x: number, y: number): ILanding | null => {
-    const target = dropTarget(rects, panel.id, x, y, box, spec.gap);
-    return (
-      target && {
-        index: target.index,
-        left: target.left - box.left,
-        top: target.top - box.top,
-        ...size,
-      }
-    );
-  };
+  const items = panels.value.map(({ id, layout }) => ({ id, layout }));
+  const at = (x: number, y: number): IDropTarget | null =>
+    dropTarget(items, panel.id, x - box.left, y - box.top, spec, {
+      width: box.width,
+      height: box.height,
+    });
   dragging.value = panel.id;
   landing.value = at(event.clientX, event.clientY);
   const onMove = (move: PointerEvent) => {
