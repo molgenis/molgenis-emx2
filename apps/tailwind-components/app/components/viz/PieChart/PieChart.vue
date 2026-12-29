@@ -29,6 +29,8 @@ interface ArcItemData {
 interface IPieChart extends PieCharts {
   labelGap?: number;
   outlinedKeys?: string[];
+  keyLabels?: Record<string, string>;
+  valueLabels?: Record<string, string>;
 }
 
 const props = withDefaults(defineProps<IPieChart>(), {
@@ -154,8 +156,16 @@ function setOffsetX(value: Record<string, any>): string {
   return angle < Math.PI ? "0.25em" : "-0.25em";
 }
 
-function setLabelText(value: string): string {
+function setLabelText(value: string | number): string | number {
   return props.showValuesAsPercentages ? `${value}%` : value;
+}
+
+function keyText(key: string): string {
+  return props.keyLabels?.[key] ?? key;
+}
+
+function valueText(row: { data: PieDataEntry }): string | number {
+  return props.valueLabels?.[row.data[0]] ?? setLabelText(row.data[1]);
 }
 
 function onMouseOver(value: string) {
@@ -266,6 +276,7 @@ watch(
       style="grid-area: legend"
     />
     <div style="grid-area: chart">
+      <slot name="additionalChartInfo"></slot>
       <svg
         :id="id"
         :width="width"
@@ -285,7 +296,7 @@ watch(
           >
             <path
               :d="(arcGenerator(row) as string)"
-              :fill="colorPalette[row.data[0]]"
+              :fill="colorPalette[row.data[0]] ?? '#ccc'"
               class="pie-segments"
               :class="{
                 'stroke-chart-paths': !strokeColor,
@@ -312,14 +323,14 @@ watch(
               :text-anchor="setTextAnchor(row)"
             >
               <tspan :x="setLabelPosition(row)[0]" :dx="setOffsetX(row)" dy="0">
-                {{ row.data[0] }}
+                {{ keyText(row.data[0]) }}
               </tspan>
               <tspan
                 :x="setLabelPosition(row)[0]"
                 :dx="setOffsetX(row)"
                 dy="1.1em"
               >
-                {{ setLabelText(row.data[1]) }}
+                {{ valueText(row) }}
               </tspan>
             </text>
             <text
@@ -333,8 +344,8 @@ watch(
             >
               {{
                 showLabels && !showValues
-                  ? row.data[0]
-                  : setLabelText(row.data[1])
+                  ? keyText(row.data[0])
+                  : valueText(row)
               }}
             </text>
           </g>

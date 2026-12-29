@@ -510,3 +510,48 @@ describe("ColumnChart palette", () => {
     }
   );
 });
+
+describe("PieChart display labels", () => {
+  test("keyLabels and valueLabels replace the key and the value on a slice", async () => {
+    const wrapper = attach(PieChart, {
+      id: "pie-labels",
+      title: "t",
+      data: { A: 3, B: 1 },
+      keyLabels: { A: "Alpha" },
+      valueLabels: { A: "three" },
+    });
+    await nextTick();
+
+    const texts = wrapper
+      .findAll("g.pie-group")
+      .map((group) => group.findAll("tspan").map((t) => t.text()));
+    expect(texts).toEqual([
+      ["Alpha", "three"],
+      ["B", "1%"],
+    ]);
+  });
+
+  test("a slice without a palette entry gets the fallback grey", async () => {
+    const wrapper = attach(PieChart, {
+      id: "pie-fallback",
+      title: "t",
+      data: { A: 3, B: 1 },
+      colorPalette: { A: "#ff0000" },
+    });
+    await nextTick();
+
+    expect(
+      wrapper.findAll("g.pie-group path").map((p) => p.attributes("fill"))
+    ).toEqual(["#ff0000", "#ccc"]);
+  });
+
+  test("the additionalChartInfo slot renders above the chart", async () => {
+    const wrapper = mount(PieChart, {
+      props: { id: "pie-slot", title: "t", data: { A: 1 } },
+      slots: { additionalChartInfo: "<a id='info'>edit</a>" },
+    });
+    await nextTick();
+
+    expect(wrapper.find("#info").exists()).toBe(true);
+  });
+});
