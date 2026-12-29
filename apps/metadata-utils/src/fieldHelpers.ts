@@ -106,6 +106,9 @@ export const isSingleOntologyType = (columnType: string): boolean =>
 const isCollectionType = (columnType: string): boolean =>
   REF_ARRAY_TYPES.has(columnType) || isRefbackType(columnType);
 
+export const isReferenceType = (columnType: string): boolean =>
+  isSingleRefType(columnType) || isCollectionType(columnType);
+
 export const isMultiValuedType = (columnType: string): boolean =>
   columnType.endsWith("_ARRAY") || isCollectionType(columnType);
 
