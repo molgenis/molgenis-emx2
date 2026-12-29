@@ -281,16 +281,18 @@ class TestRefBackFilterKeyShapes {
   /** a Persons key is a name, a Samples key is "resource name" */
   private static String json(String table, List<String> keys) {
     return keys.stream()
-        .map(key -> key.split(" "))
         .map(
-            parts ->
-                parts.length == 1
-                    ? "{\"name\": \"" + parts[0] + "\"}"
-                    : "{\"name\": \""
-                        + parts[1]
-                        + "\", \"resource\": {\"resource\": \""
-                        + parts[0]
-                        + "\"}}")
+            key -> {
+              if (PERSONS.equals(table)) {
+                return "{\"name\": \"" + key + "\"}";
+              }
+              String[] parts = key.split(" ");
+              return "{\"name\": \""
+                  + parts[1]
+                  + "\", \"resource\": {\"resource\": \""
+                  + parts[0]
+                  + "\"}}";
+            })
         .collect(Collectors.joining(", ", "{\"" + table + "\": [", "]}"));
   }
 }
