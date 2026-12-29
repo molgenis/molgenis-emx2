@@ -376,6 +376,18 @@ class CsvApiTest extends ApiTestBase {
             .asString();
     assertTrue(result.contains("jerry"));
     assertFalse(result.contains("spike"));
+
+    result =
+        given()
+            .sessionId(sessionId)
+            .queryParam("filter", "{\"orders\":{\"_is_null\":false}}")
+            .accept(ACCEPT_CSV)
+            .when()
+            .get("/" + SCHEMA_NAME + "/api/csv/Pet")
+            .asString();
+    assertTrue(result.contains("pooky"));
+    assertTrue(result.contains("spike"));
+    assertFalse(result.contains("jerry"));
   }
 
   @Test
