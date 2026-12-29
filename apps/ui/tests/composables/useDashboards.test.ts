@@ -41,19 +41,25 @@ const setting = (name: string, role?: string, state = saved) => ({
 const store = new Map<string, string>();
 const requests: { query: string; variables: any }[] = [];
 let failWrites = false;
+let holdNextRead: Promise<void> | null = null;
 
 beforeEach(() => {
   store.clear();
   requests.length = 0;
   failWrites = false;
-  store.set("menu", "[]");
+  holdNextRead = null;
+  store.set("menu", JSON.stringify({ state: saved }));
   vi.mocked(fetchGraphql).mockImplementation(
     async (_schema: string, query: string, variables: any) => {
       requests.push({ query, variables });
       if (!query.startsWith("mutation")) {
-        return {
+        const answer = {
           _settings: [...store].map(([key, value]) => ({ key, value })),
         };
+        const held = holdNextRead;
+        holdNextRead = null;
+        await held;
+        return answer;
       }
       if (failWrites) throw new Error("Permission denied");
       for (const { key, value } of variables.change ?? [])
@@ -76,6 +82,8 @@ interface ISetup {
   admin?: boolean;
   roles?: string[];
   state?: Partial<CubePageState>;
+  lateUrl?: boolean;
+  load?: boolean;
 }
 
 async function setup({
@@ -83,6 +91,8 @@ async function setup({
   admin = false,
   roles = ["Viewer", "Manager"],
   state = {},
+  lateUrl = false,
+  load = true,
 }: ISetup = {}) {
   settings.forEach(({ key, value }) => store.set(key, value));
   const page: Ref<CubePageState> = ref({
@@ -99,7 +109,8 @@ async function setup({
       },
       set value(next: CubePageState) {
         changes.push(next);
-        page.value = next;
+        if (lateUrl) setTimeout(() => (page.value = next));
+        else page.value = next;
       },
     } as Ref<CubePageState>,
     {
@@ -108,7 +119,7 @@ async function setup({
       schemaRoles: ref(["Viewer", "Editor", "Manager", "Owner"]),
     }
   );
-  await dashboards.load();
+  if (load) await dashboards.load();
   return { ...dashboards, page, changes };
 }
 
@@ -377,8 +388,59 @@ describe("renaming, re-scoping and deleting", () => {
       state: { dashboard: "Overview" },
     });
     failWrites = true;
-    await bar.value.rename({ name: "Summary", role: null });
+    const refusal = await bar.value.rename({ name: "Summary", role: null });
     expect(bar.value.message).toMatch(/^Could not rename/);
+    expect(refusal).toBe(bar.value.message);
+  });
+
+  it("tells a failed Save as apart from a written one, so the form can stay open", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { bar } = await setup();
+    failWrites = true;
+    expect(await bar.value.saveAs({ name: "Funding", role: null })).toMatch(
+      /^Could not save/
+    );
+    failWrites = false;
+    expect(await bar.value.saveAs({ name: "Funding", role: null })).toBeNull();
+  });
+
+  it.each(["rename", "remove"] as const)(
+    "never says the old name is missing after a %s, while the URL still holds it",
+    async (action) => {
+      const { bar, page } = await setup({
+        settings: [setting("Overview")],
+        state: { dashboard: "Overview" },
+        lateUrl: true,
+      });
+      await (action === "rename"
+        ? bar.value.rename({ name: "Summary", role: null })
+        : bar.value.remove());
+      expect(page.value.dashboard).toBe("Overview");
+      expect(bar.value.message).toBeNull();
+      await new Promise((done) => setTimeout(done));
+      expect(bar.value.message).toBeNull();
+    }
+  );
+
+  it("says the old name is missing again when a link to it is opened later", async () => {
+    const { bar, page } = await setup({
+      settings: [setting("Overview")],
+      state: { dashboard: "Overview" },
+    });
+    await bar.value.remove();
+    page.value = { ...page.value, dashboard: "Overview" };
+    expect(bar.value.message).toBe("No saved dashboard named Overview");
+  });
+
+  it("drops a first read that answers after a save", async () => {
+    let release = () => {};
+    holdNextRead = new Promise((done) => (release = done));
+    const { bar, load } = await setup({ load: false });
+    const slow = load();
+    expect(await bar.value.saveAs({ name: "Early", role: null })).toBeNull();
+    release();
+    await slow;
+    expect(bar.value.names).toEqual(["Early"]);
   });
 });
 
@@ -412,6 +474,42 @@ describe("who sees Save, Save as, Rename and Delete", () => {
     expect(labels).toContain("Add panel");
     expect(wrapper.find("[data-panel-edit]").exists()).toBe(true);
     wrapper.unmount();
+  });
+});
+
+describe("a dashboard scoped to a role the manager does not hold", () => {
+  const board = setting("Board", "Owner");
+  const managing = ["Viewer", "Manager"];
+
+  it("is listed for a Manager with its role, and for a Viewer not at all", async () => {
+    const manager = await setup({ settings: [board], roles: managing });
+    expect(manager.bar.value.names).toEqual(["Board"]);
+    expect(manager.bar.value.scopes).toEqual({ Board: "Owner" });
+    const viewer = await setup({ settings: [board], roles: ["Viewer"] });
+    expect(viewer.bar.value.names).toEqual([]);
+    expect(viewer.bar.value.scopes).toEqual({});
+  });
+
+  it("can be renamed and deleted by that Manager", async () => {
+    const { bar } = await setup({
+      settings: [board],
+      roles: managing,
+      state: { dashboard: "Board" },
+    });
+    expect(bar.value.opened).toBe("Board");
+    expect(
+      await bar.value.rename({ name: "Council", role: "Owner" })
+    ).toBeNull();
+    expect([...store.keys()].sort()).toEqual(["dashboard.Council", "menu"]);
+    await bar.value.remove();
+    expect([...store.keys()]).toEqual(["menu"]);
+  });
+
+  it("stays listed after the Manager saves it under a role the Manager does not hold", async () => {
+    const { bar } = await setup({ roles: managing });
+    await bar.value.saveAs({ name: "Custom", role: "Owner" });
+    expect(bar.value.names).toEqual(["Custom"]);
+    expect(bar.value.message).toBeNull();
   });
 });
 

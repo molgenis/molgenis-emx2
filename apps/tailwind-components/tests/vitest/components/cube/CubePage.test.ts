@@ -315,6 +315,22 @@ describe("a panel on a column that cannot be found", () => {
   });
 });
 
+describe("a root table that is gone", () => {
+  it("names the root table in every panel, also the root count tile, and not an empty column", async () => {
+    const wrapper = mountPage(
+      [chart(), count({ id: "p4", path: [] })],
+      {},
+      "Removed"
+    );
+    await settle();
+    for (const id of ["p1", "p4"]) {
+      const text = wrapper.find(`[data-panel-id="${id}"]`).text();
+      expect(text).toContain("The root table Removed cannot be found");
+      expect(text).not.toContain("Column");
+    }
+  });
+});
+
 describe("a panel the user cannot count", () => {
   it("shows its own error and leaves the other panels loaded", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

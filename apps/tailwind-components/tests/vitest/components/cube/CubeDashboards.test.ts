@@ -9,6 +9,7 @@ const mounted: VueWrapper[] = [];
 function mountBar(over: Partial<Props> = {}) {
   const props: Props = {
     names: ["Funding", "Overview", "Sites"],
+    scopes: {},
     opened: null,
     role: null,
     changed: false,
@@ -91,6 +92,22 @@ describe("the Dashboard select", () => {
     expect(select(wrapper).text()).toBe("Overview");
     await wrapper.setProps({ changed: true });
     expect(select(wrapper).text()).toBe("Overview (changed)");
+  });
+
+  it("shows the role of a dashboard in the list, and the changed mark in place of it when the state differs", async () => {
+    const { wrapper } = mountBar({
+      names: ["Board", "Overview"],
+      scopes: { Board: "Owner" },
+      opened: "Board",
+    });
+    expect(
+      wrapper
+        .findAll("#listbox-cube-page-dashboard-options li")
+        .map((entry) => entry.text())
+    ).toEqual(["Board (Owner)", "Overview"]);
+    expect(select(wrapper).text()).toBe("Board (Owner)");
+    await wrapper.setProps({ changed: true });
+    expect(select(wrapper).text()).toBe("Board (changed)");
   });
 
   it("says when nothing is saved yet", () => {
@@ -315,6 +332,30 @@ describe("deleting", () => {
     await click(button(wrapper, "Keep dashboard"));
     expect(props.remove).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(select(wrapper).element);
+  });
+});
+
+describe("focus when the select is disabled", () => {
+  it("moves to Save as after the only dashboard is deleted", async () => {
+    let wrapper!: VueWrapper;
+    const mount_ = mountBar({
+      names: ["Overview"],
+      opened: "Overview",
+      remove: vi.fn(async () => {
+        await wrapper.setProps({ names: [], opened: null });
+      }),
+    });
+    wrapper = mount_.wrapper;
+    await click(button(wrapper, "Delete"));
+    await click(button(wrapper, "Delete dashboard"));
+    expect(document.activeElement).toBe(button(wrapper, "Save as"));
+  });
+
+  it("moves to Save as when Cancel closes the form and nothing is saved yet", async () => {
+    const { wrapper } = mountBar({ names: [] });
+    await click(button(wrapper, "Save as"));
+    await click(button(wrapper, "Cancel"));
+    expect(document.activeElement).toBe(button(wrapper, "Save as"));
   });
 });
 

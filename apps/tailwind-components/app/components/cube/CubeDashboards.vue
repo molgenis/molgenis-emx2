@@ -9,6 +9,7 @@ import Message from "../Message.vue";
 
 interface ICubeDashboardsProps {
   names: string[];
+  scopes: Record<string, string>;
   opened: string | null;
   role: string | null;
   changed: boolean;
@@ -36,6 +37,7 @@ const field = useTemplateRef<HTMLElement>("field");
 const replaceButton = useTemplateRef<{ $el: HTMLElement }>("replaceButton");
 const deleteButton = useTemplateRef<{ $el: HTMLElement }>("deleteButton");
 const nameField = useTemplateRef<HTMLElement>("nameField");
+const saveAsButton = useTemplateRef<{ $el: HTMLElement }>("saveAsButton");
 
 const form = ref<Form | null>(null);
 const pendingOpen = ref<string | null>(null);
@@ -44,7 +46,12 @@ const confirmingDelete = ref(false);
 const options = computed(() =>
   props.names.map((name) => ({
     value: name,
-    label: props.changed && name === props.opened ? `${name} (changed)` : name,
+    label:
+      props.changed && name === props.opened
+        ? `${name} (changed)`
+        : props.scopes[name]
+        ? `${name} (${props.scopes[name]})`
+        : name,
   }))
 );
 const selected = computed(
@@ -69,7 +76,11 @@ const replaceMessage = computed(
 
 async function focusSelect() {
   await nextTick();
-  field.value?.querySelector<HTMLElement>("#cube-page-dashboard")?.focus();
+  const target =
+    props.names.length > 0
+      ? field.value?.querySelector<HTMLElement>("#cube-page-dashboard")
+      : saveAsButton.value?.$el;
+  target?.focus();
 }
 
 async function pick(option: { value: string | number } | null | undefined) {
@@ -176,6 +187,7 @@ function pickRole(option: { value: string | number } | null | undefined) {
     <template v-if="canManage">
       <Button type="secondary" size="small" label="Save" @click="onSave" />
       <Button
+        ref="saveAsButton"
         type="secondary"
         size="small"
         label="Save as"

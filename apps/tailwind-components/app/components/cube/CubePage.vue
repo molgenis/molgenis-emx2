@@ -200,12 +200,12 @@ function problemOf(panel: ICubePanel): string {
   if (rootError.value) {
     return `Could not load the table ${root.value}. ${rootError.value}`;
   }
-  const missing =
-    panel.kind === "count"
-      ? { path: panel.path }
-      : panelDimensions(panel).find(
-          (dimension) => resolveColumns(dimension) === null
-        );
+  if (unknownRoot.value) {
+    return `The root table ${root.value} cannot be found, so this panel cannot load.`;
+  }
+  const missing = panelDimensions(panel).find(
+    (dimension) => resolveColumns(dimension) === null
+  );
   const name = missing ? labelOf(missing) : titleOf(panel);
   return `Column ${name} cannot be found. It may be removed, lie more than three tables deep, or be hidden from you.`;
 }

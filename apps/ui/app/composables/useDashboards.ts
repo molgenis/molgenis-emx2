@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import fetchGraphql from "../../../tailwind-components/app/composables/fetchGraphql";
 import { canManageSchema } from "../../../tailwind-components/app/utils/schemaPermissions";
 import type {
@@ -38,16 +38,28 @@ export function useDashboards(
   const all = ref<ISavedDashboard[]>([]);
   const loaded = ref(false);
   const failure = ref<string | null>(null);
+  const retired = ref<string | null>(null);
+  let latestRead = 0;
 
+  watch(
+    () => state.value.dashboard,
+    (name) => {
+      if (name !== retired.value) retired.value = null;
+    },
+    { flush: "sync" }
+  );
+
+  const canManage = computed(() =>
+    canManageSchema(who.admin.value, who.roles.value)
+  );
   const visible = computed(() =>
-    visibleDashboards(all.value, who.admin.value, who.roles.value)
+    canManage.value
+      ? all.value
+      : visibleDashboards(all.value, who.admin.value, who.roles.value)
   );
   const opened = computed(
     () =>
       visible.value.find(({ name }) => name === state.value.dashboard) ?? null
-  );
-  const canManage = computed(() =>
-    canManageSchema(who.admin.value, who.roles.value)
   );
   const unchanged = computed(
     () => opened.value !== null && sameState(opened.value.state, pageState())
@@ -64,8 +76,11 @@ export function useDashboards(
   }
 
   async function load() {
+    const mine = ++latestRead;
     try {
-      all.value = await read();
+      const fresh = await read();
+      if (mine !== latestRead) return;
+      all.value = fresh;
     } catch (reason) {
       console.error(`Could not read the saved dashboards of ${schema}`, reason);
       failure.value = "Could not read the saved dashboards. Reload the page.";
@@ -110,6 +125,7 @@ export function useDashboards(
     failed: string
   ): Promise<string | null> {
     failure.value = null;
+    latestRead++;
     try {
       const fresh = await read();
       all.value = fresh;
@@ -126,7 +142,7 @@ export function useDashboards(
       console.error(failed, reason);
       failure.value = failed;
       await load();
-      return null;
+      return failed;
     }
   }
 
@@ -171,6 +187,7 @@ export function useDashboards(
           change: { ...current, name: wanted, role },
           drop: wanted === old ? undefined : old,
           after: () => {
+            if (wanted !== old) retired.value = old;
             state.value = { ...state.value, dashboard: wanted };
           },
         }
@@ -185,6 +202,7 @@ export function useDashboards(
       () => ({
         drop: name,
         after: () => {
+          retired.value = name;
           state.value = { ...state.value, dashboard: null };
         },
       }),
@@ -198,6 +216,13 @@ export function useDashboards(
       names: visible.value
         .map(({ name }) => name)
         .sort((a, b) => a.localeCompare(b)),
+      scopes: canManage.value
+        ? Object.fromEntries(
+            visible.value.flatMap(({ name, role }) =>
+              role ? [[name, role]] : []
+            )
+          )
+        : {},
       opened: opened.value?.name ?? null,
       role: opened.value?.role ?? null,
       changed: canManage.value && opened.value !== null && !unchanged.value,
@@ -209,7 +234,7 @@ export function useDashboards(
           : 0,
       message:
         failure.value ??
-        (loaded.value && missing && !opened.value
+        (loaded.value && missing && !opened.value && missing !== retired.value
           ? `No saved dashboard named ${missing}`
           : null),
       open,

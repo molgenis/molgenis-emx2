@@ -45,7 +45,7 @@ describe("the saved dashboards in the schema settings", () => {
     expect(
       parseDashboards([
         setting("Overview"),
-        { key: "menu", value: "[]" },
+        { key: "menu", value: JSON.stringify({ state }) },
         setting("Sites", "Viewer"),
         setting("Funding", "Manager"),
       ])
