@@ -1,47 +1,72 @@
-import type { IColumn, IRow } from "../../../metadata-utils/src/types";
-import type { DisplayConfig, Layout, ResolvedDisplay } from "../types/display";
+import type {
+  ColumnRowDisplay,
+  IColumn,
+  IRow,
+} from "../../../metadata-utils/src/types";
+import { isFileValue, isListDisplay } from "../../../metadata-utils/src/types";
+import {
+  isMultiValuedType,
+  isSingleOntologyType,
+  isSingleRefType,
+} from "../../../metadata-utils/src/fieldHelpers";
 
-import { columnValueToString } from "./columnValueToString";
-
-const DEFAULT_LAYOUT: Layout = "TABLE";
-const MAX_DETAIL_COLUMNS = 5;
-
-export function resolveLayout(settings?: DisplayConfig): Layout {
-  return settings?.layout ?? DEFAULT_LAYOUT;
+export interface IResolvedDisplay {
+  subtitleColumn?: IColumn;
+  descriptionColumn?: IColumn;
+  detailColumns: IColumn[];
+  logoColumn?: IColumn;
 }
 
-export function resolveDisplay(
-  columns: IColumn[],
-  settings?: DisplayConfig
-): ResolvedDisplay {
-  const titleColumns = defaultTitleColumns(columns);
-  const descriptionColumn = settings?.descriptionColumnId
-    ? columns.find((column) => column.id === settings.descriptionColumnId)
-    : defaultDescriptionColumn(columns);
+export interface ITitle {
+  titleTemplate: string;
+  titleHeader: string;
+}
 
-  const usedColumnIds = new Set([
-    ...titleColumns.map((column) => column.id),
-    ...(descriptionColumn ? [descriptionColumn.id] : []),
-  ]);
+const MAX_DETAIL_COLUMNS = 5;
 
+export function resolveDisplay(allColumns: IColumn[]): IResolvedDisplay {
+  const columns = allColumns.filter((column) => column.display !== "HIDDEN");
+  if (
+    columns.some((column) => column.display && !isListDisplay(column.display))
+  ) {
+    const withDisplay = (display: ColumnRowDisplay) =>
+      columns.find((column) => column.display === display);
+    return {
+      subtitleColumn: withDisplay("SUBTITLE"),
+      descriptionColumn: withDisplay("DESCRIPTION"),
+      logoColumn: withDisplay("LOGO"),
+      detailColumns: columns.filter((column) => column.display === "DETAIL"),
+    };
+  }
+  const descriptionColumn = defaultDescriptionColumn(columns);
   return {
-    layout: resolveLayout(settings),
-    titleTemplate: settings?.titleTemplate ?? asTemplate(titleColumns),
-    subtitleTemplate: settings?.subtitleTemplate,
     descriptionColumn,
-    detailColumns: settings?.detailColumnIds
-      ? findColumnsByIds(columns, settings.detailColumnIds)
-      : defaultDetailColumns(columns, usedColumnIds),
-    logoColumn: settings?.logoColumnId
-      ? columns.find((column) => column.id === settings.logoColumnId)
-      : undefined,
+    detailColumns: defaultDetailColumns(
+      columns,
+      new Set(descriptionColumn ? [descriptionColumn.id] : [])
+    ),
   };
 }
 
-function defaultTitleColumns(columns: IColumn[]): IColumn[] {
-  return columns
-    .filter((column) => column.key === 1)
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+export function titleOfColumns(columns: IColumn[]): ITitle | undefined {
+  const column = columns.find((column) => column.display === "TITLE");
+  const template = column && columnTemplate(column);
+  return column && template
+    ? { titleTemplate: template, titleHeader: column.label || column.id }
+    : undefined;
+}
+
+function columnTemplate(column: IColumn): string | undefined {
+  const type = column.columnType;
+  if (isMultiValuedType(type)) return undefined;
+  if (isSingleRefType(type) || isSingleOntologyType(type)) {
+    const refLabel = column.refLabel ?? column.refLabelDefault;
+    return (
+      refLabel &&
+      "${__fill(" + column.id + ", " + JSON.stringify(refLabel) + ")}"
+    );
+  }
+  return "${" + column.id + "}";
 }
 
 function defaultDescriptionColumn(columns: IColumn[]): IColumn | undefined {
@@ -64,30 +89,76 @@ function defaultDetailColumns(
     .slice(0, MAX_DETAIL_COLUMNS);
 }
 
-function findColumnsByIds(columns: IColumn[], ids: string[]): IColumn[] {
-  return ids
-    .map((id) => columns.find((column) => column.id === id))
-    .filter((column): column is IColumn => column !== undefined);
+export function isEmptyValue(value: unknown): boolean {
+  return (
+    value == null || value === "" || (Array.isArray(value) && !value.length)
+  );
 }
 
-function asTemplate(columns: IColumn[]): string {
-  return columns.map((column) => `\${${column.id}}`).join(" ");
+export interface IRowHeading {
+  title: string;
+  subtitle?: IColumn;
+  logoUrl?: string;
 }
 
-export function resolveTitleAndSubtitle(
-  row: IRow,
-  titleTemplate: string,
-  subtitleTemplate?: string
-): { title: string; subtitle?: string } {
-  const title = titleTemplate
-    ? columnValueToString(row, titleTemplate) ?? ""
-    : "";
-  const subtitle = subtitleTemplate
-    ? columnValueToString(row, subtitleTemplate) || undefined
-    : undefined;
-
-  if (!title && subtitle) {
-    return { title: subtitle };
+// Every name reads from the row, so a missing or empty value fills in as "", never as another field or a global.
+export function titleText(row: unknown, template: string): string {
+  if (!row || typeof row !== "object") return "";
+  const fields = new Proxy(row as Record<string, unknown>, {
+    has: (_, key) => typeof key === "string" && !key.startsWith("__"),
+    get: (target, key) =>
+      typeof key === "string"
+        ? (Object.hasOwn(target, key) ? target[key] : undefined) ?? ""
+        : undefined,
+  });
+  try {
+    return new Function(
+      "fields",
+      "__tag",
+      "__fill",
+      "__row",
+      "with (fields) { return __tag`" + template + "`; }"
+    )(fields, emptyForNull, titleText, row).trim();
+  } catch {
+    return "";
   }
-  return { title, subtitle };
+}
+
+export function firstTemplate(templates: (string | undefined)[]): string {
+  const given = templates.filter((template): template is string => !!template);
+  return given.length > 1
+    ? "${" +
+        given
+          .map((template) => "__fill(__row, " + JSON.stringify(template) + ")")
+          .join(" || ") +
+        "}"
+    : given[0] ?? "";
+}
+
+function emptyForNull(strings: TemplateStringsArray, ...values: unknown[]) {
+  return String.raw(strings, ...values.map((value) => value ?? ""));
+}
+
+export function rowHeading(
+  row: IRow,
+  template: string,
+  subtitleColumn?: IColumn,
+  logoColumn?: IColumn
+): IRowHeading {
+  const hasSubtitle = subtitleColumn && !isEmptyValue(row[subtitleColumn.id]);
+  const logo = logoColumn ? row[logoColumn.id] : undefined;
+  const logoUrl = isFileValue(logo) ? logo.url : undefined;
+  const title = titleText(row, template);
+  const subtitleTemplate =
+    subtitleColumn && hasSubtitle && !title
+      ? columnTemplate(subtitleColumn)
+      : undefined;
+  if (subtitleTemplate) {
+    return { title: titleText(row, subtitleTemplate), logoUrl };
+  }
+  return {
+    title,
+    subtitle: hasSubtitle ? subtitleColumn : undefined,
+    logoUrl,
+  };
 }

@@ -3,29 +3,40 @@ import { computed, ref } from "vue";
 import type {
   IColumn,
   IRow,
+  ITableMetaData,
   LegendHeading,
   LegendSection,
 } from "../../../../metadata-utils/src/types";
 import type { cellPayload } from "../../../types/types";
+import type { ITableConfig, IRecordList } from "../../../types/recordConfig";
 import type {
   RecordHeading,
   RecordLayout,
   RecordSection,
   RecordSectionGroup,
 } from "../../../types/record";
+import { isListDisplay } from "../../../../metadata-utils/src/types";
 import { groupRecordSections } from "../../utils/groupRecordSections";
 import { recordTitle } from "../../utils/recordTitle";
+import { nestedRecordLink } from "../../utils/recordPath";
 import Legend from "../Legend.vue";
 import SidebarLayout from "./SidebarLayout.vue";
 import DisplayRecordSection from "./RecordSection.vue";
 
 const props = withDefaults(
   defineProps<{
+    tableId?: string;
     columns: IColumn[];
     row: IRow;
     showTableOfContents?: boolean;
     layout?: RecordLayout;
     titleTemplate?: string;
+    config?: ITableConfig;
+    recordPath?: string;
+    schemaId?: string;
+    rowFilter?: Record<string, unknown>;
+    pageSize?: number;
+    onValueClick?: (payload: cellPayload) => void;
   }>(),
   {
     showTableOfContents: true,
@@ -33,13 +44,57 @@ const props = withDefaults(
   }
 );
 
-defineEmits<{
-  (e: "valueClick", payload: cellPayload): void;
-}>();
+const visibleColumns = computed(() =>
+  props.columns.filter((column) => column.display !== "HIDDEN")
+);
 
-const MAX_TITLE_FROM_TEMPLATE_LENGTH = 20;
+const sections = computed(() =>
+  groupRecordSections(visibleColumns.value, props.row)
+);
 
-const sections = computed(() => groupRecordSections(props.columns, props.row));
+const lists = computed(() => {
+  const { schemaId, tableId, rowFilter } = props;
+  const resolved: Record<string, IRecordList> = {};
+  if (!schemaId || !tableId || !rowFilter) {
+    return resolved;
+  }
+  for (const column of visibleColumns.value) {
+    if (
+      isListDisplay(column.display) &&
+      column.refTableId &&
+      column.refSchemaId
+    ) {
+      resolved[column.id] = {
+        display: column.display,
+        schemaId: column.refSchemaId,
+        tableId: column.refTableId,
+        through: { schemaId, tableId, columnId: column.id, filter: rowFilter },
+        pageSize: props.pageSize,
+        titleTemplate: column.refLabel ?? column.refLabelDefault,
+        linkTo: listLink(column),
+        rowClick: rowClick(column),
+      };
+    }
+  }
+  return resolved;
+});
+
+function rowClick(column: IColumn): ((row: IRow) => void) | undefined {
+  const onValueClick = props.onValueClick;
+  return onValueClick
+    ? (row) => onValueClick({ metadata: column, data: row })
+    : undefined;
+}
+
+function listLink(
+  column: IColumn
+): ((row: IRow, table: ITableMetaData) => string) | undefined {
+  const route = props.config?.columns?.[column.id]?.route;
+  const recordPath = props.recordPath;
+  return route && recordPath && column.refSchemaId === props.schemaId
+    ? (row, table) => nestedRecordLink(recordPath, column, route, table, row)
+    : undefined;
+}
 
 const recordSections = computed<RecordSection[]>(() =>
   sections.value.flatMap((section) => [
@@ -86,11 +141,11 @@ const activeSectionId = computed(() => {
 
 const legendGroups = computed<LegendSection[]>(() => {
   if (sections.value.length === 1) {
-    return recordSections.value
-      .filter((recordSection) => recordSection.label)
-      .map((recordSection) =>
-        legendSection(recordSection.id, recordSection.label as string)
-      );
+    return recordSections.value.flatMap((recordSection) =>
+      recordSection.label
+        ? [legendSection(recordSection.id, recordSection.label)]
+        : []
+    );
   }
   return sections.value.flatMap((section) => {
     if (section.label) {
@@ -98,13 +153,13 @@ const legendGroups = computed<LegendSection[]>(() => {
         legendSection(
           section.id,
           section.label,
-          section.headings.map(legendHeading)
+          section.headings.filter((heading) => heading.label).map(legendHeading)
         ),
       ];
     }
-    return section.headings.map((heading) =>
-      legendSection(heading.id, heading.label)
-    );
+    return section.headings
+      .filter((heading) => heading.label)
+      .map((heading) => legendSection(heading.id, heading.label));
   });
 });
 
@@ -138,20 +193,9 @@ function goToSection(id: string): void {
   document.getElementById(targetId)?.scrollIntoView();
 }
 
-const title = computed(() => {
-  const keyTitle = recordTitle(props.columns, props.row);
-  if (!props.titleTemplate) {
-    return keyTitle;
-  }
-  const fromTemplate = recordTitle(
-    props.columns,
-    props.row,
-    props.titleTemplate
-  );
-  return fromTemplate && fromTemplate.length < MAX_TITLE_FROM_TEMPLATE_LENGTH
-    ? fromTemplate
-    : keyTitle;
-});
+const title = computed(() =>
+  recordTitle(props.columns, props.row, props.titleTemplate)
+);
 </script>
 
 <template>
@@ -177,6 +221,9 @@ const title = computed(() => {
     </template>
 
     <template #main>
+      <div v-if="$slots.intro" class="mb-7.5">
+        <slot name="intro" />
+      </div>
       <div
         class="grid"
         :class="layout === 'CARDS' ? 'lg:gap-2.5 gap-0' : 'gap-7.5'"
@@ -187,7 +234,8 @@ const title = computed(() => {
           :section="recordSection"
           :layout="layout"
           :trackInView="hasTableOfContents"
-          @valueClick="$emit('valueClick', $event)"
+          :lists="lists"
+          @valueClick="onValueClick?.($event)"
           @inView="reportedSectionId = recordSection.id"
         >
           <template v-if="$slots.value" #value="{ field }">
