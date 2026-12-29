@@ -62,10 +62,12 @@ const options = computed(() =>
 const selected = computed(
   () => options.value.find((option) => option.value === props.opened) ?? null
 );
-const roleOptions = computed(() => [
-  EVERYONE,
-  ...props.roles.map((role) => ({ value: role, label: role })),
-]);
+const roleOptions = computed(() => {
+  const held = form.value?.role;
+  const roles =
+    held && !props.roles.includes(held) ? [...props.roles, held] : props.roles;
+  return [EVERYONE, ...roles.map((role) => ({ value: role, label: role }))];
+});
 const roleSelected = computed(
   () =>
     roleOptions.value.find(

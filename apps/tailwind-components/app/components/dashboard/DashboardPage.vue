@@ -667,7 +667,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
       <button
         type="button"
         data-panel-edit
-        class="flex h-button-small w-button-small items-center justify-center text-button-text hover:bg-hover"
+        class="flex h-button-small aspect-square items-center justify-center text-button-text hover:bg-hover"
         :aria-label="`Edit panel ${titleOf(panel)}`"
         @click="openDialog(panel.id)"
       >
@@ -685,7 +685,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
         v-if="landing"
         data-drop-outline
         aria-hidden="true"
-        class="pointer-events-none absolute z-20 rounded-3px border-2 border-dashed border-current bg-hover/30"
+        class="pointer-events-none absolute z-20 rounded-alt border-2 border-dashed border-current bg-hover"
         :style="{
           left: `${landing.left}px`,
           top: `${landing.top}px`,
@@ -705,9 +705,8 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
         ]"
       >
         <span
-          role="img"
+          aria-hidden="true"
           data-resize-handle
-          :aria-label="`Resize ${titleOf(panel)}`"
           title="Drag to resize"
           class="absolute bottom-0 right-0 z-10 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end p-1"
           @pointerdown.prevent="startResize(panel, $event)"
@@ -733,7 +732,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
           v-if="resizing?.id === panel.id"
           data-resize-outline
           aria-hidden="true"
-          class="pointer-events-none absolute left-0 top-0 z-20 rounded-3px border-2 border-dashed border-current bg-hover/30"
+          class="pointer-events-none absolute left-0 top-0 z-20 rounded-alt border-2 border-dashed border-current bg-hover"
           :style="{
             width: `${resizing.size.width}px`,
             height: `${resizing.size.height}px`,
@@ -743,6 +742,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
           <DashboardChartPanel
             v-if="panel.kind === 'chart'"
             :root="root"
+            :rootLabel="rootLabel"
             :panel="panel"
             :filter="filters[panel.id]"
             :query="query"
@@ -771,6 +771,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
           <DashboardPivotPanel
             v-else
             :root="root"
+            :rootLabel="rootLabel"
             :panel="panel"
             :filter="filters[panel.id]"
             :query="query"
@@ -785,7 +786,7 @@ function hrefOf(panel: Extract<IDashboardPanel, { kind: "count" }>): string {
         </template>
         <section
           v-else
-          class="flex h-full flex-wrap content-start items-start gap-x-4 gap-y-1 border border-theme rounded-3px p-4 bg-content text-record-value"
+          class="flex h-full flex-wrap content-start items-start gap-x-4 gap-y-1 border border-theme rounded-alt p-4 bg-content text-record-value"
           :aria-label="titleOf(panel)"
         >
           <p v-if="loading" role="status" class="mr-auto">

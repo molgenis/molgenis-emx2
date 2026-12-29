@@ -36,7 +36,6 @@ export function newPanel(
     kind,
     dimension: first,
     view: "chart",
-    drill: [],
     order: defaultOrder(resolve(first)),
     selected: [],
   };
@@ -129,7 +128,6 @@ function isPanel(value: unknown): value is IDashboardPanel {
     return (
       isDimension(value.dimension) &&
       (value.view === "chart" || value.view === "table") &&
-      Array.isArray(value.drill) &&
       isIds(value.selected)
     );
   }
@@ -165,8 +163,15 @@ const withLayout = (entry: unknown): unknown =>
     ? { ...entry, layout: parseLayout(entry.layout, entry.kind) }
     : entry;
 
+const withoutDrill = (entry: unknown): unknown => {
+  if (!isObject(entry) || !("drill" in entry)) return entry;
+  const { drill: _ignored, ...rest } = entry;
+  return rest;
+};
+
 export function parsePanels(raw: unknown[]): IDashboardPanel[] {
   return raw
+    .map(withoutDrill)
     .map(withOffered)
     .map(withLayout)
     .filter((entry): entry is IDashboardPanel => {

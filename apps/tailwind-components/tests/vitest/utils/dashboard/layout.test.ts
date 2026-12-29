@@ -11,7 +11,6 @@ const chart = {
   kind: "chart",
   dimension: { path: ["status"] },
   view: "chart",
-  drill: [],
   order: "count",
   selected: [],
   layout: { height: 2, width: 3 },

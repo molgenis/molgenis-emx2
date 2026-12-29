@@ -46,6 +46,7 @@ type PivotPanel = Extract<IDashboardPanel, { kind: "pivot" }>;
 
 interface IDashboardPivotPanel {
   root: string;
+  rootLabel?: string;
   panel: PivotPanel;
   filter?: CubeFilter;
   query: CubeQuery;
@@ -91,7 +92,7 @@ function load() {
     const columns = props.panel.columns
       ? props.resolve(props.panel.columns)
       : undefined;
-    title.value = countTitle(props.root, [
+    title.value = countTitle(props.rootLabel ?? props.root, [
       ...levelLabels.value,
       ...(columns ? [labelOf(columns)] : []),
     ]);
@@ -325,7 +326,7 @@ watch(
 
 <template>
   <section
-    class="flex flex-col h-full border border-theme rounded-3px p-3 bg-content text-record-value"
+    class="flex flex-col h-full border border-theme rounded-alt p-3 bg-content text-record-value"
     :aria-labelledby="`${panelId}-title`"
     :aria-busy="loading"
   >

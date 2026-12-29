@@ -13,7 +13,6 @@ const chart = {
   kind: "chart",
   dimension: { path: ["status"] },
   view: "chart",
-  drill: [],
   order: "count",
   selected: ["Active", null],
   layout: { height: 2, width: 2 },
@@ -42,6 +41,11 @@ describe("parsePanels", () => {
     expect(parsePanels([chart, pivot])).toEqual([chart, pivot]);
   });
 
+  it("accepts a chart from an old URL that carries drill, and ignores the field", () => {
+    const parsed = parsePanels([{ ...chart, drill: ["Adult population"] }]);
+    expect(parsed).toEqual([chart]);
+    expect(parsed[0]).not.toHaveProperty("drill");
+  });
   it("keeps hideEmpty on a pivot, treats a missing one as off, and drops a pivot whose hideEmpty is not a boolean", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(parsePanels([{ ...pivot, hideEmpty: true }])).toEqual([
@@ -115,7 +119,6 @@ describe("orderChoices", () => {
     layout: { height: 4, width: 1 },
     dimension: { path },
     view: "chart",
-    drill: [],
     order: "count",
     selected: [],
   });

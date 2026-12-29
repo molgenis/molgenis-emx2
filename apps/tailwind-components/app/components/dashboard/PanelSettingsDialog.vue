@@ -33,6 +33,7 @@ import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
 import InputCheckbox from "../input/Checkbox.vue";
 import InputListbox from "../input/Listbox.vue";
+import InputSelect from "../input/Select.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
@@ -137,7 +138,7 @@ const picks = ref<IDimensionPath[] | null>([]);
 const rowSlots = ref<(IDimensionPath | null)[] | null>([null]);
 const columnPick = ref<IDimensionPath | null | undefined>(null);
 const hideEmptyPick = ref<boolean | undefined>();
-const searchTerm = ref("");
+const searchTerms = ref<Record<string, string>>({});
 const height = ref<Layout["height"]>(4);
 const width = ref<Layout["width"]>(1);
 const positionPick = ref(0);
@@ -219,7 +220,7 @@ function reset() {
   rowSlots.value = own ? null : [null];
   columnPick.value = own ? undefined : null;
   hideEmptyPick.value = undefined;
-  searchTerm.value = "";
+  searchTerms.value = {};
   orderPick.value = undefined;
   viewPick.value = undefined;
   const layout = own?.layout ?? defaultLayout("chart");
@@ -247,12 +248,11 @@ watch([picks, rowSlots, columnPick], () => {
   viewPick.value = undefined;
 });
 
-const shown = computed(() =>
+const shown = (listboxId: string) =>
   matchingPaths(
     kind.value === "count" ? targets.value : props.paths ?? [],
-    searchTerm.value
-  )
-);
+    searchTerms.value[listboxId] ?? ""
+  );
 
 const base = computed<IDashboardPanel | null>(() => {
   const own = props.panel;
@@ -421,20 +421,14 @@ function setColumn(option: IDimensionPath | null | undefined) {
   if (option) columnPick.value = option;
 }
 
-function optionsExcept(held: (IDimensionPath | null)[]) {
+function optionsExcept(listboxId: string, held: (IDimensionPath | null)[]) {
   const taken = held.filter((entry) => entry !== null).map((e) => e.value);
-  return shown.value.filter((entry) => !taken.includes(entry.value));
+  return shown(listboxId).filter((entry) => !taken.includes(entry.value));
 }
 
 function choose(option: IDimensionPath | null | undefined) {
   if (option) picks.value = [option];
 }
-
-const onSetting = (setting: ISetting, event: Event) => {
-  if (event.target instanceof HTMLSelectElement) {
-    setting.set(event.target.value);
-  }
-};
 
 function apply() {
   if (!draft.value) return;
@@ -514,12 +508,12 @@ function remove() {
             <InputListbox
               v-else-if="paths"
               id="dashboard-panel-dimension"
-              v-model:search="searchTerm"
+              v-model:search="searchTerms['dashboard-panel-dimension']"
               :placeholder="
                 kind === 'count' ? 'Pick a table' : 'Pick a dimension'
               "
               enableSearch
-              :options="shown"
+              :options="shown('dashboard-panel-dimension')"
               :modelValue="effectivePicks[0] ?? null"
               @update:modelValue="choose"
             />
@@ -550,11 +544,11 @@ function remove() {
                 <div class="flex items-center gap-2">
                   <InputListbox
                     :id="`dashboard-panel-row-${index}`"
-                    v-model:search="searchTerm"
+                    v-model:search="searchTerms[`dashboard-panel-row-${index}`]"
                     placeholder="Pick a row dimension"
                     enableSearch
                     :options="
-                      optionsExcept([
+                      optionsExcept(`dashboard-panel-row-${index}`, [
                         ...slots.filter((_, i) => i !== index),
                         column,
                       ])
@@ -590,10 +584,10 @@ function remove() {
                 <div class="flex items-center gap-2">
                   <InputListbox
                     id="dashboard-panel-column"
-                    v-model:search="searchTerm"
+                    v-model:search="searchTerms['dashboard-panel-column']"
                     placeholder="No column dimension"
                     enableSearch
-                    :options="optionsExcept(slots)"
+                    :options="optionsExcept('dashboard-panel-column', slots)"
                     :modelValue="column"
                     @update:modelValue="setColumn"
                   />
@@ -628,20 +622,12 @@ function remove() {
               class="block font-bold mb-1"
               >{{ setting.label }}</label
             >
-            <select
+            <InputSelect
               :id="`dashboard-panel-${setting.id}`"
-              :value="setting.value"
-              class="w-full bg-white text-black rounded-alt h-10 pl-3 shadow-search-input border border-transparent outline outline-1 outline-select"
-              @change="onSetting(setting, $event)"
-            >
-              <option
-                v-for="option in setting.options"
-                :key="option"
-                :value="option"
-              >
-                {{ option }}
-              </option>
-            </select>
+              :options="setting.options"
+              :modelValue="setting.value"
+              @update:modelValue="setting.set(String($event))"
+            />
           </div>
         </div>
       </div>
@@ -652,6 +638,7 @@ function remove() {
             <DashboardChartPanel
               v-if="previewPanel.kind === 'chart'"
               :root="root"
+              :rootLabel="rootLabel"
               :panel="previewPanel"
               :filter="previewFilter"
               :query="query"
@@ -671,6 +658,7 @@ function remove() {
             <DashboardPivotPanel
               v-else
               :root="root"
+              :rootLabel="rootLabel"
               :panel="previewPanel"
               :filter="previewFilter"
               :query="query"

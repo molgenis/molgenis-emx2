@@ -21,7 +21,6 @@ const linked: IDashboardPanel[] = [
     kind: "chart",
     dimension: { path: ["status"] },
     view: "chart",
-    drill: [],
     order: "count",
     selected: ["Active"],
     layout: { height: 4, width: 1 },
@@ -40,7 +39,6 @@ const linked: IDashboardPanel[] = [
     kind: "chart",
     dimension: { path: ["design"] },
     view: "chart",
-    drill: [],
     order: "count",
     selected: [],
     layout: { height: 2, width: 1 },
@@ -134,7 +132,7 @@ const spec = `
       </summary>
       <pre
         data-url-state
-        class="whitespace-pre-wrap break-all text-sm text-record-value"
+        class="whitespace-pre-wrap break-all text-body-sm text-record-value"
         >{{ JSON.stringify(state) }}</pre
       >
     </details>
@@ -142,7 +140,7 @@ const spec = `
       <summary class="cursor-pointer text-record-label">
         Spec and test checklist
       </summary>
-      <pre class="whitespace-pre-wrap text-sm text-record-value">{{
+      <pre class="whitespace-pre-wrap text-body-sm text-record-value">{{
         spec
       }}</pre>
     </details>

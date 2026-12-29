@@ -135,7 +135,6 @@ const chart = (path: string[], over: Partial<ChartPanel> = {}): ChartPanel => ({
   layout: { height: 4, width: 1 },
   dimension: dimension(...path),
   view: "chart",
-  drill: [],
   order: "count",
   selected: [],
   ...over,

@@ -31,7 +31,6 @@ export type IDashboardPanel = { id: string; layout: IDashboardLayout } & (
       dimension: IDashboardDimension;
       view: "chart" | "table";
       order: DashboardOrder;
-      drill: string[];
       selected: (string | null)[];
     }
   | {

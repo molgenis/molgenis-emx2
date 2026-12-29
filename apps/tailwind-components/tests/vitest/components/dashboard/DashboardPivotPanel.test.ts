@@ -622,6 +622,17 @@ describe("row levels", () => {
     );
   });
 
+  it("names the root table by its label, not by its id", async () => {
+    const wrapper = mountPanel(sampleQuery, {
+      panel: pivotPanel({ rows: levels, columns: undefined }),
+      rootLabel: "Datasets",
+    });
+    await flushPromises();
+    expect(wrapper.find("h3").text()).toBe(
+      "Count of datasets grouped by design, subpopulations › status"
+    );
+  });
+
   it("has no levels line above the table", async () => {
     const { wrapper } = await mountSample();
     expect(wrapper.find('[aria-label="Row levels"]').exists()).toBe(false);

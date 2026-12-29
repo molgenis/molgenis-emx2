@@ -345,6 +345,22 @@ describe("renaming and re-scoping", () => {
     expect(document.activeElement).toBe(select(wrapper).element);
   });
 
+  it("shows a saved role that is no longer in the schema as that role, and keeps it on save", async () => {
+    const { wrapper, props } = mountBar({
+      opened: "Overview",
+      role: "Retired",
+    });
+    await click(button(wrapper, "Rename"));
+    const shown = document.querySelector("#dashboard-role")?.textContent;
+    expect(shown).toContain("Retired");
+    expect(shown).not.toContain("Everyone");
+    await click(inDialog("Save"));
+    expect(props.rename).toHaveBeenCalledWith({
+      name: "Overview",
+      role: "Retired",
+    });
+  });
+
   it("moves focus back to Rename when the dialog is cancelled with Escape", async () => {
     const { wrapper, props } = mountBar({ opened: "Overview" });
     await click(button(wrapper, "Rename"));

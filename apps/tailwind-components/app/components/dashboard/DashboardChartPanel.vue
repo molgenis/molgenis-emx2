@@ -47,6 +47,7 @@ type ChartPanel = Extract<IDashboardPanel, { kind: "chart" }>;
 
 interface IDashboardChartPanelProps {
   root: string;
+  rootLabel?: string;
   panel: ChartPanel;
   filter?: Record<string, unknown>;
   query: CubeQuery;
@@ -132,7 +133,7 @@ const chartId = computed(() =>
   `dashboard-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 const title = computed(() =>
-  countTitle(props.root, [
+  countTitle(props.rootLabel ?? props.root, [
     props.columns.map((column) => column.label ?? column.id).join(" › "),
   ])
 );
@@ -272,7 +273,7 @@ const barData = computed(() =>
 
 <template>
   <section
-    class="flex flex-col h-full border border-theme rounded-3px p-3 bg-content text-record-value"
+    class="flex flex-col h-full border border-theme rounded-alt p-3 bg-content text-record-value"
     :aria-label="title"
     :aria-busy="loading"
   >

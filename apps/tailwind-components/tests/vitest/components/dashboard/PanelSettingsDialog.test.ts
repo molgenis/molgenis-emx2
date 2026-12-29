@@ -16,7 +16,6 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   kind: "chart",
   dimension: { path: ["status"] },
   view: "chart",
-  drill: [],
   order: "count",
   selected: ["Active"],
   layout: { height: 4, width: 1 },
@@ -249,6 +248,30 @@ describe("PanelSettingsDialog in add mode", () => {
     await pick("Countries", "Countries", "dashboard-panel-column");
     await press("Add panel");
     expect(wrapper.emitted("apply")).toEqual([[pivot({ id: "p9" }), 3]]);
+  });
+
+  it("searches the row and the column list on their own terms", async () => {
+    await mountDialog();
+    await choose("Pivot table");
+    await pick("Design", "Design", "dashboard-panel-row-0");
+    await openDimensions("dashboard-panel-row-0");
+    await search("countr", "dashboard-panel-row-0");
+    const filtered = optionsOf("dashboard-panel-row-0").length;
+
+    await openDimensions("dashboard-panel-column");
+    await search("status", "dashboard-panel-column");
+
+    expect(optionsOf("dashboard-panel-row-0")).toHaveLength(filtered);
+    expect(
+      optionsOf("dashboard-panel-row-0").every((entry) =>
+        /countr/i.test(entry.textContent ?? "")
+      )
+    ).toBe(true);
+    expect(
+      optionsOf("dashboard-panel-column").every((entry) =>
+        /status/i.test(entry.textContent ?? "")
+      )
+    ).toBe(true);
   });
 
   it("adds up to three row levels, hides the options other levels hold, and removes a level while two or more remain", async () => {
@@ -672,7 +695,9 @@ describe("PanelSettingsDialog in edit mode", () => {
       })
     );
     expect(field("order")!.value).toBe("Count");
-    expect(field("order")!.selectedIndex).toBe(0);
+    expect(field("order")!.selectedOptions[0]?.textContent?.trim()).toBe(
+      "Count"
+    );
   });
 
   it("changes the table of a count tile through the same picker", async () => {

@@ -97,7 +97,6 @@ const chart = (id: string, column: IColumn): ChartPanel => ({
   kind: "chart",
   dimension: { path: [column.id] },
   view: "chart",
-  drill: [],
   order: "count",
   selected: [],
   layout: { height: 4, width: 1 },
@@ -216,7 +215,7 @@ const spec = `
       <summary class="cursor-pointer text-record-label">
         Spec and test checklist
       </summary>
-      <pre class="whitespace-pre-wrap text-sm text-record-value">{{
+      <pre class="whitespace-pre-wrap text-body-sm text-record-value">{{
         spec
       }}</pre>
     </details>

@@ -596,6 +596,7 @@ describe("Listbox, secondary text and description", () => {
     expect(
       first!.find("button").element.closest("[aria-hidden=true]")
     ).not.toBe(null);
+    expect(first!.find("button").attributes("tabindex")).toBe("-1");
     expect(first!.text()).not.toContain("Read more");
     expect(second!.find("button").exists()).toBe(false);
     expect(third!.find("button").exists()).toBe(false);

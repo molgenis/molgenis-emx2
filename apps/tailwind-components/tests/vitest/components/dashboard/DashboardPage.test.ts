@@ -21,7 +21,6 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   kind: "chart",
   dimension: { path: ["status"] },
   view: "table",
-  drill: [],
   order: "count",
   selected: [],
   layout: { height: 4, width: 1 },
@@ -145,9 +144,9 @@ const setting = async (name: string, label: string) => {
 const applySettings = () => click(inDialog("Apply"));
 
 const optionLabels = (name: string) =>
-  [...(fieldIn(name)?.querySelectorAll("option") ?? [])].map((option) =>
-    option.textContent?.trim()
-  );
+  [...(fieldIn(name)?.querySelectorAll("option") ?? [])]
+    .filter((option) => !option.disabled)
+    .map((option) => option.textContent?.trim());
 
 const pageButton = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll("button").find((button) => button.text() === label)!;
@@ -1028,7 +1027,9 @@ describe("resizing a panel by its corner handle", () => {
     ]);
     await settle();
     const before = panelEvents(wrapper).length;
-    expect(handle(wrapper, "p1").attributes("aria-label")).toContain("Resize");
+    expect(handle(wrapper, "p1").attributes("aria-hidden")).toBe("true");
+    expect(handle(wrapper, "p1").attributes("role")).toBeUndefined();
+    expect(handle(wrapper, "p1").attributes("aria-label")).toBeUndefined();
     expect(handle(wrapper, "p1").classes()).toEqual(
       expect.arrayContaining(["h-6", "w-6"])
     );
@@ -1187,9 +1188,7 @@ describe("the panel grid", () => {
     const wrapper = mountPage(three());
     await settle();
     await openEdit(wrapper, "p1");
-    expect([...fieldIn("position")!.options].map((o) => o.text.trim())).toEqual(
-      ["1 of 3", "2 of 3", "3 of 3"]
-    );
+    expect(optionLabels("position")).toEqual(["1 of 3", "2 of 3", "3 of 3"]);
     await setting("position", "2 of 3");
     await applySettings();
     expect(stateIds(wrapper)).toEqual(["p2", "p1", "p3"]);

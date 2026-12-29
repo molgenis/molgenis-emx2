@@ -43,6 +43,7 @@
       class="cue"
       label=""
       hoverColor="none"
+      :focusable="false"
       :content="description"
       @click.stop
       @keydown.stop

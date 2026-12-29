@@ -11,53 +11,41 @@ const cols = (...path: string[]) => c.resolve(c.dimension(...path));
 const chart = (
   id: string,
   path: string[],
-  selected: (string | null)[],
-  drill: string[] = []
+  selected: (string | null)[]
 ): IDashboardPanel => ({
   id,
   kind: "chart",
   layout: { height: 4, width: 1 },
   dimension: { path },
   view: "chart",
-  drill,
   order: "count",
   selected,
 });
 
 describe("groupFilter", () => {
-  const table: [
-    string,
-    string[],
-    string | null,
-    string | undefined,
-    unknown
-  ][] = [
+  const table: [string, string[], string | null, unknown][] = [
     [
       "single ontology term: equals on its name",
       ["status"],
       "Active",
-      undefined,
       { status: { name: { equals: "Active" } } },
     ],
     [
       "ontology term through a refback and an ontology array",
       ["subpopulations", "countries"],
       "Netherlands",
-      undefined,
       { subpopulations: { countries: { name: { equals: "Netherlands" } } } },
     ],
     [
       "none on a single ontology",
       ["status"],
       null,
-      undefined,
       { status: { _is_null: true } },
     ],
     [
       "none through a ref tests every step of the path, so an empty ref matches too",
       ["organisation", "status"],
       null,
-      undefined,
       {
         _or: [
           { organisation: { _is_null: true } },
@@ -69,7 +57,6 @@ describe("groupFilter", () => {
       "none through a ref to a scalar leaf uses the scalar operator at the leaf and _is_null above it",
       ["organisation", "multipleEntries"],
       null,
-      undefined,
       {
         _or: [
           { organisation: { _is_null: true } },
@@ -78,75 +65,44 @@ describe("groupFilter", () => {
       },
     ],
     [
-      "a drilled child includes its descendants",
-      ["populationAgeGroups"],
-      "Adult",
-      "Adult population",
-      { populationAgeGroups: { _match_any_including_children: ["Adult"] } },
-    ],
-    [
-      "the drilled term itself is not classified further: equals",
-      ["populationAgeGroups"],
-      "Adult population",
-      "Adult population",
-      { populationAgeGroups: { name: { equals: "Adult population" } } },
-    ],
-    [
-      "drilled term below a list goes in the same path",
-      ["subpopulations", "ageGroups"],
-      "Adult",
-      "Adult population",
-      {
-        subpopulations: {
-          ageGroups: { _match_any_including_children: ["Adult"] },
-        },
-      },
-    ],
-    [
       "a DATE year selects its bin by name",
       ["collectionStartActual"],
       "2001-01-01,2002-01-01",
-      undefined,
       { collectionStartActual: { in_bin: ["2001-01-01,2002-01-01"] } },
     ],
     [
       "a DATETIME year selects its bin by name",
       ["issued"],
       "2001-01-01T00:00:00,2002-01-01T00:00:00",
-      undefined,
       { issued: { in_bin: ["2001-01-01T00:00:00,2002-01-01T00:00:00"] } },
     ],
     [
       "none on a date",
       ["collectionStartActual"],
       null,
-      undefined,
       { collectionStartActual: { is_null: true } },
     ],
     [
       "none on a bool uses the scalar operator",
       ["multipleEntries"],
       null,
-      undefined,
       { multipleEntries: { is_null: true } },
     ],
     [
       "bool true is a boolean",
       ["multipleEntries"],
       "true",
-      undefined,
       { multipleEntries: { equals: true } },
     ],
     [
       "bool false is a boolean",
       ["multipleEntries"],
       "false",
-      undefined,
       { multipleEntries: { equals: false } },
     ],
   ];
-  it.each(table)("%s", (_name, path, id, drillTerm, expected) => {
-    expect(groupFilter(cols(...path), id, drillTerm)).toEqual(expected);
+  it.each(table)("%s", (_name, path, id, expected) => {
+    expect(groupFilter(cols(...path), id)).toEqual(expected);
   });
 });
 
@@ -221,24 +177,6 @@ describe("buildRootFilter", () => {
       _and: [
         { subpopulations: { countries: { name: { equals: "Netherlands" } } } },
         { subpopulations: { countries: { name: { equals: "Germany" } } } },
-      ],
-    });
-  });
-
-  it("uses the panel's drill term for not classified further", () => {
-    const panels = [
-      chart(
-        "a",
-        ["populationAgeGroups"],
-        ["Adult population", "Adult"],
-        ["Adult population"]
-      ),
-      chart("b", ["status"], []),
-    ];
-    expect(buildRootFilter(panels, "b", resolve)).toEqual({
-      _or: [
-        { populationAgeGroups: { name: { equals: "Adult population" } } },
-        { populationAgeGroups: { _match_any_including_children: ["Adult"] } },
       ],
     });
   });

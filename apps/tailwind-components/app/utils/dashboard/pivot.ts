@@ -131,12 +131,8 @@ export function buildCellQuery(
   }{_count ${renderSelection(top)}}}`;
 }
 
-export function tableLabel(tableId: string): string {
-  return tableId.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-}
-
-export const countTitle = (rootTableId: string, dimensions: string[]) =>
-  `Count of ${tableLabel(rootTableId)} grouped by ${dimensions.join(", ")}`;
+export const countTitle = (rootLabel: string, dimensions: string[]) =>
+  `Count of ${rootLabel.toLowerCase()} grouped by ${dimensions.join(", ")}`;
 
 export const formatCount = (count: number | undefined): string | null =>
   count ? String(count) : null;

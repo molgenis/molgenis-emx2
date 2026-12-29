@@ -16,14 +16,10 @@ import type {
 export type CubeFilter = Record<string, unknown>;
 export type ResolveDimension = (dimension: IDashboardDimension) => IColumn[];
 
-export function groupFilter(
-  columns: IColumn[],
-  id: string | null,
-  drillTerm?: string
-): CubeFilter {
+export function groupFilter(columns: IColumn[], id: string | null): CubeFilter {
   if (id === null) return noneFilter(columns);
   const { leaf, above } = splitLeaf(columns);
-  return nestedFilter([...above, leaf.id], leafFilter(leaf, id, drillTerm));
+  return nestedFilter([...above, leaf.id], leafFilter(leaf, id));
 }
 
 function noneFilter(columns: IColumn[]): CubeFilter {
@@ -77,14 +73,10 @@ export function buildRootFilter(
   );
 }
 
-function leafFilter(leaf: ICubeColumn, id: string, drillTerm?: string) {
+function leafFilter(leaf: ICubeColumn, id: string) {
   switch (leafKind(leaf.columnType)) {
-    case "term": {
-      const classifiedFurther = drillTerm !== undefined && id !== drillTerm;
-      return classifiedFurther
-        ? { _match_any_including_children: [id] }
-        : termFilter(leaf, id);
-    }
+    case "term":
+      return termFilter(leaf, id);
     case "bool":
       return { equals: id === "true" };
     case "enum":
@@ -113,10 +105,9 @@ function selectionFilter(
   if (panel.kind === "count") return undefined;
   if (panel.kind === "chart") {
     const columns = resolve(panel.dimension);
-    const term = panel.drill[panel.drill.length - 1];
     return combine(
       "_or",
-      panel.selected.map((id) => groupFilter(columns, id, term))
+      panel.selected.map((id) => groupFilter(columns, id))
     );
   }
   const rows = resolve(panel.rows[0]);

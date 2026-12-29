@@ -16,7 +16,6 @@ const chartPanel = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   layout: { height: 4, width: 1 },
   dimension: dimension("status"),
   view: "chart",
-  drill: [],
   order: "count",
   selected: [],
   ...over,
@@ -231,6 +230,14 @@ describe("total and title", () => {
     await flushPromises();
     expect(wrapper.find("h3").text()).toBe(
       "Count of collections grouped by status"
+    );
+  });
+
+  it("names the root table by its label, not by its id", async () => {
+    const wrapper = mountPanel(statusCube().query, { rootLabel: "Datasets" });
+    await flushPromises();
+    expect(wrapper.find("h3").text()).toBe(
+      "Count of datasets grouped by status"
     );
   });
 

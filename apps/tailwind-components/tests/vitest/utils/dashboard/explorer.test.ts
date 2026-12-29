@@ -7,15 +7,13 @@ import * as c from "./fixtures";
 const chart = (
   id: string,
   path: string[],
-  selected: (string | null)[],
-  drill: string[] = []
+  selected: (string | null)[]
 ): IDashboardPanel => ({
   id,
   kind: "chart",
   layout: { height: 4, width: 1 },
   dimension: { path },
   view: "chart",
-  drill,
   order: "count",
   selected,
 });
@@ -78,7 +76,6 @@ describe("explorerLink", () => {
       [chart("a", ["design"], ["X"]), chart("b", ["design"], ["Y"])],
     ],
     ["a none group", [chart("a", ["design"], [null])]],
-    ["a drilled chart", [chart("a", ["design"], ["X"], ["X"])]],
     ["a date bin", [chart("a", ["collectionStartActual"], ["2001"])]],
     [
       "a column below a reverse link",

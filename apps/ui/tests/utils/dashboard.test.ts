@@ -23,7 +23,6 @@ const panels: IDashboardPanel[] = [
     layout: { height: 4, width: 1 },
     dimension: { path: ["status"] },
     view: "chart",
-    drill: [],
     order: "label",
     selected: ["Active", null],
   },
@@ -222,7 +221,6 @@ const panel: IDashboardPanel = {
   layout: { height: 4, width: 1 },
   dimension: { path: ["status"] },
   view: "chart",
-  drill: [],
   order: "count",
   selected: [],
 };

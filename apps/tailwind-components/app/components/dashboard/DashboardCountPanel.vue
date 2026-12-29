@@ -100,7 +100,7 @@ watch(
 
 <template>
   <section
-    class="flex flex-col h-full border border-theme rounded-3px p-3 bg-content text-record-value"
+    class="flex flex-col h-full border border-theme rounded-alt p-3 bg-content text-record-value"
     :aria-label="label"
     :aria-busy="loading"
   >
@@ -119,12 +119,12 @@ watch(
       <NuxtLink
         v-else-if="data !== null"
         :to="target"
-        class="flex flex-1 flex-col items-center justify-center gap-1 rounded-3px hover:bg-hover"
+        class="flex flex-1 flex-col items-center justify-center gap-1 rounded-alt hover:bg-hover"
       >
         <span class="text-heading-7xl font-bold text-title-contrast">{{
           data.count
         }}</span>
-        <span class="text-link underline text-center text-sm">{{
+        <span class="text-link underline text-center text-body-sm">{{
           linkText
         }}</span>
       </NuxtLink>

@@ -29,7 +29,6 @@ export function explorerLink(
     }
     const selected = panel.selected;
     if (selected.length === 0) continue;
-    if (panel.drill.length > 0) return { kind: "inexpressible" };
     const columns = resolve(panel.dimension);
     const [column] = columns;
     const names = selected.filter((id) => id !== null);

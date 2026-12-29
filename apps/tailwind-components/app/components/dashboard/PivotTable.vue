@@ -294,7 +294,7 @@ const fade = computed(() => {
     </div>
     <p
       v-if="hidden.left || hidden.right"
-      class="mt-1 text-sm"
+      class="mt-1 text-body-sm"
       aria-hidden="true"
     >
       Scroll sideways for more columns
