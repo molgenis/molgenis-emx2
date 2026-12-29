@@ -1,26 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { h, ref, type Ref } from "vue";
-import CubeDashboards from "../../../tailwind-components/app/components/cube/CubeDashboards.vue";
-import CubePage from "../../../tailwind-components/app/components/cube/CubePage.vue";
+import DashboardSaved from "../../../tailwind-components/app/components/dashboard/DashboardSaved.vue";
+import DashboardPage from "../../../tailwind-components/app/components/dashboard/DashboardPage.vue";
 import {
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
-} from "../../../tailwind-components/app/utils/cube/sampleCube";
+} from "../../../tailwind-components/app/utils/dashboard/sampleCube";
 import fetchGraphql from "../../../tailwind-components/app/composables/fetchGraphql";
 import type {
-  CubePageState,
-  CubeSavedState,
-  ICubePanel,
-} from "../../../tailwind-components/types/cube";
+  DashboardState,
+  DashboardSavedState,
+  IDashboardPanel,
+} from "../../../tailwind-components/types/dashboard";
 import { useDashboards } from "../../app/composables/useDashboards";
 
 vi.mock("../../../tailwind-components/app/composables/fetchGraphql", () => ({
   default: vi.fn(),
 }));
 
-const panel = (id: string, selected: string[] = []): ICubePanel => ({
+const panel = (id: string, selected: string[] = []): IDashboardPanel => ({
   id,
   kind: "chart",
   layout: { height: 4, width: 1 },
@@ -31,7 +31,10 @@ const panel = (id: string, selected: string[] = []): ICubePanel => ({
   selected,
 });
 
-const saved: CubeSavedState = { root: "Collections", panels: [panel("p1")] };
+const saved: DashboardSavedState = {
+  root: "Collections",
+  panels: [panel("p1")],
+};
 
 const setting = (name: string, role?: string, state = saved) => ({
   key: `dashboard.${name}`,
@@ -89,7 +92,7 @@ interface ISetup {
   settings?: ReturnType<typeof setting>[];
   admin?: boolean;
   roles?: string[];
-  state?: Partial<CubePageState>;
+  state?: Partial<DashboardState>;
   lateUrl?: boolean;
   load?: boolean;
 }
@@ -103,24 +106,24 @@ async function setup({
   load = true,
 }: ISetup = {}) {
   settings.forEach(({ key, value }) => store.set(key, value));
-  const page: Ref<CubePageState> = ref({
+  const page: Ref<DashboardState> = ref({
     ...saved,
     dashboard: null,
     ...state,
   });
-  const changes: CubePageState[] = [];
+  const changes: DashboardState[] = [];
   const dashboards = useDashboards(
     "catalogue-demo",
     {
       get value() {
         return page.value;
       },
-      set value(next: CubePageState) {
+      set value(next: DashboardState) {
         changes.push(next);
         if (lateUrl) setTimeout(() => (page.value = next));
         else page.value = next;
       },
-    } as Ref<CubePageState>,
+    } as Ref<DashboardState>,
     {
       admin: ref(admin),
       roles: ref(roles),
@@ -218,7 +221,7 @@ describe("the list of saved dashboards", () => {
   });
 
   it("opens a pick with its root, panels and name in one state change", async () => {
-    const other: CubeSavedState = {
+    const other: DashboardSavedState = {
       root: "Networks",
       panels: [panel("p9", ["Lost"])],
     };
@@ -493,7 +496,7 @@ describe("who sees Save, Save as, Rename and Delete", () => {
   ])("%s", async (_, admin, roles, allowed) => {
     const { bar } = await setup({ admin, roles });
     expect(bar.value.canManage).toBe(allowed);
-    const wrapper = mount(CubePage, {
+    const wrapper = mount(DashboardPage, {
       props: {
         modelValue: { ...saved, dashboard: null },
         query: sampleQuery,
@@ -501,7 +504,7 @@ describe("who sees Save, Save as, Rename and Delete", () => {
         loadPaths: loadSamplePaths,
         tableLink: () => "",
       },
-      slots: { dashboards: () => h(CubeDashboards, bar.value) },
+      slots: { dashboards: () => h(DashboardSaved, bar.value) },
     });
     await flushPromises();
     const labels = wrapper.findAll("button").map((button) => button.text());

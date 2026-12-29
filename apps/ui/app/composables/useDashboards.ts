@@ -3,11 +3,11 @@ import fetchGraphql from "../../../tailwind-components/app/composables/fetchGrap
 import { errorToMessage } from "../../../tailwind-components/app/utils/errorToMessage";
 import { canManageSchema } from "../../../tailwind-components/app/utils/schemaPermissions";
 import type {
-  CubePageState,
-  CubeSavedState,
+  DashboardState,
+  DashboardSavedState,
   IDashboardDraft,
   ISavedDashboard,
-} from "../../../tailwind-components/types/cube";
+} from "../../../tailwind-components/types/dashboard";
 import {
   dashboardSetting,
   parseDashboards,
@@ -15,7 +15,7 @@ import {
   sameState,
   settingKey,
   visibleDashboards,
-} from "../util/dashboards";
+} from "../util/dashboard";
 
 interface IWho {
   admin: Ref<boolean>;
@@ -33,7 +33,7 @@ const READ_SETTINGS = "{_settings{key value}}";
 
 export function useDashboards(
   schema: string,
-  state: Ref<CubePageState>,
+  state: Ref<DashboardState>,
   who: IWho
 ) {
   const all = ref<ISavedDashboard[]>([]);
@@ -66,7 +66,7 @@ export function useDashboards(
     () => opened.value !== null && sameState(opened.value.state, pageState())
   );
 
-  const pageState = (): CubeSavedState => ({
+  const pageState = (): DashboardSavedState => ({
     root: state.value.root,
     panels: state.value.panels,
   });

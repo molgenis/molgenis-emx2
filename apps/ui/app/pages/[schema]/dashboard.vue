@@ -3,17 +3,21 @@ import { useHead } from "nuxt/app";
 import { useRoute, useRouter } from "#app/composables/router";
 import { computed, onMounted, ref } from "vue";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
-import CubeDashboards from "../../../../tailwind-components/app/components/cube/CubeDashboards.vue";
-import CubePage from "../../../../tailwind-components/app/components/cube/CubePage.vue";
+import DashboardSaved from "../../../../tailwind-components/app/components/dashboard/DashboardSaved.vue";
+import DashboardPage from "../../../../tailwind-components/app/components/dashboard/DashboardPage.vue";
 import Message from "../../../../tailwind-components/app/components/Message.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
 import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
 import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
-import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/cube/dimensionNodes";
-import type { CubePageState } from "../../../../tailwind-components/types/cube";
+import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/dashboard/dimensionNodes";
+import type { DashboardState } from "../../../../tailwind-components/types/dashboard";
 import { useDashboards } from "../../composables/useDashboards";
-import { cubeTableLink, decodeState, encodeState } from "../../util/cube";
+import {
+  dashboardTableLink,
+  decodeState,
+  encodeState,
+} from "../../util/dashboard";
 
 const route = useRoute();
 const router = useRouter();
@@ -21,7 +25,7 @@ const schema = String(route.params.schema);
 
 useHead({ title: `Dashboard - ${schema} - Molgenis` });
 
-const state = computed<CubePageState>({
+const state = computed<DashboardState>({
   get: () => decodeState(route.query),
   set: (value) => {
     router.replace({ query: encodeState(route.query, value) });
@@ -56,7 +60,7 @@ const query = (text: string, signal: AbortSignal) =>
 const loadPaths = (rootTableId: string) =>
   loadDimensionPaths(schema, rootTableId);
 const tableLink = (tableId: string, schemaId?: string) =>
-  cubeTableLink(schema, tableId, schemaId);
+  dashboardTableLink(schema, tableId, schemaId);
 </script>
 
 <template>
@@ -66,7 +70,7 @@ const tableLink = (tableId: string, schemaId?: string) =>
       error
     }}</Message>
     <ClientOnly>
-      <CubePage
+      <DashboardPage
         v-model="state"
         :query="query"
         :rootTables="rootTables"
@@ -74,9 +78,9 @@ const tableLink = (tableId: string, schemaId?: string) =>
         :tableLink="tableLink"
       >
         <template #dashboards>
-          <CubeDashboards v-bind="bar" />
+          <DashboardSaved v-bind="bar" />
         </template>
-      </CubePage>
+      </DashboardPage>
     </ClientOnly>
   </Container>
 </template>
