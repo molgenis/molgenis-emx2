@@ -16,7 +16,7 @@ const route = useRoute();
 const router = useRouter();
 const schema = String(route.params.schema);
 
-useHead({ title: `Cube - ${schema} - Molgenis` });
+useHead({ title: `Dashboard - ${schema} - Molgenis` });
 
 const state = computed<CubePageState>({
   get: () => decodeState(route.query),
@@ -50,8 +50,8 @@ const tableLink = (tableId: string, schemaId?: string) =>
 
 <template>
   <Container>
-    <PageHeader title="Cube" align="left" />
-    <Message v-if="error" id="cube-page-error" invalid>{{ error }}</Message>
+    <PageHeader title="Dashboard" align="left" />
+    <Message v-if="error" id="dashboard-page-error" invalid>{{ error }}</Message>
     <ClientOnly>
       <CubePage
         v-model="state"

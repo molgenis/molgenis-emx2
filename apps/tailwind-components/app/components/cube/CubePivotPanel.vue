@@ -370,6 +370,7 @@ watch(
             :rows="rowIndex.rows"
             :totals="totals"
             :overlaps="data.overlaps"
+            :hideEmpty="panel.hideEmpty"
             @selectRow="selectRow"
             @selectColumn="selectColumn"
             @toggleRow="toggleRow"

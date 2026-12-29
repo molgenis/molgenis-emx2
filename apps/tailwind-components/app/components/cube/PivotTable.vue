@@ -8,7 +8,6 @@ import {
   type IPivotTotals,
 } from "../../utils/cube/pivot";
 import Button from "../Button.vue";
-import InputCheckbox from "../input/Checkbox.vue";
 
 interface IPivotTable {
   id: string;
@@ -20,6 +19,7 @@ interface IPivotTable {
   rows: IPivotRow[];
   totals?: IPivotTotals | null;
   overlaps?: boolean;
+  hideEmpty?: boolean;
 }
 
 const props = withDefaults(defineProps<IPivotTable>(), {
@@ -39,12 +39,11 @@ const emit = defineEmits<{
 const root = useTemplateRef<HTMLElement>("root");
 const EMPTY = "–";
 
-const hideEmpty = ref<string | boolean>(false);
 const menu = ref<string | null>(null);
 
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
-    hideEmpty.value &&
+    props.hideEmpty &&
     props.rows.every((row) => row.control || row.cells[index] === null)
       ? []
       : [{ column, index }]
@@ -52,7 +51,7 @@ const visibleColumns = computed(() =>
 );
 
 const lines = computed(() =>
-  layoutRows(props.rows, props.levels.length, !!hideEmpty.value)
+  layoutRows(props.rows, props.levels.length, !!props.hideEmpty)
 );
 
 const hasTotal = computed(() => props.totals?.total !== undefined);
@@ -109,10 +108,6 @@ function closeMenu(id: string) {
 
 <template>
   <div ref="root" class="text-record-value">
-    <label class="flex items-center gap-2 mb-2">
-      <InputCheckbox v-model="hideEmpty" />
-      Hide empty rows and columns
-    </label>
     <div
       ref="scroller"
       class="overflow-x-auto"
@@ -133,6 +128,7 @@ function closeMenu(id: string) {
           <tr>
             <td :colspan="levels.length" class="border border-theme"></td>
             <th
+              v-if="visibleColumns.length > 0"
               :colspan="visibleColumns.length"
               :aria-labelledby="
                 columnLabel !== null ? `${id}-column-name` : undefined

@@ -38,6 +38,7 @@ export type ICubePanel = { id: string; layout: ICubeLayout } & (
       kind: "pivot";
       rows: [ICubeDimension, ...ICubeDimension[]];
       columns?: ICubeDimension;
+      hideEmpty?: boolean;
       order: CubeOrder;
       selected: { rows: (string | null)[]; columns: (string | null)[] };
     }

@@ -281,7 +281,13 @@ interface IResize {
 const resizing = ref<IResize | null>(null);
 let stopResize: (() => void) | null = null;
 
-function startResize(panel: ICubePanel, event: PointerEvent) {
+type ResizeAxis = "both" | "width" | "height";
+
+function startResize(
+  panel: ICubePanel,
+  event: PointerEvent,
+  axis: ResizeAxis = "both"
+) {
   const spec = measureGrid();
   if (!spec) return;
   stopResize?.();
@@ -289,15 +295,18 @@ function startResize(panel: ICubePanel, event: PointerEvent) {
   const show = (layout: ICubePanel["layout"]) => {
     resizing.value = { id: panel.id, layout, size: layoutSize(layout, spec) };
   };
-  const onMove = (move: PointerEvent) =>
-    show(
-      snapLayout(
-        panel.layout,
-        move.clientX - clientX,
-        move.clientY - clientY,
-        spec
-      )
+  const onMove = (move: PointerEvent) => {
+    const snapped = snapLayout(
+      panel.layout,
+      axis === "height" ? 0 : move.clientX - clientX,
+      axis === "width" ? 0 : move.clientY - clientY,
+      spec
     );
+    show({
+      width: axis === "height" ? panel.layout.width : snapped.width,
+      height: axis === "width" ? panel.layout.height : snapped.height,
+    });
+  };
   const finish = (commit: boolean) => {
     const layout = resizing.value?.layout;
     stopResize?.();
@@ -715,7 +724,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
           data-resize-handle
           :aria-label="`Resize ${titleOf(panel)}`"
           title="Drag to resize"
-          class="absolute bottom-0 right-0 z-10 flex h-6 w-6 cursor-se-resize touch-none items-end justify-end p-1"
+          class="absolute bottom-0 right-0 z-10 flex h-6 w-6 cursor-nwse-resize touch-none items-end justify-end p-1"
           @pointerdown.prevent="startResize(panel, $event)"
         >
           <span
@@ -723,6 +732,18 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
             class="block h-3 w-3 border-b-2 border-r-2 border-current text-link"
           ></span>
         </span>
+        <span
+          data-resize-edge="right"
+          aria-hidden="true"
+          class="absolute right-0 top-0 bottom-6 z-10 w-2 cursor-ew-resize touch-none"
+          @pointerdown.prevent="startResize(panel, $event, 'width')"
+        ></span>
+        <span
+          data-resize-edge="bottom"
+          aria-hidden="true"
+          class="absolute bottom-0 left-0 right-6 z-10 h-2 cursor-ns-resize touch-none"
+          @pointerdown.prevent="startResize(panel, $event, 'height')"
+        ></span>
         <div
           v-if="resizing?.id === panel.id"
           data-resize-outline

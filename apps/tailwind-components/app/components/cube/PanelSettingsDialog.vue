@@ -25,6 +25,7 @@ import {
 } from "../../utils/cube/panel";
 import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
+import InputCheckbox from "../input/Checkbox.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
@@ -129,6 +130,7 @@ const chosenKind = ref<string | undefined>();
 const picks = ref<IDimensionPath[] | null>([]);
 const rowSlots = ref<(IDimensionPath | null)[] | null>([null]);
 const columnPick = ref<IDimensionPath | null | undefined>(null);
+const hideEmptyPick = ref<boolean | undefined>();
 const searchTerm = ref("");
 const height = ref<Layout["height"]>(4);
 const width = ref<Layout["width"]>(1);
@@ -210,6 +212,7 @@ function reset() {
   picks.value = own ? null : [];
   rowSlots.value = own ? null : [null];
   columnPick.value = own ? undefined : null;
+  hideEmptyPick.value = undefined;
   searchTerm.value = "";
   orderPick.value = undefined;
   viewPick.value = undefined;
@@ -287,13 +290,19 @@ const draft = computed<ICubePanel | null>(() => {
   const layout = { height: height.value, width: width.value };
   if (own.kind === "count" || !ready.value) return { ...own, layout };
   const wanted = { ...own, layout, order: orderPick.value ?? own.order };
-  return validOrder(
-    own.kind === "chart"
-      ? { ...wanted, view: viewPick.value ?? own.view }
-      : wanted,
-    resolve
-  );
+  if (own.kind === "chart") {
+    return validOrder({ ...wanted, view: viewPick.value ?? own.view }, resolve);
+  }
+  const { hideEmpty: kept, ...rest } = { ...own, layout, order: wanted.order };
+  const hide = hideEmptyPick.value ?? kept ?? false;
+  return validOrder({ ...rest, ...(hide ? { hideEmpty: true } : {}) }, resolve);
 });
+
+const hideEmptyOn = computed(
+  () =>
+    hideEmptyPick.value ??
+    (props.panel?.kind === "pivot" ? props.panel.hideEmpty ?? false : false)
+);
 
 const positionLabels = computed(() => {
   const count = props.panel ? props.total : props.total + 1;
@@ -585,6 +594,17 @@ function remove() {
                   />
                 </div>
               </div>
+              <label
+                for="cube-panel-hide-empty"
+                class="flex items-center gap-2"
+              >
+                <InputCheckbox
+                  id="cube-panel-hide-empty"
+                  :modelValue="hideEmptyOn"
+                  @update:modelValue="hideEmptyPick = !!$event"
+                />
+                Hide empty rows and columns
+              </label>
             </div>
           </template>
         </section>

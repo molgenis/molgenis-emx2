@@ -589,6 +589,37 @@ describe("PanelSettingsDialog in edit mode", () => {
     });
   });
 
+  it("holds hide empty rows and columns as a checkbox, stored on the panel, and off for a new pivot", async () => {
+    const wrapper = await edit(pivot());
+    const box = () =>
+      dialog().querySelector<HTMLInputElement>("#cube-panel-hide-empty")!;
+    expect(box().checked).toBe(false);
+    expect(
+      dialog().querySelector("label[for='cube-panel-hide-empty']")?.textContent
+    ).toContain("Hide empty rows and columns");
+    box().click();
+    await flushPromises();
+    await press("Apply");
+    expect(wrapper.emitted("apply")).toEqual([[pivot({ hideEmpty: true }), 1]]);
+  });
+
+  it("starts the box checked for a pivot that hides empty ones, and drops the field when it is cleared", async () => {
+    const wrapper = await edit(pivot({ hideEmpty: true }));
+    const box = dialog().querySelector<HTMLInputElement>(
+      "#cube-panel-hide-empty"
+    )!;
+    expect(box.checked).toBe(true);
+    box.click();
+    await flushPromises();
+    await press("Apply");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).not.toHaveProperty("hideEmpty");
+  });
+
+  it("offers the box for a pivot only", async () => {
+    await edit(chart());
+    expect(dialog().querySelector("#cube-panel-hide-empty")).toBeNull();
+  });
+
   it("keeps the pivot unchanged on Apply when no select was touched", async () => {
     const wrapper = await edit(pivot());
     await setField("order", "Label");

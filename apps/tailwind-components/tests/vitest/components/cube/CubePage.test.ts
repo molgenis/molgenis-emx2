@@ -900,6 +900,48 @@ describe("resizing a panel by its corner handle", () => {
     expect(outline(wrapper, "p1").exists()).toBe(false);
   });
 
+  const edge = (wrapper: VueWrapper, side: "right" | "bottom") =>
+    wrapper.get(`[data-panel-id="p1"] [data-resize-edge="${side}"]`);
+
+  it.each([
+    ["right", "ew-resize", ["616px", "368px"], { height: 2, width: 2 }],
+    ["bottom", "ns-resize", ["300px", "752px"], { height: 4, width: 1 }],
+  ] as const)(
+    "the %s edge resizes one axis only, with the same outline and one change",
+    async (side, cursor, size, layout) => {
+      const wrapper = mountPage([
+        chart({ view: "chart", layout: { height: 2, width: 1 } }),
+      ]);
+      await settle();
+      const before = panelEvents(wrapper).length;
+      const strip = edge(wrapper, side);
+      expect(strip.classes()).toContain(`cursor-${cursor}`);
+      expect(strip.attributes("aria-hidden")).toBe("true");
+      strip.element.dispatchEvent(pointer("pointerdown", 0, 0));
+      await settle();
+      await move(170, 300);
+      const box = outline(wrapper, "p1").element as HTMLElement;
+      expect([box.style.width, box.style.height]).toEqual(size);
+      expect(panelEvents(wrapper)).toHaveLength(before);
+      window.dispatchEvent(pointer("pointerup", 170, 300));
+      await settle();
+      expect(panelEvents(wrapper)).toHaveLength(before + 1);
+      expect(lastPanels(wrapper)[0]!.layout).toEqual(layout);
+    }
+  );
+
+  it("keeps the edges narrow, inside the panel padding, and clear of the corner", async () => {
+    const wrapper = mountPage([chart({ view: "chart" })]);
+    await settle();
+    expect(edge(wrapper, "right").classes()).toEqual(
+      expect.arrayContaining(["w-2", "right-0", "bottom-6"])
+    );
+    expect(edge(wrapper, "bottom").classes()).toEqual(
+      expect.arrayContaining(["h-2", "bottom-0", "right-6"])
+    );
+    expect(handle(wrapper, "p1").classes()).toContain("cursor-nwse-resize");
+  });
+
   it("changes nothing when Escape is pressed during the drag, or when the drag snaps back", async () => {
     const wrapper = mountPage([chart({ view: "chart" })]);
     await settle();

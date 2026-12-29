@@ -145,6 +145,7 @@ function isPanel(value: unknown): value is ICubePanel {
     value.rows.length > 0 &&
     value.rows.every(isDimension) &&
     (value.columns === undefined || isDimension(value.columns)) &&
+    (value.hideEmpty === undefined || typeof value.hideEmpty === "boolean") &&
     isObject(value.selected) &&
     isIds(value.selected.rows) &&
     isIds(value.selected.columns)

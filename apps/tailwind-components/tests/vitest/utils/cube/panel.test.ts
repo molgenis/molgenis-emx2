@@ -42,6 +42,16 @@ describe("parsePanels", () => {
     expect(parsePanels([chart, pivot])).toEqual([chart, pivot]);
   });
 
+  it("keeps hideEmpty on a pivot, treats a missing one as off, and drops a pivot whose hideEmpty is not a boolean", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(parsePanels([{ ...pivot, hideEmpty: true }])).toEqual([
+      { ...pivot, hideEmpty: true },
+    ]);
+    expect(parsePanels([pivot])[0]).not.toHaveProperty("hideEmpty");
+    expect(parsePanels([{ ...pivot, hideEmpty: "yes" }])).toEqual([]);
+    expect(errors).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["no order", undefined],
     ["an order that does not exist", "random"],
