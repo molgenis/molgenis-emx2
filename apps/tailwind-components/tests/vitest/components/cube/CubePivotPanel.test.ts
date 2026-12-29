@@ -224,7 +224,7 @@ describe("top level", () => {
       ["B", "10", "–", "8", "30"],
       ["C", "10", "10", "2", "20"],
       ["none", "5", "5", "–", "10"],
-      ["Total", "50", "20", "20", "100"],
+      ["Total (groups overlap)", "50", "20", "20", "100"],
     ]);
     expect(wrapper.text()).not.toContain("Rows within");
   });
@@ -242,7 +242,8 @@ describe("top level", () => {
     await button(wrapper, "Try again").trigger("click");
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain("Total: 100");
+    expect(wrapper.text()).toContain("Total");
+    expect(wrapper.text()).not.toContain("Total:");
   });
 
   it("loads again when the root changes", async () => {
@@ -311,7 +312,11 @@ describe("label order", () => {
     const wrapper = mountPanel(query, { panel: labelPanel() });
     await flushPromises();
     const names = () => grid(wrapper).map((row) => row[0]);
-    expect(names()).toEqual([...letters.slice(0, 10), "none", "Total"]);
+    expect(names()).toEqual([
+      ...letters.slice(0, 10),
+      "none",
+      "Total (groups overlap)",
+    ]);
     expect(
       sent.some((text) =>
         text.includes("orderby:[{design:{label:ASC,name:ASC}}]")
@@ -320,14 +325,13 @@ describe("label order", () => {
     expect(sent.some((text) => text.includes("_count:DESC"))).toBe(false);
     await button(wrapper, "Show more rows").trigger("click");
     await flushPromises();
-    expect(names()).toEqual([...letters, "none", "Total"]);
+    expect(names()).toEqual([...letters, "none", "Total (groups overlap)"]);
     expect(wrapper.find("button[data-zoom]").exists()).toBe(false);
   });
 
   it("has no order control in its header: the order comes from the panel and is set in the panel settings", async () => {
     const wrapper = mountPanel(labelCube().query);
     await flushPromises();
-    expect(wrapper.text()).toContain("Total:");
     expect(wrapper.find("[role=combobox], [role=option]").exists()).toBe(false);
     expect(
       [...wrapper.get("header").element.children].map((c) => c.tagName)
@@ -352,7 +356,7 @@ describe("paging into the rest", () => {
     expect(rows.slice(-3).map((row) => [row[0], row.at(-1)])).toEqual([
       ["Other groups", "2"],
       ["none", "5"],
-      ["Total", "105"],
+      ["Total (groups overlap)", "105"],
     ]);
     await zoomRows(wrapper);
     expect(pagedTo(sent, "design", 10)).toBe(true);
@@ -366,7 +370,7 @@ describe("paging into the rest", () => {
     expect(grid(wrapper)).toEqual([
       ["K", "1", "–", "1"],
       ["L", "1", "–", "1"],
-      ["Total", "2", "–", "2"],
+      ["Total (groups overlap)", "2", "–", "2"],
     ]);
     expect(wrapper.text()).toContain("Rows within the other 2 of 105");
     expect(
@@ -443,6 +447,37 @@ describe("paging into the rest", () => {
     const marked = wrapper.findAll("tbody th.bg-hover").map((th) => th.text());
     expect(marked).toHaveLength(1);
     expect(marked[0]).toContain("none");
+  });
+});
+
+describe("the overlap hint", () => {
+  const countries: Groups = [
+    ["NL", 20],
+    ["FI", 19],
+  ];
+  const lastRowHead = (wrapper: VueWrapper) =>
+    wrapper.findAll("tbody tr").at(-1)!.find("th");
+
+  it("sits in the Total row when the groups overlap, replaces the separate note, and stays with the Total cell for a screen reader", async () => {
+    const { query } = fakeCube({ countries });
+    const wrapper = mountPanel(query, {
+      panel: pivotPanel({
+        rows: [dimension("countries")],
+        columns: undefined,
+      }),
+    });
+    await flushPromises();
+    expect(lastRowHead(wrapper).text()).toBe("Total (groups overlap)");
+    expect(wrapper.text()).not.toContain("more than one group");
+    expect(wrapper.text()).not.toContain("Total:");
+  });
+
+  it("is absent when the groups do not overlap", async () => {
+    const wrapper = mountPanel(sampleQuery, {
+      panel: pivotPanel({ rows: [dimension("design")], columns: undefined }),
+    });
+    await flushPromises();
+    expect(lastRowHead(wrapper).text()).toBe("Total");
   });
 });
 
@@ -603,10 +638,10 @@ describe("row levels", () => {
   it("shows a grand total row when there is no column dimension, spanning the level columns", async () => {
     const { wrapper } = await mountSample();
     const total = wrapper.findAll("tbody tr").at(-1)!;
-    expect(total.find("th").text()).toBe("Total");
+    expect(total.find("th").text()).toBe("Total (groups overlap)");
     expect(total.find("th").attributes("colspan")).toBe("2");
-    const everything = Number(/Total: (\d+)/.exec(wrapper.text())![1]);
-    expect(total.find("td").text()).toMatch(new RegExp(`^${everything}$`));
+    expect(wrapper.text()).not.toContain("Total:");
+    expect(total.find("td").text()).toMatch(/^\d+$/);
     expect(
       wrapper.findAll("thead th").filter((th) => th.text() === "Total")
     ).toHaveLength(0);

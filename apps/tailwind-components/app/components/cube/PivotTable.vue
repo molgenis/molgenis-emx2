@@ -19,6 +19,7 @@ interface IPivotTable {
   columns: IPivotColumn[];
   rows: IPivotRow[];
   totals?: IPivotTotals | null;
+  overlaps?: boolean;
 }
 
 const props = withDefaults(defineProps<IPivotTable>(), {
@@ -341,6 +342,9 @@ function closeMenu(id: string) {
               class="p-2 border border-theme font-normal text-record-label"
             >
               Total
+              <span v-if="overlaps" class="text-sm text-input-description"
+                >(groups overlap)</span
+              >
             </th>
             <td
               v-for="{ index } in visibleColumns"

@@ -100,7 +100,21 @@ const totalOf = (wrapper: VueWrapper, title: string): number => {
         entry.attributes("aria-label") === title ||
         entry.find("h3").text() === title
     );
-  return Number(/Total: (\d+)/.exec(section?.text() ?? "")?.[1]);
+  return textTotal(section);
+};
+
+const textTotal = (
+  section:
+    | {
+        text: () => string;
+        findAll: (selector: string) => { text: () => string }[];
+      }
+    | undefined
+): number => {
+  const line = /Total: (\d+)/.exec(section?.text() ?? "");
+  if (line) return Number(line[1]);
+  const cells = section?.findAll("tbody tr:last-child td") ?? [];
+  return Number(cells.at(-1)?.text());
 };
 
 const click = async (element: Element | undefined | null) => {

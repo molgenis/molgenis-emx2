@@ -346,11 +346,6 @@ watch(
         </div>
 
         <template v-else-if="data">
-          <p class="mb-2">Total: {{ data.total }}</p>
-          <p v-if="data.overlaps" class="mb-2 text-sm">
-            A record can be in more than one group, so the counts can add up to
-            more than the total.
-          </p>
           <div
             v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
             :key="noun"
@@ -374,6 +369,7 @@ watch(
             :columns="tableColumns"
             :rows="rowIndex.rows"
             :totals="totals"
+            :overlaps="data.overlaps"
             @selectRow="selectRow"
             @selectColumn="selectColumn"
             @toggleRow="toggleRow"

@@ -221,7 +221,8 @@ describe("sample page components", () => {
       })
     );
     await flushPromises();
-    expect(wrapper.text()).toContain("Total: 60");
+    expect(wrapper.text()).toContain("Total (groups overlap)");
+    expect(wrapper.text()).not.toContain("Total:");
     const rows = wrapper.findAll("tbody tr");
     const cohort = rows.findIndex((tr) =>
       tr.find("th").text().includes("Cohort")
