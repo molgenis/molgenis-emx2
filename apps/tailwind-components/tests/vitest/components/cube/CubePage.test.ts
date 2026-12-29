@@ -673,7 +673,7 @@ describe("the pencil and the settings dialog", () => {
     const wrapper = mountPage([chart({ view: "chart" })]);
     await settle();
     const header = wrapper.get("section[aria-label^='Count of'] header");
-    const handle = header.get('[draggable="true"]');
+    const handle = header.get("[data-move-handle]");
     expect(handle.attributes("title")).toBe("Drag to move");
     expect(handle.classes()).toContain("cursor-grab");
     expect(handle.attributes("aria-hidden")).toBe("true");
@@ -689,7 +689,7 @@ describe("the pencil and the settings dialog", () => {
     const buttons = header.findAll("button");
     expect(buttons).toHaveLength(1);
     expect(buttons[0]!.attributes("aria-label")).toBe("Edit panel Status");
-    expect(header.find('[draggable="true"]').exists()).toBe(true);
+    expect(header.find("[data-move-handle]").exists()).toBe(true);
     expect(header.find("h3").text()).toBe(
       "Count of collections grouped by Status"
     );
@@ -999,41 +999,129 @@ describe("the panel grid", () => {
     expect(wrapper.emitted("update:modelValue")).toHaveLength(2);
   });
 
-  const dragData = () => {
-    const data: Record<string, string> = {};
-    return {
-      data,
-      dataTransfer: {
-        setData: (type: string, value: string) => (data[type] = value),
-        setDragImage: () => {},
-        effectAllowed: "",
-      },
-    };
+  const spec = {
+    gridTemplateColumns: "300px 300px 300px",
+    columnGap: "16px",
+    gridAutoRows: "176px",
+  };
+  const slots: Record<string, [number, number, number, number]> = {
+    p1: [0, 0, 300, 176],
+    p2: [316, 0, 300, 176],
+    p3: [632, 0, 300, 176],
+  };
+  const pointer = (type: string, x: number, y: number) =>
+    new MouseEvent(type, { clientX: x, clientY: y, bubbles: true });
+  const handle = (wrapper: VueWrapper, id: string) =>
+    wrapper.get(`[data-panel-id="${id}"] [data-move-handle]`);
+  const landing = (wrapper: VueWrapper) => wrapper.find("[data-drop-outline]");
+
+  beforeEach(() => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (element, ...rest) =>
+        element instanceof HTMLElement && "panelGrid" in element.dataset
+          ? ({ ...spec } as CSSStyleDeclaration)
+          : real(element, ...rest)
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const [left, top, width, height] =
+          slots[this.getAttribute("data-panel-id") ?? ""] ??
+          (this.hasAttribute("data-panel-grid")
+            ? [0, 0, 932, 800]
+            : [0, 0, 0, 0]);
+        return {
+          left,
+          top,
+          width,
+          height,
+          right: left + width,
+          bottom: top + height,
+          x: left,
+          y: top,
+          toJSON: () => ({}),
+        };
+      }
+    );
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const grab = async (wrapper: VueWrapper, id: string) => {
+    handle(wrapper, id).element.dispatchEvent(pointer("pointerdown", 5, 5));
+    await settle();
+  };
+  const move = async (x: number, y: number) => {
+    window.dispatchEvent(pointer("pointermove", x, y));
+    await settle();
+  };
+  const release = async (x: number, y: number) => {
+    window.dispatchEvent(pointer("pointerup", x, y));
+    await settle();
   };
 
-  it("moves the dragged panel to the position of the panel it is dropped on, with its own drag type", async () => {
+  it("uses pointer events on the move handle, so it works by touch, and not native drag", async () => {
     const wrapper = mountPage(three());
     await settle();
-    const { data, dataTransfer } = dragData();
-    await box(wrapper, "p1")
-      .find('[draggable="true"]')
-      .trigger("dragstart", { dataTransfer });
-    expect(data).toEqual({ "application/x-cube-panel": "p1" });
-    await box(wrapper, "p3").trigger("dragover");
-    await box(wrapper, "p3").trigger("drop");
-    expect(stateIds(wrapper)).toEqual(["p2", "p3", "p1"]);
+    const move = handle(wrapper, "p1");
+    expect(move.attributes("draggable")).toBeUndefined();
+    expect(move.classes()).toContain("touch-none");
+  });
 
-    await box(wrapper, "p2").find('[draggable="true"]').trigger("dragstart");
-    await box(wrapper, "p2").find('[draggable="true"]').trigger("dragend");
-    await box(wrapper, "p1").trigger("drop");
+  it("drops anywhere on the target panel, shows a dashed landing with the dragged size, dims the dragged panel, and commits one move", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    const before = wrapper.emitted("update:modelValue")?.length ?? 0;
+    await grab(wrapper, "p1");
+    expect(box(wrapper, "p1").classes()).toContain("opacity-50");
+    await move(700, 100);
+    const outline = landing(wrapper).element as HTMLElement;
+    expect(outline.getAttribute("aria-hidden")).toBe("true");
+    expect(outline.style.width).toBe("300px");
+    expect(outline.style.height).toBe("752px");
+    expect(wrapper.emitted("update:modelValue")?.length ?? 0).toBe(before);
+    await release(700, 100);
+    expect(stateIds(wrapper)).toEqual(["p2", "p1", "p3"]);
+    expect(wrapper.emitted("update:modelValue")?.length).toBe(before + 1);
+    expect(landing(wrapper).exists()).toBe(false);
+    expect(box(wrapper, "p1").classes()).not.toContain("opacity-50");
+  });
+
+  it("drops into the empty grid area at the end", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    await grab(wrapper, "p1");
+    await move(100, 600);
+    await release(100, 600);
     expect(stateIds(wrapper)).toEqual(["p2", "p3", "p1"]);
   });
 
-  it("ignores a drop when no panel is being dragged", async () => {
+  it("cancels on Escape, on a drop outside the grid, and on a pointer cancel", async () => {
     const wrapper = mountPage(three());
     await settle();
-    await box(wrapper, "p3").trigger("drop");
-    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    const before = wrapper.emitted("update:modelValue")?.length ?? 0;
+    await grab(wrapper, "p1");
+    await move(700, 100);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle();
+    await release(700, 100);
+    expect(landing(wrapper).exists()).toBe(false);
+    await grab(wrapper, "p1");
+    await move(2000, 100);
+    await release(2000, 100);
+    await grab(wrapper, "p1");
+    await move(700, 100);
+    window.dispatchEvent(pointer("pointercancel", 700, 100));
+    await settle();
+    expect(wrapper.emitted("update:modelValue")?.length ?? 0).toBe(before);
+  });
+
+  it("keeps the order when released over the dragged panel", async () => {
+    const wrapper = mountPage(three());
+    await settle();
+    const before = wrapper.emitted("update:modelValue")?.length ?? 0;
+    await grab(wrapper, "p2");
+    await release(400, 50);
+    expect(wrapper.emitted("update:modelValue")?.length ?? 0).toBe(before);
   });
 
   it("keeps the layout of a panel when its dimension changes", async () => {

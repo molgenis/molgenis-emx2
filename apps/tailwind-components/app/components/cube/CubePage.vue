@@ -24,6 +24,7 @@ import {
 } from "../../utils/cube/filter";
 import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
 import { movePanel } from "../../utils/cube/layout";
+import { dropTarget, type IDropTarget } from "../../utils/cube/drag";
 import { layoutSize, snapLayout } from "../../utils/cube/resize";
 import Button from "../Button.vue";
 import InputListbox from "../input/Listbox.vue";
@@ -48,8 +49,6 @@ interface ICubePage {
 }
 
 type DialogState = { open: false } | { open: true; panelId: string | null };
-
-const DRAG_TYPE = "application/x-cube-panel";
 
 const BOX_CLASSES = {
   height: { 1: "", 2: "row-span-2", 3: "row-span-3", 4: "row-span-4" },
@@ -242,34 +241,6 @@ function removeEditing() {
   remove(id);
 }
 
-function startDrag(id: string, event: DragEvent) {
-  dragging.value = id;
-  const transfer = event.dataTransfer;
-  if (!transfer) return;
-  transfer.setData(DRAG_TYPE, id);
-  transfer.effectAllowed = "move";
-  const box =
-    event.target instanceof Element
-      ? event.target.closest("[data-panel-id]")
-      : null;
-  if (box) transfer.setDragImage(box, 0, 0);
-}
-
-function allowDrop(event: DragEvent) {
-  if (dragging.value !== null) event.preventDefault();
-}
-
-function drop(onId: string) {
-  const id = dragging.value;
-  dragging.value = null;
-  if (id === null || id === onId) return;
-  panels.value = movePanel(
-    panels.value,
-    id,
-    panels.value.findIndex((panel) => panel.id === onId)
-  );
-}
-
 watch(
   () => dialog.value.open,
   async (open, wasOpen) => {
@@ -360,7 +331,81 @@ function startResize(panel: ICubePanel, event: PointerEvent) {
   };
 }
 
-onBeforeUnmount(() => stopResize?.());
+interface ILanding extends IDropTarget {
+  width: number;
+  height: number;
+}
+
+const landing = ref<ILanding | null>(null);
+let stopMove: (() => void) | null = null;
+
+function startMove(panel: ICubePanel, event: PointerEvent) {
+  const element = grid.value;
+  const spec = measureGrid();
+  if (!element || !spec) return;
+  stopMove?.();
+  const box = element.getBoundingClientRect();
+  const rects = panels.value.flatMap((entry) => {
+    const found = element.querySelector(
+      `[data-panel-id="${CSS.escape(entry.id)}"]`
+    );
+    if (!found) return [];
+    const { left, top, width, height } = found.getBoundingClientRect();
+    return [{ id: entry.id, left, top, width, height }];
+  });
+  const size = layoutSize(panel.layout, spec);
+  const at = (x: number, y: number): ILanding | null => {
+    const target = dropTarget(rects, panel.id, x, y, box, spec.gap);
+    return (
+      target && {
+        index: target.index,
+        left: target.left - box.left,
+        top: target.top - box.top,
+        ...size,
+      }
+    );
+  };
+  dragging.value = panel.id;
+  landing.value = at(event.clientX, event.clientY);
+  const onMove = (move: PointerEvent) => {
+    landing.value = at(move.clientX, move.clientY);
+  };
+  const finish = (commit: boolean) => {
+    const target = landing.value;
+    stopMove?.();
+    if (commit && target) {
+      const from = panels.value.findIndex((entry) => entry.id === panel.id);
+      const to = target.index;
+      if (from !== to) panels.value = movePanel(panels.value, panel.id, to);
+    }
+  };
+  const onUp = (up: PointerEvent) => {
+    landing.value = at(up.clientX, up.clientY);
+    finish(true);
+  };
+  const onCancel = () => finish(false);
+  const onKey = (key: KeyboardEvent) => {
+    if (key.key === "Escape") finish(false);
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onCancel);
+  window.addEventListener("keydown", onKey);
+  stopMove = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("keydown", onKey);
+    dragging.value = null;
+    landing.value = null;
+    stopMove = null;
+  };
+}
+
+onBeforeUnmount(() => {
+  stopResize?.();
+  stopMove?.();
+});
 
 function openDialog(panelId: string | null = null) {
   gridSpec.value = measureGrid();
@@ -636,12 +681,11 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
 
     <DefineActions v-slot="{ panel }">
       <span
-        draggable="true"
+        data-move-handle
         title="Drag to move"
-        class="cursor-grab p-1"
+        class="cursor-grab touch-none p-1"
         aria-hidden="true"
-        @dragstart="startDrag(panel.id, $event)"
-        @dragend="dragging = null"
+        @pointerdown.prevent="startMove(panel, $event)"
       >
         <BaseIcon name="drag" :width="16" />
       </span>
@@ -660,8 +704,20 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       v-if="root !== null"
       ref="grid"
       data-panel-grid
-      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 grid-flow-dense auto-rows-[11rem] gap-4"
+      class="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 grid-flow-dense auto-rows-[11rem] gap-4"
     >
+      <div
+        v-if="landing"
+        data-drop-outline
+        aria-hidden="true"
+        class="pointer-events-none absolute z-20 rounded-3px border-2 border-dashed border-current bg-hover/30"
+        :style="{
+          left: `${landing.left}px`,
+          top: `${landing.top}px`,
+          width: `${landing.width}px`,
+          height: `${landing.height}px`,
+        }"
+      ></div>
       <div
         v-for="panel in panels"
         :key="panel.id"
@@ -672,8 +728,6 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
           BOX_CLASSES.width[panel.layout.width],
           dragging === panel.id ? 'opacity-50' : '',
         ]"
-        @dragover="allowDrop"
-        @drop.prevent="drop(panel.id)"
       >
         <span
           role="img"

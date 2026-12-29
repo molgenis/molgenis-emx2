@@ -594,11 +594,13 @@ describe("selection", () => {
     const lastSlice = Math.max(
       ...all.map((p, i) => (p.classList.contains("pie-segments") ? i : -1))
     );
-    outlines.forEach((outline) =>
-      expect(all.indexOf(outline.element as SVGPathElement)).toBeGreaterThan(
-        lastSlice
-      )
-    );
+    outlines.forEach((outline) => {
+      const element = outline.element;
+      expect(element).toBeInstanceOf(SVGPathElement);
+      if (element instanceof SVGPathElement) {
+        expect(all.indexOf(element)).toBeGreaterThan(lastSlice);
+      }
+    });
   });
 
   it("draws no outline on a pie without a selection", async () => {
