@@ -38,6 +38,7 @@ const emit = defineEmits<{
 
 const root = useTemplateRef<HTMLElement>("root");
 const EMPTY = "–";
+const LABEL = "flex h-button-tiny items-center p-2 text-heading-sm";
 
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
@@ -87,7 +88,7 @@ const fade = computed(() => {
 </script>
 
 <template>
-  <div ref="root" class="text-record-value">
+  <div ref="root" class="text-record-value text-heading-sm">
     <div
       ref="scroller"
       class="overflow-x-auto"
@@ -113,13 +114,14 @@ const fade = computed(() => {
               :aria-labelledby="
                 columnLabel !== null ? `${id}-column-name` : undefined
               "
-              class="p-2 border border-theme text-record-label align-top"
+              class="p-0 border border-theme font-normal align-top"
             >
-              <div class="flex flex-wrap items-center">
-                <template v-if="columnLabel !== null">
-                  <span :id="`${id}-column-name`">{{ columnLabel }}</span>
-                </template>
-              </div>
+              <span
+                v-if="columnLabel !== null"
+                :id="`${id}-column-name`"
+                :class="LABEL"
+                >{{ columnLabel }}</span
+              >
             </th>
             <td v-if="hasTotal" class="border border-theme"></td>
           </tr>
@@ -129,17 +131,17 @@ const fade = computed(() => {
               :key="level"
               scope="col"
               :aria-labelledby="`${id}-level-${index}-name`"
-              class="p-2 border border-theme text-record-label align-top"
+              class="p-0 border border-theme font-normal align-top"
             >
-              <div class="flex flex-wrap items-center">
-                <span :id="`${id}-level-${index}-name`">{{ level }}</span>
-              </div>
+              <span :id="`${id}-level-${index}-name`" :class="LABEL">{{
+                level
+              }}</span>
             </th>
             <th
               v-for="{ column } in visibleColumns"
               :key="column.key"
               scope="col"
-              class="p-2 border border-theme align-top whitespace-nowrap"
+              class="p-0 border border-theme font-normal align-top whitespace-nowrap"
               :class="{ 'bg-hover': column.selected }"
             >
               <Button
@@ -163,18 +165,14 @@ const fade = computed(() => {
               >
                 <span class="sr-only">Show the next 10</span>
               </Button>
-              <span
-                v-else
-                class="flex h-button-tiny items-center p-2 text-heading-sm"
-                >{{ column.label }}</span
-              >
+              <span v-else :class="LABEL">{{ column.label }}</span>
             </th>
             <th
               v-if="hasTotal"
               scope="col"
-              class="p-2 border border-theme text-record-label"
+              class="p-0 border border-theme font-normal"
             >
-              Total
+              <span :class="LABEL">Total</span>
             </th>
           </tr>
         </thead>
@@ -188,16 +186,16 @@ const fade = computed(() => {
                 v-if="cell.kind === 'total'"
                 scope="row"
                 :colspan="cell.colSpan"
-                class="p-2 border border-theme align-top font-normal text-record-label"
+                class="p-0 border border-theme align-top font-normal"
               >
-                Total
+                <span :class="LABEL">Total</span>
               </th>
               <th
                 v-else
                 scope="row"
                 :rowspan="cell.rowSpan"
                 :colspan="cell.colSpan"
-                class="p-2 border border-theme align-top font-normal"
+                class="p-0 border border-theme align-top font-normal"
                 :class="{ 'bg-hover': cell.row.selected }"
               >
                 <div class="flex items-start gap-1">
@@ -246,11 +244,7 @@ const fade = computed(() => {
                         : emit('zoomRow', cell.row.key)
                     "
                   />
-                  <span
-                    v-else
-                    class="flex h-button-tiny items-center p-2 text-heading-sm"
-                    >{{ cell.row.label }}</span
-                  >
+                  <span v-else :class="LABEL">{{ cell.row.label }}</span>
                 </div>
               </th>
             </template>
@@ -272,11 +266,13 @@ const fade = computed(() => {
             <th
               scope="row"
               :colspan="levels.length"
-              class="p-2 border border-theme font-normal text-record-label"
+              class="p-0 border border-theme font-normal"
             >
-              Total
-              <span v-if="overlaps" class="text-sm text-input-description"
-                >(groups overlap)</span
+              <span :class="LABEL"
+                >Total
+                <span v-if="overlaps" class="ml-1 text-input-description"
+                  >(groups overlap)</span
+                ></span
               >
             </th>
             <td
