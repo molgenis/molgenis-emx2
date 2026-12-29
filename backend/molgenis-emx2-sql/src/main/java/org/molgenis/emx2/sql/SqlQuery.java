@@ -987,7 +987,9 @@ public class SqlQuery extends QueryBean {
                   refBack.getReferences().stream()
                       .map(
                           reference ->
-                              field(UNNEST_0, name(reference.getColumnName()))
+                              (reference.isOverlappingRef()
+                                      ? field(name(reference.getColumnName()))
+                                      : field(UNNEST_0, name(reference.getColumnName())))
                                   .as(name(REFBACK_PREFIX + reference.getReferencedColumnName())))
                       .toList());
             } else {
@@ -1174,15 +1176,6 @@ public class SqlQuery extends QueryBean {
               table,
               filters.getColumn(),
               filters.getSubfilters().isEmpty() ? filters.getOperator() : null);
-      if (column.isReference()
-          && !column.isRefback()
-          && column.getReferences().size() > 1
-          && filters.getSubfilters().isEmpty()) {
-        throw new MolgenisException(
-            "Filter of '"
-                + column.getName()
-                + " not supported for compound key, use individual elements or nested filters.");
-      }
       if (!filters.getSubfilters().isEmpty()) {
         if (column.isReference()) {
           return exists(
@@ -1556,15 +1549,12 @@ public class SqlQuery extends QueryBean {
     Field<Object> linkedKey = field(name(refBackColumn.getRefTable().getPrimaryKeys().get(0)));
     String linkedKeyAlias = REFBACK_PREFIX + linkedKey.getName();
     List<Field<?>> rowKey = refBackKeyFields(refBackColumn.getRefBackColumn());
+    Object[] typedValues = (Object[]) getTypedValue(values, refBackColumn.getPrimitiveColumnType());
     Table<Record> links =
         DSL.select(rowKey)
             .select(linkedKey.as(name(linkedKeyAlias)))
             .from(tableWithInheritanceJoin(refBackColumn.getRefTable()))
-            .where(
-                condition(
-                    ANY_SQL,
-                    linkedKey,
-                    getTypedValue(values, refBackColumn.getPrimitiveColumnType())))
+            .where(condition(ANY_SQL, linkedKey, (Object) typedValues))
             .asTable("links");
     List<Field<?>> linksRowKey =
         rowKey.stream().<Field<?>>map(f -> links.field(f.getName())).toList();
@@ -1575,14 +1565,7 @@ public class SqlQuery extends QueryBean {
                 .groupBy(linksRowKey)
                 .having(
                     countDistinct(links.field(linkedKeyAlias))
-                        .eq(
-                            (int)
-                                Arrays.stream(
-                                        (Object[])
-                                            getTypedValue(
-                                                values, refBackColumn.getPrimitiveColumnType()))
-                                    .distinct()
-                                    .count())));
+                        .eq((int) Arrays.stream(typedValues).distinct().count())));
   }
 
   private static @NotNull SelectConditionStep<Record> getRefbackQuery(

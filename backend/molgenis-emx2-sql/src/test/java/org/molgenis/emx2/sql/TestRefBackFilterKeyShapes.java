@@ -276,16 +276,15 @@ class TestRefBackFilterKeyShapes {
         () -> assertEquals(sorted(linked), rowKeysWhere(table, f(refBack, nested))));
   }
 
+  /** reads rows with the default columns, as a CSV download does, so refback columns join */
   private static List<String> rowKeysWhere(String table, Filter filter) {
-    if (PERSONS.equals(table)) {
-      return sorted(
-          schema.query(table).select(s(NAME)).where(filter).retrieveRows().stream()
-              .map(row -> row.getString(NAME))
-              .toList());
-    }
     return sorted(
-        schema.query(table).select(s(NAME), s(RESOURCE)).where(filter).retrieveRows().stream()
-            .map(row -> row.getString(RESOURCE) + " " + row.getString(NAME))
+        schema.query(table).where(filter).retrieveRows().stream()
+            .map(
+                row ->
+                    PERSONS.equals(table)
+                        ? row.getString(NAME)
+                        : row.getString(RESOURCE) + " " + row.getString(NAME))
             .toList());
   }
 
