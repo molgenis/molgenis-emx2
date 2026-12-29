@@ -1206,14 +1206,6 @@ public class SqlQuery extends QueryBean {
               table,
               filters.getColumn(),
               filters.getSubfilters().isEmpty() ? filters.getOperator() : null);
-      if (column.isReference()
-          && column.getReferences().size() > 1
-          && filters.getSubfilters().isEmpty()) {
-        throw new MolgenisException(
-            "Filter of '"
-                + column.getName()
-                + " not supported for compound key, use individual elements or nested filters.");
-      }
       if (!filters.getSubfilters().isEmpty()) {
         if (column.isReference()) {
           return exists(
@@ -1249,7 +1241,8 @@ public class SqlQuery extends QueryBean {
 
   private Condition whereColumnOperator(
       String tableAlias, Column column, Operator operator, Object[] values) {
-    Name columnName = name(alias(tableAlias), column.getName());
+    String fromAlias = alias(tableAlias);
+    Name columnName = name(fromAlias, column.getName());
     ColumnType columnType = column.getColumnType();
     if (!List.of(columnType.getOperators()).contains(operator)) {
       throw new MolgenisException(
@@ -1286,15 +1279,15 @@ public class SqlQuery extends QueryBean {
     }
     switch (operator) {
       case MATCH_ANY, EQUALS: // equals to be deprecated for ref columns,
-        return whereContainsAnyOrEquals(tableAlias, columnName, column, values);
+        return whereContainsAnyOrEquals(fromAlias, columnName, column, values);
       case NOT_EQUALS: // non_equals to be deprecated for ref columns,
         return or(
-            whereColumnIsNullOrNotNull(tableAlias, columnName, column, new Boolean[] {true}),
-            not(whereContainsAnyOrEquals(tableAlias, columnName, column, values)));
+            whereColumnIsNullOrNotNull(fromAlias, columnName, column, new Boolean[] {true}),
+            not(whereContainsAnyOrEquals(fromAlias, columnName, column, values)));
       case MATCH_ALL:
-        return whereColumnContainsAll(tableAlias, columnName, column, values);
+        return whereColumnContainsAll(fromAlias, columnName, column, values);
       case IS_NULL:
-        return whereColumnIsNullOrNotNull(tableAlias, columnName, column, values);
+        return whereColumnIsNullOrNotNull(fromAlias, columnName, column, values);
       case LIKE:
         return whereColumnLike(columnName, columnType.isArray(), values);
       case NOT_LIKE:
@@ -1396,26 +1389,25 @@ public class SqlQuery extends QueryBean {
       return Boolean.TRUE.equals(values[0])
           ? not(exists(getRefbackQuery(tableAlias, columnMetadata).limit(1)))
           : exists(getRefbackQuery(tableAlias, columnMetadata).limit(1));
-    } else if (type.isArray()) {
-      String sqlTemplate =
-          Boolean.TRUE.equals(values[0])
-              ? "({0} IS NULL OR {0} = '{}')"
-              : "({0} IS NOT NULL AND {0} <> '{}')";
-      if (type.isReference() && columnMetadata.getReferences().size() > 1) {
-        return and(
-            columnMetadata.getReferences().stream()
-                .map(ref -> condition(sqlTemplate, field(name(tableAlias, ref.getColumnName()))))
-                .toList());
-      } else {
-        return condition(sqlTemplate, field(columnName));
-      }
-    } else {
-      if (Boolean.TRUE.equals(values[0])) {
-        return field(columnName).isNull();
-      } else {
-        return field(columnName).isNotNull();
-      }
     }
+    Condition isNotEmpty =
+        type.isReference()
+            ? and(
+                columnMetadata.getReferences().stream()
+                    .map(
+                        ref ->
+                            hasValue(
+                                name(tableAlias, ref.getColumnName()),
+                                type.isArray() && !ref.isOverlappingRef()))
+                    .toList())
+            : hasValue(columnName, type.isArray());
+    return Boolean.TRUE.equals(values[0]) ? not(isNotEmpty) : isNotEmpty;
+  }
+
+  private static Condition hasValue(Name columnName, boolean isArray) {
+    return isArray
+        ? condition("({0} IS NOT NULL AND {0} <> '{}')", field(columnName))
+        : field(columnName).isNotNull();
   }
 
   private static @NotNull Condition whereColumnLike(
@@ -1861,7 +1853,7 @@ public class SqlQuery extends QueryBean {
         && accepts(column.getColumnType(), rowQueryOperator)) {
       return column;
     }
-    if (column == null || (isRowQuery && column.isReference())) {
+    if (column == null || (isRowQuery && column.isReference() && rowQueryOperator != IS_NULL)) {
       // is reference?
       for (Column c : table.getColumnsIncludingSubclasses()) {
         if (c.isReference()) {

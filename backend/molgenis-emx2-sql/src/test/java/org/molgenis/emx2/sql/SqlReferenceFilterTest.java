@@ -69,6 +69,19 @@ class SqlReferenceFilterTest {
             column("things").setType(REF_ARRAY).setRefTable("Things"),
             column("kinds").setType(ONTOLOGY_ARRAY).setRefTable("Kinds")));
     schema.create(table("OpenCrates", column("color")).setInheritName("Crates"));
+    schema.create(
+        table("Studies", column("nr").setType(INT).setPkey()),
+        table(
+            "Contacts",
+            column("study").setType(REF).setRefTable("Studies").setPkey(),
+            column("first").setPkey(),
+            column("last").setPkey()),
+        table(
+            "Events",
+            column("study").setType(REF).setRefTable("Studies").setPkey(),
+            column(ID).setPkey(),
+            column("contact").setType(REF).setRefTable("Contacts").setRefLink("study"),
+            column("contacts").setType(REF_ARRAY).setRefTable("Contacts").setRefLink("study")));
     addRefBacks("Things", "thing", "things");
     addRefBacks("Sites", "site", "sites");
 
@@ -114,6 +127,17 @@ class SqlReferenceFilterTest {
             row("region", "x", "nr", 1, "color", "red", "things", "t1,rest", "kinds", "k1,other"),
             row("region", "x", "nr", 2, "color", "blue", "things", "rest", "kinds", "other"),
             row("region", "y", "nr", 1, "color", "green", "things", "rest", "kinds", "other"));
+    schema.getTable("Studies").insert(row("nr", 1));
+    schema
+        .getTable("Contacts")
+        .insert(
+            row("study", 1, "first", "a", "last", "b"), row("study", 1, "first", "c", "last", "d"));
+    schema
+        .getTable("Events")
+        .insert(
+            row(ID, "one", "study", 1, "contact.first", "a", "contact.last", "b"),
+            row(ID, "two", "study", 1).set("contacts.first", "a,c").set("contacts.last", "b,d"),
+            row(ID, "onlyStudy", "study", 1));
   }
 
   private static void addRefBacks(String table, String ref, String refArray) {
@@ -235,12 +259,56 @@ class SqlReferenceFilterTest {
     assertAggAndCubeCountOne(f("things", f(GROUP, EQUALS, "many")));
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "Boxes,thing,b4,b1 b2 b3",
+    "Boxes,things,b4,b1 b2 b3",
+    "Boxes,site,b4,b1 b2 b3",
+    "Boxes,sites,b4,b1 b2 b3",
+    "Events,contact,onlyStudy two,one",
+    "Events,contacts,one onlyStudy,two"
+  })
+  void isEmpty_separatesTheRowsWithAndWithoutALink(
+      String table, String link, String without, String with) throws IOException {
+    assertEachQueryFinds(table, f(link, IS_NULL, true), without);
+    assertEachQueryFinds(table, f(link, IS_NULL, false), with);
+  }
+
+  @Test
+  void isEmptyOnALinkWithACompositeKey_worksBelowAnotherLink() throws IOException {
+    Filter hasSite = f("site", IS_NULL, false);
+    assertEquals("rest solo t1", found("Things", ID, f("boxOfRef", hasSite)));
+    assertEquals(
+        "{\"Things\": [{\"id\": \"t1\", \"boxOfRef\": [{\"id\": \"b1\"}]}]}",
+        schema
+            .query("Things")
+            .select(s(ID), s("boxOfRef", s(ID)).where(hasSite))
+            .where(f(ID, EQUALS, "t1"))
+            .retrieveJSON());
+  }
+
+  private static void assertEachQueryFinds(String table, Filter filter, String ids)
+      throws IOException {
+    assertEquals(ids, found(table, ID, filter));
+    assertEquals(
+        ids,
+        schema.getTable(table).query().where(filter).retrieveRows().stream()
+            .map(row -> row.getString(ID))
+            .sorted()
+            .collect(Collectors.joining(" ")));
+    assertAggAndCubeCount(table, filter, ids.split(" ").length);
+  }
+
   private static void assertAggAndCubeCountOne(Filter filter) {
+    assertAggAndCubeCount(BOXES, filter, 1);
+  }
+
+  private static void assertAggAndCubeCount(String table, Filter filter, int count) {
     assertEquals(
-        "{\"Boxes_agg\": {\"count\": 1}}",
-        schema.agg(BOXES).select(s("count")).where(filter).retrieveJSON());
+        "{\"%s_agg\": {\"count\": %d}}".formatted(table, count),
+        schema.agg(table).select(s("count")).where(filter).retrieveJSON());
     assertEquals(
-        "{\"Boxes_cube\":[{\"_count\":1}]}",
-        schema.cube(BOXES).select(s("_count")).where(filter).retrieveJSON());
+        "{\"%s_cube\":[{\"_count\":%d}]}".formatted(table, count),
+        schema.cube(table).select(s("_count")).where(filter).retrieveJSON());
   }
 }
