@@ -94,7 +94,7 @@ describe("the Dashboard select", () => {
     const { wrapper } = mountBar();
     expect(select(wrapper).attributes("role")).toBe("combobox");
     expect(wrapper.find('label[for="cube-page-dashboard"]').text()).toBe(
-      "Dashboard"
+      "Saved dashboards"
     );
     expect(
       wrapper

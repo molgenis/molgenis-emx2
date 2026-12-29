@@ -202,7 +202,7 @@ function whenClosed(visible: boolean, close: () => void) {
       <label
         for="cube-page-dashboard"
         class="block font-bold mb-2 text-record-value"
-        >Dashboard</label
+        >Saved dashboards</label
       >
       <InputListbox
         id="cube-page-dashboard"
