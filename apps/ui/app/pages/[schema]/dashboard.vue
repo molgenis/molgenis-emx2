@@ -3,13 +3,16 @@ import { useHead } from "nuxt/app";
 import { useRoute, useRouter } from "#app/composables/router";
 import { computed, onMounted, ref } from "vue";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
+import CubeDashboards from "../../../../tailwind-components/app/components/cube/CubeDashboards.vue";
 import CubePage from "../../../../tailwind-components/app/components/cube/CubePage.vue";
 import Message from "../../../../tailwind-components/app/components/Message.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
 import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
+import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
 import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/cube/dimensionNodes";
 import type { CubePageState } from "../../../../tailwind-components/types/cube";
+import { useDashboards } from "../../composables/useDashboards";
 import { cubeTableLink, decodeState, encodeState } from "../../util/cube";
 
 const route = useRoute();
@@ -25,10 +28,18 @@ const state = computed<CubePageState>({
   },
 });
 
+const { admin, roles, schemaRoleNames } = await useSchemaPermissions(schema);
+const { bar, load } = useDashboards(schema, state, {
+  admin,
+  roles,
+  schemaRoles: schemaRoleNames,
+});
+
 const rootTables = ref<{ id: string; label: string }[]>([]);
 const error = ref<string | null>(null);
 
 onMounted(async () => {
+  load();
   try {
     const metadata = await fetchMetadata(schema);
     rootTables.value = metadata.tables
@@ -51,7 +62,9 @@ const tableLink = (tableId: string, schemaId?: string) =>
 <template>
   <Container>
     <PageHeader title="Dashboard" align="left" />
-    <Message v-if="error" id="dashboard-page-error" invalid>{{ error }}</Message>
+    <Message v-if="error" id="dashboard-page-error" invalid>{{
+      error
+    }}</Message>
     <ClientOnly>
       <CubePage
         v-model="state"
@@ -59,7 +72,11 @@ const tableLink = (tableId: string, schemaId?: string) =>
         :rootTables="rootTables"
         :loadPaths="loadPaths"
         :tableLink="tableLink"
-      />
+      >
+        <template #dashboards>
+          <CubeDashboards v-bind="bar" />
+        </template>
+      </CubePage>
     </ClientOnly>
   </Container>
 </template>

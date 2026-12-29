@@ -48,4 +48,18 @@ export type ICubePanel = { id: string; layout: ICubeLayout } & (
 export interface CubePageState {
   root: string | null;
   panels: ICubePanel[];
+  dashboard: string | null;
+}
+
+export type CubeSavedState = Pick<CubePageState, "root" | "panels">;
+
+export interface ISavedDashboard {
+  name: string;
+  role: string | null;
+  state: CubeSavedState;
+}
+
+export interface IDashboardDraft {
+  name: string;
+  role: string | null;
 }

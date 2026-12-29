@@ -200,11 +200,14 @@ function problemOf(panel: ICubePanel): string {
   if (rootError.value) {
     return `Could not load the table ${root.value}. ${rootError.value}`;
   }
-  const missing = panelDimensions(panel).find(
-    (dimension) => resolveColumns(dimension) === null
-  );
+  const missing =
+    panel.kind === "count"
+      ? { path: panel.path }
+      : panelDimensions(panel).find(
+          (dimension) => resolveColumns(dimension) === null
+        );
   const name = missing ? labelOf(missing) : titleOf(panel);
-  return `${name} cannot be shown here. It may lie more than three tables deep, run round a link back to where it started, or be hidden from you. Remove the panel and add it again.`;
+  return `Column ${name} cannot be found. It may be removed, lie more than three tables deep, or be hidden from you.`;
 }
 
 function nextId(): string {
@@ -417,7 +420,7 @@ async function requestRoot(option: { value: string } | null | undefined) {
     return;
   }
   if (panels.value.length === 0) {
-    state.value = { root: next, panels: [] };
+    state.value = { root: next, panels: [], dashboard: null };
     return;
   }
   pendingRoot.value = next;
@@ -427,7 +430,9 @@ async function requestRoot(option: { value: string } | null | undefined) {
 
 function confirmRoot() {
   const next = pendingRoot.value;
-  if (next !== null) state.value = { root: next, panels: [] };
+  if (next !== null) {
+    state.value = { root: next, panels: [], dashboard: null };
+  }
   pendingRoot.value = null;
   nextTick(focusRootSelect);
 }
@@ -594,6 +599,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
           @update:modelValue="requestRoot"
         />
       </div>
+      <slot name="dashboards"></slot>
       <Button
         ref="addButton"
         label="Add panel"
@@ -792,6 +798,14 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
           >
             {{ problemOf(panel) }}
           </Message>
+          <Button
+            v-if="!loading && !rootError"
+            type="secondary"
+            size="small"
+            label="Remove"
+            :aria-label="`Remove ${titleOf(panel)}`"
+            @click="remove(panel.id)"
+          />
           <ReuseActions :panel="panel" />
         </section>
       </div>

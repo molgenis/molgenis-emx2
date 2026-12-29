@@ -57,7 +57,7 @@ function mountPage(
 ) {
   const wrapper: VueWrapper = mount(CubePage, {
     props: {
-      modelValue: { root, panels: initial },
+      modelValue: { root, panels: initial, dashboard: null },
       "onUpdate:modelValue": (modelValue: CubePageState) =>
         wrapper.setProps({ modelValue }),
       query: loaders.query ?? sampleQuery,
@@ -252,7 +252,7 @@ describe("a dimension that cannot be shown", () => {
     ]);
     await settle();
     expect(wrapper.text()).toContain(
-      "Subpopulations › Countries › extra cannot be shown here"
+      "Column Subpopulations › Countries › extra cannot be found"
     );
     expect(wrapper.text()).not.toContain("no longer in");
   });
@@ -270,6 +270,70 @@ describe("a dimension that cannot be shown", () => {
     expect(inDialog("Remove panel")).toBeDefined();
     expect(fieldIn("width")).not.toBeNull();
     expect(fieldIn("order")).toBeNull();
+  });
+});
+
+describe("a panel on a column that cannot be found", () => {
+  const lost = () =>
+    chart({ id: "p9", dimension: { path: ["gone"] }, view: "chart" });
+
+  it("says which column, with Remove in the panel, and still loads the other panels", async () => {
+    const wrapper = mountPage([chart(), lost(), count()]);
+    await settle();
+    const section = wrapper.find('[data-panel-id="p9"]');
+    expect(section.text()).toContain("Column gone cannot be found");
+    expect(section.findAll("button").map((button) => button.text())).toContain(
+      "Remove"
+    );
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
+    expect(wrapper.find('[data-panel-id="p3"]').text()).toContain("90");
+  });
+
+  it("drops only that panel on Remove", async () => {
+    const wrapper = mountPage([chart(), lost(), count()]);
+    await settle();
+    const remove = wrapper
+      .find('[data-panel-id="p9"]')
+      .findAll("button")
+      .find((button) => button.text() === "Remove");
+    await click(remove?.element);
+    expect(lastPanels(wrapper)).toEqual([chart(), count()]);
+  });
+
+  it("queries the other panels without the panel that is lost", async () => {
+    const asked: string[] = [];
+    const wrapper = mountPage([chart(), lost()], {
+      query: async (text: string) => {
+        asked.push(text);
+        return sampleQuery(text);
+      },
+    });
+    await settle();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.some((text) => text.includes("gone"))).toBe(false);
+    expect(wrapper.text()).toContain("Column gone cannot be found");
+  });
+});
+
+describe("a panel the user cannot count", () => {
+  it("shows its own error and leaves the other panels loaded", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const wrapper = mountPage(
+      [chart(), pivot({ id: "p2", columns: undefined })],
+      {
+        query: async (text: string) => {
+          if (text.includes("design")) {
+            throw new Error("No permission to count Collections by design");
+          }
+          return sampleQuery(text);
+        },
+      }
+    );
+    await settle();
+    expect(wrapper.find('[data-panel-id="p2"]').text()).toContain(
+      "No permission to count Collections by design"
+    );
+    expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
   });
 });
 
@@ -532,7 +596,11 @@ describe("the root table", () => {
     const wrapper = mountPage([]);
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    expect(lastState(wrapper)).toEqual({ root: "Subpopulations", panels: [] });
+    expect(lastState(wrapper)).toEqual({
+      root: "Subpopulations",
+      panels: [],
+      dashboard: null,
+    });
     expect(wrapper.find("#cube-root-change").exists()).toBe(false);
   });
 
@@ -568,7 +636,11 @@ describe("the root table", () => {
     await chooseRoot(wrapper, "Subpopulations");
     await click(inPage(wrapper, "Change root table"));
     expect(wrapper.emitted("update:modelValue")).toHaveLength(1);
-    expect(lastState(wrapper)).toEqual({ root: "Subpopulations", panels: [] });
+    expect(lastState(wrapper)).toEqual({
+      root: "Subpopulations",
+      panels: [],
+      dashboard: null,
+    });
     expect(wrapper.find("#cube-root-change").exists()).toBe(false);
     expect(chipButtons(wrapper)).toHaveLength(0);
     expect(panelCount(wrapper)).toBe(0);
@@ -597,15 +669,21 @@ describe("the root table", () => {
     const wrapper = mountPage([chart()]);
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    await wrapper.setProps({ modelValue: { root: "Collections", panels: [] } });
+    await wrapper.setProps({
+      modelValue: { root: "Collections", panels: [], dashboard: null },
+    });
     expect(wrapper.find("#cube-root-change").exists()).toBe(false);
 
     await wrapper.setProps({
-      modelValue: { root: "Collections", panels: [chart()] },
+      modelValue: { root: "Collections", panels: [chart()], dashboard: null },
     });
     await chooseRoot(wrapper, "Subpopulations");
     await wrapper.setProps({
-      modelValue: { root: "Subpopulations", panels: [chart()] },
+      modelValue: {
+        root: "Subpopulations",
+        panels: [chart()],
+        dashboard: null,
+      },
     });
     expect(wrapper.find("#cube-root-change").exists()).toBe(false);
   });
@@ -626,6 +704,7 @@ describe("the root table", () => {
       modelValue: {
         root: "Subpopulations",
         panels: [chart({ selected: ["NL"] })],
+        dashboard: null,
       },
     });
     await settle();
@@ -658,6 +737,63 @@ describe("the root table", () => {
       wrapper.findAll("button").find((b) => b.text() === "Add panel")!.element
         .disabled
     ).toBe(false);
+  });
+});
+
+describe("the opened dashboard", () => {
+  const open = (wrapper: VueWrapper, panels: ICubePanel[]) =>
+    wrapper.setProps({
+      modelValue: { root: "Collections", panels, dashboard: "Overview" },
+    });
+
+  it("is cleared by a change of root table on an empty page", async () => {
+    const wrapper = mountPage([]);
+    await open(wrapper, []);
+    await chooseRoot(wrapper, "Subpopulations");
+    expect(lastState(wrapper).dashboard).toBeNull();
+  });
+
+  it("is cleared when the user confirms a change of root table", async () => {
+    const wrapper = mountPage([chart()]);
+    await open(wrapper, [chart()]);
+    await chooseRoot(wrapper, "Subpopulations");
+    await click(inPage(wrapper, "Change root table"));
+    expect(lastState(wrapper)).toEqual({
+      root: "Subpopulations",
+      panels: [],
+      dashboard: null,
+    });
+  });
+
+  it("stays when all filters are cleared", async () => {
+    const wrapper = mountPage([chart({ selected: ["Active"] })]);
+    await open(wrapper, [chart({ selected: ["Active"] })]);
+    await click(inPage(wrapper, "Clear all filters"));
+    expect(lastState(wrapper)).toEqual({
+      root: "Collections",
+      panels: [chart()],
+      dashboard: "Overview",
+    });
+  });
+
+  it("shows what the page puts in the dashboards slot beside the root table", async () => {
+    const wrapper = mount(CubePage, {
+      props: {
+        modelValue: { root: "Collections", panels: [], dashboard: null },
+        query: sampleQuery,
+        rootTables: SAMPLE_ROOTS,
+        loadPaths: loadSamplePaths,
+        tableLink: () => "",
+      },
+      slots: { dashboards: '<div id="dashboards-here">Dashboard</div>' },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    expect(wrapper.find("#dashboards-here").exists()).toBe(true);
+    expect(
+      wrapper.find("#cube-page-root").element.closest(".min-w-64")!
+        .parentElement
+    ).toBe(wrapper.find("#dashboards-here").element.parentElement);
   });
 });
 
@@ -1303,6 +1439,7 @@ describe("count tiles", () => {
       modelValue: {
         root: "Collections",
         panels: [chart({ selected: [null] }), count({ id: "root", path: [] })],
+        dashboard: null,
       },
     });
     await settle();
@@ -1314,7 +1451,7 @@ describe("count tiles", () => {
   it("says so when its table cannot be reached, and still offers its settings to remove it", async () => {
     const wrapper = mountPage([count({ path: ["nothing"] })]);
     await settle();
-    expect(wrapper.text()).toContain("cannot be shown here");
+    expect(wrapper.text()).toContain("Column nothing cannot be found");
     await openEdit(wrapper, "p3");
     expect(inDialog("Remove panel")).toBeDefined();
   });

@@ -39,7 +39,11 @@ const panels: ICubePanel[] = [
   },
 ];
 
-const state: CubePageState = { root: "Collections", panels };
+const state: CubePageState = {
+  root: "Collections",
+  panels,
+  dashboard: null,
+};
 const asQuery = (query: ReturnType<typeof encodeState>) =>
   Object.fromEntries(
     Object.entries(query).filter(([, value]) => value !== undefined)
@@ -53,7 +57,7 @@ describe("the cube page state in the URL", () => {
   it("keeps the other query keys, and drops panels when none is left", () => {
     const written = encodeState(
       { other: "x", panels: "[]", root: "Old" },
-      { root: "Networks", panels: [] }
+      { root: "Networks", panels: [], dashboard: null }
     );
     expect(asQuery(written)).toEqual({ other: "x", root: "Networks" });
   });
@@ -61,7 +65,10 @@ describe("the cube page state in the URL", () => {
   it("clears root and panels when the state has neither", () => {
     expect(
       asQuery(
-        encodeState({ root: "Old", panels: "[]" }, { root: null, panels: [] })
+        encodeState(
+          { root: "Old", panels: "[]" },
+          { root: null, panels: [], dashboard: null }
+        )
       )
     ).toEqual({});
   });
@@ -73,6 +80,7 @@ describe("the cube page state in the URL", () => {
     ).toEqual({
       root: "Collections",
       panels: [{ ...panels[0], order: "count" }],
+      dashboard: null,
     });
   });
 
@@ -83,7 +91,12 @@ describe("the cube page state in the URL", () => {
     ];
     expect(
       decodeState(
-        asQuery(encodeState({}, { root: "Collections", panels: resized }))
+        asQuery(
+          encodeState(
+            {},
+            { root: "Collections", panels: resized, dashboard: null }
+          )
+        )
       ).panels
     ).toEqual(resized);
   });
@@ -112,15 +125,23 @@ describe("the cube page state in the URL", () => {
           : panel
       )
     );
-    expect(decodeState({ panels: old })).toEqual({ root: null, panels: [] });
-    expect(decodeState({})).toEqual({ root: null, panels: [] });
+    expect(decodeState({ panels: old })).toEqual({
+      root: null,
+      panels: [],
+      dashboard: null,
+    });
+    expect(decodeState({})).toEqual({
+      root: null,
+      panels: [],
+      dashboard: null,
+    });
   });
 
   it("drops a panel that does not parse and keeps the page", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(
       decodeState({ root: "C", panels: JSON.stringify([{}, ...panels]) })
-    ).toEqual({ root: "C", panels });
+    ).toEqual({ root: "C", panels, dashboard: null });
   });
 
   it.each([undefined, "", "{not json", '{"id":"p1"}', ["a", "b"], "[1]"])(
@@ -130,6 +151,7 @@ describe("the cube page state in the URL", () => {
       expect(decodeState({ root: "C", panels: raw })).toEqual({
         root: "C",
         panels: [],
+        dashboard: null,
       });
     }
   );
@@ -137,9 +159,37 @@ describe("the cube page state in the URL", () => {
   it.each([undefined, "", ["a", "b"], null])(
     "opens with no root for %j",
     (raw) => {
-      expect(decodeState({ root: raw })).toEqual({ root: null, panels: [] });
+      expect(decodeState({ root: raw })).toEqual({
+        root: null,
+        panels: [],
+        dashboard: null,
+      });
     }
   );
+});
+
+describe("the opened dashboard in the URL", () => {
+  it("round-trips the name beside the root and the panels", () => {
+    const opened = { ...state, dashboard: "Overview" };
+    expect(decodeState(asQuery(encodeState({}, opened)))).toEqual(opened);
+  });
+
+  it("leaves the name out when no dashboard is open, and clears an old one", () => {
+    expect(
+      asQuery(encodeState({ dashboard: "Old" }, { ...state, dashboard: null }))
+    ).not.toHaveProperty("dashboard");
+  });
+
+  it("keeps the name when the URL holds no panels", () => {
+    expect(decodeState({ root: "Collections", dashboard: "Overview" })).toEqual(
+      { root: "Collections", panels: [], dashboard: "Overview" }
+    );
+    expect(decodeState({ dashboard: "Overview" }).dashboard).toBe("Overview");
+  });
+
+  it.each([undefined, "", ["a", "b"], null])("ignores the name %j", (raw) => {
+    expect(decodeState({ root: "C", dashboard: raw }).dashboard).toBeNull();
+  });
 });
 
 describe("the link of a count tile", () => {

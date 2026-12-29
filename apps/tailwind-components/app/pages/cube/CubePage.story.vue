@@ -9,7 +9,11 @@ import {
   SAMPLE_ROOTS,
 } from "../../utils/cube/sampleCube";
 
-const state = ref<CubePageState>({ root: null, panels: [] });
+const state = ref<CubePageState>({
+  root: null,
+  panels: [],
+  dashboard: null,
+});
 
 const linked: ICubePanel[] = [
   {
@@ -58,11 +62,15 @@ const linked: ICubePanel[] = [
 const tableLink = (tableId: string) => `#table-${tableId}`;
 
 function start() {
-  state.value = { root: null, panels: [] };
+  state.value = { root: null, panels: [], dashboard: null };
 }
 
 function loadLinked() {
-  state.value = { root: "Collections", panels: structuredClone(linked) };
+  state.value = {
+    root: "Collections",
+    panels: structuredClone(linked),
+    dashboard: null,
+  };
 }
 
 const spec = `

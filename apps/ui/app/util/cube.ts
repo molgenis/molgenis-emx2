@@ -13,11 +13,12 @@ export const cubeTableLink = (
 
 export function encodeState(
   query: LocationQuery,
-  { root, panels }: CubePageState
+  { root, panels, dashboard }: CubePageState
 ): LocationQueryRaw {
   return {
     ...query,
     root: root ?? undefined,
+    dashboard: dashboard ?? undefined,
     panels: panels.length === 0 ? undefined : JSON.stringify(panels),
   };
 }
@@ -25,7 +26,15 @@ export function encodeState(
 export function decodeState(query: LocationQuery): CubePageState {
   const root =
     typeof query.root === "string" && query.root !== "" ? query.root : null;
-  return { root, panels: root === null ? [] : decodePanels(query.panels) };
+  const dashboard =
+    typeof query.dashboard === "string" && query.dashboard !== ""
+      ? query.dashboard
+      : null;
+  return {
+    root,
+    panels: root === null ? [] : decodePanels(query.panels),
+    dashboard,
+  };
 }
 
 function decodePanels(raw: unknown): ICubePanel[] {
