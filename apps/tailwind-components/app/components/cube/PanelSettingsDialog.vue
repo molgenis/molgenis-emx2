@@ -14,6 +14,7 @@ import {
 } from "../../utils/cube/dimensionNodes";
 import type { CubeFilter, ResolveDimension } from "../../utils/cube/filter";
 import { defaultLayout } from "../../utils/cube/layout";
+import { layoutSize } from "../../utils/cube/resize";
 import {
   newPanel,
   ORDER_LABELS,
@@ -23,7 +24,6 @@ import {
 } from "../../utils/cube/panel";
 import Button from "../Button.vue";
 import InputRadioGroup from "../input/RadioGroup.vue";
-import InputString from "../input/String.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import Modal from "../Modal.vue";
@@ -42,7 +42,6 @@ const DEFAULT_GRID: GridSpec = {
   gap: 16,
   rowHeight: 176,
 };
-const ROWS = { full: 4, half: 2, quarter: 1 } as const;
 
 interface IPanelSettingsDialog {
   root: string;
@@ -345,15 +344,10 @@ const previewFilter = computed(() =>
 );
 
 const previewSize = computed(() => {
-  const spec = props.grid ?? DEFAULT_GRID;
   const layout = draft.value?.layout;
   if (!layout) return undefined;
-  const columns = Math.min(layout.width, spec.columns);
-  const rows = ROWS[layout.height];
-  return {
-    width: `${columns * spec.columnWidth + (columns - 1) * spec.gap}px`,
-    height: `${rows * spec.rowHeight + (rows - 1) * spec.gap}px`,
-  };
+  const { width, height } = layoutSize(layout, props.grid ?? DEFAULT_GRID);
+  return { width: `${width}px`, height: `${height}px` };
 });
 
 const previewTitle = computed(() =>
@@ -368,14 +362,7 @@ async function pick(option: IDimensionPath | null | undefined) {
   applyButton.value?.$el.focus();
 }
 
-const listOptions = computed(() =>
-  shown.value.map(({ value, label }) => ({ value, label }))
-);
-
-function choose(value: unknown) {
-  const option = (
-    kind.value === "count" ? targets.value : props.paths ?? []
-  ).find((entry) => entry.value === value);
+function choose(option: IDimensionPath | null | undefined) {
   if (option) picks.value = [option];
 }
 
@@ -426,7 +413,13 @@ function remove() {
           v-if="kind"
           :aria-label="kind === 'count' ? 'Table' : 'Dimensions'"
         >
-          <h3 class="font-bold mb-2">
+          <component
+            :is="kind === 'pivot' || locked ? 'h3' : 'label'"
+            :for="
+              kind === 'pivot' || locked ? undefined : 'cube-panel-dimension'
+            "
+            class="block font-bold mb-2"
+          >
             {{
               kind === "chart"
                 ? "Dimension"
@@ -434,7 +427,7 @@ function remove() {
                 ? "Table"
                 : "Dimensions"
             }}
-          </h3>
+          </component>
           <ul v-if="locked" class="list-none m-0 p-0">
             <li v-for="label in lockedLabels" :key="label" class="font-bold">
               {{ label }}
@@ -454,27 +447,18 @@ function remove() {
               v-else-if="paths && paths.length === 0 && kind !== 'count'"
               label="No dimensions to pick here. You may not be allowed to see counts for this table."
             />
-            <template v-else-if="paths">
-              <label for="cube-panel-search" class="sr-only">{{
-                kind === "count" ? "Search tables" : "Search dimensions"
-              }}</label>
-              <InputString
-                id="cube-panel-search"
-                v-model="searchTerm"
-                type="search"
-                :placeholder="
-                  kind === 'count' ? 'Search tables' : 'Search dimensions'
-                "
-              />
-              <div class="mt-2 max-h-[50vh] overflow-auto">
-                <InputRadioGroup
-                  id="cube-panel-dimension"
-                  :options="listOptions"
-                  :modelValue="effectivePicks[0]?.value"
-                  @update:modelValue="choose"
-                />
-              </div>
-            </template>
+            <InputListbox
+              v-else-if="paths"
+              id="cube-panel-dimension"
+              v-model:search="searchTerm"
+              :placeholder="
+                kind === 'count' ? 'Pick a table' : 'Pick a dimension'
+              "
+              enableSearch
+              :options="shown"
+              :modelValue="effectivePicks[0] ?? null"
+              @update:modelValue="choose"
+            />
             <p v-else role="status">Loading</p>
           </template>
           <template v-else>
@@ -597,7 +581,7 @@ function remove() {
     </div>
 
     <template #footer>
-      <div class="py-4 flex items-center gap-4">
+      <div class="py-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button v-if="panel" type="text" label="Remove panel" @click="remove" />
         <div class="ml-auto flex gap-4">
           <Button type="secondary" label="Cancel" @click="visible = false" />

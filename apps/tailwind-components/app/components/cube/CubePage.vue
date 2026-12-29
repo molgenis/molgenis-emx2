@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { createReusableTemplate } from "@vueuse/core";
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type {
   CubePageState,
@@ -17,6 +24,7 @@ import {
 } from "../../utils/cube/filter";
 import { describeError, type CubeQuery } from "../../composables/useCubeLoad";
 import { movePanel } from "../../utils/cube/layout";
+import { layoutSize, snapLayout } from "../../utils/cube/resize";
 import Button from "../Button.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
@@ -292,6 +300,67 @@ function measureGrid(): GridSpec | undefined {
     ? { columns: columns.length, columnWidth, gap, rowHeight }
     : undefined;
 }
+
+interface IResize {
+  id: string;
+  layout: ICubePanel["layout"];
+  size: { width: number; height: number };
+}
+
+const resizing = ref<IResize | null>(null);
+let stopResize: (() => void) | null = null;
+
+function startResize(panel: ICubePanel, event: PointerEvent) {
+  const spec = measureGrid();
+  if (!spec) return;
+  stopResize?.();
+  const { clientX, clientY } = event;
+  const show = (layout: ICubePanel["layout"]) => {
+    resizing.value = { id: panel.id, layout, size: layoutSize(layout, spec) };
+  };
+  const onMove = (move: PointerEvent) =>
+    show(
+      snapLayout(
+        panel.layout,
+        move.clientX - clientX,
+        move.clientY - clientY,
+        spec
+      )
+    );
+  const finish = (commit: boolean) => {
+    const layout = resizing.value?.layout;
+    stopResize?.();
+    if (commit && layout) {
+      const current = panels.value.find((entry) => entry.id === panel.id);
+      if (
+        current &&
+        (current.layout.width !== layout.width ||
+          current.layout.height !== layout.height)
+      ) {
+        replace({ ...current, layout });
+      }
+    }
+  };
+  const onUp = () => finish(true);
+  const onCancel = () => finish(false);
+  const onKey = (key: KeyboardEvent) => {
+    if (key.key === "Escape") finish(false);
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onCancel);
+  window.addEventListener("keydown", onKey);
+  stopResize = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("keydown", onKey);
+    resizing.value = null;
+    stopResize = null;
+  };
+}
+
+onBeforeUnmount(() => stopResize?.());
 
 function openDialog(panelId: string | null = null) {
   gridSpec.value = measureGrid();
@@ -597,7 +666,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
         v-for="panel in panels"
         :key="panel.id"
         :data-panel-id="panel.id"
-        class="min-w-0 min-h-0"
+        class="relative min-w-0 min-h-0"
         :class="[
           BOX_CLASSES.height[panel.layout.height],
           BOX_CLASSES.width[panel.layout.width],
@@ -606,6 +675,24 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
         @dragover="allowDrop"
         @drop.prevent="drop(panel.id)"
       >
+        <span
+          role="img"
+          data-resize-handle
+          :aria-label="`Resize ${titleOf(panel)}`"
+          title="Drag to resize"
+          class="absolute bottom-1 right-1 z-10 h-4 w-4 cursor-se-resize touch-none border-b-2 border-r-2 border-theme"
+          @pointerdown.prevent="startResize(panel, $event)"
+        ></span>
+        <div
+          v-if="resizing?.id === panel.id"
+          data-resize-outline
+          aria-hidden="true"
+          class="pointer-events-none absolute left-0 top-0 z-20 rounded-3px border-2 border-dashed border-current bg-hover/30"
+          :style="{
+            width: `${resizing.size.width}px`,
+            height: `${resizing.size.height}px`,
+          }"
+        ></div>
         <template v-if="isReady(panel)">
           <CubePanel
             v-if="panel.kind === 'chart'"

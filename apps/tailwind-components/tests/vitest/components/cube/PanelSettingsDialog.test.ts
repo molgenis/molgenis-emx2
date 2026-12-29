@@ -111,10 +111,6 @@ const openDimensions = async () => {
 };
 
 const pick = async (label: string, typed = label) => {
-  if (!dialog().querySelector("button#cube-panel-dimension")) {
-    await choose(label);
-    return;
-  }
   await openDimensions();
   await search(typed);
   optionsOf()
@@ -124,21 +120,19 @@ const pick = async (label: string, typed = label) => {
 };
 
 const hasDimensionList = () =>
-  dialog().querySelector(
-    "#cube-panel-dimension, #cube-panel-dimension-radio-group"
-  ) !== null;
+  dialog().querySelector("button#cube-panel-dimension") !== null;
 
-const listed = () =>
-  [...dialog().querySelectorAll("#cube-panel-dimension-radio-group label")].map(
-    (entry) => entry.textContent?.trim()
-  );
+const listed = async () => {
+  await openDimensions();
+  return optionsOf().map((entry) => entry.querySelector("span")?.textContent);
+};
 
-const checked = () =>
-  [
-    ...dialog().querySelectorAll<HTMLInputElement>(
-      "#cube-panel-dimension-radio-group input:checked"
-    ),
-  ].map((entry) => entry.closest("label")?.textContent?.trim());
+const checked = () => {
+  const text = dialog()
+    .querySelector("button#cube-panel-dimension")
+    ?.textContent?.trim();
+  return text && !text.startsWith("Pick a") ? [text] : [];
+};
 
 const applyButton = (label = "Add panel") =>
   [...dialog().querySelectorAll("button")].find(
@@ -221,21 +215,27 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(document.activeElement).toBe(applyButton());
   });
 
-  it("shows every path in a list that is always open, finds Subpopulations › Countries by searching, and updates the preview at once", async () => {
+  it("shows the dimension as a labelled select that opens a searchable list, and updates the preview at once", async () => {
     const wrapper = await mountDialog();
     await choose("Chart");
-    expect(listed()).toContain("Subpopulations › Countries");
+    const toggle = dialog().querySelector("button#cube-panel-dimension")!;
+    expect(
+      dialog().querySelector("label[for=cube-panel-dimension]")?.textContent
+    ).toContain("Dimension");
+    expect(toggle.getAttribute("aria-controls")).toBeTruthy();
     expect(checked()).toEqual([]);
+    expect(await listed()).toContain("Subpopulations › Countries");
+    expect(dialog().querySelector("[role=listbox]")).not.toBeNull();
+    await search("countr");
+    expect(
+      optionsOf().map((entry) => entry.querySelector("span")?.textContent)
+    ).toEqual(["Countries", "Subpopulations › Countries"]);
     expect(preview()).toBeNull();
-    const searchBox =
-      dialog().querySelector<HTMLInputElement>("#cube-panel-search")!;
-    searchBox.value = "countr";
-    searchBox.dispatchEvent(new Event("input", { bubbles: true }));
+    optionsOf()[1]!.click();
     await flushPromises();
-    expect(listed()).toEqual(["Countries", "Subpopulations › Countries"]);
-    await choose("Subpopulations › Countries");
     expect(checked()).toEqual(["Subpopulations › Countries"]);
     expect(preview()).not.toBeNull();
+    expect(hasButton("Change")).toBe(false);
     await press("Add panel");
     expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({
       kind: "chart",
@@ -277,7 +277,7 @@ describe("PanelSettingsDialog in add mode", () => {
   it("offers a count tile on the root or on a table the dimension paths pass through, with quarter height and 1 column", async () => {
     const wrapper = await mountDialog();
     await choose("Count tile");
-    expect(listed()).toEqual(["Collections", "Subpopulations"]);
+    expect(await listed()).toEqual(["Collections", "Subpopulations"]);
     await pick("Subpopulations");
     await press("Add panel");
     expect(wrapper.emitted("apply")).toEqual([
@@ -310,7 +310,7 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(dialog().textContent).toContain("No dimensions to pick here");
     await choose("Count tile");
     expect(dialog().textContent).not.toContain("No dimensions to pick here");
-    expect(listed()).toEqual(["Collections"]);
+    expect(await listed()).toEqual(["Collections"]);
   });
 
   it("says table and not dimension for a count tile", async () => {
@@ -320,8 +320,8 @@ describe("PanelSettingsDialog in add mode", () => {
       "Table"
     );
     expect(
-      dialog().querySelector("label[for=cube-panel-search]")?.textContent
-    ).toBe("Search tables");
+      dialog().querySelector("label[for=cube-panel-dimension]")?.textContent
+    ).toContain("Table");
     expect(dialog().textContent).not.toContain("dimension");
   });
 

@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CubePage from "../../../../app/components/cube/CubePage.vue";
 import type { IDimensionPath } from "../../../../app/utils/cube/dimensionNodes";
 import {
@@ -161,12 +161,7 @@ const chooseRoot = async (wrapper: VueWrapper, table: string) => {
 const lastRoot = (wrapper: VueWrapper) => lastState(wrapper).root;
 
 const pickDimension = async (label: string) => {
-  const listboxToggle = dialog().querySelector("button#cube-panel-dimension");
-  if (!listboxToggle) {
-    await click(radio(label));
-    return;
-  }
-  await click(listboxToggle);
+  await click(dialog().querySelector("button#cube-panel-dimension"));
   await click(
     [
       ...dialog().querySelectorAll("#listbox-cube-panel-dimension-options li"),
@@ -484,7 +479,7 @@ describe("loading the paths of the root", () => {
     expect(count).toBe(2);
     expect(dialog().querySelector("[role=alert]")).toBeNull();
     expect(
-      dialog().querySelector("#cube-panel-dimension-radio-group")
+      dialog().querySelector("button#cube-panel-dimension")
     ).not.toBeNull();
   });
 });
@@ -807,6 +802,84 @@ describe("the pencil and the settings dialog", () => {
       dialog().querySelector("[aria-label='Preview']")!.textContent ?? ""
     );
     expect(Number(total?.[1])).toBe(12);
+  });
+});
+
+describe("resizing a panel by its corner handle", () => {
+  const spec = {
+    gridTemplateColumns: "300px 300px 300px",
+    columnGap: "16px",
+    gridAutoRows: "176px",
+  };
+  const pointer = (type: string, x: number, y: number) =>
+    new MouseEvent(type, { clientX: x, clientY: y, bubbles: true });
+  const handle = (wrapper: VueWrapper, id: string) =>
+    wrapper.get(`[data-panel-id="${id}"] [data-resize-handle]`);
+  const outline = (wrapper: VueWrapper, id: string) =>
+    wrapper.find(`[data-panel-id="${id}"] [data-resize-outline]`);
+  const panelEvents = (wrapper: VueWrapper) =>
+    wrapper.emitted("update:modelValue") ?? [];
+
+  beforeEach(() => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (element, ...rest) =>
+        element instanceof HTMLElement && "panelGrid" in element.dataset
+          ? ({ ...spec } as CSSStyleDeclaration)
+          : real(element, ...rest)
+    );
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const start = async (wrapper: VueWrapper) => {
+    await handle(wrapper, "p1").element.dispatchEvent(
+      pointer("pointerdown", 0, 0)
+    );
+    await settle();
+  };
+  const move = async (x: number, y: number) => {
+    window.dispatchEvent(pointer("pointermove", x, y));
+    await settle();
+  };
+
+  it("shows the snapped outline while dragging and commits one layout change on release", async () => {
+    const wrapper = mountPage([
+      chart({ view: "chart", layout: { height: "half", width: 1 } }),
+    ]);
+    await settle();
+    const before = panelEvents(wrapper).length;
+    expect(handle(wrapper, "p1").attributes("aria-label")).toContain("Resize");
+    await start(wrapper);
+    await move(170, 300);
+    const box = outline(wrapper, "p1").element as HTMLElement;
+    expect([box.style.width, box.style.height]).toEqual(["616px", "752px"]);
+    expect(panelEvents(wrapper)).toHaveLength(before);
+    window.dispatchEvent(pointer("pointerup", 170, 300));
+    await settle();
+    expect(panelEvents(wrapper)).toHaveLength(before + 1);
+    expect(lastPanels(wrapper)[0]!.layout).toEqual({
+      height: "full",
+      width: 2,
+    });
+    expect(outline(wrapper, "p1").exists()).toBe(false);
+  });
+
+  it("changes nothing when Escape is pressed during the drag, or when the drag snaps back", async () => {
+    const wrapper = mountPage([chart({ view: "chart" })]);
+    await settle();
+    const before = panelEvents(wrapper).length;
+    await start(wrapper);
+    await move(400, 0);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle();
+    expect(outline(wrapper, "p1").exists()).toBe(false);
+    window.dispatchEvent(pointer("pointerup", 400, 0));
+    await settle();
+    await start(wrapper);
+    await move(10, 10);
+    window.dispatchEvent(pointer("pointerup", 10, 10));
+    await settle();
+    expect(panelEvents(wrapper)).toHaveLength(before);
   });
 });
 
