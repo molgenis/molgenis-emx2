@@ -1175,6 +1175,7 @@ public class SqlQuery extends QueryBean {
               filters.getColumn(),
               filters.getSubfilters().isEmpty() ? filters.getOperator() : null);
       if (column.isReference()
+          && !column.isRefback()
           && column.getReferences().size() > 1
           && filters.getSubfilters().isEmpty()) {
         throw new MolgenisException(
@@ -1831,7 +1832,7 @@ public class SqlQuery extends QueryBean {
         && accepts(column.getColumnType(), rowQueryOperator)) {
       return column;
     }
-    if (column == null || (isRowQuery && column.isReference())) {
+    if (column == null || (isRowQuery && column.isReference() && !column.isRefback())) {
       // is reference?
       for (Column c : table.getColumnsIncludingSubclasses()) {
         if (c.isReference()) {

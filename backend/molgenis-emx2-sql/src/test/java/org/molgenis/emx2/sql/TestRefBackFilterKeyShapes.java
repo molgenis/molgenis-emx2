@@ -263,6 +263,36 @@ class TestRefBackFilterKeyShapes {
             .retrieveJSON());
   }
 
+  @ParameterizedTest(name = "{0}.{1}")
+  @MethodSource("shapes")
+  void rowQueryReturnsLinkedRows(
+      String table, String refBack, Object key, Filter nested, List<String> linked) {
+    List<String> notLinked = ALL.get(table).stream().filter(k -> !linked.contains(k)).toList();
+    assertAll(
+        () -> assertEquals(sorted(linked), rowKeysWhere(table, f(refBack, EQUALS, key))),
+        () -> assertEquals(sorted(linked), rowKeysWhere(table, f(refBack, MATCH_ALL, key))),
+        () -> assertEquals(sorted(linked), rowKeysWhere(table, f(refBack, IS_NULL, false))),
+        () -> assertEquals(sorted(notLinked), rowKeysWhere(table, f(refBack, IS_NULL, true))),
+        () -> assertEquals(sorted(linked), rowKeysWhere(table, f(refBack, nested))));
+  }
+
+  private static List<String> rowKeysWhere(String table, Filter filter) {
+    if (PERSONS.equals(table)) {
+      return sorted(
+          schema.query(table).select(s(NAME)).where(filter).retrieveRows().stream()
+              .map(row -> row.getString(NAME))
+              .toList());
+    }
+    return sorted(
+        schema.query(table).select(s(NAME), s(RESOURCE)).where(filter).retrieveRows().stream()
+            .map(row -> row.getString(RESOURCE) + " " + row.getString(NAME))
+            .toList());
+  }
+
+  private static List<String> sorted(List<String> keys) {
+    return keys.stream().sorted().toList();
+  }
+
   private static Column refBack(String name, String refTable, String refBack) {
     return column(name).setType(REFBACK).setRefTable(refTable).setRefBack(refBack);
   }
