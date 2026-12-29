@@ -30,7 +30,9 @@ import Button from "../Button.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
-import ActiveFilterBar from "./ActiveFilterBar.vue";
+import ActiveFilters from "../filter/ActiveFilters.vue";
+import type { ActiveFilter } from "../../../types/filters";
+import { formatFilterValue } from "../../utils/formatFilterValue";
 import CubeCountPanel from "./CubeCountPanel.vue";
 import CubePanel from "./CubePanel.vue";
 import { explorerLink } from "../../utils/cube/explorer";
@@ -470,12 +472,6 @@ function cohortFor(draft: ICubePanel) {
   return buildRootFilter([...others, draft], draft.id, resolve);
 }
 
-interface ITarget {
-  panelId: string;
-  part: Part;
-  id: string | null;
-}
-
 function selectionsOf(
   panel: ICubePanel
 ): { part: Part; dimension: ICubeDimension; selected: Selected }[] {
@@ -522,36 +518,30 @@ function valueLabel(
   return id;
 }
 
-const activeFilters = computed(() => {
-  const targets = new Map<string, ITarget>();
-  const filters: { key: string; label: string }[] = [];
-  for (const panel of panels.value.filter(isReady)) {
-    for (const { part, dimension, selected } of selectionsOf(panel)) {
+const activeFilters = computed<ActiveFilter[]>(() =>
+  panels.value.filter(isReady).flatMap((panel) =>
+    selectionsOf(panel).flatMap(({ part, dimension, selected }) => {
+      if (!selected.length) return [];
       const columns = resolve(dimension);
-      const dimensionLabel = columns.map((column) => column.label).join(" › ");
-      for (const id of selected) {
-        const key = JSON.stringify([panel.id, part, id]);
-        targets.set(key, { panelId: panel.id, part, id });
-        filters.push({
-          key,
-          label: `${dimensionLabel}: ${valueLabel(
-            columns,
-            id,
-            labels.value[JSON.stringify([panel.id, part])]
-          )}`,
-        });
-      }
-    }
-  }
-  const id = root.value;
-  return {
-    groups:
-      id !== null && filters.length
-        ? [{ id, label: rootLabel.value, filters }]
-        : [],
-    targets,
-  };
-});
+      const known = labels.value[JSON.stringify([panel.id, part])];
+      const { displayValue, values } = formatFilterValue(
+        {
+          operator: "equals",
+          value: selected.map((id) => valueLabel(columns, id, known)),
+        },
+        {}
+      );
+      return [
+        {
+          columnId: JSON.stringify([panel.id, part]),
+          labelParts: columns.map((column) => column.label),
+          displayValue,
+          values,
+        },
+      ];
+    })
+  )
+);
 
 function clearFilters() {
   panels.value = panels.value.map((panel) =>
@@ -563,26 +553,14 @@ function clearFilters() {
   );
 }
 
-function removeFilter(key: string) {
-  const target = activeFilters.value.targets.get(key);
-  const panel = panels.value.find((entry) => entry.id === target?.panelId);
-  if (!target || !panel || panel.kind === "count") return;
-  const without = (selected: Selected) =>
-    selected.filter((id) => id !== target.id);
+function removeFilter(columnId: string) {
+  const [panelId, part] = JSON.parse(columnId) as [string, Part];
+  const panel = panels.value.find((entry) => entry.id === panelId);
+  if (!panel || panel.kind === "count") return;
   replace(
     panel.kind === "chart"
-      ? { ...panel, selected: without(panel.selected) }
-      : {
-          ...panel,
-          selected: {
-            ...panel.selected,
-            [target.part]: without(
-              target.part === "columns"
-                ? panel.selected.columns
-                : panel.selected.rows
-            ),
-          },
-        }
+      ? { ...panel, selected: [] }
+      : { ...panel, selected: { ...panel.selected, [part]: [] } }
   );
 }
 
@@ -654,8 +632,8 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       />
     </div>
 
-    <ActiveFilterBar
-      :groups="activeFilters.groups"
+    <ActiveFilters
+      :filters="activeFilters"
       @remove="removeFilter"
       @clearAll="clearFilters"
     />

@@ -304,20 +304,35 @@ describe("linked panels", () => {
   });
 });
 
+const chipButtons = (wrapper: VueWrapper) =>
+  wrapper.findAll("button[aria-label^='Remove filter']");
+const chips = (wrapper: VueWrapper) =>
+  chipButtons(wrapper).map((b) => {
+    const label = b.attributes("aria-label")!.replace("Remove filter: ", "");
+    return `${label} ${b.text().slice(label.length)}`;
+  });
+
 describe("active filters", () => {
-  it("shows one removable chip per selection, in one group for the root", async () => {
+  it("shows one chip per dimension, with the number of values when there are several", async () => {
     const wrapper = mountPage([
       chart({ selected: ["Active", "Planned"] }),
-      pivot({ selected: { rows: ["Longitudinal"], columns: [] } }),
+      pivot({
+        selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
+      }),
     ]);
     await settle();
-    const bar = wrapper.find("section[aria-label='Active filters']");
-    expect(bar.findAll("h3").map((h) => h.text())).toEqual(["Collections"]);
-    expect(bar.findAll("li").map((li) => li.text())).toEqual([
-      "Status: Active , remove filter",
-      "Status: Planned , remove filter",
-      "Design: Longitudinal , remove filter",
+    expect(chips(wrapper)).toEqual([
+      "Status 2",
+      "Design Longitudinal",
+      "Countries Netherlands",
     ]);
+    expect(chipButtons(wrapper).map((b) => b.attributes("aria-label"))).toEqual(
+      [
+        "Remove filter: Status",
+        "Remove filter: Design",
+        "Remove filter: Countries",
+      ]
+    );
   });
 
   it("shows the label of a keyed group", async () => {
@@ -333,12 +348,8 @@ describe("active filters", () => {
           }
         : sampleQuery(text);
     const wrapper = mountPage([chart({ selected: ["NL"] })], { query: keyed });
-    const chips = () =>
-      wrapper.findAll("section[aria-label='Active filters'] li");
     await settle();
-    expect(chips().map((li) => li.text())).toEqual([
-      "Status: Netherlands , remove filter",
-    ]);
+    expect(chips(wrapper)).toEqual(["Status Netherlands"]);
   });
 
   it("shows the label of a keyed pivot row", async () => {
@@ -355,46 +366,38 @@ describe("active filters", () => {
       { query: keyed }
     );
     await settle();
-    expect(
-      wrapper
-        .findAll("section[aria-label='Active filters'] li")
-        .map((li) => li.text())
-    ).toEqual(["Design: Longitudinal , remove filter"]);
+    expect(chips(wrapper)).toEqual(["Design Longitudinal"]);
   });
 
-  it("clears the selection when its chip is removed, and only that one", async () => {
+  it("clears the whole selection of one dimension when its chip is removed, and only that one", async () => {
     const wrapper = mountPage([
       chart({ selected: ["Active", "Planned"] }),
-      pivot(),
+      pivot({
+        selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
+      }),
     ]);
     await settle();
-    expect(
-      totalOf(wrapper, "Count of collections grouped by Design, Countries")
-    ).toBe(20);
+    const before = wrapper.emitted("update:modelValue")?.length ?? 0;
 
-    await click(
-      wrapper
-        .findAll("section[aria-label='Active filters'] button")
-        .find((b) => b.text().startsWith("Status: Active"))!.element
-    );
+    await click(chipButtons(wrapper)[0]!.element);
+    expect(wrapper.emitted("update:modelValue")?.length).toBe(before + 1);
     expect(lastPanels(wrapper)).toEqual([
-      chart({ selected: ["Planned"] }),
-      pivot(),
+      chart(),
+      pivot({
+        selected: { rows: ["Longitudinal"], columns: ["Netherlands"] },
+      }),
     ]);
-    expect(
-      totalOf(wrapper, "Count of collections grouped by Design, Countries")
-    ).toBe(8);
 
-    await click(
-      wrapper.find("section[aria-label='Active filters'] button").element
-    );
+    await click(chipButtons(wrapper)[0]!.element);
+    expect(lastPanels(wrapper)).toEqual([
+      chart(),
+      pivot({ selected: { rows: [], columns: ["Netherlands"] } }),
+    ]);
+    expect(chips(wrapper)).toEqual(["Countries Netherlands"]);
+
+    await click(chipButtons(wrapper)[0]!.element);
     expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
-    expect(
-      totalOf(wrapper, "Count of collections grouped by Design, Countries")
-    ).toBe(60);
-    expect(wrapper.find("section[aria-label='Active filters']").exists()).toBe(
-      false
-    );
+    expect(chipButtons(wrapper)).toHaveLength(0);
   });
 });
 
@@ -408,16 +411,14 @@ describe("clearing all filters", () => {
     const before = wrapper.emitted("update:modelValue")?.length ?? 0;
 
     await click(
-      [...wrapper.findAll("section[aria-label='Active filters'] button")].find(
-        (button) => button.text() === "Clear all"
+      [...wrapper.findAll("button")].find(
+        (button) => button.text() === "Clear all filters"
       )?.element
     );
 
     expect(wrapper.emitted("update:modelValue")?.length).toBe(before + 1);
     expect(lastPanels(wrapper)).toEqual([chart(), pivot()]);
-    expect(wrapper.find("section[aria-label='Active filters']").exists()).toBe(
-      false
-    );
+    expect(chipButtons(wrapper)).toHaveLength(0);
   });
 });
 
@@ -569,9 +570,7 @@ describe("the root table", () => {
     expect(wrapper.emitted("update:modelValue")).toHaveLength(1);
     expect(lastState(wrapper)).toEqual({ root: "Subpopulations", panels: [] });
     expect(wrapper.find("#cube-root-change").exists()).toBe(false);
-    expect(wrapper.find("section[aria-label='Active filters']").exists()).toBe(
-      false
-    );
+    expect(chipButtons(wrapper)).toHaveLength(0);
     expect(panelCount(wrapper)).toBe(0);
   });
 
@@ -622,11 +621,7 @@ describe("the root table", () => {
         : sampleQuery(text);
     const wrapper = mountPage([chart({ selected: ["NL"] })], { query: keyed });
     await settle();
-    const chips = () =>
-      wrapper
-        .findAll("section[aria-label='Active filters'] li")
-        .map((li) => li.text());
-    expect(chips()).toEqual(["Status: Netherlands , remove filter"]);
+    expect(chips(wrapper)).toEqual(["Status Netherlands"]);
     await wrapper.setProps({
       modelValue: {
         root: "Subpopulations",
@@ -634,20 +629,7 @@ describe("the root table", () => {
       },
     });
     await settle();
-    expect(chips()).toEqual(["Status: NL , remove filter"]);
-  });
-
-  it("names the filter group after the label of the root table", async () => {
-    const wrapper = mountPage(
-      [chart({ selected: ["Active"] })],
-      {},
-      "Collections",
-      { rootTables: [{ id: "Collections", label: "Studies" }] }
-    );
-    await settle();
-    expect(wrapper.find("section[aria-label='Active filters'] h3").text()).toBe(
-      "Studies"
-    );
+    expect(chips(wrapper)).toEqual(["Status NL"]);
   });
 
   it("says when the root is not a table, and cannot add a panel", async () => {
@@ -1291,11 +1273,7 @@ describe("count tiles", () => {
   it("makes no selection: no filter chip, and the other panels keep their totals", async () => {
     const wrapper = mountPage([chart({ selected: ["Active"] }), count()]);
     await settle();
-    expect(
-      wrapper
-        .findAll("section[aria-label='Active filters'] li")
-        .map((li) => li.text())
-    ).toEqual(["Status: Active , remove filter"]);
+    expect(chips(wrapper)).toEqual(["Status Active"]);
     expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(60);
   });
 
