@@ -1,14 +1,25 @@
 <script lang="ts" setup>
-import { ref, useTemplateRef, watchEffect } from "vue";
+import { ref, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
+import type { JSONSchema } from "monaco-yaml";
+import type { editor as Monaco } from "monaco-editor";
 import Button from "../Button.vue";
+import {
+  setLineMarkers,
+  setYamlSchema,
+  type LineMarker,
+} from "../../composables/useYamlSchema";
 
 const props = withDefaults(
   defineProps<{
-    lang: "html" | "css" | "javascript";
+    lang: "html" | "css" | "javascript" | "yaml";
     modelValue?: string;
+    schema?: JSONSchema;
+    markers?: LineMarker[];
+    height?: string;
   }>(),
   {
     lang: "html",
+    height: "235px",
   }
 );
 
@@ -21,8 +32,31 @@ const emits = defineEmits<{
 watchEffect(() => {
   code.value = props.modelValue as string;
 
-  if (editor.value && Object.hasOwn(editor.value, "$editor")) {
+  // formatting on each keystroke would rewrite YAML while it is being typed
+  if (
+    props.lang !== "yaml" &&
+    editor.value &&
+    Object.hasOwn(editor.value, "$editor")
+  ) {
     formatEditor();
+  }
+});
+
+const loaded = shallowRef<Monaco.IStandaloneCodeEditor>();
+
+watch([loaded, () => props.schema], ([instance, schema]) => {
+  const model = instance?.getModel();
+  if (model && schema) {
+    setYamlSchema(model.uri.toString(), schema).catch((error) =>
+      console.error("Could not load the YAML schema", error)
+    );
+  }
+});
+
+watch([loaded, () => props.markers], ([instance, markers]) => {
+  const model = instance?.getModel();
+  if (model && markers) {
+    setLineMarkers(model, markers);
   }
 });
 
@@ -58,6 +92,7 @@ function onUpdateModelValue() {
       ref="editor"
       v-model="code"
       @update:model-value="onUpdateModelValue"
+      @load="loaded = $event"
       :lang="lang"
       :options="{
         theme: 'vs-dark',
@@ -70,8 +105,9 @@ function onUpdateModelValue() {
         suggest: {
           insertMode: 'insert',
         },
+        quickSuggestions: { other: true, comments: false, strings: true },
       }"
-      :style="{ width: '100%', height: '235px' }"
+      :style="{ width: '100%', height }"
     />
   </div>
 </template>

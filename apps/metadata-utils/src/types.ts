@@ -52,7 +52,8 @@ export type CellValueType =
   | "CHECKBOX"
   | "MULTISELECT"
   | "ENUM"
-  | "ENUM_ARRAY";
+  | "ENUM_ARRAY"
+  | "PARTS";
 
 export type ColumnType = CellValueType | HeadingType;
 export interface IColumn {

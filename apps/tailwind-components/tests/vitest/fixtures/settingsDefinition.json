@@ -1,0 +1,157 @@
+{
+  "root": "Settings",
+  "custom": "Custom",
+  "tables": [
+    {
+      "id": "Settings",
+      "schemaId": "type test",
+      "name": "Settings",
+      "label": "Settings",
+      "tableType": "DATA",
+      "columns": [
+        {
+          "id": "look",
+          "name": "look",
+          "label": "Look",
+          "columnType": "HEADING",
+          "position": 1
+        },
+        {
+          "id": "theme",
+          "name": "theme",
+          "label": "Theme",
+          "columnType": "ENUM",
+          "description": "Colours and fonts of the pages of this database. Leave empty to use the theme of the server.",
+          "heading": "look",
+          "allowedValues": [
+            "light",
+            "dark",
+            "molgenis",
+            "umcg",
+            "aumc",
+            "hdsu",
+            "uncan-connect"
+          ],
+          "position": 2
+        },
+        {
+          "id": "logo",
+          "name": "logo",
+          "label": "Logo",
+          "columnType": "HYPERLINK",
+          "description": "Web address of the logo in the header. Leave empty to use the logo of the server.",
+          "heading": "look",
+          "position": 3
+        },
+        {
+          "id": "logoDark",
+          "name": "logo dark",
+          "label": "Logo for the dark theme",
+          "columnType": "HYPERLINK",
+          "description": "Web address of the logo that replaces Logo when the dark theme is on. Works only when Logo is set too.",
+          "heading": "look",
+          "position": 4
+        },
+        {
+          "id": "navigation",
+          "name": "navigation",
+          "label": "Navigation",
+          "columnType": "HEADING",
+          "position": 5
+        },
+        {
+          "id": "menu",
+          "name": "menu",
+          "label": "Menu",
+          "columnType": "PARTS",
+          "description": "Links in the header, in this order. Leave empty to use the standard menu.",
+          "heading": "navigation",
+          "refTableId": "MenuItems",
+          "refSchemaId": "type test",
+          "position": 6
+        },
+        {
+          "id": "mobileMenu",
+          "name": "mobile menu",
+          "label": "Mobile menu",
+          "columnType": "PARTS",
+          "description": "Shortcuts in a second row on small screens. The row shows only with 3 items or fewer, and without submenus.",
+          "heading": "navigation",
+          "refTableId": "MenuItems",
+          "refSchemaId": "type test",
+          "position": 7
+        }
+      ]
+    },
+    {
+      "id": "MenuItems",
+      "schemaId": "type test",
+      "name": "Menu items",
+      "label": "Menu items",
+      "tableType": "DATA",
+      "columns": [
+        {
+          "id": "label",
+          "name": "label",
+          "label": "Label",
+          "columnType": "STRING",
+          "description": "Text of the link.",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "location",
+          "name": "location",
+          "label": "Location",
+          "columnType": "STRING",
+          "description": "Where the link goes. Leave empty for an item that only opens a submenu.",
+          "position": 2
+        },
+        {
+          "id": "linkType",
+          "name": "link type",
+          "label": "Link type",
+          "columnType": "ENUM",
+          "description": "spaLink is a page in this app, such as /pet%20store/Pet. internalPageLink is another page on this server, without the first slash, such as pet%20store/docs. externalLink is a full web address. Empty means spaLink.",
+          "allowedValues": ["internalPageLink", "spaLink", "externalLink"],
+          "position": 3
+        },
+        {
+          "id": "role",
+          "name": "role",
+          "label": "Role",
+          "columnType": "STRING",
+          "description": "Shows the item only to users with this role.",
+          "position": 4
+        },
+        {
+          "id": "submenu",
+          "name": "submenu",
+          "label": "Submenu",
+          "columnType": "PARTS",
+          "description": "Links that open under this item.",
+          "refTableId": "MenuItems",
+          "refSchemaId": "type test",
+          "position": 5
+        }
+      ]
+    },
+    {
+      "id": "Custom",
+      "schemaId": "type test",
+      "name": "Custom",
+      "label": "Custom",
+      "tableType": "DATA",
+      "columns": [
+        {
+          "id": "helpdeskEmail",
+          "name": "helpdesk email",
+          "label": "helpdesk email",
+          "columnType": "EMAIL",
+          "description": "Shown on the contact page.",
+          "position": 1
+        }
+      ]
+    }
+  ]
+}

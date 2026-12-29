@@ -7,8 +7,13 @@ vi.mock("../../../app/composables/useSchemaSettings", () => ({
   useSchemaSettings: vi.fn(),
 }));
 
+vi.mock("../../../app/composables/useSettingsDocument", () => ({
+  useSettingsDocument: vi.fn(async () => ({})),
+}));
+
 import { useSettings } from "../../../app/composables/useSettings";
 import { useSchemaSettings } from "../../../app/composables/useSchemaSettings";
+import { useSettingsDocument } from "../../../app/composables/useSettingsDocument";
 import { useLogo } from "../../../app/composables/useLogo";
 
 function settingsRef(value: unknown) {
@@ -38,6 +43,23 @@ describe("useLogo", () => {
       dark: "system-logo-dark.svg",
     });
     expect(useSchemaSettings).not.toHaveBeenCalled();
+  });
+
+  it("prefers the logos of the settings document over the schema settings", async () => {
+    vi.mocked(useSettingsDocument).mockResolvedValueOnce({
+      logo: "document-logo.svg",
+    });
+    vi.mocked(useSchemaSettings).mockResolvedValue(
+      settingsRef({
+        logoURL: "schema-logo.svg",
+        logoURLDark: "schema-logo-dark.svg",
+      }) as never
+    );
+
+    expect(await useLogo("test-schema")).toEqual({
+      light: "document-logo.svg",
+      dark: undefined,
+    });
   });
 
   it("returns the schema logos when the schema sets a logo", async () => {

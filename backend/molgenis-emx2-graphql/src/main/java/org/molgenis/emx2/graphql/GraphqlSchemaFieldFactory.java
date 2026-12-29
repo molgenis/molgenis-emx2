@@ -856,6 +856,7 @@ public class GraphqlSchemaFieldFactory {
 
               return Stream.concat(
                       schema.getMetadata().getSettings().entrySet().stream()
+                          .filter(setting -> !setting.getKey().startsWith(SYS_COLUMN_NAME_PREFIX))
                           .filter(
                               setting ->
                                   selectedKeys.isEmpty()
