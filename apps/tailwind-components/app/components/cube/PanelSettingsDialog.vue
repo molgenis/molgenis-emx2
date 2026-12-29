@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import type {
   CubeOrder,
   GridSpec,
@@ -17,6 +17,7 @@ import { defaultLayout } from "../../utils/cube/layout";
 import { layoutSize } from "../../utils/cube/resize";
 import {
   newPanel,
+  newPivot,
   ORDER_LABELS,
   orderChoices,
   panelDimensions,
@@ -74,11 +75,12 @@ const KIND_LABELS: Record<Kind, string> = {
 };
 const VIEW_KEYS = ["chart", "table"] as const;
 const VIEW_LABELS = { chart: "Chart", table: "Table" } as const;
-const HEIGHT_KEYS = ["full", "half", "quarter"] as const;
+const HEIGHT_KEYS = [1, 2, 3, 4] as const;
 const HEIGHT_LABELS: Record<Layout["height"], string> = {
-  full: "Full",
-  half: "Half",
-  quarter: "Quarter",
+  1: "1 row",
+  2: "2 rows",
+  3: "3 rows",
+  4: "4 rows",
 };
 const WIDTH_KEYS = [1, 2, 3] as const;
 const WIDTH_LABELS: Record<Layout["width"], string> = {
@@ -125,13 +127,14 @@ const kinds = Object.entries(KIND_LABELS).map(([value, label]) => ({
 
 const chosenKind = ref<string | undefined>();
 const picks = ref<IDimensionPath[] | null>([]);
+const rowSlots = ref<(IDimensionPath | null)[] | null>([null]);
+const columnPick = ref<IDimensionPath | null | undefined>(null);
 const searchTerm = ref("");
-const height = ref<Layout["height"]>("full");
+const height = ref<Layout["height"]>(4);
 const width = ref<Layout["width"]>(1);
 const positionPick = ref(0);
 const orderPick = ref<CubeOrder | undefined>();
 const viewPick = ref<"chart" | "table" | undefined>();
-const applyButton = useTemplateRef<{ $el: HTMLElement }>("applyButton");
 
 const kind = computed<Kind | undefined>(
   () =>
@@ -164,28 +167,49 @@ const originalPicks = computed<IDimensionPath[] | null>(() => {
   return found ? [found] : null;
 });
 
-const locked = computed(
-  () =>
-    props.panel !== undefined &&
-    picks.value === null &&
-    originalPicks.value === null
+const originalPivot = computed(() => {
+  const own = props.panel;
+  if (own?.kind !== "pivot") return null;
+  const rows = own.rows.map(lookup);
+  const column = own.columns ? lookup(own.columns) : null;
+  if (rows.some((row) => !row) || (own.columns && !column)) return null;
+  return {
+    rows: rows.filter((row) => row !== undefined),
+    column: column ?? null,
+  };
+});
+
+const pivotUntouched = computed(
+  () => rowSlots.value === null && columnPick.value === undefined
 );
+
+const locked = computed(() => {
+  const own = props.panel;
+  if (!own) return false;
+  return own.kind === "pivot"
+    ? pivotUntouched.value && originalPivot.value === null
+    : picks.value === null && originalPicks.value === null;
+});
 
 const effectivePicks = computed(() => picks.value ?? originalPicks.value ?? []);
 
-const maxPicks = computed(() => (kind.value === "pivot" ? 2 : 1));
-const prompt = computed(() => {
-  if (kind.value === "chart") return "Pick a dimension.";
-  if (kind.value === "count") return "Pick the table to count.";
-  return effectivePicks.value.length === 0
-    ? "Pick the row dimension."
-    : "Pick a column dimension, or add the panel with rows only.";
-});
+const slots = computed<(IDimensionPath | null)[]>(
+  () => rowSlots.value ?? originalPivot.value?.rows ?? [null]
+);
+const column = computed(() =>
+  columnPick.value === undefined
+    ? originalPivot.value?.column ?? null
+    : columnPick.value
+);
+const rowPicks = computed(() => slots.value.filter((row) => row !== null));
+const MAX_LEVELS = 3;
 
 function reset() {
   const own = props.panel;
   chosenKind.value = undefined;
   picks.value = own ? null : [];
+  rowSlots.value = own ? null : [null];
+  columnPick.value = own ? undefined : null;
   searchTerm.value = "";
   orderPick.value = undefined;
   viewPick.value = undefined;
@@ -200,6 +224,8 @@ watch(visible, (open) => open && reset(), { immediate: true });
 watch(chosenKind, (next) => {
   if (props.panel) return;
   picks.value = [];
+  rowSlots.value = [null];
+  columnPick.value = null;
   if (isKind(next)) {
     const layout = defaultLayout(next);
     height.value = layout.height;
@@ -207,7 +233,7 @@ watch(chosenKind, (next) => {
   }
 });
 
-watch(picks, () => {
+watch([picks, rowSlots, columnPick], () => {
   orderPick.value = undefined;
   viewPick.value = undefined;
 });
@@ -222,6 +248,15 @@ const shown = computed(() =>
 const base = computed<ICubePanel | null>(() => {
   const own = props.panel;
   if (locked.value) return own ?? null;
+  const layout = { height: height.value, width: width.value };
+  if (kind.value === "pivot") {
+    if (own && pivotUntouched.value) return own;
+    const rows = rowPicks.value.map(({ path }) => ({ path }));
+    const columns = column.value ? { path: column.value.path } : undefined;
+    return rows.length
+      ? newPivot(props.panelId, rows, columns, layout, resolve)
+      : null;
+  }
   if (own && picks.value === null) return own;
   const chosen = kind.value;
   if (!chosen || effectivePicks.value.length === 0) return null;
@@ -229,7 +264,7 @@ const base = computed<ICubePanel | null>(() => {
     props.panelId,
     chosen,
     effectivePicks.value.map(({ path }) => ({ path })),
-    { height: height.value, width: width.value },
+    layout,
     resolve
   );
 });
@@ -354,12 +389,26 @@ const previewTitle = computed(() =>
   props.panel ? "Panel settings" : "Add panel"
 );
 
-async function pick(option: IDimensionPath | null | undefined) {
+function setRow(index: number, option: IDimensionPath | null | undefined) {
   if (!option) return;
-  picks.value = [...effectivePicks.value, option];
-  if (picks.value.length < maxPicks.value) return;
-  await nextTick();
-  applyButton.value?.$el.focus();
+  rowSlots.value = slots.value.map((row, i) => (i === index ? option : row));
+}
+
+function addRow() {
+  rowSlots.value = [...slots.value, null];
+}
+
+function removeRow(index: number) {
+  rowSlots.value = slots.value.filter((_, i) => i !== index);
+}
+
+function setColumn(option: IDimensionPath | null | undefined) {
+  if (option) columnPick.value = option;
+}
+
+function optionsExcept(held: (IDimensionPath | null)[]) {
+  const taken = held.filter((entry) => entry !== null).map((e) => e.value);
+  return shown.value.filter((entry) => !taken.includes(entry.value));
 }
 
 function choose(option: IDimensionPath | null | undefined) {
@@ -371,10 +420,6 @@ const onSetting = (setting: ISetting, event: Event) => {
     setting.set(event.target.value);
   }
 };
-
-function clearFrom(index: number) {
-  picks.value = effectivePicks.value.slice(0, index);
-}
 
 function apply() {
   if (!draft.value) return;
@@ -462,56 +507,85 @@ function remove() {
             <p v-else role="status">Loading</p>
           </template>
           <template v-else>
-            <ul v-if="effectivePicks.length" class="list-none m-0 p-0 mb-2">
-              <li
-                v-for="(picked, index) in effectivePicks"
-                :key="picked.value"
-                class="flex items-center gap-2"
-              >
-                <span v-if="kind === 'pivot'">{{
-                  index ? "Columns" : "Rows"
-                }}</span>
-                <span class="font-bold">{{ picked.label }}</span>
+            <div v-if="error" role="alert">
+              <Message id="cube-panel-root-error" invalid>{{ error }}</Message>
+              <Button
+                type="text"
+                size="small"
+                label="Try again"
+                @click="emit('retry')"
+              />
+            </div>
+            <TextNoResultsMessage
+              v-else-if="paths && paths.length === 0"
+              label="No dimensions to pick here. You may not be allowed to see counts for this table."
+            />
+            <p v-else-if="!paths" role="status">Loading</p>
+            <div v-else class="flex flex-col gap-4">
+              <div v-for="(row, index) in slots" :key="index">
+                <label :for="`cube-panel-row-${index}`" class="block mb-1"
+                  >Row level {{ index + 1 }}</label
+                >
+                <div class="flex items-center gap-2">
+                  <InputListbox
+                    :id="`cube-panel-row-${index}`"
+                    v-model:search="searchTerm"
+                    placeholder="Pick a row dimension"
+                    enableSearch
+                    :options="
+                      optionsExcept([
+                        ...slots.filter((_, i) => i !== index),
+                        column,
+                      ])
+                    "
+                    :modelValue="row"
+                    @update:modelValue="setRow(index, $event)"
+                  />
+                  <Button
+                    v-if="slots.length > 1"
+                    type="text"
+                    size="small"
+                    icon="cross"
+                    iconOnly
+                    :label="`Remove row level ${index + 1}`"
+                    @click="removeRow(index)"
+                  />
+                </div>
+              </div>
+              <div v-if="slots.length < MAX_LEVELS">
                 <Button
                   type="text"
                   size="small"
-                  label="Change"
-                  @click="clearFrom(index)"
-                />
-              </li>
-            </ul>
-
-            <template v-if="effectivePicks.length < maxPicks">
-              <label for="cube-panel-dimension" class="block mb-2">{{
-                prompt
-              }}</label>
-              <div v-if="error" role="alert">
-                <Message id="cube-panel-root-error" invalid>{{
-                  error
-                }}</Message>
-                <Button
-                  type="text"
-                  size="small"
-                  label="Try again"
-                  @click="emit('retry')"
+                  icon="plus"
+                  label="Add row level"
+                  :disabled="slots.some((row) => row === null)"
+                  @click="addRow"
                 />
               </div>
-              <TextNoResultsMessage
-                v-else-if="paths && paths.length === 0"
-                label="No dimensions to pick here. You may not be allowed to see counts for this table."
-              />
-              <InputListbox
-                v-else-if="paths"
-                id="cube-panel-dimension"
-                v-model:search="searchTerm"
-                placeholder="Pick a dimension"
-                enableSearch
-                :options="shown"
-                :modelValue="null"
-                @update:modelValue="pick"
-              />
-              <p v-else role="status">Loading</p>
-            </template>
+              <div>
+                <label for="cube-panel-column" class="block mb-1"
+                  >Column dimension</label
+                >
+                <div class="flex items-center gap-2">
+                  <InputListbox
+                    id="cube-panel-column"
+                    v-model:search="searchTerm"
+                    placeholder="No column dimension"
+                    enableSearch
+                    :options="optionsExcept(slots)"
+                    :modelValue="column"
+                    @update:modelValue="setColumn"
+                  />
+                  <Button
+                    v-if="column"
+                    type="text"
+                    size="small"
+                    label="Clear column"
+                    @click="columnPick = null"
+                  />
+                </div>
+              </div>
+            </div>
           </template>
         </section>
 
@@ -569,7 +643,6 @@ function remove() {
               :filter="previewFilter"
               :query="query"
               :resolve="resolve"
-              :paths="paths ?? []"
               @log="queryLog = $event"
             />
           </div>
@@ -586,7 +659,6 @@ function remove() {
         <div class="ml-auto flex gap-4">
           <Button type="secondary" label="Cancel" @click="visible = false" />
           <Button
-            ref="applyButton"
             :label="panel ? 'Apply' : 'Add panel'"
             :disabled="draft === null"
             @click="apply"

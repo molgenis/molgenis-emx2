@@ -9,7 +9,7 @@ type QueryFn = (query: string, signal: AbortSignal) => Promise<unknown>;
 const panel = (path: string[]): CountPanel => ({
   id: "p1",
   kind: "count",
-  layout: { height: "half", width: 1 },
+  layout: { height: 2, width: 1 },
   path,
 });
 
@@ -63,6 +63,16 @@ describe("CubeCountPanel", () => {
     expect(wrapper.get("section").attributes("aria-label")).toBe(
       "Subpopulations"
     );
+  });
+
+  it("has no logo in the background", async () => {
+    const wrapper = mountTile(
+      vi.fn<QueryFn>(async () => ({
+        Collections_cube: [{ subpopulations: { _count: 64 } }],
+      }))
+    );
+    await settle();
+    expect(wrapper.find("[data-watermark]").exists()).toBe(false);
   });
 
   it("lets a long title wrap onto more lines instead of cutting it", async () => {

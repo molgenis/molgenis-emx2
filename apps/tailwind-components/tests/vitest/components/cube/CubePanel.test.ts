@@ -13,7 +13,7 @@ type QueryFn = (query: string, signal: AbortSignal) => Promise<unknown>;
 const chartPanel = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   id: "p1",
   kind: "chart",
-  layout: { height: "full", width: 1 },
+  layout: { height: 4, width: 1 },
   dimension: dimension("status"),
   view: "chart",
   drill: [],
@@ -186,6 +186,29 @@ describe("bar labels", () => {
 });
 
 describe("total and title", () => {
+  it("puts the logo behind the chart, and behind the table view, but not in the footer", async () => {
+    const wrapper = mountPanel(statusCube().query);
+    await flushPromises();
+    const mark = wrapper.get("[data-watermark]");
+    expect(mark.attributes("aria-hidden")).toBe("true");
+    expect(mark.attributes("alt")).toBe("");
+    expect(mark.classes()).toContain("pointer-events-none");
+    expect(mark.classes()).toContain("absolute");
+    expect(mark.classes()).toContain("w-24");
+    expect(
+      mark.classes().filter((name) => /^w-\d+\/\d+$|max-w/.test(name))
+    ).toEqual([]);
+    expect(wrapper.get(".chart").find("[data-watermark]").exists()).toBe(true);
+    await wrapper.setProps({ panel: chartPanel({ view: "table" }) });
+    await flushPromises();
+    expect(wrapper.findAll("[data-watermark]")).toHaveLength(1);
+    expect(
+      wrapper
+        .get("[data-watermark]")
+        .element.nextElementSibling?.getAttribute("role")
+    ).toBe("region");
+  });
+
   it("shows the root total below the title, in either view", async () => {
     const wrapper = mountPanel(statusCube().query);
     await flushPromises();
@@ -548,6 +571,61 @@ describe("selection", () => {
     others.forEach(([, fill]) => expect(fill).toMatch(/^#[0-9a-f]{6}66$/i));
     expect(new Set(others.map(([, fill]) => fill)).size).toBe(others.length);
     expect(wrapper.text()).not.toContain("Selected:");
+  });
+
+  it("outlines each selected slice with a path drawn after all slices, and no unselected one", async () => {
+    const wrapper = mountPanel(statusCube().query, {
+      panel: chartPanel({ selected: ["Status 2", "Status 1"] }),
+    });
+    await flushPromises();
+    const outlines = wrapper.findAll("path.pie-outline");
+    expect(outlines.map((o) => o.attributes("data-group")).sort()).toEqual([
+      "Status 1",
+      "Status 2",
+    ]);
+    outlines.forEach((outline) => {
+      expect(outline.attributes("fill")).toBe("none");
+      expect(Number(outline.attributes("stroke-width"))).toBeGreaterThanOrEqual(
+        2
+      );
+      expect(outline.attributes("pointer-events")).toBe("none");
+    });
+    const all = [...wrapper.element.querySelectorAll("path")];
+    const lastSlice = Math.max(
+      ...all.map((p, i) => (p.classList.contains("pie-segments") ? i : -1))
+    );
+    outlines.forEach((outline) =>
+      expect(all.indexOf(outline.element as SVGPathElement)).toBeGreaterThan(
+        lastSlice
+      )
+    );
+  });
+
+  it("draws no outline on a pie without a selection", async () => {
+    const wrapper = mountPanel(statusCube().query);
+    await flushPromises();
+    expect(wrapper.findAll("path.pie-outline")).toHaveLength(0);
+  });
+
+  it("outlines the selected bar and no other", async () => {
+    const wrapper = mountPanel(
+      countriesCube().query,
+      { panel: { ...countriesPanel(), selected: ["Land 2"] } },
+      "countries"
+    );
+    await flushPromises();
+    const strokes = Object.fromEntries(
+      wrapper.findAll("g.rect-group").map((g) => {
+        const rect = g.find("rect");
+        return [
+          g.attributes("data-x")?.replace(/ \(\d+\)$/, ""),
+          [rect.attributes("stroke"), rect.attributes("stroke-width")],
+        ];
+      })
+    );
+    expect(strokes["Land 2"]![0]).toBe("var(--chart-text)");
+    expect(Number(strokes["Land 2"]![1])).toBeGreaterThanOrEqual(2);
+    expect(strokes["Land 1"]).toEqual([undefined, undefined]);
   });
 
   it("lets a long title wrap onto more lines instead of cutting it", async () => {

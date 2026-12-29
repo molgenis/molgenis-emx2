@@ -27,27 +27,39 @@ export function newPanel(
   const [first, second] = dimensions;
   if (!first) throw new Error("A panel needs a dimension");
   if (kind === "count") return { id, layout, kind, path: first.path };
-  const order = defaultOrder(resolve(first));
-  return kind === "chart"
-    ? {
-        id,
-        layout,
-        kind,
-        dimension: first,
-        view: "chart",
-        drill: [],
-        order,
-        selected: [],
-      }
-    : {
-        id,
-        layout,
-        kind,
-        rows: [first],
-        ...(second ? { columns: second } : {}),
-        order,
-        selected: { rows: [], columns: [] },
-      };
+  if (kind === "pivot") {
+    return newPivot(id, [first], second, layout, resolve);
+  }
+  return {
+    id,
+    layout,
+    kind,
+    dimension: first,
+    view: "chart",
+    drill: [],
+    order: defaultOrder(resolve(first)),
+    selected: [],
+  };
+}
+
+export function newPivot(
+  id: string,
+  rows: ICubeDimension[],
+  columns: ICubeDimension | undefined,
+  layout: ICubeLayout,
+  resolve: ResolveDimension
+): ICubePanel {
+  const [first, ...rest] = rows;
+  if (!first) throw new Error("A pivot table needs a row dimension");
+  return {
+    id,
+    layout,
+    kind: "pivot",
+    rows: [first, ...rest],
+    ...(columns ? { columns } : {}),
+    order: defaultOrder(resolve(first)),
+    selected: { rows: [], columns: [] },
+  };
 }
 
 export const OFFERED_ORDERS: CubeOrder[] = ["count", "ontology", "label"];

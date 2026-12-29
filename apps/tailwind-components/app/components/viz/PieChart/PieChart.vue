@@ -28,6 +28,7 @@ interface ArcItemData {
 
 interface IPieChart extends PieCharts {
   labelGap?: number;
+  outlinedKeys?: string[];
 }
 
 const props = withDefaults(defineProps<IPieChart>(), {
@@ -45,6 +46,7 @@ const props = withDefaults(defineProps<IPieChart>(), {
   legendPosition: "top",
   legendHoverEventsAreEnabled: false,
   labelGap: 0,
+  outlinedKeys: () => [],
 });
 
 const emits = defineEmits(["slice-clicked"]);
@@ -53,6 +55,12 @@ const container = useTemplateRef("container");
 const parentElem = computed<HTMLElement>(() => {
   return container.value?.parentNode as HTMLElement;
 });
+
+const outlinedSlices = computed(() =>
+  (chartData.value ?? []).filter((slice: { data: PieDataEntry }) =>
+    (props.outlinedKeys ?? []).includes(slice.data[0])
+  )
+);
 
 const svg = ref(); // defined by d3.select
 const chartArea = ref(); // defined by d3.select
@@ -330,6 +338,17 @@ watch(
               }}
             </text>
           </g>
+          <path
+            v-for="row in outlinedSlices"
+            :key="`outline-${row.data[0]}`"
+            :d="(arcGenerator(row) as string)"
+            :data-group="row.data[0]"
+            class="pie-outline stroke-chart-text"
+            fill="none"
+            stroke-width="3"
+            stroke-linejoin="round"
+            pointer-events="none"
+          />
         </g>
       </svg>
     </div>

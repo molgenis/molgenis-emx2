@@ -16,7 +16,7 @@ type Groups = [string, number][];
 const pivotPanel = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   id: "p1",
   kind: "pivot",
-  layout: { height: "full", width: 2 },
+  layout: { height: 4, width: 2 },
   rows: [dimension("design")],
   columns: dimension("countries"),
   order: "count",
@@ -146,31 +146,6 @@ const headName = (th: {
 
 const mounted: VueWrapper[] = [];
 
-async function pickLevel(
-  wrapper: VueWrapper,
-  opener: string,
-  label: string,
-  typed: string
-) {
-  await button(wrapper, opener).trigger("click");
-  await flushPromises();
-  await vi.waitFor(() =>
-    expect(
-      document.body.querySelector('input[id$="-pick-options-search"]')
-    ).not.toBeNull()
-  );
-  const search = document.body.querySelector<HTMLInputElement>(
-    'input[id$="-pick-options-search"]'
-  )!;
-  search.value = typed;
-  search.dispatchEvent(new Event("input", { bubbles: true }));
-  await flushPromises();
-  [...document.body.querySelectorAll('li[role="option"]')]
-    .find((entry) => entry.querySelector("span")?.textContent === label)!
-    .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  await flushPromises();
-}
-
 function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
   const wrapper = mount(CubePivotPanel, {
     props: {
@@ -178,7 +153,6 @@ function mountPanel(query: QueryFn, props: Record<string, unknown> = {}) {
       panel: pivotPanel(),
       query,
       resolve,
-      paths,
       ...props,
     },
     attachTo: document.body,
@@ -572,17 +546,30 @@ describe("row levels", () => {
     expect(wrapper.emitted("update:panel")).toBeUndefined();
   });
 
-  it("names each level in the header, and adds one from the picker", async () => {
-    const { wrapper } = await mountSample({ rows: [dimension("design")] });
-    await pickLevel(
-      wrapper,
-      "Add row level",
-      "Subpopulations › Status",
-      "subpop"
+  it("names each level and the column in the headers, with no control to change them", async () => {
+    const { wrapper } = await mountSample({
+      rows: [dimension("design"), dimension("status")],
+    });
+    const heads = wrapper.findAll("thead th").map((th) => th.text());
+    expect(heads).toEqual(expect.arrayContaining(["design", "status"]));
+    expect(
+      wrapper
+        .findAll("thead button")
+        .map((control) => control.attributes("aria-label") ?? control.text())
+        .filter((name) => /^(Change|Remove|Add) /.test(name))
+    ).toEqual([]);
+  });
+
+  it("puts the logo behind the table, outside the scrolling region", async () => {
+    const { wrapper } = await mountSample();
+    const mark = wrapper.get("[data-watermark]");
+    expect(mark.attributes("aria-hidden")).toBe("true");
+    expect(mark.attributes("alt")).toBe("");
+    expect(mark.classes()).toContain("pointer-events-none");
+    expect(mark.classes()).toContain("absolute");
+    expect(wrapper.get("[role=region]").find("[data-watermark]").exists()).toBe(
+      false
     );
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [pivotPanel({ rows: levels, columns: undefined })],
-    ]);
   });
 
   it("titles the panel with the count of the root table grouped by its levels and column", async () => {
@@ -613,231 +600,6 @@ describe("row levels", () => {
   };
   const later = () => new Promise((done) => setTimeout(done, 60));
 
-  it("moves focus to the pencil of the neighbouring level after a removal, with the page's async update", async () => {
-    const wrapper = lagging([
-      dimension("design"),
-      dimension("status"),
-      dimension("countries"),
-    ]);
-    await flushPromises();
-    await button(wrapper, "Remove design").trigger("click");
-    await later();
-    await flushPromises();
-    expect(document.activeElement).toBe(
-      button(wrapper, "Change status").element
-    );
-    button(wrapper, "Change status").element.blur();
-    await button(wrapper, "Remove countries").trigger("click");
-    await later();
-    await flushPromises();
-    expect(document.activeElement).toBe(
-      button(wrapper, "Change status").element
-    );
-    expect(
-      wrapper.findAll("button").some((b) => b.text().startsWith("Remove "))
-    ).toBe(false);
-  });
-
-  it("changes a level, keeps the levels below it, and focuses its pencil", async () => {
-    const wrapper = lagging([
-      dimension("design"),
-      dimension("status"),
-      dimension("countries"),
-    ]);
-    await flushPromises();
-    await pickLevel(
-      wrapper,
-      "Change status",
-      "Subpopulations › Status",
-      "subpop"
-    );
-    await later();
-    await flushPromises();
-    expect(wrapper.emitted("update:panel")![0]).toEqual([
-      pivotPanel({
-        rows: [
-          dimension("design"),
-          dimension("subpopulations", "status"),
-          dimension("countries"),
-        ],
-        columns: undefined,
-      }),
-    ]);
-    expect(document.activeElement).toBe(
-      button(wrapper, "Change subpopulations › status").element
-    );
-  });
-
-  it("refuses a change to a dimension another level already holds", async () => {
-    const { wrapper } = await mountSample();
-    await pickLevel(
-      wrapper,
-      "Change design",
-      "Subpopulations › Status",
-      "subpop"
-    );
-    expect(wrapper.emitted("update:panel")).toBeUndefined();
-    expect(wrapper.text()).toContain("already a row level");
-  });
-
-  it("keeps the row levels as rows when the column dimension goes, with the page's async update", async () => {
-    const wrapper = lagging([dimension("design"), dimension("status")], {
-      columns: dimension("countries"),
-    });
-    await flushPromises();
-    await button(wrapper, "Remove countries").trigger("click");
-    await later();
-    await flushPromises();
-    const top = wrapper.findAll("thead tr")[0]!;
-    const bottom = wrapper.findAll("thead tr")[1]!.findAll("th").map(headName);
-    expect(top.text()).toContain("Add column");
-    expect(top.text()).not.toContain("status");
-    expect(bottom.slice(0, 3)).toEqual(["design", "status", "Count"]);
-    expect(wrapper.findAll("tbody tr")[0]!.findAll("th")).not.toHaveLength(0);
-  });
-
-  it("clears the row selections when level 0 changes, and keeps them when another level does", async () => {
-    const wrapper = lagging([dimension("design"), dimension("status")], {
-      columns: undefined,
-      selected: { rows: ["Cohort"], columns: [] },
-    });
-    await flushPromises();
-    await pickLevel(wrapper, "Change design", "Countries", "countries");
-    await later();
-    await flushPromises();
-    await pickLevel(wrapper, "Change status", "Design", "design");
-    const [first, second] = wrapper.emitted("update:panel")!;
-    expect((first![0] as PivotPanel).selected.rows).toEqual([]);
-    expect((second![0] as PivotPanel).rows).toHaveLength(2);
-  });
-
-  it("lets a level be changed to its own path without a refusal", async () => {
-    const { wrapper } = await mountSample();
-    await pickLevel(wrapper, "Change design", "Design", "design");
-    expect(wrapper.emitted("update:panel")).toHaveLength(1);
-    expect(wrapper.text()).not.toContain("already a row level");
-  });
-
-  it("announces a refusal in a status region", async () => {
-    const { wrapper } = await mountSample();
-    expect(wrapper.find('[role="status"]').exists()).toBe(true);
-    await pickLevel(
-      wrapper,
-      "Change design",
-      "Subpopulations › Status",
-      "subpop"
-    );
-    expect(wrapper.find('[role="status"]').text()).toContain(
-      "already a row level"
-    );
-  });
-
-  it("ignores a second header action while the first one reloads the table", async () => {
-    let slow = false;
-    const wrapper: VueWrapper = mountPanel(
-      (text, signal) =>
-        slow
-          ? new Promise((done) => setTimeout(done, 150)).then(() =>
-              sampleQuery(text)
-            )
-          : sampleQuery(text),
-      {
-        panel: pivotPanel({
-          rows: [
-            dimension("design"),
-            dimension("status"),
-            dimension("countries"),
-          ],
-          columns: undefined,
-        }),
-        "onUpdate:panel": async (panel: PivotPanel) => {
-          slow = true;
-          await wrapper.setProps({ panel });
-        },
-      }
-    );
-    await flushPromises();
-    await button(wrapper, "Remove design").trigger("click");
-    await new Promise((done) => setTimeout(done, 30));
-    expect(
-      button(wrapper, "Remove status").attributes("disabled")
-    ).toBeDefined();
-    await button(wrapper, "Remove status").trigger("click");
-    await new Promise((done) => setTimeout(done, 250));
-    expect(wrapper.emitted("update:panel")).toHaveLength(1);
-  });
-
-  it("changes, adds and removes the column dimension from its header", async () => {
-    const wrapper = mountPanel(sampleQuery, {
-      panel: pivotPanel({
-        rows: [dimension("design")],
-        columns: dimension("countries"),
-        selected: { rows: [], columns: ["Germany"] },
-      }),
-    });
-    await flushPromises();
-    await pickLevel(wrapper, "Change countries", "Status", "status");
-    await button(wrapper, "Remove countries").trigger("click");
-    const bare = mountPanel(sampleQuery, {
-      panel: pivotPanel({ rows: [dimension("design")], columns: undefined }),
-    });
-    await flushPromises();
-    await pickLevel(bare, "Add column", "Countries", "countries");
-    const base: Pick<PivotPanel, "rows" | "order"> = {
-      rows: [dimension("design")],
-      order: "count",
-    };
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [
-        pivotPanel({
-          ...base,
-          columns: dimension("status"),
-          selected: { rows: [], columns: [] },
-        }),
-      ],
-      [
-        pivotPanel({
-          ...base,
-          columns: undefined,
-          selected: { rows: [], columns: [] },
-        }),
-      ],
-    ]);
-    expect(bare.emitted("update:panel")).toEqual([
-      [pivotPanel({ ...base, columns: dimension("countries") })],
-    ]);
-  });
-
-  it("keeps the table aligned while a removed level reloads", async () => {
-    let held = false;
-    const query: QueryFn = (text) =>
-      held ? new Promise(() => {}) : sampleQuery(text);
-    const wrapper = mountPanel(query, {
-      panel: pivotPanel({ rows: levels, columns: undefined }),
-    });
-    await flushPromises();
-    held = true;
-    await wrapper.setProps({
-      panel: pivotPanel({ rows: [levels[0]!], columns: undefined }),
-    });
-    await flushPromises();
-    const heads = wrapper
-      .findAll("thead tr:last-child th")
-      .filter((th) => th.attributes("aria-labelledby"))
-      .map(
-        (th) =>
-          document.getElementById(th.attributes("aria-labelledby")!)!
-            .textContent
-      );
-    const colspans = wrapper
-      .findAll("tbody th[colspan]")
-      .map((th) => Number(th.attributes("colspan")));
-    expect(heads).toEqual(["design", "subpopulations › status"]);
-    expect(colspans.length).toBeGreaterThan(0);
-    expect(Math.min(...colspans)).toBeGreaterThanOrEqual(1);
-    expect(Math.max(...colspans)).toBeLessThanOrEqual(2);
-  });
-
   it("shows a grand total row when there is no column dimension, spanning the level columns", async () => {
     const { wrapper } = await mountSample();
     const total = wrapper.findAll("tbody tr").at(-1)!;
@@ -848,45 +610,6 @@ describe("row levels", () => {
     expect(
       wrapper.findAll("thead th").filter((th) => th.text() === "Total")
     ).toHaveLength(0);
-  });
-
-  it("focuses the pencil of an added level, with the page's async update", async () => {
-    const wrapper = lagging([dimension("design")]);
-    await flushPromises();
-    await pickLevel(
-      wrapper,
-      "Add row level",
-      "Subpopulations › Status",
-      "subpop"
-    );
-    await later();
-    await flushPromises();
-    expect(document.activeElement).toBe(
-      button(wrapper, "Change subpopulations › status").element
-    );
-  });
-
-  it("removes a level from its header, and keeps the last one", async () => {
-    const { wrapper } = await mountSample({
-      selected: { rows: ["Cohort"], columns: [] },
-    });
-    await button(wrapper, "Remove design").trigger("click");
-    expect(wrapper.emitted("update:panel")).toEqual([
-      [
-        pivotPanel({
-          rows: [levels[1]!],
-          columns: undefined,
-          selected: { rows: [], columns: [] },
-        }),
-      ],
-    ]);
-    await wrapper.setProps({
-      panel: pivotPanel({ rows: [levels[0]!], columns: undefined }),
-    });
-    await flushPromises();
-    expect(
-      wrapper.findAll("button").some((b) => b.text().startsWith("Remove "))
-    ).toBe(false);
   });
 
   const under = (wrapper: VueWrapper, parent: string) => {
@@ -992,13 +715,6 @@ describe("row levels", () => {
     const lacking = all - valued;
     expect(lacking).toBeGreaterThan(0);
     expect(none?.findAll("td").at(-1)?.text()).toBe(String(lacking));
-  });
-
-  it("refuses a level that is already a row level, with a message", async () => {
-    const { wrapper } = await mountSample();
-    await pickLevel(wrapper, "Add row level", "Design", "design");
-    expect(wrapper.emitted("update:panel")).toBeUndefined();
-    expect(wrapper.text()).toContain("already a row level");
   });
 
   it("opens every row again when a level is added or removed", async () => {

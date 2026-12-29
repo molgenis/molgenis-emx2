@@ -1,9 +1,9 @@
 import type { ICubeLayout, ICubePanel } from "../../../types/cube";
 
 const DEFAULT_LAYOUT: Record<ICubePanel["kind"], ICubeLayout> = {
-  chart: { height: "full", width: 1 },
-  pivot: { height: "full", width: 2 },
-  count: { height: "quarter", width: 1 },
+  chart: { height: 4, width: 1 },
+  pivot: { height: 4, width: 2 },
+  count: { height: 1, width: 1 },
 };
 
 export const defaultLayout = (kind: ICubePanel["kind"]): ICubeLayout => ({
@@ -14,9 +14,10 @@ export const isLayout = (value: unknown): value is ICubeLayout =>
   typeof value === "object" &&
   value !== null &&
   "height" in value &&
-  (value.height === "full" ||
-    value.height === "half" ||
-    value.height === "quarter") &&
+  (value.height === 1 ||
+    value.height === 2 ||
+    value.height === 3 ||
+    value.height === 4) &&
   "width" in value &&
   (value.width === 1 || value.width === 2 || value.width === 3);
 

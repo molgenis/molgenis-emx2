@@ -9,7 +9,7 @@ const panels: ICubePanel[] = [
   {
     id: "p1",
     kind: "chart",
-    layout: { height: "full", width: 1 },
+    layout: { height: 4, width: 1 },
     dimension: { path: ["status"] },
     view: "chart",
     drill: [],
@@ -19,7 +19,7 @@ const panels: ICubePanel[] = [
   {
     id: "p2",
     kind: "pivot",
-    layout: { height: "full", width: 2 },
+    layout: { height: 4, width: 2 },
     rows: [{ path: ["design"] }],
     columns: { path: ["countries"] },
     order: "count",
@@ -28,13 +28,13 @@ const panels: ICubePanel[] = [
   {
     id: "p3",
     kind: "count",
-    layout: { height: "half", width: 1 },
+    layout: { height: 2, width: 1 },
     path: ["subpopulations"],
   },
   {
     id: "p4",
     kind: "count",
-    layout: { height: "half", width: 2 },
+    layout: { height: 2, width: 2 },
     path: [],
   },
 ];
@@ -78,8 +78,8 @@ describe("the cube page state in the URL", () => {
 
   it("keeps the size and the order of the panels through the URL", () => {
     const resized: ICubePanel[] = [
-      { ...panels[1]!, layout: { height: "half", width: 3 } },
-      { ...panels[0]!, layout: { height: "half", width: 1 } },
+      { ...panels[1]!, layout: { height: 2, width: 3 } },
+      { ...panels[0]!, layout: { height: 2, width: 1 } },
     ];
     expect(
       decodeState(
@@ -96,8 +96,8 @@ describe("the cube page state in the URL", () => {
         panels: JSON.stringify([chart, { ...pivot, layout: { width: 9 } }]),
       }).panels.map((panel) => panel.layout)
     ).toEqual([
-      { height: "full", width: 1 },
-      { height: "full", width: 2 },
+      { height: 4, width: 1 },
+      { height: 4, width: 2 },
     ]);
   });
 

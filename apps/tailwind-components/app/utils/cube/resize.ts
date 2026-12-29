@@ -1,12 +1,7 @@
 import type { GridSpec, ICubeLayout } from "../../../types/cube";
 
 const WIDTHS: ICubeLayout["width"][] = [1, 2, 3];
-const ROWS: Record<ICubeLayout["height"], number> = {
-  quarter: 1,
-  half: 2,
-  full: 4,
-};
-const HEIGHTS: ICubeLayout["height"][] = ["quarter", "half", "full"];
+const HEIGHTS: ICubeLayout["height"][] = [1, 2, 3, 4];
 
 const span = (cells: number, size: number, gap: number) =>
   cells * size + (cells - 1) * gap;
@@ -15,7 +10,7 @@ export function layoutSize(layout: ICubeLayout, grid: GridSpec) {
   const columns = Math.min(layout.width, grid.columns);
   return {
     width: span(columns, grid.columnWidth, grid.gap),
-    height: span(ROWS[layout.height], grid.rowHeight, grid.gap),
+    height: span(layout.height, grid.rowHeight, grid.gap),
   };
 }
 
@@ -44,7 +39,7 @@ export function snapLayout(
       span(width, grid.columnWidth, grid.gap)
     ),
     height: nearest(HEIGHTS, from.height + dy, (height) =>
-      span(ROWS[height], grid.rowHeight, grid.gap)
+      span(height, grid.rowHeight, grid.gap)
     ),
   };
 }

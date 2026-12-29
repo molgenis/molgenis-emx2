@@ -52,7 +52,7 @@ type DialogState = { open: false } | { open: true; panelId: string | null };
 const DRAG_TYPE = "application/x-cube-panel";
 
 const BOX_CLASSES = {
-  height: { full: "row-span-4", half: "row-span-2", quarter: "" },
+  height: { 1: "", 2: "row-span-2", 3: "row-span-3", 4: "row-span-4" },
   width: { 1: "", 2: "md:col-span-2", 3: "md:col-span-2 lg:col-span-3" },
 };
 
@@ -637,38 +637,13 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
     <DefineActions v-slot="{ panel }">
       <span
         draggable="true"
-        data-move-handle
-        role="img"
-        aria-label="Move panel"
-        title="Move panel"
-        class="group relative inline-flex cursor-grab items-center justify-center p-2 active:cursor-grabbing"
+        title="Drag to move"
+        class="cursor-grab p-1"
+        aria-hidden="true"
         @dragstart="startDrag(panel.id, $event)"
         @dragend="dragging = null"
       >
-        <img
-          src="../../assets/img/molgenis-logo-blue-small.svg"
-          alt=""
-          draggable="false"
-          class="h-4 w-auto opacity-40 grayscale group-hover:opacity-100 group-hover:grayscale-0"
-        />
-        <span
-          data-move-arrows
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 text-[7px] leading-none text-link opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-        >
-          <span data-arrow class="absolute left-1/2 top-0 -translate-x-1/2"
-            >▲</span
-          >
-          <span data-arrow class="absolute bottom-0 left-1/2 -translate-x-1/2"
-            >▼</span
-          >
-          <span data-arrow class="absolute left-0 top-1/2 -translate-y-1/2"
-            >◀</span
-          >
-          <span data-arrow class="absolute right-0 top-1/2 -translate-y-1/2"
-            >▶</span
-          >
-        </span>
+        <BaseIcon name="drag" :width="16" />
       </span>
       <button
         type="button"
@@ -759,7 +734,6 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
             :filter="filters[panel.id]"
             :query="query"
             :resolve="resolve"
-            :paths="rootPaths ?? []"
             @update:panel="replace"
             @labels="(part, found) => setLabels(panel.id, part, found)"
           >

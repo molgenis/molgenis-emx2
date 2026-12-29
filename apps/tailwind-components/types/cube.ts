@@ -21,7 +21,7 @@ export interface GridSpec {
 export type CubeOrder = "count" | "ontology" | "label";
 
 export interface ICubeLayout {
-  height: "full" | "half" | "quarter";
+  height: 1 | 2 | 3 | 4;
   width: 1 | 2 | 3;
 }
 

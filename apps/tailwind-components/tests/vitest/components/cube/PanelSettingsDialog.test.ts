@@ -19,7 +19,7 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   drill: [],
   order: "count",
   selected: ["Active"],
-  layout: { height: "full", width: 1 },
+  layout: { height: 4, width: 1 },
   ...over,
 });
 
@@ -30,7 +30,7 @@ const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   columns: { path: ["countries"] },
   order: "count",
   selected: { rows: [], columns: [] },
-  layout: { height: "full", width: 2 },
+  layout: { height: 4, width: 2 },
   ...over,
 });
 
@@ -90,34 +90,39 @@ const choose = async (label: string) => {
   await flushPromises();
 };
 
-const optionsOf = () => [
-  ...dialog().querySelectorAll<HTMLElement>(
-    "#listbox-cube-panel-dimension-options li"
-  ),
+const optionsOf = (id = "cube-panel-dimension") => [
+  ...dialog().querySelectorAll<HTMLElement>(`#listbox-${id}-options li`),
 ];
 
-const search = async (text: string) => {
+const search = async (text: string, id = "cube-panel-dimension") => {
   const input = dialog().querySelector<HTMLInputElement>(
-    "#listbox-cube-panel-dimension-options-search"
+    `#listbox-${id}-options-search`
   )!;
   input.value = text;
   input.dispatchEvent(new Event("input", { bubbles: true }));
   await flushPromises();
 };
 
-const openDimensions = async () => {
-  dialog().querySelector<HTMLElement>("#cube-panel-dimension")!.click();
+const openDimensions = async (id = "cube-panel-dimension") => {
+  dialog().querySelector<HTMLElement>(`#${id}`)!.click();
   await flushPromises();
 };
 
-const pick = async (label: string, typed = label) => {
-  await openDimensions();
-  await search(typed);
-  optionsOf()
+const pick = async (
+  label: string,
+  typed = label,
+  id = "cube-panel-dimension"
+) => {
+  await openDimensions(id);
+  await search(typed, id);
+  optionsOf(id)
     .find((entry) => entry.querySelector("span")?.textContent === label)!
     .click();
   await flushPromises();
 };
+
+const shownValue = (id: string) =>
+  dialog().querySelector(`button#${id}`)?.textContent?.trim();
 
 const hasDimensionList = () =>
   dialog().querySelector("button#cube-panel-dimension") !== null;
@@ -176,7 +181,7 @@ describe("PanelSettingsDialog in add mode", () => {
 
   it("closes only the picker on Escape, and keeps the dialog", async () => {
     const wrapper = await mountDialog();
-    await choose("Pivot table");
+    await choose("Chart");
     await openDimensions();
     const toggle = dialog().querySelector("#cube-panel-dimension")!;
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -193,7 +198,7 @@ describe("PanelSettingsDialog in add mode", () => {
   it("starts again when the panel type changes, and applies one new panel at the end", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await pick("Design");
+    await pick("Design", "Design", "cube-panel-row-0");
     await choose("Chart");
     expect(applyButton().disabled).toBe(true);
     await pick("Status");
@@ -202,17 +207,6 @@ describe("PanelSettingsDialog in add mode", () => {
       [chart({ id: "p9", selected: [] }), 3],
     ]);
     expect(wrapper.emitted("update:visible")).toEqual([[false]]);
-  });
-
-  it("moves focus to the add button after the last pick of a pivot table, and leaves focus in the list for a chart", async () => {
-    await mountDialog();
-    await choose("Chart");
-    await pick("Status");
-    expect(document.activeElement).not.toBe(applyButton());
-    await choose("Pivot table");
-    await pick("Design");
-    await pick("Countries");
-    expect(document.activeElement).toBe(applyButton());
   });
 
   it("shows the dimension as a labelled select that opens a searchable list, and updates the preview at once", async () => {
@@ -243,25 +237,57 @@ describe("PanelSettingsDialog in add mode", () => {
     });
   });
 
-  it("takes rows and then an optional column dimension for a pivot table", async () => {
+  it("takes one select per row level and one optional column select for a pivot table", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await pick("Design");
-    expect(hasDimensionList()).toBe(true);
-    await pick("Countries");
-    expect(hasDimensionList()).toBe(false);
+    expect(shownValue("cube-panel-row-0")).toBe("Pick a row dimension");
+    expect(hasButton("Remove row level 1")).toBe(false);
+    expect(preview()).toBeNull();
+    await pick("Design", "Design", "cube-panel-row-0");
+    expect(preview()).not.toBeNull();
+    await pick("Countries", "Countries", "cube-panel-column");
     await press("Add panel");
     expect(wrapper.emitted("apply")).toEqual([[pivot({ id: "p9" }), 3]]);
   });
 
-  it("lets a pivot table go ahead with rows only", async () => {
+  it("adds up to three row levels, hides the options other levels hold, and removes a level while two or more remain", async () => {
     const wrapper = await mountDialog();
     await choose("Pivot table");
-    await pick("Design");
+    await pick("Design", "Design", "cube-panel-row-0");
+    await press("Add row level");
+    await openDimensions("cube-panel-row-1");
+    expect(
+      optionsOf("cube-panel-row-1").map(
+        (entry) => entry.querySelector("span")?.textContent
+      )
+    ).not.toContain("Design");
+    await pick("Status", "Status", "cube-panel-row-1");
+    await press("Add row level");
+    await pick("Countries", "Countries", "cube-panel-row-2");
+    expect(hasButton("Add row level")).toBe(false);
+    await press("Remove row level 2");
+    expect(shownValue("cube-panel-row-1")).toBe("Countries");
+    expect(hasButton("Add row level")).toBe(true);
     await press("Add panel");
-    const [applied] = wrapper.emitted("apply")![0]!;
-    expect(applied).toMatchObject({ kind: "pivot" });
-    expect(applied).not.toHaveProperty("columns");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({
+      kind: "pivot",
+      rows: [{ path: ["design"] }, { path: ["countries"] }],
+    });
+    expect(
+      (wrapper.emitted("apply")?.[0]?.[0] as { columns?: unknown }).columns
+    ).toBeUndefined();
+  });
+
+  it("clears the column dimension with its own button", async () => {
+    const wrapper = await mountDialog();
+    await choose("Pivot table");
+    await pick("Design", "Design", "cube-panel-row-0");
+    expect(hasButton("Clear column")).toBe(false);
+    await pick("Countries", "Countries", "cube-panel-column");
+    await press("Clear column");
+    expect(shownValue("cube-panel-column")).toBe("No column dimension");
+    await press("Add panel");
+    expect(wrapper.emitted("apply")?.[0]?.[0]).not.toHaveProperty("columns");
   });
 
   it("shows why the paths are missing and asks again on try again", async () => {
@@ -274,7 +300,7 @@ describe("PanelSettingsDialog in add mode", () => {
     expect(wrapper.emitted("retry")).toHaveLength(1);
   });
 
-  it("offers a count tile on the root or on a table the dimension paths pass through, with quarter height and 1 column", async () => {
+  it("offers a count tile on the root or on a table the dimension paths pass through, with 1 row and 1 column", async () => {
     const wrapper = await mountDialog();
     await choose("Count tile");
     expect(await listed()).toEqual(["Collections", "Subpopulations"]);
@@ -286,7 +312,7 @@ describe("PanelSettingsDialog in add mode", () => {
           id: "p9",
           kind: "count",
           path: ["subpopulations"],
-          layout: { height: "quarter", width: 1 },
+          layout: { height: 1, width: 1 },
         },
         3,
       ],
@@ -339,7 +365,12 @@ describe("PanelSettingsDialog in add mode", () => {
     await pick("Status");
     expect(optionTexts("order")).toEqual(["Count", "Label"]);
     expect(optionTexts("view")).toEqual(["Chart", "Table"]);
-    expect(optionTexts("height")).toEqual(["Full", "Half", "Quarter"]);
+    expect(optionTexts("height")).toEqual([
+      "1 row",
+      "2 rows",
+      "3 rows",
+      "4 rows",
+    ]);
     expect(optionTexts("width")).toEqual([
       "1 column",
       "2 columns",
@@ -351,7 +382,7 @@ describe("PanelSettingsDialog in add mode", () => {
       "3 of 4",
       "4 of 4",
     ]);
-    expect(field("height")!.value).toBe("Full");
+    expect(field("height")!.value).toBe("4 rows");
     expect(field("width")!.value).toBe("1 column");
     expect(field("position")!.value).toBe("4 of 4");
   });
@@ -362,14 +393,19 @@ describe("PanelSettingsDialog in add mode", () => {
     await pick("Subpopulations");
     expect(field("order")).toBeNull();
     expect(field("view")).toBeNull();
-    expect(field("height")!.value).toBe("Quarter");
-    expect(optionTexts("height")).toEqual(["Full", "Half", "Quarter"]);
+    expect(field("height")!.value).toBe("1 row");
+    expect(optionTexts("height")).toEqual([
+      "1 row",
+      "2 rows",
+      "3 rows",
+      "4 rows",
+    ]);
   });
 
   it("gives a pivot table an order but no view", async () => {
     await mountDialog();
     await choose("Pivot table");
-    await pick("Design");
+    await pick("Design", "Design", "cube-panel-row-0");
     expect(field("order")).not.toBeNull();
     expect(field("view")).toBeNull();
     expect(field("width")!.value).toBe("2 columns");
@@ -386,7 +422,7 @@ describe("PanelSettingsDialog in edit mode", () => {
     expect(dialog().textContent).toContain("Status");
     expect(field("order")!.value).toBe("Count");
     expect(field("view")!.value).toBe("Chart");
-    expect(field("height")!.value).toBe("Full");
+    expect(field("height")!.value).toBe("4 rows");
     expect(field("width")!.value).toBe("1 column");
     expect(field("position")!.value).toBe("2 of 3");
     expect(optionTexts("position")).toEqual(["1 of 3", "2 of 3", "3 of 3"]);
@@ -398,7 +434,7 @@ describe("PanelSettingsDialog in edit mode", () => {
     const wrapper = await edit();
     await setField("order", "Label");
     await setField("view", "Table");
-    await setField("height", "Half");
+    await setField("height", "2 rows");
     await setField("width", "3 columns");
     await setField("position", "3 of 3");
     expect(wrapper.emitted("apply")).toBeUndefined();
@@ -408,7 +444,7 @@ describe("PanelSettingsDialog in edit mode", () => {
         chart({
           order: "label",
           view: "table",
-          layout: { height: "half", width: 3 },
+          layout: { height: 2, width: 3 },
         }),
         2,
       ],
@@ -449,7 +485,7 @@ describe("PanelSettingsDialog in edit mode", () => {
     expect(wrapper.emitted("apply")).toBeUndefined();
   });
 
-  it("gives the preview the pixel size the panel has on the page grid, a row being a quarter, and no more columns than the grid has", async () => {
+  it("gives the preview the pixel size the panel has on the page grid, a row being 11rem, and no more columns than the grid has", async () => {
     const grid = { columns: 2, columnWidth: 300, gap: 16, rowHeight: 176 };
     await edit(chart(), { grid });
     const box = () =>
@@ -457,9 +493,9 @@ describe("PanelSettingsDialog in edit mode", () => {
     const size = () => [box().style.width, box().style.height];
     expect(size()).toEqual(["300px", "752px"]);
     await setField("width", "2 columns");
-    await setField("height", "Half");
+    await setField("height", "2 rows");
     expect(size()).toEqual(["616px", "368px"]);
-    await setField("height", "Quarter");
+    await setField("height", "1 row");
     expect(size()).toEqual(["616px", "176px"]);
     await setField("width", "3 columns");
     expect(box().style.width).toBe("616px");
@@ -476,7 +512,7 @@ describe("PanelSettingsDialog in edit mode", () => {
       id: "p2",
       kind: "count",
       path: ["subpopulations"],
-      layout: { height: "half", width: 1 },
+      layout: { height: 2, width: 1 },
     });
     expect(preview()!.querySelector("h3")?.textContent?.trim()).toBe(
       "Subpopulations"
@@ -522,20 +558,39 @@ describe("PanelSettingsDialog in edit mode", () => {
       id: "p2",
       kind: "count",
       path: [],
-      layout: { height: "half", width: 1 },
+      layout: { height: 2, width: 1 },
     });
     expect(field("order")).toBeNull();
     expect(field("view")).toBeNull();
-    expect(field("height")!.value).toBe("Half");
+    expect(field("height")!.value).toBe("2 rows");
   });
 
-  it("offers the order of a pivot table, and shows its dimensions without a way to change them", async () => {
+  it("edits a pivot table with the same selects: the current levels and column show, a pick updates the preview at once, and Apply is one event", async () => {
     const wrapper = await edit(pivot());
-    expect(dialog().textContent).toContain("Design");
-    expect(dialog().textContent).toContain("Countries");
-    expect(hasDimensionList()).toBe(false);
-    expect(hasButton("Change")).toBe(false);
+    expect(shownValue("cube-panel-row-0")).toBe("Design");
+    expect(shownValue("cube-panel-column")).toBe("Countries");
     expect(field("view")).toBeNull();
+    await pick("Status", "Status", "cube-panel-row-0");
+    expect(preview()!.querySelector("h3")?.textContent).toContain(
+      "Status, Countries"
+    );
+    await press("Clear column");
+    expect(preview()!.querySelector("h3")?.textContent).not.toContain(
+      "Countries"
+    );
+    expect(wrapper.emitted("apply")).toBeUndefined();
+    await setField("order", "Label");
+    await press("Apply");
+    expect(wrapper.emitted("apply")).toHaveLength(1);
+    expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({
+      kind: "pivot",
+      rows: [{ path: ["status"] }],
+      order: "label",
+    });
+  });
+
+  it("keeps the pivot unchanged on Apply when no select was touched", async () => {
+    const wrapper = await edit(pivot());
     await setField("order", "Label");
     await press("Apply");
     expect(wrapper.emitted("apply")).toEqual([[pivot({ order: "label" }), 1]]);
@@ -543,7 +598,7 @@ describe("PanelSettingsDialog in edit mode", () => {
 
   it("drops the selection and resets the order when another dimension is picked, and keeps the size", async () => {
     const wrapper = await edit(
-      chart({ order: "label", layout: { height: "half", width: 3 } })
+      chart({ order: "label", layout: { height: 2, width: 3 } })
     );
     expect(checked()).toEqual(["Status"]);
     await pick("Design");
@@ -553,7 +608,7 @@ describe("PanelSettingsDialog in edit mode", () => {
         chart({
           dimension: { path: ["design"] },
           selected: [],
-          layout: { height: "half", width: 3 },
+          layout: { height: 2, width: 3 },
         }),
         1,
       ],
@@ -591,7 +646,7 @@ describe("PanelSettingsDialog in edit mode", () => {
       id: "p2",
       kind: "count",
       path: [],
-      layout: { height: "half", width: 1 },
+      layout: { height: 2, width: 1 },
     });
     expect(checked()).toEqual(["Collections"]);
     await pick("Subpopulations");
@@ -612,7 +667,7 @@ describe("PanelSettingsDialog in edit mode", () => {
     await press("Apply");
     expect(wrapper.emitted("apply")?.[0]?.[0]).toMatchObject({
       dimension: { path: ["status", "x"] },
-      layout: { height: "full", width: 2 },
+      layout: { height: 4, width: 2 },
     });
   });
 

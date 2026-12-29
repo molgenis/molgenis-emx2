@@ -21,7 +21,7 @@ const chart = (over: Partial<ChartPanel> = {}): ChartPanel => ({
   drill: [],
   order: "count",
   selected: [],
-  layout: { height: "full", width: 1 },
+  layout: { height: 4, width: 1 },
   ...over,
 });
 
@@ -32,7 +32,7 @@ const pivot = (over: Partial<PivotPanel> = {}): PivotPanel => ({
   columns: { path: ["countries"] },
   order: "count",
   selected: { rows: [], columns: [] },
-  layout: { height: "full", width: 2 },
+  layout: { height: 4, width: 2 },
   ...over,
 });
 
@@ -40,7 +40,7 @@ const count = (over: Partial<CountPanel> = {}): CountPanel => ({
   id: "p3",
   kind: "count",
   path: ["subpopulations"],
-  layout: { height: "quarter", width: 1 },
+  layout: { height: 1, width: 1 },
   ...over,
 });
 
@@ -160,12 +160,12 @@ const chooseRoot = async (wrapper: VueWrapper, table: string) => {
 
 const lastRoot = (wrapper: VueWrapper) => lastState(wrapper).root;
 
-const pickDimension = async (label: string) => {
-  await click(dialog().querySelector("button#cube-panel-dimension"));
+const pickDimension = async (label: string, id = "cube-panel-dimension") => {
+  await click(dialog().querySelector(`button#${id}`));
   await click(
-    [
-      ...dialog().querySelectorAll("#listbox-cube-panel-dimension-options li"),
-    ].find((entry) => entry.querySelector("span")?.textContent === label)
+    [...dialog().querySelectorAll(`#listbox-${id}-options li`)].find(
+      (entry) => entry.querySelector("span")?.textContent === label
+    )
   );
 };
 
@@ -177,7 +177,13 @@ async function addPanel(
   await pageButton(wrapper, "Add panel").trigger("click");
   await settle();
   await click(radio(kind));
-  for (const dimension of dimensions) await pickDimension(dimension);
+  const [first, second] = dimensions;
+  if (kind === "Pivot table") {
+    await pickDimension(first!, "cube-panel-row-0");
+    if (second) await pickDimension(second, "cube-panel-column");
+  } else {
+    for (const dimension of dimensions) await pickDimension(dimension);
+  }
   await click(inDialog("Add panel"));
 }
 
@@ -663,25 +669,17 @@ describe("the root table", () => {
 });
 
 describe("the pencil and the settings dialog", () => {
-  it("makes the move handle the MOLGENIS mark, named Move panel, with its four arrows hidden until hover", async () => {
+  it("keeps the drag icon as the move handle, with no logo and no arrows", async () => {
     const wrapper = mountPage([chart({ view: "chart" })]);
     await settle();
-    const handle = wrapper.get(
-      "section[aria-label^='Count of'] header [data-move-handle]"
-    );
-    expect(handle.attributes("aria-label")).toBe("Move panel");
-    expect(handle.attributes("title")).toBe("Move panel");
-    expect(handle.attributes("draggable")).toBe("true");
-    expect(handle.get("img").attributes("src")).toContain(
-      "molgenis-logo-blue-small"
-    );
-    expect(handle.get("img").classes()).toContain("opacity-40");
-    const arrows = handle.get("[data-move-arrows]");
-    expect(arrows.classes()).toContain("opacity-0");
-    expect(arrows.classes()).toContain("group-hover:opacity-100");
-    expect(arrows.classes()).toContain("[@media(hover:none)]:opacity-100");
-    expect(arrows.findAll("[data-arrow]")).toHaveLength(4);
-    expect(arrows.attributes("aria-hidden")).toBe("true");
+    const header = wrapper.get("section[aria-label^='Count of'] header");
+    const handle = header.get('[draggable="true"]');
+    expect(handle.attributes("title")).toBe("Drag to move");
+    expect(handle.classes()).toContain("cursor-grab");
+    expect(handle.attributes("aria-hidden")).toBe("true");
+    expect(handle.find("svg, [class*=icon]").exists()).toBe(true);
+    expect(header.find("img").exists()).toBe(false);
+    expect(header.find("[data-move-arrows]").exists()).toBe(false);
   });
 
   it("keeps the header to the title, the move handle and the pencil", async () => {
@@ -733,7 +731,7 @@ describe("the pencil and the settings dialog", () => {
       chart({
         view: "table",
         order: "label",
-        layout: { height: "full", width: 3 },
+        layout: { height: 4, width: 3 },
       }),
     ]);
     expect(wrapper.find('[data-panel-id="p1"]').classes()).toContain(
@@ -865,7 +863,7 @@ describe("resizing a panel by its corner handle", () => {
 
   it("shows the snapped outline while dragging and commits one layout change on release", async () => {
     const wrapper = mountPage([
-      chart({ view: "chart", layout: { height: "half", width: 1 } }),
+      chart({ view: "chart", layout: { height: 2, width: 1 } }),
     ]);
     await settle();
     const before = panelEvents(wrapper).length;
@@ -882,7 +880,7 @@ describe("resizing a panel by its corner handle", () => {
     await settle();
     expect(panelEvents(wrapper)).toHaveLength(before + 1);
     expect(lastPanels(wrapper)[0]!.layout).toEqual({
-      height: "full",
+      height: 4,
       width: 2,
     });
     expect(outline(wrapper, "p1").exists()).toBe(false);
@@ -938,10 +936,10 @@ describe("the panel grid", () => {
 
   it("spans a panel by its width and height, and shrinks it to the columns there are", async () => {
     const layouts = [
-      { height: "full", width: 1 },
-      { height: "half", width: 1 },
-      { height: "full", width: 2 },
-      { height: "quarter", width: 3 },
+      { height: 4, width: 1 },
+      { height: 2, width: 1 },
+      { height: 4, width: 2 },
+      { height: 1, width: 3 },
     ] as const;
     const wrapper = mountPage(
       layouts.map((layout, i) => chart({ id: `p${i}`, layout }))
@@ -971,14 +969,14 @@ describe("the panel grid", () => {
     const wrapper = mountPage([chart()]);
     await settle();
     await openEdit(wrapper, "p1");
-    expect(fieldIn("height")!.value).toBe("Full");
+    expect(fieldIn("height")!.value).toBe("4 rows");
     expect(fieldIn("width")!.value).toBe("1 column");
 
-    await setting("height", "Half");
+    await setting("height", "2 rows");
     await setting("width", "3 columns");
     await applySettings();
     expect(lastPanels(wrapper)).toEqual([
-      chart({ layout: { height: "half", width: 3 } }),
+      chart({ layout: { height: 2, width: 3 } }),
     ]);
   });
 
@@ -1039,7 +1037,7 @@ describe("the panel grid", () => {
   });
 
   it("keeps the layout of a panel when its dimension changes", async () => {
-    const layout = { height: "half", width: 3 } as const;
+    const layout = { height: 2, width: 3 } as const;
     const wrapper = mountPage([chart({ layout })]);
     await settle();
     await openEdit(wrapper, "p1");
@@ -1068,7 +1066,7 @@ describe("count tiles", () => {
   const tile = (wrapper: VueWrapper, id: string) =>
     wrapper.get(`[data-panel-id="${id}"]`);
 
-  it("adds a count tile on the root or on a reached table through the dialog, quarter height and 1 column", async () => {
+  it("adds a count tile on the root or on a reached table through the dialog, 1 row and 1 column", async () => {
     const wrapper = mountPage([]);
     await pageButton(wrapper, "Add panel").trigger("click");
     await settle();

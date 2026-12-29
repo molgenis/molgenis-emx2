@@ -16,7 +16,7 @@ const chart = {
   drill: [],
   order: "count",
   selected: ["Active", null],
-  layout: { height: "half", width: 2 },
+  layout: { height: 2, width: 2 },
 };
 const pivot = {
   id: "p2",
@@ -25,14 +25,14 @@ const pivot = {
   columns: { path: ["countries"] },
   order: "label",
   selected: { rows: [], columns: [null] },
-  layout: { height: "full", width: 3 },
+  layout: { height: 4, width: 3 },
 };
 
 const count = {
   id: "p3",
   kind: "count",
   path: ["subpopulations"],
-  layout: { height: "half", width: 1 },
+  layout: { height: 2, width: 1 },
 };
 
 describe("parsePanels", () => {
@@ -102,7 +102,7 @@ describe("orderChoices", () => {
   const onChart = (path: string[]): ICubePanel => ({
     id: "p1",
     kind: "chart",
-    layout: { height: "full", width: 1 },
+    layout: { height: 4, width: 1 },
     dimension: { path },
     view: "chart",
     drill: [],
@@ -112,7 +112,7 @@ describe("orderChoices", () => {
   const onPivot = (rows: string[][], columns?: string[]): ICubePanel => ({
     id: "p2",
     kind: "pivot",
-    layout: { height: "full", width: 2 },
+    layout: { height: 4, width: 2 },
     rows: [{ path: rows[0]! }, ...rows.slice(1).map((path) => ({ path }))],
     ...(columns ? { columns: { path: columns } } : {}),
     order: "count",
@@ -121,7 +121,7 @@ describe("orderChoices", () => {
   const count: ICubePanel = {
     id: "p3",
     kind: "count",
-    layout: { height: "half", width: 1 },
+    layout: { height: 2, width: 1 },
     path: [],
   };
 
@@ -174,7 +174,7 @@ describe("validOrder", () => {
     ({
       id: "p2",
       kind: "pivot",
-      layout: { height: "full", width: 2 },
+      layout: { height: 4, width: 2 },
       rows: [{ path: rows }],
       order,
       selected: { rows: [], columns: [] },

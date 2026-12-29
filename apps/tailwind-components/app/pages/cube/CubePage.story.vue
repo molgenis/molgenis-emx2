@@ -20,7 +20,7 @@ const linked: ICubePanel[] = [
     drill: [],
     order: "count",
     selected: ["Active"],
-    layout: { height: "full", width: 1 },
+    layout: { height: 4, width: 1 },
   },
   {
     id: "p2",
@@ -29,7 +29,7 @@ const linked: ICubePanel[] = [
     columns: { path: ["countries"] },
     order: "count",
     selected: { rows: [], columns: [] },
-    layout: { height: "full", width: 2 },
+    layout: { height: 4, width: 2 },
   },
   {
     id: "p3",
@@ -39,19 +39,19 @@ const linked: ICubePanel[] = [
     drill: [],
     order: "count",
     selected: [],
-    layout: { height: "half", width: 1 },
+    layout: { height: 2, width: 1 },
   },
   {
     id: "p4",
     kind: "count",
     path: [],
-    layout: { height: "half", width: 1 },
+    layout: { height: 2, width: 1 },
   },
   {
     id: "p5",
     kind: "count",
     path: ["subpopulations"],
-    layout: { height: "half", width: 1 },
+    layout: { height: 2, width: 1 },
   },
 ];
 
@@ -91,8 +91,8 @@ const spec = `
 - [ ] Pick Subpopulations: the page asks first, and Change root table clears the panels
 - [ ] Open the pencil of a panel and Show query in the dialog
 - [ ] Add a count tile on Collections and one on Subpopulations, select a slice in a chart, and see both numbers change
-- [ ] Load the linked panels: the half-height chart fills the gap beside the first chart
-- [ ] Set a panel to Half and to 3 columns, narrow the window, and see it shrink to fit
+- [ ] Load the linked panels: the 2-row chart fills the gap beside the first chart
+- [ ] Set a panel to 2 rows and to 3 columns, narrow the window, and see it shrink to fit
 - [ ] Drag a panel by its handle onto another, then use Position in the dialog and check that focus returns to the pencil
 `;
 </script>

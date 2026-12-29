@@ -649,8 +649,10 @@ watch(
                 :width="isHorizontal ? undefined : xScale.bandwidth()"
                 :height="isHorizontal ? xScale.bandwidth() : undefined"
                 :fill="(colorPalette(row.xValue) as string)"
-                :stroke="strokeColor ? strokeColor : undefined"
-                :stroke-width="strokeColor ? '1' : undefined"
+                :stroke="row.strokeColor || strokeColor || undefined"
+                :stroke-width="
+                  row.strokeColor ? '3' : strokeColor ? '1' : undefined
+                "
               />
 
               <text

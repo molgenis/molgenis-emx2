@@ -14,7 +14,7 @@ const chart = {
   drill: [],
   order: "count",
   selected: [],
-  layout: { height: "half", width: 3 },
+  layout: { height: 2, width: 3 },
 };
 const pivot = {
   id: "p2",
@@ -22,40 +22,36 @@ const pivot = {
   rows: [{ path: ["design"] }],
   order: "count",
   selected: { rows: [], columns: [] },
-  layout: { height: "full", width: 1 },
+  layout: { height: 4, width: 1 },
 };
 
 const count = {
   id: "p3",
   kind: "count",
   path: ["subpopulations"],
-  layout: { height: "full", width: 3 },
+  layout: { height: 4, width: 3 },
 };
 
 describe("the default layout of a panel kind", () => {
-  it("is a chart full height and 1 column, a pivot table full height and 2 columns, a count tile quarter height and 1 column", () => {
-    expect(defaultLayout("chart")).toEqual({ height: "full", width: 1 });
-    expect(defaultLayout("pivot")).toEqual({ height: "full", width: 2 });
-    expect(defaultLayout("count")).toEqual({ height: "quarter", width: 1 });
+  it("is a chart 4 rows and 1 column, a pivot table 4 rows and 2 columns, a count tile 1 row and 1 column", () => {
+    expect(defaultLayout("chart")).toEqual({ height: 4, width: 1 });
+    expect(defaultLayout("pivot")).toEqual({ height: 4, width: 2 });
+    expect(defaultLayout("count")).toEqual({ height: 1, width: 1 });
   });
 });
 
 describe("parseLayout", () => {
   it("keeps a valid layout", () => {
-    expect(parseLayout({ height: "half", width: 3 }, "chart")).toEqual({
-      height: "half",
+    expect(parseLayout({ height: 2, width: 3 }, "chart")).toEqual({
+      height: 2,
       width: 3,
     });
   });
 
-  it("keeps a quarter height, and an older URL with half or full keeps working", () => {
-    expect(parseLayout({ height: "quarter", width: 2 }, "count")).toEqual({
-      height: "quarter",
+  it.each([1, 2, 3, 4] as const)("keeps a height of %s rows", (height) => {
+    expect(parseLayout({ height, width: 2 }, "count")).toEqual({
+      height,
       width: 2,
-    });
-    expect(parseLayout({ height: "full", width: 1 }, "count")).toEqual({
-      height: "full",
-      width: 1,
     });
   });
 
@@ -64,13 +60,18 @@ describe("parseLayout", () => {
     ["null", null],
     ["a string", "full"],
     ["an unknown height", { height: "tall", width: 1 }],
-    ["a width of 0", { height: "full", width: 0 }],
-    ["a width of 4", { height: "full", width: 4 }],
-    ["a width that is a string", { height: "full", width: "2" }],
-    ["a missing width", { height: "full" }],
+    ["the old name full", { height: "full", width: 1 }],
+    ["a height of 0", { height: 0, width: 1 }],
+    ["a height of 5", { height: 5, width: 1 }],
+    ["a height of 1.5", { height: 1.5, width: 1 }],
+    ["a height that is a string", { height: "2", width: 1 }],
+    ["a width of 0", { height: 4, width: 0 }],
+    ["a width of 4", { height: 4, width: 4 }],
+    ["a width that is a string", { height: 4, width: "2" }],
+    ["a missing width", { height: 4 }],
   ])("gives the default of the kind when the layout is %s", (_, bad) => {
-    expect(parseLayout(bad, "pivot")).toEqual({ height: "full", width: 2 });
-    expect(parseLayout(bad, "chart")).toEqual({ height: "full", width: 1 });
+    expect(parseLayout(bad, "pivot")).toEqual({ height: 4, width: 2 });
+    expect(parseLayout(bad, "chart")).toEqual({ height: 4, width: 1 });
   });
 });
 
@@ -85,29 +86,27 @@ describe("parsePanels with a layout", () => {
     expect(
       parsePanels([oldChart, oldPivot]).map((panel) => panel.layout)
     ).toEqual([
-      { height: "full", width: 1 },
-      { height: "full", width: 2 },
+      { height: 4, width: 1 },
+      { height: 4, width: 2 },
     ]);
   });
 
-  it("gives a count tile without or with an invalid layout quarter height and 1 column", () => {
+  it("gives a count tile without or with an invalid layout 1 row and 1 column", () => {
     const { layout: _, ...bare } = count;
     expect(
-      parsePanels([
-        bare,
-        { ...count, layout: { height: "full", width: 9 } },
-      ]).map((panel) => panel.layout)
+      parsePanels([bare, { ...count, layout: { height: 4, width: 9 } }]).map(
+        (panel) => panel.layout
+      )
     ).toEqual([
-      { height: "quarter", width: 1 },
-      { height: "quarter", width: 1 },
+      { height: 1, width: 1 },
+      { height: 1, width: 1 },
     ]);
   });
 
   it("gives a panel with an invalid layout the default of its kind", () => {
     expect(
-      parsePanels([{ ...pivot, layout: { height: "full", width: 9 } }])[0]
-        ?.layout
-    ).toEqual({ height: "full", width: 2 });
+      parsePanels([{ ...pivot, layout: { height: 4, width: 9 } }])[0]?.layout
+    ).toEqual({ height: 4, width: 2 });
   });
 });
 

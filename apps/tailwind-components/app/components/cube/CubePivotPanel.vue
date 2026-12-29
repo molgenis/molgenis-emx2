@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { ICubeDimension, ICubePanel } from "../../../types/cube";
 import {
@@ -16,14 +16,12 @@ import {
   type IAxisGroup,
   type PageCache,
 } from "../../utils/cube/axis";
-import type { IDimensionPath } from "../../utils/cube/dimensionNodes";
 import type { CubeFilter, ResolveDimension } from "../../utils/cube/filter";
 import {
   cellKey,
   countTitle,
   formatCount,
   sumRoots,
-  type HeaderTarget,
   type IPivotColumn,
   type IPivotRow,
   type IPivotTotals,
@@ -32,6 +30,7 @@ import { atKey, loadPivot, type IPivotData } from "../../utils/cube/pivotLoad";
 import { CUBE_PAGE_SIZE } from "../../utils/cube/query";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
+import CubeWatermark from "./CubeWatermark.vue";
 import PivotTable from "./PivotTable.vue";
 
 type PivotPanel = Extract<ICubePanel, { kind: "pivot" }>;
@@ -42,7 +41,6 @@ interface ICubePivotPanel {
   filter?: CubeFilter;
   query: CubeQuery;
   resolve: ResolveDimension;
-  paths: IDimensionPath[];
 }
 
 const props = defineProps<ICubePivotPanel>();
@@ -66,10 +64,8 @@ const panelId = computed(() =>
 
 const title = ref("");
 const pages = ref<Record<string, number>>({});
-const notice = ref("");
 const columnOffset = ref(0);
 const closed = ref<string[]>([]);
-const table = useTemplateRef<InstanceType<typeof PivotTable>>("table");
 
 const labelOf = (columns: IColumn[]) =>
   columns.map((column) => column.label ?? column.id).join(" › ");
@@ -312,105 +308,11 @@ function toggleRow(key: string) {
     : [...closed.value, key];
 }
 
-let focusAfter: HeaderTarget | null = null;
-
-function setDimensions(
-  change: { rows?: ICubeDimension[]; columns?: ICubeDimension },
-  clear: { rows?: boolean; columns?: boolean },
-  focus: HeaderTarget
-) {
-  const [first, ...rest] = change.rows ?? props.panel.rows;
-  if (!first) return;
-  focusAfter = focus;
-  emit("update:panel", {
-    ...props.panel,
-    rows: [first, ...rest],
-    columns: "columns" in change ? change.columns : props.panel.columns,
-    selected: {
-      rows: clear.rows ? [] : props.panel.selected.rows,
-      columns: clear.columns ? [] : props.panel.selected.columns,
-    },
-  });
-}
-
-function isTaken(path: string[], except?: ICubeDimension) {
-  const used = [...props.panel.rows, props.panel.columns].some(
-    (dimension) =>
-      dimension !== except && dimension?.path.join() === path.join()
-  );
-  notice.value = used
-    ? `${path.join(" › ")} is already a row level or the column dimension.`
-    : "";
-  return used;
-}
-
-function pick(target: HeaderTarget, path: string[]) {
-  if (loading.value) return;
-  const { rows, columns } = props.panel;
-  const held =
-    target.kind === "level"
-      ? rows[target.index]
-      : target.kind === "column"
-      ? columns
-      : undefined;
-  if (isTaken(path, held)) return table.value?.focusHeader(target);
-  const dimension = { path };
-  if (target.kind === "level") {
-    const change = rows.map((row, i) => (i === target.index ? dimension : row));
-    setDimensions({ rows: change }, { rows: target.index === 0 }, target);
-  } else if (target.kind === "addLevel") {
-    setDimensions(
-      { rows: [...rows, dimension] },
-      {},
-      {
-        kind: "level",
-        index: rows.length,
-      }
-    );
-  } else {
-    setDimensions(
-      { columns: dimension },
-      { columns: target.kind === "column" },
-      { kind: "column" }
-    );
-  }
-}
-
-function remove(target: Extract<HeaderTarget, { kind: "level" | "column" }>) {
-  if (loading.value) return;
-  const { rows } = props.panel;
-  if (target.kind === "column") {
-    setDimensions(
-      { columns: undefined },
-      { columns: true },
-      {
-        kind: "addColumn",
-      }
-    );
-  } else {
-    setDimensions(
-      { rows: rows.filter((_, i) => i !== target.index) },
-      { rows: target.index === 0 },
-      { kind: "level", index: Math.min(target.index, rows.length - 2) }
-    );
-  }
-}
-
 watch(
   () => JSON.stringify(props.panel.rows),
   () => {
     closed.value = [];
-    notice.value = "";
   }
-);
-
-watch(
-  data,
-  () => {
-    if (focusAfter) table.value?.focusHeader(focusAfter);
-    focusAfter = null;
-  },
-  { flush: "post" }
 );
 </script>
 
@@ -430,79 +332,69 @@ watch(
       <slot name="actions" />
     </header>
 
-    <div
-      class="min-h-0 flex-1 overflow-auto"
-      role="region"
-      tabindex="0"
-      :aria-label="`${title}, content`"
-    >
-      <div v-if="error" role="alert">
-        <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
-        <Button type="text" size="small" label="Try again" @click="load()" />
-      </div>
+    <div class="relative isolate min-h-0 flex-1 flex flex-col">
+      <CubeWatermark v-if="data" />
+      <div
+        class="relative min-h-0 flex-1 overflow-auto"
+        role="region"
+        tabindex="0"
+        :aria-label="`${title}, content`"
+      >
+        <div v-if="error" role="alert">
+          <Message :id="`${panelId}-error`" invalid>{{ error }}</Message>
+          <Button type="text" size="small" label="Try again" @click="load()" />
+        </div>
 
-      <template v-else-if="data">
-        <p class="mb-2">Total: {{ data.total }}</p>
-        <p v-if="data.overlaps" class="mb-2 text-sm">
-          A record can be in more than one group, so the counts can add up to
-          more than the total.
-        </p>
-        <div
-          v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
-          :key="noun"
-          class="flex items-center gap-4 mb-2"
-        >
-          <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
-          <Button
-            type="text"
-            size="small"
-            :label="`Back to previous ${noun.toLowerCase()}`"
-            :disabled="loading"
-            @click="step(-CUBE_PAGE_SIZE, at)"
-          />
-        </div>
-        <div role="status">
-          <Message
-            v-if="notice"
-            :id="`${panelId}-notice`"
-            invalid
-            class="mb-2"
-            >{{ notice }}</Message
+        <template v-else-if="data">
+          <p class="mb-2">Total: {{ data.total }}</p>
+          <p v-if="data.overlaps" class="mb-2 text-sm">
+            A record can be in more than one group, so the counts can add up to
+            more than the total.
+          </p>
+          <div
+            v-for="{ at, noun, whole } in axes.filter((a) => a.whole !== null)"
+            :key="noun"
+            class="flex items-center gap-4 mb-2"
           >
-        </div>
-        <PivotTable
-          ref="table"
-          :id="panelId"
-          :caption="title"
-          :levels="data.levelLabels"
-          :columnLabel="data.columnLabel"
-          :paths="paths"
-          :busy="loading"
-          :columns="tableColumns"
-          :rows="rowIndex.rows"
-          :totals="totals"
-          @selectRow="selectRow"
-          @selectColumn="selectColumn"
-          @toggleRow="toggleRow"
-          @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
-          @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
-          @zoomColumn="step(CUBE_PAGE_SIZE)"
-          @pick="pick"
-          @remove="remove"
-        />
-        <div class="flex gap-4 mt-2">
-          <template v-for="(axis, i) in axes" :key="i">
+            <p>{{ noun }} within the other {{ whole }} of {{ data.total }}</p>
             <Button
-              v-if="axis.hasMore"
               type="text"
               size="small"
-              :label="`Show more ${axis.noun.toLowerCase()}`"
+              :label="`Back to previous ${noun.toLowerCase()}`"
               :disabled="loading"
-              @click="step(CUBE_PAGE_SIZE, axis.at)"
+              @click="step(-CUBE_PAGE_SIZE, at)"
             />
-          </template>
-        </div>
-      </template>
+          </div>
+          <PivotTable
+            :id="panelId"
+            :caption="title"
+            :levels="data.levelLabels"
+            :columnLabel="data.columnLabel"
+            :busy="loading"
+            :columns="tableColumns"
+            :rows="rowIndex.rows"
+            :totals="totals"
+            @selectRow="selectRow"
+            @selectColumn="selectColumn"
+            @toggleRow="toggleRow"
+            @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
+            @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
+            @zoomColumn="step(CUBE_PAGE_SIZE)"
+          />
+          <div class="flex gap-4 mt-2">
+            <template v-for="(axis, i) in axes" :key="i">
+              <Button
+                v-if="axis.hasMore"
+                type="text"
+                size="small"
+                :label="`Show more ${axis.noun.toLowerCase()}`"
+                :disabled="loading"
+                @click="step(CUBE_PAGE_SIZE, axis.at)"
+              />
+            </template>
+          </div>
+        </template>
+      </div>
     </div>
   </section>
 </template>

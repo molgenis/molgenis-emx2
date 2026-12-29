@@ -12,7 +12,7 @@ const chart = (
 ): ICubePanel => ({
   id,
   kind: "chart",
-  layout: { height: "full", width: 1 },
+  layout: { height: 4, width: 1 },
   dimension: { path },
   view: "chart",
   drill,
@@ -23,7 +23,7 @@ const chart = (
 const pivot = (selected: string[]): ICubePanel => ({
   id: "pv",
   kind: "pivot",
-  layout: { height: "full", width: 1 },
+  layout: { height: 4, width: 1 },
   rows: [c.dimension("design")],
   columns: c.dimension("countries"),
   order: "count",
@@ -40,7 +40,7 @@ describe("explorerLink", () => {
             id: "t",
             kind: "count",
             path: [],
-            layout: { height: "half", width: 1 },
+            layout: { height: 2, width: 1 },
           },
         ],
         c.resolve
