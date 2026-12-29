@@ -637,13 +637,38 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
     <DefineActions v-slot="{ panel }">
       <span
         draggable="true"
-        title="Drag to move"
-        class="cursor-grab p-1"
-        aria-hidden="true"
+        data-move-handle
+        role="img"
+        aria-label="Move panel"
+        title="Move panel"
+        class="group relative inline-flex cursor-grab items-center justify-center p-2 active:cursor-grabbing"
         @dragstart="startDrag(panel.id, $event)"
         @dragend="dragging = null"
       >
-        <BaseIcon name="drag" :width="16" />
+        <img
+          src="../../assets/img/molgenis-logo-blue-small.svg"
+          alt=""
+          draggable="false"
+          class="h-4 w-auto opacity-40 grayscale group-hover:opacity-100 group-hover:grayscale-0"
+        />
+        <span
+          data-move-arrows
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 text-[7px] leading-none text-link opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        >
+          <span data-arrow class="absolute left-1/2 top-0 -translate-x-1/2"
+            >▲</span
+          >
+          <span data-arrow class="absolute bottom-0 left-1/2 -translate-x-1/2"
+            >▼</span
+          >
+          <span data-arrow class="absolute left-0 top-1/2 -translate-y-1/2"
+            >◀</span
+          >
+          <span data-arrow class="absolute right-0 top-1/2 -translate-y-1/2"
+            >▶</span
+          >
+        </span>
       </span>
       <button
         type="button"
@@ -680,9 +705,14 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
           data-resize-handle
           :aria-label="`Resize ${titleOf(panel)}`"
           title="Drag to resize"
-          class="absolute bottom-1 right-1 z-10 h-4 w-4 cursor-se-resize touch-none border-b-2 border-r-2 border-theme"
+          class="absolute bottom-0 right-0 z-10 flex h-6 w-6 cursor-se-resize touch-none items-end justify-end p-1"
           @pointerdown.prevent="startResize(panel, $event)"
-        ></span>
+        >
+          <span
+            aria-hidden="true"
+            class="block h-3 w-3 border-b-2 border-r-2 border-current text-link"
+          ></span>
+        </span>
         <div
           v-if="resizing?.id === panel.id"
           data-resize-outline

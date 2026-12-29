@@ -663,6 +663,27 @@ describe("the root table", () => {
 });
 
 describe("the pencil and the settings dialog", () => {
+  it("makes the move handle the MOLGENIS mark, named Move panel, with its four arrows hidden until hover", async () => {
+    const wrapper = mountPage([chart({ view: "chart" })]);
+    await settle();
+    const handle = wrapper.get(
+      "section[aria-label^='Count of'] header [data-move-handle]"
+    );
+    expect(handle.attributes("aria-label")).toBe("Move panel");
+    expect(handle.attributes("title")).toBe("Move panel");
+    expect(handle.attributes("draggable")).toBe("true");
+    expect(handle.get("img").attributes("src")).toContain(
+      "molgenis-logo-blue-small"
+    );
+    expect(handle.get("img").classes()).toContain("opacity-40");
+    const arrows = handle.get("[data-move-arrows]");
+    expect(arrows.classes()).toContain("opacity-0");
+    expect(arrows.classes()).toContain("group-hover:opacity-100");
+    expect(arrows.classes()).toContain("[@media(hover:none)]:opacity-100");
+    expect(arrows.findAll("[data-arrow]")).toHaveLength(4);
+    expect(arrows.attributes("aria-hidden")).toBe("true");
+  });
+
   it("keeps the header to the title, the move handle and the pencil", async () => {
     const wrapper = mountPage([chart({ view: "chart" })]);
     await settle();
@@ -849,6 +870,9 @@ describe("resizing a panel by its corner handle", () => {
     await settle();
     const before = panelEvents(wrapper).length;
     expect(handle(wrapper, "p1").attributes("aria-label")).toContain("Resize");
+    expect(handle(wrapper, "p1").classes()).toEqual(
+      expect.arrayContaining(["h-6", "w-6"])
+    );
     await start(wrapper);
     await move(170, 300);
     const box = outline(wrapper, "p1").element as HTMLElement;
