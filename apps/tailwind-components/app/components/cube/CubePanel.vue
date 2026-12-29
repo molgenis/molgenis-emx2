@@ -19,7 +19,6 @@ import {
 import {
   canSelect,
   cubeCount,
-  hintOf,
   isPicked,
   labelsOf,
   planAxis,
@@ -254,6 +253,12 @@ const outlinedKeys = computed(() =>
   groups.value.filter(isSelected).map((group) => group.key)
 );
 
+const inertIds = computed(() =>
+  groups.value
+    .filter((group) => group.kind === "none" && !canSelect(group))
+    .map((group) => group.key)
+);
+
 const barData = computed(() =>
   groups.value.map((group) => ({
     id: group.key,
@@ -327,9 +332,6 @@ function share(group: IAxisGroup): string {
                   </label>
                   <span v-else class="font-normal text-table-row">
                     {{ group.label }}
-                    <span v-if="hintOf(group)" class="block text-sm">{{
-                      hintOf(group)
-                    }}</span>
                   </span>
                 </TableCell>
                 <TableCell>{{ group.count }}</TableCell>
@@ -398,6 +400,7 @@ function share(group: IAxisGroup): string {
                   :chartType="{ name: 'ColumnChart' }"
                   :chartTitle="title"
                   :chartData="barData"
+                  :inertIds="inertIds"
                   :fillColor="BAR_COLOR"
                   :enableClickEvents="true"
                   @column-clicked="pick($event.id)"

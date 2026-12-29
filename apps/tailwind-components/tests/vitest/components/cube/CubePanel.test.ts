@@ -443,7 +443,7 @@ describe("none on a path through a list", () => {
       ...over,
     });
 
-  it("is shown in the table with the reason in view, and has no button", async () => {
+  it("is shown in the table with no hint, no checkbox and no button", async () => {
     const wrapper = mount(CubePanel, {
       props: {
         root: "Collections",
@@ -461,7 +461,8 @@ describe("none on a path through a list", () => {
     expect(row.findAll("td")[1]!.text()).toBe("30");
     expect(row.find("button").exists()).toBe(false);
     expect(row.find("input").exists()).toBe(false);
-    expect(row.find("td").text()).toMatch(/Cannot be selected/);
+    expect(row.find("td").text()).toBe("none");
+    expect(wrapper.text()).not.toContain("Cannot be selected");
   });
 
   it("does not select when its bar is clicked", async () => {
@@ -476,8 +477,16 @@ describe("none on a path through a list", () => {
     });
     mounted.push(wrapper);
     await flushPromises();
-    await wrapper.find('g.rect-group[data-x^="none ("] rect').trigger("click");
+    const bar = wrapper.find('g.rect-group[data-x^="none ("] rect');
+    expect(bar.classes()).toContain("pointer-events-none");
+    await bar.trigger("click");
     expect(wrapper.emitted("update:panel")).toBeUndefined();
+    const others = wrapper
+      .findAll("g.rect-group rect")
+      .filter((rect) => rect.element !== bar.element);
+    others.forEach((rect) =>
+      expect(rect.classes()).not.toContain("pointer-events-none")
+    );
   });
 });
 

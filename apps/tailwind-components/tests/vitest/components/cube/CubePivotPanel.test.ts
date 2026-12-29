@@ -1,7 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CubePivotPanel from "../../../../app/components/cube/CubePivotPanel.vue";
-import { NONE_HINT } from "../../../../app/utils/cube/axis";
 import {
   loadSamplePaths,
   sampleQuery,

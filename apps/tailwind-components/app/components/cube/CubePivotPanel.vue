@@ -10,7 +10,6 @@ import {
 } from "../../composables/useCubeLoad";
 import {
   canSelect,
-  hintOf,
   isPicked,
   labelsOf,
   type IAxisGroup,
@@ -194,7 +193,6 @@ const rowIndex = computed(() => {
         const mine: IPivotRow = {
           key,
           label: row.label,
-          hint: hintOf(row),
           depth,
           selectable: depth === 0 && canSelect(row),
           selected: depth === 0 && isPicked(row, props.panel.selected.rows),
@@ -229,7 +227,6 @@ const tableColumns = computed<IPivotColumn[]>(() =>
     .map((column) => ({
       key: column.key,
       label: column.label,
-      hint: hintOf(column),
       selectable: data.value?.columns != null && canSelect(column),
       selected: isPicked(column, props.panel.selected.columns),
       zoom: column.kind === "rest",

@@ -202,14 +202,7 @@ function closeMenu(id: string) {
               >
                 <span class="sr-only">Show the next 10</span>
               </Button>
-              <span v-else>
-                {{ column.label }}
-                <span
-                  v-if="column.hint"
-                  class="block text-sm whitespace-normal max-w-48"
-                  >{{ column.hint }}</span
-                >
-              </span>
+              <span v-else>{{ column.label }}</span>
             </th>
             <th
               v-if="hasTotal"
@@ -296,12 +289,7 @@ function closeMenu(id: string) {
                         : emit('zoomRow', cell.row.key)
                     "
                   />
-                  <span v-else>
-                    {{ cell.row.label }}
-                    <span v-if="cell.row.hint" class="block text-sm">{{
-                      cell.row.hint
-                    }}</span>
-                  </span>
+                  <span v-else>{{ cell.row.label }}</span>
                 </div>
                 <div
                   v-if="isOpen('row', cell.row.key)"

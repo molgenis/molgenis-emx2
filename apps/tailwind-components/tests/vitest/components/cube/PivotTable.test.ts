@@ -307,22 +307,15 @@ describe("row headers", () => {
 });
 
 describe("rows without a menu", () => {
-  it("a row that cannot be selected shows its hint in view and has no button", () => {
+  it("a row that cannot be selected has no button and no hint", () => {
     const wrapper = mountTable({
-      rows: [
-        row("none", [null, null], {
-          selectable: false,
-          hint: "Cannot be selected",
-        }),
-      ],
-      columns: [
-        column("none", { selectable: false, hint: "Cannot be selected" }),
-      ],
+      rows: [row("none", [null, null], { selectable: false })],
+      columns: [column("none", { selectable: false })],
     });
     expect(wrapper.findAll("tbody button")).toEqual([]);
-    expect(wrapper.find("tbody th").text()).toContain("Cannot be selected");
-    expect(
-      wrapper.find("thead tr:last-child th:nth-child(2)").text()
-    ).toContain("Cannot be selected");
+    expect(wrapper.find("tbody th").text()).toBe("none");
+    expect(wrapper.find("thead tr:last-child th:nth-child(2)").text()).toBe(
+      "none"
+    );
   });
 });

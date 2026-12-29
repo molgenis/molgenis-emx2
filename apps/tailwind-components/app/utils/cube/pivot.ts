@@ -32,7 +32,6 @@ export interface ICellQueryOptions {
 export interface IPivotColumn {
   key: string;
   label: string;
-  hint?: string;
   selectable: boolean;
   selected: boolean;
   zoom: boolean;
@@ -41,7 +40,6 @@ export interface IPivotColumn {
 export interface IPivotRow {
   key: string;
   label: string;
-  hint?: string;
   depth: number;
   selectable: boolean;
   selected: boolean;

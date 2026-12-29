@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canSelect,
   cubeRows,
-  hintOf,
   isPicked,
-  NONE_HINT,
   planAxis,
   readLevel,
   REST_LABEL,
@@ -342,7 +340,6 @@ describe("a list above the leaf", () => {
     const none = read(path, 0, respond(0)).groups.at(-1) as IAxisGroup;
     expect(none).toMatchObject({ kind: "none", count: 30, selectable: false });
     expect(canSelect(none)).toBe(false);
-    expect(hintOf(none)).toBe(NONE_HINT);
   });
 });
 
@@ -428,7 +425,7 @@ describe("reading a response", () => {
   });
 });
 
-describe("picking and hints", () => {
+describe("picking", () => {
   const group = (kind: "group" | "rest" | "none", extra = {}) =>
     ({
       key: kind,
@@ -438,21 +435,13 @@ describe("picking and hints", () => {
       kind,
       ...extra,
     } as IAxisGroup);
-  const table: [
-    string,
-    IAxisGroup,
-    (string | null)[],
-    boolean,
-    boolean,
-    string | undefined
-  ][] = [
+  const table: [string, IAxisGroup, (string | null)[], boolean, boolean][] = [
     [
       "a group is picked by its id",
       group("group", { id: "A" }),
       ["A"],
       true,
       true,
-      undefined,
     ],
     [
       "none is picked by null",
@@ -460,7 +449,6 @@ describe("picking and hints", () => {
       [null],
       true,
       true,
-      undefined,
     ],
     [
       "the rest is never picked, even when none is",
@@ -468,21 +456,18 @@ describe("picking and hints", () => {
       [null],
       false,
       false,
-      undefined,
     ],
     [
-      "none on a list path cannot be selected and says why",
+      "none on a list path cannot be selected",
       group("none", { id: null, selectable: false }),
       [],
       false,
       false,
-      NONE_HINT,
     ],
   ];
-  it.each(table)("%s", (_name, entry, ids, picked, selectable, hint) => {
+  it.each(table)("%s", (_name, entry, ids, picked, selectable) => {
     expect(isPicked(entry, ids)).toBe(picked);
     expect(canSelect(entry)).toBe(selectable);
-    expect(hintOf(entry)).toBe(hint);
   });
 });
 

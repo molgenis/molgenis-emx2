@@ -52,6 +52,7 @@ interface IColumnChart extends IStatisticalCharts {
   horizontal?: boolean;
   fullLabels?: boolean;
   moreLabel?: string;
+  inertIds?: string[];
 }
 
 const props = withDefaults(defineProps<IColumnChart>(), {
@@ -642,6 +643,7 @@ watch(
             >
               <rect
                 class="column"
+                :class="{ 'pointer-events-none': inertIds?.includes(row.id) }"
                 :data-x="row.xValue"
                 :data-y="roundedValue(row)"
                 :x="isHorizontal ? undefined : xScale(row.xValue)"

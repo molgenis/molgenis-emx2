@@ -19,9 +19,6 @@ import {
 import { buildCubeQuery, buildTotalQuery, CUBE_PAGE_SIZE } from "./query";
 
 export const REST_LABEL = "Other groups";
-export const NONE_HINT =
-  "Cannot be selected: a filter cannot say that a list holds no value.";
-
 interface IGroupShape {
   key: string;
   label: string;
@@ -77,9 +74,6 @@ export const labelsOf = (groups: IAxisGroup[]): Record<string, string> =>
       group.kind === "group" ? [[group.id, group.label]] : []
     )
   );
-
-export const hintOf = (group: IAxisGroup): string | undefined =>
-  group.kind === "none" && !group.selectable ? NONE_HINT : undefined;
 
 export function cubeRows(response: unknown, root: string): ICubeRow[] {
   const rows =
