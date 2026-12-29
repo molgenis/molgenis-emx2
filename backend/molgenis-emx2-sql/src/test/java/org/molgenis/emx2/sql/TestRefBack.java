@@ -9,7 +9,9 @@ import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
@@ -498,11 +500,12 @@ public class TestRefBack {
                 .setType(REFBACK)
                 .setRefTable("Participants")
                 .setRefBack("mainSubpopulation"));
-    resources.insert(row("id", "r1"));
+    resources.insert(row("id", "r1"), row("id", "r2"));
     subpopulations.insert(
         row("resource", "r1", "name", "a"),
         row("resource", "r1", "name", "b"),
-        row("resource", "r1", "name", "c"));
+        row("resource", "r1", "name", "c"),
+        row("resource", "r2", "name", "a"));
     schema
         .getTable("Participants")
         .insert(
@@ -512,14 +515,18 @@ public class TestRefBack {
     assertAll(
         () ->
             assertEquals(
-                namesJson("c"), namesWhere(subpopulations, f("participants", IS_NULL, true))),
+                keysJson("r2 a", "r1 c"),
+                keysWhere(subpopulations, f("participants", IS_NULL, true))),
         () ->
             assertEquals(
-                namesJson("a", "b"), namesWhere(subpopulations, f("participants", IS_NULL, false))),
-        () -> assertEquals(namesJson("a"), namesWhere(subpopulations, f("mainOf", IS_NULL, false))),
+                keysJson("r1 a", "r1 b"),
+                keysWhere(subpopulations, f("participants", IS_NULL, false))),
+        () ->
+            assertEquals(keysJson("r1 a"), keysWhere(subpopulations, f("mainOf", IS_NULL, false))),
         () ->
             assertEquals(
-                namesJson("b", "c"), namesWhere(subpopulations, f("mainOf", IS_NULL, true))),
+                keysJson("r2 a", "r1 b", "r1 c"),
+                keysWhere(subpopulations, f("mainOf", IS_NULL, true))),
         () ->
             assertEquals(
                 "{\"Subpopulations\": [{\"name\": \"b\", \"participants\": [{\"id\": \"p1\"}]}]}",
@@ -537,11 +544,12 @@ public class TestRefBack {
         () ->
             assertEquals(
                 "{\"Resources\": [{\"id\": \"r1\", \"subpopulations\": [{\"name\": \"a\"},"
-                    + " {\"name\": \"b\"}]}]}",
+                    + " {\"name\": \"b\"}]}, {\"id\": \"r2\", \"subpopulations\": null}]}",
                 resources
                     .select(
                         s("id"),
                         s("subpopulations", s("name")).where(f("participants", IS_NULL, false)))
+                    .orderBy("id")
                     .retrieveJSON()));
   }
 
@@ -558,15 +566,32 @@ public class TestRefBack {
         + "]}";
   }
 
-  private static String namesWhere(Table subpopulations, Filter filter) {
-    return subpopulations.select(s("name")).where(filter).orderBy("name").retrieveJSON();
+  private static String keysWhere(Table subpopulations, Filter filter) {
+    Map<String, Order> byKey = new LinkedHashMap<>();
+    byKey.put("name", Order.ASC);
+    byKey.put("resource", Order.ASC);
+    return subpopulations
+        .select(s("name"), s("resource", s("id")))
+        .where(filter)
+        .orderBy(byKey)
+        .retrieveJSON();
   }
 
-  private static String namesJson(String... names) {
+  /** each key is "resource name" */
+  private static String keysJson(String... keys) {
     return "{\"Subpopulations\": ["
         + String.join(
             ", ",
-            java.util.Arrays.stream(names).map(name -> "{\"name\": \"" + name + "\"}").toList())
+            java.util.Arrays.stream(keys)
+                .map(key -> key.split(" "))
+                .map(
+                    key ->
+                        "{\"name\": \""
+                            + key[1]
+                            + "\", \"resource\": {\"id\": \""
+                            + key[0]
+                            + "\"}}")
+                .toList())
         + "]}";
   }
 
