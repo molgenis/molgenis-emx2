@@ -6,6 +6,7 @@ import InputListbox from "../input/Listbox.vue";
 import InputString from "../input/String.vue";
 import InputLabel from "../input/Label.vue";
 import Message from "../Message.vue";
+import Modal from "../Modal.vue";
 
 interface ICubeDashboardsProps {
   names: string[];
@@ -26,6 +27,7 @@ interface ICubeDashboardsProps {
 
 type Form = IDashboardDraft & {
   mode: "saveAs" | "rename";
+  opener: "save" | "saveAs" | "rename";
   error: string | null;
 };
 
@@ -34,10 +36,12 @@ const EVERYONE = { value: "", label: "Everyone" };
 const props = defineProps<ICubeDashboardsProps>();
 
 const field = useTemplateRef<HTMLElement>("field");
+const saveButton = useTemplateRef<{ $el: HTMLElement }>("saveButton");
+const saveAsButton = useTemplateRef<{ $el: HTMLElement }>("saveAsButton");
+const renameButton = useTemplateRef<{ $el: HTMLElement }>("renameButton");
+const deleteOpener = useTemplateRef<{ $el: HTMLElement }>("deleteOpener");
 const replaceButton = useTemplateRef<{ $el: HTMLElement }>("replaceButton");
 const deleteButton = useTemplateRef<{ $el: HTMLElement }>("deleteButton");
-const nameField = useTemplateRef<HTMLElement>("nameField");
-const saveAsButton = useTemplateRef<{ $el: HTMLElement }>("saveAsButton");
 
 const busy = ref(false);
 const form = ref<Form | null>(null);
@@ -75,16 +79,19 @@ const replaceMessage = computed(
     } on this page.`
 );
 
-async function focusSelect() {
-  await nextTick();
-  const target =
-    props.names.length > 0
-      ? field.value?.querySelector<HTMLElement>("#cube-page-dashboard")
-      : saveAsButton.value?.$el;
-  target?.focus();
+function focusLater(target: () => HTMLElement | null | undefined) {
+  nextTick(() => setTimeout(() => target()?.focus()));
 }
 
-async function pick(option: { value: string | number } | null | undefined) {
+function focusSelect() {
+  focusLater(() =>
+    props.names.length > 0
+      ? field.value?.querySelector<HTMLElement>("#cube-page-dashboard")
+      : saveAsButton.value?.$el
+  );
+}
+
+function pick(option: { value: string | number } | null | undefined) {
   const name = option?.value;
   if (typeof name !== "string" || name === props.opened) return;
   if (props.losing === 0) {
@@ -92,8 +99,7 @@ async function pick(option: { value: string | number } | null | undefined) {
     return;
   }
   pendingOpen.value = name;
-  await nextTick();
-  replaceButton.value?.$el.focus();
+  focusLater(() => replaceButton.value?.$el);
 }
 
 function confirmOpen() {
@@ -107,14 +113,19 @@ function keepPanels() {
   focusSelect();
 }
 
-async function openForm(mode: Form["mode"]) {
+function openForm(mode: Form["mode"], opener: Form["opener"]) {
   confirmingDelete.value = false;
   form.value =
     mode === "rename"
-      ? { mode, name: props.opened ?? "", role: props.role, error: null }
-      : { mode, name: "", role: null, error: null };
-  await nextTick();
-  nameField.value?.querySelector<HTMLElement>("input")?.focus();
+      ? {
+          mode,
+          opener,
+          name: props.opened ?? "",
+          role: props.role,
+          error: null,
+        }
+      : { mode, opener, name: "", role: null, error: null };
+  focusLater(() => document.getElementById("cube-dashboard-name"));
 }
 
 async function whileBusy<T>(write: () => Promise<T>): Promise<T | undefined> {
@@ -127,37 +138,41 @@ async function whileBusy<T>(write: () => Promise<T>): Promise<T | undefined> {
 }
 
 async function onSave() {
-  if (props.opened === null) return openForm("saveAs");
+  if (props.opened === null) return openForm("saveAs", "save");
   await whileBusy(props.save);
   focusSelect();
 }
 
 async function submit() {
   const current = form.value;
-  if (!current) return;
+  if (!current || busy.value) return;
   const { mode, name, role } = current;
-  if (busy.value) return;
   const refusal = await whileBusy(() => props[mode]({ name, role }));
   if (refusal) {
     current.error = refusal;
-    await nextTick();
-    nameField.value?.querySelector<HTMLElement>("input")?.focus();
+    focusLater(() => document.getElementById("cube-dashboard-name"));
     return;
   }
   form.value = null;
   focusSelect();
 }
 
-function cancel() {
+function cancelForm() {
+  const opener = form.value?.opener;
   form.value = null;
-  focusSelect();
+  focusLater(() =>
+    opener === "rename"
+      ? renameButton.value?.$el
+      : opener === "save"
+      ? saveButton.value?.$el
+      : saveAsButton.value?.$el
+  );
 }
 
-async function askDelete() {
+function askDelete() {
   form.value = null;
   confirmingDelete.value = true;
-  await nextTick();
-  deleteButton.value?.$el.focus();
+  focusLater(() => deleteButton.value?.$el);
 }
 
 async function confirmDelete() {
@@ -169,11 +184,15 @@ async function confirmDelete() {
 
 function keepDashboard() {
   confirmingDelete.value = false;
-  focusSelect();
+  focusLater(() => deleteOpener.value?.$el);
 }
 
 function pickRole(option: { value: string | number } | null | undefined) {
   if (form.value) form.value.role = option?.value ? String(option.value) : null;
+}
+
+function whenClosed(visible: boolean, close: () => void) {
+  if (!visible) close();
 }
 </script>
 
@@ -198,6 +217,7 @@ function pickRole(option: { value: string | number } | null | undefined) {
     </div>
     <template v-if="canManage">
       <Button
+        ref="saveButton"
         type="secondary"
         size="small"
         label="Save"
@@ -210,16 +230,18 @@ function pickRole(option: { value: string | number } | null | undefined) {
         size="small"
         label="Save as"
         :disabled="busy"
-        @click="openForm('saveAs')"
+        @click="openForm('saveAs', 'saveAs')"
       />
       <Button
+        ref="renameButton"
         type="secondary"
         size="small"
         label="Rename"
         :disabled="opened === null || busy"
-        @click="openForm('rename')"
+        @click="openForm('rename', 'rename')"
       />
       <Button
+        ref="deleteOpener"
         type="secondary"
         size="small"
         label="Delete"
@@ -228,125 +250,119 @@ function pickRole(option: { value: string | number } | null | undefined) {
       />
     </template>
 
-    <div
-      v-if="pendingOpen !== null"
-      id="cube-dashboard-replace"
-      role="group"
-      aria-labelledby="cube-dashboard-replace-question"
-      class="basis-full flex flex-wrap items-center gap-4"
-    >
-      <Message id="cube-dashboard-replace-message" class="mr-auto">
-        <span id="cube-dashboard-replace-question">{{ replaceMessage }}</span>
-      </Message>
-      <Button
-        ref="replaceButton"
-        type="secondary"
-        size="small"
-        label="Open dashboard"
-        @click="confirmOpen"
-      />
-      <Button
-        type="text"
-        size="small"
-        label="Keep my panels"
-        @click="keepPanels"
-      />
-    </div>
-
-    <div
-      v-if="confirmingDelete"
-      id="cube-dashboard-delete"
-      role="group"
-      aria-labelledby="cube-dashboard-delete-question"
-      class="basis-full flex flex-wrap items-center gap-4"
-    >
-      <Message id="cube-dashboard-delete-message" class="mr-auto">
-        <span id="cube-dashboard-delete-question"
-          >Delete the dashboard {{ opened }}? Nobody can open it afterwards. The
-          panels on this page stay.</span
-        >
-      </Message>
-      <Button
-        ref="deleteButton"
-        type="secondary"
-        size="small"
-        label="Delete dashboard"
-        :disabled="busy"
-        @click="confirmDelete"
-      />
-      <Button
-        type="text"
-        size="small"
-        label="Keep dashboard"
-        @click="keepDashboard"
-      />
-    </div>
-
-    <div
-      v-if="form"
-      id="cube-dashboard-form"
-      role="group"
-      aria-labelledby="cube-dashboard-form-title"
-      class="basis-full flex flex-wrap items-start gap-4"
-      @keydown.esc="cancel"
-    >
-      <span id="cube-dashboard-form-title" class="sr-only">{{
-        form.mode === "rename" ? "Rename dashboard" : "Save dashboard as"
-      }}</span>
-      <div ref="nameField" class="min-w-64">
-        <InputLabel
-          for="cube-dashboard-name"
-          class="block font-bold mb-2 text-record-value"
-          :invalid="form.error !== null"
-          >Name</InputLabel
-        >
-        <InputString
-          id="cube-dashboard-name"
-          v-model="form.name"
-          :invalid="form.error !== null"
-          :aria-invalid="form.error !== null ? 'true' : undefined"
-          :describedBy="
-            form.error !== null ? 'cube-dashboard-name-error' : undefined
-          "
-          @keydown.enter="submit"
-        />
-        <p
-          v-if="form.error !== null"
-          id="cube-dashboard-name-error"
-          class="mt-1 text-invalid"
-        >
-          {{ form.error }}
-        </p>
-      </div>
-      <div class="min-w-64">
-        <label
-          for="cube-dashboard-role"
-          class="block font-bold mb-2 text-record-value"
-          >Visible to</label
-        >
-        <InputListbox
-          id="cube-dashboard-role"
-          :options="roleOptions"
-          :modelValue="roleSelected"
-          @update:modelValue="pickRole"
-        />
-      </div>
-      <div class="flex gap-4 self-end">
-        <Button
-          type="primary"
-          size="small"
-          label="Save"
-          :disabled="busy"
-          @click="submit"
-        />
-        <Button type="text" size="small" label="Cancel" @click="cancel" />
-      </div>
-    </div>
-
     <div class="basis-full empty:hidden" role="status" aria-live="polite">
       <Message v-if="message" id="cube-dashboard-message" invalid>{{
         message
       }}</Message>
     </div>
+
+    <Modal
+      v-if="pendingOpen !== null"
+      id="cube-dashboard-replace"
+      title="Replace the current panels?"
+      size="small"
+      :visible="true"
+      @update:visible="whenClosed($event, keepPanels)"
+    >
+      <p class="p-8 text-record-value">{{ replaceMessage }}</p>
+      <template #footer>
+        <div class="py-4 flex justify-end gap-4">
+          <Button type="text" label="Keep my panels" @click="keepPanels" />
+          <Button
+            ref="replaceButton"
+            type="primary"
+            label="Open dashboard"
+            @click="confirmOpen"
+          />
+        </div>
+      </template>
+    </Modal>
+
+    <Modal
+      v-if="confirmingDelete"
+      id="cube-dashboard-delete"
+      title="Delete this dashboard?"
+      size="small"
+      :visible="true"
+      @update:visible="whenClosed($event, keepDashboard)"
+    >
+      <p class="p-8 text-record-value">
+        Delete the dashboard {{ opened }}? Nobody can open it afterwards. The
+        panels on this page stay.
+      </p>
+      <template #footer>
+        <div class="py-4 flex justify-end gap-4">
+          <Button type="text" label="Keep dashboard" @click="keepDashboard" />
+          <Button
+            ref="deleteButton"
+            type="primary"
+            label="Delete dashboard"
+            :disabled="busy"
+            @click="confirmDelete"
+          />
+        </div>
+      </template>
+    </Modal>
+
+    <Modal
+      v-if="form"
+      id="cube-dashboard-form"
+      :title="form.mode === 'rename' ? 'Rename dashboard' : 'Save dashboard as'"
+      size="medium"
+      :visible="true"
+      @update:visible="whenClosed($event, cancelForm)"
+    >
+      <div class="p-8 flex flex-col gap-6 text-record-value">
+        <div>
+          <InputLabel
+            for="cube-dashboard-name"
+            class="block font-bold mb-2 text-record-value"
+            :invalid="form.error !== null"
+            >Name</InputLabel
+          >
+          <InputString
+            id="cube-dashboard-name"
+            v-model="form.name"
+            :invalid="form.error !== null"
+            :aria-invalid="form.error !== null ? 'true' : undefined"
+            :describedBy="
+              form.error !== null ? 'cube-dashboard-name-error' : undefined
+            "
+            @keydown.enter="submit"
+          />
+          <p
+            v-if="form.error !== null"
+            id="cube-dashboard-name-error"
+            class="mt-1 text-invalid"
+          >
+            {{ form.error }}
+          </p>
+        </div>
+        <div>
+          <label
+            for="cube-dashboard-role"
+            class="block font-bold mb-2 text-record-value"
+            >Visible to</label
+          >
+          <InputListbox
+            id="cube-dashboard-role"
+            :options="roleOptions"
+            :modelValue="roleSelected"
+            @update:modelValue="pickRole"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div class="py-4 flex justify-end gap-4">
+          <Button type="text" label="Cancel" @click="cancelForm" />
+          <Button
+            type="primary"
+            label="Save"
+            :disabled="busy"
+            @click="submit"
+          />
+        </div>
+      </template>
+    </Modal>
   </div>
 </template>

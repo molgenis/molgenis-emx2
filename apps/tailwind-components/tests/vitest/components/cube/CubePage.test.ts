@@ -552,7 +552,7 @@ describe("loading the paths of the root", () => {
     );
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    await click(inPage(wrapper, "Change root table"));
+    await click(inDialog("Change root table"));
     await chooseRoot(wrapper, "Collections");
     await settle();
     expect(loaded).toEqual(["Collections", "Subpopulations"]);
@@ -617,32 +617,44 @@ describe("the root table", () => {
       panels: [],
       dashboard: null,
     });
-    expect(wrapper.find("#cube-root-change").exists()).toBe(false);
+    expect(document.querySelector("#cube-root-change")).toBeNull();
   });
 
   it("asks on the page before it changes the root while panels exist, and changes nothing yet", async () => {
     const wrapper = mountPage([chart(), pivot()]);
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    const ask = wrapper.find("#cube-root-change");
-    expect(ask.attributes("role")).toBe("group");
-    expect(
-      wrapper.find(`#${ask.attributes("aria-labelledby")}`).text()
-    ).toContain("Subpopulations");
-    expect(ask.text()).toContain("2 panels");
+    const ask = document.querySelector("#cube-root-change")!;
+    expect(ask.getAttribute("role")).toBe("dialog");
+    expect(ask.getAttribute("aria-modal")).toBe("true");
+    expect(ask.querySelector("h2")?.textContent).toContain(
+      "Change the root table?"
+    );
+    expect(ask.textContent).toContain("Subpopulations");
+    expect(ask.textContent).toContain("2 panels");
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     expect(panelCount(wrapper)).toBe(2);
   });
 
-  it("moves focus into the question, and back to the select after either answer", async () => {
+  it("moves focus into the dialog, and back to the select after either answer or Escape", async () => {
     const wrapper = mountPage([chart(), pivot()]);
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    expect(document.activeElement).toBe(inPage(wrapper, "Change root table"));
-    await click(inPage(wrapper, "Keep Collections"));
+    await afterFocusReturn();
+    expect(document.activeElement).toBe(inDialog("Change root table"));
+    await click(inDialog("Keep Collections"));
+    await afterFocusReturn();
     expect(document.activeElement).toBe(rootSelect(wrapper).element);
     await chooseRoot(wrapper, "Subpopulations");
-    await click(inPage(wrapper, "Change root table"));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle();
+    await afterFocusReturn();
+    expect(document.querySelector("#cube-root-change")).toBeNull();
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(document.activeElement).toBe(rootSelect(wrapper).element);
+    await chooseRoot(wrapper, "Subpopulations");
+    await click(inDialog("Change root table"));
+    await afterFocusReturn();
     expect(document.activeElement).toBe(rootSelect(wrapper).element);
   });
 
@@ -650,14 +662,14 @@ describe("the root table", () => {
     const wrapper = mountPage([chart({ selected: ["Active"] }), pivot()]);
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    await click(inPage(wrapper, "Change root table"));
+    await click(inDialog("Change root table"));
     expect(wrapper.emitted("update:modelValue")).toHaveLength(1);
     expect(lastState(wrapper)).toEqual({
       root: "Subpopulations",
       panels: [],
       dashboard: null,
     });
-    expect(wrapper.find("#cube-root-change").exists()).toBe(false);
+    expect(document.querySelector("#cube-root-change")).toBeNull();
     expect(chipButtons(wrapper)).toHaveLength(0);
     expect(panelCount(wrapper)).toBe(0);
   });
@@ -666,19 +678,11 @@ describe("the root table", () => {
     const wrapper = mountPage([chart({ selected: ["Active"] }), pivot()]);
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    await click(inPage(wrapper, "Keep Collections"));
+    await click(inDialog("Keep Collections"));
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
-    expect(wrapper.find("#cube-root-change").exists()).toBe(false);
+    expect(document.querySelector("#cube-root-change")).toBeNull();
     expect(rootSelect(wrapper).text()).toContain("Collections");
     expect(panelCount(wrapper)).toBe(2);
-  });
-
-  it("cancels the question when the user picks the current root again", async () => {
-    const wrapper = mountPage([chart()]);
-    await settle();
-    await chooseRoot(wrapper, "Subpopulations");
-    await chooseRoot(wrapper, "Collections");
-    expect(wrapper.find("#cube-root-change").exists()).toBe(false);
   });
 
   it("drops the question when the panels go away or the root changes from outside", async () => {
@@ -688,7 +692,7 @@ describe("the root table", () => {
     await wrapper.setProps({
       modelValue: { root: "Collections", panels: [], dashboard: null },
     });
-    expect(wrapper.find("#cube-root-change").exists()).toBe(false);
+    expect(document.querySelector("#cube-root-change")).toBeNull();
 
     await wrapper.setProps({
       modelValue: { root: "Collections", panels: [chart()], dashboard: null },
@@ -701,7 +705,7 @@ describe("the root table", () => {
         dashboard: null,
       },
     });
-    expect(wrapper.find("#cube-root-change").exists()).toBe(false);
+    expect(document.querySelector("#cube-root-change")).toBeNull();
   });
 
   it("forgets the group labels of the old root", async () => {
@@ -773,7 +777,7 @@ describe("the opened dashboard", () => {
     const wrapper = mountPage([chart()]);
     await open(wrapper, [chart()]);
     await chooseRoot(wrapper, "Subpopulations");
-    await click(inPage(wrapper, "Change root table"));
+    await click(inDialog("Change root table"));
     expect(lastState(wrapper)).toEqual({
       root: "Subpopulations",
       panels: [],

@@ -29,6 +29,7 @@ import { layoutSize, snapLayout } from "../../utils/cube/resize";
 import Button from "../Button.vue";
 import InputListbox from "../input/Listbox.vue";
 import Message from "../Message.vue";
+import Modal from "../Modal.vue";
 import TextNoResultsMessage from "../text/NoResultsMessage.vue";
 import ActiveFilters from "../filter/ActiveFilters.vue";
 import type { ActiveFilter } from "../../../types/filters";
@@ -408,24 +409,20 @@ function openDialog(panelId: string | null = null) {
   dialog.value = { open: true, panelId };
 }
 
-function focusRootSelect() {
-  rootField.value?.querySelector<HTMLElement>("#cube-page-root")?.focus();
+function focusLater(target: () => HTMLElement | null | undefined) {
+  nextTick(() => setTimeout(() => target()?.focus()));
 }
 
 async function requestRoot(option: { value: string } | null | undefined) {
   const next = option?.value;
   if (!next) return;
-  if (next === root.value) {
-    pendingRoot.value = null;
-    return;
-  }
+  if (next === root.value) return;
   if (panels.value.length === 0) {
     state.value = { root: next, panels: [], dashboard: null };
     return;
   }
   pendingRoot.value = next;
-  await nextTick();
-  confirmButton.value?.$el.focus();
+  focusLater(() => confirmButton.value?.$el);
 }
 
 function confirmRoot() {
@@ -434,12 +431,16 @@ function confirmRoot() {
     state.value = { root: next, panels: [], dashboard: null };
   }
   pendingRoot.value = null;
-  nextTick(focusRootSelect);
+  focusLater(() =>
+    rootField.value?.querySelector<HTMLElement>("#cube-page-root")
+  );
 }
 
 function keepRoot() {
   pendingRoot.value = null;
-  nextTick(focusRootSelect);
+  focusLater(() =>
+    rootField.value?.querySelector<HTMLElement>("#cube-page-root")
+  );
 }
 
 const pendingMessage = computed(() => {
@@ -613,30 +614,27 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
       Table {{ root }} does not exist or has no counts. Pick another root table.
     </Message>
 
-    <div
+    <Modal
       v-if="pendingRoot !== null"
       id="cube-root-change"
-      role="group"
-      aria-labelledby="cube-root-change-question"
-      class="flex flex-wrap items-center gap-4"
+      title="Change the root table?"
+      size="small"
+      :visible="true"
+      @update:visible="!$event && keepRoot()"
     >
-      <Message id="cube-root-change-message" class="mr-auto">
-        <span id="cube-root-change-question">{{ pendingMessage }}</span>
-      </Message>
-      <Button
-        ref="confirmButton"
-        type="secondary"
-        size="small"
-        label="Change root table"
-        @click="confirmRoot"
-      />
-      <Button
-        type="text"
-        size="small"
-        :label="`Keep ${rootLabel}`"
-        @click="keepRoot"
-      />
-    </div>
+      <p class="p-8 text-record-value">{{ pendingMessage }}</p>
+      <template #footer>
+        <div class="py-4 flex justify-end gap-4">
+          <Button type="text" :label="`Keep ${rootLabel}`" @click="keepRoot" />
+          <Button
+            ref="confirmButton"
+            type="primary"
+            label="Change root table"
+            @click="confirmRoot"
+          />
+        </div>
+      </template>
+    </Modal>
 
     <ActiveFilters
       :filters="activeFilters"

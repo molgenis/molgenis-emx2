@@ -36,6 +36,22 @@ afterEach(() => {
 
 const settle = async () => {
   for (let i = 0; i < 4; i++) await flushPromises();
+  await new Promise((done) => setTimeout(done));
+  await flushPromises();
+};
+
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+const inDialog = (label: string) =>
+  [...(dialog()?.querySelectorAll("button") ?? [])].find(
+    (entry) =>
+      entry.textContent?.trim() === label ||
+      entry.getAttribute("aria-label") === label
+  );
+
+const pressEscape = async () => {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await settle();
 };
 
 const click = async (element: Element | undefined | null) => {
@@ -117,28 +133,13 @@ describe("the Dashboard select", () => {
 });
 
 describe("the row of the saved dashboards", () => {
-  it("lays out as its own wrapping row, with the form and the confirms in DOM order under it", async () => {
+  it("lays out as its own wrapping row", () => {
     const { wrapper } = mountBar({ opened: "Overview", losing: 1 });
-    await click(button(wrapper, "Save as"));
     expect(wrapper.element.classList.contains("contents")).toBe(false);
     expect(wrapper.classes()).toEqual(
       expect.arrayContaining(["flex", "flex-wrap"])
     );
-    const controls = wrapper.find("#cube-page-dashboard").element;
-    const after = (id: string) => {
-      const found = wrapper.find(`#${id}`);
-      expect(found.classes()).not.toContain("order-last");
-      expect(
-        controls.compareDocumentPosition(found.element) &
-          Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
-    };
-    after("cube-dashboard-form");
-    await pick("Sites");
-    after("cube-dashboard-replace");
-    await click(button(wrapper, "Keep my panels"));
-    await click(button(wrapper, "Delete"));
-    after("cube-dashboard-delete");
+    expect(wrapper.html()).not.toContain("order-last");
   });
 });
 
@@ -168,40 +169,45 @@ describe("who sees Save, Save as, Rename and Delete", () => {
 
 describe("opening a saved dashboard", () => {
   it("opens a pick at once when no panels would be lost", async () => {
-    const { wrapper, props } = mountBar({ losing: 0 });
+    const { props } = mountBar({ losing: 0 });
     await pick("Sites");
     expect(props.open).toHaveBeenCalledWith("Sites");
-    expect(wrapper.find("#cube-dashboard-replace").exists()).toBe(false);
+    expect(dialog()).toBeNull();
   });
 
-  it("asks on the page before it replaces panels, and opens nothing yet", async () => {
-    const { wrapper, props } = mountBar({ losing: 2 });
+  it("asks in a dialog before it replaces panels, and opens nothing yet", async () => {
+    const { props } = mountBar({ losing: 2 });
     await pick("Sites");
-    const ask = wrapper.find("#cube-dashboard-replace");
-    expect(ask.attributes("role")).toBe("group");
-    expect(ask.text()).toContain("Sites");
-    expect(ask.text()).toContain("2 panels");
+    const ask = dialog()!;
+    expect(ask.id).toBe("cube-dashboard-replace");
+    expect(ask.textContent).toContain("Replace the current panels?");
+    expect(ask.textContent).toContain("Sites");
+    expect(ask.textContent).toContain("2 panels");
     expect(props.open).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(button(wrapper, "Open dashboard"));
+    expect(document.activeElement).toBe(inDialog("Open dashboard"));
   });
 
   it("opens the pick when the user agrees, and moves focus back to the select", async () => {
     const { wrapper, props } = mountBar({ losing: 1 });
     await pick("Sites");
-    await click(button(wrapper, "Open dashboard"));
+    await click(inDialog("Open dashboard"));
     expect(props.open).toHaveBeenCalledWith("Sites");
-    expect(wrapper.find("#cube-dashboard-replace").exists()).toBe(false);
+    expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(select(wrapper).element);
   });
 
-  it("keeps the panels when the user declines", async () => {
-    const { wrapper, props } = mountBar({ losing: 1 });
-    await pick("Sites");
-    await click(button(wrapper, "Keep my panels"));
-    expect(props.open).not.toHaveBeenCalled();
-    expect(wrapper.find("#cube-dashboard-replace").exists()).toBe(false);
-    expect(document.activeElement).toBe(select(wrapper).element);
-  });
+  it.each(["Keep my panels", "Close modal", "Escape"])(
+    "keeps the panels on %s, and moves focus back to the select",
+    async (way) => {
+      const { wrapper, props } = mountBar({ losing: 1 });
+      await pick("Sites");
+      if (way === "Escape") await pressEscape();
+      else await click(inDialog(way));
+      expect(props.open).not.toHaveBeenCalled();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(select(wrapper).element);
+    }
+  );
 
   it("does nothing when the opened dashboard is picked again", async () => {
     const { props } = mountBar({ opened: "Overview", losing: 1 });
@@ -211,11 +217,11 @@ describe("opening a saved dashboard", () => {
 });
 
 describe("saving", () => {
-  it("overwrites the opened dashboard with Save, and moves focus back to the select", async () => {
+  it("overwrites the opened dashboard with Save at once, with no dialog, and moves focus back to the select", async () => {
     const { wrapper, props } = mountBar({ opened: "Overview", changed: true });
     await click(button(wrapper, "Save"));
     expect(props.save).toHaveBeenCalledTimes(1);
-    expect(wrapper.find("#cube-dashboard-form").exists()).toBe(false);
+    expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(select(wrapper).element);
   });
 
@@ -223,29 +229,32 @@ describe("saving", () => {
     const { wrapper, props } = mountBar({ opened: null });
     await click(button(wrapper, "Save"));
     expect(props.save).not.toHaveBeenCalled();
-    expect(wrapper.find("#cube-dashboard-form").exists()).toBe(true);
+    expect(dialog()?.id).toBe("cube-dashboard-form");
   });
 
-  it("opens an inline form with a name field, a Visible to select, Save and Cancel", async () => {
+  it("opens a dialog with a name field, a Visible to select, Save and Cancel, and focuses the name", async () => {
     const { wrapper } = mountBar();
     await click(button(wrapper, "Save as"));
-    const form = wrapper.find("#cube-dashboard-form");
-    expect(form.attributes("role")).toBe("group");
-    expect(wrapper.find('label[for="cube-dashboard-name"]').text()).toBe(
-      "Name"
-    );
-    expect(document.activeElement).toBe(nameField());
-    expect(wrapper.find('label[for="cube-dashboard-role"]').text()).toBe(
-      "Visible to"
+    const form = dialog()!;
+    expect(form.id).toBe("cube-dashboard-form");
+    expect(form.getAttribute("aria-modal")).toBe("true");
+    expect(form.querySelector("h2")?.textContent).toContain(
+      "Save dashboard as"
     );
     expect(
-      wrapper
-        .findAll("#listbox-cube-dashboard-role-options li")
-        .map((entry) => entry.text())
+      form.querySelector('label[for="cube-dashboard-name"]')?.textContent
+    ).toContain("Name");
+    expect(document.activeElement).toBe(nameField());
+    expect(
+      form.querySelector('label[for="cube-dashboard-role"]')?.textContent
+    ).toBe("Visible to");
+    expect(
+      [...form.querySelectorAll("#listbox-cube-dashboard-role-options li")].map(
+        (entry) => entry.textContent?.trim()
+      )
     ).toEqual(["Everyone", "Viewer", "Editor", "Manager"]);
-    expect(form.findAll("button").map((entry) => entry.text())).toEqual(
-      expect.arrayContaining(["Save", "Cancel"])
-    );
+    expect(inDialog("Save")).toBeDefined();
+    expect(inDialog("Cancel")).toBeDefined();
   });
 
   it("sends the name and the chosen role, then closes and moves focus to the select", async () => {
@@ -259,67 +268,75 @@ describe("saving", () => {
         ),
       ].find((entry) => entry.textContent?.trim() === "Manager")
     );
-    await click(
-      wrapper
-        .find("#cube-dashboard-form")
-        .findAll("button")
-        .find((entry) => entry.text() === "Save")?.element
-    );
+    await click(inDialog("Save"));
     expect(props.saveAs).toHaveBeenCalledWith({
       name: "Funding overview",
       role: "Manager",
     });
-    expect(wrapper.find("#cube-dashboard-form").exists()).toBe(false);
+    expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(select(wrapper).element);
   });
 
-  it("shows a refusal at the name field, keeps the form open and keeps focus in the field", async () => {
+  it("sends the name when Enter is pressed in the field", async () => {
+    const { wrapper, props } = mountBar();
+    await click(button(wrapper, "Save as"));
+    await type("Funding");
+    nameField().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+    );
+    await settle();
+    expect(props.saveAs).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a refusal at the name field inside the dialog, keeps it open and keeps focus in the field", async () => {
     const { wrapper } = mountBar({
       saveAs: vi.fn(async () => "A dashboard named Sites already exists."),
     });
     await click(button(wrapper, "Save as"));
     await type("sites");
-    await click(
-      wrapper
-        .find("#cube-dashboard-form")
-        .findAll("button")
-        .find((entry) => entry.text() === "Save")?.element
+    await click(inDialog("Save"));
+    const field = nameField();
+    const error = document.querySelector("#cube-dashboard-name-error")!;
+    expect(error.textContent?.trim()).toBe(
+      "A dashboard named Sites already exists."
     );
-    const field = wrapper.find("#cube-dashboard-name");
-    const error = wrapper.find("#cube-dashboard-name-error");
-    expect(error.text()).toBe("A dashboard named Sites already exists.");
-    expect(field.attributes("aria-describedby")).toBe(error.attributes("id"));
-    expect(field.attributes("aria-invalid")).toBe("true");
-    expect(wrapper.find("#cube-dashboard-form").exists()).toBe(true);
-    expect(document.activeElement).toBe(nameField());
+    expect(field.getAttribute("aria-describedby")).toBe(error.id);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(dialog()?.id).toBe("cube-dashboard-form");
+    expect(field.value).toBe("sites");
+    expect(document.activeElement).toBe(field);
   });
 
-  it("closes the form on Cancel without sending, and moves focus to the select", async () => {
-    const { wrapper, props } = mountBar();
-    await click(button(wrapper, "Save as"));
-    await click(button(wrapper, "Cancel"));
-    expect(props.saveAs).not.toHaveBeenCalled();
-    expect(wrapper.find("#cube-dashboard-form").exists()).toBe(false);
-    expect(document.activeElement).toBe(select(wrapper).element);
-  });
+  it.each(["Cancel", "Close modal", "Escape"])(
+    "closes the dialog on %s without sending, and moves focus back to the button that opened it",
+    async (way) => {
+      const { wrapper, props } = mountBar();
+      await click(button(wrapper, "Save as"));
+      if (way === "Escape") await pressEscape();
+      else await click(inDialog(way));
+      expect(props.saveAs).not.toHaveBeenCalled();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(button(wrapper, "Save as"));
+    }
+  );
 });
 
 describe("renaming and re-scoping", () => {
-  it("opens the same form with the current name and role, and sends the new ones", async () => {
+  it("opens the same dialog with the current name and role, and sends the new ones", async () => {
     const { wrapper, props } = mountBar({
       opened: "Overview",
       role: "Viewer",
     });
     await click(button(wrapper, "Rename"));
-    expect(nameField().value).toBe("Overview");
-    expect(wrapper.find("#cube-dashboard-role").text()).toContain("Viewer");
-    await type("Summary");
-    await click(
-      wrapper
-        .find("#cube-dashboard-form")
-        .findAll("button")
-        .find((entry) => entry.text() === "Save")?.element
+    expect(dialog()!.querySelector("h2")?.textContent).toContain(
+      "Rename dashboard"
     );
+    expect(nameField().value).toBe("Overview");
+    expect(
+      document.querySelector("#cube-dashboard-role")?.textContent
+    ).toContain("Viewer");
+    await type("Summary");
+    await click(inDialog("Save"));
     expect(props.rename).toHaveBeenCalledWith({
       name: "Summary",
       role: "Viewer",
@@ -327,17 +344,26 @@ describe("renaming and re-scoping", () => {
     expect(props.saveAs).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(select(wrapper).element);
   });
+
+  it("moves focus back to Rename when the dialog is cancelled with Escape", async () => {
+    const { wrapper, props } = mountBar({ opened: "Overview" });
+    await click(button(wrapper, "Rename"));
+    await pressEscape();
+    expect(props.rename).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button(wrapper, "Rename"));
+  });
 });
 
 describe("deleting", () => {
-  it("asks on the page, with no browser dialog, and deletes nothing yet", async () => {
+  it("asks in a dialog, with no browser dialog, and deletes nothing yet", async () => {
     const confirm = vi.fn();
     vi.stubGlobal("confirm", confirm);
     const { wrapper, props } = mountBar({ opened: "Overview" });
     await click(button(wrapper, "Delete"));
-    const ask = wrapper.find("#cube-dashboard-delete");
-    expect(ask.attributes("role")).toBe("group");
-    expect(ask.text()).toContain("Overview");
+    const ask = dialog()!;
+    expect(ask.id).toBe("cube-dashboard-delete");
+    expect(ask.textContent).toContain("Overview");
+    expect(document.activeElement).toBe(inDialog("Delete dashboard"));
     expect(props.remove).not.toHaveBeenCalled();
     expect(confirm).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
@@ -346,19 +372,24 @@ describe("deleting", () => {
   it("deletes when the user agrees, and moves focus back to the select", async () => {
     const { wrapper, props } = mountBar({ opened: "Overview" });
     await click(button(wrapper, "Delete"));
-    await click(button(wrapper, "Delete dashboard"));
+    await click(inDialog("Delete dashboard"));
     expect(props.remove).toHaveBeenCalledTimes(1);
-    expect(wrapper.find("#cube-dashboard-delete").exists()).toBe(false);
+    expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(select(wrapper).element);
   });
 
-  it("keeps the dashboard when the user declines", async () => {
-    const { wrapper, props } = mountBar({ opened: "Overview" });
-    await click(button(wrapper, "Delete"));
-    await click(button(wrapper, "Keep dashboard"));
-    expect(props.remove).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(select(wrapper).element);
-  });
+  it.each(["Keep dashboard", "Close modal", "Escape"])(
+    "keeps the dashboard on %s, and moves focus back to Delete",
+    async (way) => {
+      const { wrapper, props } = mountBar({ opened: "Overview" });
+      await click(button(wrapper, "Delete"));
+      if (way === "Escape") await pressEscape();
+      else await click(inDialog(way));
+      expect(props.remove).not.toHaveBeenCalled();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(button(wrapper, "Delete"));
+    }
+  );
 });
 
 describe("while a write runs", () => {
@@ -393,11 +424,7 @@ describe("while a write runs", () => {
     const { wrapper } = mountBar({ saveAs });
     await click(button(wrapper, "Save as"));
     await type("Funding");
-    const formSave = () =>
-      wrapper
-        .find("#cube-dashboard-form")
-        .findAll("button")
-        .find((entry) => entry.text() === "Save")!.element as HTMLButtonElement;
+    const formSave = () => inDialog("Save") as HTMLButtonElement;
     await click(formSave());
     await click(formSave());
     expect(saveAs).toHaveBeenCalledTimes(1);
@@ -411,8 +438,8 @@ describe("while a write runs", () => {
     const { fn, finish } = slow();
     const { wrapper } = mountBar({ opened: "Overview", remove: fn });
     await click(button(wrapper, "Delete"));
-    await click(button(wrapper, "Delete dashboard"));
-    await click(button(wrapper, "Delete dashboard"));
+    await click(inDialog("Delete dashboard"));
+    await click(inDialog("Delete dashboard"));
     expect(fn).toHaveBeenCalledTimes(1);
     finish();
     await settle();
@@ -431,14 +458,14 @@ describe("focus when the select is disabled", () => {
     });
     wrapper = mount_.wrapper;
     await click(button(wrapper, "Delete"));
-    await click(button(wrapper, "Delete dashboard"));
+    await click(inDialog("Delete dashboard"));
     expect(document.activeElement).toBe(button(wrapper, "Save as"));
   });
 
   it("moves to Save as when Cancel closes the form and nothing is saved yet", async () => {
     const { wrapper } = mountBar({ names: [] });
     await click(button(wrapper, "Save as"));
-    await click(button(wrapper, "Cancel"));
+    await click(inDialog("Cancel"));
     expect(document.activeElement).toBe(button(wrapper, "Save as"));
   });
 });
