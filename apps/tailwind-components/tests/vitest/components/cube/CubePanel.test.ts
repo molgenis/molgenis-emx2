@@ -502,7 +502,7 @@ describe("table view", () => {
     expect(wrapper.find("table").exists()).toBe(true);
   });
 
-  it("lists the same groups, counts and shares of the total instead of the chart", async () => {
+  it("lists the same groups and counts instead of the chart, with no Share column and no percentage", async () => {
     const wrapper = mountPanel(statusCube().query, {
       panel: chartPanel({ view: "table" }),
     });
@@ -511,15 +511,21 @@ describe("table view", () => {
       .findAll("tbody tr")
       .map((tr) => tr.findAll("td").map((td) => td.text()));
     expect(cells).toHaveLength(12);
-    expect(cells[0]).toEqual(["Status 1", "20", "20.0%"]);
+    expect(cells[0]).toEqual(["Status 1", "20"]);
     expect(cells.slice(-2)).toEqual([
-      ["Other groups", "28", "28.0%"],
-      ["none", "10", "10.0%"],
+      ["Other groups", "28"],
+      ["none", "10"],
     ]);
+    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual([
+      "Group",
+      "Count",
+    ]);
+    expect(wrapper.find("table").text()).not.toContain("Share");
+    expect(wrapper.find("table").text()).not.toContain("%");
     expect(wrapper.find(".chart").exists()).toBe(false);
   });
 
-  it("on a rest page the share follows the rest it came from", async () => {
+  it("on a rest page the table lists the groups of the rest", async () => {
     const wrapper = mountPanel(statusCube().query, {
       panel: chartPanel({ view: "table" }),
     });
@@ -529,8 +535,8 @@ describe("table view", () => {
     const cells = wrapper
       .findAll("tbody tr")
       .map((tr) => tr.findAll("td").map((td) => td.text()));
-    expect(cells[0]).toEqual(["More 1", "2", "7.1%"]);
-    expect(cells.at(-1)).toEqual(["Other groups", "14", "50.0%"]);
+    expect(cells[0]).toEqual(["More 1", "2"]);
+    expect(cells.at(-1)).toEqual(["Other groups", "14"]);
   });
 });
 

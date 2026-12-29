@@ -268,11 +268,6 @@ const barData = computed(() =>
     strokeColor: isSelected(group) ? OUTLINE_COLOR : undefined,
   }))
 );
-
-function share(group: IAxisGroup): string {
-  const whole = data.value?.axis.whole ?? data.value?.total ?? 0;
-  return whole > 0 ? `${((group.count / whole) * 100).toFixed(1)}%` : "–";
-}
 </script>
 
 <template>
@@ -307,7 +302,6 @@ function share(group: IAxisGroup): string {
               <TableHeadRow>
                 <TableHead scope="col">Group</TableHead>
                 <TableHead scope="col">Count</TableHead>
-                <TableHead scope="col">Share</TableHead>
               </TableHeadRow>
             </template>
             <template #body>
@@ -335,10 +329,9 @@ function share(group: IAxisGroup): string {
                   </span>
                 </TableCell>
                 <TableCell>{{ group.count }}</TableCell>
-                <TableCell>{{ share(group) }}</TableCell>
               </TableRow>
               <TableRow v-if="data.axis.hasMore" disabled>
-                <TableCell :colspan="3">
+                <TableCell :colspan="2">
                   <Button
                     type="text"
                     size="tiny"
