@@ -1492,7 +1492,7 @@ public class SqlQuery extends QueryBean {
                         row(columnDefinition.getRefBackColumn().getTable().getPrimaryKeyFields())
                             .in(
                                 selectFrom(
-                                    getCompositeKeyValuesAsTempTable(
+                                    getRefBackKeyValuesAsTempTable(
                                         tableAlias, columnDefinition, values)))));
       }
     } else if (type.isArray()) {
@@ -1524,26 +1524,23 @@ public class SqlQuery extends QueryBean {
                                 .from(getUnnestedRefArrayAsTable(tableAlias, columnMetadata)))));
       }
     } else if (type.isRefback()) {
-      // complex, both the refback as well as id of target can have multiple columns
-      // moreover the ref could be a single value or an array
-      // first simplest implementation is to convert to temp table in all cases
-      // might not be efficient
-      // so select from refTable where values in compositeKeyTable and then check there is none that
       if (values.length == 0) {
         return trueCondition();
       } else if (columnMetadata.getReferences().size() == 1) {
         return whereRefBackLinksAll(columnMetadata, values);
       } else {
         SelectConditionStep<Record> refBackSelect = getRefbackQuery(tableAlias, columnMetadata);
-        // will be rows in compsite key values temp table
         List<Field> compositeKeyFields =
             columnMetadata.getReferences().stream()
                 .map(
-                    ref -> field(name(ref.getTargetColumn()), ref.getJooqType().getArrayBaseType()))
+                    ref ->
+                        field(
+                            name(ref.getReferencedColumnName()),
+                            ref.getJooqType().getArrayBaseType()))
                 .toList();
         return notExists(
             selectOne()
-                .from(getCompositeKeyValuesAsTempTable(tableAlias, columnMetadata, values))
+                .from(getRefBackKeyValuesAsTempTable(tableAlias, columnMetadata, values))
                 .where(row(compositeKeyFields).notIn(refBackSelect)));
       }
     } else if (type.isArray()) {
@@ -1577,21 +1574,21 @@ public class SqlQuery extends QueryBean {
                 .groupBy(linksRowKey)
                 .having(
                     countDistinct(links.field(linkedKeyAlias))
-                        .eq((int) Arrays.stream(values).distinct().count())));
+                        .eq(
+                            (int)
+                                Arrays.stream(
+                                        (Object[])
+                                            getTypedValue(
+                                                values, refBackColumn.getPrimitiveColumnType()))
+                                    .distinct()
+                                    .count())));
   }
 
   private static @NotNull SelectConditionStep<Record> getRefbackQuery(
       String tableAlias, Column columnMetadata) {
     Column refBack = columnMetadata.getRefBackColumn();
     SelectJoinStep<Record> refBackSelect =
-        DSL.select(
-                refBack.getTable().getPrimaryKeyColumns().stream()
-                    .map(
-                        ref ->
-                            ref.isArray()
-                                ? field(UNNEST_0, name(ref.getName())).as(name(ref.getName()))
-                                : field(name(ref.getName())))
-                    .toList())
+        DSL.select(refBack.getTable().getPrimaryKeyFields())
             .from(tableWithInheritanceJoin(columnMetadata.getRefTable()));
     if (refBack.isRef()) {
       return refBackSelect.where(
@@ -1692,36 +1689,11 @@ public class SqlQuery extends QueryBean {
       }
     } else if (c.isRefback()) {
       Column refBack = c.getRefBackColumn();
-      List<Field<?>> pkey = c.getTable().getPrimaryKeyFields().stream().toList();
-      List<Field> backRef =
-          c.getRefBackColumn().getReferences().stream().map(Reference::getJooqField).toList();
-      List<Field<?>> backRefKey =
-          c.getRefBackColumn().getTable().getPrimaryKeyFields().stream().toList();
-      // can be ref, ref_array (mref is checked above)
-      if (refBack.isRef()) {
-        // pkey in (backref from refBack table where backrefKey in subquery)
-        return row(pkey)
-            .in(
-                DSL.select(backRef)
-                    .from(refBack.getJooqTable())
-                    .where(row(backRefKey).in(subQuery)));
-      } else {
-        // ref_array
-        // pkey in (unnest(backref) from mappedByTable where backrefKey in subquery)
-        return row(pkey)
-            .in(
-                DSL.select(
-                        c.getRefBackColumn().getReferences().stream()
-                            .map(
-                                bref ->
-                                    bref.isOverlappingRef()
-                                        ? field(name(bref.getColumnName()))
-                                        : field(UNNEST_0, name(bref.getColumnName()))
-                                            .as(name(bref.getColumnName())))
-                            .toList())
-                    .from(refBack.getJooqTable())
-                    .where(row(backRefKey).in(subQuery)));
-      }
+      return row(c.getTable().getPrimaryKeyFields())
+          .in(
+              DSL.select(refBackKeyFields(refBack))
+                  .from(refBack.getJooqTable())
+                  .where(row(refBack.getTable().getPrimaryKeyFields()).in(subQuery)));
     } else {
       // normal ref
       List<Field> refs = c.getReferences().stream().map(Reference::getJooqField).toList();
@@ -1811,6 +1783,31 @@ public class SqlQuery extends QueryBean {
             refColumn.getReferences().stream()
                 .map(Reference::getTargetColumn)
                 .toArray(String[]::new));
+  }
+
+  /** Key values of the rows a refback links to, named after the linking table's own columns. */
+  private static Table<Record> getRefBackKeyValuesAsTempTable(
+      String subAlias, Column refBackColumn, Object[] values) {
+    List<Reference> references = refBackColumn.getReferences();
+    return DSL.values(
+            Arrays.stream(values)
+                .map(
+                    value ->
+                        row(
+                            references.stream()
+                                .map(
+                                    ref -> {
+                                      DataType<?> type = ref.getJooqType().getArrayBaseDataType();
+                                      return val(
+                                          ((Row) value)
+                                              .get(ref.getReferencedColumnName(), type.getType()),
+                                          type);
+                                    })
+                                .toArray(Field[]::new)))
+                .toArray(RowN[]::new))
+        .as(
+            subAlias + "_" + refBackColumn.getName() + "_values",
+            references.stream().map(Reference::getReferencedColumnName).toArray(String[]::new));
   }
 
   private static Column getColumnByName(TableMetadata table, String columnName) {

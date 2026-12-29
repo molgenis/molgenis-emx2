@@ -50,6 +50,20 @@ class TestRefBackFilterKeyShapes {
             row("code", "x", "nr", "1"),
             f("code", EQUALS, "x"),
             List.of("a", "b")),
+        arguments(
+            PERSONS, "projects", row("owner", "o1", "id", "x"), f("id", EQUALS, "x"), List.of("a")),
+        arguments(
+            PERSONS,
+            "teamVisits",
+            row("team.code", "x", "team.nr", "1"),
+            f("team", f("code", EQUALS, "x")),
+            List.of("a")),
+        arguments(
+            PERSONS,
+            "teamGroups",
+            row("team.code", "x", "team.nr", "1"),
+            f("team", f("code", EQUALS, "x")),
+            List.of("a", "b")),
         arguments(SAMPLES, "notes", "x", f("id", EQUALS, "x"), List.of("a")),
         arguments(SAMPLES, "boxes", "x", f("id", EQUALS, "x"), List.of("a", "b")),
         arguments(
@@ -91,6 +105,20 @@ class TestRefBackFilterKeyShapes {
             column("code").setPkey(),
             column("nr").setPkey(),
             column("members").setType(REF_ARRAY).setRefTable(PERSONS)),
+        table("Owners", column("id").setPkey()),
+        table(
+            "Projects",
+            column("owner").setType(REF).setRefTable("Owners").setPkey(),
+            column("id").setPkey(),
+            column("person").setType(REF).setRefTable(PERSONS)),
+        table(
+            "TeamVisits",
+            column("team").setType(REF).setRefTable("Teams").setPkey(),
+            column("person").setType(REF).setRefTable(PERSONS)),
+        table(
+            "TeamGroups",
+            column("team").setType(REF).setRefTable("Teams").setPkey(),
+            column("members").setType(REF_ARRAY).setRefTable(PERSONS)),
         table("Resources", column("resource").setPkey()),
         table(SAMPLES, resource, column(NAME).setPkey()),
         table("Notes", id, column("sample").setType(REF).setRefTable(SAMPLES)),
@@ -113,7 +141,10 @@ class TestRefBackFilterKeyShapes {
             refBack("card", "Cards", "person"),
             refBack("orders", "Orders", "person"),
             refBack("groups", "Groups", "members"),
-            refBack("teams", "Teams", "members"));
+            refBack("teams", "Teams", "members"),
+            refBack("projects", "Projects", "person"),
+            refBack("teamVisits", "TeamVisits", "person"),
+            refBack("teamGroups", "TeamGroups", "members"));
     schema
         .getTable(SAMPLES)
         .getMetadata()
@@ -132,6 +163,10 @@ class TestRefBackFilterKeyShapes {
         .insert(
             row("code", "x", "nr", "1", "members", "a,b"),
             row("code", "y", "nr", "2", "members", "a"));
+    schema.getTable("Owners").insert(row("id", "o1"));
+    schema.getTable("Projects").insert(row("owner", "o1", "id", "x", "person", "a"));
+    schema.getTable("TeamVisits").insert(row("team.code", "x", "team.nr", "1", "person", "a"));
+    schema.getTable("TeamGroups").insert(row("team.code", "x", "team.nr", "1", "members", "a,b"));
     schema.getTable("Resources").insert(row("resource", "r1"));
     schema
         .getTable(SAMPLES)
