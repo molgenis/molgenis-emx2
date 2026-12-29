@@ -41,12 +41,14 @@ const setting = (name: string, role?: string, state = saved) => ({
 const store = new Map<string, string>();
 const requests: { query: string; variables: any }[] = [];
 let failWrites = false;
+let serverMessage: string | null = null;
 let holdNextRead: Promise<void> | null = null;
 
 beforeEach(() => {
   store.clear();
   requests.length = 0;
   failWrites = false;
+  serverMessage = null;
   holdNextRead = null;
   store.set("menu", JSON.stringify({ state: saved }));
   vi.mocked(fetchGraphql).mockImplementation(
@@ -61,7 +63,13 @@ beforeEach(() => {
         await held;
         return answer;
       }
-      if (failWrites) throw new Error("Permission denied");
+      if (failWrites) {
+        throw Object.assign(new Error("Could not fetch graphql"), {
+          cause: serverMessage
+            ? { response: { _data: { errors: [{ message: serverMessage }] } } }
+            : new Error("offline"),
+        });
+      }
       for (const { key, value } of variables.change ?? [])
         store.set(key, value);
       for (const { key } of variables.drop ?? []) store.delete(key);
@@ -392,6 +400,35 @@ describe("renaming, re-scoping and deleting", () => {
     expect(bar.value.message).toMatch(/^Could not rename/);
     expect(refusal).toBe(bar.value.message);
   });
+
+  it.each([
+    ["save", "Could not save the dashboard. Try again."],
+    ["saveAs", "Could not save the dashboard. Try again."],
+    ["rename", "Could not rename the dashboard. Try again."],
+    ["remove", "Could not delete the dashboard. Try again."],
+  ] as const)(
+    "adds the message of the server after the fixed text when %s fails, and shows only the fixed text without one",
+    async (action, fixed) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { bar } = await setup({
+        settings: [setting("Overview")],
+        state: { dashboard: "Overview" },
+      });
+      const run = () =>
+        action === "save" || action === "remove"
+          ? bar.value[action]()
+          : bar.value[action]({ name: "Other", role: null });
+      failWrites = true;
+      serverMessage = "Permission denied for user viewer";
+      await run();
+      expect(bar.value.message).toBe(
+        `${fixed} Permission denied for user viewer`
+      );
+      serverMessage = null;
+      await run();
+      expect(bar.value.message).toBe(fixed);
+    }
+  );
 
   it("tells a failed Save as apart from a written one, so the form can stay open", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

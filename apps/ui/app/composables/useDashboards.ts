@@ -1,5 +1,6 @@
 import { computed, ref, watch, type Ref } from "vue";
 import fetchGraphql from "../../../tailwind-components/app/composables/fetchGraphql";
+import { errorToMessage } from "../../../tailwind-components/app/utils/errorToMessage";
 import { canManageSchema } from "../../../tailwind-components/app/utils/schemaPermissions";
 import type {
   CubePageState,
@@ -140,9 +141,14 @@ export function useDashboards(
       return null;
     } catch (reason) {
       console.error(failed, reason);
-      failure.value = failed;
+      const server = errorToMessage(
+        reason instanceof Error ? reason.cause : undefined,
+        ""
+      );
+      const text = server ? `${failed} ${server}` : failed;
+      failure.value = text;
       await load();
-      return failed;
+      return text;
     }
   }
 

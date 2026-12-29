@@ -792,7 +792,7 @@ describe("the opened dashboard", () => {
     });
   });
 
-  it("shows what the page puts in the dashboards slot beside the root table", async () => {
+  it("shows what the page puts in the dashboards slot in its own row above the root table", async () => {
     const wrapper = mount(CubePage, {
       props: {
         modelValue: { root: "Collections", panels: [], dashboard: null },
@@ -806,10 +806,14 @@ describe("the opened dashboard", () => {
     });
     mounted.push(wrapper);
     expect(wrapper.find("#dashboards-here").exists()).toBe(true);
+    const slot = wrapper.find("#dashboards-here").element;
+    const rootRow = wrapper
+      .find("#cube-page-root")
+      .element.closest(".min-w-64")!.parentElement!;
+    expect(rootRow.contains(slot)).toBe(false);
     expect(
-      wrapper.find("#cube-page-root").element.closest(".min-w-64")!
-        .parentElement
-    ).toBe(wrapper.find("#dashboards-here").element.parentElement);
+      slot.compareDocumentPosition(rootRow) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 });
 

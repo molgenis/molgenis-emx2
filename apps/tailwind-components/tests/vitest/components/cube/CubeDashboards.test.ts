@@ -116,6 +116,32 @@ describe("the Dashboard select", () => {
   });
 });
 
+describe("the row of the saved dashboards", () => {
+  it("lays out as its own wrapping row, with the form and the confirms in DOM order under it", async () => {
+    const { wrapper } = mountBar({ opened: "Overview", losing: 1 });
+    await click(button(wrapper, "Save as"));
+    expect(wrapper.element.classList.contains("contents")).toBe(false);
+    expect(wrapper.classes()).toEqual(
+      expect.arrayContaining(["flex", "flex-wrap"])
+    );
+    const controls = wrapper.find("#cube-page-dashboard").element;
+    const after = (id: string) => {
+      const found = wrapper.find(`#${id}`);
+      expect(found.classes()).not.toContain("order-last");
+      expect(
+        controls.compareDocumentPosition(found.element) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    };
+    after("cube-dashboard-form");
+    await pick("Sites");
+    after("cube-dashboard-replace");
+    await click(button(wrapper, "Keep my panels"));
+    await click(button(wrapper, "Delete"));
+    after("cube-dashboard-delete");
+  });
+});
+
 describe("who sees Save, Save as, Rename and Delete", () => {
   it("shows all four to a user who may manage, and keeps the select", () => {
     const { wrapper } = mountBar({ canManage: true });
@@ -332,6 +358,64 @@ describe("deleting", () => {
     await click(button(wrapper, "Keep dashboard"));
     expect(props.remove).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(select(wrapper).element);
+  });
+});
+
+describe("while a write runs", () => {
+  const slow = () => {
+    let finish = () => {};
+    const fn = vi.fn(() => new Promise<void>((done) => (finish = done)));
+    return { fn, finish: () => finish() };
+  };
+  const disabled = (wrapper: VueWrapper, label: string) =>
+    (button(wrapper, label) as HTMLButtonElement).disabled;
+
+  it("sends one write for a double click on Save, disables the buttons, and frees them after", async () => {
+    const { fn, finish } = slow();
+    const { wrapper } = mountBar({ opened: "Overview", save: fn });
+    await click(button(wrapper, "Save"));
+    await click(button(wrapper, "Save"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    for (const label of ["Save", "Save as", "Rename", "Delete"]) {
+      expect(disabled(wrapper, label)).toBe(true);
+    }
+    finish();
+    await settle();
+    expect(disabled(wrapper, "Save")).toBe(false);
+    expect(disabled(wrapper, "Rename")).toBe(false);
+  });
+
+  it("sends one write for a double click on the form's Save, and frees it after a refusal", async () => {
+    let finish = (_: string | null) => {};
+    const saveAs = vi.fn(
+      () => new Promise<string | null>((done) => (finish = done))
+    );
+    const { wrapper } = mountBar({ saveAs });
+    await click(button(wrapper, "Save as"));
+    await type("Funding");
+    const formSave = () =>
+      wrapper
+        .find("#cube-dashboard-form")
+        .findAll("button")
+        .find((entry) => entry.text() === "Save")!.element as HTMLButtonElement;
+    await click(formSave());
+    await click(formSave());
+    expect(saveAs).toHaveBeenCalledTimes(1);
+    expect(formSave().disabled).toBe(true);
+    finish("Taken");
+    await settle();
+    expect(formSave().disabled).toBe(false);
+  });
+
+  it("sends one delete for a double click on the confirm", async () => {
+    const { fn, finish } = slow();
+    const { wrapper } = mountBar({ opened: "Overview", remove: fn });
+    await click(button(wrapper, "Delete"));
+    await click(button(wrapper, "Delete dashboard"));
+    await click(button(wrapper, "Delete dashboard"));
+    expect(fn).toHaveBeenCalledTimes(1);
+    finish();
+    await settle();
   });
 });
 

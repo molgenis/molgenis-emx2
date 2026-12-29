@@ -39,6 +39,7 @@ const deleteButton = useTemplateRef<{ $el: HTMLElement }>("deleteButton");
 const nameField = useTemplateRef<HTMLElement>("nameField");
 const saveAsButton = useTemplateRef<{ $el: HTMLElement }>("saveAsButton");
 
+const busy = ref(false);
 const form = ref<Form | null>(null);
 const pendingOpen = ref<string | null>(null);
 const confirmingDelete = ref(false);
@@ -116,9 +117,18 @@ async function openForm(mode: Form["mode"]) {
   nameField.value?.querySelector<HTMLElement>("input")?.focus();
 }
 
+async function whileBusy<T>(write: () => Promise<T>): Promise<T | undefined> {
+  busy.value = true;
+  try {
+    return await write();
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function onSave() {
   if (props.opened === null) return openForm("saveAs");
-  await props.save();
+  await whileBusy(props.save);
   focusSelect();
 }
 
@@ -126,7 +136,8 @@ async function submit() {
   const current = form.value;
   if (!current) return;
   const { mode, name, role } = current;
-  const refusal = await props[mode]({ name, role });
+  if (busy.value) return;
+  const refusal = await whileBusy(() => props[mode]({ name, role }));
   if (refusal) {
     current.error = refusal;
     await nextTick();
@@ -150,8 +161,9 @@ async function askDelete() {
 }
 
 async function confirmDelete() {
+  if (busy.value) return;
+  await whileBusy(props.remove);
   confirmingDelete.value = false;
-  await props.remove();
   focusSelect();
 }
 
@@ -166,7 +178,7 @@ function pickRole(option: { value: string | number } | null | undefined) {
 </script>
 
 <template>
-  <div class="contents">
+  <div class="flex flex-wrap items-end gap-4">
     <div ref="field" class="min-w-64">
       <label
         for="cube-page-dashboard"
@@ -185,26 +197,33 @@ function pickRole(option: { value: string | number } | null | undefined) {
       />
     </div>
     <template v-if="canManage">
-      <Button type="secondary" size="small" label="Save" @click="onSave" />
+      <Button
+        type="secondary"
+        size="small"
+        label="Save"
+        :disabled="busy"
+        @click="onSave"
+      />
       <Button
         ref="saveAsButton"
         type="secondary"
         size="small"
         label="Save as"
+        :disabled="busy"
         @click="openForm('saveAs')"
       />
       <Button
         type="secondary"
         size="small"
         label="Rename"
-        :disabled="opened === null"
+        :disabled="opened === null || busy"
         @click="openForm('rename')"
       />
       <Button
         type="secondary"
         size="small"
         label="Delete"
-        :disabled="opened === null"
+        :disabled="opened === null || busy"
         @click="askDelete"
       />
     </template>
@@ -214,7 +233,7 @@ function pickRole(option: { value: string | number } | null | undefined) {
       id="cube-dashboard-replace"
       role="group"
       aria-labelledby="cube-dashboard-replace-question"
-      class="order-last basis-full flex flex-wrap items-center gap-4"
+      class="basis-full flex flex-wrap items-center gap-4"
     >
       <Message id="cube-dashboard-replace-message" class="mr-auto">
         <span id="cube-dashboard-replace-question">{{ replaceMessage }}</span>
@@ -239,7 +258,7 @@ function pickRole(option: { value: string | number } | null | undefined) {
       id="cube-dashboard-delete"
       role="group"
       aria-labelledby="cube-dashboard-delete-question"
-      class="order-last basis-full flex flex-wrap items-center gap-4"
+      class="basis-full flex flex-wrap items-center gap-4"
     >
       <Message id="cube-dashboard-delete-message" class="mr-auto">
         <span id="cube-dashboard-delete-question"
@@ -252,6 +271,7 @@ function pickRole(option: { value: string | number } | null | undefined) {
         type="secondary"
         size="small"
         label="Delete dashboard"
+        :disabled="busy"
         @click="confirmDelete"
       />
       <Button
@@ -267,7 +287,7 @@ function pickRole(option: { value: string | number } | null | undefined) {
       id="cube-dashboard-form"
       role="group"
       aria-labelledby="cube-dashboard-form-title"
-      class="order-last basis-full flex flex-wrap items-start gap-4"
+      class="basis-full flex flex-wrap items-start gap-4"
       @keydown.esc="cancel"
     >
       <span id="cube-dashboard-form-title" class="sr-only">{{
@@ -312,16 +332,18 @@ function pickRole(option: { value: string | number } | null | undefined) {
         />
       </div>
       <div class="flex gap-4 self-end">
-        <Button type="primary" size="small" label="Save" @click="submit" />
+        <Button
+          type="primary"
+          size="small"
+          label="Save"
+          :disabled="busy"
+          @click="submit"
+        />
         <Button type="text" size="small" label="Cancel" @click="cancel" />
       </div>
     </div>
 
-    <div
-      class="order-last basis-full empty:hidden"
-      role="status"
-      aria-live="polite"
-    >
+    <div class="basis-full empty:hidden" role="status" aria-live="polite">
       <Message v-if="message" id="cube-dashboard-message" invalid>{{
         message
       }}</Message>

@@ -584,6 +584,7 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
 
 <template>
   <div class="flex flex-col gap-4">
+    <slot name="dashboards"></slot>
     <div class="flex flex-wrap items-end gap-4">
       <div ref="rootField" class="min-w-64">
         <label
@@ -599,7 +600,6 @@ function hrefOf(panel: Extract<ICubePanel, { kind: "count" }>): string {
           @update:modelValue="requestRoot"
         />
       </div>
-      <slot name="dashboards"></slot>
       <Button
         ref="addButton"
         label="Add panel"
