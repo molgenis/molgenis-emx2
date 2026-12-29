@@ -202,7 +202,11 @@ function closeMenu(id: string) {
               >
                 <span class="sr-only">Show the next 10</span>
               </Button>
-              <span v-else>{{ column.label }}</span>
+              <span
+                v-else
+                class="flex h-button-tiny items-center p-2 text-heading-sm"
+                >{{ column.label }}</span
+              >
             </th>
             <th
               v-if="hasTotal"
@@ -289,7 +293,11 @@ function closeMenu(id: string) {
                         : emit('zoomRow', cell.row.key)
                     "
                   />
-                  <span v-else>{{ cell.row.label }}</span>
+                  <span
+                    v-else
+                    class="flex h-button-tiny items-center p-2 text-heading-sm"
+                    >{{ cell.row.label }}</span
+                  >
                 </div>
                 <div
                   v-if="isOpen('row', cell.row.key)"
