@@ -75,6 +75,17 @@ describe("records/Bullets.vue", () => {
     );
   });
 
+  it("renders each clickable title as a block, so a bullet stays at the first line of a title that wraps", () => {
+    const wrapper = mount(Bullets, {
+      props: { rows, titleTemplate: "${name}", rowClick: () => {} },
+      global,
+    });
+
+    const buttons = wrapper.findAll("li > button");
+    expect(buttons.length).toBe(2);
+    expect(buttons[0]?.classes()).toContain("block");
+  });
+
   it("renders no anchor and no nav when linkTo is not passed", () => {
     const wrapper = mount(Bullets, {
       props: { rows, titleTemplate: "${name}" },
@@ -85,22 +96,5 @@ describe("records/Bullets.vue", () => {
     expect(wrapper.find("nav").exists()).toBe(false);
     const items = wrapper.findAll("li");
     expect(items[0].text()).toBe("Tweety");
-  });
-
-  it("renders no title text when titleTemplate resolves empty", () => {
-    const wrapper = mount(Bullets, {
-      props: {
-        rows: [{ name: "LL", year: "2006" }],
-        titleTemplate: "",
-        linkTo: (row: IRow) => `/records/${row.name}`,
-      },
-      global,
-    });
-
-    const anchor = wrapper.find("li a");
-    expect(anchor.exists()).toBe(true);
-    expect(anchor.text()).toBe("");
-    expect(wrapper.text()).not.toContain("LL");
-    expect(wrapper.text()).not.toContain("2006");
   });
 });

@@ -48,7 +48,11 @@ describe("getPrimaryKey", () => {
   it("should keep a numeric part of a composite ref key", async () => {
     expect(
       await getPrimaryKey(
-        { name: "pooky", owner: { firstName: "Jane", number: 7 }, weight: 1 },
+        {
+          name: "pooky",
+          owner: { firstName: "Jane", number: 7, email: "jane@example.org" },
+          weight: 1,
+        },
         "Pet",
         "pet store"
       )

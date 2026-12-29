@@ -563,8 +563,12 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
                         .filter(ref -> !ref.isOverlapping())
                         .map(
                             ref ->
-                                "${" + pk.getName() + "." + String.join(".", ref.getPath()) + "}")
-                    : Stream.of("${" + pk.getName() + "}"))
+                                "${"
+                                    + pk.getIdentifier()
+                                    + "."
+                                    + String.join(".", ref.getPath())
+                                    + "}")
+                    : Stream.of("${" + pk.getIdentifier() + "}"))
         .collect(Collectors.joining(" "));
   }
 
@@ -685,7 +689,7 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
     if (this.getLabels().get("en") != null && !"".equals(this.getLabels().get("en").trim())) {
       return this.getLabels().get("en");
     } else {
-      return this.getTableName();
+      return Column.capitalize(this.getTableName());
     }
   }
 
