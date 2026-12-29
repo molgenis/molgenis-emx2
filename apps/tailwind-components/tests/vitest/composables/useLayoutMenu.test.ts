@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { filterMenuForUser } from "../../../app/composables/useLayoutMenu";
+import { describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
+import {
+  filterMenuForUser,
+  useLayoutMenu,
+} from "../../../app/composables/useLayoutMenu";
 import type { MenuItem } from "../../../types/types";
+
+vi.mock("../../../app/composables/useMenu", () => ({
+  useMenu: async () => ({ menu: ref([]), mobileMenu: ref([]) }),
+}));
 
 const menu: MenuItem[] = [
   { label: "Tables", location: "/pet%20store" },
@@ -36,5 +44,20 @@ describe("filterMenuForUser", () => {
     expect(
       labels(filterMenuForUser(menu, false, ["Viewer", "Editor"]))
     ).toEqual(["Tables", "Schema", "Up/Download"]);
+  });
+});
+
+describe("the default schema menu", () => {
+  it("offers Dashboard to every role, right after Tables", async () => {
+    const { menuItems, userMenuItems } = await useLayoutMenu(
+      ref("pet store"),
+      ref(false),
+      ref([])
+    );
+    expect(menuItems.value.slice(0, 2)).toEqual([
+      { label: "Tables", location: "/pet store" },
+      { label: "Dashboard", location: "/pet store/dashboard" },
+    ]);
+    expect(labels(userMenuItems.value)).toContain("Dashboard");
   });
 });
