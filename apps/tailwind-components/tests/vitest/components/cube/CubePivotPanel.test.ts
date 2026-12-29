@@ -167,7 +167,7 @@ afterEach(() => {
 
 const grid = (wrapper: VueWrapper) =>
   wrapper.findAll("tbody tr").map((tr) => {
-    const label = tr.find("th button[aria-haspopup]");
+    const label = tr.find("th button[aria-pressed]");
     return [
       (label.exists() ? label.text() : tr.find("th").text()).replace(
         " Show the next 10",
@@ -262,18 +262,23 @@ describe("top level", () => {
     );
   });
 
-  it("selects a row and a column through the label menu", async () => {
+  it("selects a row and a column from the label at once, and clears a selected one with a second click", async () => {
     const wrapper = mountPanel(fakeCube().query);
     await flushPromises();
-    const pick = async (selector: string) => {
-      await wrapper.find(selector).trigger("click");
-      await button(wrapper, "Select").trigger("click");
-    };
-    await pick("tbody th button[aria-haspopup]");
-    await pick("thead tr:last-child th:nth-child(3) button");
+    await wrapper.find("tbody th button[aria-pressed]").trigger("click");
+    await wrapper
+      .find("thead tr:last-child th:nth-child(3) button")
+      .trigger("click");
     expect(wrapper.emitted("update:panel")).toEqual([
       [pivotPanel({ selected: { rows: ["A"], columns: [] } })],
       [pivotPanel({ selected: { rows: [], columns: ["DE"] } })],
+    ]);
+    await wrapper.setProps({
+      panel: pivotPanel({ selected: { rows: ["A"], columns: [] } }),
+    });
+    await wrapper.find("tbody th button[aria-pressed]").trigger("click");
+    expect(wrapper.emitted("update:panel")?.at(-1)).toEqual([
+      pivotPanel({ selected: { rows: [], columns: [] } }),
     ]);
   });
 
@@ -283,15 +288,19 @@ describe("top level", () => {
     });
     await flushPromises();
     expect(
-      wrapper.findAll("[aria-haspopup=true]").map((button) => button.text())
+      wrapper
+        .findAll("button[aria-pressed]")
+        .map(
+          (button) => `${button.text()} ${button.attributes("aria-pressed")}`
+        )
     ).toEqual([
-      "NL",
-      "DE (selected)",
-      "none",
-      "A",
-      "B (selected)",
-      "C",
-      "none (selected)",
+      "NL false",
+      "DE true",
+      "none false",
+      "A false",
+      "B true",
+      "C false",
+      "none true",
     ]);
   });
 });

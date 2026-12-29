@@ -294,11 +294,8 @@ describe("linked panels", () => {
 
     await click(
       wrapper
-        .findAll("button[aria-haspopup]")
+        .findAll("button[aria-pressed]")
         .find((b) => b.text() === "Cohort")!.element
-    );
-    await click(
-      wrapper.findAll("button").find((b) => b.text() === "Select")!.element
     );
     expect(totalOf(wrapper, "Count of collections grouped by Status")).toBe(24);
     expect(

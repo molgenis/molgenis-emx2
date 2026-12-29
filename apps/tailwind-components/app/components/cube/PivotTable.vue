@@ -39,8 +39,6 @@ const emit = defineEmits<{
 const root = useTemplateRef<HTMLElement>("root");
 const EMPTY = "–";
 
-const menu = ref<string | null>(null);
-
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
     props.hideEmpty &&
@@ -55,19 +53,6 @@ const lines = computed(() =>
 );
 
 const hasTotal = computed(() => props.totals?.total !== undefined);
-
-const menuId = (kind: "row" | "column", key: string) =>
-  `${props.id}-${kind}-${key}`.replace(/[^\w-]/g, "_");
-
-const isOpen = (kind: "row" | "column", key: string) =>
-  menu.value === menuId(kind, key);
-
-const controls = (kind: "row" | "column", key: string) =>
-  isOpen(kind, key) ? menuId(kind, key) : undefined;
-
-function toggleMenu(id: string) {
-  menu.value = menu.value === id ? null : id;
-}
 
 const scroller = ref<HTMLElement | null>(null);
 const hidden = ref({ left: false, right: false });
@@ -99,11 +84,6 @@ const fade = computed(() => {
   }, ${right ? "black calc(100% - 3rem), transparent" : "black"})`;
   return { maskImage: mask, WebkitMaskImage: mask };
 });
-
-function closeMenu(id: string) {
-  menu.value = null;
-  document.getElementById(`${id}-trigger`)?.focus();
-}
 </script>
 
 <template>
@@ -161,36 +141,17 @@ function closeMenu(id: string) {
               scope="col"
               class="p-2 border border-theme align-top whitespace-nowrap"
               :class="{ 'bg-hover': column.selected }"
-              @keydown.esc="closeMenu(menuId('column', column.key))"
             >
-              <template v-if="column.selectable">
-                <Button
-                  :id="`${menuId('column', column.key)}-trigger`"
-                  type="text"
-                  size="tiny"
-                  class="text-left"
-                  :class="{ 'font-bold': column.selected }"
-                  :label="column.label"
-                  aria-haspopup="true"
-                  :aria-expanded="isOpen('column', column.key)"
-                  :aria-controls="controls('column', column.key)"
-                  @click="toggleMenu(menuId('column', column.key))"
-                >
-                  <span v-if="column.selected" class="sr-only">(selected)</span>
-                </Button>
-                <div
-                  v-if="isOpen('column', column.key)"
-                  :id="menuId('column', column.key)"
-                  class="mt-1 flex flex-col items-start"
-                >
-                  <Button
-                    type="text"
-                    size="tiny"
-                    :label="column.selected ? 'Remove selection' : 'Select'"
-                    @click="emit('selectColumn', column.key)"
-                  />
-                </div>
-              </template>
+              <Button
+                v-if="column.selectable"
+                type="text"
+                size="tiny"
+                class="text-left"
+                :class="{ 'font-bold': column.selected }"
+                :label="column.label"
+                :aria-pressed="column.selected"
+                @click="emit('selectColumn', column.key)"
+              />
               <Button
                 v-else-if="column.zoom"
                 type="text"
@@ -238,7 +199,6 @@ function closeMenu(id: string) {
                 :colspan="cell.colSpan"
                 class="p-2 border border-theme align-top font-normal"
                 :class="{ 'bg-hover': cell.row.selected }"
-                @keydown.esc="closeMenu(menuId('row', cell.row.key))"
               >
                 <div class="flex items-start gap-1">
                   <Button
@@ -255,21 +215,14 @@ function closeMenu(id: string) {
                   />
                   <Button
                     v-if="cell.row.selectable"
-                    :id="`${menuId('row', cell.row.key)}-trigger`"
                     type="text"
                     size="tiny"
                     class="text-left"
                     :label="cell.row.label"
                     :class="{ 'font-bold': cell.row.selected }"
-                    aria-haspopup="true"
-                    :aria-expanded="isOpen('row', cell.row.key)"
-                    :aria-controls="controls('row', cell.row.key)"
-                    @click="toggleMenu(menuId('row', cell.row.key))"
-                  >
-                    <span v-if="cell.row.selected" class="sr-only"
-                      >(selected)</span
-                    >
-                  </Button>
+                    :aria-pressed="cell.row.selected"
+                    @click="emit('selectRow', cell.row.key)"
+                  />
                   <Button
                     v-else-if="cell.row.zoom"
                     type="text"
@@ -298,18 +251,6 @@ function closeMenu(id: string) {
                     class="flex h-button-tiny items-center p-2 text-heading-sm"
                     >{{ cell.row.label }}</span
                   >
-                </div>
-                <div
-                  v-if="isOpen('row', cell.row.key)"
-                  :id="menuId('row', cell.row.key)"
-                  class="mt-1 flex flex-col items-start"
-                >
-                  <Button
-                    type="text"
-                    size="tiny"
-                    :label="cell.row.selected ? 'Remove selection' : 'Select'"
-                    @click="emit('selectRow', cell.row.key)"
-                  />
                 </div>
               </th>
             </template>

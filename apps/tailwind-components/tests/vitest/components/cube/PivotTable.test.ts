@@ -55,7 +55,7 @@ const grid = (wrapper: ReturnType<typeof mountTable>) =>
   wrapper
     .findAll("tbody tr")
     .map((tr) => [
-      tr.find("th button[aria-haspopup]").text(),
+      tr.find("th button[aria-pressed]").text(),
       ...tr.findAll("td").map((td) => td.text()),
     ]);
 
@@ -153,35 +153,34 @@ describe("cells", () => {
   });
 });
 
-describe("row label menu", () => {
-  it("opens with select for a row", async () => {
-    const wrapper = mountTable();
-    const label = wrapper.find("tbody th button[aria-haspopup]");
-    expect(label.attributes("aria-expanded")).toBe("false");
-    expect(label.attributes("aria-controls")).toBeUndefined();
-    await label.trigger("click");
-    expect(label.attributes("aria-expanded")).toBe("true");
-    const items = wrapper.findAll(
-      `#${label.attributes("aria-controls")} button`
-    );
-    expect(items.length).toBeGreaterThan(0);
-    expect(items.map((item) => item.text())).toEqual(["Select"]);
-    await items[0]!.trigger("click");
-    expect(wrapper.emitted("selectRow")).toEqual([["A"]]);
+describe("selecting by the label", () => {
+  it("toggles a row at once from its label, with no menu, and says whether it is pressed", async () => {
+    const wrapper = mountTable({
+      rows: [row("A", ["2", null], { selected: true }), row("B", [null, null])],
+    });
+    const [a, b] = wrapper.findAll("tbody th button[aria-pressed]");
+    expect(a!.attributes("aria-pressed")).toBe("true");
+    expect(b!.attributes("aria-pressed")).toBe("false");
+    expect(a!.attributes("aria-haspopup")).toBeUndefined();
+    expect(a!.attributes("aria-expanded")).toBeUndefined();
+    await b!.trigger("click");
+    expect(wrapper.emitted("selectRow")).toEqual([["B"]]);
+    expect(wrapper.findAll("tbody th button").map((x) => x.text())).toEqual([
+      "A",
+      "B",
+    ]);
   });
 
-  it("opens a column menu with select only", async () => {
-    const wrapper = mountTable();
-    const trigger = wrapper.find("thead tr:last-child th:nth-child(2) button");
-    expect(trigger.attributes("aria-controls")).toBeUndefined();
-    await trigger.trigger("click");
-    expect(
-      wrapper.find(`#${trigger.attributes("aria-controls")}`).exists()
-    ).toBe(true);
-    const items = wrapper.findAll("thead tr:last-child [id] button");
-    expect(items.map((item) => item.text())).toEqual(["Select"]);
-    await items[0]!.trigger("click");
-    expect(wrapper.emitted("selectColumn")).toEqual([["NL"]]);
+  it("toggles a column at once from its header", async () => {
+    const wrapper = mountTable({
+      columns: [column("NL", { selected: true }), column("DE")],
+    });
+    const [nl, de] = wrapper.findAll("thead tr:last-child th button");
+    expect(nl!.attributes("aria-pressed")).toBe("true");
+    expect(de!.attributes("aria-pressed")).toBe("false");
+    await de!.trigger("click");
+    expect(wrapper.emitted("selectColumn")).toEqual([["DE"]]);
+    expect(wrapper.findAll("thead tr:last-child th button")).toHaveLength(2);
   });
 });
 
@@ -218,7 +217,7 @@ describe("show and hide sub-rows", () => {
     });
     const toggles = wrapper
       .findAll("tbody tr")
-      .map((tr) => tr.find("th button[aria-expanded]:not([aria-haspopup])"));
+      .map((tr) => tr.find("th button[aria-expanded]"));
     expect(toggles.map((toggle) => toggle.exists() && toggle.text())).toEqual([
       "Collapse A",
       "Expand B",
@@ -236,9 +235,7 @@ describe("show and hide sub-rows", () => {
         row("B", ["1", null], { open: false }),
       ],
     });
-    await wrapper
-      .find("tbody th button[aria-expanded]:not([aria-haspopup])")
-      .trigger("click");
+    await wrapper.find("tbody th button[aria-expanded]").trigger("click");
     expect(wrapper.emitted("toggleRow")).toEqual([["A"]]);
     expect(wrapper.find("tbody th").attributes("style")).toBeUndefined();
   });
