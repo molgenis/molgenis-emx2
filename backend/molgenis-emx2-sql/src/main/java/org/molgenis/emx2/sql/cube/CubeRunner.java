@@ -13,6 +13,7 @@ import org.jooq.DSLContext;
 import org.jooq.conf.SettingsTools;
 import org.jooq.exception.DataAccessException;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.ServerBusyException;
 import org.molgenis.emx2.sql.SqlMolgenisException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,7 +56,7 @@ class CubeRunner {
   private void waitForPlace() {
     try {
       if (!PLACES.tryAcquire(advice.timeoutSeconds(), TimeUnit.SECONDS)) {
-        throw new MolgenisException(
+        throw new ServerBusyException(
             "The server ran %d cubes for the whole %d seconds this cube waited. Try again later."
                 .formatted(CubeSettings.maxConcurrentCubes(), advice.timeoutSeconds()));
       }
@@ -83,10 +84,9 @@ class CubeRunner {
       return new SqlMolgenisException("Cube failed", e);
     }
     logger.warn(advice.logMessage());
-    MolgenisException timedOut = new MolgenisException(advice.userMessage());
-    return isInOpenTransaction
-        ? timedOut
-        : new SqlMolgenisException("Transaction failed", timedOut);
+    String message = advice.userMessage();
+    return new ServerBusyException(
+        isInOpenTransaction ? message : "Transaction failed: " + message);
   }
 
   private static Configuration withTimeLeft(Configuration configuration, long deadline) {

@@ -19,7 +19,8 @@ record CubeSelectedPathDimension(
     List<CubeSelectedPath> paths,
     boolean needsEveryPath,
     @Nullable CubeGroupBreaks breaks,
-    @Nullable Label label)
+    @Nullable Label label,
+    @Nullable CubeTermAncestors ancestors)
     implements CubeSelected {
 
   /** The text of the row where the paths end, when that is not the key itself. */

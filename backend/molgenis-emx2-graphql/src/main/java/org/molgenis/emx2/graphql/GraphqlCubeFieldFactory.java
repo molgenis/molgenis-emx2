@@ -31,6 +31,7 @@ import graphql.schema.GraphQLOutputType;
 import graphql.schema.GraphQLScalarType;
 import graphql.schema.GraphQLTypeReference;
 import graphql.schema.SelectedField;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,10 +51,12 @@ import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.cube.CubeFieldType;
 import org.molgenis.emx2.sql.cube.CubePath;
 
-/** Builds the types and arguments of {@code <table>_cube}, with only what the user may select. */
+/** Builds {@code <table>_cube} and {@code <table>_facet}, with only what the user may select. */
 class GraphqlCubeFieldFactory {
 
   private static final String CUBE = "_cube";
+  private static final String FACET = "_facet";
+  private static final String FACET_COUNT = "count";
   private static final String COUNT = "_count";
   private static final String SUM = "_sum";
   private static final String AVG = "_avg";
@@ -79,6 +82,10 @@ class GraphqlCubeFieldFactory {
       twoFieldsType("CubeIntRange", "from", "to", Scalars.GraphQLInt);
   private static final GraphQLObjectType GROUP =
       twoFieldsType("CubeGroup", NAME, LABEL, Scalars.GraphQLString);
+  private static final GraphQLObjectType FACET_OPTION =
+      facetOptionType("MolgenisFacetOption", true);
+  private static final GraphQLObjectType FACET_OPTION_WITHOUT_COUNT =
+      facetOptionType("MolgenisFacetOptionWithoutCount", false);
   private static final GraphQLInputObjectType NAMED_GROUP =
       GraphQLInputObjectType.newInputObject()
           .name("CubeNamedGroup")
@@ -119,6 +126,38 @@ class GraphqlCubeFieldFactory {
       field.argument(argument(SEARCH, Scalars.GraphQLString));
     }
     return field.build();
+  }
+
+  /** For each table that has a cube. */
+  GraphQLFieldDefinition tableFacetField(TableMetadata table) {
+    GraphQLFieldDefinition.Builder field =
+        GraphQLFieldDefinition.newFieldDefinition()
+            .name(table.getIdentifier() + FACET)
+            .description(
+                "The options of a filter on table '"
+                    + table.getTableName()
+                    + "', with the number of rows for each")
+            .type(GraphQLList.list(canCount(table) ? FACET_OPTION : FACET_OPTION_WITHOUT_COUNT))
+            .dataFetcher(environment -> fetchFacet(table, environment))
+            .argument(argument(PATH, GraphQLNonNull.nonNull(listOfNonNull(Scalars.GraphQLString))))
+            .argument(argument(FILTER_ARGUMENT, tableFields.getTableFilterInputType(table)));
+    if (canSearch(table)) {
+      field.argument(argument(SEARCH, Scalars.GraphQLString));
+    }
+    return field.build();
+  }
+
+  private static GraphQLObjectType facetOptionType(String typeName, boolean hasCount) {
+    GraphQLObjectType.Builder type = GraphQLObjectType.newObject().name(typeName);
+    for (String name : List.of(NAME, LABEL, "parent", "definition")) {
+      type.field(
+          GraphQLFieldDefinition.newFieldDefinition().name(name).type(Scalars.GraphQLString));
+    }
+    if (hasCount) {
+      type.field(
+          GraphQLFieldDefinition.newFieldDefinition().name(FACET_COUNT).type(Scalars.GraphQLInt));
+    }
+    return type.build();
   }
 
   private GraphQLNamedOutputType cubeType(TableMetadata table, boolean isBase) {
@@ -277,12 +316,38 @@ class GraphqlCubeFieldFactory {
     Optional.ofNullable(environment.<Integer>getArgument(LIMIT)).ifPresent(cube::limit);
     Optional.ofNullable(environment.<Integer>getArgument(OFFSET)).ifPresent(cube::offset);
     Optional.ofNullable(environment.<Integer>getArgument(TIMEOUT)).ifPresent(cube::timeout);
+    addSearch(cube, environment);
+    return fetchAnswer(cube, table.getIdentifier() + CUBE);
+  }
+
+  private Object fetchFacet(TableMetadata table, DataFetchingEnvironment environment)
+      throws Exception {
+    List<String> paths = asList(environment.getArgument(PATH));
+    Query facet =
+        schema
+            .getTable(table.getTableName())
+            .facet(
+                paths.stream()
+                    .map(path -> SelectPath.path(CubePath.toColumnNames(table, path)))
+                    .toArray(SelectPath[]::new));
+    addFilter(facet, table, environment.getArgument(FILTER_ARGUMENT));
+    addSearch(facet, environment);
+    if (isSelected(environment.getSelectionSet(), FACET_COUNT)) {
+      facet.select(SelectColumn.s(FACET_COUNT));
+    }
+    return fetchAnswer(facet, table.getIdentifier() + FACET);
+  }
+
+  private static void addSearch(Query query, DataFetchingEnvironment environment) {
     String search = environment.getArgument(SEARCH);
     if (search != null && !search.isBlank()) {
-      cube.search(search);
+      query.search(search);
     }
-    Map<?, ?> answer = (Map<?, ?>) GraphqlExecutor.transform(cube.retrieveJSON());
-    return answer.get(table.getIdentifier() + CUBE);
+  }
+
+  private static Object fetchAnswer(Query query, String field) throws IOException {
+    Map<?, ?> answer = (Map<?, ?>) GraphqlExecutor.transform(query.retrieveJSON());
+    return answer.get(field);
   }
 
   private static SelectColumn[] toSelectColumns(
@@ -363,8 +428,7 @@ class GraphqlCubeFieldFactory {
     if (orderBy == null) {
       return;
     }
-    boolean isCountSelected =
-        selection.getImmediateFields().stream().anyMatch(field -> COUNT.equals(field.getName()));
+    boolean isCountSelected = isSelected(selection, COUNT);
     for (Map<String, Object> entry : orderBy) {
       Map<String, Object> order = new LinkedHashMap<>(entry);
       if (!isCountSelected && order.get(COUNT) instanceof Order byCount) {
@@ -374,6 +438,10 @@ class GraphqlCubeFieldFactory {
       }
       addOrderBy(cube, "", selection, order);
     }
+  }
+
+  private static boolean isSelected(DataFetchingFieldSelectionSet selection, String name) {
+    return selection.getImmediateFields().stream().anyMatch(field -> name.equals(field.getName()));
   }
 
   /** Orders by the names in the answer, which are the aliases that the user gave. */

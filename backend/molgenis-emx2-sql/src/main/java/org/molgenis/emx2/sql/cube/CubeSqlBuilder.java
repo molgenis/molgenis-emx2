@@ -170,6 +170,11 @@ final class CubeSqlBuilder {
       if (table.level() != null) {
         result.add(table.level().createAncestorsCte());
       }
+      for (CubeSelectedPathDimension dimension : table.pathDimensions()) {
+        if (dimension.ancestors() != null) {
+          result.add(dimension.ancestors().createCte());
+        }
+      }
     }
     return result;
   }
@@ -399,6 +404,13 @@ final class CubeSqlBuilder {
     for (CubeColumn value : path.values()) {
       values.add(fieldSeenFrom(startsAtList ? first : table, value));
     }
+    CubeTermAncestors ancestors = dimension.ancestors();
+    if (ancestors != null) {
+      // a term has a key of one column, so there is one value
+      Field<Object> term = values.getFirst().coerce(Object.class);
+      rows = rows.join(table(ancestors.alias())).on(ancestors.sameTerm(term));
+      values = List.of(ancestors.ancestor());
+    }
     fields.addAll(createGroupFields(dimension, values));
     return select(fields).from(rows).where(values.getFirst().isNotNull()).getQuery();
   }
@@ -626,10 +638,20 @@ final class CubeSqlBuilder {
             && dimension.label() != null) {
           CubeSelectedPathDimension.Label label = dimension.label();
           result.add(field(label.table().append(label.column())).as(label.alias()));
+          CubeTermAncestors ancestors = dimension.ancestors();
+          if (ancestors != null) {
+            result.add(termField(label, CubeOntologyLevel.PARENT).as(ancestors.parentAlias()));
+            result.add(
+                termField(label, CubeTermAncestors.DEFINITION).as(ancestors.definitionAlias()));
+          }
         }
       }
     }
     return result;
+  }
+
+  private static Field<?> termField(CubeSelectedPathDimension.Label label, String column) {
+    return field(label.table().append(column));
   }
 
   private static Field<?> linkedAggregate(Name aggregates, CubeSelectedAggregate aggregate) {
@@ -654,6 +676,11 @@ final class CubeSqlBuilder {
     plan.selection()
         .orderBy()
         .forEach((field, order) -> result.add(sorted(orderField(field), order)));
+    for (CubeSelectedPathDimension dimension : base.pathDimensions()) {
+      if (dimension.ancestors() != null) {
+        result.add(sorted(termField(dimension.label(), CubeTermAncestors.ORDER), Order.ASC));
+      }
+    }
     for (CubeColumn column : base.groupingColumns()) {
       result.add(sorted(field(name(groups, column.alias())), Order.ASC));
     }

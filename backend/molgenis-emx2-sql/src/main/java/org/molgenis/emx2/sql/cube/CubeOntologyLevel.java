@@ -24,10 +24,10 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
 
   static final String PARENT = "parent";
 
+  static final Name FOUND_TERMS = name("found_terms");
+  static final Name TERM = name("term");
+  static final Name ANCESTOR = name("ancestor");
   private static final Name TERMS = name("terms");
-  private static final Name FOUND_TERMS = name("found_terms");
-  private static final Name TERM = name("term");
-  private static final Name ANCESTOR = name("ancestor");
   private static final Name TERM_LEVEL = name("term_level");
 
   /** Starts at the top terms, so a term in a loop of parents is not in the result. */
@@ -43,17 +43,19 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
   }
 
   private Select<Record3<Object, Object, Integer>> createTopTermsSelect() {
-    return select(term(), term(), inline(1)).from(terms()).where(parent().isNull());
+    return select(key(ontology), key(ontology), inline(1))
+        .from(terms(ontology))
+        .where(parent().isNull());
   }
 
   private Select<Record3<Object, Object, Integer>> createChildrenOfFoundTermsSelect() {
     Field<Integer> parentLevel = field(name(FOUND_TERMS, TERM_LEVEL), Integer.class);
     Field<Object> ancestorOfParent = field(name(FOUND_TERMS, ANCESTOR));
     return select(
-            term(),
-            when(parentLevel.lt(inline(level)), term()).otherwise(ancestorOfParent),
+            key(ontology),
+            when(parentLevel.lt(inline(level)), key(ontology)).otherwise(ancestorOfParent),
             parentLevel.plus(inline(1)))
-        .from(terms())
+        .from(terms(ontology))
         .join(table(FOUND_TERMS))
         .on(parent().eq(field(name(FOUND_TERMS, TERM))));
   }
@@ -66,15 +68,15 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, int level)
     return coalesce(field(name(ancestorsAlias, ANCESTOR)), term);
   }
 
-  private Table<?> terms() {
+  static Table<?> terms(TableMetadata ontology) {
     return tableWithInheritanceJoin(ontology).as(TERMS);
   }
 
-  private Field<Object> term() {
+  static Field<Object> key(TableMetadata ontology) {
     return field(TERMS.append(ontology.getPrimaryKeyFields().getFirst().getName()));
   }
 
-  private static Field<Object> parent() {
+  static Field<Object> parent() {
     return field(TERMS.append(PARENT));
   }
 }

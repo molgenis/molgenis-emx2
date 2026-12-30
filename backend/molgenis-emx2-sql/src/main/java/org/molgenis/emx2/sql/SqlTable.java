@@ -18,6 +18,7 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Table;
 import org.molgenis.emx2.sql.autoid.IdGeneratorService;
 import org.molgenis.emx2.sql.cube.Cube;
+import org.molgenis.emx2.sql.cube.CubeFacet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -907,6 +908,11 @@ public class SqlTable implements Table {
   @Override
   public Query cube() {
     return new Cube(metadata);
+  }
+
+  @Override
+  public Query facet(SelectPath... paths) {
+    return new CubeFacet(metadata, paths);
   }
 
   @Override

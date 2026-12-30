@@ -55,6 +55,14 @@ public interface Table {
 
   Query cube();
 
+  /**
+   * The options of a filter with their counts: the values that any of these paths reaches, each
+   * with the number of rows of this table. All paths must end at the same table, or at the same
+   * type. An option has no count when the user may not see it. Select {@code count} to get an error
+   * then.
+   */
+  Query facet(SelectPath... paths);
+
   List<Row> retrieveRows(Query.Option... options);
 
   Table getInheritedTable();

@@ -110,6 +110,7 @@ public final class GraphqlFactory {
         }
         if (cubeField.hasCube(table)) {
           queryBuilder.field(cubeField.tableCubeField(table));
+          queryBuilder.field(cubeField.tableFacetField(table));
         }
       }
     }

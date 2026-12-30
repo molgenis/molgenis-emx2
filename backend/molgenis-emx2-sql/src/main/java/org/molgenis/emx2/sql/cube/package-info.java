@@ -33,6 +33,8 @@
  *       samples.dataset} and {@code cohorts.dataset}. The answer does not show the tables on those
  *       paths. A row counts once under each value that any path reaches, or that every path
  *       reaches.
+ *   <li><b>Facet</b>: the options of a filter with their counts, {@code Patients_facet}. It is a
+ *       cube with one path dimension, where an ontology term also counts for each of its ancestors.
  *   <li><b>Named group</b>: several values of a path dimension as one group, as the query names
  *       them. The other values stay groups of their own, or come together in one last group.
  *   <li><b>Label</b>: text of a linked row, {@code name}. The cube groups by the key of that row
