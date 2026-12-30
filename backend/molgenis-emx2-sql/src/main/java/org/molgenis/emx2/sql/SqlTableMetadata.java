@@ -205,7 +205,26 @@ class SqlTableMetadata extends TableMetadata {
       executeCreateRefConstraints(tm.getJooq(), column);
     }
 
+    updateMgTableClass((SqlDatabase) db, tm, schemaName + "." + tableName);
+
     return tm;
+  }
+
+  // as admin, because renaming a subclass gives no ownership of a root in another schema
+  private static void updateMgTableClass(
+      SqlDatabase db, SqlTableMetadata renamed, String oldTableClass) {
+    List<TableMetadata> tables = new ArrayList<>(renamed.getAncestorsRootFirst());
+    tables.add(renamed);
+    List<TableMetadata> tablesWithTableClass =
+        tables.stream().filter(t -> t.getLocalColumn(MG_TABLECLASS) != null).toList();
+    String newTableClass = renamed.getSchemaName() + "." + renamed.getTableName();
+
+    Username currentUser = db.getActiveUsername();
+    db.becomeAdmin();
+    for (TableMetadata table : tablesWithTableClass) {
+      executeUpdateMgTableClass(db.getJooq(), table, oldTableClass, newTableClass);
+    }
+    db.setActiveUser(currentUser);
   }
 
   @Override

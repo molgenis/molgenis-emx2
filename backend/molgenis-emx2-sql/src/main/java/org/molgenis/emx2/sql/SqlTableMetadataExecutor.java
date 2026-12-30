@@ -129,6 +129,18 @@ final class SqlTableMetadataExecutor {
     createSearchTrigger(jooq, table, newName);
   }
 
+  static void executeUpdateMgTableClass(
+      DSLContext jooq, TableMetadata table, String oldTableClass, String newTableClass) {
+    // the triggers would refuse the change and log it as a row edit
+    jooq.execute("ALTER TABLE {0} DISABLE TRIGGER USER", table.getJooqTable());
+    Field<String> mgTableClass = field(name(MG_TABLECLASS), String.class);
+    jooq.update(table.getJooqTable())
+        .set(mgTableClass, newTableClass)
+        .where(mgTableClass.eq(oldTableClass))
+        .execute();
+    jooq.execute("ALTER TABLE {0} ENABLE TRIGGER USER", table.getJooqTable());
+  }
+
   static void createOrReplaceKeys(DSLContext jooq, SqlTableMetadata table) {
     for (Integer key : table.getKeys().keySet()) {
       createOrReplaceKey(jooq, table, key, table.getKeyFields(key));
