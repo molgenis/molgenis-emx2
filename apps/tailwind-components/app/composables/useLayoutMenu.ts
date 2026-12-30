@@ -57,9 +57,8 @@ export async function useLayoutMenu(
     },
     {
       label: "Jobs & Scripts",
-      location: `${schema.value}/tasks`,
-      linkType: "internalPageLink",
-      role: "Manager",
+      location: `/${schema.value}/tasks`,
+      role: "Admin",
     },
     {
       label: "Settings",

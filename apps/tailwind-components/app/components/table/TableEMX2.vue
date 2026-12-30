@@ -16,7 +16,8 @@
       showStickyHeader: !!useStickyHeader,
       showDraftColumn: showDraftColumn,
       showRolesColumn: showRolesColumn,
-      hasMoreActions: canDelete,
+      showViewDetails: showViewDetails,
+      hasMoreActions: canDelete && canTruncate,
     }"
     :filters="filters"
     :permissions="{
@@ -71,7 +72,7 @@
       </div>
 
       <Truncate
-        v-if="canDelete"
+        v-if="canDelete && canTruncate"
         ref="truncateControl"
         :metadata="tableMetadata"
         :showButton="false"
@@ -99,7 +100,7 @@
         />
       </template>
       <ActionMenuItem
-        v-if="canDelete"
+        v-if="canDelete && canTruncate"
         icon="delete-sweep"
         label="Truncate"
         :disabled="!rows.length"
@@ -242,6 +243,10 @@ const props = withDefaults(
     canInsert?: boolean;
     canUpdate?: boolean;
     canDelete?: boolean;
+    /** offers to delete all rows at once, needs canDelete too */
+    canTruncate?: boolean;
+    /** offers view-details for the selected row in the toolbar */
+    showViewDetails?: boolean;
     isRowLevel?: boolean;
     userRoles?: string[];
     filter?: IGraphQLFilter;
@@ -254,6 +259,8 @@ const props = withDefaults(
     canInsert: () => false,
     canUpdate: () => false,
     canDelete: () => false,
+    canTruncate: true,
+    showViewDetails: true,
     isRowLevel: () => false,
     userRoles: () => [],
     filter: () => ({}),
@@ -291,6 +298,9 @@ const settings = defineModel<ITableSettings>("settings", {
     search: "",
   }),
 });
+
+// before the first await, a parent does not see what is exposed later
+defineExpose({ refresh: () => refresh() });
 
 const { showRolesForTable } = await useSchemaPermissions(() => props.schemaId);
 
