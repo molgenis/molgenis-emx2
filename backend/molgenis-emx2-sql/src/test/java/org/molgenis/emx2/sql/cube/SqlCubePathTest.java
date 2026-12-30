@@ -7,12 +7,14 @@ import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.BOOL;
 import static org.molgenis.emx2.ColumnType.DATE;
 import static org.molgenis.emx2.ColumnType.DATETIME;
+import static org.molgenis.emx2.ColumnType.DATE_ARRAY;
 import static org.molgenis.emx2.ColumnType.DECIMAL;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
 import static org.molgenis.emx2.ColumnType.INT;
 import static org.molgenis.emx2.ColumnType.ONTOLOGY;
 import static org.molgenis.emx2.ColumnType.PERIOD;
+import static org.molgenis.emx2.ColumnType.PERIOD_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
@@ -20,18 +22,26 @@ import static org.molgenis.emx2.FilterBean.and;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.FilterBean.or;
 import static org.molgenis.emx2.Operator.EQUALS;
+import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.SelectGroup.group;
 import static org.molgenis.emx2.SelectPath.path;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
@@ -147,6 +157,8 @@ class SqlCubePathTest {
             column("seen").setType(DATETIME),
             column("follow up").setType(PERIOD).setGroupBreaks("P2Y"),
             column("enrolled").setType(DATE),
+            column("stays").setType(PERIOD_ARRAY).setGroupBreaks("P1Y"),
+            column("visited").setType(DATE_ARRAY),
             column("known from").setType(ENUM_ARRAY).setAllowedValues("clinic", "biobank"),
             column("datasets").setType(REF_ARRAY).setRefTable("Datasets"),
             column("cohorts").setType(REF_ARRAY).setRefTable("Cohorts"),
@@ -183,9 +195,13 @@ class SqlCubePathTest {
                 .setString("weight", "70.5")
                 .setString("seen", "2019-05-01T10:00:00")
                 .setString("follow up", "P1Y11M")
+                .setString("stays", "P2M,P2Y,P3Y")
+                .setString("visited", "2019-05-01,2019-06-01,2020-02-01")
                 .setString("subpopulations.resource", "D1,D2")
                 .setString("subpopulations.title", "adults,adults"),
-            row("id", "P2", "gender", "male", "alive", false, "age", 70, "cohorts", "C2"),
+            row("id", "P2", "gender", "male", "alive", false, "age", 70, "cohorts", "C2")
+                .setString("stays", "P3Y")
+                .setString("visited", "2020-03-01"),
             row("id", "P3", "gender", "male", "age", 12, "enrolled", "2020-02-01"),
             row("id", "P4"));
     target
@@ -255,6 +271,61 @@ class SqlCubePathTest {
           .getTable("Observations")
           .insert(new Row("id", id + observation, "individual", id, "sample", id));
     }
+  }
+
+  private static Stream<Arguments> columnsOfEachType() {
+    Filter biobank = f("source", EQUALS, "biobank");
+    return Stream.of(
+        optionOf("Samples", "dataset", name -> f(DATASET, f("id", EQUALS, name))),
+        optionOf("Patients", "datasets", name -> f("datasets", f("id", EQUALS, name))),
+        optionOf("Patients", "samples", name -> f("samples", f("id", EQUALS, name))),
+        optionOf("Patients", "gender", name -> f("gender", EQUALS, name)),
+        optionOf("Patients", "alive", name -> f("alive", EQUALS, name)),
+        optionOf("Patients", "age", name -> f("age", IN_BIN, name)),
+        optionOf("Patients", "follow up", name -> f("follow up", IN_BIN, name)),
+        optionOf("Patients", "enrolled", name -> f("enrolled", IN_BIN, name)),
+        optionOf("Patients", "known from", name -> f("known from", EQUALS, name)),
+        optionOf("Patients", "stays", name -> f("stays", IN_BIN, name)),
+        optionOf("Patients", "visited", name -> f("visited", IN_BIN, name)),
+        Arguments.of(
+            "Patients",
+            and(),
+            List.of(DIRECT, THROUGH_SAMPLES),
+            (Function<String, Filter>)
+                name ->
+                    or(
+                        f("datasets", f("id", EQUALS, name)),
+                        f("samples", f(DATASET, f("id", EQUALS, name))))),
+        Arguments.of(
+            "Patients",
+            f("samples", biobank),
+            List.of(path("samples.type", f("samples", biobank))),
+            (Function<String, Filter>)
+                name -> f("samples", biobank, f("type", f("name", EQUALS, name)))));
+  }
+
+  private static Arguments optionOf(String table, String column, Function<String, Filter> option) {
+    return Arguments.of(table, and(), List.of(path(column)), option);
+  }
+
+  @ParameterizedTest(name = "{0} {2}")
+  @MethodSource("columnsOfEachType")
+  void theCountOfAValueIsTheCountOfTheAggregateWithThatValueInTheFilter(
+      String table, Filter filter, List<SelectPath> paths, Function<String, Filter> option)
+      throws JsonProcessingException {
+    Query cube =
+        schema.cube(table).select(s(COUNT), by(paths.toArray(SelectPath[]::new))).where(filter);
+    int values = 0;
+    for (JsonNode group : new ObjectMapper().readTree(cube.retrieveJSON()).iterator().next()) {
+      if (group.path("by").isObject()) {
+        String name = group.get("by").get("name").asText();
+        Query agg = schema.agg(table).select(s("count")).where(and(filter, option.apply(name)));
+        JsonNode counted = new ObjectMapper().readTree(agg.retrieveJSON()).iterator().next();
+        assertEquals(counted.get("count").asInt(), group.get(COUNT).asInt(), name);
+        values++;
+      }
+    }
+    assertTrue(values > 0);
   }
 
   private static SelectColumn by(SelectPath... paths) {

@@ -672,7 +672,6 @@ Finally, for each table there are the following functions:
 - `<table>_agg` - aggregate companion query: `count` / `exists` over the (optionally filtered) table
 - `<table>_groupBy` - grouped `count` and numeric aggregates (`sum`, …) per column or referenced table
 - `<table>_cube` - distinct counts per group, also through linked tables, see [cube](#cube-count-rows-per-group)
-- `<table>_facet` - the options of a filter with the number of rows for each, see [facet](#facet-the-options-of-a-filter)
 - insert - to add rows
 - update - to update rows
 - save - to insert or if exist update rows
@@ -964,7 +963,7 @@ In the examples above, the place of a field in the selection is its path. For a 
 ]}
 ```
 
-`_by` takes these arguments:
+`_by` takes these arguments. Only `path` is needed.
 
 | Argument | What it does |
 |---|---|
@@ -973,8 +972,9 @@ In the examples above, the place of a field in the selection is its path. For a 
 | `all` | With `true`, a row counts under a value only when every path reaches it, see [one dimension along several paths](#one-dimension-along-several-paths) |
 | `groups` | Several values as one group, see [several values as one group](#several-values-as-one-group) |
 | `other` | The name of one group for all values that are in none of the `groups` |
-| `breaks` | Bins for a number, a date or a period, see [bins and ontology levels](#bins-and-ontology-levels) |
-| `level` | The level of an ontology, see [bins and ontology levels](#bins-and-ontology-levels) |
+| `breaks` | For numbers, dates and periods: the bins, see [bins and ontology levels](#bins-and-ontology-levels) |
+| `level` | For ontologies: the level to count at, see [bins and ontology levels](#bins-and-ontology-levels) |
+| `includingParents` | For ontologies: with `true`, a row also counts under each parent of its term, see [counting the parents too](#counting-the-parents-too) |
 
 Give `_by` an alias. The alias is the name of the dimension, and you can use `_by` more than once. `_by` is on every table in the cube, and its paths start at the table where you place it.
 
@@ -1013,7 +1013,7 @@ Each step of a path must be a link, and the last step a column that can be a dim
 
 ##### The group shape
 
-`_by`, a bin and a year all answer `{ name label }`:
+`_by`, a bin and a year all answer `{ name label }`. `_by` also has `parent`, the name of the parent term, and `definition`. Both have a value when the path ends at an ontology table, also through a plain ref to it, and are null for everything else, named groups included:
 
 | Dimension | `name` | `label` |
 |---|---|---|
@@ -1194,6 +1194,63 @@ An ontology dimension takes `level: N`, and so does `_by`. Level 1 is the top te
 { Patients_cube { _count diagnosis(level: 1) { name } } }
 ```
 
+##### Counting the parents too
+
+With `includingParents: true` on `_by`, a row counts under its term and under each parent of that term. It counts once per term, also when several terms or paths reach that term. The terms come by the column `order` of the ontology, then by name, so a child can come before its parent. The path must end at an ontology column.
+
+```graphql
+{ Patients_cube { _count diagnosis: _by(path: "diagnosis", includingParents: true) { name label parent definition } } }
+```
+
+The count of a term is then the count that the filter `_match_any_including_children` gives for it.
+
+A large ontology has many terms that nobody wants to see. Add `level: N` to count the levels 1 to N only: a term below level N counts under its parents at level N and above, and not under itself. A term in a loop of parents has no level, so it counts under itself and its parents.
+
+With `groups`, the values are all the terms that the row counts under, parents included, so a group can name a parent term. `other` cannot go with `includingParents`: the parent of a grouped term would also count under `other`.
+
+#### Options of a filter
+
+A filter in a user interface shows each option with the number of rows that have it. One cube with one `_by` gives that:
+
+```graphql
+{
+  Patients_cube(filter: { gender: { equals: "female" } }) {
+    _count
+    option: _by(path: "diagnosis", includingParents: true) { name label parent definition }
+  }
+}
+```
+
+Each group is one option. The group without an `option` holds the rows without a value. These filters add one option to the `filter` of a table query, here for a column `x`:
+
+| Kind of option | Filter |
+|---|---|
+| a term, with `includingParents` | `x: { _match_any_including_children: ["name"] }` |
+| a term, without `includingParents` and without `level` | `x: { equals: [{ name: "name" }] }` |
+| a ref, ref array or refback | `x: { equals: [{ id: "name" }] }`, with the key column of the linked table. A link with a key of several columns has no filter for its `name` |
+| an enum | `x: { equals: "name" }` |
+| a boolean | `x: { equals: true }`, for the name `true` |
+| a bin or a year | `x: { in_bin: ["name"] }` |
+
+A group at level N also holds the children of its term. So options with a `level` need `includingParents`, and then the filter of the first row fits them.
+
+For a path through links, nest the filter along the path: `samples: { type: { _match_any_including_children: ["tumour"] } }` for the path `samples.type`.
+
+To let a user select more than one option, leave the selection of this filter itself out of `filter`.
+
+A condition on a link belongs in two places. The top `filter` selects the rows, and the `filter` of the path limits the linked rows. These options are the sample types of the samples from the biobank:
+
+```graphql
+{
+  Patients_cube(filter: { samples: { source: { equals: "biobank" } } }) {
+    _count
+    option: _by(paths: [{ path: "samples.type", filter: { samples: { source: { equals: "biobank" } } } }]) { name }
+  }
+}
+```
+
+Without the `filter` of the path, the cube still counts the patients with a biobank sample, but per type of all their samples. So it also gives types that no biobank sample has, and the count of an option is not the number of patients that you get when you select it.
+
 #### Order and paging
 
 Groups come ordered by their dimensions, nulls last. `orderby` takes `_count` and the dimensions and labels that the query selects, nested as in the selection. It takes the names of the fields, also when the selection gives them an alias. `limit` and `offset` count groups. A cube with more than 250,000 groups gives an error, because the server must hold all groups in memory. Use fewer dimensions, a higher `level`, a `filter` or a `limit`. The top 20 genes by number of patients:
@@ -1333,7 +1390,7 @@ A cube over millions of rows can need an index on the table it passes through. A
 #### What a cube cannot do
 
 - It cannot reach a table that points at the current table without a refback in the model. Add a refback column to follow such a link.
-- It cannot count each row under a term and all its ancestors at once. `level` picks one level. [`<table>_facet`](#facet-the-options-of-a-filter) does count under all ancestors.
+- It counts each row under a term and all its parents only with `includingParents` on `_by`, not in the nested selection.
 - It cannot give subtotals in the same answer. Ask for them with a second cube.
 - It cannot return more than 250,000 groups.
 
@@ -1357,90 +1414,7 @@ Its `timeout` argument sets another limit, in whole seconds.
 - The timeout error names the limit that applied.
 - The timeout error also says that a Manager of the schema or an admin can run the cube with a longer limit, up to the server maximum.
 - The server runs at most 3 cubes at once, so slow cubes do not take every database connection. The system administrator sets the number with the environment variable `MOLGENIS_CUBE_MAX_CONCURRENT`. A cube that arrives when the server is busy waits in line, first come first served, for at most its time limit. Once it runs, it gets its full time limit. A cube that waited its whole limit is refused with an error that gives the number. Try again later.
-- A cube or a [facet](#facet-the-options-of-a-filter) that is refused because the server is busy, or that reaches its time limit, answers with HTTP status 503. Send it again later. Other errors answer with status 400.
-
-### Facet: the options of a filter
-
-`<table>_facet` gives the options of one filter, each with the number of rows that have it. Use it to build a filter with counts. To group rows by more than one thing, or by a single level of an ontology, use the [cube](#cube-count-rows-per-group).
-
-```graphql
-{
-  Pet_facet(path: ["tags"], filter: { category: { name: { equals: "cat" } } }) {
-    name
-    label
-    parent
-    definition
-    count
-  }
-}
-```
-
-The query takes these arguments:
-
-| Argument | What it does |
-|---|---|
-| `path` | One or more [paths](#paths), such as `"tags"`, `"pet.tags"` or `["tags", "orders.pet.tags"]`. With several paths, a row counts once under each option that any path reaches |
-| `filter` | Selects the rows that count |
-| `search` | Selects the rows that count by text. It needs the role Viewer |
-
-A path ends at one of these columns, also when it holds an array:
-
-- an ontology or ontology array column
-- a ref, a ref array or a refback to a table with a key of one column. A plain ref to an ontology table is such a link, not an ontology
-- an enum or a boolean
-- a number or a period with `groupBreaks`
-- a date or a datetime, with a bin per year when the column has no `groupBreaks`
-
-An array of numbers cannot have `groupBreaks`, so it cannot be a facet. All paths must end at the same table, or at columns of the same type with the same `groupBreaks`. An ontology column and a plain ref to the same ontology table cannot go together.
-
-The answer has one entry per option:
-
-| Field | Value |
-|---|---|
-| `name` | What you put in the filter, the same as `_by` gives for the column |
-| `label` | The same as `_by` gives for the column |
-| `parent` | The name of the parent term. Null for all options that are not ontology terms |
-| `definition` | The definition of the term. Null for all options that are not ontology terms |
-| `count` | The number of rows of the table, not of the linked table |
-
-- A row counts once under an option, also when several paths or values reach it.
-- A row with an ontology term also counts under each parent of that term.
-- Options without rows, and rows without a value, are left out.
-- Terms come in the order of the ontology. Other options come by value, and bins by their start.
-- A role below Viewer sees counts as in the [cube](use_permissions.md#what-each-role-can-query-in-graphql): **range** and **aggregator** see them rounded up to tens, and **exists** has no field `count`.
-- If you select `count` and your role on a table of a path cannot count, you get the same permission error as from `_cube` with `_count`. Leave `count` out to get the options.
-
-The count of an option is the count that `_agg` gives when you add that option to `filter` at `path`:
-
-| Option | Filter to add, for the path `tags` |
-|---|---|
-| an ontology term | `tags: { _match_any_including_children: ["name"] }` |
-| a ref, ref array or refback | `tags: { equals: [{ id: "name" }] }`, with the key column of the linked table |
-| an enum | `tags: { equals: "name" }` |
-| a boolean | `tags: { equals: true }`, for the name `true` |
-| a bin | `tags: { in_bin: ["name"] }` |
-
-For a path through links, nest the filter along the path: `events: { topics: { _match_any_including_children: ["heart"] } }` for the path `events.topics`.
-
-A condition nested under a link of the path holds for the same linked row. When the path ends at a link, the condition also holds for the option itself: with `filter: { otherSites: { region: { equals: "north" } } }` the path `otherSites` gives only northern sites. A condition under an ontology column at the end of a path selects rows only, so other terms of those rows stay options.
-
-This filter and path count only the topics of the events with age `child`:
-
-```graphql
-{ Study_facet(path: "events.topics", filter: { events: { age: { name: { equals: "child" } } } }) { name count } }
-```
-
-Put a condition in `_and` to keep it apart. With `filter: { _and: [{ events: { age: { name: { equals: "child" } } } }] }` the filter selects the studies that have such an event, and the facet counts the topics of all their events.
-
-To let a user select more than one option, leave the selection of the facet itself out of `filter`.
-
-In Java, a path uses the column names of the model:
-
-```java
-schema.getTable("Study").facet(path("topics"), path("events.topics")).retrieveJSON();
-```
-
-A facet runs as a cube: it takes one of the places for cubes, and stops after 10 seconds. See [cube time limit](#cube-time-limit).
+- A cube that is refused because the server is busy, or that reaches its time limit, answers with HTTP status 503. A cube that waited can be sent again later. A cube that reached its time limit needs a `filter`, fewer dimensions or a longer `timeout`. Other errors answer with status 400.
 
 ### Fragments
 

@@ -3,6 +3,7 @@ package org.molgenis.emx2.sql.cube;
 import static java.util.Objects.requireNonNull;
 
 import java.util.List;
+import java.util.Map;
 import javax.annotation.Nullable;
 import org.jooq.Name;
 import org.molgenis.emx2.TableMetadata;
@@ -20,7 +21,8 @@ record CubeSelectedPathDimension(
     boolean needsEveryPath,
     @Nullable CubeGroupBreaks breaks,
     @Nullable Label label,
-    @Nullable CubeTermAncestors ancestors)
+    @Nullable CubeOntologyLevel parents,
+    Map<String, Name> termFields)
     implements CubeSelected {
 
   /** The text of the row where the paths end, when that is not the key itself. */
@@ -33,9 +35,11 @@ record CubeSelectedPathDimension(
     }
   }
 
+  /** A term field without a column answers null, because the value is not an ontology term. */
   CubeSelectedPathDimension {
     requireNonNull(columns);
     requireNonNull(paths);
+    requireNonNull(termFields);
   }
 
   /** The columns of the value, after the number of the named group. */

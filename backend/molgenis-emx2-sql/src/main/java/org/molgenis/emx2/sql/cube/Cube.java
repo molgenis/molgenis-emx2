@@ -28,31 +28,11 @@ public class Cube extends QueryBean {
   private static final String CUBE = "_cube";
 
   private final SqlTableMetadata table;
-  private final String suffix;
   @Nullable private Integer timeout;
 
   public Cube(SqlTableMetadata table) {
-    this(table, CUBE);
-  }
-
-  Cube(SqlTableMetadata table, String suffix) {
-    super(requireNonNull(table).getTableName() + suffix);
+    super(requireNonNull(table).getTableName() + CUBE);
     this.table = table;
-    this.suffix = requireNonNull(suffix);
-  }
-
-  SqlTableMetadata table() {
-    return table;
-  }
-
-  CubeSelection createSelection() {
-    return new CubeSelection(table, this);
-  }
-
-  /** Null for a row that is not in the answer. */
-  @Nullable
-  Map<String, Object> rowToJson(CubeSelection selection, Record row) {
-    return CubeJson.fieldsToJson(selection.base().fields(), row);
   }
 
   @Override
@@ -63,13 +43,13 @@ public class Cube extends QueryBean {
 
   @Override
   public String retrieveJSON() {
-    CubeSelection selection = createSelection();
+    CubeSelection selection = new CubeSelection(table, this);
     int timeoutSeconds = CubeSettings.checkTimeout(timeout, schema());
-    CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selection, timeoutSeconds);
+    CubeTimeoutAdvice advice = new CubeTimeoutAdvice(selection.base(), timeoutSeconds);
     CubeRunner runner = new CubeRunner(table.getJooq(), isInOpenTransaction(), advice);
     List<Map<String, Object>> jsonRows =
         runner.run(limitedJooq -> fetchJsonRows(selection, limitedJooq));
-    return CubeJson.toJsonString(table.getIdentifier() + suffix, jsonRows);
+    return CubeJson.toJsonString(table.getIdentifier() + CUBE, jsonRows);
   }
 
   private List<Map<String, Object>> fetchJsonRows(
@@ -84,10 +64,7 @@ public class Cube extends QueryBean {
     CubeSettings.checkNotTooManyGroups(rows.size());
     List<Map<String, Object>> result = new ArrayList<>();
     for (Record row : rows) {
-      Map<String, Object> json = rowToJson(selection, row);
-      if (json != null) {
-        result.add(json);
-      }
+      result.add(CubeJson.fieldsToJson(selection.base().fields(), row));
     }
     if (logger.isInfoEnabled()) {
       logger.info(
@@ -99,7 +76,8 @@ public class Cube extends QueryBean {
   }
 
   Select<Record> toJooqSelect() {
-    return CubeSqlBuilder.create(table, createSelection(), table::getJooq).toJooqSelect();
+    return CubeSqlBuilder.create(table, new CubeSelection(table, this), table::getJooq)
+        .toJooqSelect();
   }
 
   private boolean isInOpenTransaction() {

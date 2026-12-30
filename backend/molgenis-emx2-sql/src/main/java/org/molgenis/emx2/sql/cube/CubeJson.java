@@ -25,24 +25,6 @@ final class CubeJson {
     return result;
   }
 
-  /** Null for the rows without a value, which are no option. */
-  @Nullable
-  static Map<String, Object> facetOptionToJson(CubeSelectedTable base, Record row) {
-    CubeSelectedPathDimension dimension = base.pathDimensions().getFirst();
-    Map<String, Object> result = pathValueToJson(dimension, row);
-    if (result == null) {
-      return null;
-    }
-    CubeTermAncestors ancestors = dimension.ancestors();
-    result.put("parent", ancestors == null ? null : row.get(ancestors.parentAlias()));
-    result.put("definition", ancestors == null ? null : row.get(ancestors.definitionAlias()));
-    base.aggregates()
-        .forEach(
-            aggregate ->
-                result.put(CubeSelection.FACET_COUNT_ANSWER, aggregateToJson(aggregate, row)));
-    return result;
-  }
-
   static String toJsonString(String cubeName, List<Map<String, Object>> jsonRows) {
     try {
       return MAPPER.writeValueAsString(Map.of(cubeName, jsonRows));
@@ -87,13 +69,21 @@ final class CubeJson {
     if (groups != null) {
       Integer number = row.get(dimension.columns().getFirst().alias(), Integer.class);
       if (number != null) {
-        return groups.toNameAndLabel(number);
+        return withTermFields(groups.toNameAndLabel(number), dimension, row);
       }
     }
     Map<String, Object> value = pathValueToJson(dimension, row);
     if (groups != null && value != null) {
       groups.checkIsNoGroupName(value.get("name"));
     }
+    return value == null ? null : withTermFields(value, dimension, row);
+  }
+
+  private static Map<String, Object> withTermFields(
+      Map<String, Object> value, CubeSelectedPathDimension dimension, Record row) {
+    dimension
+        .termFields()
+        .forEach((field, alias) -> value.put(field, alias == null ? null : row.get(alias)));
     return value;
   }
 

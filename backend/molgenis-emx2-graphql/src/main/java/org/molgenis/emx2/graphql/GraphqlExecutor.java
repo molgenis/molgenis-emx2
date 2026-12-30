@@ -179,15 +179,14 @@ public class GraphqlExecutor {
         && failure.getException() instanceof ServerBusyException;
   }
 
-  /** Keeps apart what the user may not ask, and what the server cannot answer now. */
+  /** Keeps apart what the user may not ask, so that a caller can skip it. */
   private static MolgenisException toException(GraphQLError error) {
     if (error instanceof ValidationError) {
       return new GraphqlException(error.getMessage());
     }
-    if (error instanceof ExceptionWhileDataFetching failure) {
-      if (failure.getException() instanceof PermissionDeniedException) {
-        return new PermissionDeniedException(error.getMessage());
-      }
+    if (error instanceof ExceptionWhileDataFetching failure
+        && failure.getException() instanceof PermissionDeniedException) {
+      return new PermissionDeniedException(error.getMessage());
     }
     if (isServerBusy(error)) {
       return new ServerBusyException(error.getMessage());

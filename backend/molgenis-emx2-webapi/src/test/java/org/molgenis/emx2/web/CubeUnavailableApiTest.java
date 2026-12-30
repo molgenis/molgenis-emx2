@@ -33,7 +33,9 @@ class CubeUnavailableApiTest extends ApiTestBase {
   private static final String SCHEMA_NAME = CubeUnavailableApiTest.class.getSimpleName();
   private static final String EVENTS = "Events";
   private static final String KINDS = "Kinds";
-  private static final String FACET = "{ Events_facet(path: [\\\"kind\\\"]) { name } }";
+  private static final String SLOW_CUBE = "{ Events_cube { _by(path: \\\"kind\\\") { name } } }";
+  private static final String WRONG_CUBE =
+      "wrong: Events_cube { _by(path: \\\"unknown\\\") { name } }";
 
   @BeforeAll
   static void createSchema() {
@@ -49,13 +51,13 @@ class CubeUnavailableApiTest extends ApiTestBase {
   }
 
   @Test
-  void aFacetThatCannotBeAnsweredNowGets503AndAWrongOneGets400() throws Exception {
+  void aCubeThatCannotBeAnsweredNowGets503AndAWrongOneGets400() throws Exception {
     String password =
         (String) EnvironmentProperty.getParameter(MOLGENIS_ADMIN_PW, ADMIN_PW_DEFAULT, STRING);
     login(database.getAdminUserName(), password);
 
-    post("{ Events_facet(path: [\\\"id\\\"]) { name } }").then().statusCode(400);
-    post(FACET).then().statusCode(200);
+    post("{ " + WRONG_CUBE + " }").then().statusCode(400);
+    post(SLOW_CUBE).then().statusCode(200);
 
     CountDownLatch locked = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
@@ -65,18 +67,18 @@ class CubeUnavailableApiTest extends ApiTestBase {
         assertTrue(locked.await(30, TimeUnit.SECONDS));
 
         assertUnavailable(post("{ Events_cube(timeout: 1) { _count } }"), "did not finish within");
-        post("{ wrong: Events_facet(path: [\\\"id\\\"]) { name } busy: Events_cube(timeout: 1) { _count } }")
+        post("{ " + WRONG_CUBE + " busy: Events_cube(timeout: 1) { _count } }")
             .then()
             .statusCode(503);
 
         List<Future<Response>> running = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-          running.add(executor.submit(() -> post(FACET)));
+          running.add(executor.submit(() -> post(SLOW_CUBE)));
         }
         awaitBlockedQueries(3);
         assertUnavailable(post("{ Events_cube(timeout: 1) { _count } }"), "ran 3 cubes");
-        for (Future<Response> facet : running) {
-          assertUnavailable(facet.get(60, TimeUnit.SECONDS), "did not finish within");
+        for (Future<Response> cube : running) {
+          assertUnavailable(cube.get(60, TimeUnit.SECONDS), "did not finish within");
         }
       } finally {
         release.countDown();
@@ -126,6 +128,6 @@ class CubeUnavailableApiTest extends ApiTestBase {
       }
       Thread.sleep(50);
     }
-    fail("The facets did not reach the locked table");
+    fail("The cubes did not reach the locked table");
   }
 }

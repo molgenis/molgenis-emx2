@@ -17,6 +17,7 @@ public class SelectColumn {
   private Integer level;
   private List<SelectPath> paths = List.of();
   private boolean needsEveryPath = false;
+  private boolean includingParents = false;
   private List<SelectGroup> groups = List.of();
   private String other;
   private String[] breaks;
@@ -92,6 +93,16 @@ public class SelectColumn {
 
   public boolean needsEveryPath() {
     return needsEveryPath;
+  }
+
+  /** For {@code _by} in a cube: an ontology term counts also under each of its parents. */
+  public SelectColumn includingParents(boolean includingParents) {
+    this.includingParents = includingParents;
+    return this;
+  }
+
+  public boolean isIncludingParents() {
+    return includingParents;
   }
 
   /** For {@code _by} in a cube: merges values into groups with a name. */

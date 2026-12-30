@@ -34,7 +34,9 @@ import static org.molgenis.emx2.sql.cube.CubeColumn.qualifiedFields;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import org.jooq.CommonTableExpression;
@@ -171,8 +173,8 @@ final class CubeSqlBuilder {
         result.add(table.level().createAncestorsCte());
       }
       for (CubeSelectedPathDimension dimension : table.pathDimensions()) {
-        if (dimension.ancestors() != null) {
-          result.add(dimension.ancestors().createCte());
+        if (dimension.parents() != null) {
+          result.add(dimension.parents().createAncestorsCte());
         }
       }
     }
@@ -404,12 +406,12 @@ final class CubeSqlBuilder {
     for (CubeColumn value : path.values()) {
       values.add(fieldSeenFrom(startsAtList ? first : table, value));
     }
-    CubeTermAncestors ancestors = dimension.ancestors();
-    if (ancestors != null) {
+    CubeOntologyLevel parents = dimension.parents();
+    if (parents != null) {
       // a term has a key of one column, so there is one value
       Field<Object> term = values.getFirst().coerce(Object.class);
-      rows = rows.join(table(ancestors.alias())).on(ancestors.sameTerm(term));
-      values = List.of(ancestors.ancestor());
+      rows = rows.join(table(parents.ancestorsAlias())).on(parents.sameTerm(term));
+      values = List.of(parents.ancestor());
     }
     fields.addAll(createGroupFields(dimension, values));
     return select(fields).from(rows).where(values.getFirst().isNotNull()).getQuery();
@@ -638,20 +640,18 @@ final class CubeSqlBuilder {
             && dimension.label() != null) {
           CubeSelectedPathDimension.Label label = dimension.label();
           result.add(field(label.table().append(label.column())).as(label.alias()));
-          CubeTermAncestors ancestors = dimension.ancestors();
-          if (ancestors != null) {
-            result.add(termField(label, CubeOntologyLevel.PARENT).as(ancestors.parentAlias()));
-            result.add(
-                termField(label, CubeTermAncestors.DEFINITION).as(ancestors.definitionAlias()));
-          }
+          dimension
+              .termFields()
+              .forEach(
+                  (column, alias) -> {
+                    if (alias != null) {
+                      result.add(field(label.table().append(column)).as(alias));
+                    }
+                  });
         }
       }
     }
     return result;
-  }
-
-  private static Field<?> termField(CubeSelectedPathDimension.Label label, String column) {
-    return field(label.table().append(column));
   }
 
   private static Field<?> linkedAggregate(Name aggregates, CubeSelectedAggregate aggregate) {
@@ -676,13 +676,28 @@ final class CubeSqlBuilder {
     plan.selection()
         .orderBy()
         .forEach((field, order) -> result.add(sorted(orderField(field), order)));
-    for (CubeSelectedPathDimension dimension : base.pathDimensions()) {
-      if (dimension.ancestors() != null) {
-        result.add(sorted(termField(dimension.label(), CubeTermAncestors.ORDER), Order.ASC));
-      }
-    }
+    Map<CubeColumn, Field<?>> termOrder = termOrderFields();
     for (CubeColumn column : base.groupingColumns()) {
+      if (termOrder.containsKey(column)) {
+        result.add(sorted(termOrder.get(column), Order.ASC));
+      }
       result.add(sorted(field(name(groups, column.alias())), Order.ASC));
+    }
+    return result;
+  }
+
+  /** With the parents counted, the terms come in the order of the ontology. */
+  private Map<CubeColumn, Field<?>> termOrderFields() {
+    Map<CubeColumn, Field<?>> result = new HashMap<>();
+    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+      for (CubeSelectedPathDimension dimension : table.pathDimensions()) {
+        CubeSelectedPathDimension.Label label = dimension.label();
+        if (dimension.parents() != null && label != null) {
+          result.put(
+              dimension.valueColumns().getFirst(),
+              field(label.table().append(CubeOntologyLevel.ORDER)));
+        }
+      }
     }
     return result;
   }

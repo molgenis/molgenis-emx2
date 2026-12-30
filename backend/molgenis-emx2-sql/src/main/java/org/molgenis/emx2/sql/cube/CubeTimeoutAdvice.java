@@ -17,12 +17,10 @@ import org.molgenis.emx2.TableMetadata;
 class CubeTimeoutAdvice {
 
   private final CubeSelectedTable base;
-  private final boolean isFacet;
   private final int timeoutSeconds;
 
-  CubeTimeoutAdvice(CubeSelection selection, int timeoutSeconds) {
-    this.base = requireNonNull(selection).base();
-    this.isFacet = selection.isFacet();
+  CubeTimeoutAdvice(CubeSelectedTable base, int timeoutSeconds) {
+    this.base = requireNonNull(base);
     this.timeoutSeconds = timeoutSeconds;
   }
 
@@ -31,28 +29,21 @@ class CubeTimeoutAdvice {
   }
 
   String userMessage() {
-    return isFacet ? facetMessage() : cubeMessage();
-  }
-
-  /** A facet has no timeout argument, and no other dimension to split it by. */
-  private String facetMessage() {
-    return "Facet on %s did not finish within %d seconds. %s. Add a filter to the facet."
-        .formatted(baseName(), timeoutSeconds, indexAdvice());
-  }
-
-  private String cubeMessage() {
     Set<String> lists = new LinkedHashSet<>();
     for (CubeSelectedTable table : base.withAllReadTables()) {
       if (table.isList()) {
         lists.add(baseName() + "." + table.path());
       }
     }
+    List<String> entries = indexEntries();
     return "Cube on %s did not finish within %d seconds. List steps in the query: %s. %s."
             .formatted(
                 baseName(),
                 timeoutSeconds,
                 lists.isEmpty() ? "none" : String.join(", ", lists),
-                indexAdvice())
+                entries.isEmpty()
+                    ? "No indexes entry applies"
+                    : "An indexes entry would serve it: " + String.join(" and ", entries))
         + " Add a filter to the cube, or split it per group: run one cube per value of a dimension."
         + " A Manager of the schema or an admin can run the cube with a longer time limit, up to the"
         + " server maximum of %d seconds, with the timeout argument."
@@ -96,13 +87,6 @@ class CubeTimeoutAdvice {
 
   private String baseName() {
     return base.metadata().getTableName();
-  }
-
-  private String indexAdvice() {
-    List<String> entries = indexEntries();
-    return entries.isEmpty()
-        ? "No indexes entry applies"
-        : "An indexes entry would serve it: " + String.join(" and ", entries);
   }
 
   private List<String> indexEntries() {

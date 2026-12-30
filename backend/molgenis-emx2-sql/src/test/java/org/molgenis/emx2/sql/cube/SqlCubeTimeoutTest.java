@@ -152,17 +152,6 @@ class SqlCubeTimeoutTest {
   }
 
   @Test
-  void facetThatTimesOut_advisesAFilterAndNamesTheIndexEntry() throws Exception {
-    Schema schema = database.getSchema(SLOW_SCHEMA_NAME);
-    String message =
-        timeoutMessage(schema, schema.facet(PATIENTS, SelectPath.path("records.instrument")));
-    assertEquals(
-        "Transaction failed: Facet on Patients did not finish within 1 seconds. An indexes entry"
-            + " would serve it: table Records: instrument,patient. Add a filter to the facet.",
-        message);
-  }
-
-  @Test
   void cubeThatTimesOutOnADeclaredIndex_namesNoEntry() throws Exception {
     String schemaName = SCHEMA_NAME + "_hint";
     createFixture(schemaName);

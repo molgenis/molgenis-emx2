@@ -29,7 +29,7 @@ Roles inherit from each other in this order: **member** < **exists** < **range**
 **count** < **viewer** < **editor** < **manager** < **owner**. Each role can do everything the roles
 before it can. For every table the [GraphQL API](dev_graphql.md#table-query-and-mutation-functions)
 offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate query
-(`Pet_groupBy`), a [cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`) and the [options of a filter](dev_graphql.md#facet-the-options-of-a-filter) (`Pet_facet`). Which of these you can use depends on your role:
+(`Pet_groupBy`) and a [cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`). Which of these you can use depends on your role:
 
 | Query | Member | Exists | Range | Aggregator | Count | Viewer and up |
 |-------|--------|--------|-------|------------|-------|---------------|
@@ -48,10 +48,6 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | Group a cube by an enum, a boolean or a column with `groupBreaks`: `Order_cube { _exists, complete }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Group a cube by a text, key or label of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
 | Group a cube by any other column, such as a number without `groupBreaks`, or a date per year | – | – | – | – | – | ✓ |
-| `Pet_facet { name }` on an ontology, an enum, a boolean or a column with `groupBreaks` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `Pet_facet { name }` on a ref, ref array or refback | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
-| `Pet_facet { name }` on a date without `groupBreaks` | – | – | – | – | – | ✓ |
-| `Pet_facet { count }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by an enum or boolean column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by the key of a link | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
@@ -89,7 +85,6 @@ Notes:
 * In a cube, **range** and **aggregator** have the same rights as **count**. The only difference is that they see each
   `_count` rounded up to tens. A small group then cannot be found by subtracting the other groups from an exact total.
   `orderby` sorts by the number that the user sees.
-* `Pet_facet` follows the rules of a cube with one `_by`, for its paths, its `filter` and its `search`.
 * In a cube, **exists** groups and filters as **count** does. It sees which groups exist, and no count.
 * A cube checks each table on its own, with your role in the schema of that table. The rules are the same for the
   table you count and for a linked table. With a role from **exists** to **count** on a table you can follow its links, group by its enums, booleans

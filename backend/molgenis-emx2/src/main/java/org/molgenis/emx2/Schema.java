@@ -36,8 +36,6 @@ public interface Schema {
 
   Query cube(String tableName);
 
-  Query facet(String tableName, SelectPath... paths);
-
   Query query(String field, SelectColumn... selection);
 
   void migrate(SchemaMetadata from);

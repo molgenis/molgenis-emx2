@@ -953,6 +953,22 @@ class TestGraphqlCube {
   }
 
   @Test
+  void by_takesIncludingParents_andAnswersTheParentAndTheDefinitionOfATerm() throws IOException {
+    JsonNode result =
+        execute(
+            filterGraphql,
+            "{Participants_cube{_count"
+                + " d:_by(path:\"diagnoses\",includingParents:true){name p:parent definition}}}");
+    assertEquals(
+        "[{\"_count\":1,\"d\":{\"name\":\"arrhythmia\",\"p\":\"cardio\"}},"
+            + "{\"_count\":3,\"d\":{\"name\":\"cardio\"}},"
+            + "{\"_count\":2,\"d\":{\"name\":\"diabetes\"}},"
+            + "{\"_count\":2,\"d\":{\"name\":\"hypertension\",\"p\":\"cardio\"}},"
+            + "{\"_count\":1}]",
+        result.get(PARTICIPANTS_CUBE).toString());
+  }
+
+  @Test
   void by_takesPathsWithIdentifiers_andTheFilterOfEachPath() throws IOException {
     JsonNode result =
         execute(
