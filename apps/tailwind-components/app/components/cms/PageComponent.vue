@@ -87,8 +87,8 @@ const componentMetadata = computed<ITableMetaData | undefined>(() => {
   return undefined;
 });
 
-// An undefined constant hides the field and keeps a state older than the component's out of the save.
-const formConstants = computed(() =>
+// The dashboard saves its own state. The edit form would write back an older copy, so leave it out.
+const leftOutOfForm = computed(() =>
   props.mg_tableclass.endsWith(".Dashboards")
     ? { dashboardState: undefined }
     : undefined
@@ -458,7 +458,7 @@ function setEditComponentModalTitle(value: string, chartType?: string): string {
     :metadata="componentMetadata"
     :formValues="(formComponentData as Record<string,any>)"
     :isInsert="false"
-    :constantValues="formConstants"
+    :constantValues="leftOutOfForm"
     :title="
       setEditComponentModalTitle(
         componentDisplayName,
