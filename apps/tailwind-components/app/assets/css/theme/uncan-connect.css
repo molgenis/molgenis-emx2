@@ -70,7 +70,7 @@
 
   --background-color-tab: var(--uncan-fg);
   --background-color-tab-hover: var(--uncan-bg);
-  --background-color-tab-active: var(--uncan-bg-alt);
+  --background-color-tab-active: var(--uncan-bg-deep);
   --background-color-link-hover: var(--uncan-neutral-soft);
   --background-color-hover: var(--uncan-neutral-soft);
   --background-color-disabled: var(--uncan-neutral-soft);

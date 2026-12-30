@@ -82,17 +82,20 @@ test("manager can open the settings and the tab follows the section", async ({
 }) => {
   await signin(page, MANAGER);
   await page.goto(`${route}${SCHEMA_PATH}/settings`);
-  const members = page.getByRole("tab", { name: "Members" });
-  const advanced = page.getByRole("tab", { name: "Advanced Settings" });
-  await expect(members).toHaveAttribute("aria-selected", "true");
+  const navigation = page.getByRole("navigation", {
+    name: "Settings sections",
+  });
+  const members = navigation.getByRole("link", { name: "Members" });
+  const advanced = navigation.getByRole("link", { name: "Advanced Settings" });
+  await expect(members).toHaveAttribute("aria-current", "page");
 
   await advanced.click();
   await expect(page).toHaveURL(/\/settings\/advancedSettings$/);
-  await expect(advanced).toHaveAttribute("aria-selected", "true");
-  await expect(members).toHaveAttribute("aria-selected", "false");
+  await expect(advanced).toHaveAttribute("aria-current", "page");
+  await expect(members).not.toHaveAttribute("aria-current");
   await expect(
-    page.getByRole("tabpanel", { name: "Advanced Settings" })
-  ).toContainText("Settings management");
+    page.getByRole("heading", { name: "Settings management" })
+  ).toBeVisible();
 });
 
 test("manager lands on the settings after signing in", async ({ page }) => {
@@ -101,7 +104,11 @@ test("manager lands on the settings after signing in", async ({ page }) => {
   await page.getByRole("textbox", { name: "Username" }).fill(MANAGER);
   await page.getByRole("textbox", { name: "Password" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("tab", { name: "Members" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("link", { name: "Members" })
+  ).toBeVisible();
 });
 
 test("editor is sent to login", async ({ page }) => {

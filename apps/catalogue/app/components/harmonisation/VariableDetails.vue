@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, h, ref, type FunctionalComponent } from "vue";
 import type {
   IVariables,
   IVariableMappings,
@@ -9,7 +9,7 @@ import DefinitionList from "../../../../tailwind-components/app/components/Defin
 import DefinitionListTerm from "../../../../tailwind-components/app/components/DefinitionListTerm.vue";
 import DefinitionListDefinition from "../../../../tailwind-components/app/components/DefinitionListDefinition.vue";
 import HorizontalScrollHelper from "../HorizontalScrollHelper.vue";
-import Tab from "../../../../tailwind-components/app/components/Tab.vue";
+import Tabs from "../../../../tailwind-components/app/components/Tabs.vue";
 import SideModal from "../../../../tailwind-components/app/components/SideModal.vue";
 import CodeBlock from "../CodeBlock.vue";
 import VariableDisplay from "../VariableDisplay.vue";
@@ -20,8 +20,14 @@ const props = defineProps<{
   variable: IVariables & IVariableMappings;
 }>();
 
-const tabsId = useId();
-const activeTabIndex = ref(0);
+const SourcesScrollWrapper: FunctionalComponent = (_props, { slots }) =>
+  h(
+    "div",
+    { class: "mb-5 pb-[50px]" },
+    h(HorizontalScrollHelper, { addFade: true, addScrollButton: true }, slots)
+  );
+
+const selectedSource = ref<string>();
 const relevantMappings = computed(() =>
   props.variable.mappings?.filter(
     (m) => m.match?.name && ["partial", "complete"].includes(m.match.name)
@@ -34,7 +40,13 @@ const sourceIds = computed(() => [
       .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
   ),
 ]);
-const activeSource = computed(() => sourceIds.value[activeTabIndex.value]);
+const sourceTabs = computed(() =>
+  sourceIds.value.map((sourceId) => ({ id: sourceId, label: sourceId }))
+);
+const activeSource = computed({
+  get: () => selectedSource.value ?? sourceIds.value[0],
+  set: (sourceId) => (selectedSource.value = sourceId),
+});
 const activeMappings = computed(() =>
   relevantMappings.value
     ?.filter((m) => m.source.id === activeSource.value)
@@ -49,27 +61,12 @@ function handleVariableUsedClick(variableUsed: IVariables) {
 </script>
 
 <template>
-  <div class="mb-5 pb-[50px]">
-    <HorizontalScrollHelper add-fade add-scroll-button>
-      <div class="flex flex-nowrap" role="tablist" aria-label="Sources">
-        <Tab
-          v-for="(sourceId, index) in sourceIds"
-          :id="`${tabsId}-tab-${index}`"
-          :key="sourceId"
-          :aria-controls="`${tabsId}-panel`"
-          :active="index === activeTabIndex"
-          @click="activeTabIndex = index"
-        >
-          {{ sourceId }}
-        </Tab>
-      </div>
-    </HorizontalScrollHelper>
-  </div>
-  <div
-    v-if="sourceIds.length"
-    :id="`${tabsId}-panel`"
-    role="tabpanel"
-    :aria-labelledby="`${tabsId}-tab-${activeTabIndex}`"
+  <Tabs
+    v-if="activeSource"
+    v-model:active="activeSource"
+    :tabs="sourceTabs"
+    label="Sources"
+    :scrollWrapper="SourcesScrollWrapper"
   >
     <template v-for="mapping in activeMappings">
       <DefinitionList>
@@ -128,7 +125,7 @@ function handleVariableUsedClick(variableUsed: IVariables) {
 
       <hr class="my-5" />
     </template>
-  </div>
+  </Tabs>
   <SideModal
     :key="JSON.stringify(activeVariableUsedKey)"
     :show="showSidePanel"

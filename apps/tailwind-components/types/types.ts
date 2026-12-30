@@ -100,6 +100,13 @@ export type ButtonType =
   | "tab"
   | "inline";
 
+export interface TabItem {
+  id: string;
+  label: string;
+  /** Makes the tab a link to this page. */
+  to?: string;
+}
+
 export type ButtonSize = "tiny" | "small" | "medium" | "large";
 
 export type ButtonIconPosition = "left" | "right";

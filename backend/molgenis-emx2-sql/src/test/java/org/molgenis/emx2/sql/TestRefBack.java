@@ -9,7 +9,9 @@ import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.TableMetadata.table;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
@@ -361,5 +363,226 @@ public class TestRefBack {
                 s("photo", s("id"), s("filename"), s("mimetype")))
             .retrieveRows();
     assertEquals(6, result.size());
+  }
+
+  @Test
+  void refBackOverCompositeRefArrayListsOnlyRowsThatHoldTheWholeKey() {
+    schema.create(
+        table("Sites", column("region").setPkey(), column("nr").setPkey()),
+        table(
+            "Boxes",
+            column("id").setPkey(),
+            column("sites").setType(REF_ARRAY).setRefTable("Sites")));
+    Table sites = schema.getTable("Sites");
+    sites
+        .getMetadata()
+        .add(column("boxes").setType(REFBACK).setRefTable("Boxes").setRefBack("sites"));
+    sites.insert(
+        row("region", "x", "nr", "1"),
+        row("region", "x", "nr", "2"),
+        row("region", "y", "nr", "1"),
+        row("region", "y", "nr", "2"));
+    schema
+        .getTable("Boxes")
+        .insert(row("id", "b1").set("sites.region", "x,y").set("sites.nr", "1,2"));
+
+    assertAll(
+        () -> assertEquals(boxesJson("x", "1", true), boxesOfSite(sites, "x", "1")),
+        () -> assertEquals(boxesJson("x", "2", false), boxesOfSite(sites, "x", "2")),
+        () -> assertEquals(boxesJson("y", "1", false), boxesOfSite(sites, "y", "1")),
+        () -> assertEquals(boxesJson("y", "2", true), boxesOfSite(sites, "y", "2")));
+  }
+
+  @Test
+  void matchAllOnRefBackWorksWhenARowHasMoreThanOneLink() {
+    schema.create(
+        table("Authors", column("id").setPkey()),
+        table(
+            "Books",
+            column("id").setPkey(),
+            column("author").setType(REF).setRefTable("Authors"),
+            column("authors").setType(REF_ARRAY).setRefTable("Authors")));
+    Table authors = schema.getTable("Authors");
+    authors
+        .getMetadata()
+        .add(
+            column("books").setType(REFBACK).setRefTable("Books").setRefBack("author"),
+            column("coWritten").setType(REFBACK).setRefTable("Books").setRefBack("authors"));
+    authors.insert(row("id", "a1"), row("id", "a2"));
+    schema
+        .getTable("Books")
+        .insert(
+            row("id", "b1", "author", "a1", "authors", "a1,a2"),
+            row("id", "b2", "author", "a1", "authors", "a1"));
+
+    assertAll(
+        () ->
+            assertEquals(idsJson("Authors", "a1"), idsWhere(authors, f("books", MATCH_ALL, "b1"))),
+        () ->
+            assertEquals(
+                idsJson("Authors", "a1", "a2"), idsWhere(authors, f("coWritten", MATCH_ALL, "b1"))),
+        () ->
+            assertEquals(
+                idsJson("Authors", "a1"), idsWhere(authors, f("coWritten", MATCH_ALL, "b1", "b2"))),
+        () ->
+            assertEquals(
+                idsJson("Authors", "a1", "a2"),
+                idsWhere(authors, f("coWritten", MATCH_ALL, "b1", "b1"))),
+        () ->
+            assertEquals(
+                idsJson("Authors", "a1", "a2"),
+                idsWhere(authors, f("coWritten", MATCH_ALL, "b1", "b1 "))));
+  }
+
+  @Test
+  void refBackToTableWithReferenceInItsKeyFiltersAndListsLinkedRows() {
+    schema.create(
+        table("Resources", column("id").setPkey()),
+        table(
+            "Subpopulations",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("name").setPkey()),
+        table(
+            "Participants",
+            column("resource").setType(REF).setRefTable("Resources").setPkey(),
+            column("id").setPkey(),
+            column("mainSubpopulation")
+                .setType(REF)
+                .setRefTable("Subpopulations")
+                .setRefLink("resource"),
+            column("subpopulations")
+                .setType(REF_ARRAY)
+                .setRefTable("Subpopulations")
+                .setRefLink("resource")));
+    Table resources = schema.getTable("Resources");
+    resources
+        .getMetadata()
+        .add(
+            column("subpopulations")
+                .setType(REFBACK)
+                .setRefTable("Subpopulations")
+                .setRefBack("resource"));
+    Table subpopulations = schema.getTable("Subpopulations");
+    subpopulations
+        .getMetadata()
+        .add(
+            column("participants")
+                .setType(REFBACK)
+                .setRefTable("Participants")
+                .setRefBack("subpopulations"),
+            column("mainOf")
+                .setType(REFBACK)
+                .setRefTable("Participants")
+                .setRefBack("mainSubpopulation"));
+    resources.insert(row("id", "r1"), row("id", "r2"));
+    subpopulations.insert(
+        row("resource", "r1", "name", "a"),
+        row("resource", "r1", "name", "b"),
+        row("resource", "r1", "name", "c"),
+        row("resource", "r2", "name", "a"));
+    schema
+        .getTable("Participants")
+        .insert(
+            row("resource", "r1", "id", "p1", "mainSubpopulation", "a", "subpopulations", "a,b"),
+            row("resource", "r1", "id", "p2", "subpopulations", "a"));
+
+    assertAll(
+        () ->
+            assertEquals(
+                keysJson("r2 a", "r1 c"),
+                keysWhere(subpopulations, f("participants", IS_NULL, true))),
+        () ->
+            assertEquals(
+                keysJson("r1 a", "r1 b"),
+                keysWhere(subpopulations, f("participants", IS_NULL, false))),
+        () ->
+            assertEquals(keysJson("r1 a"), keysWhere(subpopulations, f("mainOf", IS_NULL, false))),
+        () ->
+            assertEquals(
+                keysJson("r2 a", "r1 b", "r1 c"),
+                keysWhere(subpopulations, f("mainOf", IS_NULL, true))),
+        () ->
+            assertEquals(
+                "{\"Subpopulations\": [{\"name\": \"b\", \"participants\": [{\"id\": \"p1\"}]}]}",
+                subpopulations
+                    .select(s("name"), s("participants", s("id")))
+                    .where(f("name", EQUALS, "b"))
+                    .retrieveJSON()),
+        () ->
+            assertEquals(
+                "{\"Subpopulations\": [{\"name\": \"c\", \"participants\": null}]}",
+                subpopulations
+                    .select(s("name"), s("participants", s("id")))
+                    .where(f("name", EQUALS, "c"))
+                    .retrieveJSON()),
+        () ->
+            assertEquals(
+                "{\"Resources\": [{\"id\": \"r1\", \"subpopulations\": [{\"name\": \"a\"},"
+                    + " {\"name\": \"b\"}]}, {\"id\": \"r2\", \"subpopulations\": null}]}",
+                resources
+                    .select(
+                        s("id"),
+                        s("subpopulations", s("name")).where(f("participants", IS_NULL, false)))
+                    .orderBy("id")
+                    .retrieveJSON()));
+  }
+
+  private static String idsWhere(Table table, Filter filter) {
+    return table.select(s("id")).where(filter).orderBy("id").retrieveJSON();
+  }
+
+  private static String idsJson(String table, String... ids) {
+    return "{\""
+        + table
+        + "\": ["
+        + String.join(
+            ", ", java.util.Arrays.stream(ids).map(id -> "{\"id\": \"" + id + "\"}").toList())
+        + "]}";
+  }
+
+  private static String keysWhere(Table subpopulations, Filter filter) {
+    Map<String, Order> byKey = new LinkedHashMap<>();
+    byKey.put("name", Order.ASC);
+    byKey.put("resource", Order.ASC);
+    return subpopulations
+        .select(s("name"), s("resource", s("id")))
+        .where(filter)
+        .orderBy(byKey)
+        .retrieveJSON();
+  }
+
+  /** each key is "resource name" */
+  private static String keysJson(String... keys) {
+    return "{\"Subpopulations\": ["
+        + String.join(
+            ", ",
+            java.util.Arrays.stream(keys)
+                .map(key -> key.split(" "))
+                .map(
+                    key ->
+                        "{\"name\": \""
+                            + key[1]
+                            + "\", \"resource\": {\"id\": \""
+                            + key[0]
+                            + "\"}}")
+                .toList())
+        + "]}";
+  }
+
+  private static String boxesOfSite(Table sites, String region, String nr) {
+    return sites
+        .select(s("region"), s("nr"), s("boxes", s("id")))
+        .where(f("region", EQUALS, region), f("nr", EQUALS, nr))
+        .retrieveJSON();
+  }
+
+  private static String boxesJson(String region, String nr, boolean holdsB1) {
+    return "{\"Sites\": [{\"nr\": \""
+        + nr
+        + "\""
+        + (holdsB1 ? ", \"boxes\": [{\"id\": \"b1\"}]" : ", \"boxes\": null")
+        + ", \"region\": \""
+        + region
+        + "\"}]}";
   }
 }

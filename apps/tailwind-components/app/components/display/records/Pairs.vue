@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
+import type { cellPayload } from "../../../../types/types";
 import ValueEMX2 from "../../value/EMX2.vue";
 
 const props = defineProps<{
@@ -8,6 +9,10 @@ const props = defineProps<{
   row: IRow;
   wide?: boolean;
   showEmpty?: boolean;
+}>();
+
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
 }>();
 
 const NARROW_DETAIL_TYPES = new Set([
@@ -71,21 +76,31 @@ const detailFoldColumns = computed<number | undefined>(() => {
           class="text-record-value"
           :class="{ 'max-w-xs': isNarrowType(column) }"
         >
-          <ValueEMX2 :metadata="column" :data="row[column.id]" />
+          <ValueEMX2
+            :metadata="column"
+            :data="row[column.id]"
+            @valueClick="$emit('valueClick', $event)"
+          />
         </dd>
       </template>
     </dl>
   </div>
-  <dl v-else class="mt-3 grid grid-cols-3 gap-x-4 gap-y-1">
-    <template v-for="column in columns" :key="column.id">
-      <dt class="text-title-contrast font-normal opacity-70">
-        {{ column.label || column.id }}
-      </dt>
-      <dd class="col-span-2 text-record-value">
-        <ValueEMX2 :metadata="column" :data="row[column.id]" />
-      </dd>
-    </template>
-  </dl>
+  <div v-else class="@container">
+    <dl class="mt-3 grid grid-cols-1 @xs:grid-cols-3 gap-x-4 gap-y-1">
+      <template v-for="column in columns" :key="column.id">
+        <dt class="text-title-contrast font-normal opacity-70">
+          {{ column.label || column.id }}
+        </dt>
+        <dd class="@xs:col-span-2 text-record-value">
+          <ValueEMX2
+            :metadata="column"
+            :data="row[column.id]"
+            @valueClick="$emit('valueClick', $event)"
+          />
+        </dd>
+      </template>
+    </dl>
+  </div>
 </template>
 
 <style scoped>

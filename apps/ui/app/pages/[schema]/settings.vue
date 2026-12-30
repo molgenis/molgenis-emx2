@@ -5,14 +5,14 @@ import { computed } from "vue";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
 import ContentBlock from "../../../../tailwind-components/app/components/content/ContentBlock.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
-import Tab from "../../../../tailwind-components/app/components/Tab.vue";
+import Tabs from "../../../../tailwind-components/app/components/Tabs.vue";
 import Members from "./settings/members.vue";
 
 const route = useRoute();
 const schema = route.params.schema;
 assertString(schema, "schema route parameter");
 
-const SETTINGS_TABS = [
+const SETTINGS_SECTIONS = [
   {
     id: "members",
     label: "Members",
@@ -29,6 +29,8 @@ const SETTINGS_TABS = [
   },
 ] as const;
 
+const TABS = SETTINGS_SECTIONS.map(({ id, label, to }) => ({ id, label, to }));
+
 definePageMeta({
   middleware: "manager-only",
 });
@@ -37,42 +39,15 @@ const sectionId = computed(() => route.path.split("/")[3]);
 
 const activeSection = computed(
   () =>
-    SETTINGS_TABS.find((section) => section.id === sectionId.value) ??
-    SETTINGS_TABS[0]
+    SETTINGS_SECTIONS.find((section) => section.id === sectionId.value) ??
+    SETTINGS_SECTIONS[0]
 );
 </script>
 
 <template>
   <Container>
     <PageHeader title="Settings" />
-    <div
-      class="flex mb-3 overflow-x-auto"
-      role="tablist"
-      aria-label="Settings sections"
-    >
-      <NuxtLink
-        v-for="section in SETTINGS_TABS"
-        :key="section.id"
-        :to="section.to"
-        custom
-        v-slot="{ href, navigate }"
-      >
-        <Tab
-          :id="`settings-section-${section.id}`"
-          :href="href ?? undefined"
-          :active="activeSection.id === section.id"
-          aria-controls="settings-section-panel"
-          @click="navigate"
-        >
-          {{ section.label }}
-        </Tab>
-      </NuxtLink>
-    </div>
-    <div
-      id="settings-section-panel"
-      role="tabpanel"
-      :aria-labelledby="`settings-section-${activeSection.id}`"
-    >
+    <Tabs :active="activeSection.id" :tabs="TABS" label="Settings sections">
       <ContentBlock
         class="w-full"
         :title="activeSection.title"
@@ -81,6 +56,6 @@ const activeSection = computed(
         <NuxtPage v-if="sectionId" />
         <Members v-else />
       </ContentBlock>
-    </div>
+    </Tabs>
   </Container>
 </template>

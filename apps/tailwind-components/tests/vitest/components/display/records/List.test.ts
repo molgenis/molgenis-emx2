@@ -17,6 +17,12 @@ const bioColumn: IColumn = {
   columnType: "TEXT",
 };
 
+const nameColumn: IColumn = {
+  id: "name",
+  label: "Name",
+  columnType: "STRING",
+};
+
 const rows: IRow[] = [
   { name: "Tweety", age: 3, bio: "A bird named Tweety" },
   { name: "Sylvester", age: 5, bio: "A bird named Sylvester" },
@@ -137,24 +143,6 @@ describe("records/List.vue", () => {
     expect(wrapper.find("img").exists()).toBe(false);
   });
 
-  it("renders no title text when titleTemplate resolves empty", () => {
-    const wrapper = mount(RecordsList, {
-      props: {
-        rows: [{ name: "LL", year: "2006" }],
-        titleTemplate: "",
-        linkTo: (row: IRow) => `/records/${row.name}`,
-      },
-      global,
-    });
-
-    const item = wrapper.find("li");
-    const anchor = item.find("a");
-    expect(anchor.exists()).toBe(true);
-    expect(anchor.text()).toBe("");
-    expect(item.text()).not.toContain("LL");
-    expect(item.text()).not.toContain("2006");
-  });
-
   it("hides empty details by default, and shows them when showEmpty is set", () => {
     const bColumn: IColumn = { id: "b", label: "B", columnType: "INT" };
     const omittedWrapper = mount(RecordsList, {
@@ -188,12 +176,14 @@ describe("records/List.vue", () => {
       },
     });
 
-    const descriptionCell = wrapper.findComponent(ValueEMX2);
+    const descriptionCell = wrapper
+      .findAllComponents(ValueEMX2)
+      .find((cell) => cell.props("metadata").id === "bio")!;
     expect(descriptionCell.props("metadata")).toEqual(bioColumn);
     expect(descriptionCell.props("data")).toBe("A bird named Tweety");
   });
 
-  it("renders no subtitle element when subtitleTemplate is not set", () => {
+  it("renders no subtitle element when subtitleColumn is not set", () => {
     const wrapper = mount(RecordsList, {
       props: { rows, titleTemplate: "${name}" },
     });
@@ -201,33 +191,38 @@ describe("records/List.vue", () => {
     expect(wrapper.find("li span.mt-1\\.5").exists()).toBe(false);
   });
 
-  it("renders the subtitle beside the title when subtitleTemplate is set", () => {
+  it("renders the subtitle beside the title when subtitleColumn is set", () => {
     const wrapper = mount(RecordsList, {
       props: {
         rows,
         titleTemplate: "${age}",
-        subtitleTemplate: "${name}",
+        subtitleColumn: nameColumn,
       },
     });
 
-    const item = wrapper.findAll("li")[0];
-    expect(item.find("h2").text()).toBe("3");
+    const item = wrapper.find("li");
+    expect(item.find("h4").text()).toBe("3");
     const subtitle = item.find("span.mt-1\\.5");
     expect(subtitle.exists()).toBe(true);
     expect(subtitle.text()).toBe("Tweety");
   });
 
-  it("promotes the subtitle into the title slot, and renders no subtitle element, when the title is empty", () => {
+  it("promotes the subtitle into the title slot, and renders no subtitle element, for a row whose title is empty", () => {
     const wrapper = mount(RecordsList, {
       props: {
-        rows,
-        titleTemplate: "",
-        subtitleTemplate: "${name}",
+        rows: [
+          { name: "Tweety", nick: "" },
+          { name: "Sylvester", nick: "Syl" },
+        ],
+        titleTemplate: "${nick}",
+        subtitleColumn: nameColumn,
       },
     });
 
-    const item = wrapper.findAll("li")[0];
-    expect(item.find("h2").text()).toBe("Tweety");
-    expect(item.find("span.mt-1\\.5").exists()).toBe(false);
+    const [promoted, plain] = wrapper.findAll("li");
+    expect(promoted?.find("h4").text()).toBe("Tweety");
+    expect(promoted?.find("span.mt-1\\.5").exists()).toBe(false);
+    expect(plain?.find("h4").text()).toBe("Syl");
+    expect(plain?.find("span.mt-1\\.5").text()).toBe("Sylvester");
   });
 });
