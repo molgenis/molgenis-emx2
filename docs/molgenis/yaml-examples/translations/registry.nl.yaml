@@ -1,0 +1,6 @@
+Hospitals:
+  label: Ziekenhuizen
+treating hospital:
+  label: Behandelend ziekenhuis
+Patients:
+  label: Patiënten

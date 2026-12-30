@@ -1,0 +1,32 @@
+name: Individuals
+description: Data, facts or figures about an individual.
+semantics: [sio:SIO_000498]
+unique:
+  - id
+indexes:
+  - [country of residence, year of birth]
+columns:
+  - name: id
+  - name: alternate ids
+    type: string_array
+    aliases: [other ids]
+  - name: year of birth
+    type: int
+  - name: date of birth
+    type: date
+  - name: gender at birth
+    type: ontology
+    refTable: CatalogueOntologies.Gender at birth
+  - name: country of birth
+    type: ontology
+    refTable: CatalogueOntologies.Countries
+  - name: country of residence
+    type: ontology
+    refTable: CatalogueOntologies.Countries
+    ontologyTags: [europe]
+  - name: date at enrolment
+    type: date
+  - name: processes
+    type: refback
+    refTable: Processes
+    refBack: individuals

@@ -1,0 +1,30 @@
+Resources:
+  label: Bronnen
+  description: Verzamelingen van gezondheidsgegevens, de netwerken die ze samenbrengen, en catalogi.
+Networks:
+  label: Netwerken
+Collections:
+  label: Collecties
+Cohort study:
+  label: Cohortstudie
+Individuals:
+  label: Personen
+overview:
+  label: Overzicht
+name:
+  label: Naam
+description:
+  label: Beschrijving
+countries:
+  label: Landen
+start year:
+  label: Beginjaar
+end year:
+  label: Eindjaar
+  description: Het jaar waarin de verzameling van gegevens stopte.
+number of participants:
+  label: Aantal deelnemers
+year of birth:
+  label: Geboortejaar
+country of residence:
+  label: Woonland

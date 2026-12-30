@@ -1,0 +1,111 @@
+name: Resources
+description: Collections of health data, the networks that bring them together, and catalogues.
+semantics: [dcat:Resource]
+abstract: true
+unique:
+  - id
+  - name
+subtypes:
+  - name: Networks
+    description: Groups of collections, such as a consortium or a project.
+  - name: Catalogues
+    extends: Networks
+    description: Networks that publish a catalogue of their own.
+  - name: Collections
+    description: Cohorts, registries, trials and other collections of data.
+  - name: Cohort study
+    extends: Collections
+  - name: Clinical trial
+    extends: Collections
+  - name: Biobank
+    extends: Collections
+  - name: Preclinical study
+    extends: Collections
+  - name: Reference data source
+    extends: Collections
+  - name: Common data model
+    extends: Collections
+  - name: Other type
+    extends: Collections
+  - name: Data source
+    extends: Collections
+    abstract: true
+    description: Registries and health records.
+  - name: Registry
+    extends: Data source
+  - name: Health records
+    extends: Data source
+columns:
+  - heading: overview
+    label: Overview
+  - name: id
+  - name: pid
+    label: Persistent identifier
+  - name: name
+    type: text
+    required: true
+    display: title
+    semantics: [dcterms:title]
+  - name: acronym
+    display: subtitle
+  - name: website
+    type: hyperlink
+  - name: description
+    type: text
+    display: description
+    semantics: [dcterms:description]
+  - name: countries
+    type: ontology_array
+    refTable: CatalogueOntologies.Countries
+  - name: start year
+    type: int
+  - name: end year
+    type: int
+    validation: endYear == null || endYear >= startYear || 'End year must not be before start year'
+  - name: contact email
+    type: email
+  - name: type
+    subtype: Collections
+    type: ontology_array
+    refTable: CatalogueOntologies.Resource types
+    required: true
+  - name: cohort type
+    subtype: Cohort study
+    type: ontology_array
+    refTable: CatalogueOntologies.Cohort study types
+  - name: clinical study type
+    subtype: Clinical trial
+    type: ontology_array
+    refTable: CatalogueOntologies.Clinical study types
+  - name: registry or health record type
+    subtype: Data source
+    type: ontology_array
+    refTable: CatalogueOntologies.Datasource types
+  - heading: population
+    label: Population
+  - name: number of participants
+    subtype: Collections
+    type: non_negative_int
+  - name: age min
+    subtype: Collections
+    type: non_negative_int
+  - name: age max
+    subtype: Collections
+    type: non_negative_int
+  - name: network type
+    subtype: Networks
+    type: ontology_array
+    refTable: CatalogueOntologies.Network types
+  - name: data resources
+    subtype: Networks
+    type: ref_array
+    refTable: Collections
+  - name: main catalogue
+    subtype: Catalogues
+    type: bool
+  - name: issued
+    type: datetime
+    readonly: Set when the resource is first published.
+  - name: modified
+    type: datetime
+    readonly: Set on every change.

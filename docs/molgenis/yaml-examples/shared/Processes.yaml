@@ -1,0 +1,48 @@
+name: Processes
+description: An event, such as an experiment or a clinical observation, that produced data.
+unique:
+  - id
+subtypes:
+  - name: Observations
+    description: Findings and circumstances of the examination of an individual.
+  - name: Clinical observations
+    extends: Observations
+    description: Observations with clinical details.
+  - name: Experiments
+    description: Lab experiments on material of an individual.
+columns:
+  - heading: general information
+    label: General information
+  - name: id
+    type: auto_id
+  - name: individuals
+    type: multiselect
+    refTable: Individuals
+  - name: alternate ids
+    type: string_array
+  - heading: observation
+    label: Observation
+  - name: date of observation
+    subtype: Observations
+    type: date
+  - name: age at observation
+    subtype: Observations
+    type: period
+  - name: type of visit
+    subtype: Observations
+    type: ontology
+    refTable: CatalogueOntologies.Visit type
+  - name: diseases
+    subtype: Clinical observations
+    type: parts
+    refTable: Disease history
+    refBack: part of clinical observation
+  - name: age at onset
+    subtype: Clinical observations
+    type: period
+  - name: consanguinity
+    subtype: Clinical observations
+    type: bool
+  - name: experiment date
+    subtype: Experiments
+    type: date

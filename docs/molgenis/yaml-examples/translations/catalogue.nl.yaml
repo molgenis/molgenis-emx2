@@ -1,0 +1,5 @@
+child networks:
+  label: Onderliggende netwerken
+Data collections:
+  label: Gegevensverzamelingen
+  description: Cohorten, registers, trials en andere verzamelingen van gezondheidsgegevens.

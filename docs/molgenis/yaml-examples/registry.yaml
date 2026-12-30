@@ -1,0 +1,55 @@
+formatVersion: 1
+id: https://example.org/models/patient-registry
+version: 3.0.0
+description: Registry of patients with a rare disease, their observations and diagnoses.
+imports: [shared.yaml]
+tables:
+  - name: Individuals
+    columns:
+      - id
+      - alternate ids
+      - year of birth
+      - gender at birth
+      - country of residence
+      - date at enrolment
+      - processes
+  - name: Processes
+    subtypes:
+      - Observations
+      - Clinical observations
+    columns:
+      - general information
+      - id
+      - individuals
+      - observation
+      - date of observation
+      - type of visit
+      - age at onset
+      - diseases
+      - name: treating hospital
+        subtype: Clinical observations
+        type: ref
+        refTable: Hospitals
+  - name: Disease history
+  - name: Hospitals
+    description: Hospitals that treat the patients in this registry.
+    unique:
+      - name
+    columns:
+      - name: name
+      - Resources.website
+      - Resources.countries
+navigation:
+  - label: Patients
+    description: Enrolled patients and what was observed.
+    tables:
+      - name: Individuals
+      - name: Clinical observations
+        description: Start here to record a visit.
+  - label: Reference
+    tables:
+      - name: Hospitals
+translations:
+  nl: translations/registry.nl.yaml
+additionalSchemas:
+  CatalogueOntologies: catalogue-ontologies.yaml

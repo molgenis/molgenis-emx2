@@ -1,0 +1,60 @@
+formatVersion: 1
+version: 1.0.0
+description: A small biobank with donors and their samples.
+tables:
+  - name: Donors
+    description: People who gave samples.
+    unique:
+      - id
+    columns:
+      - name: id
+      - name: year of birth
+        type: int
+        validation: yearOfBirth > 1900 || 'Year of birth must be after 1900'
+      - name: sex
+        type: enum
+        values: [female, male, unknown]
+      - name: samples
+        type: refback
+        refTable: Samples
+        refBack: donor
+  - name: Samples
+    description: Material stored in the biobank.
+    unique:
+      - id
+    indexes:
+      - [donor, collected]
+    subtypes:
+      - name: DNA
+      - name: Tissue
+    columns:
+      - section: sample
+        label: Sample
+      - name: id
+      - name: donor
+        type: ref
+        refTable: Donors
+        required: true
+      - name: collected
+        type: date
+      - name: material
+        type: subtype_array
+        values: [DNA, Tissue]
+      - heading: storage
+        label: Storage
+        description: Where and how the sample is kept.
+      - name: freezer
+      - name: concentration
+        subtype: DNA
+        type: decimal
+      - name: organ
+        subtype: Tissue
+        type: ontology
+        refTable: Organs
+navigation:
+  - label: Biobank
+    description: Donors and the samples they gave.
+    tables:
+      - name: Samples
+        description: Find samples by material, donor or date.
+      - name: Donors
