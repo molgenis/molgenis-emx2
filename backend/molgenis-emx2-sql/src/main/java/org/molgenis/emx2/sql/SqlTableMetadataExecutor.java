@@ -465,36 +465,25 @@ final class SqlTableMetadataExecutor {
     // nb: key=1 columns are copied between subclasses so excluded from the collision check.
     String recursiveQuerySql =
 """
-WITH RECURSIVE inherited_columns AS (
-SELECT\s
-  a.table_schema,
-  a.table_name,
-  a.column_name,
-  a.position,
-  a.key,
-  b.import_schema,
-  b.table_inherits
-  FROM "MOLGENIS".column_metadata a, "MOLGENIS".table_metadata b
-  WHERE a.table_schema = b.table_schema
-  AND a.table_name=b.table_name
-  AND b.table_name={0}
-  AND b.table_schema={1}
+WITH RECURSIVE descendants AS (
+SELECT table_schema, table_name FROM "MOLGENIS".table_metadata WHERE table_name = {0} AND table_schema = {1}
 UNION
-SELECT
-  a.table_schema,
-  a.table_name,
-  a.column_name,
-  a.key,
-  a.position,
-  b.import_schema,
-  b.table_inherits
-  FROM "MOLGENIS".column_metadata a, "MOLGENIS".table_metadata b,  inherited_columns c
+SELECT b.table_schema, b.table_name
+  FROM "MOLGENIS".table_metadata b, descendants c
   WHERE c.table_name = ANY(b.table_inherits)
-  AND (b.import_schema IS NULL AND b.table_schema = c.table_schema OR b.import_schema = c.table_schema)
-  AND a.table_schema = b.table_schema
-  AND a.table_name=b.table_name
+  AND COALESCE(b.import_schema, b.table_schema) = c.table_schema
+), descendants_and_their_ancestors AS (
+SELECT table_schema, table_name FROM descendants
+UNION
+SELECT COALESCE(b.import_schema, b.table_schema), parent.table_name
+  FROM "MOLGENIS".table_metadata b
+  JOIN descendants_and_their_ancestors c ON b.table_schema = c.table_schema AND b.table_name = c.table_name
+  CROSS JOIN LATERAL UNNEST(b.table_inherits) AS parent(table_name)
 )
-SELECT table_schema, table_name, column_name, key FROM inherited_columns WHERE key <> 1 AND column_name={2} AND (table_name <> {0} OR table_schema <> {1});
+SELECT a.table_schema, a.table_name
+  FROM "MOLGENIS".column_metadata a
+  JOIN descendants_and_their_ancestors c ON a.table_schema = c.table_schema AND a.table_name = c.table_name
+  WHERE a.key IS DISTINCT FROM 1 AND a.column_name = {2} AND (a.table_name <> {0} OR a.table_schema <> {1});
 """;
 
     Result<Record> result =
@@ -504,8 +493,8 @@ SELECT table_schema, table_name, column_name, key FROM inherited_columns WHERE k
       String tableName = result.get(0).get(1, String.class);
       throw new MolgenisException(
           String.format(
-              "Cannot create column '%s.%s' because this column name already exists in subclass table '%s'.'%s' ",
-              tm.getTableName(), columnName, schemaName, tableName));
+              "Cannot create column '%s.%s' because this column name already exists in table '%s'.'%s', which is a subclass or shares a subclass with '%s'",
+              tm.getTableName(), columnName, schemaName, tableName, tm.getTableName()));
     }
   }
 }

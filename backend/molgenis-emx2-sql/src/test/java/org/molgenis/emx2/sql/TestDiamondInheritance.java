@@ -137,6 +137,53 @@ class TestDiamondInheritance {
   }
 
   @Test
+  void columnInTwoParentsRejectedWhenOneMigrationCreatesTheWholeDiamond() {
+    String schemaName = SCHEMA + "MigrateDup";
+    Schema s = db.dropCreateSchema(schemaName);
+    SchemaMetadata diamond = new SchemaMetadata();
+    diamond.create(
+        table("Root").add(column("id").setType(STRING).setPkey()),
+        table("P1").setInheritNames("Root").add(column("dup").setType(STRING)),
+        table("P2").setInheritNames("Root").add(column("dup").setType(STRING)),
+        table("Child").setInheritNames("P1", "P2"));
+
+    MolgenisException e = assertThrows(MolgenisException.class, () -> s.migrate(diamond));
+
+    assertTrue(e.getMessage().contains("dup"), e.getMessage());
+    assertTrue(db.getSchema(schemaName).getTableNames().isEmpty());
+  }
+
+  @Test
+  void columnOfOtherParentRejectedOnAddAndRename() {
+    Schema s = db.dropCreateSchema(SCHEMA + "SiblingDup");
+    s.create(
+        table("Root").add(column("id").setType(STRING).setPkey()),
+        table("P1").setInheritNames("Root").add(column("p1Col").setType(STRING)),
+        table("P2").setInheritNames("Root").add(column("p2Col").setType(STRING)),
+        table("Child").setInheritNames("P1", "P2"),
+        table("Unrelated").setInheritNames("Root"));
+
+    TableMetadata p2 = s.getTable("P2").getMetadata();
+    Column p1Col = column("p1Col").setType(STRING);
+    assertThrows(MolgenisException.class, () -> p2.add(p1Col));
+    assertThrows(MolgenisException.class, () -> p2.alterColumn("p2Col", p1Col));
+    assertDoesNotThrow(() -> s.getTable("Unrelated").getMetadata().add(p1Col));
+  }
+
+  @Test
+  void columnInGrandparentAndOtherParentRejectedAtCreateTime() {
+    Schema s = db.dropCreateSchema(SCHEMA + "DeepDup");
+    s.create(
+        table("Root").add(column("id").setType(STRING).setPkey()),
+        table("Grandparent").setInheritNames("Root").add(column("dup").setType(STRING)),
+        table("P1").setInheritNames("Grandparent"),
+        table("P2").setInheritNames("Root").add(column("dup").setType(STRING)));
+
+    TableMetadata child = table("Child").setInheritNames("P1", "P2");
+    assertThrows(MolgenisException.class, () -> s.create(child));
+  }
+
+  @Test
   void twoBasesRejectedAtCreateTime() {
     String twoBasesSchema = SCHEMA + "TwoBases";
     db.dropSchemaIfExists(twoBasesSchema);

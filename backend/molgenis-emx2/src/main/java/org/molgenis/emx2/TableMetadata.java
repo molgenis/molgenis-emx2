@@ -893,13 +893,13 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
 
   /**
    * Validates the inheritance graph of this table: cyclic inheritance, a single common root, and no
-   * column name defined by more than one parent.
+   * column name defined by more than one ancestor.
    */
   public void validateInheritance() {
     getAllInheritNames();
     getRootTable();
     Map<String, String> ownerByColumn = new LinkedHashMap<>();
-    for (TableMetadata parent : getInheritedTables()) {
+    for (TableMetadata parent : getAncestorsRootFirst()) {
       for (Column col : parent.getNonInheritedColumns()) {
         if (col.isPrimaryKey()) {
           continue;
