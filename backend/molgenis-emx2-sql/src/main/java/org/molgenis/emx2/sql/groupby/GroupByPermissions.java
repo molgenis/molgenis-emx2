@@ -223,15 +223,6 @@ public final class GroupByPermissions {
     return result;
   }
 
-  /** True when the filter needs no other table than this one. */
-  static boolean isStoredIn(TableMetadata table, Filter filter) {
-    return withoutGroups(filter).stream()
-        .map(
-            part ->
-                new LinkFilter(table.getColumnByNameIncludingSubclasses(part.getColumn()), part))
-        .noneMatch(part -> part.link() != null && isThroughLink(part.link(), part.filter()));
-  }
-
   /** False for a filter on the key of a ref, because the table that holds the ref stores it. */
   private static boolean isThroughLink(Column column, Filter part) {
     boolean isNested = !part.getSubfilters().isEmpty();

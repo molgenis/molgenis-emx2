@@ -896,7 +896,7 @@ P1 is in two groups and counts once in the total. For a table with rows, columns
 
 #### Filters
 
-The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table, and it does not limit the rows of a linked table that form groups. This counts, per sample type, the patients who have a tumour sample, and shows all the sample types they have:
+The top-level `filter` is the filter of the row query, written from the base table. It selects rows of the base table. In a nested selection, it does not limit the rows of a linked table that form groups. For `_by` that is different: [a path follows the filter](#a-path-follows-the-filter). This counts, per sample type, the patients who have a tumour sample, and shows all the sample types they have:
 
 ```graphql
 {
@@ -953,18 +953,15 @@ In the examples above, the place of a field in the selection is its path. For a 
 ]}
 ```
 
-`_by` takes these arguments. Only `path` is needed.
+Most queries need only `path`. Each other argument is for one task:
 
-| Argument | What it does |
+| Argument | Use it to |
 |---|---|
-| `path` | One path, such as `"samples.dataset"`, or a list of paths. With a list, a row counts under every value that any path reaches |
-| `paths` | A list of paths, each with its own `filter`, see [paths](#paths). Use `path` or `paths`, not both |
-| `all` | With `true`, a row counts under a value only when every path reaches it, see [one dimension along several paths](#one-dimension-along-several-paths) |
-| `groups` | Several values as one group, see [several values as one group](#several-values-as-one-group) |
-| `other` | The name of one group for all values that are in none of the `groups` |
-| `breaks` | For numbers, dates and periods: the bins, see [bins and ontology levels](#bins-and-ontology-levels) |
-| `level` | For ontologies: the level to count at, see [bins and ontology levels](#bins-and-ontology-levels) |
-| `includingParents` | For ontologies: with `true`, a row also counts under each parent of its term, see [counting the parents too](#counting-the-parents-too) |
+| `path` | say which column forms the groups, such as `"samples.dataset"`. With a list of paths, a row counts under every value that any path reaches, see [one dimension along several paths](#one-dimension-along-several-paths) |
+| `includingParents` | count an ontology term also under each of its parents, see [counting the parents too](#counting-the-parents-too) |
+| `level` | count only the upper levels of an ontology, see [bins and ontology levels](#bins-and-ontology-levels) |
+| `breaks` | choose the bins of a number, a date or a period, see [bins and ontology levels](#bins-and-ontology-levels) |
+| `groups` | count several values under one name, see [several values as one group](#several-values-as-one-group) |
 
 Give `_by` an alias. The alias is the name of the dimension, and you can use `_by` more than once. `_by` is on every table in the query, and its paths start at the table where you place it.
 
@@ -979,25 +976,28 @@ A path is text: the names of the links with a dot between them, and last the col
 | `samples.mutations.gene` | the samples, then their mutations, then the ontology of genes |
 | `birthYear` | no link: a number of the patient |
 
-To limit the rows of a step, use `paths` and give the path its own `filter`. This counts patients per dataset of their tumour samples:
+A path through a list counts a row once in every group it reaches. A patient lands in the group with no value only when no path gives it a value. A patient with one typed and one untyped sample counts only under the type.
+
+##### A path follows the filter
+
+A condition on a link in `filter` also limits the linked rows that a path follows. This counts patients per dataset of their tumour samples, and not of their other samples:
 
 ```graphql
 {
-  Patients_groupBy {
+  Patients_groupBy(filter: { samples: { type: { name: { equals: "tumour" } } } }) {
     _count
-    dataset: _by(paths: [
-      { path: "samples.dataset", filter: { samples: { type: { name: { equals: "tumour" } } } } }
-    ]) { name }
+    dataset: _by(path: "samples.dataset") { name }
   }
 }
 ```
 
-- `filter` starts at the table where `_by` is, as the path does. A key that is a step of the path limits the rows of that step.
-- A key beside the path, such as `gender` here, gives an error, because it would select patients. Use the top-level `filter` for that.
-- An `_or` must stay on one step. An `_or` across two steps gives an error.
-- A path without a `filter` goes through all rows.
-- Without `all`, a patient lands in the group with no value only when no path gives it a value. A patient with one typed and one untyped sample counts only under the type.
-- A path through a list counts a row once in every group it reaches.
+- The condition must stand directly on the link, as `samples` does here. Inside an `_and` or an `_or` before the link, it can be about another sample, so it only selects patients. `filter: { _and: [{ samples: { … } }] }` counts the datasets of all samples of those patients.
+- An `_and` or `_or` under the link, `samples: { _or: [ … ] }`, limits the samples.
+- A condition on the link that the path ends at only selects rows. With the filter `datasets: { id: { equals: "D1" } }`, the path `datasets` gives all datasets of the patients in D1. The path `samples.type` ends one link later, so with `samples: { type: … }` it gives only that type.
+- `search`, and a condition beside the path such as `gender`, only select patients.
+- A `_by` inside a link follows the filter of that link: `samples(filter: { … }) { kind: _by(path: "type") { name } }`. Use this to limit the samples and keep all patients.
+
+##### Which paths are allowed
 
 Each step of a path must be a link, and the last step a column that can be a dimension. So `datasets.name` gives an error: end the path at `datasets`. The server checks each path before it runs the query, and the error names the path and the step: `samples.mutatons.gene: Samples has no column mutatons`.
 
@@ -1007,7 +1007,7 @@ Each step of a path must be a link, and the last step a column that can be a dim
 
 | Dimension | `name` | `label` |
 |---|---|---|
-| a named group | its `name` | its `label`, or else its `name` |
+| a named group | its `name` | its `name` |
 | an ontology term | the name of the term | the label of the term, or else its name |
 | a ref | the key of the row | the column `name` of the row, if the table has one, or else the key |
 | an enum or a bool | the value | the value |
@@ -1047,26 +1047,6 @@ The paths must end at the same table, or at columns of the same type: two enums,
 { Patients_groupBy { _count year: _by(path: ["enrolled", "samples.collected"]) { name label } } }
 ```
 
-With `all: true`, a patient counts under a value only when every path reaches it. This counts the patients who have a sample in a dataset and are in a cohort of that same dataset:
-
-```graphql
-{
-  Patients_groupBy {
-    _count
-    dataset: _by(path: ["samples.dataset", "cohorts.dataset"], all: true) { name }
-  }
-}
-```
-
-```json
-{ "Patients_groupBy": [
-  { "_count": 1, "dataset": { "name": "D1" } },
-  { "_count": 3 }
-]}
-```
-
-P1 has a sample and a cohort in D1. The other three patients have no dataset that both paths reach, so they land in the group with no value.
-
 ##### Several values as one group
 
 `groups` merges values into groups with a name. A row with two values of the same group counts once in that group.
@@ -1076,7 +1056,7 @@ P1 has a sample and a cohort in D1. The other three patients have no dataset tha
   Patients_groupBy {
     _count
     kind: _by(path: "samples.type", groups: [
-      { name: "cancer", label: "Cancer", values: ["tumour", "metastasis"] }
+      { name: "cancer", values: ["tumour", "metastasis"] }
       { name: "unknown", values: [null] }
     ]) { name label }
   }
@@ -1085,29 +1065,25 @@ P1 has a sample and a cohort in D1. The other three patients have no dataset tha
 
 ```json
 { "Patients_groupBy": [
-  { "_count": 3, "kind": { "name": "cancer", "label": "Cancer" } },
+  { "_count": 3, "kind": { "name": "cancer", "label": "cancer" } },
   { "_count": 1, "kind": { "name": "unknown", "label": "unknown" } },
   { "_count": 1, "kind": { "name": "normal", "label": "normal" } }
 ]}
 ```
 
 - `values` are the names that the dimension answers without `groups`. `null` stands for "no value".
-- A value that is in no group stays a group of its own, such as `normal`. To put all these values into one group, name it with `other`: `other: "rest"`. A row without a value does not count in `other`.
-- `other` without `groups` puts every value into one group. With `all: true`, it counts the patients who share at least one value along all paths.
+- A value that is in no group stays a group of its own, such as `normal`.
 - A value in two groups gives an error, and so do two groups with one name. You also get an error when a group has the name of a value that the answer holds outside that group.
-- Groups come first, in the order you give them, and then `other`. After them come the other values by name, and bins by their start. The group with no value comes last. `orderby` cannot sort by a `_by`, but it can sort by `_count`.
+- Groups come first, in the order you give them. After them come the other values by name, and bins by their start. The group with no value comes last. `orderby` cannot sort by a `_by`, but it can sort by `_count`.
 
-With several paths, `_by` applies `breaks`, `level` and `groups` to each path, and then brings the paths together. So with `all: true`, a patient who enrolled in May 2019 and gave a sample in July 2019 counts in 2019. `other` comes after that.
-
-In Java, a path uses the column names of the model, and `_by` is a `SelectColumn`. `all` is `needsEveryPath(true)`, and the other arguments keep their names:
+In Java, a path uses the column names of the model, and `_by` is a `SelectColumn`:
 
 ```java
 schema.groupBy("Patients").select(
     s("_count"),
     s("_by").as("region")
-        .paths(path("datasets"), path("samples.dataset"))
-        .groups(group("north", "D1", "D3"))
-        .other("rest"));
+        .paths("datasets", "samples.dataset")
+        .groups(group("north", "D1", "D3")));
 ```
 
 ##### A path or a nested selection
@@ -1116,9 +1092,10 @@ schema.groupBy("Patients").select(
 |---|---|---|
 | Shape of the answer | as deep as the path | flat, under the alias |
 | No sample, and a sample without a type | two groups | one group with no value |
+| A condition on `samples` in the top-level `filter` | only selects patients | also limits the samples |
 | An aggregate per group on the samples, such as `samples { type { name } _count }` | yes: the tumour samples of the patients in the group | only with `_by` inside `samples`: `samples { kind: _by(path: "type") { name } _count }` |
 | An enum, a bool, or a number without bins | the plain value | `{ name label }` |
-| Several paths, `groups`, `other`, `breaks` | no | yes |
+| Several paths, `groups`, `breaks` | no | yes |
 | Sorts by its name with `orderby` | yes | no |
 
 > **Two `_by` through the same list are not tied to the same row.** `_by(path: "samples.type")` next to `_by(path: "samples.dataset")` gives every pair of a type and a dataset that a patient has. P1 then counts under tumour and D1, although the tumour sample of P1 is in D2. To count the pairs that one sample has, use the nested selection: `samples { type { name } dataset { id } }`.
@@ -1186,7 +1163,7 @@ An ontology dimension takes `level: N`, and so does `_by`. Level 1 is the top te
 
 ##### Counting the parents too
 
-With `includingParents: true` on `_by`, a row counts under its term and under each parent of that term. It counts once per term, also when several terms or paths reach that term. The terms come by the column `order` of the ontology, then by name, so a child can come before its parent. The path must end at an ontology column.
+With `includingParents: true` on `_by`, a row counts under its term and under each parent of that term. It counts once per term, also when several terms or paths reach that term. The terms come by the column `order` of the ontology, then by name, so a child can come before its parent. On a column that is not an ontology, `includingParents` changes nothing.
 
 ```graphql
 { Patients_groupBy { _count diagnosis: _by(path: "diagnosis", includingParents: true) { name label parent definition } } }
@@ -1194,11 +1171,11 @@ With `includingParents: true` on `_by`, a row counts under its term and under ea
 
 The count of a term is then the count that the filter `_match_any_including_children` gives for it.
 
-A large ontology has many terms that nobody wants to see. Add `level: N` to count the levels 1 to N only: a term below level N counts under its parents at level N and above, and not under itself. A term in a loop of parents has no level, so it counts under itself and its parents.
+Add `level: N` to count the levels 1 to N only: a term below level N counts under its parents at level N and above, and not under itself. A term in a loop of parents has no level, so it counts under itself and its parents.
 
-With `groups`, the values are all the terms that the row counts under, parents included, so a group can name a parent term. `other` cannot go with `includingParents`: the parent of a grouped term would also count under `other`.
+With `groups`, the values are all the terms that the row counts under, parents included, so a group can name a parent term.
 
-#### Options of a filter
+#### Facets: the options of a filter with their counts
 
 A filter in a user interface shows each option with the number of rows that have it. One query with one `_by` gives that:
 
@@ -1226,20 +1203,48 @@ A group at level N also holds the children of its term. So options with a `level
 
 For a path through links, nest the filter along the path: `samples: { type: { _match_any_including_children: ["tumour"] } }` for the path `samples.type`.
 
-To let a user select more than one option, leave the selection of this filter itself out of `filter`.
+##### All filters of a page
 
-A condition on a link belongs in two places. The top `filter` selects the rows, and the `filter` of the path limits the linked rows. These options are the sample types of the samples from the biobank:
+Ask one `_groupBy` per filter, in one request. Give each the conditions of the *other* filters. When it leaves out its own condition, the user still sees what the other options would give. This example uses the pet store. Here the user selected the category "cat" and the tag "colors":
 
 ```graphql
 {
-  Patients_groupBy(filter: { samples: { source: { equals: "biobank" } } }) {
+  category: Pet_groupBy(filter: { tags: { _match_any_including_children: ["colors"] } }) {
     _count
-    option: _by(paths: [{ path: "samples.type", filter: { samples: { source: { equals: "biobank" } } } }]) { name }
+    option: _by(path: "category") { name label }
+  }
+  tags: Pet_groupBy(filter: { category: { name: { equals: "cat" } } }) {
+    _count
+    option: _by(path: "tags", includingParents: true) { name label parent }
+  }
+  weight: Pet_groupBy(filter: {
+    category: { name: { equals: "cat" } }
+    tags: { _match_any_including_children: ["colors"] }
+  }) {
+    _count
+    option: _by(path: "weight", breaks: ["1", "5"]) { name label }
   }
 }
 ```
 
-Without the `filter` of the path, the query still counts the patients with a biobank sample, but per type of all their samples. So it also gives types that no biobank sample has, and the count of an option is not the number of patients that you get when you select it.
+Do not put two `_by` in one `_groupBy` for this. That gives a count per combination, such as "cat and red", and not a list per filter.
+
+For a filter on a linked table, the condition of another filter on that same table must stand directly on the link: `samples: { source: { equals: "biobank" } }`. Then the options are the types of the biobank samples, and the count of an option is the number of patients that you get when you select it in the same `samples` block.
+
+##### A large ontology
+
+An ontology such as MedDRA has tens of thousands of terms. Ask for `level: 1` first. When the user opens a term, ask for one level more, with that term in the filter:
+
+```graphql
+{
+  Patients_groupBy(filter: { diagnosis: { _match_any_including_children: ["cardio"] } }) {
+    _count
+    option: _by(path: "diagnosis", includingParents: true, level: 2) { name label parent }
+  }
+}
+```
+
+A patient can have more than one diagnosis. Then the answer also holds terms outside `cardio`, so show only the options that have `cardio` as `parent`.
 
 #### Order and paging
 
@@ -1313,7 +1318,7 @@ A Lens query asks for the number of patients and samples, and for the numbers in
     gender: _by(path: "gender", groups: [
       { name: "female", values: ["assigned female at birth"] }
       { name: "male", values: ["assigned male at birth"] }
-    ], other: "other") { name }
+    ]) { name }
   }
   age: Patients_groupBy {
     _count
@@ -1330,7 +1335,8 @@ A Lens filter on an age range is `in_bin` with the name of the bin, such as `P40
 
 - A patient with two diagnoses counts in the bars of both, as Lens expects.
 - A filter on samples goes into both filters: it selects the patients with such a sample, and it limits the samples that count.
-- To count a missing value in a group, add `null` to its `values`.
+- Lens expects all diagnoses of the patients that match, also when the filter is on a diagnosis. The path `diagnosis` ends at that link, so it keeps them all. For a longer path, put the condition in an `_and`, see [a path follows the filter](#a-path-follows-the-filter).
+- To count a missing value in a group, add `null` to its `values`. A value that is in no group keeps its own name.
 - Counts follow the role of the user. Below **count**, they are rounded up to tens.
 
 ##### Beacon
@@ -1348,7 +1354,7 @@ With a variant in the query, a patient counts in a dataset only when the sample 
 }
 ```
 
-With a cohort role as well, the dataset must hold both the sample with the variant and a cohort where the patient has that role. `all: true` asks for both, and the second path has its own filter:
+With a cohort role as well, the dataset must hold both the sample with the variant and a cohort where the patient has that role. Ask for both datasets:
 
 ```graphql
 {
@@ -1356,16 +1362,14 @@ With a cohort role as well, the dataset must hold both the sample with the varia
     gene: { name: { equals: "TP53" } }
     sample: { patient: { cohorts: { role: { equals: "case" } } } }
   }) {
-    dataset: _by(paths: [
-      { path: "sample.dataset" }
-      { path: "sample.patient.cohorts.dataset", filter: { sample: { patient: { cohorts: { role: { equals: "case" } } } } } }
-    ], all: true) { name }
+    ofSample: _by(path: "sample.dataset") { name }
+    ofRole: _by(path: "sample.patient.cohorts.dataset") { name }
     sample { patient { _count } }
   }
 }
 ```
 
-The top filter keeps the mutations of patients who are a case anywhere. The filter on the second path keeps only the datasets where they are a case. Mutations without a dataset that both paths reach land in the group with no value.
+Read the groups where both names are equal: each gives the count of that dataset. You cannot add these up to a total, because a patient in two datasets is in two of them.
 
 #### Several slow grouped counts
 

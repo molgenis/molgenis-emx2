@@ -11,13 +11,13 @@ import static org.molgenis.emx2.ColumnType.ONTOLOGY_ARRAY;
 import static org.molgenis.emx2.ColumnType.REF;
 import static org.molgenis.emx2.ColumnType.REFBACK;
 import static org.molgenis.emx2.ColumnType.REF_ARRAY;
+import static org.molgenis.emx2.FilterBean.and;
 import static org.molgenis.emx2.FilterBean.f;
 import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Operator.MATCH_ANY_INCLUDING_CHILDREN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.SelectGroup.group;
-import static org.molgenis.emx2.SelectPath.path;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -44,7 +44,6 @@ import org.molgenis.emx2.Privileges;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
-import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
@@ -168,7 +167,7 @@ class SqlGroupByIncludingParentsTest {
   @MethodSource("ontologyPaths")
   void theCountOfATermIsTheCountOfTheAggregateWithThatTermAndItsChildren(
       String column, Function<String, Filter> filter) {
-    Map<String, Integer> counts = counts(groupBy(byParents(path(column))));
+    Map<String, Integer> counts = counts(groupBy(byParents(column)));
     assertFalse(counts.isEmpty());
     for (String term : List.of(HEALTH, HEART, LUNG, ASTHMA)) {
       assertEquals(aggregateCount(filter.apply(term)), counts.getOrDefault(term, 0), term);
@@ -179,39 +178,30 @@ class SqlGroupByIncludingParentsTest {
   void aRowCountsOncePerTermWhenSeveralPathsOrTermsReachIt() {
     assertEquals(
         Map.of(HEALTH, 4, HEART, 2, LUNG, 3, ASTHMA, 2),
-        counts(groupBy(byParents(path(TOPICS), path(EVENT_TOPICS)))));
-    assertEquals(
-        counts(groupBy(byParents(path(TOPICS)))),
-        counts(groupBy(byParents(path(TOPICS), path(TOPICS)))));
+        counts(groupBy(byParents(TOPICS, EVENT_TOPICS))));
+    assertEquals(counts(groupBy(byParents(TOPICS))), counts(groupBy(byParents(TOPICS, TOPICS))));
   }
 
   @Test
-  void withAll_aRowCountsUnderATermThatEveryPathReachesThroughItsChildren() {
-    SelectColumn all = byParents(path(TOPICS), path(EVENT_TOPICS)).needsEveryPath(true);
-    assertEquals(Map.of(HEALTH, 1, HEART, 1, LUNG, 1), counts(groupBy(all)));
-  }
-
-  @Test
-  void theTopFilterSelectsRows_andTheFilterOfThePathLimitsTheLinkedRows() {
+  void aConditionOnTheLinkLimitsTheTerms_andOneInAnAndOnlySelectsRows() {
     Filter child = f(EVENTS, f("age", EQUALS, "child"));
     assertEquals(
-        Map.of(HEALTH, 1, HEART, 1, LUNG, 1),
-        counts(groupBy(byParents(path(EVENT_TOPICS))).where(child)));
+        Map.of(HEALTH, 1, HEART, 1), counts(groupBy(byParents(EVENT_TOPICS)).where(child)));
     assertEquals(
-        Map.of(HEALTH, 1, HEART, 1),
-        counts(groupBy(byParents(path(EVENT_TOPICS, child))).where(child)));
+        Map.of(HEALTH, 1, HEART, 1, LUNG, 1),
+        counts(groupBy(byParents(EVENT_TOPICS)).where(and(child))));
   }
 
   @Test
   void theRowsWithoutATermStayInTheGroupWithoutAValue() {
-    JsonNode groups = groups(groupBy(byParents(path(TOPICS))));
+    JsonNode groups = groups(groupBy(byParents(TOPICS)));
     assertTrue(groups.get(groups.size() - 1).path(OPTION).isNull());
     assertEquals(1, groups.get(groups.size() - 1).get(COUNT).asInt());
   }
 
   @Test
   void termsComeInTheOrderOfTheOntology_withTheirParentAndDefinition() {
-    JsonNode groups = groups(groupBy(byParents(path(TOPICS))));
+    JsonNode groups = groups(groupBy(byParents(TOPICS)));
     assertEquals(List.of(HEALTH, LUNG, HEART, ASTHMA), names(groups));
     JsonNode health = groups.get(0).get(OPTION);
     assertEquals("Health", health.get("label").asText());
@@ -219,10 +209,10 @@ class SqlGroupByIncludingParentsTest {
     assertTrue(health.get(PARENT).isNull());
     assertEquals(HEALTH, groups.get(1).get(OPTION).get(PARENT).asText());
 
-    JsonNode cohorts = groups(schema.groupBy("Cohort").select(s(COUNT), byParents(path(TOPICS))));
+    JsonNode cohorts = groups(schema.groupBy("Cohort").select(s(COUNT), byParents(TOPICS)));
     assertEquals(List.of(HEALTH, LUNG), names(cohorts));
 
-    Query onEvents = schema.groupBy(STUDY).select(s(EVENTS, byParents(path(TOPICS)), s(COUNT)));
+    Query onEvents = schema.groupBy(STUDY).select(s(EVENTS, byParents(TOPICS), s(COUNT)));
     List<String> namesPerEvent = new ArrayList<>();
     groups(onEvents)
         .forEach(
@@ -237,12 +227,12 @@ class SqlGroupByIncludingParentsTest {
 
   @Test
   void parentAndDefinitionNeedNoParentsCounted_andAreOnlyInTheAnswerWhenSelected() {
-    JsonNode terms = groups(groupBy(by(path(MAIN_TOPIC))));
+    JsonNode terms = groups(groupBy(by(MAIN_TOPIC)));
     assertEquals(List.of(ASTHMA, HEART), names(terms));
     assertEquals(LUNG, terms.get(0).get(OPTION).get(PARENT).asText());
 
     JsonNode unselected =
-        groups(groupBy(s(BY).as(OPTION).paths(path(MAIN_TOPIC)).includingParents(true)));
+        groups(groupBy(s(BY).as(OPTION).paths(MAIN_TOPIC).includingParents(true)));
     assertFalse(unselected.get(0).get(OPTION).has(PARENT));
     assertFalse(unselected.get(0).get(OPTION).has(DEFINITION));
   }
@@ -250,10 +240,7 @@ class SqlGroupByIncludingParentsTest {
   @Test
   void parentAndDefinitionFollowTheTableAtTheEndOfThePath() {
     for (SelectColumn by :
-        List.of(
-            by(path(LEAD_TOPIC)),
-            by(path(LEAD_TOPIC), path(MAIN_TOPIC)),
-            by(path(MAIN_TOPIC), path(LEAD_TOPIC)))) {
+        List.of(by(LEAD_TOPIC), by(LEAD_TOPIC, MAIN_TOPIC), by(MAIN_TOPIC, LEAD_TOPIC))) {
       JsonNode asthma = groups(groupBy(by)).get(0).get(OPTION);
       assertEquals(ASTHMA, asthma.get(NAME).asText());
       assertEquals(LUNG, asthma.get(PARENT).asText(), asthma.toString());
@@ -263,35 +250,28 @@ class SqlGroupByIncludingParentsTest {
   @ParameterizedTest
   @ValueSource(strings = {"status", "related"})
   void parentAndDefinitionAreNullForWhatIsNoOntologyTerm(String column) {
-    JsonNode option = groups(groupBy(by(path(column)))).get(0).get(OPTION);
+    JsonNode option = groups(groupBy(by(column))).get(0).get(OPTION);
     assertTrue(option.get(PARENT).isNull(), option.toString());
     assertTrue(option.get(DEFINITION).isNull(), option.toString());
   }
 
-  private static Stream<String> columnsWithoutTerms() {
-    return Stream.of("status", LEAD_TOPIC, "related");
-  }
-
   @Test
   void aLevelWithTheParentsCountsOnlyTheLevelsDownToIt() {
-    assertEquals(
-        Map.of(HEALTH, 3, HEART, 2, LUNG, 2), counts(groupBy(byParents(path(TOPICS)).level(2))));
-    assertEquals(Map.of(HEALTH, 3), counts(groupBy(byParents(path(TOPICS)).level(1))));
-    assertEquals(
-        counts(groupBy(byParents(path(TOPICS)))),
-        counts(groupBy(byParents(path(TOPICS)).level(9))));
+    assertEquals(Map.of(HEALTH, 3, HEART, 2, LUNG, 2), counts(groupBy(byParents(TOPICS).level(2))));
+    assertEquals(Map.of(HEALTH, 3), counts(groupBy(byParents(TOPICS).level(1))));
+    assertEquals(counts(groupBy(byParents(TOPICS))), counts(groupBy(byParents(TOPICS).level(9))));
   }
 
   @Test
   void theRowsWithoutATermStayInTheGroupWithoutAValueAtALevel() {
-    JsonNode groups = groups(groupBy(byParents(path(TOPICS)).level(2)));
+    JsonNode groups = groups(groupBy(byParents(TOPICS).level(2)));
     assertTrue(groups.get(groups.size() - 1).path(OPTION).isNull());
     assertEquals(1, groups.get(groups.size() - 1).get(COUNT).asInt());
   }
 
   @Test
   void namedGroupsTakeTheTermsWithTheirParents() {
-    SelectColumn named = byParents(path(TOPICS)).groups(group("breathing", LUNG, ASTHMA));
+    SelectColumn named = byParents(TOPICS).groups(group("breathing", LUNG, ASTHMA));
     assertEquals(Map.of("breathing", 2, HEALTH, 3, HEART, 2), counts(groupBy(named)));
     JsonNode groups = groups(groupBy(named));
     assertEquals(List.of("breathing", HEALTH, HEART), names(groups));
@@ -299,42 +279,37 @@ class SqlGroupByIncludingParentsTest {
   }
 
   @Test
-  void otherWithTheParentsIsRefused() {
-    Query groupBy = groupBy(byParents(path(TOPICS)).groups(group("breathing", LUNG)).other("rest"));
-    MolgenisException refused = assertThrows(MolgenisException.class, groupBy::retrieveJSON);
-    assertTrue(
-        refused.getMessage().contains("'other' cannot go with 'includingParents'"),
-        refused.getMessage());
-  }
-
-  @Test
   void aLoopOfParentsEnds() {
-    Map<String, Integer> counts = counts(groupBy(byParents(path("cycle"))).timeout(2));
+    Map<String, Integer> counts = counts(groupBy(byParents("cycle")).timeout(2));
     assertEquals(Map.of("a", 2, "b", 2), counts);
     counts.forEach(
         (term, count) ->
             assertEquals(
                 aggregateCount(f("cycle", MATCH_ANY_INCLUDING_CHILDREN, term)), count, term));
-    assertEquals(counts, counts(groupBy(byParents(path("cycle")).level(1)).timeout(2)));
-    assertEquals(Map.of("a", 1, "b", 1), counts(groupBy(by(path("cycle")).level(1)).timeout(2)));
+    assertEquals(counts, counts(groupBy(byParents("cycle").level(1)).timeout(2)));
+    assertEquals(Map.of("a", 1, "b", 1), counts(groupBy(by("cycle").level(1)).timeout(2)));
   }
 
   @ParameterizedTest
-  @MethodSource("columnsWithoutTerms")
-  void theParentsOfWhatIsNoOntology_areRefused(String column) {
-    Query groupBy = groupBy(byParents(path(column)));
-    MolgenisException refused = assertThrows(MolgenisException.class, groupBy::retrieveJSON);
-    assertTrue(
-        refused.getMessage().contains("'includingParents' needs an ontology"),
-        refused.getMessage());
+  @ValueSource(strings = {"status", "related", LEAD_TOPIC})
+  void includingParentsChangesNothingForValuesWithoutParents(String column) {
+    assertEquals(groups(groupBy(by(column))), groups(groupBy(byParents(column))));
+    assertFalse(counts(groupBy(byParents(column))).isEmpty());
+  }
+
+  @Test
+  void aPlainRefBesideAnOntology_countsOnlyItsOwnTerm() {
+    Map<String, Integer> expected = Map.of(HEALTH, 3, HEART, 2, LUNG, 2, ASTHMA, 2);
+    assertEquals(expected, counts(groupBy(byParents(TOPICS, LEAD_TOPIC))));
+    assertEquals(expected, counts(groupBy(byParents(LEAD_TOPIC, TOPICS))));
   }
 
   @Test
   void existsSeesTheTermsWithoutCounts() {
     asRole(Privileges.EXISTS);
-    Query groupBy = studies().select(s("_exists"), byParents(path(TOPICS)));
+    Query groupBy = studies().select(s("_exists"), byParents(TOPICS));
     assertEquals(List.of(HEALTH, LUNG, HEART, ASTHMA), names(groups(groupBy)));
-    Query counted = studies().select(s(COUNT), byParents(path(TOPICS)));
+    Query counted = studies().select(s(COUNT), byParents(TOPICS));
     assertThrows(PermissionDeniedException.class, counted::retrieveJSON);
   }
 
@@ -343,11 +318,11 @@ class SqlGroupByIncludingParentsTest {
     asRole(Privileges.AGGREGATOR);
     assertEquals(
         Map.of(HEALTH, 10, HEART, 10, LUNG, 10, ASTHMA, 10),
-        counts(studies().select(s(COUNT), byParents(path(TOPICS)))));
+        counts(studies().select(s(COUNT), byParents(TOPICS))));
     asRole(Privileges.COUNT);
     assertEquals(
         Map.of(HEALTH, 3, HEART, 2, LUNG, 2, ASTHMA, 1),
-        counts(studies().select(s(COUNT), byParents(path(TOPICS)))));
+        counts(studies().select(s(COUNT), byParents(TOPICS))));
   }
 
   private static void asRole(Privileges role) {
@@ -357,11 +332,11 @@ class SqlGroupByIncludingParentsTest {
     database.setActiveUser(user);
   }
 
-  private static SelectColumn by(SelectPath... paths) {
+  private static SelectColumn by(String... paths) {
     return s(BY, s(PARENT), s(DEFINITION)).as(OPTION).paths(paths);
   }
 
-  private static SelectColumn byParents(SelectPath... paths) {
+  private static SelectColumn byParents(String... paths) {
     return by(paths).includingParents(true);
   }
 

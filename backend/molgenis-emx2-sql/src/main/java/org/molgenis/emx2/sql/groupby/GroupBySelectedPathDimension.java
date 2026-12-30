@@ -10,15 +10,14 @@ import org.molgenis.emx2.TableMetadata;
 
 /**
  * A {@code _by}: one dimension along one or more paths. The CTE {@code pairs} holds each pair of a
- * row and a value that any path reaches, or that every path reaches. It is null for one path with
- * one value per row, because the query then joins the tables on that path.
+ * row and a value that any path reaches. It is null for one path with one value per row, because
+ * the query then joins the tables on that path.
  */
 record GroupBySelectedPathDimension(
     @Nullable Name pairs,
     @Nullable NamedGroups namedGroups,
     List<GroupByColumn> columns,
     List<GroupBySelectedPath> paths,
-    boolean needsEveryPath,
     @Nullable GroupBreaks breaks,
     @Nullable Label label,
     @Nullable GroupByOntologyLevel parents,

@@ -355,43 +355,18 @@ final class GroupBySqlBuilder {
     return result;
   }
 
-  /** Each row of the table with each value that any path reaches, or that every path reaches. */
+  /** Each row of the table with each value that any path reaches. */
   private Select<Record> createPairsSelect(
       GroupBySelectedTable table, GroupBySelectedPathDimension dimension) {
-    if (dimension.namedGroups() != null && dimension.namedGroups().collectsOtherValues()) {
-      return createPairsWithOtherSelect(table, dimension);
-    }
     if (dimension.paths().size() == 1) {
       SelectQuery<Record> pairs = createPathSelect(table, dimension, dimension.paths().getFirst());
       pairs.addGroupBy(positionsOf(List.of(pairs.fields())));
       return pairs;
     }
-    return createMergedPathsSelect(table, dimension);
-  }
-
-  /** Collects the other values last, so that with every path a row still needs a shared value. */
-  private Select<Record> createPairsWithOtherSelect(
-      GroupBySelectedTable table, GroupBySelectedPathDimension dimension) {
-    Table<?> values = createMergedPathsSelect(table, dimension).asTable(countedRows);
-    List<Field<?>> fields = new ArrayList<>(qualifiedFields(countedRows, table.rowKey()));
-    Name alias = dimension.columns().getFirst().alias();
-    Field<Integer> number = field(name(countedRows, alias), Integer.class);
-    fields.add(coalesce(number, dimension.namedGroups().numberOfOther()).as(alias));
-    return select(fields).from(values).groupBy(positionsOf(fields));
-  }
-
-  private Select<Record> createMergedPathsSelect(
-      GroupBySelectedTable table, GroupBySelectedPathDimension dimension) {
-    Select<Record> result = null;
-    for (GroupBySelectedPath path : dimension.paths()) {
-      Select<Record> pairs = createPathSelect(table, dimension, path);
-      if (result == null) {
-        result = pairs;
-      } else {
-        result = dimension.needsEveryPath() ? result.intersect(pairs) : result.union(pairs);
-      }
-    }
-    return result;
+    return dimension.paths().stream()
+        .<Select<Record>>map(path -> createPathSelect(table, dimension, path))
+        .reduce(Select::union)
+        .orElseThrow();
   }
 
   private SelectQuery<Record> createPathSelect(
@@ -417,8 +392,8 @@ final class GroupBySqlBuilder {
     for (GroupByColumn value : path.values()) {
       values.add(fieldSeenFrom(startsAtList ? first : table, value));
     }
-    GroupByOntologyLevel parents = dimension.parents();
-    if (parents != null) {
+    if (path.countsParents()) {
+      GroupByOntologyLevel parents = dimension.parents();
       // a term has a key of one column, so there is one value
       Field<Object> term = values.getFirst().coerce(Object.class);
       rows = rows.join(table(parents.ancestorsAlias())).on(parents.sameTerm(term));

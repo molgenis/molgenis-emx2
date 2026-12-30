@@ -20,7 +20,6 @@ import static org.molgenis.emx2.Operator.EQUALS;
 import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
-import static org.molgenis.emx2.SelectPath.path;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import java.util.ArrayList;
@@ -41,7 +40,6 @@ import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
-import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TablePermission;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
@@ -382,18 +380,16 @@ class SqlGroupByPermissionsTest {
 
   @ParameterizedTest
   @ValueSource(strings = {COUNT_ROLE, AGGREGATOR_ROLE, RANGE_ROLE, EXISTS_ROLE})
-  void theFilterOfAPath_followsTheRulesOfEachFilterInAGroupedCount(String role) {
+  void aFilterThatLimitsAPath_followsTheRulesOfEachFilterInAGroupedCount(String role) {
     Filter urgent = f(VISITS, f(URGENT, EQUALS, true));
-    assertTrue(
-        groupByAs(role, s("_exists"), byPaths(path("visits.minutes", urgent)))
-            .contains("name:30,"));
+    UnaryOperator<Query> minutes = q -> q.select(s("_exists"), by("visits.minutes"));
+    assertTrue(groupByAs(role, q -> minutes.apply(q).where(urgent)).contains("name:30,"));
     for (Filter visits :
         List.of(
             f("reason", EQUALS, "pain"),
             f("minutes", Operator.BETWEEN, 35, 45),
             f(ID, Operator.TEXT_SEARCH, "v1"))) {
-      assertRefused(
-          role, VISITS_TABLE, s("_exists"), byPaths(path("visits.minutes", f(VISITS, visits))));
+      assertRefused(role, VISITS_TABLE, q -> minutes.apply(q).where(f(VISITS, visits)));
     }
   }
 
@@ -412,8 +408,7 @@ class SqlGroupByPermissionsTest {
     assertRefused(role, PATIENTS, exists, by("born").breaks("5 years"));
     assertRefused(role, PATIENTS, exists, by("height").breaks("150"));
     assertRefused(role, VISITS_TABLE, exists, by("visits.minutes").breaks("30", "35"));
-    assertRefused(
-        role, VISITS_TABLE, exists, byPaths(path("age"), path("visits.minutes")).breaks("50"));
+    assertRefused(role, VISITS_TABLE, exists, by("age", "visits.minutes").breaks("50"));
     MolgenisException exception =
         assertThrows(
             MolgenisException.class, () -> groupByAs(role, exists, by("age").breaks("50", "51")));
@@ -432,7 +427,7 @@ class SqlGroupByPermissionsTest {
 
   @Test
   void theWeakestRoleOnAnyPathOfBy_decidesEachCount() {
-    SelectColumn aliveOrUrgent = byPaths(path("alive"), path("visits.urgent"));
+    SelectColumn aliveOrUrgent = by("alive", "visits.urgent");
     assertEquals(
         "[{_count:3,by:{name:false,label:false}},{_count:12,by:{name:true,label:true}},"
             + "{_count:1,by:null}]",
@@ -452,11 +447,7 @@ class SqlGroupByPermissionsTest {
         AGGREGATOR_ROLE + viewerOfPatients, VISITS_TABLE, s("_sum", s("age")), aliveOrUrgent);
   }
 
-  private static SelectColumn by(String path) {
-    return byPaths(path(path));
-  }
-
-  private static SelectColumn byPaths(SelectPath... paths) {
+  private static SelectColumn by(String... paths) {
     return s("_by").as("by").paths(paths);
   }
 

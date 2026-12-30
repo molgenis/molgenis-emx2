@@ -1,11 +1,8 @@
 package org.molgenis.emx2.sql.groupby;
 
 import static java.util.Objects.requireNonNull;
-import static org.jooq.impl.DSL.coalesce;
 import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.noCondition;
 import static org.jooq.impl.DSL.selectDistinct;
-import static org.jooq.impl.DSL.when;
 import static org.molgenis.emx2.sql.SqlQuery.UNNEST_0;
 import static org.molgenis.emx2.sql.groupby.GroupByAggregateFunction.AVG;
 import static org.molgenis.emx2.sql.groupby.GroupByAggregateFunction.COUNT;
@@ -23,6 +20,7 @@ import static org.molgenis.emx2.sql.groupby.GroupByPermissions.checkViewPermitte
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,6 +33,7 @@ import org.jooq.Name;
 import org.jooq.Table;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.Filter;
+import org.molgenis.emx2.FilterBean;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Query;
@@ -340,26 +339,18 @@ class GroupBySelection {
     if (select.getPaths().isEmpty()) {
       throw new MolgenisException("'_by' needs at least one path");
     }
-    if (select.isIncludingParents() && select.getOther() != null) {
-      throw new MolgenisException(
-          "'other' cannot go with 'includingParents', because the parent of a grouped term would also count under 'other'");
-    }
     String name = makePathName(table, table.metadata(), select);
     List<GroupByPath> paths =
-        select.getPaths().stream()
-            .map(path -> GroupByPath.of(table.metadata(), path.path()))
-            .toList();
+        select.getPaths().stream().map(path -> GroupByPath.of(table.metadata(), path)).toList();
     paths.forEach(path -> checkSameEnd(paths.getFirst(), path, select.getBreaks() == null));
-    List<GroupBySelectedPath> selected = new ArrayList<>();
-    for (int i = 0; i < paths.size(); i++) {
-      Filter filter = select.getPaths().get(i).filter();
-      selected.add(createSelectedPath(table, name, paths.get(i), filter, select));
-    }
     Column end = paths.getFirst().end();
+    List<GroupBySelectedPath> selected =
+        paths.stream().map(path -> createSelectedPath(table, name, path, select)).toList();
+    boolean countsParents = selected.stream().anyMatch(GroupBySelectedPath::countsParents);
     GroupBreaks breaks = end.isReference() ? null : findBreaks(end, select.getBreaks());
     NamedGroups groups = createNamedGroups(select, end, breaks);
     GroupByOntologyLevel parents =
-        select.isIncludingParents()
+        countsParents
             ? createAncestors(name + "_parents", end.getRefTable(), select.getLevel())
             : null;
     Name pairs = null;
@@ -372,15 +363,11 @@ class GroupBySelection {
     }
     GroupBySelectedPathDimension.Label label =
         end.isReference() ? createLabelOfPathEnd(name, end.getRefTable()) : null;
-    if (groups != null && groups.collectsOtherValues()) {
-      label = null;
-    }
     return new GroupBySelectedPathDimension(
         pairs,
         groups,
         columns,
         selected,
-        select.needsEveryPath(),
         breaks,
         label,
         parents,
@@ -411,12 +398,11 @@ class GroupBySelection {
   @Nullable
   private static NamedGroups createNamedGroups(
       SelectColumn select, Column end, @Nullable GroupBreaks breaks) {
-    if (select.getGroups().isEmpty() && select.getOther() == null) {
+    if (select.getGroups().isEmpty()) {
       return null;
     }
     return new NamedGroups(
         select.getGroups(),
-        select.getOther(),
         value -> breaks == null ? value : String.valueOf(getBinNumber(end, breaks, value)));
   }
 
@@ -436,16 +422,11 @@ class GroupBySelection {
       String name, List<GroupByColumn> values, NamedGroups groups) {
     List<Field<Object>> fields = values.stream().map(GroupByColumn::sourceField).toList();
     Field<Integer> number = groups.numberOf(fields);
-    if (groups.collectsOtherValues()) {
-      number = coalesce(number, when(fields.getFirst().isNotNull(), groups.numberOfOther()));
-    }
     number = groups.orNumberWithoutValue(number, fields.getFirst().isNull());
     GroupBySelectedTable end = values.getFirst().table();
     List<GroupByColumn> result = new ArrayList<>();
     result.add(createColumn(name, end, number));
-    if (!groups.collectsOtherValues()) {
-      groups.partsOutsideGroups(fields).forEach(part -> result.add(createColumn(name, end, part)));
-    }
+    groups.partsOutsideGroups(fields).forEach(part -> result.add(createColumn(name, end, part)));
     return result;
   }
 
@@ -456,19 +437,16 @@ class GroupBySelection {
   private List<GroupByColumn> createPairColumns(
       GroupBySelectedTable table, String name, Name pairs, int size, @Nullable NamedGroups groups) {
     List<GroupByColumn> values = new ArrayList<>();
-    if (groups == null || !groups.collectsOtherValues()) {
-      for (int i = 0; i < size; i++) {
-        Name alias = aliases.makeColumnAlias(name);
-        values.add(new GroupByColumn(alias, table, field(pairs.append(alias))));
-      }
+    for (int i = 0; i < size; i++) {
+      Name alias = aliases.makeColumnAlias(name);
+      values.add(new GroupByColumn(alias, table, field(pairs.append(alias))));
     }
     if (groups == null) {
       return values;
     }
     Name alias = aliases.makeColumnAlias(name + "_group");
     Field<Integer> number = field(pairs.append(alias), Integer.class);
-    Condition hasNoValue =
-        values.isEmpty() ? noCondition() : values.getFirst().sourceField().isNull();
+    Condition hasNoValue = values.getFirst().sourceField().isNull();
     number = groups.orNumberWithoutValue(number, number.isNull().and(hasNoValue));
     List<GroupByColumn> result = new ArrayList<>();
     result.add(new GroupByColumn(alias, table, number.coerce(Object.class)));
@@ -477,30 +455,33 @@ class GroupBySelection {
   }
 
   private GroupBySelectedPath createSelectedPath(
-      GroupBySelectedTable table,
-      String name,
-      GroupByPath path,
-      Filter filter,
-      SelectColumn select) {
+      GroupBySelectedTable table, String name, GroupByPath path, SelectColumn select) {
     Column end = path.end();
     Integer level = select.getLevel();
     if (level != null) {
       checkLevel(end, level);
     }
-    if (select.isIncludingParents()) {
-      checkHasParents(end, "includingParents");
-    }
-    List<Filter> filters = GroupByPathFilter.split(path, filter);
+    boolean countsParents = select.isIncludingParents() && hasParents(end);
+    List<Column> links = path.links();
+    Collection<Filter> conditions = table.filter().getSubfilters();
     GroupBySelectedTable first = null;
     GroupBySelectedTable last = table;
     String tableName = name;
-    for (int i = 0; i < filters.size(); i++) {
-      Column link = path.links().get(i);
+    for (int i = 0; i < links.size(); i++) {
+      Column link = links.get(i);
+      boolean isEnd = end.isReference() && i == links.size() - 1;
+      conditions = isEnd ? List.of() : findConditionsOnLink(conditions, link);
       checkSelectPermitted(last.metadata(), last.isBase(), link);
       tableName = tableName + "_" + link.getName();
-      boolean groupsOnlyByKey = link == end && (level == null || select.isIncludingParents());
+      boolean groupsOnlyByKey = isEnd && (level == null || countsParents);
       GroupBySelectedTable next =
-          createTable(tableName, last, link, link.getRefTable(), filters.get(i), groupsOnlyByKey);
+          createTable(
+              tableName,
+              last,
+              link,
+              link.getRefTable(),
+              FilterBean.and(List.copyOf(conditions)),
+              groupsOnlyByKey);
       if (first == null) {
         first = next;
       } else {
@@ -514,18 +495,29 @@ class GroupBySelection {
             path + ": 'breaks' needs a column with a number, a date or a period");
       }
       // with the parents, the parents CTE applies the level
-      if (level != null && !select.isIncludingParents()) {
+      if (level != null && !countsParents) {
         setLevel(last, level);
       }
       groupByPrimaryKey(last);
-      return new GroupBySelectedPath(first, null, last.labelKey());
+      return new GroupBySelectedPath(first, null, last.labelKey(), countsParents);
     }
     GroupBySelectedDimension dimension = createDimensionAtPathEnd(last, path, select.getBreaks());
     if (first == null) {
-      return new GroupBySelectedPath(null, dimension, List.of(dimension.column()));
+      return new GroupBySelectedPath(null, dimension, List.of(dimension.column()), false);
     }
     last.addField(end.getIdentifier(), dimension);
-    return new GroupBySelectedPath(first, null, List.of(dimension.column()));
+    return new GroupBySelectedPath(first, null, List.of(dimension.column()), false);
+  }
+
+  /**
+   * The conditions directly under the link. One inside an {@code _and} or {@code _or} can be about
+   * another linked row, so it only selects rows of the table before the link.
+   */
+  private static List<Filter> findConditionsOnLink(Collection<Filter> conditions, Column link) {
+    return conditions.stream()
+        .filter(condition -> link.getName().equals(condition.getColumn()))
+        .flatMap(condition -> condition.getSubfilters().stream())
+        .toList();
   }
 
   private GroupBySelectedDimension createDimensionAtPathEnd(
@@ -592,22 +584,22 @@ class GroupBySelection {
   }
 
   private static void checkLevel(Column column, int level) {
-    checkHasParents(column, "level");
+    if (!column.isOntology()) {
+      throw new MolgenisException(
+          "'level' needs an ontology. %s is not one".formatted(describe(column)));
+    }
+    if (!hasParents(column)) {
+      throw new MolgenisException(
+          "'level' needs table '%s' to have a parent column".formatted(column.getRefTableName()));
+    }
     if (level < 1) {
       throw new MolgenisException("'level' must be 1 or higher, not " + level);
     }
   }
 
-  private static void checkHasParents(Column column, String argument) {
-    if (!column.isOntology()) {
-      throw new MolgenisException(
-          "'%s' needs an ontology. %s is not one".formatted(argument, describe(column)));
-    }
-    if (column.getRefTable().getColumn(GroupByOntologyLevel.PARENT) == null) {
-      throw new MolgenisException(
-          "'%s' needs table '%s' to have a parent column"
-              .formatted(argument, column.getRefTableName()));
-    }
+  private static boolean hasParents(Column column) {
+    return column.isOntology()
+        && column.getRefTable().getColumn(GroupByOntologyLevel.PARENT) != null;
   }
 
   private static void checkSelectsNoDimension(GroupBySelectedTable table) {

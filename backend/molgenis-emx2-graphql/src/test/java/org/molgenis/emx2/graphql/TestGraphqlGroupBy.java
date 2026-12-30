@@ -961,32 +961,43 @@ class TestGraphqlGroupBy {
   }
 
   @Test
-  void by_takesPathsWithIdentifiers_andTheFilterOfEachPath() throws IOException {
+  void by_takesPathsWithIdentifiers_andFollowsTheFilterOfTheQuery() throws IOException {
     JsonNode result =
         execute(
             patientsGraphql,
             "{Patients_groupBy{_count"
                 + " types:_by(path:\"samples.type\"){name label}"
-                + " assays:_by(paths:[{path:\"samples.aliquots.assay\","
-                + " filter:{samples:{aliquots:{assay:{equals:\"a\"}}}}}]){name}}"
+                + " assays:_by(path:\"samples.aliquots.assay\"){name}}"
+                + " limited:Patients_groupBy(filter:{samples:{type:{name:{equals:\"normal\"}}}})"
+                + "{_count types:_by(path:\"samples.type\"){name}}"
+                + " selected:Patients_groupBy(filter:{_and:[{samples:{type:{name:{equals:\"normal\"}}}}]})"
+                + "{_count types:_by(path:\"samples.type\"){name}}"
                 + " Samples_groupBy{sampleTypes:_by(path:[\"type\"]){name} patient{_count}}}");
     assertEquals(
         "[{\"_count\":1,\"types\":{\"name\":\"normal\",\"label\":\"normal\"},\"assays\":{\"name\":\"a\"}},"
+            + "{\"_count\":1,\"types\":{\"name\":\"normal\",\"label\":\"normal\"},\"assays\":{\"name\":\"b\"}},"
             + "{\"_count\":2,\"types\":{\"name\":\"tumour\",\"label\":\"tumour\"},\"assays\":{\"name\":\"a\"}},"
+            + "{\"_count\":1,\"types\":{\"name\":\"tumour\",\"label\":\"tumour\"},\"assays\":{\"name\":\"b\"}},"
             + "{\"_count\":1,\"types\":{\"name\":\"tumour\",\"label\":\"tumour\"}},"
             + "{\"_count\":1}]",
         result.get(GROUP_BY_PATIENTS).toString());
+    assertEquals(
+        "[{\"_count\":1,\"types\":{\"name\":\"normal\"}}]", result.get("limited").toString());
+    assertEquals(
+        "[{\"_count\":1,\"types\":{\"name\":\"normal\"}},"
+            + "{\"_count\":1,\"types\":{\"name\":\"tumour\"}}]",
+        result.get("selected").toString());
     assertEquals(3, result.at("/Samples_groupBy/1/patient/_count").asInt());
 
     JsonNode shared =
         execute(
             filterGraphql,
             "{Participants_groupBy{_count"
-                + " both:_by(path:[\"interests\",\"records.instrument\"],all:true){name}}"
+                + " either:_by(path:[\"interests\",\"records.instrument\"]){name}}"
                 + " top:Participants_groupBy{_count d:_by(path:\"diagnoses\",level:1){name}}}");
     assertEquals(
-        "[{\"_count\":1,\"both\":{\"name\":\"BMI\"}},"
-            + "{\"_count\":2,\"both\":{\"name\":\"BP\"}},{\"_count\":2}]",
+        "[{\"_count\":2,\"either\":{\"name\":\"BMI\"}},"
+            + "{\"_count\":2,\"either\":{\"name\":\"BP\"}},{\"_count\":1}]",
         shared.get(PARTICIPANTS_GROUP_BY).toString());
     assertEquals(3, shared.at("/top/0/_count").asInt());
     assertEquals("cardio", shared.at("/top/0/d/name").asText());
@@ -998,12 +1009,12 @@ class TestGraphqlGroupBy {
         execute(
             patientsGraphql,
             "{Patients_groupBy{_count kind:_by(path:\"samples.type\", groups:["
-                + "{name:\"cancer\",label:\"Cancer\",values:[\"tumour\"]},"
-                + "{name:\"none\",values:[null]}], other:\"rest\"){name label}}}");
+                + "{name:\"cancer\",values:[\"tumour\"]},"
+                + "{name:\"none\",values:[null]}]){name label}}}");
     assertEquals(
-        "[{\"_count\":3,\"kind\":{\"name\":\"cancer\",\"label\":\"Cancer\"}},"
+        "[{\"_count\":3,\"kind\":{\"name\":\"cancer\",\"label\":\"cancer\"}},"
             + "{\"_count\":1,\"kind\":{\"name\":\"none\",\"label\":\"none\"}},"
-            + "{\"_count\":1,\"kind\":{\"name\":\"rest\",\"label\":\"rest\"}}]",
+            + "{\"_count\":1,\"kind\":{\"name\":\"normal\",\"label\":\"normal\"}}]",
         result.get(GROUP_BY_PATIENTS).toString());
 
     JsonNode weights =
@@ -1024,12 +1035,10 @@ class TestGraphqlGroupBy {
             "samples.mutatons.gene: Samples has no column mutatons",
             "path:\"samples.sampleId\"",
             "Use an ontology or an enum",
-            "paths:[{path:\"samples.type\",filter:{notes:{equals:\"x\"}}}]",
-            "cannot hold 'notes'",
-            "path:\"samples.type\",paths:[{path:\"samples.type\"}]",
-            "either 'path' or 'paths'",
-            "all:true",
-            "either 'path' or 'paths'");
+            "path:[]",
+            "needs at least one path",
+            "level:1",
+            "Missing field argument 'path'");
     messages.forEach(
         (arguments, message) -> {
           MolgenisException exception =

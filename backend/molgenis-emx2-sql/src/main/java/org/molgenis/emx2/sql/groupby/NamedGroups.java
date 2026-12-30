@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
-import javax.annotation.Nullable;
 import org.jooq.CaseConditionStep;
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -25,8 +24,8 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.SelectGroup;
 
 /**
- * The groups that a {@code _by} names itself. A group has the number of its place in the query, and
- * the group for all other values comes last. A value in no group has no number.
+ * The groups that a {@code _by} names itself. A group has the number of its place in the query. A
+ * value in no group has no number.
  */
 final class NamedGroups {
 
@@ -35,14 +34,12 @@ final class NamedGroups {
   private final List<SelectGroup> groups;
   private final List<List<String>> valuesPerGroup = new ArrayList<>();
   private final Integer numberWithoutValue;
-  private final String other;
 
   /**
    * @param toSqlText from a value as the answer names it, to its text in SQL
    */
-  NamedGroups(List<SelectGroup> groups, @Nullable String other, UnaryOperator<String> toSqlText) {
+  NamedGroups(List<SelectGroup> groups, UnaryOperator<String> toSqlText) {
     this.groups = requireNonNull(groups);
-    this.other = other;
     checkNames();
     Map<String, Integer> numberPerValue = new LinkedHashMap<>();
     for (int number = 0; number < groups.size(); number++) {
@@ -66,20 +63,12 @@ final class NamedGroups {
 
   private void checkNames() {
     Set<String> names = new HashSet<>();
-    groups.forEach(group -> checkIsNewName(names, group.name()));
-    if (other != null) {
-      checkIsNewName(names, other);
+    for (SelectGroup group : groups) {
+      if (!names.add(group.name())) {
+        throw new MolgenisException(
+            "One '_by' has two groups with the name '" + group.name() + "'");
+      }
     }
-  }
-
-  private static void checkIsNewName(Set<String> names, String name) {
-    if (!names.add(name)) {
-      throw new MolgenisException("One '_by' has two groups with the name '" + name + "'");
-    }
-  }
-
-  boolean collectsOtherValues() {
-    return other != null;
   }
 
   /** The number of the group that names this value, or null. A value can be a key of more parts. */
@@ -110,11 +99,6 @@ final class NamedGroups {
     return result;
   }
 
-  /** The number of the group for all values that no group names. */
-  Field<Integer> numberOfOther() {
-    return inline(groups.size());
-  }
-
   Field<Integer> orNumberWithoutValue(Field<Integer> number, Condition hasNoValue) {
     return numberWithoutValue == null
         ? number
@@ -122,11 +106,10 @@ final class NamedGroups {
   }
 
   Map<String, Object> toNameAndLabel(int number) {
-    String name = number == groups.size() ? other : groups.get(number).name();
-    String label = number == groups.size() ? null : groups.get(number).label();
+    String name = groups.get(number).name();
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("name", name);
-    result.put("label", label == null ? name : label);
+    result.put("label", name);
     return result;
   }
 

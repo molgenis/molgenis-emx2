@@ -15,11 +15,9 @@ public class SelectColumn {
   private int offset = 0;
   private Filter filter;
   private Integer level;
-  private List<SelectPath> paths = List.of();
-  private boolean needsEveryPath = false;
+  private List<String> paths = List.of();
   private boolean includingParents = false;
   private List<SelectGroup> groups = List.of();
-  private String other;
   private String[] breaks;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
 
@@ -77,27 +75,23 @@ public class SelectColumn {
     return level;
   }
 
-  /** For {@code _by} in a grouped count: groups by the values that any of these paths reaches. */
-  public SelectColumn paths(SelectPath... paths) {
+  /**
+   * For {@code _by} in a grouped count: groups by the values that any of these paths reaches. A
+   * path has the names of the links with a dot between them, and last the column with the values.
+   */
+  public SelectColumn paths(String... paths) {
     this.paths = List.of(paths);
     return this;
   }
 
-  public List<SelectPath> getPaths() {
+  public List<String> getPaths() {
     return paths;
   }
 
-  /** Groups a row only by the values that all paths reach. */
-  public SelectColumn needsEveryPath(boolean needsEveryPath) {
-    this.needsEveryPath = needsEveryPath;
-    return this;
-  }
-
-  public boolean needsEveryPath() {
-    return needsEveryPath;
-  }
-
-  /** For {@code _by} in a grouped count: an ontology term counts also under each of its parents. */
+  /**
+   * For {@code _by} in a grouped count: an ontology term counts also under each of its parents.
+   * Other values have no parents, and count as they are.
+   */
   public SelectColumn includingParents(boolean includingParents) {
     this.includingParents = includingParents;
     return this;
@@ -115,16 +109,6 @@ public class SelectColumn {
 
   public List<SelectGroup> getGroups() {
     return groups;
-  }
-
-  /** The name of one group for all values that no group holds. */
-  public SelectColumn other(String other) {
-    this.other = other;
-    return this;
-  }
-
-  public String getOther() {
-    return other;
   }
 
   /** For {@code _by} in a grouped count: bins of the query, in place of those of the model. */

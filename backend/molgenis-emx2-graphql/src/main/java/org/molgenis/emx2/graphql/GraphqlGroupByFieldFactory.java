@@ -31,7 +31,6 @@ import graphql.schema.GraphQLOutputType;
 import graphql.schema.GraphQLScalarType;
 import graphql.schema.GraphQLTypeReference;
 import graphql.schema.SelectedField;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,13 +38,11 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 import org.molgenis.emx2.Column;
 import org.molgenis.emx2.ColumnType;
-import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Query;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.SelectGroup;
-import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.groupby.GroupByFieldType;
 import org.molgenis.emx2.sql.groupby.GroupByPath;
@@ -63,12 +60,9 @@ class GraphqlGroupByFieldFactory {
   private static final String MAX = "_max";
   private static final String BY = "_by";
   private static final String PATH = "path";
-  private static final String PATHS = "paths";
-  private static final String ALL = "all";
   private static final String LEVEL = "level";
   private static final String INCLUDING_PARENTS = "includingParents";
   private static final String GROUPS = "groups";
-  private static final String OTHER = "other";
   private static final String BREAKS = "breaks";
   private static final String NAME = "name";
   private static final String LABEL = "label";
@@ -98,7 +92,6 @@ class GraphqlGroupByFieldFactory {
       GraphQLInputObjectType.newInputObject()
           .name("GroupByNamedGroup")
           .field(inputField(NAME, GraphQLNonNull.nonNull(Scalars.GraphQLString)))
-          .field(inputField(LABEL, Scalars.GraphQLString))
           .field(
               inputField(VALUES, GraphQLNonNull.nonNull(GraphQLList.list(Scalars.GraphQLString))))
           .build();
@@ -107,7 +100,6 @@ class GraphqlGroupByFieldFactory {
   private final GraphqlTableFieldFactory tableFields;
   private final Map<String, GraphQLNamedOutputType> groupByTypes = new LinkedHashMap<>();
   private final Map<String, GraphQLNamedInputType> orderByTypes = new LinkedHashMap<>();
-  private final Map<String, GraphQLNamedInputType> pathTypes = new LinkedHashMap<>();
 
   GraphqlGroupByFieldFactory(Schema schema, GraphqlTableFieldFactory tableFields) {
     this.schema = requireNonNull(schema);
@@ -146,7 +138,7 @@ class GraphqlGroupByFieldFactory {
         type.field(field(COUNT, Scalars.GraphQLInt)).field(field("_range", INT_RANGE));
       }
       addNumberFields(type, name, table);
-      type.field(byField(table));
+      type.field(byField());
       for (Column column : table.getColumnsIncludingSubclasses()) {
         if (canSelect(table, isBase, column)) {
           type.field(columnField(table, isBase, column));
@@ -214,30 +206,18 @@ class GraphqlGroupByFieldFactory {
         });
   }
 
-  private GraphQLFieldDefinition byField(TableMetadata table) {
+  private static GraphQLFieldDefinition byField() {
     return field(BY, PATH_GROUP)
         .transform(
             builder ->
                 builder
-                    .argument(argument(PATH, listOfNonNull(Scalars.GraphQLString)))
-                    .argument(argument(PATHS, listOfNonNull(pathType(table))))
-                    .argument(argument(ALL, Scalars.GraphQLBoolean))
+                    .argument(
+                        argument(
+                            PATH, GraphQLNonNull.nonNull(listOfNonNull(Scalars.GraphQLString))))
                     .argument(argument(GROUPS, listOfNonNull(NAMED_GROUP)))
-                    .argument(argument(OTHER, Scalars.GraphQLString))
                     .argument(argument(BREAKS, listOfNonNull(Scalars.GraphQLString)))
                     .argument(argument(LEVEL, Scalars.GraphQLInt))
                     .argument(argument(INCLUDING_PARENTS, Scalars.GraphQLBoolean)));
-  }
-
-  private GraphQLNamedInputType pathType(TableMetadata table) {
-    return pathTypes.computeIfAbsent(
-        tableFields.getTableTypeIdentifier(table) + GROUP_BY + "_" + PATH,
-        name ->
-            GraphQLInputObjectType.newInputObject()
-                .name(name)
-                .field(inputField(PATH, GraphQLNonNull.nonNull(Scalars.GraphQLString)))
-                .field(inputField(FILTER_ARGUMENT, tableFields.getTableFilterInputType(table)))
-                .build());
   }
 
   private static GraphQLList listOfNonNull(GraphQLInputType type) {
@@ -336,20 +316,6 @@ class GraphqlGroupByFieldFactory {
 
   private static SelectColumn toPathDimension(TableMetadata table, SelectedField field) {
     List<String> path = asList(field.getArguments().get(PATH));
-    List<Map<String, Object>> pathsWithFilter = asList(field.getArguments().get(PATHS));
-    if (path.isEmpty() == pathsWithFilter.isEmpty()) {
-      throw new MolgenisException("'_by' needs either 'path' or 'paths', with at least one path");
-    }
-    List<SelectPath> paths = new ArrayList<>();
-    path.forEach(text -> paths.add(SelectPath.path(GroupByPath.toColumnNames(table, text))));
-    for (Map<String, Object> entry : pathsWithFilter) {
-      Map<String, Object> filter = asMap(entry.get(FILTER_ARGUMENT));
-      paths.add(
-          SelectPath.path(
-              GroupByPath.toColumnNames(table, (String) entry.get(PATH)),
-              GraphqlTableFieldFactory.convertMapToFilterArray(
-                  table, filter == null ? Map.of() : filter)));
-    }
     List<Map<String, Object>> groups = asList(field.getArguments().get(GROUPS));
     Object breaks = field.getArguments().get(BREAKS);
     return new SelectColumn(BY)
@@ -359,20 +325,20 @@ class GraphqlGroupByFieldFactory {
                 .map(SelectedField::getName)
                 .toList())
         .includingParents(Boolean.TRUE.equals(field.getArguments().get(INCLUDING_PARENTS)))
-        .paths(paths.toArray(SelectPath[]::new))
-        .needsEveryPath(Boolean.TRUE.equals(field.getArguments().get(ALL)))
+        .paths(
+            path.stream()
+                .map(text -> GroupByPath.toColumnNames(table, text))
+                .toArray(String[]::new))
         .groups(
             groups.stream()
                 .map(GraphqlGroupByFieldFactory::toNamedGroup)
                 .toArray(SelectGroup[]::new))
-        .other((String) field.getArguments().get(OTHER))
         .breaks(breaks == null ? null : ((List<?>) breaks).toArray(String[]::new))
         .level((Integer) field.getArguments().get(LEVEL));
   }
 
   private static SelectGroup toNamedGroup(Map<String, Object> group) {
-    return new SelectGroup(
-        (String) group.get(NAME), (String) group.get(LABEL), asList(group.get(VALUES)));
+    return new SelectGroup((String) group.get(NAME), asList(group.get(VALUES)));
   }
 
   private static void addFilter(Query groupBy, TableMetadata table, Object filter) {

@@ -12,7 +12,8 @@ import javax.annotation.Nullable;
 record GroupBySelectedPath(
     @Nullable GroupBySelectedTable firstTable,
     @Nullable GroupBySelectedDimension ownDimension,
-    List<GroupByColumn> values) {
+    List<GroupByColumn> values,
+    boolean countsParents) {
 
   GroupBySelectedPath {
     requireNonNull(values);

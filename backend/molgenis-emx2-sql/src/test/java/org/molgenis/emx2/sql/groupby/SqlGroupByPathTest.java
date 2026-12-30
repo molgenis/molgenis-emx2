@@ -26,13 +26,14 @@ import static org.molgenis.emx2.Operator.IN_BIN;
 import static org.molgenis.emx2.Row.row;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.SelectGroup.group;
-import static org.molgenis.emx2.SelectPath.path;
 import static org.molgenis.emx2.TableMetadata.table;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -52,7 +53,6 @@ import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SelectColumn;
 import org.molgenis.emx2.SelectGroup;
-import org.molgenis.emx2.SelectPath;
 import org.molgenis.emx2.TableType;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
@@ -67,9 +67,9 @@ class SqlGroupByPathTest {
   private static final String SCHEMA_NAME_LENS = SCHEMA_NAME + "_lens";
   private static final String COUNT = "_count";
   private static final String DATASET = "dataset";
-  private static final SelectPath DIRECT = path("datasets");
-  private static final SelectPath THROUGH_SAMPLES = path("samples.dataset");
-  private static final SelectPath THROUGH_COHORTS = path("cohorts.dataset");
+  private static final String DIRECT = "datasets";
+  private static final String THROUGH_SAMPLES = "samples.dataset";
+  private static final String THROUGH_COHORTS = "cohorts.dataset";
 
   /** The mapping of bbmri-lens-config.yaml. */
   private static final List<SelectGroup> LENS_GENDER =
@@ -297,24 +297,24 @@ class SqlGroupByPathTest {
                         f("datasets", f("id", EQUALS, name)),
                         f("samples", f(DATASET, f("id", EQUALS, name))))),
         Arguments.of(
-            "Patients",
-            f("samples", biobank),
-            List.of(path("samples.type", f("samples", biobank))),
+            "Samples",
+            f("patient", f("samples", biobank)),
+            List.of("patient.samples.type"),
             (Function<String, Filter>)
-                name -> f("samples", biobank, f("type", f("name", EQUALS, name)))));
+                name -> f("patient", f("samples", biobank, f("type", f("name", EQUALS, name))))));
   }
 
   private static Arguments optionOf(String table, String column, Function<String, Filter> option) {
-    return Arguments.of(table, and(), List.of(path(column)), option);
+    return Arguments.of(table, and(), List.of(column), option);
   }
 
   @ParameterizedTest(name = "{0} {2}")
   @MethodSource("columnsOfEachType")
   void theCountOfAValueIsTheCountOfTheAggregateWithThatValueInTheFilter(
-      String table, Filter filter, List<SelectPath> paths, Function<String, Filter> option)
+      String table, Filter filter, List<String> paths, Function<String, Filter> option)
       throws JsonProcessingException {
     Query groupBy =
-        schema.groupBy(table).select(s(COUNT), by(paths.toArray(SelectPath[]::new))).where(filter);
+        schema.groupBy(table).select(s(COUNT), by(paths.toArray(String[]::new))).where(filter);
     int values = 0;
     for (JsonNode group : new ObjectMapper().readTree(groupBy.retrieveJSON()).iterator().next()) {
       if (group.path("by").isObject()) {
@@ -328,7 +328,7 @@ class SqlGroupByPathTest {
     assertTrue(values > 0);
   }
 
-  private static SelectColumn by(SelectPath... paths) {
+  private static SelectColumn by(String... paths) {
     return s("_by").as("by").paths(paths);
   }
 
@@ -343,22 +343,6 @@ class SqlGroupByPathTest {
   }
 
   @Test
-  void withEveryPath_aRowCountsOnlyUnderAValueThatAllPathsReach() {
-    assertPatients(
-        "{_count:1,by:{name:D2,label:D2}},{_count:3,by:null}",
-        s(COUNT),
-        by(THROUGH_SAMPLES, THROUGH_COHORTS).needsEveryPath(true));
-    assertPatients(
-        "{_count:1,by:{name:D1,label:Cohort A}},{_count:3,by:null}",
-        s(COUNT),
-        by(THROUGH_COHORTS, DIRECT).needsEveryPath(true));
-    assertPatients(
-        "{_count:4,by:null}",
-        s(COUNT),
-        by(DIRECT, THROUGH_SAMPLES, THROUGH_COHORTS).needsEveryPath(true));
-  }
-
-  @Test
   void aRowIsInTheGroupWithoutAValue_onlyWhenNoPathGivesItAValue() {
     assertPatients(
         "{_count:1,by:{name:plasma,label:plasma}},"
@@ -366,7 +350,7 @@ class SqlGroupByPathTest {
             + "{_count:1,by:{name:tumour,label:Tumour}},"
             + "{_count:2,by:null}",
         s(COUNT),
-        by(path("samples.type")));
+        by("samples.type"));
   }
 
   @Test
@@ -376,9 +360,9 @@ class SqlGroupByPathTest {
             + "{_count:1,by:{name:tumour,label:Tumour}},"
             + "{_count:2,by:null}",
         s(COUNT),
-        by(path("samples.type")).level(1));
+        by("samples.type").level(1));
     assertRefused("'level' needs an ontology", by(DIRECT).level(1));
-    assertRefused("'level' needs an ontology", by(path("gender")).level(1));
+    assertRefused("'level' needs an ontology", by("gender").level(1));
   }
 
   @Test
@@ -388,20 +372,20 @@ class SqlGroupByPathTest {
             + "{_count:2,by:{name:male,label:male}},"
             + "{_count:1,by:null}",
         s(COUNT),
-        by(path("gender")));
+        by("gender"));
     assertPatients(
         "{_count:1,by:{name:false,label:false}},"
             + "{_count:1,by:{name:true,label:true}},"
             + "{_count:2,by:null}",
         s(COUNT),
-        by(path("alive")));
+        by("alive"));
     assertPatients(
         "{_count:1,by:{name:,18,label:x < 18}},"
             + "{_count:1,by:{name:18,65,label:18 ≤ x < 65}},"
             + "{_count:1,by:{name:65,,label:x ≥ 65}},"
             + "{_count:1,by:null}",
         s(COUNT),
-        by(path("age")));
+        by("age"));
   }
 
   @ParameterizedTest
@@ -414,8 +398,8 @@ class SqlGroupByPathTest {
       })
   void aBinOfEachType_answersNameAndLabel(String path, String group) {
     String expected = "{_count:1,by:" + group + "},{_count:3,by:null}";
-    assertPatients(expected, s(COUNT), by(path(path)));
-    assertPatients(expected, s(COUNT), by(path(path), path(path)));
+    assertPatients(expected, s(COUNT), by(path));
+    assertPatients(expected, s(COUNT), by(path, path));
   }
 
   @Test
@@ -425,13 +409,7 @@ class SqlGroupByPathTest {
             + "{_count:1,by:{name:D2, adults,label:D2, adults}},"
             + "{_count:3,by:null}",
         s(COUNT),
-        by(path("subpopulations")));
-    assertPatients(
-        "{_count:1,by:{name:D1, adults,label:D1, adults}},"
-            + "{_count:1,by:{name:D2, adults,label:D2, adults}},"
-            + "{_count:3,by:null}",
-        s(COUNT),
-        by(path("subpopulations"), path("subpopulations")).needsEveryPath(true));
+        by("subpopulations"));
   }
 
   @Test
@@ -442,43 +420,34 @@ class SqlGroupByPathTest {
             + "{_count:1,by:{name:2021-01-01,2022-01-01,label:2021}},"
             + "{_count:2,by:null}",
         s(COUNT),
-        by(path("enrolled"), path("samples.collected")));
-    assertPatients(
-        "{_count:1,by:{name:2019-01-01,2020-01-01,label:2019}},{_count:3,by:null}",
-        s(COUNT),
-        by(path("enrolled"), path("samples.collected")).needsEveryPath(true));
+        by("enrolled", "samples.collected"));
     assertPatients(
         "{_count:2,by:{name:biobank,label:biobank}},"
             + "{_count:1,by:{name:clinic,label:clinic}},"
             + "{_count:2,by:null}",
         s(COUNT),
-        by(path("known from"), path("samples.source")));
+        by("known from", "samples.source"));
   }
 
   @Test
   void namedGroups_comeFirst_andCountARowOnce() {
-    SelectGroup blood = new SelectGroup("blood sample", "From blood", List.of("serum", "plasma"));
-    String bloodAndUnknown =
-        "{_count:2,by:{name:blood sample,label:From blood}},"
-            + "{_count:2,by:{name:unknown,label:unknown}},";
+    SelectGroup blood = group("blood sample", "serum", "plasma");
     assertPatients(
-        bloodAndUnknown + "{_count:1,by:{name:tumour,label:Tumour}}",
+        "{_count:2,by:{name:blood sample,label:blood sample}},"
+            + "{_count:2,by:{name:unknown,label:unknown}},"
+            + "{_count:1,by:{name:tumour,label:Tumour}}",
         s(COUNT),
-        by(path("samples.type")).groups(blood, group("unknown", (String) null)));
-    assertPatients(
-        bloodAndUnknown + "{_count:1,by:{name:rest,label:rest}}",
-        s(COUNT),
-        by(path("samples.type")).groups(blood, group("unknown", (String) null)).other("rest"));
+        by("samples.type").groups(blood, group("unknown", (String) null)));
     assertPatients(
         "{_count:1,by:{name:tumour,label:tumour}},"
             + "{_count:1,by:{name:serum,label:Blood serum}},"
             + "{_count:2,by:null}",
         s(COUNT),
-        by(path("samples.type")).groups(group("tumour", "tumour", "plasma")));
+        by("samples.type").groups(group("tumour", "tumour", "plasma")));
     assertPatients(
         "{_count:2,by:{name:b,label:b}},{_count:1,by:{name:tumour,label:Tumour}},{_count:2,by:null}",
         s(COUNT),
-        by(path("samples.type")).level(1).groups(group("b", "blood")));
+        by("samples.type").level(1).groups(group("b", "blood")));
   }
 
   @Test
@@ -486,22 +455,13 @@ class SqlGroupByPathTest {
     assertPatients(
         "{_count:2,by:{name:uncharted,label:uncharted}},{_count:2,by:{name:male,label:male}}",
         s(COUNT),
-        by(path("gender")).groups(group("uncharted", null, "female")));
-    assertPatients(
-        "{_count:2,by:{name:m,label:m}},{_count:1,by:{name:none,label:none}},"
-            + "{_count:1,by:{name:rest,label:rest}}",
-        s(COUNT),
-        by(path("gender")).groups(group("m", "male"), group("none", (String) null)).other("rest"));
-    assertPatients(
-        "{_count:2,by:{name:known,label:known}},{_count:2,by:null}",
-        s(COUNT),
-        by(path("alive")).other("known"));
+        by("gender").groups(group("uncharted", null, "female")));
     assertPatients(
         "{_count:1,by:{name:first,label:first}},"
             + "{_count:1,by:{name:D2, adults,label:D2, adults}},"
             + "{_count:3,by:null}",
         s(COUNT),
-        by(path("subpopulations")).groups(group("first", "D1, adults")));
+        by("subpopulations").groups(group("first", "D1, adults")));
   }
 
   @Test
@@ -512,24 +472,7 @@ class SqlGroupByPathTest {
             + "{_count:1,samples:{by:{name:clinic,label:clinic},_count:1}},"
             + "{_count:2,samples:null}",
         s(COUNT),
-        s("samples", by(path("source")).groups(group("unknown", (String) null)), s(COUNT)));
-  }
-
-  @Test
-  void withEveryPath_namedGroupsMergeBeforeThePathsMeet_andOtherAfter() {
-    SelectColumn both = by(THROUGH_SAMPLES, THROUGH_COHORTS).needsEveryPath(true);
-    assertPatients(
-        "{_count:2,by:{name:north,label:north}},{_count:2,by:null}",
-        s(COUNT),
-        both.groups(group("north", "D1", "D2")));
-    assertPatients(
-        "{_count:1,by:{name:all,label:all}},{_count:3,by:null}",
-        s(COUNT),
-        by(THROUGH_SAMPLES, THROUGH_COHORTS).needsEveryPath(true).other("all"));
-    assertPatients(
-        "{_count:2,by:{name:any,label:any}},{_count:2,by:null}",
-        s(COUNT),
-        by(DIRECT, THROUGH_SAMPLES, THROUGH_COHORTS).other("any"));
+        s("samples", by("source").groups(group("unknown", (String) null)), s(COUNT)));
   }
 
   @ParameterizedTest
@@ -545,7 +488,7 @@ class SqlGroupByPathTest {
         "follow up | P1Y | {_count:1,by:{name:P1Y,,label:x ≥ 1}},{_count:3,by:null}"
       })
   void breaksOfAQuery_replaceTheBinsOfTheModel(String path, String breaks, String expected) {
-    assertPatients(expected, s(COUNT), by(path(path)).breaks(breaks));
+    assertPatients(expected, s(COUNT), by(path).breaks(breaks));
   }
 
   @Test
@@ -553,30 +496,29 @@ class SqlGroupByPathTest {
     assertPatients(
         "{_count:2,by:{name:adult,label:adult}},{_count:1,by:{name:,18,label:x < 18}},{_count:1,by:null}",
         s(COUNT),
-        by(path("age")).breaks("18", "65").groups(group("adult", "18, 65", "65,")));
+        by("age").breaks("18", "65").groups(group("adult", "18, 65", "65,")));
     assertPatients(
         "{_count:1,by:{name:early,label:early}},"
             + "{_count:1,by:{name:2020-01-01,2021-01-01,label:2020}},"
             + "{_count:1,by:{name:2021-01-01,2022-01-01,label:2021}},"
             + "{_count:2,by:null}",
         s(COUNT),
-        by(path("enrolled"), path("samples.collected"))
-            .groups(group("early", "2019-01-01,2020-01-01")));
+        by("enrolled", "samples.collected").groups(group("early", "2019-01-01,2020-01-01")));
     assertPatients(
         "{_count:1,by:{name:,18,label:x < 18}},"
             + "{_count:2,by:{name:18,,label:x ≥ 18}},"
             + "{_count:1,by:null}",
         s(COUNT),
-        by(path("age"), path("samples.ageAtSampling")).breaks("18"));
+        by("age", "samples.ageAtSampling").breaks("18"));
     assertPatients(
         "{_count:1,by:{name:short,label:short}},{_count:3,by:null}",
         s(COUNT),
-        by(path("follow up")).groups(group("short", ",P2Y")));
+        by("follow up").groups(group("short", ",P2Y")));
   }
 
   @Test
   void wrongGroupsAndBreaks_areRefused_andTheErrorNamesThem() {
-    SelectPath type = path("samples.type");
+    String type = "samples.type";
     assertRefused(
         "Value 'serum' is in two groups of one '_by': 'a' and 'b'",
         by(type).groups(group("a", "serum"), group("b", "plasma", "serum")));
@@ -585,62 +527,136 @@ class SqlGroupByPathTest {
         by(type).groups(group("a", (String) null), group("b", (String) null)));
     assertRefused(
         "Value '18,65' is in two groups",
-        by(path("age")).groups(group("a", "18, 65"), group("b", "18,65")));
-    assertRefused("two groups with the name 'a'", by(type).groups(group("a", "serum")).other("a"));
+        by("age").groups(group("a", "18, 65"), group("b", "18,65")));
+    assertRefused(
+        "two groups with the name 'a'", by(type).groups(group("a", "serum"), group("a", "plasma")));
     assertRefused(
         "Group 'tumour' of '_by' has the name of a value",
         by(type).groups(group("tumour", "serum")));
     assertRefused(
         "'18,64' in 'groups' is not one of the bins of column 'age'",
-        by(path("age")).groups(group("a", "18,64")));
+        by("age").groups(group("a", "18,64")));
     assertRefused(
         "'2019-01-01,2030-01-01' in 'groups' is not one of the bins of column 'enrolled'",
-        by(path("enrolled")).groups(group("a", "2019-01-01,2030-01-01")));
-    assertRefused("breaks '65,18' must be ascending", by(path("age")).breaks("65", "18"));
+        by("enrolled").groups(group("a", "2019-01-01,2030-01-01")));
+    assertRefused("breaks '65,18' must be ascending", by("age").breaks("65", "18"));
     assertRefused("'breaks' needs a column with a number", by(type).breaks("18"));
-    assertRefused("breaks needs a column with a number", by(path("gender")).breaks("18"));
+    assertRefused("breaks needs a column with a number", by("gender").breaks("18"));
+  }
+
+  private static Stream<Arguments> filtersOnPatients() {
+    Filter biobank = f("source", EQUALS, "biobank");
+    Filter search = f(Operator.TEXT_SEARCH, "biobank");
+    Filter plasma = ofType("plasma");
+    Filter biobankOrSmall = or(biobank, f("volume", EQUALS, 5));
+    Function<String, Filter> ofAnySample = type -> f("samples", ofType(type));
+    return Stream.of(
+        Arguments.of(
+            "on the link",
+            f("samples", biobank),
+            (Function<String, Filter>) type -> f("samples", biobank, ofType(type))),
+        Arguments.of(
+            "in an or under the link",
+            f("samples", biobankOrSmall),
+            (Function<String, Filter>) type -> f("samples", biobankOrSmall, ofType(type))),
+        Arguments.of(
+            "on the counted column",
+            f("samples", plasma),
+            (Function<String, Filter>) type -> f("samples", plasma, ofType(type))),
+        Arguments.of(
+            "in a search under the link",
+            f("samples", search),
+            (Function<String, Filter>) type -> f("samples", search, ofType(type))),
+        Arguments.of("in an and before the link", and(f("samples", biobank)), ofAnySample),
+        Arguments.of(
+            "in an or before the link",
+            or(f("samples", biobank), f("gender", EQUALS, "female")),
+            ofAnySample),
+        Arguments.of("on the link itself", f("samples", Operator.IS_NULL, false), ofAnySample),
+        Arguments.of("beside the path", f("gender", EQUALS, "male"), ofAnySample));
+  }
+
+  private static Filter ofType(String type) {
+    return f("type", f("name", EQUALS, type));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("filtersOnPatients")
+  void aValueCountsTheRowsThatTheAggregateGivesWithThatValueInTheFilter(
+      String place, Filter filter, Function<String, Filter> option) throws JsonProcessingException {
+    Query groupBy = schema.groupBy("Patients").select(s(COUNT), by("samples.type")).where(filter);
+    Map<String, Integer> counts = new HashMap<>();
+    for (JsonNode group : new ObjectMapper().readTree(groupBy.retrieveJSON()).iterator().next()) {
+      counts.put(group.at("/by/name").asText(), group.get(COUNT).asInt());
+    }
+    for (String type : List.of("serum", "plasma", "tumour")) {
+      Query agg = schema.agg("Patients").select(s("count")).where(and(filter, option.apply(type)));
+      JsonNode counted = new ObjectMapper().readTree(agg.retrieveJSON()).iterator().next();
+      assertEquals(counted.get("count").asInt(), counts.getOrDefault(type, 0), type);
+    }
   }
 
   @Test
-  void theFilterOfAPath_limitsTheRowsOfItsSteps() {
-    SelectPath blood = path("samples.dataset", f("samples", f("type", f("name", EQUALS, "serum"))));
-    assertPatients("{_count:1,by:{name:D2,label:D2}},{_count:3,by:null}", s(COUNT), by(blood));
-    assertPatients(
-        "{_count:1,by:{name:D1,label:Cohort A}},"
-            + "{_count:1,by:{name:D2,label:D2}},"
-            + "{_count:3,by:null}",
+  void aConditionOnALink_limitsEachPathThroughThatLink() {
+    Filter serum = f("samples", ofType("serum"));
+    assertFiltered("{_count:1,by:{name:D2,label:D2}}", serum, s(COUNT), by(THROUGH_SAMPLES));
+    assertFiltered(
+        "{_count:1,by:{name:D1,label:Cohort A}},{_count:1,by:{name:D2,label:D2}}",
+        serum,
         s(COUNT),
-        by(blood, DIRECT));
-    assertPatients(
-        "{_count:1,by:{name:D1,label:Cohort A}},{_count:3,by:null}",
+        by(THROUGH_SAMPLES, DIRECT));
+    assertFiltered(
+        "{_count:1,by:{name:D1,label:Cohort A}}",
+        f("cohorts", f(DATASET, f("name", EQUALS, "Cohort A"))),
         s(COUNT),
-        by(path("cohorts.dataset", f("cohorts", f(DATASET, f("name", EQUALS, "Cohort A"))))));
+        by(THROUGH_COHORTS));
   }
 
   @Test
-  void anOrOnOneStep_isTheSameInsideAndOutsideThatStep() {
-    Filter serum = f("type", f("name", EQUALS, "serum"));
-    Filter tumour = f("type", f("name", EQUALS, "tumour"));
-    String expected =
-        "{_count:1,by:{name:serum,label:Blood serum}},"
-            + "{_count:1,by:{name:tumour,label:Tumour}},"
-            + "{_count:2,by:null}";
-    assertPatients(expected, s(COUNT), by(path("samples.type", f("samples", or(serum, tumour)))));
-    assertPatients(
-        expected,
+  void aConditionOnTheCountedLink_keepsAllItsValues() {
+    assertFiltered(
+        "{_count:1,by:{name:S1,label:S1}},{_count:1,by:{name:S2,label:S2}}",
+        f("samples", f("id", EQUALS, "S1")),
         s(COUNT),
-        by(path("samples.type", or(f("samples", serum), and(f("samples", tumour))))));
+        by("samples"));
   }
 
   @Test
-  void aFilterOnCompositeKeys_limitsTheStepThatHoldsThem() {
+  void onALinkedTable_theFilterOfThatTableLimitsThePath() {
+    Filter biobank = f("samples", f("source", EQUALS, "biobank"));
+    assertEquals(
+        "[{_count:3,patient:{by:{name:plasma,label:plasma}}},{_count:2,patient:null}]",
+        answer(
+            schema
+                .groupBy("Samples")
+                .select(s(COUNT), s("patient", by("samples.type")).where(biobank))));
+    assertEquals(
+        "[{_count:3,patient:{by:{name:plasma,label:plasma}}},"
+            + "{_count:3,patient:{by:{name:tumour,label:Tumour}}}]",
+        answer(
+            schema
+                .groupBy("Samples")
+                .select(s(COUNT), s("patient", by("samples.type")))
+                .where(f("patient", biobank))));
+  }
+
+  @Test
+  void aSearch_selectsRows_andKeepsAllTheirValues() {
+    assertEquals(
+        "[{_count:1,by:{name:plasma,label:plasma}},{_count:1,by:{name:tumour,label:Tumour}}]",
+        answer(schema.groupBy("Patients").select(s(COUNT), by("samples.type")).search("P2")));
+  }
+
+  @Test
+  void aFilterOnCompositeKeys_limitsTheLinkThatHoldsThem() {
     Filter first = keyOfSubpopulation("D1", "adults");
     Filter other = keyOfSubpopulation("D2", "children");
     for (Filter keys : List.of(or(first), or(first, other))) {
-      assertPatients(
-          "{_count:1,by:{name:D1,label:Cohort A}},{_count:3,by:null}",
+      assertFiltered(
+          "{_count:1,by:{name:D1,label:Cohort A}}",
+          f("subpopulations", keys),
           s(COUNT),
-          by(path("subpopulations.resource", f("subpopulations", keys))));
+          by("subpopulations.resource"));
     }
   }
 
@@ -649,41 +665,13 @@ class SqlGroupByPathTest {
   }
 
   @Test
-  void aFilterOnATermAndItsChildren_limitsTheTermsOfThePath() {
+  void aFilterOnATermAndItsChildren_limitsTheRowsThatHoldTheTerm() {
     Filter blood = f("type", Operator.MATCH_ANY_INCLUDING_CHILDREN, "blood");
-    assertPatients(
-        "{_count:1,by:{name:plasma,label:plasma}},"
-            + "{_count:1,by:{name:serum,label:Blood serum}},"
-            + "{_count:2,by:null}",
+    assertFiltered(
+        "{_count:1,by:{name:plasma,label:plasma}},{_count:1,by:{name:serum,label:Blood serum}}",
+        f("samples", blood),
         s(COUNT),
-        by(path("samples.type", f("samples", blood))));
-    assertEquals(
-        "[{_count:1,by:{name:plasma,label:plasma}},"
-            + "{_count:1,by:{name:serum,label:Blood serum}},"
-            + "{_count:3,by:null}]",
-        answer(schema.groupBy("Samples").select(s(COUNT), by(path("type", blood)))));
-  }
-
-  @Test
-  void aFilterThatIsNotOnThePath_isRefused_andTheErrorNamesItsKey() {
-    Filter samples = f("samples", f("volume", EQUALS, 5));
-    Filter knownFrom = f("known from", EQUALS, "clinic");
-    assertRefused("cannot hold 'gender'", by(path("samples.type", f("gender", EQUALS, "male"))));
-    assertRefused("cannot hold 'knownFrom'", by(path("samples.type", samples, knownFrom)));
-    assertRefused(
-        "cannot hold 'cohorts'", by(path("samples.type", f("cohorts", f("id", EQUALS, "C1")))));
-    assertRefused("cannot hold 'gender'", by(path("gender", f("gender", EQUALS, "male"))));
-    assertRefused(
-        "'_or' across different steps: 'samples' and 'knownFrom'",
-        by(path("samples.type", or(samples, knownFrom))));
-    assertRefused(
-        "'_or' across different steps: 'dataset' and 'volume'",
-        by(
-            path(
-                "samples.dataset",
-                f(
-                    "samples",
-                    or(f("volume", EQUALS, 5), f(DATASET, f("name", EQUALS, "Cohort A")))))));
+        by("samples.type"));
   }
 
   @ParameterizedTest
@@ -698,17 +686,17 @@ class SqlGroupByPathTest {
         "samples.volume | cannot be a dimension without 'groupBreaks'"
       })
   void aWrongPath_isRefused_andTheErrorNamesThePathAndTheStep(String path, String message) {
-    assertRefused(path, by(path(path)));
-    assertRefused(message, by(path(path)));
+    assertRefused(path, by(path));
+    assertRefused(message, by(path));
   }
 
   @Test
   void pathsWithDifferentEnds_areRefused() {
     String sameEnd = "must end at the same table, or at columns of the same type";
-    assertRefused(sameEnd, by(DIRECT, path("cohorts")));
-    assertRefused(sameEnd, by(DIRECT, path("gender")));
-    assertRefused(sameEnd, by(path("alive"), path("gender")));
-    assertRefused("the same 'groupBreaks'", by(path("age"), path("samples.ageAtSampling")));
+    assertRefused(sameEnd, by(DIRECT, "cohorts"));
+    assertRefused(sameEnd, by(DIRECT, "gender"));
+    assertRefused(sameEnd, by("alive", "gender"));
+    assertRefused("the same 'groupBreaks'", by("age", "samples.ageAtSampling"));
     assertRefused("needs at least one path", by());
     MolgenisException exception =
         assertThrows(
@@ -745,7 +733,7 @@ class SqlGroupByPathTest {
             + "{_count:2,by:null,type:null}",
         s(COUNT),
         by(THROUGH_SAMPLES),
-        s("_by").as("type").paths(path("samples.type")));
+        s("_by").as("type").paths("samples.type"));
   }
 
   @Test
@@ -756,13 +744,13 @@ class SqlGroupByPathTest {
             + "{_count:2,samples:{by:null,_count:3}},"
             + "{_count:2,samples:null}",
         s(COUNT),
-        s("samples", by(path("source")), s(COUNT)));
+        s("samples", by("source"), s(COUNT)));
     assertPatients(
         "{_count:1,cohorts:{by:{name:D1,label:Cohort A},_count:1}},"
             + "{_count:1,cohorts:{by:{name:D2,label:D2},_count:1}},"
             + "{_count:2,cohorts:null}",
         s(COUNT),
-        s("cohorts", by(path(DATASET)), s(COUNT)));
+        s("cohorts", by(DATASET), s(COUNT)));
   }
 
   @Test
@@ -773,12 +761,12 @@ class SqlGroupByPathTest {
             + "{_count:2,samples:{by:null,_count:3}},"
             + "{_count:2,samples:null}",
         s(COUNT),
-        s("samples", by(path("stored in")), s(COUNT)));
+        s("samples", by("stored in"), s(COUNT)));
     assertEquals(
         "[{_count:3,patient:{by:{name:plasma,label:plasma}}},"
             + "{_count:2,patient:{by:{name:serum,label:Blood serum}}},"
             + "{_count:3,patient:{by:{name:tumour,label:Tumour}}}]",
-        answer(schema.groupBy("Samples").select(s(COUNT), s("patient", by(path("samples.type"))))));
+        answer(schema.groupBy("Samples").select(s(COUNT), s("patient", by("samples.type")))));
   }
 
   @Test
@@ -791,7 +779,7 @@ class SqlGroupByPathTest {
         answer(
             schema
                 .groupBy("Samples")
-                .select(s(COUNT), by(path("source")), s("patient", s("cohorts", s("id"))))));
+                .select(s(COUNT), by("source"), s("patient", s("cohorts", s("id"))))));
   }
 
   @Test
@@ -809,51 +797,41 @@ class SqlGroupByPathTest {
         answer(
             schema
                 .groupBy("Patients")
-                .select(s(COUNT), by(path("enrolled"), path("samples.collected")))
+                .select(s(COUNT), by("enrolled", "samples.collected"))
                 .where(f("gender", EQUALS, "female"))));
     assertEquals(
         "[{_count:1,by:{name:female,label:female}}]",
         answer(
             schema
                 .groupBy("Patients")
-                .select(s(COUNT), by(path("gender")))
+                .select(s(COUNT), by("gender"))
                 .where(f("samples", f("type", f("name", EQUALS, "serum"))))));
   }
 
   @Test
-  void beacon_countsAnIndividualInADatasetThatHoldsBothTheSampleAndTheRole() {
-    assertEquals(
-        "[{by:{name:A,label:A},individual:{_count:1}},"
-            + "{by:{name:B,label:B},individual:{_count:2}},"
-            + "{by:null,individual:{_count:2}}]",
-        observationsWithRole("case"));
-    assertEquals("[{by:{name:A,label:A},individual:{_count:1}}]", observationsWithRole("control"));
+  void beacon_readsTheDatasetsOfBothTheSampleAndTheRole_whereTwoDimensionsAreEqual()
+      throws JsonProcessingException {
+    assertEquals(Map.of("A", 1, "B", 2), individualsPerDatasetWithRole("case"));
+    assertEquals(Map.of("A", 1), individualsPerDatasetWithRole("control"));
   }
 
-  @Test
-  void beacon_countsInTotalWhoeverIsInAnyDataset() {
-    assertEquals(
-        "[{by:{name:all,label:all},individual:{_count:3}},{by:null,individual:{_count:2}}]",
-        observationsWithRole("case", "all"));
-  }
-
-  private static String observationsWithRole(String role) {
-    return observationsWithRole(role, null);
-  }
-
-  private static String observationsWithRole(String role, String other) {
-    Filter withRole = f("individual", f("subpopulations", f("cohort role", EQUALS, role)));
-    return answer(
+  private static Map<String, Integer> individualsPerDatasetWithRole(String role)
+      throws JsonProcessingException {
+    Query groupBy =
         beacon
             .groupBy("Observations")
             .select(
-                by(
-                        path("sample.included in resources"),
-                        path("individual.subpopulations.resource", withRole))
-                    .needsEveryPath(true)
-                    .other(other),
+                s("_by").as("sample").paths("sample.included in resources"),
+                s("_by").as("role").paths("individual.subpopulations.resource"),
                 s("individual", s(COUNT)))
-            .where(withRole));
+            .where(f("individual", f("subpopulations", f("cohort role", EQUALS, role))));
+    Map<String, Integer> result = new HashMap<>();
+    for (JsonNode group : new ObjectMapper().readTree(groupBy.retrieveJSON()).iterator().next()) {
+      if (group.get("sample").isObject() && group.get("sample").equals(group.get("role"))) {
+        result.put(group.at("/sample/name").asText(), group.at("/individual/_count").asInt());
+      }
+    }
+    return result;
   }
 
   /** One individual and one sample per value of the Lens mapping, and one of each without. */
@@ -913,12 +891,16 @@ class SqlGroupByPathTest {
 
   private static String lensBars(String table, String path, List<SelectGroup> groups) {
     return answer(
-        lens.groupBy(table)
-            .select(s(COUNT), by(path(path)).groups(groups.toArray(SelectGroup[]::new))));
+        lens.groupBy(table).select(s(COUNT), by(path).groups(groups.toArray(SelectGroup[]::new))));
   }
 
   private static void assertPatients(String expected, SelectColumn... columns) {
     assertEquals("[" + expected + "]", answer(schema.groupBy("Patients").select(columns)));
+  }
+
+  private static void assertFiltered(String expected, Filter filter, SelectColumn... columns) {
+    assertEquals(
+        "[" + expected + "]", answer(schema.groupBy("Patients").select(columns).where(filter)));
   }
 
   private static String answer(Query groupBy) {

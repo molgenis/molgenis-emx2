@@ -11,10 +11,9 @@ import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.TableMetadata;
 
 /** The columns on a path of {@code _by}. All but the last are links. */
-public record GroupByPath(TableMetadata start, List<Column> columns) {
+public record GroupByPath(List<Column> columns) {
 
   public GroupByPath {
-    requireNonNull(start);
     requireNonNull(columns);
   }
 
@@ -27,7 +26,7 @@ public record GroupByPath(TableMetadata start, List<Column> columns) {
 
   static GroupByPath of(TableMetadata start, String path) {
     return new GroupByPath(
-        start, findColumns(start, path, TableMetadata::getColumnByNameIncludingSubclasses));
+        findColumns(start, path, TableMetadata::getColumnByNameIncludingSubclasses));
   }
 
   private static List<Column> findColumns(
@@ -61,11 +60,6 @@ public record GroupByPath(TableMetadata start, List<Column> columns) {
 
   List<Column> links() {
     return end().isReference() ? columns : columns.subList(0, columns.size() - 1);
-  }
-
-  /** The table after this number of links. */
-  TableMetadata tableAfter(int links) {
-    return links == 0 ? start : columns.get(links - 1).getRefTable();
   }
 
   @Override
