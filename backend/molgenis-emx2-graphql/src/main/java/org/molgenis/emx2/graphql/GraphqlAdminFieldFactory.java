@@ -137,7 +137,10 @@ public final class GraphqlAdminFieldFactory {
                     Member::getRole, mapping(member -> member.getUsername().value(), toList())));
     List<Map<String, Object>> result = new ArrayList<>();
     for (String schemaName : db.getSchemaNames()) {
-      for (Role role : db.getSchema(schemaName).getRoleInfos()) {
+      // null when the schema was dropped after its name was read
+      Schema schema = db.getSchema(schemaName);
+      List<Role> roles = schema == null ? List.of() : schema.getRoleInfos();
+      for (Role role : roles) {
         if (role.isSystemRole()) {
           continue;
         }
