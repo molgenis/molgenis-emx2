@@ -31,11 +31,16 @@
             You can link on the same schema by using a relative path like
             '<code>tables/</code>' or even with a filter set
             '<code>tables/#/Pet?_filter=name&name=spike</code>'<br />
-            You can also make cross-links to other schema using a fully
-            qualified path like '<code>/otherschema/tables/</code>'.<br />
+            You can also make cross-links to other schema using
+            '<code>{basePath}/otherschema/tables/</code>'.<br />
             And you can link to other servers using
             '<code>http://otherserver.com/</code>'.
           </p>
+        </li>
+        <li>
+          Use '<code>{basePath}</code>' to link to another page of this site, as
+          in '<code>{basePath}/apps/central/</code>'. The link then also works
+          when the site runs under a path, such as '<code>/molgenis</code>'.
         </li>
         <li>
           Use 'role' to indicate if menu item should be shown only in case user

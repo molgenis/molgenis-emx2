@@ -62,6 +62,7 @@
 import { computed, ref } from "vue";
 import ValueEMX2 from "../components/value/EMX2.vue";
 import type { ColumnType, IColumn } from "../../../metadata-utils/src/types";
+import { withBasePath } from "../../../metadata-utils/src/basePath";
 
 interface Case {
   data: unknown;
@@ -181,7 +182,7 @@ const byType = computed<Record<ColumnType, Case>>(() => {
         filename: "protocol.pdf",
         extension: "pdf",
         size: 348_213,
-        url: "/api/file/f1",
+        url: withBasePath("/api/file/f1"),
       },
     },
     JSON: { data: { key: "value", nested: { count: 2 } } },

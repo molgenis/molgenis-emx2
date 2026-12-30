@@ -3,6 +3,7 @@ package org.molgenis.emx2.datamodels.beacon.entrytypes;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.molgenis.emx2.datamodels.beacon.BeaconTestUtil.stubHost;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.javalin.http.Context;
@@ -35,6 +36,7 @@ public class BeaconIndividualsTests extends TestLoaders {
   public void testIndividuals_pathIdQuery_oneResult() {
     Context request = mock(Context.class);
     when(request.url()).thenReturn("http://localhost:8080/api/beacon");
+    stubHost(request);
     Map<String, String> urlParams =
         Map.of("entry_type", EntryType.INDIVIDUALS.getId(), ":id", "Ind001");
 

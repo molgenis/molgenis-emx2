@@ -1,6 +1,6 @@
 <template>
   <span>
-    <a :href="`/${lastUpdate.schemaName}/settings/#/changelog`">
+    <a :href="withBasePath(`/${lastUpdate.schemaName}/settings/#/changelog`)">
       {{ timeStamp }} ({{ lastUpdate.tableName }})
     </a>
   </span>
@@ -8,6 +8,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { withBasePath } from "molgenis-components";
 
 const props = defineProps<{
   lastUpdate: {

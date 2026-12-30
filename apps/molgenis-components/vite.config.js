@@ -77,9 +77,9 @@ if (process.env.SHOW_CASE !== "on") {
   conf.build = {
     outDir: "./showCase",
   };
-
-  conf.base = "apps/molgenis-components/";
 }
 
 // https://vitejs.dev/config/
-export default defineConfig(conf);
+export default defineConfig(({ command }) =>
+  command === "serve" ? conf : { ...conf, base: "./" }
+);

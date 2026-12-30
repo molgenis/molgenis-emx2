@@ -1,5 +1,6 @@
 from molgenis_emx2_pyclient import Client
 from time import sleep
+from urllib.parse import urljoin
 from data.scripts.util.zip_handling import Zip
 
 import os
@@ -87,13 +88,13 @@ class UpdateClient(Client):
         zip_file['file'].close()
 
         if response.status_code == 200:
-            import_task = self.session.get(f"{self.url}{response.json()['url']}",
+            import_task = self.session.get(urljoin(self.url, response.json()['url']),
                                            headers={'x-molgenis-token': self.token})
 
             while import_task.json()['status'] == "RUNNING":
                 print('  ⏱️ Wait till job has finished')
                 sleep(5)
-                import_task = self.session.get(f"{self.url}{response.json()['url']}",
+                import_task = self.session.get(urljoin(self.url, response.json()['url']),
                                                headers={'x-molgenis-token': self.token})
             if import_task.json()['status'] == "COMPLETED":
                 print(f"✅Successfully imported data into {database}, "

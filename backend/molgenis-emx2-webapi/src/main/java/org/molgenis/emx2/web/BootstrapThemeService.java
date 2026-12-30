@@ -46,16 +46,19 @@ public final class BootstrapThemeService {
 
     // then override with url query, if any
     params.putAll(splitQuery(ctx.queryString()));
+    String contextPath = ctx.contextPath();
 
     // see if we have it cached, otherwise generate the css
     String key =
-        params.entrySet().stream()
-            .map(entry -> entry.getKey() + "=" + entry.getValue())
-            .collect(Collectors.joining("&"));
+        contextPath
+            + "?"
+            + params.entrySet().stream()
+                .map(entry -> entry.getKey() + "=" + entry.getValue())
+                .collect(Collectors.joining("&"));
     if (cache.containsKey(key)) {
       ctx.result(cache.get(key));
     } else {
-      ctx.result(generateCss(params));
+      ctx.result(generateCss(params, contextPath));
     }
   }
 
@@ -90,7 +93,7 @@ public final class BootstrapThemeService {
    * Generate compressed CSS based on input colors and contents of theme.scss using an embedded SASS
    * compiler.
    */
-  public static String generateCss(Map<String, String> params) {
+  public static String generateCss(Map<String, String> params, String contextPath) {
     String primaryColor =
         getColor(params.get("primaryColor"), "#017FFD", "Primary color invalid: ");
     String secondaryColor =
@@ -98,9 +101,12 @@ public final class BootstrapThemeService {
     String input =
         String.format(
             "$theme-colors:(%nprimary: %s, %nsecondary: %s%n);%n%n", primaryColor, secondaryColor);
+    String fontPath =
+        String.format("$fa-font-path: \"%s/apps/resources/webfonts\";%n", contextPath);
     String useMath = "@use \"sass:math\";\n@use \"sass:list\";\n\n";
     StringBuilder cssPlusScss = new StringBuilder();
     cssPlusScss.append(useMath);
+    cssPlusScss.append(fontPath);
     cssPlusScss.append(input);
     try {
       cssPlusScss.append(getScssFileContents("theme/theme.scss"));

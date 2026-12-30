@@ -8,6 +8,7 @@ import type {
   IRefColumn,
   IRow,
 } from "../../../metadata-utils/src/types";
+import { withBasePath } from "../../../metadata-utils/src/basePath";
 import { executeExpression } from "../../../molgenis-components/src/components/forms/formUtils/formUtils";
 
 export function getInitialFormValues(metadata: ITableMetaData) {
@@ -308,7 +309,7 @@ export function resolveLinkLocation(link: Link): string | undefined {
         ? link.location.trim()
         : undefined;
     case "internalPageLink": {
-      return "/" + link.location.trim().replace(/^[/\\]+/, "");
+      return withBasePath("/" + link.location.trim().replace(/^[/\\]+/, ""));
     }
     default:
       return link.location;

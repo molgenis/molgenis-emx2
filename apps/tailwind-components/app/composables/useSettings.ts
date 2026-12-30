@@ -1,12 +1,13 @@
 import { useState } from "#app/composables/state";
 import type { Resp, Settings } from "../../types/types";
 import { $fetch } from "ofetch";
+import { withBasePath } from "../../../metadata-utils/src/basePath";
 
 async function fetchServerSettings(keys?: Set<string>) {
   const defaultKeys = ["isOidcEnabled"];
   const queryKeys = keys ? defaultKeys.concat(Array.from(keys)) : defaultKeys;
   return await $fetch<Resp<{ _settings: { key: string; value: any }[] }>>(
-    "/api/graphql",
+    withBasePath("/api/graphql"),
     {
       method: "POST",
       body: JSON.stringify({

@@ -124,7 +124,7 @@ class ServeStaticFileTest {
     String htmlOutput = new String(bytes, StandardCharsets.UTF_8);
     System.out.println(htmlOutput);
 
-    assertTrue(htmlOutput.contains("<div id=\"app\"></div>"));
+    assertTrue(htmlOutput.contains("<title>SPA Example App</title>"));
   }
 
   @Test

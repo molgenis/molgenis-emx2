@@ -88,7 +88,7 @@ public class OIDCController {
     if (oidcProfile.isEmpty()) {
       logger.error("OIDC sign in failed, no profile found");
       ctx.status(500);
-      ctx.redirect("/");
+      ctx.redirect(ctx.contextPath() + "/");
       return;
     }
 
@@ -96,7 +96,7 @@ public class OIDCController {
     if (email == null || email.toString().isBlank()) {
       logger.error("OIDC sign in failed, email claim is empty");
       ctx.status(500);
-      ctx.redirect("/");
+      ctx.redirect(ctx.contextPath() + "/");
       return;
     }
 
@@ -113,11 +113,11 @@ public class OIDCController {
 
     if (requestedUrlList.isPresent()) {
       List<String> requestedUrl = (ArrayList<String>) requestedUrlList.get();
-      String location = (requestedUrl.size() == 1) ? requestedUrl.get(0) : "/";
+      String location = (requestedUrl.size() == 1) ? requestedUrl.get(0) : ctx.contextPath() + "/";
       logger.info("redirect using OIDC requested URL: {}", location);
       ctx.redirect(location);
     } else {
-      ctx.redirect("/");
+      ctx.redirect(ctx.contextPath() + "/");
     }
   }
 }

@@ -22,7 +22,8 @@ import org.molgenis.emx2.tasks.*;
 
 public final class TaskApi {
 
-  public static final TaskService taskService = new TaskServiceInDatabase(SYSTEM_SCHEMA, hostUrl);
+  public static final TaskService taskService =
+      TaskServiceInDatabase.withHostUrl(SYSTEM_SCHEMA, () -> hostUrl);
   private static final ApplicationCachePerUser APPLICATION_CACHE =
       ApplicationCachePerUser.getInstance();
 
@@ -97,7 +98,7 @@ public final class TaskApi {
     String id =
         taskService.submit(
             scriptTask.parameters(parameters).submitUser(database.getActiveUsername().value()));
-    ctx.json(new TaskReference(id));
+    ctx.json(new TaskReference(id, ctx.contextPath()));
   }
 
   private static void getScript(Context ctx) throws InterruptedException {

@@ -7,6 +7,7 @@ import PageHeader from "../../../tailwind-components/app/components/PageHeader.v
 import Container from "../../../tailwind-components/app/components/Container.vue";
 import SignInForm from "../../../tailwind-components/app/components/SignInForm.vue";
 import ContentBlock from "../../../tailwind-components/app/components/content/ContentBlock.vue";
+import { oidcLoginUrl } from "../util/loginLinks";
 import { sanitizeRedirectPath } from "../../../tailwind-components/app/utils/redirect";
 
 const route = useRoute();
@@ -27,7 +28,7 @@ definePageMeta({
           redirectAfterLogin = encodeURIComponent(url.href);
         }
 
-        return navigateTo("/oidc-login" + `?redirect=${redirectAfterLogin}`, {
+        return navigateTo(oidcLoginUrl(redirectAfterLogin), {
           external: true,
         });
       }

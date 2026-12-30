@@ -7,7 +7,7 @@ export default defineConfig(({ command }) => ({
   // css: {
 
   // }
-  base: command === "serve" ? "/" : "apps/tables/",
+  base: command === "serve" ? "/" : "./",
   server: {
     proxy: devProxy,
   },

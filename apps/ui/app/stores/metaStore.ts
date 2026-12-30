@@ -7,6 +7,7 @@ import type {
 import { moduleToString } from "../../../tailwind-components/app/utils/moduleToString";
 import { createError } from "#app/composables/error";
 import { $fetch } from "ofetch";
+import { withBasePath } from "../../../metadata-utils/src/basePath";
 
 const query = moduleToString(metadataGql);
 
@@ -46,12 +47,15 @@ export const useMetaStore = defineStore("metadata", {
 
   actions: {
     async fetchSchemaMetaData(schemaId: string) {
-      const resp = await $fetch<Resp<ISchemaMetaData>>(`/${schemaId}/graphql`, {
-        method: "POST",
-        body: {
-          query,
-        },
-      });
+      const resp = await $fetch<Resp<ISchemaMetaData>>(
+        withBasePath(`/${schemaId}/graphql`),
+        {
+          method: "POST",
+          body: {
+            query,
+          },
+        }
+      );
 
       if (resp.error) {
         throw createError({

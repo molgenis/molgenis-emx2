@@ -1,8 +1,10 @@
+import { getBasePath } from "molgenis-components";
+
 /**
  * Return the whole base url comprising protocol, host, and base path of the application.
  */
 export const getBaseUrl = () => {
-  const baseUrl = "";
+  const baseUrl = getBasePath();
   return `${window.location.protocol}//${window.location.host}${baseUrl}/#`;
 };
 

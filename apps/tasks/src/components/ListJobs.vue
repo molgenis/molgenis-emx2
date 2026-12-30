@@ -23,7 +23,11 @@
 </template>
 
 <script>
-import { IconAction, RoutedTableExplorer } from "molgenis-components";
+import {
+  IconAction,
+  RoutedTableExplorer,
+  withBasePath,
+} from "molgenis-components";
 import TaskViewButton from "./TaskViewButton.vue";
 
 export default {
@@ -34,7 +38,7 @@ export default {
   },
   methods: {
     cancelJob(row) {
-      fetch(`/api/tasks/${row.id}/cancel`, {
+      fetch(withBasePath(`/api/tasks/${row.id}/cancel`), {
         method: "POST",
       })
         .then(() => {

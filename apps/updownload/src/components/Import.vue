@@ -54,31 +54,33 @@
           <p>Export data by downloading various file formats:</p>
           <div>
             <p>
-              Export schema as <a :href="`/${schema}/api/csv`">csv</a> /
-              <a :href="`/${schema}/api/json`">json</a> /
-              <a :href="`/${schema}/api/yaml`">yaml</a>
+              Export schema as <a :href="`${schemaRoot}/api/csv`">csv</a> /
+              <a :href="`${schemaRoot}/api/json`">json</a> /
+              <a :href="`${schemaRoot}/api/yaml`">yaml</a>
             </p>
 
             <p>
               Export schema+data in one file as
-              <a :href="`/${schema}/api/excel`">excel</a> /
-              <a :href="`/${schema}/api/zip`">csv.zip</a> /
-              <a :href="`/${schema}/api/ttl`">ttl</a> /
-              <a :href="`/${schema}/api/jsonld`">jsonld</a>
+              <a :href="`${schemaRoot}/api/excel`">excel</a> /
+              <a :href="`${schemaRoot}/api/zip`">csv.zip</a> /
+              <a :href="`${schemaRoot}/api/ttl`">ttl</a> /
+              <a :href="`${schemaRoot}/api/jsonld`">jsonld</a>
             </p>
 
             <div>
               Export schema information:
               <ul>
                 <li>
-                  Settings: <a :href="`/${schema}/api/csv/settings`">csv</a>
+                  Settings: <a :href="`${schemaRoot}/api/csv/settings`">csv</a>
                 </li>
                 <li v-if="isManagerOrOwner">
-                  Members: <a :href="`/${schema}/api/csv/members`">csv</a>
+                  Members: <a :href="`${schemaRoot}/api/csv/members`">csv</a>
                 </li>
                 <li v-if="isManagerOrOwner">
                   Changelog:
-                  <a :href="`/${schema}/api/csv/changelog?limit=100&offset=0`">
+                  <a
+                    :href="`${schemaRoot}/api/csv/changelog?limit=100&offset=0`"
+                  >
                     csv
                   </a>
                 </li>
@@ -87,7 +89,7 @@
 
             <p>
               Export the first 1000 rows of every table as
-              <a :href="`/${schema}/api/json/_data`">json</a>.
+              <a :href="`${schemaRoot}/api/json/_data`">json</a>.
             </p>
 
             <div v-if="visibleTables?.length" :key="tablesHash">
@@ -96,9 +98,9 @@
               <ul>
                 <li v-for="table in visibleTables" :key="table.id">
                   {{ table.label }}:
-                  <a :href="`/${schema}/api/csv/` + table.id">csv</a> /
-                  <a :href="`/${schema}/api/excel/` + table.id">excel</a> /
-                  <a :href="`/${schema}/api/json/` + table.id">json</a>
+                  <a :href="`${schemaRoot}/api/csv/` + table.id">csv</a> /
+                  <a :href="`${schemaRoot}/api/excel/` + table.id">excel</a> /
+                  <a :href="`${schemaRoot}/api/json/` + table.id">json</a>
                 </li>
               </ul>
             </div>
@@ -124,6 +126,7 @@ import {
   Molgenis,
   Spinner,
   Task,
+  withBasePath,
 } from "molgenis-components";
 import { request } from "graphql-request";
 
@@ -154,6 +157,9 @@ export default {
     };
   },
   computed: {
+    schemaRoot() {
+      return withBasePath(`/${this.schema}`);
+    },
     canUpload() {
       return (
         this.session?.roles?.includes("Editor") ||
@@ -213,7 +219,7 @@ export default {
         const reader = new FileReader();
         reader.readAsText(this.file);
         reader.onload = () => {
-          const url = `/${this.schema}/api/${type}?async=true`;
+          const url = `${this.schemaRoot}/api/${type}?async=true`;
           const options = {
             method: "POST",
             body: reader.result,
@@ -253,8 +259,7 @@ export default {
         let formData = new FormData();
         formData.append("file", this.file);
         let url =
-          "/" +
-          this.schema +
+          this.schemaRoot +
           "/api/" +
           (type === "xlsx" ? "excel" : "zip") +
           "?async=true";

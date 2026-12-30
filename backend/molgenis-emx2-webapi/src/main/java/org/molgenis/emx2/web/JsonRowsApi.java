@@ -114,7 +114,9 @@ public final class JsonRowsApi {
       rows = rows.subList(0, pageSize);
       Map<String, List<String>> parameters = new LinkedHashMap<>(ctx.queryParamMap());
       parameters.put(OFFSET, List.of(String.valueOf(offset + pageSize)));
-      ctx.header(LINK, nextLink(tablePath(table.getSchema().getName(), id), parameters));
+      ctx.header(
+          LINK,
+          nextLink(ctx.contextPath() + tablePath(table.getSchema().getName(), id), parameters));
     }
 
     respond(ctx, rows);
@@ -187,7 +189,8 @@ public final class JsonRowsApi {
             .addHeader(
                 LINK,
                 nextLink(
-                    tablePath(schema.getName(), id), Map.of(OFFSET, List.of("" + DEFAULT_PAGE))));
+                    ctx.contextPath() + tablePath(schema.getName(), id),
+                    Map.of(OFFSET, List.of("" + DEFAULT_PAGE))));
       }
       body.put(id, rows);
     }

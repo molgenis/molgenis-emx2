@@ -16,6 +16,7 @@
 import { ref, onMounted } from "vue";
 import gql from "graphql-tag";
 import { request } from "graphql-request";
+import { withBasePath } from "metadata-utils";
 
 let manifest = ref({});
 
@@ -29,7 +30,7 @@ async function getManifest() {
       }
     }
   `;
-  const result = await request("/api/graphql", query);
+  const result = await request(withBasePath("/api/graphql"), query);
   return result._manifest;
 }
 

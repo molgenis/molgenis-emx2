@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import gql from "graphql-tag";
 import { request } from "graphql-request";
+import { withBasePath } from "metadata-utils";
 
 import { ref } from "vue";
 import {
@@ -63,7 +64,7 @@ async function getSession() {
     }
   `;
   const response: ISessionResponse = await request(
-    "/api/graphql",
+    withBasePath("/api/graphql"),
     query,
     {},
     { credentials: "include" }

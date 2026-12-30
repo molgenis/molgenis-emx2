@@ -1,6 +1,7 @@
 import { useHead, useState } from "#app";
 import type { ProcessData } from "../../../metadata-utils/src/generic";
 import { downloadBlob } from "../../../tailwind-components/app/utils/downloadBlob";
+import { withBasePath } from "../../../metadata-utils/src/basePath";
 import { isSuccess } from "./processUtils";
 
 // Structure: routeSchema -> routeShaclSet -> ProcessData
@@ -31,7 +32,9 @@ export async function runShacl(
   processData.error = undefined;
   processData.status = "RUNNING";
 
-  const res = await fetch(`/${schema}/api/rdf?validate=${shaclSet}`);
+  const res = await fetch(
+    withBasePath(`/${schema}/api/rdf?validate=${shaclSet}`)
+  );
   processData.output = await res.text();
 
   if (res.status !== 200) {

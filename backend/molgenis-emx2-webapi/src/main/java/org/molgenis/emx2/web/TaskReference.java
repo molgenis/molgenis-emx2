@@ -12,13 +12,15 @@ public class TaskReference {
 
   private String id;
   private String schemaName;
+  private final String contextPath;
 
-  public TaskReference(String id) {
+  public TaskReference(String id, String contextPath) {
     this.id = id;
+    this.contextPath = contextPath;
   }
 
-  public TaskReference(String id, Schema schema) {
-    this(id);
+  public TaskReference(String id, Schema schema, String contextPath) {
+    this(id, contextPath);
     this.schemaName = schema.getName();
   }
 
@@ -28,9 +30,9 @@ public class TaskReference {
 
   public String getUrl() {
     if (schemaName != null) {
-      return "/" + schemaName + "/api/tasks/" + id;
+      return contextPath + "/" + schemaName + "/api/tasks/" + id;
     } else {
-      return "/api/tasks/" + id;
+      return contextPath + "/api/tasks/" + id;
     }
   }
 

@@ -1,4 +1,6 @@
 import * as _ from "lodash";
+//@ts-ignore
+import { getBasePath } from "molgenis-components";
 import { defineStore } from "pinia";
 import { computed, ref, toRaw, watch } from "vue";
 import useErrorHandler from "../composables/errorHandler";
@@ -381,7 +383,7 @@ export const useCheckoutStore = defineStore("checkoutStore", () => {
     const humanReadable = getHumanReadableString() + createHistoryJournal();
 
     const resources = getResourcesToSend();
-    const url = window.location.origin;
+    const url = window.location.origin + getBasePath();
     const payload: Record<string, any> = { url, humanReadable, resources };
     if (nToken.value) {
       payload.nToken = nToken.value;

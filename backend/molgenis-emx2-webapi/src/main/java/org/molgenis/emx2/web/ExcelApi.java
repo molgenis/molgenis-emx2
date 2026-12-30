@@ -64,7 +64,7 @@ public final class ExcelApi {
       Task task = new ImportExcelTask(tempFile.toPath(), schema, false);
       String parentTaskId = ctx.queryParam("parentJob");
       String taskId = TaskApi.submit(task, parentTaskId);
-      ctx.json(new TaskReference(taskId, schema));
+      ctx.json(new TaskReference(taskId, schema, ctx.contextPath()));
     } else {
       MolgenisIO.importFromExcelFile(tempFile.toPath(), schema, false);
       ctx.status(200);

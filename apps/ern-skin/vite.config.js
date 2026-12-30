@@ -16,7 +16,7 @@ export default defineConfig(({ command }) => {
       },
     },
     plugins: [vue()],
-    base: ["dev", "serve"].includes(command) ? "/" : "apps/ern-skin/",
+    base: ["dev", "serve"].includes(command) ? "/" : "./",
     server: {
       proxy: devProxy,
     },

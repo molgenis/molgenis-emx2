@@ -4,6 +4,7 @@ import zipfile
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urljoin
 
 import numpy as np
 import pandas as pd
@@ -488,7 +489,7 @@ class StagingMigrator(Client):
                 f"Migration failed with error {response_status}:\n{str(response.text)}"
             )
         else:
-            response_url = f"{self.url}{response.json().get('url')}"
+            response_url = urljoin(self.url, response.json().get("url"))
             upload_status = self.session.get(response_url).json().get("status")
             while upload_status == "RUNNING":
                 time.sleep(2)

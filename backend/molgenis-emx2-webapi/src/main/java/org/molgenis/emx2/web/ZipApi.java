@@ -98,7 +98,7 @@ public final class ZipApi {
         if (ctx.queryParam("async") != null) {
           String parentTaskId = ctx.queryParam("parentJob");
           String id = TaskApi.submit(task, parentTaskId);
-          ctx.json(new TaskReference(id, schema));
+          ctx.json(new TaskReference(id, schema, ctx.contextPath()));
           return;
         } else {
           MolgenisIO.fromZipFile(tempFile.toPath(), schema, false);

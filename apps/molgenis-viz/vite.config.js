@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 // basic build conf for both library and app
 const conf = {
   plugins: [vue()],
-  base: "apps/molgenis-viz/",
+  base: "./",
   resolve: {
     alias: {
       vue: "vue/dist/vue.runtime.esm-bundler.js",

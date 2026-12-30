@@ -34,6 +34,7 @@
     "graphql-request": "^6.1.0",
     "graphql-tag": "2.12.6",
     "heroicons": "^2.0.18",
+    "metadata-utils": "workspace:*",
     "molgenis-components": "workspace:*",
     "vue": "3.5.22"
   },

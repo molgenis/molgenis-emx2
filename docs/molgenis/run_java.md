@@ -35,13 +35,75 @@ Optionally, you can change defaults using either java properties or using env va
 * `MOLGENIS_POSTGRES_PASS`
 * `MOLGENIS_HTTP_PORT`
 * `MOLGENIS_ADMIN_PW`
-* `MOLGENIS_SERVICE_URL` // must be a valid URL with scheme and host, used to reference back to the service in generated links, e.g. in emails, and to recognise requests from the pages of the server itself. Recommended when the server runs behind a reverse proxy, see [Troubleshooting](dev_troubleshooting.md#uploads-and-other-changes-fail-with-cross-site-request-rejected-origin-does-not-match-this-server)
+* `MOLGENIS_SERVICE_URL` // must be a valid URL with scheme and host, used to reference back to the service in generated links, e.g. in emails, and to recognise requests from the pages of the server itself. A path in this URL makes MOLGENIS run under that path, see [Run under a path](#run-under-a-path). Recommended when the server runs behind a reverse proxy, see [Troubleshooting](dev_troubleshooting.md#uploads-and-other-changes-fail-with-cross-site-request-rejected-origin-does-not-match-this-server)
 
 For example:
 
 ```console
 java -DMOLGENIS_POSTGRES_URI=jdbc:postgresql:mydatabase -DMOLGENIS_HTTP_PORT=9090 -jar molgenis-emx2-<version>-all.jar
 ```
+
+# Run under a path
+
+By default, MOLGENIS uses the whole host name. To share a host with other applications, add a path to
+`MOLGENIS_SERVICE_URL`:
+
+```console
+java -DMOLGENIS_SERVICE_URL=https://example.org/molgenis -jar molgenis-emx2-<version>-all.jar
+```
+
+All pages and APIs are now under `/molgenis`, for example `https://example.org/molgenis/apps/central/`. A request
+outside the path gets a 404, so change the URLs in health checks and monitoring too.
+
+* The path can have more than one part, such as `/a/b`. Each part can hold letters, digits, `.`, `_` and `-`.
+  MOLGENIS does not start with any other path.
+* Do not add a query (`?`) or a fragment (`#`) to the URL.
+* The host name cannot hold an underscore. MOLGENIS ignores such a URL, runs without a path and writes a warning to
+  the log.
+* The server-rendered catalogue and our Helm chart do not support a path.
+
+## Configure the reverse proxy
+
+The proxy must send the full path to MOLGENIS: a request for `https://example.org/molgenis/apps/central/` goes to
+`http://localhost:8080/molgenis/apps/central/`. For nginx:
+
+```nginx
+location /molgenis/ {
+    proxy_pass http://localhost:8080;
+    proxy_set_header Host $host;
+    proxy_http_version 1.1;
+    proxy_read_timeout 600s;
+    client_max_body_size 0;
+}
+```
+
+Do not put a `/` or a path after the port in `proxy_pass`. With `proxy_pass http://localhost:8080/;`, nginx removes
+`/molgenis` from the request and every page gives a 404.
+
+For Apache, with `mod_proxy` and `mod_proxy_http`, use the same path on both sides:
+
+```apache
+ProxyPreserveHost On
+ProxyTimeout 600
+ProxyPass "/molgenis" "http://localhost:8080/molgenis"
+```
+
+## Before you move an existing site under a path
+
+* **Does `MOLGENIS_SERVICE_URL` already hold a path?** Older versions ignored that path. After the upgrade, the site moves
+  under it.
+* **Does your proxy already remove the path?** If `MOLGENIS_SERVICE_URL` holds a path and the proxy strips it, the site
+  stops working after the upgrade. Send the full path, or take the path out of `MOLGENIS_SERVICE_URL`.
+* **Sign-in.** Every URL in `MOLGENIS_OIDC_CALLBACK_URL` must include the path, see
+  [Sign-in using Open ID Connect](use_permissions.md#sign-in-using-open-id-connect-oidc).
+* **Stored links.** Links that start with `/` still point to the root of the host. Edit them in the menu, in
+  `LANDING_PAGE`, in the logo setting and in the text of your pages. See
+  [Links under a path](use_database_settings.md#links-under-a-path).
+* **RDF.** Identifiers in RDF output hold the URL of the site, so they change too.
+* **Scripts and clients.** Add the path to the server URL. The `url` in the answer to an upload or a script run, and
+  the `url` of a file column, start with the path. Put only the scheme and host in front of them, not the path again.
+* **Security.** Browsers treat all applications on one host name as one site. Put MOLGENIS only beside applications that
+  you trust as much as MOLGENIS itself.
 
 # Metrics
 

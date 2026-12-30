@@ -149,6 +149,8 @@ location / {
 }
 ```
 
+To share the host name with other applications, see [Run under a path](run_java.md#run-under-a-path).
+
 > Note: the above is still not secure. To secure the communication using https and nginx you should put an [ssl](https://www.thesslstore.com/knowledgebase/ssl-install/nginx-ssl-installation/) config 
 
 

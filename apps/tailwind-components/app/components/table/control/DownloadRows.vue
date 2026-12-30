@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { withBasePath } from "../../../../../metadata-utils/src/basePath";
 import ModalContentContainer from "../../ModalContentContainer.vue";
 import Field from "../../Field.vue";
 import Button from "../../Button.vue";
@@ -69,9 +70,11 @@ const href = computed(() => {
   if (isColumnFilterActive.value && applyColumnSelectionToDownload.value) {
     appendColumnsParam(queryParams);
   }
-  return `/${props.schemaId}/api/${selectedType.value}/${props.tableId}${
-    queryParams.size > 0 ? "?" : ""
-  }${queryParams.toString()}`;
+  return withBasePath(
+    `/${props.schemaId}/api/${selectedType.value}/${props.tableId}${
+      queryParams.size > 0 ? "?" : ""
+    }${queryParams.toString()}`
+  );
 });
 
 const isCopied = ref(false);

@@ -41,3 +41,5 @@ export {
   isMultiValuedType,
   isValueType,
 } from "./fieldHelpers";
+
+export { withBasePath } from "./basePath";

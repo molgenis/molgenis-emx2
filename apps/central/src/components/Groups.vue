@@ -69,7 +69,9 @@
               </div>
             </td>
             <td>
-              <a :href="'/' + schema.id + '/index'">{{ schema.label }}</a>
+              <a :href="withBasePath('/' + schema.id + '/index')">{{
+                schema.label
+              }}</a>
             </td>
             <td>
               {{ schema.description }}
@@ -114,6 +116,7 @@ import {
   InputSearch,
   MessageError,
   ButtonOutline,
+  withBasePath,
 } from "molgenis-components";
 import LastUpdateField from "./LastUpdateField.vue";
 
@@ -173,6 +176,7 @@ export default {
     this.getSchemaList();
   },
   methods: {
+    withBasePath,
     openCreateSchema() {
       this.showCreateSchema = true;
     },

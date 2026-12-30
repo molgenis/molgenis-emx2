@@ -742,6 +742,9 @@ importers:
       heroicons:
         specifier: ^2.0.18
         version: 2.2.0
+      metadata-utils:
+        specifier: workspace:*
+        version: link:../metadata-utils
       molgenis-components:
         specifier: workspace:*
         version: link:../molgenis-components

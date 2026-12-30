@@ -1,4 +1,5 @@
 import { $fetch, FetchError } from "ofetch";
+import { withBasePath } from "../../../metadata-utils/src/basePath";
 import { errorToMessage } from "../../../tailwind-components/app/utils/errorToMessage";
 import type { TablePermission } from "../../../tailwind-components/types/types";
 import type {
@@ -14,7 +15,7 @@ import type {
 } from "../interfaces/interfaces";
 
 const GRAPHQL = "/graphql";
-const API_GRAPHQL = "/api/graphql";
+const apiGraphqlUrl = () => withBasePath("/api/graphql");
 
 export const MIN_PASSWORD_LENGTH = 8;
 
@@ -31,7 +32,7 @@ export const SYSTEM_ROLE_NAMES = [
 ] as const;
 
 export async function deleteUser(user: User) {
-  return $fetch(API_GRAPHQL, {
+  return $fetch(apiGraphqlUrl(), {
     method: "post",
     body: {
       query: `mutation{removeUser(email: "${user.email}"){status,message}}`,
@@ -43,19 +44,22 @@ export async function deleteUser(user: User) {
 }
 
 export async function updateUser(user: UpdateUser) {
-  const response = await $fetch<MutationResponse<"updateUser">>(API_GRAPHQL, {
-    method: "post",
-    body: {
-      query: `mutation updateUser($updateUser:InputUpdateUser) {updateUser(updateUser:$updateUser){status, message}}`,
-      variables: { updateUser: user },
-    },
-  });
+  const response = await $fetch<MutationResponse<"updateUser">>(
+    apiGraphqlUrl(),
+    {
+      method: "post",
+      body: {
+        query: `mutation updateUser($updateUser:InputUpdateUser) {updateUser(updateUser:$updateUser){status, message}}`,
+        variables: { updateUser: user },
+      },
+    }
+  );
   assertMutationSucceeded(response.data?.updateUser, "Error saving user");
 }
 
 export async function createUser(email: string, password: string) {
   const response = await $fetch<MutationResponse<"changePassword">>(
-    API_GRAPHQL,
+    apiGraphqlUrl(),
     {
       method: "post",
       body: {
@@ -96,7 +100,7 @@ export async function getSchemaRoleNames(schemaId: string): Promise<string[]> {
 }
 
 export async function getSchemas() {
-  return $fetch<{ data: { _schemas: SchemaInfo[] } }>(API_GRAPHQL, {
+  return $fetch<{ data: { _schemas: SchemaInfo[] } }>(apiGraphqlUrl(), {
     method: "post",
     body: {
       query: "{_schemas{id,label}}",
@@ -125,7 +129,7 @@ export async function getUsers(): Promise<{
       } 
     } 
   }`;
-  return $fetch<AdminResponse>(API_GRAPHQL, {
+  return $fetch<AdminResponse>(apiGraphqlUrl(), {
     method: "post",
     body: {
       query,
@@ -216,7 +220,7 @@ export async function loadCustomRoles(): Promise<{
       }
     }
   }`;
-  return $fetch<AdminResponse>(API_GRAPHQL, {
+  return $fetch<AdminResponse>(apiGraphqlUrl(), {
     method: "post",
     body: {
       query,
@@ -234,7 +238,7 @@ export async function loadCustomRoles(): Promise<{
 export async function deleteCustomRoles(customRoles: CustomRole[]) {
   if (!customRoles.length) return;
 
-  return $fetch(API_GRAPHQL, {
+  return $fetch(apiGraphqlUrl(), {
     method: "post",
     body: {
       query: `mutation dropRoles($roles:[DropRoleInput]){drop(roles:$roles){status,message}}`,
@@ -313,7 +317,7 @@ function changeCustomRole(
 }
 
 function schemaGraphqlUrl(schemaId: string) {
-  return `/${encodeURIComponent(schemaId)}${GRAPHQL}`;
+  return withBasePath(`/${encodeURIComponent(schemaId)}${GRAPHQL}`);
 }
 
 export function mapBackendCustomRolesToFrontEnd(

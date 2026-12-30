@@ -12,7 +12,7 @@
     >
       <span class="navbar-toggler-icon"></span>
     </button>
-    <a v-if="logo" class="navbar-brand" href="/">
+    <a v-if="logo" class="navbar-brand" :href="siteRoot">
       <img :src="logo" alt="brand-logo" height="30" />
     </a>
     <div
@@ -63,6 +63,11 @@
 </template>
 
 <script>
+import {
+  fillInBasePath,
+  getSchemaSegment,
+  withBasePath,
+} from "../../../../metadata-utils/src/basePath";
 import ButtonDropdown from "../forms/ButtonDropdown.vue";
 
 /** You can use the slot to put a component in the right of menu, e.g. an 'Account' component */
@@ -74,6 +79,7 @@ export default {
     /** the navbar items in format {name:'name', href:'href',role:[], submenu:[]}.
      * If href is null then you will return to baseURL.
      * Href is prefixed with 'baseURL' unless startwith 'http' or '/'.
+     * '{basePath}' in href is replaced by the path that EMX2 is served from.
      * If role then menu items are filtered based on session.roles.
      * Submenu is optional
      */
@@ -86,9 +92,9 @@ export default {
     baseURL: {
       type: String,
       default: () => {
-        let path = window.location.pathname.split("/")[1];
+        let path = getSchemaSegment(window.location.pathname);
         //add trailing slash if path; when in root we return only /
-        return "/" + (path ? path + "/" : "");
+        return withBasePath("/" + (path ? path + "/" : ""));
       },
     },
   },
@@ -98,6 +104,9 @@ export default {
     };
   },
   computed: {
+    siteRoot() {
+      return withBasePath("/");
+    },
     permittedItems() {
       return this.items.filter(this.permitted);
     },
@@ -123,7 +132,8 @@ export default {
     },
   },
   methods: {
-    addBaseUrl(href) {
+    addBaseUrl(link) {
+      const href = link && fillInBasePath(link);
       // fully qualified URLs or relative URL navigation supported (although we should deprecate the '../' option
       if (
         href &&
@@ -181,7 +191,7 @@ export default {
         {label:'Home',href:'', active:true},
         {label:'My search',href:'http://google.com'},
         {label:'My movies',href:'http://youtube.com'},
-        {label: 'Admin', href: '/apps/central/#/admin', role: 'Admin'}
+        {label: 'Admin', href: '../central/#/admin', role: 'Admin'}
      ]">Something in the slot
     </MolgenisMenu>
     Example with submenu

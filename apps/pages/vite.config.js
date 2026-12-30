@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import monacoEditorPlugin from 'vite-plugin-monaco-editor';
 
-export default defineConfig((command) => {
+export default defineConfig(({ command }) => {
   return {
   plugins: [
     vue(),
@@ -10,7 +10,7 @@ export default defineConfig((command) => {
         languages: ["editorWorkerService", "html", "css", "typescript"],
     }),
   ],
-  base: command === "serve" ? "/" :"apps/pages/",
+  base: command === "serve" ? "/" :"./",
   server: {
     proxy: require("../dev-proxy.config"),
   },

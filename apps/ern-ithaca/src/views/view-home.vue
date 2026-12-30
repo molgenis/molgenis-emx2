@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // @ts-ignore
 import { Page, PageHeader, PageSection, LinkCard } from "molgenis-viz";
+import { withBasePath } from "metadata-utils";
 import {
   PlusIcon,
   FingerPrintIcon,
@@ -40,7 +41,7 @@ import {
       </h2>
       <div class="quick-links-container ithaca-quick-links">
         <LinkCard>
-          <a href="/apps/ui/ILIAD/Subject">Register patient</a>
+          <a :href="withBasePath('/apps/ui/ILIAD/Subject')">Register patient</a>
         </LinkCard>
         <LinkCard>
           <router-link :to="{ name: 'documents' }">Documents</router-link>

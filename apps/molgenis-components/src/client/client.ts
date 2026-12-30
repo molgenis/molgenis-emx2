@@ -14,6 +14,7 @@ import type { IClient, INewClient } from "./IClient";
 import type { IQueryMetaData } from "../../../metadata-utils/src/IQueryMetaData";
 import { getColumnIds } from "./queryBuilder";
 import { toFormData } from "../../../metadata-utils/src/toFormData";
+import { withBasePath } from "../../../metadata-utils/src/basePath";
 
 // application wide cache for schema meta data
 const schemaCache = new Map<string, Promise<ISchemaMetaData>>();
@@ -264,7 +265,7 @@ const metadataQuery = `{
 }`;
 
 const graphqlURL = (schemaId?: string) => {
-  return schemaId ? "/" + schemaId + "/graphql" : "graphql";
+  return schemaId ? withBasePath("/" + schemaId + "/graphql") : "graphql";
 };
 
 const insertDataRow = (rowData: IRow, tableId: string, schemaId: string) => {

@@ -8,6 +8,7 @@ import org.molgenis.emx2.datamodels.DataModels;
 import org.molgenis.emx2.datamodels.PatientRegistryDemoLoader;
 import org.molgenis.emx2.io.SchemaLoaderSettings;
 import org.molgenis.emx2.sql.SqlDatabase;
+import org.molgenis.emx2.utils.BasePath;
 import org.molgenis.emx2.utils.EnvironmentProperty;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.molgenis.emx2.web.MolgenisWebservice;
@@ -79,6 +80,9 @@ public class RunMolgenisEmx2 {
             + "="
             + port
             + " (change either via java properties or via ENV variables)");
+
+    // a path outside the allowed set must stop the start before the database is touched
+    BasePath.get();
 
     // setup database
     Database database = new SqlDatabase(true);

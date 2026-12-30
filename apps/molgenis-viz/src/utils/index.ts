@@ -1,4 +1,5 @@
 import { request } from "graphql-request";
+import { withBasePath } from "metadata-utils";
 import { emxTypes } from "../utils/defaults";
 import schema from "../gql/schema";
 
@@ -86,7 +87,7 @@ export function setChartType(xType: string, yType: string): string[] | null {
  */
 export function setGraphQlEndpoint(schema: string) {
   if (schema) {
-    return `/${schema}/api/graphql`;
+    return withBasePath(`/${schema}/api/graphql`);
   }
   return "../api/graphql";
 }
