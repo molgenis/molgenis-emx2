@@ -12,6 +12,7 @@ import static org.molgenis.emx2.ColumnType.EMAIL;
 import static org.molgenis.emx2.ColumnType.EMAIL_ARRAY;
 import static org.molgenis.emx2.ColumnType.ENUM;
 import static org.molgenis.emx2.ColumnType.ENUM_ARRAY;
+import static org.molgenis.emx2.ColumnType.FILE;
 import static org.molgenis.emx2.ColumnType.HYPERLINK;
 import static org.molgenis.emx2.ColumnType.HYPERLINK_ARRAY;
 import static org.molgenis.emx2.ColumnType.INT;
@@ -698,27 +699,24 @@ class SqlCubeQueryTest {
     }
   }
 
-  private static void assertCubeAndGroupBy(boolean allowed, String user, SelectColumn column) {
-    String form = user + " " + column.getColumn();
-    String groupBy = rowsOrGroupsAs(user, ops -> ops.groupBy("Things").select(s("count"), column));
-    assertEquals(allowed, !groupBy.startsWith(REFUSED), form + ": " + groupBy);
+  private static void assertCube(boolean allowed, String user, SelectColumn column) {
     String cube = jsonAs(user, OPS, "Things", q -> q.select(s(COUNT), column));
-    assertEquals(allowed, !cube.startsWith(REFUSED), form + ": " + cube);
+    assertEquals(allowed, !cube.startsWith(REFUSED), user + " " + column.getColumn() + ": " + cube);
   }
 
   @Test
-  void atCount_aCubeAndGroupByGroupByAnOntologyColumn_andNotByAColumnOfALinkedTable() {
-    assertCubeAndGroupBy(true, COUNTER, s("term", s(NAME)));
-    assertCubeAndGroupBy(true, COUNTER, s("terms", s(NAME)));
-    assertCubeAndGroupBy(false, COUNTER, s("friend", s("code")));
+  void atCount_aCubeGroupsByAnOntologyColumn_andNotByAColumnOfALinkedTable() {
+    assertCube(true, COUNTER, s("term", s(NAME)));
+    assertCube(true, COUNTER, s("terms", s(NAME)));
+    assertCube(false, COUNTER, s("friend", s("code")));
   }
 
   @Test
-  void atViewer_aCubeAndGroupByGroupByEveryKindOfColumn() {
-    assertCubeAndGroupBy(true, VIEWER_USER, s("term", s(NAME)));
-    assertCubeAndGroupBy(true, VIEWER_USER, s("terms", s(NAME)));
-    assertCubeAndGroupBy(true, VIEWER_USER, s("a"));
-    assertCubeAndGroupBy(true, VIEWER_USER, s("friend", s("code")));
+  void atViewer_aCubeGroupsByEveryKindOfColumn() {
+    assertCube(true, VIEWER_USER, s("term", s(NAME)));
+    assertCube(true, VIEWER_USER, s("terms", s(NAME)));
+    assertCube(true, VIEWER_USER, s("a"));
+    assertCube(true, VIEWER_USER, s("friend", s("code")));
   }
 
   @Test
@@ -731,7 +729,6 @@ class SqlCubeQueryTest {
           jsonAs(VIEWER_USER, OPS, "Things", q -> q.select(s(COUNT), s(aggregate, s("weight"))))
               .startsWith(REFUSED));
     }
-    assertCubeAndGroupBy(true, VIEWER_USER, s("_sum", s("weight")));
   }
 
   @Test
@@ -741,7 +738,7 @@ class SqlCubeQueryTest {
           jsonAs(COUNT_THINGS_USER, OPS, "Things", q -> q.select(s("friend", s(aggregate))));
       assertFalse(json.startsWith(REFUSED), json);
     }
-    assertCubeAndGroupBy(false, COUNT_THINGS_USER, s("friend", s("code")));
+    assertCube(false, COUNT_THINGS_USER, s("friend", s("code")));
     SelectColumn anEnum = s("friend", s("region"));
     assertEquals(
         jsonAs(VIEWER_USER, OPS, "Things", q -> q.select(s(COUNT), anEnum)),
@@ -884,6 +881,28 @@ class SqlCubeQueryTest {
                     .select(s("patient", s("age")))
                     .retrieveJSON());
     assertTrue(exception.getMessage().contains("cannot be a dimension"));
+  }
+
+  @Test
+  void aFileOfALinkedRow_cannotBeADimension() {
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_file");
+    schema.create(table("Docs", column(ID).setPkey(), column("scan").setType(FILE)));
+    schema.create(
+        table("Visits", column(ID).setPkey(), column("doc").setType(REF).setRefTable("Docs")));
+    Query cube = schema.cube("Visits").select(s(COUNT), s("doc", s("scan")));
+
+    MolgenisException refused = assertThrows(MolgenisException.class, cube::retrieveJSON);
+    assertTrue(refused.getMessage().contains("cannot be a dimension"), refused.getMessage());
+  }
+
+  @Test
+  void aTableWithoutAKey_hasNoCube() {
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME + "_noKey");
+    schema.create(table("Notes", column("text")));
+    Query cube = schema.cube("Notes").select(s(COUNT));
+
+    MolgenisException refused = assertThrows(MolgenisException.class, cube::retrieveJSON);
+    assertTrue(refused.getMessage().contains("needs a primary key"), refused.getMessage());
   }
 
   private static String cubeJsonAs(String user, SelectColumn... columns) {

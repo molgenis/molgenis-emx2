@@ -766,11 +766,6 @@ public class SqlTable implements Table {
   }
 
   @Override
-  public Query groupBy(SelectColumn columns) {
-    return groupBy().select(columns);
-  }
-
-  @Override
   public Query cube(SelectColumn columns) {
     return cube().select(columns);
   }
@@ -896,12 +891,6 @@ public class SqlTable implements Table {
   public Query agg() {
     return new SqlQuery(
         (SqlSchemaMetadata) this.getMetadata().getSchema(), this.getName() + "_agg");
-  }
-
-  @Override
-  public Query groupBy() {
-    return new SqlQuery(
-        (SqlSchemaMetadata) this.getMetadata().getSchema(), this.getName() + "_groupBy");
   }
 
   @Override

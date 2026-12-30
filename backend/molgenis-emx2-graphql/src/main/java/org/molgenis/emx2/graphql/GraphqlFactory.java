@@ -105,9 +105,6 @@ public final class GraphqlFactory {
         if (tableField.hasAggregatePermission(table)) {
           queryBuilder.field(tableField.tableAggField(table));
         }
-        if (tableField.hasGroupByPermission(table)) {
-          queryBuilder.field(tableField.tableGroupByField(table));
-        }
         if (cubeField.hasCube(table)) {
           queryBuilder.field(cubeField.tableCubeField(table));
         }

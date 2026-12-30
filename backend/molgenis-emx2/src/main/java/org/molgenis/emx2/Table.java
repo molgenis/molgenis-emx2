@@ -39,8 +39,6 @@ public interface Table {
 
   Query agg(SelectColumn columns);
 
-  Query groupBy(SelectColumn columns);
-
   Query cube(SelectColumn columns);
 
   Query where(Filter... filters);
@@ -50,8 +48,6 @@ public interface Table {
   Query query();
 
   Query agg();
-
-  Query groupBy();
 
   Query cube();
 

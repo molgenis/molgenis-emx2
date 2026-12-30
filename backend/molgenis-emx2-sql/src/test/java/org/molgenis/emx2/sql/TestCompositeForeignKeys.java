@@ -243,38 +243,34 @@ public class TestCompositeForeignKeys {
             .retrieveJSON();
     assertFalse(result.contains("Kwik"));
 
-    // test group by ref
+    // test cube per ref
     // Kwik = Katrien
     // Kwek, Kwak = Donald
     // Mickey = Kwik
     ObjectMapper mapper = new ObjectMapper();
     Map<String, List<Map<String, Object>>> map =
         mapper.readValue(
-            p.groupBy()
-                .select(s("count"), s("uncle", s("firstName"), s("lastName")))
-                .retrieveJSON(),
+            p.cube().select(s("_count"), s("uncle", s("firstName"), s("lastName"))).retrieveJSON(),
             Map.class);
-    assertEquals(3, map.get("Person_groupBy").get(0).get("count"));
+    assertEquals(3, map.get("Person_cube").get(0).get("_count"));
     assertEquals(
         "Donald",
-        ((Map<String, String>) map.get("Person_groupBy").get(0).get("uncle")).get("firstName"));
-    assertEquals(1, map.get("Person_groupBy").get(1).get("count"));
+        ((Map<String, String>) map.get("Person_cube").get(0).get("uncle")).get("firstName"));
+    assertEquals(1, map.get("Person_cube").get(1).get("_count"));
     assertEquals(
         "Kwik",
-        ((Map<String, String>) map.get("Person_groupBy").get(1).get("uncle")).get("firstName"));
+        ((Map<String, String>) map.get("Person_cube").get(1).get("uncle")).get("firstName"));
 
-    // test group by refback
+    // test cube per refback
     map =
         mapper.readValue(
-            p.groupBy()
-                .select(s("count"), s("nephew", s("firstName"), s("lastName")))
-                .retrieveJSON(),
+            p.cube().select(s("_count"), s("nephew", s("firstName"), s("lastName"))).retrieveJSON(),
             Map.class);
-    assertEquals(3, map.get("Person_groupBy").get(4).get("count"));
-    assertEquals(1, map.get("Person_groupBy").get(0).get("count"));
+    assertEquals(3, map.get("Person_cube").get(4).get("_count"));
+    assertEquals(1, map.get("Person_cube").get(0).get("_count"));
     assertEquals(
         "Kwak",
-        ((Map<String, String>) map.get("Person_groupBy").get(0).get("nephew")).get("firstName"));
+        ((Map<String, String>) map.get("Person_cube").get(0).get("nephew")).get("firstName"));
   }
 
   @Test
@@ -438,38 +434,36 @@ public class TestCompositeForeignKeys {
         .orderBy("uncles")
         .retrieveJSON();
 
-    // test group by ref_array
+    // test cube per ref_array
     // kwik = Micky, Donald
     // Kwok = Donald
     // so mickey has 1 newphew, and donald 2
     ObjectMapper mapper = new ObjectMapper();
     Map<String, List<Map<String, Object>>> map =
         mapper.readValue(
-            p.groupBy()
-                .select(s("count"), s("uncles", s("firstName"), s("lastName")))
-                .retrieveJSON(),
+            p.cube().select(s("_count"), s("uncles", s("firstName"), s("lastName"))).retrieveJSON(),
             Map.class);
-    assertEquals(1, map.get("Person_groupBy").get(0).get("count"));
+    assertEquals(1, map.get("Person_cube").get(0).get("_count"));
     assertEquals(
         "Donald",
-        ((Map<String, String>) map.get("Person_groupBy").get(0).get("uncles")).get("firstName"));
-    assertEquals(1, map.get("Person_groupBy").get(1).get("count"));
+        ((Map<String, String>) map.get("Person_cube").get(0).get("uncles")).get("firstName"));
+    assertEquals(1, map.get("Person_cube").get(1).get("_count"));
     assertEquals(
         "Mickey",
-        ((Map<String, String>) map.get("Person_groupBy").get(1).get("uncles")).get("firstName"));
+        ((Map<String, String>) map.get("Person_cube").get(1).get("uncles")).get("firstName"));
 
     // and kwik = 2 uncles, and kwok = 1 uncles
     map =
         mapper.readValue(
-            p.groupBy()
-                .select(s("count"), s("cousins", s("firstName"), s("lastName")))
+            p.cube()
+                .select(s("_count"), s("cousins", s("firstName"), s("lastName")))
                 .retrieveJSON(),
             Map.class);
-    assertEquals(2, map.get("Person_groupBy").get(0).get("count"));
+    assertEquals(2, map.get("Person_cube").get(0).get("_count"));
     assertEquals(
         "Kwik",
-        ((Map<String, String>) map.get("Person_groupBy").get(0).get("cousins")).get("firstName"));
-    assertEquals(1, map.get("Person_groupBy").get(1).get("count"));
+        ((Map<String, String>) map.get("Person_cube").get(0).get("cousins")).get("firstName"));
+    assertEquals(1, map.get("Person_cube").get(1).get("_count"));
   }
 
   @Test
@@ -511,17 +505,17 @@ public class TestCompositeForeignKeys {
             .setStringArray("tags", "fun"));
 
     ObjectMapper mapper = new ObjectMapper();
-    String result = schema.groupBy("Event").select(s("count"), s("tags", s("name"))).retrieveJSON();
+    String result = schema.cube("Event").select(s("_count"), s("tags", s("name"))).retrieveJSON();
 
     Map<String, List<Map<String, Object>>> map = mapper.readValue(result, Map.class);
-    List<Map<String, Object>> rows = map.get("Event_groupBy");
+    List<Map<String, Object>> rows = map.get("Event_cube");
 
     assertEquals(3, rows.size());
-    assertEquals(2, rows.get(0).get("count"));
+    assertEquals(2, rows.get(0).get("_count"));
     assertEquals("fun", ((Map<String, String>) rows.get(0).get("tags")).get("name"));
-    assertEquals(1, rows.get(1).get("count"));
+    assertEquals(1, rows.get(1).get("_count"));
     assertEquals("indoor", ((Map<String, String>) rows.get(1).get("tags")).get("name"));
-    assertEquals(1, rows.get(2).get("count"));
+    assertEquals(1, rows.get(2).get("_count"));
     assertEquals("outdoor", ((Map<String, String>) rows.get(2).get("tags")).get("name"));
 
     schema.create(
@@ -560,20 +554,20 @@ public class TestCompositeForeignKeys {
 
     String result2 =
         schema
-            .groupBy("Event2")
-            .select(s("count"), s("creators", s("resource", s("name")), s("agentId")))
+            .cube("Event2")
+            .select(s("_count"), s("creators", s("resource", s("name")), s("agentId")))
             .retrieveJSON();
 
     Map<String, List<Map<String, Object>>> map2 = mapper.readValue(result2, Map.class);
-    List<Map<String, Object>> rows2 = map2.get("Event2_groupBy");
+    List<Map<String, Object>> rows2 = map2.get("Event2_cube");
 
     assertEquals(3, rows2.size());
-    assertEquals(2, rows2.get(0).get("count"));
-    assertEquals("alice", ((Map<String, String>) rows2.get(0).get("creators")).get("agentId"));
-    assertEquals(1, rows2.get(1).get("count"));
-    assertEquals("bob", ((Map<String, String>) rows2.get(1).get("creators")).get("agentId"));
-    assertEquals(1, rows2.get(2).get("count"));
-    assertEquals("carol", ((Map<String, String>) rows2.get(2).get("creators")).get("agentId"));
+    assertEquals(1, rows2.get(0).get("_count"));
+    assertEquals("carol", ((Map<String, String>) rows2.get(0).get("creators")).get("agentId"));
+    assertEquals(2, rows2.get(1).get("_count"));
+    assertEquals("alice", ((Map<String, String>) rows2.get(1).get("creators")).get("agentId"));
+    assertEquals(1, rows2.get(2).get("_count"));
+    assertEquals("bob", ((Map<String, String>) rows2.get(2).get("creators")).get("agentId"));
 
     schema.create(
         table(
@@ -617,19 +611,19 @@ public class TestCompositeForeignKeys {
 
     String result3 =
         schema
-            .groupBy("Event3")
-            .select(s("count"), s("orgs", s("resource", s("name")), s("orgId")))
+            .cube("Event3")
+            .select(s("_count"), s("orgs", s("resource", s("name")), s("orgId")))
             .retrieveJSON();
 
     Map<String, List<Map<String, Object>>> map3 = mapper.readValue(result3, Map.class);
-    List<Map<String, Object>> rows3 = map3.get("Event3_groupBy");
+    List<Map<String, Object>> rows3 = map3.get("Event3_cube");
 
     assertEquals(3, rows3.size());
-    assertEquals(2, rows3.get(0).get("count"));
-    assertEquals("orgA", ((Map<String, String>) rows3.get(0).get("orgs")).get("orgId"));
-    assertEquals(1, rows3.get(1).get("count"));
-    assertEquals("orgB", ((Map<String, String>) rows3.get(1).get("orgs")).get("orgId"));
-    assertEquals(1, rows3.get(2).get("count"));
-    assertEquals("orgC", ((Map<String, String>) rows3.get(2).get("orgs")).get("orgId"));
+    assertEquals(1, rows3.get(0).get("_count"));
+    assertEquals("orgC", ((Map<String, String>) rows3.get(0).get("orgs")).get("orgId"));
+    assertEquals(2, rows3.get(1).get("_count"));
+    assertEquals("orgA", ((Map<String, String>) rows3.get(1).get("orgs")).get("orgId"));
+    assertEquals(1, rows3.get(2).get("_count"));
+    assertEquals("orgB", ((Map<String, String>) rows3.get(2).get("orgs")).get("orgId"));
   }
 }

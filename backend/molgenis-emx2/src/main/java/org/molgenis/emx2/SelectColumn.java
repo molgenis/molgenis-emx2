@@ -147,10 +147,6 @@ public class SelectColumn {
     return children.containsKey(name);
   }
 
-  public SelectColumn getSubselect(String name) {
-    return children.get(name);
-  }
-
   public Collection<SelectColumn> getSubselect() {
     return children.values();
   }

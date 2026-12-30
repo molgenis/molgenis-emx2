@@ -28,8 +28,8 @@ Finally there is one role that carries no permission on data at all:
 Roles inherit from each other in this order: **member** < **exists** < **range** < **aggregator** <
 **count** < **viewer** < **editor** < **manager** < **owner**. Each role can do everything the roles
 before it can. For every table the [GraphQL API](dev_graphql.md#table-query-and-mutation-functions)
-offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate query
-(`Pet_groupBy`) and a [cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`). Which of these you can use depends on your role:
+offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a
+[cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`). Which of these you can use depends on your role:
 
 | Query | Member | Exists | Range | Aggregator | Count | Viewer and up |
 |-------|--------|--------|-------|------------|-------|---------------|
@@ -38,17 +38,13 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`), a grouped aggregate 
 | `Pet_agg { exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `Pet_agg { count }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_agg { min, max, avg, sum }` | – | – | – | – | – | ✓ |
-| `Pet_groupBy { count }` | – | – | – | – | exact | exact |
-| `Pet_groupBy { sum }` | – | – | – | – | - | ✓ |
-| Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
-| Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
 | `Pet_cube { _exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `Pet_cube { _count, _range }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_cube { _min, _max, _avg, _sum }` | – | – | – | – | – | ✓ |
 | Group a cube by an enum, a boolean or a column with `groupBreaks`: `Order_cube { _exists, complete }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Group a cube by a text, key or label of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
 | Group a cube by any other column, such as a number without `groupBreaks`, or a date per year | – | – | – | – | – | ✓ |
-| `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` and `search` arguments on `Pet_agg` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by an enum or boolean column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `filter` on `Pet_cube` by the key of a link | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
 | `filter` on `Pet_cube` with `in_bin`, with ends at the `groupBreaks` of the column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -111,7 +107,7 @@ Notes:
   * A query for rows needs **viewer** on the linked table.
   * A cube needs at least **exists** on it. With a role from **exists** to **count**, it takes a filter on its enums, booleans and the bins of `groupBreaks`. Any other column, its key
     and a text search need **viewer** there. `_is_null`, such as "has an order", needs only the role from **exists** up.
-  * `_agg` and `_groupBy` need at least **exists** on the linked table.
+  * `_agg` needs at least **exists** on the linked table.
 * A filter that your role does not allow returns an error. Beacon skips a schema that refuses the filter.
 * With **range** or **aggregator** you see counts rounded up to tens, but zero stays 0. With a filter that selects one row, a
   count of 0 or 10 tells whether that row matches, and so does `_exists`. Do not give a role from **exists** to **count** on

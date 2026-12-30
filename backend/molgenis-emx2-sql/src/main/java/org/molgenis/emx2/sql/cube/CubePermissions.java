@@ -183,7 +183,7 @@ public final class CubePermissions {
     return link.getReferences().stream().anyMatch(part -> part.getColumnName().equals(name));
   }
 
-  /** For _agg and _groupBy: a filter through a link needs any role on the linked table. */
+  /** For _agg: a filter through a link needs any role on the linked table. */
   public static void checkAggregateFilterPermitted(TableMetadata table, @Nullable Filter filter) {
     for (LinkFilter part : filtersThroughLinks(table, filter)) {
       checkUsePermitted(part.link().getRefTable());

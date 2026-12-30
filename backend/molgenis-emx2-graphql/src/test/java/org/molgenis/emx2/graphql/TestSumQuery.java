@@ -1,6 +1,5 @@
 package org.molgenis.emx2.graphql;
 
-import static graphql.Assert.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.ColumnType.*;
@@ -10,8 +9,13 @@ import static org.molgenis.emx2.TableMetadata.table;
 import static org.molgenis.emx2.sql.SqlQuery.SUM_FIELD;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import graphql.ExecutionResult;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
@@ -19,9 +23,6 @@ import org.molgenis.emx2.json.JsonUtil;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 public class TestSumQuery {
-
-  public static final String TAG = "Tag";
-  public static final String COLORS = "colors";
 
   private static final String TEST_SUM_QUERY = "TestSumQuery";
   static Database database;
@@ -54,132 +55,61 @@ public class TestSumQuery {
                 column("N").setType(INT),
                 column(TYPE).setType(REF).setRefTable(TYPE).setPkey(),
                 column(TYPE_ARRAY).setType(REF_ARRAY).setRefTable(TYPE),
-                column(GENDER).setType(REF).setRefTable(GENDER).setPkey(),
-                column(COLORS).setType(STRING_ARRAY),
-                column(TAG).setType(STRING)));
+                column(GENDER).setType(REF).setRefTable(GENDER).setPkey()));
 
     samplesTable.insert(
-        row(
-            N,
-            23,
-            TYPE,
-            "Type a",
-            GENDER,
-            "M",
-            TYPE_ARRAY,
-            List.of("Type a", "Type b"),
-            COLORS,
-            "green,red",
-            TAG,
-            "a"),
-        row(
-            N,
-            5,
-            TYPE,
-            "Type a",
-            GENDER,
-            "F",
-            TYPE_ARRAY,
-            List.of("Type a"),
-            COLORS,
-            "green",
-            TAG,
-            "a"),
-        row(
-            N,
-            2,
-            TYPE,
-            "Type b",
-            GENDER,
-            "M",
-            TYPE_ARRAY,
-            List.of("Type b"),
-            COLORS,
-            "red",
-            TAG,
-            "b"),
-        row(
-            N,
-            9,
-            TYPE,
-            "Type b",
-            GENDER,
-            "F",
-            TYPE_ARRAY,
-            List.of("Type a", "Type b"),
-            COLORS,
-            "red",
-            TAG,
-            "b"));
+        row(N, 23, TYPE, "Type a", GENDER, "M", TYPE_ARRAY, List.of("Type a", "Type b")),
+        row(N, 5, TYPE, "Type a", GENDER, "F", TYPE_ARRAY, List.of("Type a")),
+        row(N, 2, TYPE, "Type b", GENDER, "M", TYPE_ARRAY, List.of("Type b")),
+        row(N, 9, TYPE, "Type b", GENDER, "F", TYPE_ARRAY, List.of("Type a", "Type b")));
   }
 
   @Test
-  public void testSumQueryGroupByRef() {
-    Table table = schema.getTable(SAMPLES);
-    Query query1 = table.groupBy();
-    query1.select(s(SUM_FIELD, s(N)), s(TYPE, s(NAME)));
-    final String json = query1.retrieveJSON();
-    assertTrue(json.contains("n\": 28")); // for Type A
-    assertTrue(json.contains("11")); // for Type B
+  public void testSumPerRef() throws JsonProcessingException {
+    assertEquals(Map.of("Type a", 28, "Type b", 11), sumPerValue(s(TYPE, s(NAME)), "/type/name"));
   }
 
   @Test
-  public void testSumQueryGroupByRefArray() {
-    Table table = schema.getTable(SAMPLES);
-    Query query1 = table.groupBy();
-    query1.select(s(SUM_FIELD, s(N)), s(TYPE_ARRAY, s(NAME)));
-    final String json = query1.retrieveJSON();
-    // note, should return identifier not name of column as key!
-    assertTrue(json.contains("n\": 37")); // for Type A
-    assertTrue(json.contains("34")); // for Type B
-  }
-
-  @Test
-  public void testSumQueryGroupByString() {
-    Table table = schema.getTable(SAMPLES);
-    Query query1 = table.groupBy();
-    query1.select(s(SUM_FIELD, s(N)), s(TAG));
-    final String json = query1.retrieveJSON();
+  public void testSumPerRefArray() throws JsonProcessingException {
     assertEquals(
-        "{\"Samples_groupBy\": [{\"tag\": \"a\", \"_sum\": {\"n\": 28}}, {\"tag\": \"b\", \"_sum\": {\"n\": 11}}]}",
-        json);
+        Map.of("Type a", 37, "Type b", 34), sumPerValue(s(TYPE_ARRAY, s(NAME)), "/typeArray/name"));
+  }
 
-    // todo, we need a permission test to ensure this cannot be done unless you have view permssion
-    // on the table
+  private static Map<String, Integer> sumPerValue(SelectColumn dimension, String name)
+      throws JsonProcessingException {
+    Map<String, Integer> sums = new HashMap<>();
+    new ObjectMapper()
+        .readTree(sumPer(dimension))
+        .get("Samples_cube")
+        .forEach(group -> sums.put(group.at(name).asText(), group.at("/_sum/n").asInt()));
+    return sums;
   }
 
   @Test
-  public void testSumQueryGroupByStringArray() {
-    Table table = schema.getTable(SAMPLES);
-    Query query1 = table.groupBy();
-    query1.select(s(SUM_FIELD, s(N)), s(COLORS));
-    final String json = query1.retrieveJSON();
+  public void testSumPerCombinationOfRefArrayAndRef() throws JsonProcessingException {
+    JsonNode groups =
+        new ObjectMapper()
+            .readTree(sumPer(s(TYPE_ARRAY, s(NAME)), s(TYPE, s(NAME))))
+            .get("Samples_cube");
+    Map<String, Integer> sums = new HashMap<>();
+    groups.forEach(
+        group ->
+            sums.put(
+                group.at("/typeArray/name").asText() + "," + group.at("/type/name").asText(),
+                group.at("/_sum/n").asInt()));
     assertEquals(
-        "{\"Samples_groupBy\": [{\"_sum\": {\"n\": 28}, \"colors\": \"green\"}, {\"_sum\": {\"n\": 34}, \"colors\": \"red\"}]}",
-        json);
-
-    // todo, we need a permission test to ensure this cannot be done unless you have view permssion
-    // on the table
+        Map.of("Type a,Type a", 28, "Type a,Type b", 9, "Type b,Type a", 23, "Type b,Type b", 11),
+        sums);
   }
 
   @Test
-  public void testCombination() throws JsonProcessingException {
-    Table table = schema.getTable(SAMPLES);
-    Query query1 = table.groupBy();
-    query1.select(s(SUM_FIELD, s(N)), s(TYPE_ARRAY, s(NAME)), s(TYPE, s(NAME)));
-    String json = query1.retrieveJSON();
-    assertTrue(json.contains("n\": 28")); // for Type b, Type b
-    assertTrue(json.contains("11")); // for Type b, Type b
-    assertTrue(json.contains("23")); // for Type a, Type b
-    assertTrue(json.contains("9")); // for Type b, Type a
-
-    // test that the graphql also works
+  public void testCountAndSumPerGroupInGraphql() throws JsonProcessingException {
     GraphqlExecutor graphql = new GraphqlExecutor(schema);
     ExecutionResult result =
         graphql.executeWithoutSession(
             """
-            {Samples_groupBy {
-              count
+            {Samples_cube {
+              _count
               _sum {
                 n
               }
@@ -188,31 +118,29 @@ public class TestSumQuery {
               }
             }}
             """);
-    json = JsonUtil.getWriter().writeValueAsString(result.toSpecification().get("data"));
+    JsonNode groups =
+        new ObjectMapper()
+            .readTree(JsonUtil.getWriter().writeValueAsString(result.toSpecification().get("data")))
+            .get("Samples_cube");
     assertEquals(
-"""
-{
-  "Samples_groupBy" : [
-    {
-      "count" : 2,
-      "_sum" : {
-        "n" : 14
-      },
-      "gender" : {
-        "name" : "F"
-      }
-    },
-    {
-      "count" : 2,
-      "_sum" : {
-        "n" : 25
-      },
-      "gender" : {
-        "name" : "M"
-      }
-    }
-  ]
-}""",
-        json);
+        new ObjectMapper()
+            .readTree(
+                """
+                [
+                  {"_count": 2, "_sum": {"n": 14}, "gender": {"name": "F"}},
+                  {"_count": 2, "_sum": {"n": 25}, "gender": {"name": "M"}}
+                ]
+                """),
+        groups);
+  }
+
+  private static String sumPer(SelectColumn... dimensions) {
+    List<SelectColumn> columns = new ArrayList<>(List.of(s(SUM_FIELD, s(N))));
+    columns.addAll(List.of(dimensions));
+    return schema
+        .getTable(SAMPLES)
+        .cube()
+        .select(columns.toArray(SelectColumn[]::new))
+        .retrieveJSON();
   }
 }

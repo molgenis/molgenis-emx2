@@ -32,8 +32,6 @@ public interface Schema {
 
   Query agg(String tableName);
 
-  Query groupBy(String tableName);
-
   Query cube(String tableName);
 
   Query query(String field, SelectColumn... selection);

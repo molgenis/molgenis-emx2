@@ -825,7 +825,10 @@ class TestGraphqlCube {
   @Test
   void aText_isNoFieldOfTheBaseTable_andALabelOfALinkedRow() throws IOException {
     assertFalse(dimensionFields(dimsGraphql, "Countries_cube").contains(NAME));
-    assertCubeAndGroupByAgree(AUTHORS, "age");
+    JsonNode ages = execute(dimsGraphql, "{Authors_cube{_count age}}").get(AUTHORS_CUBE);
+    Map<String, Integer> counts = new HashMap<>();
+    ages.forEach(group -> counts.put(group.path("age").asText(), group.get(COUNT).asInt()));
+    assertEquals(Map.of("40", 1, "50", 1, "", 1), counts);
     JsonNode labelled =
         execute(dimsGraphql, "{Authors_cube{_count country{name}}}").get(AUTHORS_CUBE);
     assertEquals(3, labelled.size());
@@ -869,23 +872,6 @@ class TestGraphqlCube {
     for (JsonNode group : groups) {
       assertEquals(1, group.get(COUNT).asInt());
     }
-  }
-
-  private static void assertCubeAndGroupByAgree(String table, String column) throws IOException {
-    JsonNode answer =
-        execute(
-            dimsGraphql,
-            "{%1$s_cube{_count %2$s} %1$s_groupBy{count %2$s}}".formatted(table, column));
-    Map<String, Integer> cube = new HashMap<>();
-    answer
-        .get(table + "_cube")
-        .forEach(group -> cube.put(group.path(column).asText(), group.get(COUNT).asInt()));
-    Map<String, Integer> groupBy = new HashMap<>();
-    answer
-        .get(table + "_groupBy")
-        .forEach(group -> groupBy.put(group.path(column).asText(), group.get("count").asInt()));
-    assertTrue(cube.size() > 1, cube.toString());
-    assertEquals(groupBy, cube);
   }
 
   @Test
@@ -1622,33 +1608,27 @@ class TestGraphqlCube {
   }
 
   @Test
-  void countAndViewerRoles_getTheDimensionsOfGroupBy_andCountGroupsACubeByAnEnumToo()
-      throws IOException {
+  void countAndViewerRoles_getTheirDimensions_andCountGroupsByAnEnumToo() throws IOException {
     for (String user : List.of(USER_COUNT, USER_VIEWER)) {
       boolean viewer = USER_VIEWER.equals(user);
       asUser(
           user,
           graphql -> {
-            assertCubeAndGroupBy(graphql, true, "diagnosis{name}");
+            assertDimension(graphql, true, "diagnosis{name}");
             assertEquals(
                 4, execute(graphql, "{Animals_cube{_count kind}}").get(ANIMALS_CUBE).size());
-            if (!viewer) {
-              assertRefused(graphql, "{Animals_groupBy{count kind}}");
-            }
-            assertCubeAndGroupBy(graphql, viewer, "visits{reason}");
+            assertDimension(graphql, viewer, "visits{reason}");
           });
     }
   }
 
-  private static void assertCubeAndGroupBy(
-      GraphqlExecutor graphql, boolean allowed, String dimension) throws IOException {
-    String groupBy = "{Animals_groupBy{count " + dimension + "}}";
+  private static void assertDimension(GraphqlExecutor graphql, boolean allowed, String dimension)
+      throws IOException {
     String cube = "{Animals_cube{_count " + dimension + "}}";
     if (allowed) {
-      assertFalse(execute(graphql, groupBy).get("Animals_groupBy").isEmpty(), groupBy);
       assertFalse(execute(graphql, cube).get(ANIMALS_CUBE).isEmpty(), cube);
     } else {
-      assertRefused(graphql, groupBy, cube);
+      assertRefused(graphql, cube);
     }
   }
 
@@ -1696,7 +1676,7 @@ class TestGraphqlCube {
             assertEquals(
                 total.at("/Animals_agg/" + function), total.at("/Animals_cube/0/_" + function));
           }
-          assertCubeAndGroupBy(graphql, true, "weight");
+          assertDimension(graphql, true, "weight");
           assertFalse(fieldNames(graphql, ANIMALS_CUBE).contains("nickname"));
         });
   }
@@ -2435,12 +2415,7 @@ class TestGraphqlCube {
 
   @Test
   void anOntologyColumnThatPointsAtADataTable_needsViewerForItsLabels() throws IOException {
-    asOnto(
-        graphql ->
-            assertRefused(
-                graphql,
-                "{Things_cube{_count plains{name}}}",
-                "{Things_groupBy{count plains{name}}}"));
+    asOnto(graphql -> assertRefused(graphql, "{Things_cube{_count plains{name}}}"));
   }
 
   @Test

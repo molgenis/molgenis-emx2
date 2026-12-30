@@ -162,11 +162,6 @@ public class SqlSchema implements Schema {
   }
 
   @Override
-  public Query groupBy(String tableName) {
-    return getTable(tableName).groupBy();
-  }
-
-  @Override
   public Query cube(String tableName) {
     return getTable(tableName).cube();
   }

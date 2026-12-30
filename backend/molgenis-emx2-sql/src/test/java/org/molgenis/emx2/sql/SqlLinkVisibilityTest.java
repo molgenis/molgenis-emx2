@@ -214,9 +214,18 @@ class SqlLinkVisibilityTest {
             role, schema -> schema.query("Variants_agg", s(aggregate, s(stored))).retrieveJSON());
       }
     }
-    assertRefused(
-        role,
-        schema -> schema.query("Reports_groupBy", s("count"), s("finding.person")).retrieveJSON());
+    MolgenisException refused =
+        assertThrows(
+            MolgenisException.class,
+            () ->
+                as(
+                    role,
+                    schema ->
+                        schema
+                            .cube(REPORTS)
+                            .select(s("_count"), s(FINDING, s(PERSON, s(ID))))
+                            .retrieveJSON()));
+    assertTrue(refused.getMessage().contains("on table 'People'"), refused.getMessage());
     assertRefused(role, schema -> schema.query(REPORTS, s("finding.person_agg")).retrieveJSON());
     SelectColumn searchText = s(TEXT_SEARCH_COLUMN_NAME + "_agg");
     assertRefused(role, schema -> schema.query(VARIANTS, searchText).retrieveJSON());

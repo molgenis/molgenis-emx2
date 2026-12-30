@@ -670,30 +670,26 @@ Finally, for each table there are the following functions:
 
 - query (has the name of the table)
 - `<table>_agg` - aggregate companion query: `count` / `exists` over the (optionally filtered) table
-- `<table>_groupBy` - grouped `count` and numeric aggregates (`sum`, …) per column or referenced table
 - `<table>_cube` - distinct counts per group, also through linked tables, see [cube](#cube-count-rows-per-group)
 - insert - to add rows
 - update - to update rows
 - save - to insert or if exist update rows
 - delete - to remove rows
 
-The aggregate companions are detailed under [query example](#query-example) below.
+The aggregate queries are detailed under [query example](#query-example) below.
 
 ### query example
 
 A query can be performed by referring to a table name.
 
-For every table, two aggregate companions are also available:
-
-- `<table>_agg` — exposes the `count` and `exists` fields over the (optionally filtered) table.
-- `<table>_groupBy` — returns `count` and numeric aggregates (`sum`, …) grouped by one or more
-  columns or referenced tables.
+For every table there is also an aggregate companion, `<table>_agg`. It gives the `count` and `exists` fields over the
+(optionally filtered) table. To count rows per group, use a [cube](#cube-count-rows-per-group).
 
 What each aggregate returns can be obfuscated depending on the user's permission level (see
 [what each role can query in GraphQL](use_permissions.md#what-each-role-can-query-in-graphql)); e.g.
 lower tiers receive bucketed counts instead of exact values.
 
-A simple query combining a row selection, `_agg` and `_groupBy`:
+A simple query combining a row selection and `_agg`:
 
 ```graphql
 {
@@ -709,11 +705,6 @@ A simple query combining a row selection, `_agg` and `_groupBy`:
   Pet_agg {
     count
     exists
-  }
-  Pet_groupBy {
-    sum{weight},
-    count,
-    tags{name}
   }
 }
 ```
@@ -774,7 +765,7 @@ In this case, `not_equals` compares against the primary key (`name` for Pet).
 
 > **Beta.** The form of the query and of the answer will change in a later release. You will then have to change the queries of an app that uses `<table>_cube`.
 
-`<table>_cube` counts the rows of one table per group, live from the data. You can group by values in the linked tables, also behind lists of links, and each row counts once per group. Use it to count people when the groups sit in their records, samples or visits. `<table>_groupBy` counts joined rows, so a patient with two tumour samples counts twice there, and once in a cube.
+`<table>_cube` counts the rows of one table per group, live from the data. You can group by values in the linked tables, also behind lists of links, and each row counts once per group. Use it to count people when the groups sit in their records, samples or visits.
 
 Terms:
 
@@ -835,7 +826,7 @@ The tumour samples of P1 and P2 have a mutation in the gene TP53.
 - P4 has no samples and lands in the group `samples: null`. GraphQL leaves null fields out of the response, so that group arrives without the `samples` key. A patient with a sample that has no type is another group: `samples: { type: null }`.
 - A cube without dimensions returns one group: the total.
 
-In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")` return a `Query`, as `agg` and `groupBy` do.
+In Java, `table.cube()`, `table.cube(SelectColumn)` and `schema.cube("Patients")` return a `Query`, as `agg` does.
 
 #### What can be a dimension
 
