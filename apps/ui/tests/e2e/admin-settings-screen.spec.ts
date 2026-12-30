@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { request as apiRequest, expect, test } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
 import { addPasswordToUser, gql, RUN_ID, signinAdmin } from "./e2eUtils";
-import { clickRowMenuAction } from "./testUtils/testUtils";
+import { clickRowMenuAction, signout } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -181,7 +181,7 @@ test("anonymous is sent to login", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("signed-in user without admin rights is sent to login", async ({
+test("signed-in user without admin rights is told the page is not available", async ({
   page,
 }) => {
   await gql(
@@ -190,5 +190,30 @@ test("signed-in user without admin rights is sent to login", async ({
     `mutation { signin(email: "${SETTINGS_USER}", password: "${SETTINGS_USER}") { status } }`
   );
   await page.goto(`${route}admin/settings`);
-  await expect(page).toHaveURL(/\/login/);
+  await expect(
+    page.getByText("The requested page is not available.")
+  ).toBeVisible();
+  await expect(page).not.toHaveURL(/\/login/);
+});
+
+test("admin page is replaced by a message after signing out", async ({
+  page,
+}) => {
+  await signinAdmin(page.request, route);
+  await page.goto(`${route}admin/settings`);
+  await expect(
+    page.getByRole("heading", { name: "Settings management" })
+  ).toBeVisible();
+
+  await signout(page);
+  await expect(
+    page.getByText("The requested page is not available.")
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Settings management" })
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("button", { name: "Signin" })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/admin/);
 });

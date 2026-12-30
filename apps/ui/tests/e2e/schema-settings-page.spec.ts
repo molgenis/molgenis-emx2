@@ -9,7 +9,7 @@ import {
   RUN_ID,
   signinAdmin,
 } from "./e2eUtils";
-import { clickRowMenuAction } from "./testUtils/testUtils";
+import { clickRowMenuAction, signout } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -111,10 +111,54 @@ test("manager lands on the settings after signing in", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("editor is sent to login", async ({ page }) => {
+async function expectNotAuthorized(page: Page) {
+  await expect(
+    page.getByText("The requested page is not available.")
+  ).toBeVisible();
+  await expect(
+    page.getByText("Schema doesn't exist or you may not be authorized.")
+  ).toBeVisible();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+test("editor is told the settings are not available", async ({ page }) => {
   await signin(page, EDITOR);
   await page.goto(`${route}${SCHEMA_PATH}/settings`);
-  await expect(page).toHaveURL(/\/login/);
+  await expectNotAuthorized(page);
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/settings/);
+});
+
+test("editor who signs in to open the settings does not get the login again", async ({
+  page,
+}) => {
+  await page.goto(`${route}${SCHEMA_PATH}/settings`);
+  await page.getByRole("textbox", { name: "Username" }).fill(EDITOR);
+  await page.getByRole("textbox", { name: "Password" }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(
+    page.getByText("Schema doesn't exist or you may not be authorized.")
+  ).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Password" })).toHaveCount(0);
+});
+
+test("members are replaced by a message after signing out", async ({
+  page,
+}) => {
+  await signin(page, MANAGER);
+  await page.goto(`${route}${SCHEMA_PATH}/settings/members`);
+  await expect(row(page, EDITOR)).toBeVisible();
+
+  await signout(page);
+  await expect(
+    page.getByText("The requested page is not available.")
+  ).toBeVisible();
+  await expect(page.getByText(EDITOR)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("button", { name: "Signin" })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/settings/);
 });
 
 function row(page: Page, text: string) {
@@ -249,6 +293,6 @@ for (const section of ["members", "advancedSettings"]) {
   test(`editor cannot open ${section} directly`, async ({ page }) => {
     await signin(page, EDITOR);
     await page.goto(`${route}${SCHEMA_PATH}/settings/${section}`);
-    await expect(page).toHaveURL(/\/login/);
+    await expectNotAuthorized(page);
   });
 }

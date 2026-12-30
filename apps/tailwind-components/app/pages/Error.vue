@@ -44,6 +44,8 @@ const props = defineProps<{ error: NuxtError }>();
 const errorText = computed(() => {
   const status = props.error?.status;
   switch (status) {
+    case 403:
+      return "The requested page is not available.";
     case 404:
       return "The requested page could not be found.";
     case 500:

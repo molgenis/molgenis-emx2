@@ -2,6 +2,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "#app/composables/router";
 import { useSchemaPermissions } from "../composables/useSchemaPermissions";
 import { useSession } from "../composables/useSession";
+import { isSignedInSession } from "../utils/session";
 import { useLogo, type LogoUrls } from "../composables/useLogo";
 import { useLayoutHead } from "./useLayoutHead";
 import { useLayoutMenu } from "./useLayoutMenu";
@@ -25,9 +26,7 @@ export async function useLayoutState() {
 
   useLayoutHead(route);
 
-  const isSignedIn = computed(
-    () => !!session.value?.email && session.value?.email !== "anonymous"
-  );
+  const isSignedIn = computed(() => isSignedInSession(session.value));
   const { menuItems, userMenuItems, mobileMenuItems } = await useLayoutMenu(
     schema,
     isAdmin,

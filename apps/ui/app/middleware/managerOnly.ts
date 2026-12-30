@@ -1,10 +1,14 @@
-import { defineNuxtRouteMiddleware, navigateTo } from "#app";
+import { abortNavigation, defineNuxtRouteMiddleware, navigateTo } from "#app";
 import { FetchError } from "ofetch";
 import {
   canManageSchema,
   fetchSchemaPermissions,
 } from "../../../tailwind-components/app/utils/schemaPermissions";
 import { assertString } from "../../../tailwind-components/app/utils/typeUtils";
+import {
+  createPageUnavailableError,
+  hasActiveSession,
+} from "../util/pageAccess";
 
 /**
  * Permissions are fetched instead of taken from `useSchemaPermissions`, because its
@@ -15,7 +19,13 @@ export default defineNuxtRouteMiddleware(async (to) => {
   assertString(schema, "schema route parameter");
 
   if (!(await hasManagerAccess(schema))) {
-    return navigateTo("/login");
+    return (await hasActiveSession())
+      ? abortNavigation(
+          createPageUnavailableError(
+            "Schema doesn't exist or you may not be authorized."
+          )
+        )
+      : navigateTo("/login");
   }
 });
 
