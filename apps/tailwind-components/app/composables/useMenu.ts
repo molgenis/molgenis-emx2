@@ -1,6 +1,7 @@
 import { assertMenu } from "../utils/typeUtils";
 import type { Menu } from "../../types/types";
 import { useSchemaSettings } from "./useSchemaSettings";
+import { useSettingsDocument } from "./useSettingsDocument";
 import { useRoute } from "#app";
 import { ref, watch } from "vue";
 
@@ -31,23 +32,46 @@ export function parseMobileMenuItems(menuSetting: unknown): Menu {
   try {
     const menu = JSON.parse(menuSetting);
     assertMenu(menu);
-    const hasSubmenu = menu.some((item) => (item.submenu?.length ?? 0) > 0);
-    return menu.length <= MAX_MOBILE_MENU_ITEMS && !hasSubmenu ? menu : [];
+    return toMobileMenu(menu);
   } catch {
     return [];
   }
 }
 
-async function fetchMenus(): Promise<{ menu: Menu; mobileMenu: Menu }> {
+function toMobileMenu(menu: Menu): Menu {
+  const hasSubmenu = menu.some((item) => (item.submenu?.length ?? 0) > 0);
+  return menu.length <= MAX_MOBILE_MENU_ITEMS && !hasSubmenu ? menu : [];
+}
+
+// the settings document leaves out blank values, such as the location of a submenu parent
+function fromDocument(value: unknown): Menu | undefined {
+  if (!Array.isArray(value) || value.length === 0) {
+    return undefined;
+  }
+  return value.map((item) => ({
+    ...item,
+    location: item.location ?? "",
+    submenu: fromDocument(item.submenu),
+  }));
+}
+
+async function fetchMenus(
+  schema: string
+): Promise<{ menu: Menu; mobileMenu: Menu }> {
+  const document = await useSettingsDocument(schema);
+  const documentMenu = fromDocument(document.menu);
+  const documentMobileMenu = fromDocument(document.mobileMenu);
   const schemaSettings = await useSchemaSettings(
     new Set([MENU_SETTING_KEY, MOBILE_MENU_SETTING_KEY])
   );
   const menuSetting = schemaSettings?.value?.[MENU_SETTING_KEY];
   return {
-    menu: typeof menuSetting === "string" ? parseMenuItems(menuSetting) : [],
-    mobileMenu: parseMobileMenuItems(
-      schemaSettings?.value?.[MOBILE_MENU_SETTING_KEY]
-    ),
+    menu:
+      documentMenu ??
+      (typeof menuSetting === "string" ? parseMenuItems(menuSetting) : []),
+    mobileMenu: documentMobileMenu
+      ? toMobileMenu(documentMobileMenu)
+      : parseMobileMenuItems(schemaSettings?.value?.[MOBILE_MENU_SETTING_KEY]),
   };
 }
 
@@ -60,7 +84,7 @@ export const useMenu = async () => {
     () => route.params.schema,
     async (newSchema) => {
       if (newSchema) {
-        const menus = await fetchMenus();
+        const menus = await fetchMenus(String(newSchema));
         menu.value = menus.menu;
         mobileMenu.value = menus.mobileMenu;
       } else {

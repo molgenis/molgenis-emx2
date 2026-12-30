@@ -2,6 +2,7 @@ import { useState } from "#app/composables/state";
 import type { RouteLocationNormalizedGeneric } from "vue-router";
 import { useSettings } from "./useSettings";
 import { useSchemaSettings } from "./useSchemaSettings";
+import { useSettingsDocument } from "./useSettingsDocument";
 
 const UI_THEME = "UI_THEME";
 const SCHEMA_UI_THEME = "SCHEMA_UI_THEME";
@@ -35,6 +36,11 @@ async function fetchSchemaTheme(
 ): Promise<string> {
   const cache = useUiThemeCache();
   if (!Object.prototype.hasOwnProperty.call(cache.value, schema)) {
+    const { theme } = await useSettingsDocument(schema);
+    if (typeof theme === "string" && theme) {
+      cache.value[schema] = theme;
+      return theme;
+    }
     try {
       const settings = await useSchemaSettings(
         new Set([SCHEMA_UI_THEME]),

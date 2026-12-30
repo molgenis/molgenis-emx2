@@ -1,5 +1,6 @@
 import { useSettings } from "./useSettings";
 import { useSchemaSettings } from "./useSchemaSettings";
+import { useSettingsDocument } from "./useSettingsDocument";
 import type { Settings } from "../../types/types";
 
 const LOGO_URL_SETTING = "logoURL";
@@ -31,6 +32,12 @@ function toLogoUrls(settings?: Settings): LogoUrls | undefined {
  */
 export async function useLogo(schema?: string | string[]): Promise<LogoUrls> {
   if (schema) {
+    const { logo, logoDark } = await useSettingsDocument(String(schema));
+    if (typeof logo === "string" && logo) {
+      const dark = typeof logoDark === "string" ? logoDark : undefined;
+      return { light: logo, dark };
+    }
+
     const schemaSettings = await useSchemaSettings(new Set(LOGO_SETTINGS));
     const schemaLogo = toLogoUrls(schemaSettings?.value);
     if (schemaLogo) {

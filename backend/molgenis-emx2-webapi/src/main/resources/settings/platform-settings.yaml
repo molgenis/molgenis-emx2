@@ -1,0 +1,55 @@
+tables:
+  - name: Settings
+    columns:
+      - heading: look
+        label: Look
+      - name: theme
+        label: Theme
+        description: Colours and fonts of the pages of this database. Leave empty to use the theme of the server.
+        type: enum
+        values: [light, dark, molgenis, umcg, aumc, hdsu, uncan-connect]
+      - name: logo
+        label: Logo
+        description: Web address of the logo in the header. Leave empty to use the logo of the server.
+        type: hyperlink
+      - name: logo dark
+        label: Logo for the dark theme
+        description: Web address of the logo that replaces Logo when the dark theme is on. Works only when Logo is set too.
+        type: hyperlink
+      - heading: navigation
+        label: Navigation
+      - name: menu
+        label: Menu
+        description: Links in the header, in this order. Leave empty to use the standard menu.
+        type: parts
+        refTable: Menu items
+      - name: mobile menu
+        label: Mobile menu
+        description: Shortcuts in a second row on small screens. The row shows only with 3 items or fewer, and without submenus.
+        type: parts
+        refTable: Menu items
+  - name: Menu items
+    columns:
+      - name: label
+        label: Label
+        description: Text of the link.
+        required: true
+      - name: location
+        label: Location
+        description: Where the link goes. Leave empty for an item that only opens a submenu.
+      - name: link type
+        label: Link type
+        description: >-
+          spaLink is a page in this app, such as /pet%20store/Pet.
+          internalPageLink is another page on this server, without the first slash, such as pet%20store/docs.
+          externalLink is a full web address. Empty means spaLink.
+        type: enum
+        values: [internalPageLink, spaLink, externalLink]
+      - name: role
+        label: Role
+        description: Shows the item only to users with this role.
+      - name: submenu
+        label: Submenu
+        description: Links that open under this item.
+        type: parts
+        refTable: Menu items

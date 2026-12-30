@@ -225,6 +225,7 @@ const byType = computed<Record<ColumnType, Case>>(() => {
     ENUM_ARRAY: { data: grow(["research", "clinical", "rare"]) },
     HEADING: { data: "Contact details" },
     SECTION: { data: "Clinical" },
+    PARTS: { data: null },
   };
 });
 
