@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { definePageMeta } from "#imports";
 import { computed, ref } from "vue";
 import type {
   ITableMetaData,
@@ -28,10 +27,6 @@ import { paginateRows, sortRows } from "../../util/adminUtils";
  *
  * Make buttons double click safe
  */
-
-definePageMeta({
-  middleware: "admin-only",
-});
 
 const USER_SCHEMA_ID = "users";
 const SYSTEM_USERS = ["anonymous", "admin", "user"];

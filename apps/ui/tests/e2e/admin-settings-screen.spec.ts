@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { request as apiRequest, expect, test } from "@playwright/test";
 import playwrightConfig from "../../playwright.config";
 import { addPasswordToUser, gql, RUN_ID, signinAdmin } from "./e2eUtils";
-import { clickRowMenuAction } from "./testUtils/testUtils";
+import { clickRowMenuAction, signout } from "./testUtils/testUtils";
 
 const route = playwrightConfig?.use?.baseURL?.startsWith("http://localhost")
   ? playwrightConfig?.use?.baseURL
@@ -176,12 +176,22 @@ test("admin switches from viewing to editing the value", async ({ page }) => {
   await expect(settingRow(page, READ_KEY)).toContainText("readable, edited");
 });
 
-test("anonymous is sent to login", async ({ page }) => {
+test("anonymous can sign in on the error page to open the settings", async ({
+  page,
+}) => {
   await page.goto(`${route}admin/settings`);
-  await expect(page).toHaveURL(/\/login/);
+  await expect(
+    page.getByText("The requested page could not be found.")
+  ).toBeVisible();
+  await page.getByRole("textbox", { name: "Username" }).fill("admin");
+  await page.getByRole("textbox", { name: "Password" }).fill("admin");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Settings management" })
+  ).toBeVisible();
 });
 
-test("signed-in user without admin rights is sent to login", async ({
+test("signed-in user without admin rights is told to get more permissions", async ({
   page,
 }) => {
   await gql(
@@ -190,5 +200,33 @@ test("signed-in user without admin rights is sent to login", async ({
     `mutation { signin(email: "${SETTINGS_USER}", password: "${SETTINGS_USER}") { status } }`
   );
   await page.goto(`${route}admin/settings`);
-  await expect(page).toHaveURL(/\/login/);
+  await expect(
+    page.getByText("The requested page could not be found.")
+  ).toBeVisible();
+  await expect(
+    page.getByText("You might need more permissions to view this page.")
+  ).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Password" })).toHaveCount(0);
+});
+
+test("admin page is replaced by a message after signing out", async ({
+  page,
+}) => {
+  await signinAdmin(page.request, route);
+  await page.goto(`${route}admin/settings`);
+  await expect(
+    page.getByRole("heading", { name: "Settings management" })
+  ).toBeVisible();
+
+  await signout(page);
+  await expect(
+    page.getByText("The requested page could not be found.")
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Settings management" })
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("button", { name: "Signin" })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/admin/);
 });

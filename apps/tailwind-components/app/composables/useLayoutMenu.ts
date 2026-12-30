@@ -63,8 +63,7 @@ export async function useLayoutMenu(
     },
     {
       label: "Settings",
-      location: `${schema.value}/settings`,
-      linkType: "internalPageLink",
+      location: `/${schema.value}/settings`,
       role: "Manager",
     },
     {

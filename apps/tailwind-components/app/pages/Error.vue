@@ -18,10 +18,15 @@
               <div class="font-display text-heading-7xl">
                 {{ errorText }}
               </div>
-              <div v-if="error?.message" class="py-5 text-heading-4xl">
-                <p>{{ error?.message }}</p>
+              <div v-if="isPageNotFound" class="py-5 text-xl">
+                <PageNotFoundHelp />
               </div>
-              <div class="py-5 text-xl">Status code: {{ error?.status }}</div>
+              <template v-else>
+                <div v-if="error?.message" class="py-5 text-heading-4xl">
+                  <p>{{ error?.message }}</p>
+                </div>
+                <div class="py-5 text-xl">Status code: {{ error?.status }}</div>
+              </template>
 
               <div class="py-5">
                 <Button @click="handleError" label="Home" size="medium" />
@@ -38,12 +43,19 @@
 import { clearError, type NuxtError } from "nuxt/app";
 import { computed } from "vue";
 import Button from "../components/Button.vue";
+import PageNotFoundHelp from "../components/PageNotFoundHelp.vue";
 
 const props = defineProps<{ error: NuxtError }>();
+
+/** One page for both, so that it does not tell whether a page exists. */
+const isPageNotFound = computed(() =>
+  [403, 404].includes(props.error?.status ?? 0)
+);
 
 const errorText = computed(() => {
   const status = props.error?.status;
   switch (status) {
+    case 403:
     case 404:
       return "The requested page could not be found.";
     case 500:

@@ -312,7 +312,7 @@ function changeCustomRole(
   });
 }
 
-function schemaGraphqlUrl(schemaId: string) {
+export function schemaGraphqlUrl(schemaId: string) {
   return `/${encodeURIComponent(schemaId)}${GRAPHQL}`;
 }
 

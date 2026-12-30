@@ -9,6 +9,8 @@ import { deleteSettings } from "../util/settingsUtils";
 
 const props = defineProps<{
   settingKeys: string[];
+  /** leave out for system settings */
+  schemaId?: string;
 }>();
 
 const visible = defineModel<boolean>("visible", {
@@ -26,7 +28,7 @@ async function confirmDelete() {
   deleting.value = true;
   errorMessage.value = "";
   try {
-    await deleteSettings(props.settingKeys);
+    await deleteSettings(props.settingKeys, props.schemaId);
     visible.value = false;
     emit("deleted");
   } catch (error) {
