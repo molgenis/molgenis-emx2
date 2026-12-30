@@ -1,12 +1,15 @@
 package org.molgenis.emx2.web.settings;
 
 import static org.molgenis.emx2.web.Constants.ACCEPT_YAML;
+import static org.molgenis.emx2.web.MolgenisWebservice.SCHEMA;
 import static org.molgenis.emx2.web.MolgenisWebservice.getSchema;
+import static org.molgenis.emx2.web.MolgenisWebservice.sanitize;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
+import io.javalin.http.NotFoundResponse;
 import java.util.Map;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.PermissionEvaluator;
@@ -84,7 +87,10 @@ public final class SettingsApi {
   private static Schema opened(Context ctx) {
     Schema schema = getSchema(ctx);
     if (schema == null) {
-      throw new MolgenisException("Schema not found or insufficient access");
+      throw new NotFoundResponse(
+          "Schema '"
+              + sanitize(ctx.pathParam(SCHEMA))
+              + "' unknown. Might you need to sign in or ask permission?");
     }
     return schema;
   }

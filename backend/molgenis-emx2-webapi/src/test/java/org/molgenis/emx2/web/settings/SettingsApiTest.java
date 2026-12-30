@@ -18,6 +18,7 @@ class SettingsApiTest extends ApiTestBase {
 
   private static final String SCHEMA_NAME = SettingsApiTest.class.getSimpleName();
   private static final String SCHEMA_NAME_OWN = SCHEMA_NAME + "_own";
+  private static final String SCHEMA_NAME_PRIVATE = SCHEMA_NAME + "_private";
   private static final String SETTINGS = "/" + SCHEMA_NAME + "/api/settings";
   private static final String OWN_SETTINGS = "/" + SCHEMA_NAME_OWN + "/api/settings";
   private static final String OWN_DEFINITION =
@@ -46,6 +47,7 @@ class SettingsApiTest extends ApiTestBase {
     for (String name : List.of(SCHEMA_NAME, SCHEMA_NAME_OWN)) {
       database.dropCreateSchema(name).addMember(ANONYMOUS_USER, Privileges.VIEWER.toString());
     }
+    database.dropCreateSchema(SCHEMA_NAME_PRIVATE);
   }
 
   @BeforeEach
@@ -65,6 +67,20 @@ class SettingsApiTest extends ApiTestBase {
   @Test
   void aVisitorCannotSave() {
     given().body("theme: dark").put(SETTINGS + "/yaml").then().statusCode(400);
+  }
+
+  @Test
+  void aVisitorOfAPrivateSchemaIsAskedToSignIn() {
+    given()
+        .get("/" + SCHEMA_NAME_PRIVATE + "/api/settings/definition")
+        .then()
+        .statusCode(404)
+        .body(
+            "errors[0].message",
+            equalTo(
+                "Schema '"
+                    + SCHEMA_NAME_PRIVATE
+                    + "' unknown. Might you need to sign in or ask permission?"));
   }
 
   @Test

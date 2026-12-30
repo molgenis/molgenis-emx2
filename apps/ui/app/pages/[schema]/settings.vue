@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useHead, useRoute } from "nuxt/app";
+import { showError, useHead, useRoute } from "nuxt/app";
 import { computed, nextTick, ref, watch } from "vue";
 import YAML from "yaml";
 import type { JSONSchema } from "monaco-yaml";
@@ -13,6 +13,8 @@ import PartsRecord from "../../../../tailwind-components/app/components/form/Par
 import Message from "../../../../tailwind-components/app/components/Message.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
+import { DATA_NOT_FOUND_ERROR } from "../../../../tailwind-components/app/utils/constants";
+import { fetchErrorToNuxtError } from "../../../../tailwind-components/app/utils/fetchErrorToNuxtError";
 import type { Crumb } from "../../../../tailwind-components/types/types";
 import {
   translateSettings,
@@ -22,7 +24,7 @@ import {
 type Tab = "form" | "yaml" | "own";
 
 interface SettingsError {
-  path: string;
+  path?: string;
   line?: number;
   message: string;
 }
@@ -38,7 +40,24 @@ const crumbs: Crumb[] = [
   { label: "settings", url: "" },
 ];
 
-const { canManage } = await useSchemaPermissions(schema);
+const { canManage, error: permissionsError } = await useSchemaPermissions(
+  schema
+);
+
+function showLoadError(error: unknown) {
+  console.error("Error loading settings", error);
+  showError(
+    fetchErrorToNuxtError(
+      error,
+      `Could not load the settings of schema "${schema}". ${DATA_NOT_FOUND_ERROR}`
+    )
+  );
+}
+
+// the permissions reload when the visitor signs out while the page is open
+watch(permissionsError, (error) => {
+  if (error) showLoadError(error.cause ?? error);
+});
 
 const tabs = computed<{ id: Tab; label: string }[]>(() => [
   { id: "form", label: "Form" },
@@ -120,8 +139,7 @@ try {
     customText.value = await getText("/definition/custom");
   }
 } catch (error) {
-  console.error("Error loading settings", error);
-  failure.value = "Could not load the settings. Reload the page to try again.";
+  showLoadError(error);
 }
 
 function openTab(next: Tab) {
@@ -164,7 +182,9 @@ watch([formState, yamlText, customText], () => {
 });
 
 const fieldErrors = computed(() =>
-  Object.fromEntries(errors.value.map(({ path, message }) => [path, message]))
+  Object.fromEntries(
+    errors.value.map(({ path, message }) => [path ?? "", message])
+  )
 );
 const markers = computed(() =>
   errors.value.flatMap(({ line, message }) => (line ? [{ line, message }] : []))
@@ -272,7 +292,8 @@ const customTable = computed(() =>
                 <span v-if="error.line && tab !== 'form'"
                   >Line {{ error.line }},
                 </span>
-                {{ error.path }}: {{ error.message }}
+                <span v-if="error.path">{{ error.path }}: </span>
+                {{ error.message }}
               </li>
             </ul>
           </div>
