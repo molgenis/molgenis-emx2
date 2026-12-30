@@ -1,13 +1,18 @@
 package org.molgenis.emx2.sql.cube;
 
+import static org.jooq.impl.DSL.array;
+import static org.jooq.impl.DSL.arrayAppend;
 import static org.jooq.impl.DSL.coalesce;
 import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.name;
+import static org.jooq.impl.DSL.noCondition;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.table;
 import static org.jooq.impl.DSL.when;
 import static org.jooq.impl.DSL.withRecursive;
+import static org.jooq.impl.SQLDataType.CLOB;
 import static org.molgenis.emx2.sql.SqlQuery.tableWithInheritanceJoin;
 
 import javax.annotation.Nullable;
@@ -22,9 +27,9 @@ import org.jooq.Table;
 import org.molgenis.emx2.TableMetadata;
 
 /**
- * The ancestors of the terms of an ontology. With a level, each term has its ancestor at that
- * level, and level 1 holds the top terms. Without a level, each term has itself and each of its
- * parents.
+ * The ancestors of the terms of an ontology, where level 1 holds the top terms. A level CTE gives
+ * each term its ancestor at the level. A parents CTE gives each term itself and each of its
+ * parents, and with a level only those down to that level.
  */
 record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, @Nullable Integer level) {
 
@@ -37,25 +42,69 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, @Nullable 
   private static final Name TERM = name("term");
   private static final Name ANCESTOR = name("ancestor");
   private static final Name TERM_LEVEL = name("term_level");
+  private static final Name PATHS = name("paths");
+  private static final Name PATH = name("path");
 
-  CommonTableExpression<?> createAncestorsCte() {
-    return level == null ? createParentsCte() : createLevelCte();
+  CommonTableExpression<?> createParentsCte() {
+    return level == null ? createAllParentsCte() : createParentsDownToLevelCte();
+  }
+
+  private CommonTableExpression<?> createAllParentsCte() {
+    CommonTableExpression<?> foundTerms = createFoundTerms(noCondition());
+    Field<Object> term = field(name(FOUND_TERMS, TERM));
+    Field<Object> ancestor = field(name(FOUND_TERMS, ANCESTOR));
+    return ancestorsAlias.as(withRecursive(foundTerms).select(term, ancestor).from(foundTerms));
+  }
+
+  /**
+   * One walk from the top terms is much faster than all parents joined to the level. The walk
+   * misses the terms in a loop of parents, which have no level, so these count with all their
+   * parents.
+   */
+  private CommonTableExpression<?> createParentsDownToLevelCte() {
+    CommonTableExpression<?> paths =
+        PATHS
+            .fields(TERM, PATH, TERM_LEVEL)
+            .as(createTopPathsSelect().unionAll(createPathsOfChildrenSelect()));
+    Condition isInLoop = term().notIn(select(field(name(PATHS, TERM))).from(table(PATHS)));
+    CommonTableExpression<?> foundTerms = createFoundTerms(isInLoop);
+    return ancestorsAlias.as(
+        withRecursive(paths, foundTerms)
+            .select(
+                field(name(PATHS, TERM)),
+                function("unnest", Object.class, field(name(PATHS, PATH))).as(ANCESTOR))
+            .from(table(PATHS))
+            .unionAll(
+                select(field(name(FOUND_TERMS, TERM)), field(name(FOUND_TERMS, ANCESTOR)))
+                    .from(foundTerms)));
+  }
+
+  private Select<Record3<Object, String[], Integer>> createTopPathsSelect() {
+    return select(term(), array(termAsText()), inline(1)).from(terms()).where(parent().isNull());
+  }
+
+  private Select<Record3<Object, String[], Integer>> createPathsOfChildrenSelect() {
+    Field<Integer> parentLevel = field(name(PATHS, TERM_LEVEL), Integer.class);
+    Field<String[]> pathOfParent = field(name(PATHS, PATH), String[].class);
+    return select(
+            term(),
+            when(parentLevel.lt(inline(level)), arrayAppend(pathOfParent, termAsText()))
+                .otherwise(pathOfParent),
+            parentLevel.plus(inline(1)))
+        .from(terms())
+        .join(table(PATHS))
+        .on(parent().eq(field(name(PATHS, TERM))));
   }
 
   /** The union drops pairs found before, so a loop of parents ends. */
-  private CommonTableExpression<?> createParentsCte() {
-    CommonTableExpression<?> foundTerms =
-        FOUND_TERMS
-            .fields(TERM, ANCESTOR)
-            .as(createSelfSelect().union(createParentsOfFoundTermsSelect()));
-    return ancestorsAlias.as(
-        withRecursive(foundTerms)
-            .select(field(name(FOUND_TERMS, TERM)), field(name(FOUND_TERMS, ANCESTOR)))
-            .from(foundTerms));
+  private CommonTableExpression<?> createFoundTerms(Condition startTerms) {
+    return FOUND_TERMS
+        .fields(TERM, ANCESTOR)
+        .as(createSelfSelect(startTerms).union(createParentsOfFoundTermsSelect()));
   }
 
-  private Select<Record2<Object, Object>> createSelfSelect() {
-    return select(term(), term()).from(terms());
+  private Select<Record2<Object, Object>> createSelfSelect(Condition startTerms) {
+    return select(term(), term()).from(terms()).where(startTerms);
   }
 
   private Select<Record2<Object, Object>> createParentsOfFoundTermsSelect() {
@@ -67,7 +116,7 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, @Nullable 
   }
 
   /** Starts at the top terms, so a term in a loop of parents is not in the result. */
-  private CommonTableExpression<?> createLevelCte() {
+  CommonTableExpression<?> createLevelCte() {
     CommonTableExpression<?> foundTerms =
         FOUND_TERMS
             .fields(TERM, ANCESTOR, TERM_LEVEL)
@@ -112,6 +161,10 @@ record CubeOntologyLevel(Name ancestorsAlias, TableMetadata ontology, @Nullable 
 
   private Field<Object> term() {
     return field(TERMS.append(ontology.getPrimaryKeyFields().getFirst().getName()));
+  }
+
+  private Field<String> termAsText() {
+    return term().cast(CLOB);
   }
 
   private static Field<Object> parent() {

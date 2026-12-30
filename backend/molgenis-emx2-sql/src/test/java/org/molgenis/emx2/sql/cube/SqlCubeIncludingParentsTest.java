@@ -281,6 +281,13 @@ class SqlCubeIncludingParentsTest {
   }
 
   @Test
+  void theRowsWithoutATermStayInTheGroupWithoutAValueAtALevel() {
+    JsonNode groups = groups(cube(byParents(path(TOPICS)).level(2)));
+    assertTrue(groups.get(groups.size() - 1).path(OPTION).isNull());
+    assertEquals(1, groups.get(groups.size() - 1).get(COUNT).asInt());
+  }
+
+  @Test
   void namedGroupsTakeTheTermsWithTheirParents() {
     SelectColumn named = byParents(path(TOPICS)).groups(group("breathing", LUNG, ASTHMA));
     assertEquals(Map.of("breathing", 2, HEALTH, 3, HEART, 2), counts(cube(named)));

@@ -170,11 +170,11 @@ final class CubeSqlBuilder {
     List<CommonTableExpression<?>> result = new ArrayList<>();
     for (CubeSelectedTable table : base.withAllReadTables()) {
       if (table.level() != null) {
-        result.add(table.level().createAncestorsCte());
+        result.add(table.level().createLevelCte());
       }
       for (CubeSelectedPathDimension dimension : table.pathDimensions()) {
         if (dimension.parents() != null) {
-          result.add(dimension.parents().createAncestorsCte());
+          result.add(dimension.parents().createParentsCte());
         }
       }
     }

@@ -356,7 +356,7 @@ class CubeSelection {
     CubeNamedGroups groups = createNamedGroups(select, end, breaks);
     CubeOntologyLevel parents =
         select.isIncludingParents()
-            ? createAncestors(name + "_parents", end.getRefTable(), null)
+            ? createAncestors(name + "_parents", end.getRefTable(), select.getLevel())
             : null;
     Name pairs = null;
     List<CubeColumn> columns = selected.getFirst().values();
@@ -494,7 +494,7 @@ class CubeSelection {
       Column link = path.links().get(i);
       checkSelectPermitted(last.metadata(), last.isBase(), link);
       tableName = tableName + "_" + link.getName();
-      boolean groupsOnlyByKey = link == end && level == null;
+      boolean groupsOnlyByKey = link == end && (level == null || select.isIncludingParents());
       CubeSelectedTable next =
           createTable(tableName, last, link, link.getRefTable(), filters.get(i), groupsOnlyByKey);
       if (first == null) {
@@ -509,7 +509,8 @@ class CubeSelection {
         throw new MolgenisException(
             path + ": 'breaks' needs a column with a number, a date or a period");
       }
-      if (level != null) {
+      // with the parents, the parents CTE applies the level
+      if (level != null && !select.isIncludingParents()) {
         setLevel(last, level);
       }
       groupByPrimaryKey(last);
