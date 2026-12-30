@@ -1,0 +1,36 @@
+{
+  "name": "lifelines",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "nuxi typecheck",
+    "build": "nuxt build",
+    "dev": "nuxt dev --dotenv=../../.env",
+    "preview": "nuxt preview",
+    "test": "vitest",
+    "test-ci": "vitest run",
+    "postinstall": "if-env CI=true && nuxt prepare || echo 'CI is not set'",
+    "format": "prettier . --write --config ../.prettierrc.js --ignore-path ../.prettierignore",
+    "checkFormat": "prettier . --check --config ../.prettierrc.js --ignore-path ../.prettierignore"
+  },
+  "dependencies": {
+    "vue": "3.5.22",
+    "vue-router": "5.0.3"
+  },
+  "license": "LGPL-3.0",
+  "devDependencies": {
+    "@nuxt/test-utils": "4.0.3",
+    "@nuxtjs/tailwindcss": "6.14.0",
+    "@vue/test-utils": "2.4.6",
+    "floating-vue": "5.2.2",
+    "happy-dom": "20.9.0",
+    "if-env": "1.0.4",
+    "nuxt": "4.7.1",
+    "prettier": "2.8.8",
+    "tailwind-components": "workspace:*",
+    "tailwindcss": "3.4.17",
+    "typescript": "5.9.2",
+    "vitest": "4.1.11",
+    "vue-tsc": "3.3.10"
+  }
+}

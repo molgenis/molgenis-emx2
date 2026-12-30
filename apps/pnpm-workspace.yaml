@@ -26,6 +26,7 @@ packages:
   - aggregates
   - directory
   - ui
+  - lifelines
 
 onlyBuiltDependencies:
   - "@fortawesome/fontawesome-free"
