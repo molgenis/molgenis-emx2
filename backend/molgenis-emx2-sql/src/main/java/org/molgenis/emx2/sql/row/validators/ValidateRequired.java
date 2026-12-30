@@ -19,13 +19,12 @@ public final class ValidateRequired {
   public static void apply(Map<String, Object> context, Column column, Row row)
       throws MolgenisException {
     if (!row.isDraft() && !column.hasComputed() && !column.isAutoId()) {
-      if (column.isRequired() && hasEmptyFields(column, row)) {
-        throw new MolgenisException("column '" + column.getName() + "' is required in " + row);
+      if (column.isRequired()) {
+        checkNotEmpty(column, row, "");
       } else if (column.isConditionallyRequired()) {
         String error = checkRequiredExpression(context, column.getRequired());
-        if (error != null && hasEmptyFields(column, row)) {
-          throw new MolgenisException(
-              "column '" + column.getName() + "' is required: " + error + " in " + row);
+        if (error != null) {
+          checkNotEmpty(column, row, ": " + error);
         }
       }
     }
@@ -58,17 +57,30 @@ public final class ValidateRequired {
     }
   }
 
-  private static boolean hasEmptyFields(Column c, Row row) {
-    if (c.isReference()) {
-      for (Reference r : c.getReferences()) {
-        if (row.isNull(r.getColumnName(), r.getPrimitiveType())) {
-          return true;
-        }
-      }
-    } else {
-      return row.isNull(c.getName(), c.getColumnType());
+  private static void checkNotEmpty(Column column, Row row, String reason) {
+    List<String> emptyFields = getEmptyFields(column, row);
+    if (!emptyFields.isEmpty()) {
+      throw new MolgenisException(
+          (emptyFields.size() == 1 ? "column '" : "columns '")
+              + String.join("', '", emptyFields)
+              + (emptyFields.size() == 1 ? "' is required" : "' are required")
+              + reason
+              + " in "
+              + row);
     }
-    return false;
+  }
+
+  /** For a reference, these are the names of the columns that hold the parts of its key. */
+  private static List<String> getEmptyFields(Column column, Row row) {
+    if (column.isReference()) {
+      return column.getReferences().stream()
+          .filter(ref -> row.isNull(ref.getColumnName(), ref.getPrimitiveType()))
+          .map(Reference::getColumnName)
+          .toList();
+    }
+    return row.isNull(column.getName(), column.getColumnType())
+        ? List.of(column.getName())
+        : List.of();
   }
 
   private static String checkRequiredExpression(
