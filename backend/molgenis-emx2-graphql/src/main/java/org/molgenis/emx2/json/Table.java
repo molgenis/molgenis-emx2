@@ -17,6 +17,7 @@ public class Table {
   private String[] pkey;
   private String inheritId;
   private String inheritName;
+  private List<String> inheritNames = new ArrayList<>();
   private String inheritSchemaName;
   private List<LanguageValue> labels = new ArrayList<>();
   private List<LanguageValue> descriptions = new ArrayList<>();
@@ -55,6 +56,7 @@ public class Table {
     if (tableMetadata.getInheritName() != null) {
       this.inheritId = convertToPascalCase(tableMetadata.getInheritName());
       this.inheritName = tableMetadata.getInheritName();
+      this.inheritNames = List.copyOf(tableMetadata.getInheritNames());
       this.inheritSchemaName = tableMetadata.getImportSchema();
     }
     this.descriptions =
@@ -212,6 +214,14 @@ public class Table {
     this.inheritName = inheritName;
   }
 
+  public List<String> getInheritNames() {
+    return inheritNames;
+  }
+
+  public void setInheritNames(List<String> inheritNames) {
+    this.inheritNames = Objects.requireNonNullElseGet(inheritNames, ArrayList::new);
+  }
+
   public String getInheritSchemaName() {
     return inheritSchemaName;
   }
@@ -273,6 +283,7 @@ public class Table {
         && Objects.deepEquals(pkey, table.pkey)
         && Objects.equals(inheritId, table.inheritId)
         && Objects.equals(inheritName, table.inheritName)
+        && Objects.equals(inheritNames, table.inheritNames)
         && Objects.equals(inheritSchemaName, table.inheritSchemaName)
         && Objects.equals(labels, table.labels)
         && Objects.equals(descriptions, table.descriptions)
@@ -297,6 +308,7 @@ public class Table {
         Arrays.hashCode(pkey),
         inheritId,
         inheritName,
+        inheritNames,
         inheritSchemaName,
         labels,
         descriptions,
@@ -337,6 +349,8 @@ public class Table {
         + ", inheritName='"
         + inheritName
         + '\''
+        + ", inheritNames="
+        + inheritNames
         + ", inheritSchemaName='"
         + inheritSchemaName
         + '\''

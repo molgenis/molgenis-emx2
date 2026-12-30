@@ -16,6 +16,7 @@ export interface EditorTable {
   drop?: boolean;
   tableType?: string;
   inheritName?: string;
+  inheritNames?: string[];
   inheritSchemaName?: string;
   columns?: EditorColumn[];
   subclasses?: EditorTable[];

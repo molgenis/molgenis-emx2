@@ -347,6 +347,8 @@ import {
 import columnTypes from "../columnTypes.js";
 import { addTableIdsLabelsDescription } from "../utils";
 import { findRootTable, displayOptions } from "../tableModel";
+import type { EditorTable } from "../tableModel";
+import { parentNames } from "../inheritSchema";
 
 const AUTO_ID = "AUTO_ID";
 
@@ -640,13 +642,15 @@ function getRefTableColumns(
   const table = tables.find(
     (table: Record<string, any>) => table.name === fromTable
   );
-  if (table?.inheritName) {
-    const inheritedTable = tables.find(
-      (otherTable: Record<string, any>) => table.inheritName === otherTable.name
-    );
-    return [...(inheritedTable?.columns || []), ...(table?.columns || [])];
-  } else {
-    return table?.columns || [];
+  if (!table) {
+    return [];
   }
+  const inheritedColumns = parentNames(table as EditorTable).flatMap(
+    (parent) =>
+      tables.find(
+        (otherTable: Record<string, any>) => otherTable.name === parent
+      )?.columns || []
+  );
+  return [...inheritedColumns, ...(table.columns || [])];
 }
 </script>

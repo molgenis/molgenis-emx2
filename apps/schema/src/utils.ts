@@ -24,6 +24,7 @@ export const schemaQuery = gql`
         name
         tableType
         inheritName
+        inheritNames
         inheritSchemaName
         labels {
           locale

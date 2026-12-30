@@ -103,12 +103,14 @@ public class Emx2RdfGenerator extends RdfRowsGenerator {
     final IRI subject = tableIRI(getBaseURL(), table);
     getWriter().processTriple(subject, RDF.TYPE, OWL.CLASS);
     getWriter().processTriple(subject, RDFS.SUBCLASSOF, BasicIRI.LD_DATASET_CLASS);
-    Table parent = table.getInheritedTable();
-    // A table is a subclass of owl:Thing or of it's direct parent
-    if (parent == null) {
+    List<Table> parents = parents(table);
+    // A table is a subclass of owl:Thing or of each of its direct parents
+    if (parents.isEmpty()) {
       getWriter().processTriple(subject, RDFS.SUBCLASSOF, OWL.THING);
     } else {
-      getWriter().processTriple(subject, RDFS.SUBCLASSOF, tableIRI(getBaseURL(), parent));
+      for (Table parent : parents) {
+        getWriter().processTriple(subject, RDFS.SUBCLASSOF, tableIRI(getBaseURL(), parent));
+      }
     }
     // Add 'controlled vocab' and 'concept scheme' for any ONTOLOGIES
     if (table.getMetadata().getTableType() == TableType.ONTOLOGIES) {

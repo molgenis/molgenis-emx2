@@ -9,6 +9,8 @@ import static org.molgenis.emx2.rdf.RdfUtils.*;
 
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
@@ -60,38 +62,51 @@ public abstract class RdfGenerator {
   }
 
   protected Set<Table> ancestors(Table table) {
-    Set<Table> result = new HashSet<>();
-    Table parent = table.getInheritedTable();
-    while (parent != null) {
-      result.add(parent);
-      parent = parent.getInheritedTable();
-    }
-    return result;
+    return table.getMetadata().getAncestorsRootFirst().stream()
+        .map(ancestor -> asTable(table, ancestor))
+        .collect(Collectors.toSet());
+  }
+
+  protected List<Table> parents(Table table) {
+    return table.getMetadata().getInheritedTables().stream()
+        .map(parent -> asTable(table, parent))
+        .toList();
+  }
+
+  private Table asTable(Table context, TableMetadata metadata) {
+    return context
+        .getSchema()
+        .getDatabase()
+        .getSchema(metadata.getSchemaName())
+        .getTable(metadata.getTableName());
   }
 
   protected Set<Table> descendantsAndSelf(Table table) {
-    Set<Table> tablesToDescribe = new HashSet<>();
-    for (Table currentTable : table.getSchema().getTablesSorted()) {
-      processInheritedTable(table, tablesToDescribe, currentTable);
+    TableMetadata selected = table.getMetadata();
+    Map<String, Table> result = new LinkedHashMap<>();
+    for (Table current : table.getSchema().getTablesSorted()) {
+      Stream.concat(
+              Stream.of(current.getMetadata()),
+              current.getMetadata().getAncestorsRootFirst().stream())
+          .filter(candidate -> isSameOrDescendant(candidate, selected))
+          .forEach(
+              candidate ->
+                  result.computeIfAbsent(
+                      candidate.getSchemaName() + "." + candidate.getTableName(),
+                      key -> asTable(table, candidate)));
     }
-    return tablesToDescribe;
+    return new LinkedHashSet<>(result.values());
   }
 
-  private boolean processInheritedTable(
-      Table tableFilter, Set<Table> tablesToDescribe, Table currentTable) {
-    if (currentTable == null) {
-      return false;
-    }
-    if (currentTable.getSchema().getName().equals(tableFilter.getSchema().getName())
-        && currentTable.getName().equals(tableFilter.getName())) {
-      tablesToDescribe.add(currentTable);
-      return true;
-    }
-    if (processInheritedTable(tableFilter, tablesToDescribe, currentTable.getInheritedTable())) {
-      tablesToDescribe.add(currentTable);
-      return true;
-    }
-    return false;
+  private boolean isSameOrDescendant(TableMetadata candidate, TableMetadata selected) {
+    return isSameTable(candidate, selected)
+        || candidate.getAncestorsRootFirst().stream()
+            .anyMatch(ancestor -> isSameTable(ancestor, selected));
+  }
+
+  private boolean isSameTable(TableMetadata first, TableMetadata second) {
+    return first.getSchemaName().equals(second.getSchemaName())
+        && first.getTableName().equals(second.getTableName());
   }
 
   protected void generatePrefixes(Schema schema) {
