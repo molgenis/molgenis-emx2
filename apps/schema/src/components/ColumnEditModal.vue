@@ -346,7 +346,7 @@ import {
 } from "molgenis-components";
 import columnTypes from "../columnTypes.js";
 import { addTableIdsLabelsDescription } from "../utils";
-import { findRootTable, displayOptions } from "../tableModel";
+import { allTables, findRootTable, displayOptions } from "../tableModel";
 import type { EditorTable } from "../tableModel";
 import { parentNames } from "../inheritSchema";
 
@@ -459,7 +459,7 @@ export default {
     schemaWithIdsLabelsAndDescriptions() {
       const schema = deepClone(this.schema);
       schema.id = schema.name;
-      schema.tables = schema.tables.map((table: Record<string, any>) => {
+      schema.tables = allTables(schema.tables).map((table: any) => {
         return addTableIdsLabelsDescription(table);
       });
       return schema;
@@ -496,7 +496,9 @@ export default {
         ) {
           return this.schema.ontologies.map((t: Record<string, any>) => t.name);
         } else {
-          return this.schema.tables.map((t: Record<string, any>) => t.name);
+          return allTables(this.schema.tables)
+            .map((t) => t.name)
+            .sort();
         }
       }
     },
@@ -568,11 +570,12 @@ export default {
       const schema =
         this.refSchema !== undefined ? this.refSchema : this.schema;
       const columns = getRefTableColumns(fromTable, schema.tables);
-      return columns
+      const names = columns
         .filter(
           (column: Record<string, any>) => column.refTableName === toTable
         )
         .map((column: Record<string, any>) => column.name);
+      return [...new Set(names)];
     },
     async loadRefSchema() {
       this.error = undefined;
@@ -637,20 +640,21 @@ export default {
 
 function getRefTableColumns(
   fromTable: string,
-  tables: Record<string, any>[]
+  tables: EditorTable[] | undefined
 ): Record<string, any>[] {
-  const table = tables.find(
-    (table: Record<string, any>) => table.name === fromTable
+  const candidates = allTables(tables);
+  const lineage = new Set([fromTable]);
+  lineage.forEach((name) => {
+    candidates
+      .filter((table) => table.name === name)
+      .flatMap(parentNames)
+      .forEach((parent) => lineage.add(parent));
+  });
+  // the editor moves subclass columns to the root table, column.table names the owner
+  return candidates.flatMap((table) =>
+    (table.columns || []).filter((column) =>
+      lineage.has(column.table ?? table.name)
+    )
   );
-  if (!table) {
-    return [];
-  }
-  const inheritedColumns = parentNames(table as EditorTable).flatMap(
-    (parent) =>
-      tables.find(
-        (otherTable: Record<string, any>) => otherTable.name === parent
-      )?.columns || []
-  );
-  return [...inheritedColumns, ...(table.columns || [])];
 }
 </script>

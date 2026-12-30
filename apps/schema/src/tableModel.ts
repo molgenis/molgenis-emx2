@@ -58,6 +58,10 @@ export function findRootTable(
   );
 }
 
+export function allTables(tables: EditorTable[] | undefined): EditorTable[] {
+  return (tables || []).flatMap(withSubclasses);
+}
+
 export function isColumnOwnerDropped(
   rootTable: EditorTable,
   column: EditorColumn
