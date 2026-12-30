@@ -30,7 +30,7 @@ const cohortOnly = computed(() => {
   return routeSetting == "true" || config.public.cohortOnly;
 });
 
-const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
+const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesFilter:VariablesFilter,$collectionsFilter:CollectionsFilter,$longitudinalFilter:CollectionsFilter,$subpopulationsCollectionFilter:ResourcesFilter,$networkFilter:NetworksFilter){
         Catalogues(filter:$catalogueFilter) {
               id,
               acronym,
@@ -51,8 +51,7 @@ const query = `query CataloguePage($catalogueFilter:CataloguesFilter,$variablesF
         Networks_agg(filter:$networkFilter) {
           count
         }
-        Design_groupBy: Collections_groupBy(filter:$collectionsFilter) {
-          design{name}
+        Longitudinal_agg: Collections_agg(filter:$longitudinalFilter) {
           count
         }
         Subpopulations_agg(filter:{resource: $subpopulationsCollectionFilter}) {
@@ -102,6 +101,11 @@ const collectionsFilter = scoped
     }
   : undefined;
 
+const longitudinalDesign = { design: { name: { equals: "Longitudinal" } } };
+const longitudinalFilter = collectionsFilter
+  ? { _and: [collectionsFilter, longitudinalDesign] }
+  : longitudinalDesign;
+
 const networkFilter = scoped
   ? {
       _or: [
@@ -123,6 +127,7 @@ const { data, error } = await useFetch(`/${schema}/graphql`, {
     variables: {
       catalogueFilter,
       collectionsFilter,
+      longitudinalFilter,
       subpopulationsCollectionFilter: scoped
         ? {
             _or: [
@@ -178,17 +183,8 @@ if (error.value) {
   throw new Error("Error on landing-page data fetch");
 }
 
-function percentageLongitudinal(
-  subpopulationsGroupBy: { count: number; design: { name: string } }[],
-  total: number
-) {
-  const nLongitudinal = subpopulationsGroupBy.reduce(
-    (accum, group) =>
-      group?.design?.name === "Longitudinal" ? accum + group.count : accum,
-    0
-  );
-
-  return Math.round((nLongitudinal / total) * 100);
+function percentageLongitudinal(longitudinal: number, total: number) {
+  return Math.round((longitudinal / total) * 100);
 }
 
 function getSettingValue(settingKey: string, settings: ISetting[]) {
@@ -371,7 +367,7 @@ const aboutLink = `/${catalogueRouteParam}/networks/${catalogueRouteParam}`;
 
       <LandingCardSecondary
         icon="schedule"
-        v-if="data.data.Design_groupBy && data.data.Collections_agg"
+        v-if="data.data.Longitudinal_agg && data.data.Collections_agg?.count"
       >
         <b
           >{{
@@ -380,7 +376,7 @@ const aboutLink = `/${catalogueRouteParam}/networks/${catalogueRouteParam}`;
           }}
           {{
             percentageLongitudinal(
-              data.data.Design_groupBy,
+              data.data.Longitudinal_agg.count,
               data.data.Collections_agg.count
             )
           }}%</b

@@ -21,9 +21,9 @@ import fetchGraphql from "../../../app/composables/fetchGraphql";
 import { useFilters } from "../../../app/composables/useFilters";
 
 const groupByResult = {
-  Pet_groupBy: [
-    { count: 3, species: "cat" },
-    { count: 4, color: "red" },
+  Pet_cube: [
+    { _count: 3, species: "cat" },
+    { _count: 4, color: "red" },
   ],
 };
 

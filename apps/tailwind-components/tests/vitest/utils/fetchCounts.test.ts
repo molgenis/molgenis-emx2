@@ -1,30 +1,46 @@
 import { describe, it, expect, vi } from "vitest";
 import { fetchCounts } from "../../../app/utils/fetchCounts";
 import { getPrimaryKey } from "../../../app/utils/getPrimaryKey";
+import fetchMetadata from "../../../app/composables/fetchMetadata";
+import type { IColumn } from "../../../../metadata-utils/src/types";
 
-vi.mock("../../../app/composables/fetchTableData", () => ({
-  getColumnIds: vi.fn(),
+vi.mock("../../../app/composables/fetchMetadata", () => ({
+  default: vi.fn(),
 }));
 
 vi.mock("../../../app/utils/getPrimaryKey", () => ({
   getPrimaryKey: vi.fn(async (row: Record<string, unknown>) => row),
 }));
 
+function refTableHas(tableId: string, ...columns: Partial<IColumn>[]) {
+  vi.mocked(fetchMetadata).mockResolvedValue({
+    id: "s",
+    label: "s",
+    tables: [{ id: tableId, columns }],
+  } as any);
+}
+
+const key = (id: string): Partial<IColumn> => ({
+  id,
+  columnType: "STRING",
+  key: 1,
+});
+
 function makeFetcher(rows: any[], tableId: string) {
-  return vi.fn().mockResolvedValue({ [`${tableId}_groupBy`]: rows });
+  return vi.fn().mockResolvedValue({ [`${tableId}_cube`]: rows });
 }
 
 describe("fetchCounts - nested dotted paths (ONTOLOGY)", () => {
   it("builds nested GraphQL and parses nested response for ontology", async () => {
     const rows = [
       {
-        count: 4,
+        _count: 4,
         self: {
           ontologySmallType: { name: "typeA", label: "Type A", parent: null },
         },
       },
       {
-        count: 2,
+        _count: 2,
         self: {
           ontologySmallType: {
             name: "typeB",
@@ -34,7 +50,7 @@ describe("fetchCounts - nested dotted paths (ONTOLOGY)", () => {
         },
       },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "mySchema",
       "Patient",
@@ -56,17 +72,14 @@ describe("fetchCounts - nested dotted paths (ONTOLOGY)", () => {
 });
 
 describe("fetchCounts - RADIO with key field expansion", () => {
-  it("expands single key field in _groupBy query", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+  it("expands single key field in _cube query", async () => {
+    refTableHas("StatusTable", key("name"));
 
     const rows = [
-      { count: 7, status: { name: "active" } },
-      { count: 1, status: { name: "inactive" } },
+      { _count: 7, status: { name: "active" } },
+      { _count: 1, status: { name: "inactive" } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "s",
       "Patient",
@@ -97,16 +110,13 @@ describe("fetchCounts - RADIO with key field expansion", () => {
   });
 
   it("expands composite key fields", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" id code");
+    refTableHas("StatusTable", key("id"), key("code"));
 
     const rows = [
-      { count: 5, status: { id: "A", code: "1" } },
-      { count: 3, status: { id: "B", code: "2" } },
+      { _count: 5, status: { id: "A", code: "1" } },
+      { _count: 3, status: { id: "B", code: "2" } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "s",
       "Patient",
@@ -124,13 +134,12 @@ describe("fetchCounts - RADIO with key field expansion", () => {
     ]);
   });
 
-  it("falls back to scalar when no refTableId", async () => {
-    const rows = [
-      { count: 7, status: "active" },
-      { count: 1, status: "inactive" },
-    ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
-    const result = await fetchCounts(
+  it("fails for a link without a ref table, which the cube refuses", async () => {
+    const fetcher = vi
+      .fn()
+      .mockRejectedValue(new Error("Subselection required for status"));
+
+    const counting = fetchCounts(
       "s",
       "Patient",
       "status",
@@ -139,24 +148,14 @@ describe("fetchCounts - RADIO with key field expansion", () => {
       fetcher
     );
 
-    expect(result.options).toEqual([
-      { name: "active", count: 7, overlap: 0 },
-      { name: "inactive", count: 1, overlap: 0 },
-    ]);
-    expect(result.options[0]).not.toHaveProperty("keyObject");
+    await expect(counting).rejects.toThrow("Subselection required");
   });
 
   it("filters out null responses", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" id");
+    refTableHas("StatusTable", key("id"));
 
-    const rows = [
-      { count: 5, status: { id: "A" } },
-      { count: 2, status: null },
-    ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const rows = [{ _count: 5, status: { id: "A" } }, { _count: 2 }];
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "s",
       "Patient",
@@ -176,10 +175,10 @@ describe("fetchCounts - RADIO with key field expansion", () => {
 describe("fetchCounts - nested dotted paths (RADIO)", () => {
   it("returns flat options from nested path", async () => {
     const rows = [
-      { count: 7, self: { status: "active" } },
-      { count: 1, self: { status: "inactive" } },
+      { _count: 7, self: { status: "active" } },
+      { _count: 1, self: { status: "inactive" } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "mySchema",
       "Patient",
@@ -198,14 +197,14 @@ describe("fetchCounts - nested dotted paths (RADIO)", () => {
 });
 
 describe("fetchCounts - limit and saturation", () => {
-  it("does NOT include limit: in _groupBy query (backend rejects unknown arg)", async () => {
+  it("asks for all groups, without a limit", async () => {
     const fetcher = makeFetcher([], "Patient");
     await fetchCounts("s", "Patient", "status", "RADIO", {}, fetcher);
     const query: string = fetcher.mock.calls[0][1];
     expect(query).not.toContain("limit:");
   });
 
-  it("does NOT include limit: in _groupBy query with cross-filter", async () => {
+  it("asks for all groups, without a limit, with a cross-filter", async () => {
     const fetcher = makeFetcher([], "Patient");
     await fetchCounts(
       "s",
@@ -221,7 +220,7 @@ describe("fetchCounts - limit and saturation", () => {
 
   it("saturated is false when response has fewer than 500 rows", async () => {
     const rows = Array.from({ length: 10 }, (_, i) => ({
-      count: 1,
+      _count: 1,
       status: `val${i}`,
     }));
     const fetcher = makeFetcher(rows, "Patient");
@@ -238,7 +237,7 @@ describe("fetchCounts - limit and saturation", () => {
 
   it("saturated is true when response has 500 or more rows (post-hoc check)", async () => {
     const rows = Array.from({ length: 500 }, (_, i) => ({
-      count: 1,
+      _count: 1,
       status: `val${i}`,
     }));
     const fetcher = makeFetcher(rows, "Patient");
@@ -261,15 +260,15 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
       label?: string;
       parent?: { name: string } | null;
     }>,
-    groupByRows: Array<{ count: number; [key: string]: any }>,
+    groupByRows: Array<{ _count: number; [key: string]: any }>,
     aggCountsByParent: Record<string, number>
   ) {
     return vi.fn().mockImplementation((_schemaId: string, query: string) => {
       if (query.includes("_match_any_including_parents")) {
         return Promise.resolve({ OntologyTable: ancestorTerms });
       }
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: groupByRows });
+      if (query.includes("_cube")) {
+        return Promise.resolve({ Patient_cube: groupByRows });
       }
       if (query.includes("_agg")) {
         const match = query.match(
@@ -283,10 +282,10 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
     });
   }
 
-  it("uses two queries: _groupBy then _match_any_including_parents", async () => {
+  it("uses two queries: _cube then _match_any_including_parents", async () => {
     const groupByRows = [
       {
-        count: 3,
+        _count: 3,
         disease: { name: "child1", label: "Child 1", parent: { name: "root" } },
       },
     ];
@@ -310,7 +309,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
     const queries: string[] = fetcher.mock.calls.map(
       ([_s, q]: [string, string]) => q
     );
-    expect(queries.some((q) => q.includes("_groupBy"))).toBe(true);
+    expect(queries.some((q) => q.includes("_cube"))).toBe(true);
     expect(
       queries.some((q) => q.includes("_match_any_including_parents"))
     ).toBe(true);
@@ -320,7 +319,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
   it("fetches only counted terms and their ancestors, applies leaf counts", async () => {
     const groupByRows = [
       {
-        count: 3,
+        _count: 3,
         disease: { name: "child1", label: "Child 1", parent: { name: "root" } },
       },
     ];
@@ -352,7 +351,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
   it("rolls up counts from children for ONTOLOGY (non-array) — no _agg needed", async () => {
     const groupByRows = [
       {
-        count: 4,
+        _count: 4,
         disease: {
           name: "leafA",
           label: "Leaf A",
@@ -360,7 +359,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
         },
       },
       {
-        count: 2,
+        _count: 2,
         disease: {
           name: "leafB",
           label: "Leaf B",
@@ -402,7 +401,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
   it("uses _agg queries for parent counts with ONTOLOGY_ARRAY", async () => {
     const groupByRows = [
       {
-        count: 3,
+        _count: 3,
         disease: {
           name: "child1",
           label: "Child 1",
@@ -442,7 +441,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
   it("handles multiple ancestor levels returned in one query", async () => {
     const groupByRows = [
       {
-        count: 2,
+        _count: 2,
         disease: {
           name: "leaf",
           label: "Leaf",
@@ -482,7 +481,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
   it("does NOT fetch entire ontology table — uses filtered ancestor queries", async () => {
     const groupByRows = [
       {
-        count: 1,
+        _count: 1,
         disease: { name: "leaf", label: "Leaf", parent: { name: "root" } },
       },
     ];
@@ -512,7 +511,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
 
   it("uses refSchemaId for ancestor fetch queries", async () => {
     const groupByRows = [
-      { count: 1, disease: { name: "termX", label: "Term X", parent: null } },
+      { _count: 1, disease: { name: "termX", label: "Term X", parent: null } },
     ];
     const ancestorTerms = [{ name: "termX", label: "Term X", parent: null }];
     const fetcher = makeHierarchicalFetcher(ancestorTerms, groupByRows, {});
@@ -538,9 +537,9 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
 
   it("falls back to groupBy when refTableId is not provided", async () => {
     const rows = [
-      { count: 5, disease: { name: "termA", label: "Term A", parent: null } },
+      { _count: 5, disease: { name: "termA", label: "Term A", parent: null } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
 
     const result = await fetchCounts(
       "mySchema",
@@ -560,7 +559,7 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
   it("applies cross-filter to _agg parent count queries for ONTOLOGY_ARRAY", async () => {
     const groupByRows = [
       {
-        count: 2,
+        _count: 2,
         disease: {
           name: "child1",
           label: "Child 1",
@@ -581,8 +580,8 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
         if (query.includes("_match_any_including_parents")) {
           return Promise.resolve({ OntologyTable: ancestorTerms });
         }
-        if (query.includes("_groupBy")) {
-          return Promise.resolve({ Patient_groupBy: groupByRows });
+        if (query.includes("_cube")) {
+          return Promise.resolve({ Patient_cube: groupByRows });
         }
         if (query.includes("_agg")) {
           capturedAggQueries.push(query);
@@ -607,15 +606,15 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
     expect(capturedAggQueries[0]).toContain("_match_any_including_children");
   });
 
-  it("returns empty array when groupBy fetch fails", async () => {
+  it("passes the error on when the grouped count fails", async () => {
     const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_groupBy")) {
+      if (query.includes("_cube")) {
         return Promise.reject(new Error("network error"));
       }
       return Promise.resolve({});
     });
 
-    const result = await fetchCounts(
+    const counting = fetchCounts(
       "mySchema",
       "Patient",
       "disease",
@@ -626,13 +625,13 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
       null
     );
 
-    expect(result.options).toEqual([]);
+    await expect(counting).rejects.toThrow("network error");
   });
 
   it("returns empty array when groupBy returns no rows", async () => {
     const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: [] });
+      if (query.includes("_cube")) {
+        return Promise.resolve({ Patient_cube: [] });
       }
       return Promise.resolve({});
     });
@@ -653,17 +652,14 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
 });
 
 describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fetchFlatGroupBy strategy", () => {
-  it("REF column uses RADIO/CHECKBOX shape: Resources_groupBy { count, <col> { key } }", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+  it("REF column uses RADIO/CHECKBOX shape: <table>_cube { _count <col> { key } }", async () => {
+    refTableHas("CategoryTable", key("name"));
 
     const rows = [
-      { count: 5, category: { name: "Cohort study" } },
-      { count: 3, category: { name: "Registry" } },
+      { _count: 5, category: { name: "Cohort study" } },
+      { _count: 3, category: { name: "Registry" } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "s",
       "Patient",
@@ -691,22 +687,19 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
     ]);
     expect(fetcher).toHaveBeenCalled();
     const query: string = fetcher.mock.calls[0][1];
-    expect(query).toContain("Patient_groupBy");
+    expect(query).toContain("Patient_cube");
     expect(query).toContain("category { name }");
-    expect(query).not.toContain("category_groupBy");
+    expect(query).not.toContain("category_cube");
   });
 
   it("REF column with composite key sets keyObject on each CountedOption", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" id code");
+    refTableHas("CategoryTable", key("id"), key("code"));
 
     const rows = [
-      { count: 7, category: { id: "A", code: "1" } },
-      { count: 2, category: { id: "B", code: "2" } },
+      { _count: 7, category: { id: "A", code: "1" } },
+      { _count: 2, category: { id: "B", code: "2" } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "s",
       "Patient",
@@ -725,13 +718,10 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
   });
 
   it("REF_ARRAY column uses fetchFlatGroupBy (same shape as REF)", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+    refTableHas("TagTable", key("name"));
 
-    const rows = [{ count: 4, tag: { name: "human" } }];
-    const fetcher = vi.fn().mockResolvedValue({ Sample_groupBy: rows });
+    const rows = [{ _count: 4, tag: { name: "human" } }];
+    const fetcher = vi.fn().mockResolvedValue({ Sample_cube: rows });
     const result = await fetchCounts(
       "s",
       "Sample",
@@ -751,19 +741,16 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
     });
     expect(fetcher).toHaveBeenCalled();
     const query: string = fetcher.mock.calls[0][1];
-    expect(query).toContain("Sample_groupBy");
+    expect(query).toContain("Sample_cube");
     expect(query).toContain("tag { name }");
-    expect(query).not.toContain("tag_groupBy");
+    expect(query).not.toContain("tag_cube");
   });
 
   it("REFBACK column uses fetchFlatGroupBy (same shape as REF)", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+    refTableHas("EventTable", key("name"));
 
-    const rows = [{ count: 6, events: { name: "eventA" } }];
-    const fetcher = vi.fn().mockResolvedValue({ Resource_groupBy: rows });
+    const rows = [{ _count: 6, events: { name: "eventA" } }];
+    const fetcher = vi.fn().mockResolvedValue({ Resource_cube: rows });
     const result = await fetchCounts(
       "s",
       "Resource",
@@ -783,22 +770,19 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
     });
     expect(fetcher).toHaveBeenCalled();
     const query: string = fetcher.mock.calls[0][1];
-    expect(query).toContain("Resource_groupBy");
+    expect(query).toContain("Resource_cube");
     expect(query).toContain("events { name }");
-    expect(query).not.toContain("events_groupBy");
+    expect(query).not.toContain("events_cube");
   });
 
   it("SELECT column uses same shape as REF", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+    refTableHas("Persons", key("name"));
 
     const rows = [
-      { count: 5, contactPoint: { name: "Alice" } },
-      { count: 3, contactPoint: { name: "Bob" } },
+      { _count: 5, contactPoint: { name: "Alice" } },
+      { _count: 3, contactPoint: { name: "Bob" } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Resources_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Resources_cube: rows });
     const result = await fetchCounts(
       "s",
       "Resources",
@@ -825,22 +809,19 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
       },
     ]);
     const query: string = fetcher.mock.calls[0][1];
-    expect(query).toContain("Resources_groupBy");
+    expect(query).toContain("Resources_cube");
     expect(query).toContain("contactPoint { name }");
-    expect(query).not.toContain("contactPoint_groupBy");
+    expect(query).not.toContain("contactPoint_cube");
   });
 
   it("MULTISELECT column uses same shape as REF_ARRAY", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+    refTableHas("TagTable", key("name"));
 
     const rows = [
-      { count: 4, tags: { name: "human" } },
-      { count: 2, tags: { name: "mouse" } },
+      { _count: 4, tags: { name: "human" } },
+      { _count: 2, tags: { name: "mouse" } },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Sample_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Sample_cube: rows });
     const result = await fetchCounts(
       "s",
       "Sample",
@@ -859,22 +840,19 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
       count: 4,
     });
     const query: string = fetcher.mock.calls[0][1];
-    expect(query).toContain("Sample_groupBy");
+    expect(query).toContain("Sample_cube");
     expect(query).toContain("tags { name }");
-    expect(query).not.toContain("tags_groupBy");
+    expect(query).not.toContain("tags_cube");
   });
 
   it("REF saturation: >=500 rows sets saturated: true", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+    refTableHas("CategoryTable", key("name"));
 
     const rows = Array.from({ length: 500 }, (_, idx) => ({
-      count: 1,
+      _count: 1,
       category: { name: `val${idx}` },
     }));
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "s",
       "Patient",
@@ -890,16 +868,13 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
   });
 
   it("SELECT saturation: >=500 rows sets saturated: true", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name");
+    refTableHas("Persons", key("name"));
 
     const rows = Array.from({ length: 500 }, (_, idx) => ({
-      count: 1,
+      _count: 1,
       contactPoint: { name: `person${idx}` },
     }));
-    const fetcher = vi.fn().mockResolvedValue({ Resources_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Resources_cube: rows });
     const result = await fetchCounts(
       "s",
       "Resources",
@@ -915,13 +890,10 @@ describe("fetchCounts - REF / REF_ARRAY / REFBACK / SELECT / MULTISELECT via fet
   });
 
   it("REF uses refLabelDefault template for option labels when provided", async () => {
-    const { getColumnIds } = await import(
-      "../../../app/composables/fetchTableData"
-    );
-    vi.mocked(getColumnIds).mockResolvedValue(" name code");
+    refTableHas("CategoryTable", key("name"), key("code"));
 
-    const rows = [{ count: 3, category: { name: "Cohort", code: "COH" } }];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const rows = [{ _count: 3, category: { name: "Cohort", code: "COH" } }];
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
     const result = await fetchCounts(
       "s",
       "Patient",
@@ -943,33 +915,33 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
   it("returns overlap counts for ONTOLOGY_ARRAY when crossFilterIncludeAll is provided", async () => {
     const soloRows = [
       {
-        count: 6,
+        _count: 6,
         ageGroup: { name: "Adult", label: "Adult", parent: null },
       },
       {
-        count: 8,
+        _count: 8,
         ageGroup: { name: "Adolescent", label: "Adolescent", parent: null },
       },
     ];
     const overlapRows = [
       {
-        count: 2,
+        _count: 2,
         ageGroup: { name: "Adult", label: "Adult", parent: null },
       },
       {
-        count: 8,
+        _count: 8,
         ageGroup: { name: "Adolescent", label: "Adolescent", parent: null },
       },
     ];
 
     let soloCallDone = false;
     const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_groupBy")) {
+      if (query.includes("_cube")) {
         if (!soloCallDone) {
           soloCallDone = true;
-          return Promise.resolve({ Patient_groupBy: soloRows });
+          return Promise.resolve({ Patient_cube: soloRows });
         }
-        return Promise.resolve({ Patient_groupBy: overlapRows });
+        return Promise.resolve({ Patient_cube: overlapRows });
       }
       return Promise.resolve({});
     });
@@ -1005,11 +977,11 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
   it("skips overlap groupBy and returns overlap=0 everywhere when crossFilterIncludeAll is undefined", async () => {
     const rows = [
       {
-        count: 6,
+        _count: 6,
         ageGroup: { name: "Adult", label: "Adult", parent: null },
       },
     ];
-    const fetcher = vi.fn().mockResolvedValue({ Patient_groupBy: rows });
+    const fetcher = vi.fn().mockResolvedValue({ Patient_cube: rows });
 
     const result = await fetchCounts(
       "mySchema",
@@ -1021,7 +993,7 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
     );
 
     const groupByCalls = fetcher.mock.calls.filter(
-      ([_s, q]: [string, string]) => q.includes("_groupBy")
+      ([_s, q]: [string, string]) => q.includes("_cube")
     );
     expect(groupByCalls).toHaveLength(1);
 
@@ -1032,7 +1004,7 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
   it("uses _match_any_including_children agg against full filter for ONTOLOGY_ARRAY parent overlap", async () => {
     const soloGroupByRows = [
       {
-        count: 3,
+        _count: 3,
         disease: {
           name: "child1",
           label: "Child 1",
@@ -1042,7 +1014,7 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
     ];
     const overlapGroupByRows = [
       {
-        count: 2,
+        _count: 2,
         disease: {
           name: "child1",
           label: "Child 1",
@@ -1062,12 +1034,12 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
       if (query.includes("_match_any_including_parents")) {
         return Promise.resolve({ OntologyTable: ancestorTerms });
       }
-      if (query.includes("_groupBy")) {
+      if (query.includes("_cube")) {
         if (!soloGroupByDone) {
           soloGroupByDone = true;
-          return Promise.resolve({ Patient_groupBy: soloGroupByRows });
+          return Promise.resolve({ Patient_cube: soloGroupByRows });
         }
-        return Promise.resolve({ Patient_groupBy: overlapGroupByRows });
+        return Promise.resolve({ Patient_cube: overlapGroupByRows });
       }
       if (query.includes("_agg")) {
         aggQueries.push(query);
@@ -1101,7 +1073,7 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
   it("keeps the column's own selection in the parent overlap agg query", async () => {
     const groupByRows = [
       {
-        count: 2,
+        _count: 2,
         disease: {
           name: "child1",
           label: "Child 1",
@@ -1119,8 +1091,8 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
       if (query.includes("_match_any_including_parents")) {
         return Promise.resolve({ OntologyTable: ancestorTerms });
       }
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: groupByRows });
+      if (query.includes("_cube")) {
+        return Promise.resolve({ Patient_cube: groupByRows });
       }
       if (query.includes("_agg")) {
         aggQueries.push(query);
@@ -1156,7 +1128,7 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
   it("keeps a nested parent term and its sibling filter on the same ref row", async () => {
     const groupByRows = [
       {
-        count: 2,
+        _count: 2,
         orders: {
           disease: {
             name: "child1",
@@ -1176,8 +1148,8 @@ describe("fetchCounts - delta semantics (overlap parameter)", () => {
       if (query.includes("_match_any_including_parents")) {
         return Promise.resolve({ OntologyTable: ancestorTerms });
       }
-      if (query.includes("_groupBy")) {
-        return Promise.resolve({ Patient_groupBy: groupByRows });
+      if (query.includes("_cube")) {
+        return Promise.resolve({ Patient_cube: groupByRows });
       }
       if (query.includes("_agg")) {
         aggQueries.push(query);
@@ -1266,5 +1238,160 @@ describe("fetchCounts - BOOL and BOOL_ARRAY via three aliased _agg counts", () =
     const fetcher = vi.fn().mockResolvedValue({ yes: { count: 1 } });
     const result = await fetchCounts("s", "Types", "flag", "BOOL", {}, fetcher);
     expect(result.options.map((option) => option.count)).toEqual([1, 0, 0]);
+  });
+});
+
+describe("fetchCounts - the query of a grouped count", () => {
+  it("asks the cube of the table for _count", async () => {
+    const fetcher = makeFetcher([{ _count: 3, status: "active" }], "Patient");
+
+    const result = await fetchCounts(
+      "s",
+      "Patient",
+      "status",
+      "RADIO",
+      {},
+      fetcher
+    );
+
+    expect(fetcher.mock.calls[0][1]).toMatch(
+      /Patient_cube \{\s+_count\s+status\s+\}/
+    );
+    expect(result.options).toEqual([{ name: "active", count: 3, overlap: 0 }]);
+  });
+
+  it("selects of a linked row only its key and what its label names", async () => {
+    refTableHas(
+      "Pet",
+      key("name"),
+      { id: "nickname", columnType: "STRING" },
+      { id: "remarks", columnType: "STRING" },
+      { id: "weight", columnType: "DECIMAL" },
+      { id: "tags", columnType: "ONTOLOGY_ARRAY", refTableId: "Tag" },
+      { id: "orders", columnType: "REFBACK", refTableId: "Order" }
+    );
+    const fetcher = makeFetcher(
+      [{ _count: 2, pet: { name: "spike", nickname: "sp" } }],
+      "Order"
+    );
+    const log = vi.spyOn(console, "log");
+
+    const result = await fetchCounts(
+      "s",
+      "Order",
+      "pet",
+      "REF",
+      {},
+      fetcher,
+      "Pet",
+      null,
+      "${name} (${nickname}) ${weight} ${tags}"
+    );
+
+    expect(fetcher.mock.calls[0][1]).toContain("pet { name nickname }");
+    expect(result.options.map((option) => option.name)).toEqual(["spike"]);
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("selects the key of a link that is part of the key", async () => {
+    vi.mocked(fetchMetadata).mockResolvedValue({
+      tables: [
+        {
+          id: "Subpopulation",
+          columns: [
+            { id: "resource", columnType: "REF", refTableId: "Res", key: 1 },
+            key("name"),
+          ],
+        },
+        {
+          id: "Res",
+          columns: [key("id"), { id: "website", columnType: "STRING" }],
+        },
+      ],
+    } as any);
+    const fetcher = makeFetcher([], "Sample");
+
+    await fetchCounts(
+      "s",
+      "Sample",
+      "subpopulation",
+      "REF",
+      {},
+      fetcher,
+      "Subpopulation",
+      null,
+      "${resource.id} ${name}"
+    );
+
+    expect(fetcher.mock.calls[0][1]).toContain(
+      "subpopulation { resource { id } name }"
+    );
+  });
+
+  it.each([
+    ["the grouped count of a link", "REF", "_cube"],
+    ["the grouped count of an ontology", "ONTOLOGY_ARRAY", "_cube"],
+    ["the parent terms", "ONTOLOGY_ARRAY", "_match_any_including_parents"],
+    ["the count of a parent term", "ONTOLOGY_ARRAY", "_agg"],
+  ])("fails when %s fails", async (_, columnType, failingPart) => {
+    refTableHas("Term", key("name"));
+    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
+      if (query.includes(failingPart)) {
+        return Promise.reject(new Error("refused"));
+      }
+      return Promise.resolve({
+        Patient_cube: [
+          { _count: 1, disease: { name: "leaf", parent: { name: "root" } } },
+        ],
+        Term: [
+          { name: "root", parent: null },
+          { name: "leaf", parent: { name: "root" } },
+        ],
+      });
+    });
+
+    const counting = fetchCounts(
+      "s",
+      "Patient",
+      "disease",
+      columnType,
+      {},
+      fetcher,
+      "Term",
+      null
+    );
+
+    await expect(counting).rejects.toThrow("refused");
+  });
+});
+
+describe("fetchCounts - the order of the options of a link", () => {
+  it("sorts by label, not by the order of the answer", async () => {
+    refTableHas("Category", key("id"), { id: "title", columnType: "STRING" });
+    const fetcher = makeFetcher(
+      [
+        { _count: 1, category: { id: "1", title: "zebra" } },
+        { _count: 2, category: { id: "2", title: "ant" } },
+      ],
+      "Pet"
+    );
+
+    const result = await fetchCounts(
+      "s",
+      "Pet",
+      "category",
+      "REF",
+      {},
+      fetcher,
+      "Category",
+      null,
+      "${title}"
+    );
+
+    expect(result.options.map((option) => option.name)).toEqual([
+      "ant",
+      "zebra",
+    ]);
   });
 });

@@ -431,6 +431,7 @@ function countedOptionToTreeNode(
 
     <TextNoResultsMessage
       v-else-if="hasCountError && !loading"
+      role="alert"
       label="Couldn't load options for this filter."
       class="!text-invalid"
     />

@@ -1,7 +1,8 @@
 import { columnValueToString } from "./columnValueToString";
 import type { IGraphQLFilter } from "../../types/filters";
 import type { ITreeNode } from "../../types/types";
-import { getColumnIds } from "../composables/fetchTableData";
+import type { IColumn } from "../../../metadata-utils/src/types";
+import fetchMetadata from "../composables/fetchMetadata";
 import { setNestedValue } from "./buildGqlFilter";
 import { BOOL_LABELS, isBoolColumnType } from "./filterUtils";
 import { getPrimaryKey } from "./getPrimaryKey";
@@ -79,9 +80,16 @@ export async function fetchCounts(
     columnType === "MULTISELECT"
   ) {
     let keyExpansion: KeyFieldExpansion | undefined;
+    let optionLabel = refLabel;
     if (refTableId) {
       const keySchemaId = refSchemaId ?? schemaId;
-      const fields = (await getColumnIds(keySchemaId, refTableId, 1)).trim();
+      const { fields, isLabelRefused } = await selectOptionFields(
+        keySchemaId,
+        refTableId,
+        refLabel
+      );
+      // An empty template falls back to name or key, without an error in the console.
+      if (isLabelRefused) optionLabel = "";
       if (fields) {
         keyExpansion = { fields, tableId: refTableId, schemaId: keySchemaId };
       }
@@ -93,12 +101,72 @@ export async function fetchCounts(
       crossFilter,
       fetcher,
       keyExpansion,
-      refLabel
+      optionLabel
     );
     return { options, saturated };
   }
 
   return { options: [], saturated: false };
+}
+
+// The cube refuses a number or a date of a linked row, and a list splits its groups.
+const NOT_A_LABEL_OF_A_LINKED_ROW = [
+  "INT",
+  "LONG",
+  "DECIMAL",
+  "NON_NEGATIVE_INT",
+  "DATE",
+  "DATETIME",
+  "PERIOD",
+  "FILE",
+  "HEADING",
+  "SECTION",
+  "REFBACK",
+  "MULTISELECT",
+  "CHECKBOX",
+];
+
+async function selectOptionFields(
+  schemaId: string,
+  tableId: string,
+  refLabel?: string | null,
+  isTopLevel = true
+): Promise<{ fields: string; isLabelRefused: boolean }> {
+  const metadata = await fetchMetadata(schemaId);
+  const columns =
+    metadata.tables.find((table) => table.id === tableId)?.columns ?? [];
+  const labelExpressions = refLabel?.match(/\$\{[^}]*\}/g)?.join(" ") ?? "";
+  const isNamedByLabel = (column: IColumn) =>
+    new RegExp(`\\b${column.id}\\b`).test(labelExpressions);
+  const isSelectable = (column: IColumn) =>
+    !column.columnType.endsWith("_ARRAY") &&
+    !NOT_A_LABEL_OF_A_LINKED_ROW.includes(column.columnType) &&
+    (isTopLevel || !column.refTableId);
+
+  const fields = await Promise.all(
+    columns
+      .filter(
+        (column) =>
+          column.key === 1 || (isNamedByLabel(column) && isSelectable(column))
+      )
+      .map(async (column) => {
+        if (!column.refTableId) return column.id;
+        const linked = await selectOptionFields(
+          column.refSchemaId ?? schemaId,
+          column.refTableId,
+          refLabel,
+          false
+        );
+        return `${column.id} { ${linked.fields} }`;
+      })
+  );
+  const isLabelRefused =
+    isTopLevel &&
+    columns.some(
+      (column) =>
+        column.key !== 1 && isNamedByLabel(column) && !isSelectable(column)
+    );
+  return { fields: fields.join(" "), isLabelRefused };
 }
 
 const GROUP_BY_SATURATION_THRESHOLD = 500;
@@ -165,18 +233,13 @@ async function fetchFlatGroupBy(
       segments.length > 1 ? buildNestedField(segments, "") : columnId;
   }
 
-  let rows: any[];
-  try {
-    rows = await fireGroupByQuery(
-      schemaId,
-      tableId,
-      fieldSelection,
-      filterArg,
-      fetcher
-    );
-  } catch {
-    return { options: [], saturated: false };
-  }
+  const rows = await fireGroupByQuery(
+    schemaId,
+    tableId,
+    fieldSelection,
+    filterArg,
+    fetcher
+  );
 
   const saturated = rows.length >= GROUP_BY_SATURATION_THRESHOLD;
   const mappedOptions = await Promise.all(
@@ -195,20 +258,23 @@ async function fetchFlatGroupBy(
           keyFieldExpansion.tableId,
           keyFieldExpansion.schemaId
         );
-        const name = refLabel
-          ? columnValueToString(val as any, refLabel) ?? ""
-          : entries.length === 1
-          ? String(entries[0]![1])
-          : entries.map(([, v]) => String(v)).join(", ");
-        return { name, keyObject, count: row.count, overlap: 0 };
+        const name =
+          typeof refLabel === "string"
+            ? columnValueToString(val as any, refLabel) ?? ""
+            : entries.length === 1
+            ? String(entries[0]![1])
+            : entries.map(([, v]) => String(v)).join(", ");
+        return { name, keyObject, count: row._count, overlap: 0 };
       }
       if (val === null || val === undefined) return null;
-      return { name: String(val), count: row.count, overlap: 0 };
+      return { name: String(val), count: row._count, overlap: 0 };
     })
   );
-  const options = mappedOptions.filter(
-    (option): option is CountedOption => option !== null
-  );
+  const options = mappedOptions
+    .filter((option): option is CountedOption => option !== null)
+    .sort((left, right) =>
+      left.name.localeCompare(right.name, undefined, { numeric: true })
+    );
   return { options, saturated };
 }
 
@@ -287,18 +353,13 @@ async function groupByOntologyTerms(
       ? buildNestedField(segments, ontologyLeaf)
       : `${columnId} ${ontologyLeaf}`;
 
-  let rows: any[];
-  try {
-    rows = await fireGroupByQuery(
-      schemaId,
-      tableId,
-      fieldSelection,
-      filterArg,
-      fetcher
-    );
-  } catch {
-    return { terms: new Map(), saturated: false };
-  }
+  const rows = await fireGroupByQuery(
+    schemaId,
+    tableId,
+    fieldSelection,
+    filterArg,
+    fetcher
+  );
 
   const saturated = rows.length >= GROUP_BY_SATURATION_THRESHOLD;
   const knownTerms = new Map<string, OntologyTermNode>();
@@ -310,7 +371,7 @@ async function groupByOntologyTerms(
         name: term.name,
         label: term.label,
         parentName: term.parent?.name ?? null,
-        count: row.count,
+        count: row._count,
       });
     }
   }
@@ -330,29 +391,25 @@ async function fetchOntologyAncestorsForLeaves(
   const namesJson = termNames.map((n) => JSON.stringify(n)).join(", ");
   const ancestorQuery = `{ ${refTableId}(filter: {_match_any_including_parents: [${namesJson}]}) { name label parent { name } } }`;
 
-  try {
-    const ancData = await fetcher(refSchemaId, ancestorQuery, null);
-    const ancRows: Array<{
-      name: string;
-      label?: string;
-      parent?: { name: string } | null;
-    }> = ancData?.[refTableId] ?? [];
+  const ancData = await fetcher(refSchemaId, ancestorQuery, null);
+  const ancRows: Array<{
+    name: string;
+    label?: string;
+    parent?: { name: string } | null;
+  }> = ancData?.[refTableId] ?? [];
 
-    const allTerms = new Map(directTerms);
-    for (const anc of ancRows) {
-      if (!allTerms.has(anc.name)) {
-        allTerms.set(anc.name, {
-          name: anc.name,
-          label: anc.label,
-          parentName: anc.parent?.name ?? null,
-          count: 0,
-        });
-      }
+  const allTerms = new Map(directTerms);
+  for (const anc of ancRows) {
+    if (!allTerms.has(anc.name)) {
+      allTerms.set(anc.name, {
+        name: anc.name,
+        label: anc.label,
+        parentName: anc.parent?.name ?? null,
+        count: 0,
+      });
     }
-    return allTerms;
-  } catch {
-    return directTerms;
   }
+  return allTerms;
 }
 
 // ONTOLOGY single-select shows parent counts client-side; ONTOLOGY_ARRAY gets them via group-by parents on the server.
@@ -421,12 +478,8 @@ async function fetchAggCount(
               count
             }
           }`;
-  try {
-    const aggData = await fetcher(schemaId, aggQuery, null);
-    return aggData?.[`${tableId}_agg`]?.count ?? 0;
-  } catch {
-    return 0;
-  }
+  const aggData = await fetcher(schemaId, aggQuery, null);
+  return aggData?.[`${tableId}_agg`]?.count ?? 0;
 }
 
 function buildTreeFromOntologyTerms(
@@ -519,12 +572,13 @@ async function fireGroupByQuery(
   filterArg: string,
   fetcher: (schemaId: string, query: string, variables: any) => Promise<any>
 ): Promise<any[]> {
+  const field = `${tableId}_cube`;
   const query = `{
-    ${tableId}_groupBy${filterArg} {
-      count
+    ${field}${filterArg} {
+      _count
       ${fieldSelection}
     }
   }`;
   const data = await fetcher(schemaId, query, null);
-  return data?.[`${tableId}_groupBy`] ?? [];
+  return data?.[field] ?? [];
 }

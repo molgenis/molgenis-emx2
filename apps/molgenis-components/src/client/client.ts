@@ -137,9 +137,10 @@ const client: IClient = {
         aggFunction?: AggFunction,
         aggField?: string
       ) => {
+        const cube = `${tableId}_cube`;
         const aggregateQuery = `
-        query ${tableId}_groupBy($filter: ${tableId}Filter){
-          ${tableId}_groupBy(filter: $filter) {
+        query ${cube}($filter: ${tableId}Filter){
+          ${cube}(filter: $filter) {
             ${aggFunction} ${aggFunction === "_sum" ? `{ ${aggField} }` : ""},
             ${selectedColumn.id} {
               ${selectedColumn.column}
@@ -149,7 +150,10 @@ const client: IClient = {
             }
           }
         }`;
-        return request(graphqlURL(schemaId), aggregateQuery, { filter });
+        const data = await request(graphqlURL(schemaId), aggregateQuery, {
+          filter,
+        });
+        return data?.[cube];
       },
       saveTableSettings: async (settings: ISetting[]) => {
         return request(
