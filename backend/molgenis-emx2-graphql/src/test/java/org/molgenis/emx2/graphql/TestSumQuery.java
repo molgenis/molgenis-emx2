@@ -80,7 +80,7 @@ public class TestSumQuery {
     Map<String, Integer> sums = new HashMap<>();
     new ObjectMapper()
         .readTree(sumPer(dimension))
-        .get("Samples_cube")
+        .get("Samples_groupBy")
         .forEach(group -> sums.put(group.at(name).asText(), group.at("/_sum/n").asInt()));
     return sums;
   }
@@ -90,7 +90,7 @@ public class TestSumQuery {
     JsonNode groups =
         new ObjectMapper()
             .readTree(sumPer(s(TYPE_ARRAY, s(NAME)), s(TYPE, s(NAME))))
-            .get("Samples_cube");
+            .get("Samples_groupBy");
     Map<String, Integer> sums = new HashMap<>();
     groups.forEach(
         group ->
@@ -108,7 +108,7 @@ public class TestSumQuery {
     ExecutionResult result =
         graphql.executeWithoutSession(
             """
-            {Samples_cube {
+            {Samples_groupBy {
               _count
               _sum {
                 n
@@ -121,7 +121,7 @@ public class TestSumQuery {
     JsonNode groups =
         new ObjectMapper()
             .readTree(JsonUtil.getWriter().writeValueAsString(result.toSpecification().get("data")))
-            .get("Samples_cube");
+            .get("Samples_groupBy");
     assertEquals(
         new ObjectMapper()
             .readTree(
@@ -139,7 +139,7 @@ public class TestSumQuery {
     columns.addAll(List.of(dimensions));
     return schema
         .getTable(SAMPLES)
-        .cube()
+        .groupBy()
         .select(columns.toArray(SelectColumn[]::new))
         .retrieveJSON();
   }

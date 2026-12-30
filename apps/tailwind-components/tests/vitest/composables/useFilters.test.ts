@@ -1147,7 +1147,7 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
     );
     vi.mocked(fetchGraphql).mockClear();
     vi.mocked(fetchGraphql).mockResolvedValue({
-      Patient_cube: ageGroupRows,
+      Patient_groupBy: ageGroupRows,
     });
   });
 
@@ -1174,7 +1174,7 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_cube")
+          typeof q === "string" && q.includes("_groupBy")
       ).length;
     expect(callsAfterBase).toBe(1);
 
@@ -1187,7 +1187,7 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_cube")
+          typeof q === "string" && q.includes("_groupBy")
       ).length;
     expect(totalGroupByCalls).toBeGreaterThanOrEqual(3);
   });
@@ -1216,7 +1216,7 @@ describe("useFilters — delta counts (overlap groupBy calls)", () => {
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_cube")
+          typeof q === "string" && q.includes("_groupBy")
       );
     expect(groupByCalls.length).toBe(1);
   });
@@ -1260,7 +1260,7 @@ describe("useFilters — async columns: count fetch fires when columns load afte
     } as IColumn;
 
     vi.mocked(fetchGraphql).mockResolvedValue({
-      Resources_cube: [
+      Resources_groupBy: [
         {
           _count: 3,
           status: { name: "active", label: "Active", parent: null },
@@ -1280,7 +1280,7 @@ describe("useFilters — async columns: count fetch fires when columns load afte
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_cube")
+          typeof q === "string" && q.includes("_groupBy")
       ).length;
     expect(callsBefore).toBe(0);
 
@@ -1291,7 +1291,7 @@ describe("useFilters — async columns: count fetch fires when columns load afte
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_cube")
+          typeof q === "string" && q.includes("_groupBy")
       ).length;
     expect(callsAfter).toBeGreaterThan(0);
   });
@@ -1306,7 +1306,7 @@ describe("useFilters — URL-load cross-filter refetch", () => {
     vi.mocked(fetchGraphql).mockClear();
 
     vi.mocked(fetchGraphql).mockResolvedValue({
-      Resources_cube: [
+      Resources_groupBy: [
         {
           _count: 2,
           continents: { name: "Oceania", label: "Oceania", parent: null },
@@ -1345,7 +1345,7 @@ describe("useFilters — URL-load cross-filter refetch", () => {
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_cube")
+          typeof q === "string" && q.includes("_groupBy")
       ).length;
     expect(callsBeforeColumns).toBe(0);
 
@@ -1358,7 +1358,7 @@ describe("useFilters — URL-load cross-filter refetch", () => {
       .mocked(fetchGraphql)
       .mock.calls.filter(
         ([_s, q]: [string, string]) =>
-          typeof q === "string" && q.includes("_cube")
+          typeof q === "string" && q.includes("_groupBy")
       );
 
     // 2 columns × 1 base call each = 2 base calls
@@ -1389,10 +1389,10 @@ describe("useFilters — H5 regression: resetFilters re-applies count>0 pruning"
     vi.mocked(fetchGraphql).mockImplementation(
       (_schema: string, query: string) => {
         if (typeof query === "string" && query.includes("registry")) {
-          return Promise.resolve({ Patient_cube: [] });
+          return Promise.resolve({ Patient_groupBy: [] });
         }
         return Promise.resolve({
-          Patient_cube: [
+          Patient_groupBy: [
             {
               _count: 5,
               status: { name: "active", label: "Active", parent: null },
@@ -1630,7 +1630,7 @@ describe("useFilters — count error surfacing", () => {
 
     expect(hasCountError("status").value).toBe(true);
 
-    vi.mocked(fetchGraphql).mockResolvedValue({ status_cube: [] });
+    vi.mocked(fetchGraphql).mockResolvedValue({ status_groupBy: [] });
     columns.value = [...columns.value];
     await flushPromises();
 
@@ -1647,7 +1647,7 @@ describe("useFilters — one failed count", () => {
       query.includes("broken")
         ? Promise.reject(new Error("refused"))
         : Promise.resolve({
-            table1_cube: [{ _count: 2, status: { name: "active" } }],
+            table1_groupBy: [{ _count: 2, status: { name: "active" } }],
           })
     );
     const columns = ref<IColumn[]>([

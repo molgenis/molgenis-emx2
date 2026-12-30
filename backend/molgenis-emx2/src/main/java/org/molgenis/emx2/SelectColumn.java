@@ -65,7 +65,9 @@ public class SelectColumn {
     return this;
   }
 
-  /** Rolls an ontology term of a cube up to its ancestor at this depth, the top being 1. */
+  /**
+   * Rolls an ontology term of a grouped count up to its ancestor at this depth, the top being 1.
+   */
   public SelectColumn level(Integer level) {
     this.level = level;
     return this;
@@ -75,7 +77,7 @@ public class SelectColumn {
     return level;
   }
 
-  /** For {@code _by} in a cube: groups by the values that any of these paths reaches. */
+  /** For {@code _by} in a grouped count: groups by the values that any of these paths reaches. */
   public SelectColumn paths(SelectPath... paths) {
     this.paths = List.of(paths);
     return this;
@@ -95,7 +97,7 @@ public class SelectColumn {
     return needsEveryPath;
   }
 
-  /** For {@code _by} in a cube: an ontology term counts also under each of its parents. */
+  /** For {@code _by} in a grouped count: an ontology term counts also under each of its parents. */
   public SelectColumn includingParents(boolean includingParents) {
     this.includingParents = includingParents;
     return this;
@@ -105,7 +107,7 @@ public class SelectColumn {
     return includingParents;
   }
 
-  /** For {@code _by} in a cube: merges values into groups with a name. */
+  /** For {@code _by} in a grouped count: merges values into groups with a name. */
   public SelectColumn groups(SelectGroup... groups) {
     this.groups = List.of(groups);
     return this;
@@ -125,7 +127,7 @@ public class SelectColumn {
     return other;
   }
 
-  /** For {@code _by} in a cube: bins of the query, in place of those of the model. */
+  /** For {@code _by} in a grouped count: bins of the query, in place of those of the model. */
   public SelectColumn breaks(String... breaks) {
     this.breaks = breaks;
     return this;

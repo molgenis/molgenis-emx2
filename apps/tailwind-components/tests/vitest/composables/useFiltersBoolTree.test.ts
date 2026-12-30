@@ -64,7 +64,7 @@ describe("sidebar BOOL and BOOL_ARRAY filter when a count request is aborted by 
                         no: { count: 1 },
                         empty: { count: 0 },
                       }
-                    : { Order_cube: [{ _count: 2, pet: { name: "spike" } }] }
+                    : { Order_groupBy: [{ _count: 2, pet: { name: "spike" } }] }
                 ),
               20
             );

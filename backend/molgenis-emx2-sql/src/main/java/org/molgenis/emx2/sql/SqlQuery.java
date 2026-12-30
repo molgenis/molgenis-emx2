@@ -8,12 +8,12 @@ import static org.molgenis.emx2.Query.Option.EXCLUDE_MG_COLUMNS;
 import static org.molgenis.emx2.Query.Option.INCLUDE_FILE_CONTENTS;
 import static org.molgenis.emx2.SelectColumn.s;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.searchColumnName;
-import static org.molgenis.emx2.sql.cube.CubePermissions.canView;
-import static org.molgenis.emx2.sql.cube.CubePermissions.canViewLink;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkAggregateFilterPermitted;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkRowFilterPermitted;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkStoredNamePermitted;
-import static org.molgenis.emx2.sql.cube.CubePermissions.checkViewLinkPermitted;
+import static org.molgenis.emx2.sql.groupby.GroupByPermissions.canView;
+import static org.molgenis.emx2.sql.groupby.GroupByPermissions.canViewLink;
+import static org.molgenis.emx2.sql.groupby.GroupByPermissions.checkAggregateFilterPermitted;
+import static org.molgenis.emx2.sql.groupby.GroupByPermissions.checkRowFilterPermitted;
+import static org.molgenis.emx2.sql.groupby.GroupByPermissions.checkStoredNamePermitted;
+import static org.molgenis.emx2.sql.groupby.GroupByPermissions.checkViewLinkPermitted;
 import static org.molgenis.emx2.utils.TypeUtils.*;
 
 import java.util.*;
@@ -31,7 +31,7 @@ import org.molgenis.emx2.*;
 import org.molgenis.emx2.Operator;
 import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
-import org.molgenis.emx2.sql.cube.CubeBin;
+import org.molgenis.emx2.sql.groupby.GroupByBin;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -1464,7 +1464,7 @@ public class SqlQuery extends QueryBean {
     Field<Object> field = type.isArray() ? field(ARRAY_ELEMENT) : field(columnName);
     List<Condition> bins =
         Arrays.stream(values)
-            .map(value -> CubeBin.of(column, String.valueOf(value)).holds(field, type))
+            .map(value -> GroupByBin.of(column, String.valueOf(value)).holds(field, type))
             .toList();
     return whereAnyRange(columnName, type.isArray(), bins);
   }

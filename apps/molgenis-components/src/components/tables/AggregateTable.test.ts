@@ -84,9 +84,9 @@ beforeEach(() => {
 });
 
 describe("the aggregate table", () => {
-  test("shows the _count of each group of the cube", async () => {
+  test("shows the _count of each group", async () => {
     serve(async () => ({
-      Pet_cube: [
+      Pet_groupBy: [
         { _count: 3, category: { name: "cat" }, tags: { name: "red" } },
         { _count: 2, category: { name: "dog" } },
       ],
@@ -94,14 +94,14 @@ describe("the aggregate table", () => {
 
     const wrapper = await showAggregate();
 
-    expect(groupedQueries[0]).toMatch(/Pet_cube\(filter: \$filter\)\s*{/);
+    expect(groupedQueries[0]).toMatch(/Pet_groupBy\(filter: \$filter\)\s*{/);
     expect(groupedQueries[0]).toMatch(/\b_count\b/);
     expect(tableText(wrapper)).toEqual(["red3-", "not specified-2"]);
   });
 
   test("shows a sum, also when a group has no values", async () => {
     serve(async () => ({
-      Pet_cube: [
+      Pet_groupBy: [
         { _sum: { weight: 7.5 }, category: { name: "cat" } },
         { _sum: {}, category: { name: "dog" } },
       ],
@@ -116,7 +116,9 @@ describe("the aggregate table", () => {
   });
 
   test("offers a sum only to a user who can view the rows", async () => {
-    serve(async () => ({ Pet_cube: [{ _count: 3, tags: { name: "red" } }] }));
+    serve(async () => ({
+      Pet_groupBy: [{ _count: 3, tags: { name: "red" } }],
+    }));
 
     const viewer = await showAggregate();
     const counter = await showAggregate({}, false);
@@ -162,7 +164,7 @@ describe("the aggregate table", () => {
   });
 
   test("says when the table has no key, from the metadata", async () => {
-    serve(async () => ({ Pet_cube: [] }), columns);
+    serve(async () => ({ Pet_groupBy: [] }), columns);
 
     const wrapper = await showAggregate();
 
@@ -174,7 +176,7 @@ describe("the aggregate table", () => {
 
   test("sorts rows and columns by label, with not specified last", async () => {
     serve(async () => ({
-      Pet_cube: [
+      Pet_groupBy: [
         { _count: 1 },
         { _count: 2, category: { name: "dog" }, tags: { name: "red" } },
         { _count: 3, category: { name: "cat" }, tags: { name: "blue" } },

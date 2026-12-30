@@ -28,8 +28,8 @@ Finally there is one role that carries no permission on data at all:
 Roles inherit from each other in this order: **member** < **exists** < **range** < **aggregator** <
 **count** < **viewer** < **editor** < **manager** < **owner**. Each role can do everything the roles
 before it can. For every table the [GraphQL API](dev_graphql.md#table-query-and-mutation-functions)
-offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a
-[cube](dev_graphql.md#cube-count-rows-per-group) (`Pet_cube`). Which of these you can use depends on your role:
+offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a query for
+[grouped counts](dev_graphql.md#grouped-counts) (`Pet_groupBy`). Which of these you can use depends on your role:
 
 | Query | Member | Exists | Range | Aggregator | Count | Viewer and up |
 |-------|--------|--------|-------|------------|-------|---------------|
@@ -38,18 +38,19 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a
 | `Pet_agg { exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `Pet_agg { count }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_agg { min, max, avg, sum }` | – | – | – | – | – | ✓ |
-| `Pet_cube { _exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `Pet_cube { _count, _range }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
-| `Pet_cube { _min, _max, _avg, _sum }` | – | – | – | – | – | ✓ |
-| Group a cube by an enum, a boolean or a column with `groupBreaks`: `Order_cube { _exists, complete }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Group a cube by a text, key or label of a linked table: `Pet_cube { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
-| Group a cube by any other column, such as a number without `groupBreaks`, or a date per year | – | – | – | – | – | ✓ |
+| `Pet_groupBy { _exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `Pet_groupBy { _count, _range }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
+| `Pet_groupBy { _min, _max, _avg, _sum }` | – | – | – | – | – | ✓ |
+| Group by an ontology column: `Pet_groupBy { _exists, tags { name } }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Group by an enum, a boolean or a column with `groupBreaks`: `Order_groupBy { _exists, complete }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Group by a text, key or label of a linked table: `Pet_groupBy { _exists, category { name } }` | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
+| Group by any other column, such as a number without `groupBreaks`, or a date per year | – | – | – | – | – | ✓ |
 | `filter` and `search` arguments on `Pet_agg` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `filter` on `Pet_cube` by an enum or boolean column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `filter` on `Pet_cube` by the key of a link | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
-| `filter` on `Pet_cube` with `in_bin`, with ends at the `groupBreaks` of the column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `filter` on `Pet_cube` by any other column, or with another filter on a number, date or period | – | – | – | – | – | ✓ |
-| `search` argument, or `_search` in a filter, on `Pet_cube` | – | – | – | – | – | ✓ |
+| `filter` on `Pet_groupBy` by an enum or boolean column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` on `Pet_groupBy` by the key of a link | – | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table | with **viewer** on the linked table |
+| `filter` on `Pet_groupBy` with `in_bin`, with ends at the `groupBreaks` of the column | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` on `Pet_groupBy` by any other column, or with another filter on a number, date or period | – | – | – | – | – | ✓ |
+| `search` argument, or `_search` in a filter, on `Pet_groupBy` | – | – | – | – | – | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 The same number of matching rows is reported differently per role in `Pet_agg { count }`:
@@ -77,12 +78,12 @@ Notes:
   * A query for rows and a download leave out the link. A query in Java that names it, and a filter on it, give an error.
   * A text search does not look at the hidden key. It still searches the other columns, but it is slower than for a user who sees all links.
   * RDF leaves out the link. It leaves out the whole table when the hidden link is in the key of that table, because the address of a row holds its key.
-  * A cube can still follow the link, as the rules below say. So you can count individuals with a variant in a region.
-* In a cube, **range** and **aggregator** have the same rights as **count**. The only difference is that they see each
+  * A grouped count can still follow the link, as the rules below say. So you can count individuals with a variant in a region.
+* In a grouped count, **range** and **aggregator** have the same rights as **count**. The only difference is that they see each
   `_count` rounded up to tens. A small group then cannot be found by subtracting the other groups from an exact total.
   `orderby` sorts by the number that the user sees.
-* In a cube, **exists** groups and filters as **count** does. It sees which groups exist, and no count.
-* A cube checks each table on its own, with your role in the schema of that table. The rules are the same for the
+* In a grouped count, **exists** groups and filters as **count** does. It sees which groups exist, and no count.
+* A grouped count checks each table on its own, with your role in the schema of that table. The rules are the same for the
   table you count and for a linked table. With a role from **exists** to **count** on a table you can follow its links, group by its enums, booleans
   and columns with `groupBreaks`, and filter on its enums and booleans, and with `in_bin` on its columns with `groupBreaks`. Any other column, such as a label, a number, a date per year, or a text in a filter, needs
   **viewer** on its own table. The tables on the path to it do not. For example, with **count** on `Order` and `Pet` and
@@ -98,14 +99,14 @@ Notes:
   because it shows which rows are in the table that inherits.
 * The weakest role decides how you see a count. It looks at the table that is counted, the path to it, and each table that a
   group or a filter uses. If you have **aggregator** or **range** on one of them, the count is rounded up to tens. If you have **exists**
-  on one of them, the cube refuses the count and names the table.
+  on one of them, a query that asks a count is refused, and the error names the table.
 * A sum, an average, a minimum or a maximum needs **viewer** on its own table and on each linked table on the path to it. It
   also needs **count** on the table you count and on each linked table that a group or a filter uses, because an exact sum per group can give away a rounded count.
-* A filter in a cube on a column of the table you count follows the rules above: below **viewer** it takes only enums, booleans and the bins of `groupBreaks`. A text search
+* A filter in a grouped count on a column of the table you count follows the rules above: below **viewer** it takes only enums, booleans and the bins of `groupBreaks`. A text search
   needs **viewer** on the table it searches.
 * A filter through a link, such as `orders: { complete: { equals: true } }`, follows your role on the linked table:
   * A query for rows needs **viewer** on the linked table.
-  * A cube needs at least **exists** on it. With a role from **exists** to **count**, it takes a filter on its enums, booleans and the bins of `groupBreaks`. Any other column, its key
+  * A grouped count needs at least **exists** on it. With a role from **exists** to **count**, it takes a filter on its enums, booleans and the bins of `groupBreaks`. Any other column, its key
     and a text search need **viewer** there. `_is_null`, such as "has an order", needs only the role from **exists** up.
   * `_agg` needs at least **exists** on the linked table.
 * A filter that your role does not allow returns an error. Beacon skips a schema that refuses the filter.

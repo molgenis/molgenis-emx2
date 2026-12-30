@@ -141,8 +141,8 @@ class SqlRefArrayFilterTest {
         "{\"Contacts_agg\": {\"count\": " + count + "}}",
         schema.agg("Contacts").select(s("count")).where(filter).retrieveJSON());
     assertEquals(
-        "{\"Contacts_cube\":[{\"_count\":" + count + "}]}",
-        schema.cube("Contacts").select(s("_count")).where(filter).retrieveJSON());
+        "{\"Contacts_groupBy\":[{\"_count\":" + count + "}]}",
+        schema.groupBy("Contacts").select(s("_count")).where(filter).retrieveJSON());
   }
 
   @ParameterizedTest

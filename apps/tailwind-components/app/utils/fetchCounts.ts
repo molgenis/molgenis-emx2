@@ -109,7 +109,7 @@ export async function fetchCounts(
   return { options: [], saturated: false };
 }
 
-// The cube refuses a number or a date of a linked row, and a list splits its groups.
+// `_groupBy` refuses a number or a date of a linked row, and a list splits its groups.
 const NOT_A_LABEL_OF_A_LINKED_ROW = [
   "INT",
   "LONG",
@@ -572,7 +572,7 @@ async function fireGroupByQuery(
   filterArg: string,
   fetcher: (schemaId: string, query: string, variables: any) => Promise<any>
 ): Promise<any[]> {
-  const field = `${tableId}_cube`;
+  const field = `${tableId}_groupBy`;
   const query = `{
     ${field}${filterArg} {
       _count

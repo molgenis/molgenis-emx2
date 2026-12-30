@@ -110,7 +110,7 @@ export async function getGroupByData({
   filters: object;
   sub_attribute: string;
 }) {
-  const tableId: string = `${table}_cube`;
+  const tableId: string = `${table}_groupBy`;
   const tableFilter: string = `${table}Filter`;
   const query = gql`query ($filters: ${tableFilter} ) {
     ${tableId} (filter: $filters) {

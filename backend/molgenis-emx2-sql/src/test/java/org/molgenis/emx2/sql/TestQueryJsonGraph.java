@@ -184,7 +184,7 @@ public class TestQueryJsonGraph {
   }
 
   @Test
-  public void testCubeRefusesTextColumns() {
+  public void testGroupedCountRefusesTextColumns() {
     Schema schema = db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_texts");
     schema.create(
         table(
@@ -195,14 +195,15 @@ public class TestQueryJsonGraph {
     schema.getTable("Test").insert(row("id", 1, "tag", "blue", "tag_array", "blue"));
 
     for (String column : List.of("tag", "tag_array")) {
-      Query cube = schema.cube("Test").select(s("_count"), s(column));
-      MolgenisException refused = assertThrows(MolgenisException.class, cube::retrieveJSON, column);
+      Query groupBy = schema.groupBy("Test").select(s("_count"), s(column));
+      MolgenisException refused =
+          assertThrows(MolgenisException.class, groupBy::retrieveJSON, column);
       assertTrue(refused.getMessage().contains("cannot be a dimension"), refused.getMessage());
     }
   }
 
   @Test
-  public void testCubePerTwoRefsToOneTableCountsEachPair() throws JsonProcessingException {
+  public void testGroupedCountPerTwoRefsToOneTableCountsEachPair() throws JsonProcessingException {
     ObjectMapper mapper = new ObjectMapper();
     Schema petStore = db.getSchema(TestQueryJsonGraph.class.getSimpleName());
     // create a simple test table to pet store just to make sure
@@ -222,36 +223,36 @@ public class TestQueryJsonGraph {
     Map<String, List<Map<String, Object>>> result =
         mapper.readValue(
             table
-                .cube()
+                .groupBy()
                 .select(s("_count"), s("col1", s("name")), s("col2", s("name")))
                 .retrieveJSON(),
             Map.class);
 
-    assertEquals(4, result.get("TestGroupBy_cube").size());
+    assertEquals(4, result.get("TestGroupBy_groupBy").size());
 
-    assertEquals("cat", ((Map) result.get("TestGroupBy_cube").get(0).get("col1")).get("name"));
-    assertEquals("cat", ((Map) result.get("TestGroupBy_cube").get(0).get("col2")).get("name"));
-    assertEquals(1, result.get("TestGroupBy_cube").get(0).get("_count"));
+    assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(0).get("col1")).get("name"));
+    assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(0).get("col2")).get("name"));
+    assertEquals(1, result.get("TestGroupBy_groupBy").get(0).get("_count"));
 
-    assertEquals("cat", ((Map) result.get("TestGroupBy_cube").get(1).get("col1")).get("name"));
-    assertEquals("dog", ((Map) result.get("TestGroupBy_cube").get(1).get("col2")).get("name"));
-    assertEquals(1, result.get("TestGroupBy_cube").get(1).get("_count"));
+    assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(1).get("col1")).get("name"));
+    assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(1).get("col2")).get("name"));
+    assertEquals(1, result.get("TestGroupBy_groupBy").get(1).get("_count"));
 
-    assertEquals("dog", ((Map) result.get("TestGroupBy_cube").get(2).get("col1")).get("name"));
-    assertEquals("cat", ((Map) result.get("TestGroupBy_cube").get(2).get("col2")).get("name"));
-    assertEquals(1, result.get("TestGroupBy_cube").get(2).get("_count"));
+    assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(2).get("col1")).get("name"));
+    assertEquals("cat", ((Map) result.get("TestGroupBy_groupBy").get(2).get("col2")).get("name"));
+    assertEquals(1, result.get("TestGroupBy_groupBy").get(2).get("_count"));
 
-    assertEquals("dog", ((Map) result.get("TestGroupBy_cube").get(3).get("col1")).get("name"));
-    assertEquals("dog", ((Map) result.get("TestGroupBy_cube").get(3).get("col2")).get("name"));
-    assertEquals(2, result.get("TestGroupBy_cube").get(3).get("_count"));
+    assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(3).get("col1")).get("name"));
+    assertEquals("dog", ((Map) result.get("TestGroupBy_groupBy").get(3).get("col2")).get("name"));
+    assertEquals(2, result.get("TestGroupBy_groupBy").get(3).get("_count"));
   }
 
   @Test
-  public void testCubePerCompositeRefsWithOneWordNameCountsPerPair()
+  public void testGroupedCountPerCompositeRefsWithOneWordNameCountsPerPair()
       throws JsonProcessingException {
-    Schema cube =
+    Schema groupBy =
         db.dropCreateSchema(TestQueryJsonGraph.class.getSimpleName() + "_compositeGroupBy");
-    cube.create(
+    groupBy.create(
         table("Resources", column("id").setPkey()),
         table(
             "Instruments",
@@ -267,12 +268,15 @@ public class TestQueryJsonGraph {
             column("id").setPkey(),
             column("instrument").setType(REF).setRefTable("Instruments").setRefLink("resource"),
             column("collection event").setType(REF).setRefTable("Events").setRefLink("resource")));
-    cube.getTable("Resources").insert(row("id", "r1"));
-    cube.getTable("Instruments")
+    groupBy.getTable("Resources").insert(row("id", "r1"));
+    groupBy
+        .getTable("Instruments")
         .insert(row("resource", "r1", "name", "i1"), row("resource", "r1", "name", "i2"));
-    cube.getTable("Events")
+    groupBy
+        .getTable("Events")
         .insert(row("resource", "r1", "name", "e1"), row("resource", "r1", "name", "e2"));
-    cube.getTable("Records")
+    groupBy
+        .getTable("Records")
         .insert(
             row("resource", "r1", "id", "1", "instrument", "i1", "collection event", "e1"),
             row("resource", "r1", "id", "2", "instrument", "i1", "collection event", "e1"),
@@ -282,14 +286,15 @@ public class TestQueryJsonGraph {
     Map<String, List<Map<String, Object>>> result =
         new ObjectMapper()
             .readValue(
-                cube.getTable("Records")
-                    .cube()
+                groupBy
+                    .getTable("Records")
+                    .groupBy()
                     .select(
                         s("_count"), s("instrument", s("name")), s("collection event", s("name")))
                     .retrieveJSON(),
                 Map.class);
 
-    List<Map<String, Object>> groups = result.get("Records_cube");
+    List<Map<String, Object>> groups = result.get("Records_groupBy");
     assertEquals(3, groups.size());
     assertEquals(2, groups.get(0).get("_count"));
     assertEquals("i1", ((Map) groups.get(0).get("instrument")).get("name"));

@@ -70,7 +70,8 @@ public class TestAggregatePermission {
   @Test
   public void testAggregatorCountsPerOntologyTermRoundedUpToTens() throws JsonProcessingException {
     List<Integer> counts =
-        countsPerTag(schema.cube("Pet").select(s("_count"), s("tags", s("name"))).retrieveJSON());
+        countsPerTag(
+            schema.groupBy("Pet").select(s("_count"), s("tags", s("name"))).retrieveJSON());
     assertFalse(counts.isEmpty());
     assertTrue(
         counts.stream().allMatch(count -> count % AGGREGATE_RANGE_STEPSIZE == 0),
@@ -82,7 +83,7 @@ public class TestAggregatePermission {
     String json =
         queryAsCountUser(
             asCount ->
-                asCount.cube("Pet").select(s("_count"), s("tags", s("name"))).retrieveJSON());
+                asCount.groupBy("Pet").select(s("_count"), s("tags", s("name"))).retrieveJSON());
     assertTrue(
         countsPerTag(json).stream().anyMatch(count -> count < AGGREGATE_RANGE_STEPSIZE), json);
   }
@@ -95,7 +96,7 @@ public class TestAggregatePermission {
             queryAsCountUser(
                 asCount ->
                     asCount
-                        .cube("Pet")
+                        .groupBy("Pet")
                         .select(s("_count"), s("category", s("name")))
                         .retrieveJSON()));
   }
@@ -103,7 +104,7 @@ public class TestAggregatePermission {
   private static List<Integer> countsPerTag(String json) throws JsonProcessingException {
     return MAPPER
         .readTree(json)
-        .get("Pet_cube")
+        .get("Pet_groupBy")
         .valueStream()
         .map(node -> node.get("_count").asInt())
         .toList();

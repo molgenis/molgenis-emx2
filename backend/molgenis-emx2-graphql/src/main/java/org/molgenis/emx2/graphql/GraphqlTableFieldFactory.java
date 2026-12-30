@@ -18,7 +18,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.*;
-import org.molgenis.emx2.sql.cube.CubePermissions;
+import org.molgenis.emx2.sql.groupby.GroupByPermissions;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -254,7 +254,7 @@ public class GraphqlTableFieldFactory {
   }
 
   boolean hasViewPermission(TableMetadata table) {
-    return CubePermissions.canView(table);
+    return GroupByPermissions.canView(table);
   }
 
   boolean hasAggregatePermission(TableMetadata table) {
@@ -384,7 +384,7 @@ public class GraphqlTableFieldFactory {
               .type(GraphQLList.list(GraphQLTypeReference.typeRef(tableFilterInputType)))
               .build());
       for (Column col : table.getColumnsIncludingSubclasses()) {
-        if (col.isRefback() && !CubePermissions.canUse(col.getRefTable())) {
+        if (col.isRefback() && !GroupByPermissions.canUse(col.getRefTable())) {
           continue;
         }
         if (col.isReference()) {

@@ -147,11 +147,11 @@ class SqlLinkFilterPermissionsTest {
     filters.addAll(ON_THE_KEY_OF_A_REFBACK);
     Filter searchWithANestedFilter = f(VISITS_FIELD, TEXT_SEARCH, "nothing");
     searchWithANestedFilter.addSubfilters(f(NOTE, LIKE, "sec"));
-    MolgenisException notInACube =
+    MolgenisException notInAGroupedCount =
         assertThrows(
             MolgenisException.class,
-            () -> as(PATIENTS, schema -> cubeCount(schema, PATIENTS, searchWithANestedFilter)));
-    assertTrue(notInACube.getMessage().contains("cannot hold a nested filter"));
+            () -> as(PATIENTS, schema -> groupByCount(schema, PATIENTS, searchWithANestedFilter)));
+    assertTrue(notInAGroupedCount.getMessage().contains("cannot hold a nested filter"));
     filters.add(searchWithANestedFilter);
     filters.addAll(List.of(HAS_VISIT, HAS_URGENT_VISIT, or(f(ID, EQUALS, "p2"), HAS_VISIT)));
     for (Filter filter : filters) {
@@ -160,7 +160,7 @@ class SqlLinkFilterPermissionsTest {
     }
     filters.remove(searchWithANestedFilter);
     for (Filter filter : filters) {
-      assertRefused(PATIENTS, schema -> cubeCount(schema, PATIENTS, filter), VISITS);
+      assertRefused(PATIENTS, schema -> groupByCount(schema, PATIENTS, filter), VISITS);
     }
     Filter onADoctor = f(DOCTOR, f(NOTE, EQUALS, "tall"));
     assertRowsRefused(PATIENTS + VISITS, VISITS, onADoctor, DOCTORS);
@@ -276,8 +276,8 @@ class SqlLinkFilterPermissionsTest {
     return schema.query(table + "_agg", s("count")).where(filter).retrieveJSON();
   }
 
-  private static String cubeCount(Schema schema, String table, Filter filter) {
-    return schema.cube(table).select(s("_count")).where(filter).retrieveJSON();
+  private static String groupByCount(Schema schema, String table, Filter filter) {
+    return schema.groupBy(table).select(s("_count")).where(filter).retrieveJSON();
   }
 
   private static <T> T as(String user, Function<Schema, T> query) {

@@ -239,7 +239,7 @@ class SqlReferenceFilterTest {
     assertEquals("b1", found(BOXES, ID, orFirst));
     assertEquals("b1", found(BOXES, ID, f("things", manyOrOne, t2OrRest)));
     assertEquals("b1", found(BOXES, ID, f("things", and(t2OrRest), manyOrOne)));
-    assertAggAndCubeCountOne(orFirst);
+    assertAggAndGroupByCountOne(orFirst);
   }
 
   @Test
@@ -255,8 +255,8 @@ class SqlReferenceFilterTest {
   }
 
   @Test
-  void aCountAndACube_useTheSameFilter() {
-    assertAggAndCubeCountOne(f("things", f(GROUP, EQUALS, "many")));
+  void aCountAndAGroupedCount_useTheSameFilter() {
+    assertAggAndGroupByCountOne(f("things", f(GROUP, EQUALS, "many")));
   }
 
   @ParameterizedTest
@@ -296,19 +296,19 @@ class SqlReferenceFilterTest {
             .map(row -> row.getString(ID))
             .sorted()
             .collect(Collectors.joining(" ")));
-    assertAggAndCubeCount(table, filter, ids.split(" ").length);
+    assertAggAndGroupByCount(table, filter, ids.split(" ").length);
   }
 
-  private static void assertAggAndCubeCountOne(Filter filter) {
-    assertAggAndCubeCount(BOXES, filter, 1);
+  private static void assertAggAndGroupByCountOne(Filter filter) {
+    assertAggAndGroupByCount(BOXES, filter, 1);
   }
 
-  private static void assertAggAndCubeCount(String table, Filter filter, int count) {
+  private static void assertAggAndGroupByCount(String table, Filter filter, int count) {
     assertEquals(
         "{\"%s_agg\": {\"count\": %d}}".formatted(table, count),
         schema.agg(table).select(s("count")).where(filter).retrieveJSON());
     assertEquals(
-        "{\"%s_cube\":[{\"_count\":%d}]}".formatted(table, count),
-        schema.cube(table).select(s("_count")).where(filter).retrieveJSON());
+        "{\"%s_groupBy\":[{\"_count\":%d}]}".formatted(table, count),
+        schema.groupBy(table).select(s("_count")).where(filter).retrieveJSON());
   }
 }

@@ -39,7 +39,7 @@ public interface Table {
 
   Query agg(SelectColumn columns);
 
-  Query cube(SelectColumn columns);
+  Query groupBy(SelectColumn columns);
 
   Query where(Filter... filters);
 
@@ -49,7 +49,7 @@ public interface Table {
 
   Query agg();
 
-  Query cube();
+  Query groupBy();
 
   List<Row> retrieveRows(Query.Option... options);
 
