@@ -8,12 +8,6 @@ import type {
 import { filterMenuForUser } from "../../../tailwind-components/app/composables/useLayoutMenu";
 import { parsePanels } from "../../../tailwind-components/app/utils/dashboard/panel";
 
-export const dashboardTableLink = (
-  schema: string,
-  tableId: string,
-  schemaId?: string
-): string => `/${schemaId ?? schema}/${tableId}`;
-
 export function encodeState(
   query: LocationQuery,
   { root, panels, dashboard }: DashboardState

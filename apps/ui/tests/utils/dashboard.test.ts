@@ -7,7 +7,6 @@ import type {
 } from "../../../tailwind-components/types/dashboard";
 import {
   dashboardSetting,
-  dashboardTableLink,
   decodeState,
   encodeState,
   parseDashboards,
@@ -201,17 +200,6 @@ describe("the opened dashboard in the URL", () => {
 
   it.each([undefined, "", ["a", "b"], null])("ignores the name %j", (raw) => {
     expect(decodeState({ root: "C", dashboard: raw }).dashboard).toBeNull();
-  });
-});
-
-describe("the link of a count tile", () => {
-  it("opens the table in the page's schema, or in the schema the link column points to", () => {
-    expect(dashboardTableLink("catalogue-demo", "Subpopulations")).toBe(
-      "/catalogue-demo/Subpopulations"
-    );
-    expect(dashboardTableLink("catalogue-demo", "Persons", "pedigree")).toBe(
-      "/pedigree/Persons"
-    );
   });
 });
 

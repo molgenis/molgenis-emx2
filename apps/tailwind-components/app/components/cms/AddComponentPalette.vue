@@ -135,6 +135,14 @@ const handleDragEvent = (event: DragEvent) => {
               @dragging="handleDragEvent"
             />
           </li>
+          <li>
+            <DraggableComponent
+              icon="view-compact"
+              componentName="Dashboards"
+              componentLabel="Dashboard"
+              @dragging="handleDragEvent"
+            />
+          </li>
         </ul>
       </Accordion>
     </div>

@@ -19,6 +19,7 @@ import type {
   IStatisticalCharts,
   IStatisticalChartData,
   IDataHighlights,
+  IDashboards,
 } from "./cms.ts";
 
 import type { ITableMetaData } from "../../metadata-utils/src/types.js";
@@ -39,7 +40,8 @@ export interface IPageComponent
     IFileLists,
     INavigationCards,
     IStatisticalCharts,
-    IDataHighlights {}
+    IDataHighlights,
+    IDashboards {}
 
 export interface IContainerMetadata {
   page: IDeveloperPages | IConfigurablePages;

@@ -1,23 +1,17 @@
 <script setup lang="ts">
 import { useHead } from "nuxt/app";
 import { useRoute, useRouter } from "#app/composables/router";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted } from "vue";
 import Container from "../../../../tailwind-components/app/components/Container.vue";
 import DashboardSaved from "../../../../tailwind-components/app/components/dashboard/DashboardSaved.vue";
 import DashboardPage from "../../../../tailwind-components/app/components/dashboard/DashboardPage.vue";
 import Message from "../../../../tailwind-components/app/components/Message.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
-import fetchGraphql from "../../../../tailwind-components/app/composables/fetchGraphql";
-import fetchMetadata from "../../../../tailwind-components/app/composables/fetchMetadata";
+import { useDashboardSource } from "../../../../tailwind-components/app/composables/useDashboardSource";
 import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
-import { loadDimensionPaths } from "../../../../tailwind-components/app/utils/dashboard/dimensionNodes";
 import type { DashboardState } from "../../../../tailwind-components/types/dashboard";
 import { useDashboards } from "../../composables/useDashboards";
-import {
-  dashboardTableLink,
-  decodeState,
-  encodeState,
-} from "../../util/dashboard";
+import { decodeState, encodeState } from "../../util/dashboard";
 
 const route = useRoute();
 const router = useRouter();
@@ -39,28 +33,11 @@ const { bar, load } = useDashboards(schema, state, {
   schemaRoles: schemaRoleNames,
 });
 
-const rootTables = ref<{ id: string; label: string }[]>([]);
-const error = ref<string | null>(null);
+const { rootTables, error, query, loadPaths, tableLink } = useDashboardSource(
+  () => schema
+);
 
-onMounted(async () => {
-  load();
-  try {
-    const metadata = await fetchMetadata(schema);
-    rootTables.value = metadata.tables
-      .filter((table) => table.tableType === "DATA")
-      .map((table) => ({ id: table.id, label: table.label ?? table.id }));
-  } catch (reason) {
-    console.error(`Could not load the tables of ${schema}`, reason);
-    error.value = `Could not load the tables of ${schema}.`;
-  }
-});
-
-const query = (text: string, signal: AbortSignal) =>
-  fetchGraphql(schema, text, {}, { signal });
-const loadPaths = (rootTableId: string) =>
-  loadDimensionPaths(schema, rootTableId);
-const tableLink = (tableId: string, schemaId?: string) =>
-  dashboardTableLink(schema, tableId, schemaId);
+onMounted(load);
 </script>
 
 <template>

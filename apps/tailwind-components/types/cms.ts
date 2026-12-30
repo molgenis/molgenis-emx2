@@ -307,6 +307,8 @@ export interface IComponents extends IMgTableClass {
   urlLabel?: string;
   urlIsExternal?: boolean;
   navigationCardWidth?: IOntologyNode;
+  dashboardSchema?: string;
+  dashboardState?: string;
 }
 
 export interface IComponents_agg {
@@ -339,6 +341,17 @@ export interface IContainers extends IMgTableClass {
 }
 
 export interface IContainers_agg {
+  count: number;
+}
+
+export interface IDashboards extends IMgTableClass {
+  dashboardSchema?: string;
+  dashboardState?: string;
+  inBlock?: any;
+  id: string;
+}
+
+export interface IDashboards_agg {
   count: number;
 }
 

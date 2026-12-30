@@ -70,6 +70,9 @@ export async function createComponentType(
     case "ColumnCharts":
       await AddColumnChart(schema, id);
       break;
+    case "Dashboards":
+      await AddDashboard(schema, id);
+      break;
     case "DataHighlights":
       await AddDataHighlight(schema, id);
       break;
@@ -140,6 +143,16 @@ export async function AddColumnChart(schema: string, id: string) {
   };
 
   await cmsFetch(schema, query, variables);
+}
+
+export async function AddDashboard(schema: string, id: string) {
+  const query = `mutation insert($element: [DashboardsInput]) {
+    insert(Dashboards: $element) {
+      status
+      message
+    }
+  }`;
+  await cmsFetch(schema, query, { element: [{ id }] });
 }
 
 export async function AddDataHighlight(schema: string, id: string) {

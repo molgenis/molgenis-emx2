@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import ComponentActions from "../ComponentActions.vue";
+import DashboardPage from "../../dashboard/DashboardPage.vue";
+import Message from "../../Message.vue";
+import { useDashboardSource } from "../../../composables/useDashboardSource";
+import { parsePanels } from "../../../utils/dashboard/panel";
+import {
+  actionsToolbarShowDelay,
+  actionsToolbarHideDelay,
+} from "../../../utils/cms/constants.ts";
+
+import type { IDashboards } from "../../../../types/cms";
+import type { DashboardState } from "../../../../types/dashboard";
+
+const props = withDefaults(
+  defineProps<IDashboards & { schema: string; isEditable?: boolean }>(),
+  {
+    isEditable: false,
+  }
+);
+
+const emit = defineEmits(["add", "edit", "delete", "move", "updateText"]);
+const showMenu = ref<boolean>(false);
+
+function readState(raw?: string): DashboardState {
+  const empty = { root: null, panels: [], dashboard: null };
+  if (!raw) return empty;
+  try {
+    const { root, panels } = JSON.parse(raw);
+    if (typeof root !== "string" || !Array.isArray(panels)) return empty;
+    return { root, panels: parsePanels(panels), dashboard: null };
+  } catch (error) {
+    console.error(`The dashboard ${props.id} cannot read its state`, error);
+    return empty;
+  }
+}
+
+// Read once: a refetch can return a state older than an edit that still waits for its write.
+const local = ref<DashboardState>(readState(props.dashboardState));
+const state = computed({
+  get: () => local.value,
+  set: (next) => {
+    local.value = next;
+    const { root, panels } = next;
+    emit("updateText", JSON.stringify({ root, panels }), "dashboardState");
+  },
+});
+
+const schemaId = computed(() => props.dashboardSchema || props.schema);
+const { rootTables, error, query, loadPaths, tableLink } = useDashboardSource(
+  () => schemaId.value
+);
+</script>
+
+<template>
+  <VMenu
+    v-if="isEditable"
+    v-model:shown="showMenu"
+    showGroup="component-menu"
+    :triggers="['hover', 'focus']"
+    :popperTriggers="['hover', 'focus']"
+    :delay="{ show: actionsToolbarShowDelay, hide: actionsToolbarHideDelay }"
+    placement="bottom-start"
+    noAutoFocus
+  >
+    <template #popper>
+      <ComponentActions
+        name="Dashboard"
+        :id="`${id}-toolbar`"
+        :aria-controls="id"
+        @add="$emit('add')"
+        @edit="$emit('edit')"
+        @delete="$emit('delete')"
+        @move="$emit('move', $event)"
+      />
+    </template>
+    <div :id="id" class="mb-2.5">
+      <Message v-if="error" :id="`${id}-error`" invalid>{{ error }}</Message>
+      <ClientOnly>
+        <DashboardPage
+          :key="schemaId"
+          v-model="state"
+          :query="query"
+          :rootTables="rootTables"
+          :loadPaths="loadPaths"
+          :tableLink="tableLink"
+        />
+      </ClientOnly>
+    </div>
+  </VMenu>
+</template>
