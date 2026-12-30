@@ -32,3 +32,29 @@ test("test admin page is shown after login and page refresh", async ({
     "Admin Tools"
   );
 });
+
+test("admin sections are links to their own page", async ({ page }) => {
+  await page.goto(`${route}admin`);
+  const navigation = page.getByRole("navigation", { name: "Admin sections" });
+  const users = navigation.getByRole("link", { name: "Users" });
+  const roles = navigation.getByRole("link", { name: "Roles" });
+  const settings = navigation.getByRole("link", { name: "Settings" });
+  await expect(users).toHaveAttribute("aria-current", "page");
+
+  await roles.click();
+  await expect(page).toHaveURL(/\/admin\/roles$/);
+  await expect(roles).toHaveAttribute("aria-current", "page");
+  await expect(users).not.toHaveAttribute("aria-current");
+  await expect(
+    page.getByRole("heading", { name: "Role management" })
+  ).toBeVisible();
+
+  await roles.press("Tab");
+  await expect(settings).toBeFocused();
+  await settings.press("Enter");
+  await expect(page).toHaveURL(/\/admin\/settings$/);
+  await expect(settings).toHaveAttribute("aria-current", "page");
+
+  await page.goBack();
+  await expect(roles).toHaveAttribute("aria-current", "page");
+});

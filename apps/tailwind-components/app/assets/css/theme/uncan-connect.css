@@ -70,7 +70,7 @@
 
   --background-color-tab: var(--uncan-fg);
   --background-color-tab-hover: var(--uncan-bg);
-  --background-color-tab-active: var(--uncan-bg-alt);
+  --background-color-tab-active: var(--uncan-bg-deep);
   --background-color-link-hover: var(--uncan-neutral-soft);
   --background-color-hover: var(--uncan-neutral-soft);
   --background-color-disabled: var(--uncan-neutral-soft);
@@ -90,6 +90,7 @@
   --text-color-button-tertiary: var(--uncan-fg);
   --text-color-button-tertiary-hover: var(--uncan-fg);
   --text-color-button-outline: var(--uncan-bg);
+  --text-color-tab: var(--text-color-button-outline);
   --text-color-button-outline-hover: var(--uncan-bg-alt);
   --text-color-button-disabled: var(--uncan-neutral);
   --text-color-button-disabled-hover: var(--uncan-neutral);

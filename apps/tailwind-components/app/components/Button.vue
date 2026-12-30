@@ -60,6 +60,7 @@ const COLOR_MAPPING: Record<ButtonType, string> = {
     "tracking-widest uppercase rounded-alt font-display bg-button-outline text-button-outline border-button-outline hover:bg-button-outline-hover hover:text-button-outline-hover hover:border-button-outline-hover",
   filterWell:
     "whitespace-nowrap bg-button-filter rounded-alt text-button-filter border-button-filter hover:bg-button-filter-hover hover:border-button-filter-hover focus:bg-button-filter-hover focus:border-button-filter-hover",
+  tab: "bg-tab text-tab border-none whitespace-nowrap hover:bg-tab-hover hover:text-white aria-selected:bg-tab-active aria-selected:text-white aria-[current=page]:bg-tab-active aria-[current=page]:text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-current",
   inline:
     "tracking-widest bg-none text-button-inline border-none hover:text-button-inline-hover rounded-full hover:bg-button-inline-hover disabled:text-button-inline-disabled disabled:border-0 disabled:hover:bg-transparent disabled:hover:text-button-inline-disabled",
 };

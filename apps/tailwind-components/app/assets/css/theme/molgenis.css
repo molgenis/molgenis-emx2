@@ -47,8 +47,8 @@
   --background-color-footer: var(--color-blue-800);
   --background-color-modal-footer: var(--color-blue-800);
   --background-color-tab: var(--color-blue-50);
-  --background-color-tab-hover: var(--color-blue-500);
-  --background-color-tab-active: var(--color-blue-500);
+  --background-color-tab-hover: var(--color-blue-800);
+  --background-color-tab-active: var(--color-blue-800);
   --background-color-disabled: var(--color-gray-200);
   --background-color-invalid: var(--color-red-200);
   --background-color-input: var(--color-white);
@@ -63,6 +63,7 @@
   --text-color-button-tertiary: var(--color-white);
   --text-color-button-tertiary-hover: var(--color-white);
   --text-color-button-outline: var(--color-blue-500);
+  --text-color-tab: var(--color-blue-700);
   --text-color-button-outline-hover: var(--color-blue-700);
   --text-color-button-disabled: var(--color-gray-600);
   --text-color-button-disabled-hover: var(--color-gray-600);

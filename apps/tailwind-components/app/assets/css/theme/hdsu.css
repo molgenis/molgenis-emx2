@@ -65,6 +65,7 @@
   --background-color-label-available-hover: var(--raft-accent-secondary);
   --text-color-label-available: var(--color-white);
 
+  --text-color-tab: var(--color-white);
   --background-color-tab: var(--raft-accent-secondary);
   --background-color-tab-hover: var(--raft-accent);
   --background-color-tab-active: var(--raft-accent);
