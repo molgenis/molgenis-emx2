@@ -5,7 +5,7 @@ import ComponentActions from "../ComponentActions.vue";
 import DashboardPage from "../../dashboard/DashboardPage.vue";
 import Message from "../../Message.vue";
 import { useDashboardSource } from "../../../composables/useDashboardSource";
-import { parsePanels } from "../../../utils/dashboard/panel";
+import { decodeState, encodeState } from "../../../utils/dashboard/urlState";
 import {
   actionsToolbarShowDelay,
   actionsToolbarHideDelay,
@@ -25,15 +25,12 @@ const emit = defineEmits(["add", "edit", "delete", "move", "updateText"]);
 const showMenu = ref<boolean>(false);
 
 function readState(raw?: string): DashboardState {
-  const empty = { root: null, panels: [], dashboard: null };
-  if (!raw) return empty;
   try {
-    const { root, panels } = JSON.parse(raw);
-    if (typeof root !== "string" || !Array.isArray(panels)) return empty;
-    return { root, panels: parsePanels(panels), dashboard: null };
+    const { root, panels } = JSON.parse(raw || "{}");
+    return decodeState({ root, panels: JSON.stringify(panels) });
   } catch (error) {
     console.error(`The dashboard ${props.id} cannot read its state`, error);
-    return empty;
+    return decodeState({});
   }
 }
 
@@ -53,6 +50,10 @@ const schemaId = computed(() => props.dashboardSchema || props.schema);
 const { rootTables, error, query, loadPaths, tableLink } = useDashboardSource(
   () => schemaId.value
 );
+const dashboardRoute = computed(() => ({
+  path: `/${schemaId.value}/dashboard`,
+  query: encodeState({}, local.value),
+}));
 const [DefineDashboard, ReuseDashboard] = createReusableTemplate();
 </script>
 
@@ -103,5 +104,8 @@ const [DefineDashboard, ReuseDashboard] = createReusableTemplate();
   </VMenu>
   <div v-else-if="local.panels.length > 0" :id="id" class="mb-2.5">
     <ReuseDashboard />
+    <NuxtLink :to="dashboardRoute" class="text-link underline text-body-sm">
+      Open in dashboard
+    </NuxtLink>
   </div>
 </template>

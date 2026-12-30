@@ -8,10 +8,13 @@ import DashboardPage from "../../../../tailwind-components/app/components/dashbo
 import Message from "../../../../tailwind-components/app/components/Message.vue";
 import PageHeader from "../../../../tailwind-components/app/components/PageHeader.vue";
 import { useDashboardSource } from "../../../../tailwind-components/app/composables/useDashboardSource";
+import {
+  decodeState,
+  encodeState,
+} from "../../../../tailwind-components/app/utils/dashboard/urlState";
 import { useSchemaPermissions } from "../../../../tailwind-components/app/composables/useSchemaPermissions";
 import type { DashboardState } from "../../../../tailwind-components/types/dashboard";
 import { useDashboards } from "../../composables/useDashboards";
-import { decodeState, encodeState } from "../../util/dashboard";
 
 const route = useRoute();
 const router = useRouter();

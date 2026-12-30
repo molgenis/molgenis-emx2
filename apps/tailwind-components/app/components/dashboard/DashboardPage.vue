@@ -175,11 +175,12 @@ const countTarget = (panel: Extract<IDashboardPanel, { kind: "count" }>) =>
   countTable(rootPaths.value, panel.path, root.value);
 
 const isReady = (panel: IDashboardPanel) =>
-  panel.kind === "count"
+  !unknownRoot.value &&
+  (panel.kind === "count"
     ? countTarget(panel) !== null
     : panelDimensions(panel).every(
         (dimension) => resolveColumns(dimension) !== null
-      );
+      ));
 
 const filters = computed(() => {
   const ready = panels.value.filter(isReady);

@@ -3,11 +3,13 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { defineComponent, h } from "vue";
 
+import ConfigurablePage from "../../../../app/components/cms/ConfigurablePage.vue";
 import EditableDashboard from "../../../../app/components/cms/dashboard/EditableDashboard.vue";
 import PageComponent from "../../../../app/components/cms/PageComponent.vue";
 import { createComponentType } from "../../../../app/utils/cms/add";
 import { resetCubeTypes } from "../../../../app/utils/dashboard/dimensionNodes";
 import { sampleQuery } from "../../../../app/utils/dashboard/sampleCube";
+import { decodeState } from "../../../../app/utils/dashboard/urlState";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 
 const column = (id: string, label: string) => ({
@@ -209,6 +211,17 @@ const requests: IRequest[] = [];
 const writeLog: string[] = [];
 let dashboardWriteFails = false;
 let countsFail = false;
+let refusedCube: string | null = null;
+
+const refusal = (status: number, message: string) =>
+  Object.assign(new Error(`${status}`), {
+    response: { status, _data: { errors: [{ message }] } },
+  });
+
+const UNREADABLE =
+  "Schema 'hidden' unknown. Might you need to sign in or ask permission?";
+const UNDEFINED_CUBE =
+  "Validation error (FieldUndefined@[Collections_cube]) : Field 'Collections_cube' in type 'Query' is undefined";
 
 async function write(query: string) {
   const table = /update\((\w+):/.exec(query)?.[1] ?? "other";
@@ -236,11 +249,15 @@ async function answer(url: string, { body }: { body: Body }) {
         }
       : body;
   requests.push({ schema, query, variables });
+  if (schema === "hidden") throw refusal(404, UNREADABLE);
   if (query.startsWith("mutation")) return write(query);
   if (query.includes("ComponentOrders")) {
     return { data: { ComponentOrders: [] } };
   }
   if (query.includes("__schema")) return { data: introspection };
+  if (refusedCube && query.includes("_cube") && query.includes(refusedCube)) {
+    throw refusal(400, UNDEFINED_CUBE);
+  }
   if (query.includes("_cube") && countsFail) throw new Error("400 Refused");
   if (query.includes("_cube")) return { data: await sampleQuery(query) };
   return { data: { _schema: { id: schema, tables: tables[schema] } } };
@@ -253,6 +270,7 @@ beforeEach(() => {
   writeLog.length = 0;
   dashboardWriteFails = false;
   countsFail = false;
+  refusedCube = null;
   resetCubeTypes();
   vi.stubGlobal("$fetch", answer);
 });
@@ -495,12 +513,23 @@ describe("the CMS dashboard for a visitor", () => {
     ]);
   });
 
-  test("says which root table is missing without asking to pick another", async () => {
-    const wrapper = await mountDashboard(stateOf([chart], "Nope"), {
+  test("says on every panel which root table is missing, a count tile included", async () => {
+    refusedCube = "Nope_cube";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const wrapper = await mountDashboard(stateOf([chart, tile], "Nope"), {
       isEditable: false,
     });
 
-    expect(wrapper.text()).toContain("The root table Nope cannot be found");
+    const message =
+      "The root table Nope cannot be found, so this panel cannot load.";
+    const panels = wrapper.findAll("[data-panel-id]");
+    expect(panels.map((panel) => panel.text().includes(message))).toEqual([
+      true,
+      true,
+    ]);
+    expect(wrapper.text()).not.toContain("Validation error");
+    expect(buttonsNamed(wrapper, "Try again")).toEqual([]);
     expect(wrapper.text()).not.toContain("Pick another root table");
   });
 
@@ -697,6 +726,142 @@ describe("the schema hint of an empty CMS dashboard", () => {
 
     expect(wrapper.findAll("[data-panel-id]")).toHaveLength(1);
     expect(wrapper.text()).not.toContain("This dashboard counts data");
+  });
+});
+
+const openLinks = (wrapper: { findAll: Wrapper["findAll"] }) =>
+  wrapper.findAll("a").filter((link) => link.text() === "Open in dashboard");
+
+const linkTarget = (wrapper: Wrapper) => {
+  const [link] = openLinks(wrapper);
+  const url = new URL(link!.attributes("href")!, "http://localhost");
+  return {
+    path: url.pathname,
+    state: decodeState(Object.fromEntries(url.searchParams)),
+  };
+};
+
+describe("the link from a CMS dashboard to the full dashboard", () => {
+  test("carries the root and panels, with what the visitor selects and clears", async () => {
+    const wrapper = await mountDashboard(stateOf([chart, tile]), {
+      isEditable: false,
+    });
+    const state = (selected: string[]) => ({
+      root: "Collections",
+      panels: [{ ...chart, selected }, tile],
+      dashboard: null,
+    });
+    expect(linkTarget(wrapper).state).toEqual(state([]));
+
+    await select(wrapper, "Completed");
+    expect(linkTarget(wrapper).state).toEqual(state(["Completed"]));
+
+    await clearAll(wrapper);
+    expect(linkTarget(wrapper).state).toEqual(state([]));
+  });
+
+  test.each([
+    ["the schema of the page", {}, "/demo/dashboard"],
+    ["the chosen schema", { dashboardSchema: "copy" }, "/copy/dashboard"],
+  ])("opens %s", async (_, extra, path) => {
+    const wrapper = await mountDashboard(saved, {
+      isEditable: false,
+      ...extra,
+    });
+
+    expect(linkTarget(wrapper).path).toBe(path);
+  });
+
+  test("is not offered to an editor", async () => {
+    const wrapper = await mountDashboard(saved);
+
+    expect(panelIds(wrapper)).toEqual(["p1"]);
+    expect(openLinks(wrapper)).toEqual([]);
+  });
+});
+
+const pageWith = (component: Record<string, unknown>) =>
+  ({
+    mg_tableclass: "cms.Configurable pages",
+    name: "Home",
+    blockOrder: [
+      {
+        id: "section-order",
+        order: 0,
+        block: {
+          mg_tableclass: "cms.Sections",
+          id: "section",
+          componentOrder: [
+            {
+              id: "dashboard-order",
+              order: 0,
+              component: {
+                mg_tableclass: "cms.Dashboards",
+                id: "Dashboards-1",
+                ...component,
+              },
+            },
+            {
+              id: "paragraph-order",
+              order: 1,
+              component: {
+                mg_tableclass: "cms.Paragraphs",
+                id: "neighbour",
+                text: "The neighbour still renders",
+              },
+            },
+          ],
+        },
+      },
+    ],
+  } as never);
+
+describe("a CMS dashboard with data the visitor cannot read", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  test("shows a refused query in its own panel only", async () => {
+    refusedCube = "status";
+
+    const wrapper = await mountDashboard(stateOf([chart, tile]), {
+      isEditable: false,
+    });
+
+    const panel = (id: string) => wrapper.find(`[data-panel-id="${id}"]`);
+    expect(panel("p1").text()).toContain(UNDEFINED_CUBE);
+    expect(panel("p3").text()).not.toContain("Validation error");
+    expect(panel("p3").find("a span").text()).toMatch(/^[1-9]\d*$/);
+  });
+
+  test("says so where the tables are refused, and leaves the rest of the page", async () => {
+    const wrapper = mount(ConfigurablePage, {
+      props: {
+        content: pageWith({
+          dashboardSchema: "hidden",
+          dashboardState: stateOf([chart, tile]),
+        }),
+        metadata: [],
+        schema: "demo",
+        isEditable: false,
+        route: {},
+      },
+      attachTo: document.body,
+    });
+    await settle();
+
+    const problem = `Could not load the table Collections. ${UNREADABLE}`;
+    expect(wrapper.text()).toContain("The neighbour still renders");
+    const messages = wrapper
+      .find("#Dashboards-1")
+      .findAll('[id$="-state-context"]')
+      .map((label) => label.element.parentElement!.textContent!)
+      .map((text) => text.replace("error", "").trim());
+    expect(messages).toEqual([
+      "Could not load the tables of hidden.",
+      problem,
+      problem,
+    ]);
   });
 });
 
