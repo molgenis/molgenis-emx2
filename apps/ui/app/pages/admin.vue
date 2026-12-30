@@ -5,7 +5,7 @@ import { computed } from "vue";
 import Container from "../../../tailwind-components/app/components/Container.vue";
 import ContentBlock from "../../../tailwind-components/app/components/content/ContentBlock.vue";
 import PageHeader from "../../../tailwind-components/app/components/PageHeader.vue";
-import Tab from "../../../tailwind-components/app/components/Tab.vue";
+import Tabs from "../../../tailwind-components/app/components/Tabs.vue";
 import Users from "./admin/users.vue";
 
 const ADMIN_SECTIONS = [
@@ -32,6 +32,8 @@ const ADMIN_SECTIONS = [
   },
 ] as const;
 
+const TABS = ADMIN_SECTIONS.map(({ id, label, to }) => ({ id, label, to }));
+
 definePageMeta({
   middleware: "admin-only",
 });
@@ -48,34 +50,7 @@ const activeSection = computed(
 <template>
   <Container>
     <PageHeader title="Admin Tools" />
-    <div
-      class="flex mb-3 overflow-x-auto"
-      role="tablist"
-      aria-label="Admin sections"
-    >
-      <NuxtLink
-        v-for="section in ADMIN_SECTIONS"
-        :key="section.id"
-        :to="section.to"
-        custom
-        v-slot="{ href, navigate }"
-      >
-        <Tab
-          :id="`admin-section-${section.id}`"
-          :href="href ?? undefined"
-          :active="activeSection.id === section.id"
-          aria-controls="admin-section-panel"
-          @click="navigate"
-        >
-          {{ section.label }}
-        </Tab>
-      </NuxtLink>
-    </div>
-    <div
-      id="admin-section-panel"
-      role="tabpanel"
-      :aria-labelledby="`admin-section-${activeSection.id}`"
-    >
+    <Tabs :active="activeSection.id" :tabs="TABS" label="Admin sections">
       <ContentBlock
         class="w-full"
         :title="activeSection.title"
@@ -84,6 +59,6 @@ const activeSection = computed(
         <Users v-if="activeSection.id === 'users'" />
         <NuxtPage v-else />
       </ContentBlock>
-    </div>
+    </Tabs>
   </Container>
 </template>
