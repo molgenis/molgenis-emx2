@@ -35,6 +35,7 @@ public final class DataModels {
     IMAGE_TEST("_profiles/ImageTest.yaml"),
     PET_STORE("_profiles/PetStore.yaml"),
     TYPE_TEST("_profiles/TypeTest.yaml"),
+    INHERITANCE_DEMO("_profiles/InheritanceDemo.yaml"),
     UI_DASHBOARD("_profiles/DataViz.yaml"),
     MG_CMS("_profiles/Pages.yaml");
 
