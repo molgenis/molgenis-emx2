@@ -38,7 +38,10 @@ const emit = defineEmits<{
 
 const root = useTemplateRef<HTMLElement>("root");
 const EMPTY = "–";
-const LABEL = "flex h-button-tiny items-center p-2 text-heading-sm";
+// 7.6px padding around one 16.8px line keeps a one-line label 2rem high, as a tiny Button.
+const LABEL_BOX = "min-h-8 py-[7.6px]";
+const LABEL = `block px-2 text-heading-sm ${LABEL_BOX}`;
+const LABEL_BUTTON = `!h-auto text-left ${LABEL_BOX}`;
 
 const visibleColumns = computed(() =>
   props.columns.flatMap((column, index) =>
@@ -148,8 +151,7 @@ const fade = computed(() => {
                 v-if="column.selectable"
                 type="text"
                 size="tiny"
-                class="text-left"
-                :class="{ 'font-bold': column.selected }"
+                :class="[LABEL_BUTTON, { 'font-bold': column.selected }]"
                 :label="column.label"
                 :aria-pressed="column.selected"
                 @click="emit('selectColumn', column.key)"
@@ -158,7 +160,7 @@ const fade = computed(() => {
                 v-else-if="column.zoom"
                 type="text"
                 size="tiny"
-                class="text-left"
+                :class="LABEL_BUTTON"
                 data-zoom
                 :label="column.label"
                 @click="emit('zoomColumn', column.key)"
@@ -170,7 +172,7 @@ const fade = computed(() => {
             <th
               v-if="hasTotal"
               scope="col"
-              class="p-0 border border-theme font-normal"
+              class="p-0 border border-theme font-normal align-top"
             >
               <span :class="LABEL">Total</span>
             </th>
@@ -215,9 +217,8 @@ const fade = computed(() => {
                     v-if="cell.row.selectable"
                     type="text"
                     size="tiny"
-                    class="text-left"
                     :label="cell.row.label"
-                    :class="{ 'font-bold': cell.row.selected }"
+                    :class="[LABEL_BUTTON, { 'font-bold': cell.row.selected }]"
                     :aria-pressed="cell.row.selected"
                     @click="emit('selectRow', cell.row.key)"
                   />
@@ -225,7 +226,7 @@ const fade = computed(() => {
                     v-else-if="cell.row.zoom"
                     type="text"
                     size="tiny"
-                    class="text-left"
+                    :class="LABEL_BUTTON"
                     data-zoom
                     :label="cell.row.label"
                     @click="emit('zoomRow', cell.row.key)"
@@ -236,7 +237,7 @@ const fade = computed(() => {
                     v-else-if="cell.row.control"
                     type="text"
                     size="tiny"
-                    class="text-left"
+                    :class="LABEL_BUTTON"
                     :label="cell.row.label"
                     @click="
                       cell.row.control === 'back'
@@ -266,11 +267,11 @@ const fade = computed(() => {
             <th
               scope="row"
               :colspan="levels.length"
-              class="p-0 border border-theme font-normal"
+              class="p-0 border border-theme font-normal align-top"
             >
               <span :class="LABEL"
                 >Total
-                <span v-if="overlaps" class="ml-1 text-input-description"
+                <span v-if="overlaps" class="text-input-description"
                   >(groups overlap)</span
                 ></span
               >
