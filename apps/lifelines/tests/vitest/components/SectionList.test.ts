@@ -1,6 +1,7 @@
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import SectionList from "../../../app/components/SectionList.vue";
+import type { SectionSelection } from "../../../app/utils/variableFilter";
 
 const sections = [
   { name: "Lifestyle", subsections: ["Smoking", "Stress"] },
@@ -14,9 +15,9 @@ describe("SectionList", () => {
     wrapper = mount(SectionList, {
       props: {
         sections,
-        selectedSubsection: null,
-        "onUpdate:selectedSubsection": (value: string | null) =>
-          wrapper.setProps({ selectedSubsection: value }),
+        modelValue: null,
+        "onUpdate:modelValue": (value: SectionSelection | null) =>
+          wrapper.setProps({ modelValue: value }),
       },
     });
   });
@@ -59,6 +60,16 @@ describe("SectionList", () => {
 
     await click("Anxiety");
     expect(labelsWith("aria-pressed")).toEqual(["Anxiety"]);
+  });
+
+  it("selects a whole section instead of a subsection", async () => {
+    await click("Smoking");
+    await click("All of Lifestyle");
+    expect(labelsWith("aria-pressed")).toEqual(["All of Lifestyle"]);
+    expect(wrapper.emitted("update:modelValue")).toEqual([
+      [{ type: "subsection", name: "Smoking" }],
+      [{ type: "section", name: "Lifestyle" }],
+    ]);
   });
 
   it("deselects a selected subsection when it is clicked", async () => {

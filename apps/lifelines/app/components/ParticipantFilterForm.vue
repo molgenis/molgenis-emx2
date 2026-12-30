@@ -17,9 +17,9 @@ defineProps<{
 const filters = defineModel<ParticipantFilters>({ required: true });
 
 const ageFilters = [
-  { key: "ageAtBaseline", label: "Age at baseline" },
-  { key: "ageAtSecondAssessment", label: "Age at second assessment" },
-  { key: "ageAtThirdAssessment", label: "Age at third assessment" },
+  { key: "ageAtBaseline", label: "Baseline" },
+  { key: "ageAtSecondAssessment", label: "Second assessment" },
+  { key: "ageAtThirdAssessment", label: "Third assessment" },
 ] as const;
 
 function update<Key extends keyof ParticipantFilters>(
@@ -32,14 +32,19 @@ function update<Key extends keyof ParticipantFilters>(
 
 <template>
   <form class="flex flex-col gap-5" @submit.prevent>
-    <fieldset v-for="{ key, label } in ageFilters" :key="key">
-      <legend class="mb-2.5 font-bold">{{ label }}</legend>
-      <InputCheckboxGroup
-        :id="key"
-        :options="ageGroups"
-        :modelValue="filters[key]"
-        @update:modelValue="update(key, $event as string[])"
-      />
+    <fieldset>
+      <legend class="mb-2.5 font-bold">Age at</legend>
+      <div class="flex flex-col gap-3">
+        <fieldset v-for="{ key, label } in ageFilters" :key="key">
+          <legend class="mb-1">{{ label }}</legend>
+          <InputCheckboxGroup
+            :id="key"
+            :options="ageGroups"
+            :modelValue="filters[key]"
+            @update:modelValue="update(key, $event as string[])"
+          />
+        </fieldset>
+      </div>
     </fieldset>
     <fieldset>
       <legend class="mb-2.5 font-bold">Year of birth</legend>

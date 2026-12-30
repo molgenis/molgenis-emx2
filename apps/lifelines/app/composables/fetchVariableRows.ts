@@ -9,12 +9,10 @@ import {
   toWhoConditions,
   type ParticipantFilters,
 } from "../utils/participantFilters";
+import type { VariableFilter } from "../utils/variableFilter";
 
-const VARIABLES_QUERY = `query variables($subsection: String) {
-  Variable(
-    filter: { subsections: { name: { equals: [$subsection] } } }
-    orderby: { id: ASC }
-  ) {
+const VARIABLES_QUERY = `query variables($filter: VariableFilter) {
+  Variable(filter: $filter, orderby: { id: ASC }) {
     id
     name
     label
@@ -22,19 +20,21 @@ const VARIABLES_QUERY = `query variables($subsection: String) {
   }
 }`;
 
-/** The variables of a subsection, with the number of matching participants per assessment */
+/** The variables that match the filter, with the number of matching participants per assessment */
 export async function fetchVariableRows(
   schema: string,
-  subsection: string,
-  filters: ParticipantFilters
+  variableFilter: VariableFilter,
+  participantFilters: ParticipantFilters
 ): Promise<VariableRow[]> {
-  const data = await fetchGraphql(schema, VARIABLES_QUERY, { subsection });
+  const data = await fetchGraphql(schema, VARIABLES_QUERY, {
+    filter: variableFilter,
+  });
   const variables: VariableWithVariants[] = data.Variable ?? [];
 
   const countsQuery = toCountsQuery(variables);
   const counts = countsQuery
     ? await fetchGraphql(schema, countsQuery, {
-        participants: toWhoConditions(filters),
+        participants: toWhoConditions(participantFilters),
       })
     : {};
   return toVariableRows(variables, counts);
