@@ -91,8 +91,8 @@ final class SqlSchemaMetadataExecutor {
       db.getJooq().execute("GRANT {0} TO {1}", name(manager), name(currentUser));
     }
 
-    // make admin owner
-    db.getJooq().execute("GRANT {0} TO {1}", name(manager), name(sessionUser));
+    // make admin owner, needed to revoke what an owner granted
+    db.getJooq().execute("GRANT {0} TO {1}", name(owner), name(sessionUser));
 
     // grant the permissions, all other roles inherit this via the 'Member' role
     db.getJooq().execute("GRANT USAGE ON SCHEMA {0} TO {1}", name(schema.getName()), name(member));

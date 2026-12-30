@@ -66,6 +66,7 @@ export const schemaQuery = gql`
           cascadeDelete
           allowedValues
           groupBreaks
+          display
         }
       }
     }

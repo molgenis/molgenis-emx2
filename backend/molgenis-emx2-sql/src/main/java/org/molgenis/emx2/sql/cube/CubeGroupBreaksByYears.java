@@ -7,6 +7,7 @@ import static org.jooq.impl.SQLDataType.INTEGER;
 import java.time.LocalDate;
 import java.time.temporal.ChronoField;
 import java.time.temporal.Temporal;
+import javax.annotation.Nullable;
 import org.jooq.DatePart;
 import org.jooq.Field;
 
@@ -22,6 +23,20 @@ record CubeGroupBreaksByYears(int years, boolean withTime) implements CubeGroupB
   public boolean isBreak(Object value) {
     int year = ((Temporal) value).get(ChronoField.YEAR);
     return year % years == 0 && value.equals(lowerBound(year));
+  }
+
+  @Override
+  public boolean mergesBinsOf(CubeGroupBreaks other) {
+    return other instanceof CubeGroupBreaksByYears byYears && years % byYears.years() == 0;
+  }
+
+  @Override
+  public Integer findBinNumber(@Nullable Object lowerBound, @Nullable Object upperBound) {
+    if (lowerBound == null || !isBreak(lowerBound)) {
+      return null;
+    }
+    int number = ((Temporal) lowerBound).get(ChronoField.YEAR);
+    return upperBound(number).equals(upperBound) ? number : null;
   }
 
   @Override

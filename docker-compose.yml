@@ -16,7 +16,8 @@ services:
       - -c
       - |
         docker-entrypoint.sh postgres -c shared_buffers=256MB -c max_locks_per_transaction=1024 &
-        until pg_isready -U postgres; do
+        # -h localhost: the temporary server of the first start answers only on the socket
+        until pg_isready -h localhost -U postgres; do
           echo 'Waiting for PostgreSQL to be ready...';
           sleep 2;
         done;

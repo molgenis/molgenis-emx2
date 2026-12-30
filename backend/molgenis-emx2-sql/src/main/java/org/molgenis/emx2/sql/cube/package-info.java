@@ -7,7 +7,10 @@
  *
  * <ul>
  *   <li><b>Base table</b>: the table whose rows the cube counts, {@code Patients}.
- *   <li><b>Linked table</b>: every other table in the query. It is a ref table or a list table.
+ *   <li><b>Linked table</b>: every other table that the answer shows. It is a ref table or a list
+ *       table.
+ *   <li><b>Path table</b>: a table on a path of a {@code _by}. The query reads it as a linked
+ *       table, and the answer does not show it.
  *   <li><b>Ref table</b>: a row leads to at most one row, {@code site}. It is joined directly.
  *   <li><b>List table</b>: a row can lead to many rows, {@code samples}, through a refback or an
  *       array of refs. It gets its own CTE, so that its rows do not multiply the base rows. An
@@ -26,6 +29,12 @@
  *       gives it, such as 18 and 65 for an age. A date without that setting has a break every year.
  *   <li><b>Bin</b>: the range between two breaks, such as 18 to 65. A number, date or period with
  *       breaks is a dimension with one group per bin.
+ *   <li><b>Path dimension</b>: a {@code _by}, one dimension along one or more paths, such as {@code
+ *       samples.dataset} and {@code cohorts.dataset}. The answer does not show the tables on those
+ *       paths. A row counts once under each value that any path reaches, or that every path
+ *       reaches.
+ *   <li><b>Named group</b>: several values of a path dimension as one group, as the query names
+ *       them. The other values stay groups of their own, or come together in one last group.
  *   <li><b>Label</b>: text of a linked row, {@code name}. The cube groups by the key of that row
  *       and joins the text to the finished groups.
  *   <li><b>Aggregate</b>: a number per group: {@code _count}, {@code _exists}, {@code _range},
@@ -46,6 +55,8 @@
  *   <li><b>Link set</b>: the rows of a ref table that one category links to, such as the
  *       instruments of one variable. Categories with the same link set have the same counts, so the
  *       cube looks these up once.
+ *   <li><b>Pairs</b>: the CTE of a path dimension, with each row and each value that belongs to it
+ *       once. One path with one value per row needs no pairs: the query joins its tables.
  *   <li><b>Partial aggregate</b>: an aggregate of a linked table, worked out in the CTE of a list
  *       table and added up in the groups. It is possible when each row belongs to one base row.
  *   <li><b>Aggregated table</b>: a linked table whose rows can belong to several base rows. Its

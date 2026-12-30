@@ -11,18 +11,24 @@ import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Schema;
+import org.molgenis.emx2.Table;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.TablePermission;
+import org.molgenis.emx2.Username;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class TestDownloadColumns {
 
+  private static final String SCHEMA_NAME = TestDownloadColumns.class.getSimpleName();
+  private static final Username READER = new Username(SCHEMA_NAME + "_reader");
+  private static Database database;
   private static TableMetadata pet;
   private static TableMetadata dog;
 
   @BeforeAll
   static void setup() {
-    Database database = TestDatabaseFactory.getTestDatabase();
-    Schema schema = database.dropCreateSchema(TestDownloadColumns.class.getSimpleName());
+    database = TestDatabaseFactory.getTestDatabase();
+    Schema schema = database.dropCreateSchema(SCHEMA_NAME);
     schema.create(
         table("Owner", column("firstName").setPkey(), column("lastName").setPkey()),
         table("Category", column("name").setPkey()),
@@ -40,6 +46,29 @@ class TestDownloadColumns {
         table("Animal", column("id").setPkey(), column("species")),
         table("Dog").setInheritName("Animal").add(column("breed")));
     dog = schema.getTable("Dog").getMetadata();
+
+    schema.createRole("Reader");
+    schema.grant("Reader", new TablePermission("Pet").select(true));
+    schema.grant("Reader", new TablePermission("Category").select(true));
+    if (!database.hasUser(READER)) {
+      database.addUser(READER);
+    }
+    schema.addMember(READER, "Reader");
+  }
+
+  @Test
+  void withoutViewerOnTheLinkedTable_theLinkIsLeftOut() {
+    List<String> names = List.of("weight", "category", "owner.firstName", "owner.lastName");
+    Table asAdmin = database.getSchema(SCHEMA_NAME).getTable("Pet");
+    assertEquals(names, DownloadColumns.withoutHiddenLinks(asAdmin, names));
+    try {
+      database.setActiveUser(READER);
+      Table asReader = database.getSchema(SCHEMA_NAME).getTable("Pet");
+      assertEquals(
+          List.of("weight", "category"), DownloadColumns.withoutHiddenLinks(asReader, names));
+    } finally {
+      database.becomeAdmin();
+    }
   }
 
   @Test

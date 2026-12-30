@@ -62,6 +62,8 @@ public final class MetadataUtils {
       field(name("column_name"), VARCHAR.nullable(false));
   private static final Field<String> COLUMN_FORM_LABEL =
       field(name("form_label"), VARCHAR.nullable(true));
+  private static final Field<String> COLUMN_DISPLAY =
+      field(name("display"), VARCHAR.nullable(true));
   private static final Field<JSON> COLUMN_LABEL = field(name("label"), JSON.nullable(false));
   private static final Field<Integer> COLUMN_KEY = field(name("key"), INTEGER.nullable(true));
   private static final Field<Integer> COLUMN_POSITION = field(name("position"), INTEGER);
@@ -256,7 +258,8 @@ public final class MetadataUtils {
                         COLUMN_ALLOWED_VALUES,
                         COLUMN_GROUP_BREAKS,
                         COLUMN_VISIBLE,
-                        COLUMN_FORM_LABEL)
+                        COLUMN_FORM_LABEL,
+                        COLUMN_DISPLAY)
                     .constraints(
                         primaryKey(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME),
                         foreignKey(TABLE_SCHEMA, TABLE_NAME)
@@ -578,7 +581,8 @@ public final class MetadataUtils {
             COLUMN_PROFILES,
             COLUMN_VISIBLE,
             COLUMN_ALLOWED_VALUES,
-            COLUMN_GROUP_BREAKS)
+            COLUMN_GROUP_BREAKS,
+            COLUMN_DISPLAY)
         .values(
             column.getTable().getSchema().getName(),
             column.getTable().getTableName(),
@@ -605,7 +609,8 @@ public final class MetadataUtils {
             column.getProfiles(),
             column.getVisible(),
             column.getAllowedValues(),
-            column.getGroupBreaks())
+            column.getGroupBreaks(),
+            Objects.toString(column.getDisplay(), null))
         .onConflict(TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME)
         .doUpdate()
         .set(COLUMN_LABEL, column.getLabels())
@@ -631,6 +636,7 @@ public final class MetadataUtils {
         .set(COLUMN_DEFAULT, column.getDefaultValue())
         .set(COLUMN_ALLOWED_VALUES, column.getAllowedValues())
         .set(COLUMN_GROUP_BREAKS, column.getGroupBreaks())
+        .set(COLUMN_DISPLAY, Objects.toString(column.getDisplay(), null))
         .execute();
   }
 
@@ -674,6 +680,9 @@ public final class MetadataUtils {
     c.setDefaultValue(col.get(COLUMN_DEFAULT, String.class));
     c.setAllowedValues(col.get(COLUMN_ALLOWED_VALUES, String[].class));
     c.setGroupBreaks(col.get(COLUMN_GROUP_BREAKS, String[].class));
+    c.setDisplay(
+        ColumnDisplay.parse(
+            col.get(COLUMN_DISPLAY, String.class), col.get(TABLE_NAME, String.class), c.getName()));
     return c;
   }
 

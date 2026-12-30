@@ -4,6 +4,7 @@ import static org.molgenis.emx2.Operator.AND;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class SelectColumn {
@@ -14,6 +15,11 @@ public class SelectColumn {
   private int offset = 0;
   private Filter filter;
   private Integer level;
+  private List<SelectPath> paths = List.of();
+  private boolean needsEveryPath = false;
+  private List<SelectGroup> groups = List.of();
+  private String other;
+  private String[] breaks;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
 
   public SelectColumn(String column) {
@@ -66,6 +72,56 @@ public class SelectColumn {
 
   public Integer getLevel() {
     return level;
+  }
+
+  /** For {@code _by} in a cube: groups by the values that any of these paths reaches. */
+  public SelectColumn paths(SelectPath... paths) {
+    this.paths = List.of(paths);
+    return this;
+  }
+
+  public List<SelectPath> getPaths() {
+    return paths;
+  }
+
+  /** Groups a row only by the values that all paths reach. */
+  public SelectColumn needsEveryPath(boolean needsEveryPath) {
+    this.needsEveryPath = needsEveryPath;
+    return this;
+  }
+
+  public boolean needsEveryPath() {
+    return needsEveryPath;
+  }
+
+  /** For {@code _by} in a cube: merges values into groups with a name. */
+  public SelectColumn groups(SelectGroup... groups) {
+    this.groups = List.of(groups);
+    return this;
+  }
+
+  public List<SelectGroup> getGroups() {
+    return groups;
+  }
+
+  /** The name of one group for all values that no group holds. */
+  public SelectColumn other(String other) {
+    this.other = other;
+    return this;
+  }
+
+  public String getOther() {
+    return other;
+  }
+
+  /** For {@code _by} in a cube: bins of the query, in place of those of the model. */
+  public SelectColumn breaks(String... breaks) {
+    this.breaks = breaks;
+    return this;
+  }
+
+  public String[] getBreaks() {
+    return breaks;
   }
 
   public String getAlias() {

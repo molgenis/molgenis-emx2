@@ -36,6 +36,13 @@ public sealed interface CubeGroupBreaks
   /** Whether a bin starts at this value. The years of a period are an Integer. */
   boolean isBreak(Object value);
 
+  /** True when each of these bins is one or more bins of the other. */
+  boolean mergesBinsOf(CubeGroupBreaks other);
+
+  /** The bin with exactly these bounds, or null. The years of a period are an Integer. */
+  @Nullable
+  Integer findBinNumber(@Nullable Object lowerBound, @Nullable Object upperBound);
+
   /** The name is what a filter on this bin takes. An open end is empty. */
   default Map<String, Object> toNameAndLabel(int binNumber) {
     Map<String, Object> result = new LinkedHashMap<>();
@@ -67,40 +74,42 @@ public sealed interface CubeGroupBreaks
   }
 
   static CubeGroupBreaks of(Column column) {
-    ColumnType type = column.getColumnType();
+    return of("groupBreaks", column.getGroupBreaks(), column.getColumnType());
+  }
+
+  /** The argument is what a user calls these breaks. A date has a break every year by itself. */
+  static CubeGroupBreaks of(String argument, @Nullable String[] groupBreaks, ColumnType type) {
     if (isPeriod(type)) {
-      return new CubeGroupBreaksByWholeYears(checkAndGetBreaks(column.getGroupBreaks(), type));
+      return new CubeGroupBreaksByWholeYears(checkAndGetBreaks(argument, groupBreaks, type));
     }
     if (!isDate(type) && !type.isNumericType()) {
       throw new MolgenisException(
-          "groupBreaks needs a column with a number, a date or a period, not " + type);
+          argument + " needs a column with a number, a date or a period, not " + type);
     }
     if (isDate(type)) {
       Matcher period =
-          PERIOD.matcher(
-              column.getGroupBreaks() == null
-                  ? "1 year"
-                  : String.join(",", column.getGroupBreaks()));
+          PERIOD.matcher(groupBreaks == null ? "1 year" : String.join(",", groupBreaks));
       if (period.matches()) {
         return new CubeGroupBreaksByYears(Integer.parseInt(period.group(1)), isDatetime(type));
       }
     }
-    return new CubeGroupBreaksByValue(checkAndGetBreaks(column.getGroupBreaks(), type));
+    return new CubeGroupBreaksByValue(checkAndGetBreaks(argument, groupBreaks, type));
   }
 
-  private static Object[] checkAndGetBreaks(String[] groupBreaks, ColumnType type) {
+  private static Object[] checkAndGetBreaks(
+      String argument, String[] groupBreaks, ColumnType type) {
     Object[] breaks;
     try {
       breaks = toBreaks(groupBreaks, type);
     } catch (IllegalArgumentException | DateTimeException e) {
-      throw createInvalidGroupBreakException(groupBreaks, type);
+      throw createInvalidGroupBreakException(argument, groupBreaks, type);
     }
     if (breaks.length == 0 || !Arrays.stream(breaks).allMatch(CubeGroupBreaks::isFinite)) {
-      throw createInvalidGroupBreakException(groupBreaks, type);
+      throw createInvalidGroupBreakException(argument, groupBreaks, type);
     }
     for (int i = 1; i < breaks.length; i++) {
       if (!isAscending(breaks[i - 1], breaks[i])) {
-        throw createInvalidGroupBreakException(groupBreaks, type);
+        throw createInvalidGroupBreakException(argument, groupBreaks, type);
       }
     }
     return breaks;
@@ -119,11 +128,7 @@ public sealed interface CubeGroupBreaks
   }
 
   static Object toBreak(String text, ColumnType type) {
-    Object result = toBreaks(new String[] {text}, type)[0];
-    if (!isFinite(result)) {
-      throw new IllegalArgumentException("Not a finite value: " + text);
-    }
-    return result;
+    return checkAndGetBreaks("A break", new String[] {text}, type)[0];
   }
 
   /** The value as a break of this type compares with it: a period in whole years. */
@@ -162,7 +167,7 @@ public sealed interface CubeGroupBreaks
   }
 
   private static MolgenisException createInvalidGroupBreakException(
-      String[] groupBreaks, ColumnType type) {
+      String argument, String[] groupBreaks, ColumnType type) {
     String expected;
     if (isPeriod(type)) {
       expected = "ascending periods of whole years such as 'P0Y,P18Y,P65Y'";
@@ -172,7 +177,7 @@ public sealed interface CubeGroupBreaks
       expected = "ascending numbers of type " + type + " such as '18,65'";
     }
     return new MolgenisException(
-        "groupBreaks '" + String.join(",", groupBreaks) + "' must be " + expected);
+        argument + " '" + String.join(",", groupBreaks) + "' must be " + expected);
   }
 
   static boolean isPeriod(ColumnType type) {
@@ -187,7 +192,7 @@ public sealed interface CubeGroupBreaks
     return type == ColumnType.DATETIME || type == ColumnType.DATETIME_ARRAY;
   }
 
-  private static String toText(@Nullable Object bound) {
+  static String toText(@Nullable Object bound) {
     return switch (bound) {
       case null -> "";
       case LocalDateTime dateTime -> dateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);

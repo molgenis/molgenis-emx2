@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import javax.annotation.Nullable;
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -94,14 +95,15 @@ final class CubeSelectedTable implements CubeSelected {
     labelKey.add(key);
   }
 
-  /** The names in the answer that lead to this table. */
+  /** The names in the answer, or in the path of a {@code _by}, that lead to this table. */
   String path() {
-    for (Map.Entry<String, CubeSelected> field : parent.fields.entrySet()) {
-      if (field.getValue() == this) {
-        return parent.isBase() ? field.getKey() : parent.path() + "." + field.getKey();
-      }
-    }
-    throw new IllegalStateException("Table '" + name() + "' is not selected");
+    String name =
+        parent.fields.entrySet().stream()
+            .filter(field -> field.getValue() == this)
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElse(parentLinkColumn.getIdentifier());
+    return parent.isBase() ? name : parent.path() + "." + name;
   }
 
   Name alias() {
@@ -149,12 +151,16 @@ final class CubeSelectedTable implements CubeSelected {
     }
     for (CubeSelected field : fields.values()) {
       if (field instanceof CubeSelectedDimension dimension) {
-        result.add(
-            metadata.getColumnByNameIncludingSubclasses(dimension.sourceColumn()).getTable());
+        result.add(tableOf(dimension));
       }
     }
+    ownDimensionsOfPaths().forEach(dimension -> result.add(tableOf(dimension)));
     result.addAll(CubePermissions.filterTables(metadata, filter));
     return result;
+  }
+
+  private TableMetadata tableOf(CubeSelectedDimension dimension) {
+    return metadata.getColumnByNameIncludingSubclasses(dimension.sourceColumn()).getTable();
   }
 
   CubeColumn findOrAddNumberColumn(String column) {
@@ -208,6 +214,17 @@ final class CubeSelectedTable implements CubeSelected {
     return !isBase() && !parentLinkColumn.isRef() && unnestedArray == null;
   }
 
+  /** True for a ref table, unless it groups by an array of values. */
+  boolean hasOneRowPerParent() {
+    return !isList()
+        && unnestedArray == null
+        && fields.values().stream()
+            .noneMatch(
+                field ->
+                    field instanceof CubeSelectedDimension dimension
+                        && dimension.elements() != null);
+  }
+
   @Nullable
   CubeSqlUnnestedArray unnestedArray() {
     return unnestedArray;
@@ -245,6 +262,8 @@ final class CubeSelectedTable implements CubeSelected {
     for (CubeSelected field : fields.values()) {
       if (field instanceof CubeSelectedDimension dimension) {
         result.add(dimension.column());
+      } else if (field instanceof CubeSelectedPathDimension dimension) {
+        result.addAll(dimension.columns());
       } else if (field instanceof CubeSelectedTable linked) {
         result.addAll(linked.groupingColumns());
       }
@@ -281,6 +300,40 @@ final class CubeSelectedTable implements CubeSelected {
         .filter(CubeSelectedTable.class::isInstance)
         .map(CubeSelectedTable.class::cast)
         .toList();
+  }
+
+  List<CubeSelectedPathDimension> pathDimensions() {
+    return fields.values().stream()
+        .filter(CubeSelectedPathDimension.class::isInstance)
+        .map(CubeSelectedPathDimension.class::cast)
+        .toList();
+  }
+
+  /** The dimensions of {@code _by} on a column of this table itself. */
+  List<CubeSelectedDimension> ownDimensionsOfPaths() {
+    return pathDimensions().stream()
+        .flatMap(dimension -> dimension.paths().stream())
+        .map(CubeSelectedPath::ownDimension)
+        .filter(Objects::nonNull)
+        .toList();
+  }
+
+  /** The linked tables, and the first table on each path of a {@code _by}. */
+  List<CubeSelectedTable> directReadTables() {
+    List<CubeSelectedTable> result = new ArrayList<>(directLinkedTables());
+    pathDimensions().stream()
+        .flatMap(dimension -> dimension.paths().stream())
+        .map(CubeSelectedPath::firstTable)
+        .filter(Objects::nonNull)
+        .forEach(result::add);
+    return result;
+  }
+
+  /** All that the cube reads, with the tables on a path that the answer does not show. */
+  List<CubeSelectedTable> withAllReadTables() {
+    List<CubeSelectedTable> result = new ArrayList<>(List.of(this));
+    directReadTables().forEach(read -> result.addAll(read.withAllReadTables()));
+    return result;
   }
 
   List<CubeSelectedTable> withAllLinkedTables() {

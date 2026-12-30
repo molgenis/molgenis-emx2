@@ -24,10 +24,12 @@ public class TestMemberRevocation {
   private static final String SCHEMA_NAME = TestMemberRevocation.class.getSimpleName();
   private static final String OTHER_SCHEMA_NAME = SCHEMA_NAME + "_other";
   private static final String CUSTOM_ROLE_SCHEMA_NAME = SCHEMA_NAME + "_customRole";
+  private static final String LAST_OWNER_SCHEMA_NAME = SCHEMA_NAME + "_lastOwner";
   private static final String VIEWER_SCHEMA_NAME = SCHEMA_NAME + "_viewer";
   private static final Username MANAGER_A = new Username(SCHEMA_NAME + "_managerA");
   private static final Username MANAGER_OF_OTHER = new Username(SCHEMA_NAME + "_managerOfOther");
   private static final Username OWNER_O = new Username(SCHEMA_NAME + "_owner");
+  private static final Username LAST_OWNER = new Username(SCHEMA_NAME + "_lastOwner");
   private static final Username VIEWER_V = new Username(SCHEMA_NAME + "_viewer");
   private static final Username TARGET = new Username(SCHEMA_NAME + "_target");
   private static final String NURSE = "Nurse";
@@ -38,7 +40,8 @@ public class TestMemberRevocation {
   public static void setUp() {
     database = TestDatabaseFactory.getTestDatabase();
     database.becomeAdmin();
-    for (Username user : List.of(MANAGER_A, MANAGER_OF_OTHER, OWNER_O, VIEWER_V, TARGET)) {
+    for (Username user :
+        List.of(MANAGER_A, MANAGER_OF_OTHER, OWNER_O, LAST_OWNER, VIEWER_V, TARGET)) {
       database.addUser(user);
     }
     Schema schema = database.dropCreateSchema(SCHEMA_NAME);
@@ -79,6 +82,30 @@ public class TestMemberRevocation {
 
     assertFalse(isMember(TARGET));
     assertFalse(canSeeSchema(TARGET));
+  }
+
+  @Test
+  void memberAddedByLastOwner_isRemovedByAdmin_afterThatOwnerLeft() {
+    database.becomeAdmin();
+    Schema schema = database.dropCreateSchema(LAST_OWNER_SCHEMA_NAME);
+    schema.addMember(LAST_OWNER, OWNER.toString());
+    addAs(LAST_OWNER, LAST_OWNER_SCHEMA_NAME, TARGET, VIEWER.toString());
+
+    database.becomeAdmin();
+    schema.removeMembers(new Member(LAST_OWNER, null));
+    schema.removeMembers(new Member(TARGET, null));
+
+    assertEquals(List.of(), schema.getMembers());
+  }
+
+  @Test
+  void memberAddedByAdmin_cannotBeMadeOwnerByManager() {
+    addAs(null, SCHEMA_NAME, TARGET, VIEWER.toString());
+
+    assertThrows(
+        MolgenisException.class, () -> addAs(MANAGER_A, SCHEMA_NAME, TARGET, OWNER.toString()));
+
+    assertEquals(VIEWER.toString(), schemaAs(null, SCHEMA_NAME).getRoleForUser(TARGET));
   }
 
   @Test

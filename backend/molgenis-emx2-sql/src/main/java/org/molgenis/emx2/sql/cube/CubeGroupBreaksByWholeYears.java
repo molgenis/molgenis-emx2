@@ -33,6 +33,16 @@ final class CubeGroupBreaksByWholeYears implements CubeGroupBreaks {
   }
 
   @Override
+  public boolean mergesBinsOf(CubeGroupBreaks other) {
+    return years.mergesBinsOf(other);
+  }
+
+  @Override
+  public Integer findBinNumber(@Nullable Object lowerBound, @Nullable Object upperBound) {
+    return years.findBinNumber(lowerBound, upperBound);
+  }
+
+  @Override
   public Object lowerBound(int binNumber) {
     return toPeriod(years.lowerBound(binNumber));
   }

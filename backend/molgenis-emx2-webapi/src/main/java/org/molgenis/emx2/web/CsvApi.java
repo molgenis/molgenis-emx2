@@ -286,8 +286,10 @@ public final class CsvApi {
   }
 
   public static List<String> getDownloadColumns(Context ctx, Table table) {
-    return DownloadColumns.resolve(
-        table.getMetadata(), requestedColumns(ctx), includeSystemColumns(ctx));
+    return DownloadColumns.withoutHiddenLinks(
+        table,
+        DownloadColumns.resolve(
+            table.getMetadata(), requestedColumns(ctx), includeSystemColumns(ctx)));
   }
 
   static Query getDownloadQuery(Context ctx, Table table) throws JsonProcessingException {

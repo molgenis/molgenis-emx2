@@ -85,11 +85,6 @@ public class FilterBean implements Filter {
   public FilterBean(String columnName, Filter... childFilters) {
     this.column = columnName;
     for (Filter f : childFilters) {
-      if (columnName != null
-          && this.subFilters.stream().filter(c -> c.getColumn().equals(columnName)).count() > 0) {
-        throw new MolgenisException(
-            "Invalid filter: already created filter for field '" + f.getColumn() + "'");
-      }
       this.subFilters.add(f);
     }
   }

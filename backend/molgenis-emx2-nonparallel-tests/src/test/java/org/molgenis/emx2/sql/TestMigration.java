@@ -146,15 +146,15 @@ public class TestMigration {
   }
 
   @Test
-  void migration40AddsTheCubeColumnsAndRerunIsHarmless() {
+  void migration41AddsTheCubeColumnsAndRerunIsHarmless() {
     SqlDatabase sqlDatabase = (SqlDatabase) TestDatabaseFactory.getTestDatabase();
     DSLContext jooq = sqlDatabase.getJooq();
     jooq.execute("ALTER TABLE \"MOLGENIS\".table_metadata DROP COLUMN table_indexes");
     jooq.execute("ALTER TABLE \"MOLGENIS\".column_metadata DROP COLUMN \"groupBreaks\"");
     assertEquals(List.of(), cubeColumns(jooq));
 
-    executeMigrationFile(sqlDatabase, "migration40.sql", "add the cube columns");
-    executeMigrationFile(sqlDatabase, "migration40.sql", "add the cube columns");
+    executeMigrationFile(sqlDatabase, "migration41.sql", "add the cube columns");
+    executeMigrationFile(sqlDatabase, "migration41.sql", "add the cube columns");
 
     assertEquals(
         List.of("column_metadata.groupBreaks", "table_metadata.table_indexes"), cubeColumns(jooq));

@@ -79,6 +79,15 @@ class CubeSqlPlan {
   }
 
   private void planListTableCtes() {
+    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+      for (CubeSelectedPathDimension dimension : table.pathDimensions()) {
+        for (CubeSelectedPath path : dimension.paths()) {
+          path.tables().stream()
+              .filter(list -> list.isList() && list != path.firstTable())
+              .forEach(list -> listTableCtes.add(new ListTableCte(list.alias(), list, null)));
+        }
+      }
+    }
     for (CubeSelectedTable list : base.withAllLinkedTables()) {
       if (!list.isList()) {
         continue;
@@ -102,7 +111,9 @@ class CubeSqlPlan {
   @Nullable
   private CubeSqlLinkSets planLinkSets() {
     CubeSelectedTable list = CubeSqlLinkSets.findFirstListBehindRef(base);
-    if (list == null || !aggregatedTables.isEmpty()) {
+    boolean hasPathDimension =
+        base.withAllLinkedTables().stream().anyMatch(table -> !table.pathDimensions().isEmpty());
+    if (list == null || hasPathDimension || !aggregatedTables.isEmpty()) {
       return null;
     }
     return new CubeSqlLinkSets(

@@ -64,3 +64,11 @@ test("schema editor query selects the indexes of a table", () => {
     `expected _schema.tables.indexes in ${JSON.stringify(paths)}`
   );
 });
+
+test("schema editor query selects the display of a column", () => {
+  const paths = selectedFieldPaths(utilsSource);
+  assert.ok(
+    paths.includes("_schema.tables.columns.display"),
+    `expected _schema.tables.columns.display in ${JSON.stringify(paths)}`
+  );
+});

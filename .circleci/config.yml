@@ -142,7 +142,7 @@ commands:
 
   save_gradle_build_cache:
     parameters:
-      # test-data saves its own pool through this parameter, so it keeps the prune without an extra step.
+      # test-data and test-sql save their own pools through this parameter, so they keep the prune without an extra step.
       pool:
         type: string
         default: gradle-buildcache-v4
@@ -549,6 +549,46 @@ jobs:
 
     - post_steps
 
+  # The slowest backend module on PostgreSQL 18, so it gets its own machine and database.
+  test-sql:
+    <<: *test_config
+
+    steps:
+    - pre_steps
+    - restore_gradle_deps
+
+    - setup_remote_docker
+
+    - restore_gradle_build_cache
+    - restore_cache:
+        keys:
+          - gradle-buildcache-sql-v4-{{ .Branch }}-
+          - gradle-buildcache-sql-v4-master-
+
+    - run:
+        name: prepare sql test database
+        command: psql -h 127.0.0.1 -p 5432 -U postgres < .circleci/initdb.sql
+
+    - run:
+        name: run the sql module tests
+        command: |
+          set -o pipefail
+          ./gradlew :backend:molgenis-emx2-sql:test \
+          -Dorg.ajoberstar.grgit.auth.username=${GITHUB_TOKEN} -Dorg.ajoberstar.grgit.auth.password \
+          2>&1 | tee ~/gradle-logs/test-sql.log
+
+    - save_gradle_build_cache:
+        pool: gradle-buildcache-sql-v4
+
+    - persist_to_workspace:
+        root: .
+        paths:
+          - backend/molgenis-emx2-sql/build/jacoco/test.exec
+          - backend/molgenis-emx2-sql/build/test-results/test
+        when: always
+
+    - post_steps
+
   test-backend:
     <<: *test_config
 
@@ -587,7 +627,7 @@ jobs:
           # CircleCI truncates a step log to its last 400KB, so tee keeps it whole on disk.
           # pipefail keeps the step failing on gradle's exit code rather than tee's.
           set -o pipefail
-          ./gradlew test -x :apps:test -x :backend:molgenis-emx2-datamodels:test \
+          ./gradlew test -x :apps:test -x :backend:molgenis-emx2-datamodels:test -x :backend:molgenis-emx2-sql:test \
           -Dorg.ajoberstar.grgit.auth.username=${GITHUB_TOKEN} -Dorg.ajoberstar.grgit.auth.password \
           2>&1 | tee ~/gradle-logs/test-backend.log
 
@@ -827,6 +867,7 @@ workflows:
             ignore: master
     - test-data
     - test-backend
+    - test-sql
     - test-e2e
     - test-apps
     - test-docs
@@ -840,6 +881,7 @@ workflows:
         requires:
           - test-backend
           - test-data
+          - test-sql
     - release:
        requires:
          - test-apps
@@ -847,6 +889,7 @@ workflows:
          - test-data
          - test-docs
          - test-e2e
+         - test-sql
          - submit_to_sonar
        filters:
          branches:
