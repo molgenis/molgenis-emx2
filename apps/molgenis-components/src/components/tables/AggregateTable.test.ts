@@ -57,10 +57,10 @@ function refusal(message: string) {
 
 let schemaNumber = 0;
 
-async function showAggregate(graphqlFilter: object = {}) {
+async function showAggregate(graphqlFilter: object = {}, canView = true) {
   const wrapper = mount(AggregateTable, {
     props: {
-      canView: true,
+      canView,
       schemaId: `pet store ${schemaNumber++}`,
       tableId: "Pet",
       allColumns: columns as any,
@@ -113,6 +113,17 @@ describe("the aggregate table", () => {
 
     expect(groupedQueries.at(-1)).toContain("_sum { weight }");
     expect(tableText(wrapper)).toEqual(["not specified7.5-"]);
+  });
+
+  test("offers a sum only to a user who can view the rows", async () => {
+    serve(async () => ({ Pet_cube: [{ _count: 3, tags: { name: "red" } }] }));
+
+    const viewer = await showAggregate();
+    const counter = await showAggregate({}, false);
+
+    expect(viewer.findAll('input[type="radio"]')).toHaveLength(2);
+    expect(counter.findAll('input[type="radio"]')).toHaveLength(0);
+    expect(tableText(counter)).toEqual(["red3"]);
   });
 
   test.each([

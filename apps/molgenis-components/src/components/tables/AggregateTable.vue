@@ -49,7 +49,7 @@
                 />
               </td>
             </tr>
-            <tr v-if="sumFieldOptions.length">
+            <tr v-if="canView && sumFieldOptions.length">
               <td class="align-top">
                 <label
                   class="mx-2 col-form-label form-group mb-0 mr-3 pt-0"
@@ -386,7 +386,7 @@ function getRefTypeColumns(columns: IColumn[], canView: boolean): string[] {
       schemaId="FORCE_aggregates"
       :allColumns="sumExampleCols"
       :minimumValue="1"
-      :canView="false"
+      :canView="true"
     />
   </demo-item>
 </template>
