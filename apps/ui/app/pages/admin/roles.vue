@@ -1,5 +1,4 @@
 <script lang="ts" setup>
-import { definePageMeta } from "#imports";
 import { computed, ref } from "vue";
 import type {
   IColumn,
@@ -20,10 +19,6 @@ import RoleModal from "../../components/RoleModal.vue";
 import useAdminSettings from "../../composables/useAdminSettings.ts";
 import type { CustomRole, RoleModalMode } from "../../interfaces/interfaces.ts";
 import { paginateRows, sortRows } from "../../util/adminUtils";
-
-definePageMeta({
-  middleware: "admin-only",
-});
 
 const ROLES_SCHEMA_ID = "roles";
 const DEFAULT_TABLE_SETTINGS: ITableSettings = {

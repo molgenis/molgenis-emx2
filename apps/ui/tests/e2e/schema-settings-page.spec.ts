@@ -100,7 +100,10 @@ test("manager can open the settings and the tab follows the section", async ({
 
 test("manager lands on the settings after signing in", async ({ page }) => {
   await page.goto(`${route}${SCHEMA_PATH}/settings`);
-  await expect(page).toHaveURL(/\/login/);
+  await expect(
+    page.getByText("The requested page could not be found.")
+  ).toBeVisible();
+  await expect(page.getByText(SCHEMA)).toHaveCount(0);
   await page.getByRole("textbox", { name: "Username" }).fill(MANAGER);
   await page.getByRole("textbox", { name: "Password" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -113,12 +116,13 @@ test("manager lands on the settings after signing in", async ({ page }) => {
 
 async function expectNotAuthorized(page: Page) {
   await expect(
-    page.getByText("The requested page is not available.")
+    page.getByText("The requested page could not be found.")
   ).toBeVisible();
   await expect(
-    page.getByText("Schema doesn't exist or you may not be authorized.")
+    page.getByText("You might need more permissions to view this page.")
   ).toBeVisible();
-  await expect(page).not.toHaveURL(/\/login/);
+  await expect(page.getByText(SCHEMA)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Password" })).toHaveCount(0);
 }
 
 test("editor is told the settings are not available", async ({ page }) => {
@@ -137,10 +141,47 @@ test("editor who signs in to open the settings does not get the login again", as
   await page.getByRole("textbox", { name: "Username" }).fill(EDITOR);
   await page.getByRole("textbox", { name: "Password" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await expectNotAuthorized(page);
+});
+
+test("the sign-in button returns to the settings when OIDC is enabled", async ({
+  page,
+}) => {
+  await page.route("**/api/graphql", async (request) => {
+    const response = await request.fetch();
+    const body = await response.text();
+    await request.fulfill({
+      response,
+      body: body.replace(
+        /("key"\s*:\s*"isOidcEnabled"\s*,\s*"value"\s*:\s*)"false"/,
+        '$1"true"'
+      ),
+    });
+  });
+  await page.route("**/oidc-login?**", (request) =>
+    request.fulfill({ body: "OIDC provider" })
+  );
+  await page.goto(`${route}${SCHEMA_PATH}/settings`);
+  const settingsUrl = page.url();
+
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/oidc-login\?/);
+  expect(new URL(page.url()).searchParams.get("redirect")).toBe(settingsUrl);
+});
+
+test("a failed permission check is not shown as a missing page", async ({
+  page,
+}) => {
+  await signin(page, MANAGER);
+  await page.route(`**/${SCHEMA_PATH}/graphql`, (request) =>
+    request.fulfill({ status: 500, body: "{}" })
+  );
+  await page.goto(`${route}${SCHEMA_PATH}/settings`);
   await expect(
-    page.getByText("Schema doesn't exist or you may not be authorized.")
+    page
+      .locator("#__nuxt")
+      .getByText("Your permissions for this page could not be loaded.")
   ).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Password" })).toHaveCount(0);
 });
 
 test("members are replaced by a message after signing out", async ({
@@ -152,7 +193,7 @@ test("members are replaced by a message after signing out", async ({
 
   await signout(page);
   await expect(
-    page.getByText("The requested page is not available.")
+    page.getByText("The requested page could not be found.")
   ).toBeVisible();
   await expect(page.getByText(EDITOR)).toHaveCount(0);
 
