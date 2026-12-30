@@ -188,9 +188,9 @@ record Definition(Map<String, SettingsTable> tables) {
 
   private static void checkReferences(
       ParsedText custom, Map<String, SettingsTable> tables, List<SettingsError> errors) {
-    List<Setting> settings = tables.get(CUSTOM).columns();
-    for (int i = 0; i < settings.size(); i++) {
-      String refTable = settings.get(i).refTable();
+    JsonNode columns = custom.root().path(COLUMNS);
+    for (int i = 0; i < columns.size(); i++) {
+      String refTable = columns.get(i).path(REF_TABLE).asText(null);
       if (refTable != null && !tables.containsKey(refTable)) {
         errors.add(custom.error(child(item(COLUMNS, i), REF_TABLE), "Unknown table " + refTable));
       }

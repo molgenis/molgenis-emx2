@@ -83,6 +83,53 @@ class SettingsDocumentTest {
     }
   }
 
+  @Test
+  void reportsAllErrorsOfADefinitionWithTheirLine() {
+    String yaml =
+        """
+        columns:
+          - name: 1st
+          - name: colour
+            type: color
+          - name: size
+            type: enum
+          - name: contacts
+            type: parts
+            refTable: Nowhere
+          - name: max rows
+            type: int
+            defaultValue: many
+          - name: maxRows
+            size: 3
+        """;
+
+    assertEquals(
+        List.of(
+            "columns[0]@2",
+            "columns[1].type@4",
+            "columns[2]@5",
+            "columns[4].defaultValue@12",
+            "columns[5].size@14",
+            "columns[5]@13",
+            "columns[3].refTable@9"),
+        errorsOf(() -> SettingsDocument.changeDefinition(yaml, "")).stream()
+            .map(error -> error.path() + "@" + error.line())
+            .toList());
+  }
+
+  @Test
+  void refusesTextThatIsNotOneDocumentWithNames() {
+    for (String yaml :
+        List.of(
+            "- a list",
+            "theme: dark\ntheme: light",
+            "theme: [",
+            "a: &x 1\nb: *x",
+            "a: 1\n---\nb: 2")) {
+      assertEquals(1, errorsOf(() -> SettingsDocument.fromYaml(definition, yaml)).size(), yaml);
+    }
+  }
+
   private static List<SettingsError> errorsOf(Executable executable) {
     return assertThrows(SettingsException.class, executable).getErrors();
   }
