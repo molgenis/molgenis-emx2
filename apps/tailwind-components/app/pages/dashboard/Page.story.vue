@@ -78,7 +78,7 @@ const spec = `
 - A count tile counts the root, or the distinct rows of a table reached through a link, within the other panels' selections. It makes no selection. Its number links to that table in the table explorer.
 - Add panel and the pencil in each panel header open one settings dialog. It holds the type (add only), the dimension as a searchable list of paths such as Subpopulations › Countries, order, view, height (full, half or quarter), width, position, and a live preview. Show query sits in the dialog. Nothing changes on the page until Apply.
 - A selection shows as a removable filter in one group. The root and panels are two URL keys.
-- The panels sit in a grid of 3 columns, 2 on a medium screen and 1 on a narrow one. The settings dialog sets the height (full, half or quarter) and the width (1 to 3 columns). Drag the handle, or set Position in the dialog, to reorder.
+- The panels sit in a grid of 3 columns, 2 when the dashboard itself is medium wide and 1 when it is narrow. The settings dialog sets the height (full, half or quarter) and the width (1 to 3 columns). Drag the handle, or set Position in the dialog, to reorder.
 
 ## Props
 | Prop | Type | Default |
@@ -88,6 +88,7 @@ const spec = `
 | rootTables | { id, label }[] | |
 | loadPaths | (rootTableId) => Promise of dimension paths, up to three tables deep | |
 | tableLink | (tableId, schemaId?) => the link that opens the table in the table explorer | |
+| readOnly | boolean, hides every editing control | false |
 
 ## Test Checklist
 - [ ] Pick Collections, add a chart of Status and a pivot table of Design by Countries

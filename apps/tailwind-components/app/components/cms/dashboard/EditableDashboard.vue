@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createReusableTemplate } from "@vueuse/core";
 import { computed, ref } from "vue";
 import ComponentActions from "../ComponentActions.vue";
 import DashboardPage from "../../dashboard/DashboardPage.vue";
@@ -42,6 +43,7 @@ const state = computed({
   get: () => local.value,
   set: (next) => {
     local.value = next;
+    if (!props.isEditable) return;
     const { root, panels } = next;
     emit("updateText", JSON.stringify({ root, panels }), "dashboardState");
   },
@@ -51,9 +53,25 @@ const schemaId = computed(() => props.dashboardSchema || props.schema);
 const { rootTables, error, query, loadPaths, tableLink } = useDashboardSource(
   () => schemaId.value
 );
+const [DefineDashboard, ReuseDashboard] = createReusableTemplate();
 </script>
 
 <template>
+  <DefineDashboard>
+    <Message v-if="error" :id="`${id}-error`" invalid>{{ error }}</Message>
+    <ClientOnly>
+      <DashboardPage
+        :key="schemaId"
+        v-model="state"
+        :readOnly="!isEditable"
+        :query="query"
+        :rootTables="rootTables"
+        :loadPaths="loadPaths"
+        :tableLink="tableLink"
+      />
+    </ClientOnly>
+  </DefineDashboard>
+
   <VMenu
     v-if="isEditable"
     v-model:shown="showMenu"
@@ -76,17 +94,14 @@ const { rootTables, error, query, loadPaths, tableLink } = useDashboardSource(
       />
     </template>
     <div :id="id" class="mb-2.5">
-      <Message v-if="error" :id="`${id}-error`" invalid>{{ error }}</Message>
-      <ClientOnly>
-        <DashboardPage
-          :key="schemaId"
-          v-model="state"
-          :query="query"
-          :rootTables="rootTables"
-          :loadPaths="loadPaths"
-          :tableLink="tableLink"
-        />
-      </ClientOnly>
+      <p v-if="local.panels.length === 0" class="mb-2 text-record-value">
+        This dashboard counts data in the schema {{ schemaId }}. To use another
+        schema, select the pencil in the toolbar and fill in "dashboard schema".
+      </p>
+      <ReuseDashboard />
     </div>
   </VMenu>
+  <div v-else-if="local.panels.length > 0" :id="id" class="mb-2.5">
+    <ReuseDashboard />
+  </div>
 </template>

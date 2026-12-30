@@ -5,6 +5,7 @@ import {
   onMounted,
   onUpdated,
   ref,
+  useId,
   useTemplateRef,
   watch,
 } from "vue";
@@ -63,6 +64,7 @@ const BAR_COLOR = categoricalColors[1]!;
 const UNSELECTED_ALPHA = "66";
 const OUTLINE_COLOR = "var(--chart-text)";
 
+const uid = useId();
 const props = defineProps<IDashboardChartPanelProps>();
 
 const emit = defineEmits<{
@@ -130,7 +132,7 @@ const barsHeight = computed(() =>
 
 const chartKind = computed(() => chooseChart(props.columns, props.panel.order));
 const chartId = computed(() =>
-  `dashboard-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
+  `${uid}-dashboard-chart-${props.panel.id}`.replace(/[^\w-]/g, "")
 );
 const title = computed(() =>
   countTitle(props.rootLabel ?? props.root, [

@@ -132,7 +132,7 @@ const openEdit = (wrapper: VueWrapper, id: string) =>
   click(editButton(wrapper, id).element);
 
 const fieldIn = (name: string) =>
-  dialog().querySelector<HTMLSelectElement>(`#dashboard-panel-${name}`);
+  dialog().querySelector<HTMLSelectElement>(`[id$="-dashboard-panel-${name}"]`);
 
 const setting = async (name: string, label: string) => {
   const select = fieldIn(name)!;
@@ -166,7 +166,7 @@ const radio = (label: string) =>
 const chooseRoot = async (wrapper: VueWrapper, table: string) => {
   [
     ...document.querySelectorAll<HTMLElement>(
-      "#listbox-dashboard-page-root-options li"
+      '[id$="-dashboard-page-root-options"] li'
     ),
   ]
     .find((entry) => entry.textContent?.trim() === table)!
@@ -180,9 +180,9 @@ const pickDimension = async (
   label: string,
   id = "dashboard-panel-dimension"
 ) => {
-  await click(dialog().querySelector(`button#${id}`));
+  await click(dialog().querySelector(`button[id$="-${id}"]`));
   await click(
-    [...dialog().querySelectorAll(`#listbox-${id}-options li`)].find(
+    [...dialog().querySelectorAll(`[id$="-${id}-options"] li`)].find(
       (entry) => entry.querySelector("span")?.textContent === label
     )
   );
@@ -582,7 +582,7 @@ describe("loading the paths of the root", () => {
     expect(count).toBe(2);
     expect(dialog().querySelector("[role=alert]")).toBeNull();
     expect(
-      dialog().querySelector("button#dashboard-panel-dimension")
+      dialog().querySelector('button[id$="-dashboard-panel-dimension"]')
     ).not.toBeNull();
   });
 });
@@ -594,7 +594,7 @@ const panelCount = (wrapper: VueWrapper) =>
   wrapper.findAll("[data-panel-edit]").length;
 
 const rootSelect = (wrapper: VueWrapper) =>
-  wrapper.find<HTMLElement>("#dashboard-page-root");
+  wrapper.find<HTMLElement>('[id$="-dashboard-page-root"]');
 
 describe("the root table", () => {
   it("is picked with a labelled select at the top that lists the root tables", async () => {
@@ -608,7 +608,7 @@ describe("the root table", () => {
     expect(select.text()).toContain("Collections");
     expect(
       wrapper
-        .findAll("#listbox-dashboard-page-root-options li")
+        .findAll('[id$="-dashboard-page-root-options"] li')
         .map((entry) => entry.text())
     ).toEqual(SAMPLE_ROOTS.map((table) => table.label));
   });
@@ -622,14 +622,14 @@ describe("the root table", () => {
       panels: [],
       dashboard: null,
     });
-    expect(document.querySelector("#dashboard-root-change")).toBeNull();
+    expect(document.querySelector('[id$="-dashboard-root-change"]')).toBeNull();
   });
 
   it("asks on the page before it changes the root while panels exist, and changes nothing yet", async () => {
     const wrapper = mountPage([chart(), pivot()]);
     await settle();
     await chooseRoot(wrapper, "Subpopulations");
-    const ask = document.querySelector("#dashboard-root-change")!;
+    const ask = document.querySelector('[id$="-dashboard-root-change"]')!;
     expect(ask.getAttribute("role")).toBe("dialog");
     expect(ask.getAttribute("aria-modal")).toBe("true");
     expect(ask.querySelector("h2")?.textContent).toContain(
@@ -654,7 +654,7 @@ describe("the root table", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await settle();
     await afterFocusReturn();
-    expect(document.querySelector("#dashboard-root-change")).toBeNull();
+    expect(document.querySelector('[id$="-dashboard-root-change"]')).toBeNull();
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     expect(document.activeElement).toBe(rootSelect(wrapper).element);
     await chooseRoot(wrapper, "Subpopulations");
@@ -674,7 +674,7 @@ describe("the root table", () => {
       panels: [],
       dashboard: null,
     });
-    expect(document.querySelector("#dashboard-root-change")).toBeNull();
+    expect(document.querySelector('[id$="-dashboard-root-change"]')).toBeNull();
     expect(chipButtons(wrapper)).toHaveLength(0);
     expect(panelCount(wrapper)).toBe(0);
   });
@@ -685,7 +685,7 @@ describe("the root table", () => {
     await chooseRoot(wrapper, "Subpopulations");
     await click(inDialog("Keep Collections"));
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
-    expect(document.querySelector("#dashboard-root-change")).toBeNull();
+    expect(document.querySelector('[id$="-dashboard-root-change"]')).toBeNull();
     expect(rootSelect(wrapper).text()).toContain("Collections");
     expect(panelCount(wrapper)).toBe(2);
   });
@@ -697,7 +697,7 @@ describe("the root table", () => {
     await wrapper.setProps({
       modelValue: { root: "Collections", panels: [], dashboard: null },
     });
-    expect(document.querySelector("#dashboard-root-change")).toBeNull();
+    expect(document.querySelector('[id$="-dashboard-root-change"]')).toBeNull();
 
     await wrapper.setProps({
       modelValue: { root: "Collections", panels: [chart()], dashboard: null },
@@ -710,7 +710,7 @@ describe("the root table", () => {
         dashboard: null,
       },
     });
-    expect(document.querySelector("#dashboard-root-change")).toBeNull();
+    expect(document.querySelector('[id$="-dashboard-root-change"]')).toBeNull();
   });
 
   it("forgets the group labels of the old root", async () => {
@@ -817,7 +817,7 @@ describe("the opened dashboard", () => {
     expect(wrapper.find("#dashboards-here").exists()).toBe(true);
     const slot = wrapper.find("#dashboards-here").element;
     const rootRow = wrapper
-      .find("#dashboard-page-root")
+      .find('[id$="-dashboard-page-root"]')
       .element.closest(".min-w-64")!.parentElement!;
     expect(rootRow.contains(slot)).toBe(false);
     expect(
@@ -861,7 +861,7 @@ describe("the pencil and the settings dialog", () => {
     await settle();
     await openEdit(wrapper, "p1");
     expect(
-      dialog().querySelector("#dashboard-panel-kind-radio-group")
+      dialog().querySelector('[id$="-dashboard-panel-kind-radio-group"]')
     ).toBeNull();
     expect(optionLabels("order")).toEqual(["Count", "Label"]);
     expect(fieldIn("view")!.value).toBe("Chart");
@@ -878,7 +878,7 @@ describe("the pencil and the settings dialog", () => {
     await setting("width", "3 columns");
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     expect(wrapper.find('[data-panel-id="p1"]').classes()).not.toContain(
-      "md:col-span-2"
+      "@2xl:col-span-2"
     );
     expect(wrapper.find('[data-panel-id="p1"] table').exists()).toBe(false);
     expect(
@@ -895,7 +895,7 @@ describe("the pencil and the settings dialog", () => {
       }),
     ]);
     expect(wrapper.find('[data-panel-id="p1"]').classes()).toContain(
-      "md:col-span-2"
+      "@2xl:col-span-2"
     );
     expect(dialog()).toBeNull();
   });
@@ -1124,18 +1124,21 @@ describe("the panel grid", () => {
   const stateIds = (wrapper: VueWrapper) =>
     lastPanels(wrapper).map((panel) => panel.id);
 
-  it("has 3 columns on a wide screen, 2 on a medium one and 1 on a narrow one, filled dense", async () => {
+  it("has 3 columns when the dashboard is wide, 2 when medium and 1 when narrow, filled dense", async () => {
     const wrapper = mountPage([chart()]);
     await settle();
     expect(wrapper.find("[data-panel-grid]").classes()).toEqual(
       expect.arrayContaining([
         "grid",
         "grid-cols-1",
-        "md:grid-cols-2",
-        "lg:grid-cols-3",
+        "@2xl:grid-cols-2",
+        "@4xl:grid-cols-3",
         "grid-flow-dense",
       ])
     );
+    expect(
+      wrapper.find("[data-panel-grid]").element.parentElement!.classList
+    ).toContain("@container");
   });
 
   it("spans a panel by its width and height, and shrinks it to the columns there are", async () => {
@@ -1158,8 +1161,8 @@ describe("the panel grid", () => {
     expect(spans).toEqual([
       ["row-span-4"],
       ["row-span-2"],
-      ["md:col-span-2", "row-span-4"],
-      ["lg:col-span-3", "md:col-span-2"],
+      ["@2xl:col-span-2", "row-span-4"],
+      ["@2xl:col-span-2", "@4xl:col-span-3"],
     ]);
   });
 

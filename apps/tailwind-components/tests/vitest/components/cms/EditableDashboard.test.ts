@@ -1,6 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { defineComponent, h } from "vue";
 
 import EditableDashboard from "../../../../app/components/cms/dashboard/EditableDashboard.vue";
 import PageComponent from "../../../../app/components/cms/PageComponent.vue";
@@ -207,6 +208,7 @@ interface IRequest {
 const requests: IRequest[] = [];
 const writeLog: string[] = [];
 let dashboardWriteFails = false;
+let countsFail = false;
 
 async function write(query: string) {
   const table = /update\((\w+):/.exec(query)?.[1] ?? "other";
@@ -239,6 +241,7 @@ async function answer(url: string, { body }: { body: Body }) {
     return { data: { ComponentOrders: [] } };
   }
   if (query.includes("__schema")) return { data: introspection };
+  if (query.includes("_cube") && countsFail) throw new Error("400 Refused");
   if (query.includes("_cube")) return { data: await sampleQuery(query) };
   return { data: { _schema: { id: schema, tables: tables[schema] } } };
 }
@@ -249,6 +252,7 @@ beforeEach(() => {
   requests.length = 0;
   writeLog.length = 0;
   dashboardWriteFails = false;
+  countsFail = false;
   resetCubeTypes();
   vi.stubGlobal("$fetch", answer);
 });
@@ -418,11 +422,281 @@ describe("the editable CMS dashboard", () => {
 
     expect(wrapper.text()).toContain("Column status cannot be found");
   });
+});
 
-  test("gives a visitor no editing controls", async () => {
+const pivot: IDashboardPanel = {
+  id: "p2",
+  kind: "pivot",
+  rows: [{ path: ["status"] }],
+  order: "count",
+  selected: { rows: [], columns: [] },
+  layout: { height: 4, width: 2 },
+};
+
+const tile: IDashboardPanel = {
+  id: "p3",
+  kind: "count",
+  path: [],
+  layout: { height: 1, width: 3 },
+};
+
+const broken: IDashboardPanel = {
+  ...chart,
+  id: "p4",
+  dimension: { path: ["nope"] },
+  layout: { height: 2, width: 1 },
+};
+
+const stateOf = (panels: IDashboardPanel[], root = "Collections") =>
+  JSON.stringify({ root, panels });
+
+const EDITING_CONTROLS = [
+  '[id$="-dashboard-page-root"]',
+  "[data-panel-edit]",
+  "[data-move-handle]",
+  "[data-resize-handle]",
+  "[data-resize-edge]",
+  '[role="dialog"]',
+];
+
+const buttonsNamed = (wrapper: Wrapper, start: string) =>
+  wrapper
+    .findAll("button")
+    .filter((entry) =>
+      (entry.attributes("aria-label") ?? entry.text()).startsWith(start)
+    );
+
+describe("the CMS dashboard for a visitor", () => {
+  test("shows each panel in its saved order and size, with no editing control", async () => {
+    const panels = [chart, pivot, tile, broken];
+    const wrapper = await mountDashboard(stateOf(panels), {
+      isEditable: false,
+    });
+
+    for (const selector of EDITING_CONTROLS) {
+      expect(document.querySelectorAll(selector), selector).toHaveLength(0);
+    }
+    expect(buttonsNamed(wrapper, "Add panel")).toEqual([]);
+    expect(buttonsNamed(wrapper, "Remove")).toEqual([]);
+    expect(wrapper.text()).toContain("Column nope cannot be found");
+    expect(panelIds(wrapper)).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(
+      wrapper.findAll("[data-panel-id]").map((panel) =>
+        panel
+          .classes()
+          .filter((name) => name.includes("span"))
+          .sort()
+      )
+    ).toEqual([
+      ["row-span-4"],
+      ["@2xl:col-span-2", "row-span-4"],
+      ["@2xl:col-span-2", "@4xl:col-span-3"],
+      ["row-span-2"],
+    ]);
+  });
+
+  test("says which root table is missing without asking to pick another", async () => {
+    const wrapper = await mountDashboard(stateOf([chart], "Nope"), {
+      isEditable: false,
+    });
+
+    expect(wrapper.text()).toContain("The root table Nope cannot be found");
+    expect(wrapper.text()).not.toContain("Pick another root table");
+  });
+
+  test.each([
+    ["no stored state", undefined],
+    ["no panels", stateOf([])],
+    ["only malformed panels", '{"root":"Collections","panels":[{"id":"p1"}]}'],
+  ])("renders nothing with %s", async (_, state) => {
+    const wrapper = await mountDashboard(state, { isEditable: false });
+
+    expect(wrapper.find("*").exists()).toBe(false);
+    expect(wrapper.text()).toBe("");
+  });
+});
+
+async function mountTwo(dashboardState: string, isEditable = false) {
+  const writes: unknown[][] = [];
+  const component = (id: string, extra: Record<string, unknown> = {}) =>
+    h(EditableDashboard, {
+      id,
+      mg_tableclass: "demo.Dashboards",
+      schema: "demo",
+      isEditable,
+      dashboardState,
+      onUpdateText: (...args: unknown[]) => writes.push(args),
+      ...extra,
+    });
+  const wrapper = mount(
+    defineComponent({
+      render: () =>
+        h("div", [
+          component("Dashboards-1"),
+          component("Dashboards-2", { dashboardSchema: "copy" }),
+        ]),
+    }),
+    { attachTo: document.body }
+  );
+  await settle();
+  return { wrapper, writes };
+}
+
+const countedWith = (schema: string, value: string) =>
+  requests.filter(
+    (request) => request.schema === schema && request.query.includes(value)
+  );
+
+const chips = (element: Element) =>
+  [...element.querySelectorAll("button")].filter((entry) =>
+    entry.getAttribute("aria-label")?.startsWith("Remove filter")
+  );
+
+const repeatedIds = () => {
+  const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+  return ids.filter((id, at) => ids.indexOf(id) !== at);
+};
+
+// Modal.vue fixes these ids, and a user cannot open two modals.
+const MODAL_IDS = ["modal-title", "modal-content", "backdrop"];
+
+const REFERENCES = [
+  "for",
+  "aria-labelledby",
+  "aria-describedby",
+  "aria-controls",
+];
+
+const danglingReferences = () =>
+  REFERENCES.flatMap((name) =>
+    [...document.querySelectorAll(`[${name}]`)]
+      .flatMap((el) => el.getAttribute(name)!.split(" "))
+      .filter((id) => id && !document.getElementById(id))
+      .map((id) => `${name}=${id}`)
+  );
+
+describe("two CMS dashboards on one page", () => {
+  test("keeps a visitor selection to its own component and writes nothing", async () => {
+    const { wrapper, writes } = await mountTwo(
+      stateOf([chart, { ...tile, id: "p2" }])
+    );
+    const [first, second] = wrapper.findAll('[id^="Dashboards-"]');
+
+    await first!.find('g[data-group="Completed"] path').trigger("click");
+    await settle();
+
+    expect(countedWith("demo", '"Completed"')).not.toEqual([]);
+    expect(countedWith("copy", '"Completed"')).toEqual([]);
+    expect(chips(first!.element)).toHaveLength(1);
+    expect(chips(second!.element)).toHaveLength(0);
+    expect(writes).toEqual([]);
+  });
+
+  test("starts a visitor from the saved selections again after a remount", async () => {
+    const state = stateOf([{ ...chart, selected: ["Completed"] }, tile]);
+    const options = { isEditable: false };
+    const first = await mountDashboard(state, options);
+    expect(chips(first.element.parentElement!)).toHaveLength(1);
+    await clearAll(first);
+    expect(chips(document.body)).toHaveLength(0);
+    expect(first.emitted("updateText")).toBeUndefined();
+    first.unmount();
+
+    requests.length = 0;
+    await mountDashboard(state, options);
+
+    expect(chips(document.body)).toHaveLength(1);
+    expect(countedWith("demo", '"Completed"')).not.toEqual([]);
+  });
+
+  test.each([
+    ["a visitor", false],
+    ["an editor", true],
+  ])("repeats no element id for %s", async (_, isEditable) => {
+    await mountTwo(stateOf([chart, pivot, tile, broken]), isEditable);
+    for (const kind of ["chart", "pivot", "panel-p4-problem"]) {
+      expect(
+        document.querySelectorAll(`[id*="dashboard-${kind}-"]`).length,
+        kind
+      ).toBeGreaterThan(1);
+    }
+
+    expect(repeatedIds()).toEqual([]);
+    expect(danglingReferences()).toEqual([]);
+
+    if (!isEditable) return;
+    document
+      .querySelectorAll<HTMLElement>('[data-panel-id="p1"] [data-panel-edit]')
+      .forEach((pencil) => pencil.click());
+    await settle();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(2);
+    expect(repeatedIds().filter((id) => !MODAL_IDS.includes(id))).toEqual([]);
+    expect(danglingReferences()).toEqual([]);
+  });
+});
+
+describe("two CMS dashboards whose counts are refused", () => {
+  test("repeat no element id", async () => {
+    countsFail = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await mountTwo(stateOf([chart, pivot, tile]));
+
+    for (const kind of ["chart", "pivot", "count"]) {
+      expect(
+        document.querySelectorAll(`[id*="-dashboard-${kind}-"]`).length,
+        kind
+      ).toBeGreaterThan(1);
+    }
+    expect(repeatedIds()).toEqual([]);
+    expect(danglingReferences()).toEqual([]);
+  });
+});
+
+const HINT = (schema: string) =>
+  `This dashboard counts data in the schema ${schema}. To use another schema, select the pencil in the toolbar and fill in "dashboard schema".`;
+
+describe("the schema hint of an empty CMS dashboard", () => {
+  test.each([
+    ["the schema of the page", {}, "demo"],
+    ["the chosen schema", { dashboardSchema: "other" }, "other"],
+  ])("names %s", async (_, extra, schema) => {
+    const wrapper = await mountDashboard(undefined, extra);
+
+    expect(wrapper.text()).toContain(HINT(schema));
+  });
+
+  test("goes away when the first panel is added", async () => {
+    const wrapper = await mountDashboard(stateOf([]));
+    expect(wrapper.text()).toContain(HINT("demo"));
+
+    button("Add panel").click();
+    await settle();
+    [...document.querySelectorAll("label")]
+      .find((entry) => entry.textContent?.trim() === "Count tile")!
+      .querySelector("input")!
+      .click();
+    await settle();
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[id^="listbox-"][id$="-dashboard-panel-dimension-options"] li'
+      ),
+    ][0]!.click();
+    await settle();
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')]
+      .find((entry) => entry.textContent?.trim() === "Add panel")!
+      .click();
+    await settle();
+
+    expect(panelIds(wrapper)).toEqual(["p1"]);
+    expect(wrapper.text()).not.toContain("This dashboard counts data");
+  });
+
+  test("is not shown to a visitor", async () => {
     const wrapper = await mountDashboard(saved, { isEditable: false });
 
-    expect(wrapper.findAll("button")).toEqual([]);
+    expect(wrapper.findAll("[data-panel-id]")).toHaveLength(1);
+    expect(wrapper.text()).not.toContain("This dashboard counts data");
   });
 });
 
@@ -456,7 +730,7 @@ describe("a Dashboard component on a CMS page", () => {
 
     [
       ...document.querySelectorAll<HTMLElement>(
-        "#listbox-dashboard-page-root-options li"
+        '[id$="-dashboard-page-root-options"] li'
       ),
     ]
       .find((entry) => entry.textContent?.trim() === "Collections")!
@@ -499,7 +773,7 @@ describe("a Dashboard component on a CMS page", () => {
   const chooseCollections = () =>
     [
       ...document.querySelectorAll<HTMLElement>(
-        "#listbox-dashboard-page-root-options li"
+        '[id$="-dashboard-page-root-options"] li'
       ),
     ]
       .find((entry) => entry.textContent?.trim() === "Collections")!

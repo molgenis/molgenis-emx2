@@ -90,12 +90,12 @@ const choose = async (label: string) => {
 };
 
 const optionsOf = (id = "dashboard-panel-dimension") => [
-  ...dialog().querySelectorAll<HTMLElement>(`#listbox-${id}-options li`),
+  ...dialog().querySelectorAll<HTMLElement>(`[id$="-${id}-options"] li`),
 ];
 
 const search = async (text: string, id = "dashboard-panel-dimension") => {
   const input = dialog().querySelector<HTMLInputElement>(
-    `#listbox-${id}-options-search`
+    `[id$="-${id}-options-search"]`
   )!;
   input.value = text;
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -103,7 +103,7 @@ const search = async (text: string, id = "dashboard-panel-dimension") => {
 };
 
 const openDimensions = async (id = "dashboard-panel-dimension") => {
-  dialog().querySelector<HTMLElement>(`#${id}`)!.click();
+  dialog().querySelector<HTMLElement>(`[id$="-${id}"]`)!.click();
   await flushPromises();
 };
 
@@ -121,10 +121,10 @@ const pick = async (
 };
 
 const shownValue = (id: string) =>
-  dialog().querySelector(`button#${id}`)?.textContent?.trim();
+  dialog().querySelector(`button[id$="-${id}"]`)?.textContent?.trim();
 
 const hasDimensionList = () =>
-  dialog().querySelector("button#dashboard-panel-dimension") !== null;
+  dialog().querySelector('button[id$="-dashboard-panel-dimension"]') !== null;
 
 const listed = async () => {
   await openDimensions();
@@ -133,7 +133,7 @@ const listed = async () => {
 
 const checked = () => {
   const text = dialog()
-    .querySelector("button#dashboard-panel-dimension")
+    .querySelector('button[id$="-dashboard-panel-dimension"]')
     ?.textContent?.trim();
   return text && !text.startsWith("Pick a") ? [text] : [];
 };
@@ -144,7 +144,7 @@ const applyButton = (label = "Add panel") =>
   )!;
 
 const field = (name: string) =>
-  dialog().querySelector<HTMLSelectElement>(`#dashboard-panel-${name}`);
+  dialog().querySelector<HTMLSelectElement>(`[id$="-dashboard-panel-${name}"]`);
 
 const optionTexts = (name: string) =>
   [...(field(name)?.querySelectorAll("option") ?? [])]
@@ -182,10 +182,12 @@ describe("PanelSettingsDialog in add mode", () => {
     const wrapper = await mountDialog();
     await choose("Chart");
     await openDimensions();
-    const toggle = dialog().querySelector("#dashboard-panel-dimension")!;
+    const toggle = dialog().querySelector(
+      '[id$="-dashboard-panel-dimension"]'
+    )!;
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     dialog()
-      .querySelector("#listbox-dashboard-panel-dimension-options-search")!
+      .querySelector('[id$="-dashboard-panel-dimension-options-search"]')!
       .dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
       );
@@ -211,9 +213,11 @@ describe("PanelSettingsDialog in add mode", () => {
   it("shows the dimension as a labelled select that opens a searchable list, and updates the preview at once", async () => {
     const wrapper = await mountDialog();
     await choose("Chart");
-    const toggle = dialog().querySelector("button#dashboard-panel-dimension")!;
+    const toggle = dialog().querySelector(
+      'button[id$="-dashboard-panel-dimension"]'
+    )!;
     expect(
-      dialog().querySelector("label[for=dashboard-panel-dimension]")
+      dialog().querySelector('label[for$="-dashboard-panel-dimension"]')
         ?.textContent
     ).toContain("Dimension");
     expect(toggle.getAttribute("aria-controls")).toBeTruthy();
@@ -370,7 +374,7 @@ describe("PanelSettingsDialog in add mode", () => {
       "Table"
     );
     expect(
-      dialog().querySelector("label[for=dashboard-panel-dimension]")
+      dialog().querySelector('label[for$="-dashboard-panel-dimension"]')
         ?.textContent
     ).toContain("Table");
     expect(dialog().textContent).not.toContain("dimension");
@@ -567,17 +571,6 @@ describe("PanelSettingsDialog in edit mode", () => {
     );
   });
 
-  it("draws the preview into its own chart when the page shows the same panel", async () => {
-    const page = document.createElement("div");
-    page.innerHTML = '<svg id="dashboard-chart-p2"></svg>';
-    document.body.appendChild(page);
-    await edit(chart({ view: "chart", selected: [] }));
-    expect(
-      preview()!.querySelectorAll("g[data-group], g.rect-group").length
-    ).toBeGreaterThan(0);
-    expect(page.querySelectorAll("g").length).toBe(0);
-  });
-
   it("offers no order and no view to a count tile", async () => {
     await edit({
       id: "p2",
@@ -617,10 +610,12 @@ describe("PanelSettingsDialog in edit mode", () => {
   it("holds hide empty rows and columns as a checkbox, stored on the panel, and off for a new pivot", async () => {
     const wrapper = await edit(pivot());
     const box = () =>
-      dialog().querySelector<HTMLInputElement>("#dashboard-panel-hide-empty")!;
+      dialog().querySelector<HTMLInputElement>(
+        '[id$="-dashboard-panel-hide-empty"]'
+      )!;
     expect(box().checked).toBe(false);
     expect(
-      dialog().querySelector("label[for='dashboard-panel-hide-empty']")
+      dialog().querySelector('label[for$="-dashboard-panel-hide-empty"]')
         ?.textContent
     ).toContain("Hide empty rows and columns");
     box().click();
@@ -632,7 +627,7 @@ describe("PanelSettingsDialog in edit mode", () => {
   it("starts the box checked for a pivot that hides empty ones, and drops the field when it is cleared", async () => {
     const wrapper = await edit(pivot({ hideEmpty: true }));
     const box = dialog().querySelector<HTMLInputElement>(
-      "#dashboard-panel-hide-empty"
+      '[id$="-dashboard-panel-hide-empty"]'
     )!;
     expect(box.checked).toBe(true);
     box.click();
@@ -643,7 +638,9 @@ describe("PanelSettingsDialog in edit mode", () => {
 
   it("offers the box for a pivot only", async () => {
     await edit(chart());
-    expect(dialog().querySelector("#dashboard-panel-hide-empty")).toBeNull();
+    expect(
+      dialog().querySelector('[id$="-dashboard-panel-hide-empty"]')
+    ).toBeNull();
   });
 
   it("keeps the pivot unchanged on Apply when no select was touched", async () => {
