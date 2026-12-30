@@ -1,0 +1,7 @@
+---
+name: Inheritance demo
+description: "A demo schema with tables that extend one or more other tables"
+
+profileTags: InheritanceDemo
+
+demoData: _demodata/applications/inheritancedemo
