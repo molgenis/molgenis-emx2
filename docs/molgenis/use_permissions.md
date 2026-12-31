@@ -8,7 +8,7 @@ Currently we have as standard roles:
   columns (i.e. change the schema)
 * **editor** - context: schema. Has permission to insert, update, delete rows in tables. Can NOT change schema.
 * **viewer** - context: schema. Has permission to view data.
-* **aggregator** - context: schema. Has permission to count table rows (unless <10), and to view ontology data
+* **aggregator** - context: schema. Has permission to count table rows, rounded up to 10, 20, 30, …, and to view ontology data
 
 In addition we have special roles to allow for specific permissions around aggregation which currently only have effect on graphql and beacon APIs"
 
@@ -34,25 +34,26 @@ offers a row query (`Pet`), an aggregate query (`Pet_agg`) and a grouped aggrega
 | Query | Member | Exists | Range | Aggregator | Count | Viewer and up |
 |-------|--------|--------|-------|------------|-------|---------------|
 | Retrieve rows: `Pet { name }` | – | – | – | – | – | ✓ |
+| Show, filter or search the key of a link in a query for rows, or show it in a download: `Pet { category { name } }` | – | – | – | – | – | with **viewer** on the linked table |
 | `Pet_agg { exists }` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `Pet_agg { count }` | – | – | rounded up to 10, 20, 30, … | exact, but at least 10 | exact | exact |
+| `Pet_agg { count }` | – | – | rounded up to 10, 20, 30, … | rounded up to 10, 20, 30, … | exact | exact |
 | `Pet_agg { min, max, avg, sum }` | – | – | – | – | – | ✓ |
 | `Pet_groupBy { count }` | – | – | – | – | exact | exact |
 | `Pet_groupBy { sum }` | – | – | – | – | - | ✓ |
 | Group by an ontology column: `Pet_groupBy { count, tags { name } }` | – | – | – | – | ✓ | ✓ |
 | Group by any other column: `Pet_groupBy { count, category { name } }` | – | – | – | – | – | ✓ |
-| `filter` and `search` arguments on the queries above | – | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `filter` and `search` arguments on `Pet_agg` and `Pet_groupBy` | – | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Retrieve rows from ontology tables: `Tag { name }` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 The same number of matching rows is reported differently per role in `Pet_agg { count }`:
 
 | Actual number of rows | Range | Aggregator | Count, Viewer and up |
 |-----------------------|-------|------------|----------------------|
-| 0 | 0 | 10 | 0 |
+| 0 | 0 | 0 | 0 |
 | 3 | 10 | 10 | 3 |
 | 10 | 10 | 10 | 10 |
-| 14 | 20 | 14 | 14 |
-| 27 | 30 | 27 | 27 |
+| 14 | 20 | 20 | 14 |
+| 27 | 30 | 30 | 27 |
 
 Notes:
 
@@ -61,8 +62,21 @@ Notes:
 * A custom role that has been granted **select** on a table gets the same access as **viewer** on
   that table, limited to the rows it may see when [row-level security](#row-level-security) is
   enabled. Without **select** on a table, a custom role cannot query that table at all.
-* Ontology tables can be read by every role, including **member**.
-
+* Every role in a schema, including **member**, has **viewer** on its ontology tables. The rules for links are the same for an ontology as
+  for any other table.
+* A link, which is a ref, ref_array, refback or ontology column, shows the key of the row it points to. So you see a link only with **viewer** on the table it
+  points to, and on each table in the key of that table. Your role in the schema of each table counts. With **viewer** on `Variant` and
+  **count** on `Individual`, you see the variants, and not which individual has one:
+  * A query for rows and a download leave out the link. A query in Java that names it, and a filter on it, give an error.
+  * A text search does not look at the hidden key. It still searches the other columns, but it is slower than for a user who sees all links.
+  * RDF leaves out the link. It leaves out the whole table when the hidden link is in the key of that table, because the address of a row holds its key.
+* A filter through a link, such as `orders: { complete: { equals: true } }`, follows your role on the linked table:
+  * A query for rows needs **viewer** on the linked table.
+  * `_agg` and `_groupBy` need at least **exists** on the linked table.
+* A filter that your role does not allow returns an error. Beacon skips a schema that refuses the filter.
+* With **range** or **aggregator** you see counts rounded up to tens, but zero stays 0. With a filter that selects one row, a
+  count of 0 or 10 tells whether that row matches. Do not give a role from **exists** to **count** on
+  small tables with data that must stay private.
 
 ## Custom roles
 
@@ -164,7 +178,7 @@ database/schema. See: [database settings](use_database_settings.md).
 
 In addition there are three special users:
 * **anonymous** - context: whole database. Is any user that has not signed in. You can give 'view' permission to 'anonymous'
-  user (i.e, make anonymous member of your schema)
+  user (i.e, make anonymous member of your schema). Every signed-in user also has the rights that you give to 'anonymous'.
 * **user** - context: whole database. Is any user that has signed in. E.g. you can give 'edit' permission to 'user' to say that all authenticated users are authorized to edit
 * **admin** - context: whole database. Has rights to view and edit everything (cannot be changed).
 

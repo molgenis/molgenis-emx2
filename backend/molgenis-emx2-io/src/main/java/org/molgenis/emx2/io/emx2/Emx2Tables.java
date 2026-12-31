@@ -46,7 +46,10 @@ public final class Emx2Tables {
       query.where(
           f(MG_TABLECLASS, Operator.EQUALS, table.getSchema().getName() + "." + table.getName()));
     }
-    store.writeTableStreaming(table.getName(), downloadColumnNames, query::streamRows);
+    store.writeTableStreaming(
+        table.getName(),
+        DownloadColumns.headerWithoutHiddenLinks(table, downloadColumnNames),
+        query::streamRows);
 
     // in case of zip file we include the attached files
     if (store instanceof TableAndFileStore tableAndFileStore) {

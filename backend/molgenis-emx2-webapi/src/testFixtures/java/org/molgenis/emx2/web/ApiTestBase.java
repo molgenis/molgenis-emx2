@@ -4,6 +4,9 @@ import static io.restassured.RestAssured.given;
 import static org.molgenis.emx2.Constants.*;
 
 import io.restassured.RestAssured;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +25,7 @@ import uk.org.webcompere.systemstubs.jupiter.SystemStubsExtension;
  *
  * <ul>
  *   <li>Setting up a test database
- *   <li>Starting the Molgenis web service on an OS-assigned free port
+ *   <li>Starting the Molgenis web service on a free port
  *   <li>Providing authentication utilities
  * </ul>
  *
@@ -49,7 +52,6 @@ public abstract class ApiTestBase {
 
   protected static String sessionId;
   protected static Database database;
-  private static final int OS_ASSIGNED_PORT = 0;
   protected static int port;
   private static MolgenisWebservice service;
 
@@ -74,10 +76,20 @@ public abstract class ApiTestBase {
     ApplicationCachePerUser.getInstance().clearAllCaches();
   }
 
-  static MolgenisWebservice startWebservice() {
+  static MolgenisWebservice startWebservice() throws IOException {
     MolgenisWebservice startedService = new MolgenisWebservice();
-    startedService.start(OS_ASSIGNED_PORT);
+    startedService.start(findFreePort());
     return startedService;
+  }
+
+  /**
+   * macOS lets the web service take a port that another program already holds on 127.0.0.1. That
+   * program then answers the requests of the test. So this asks for a port that is free there.
+   */
+  private static int findFreePort() throws IOException {
+    try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+      return socket.getLocalPort();
+    }
   }
 
   @AfterAll

@@ -1,4 +1,4 @@
-if (.role == "Range")
+if (.isCountRounded)
     {
         "resultCountDescription" : {
             "minRange" : .count - 9,
