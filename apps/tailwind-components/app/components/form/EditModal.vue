@@ -7,6 +7,7 @@ import type {
   IRow,
 } from "../../../../metadata-utils/src/types";
 import fetchColumnValues from "../../composables/fetchColumnValues";
+import fetchTableWithModules from "../../composables/fetchTableWithModules";
 import { getPrimaryKey } from "../../utils/getPrimaryKey";
 import useForm, { type UseForm } from "../../composables/useForm";
 import { useSession } from "../../composables/useSession";
@@ -37,6 +38,10 @@ const props = withDefaults(
   {
     showButton: true,
   }
+);
+
+const { table: formTable, schema } = await fetchTableWithModules(
+  props.metadata
 );
 
 const saving = ref(false);
@@ -74,7 +79,12 @@ watch(
   visible,
   (newValue, oldValue) => {
     if (newValue && !oldValue) {
-      form = useForm(props.metadata, formValues, () => props.constantValues);
+      form = useForm(
+        props.metadata,
+        formValues,
+        () => props.constantValues,
+        schema
+      );
     }
 
     if (!newValue && oldValue) {
@@ -94,8 +104,7 @@ watch(formValues.value, () => {
 
 function initFormValues() {
   const values =
-    structuredClone(toRaw(props.formValues)) ||
-    getInitialFormValues(props.metadata);
+    structuredClone(toRaw(props.formValues)) || getInitialFormValues(formTable);
   return Object.assign(values, props.constantValues || {});
 }
 
@@ -193,7 +202,7 @@ function reAuthenticate() {
 }
 
 async function updateAutoIds() {
-  const autoIds = props.metadata.columns.filter(
+  const autoIds = formTable.columns.filter(
     (col) => col.columnType === "AUTO_ID"
   );
   if (autoIds.length) {

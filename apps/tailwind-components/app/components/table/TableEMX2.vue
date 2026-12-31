@@ -7,6 +7,14 @@
   >
     {{ data.errorMessage }}
   </Message>
+  <Message
+    v-if="editErrorMessage"
+    :id="`table-emx2-${schemaId}-${tableId}-edit-error`"
+    invalid
+    class="mb-4"
+  >
+    {{ editErrorMessage }}
+  </Message>
 
   <TableInteractive
     v-if="tableMetadata"
@@ -216,6 +224,9 @@ import DeleteModal from "../form/DeleteModal.vue";
 import EditModal from "../form/EditModal.vue";
 
 import { useAsyncData } from "nuxt/app";
+import { hasModuleColumn } from "../../../../metadata-utils/src/moduleColumns";
+import fetchRowData from "../../composables/fetchRowData";
+import { errorToMessage } from "../../utils/errorToMessage";
 import { useSchemaPermissions } from "../../composables/useSchemaPermissions";
 import constants from "../../utils/constants";
 import Button from "../Button.vue";
@@ -274,6 +285,7 @@ const showDeleteMultipleModal = ref<boolean>(false);
 const rowDataForModal = ref<IRow>();
 const showModal = ref(false);
 const isCopy = ref(false);
+const editErrorMessage = ref("");
 
 const cellDetailPayload = ref<cellPayload>();
 const selectedRows = ref<Map<string, IRow>>(new Map());
@@ -623,8 +635,24 @@ function onShowDeleteModal(row: TableRow) {
   showDeleteModal.value = true;
 }
 
-function onShowEditModal(row: TableRow, isCopyMode = false) {
-  const clone: IRow = structuredClone(row);
+async function fetchFormRow(row: TableRow): Promise<IRow> {
+  const table = data.value?.tableMetadata;
+  // listed rows have no module values, saving such a row would delete them
+  return table && hasModuleColumn(table)
+    ? fetchRowData(props.schemaId, props.tableId, row._rowId)
+    : structuredClone(row);
+}
+
+async function onShowEditModal(row: TableRow, isCopyMode = false) {
+  editErrorMessage.value = "";
+  let clone: IRow;
+  try {
+    clone = await fetchFormRow(row);
+  } catch (error) {
+    console.error("Could not load the row to edit", error);
+    editErrorMessage.value = errorToMessage(error, "Could not load the row");
+    return;
+  }
   delete clone._rowId;
   delete clone._rowIdString;
   if (isCopyMode) {
