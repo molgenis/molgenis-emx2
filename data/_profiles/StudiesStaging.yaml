@@ -1,12 +1,12 @@
 ---
 name: Studies data model
-description: "This catalogue contains metadata on data generated and obtained in studies."
+description: "This model defines metadata on data generated and obtained in (pre-)clinical studies."
 
 profileTags: StudiesStaging
 
-# demoData: _demodata/applications/datacatalogue
+# demoData: _demodata/applications/datacatalogue_studiesstaging
 
-# settings: _settings/datacatalogue
+settings: _settings/datacatalogue_studiesstaging
 
 # special options
 setViewPermission: anonymous
