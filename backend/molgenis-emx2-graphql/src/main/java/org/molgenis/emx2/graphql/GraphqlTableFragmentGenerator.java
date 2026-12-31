@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.Column;
-import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.TableMetadata;
+import org.molgenis.emx2.sql.groupby.GroupByPermissions;
 
 public final class GraphqlTableFragmentGenerator {
   private final Schema schema;
@@ -99,10 +99,11 @@ public final class GraphqlTableFragmentGenerator {
   }
 
   private List<Column> selectedColumns(TableMetadata table, int depth) {
-    if (rowShape) {
-      return rowColumns(table, depth);
-    }
-    return depth == 0 ? table.getPrimaryKeyColumns() : table.getStoredColumns();
+    List<Column> columns = rowShape ? rowColumns(table) : table.getStoredColumns();
+    return (depth == 0 ? table.getPrimaryKeyColumns() : columns)
+        .stream()
+            .filter(column -> !column.isReference() || GroupByPermissions.canViewLink(column))
+            .toList();
   }
 
   public static List<Column> rowColumns(TableMetadata table) {
@@ -120,15 +121,6 @@ public final class GraphqlTableFragmentGenerator {
         .values()
         .stream()
         .toList();
-  }
-
-  private List<Column> rowColumns(TableMetadata table, int depth) {
-    List<Column> columns = depth == 0 ? table.getPrimaryKeyColumns() : rowColumns(table);
-    return columns.stream().filter(column -> !column.isReference() || canView(column)).toList();
-  }
-
-  private boolean canView(Column column) {
-    return PermissionEvaluator.canView(schema, column.getRefTable());
   }
 
   private String getTableTypeName(TableMetadata table) {

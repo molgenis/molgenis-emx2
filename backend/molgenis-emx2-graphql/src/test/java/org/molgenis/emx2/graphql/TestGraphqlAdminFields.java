@@ -19,6 +19,7 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.sql.SqlDatabase;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 import org.molgenis.emx2.tasks.TaskServiceInMemory;
 
@@ -104,6 +105,21 @@ class TestGraphqlAdminFields {
             throw new RuntimeException(e);
           }
         });
+  }
+
+  @Test
+  void shouldListCustomRolesWhenASchemaIsDroppedAfterItsNameWasRead() throws IOException {
+    String droppedSchemaName = SCHEMA_NAME + "_dropped";
+    Database other = new SqlDatabase(false);
+    other.becomeAdmin();
+    other.dropCreateSchema(droppedSchemaName);
+    database.clearCache();
+    assertTrue(database.getSchemaNames().contains(droppedSchemaName));
+    other.dropSchema(droppedSchemaName);
+
+    graphql = new GraphqlExecutor(database, new TaskServiceInMemory());
+
+    assertTrue(execute("{_admin{customRoles{schemaId role}}}").has("_admin"));
   }
 
   @Test

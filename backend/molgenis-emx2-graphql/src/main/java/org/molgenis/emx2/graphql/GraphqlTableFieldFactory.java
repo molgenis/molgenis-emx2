@@ -17,6 +17,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.molgenis.emx2.*;
+import org.molgenis.emx2.sql.groupby.GroupByPermissions;
 import org.molgenis.emx2.utils.TypeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -278,7 +279,7 @@ public class GraphqlTableFieldFactory {
   }
 
   boolean hasViewPermission(TableMetadata table) {
-    return PermissionEvaluator.canView(schema, table);
+    return GroupByPermissions.canView(table);
   }
 
   boolean hasAggregatePermission(TableMetadata table) {
@@ -320,13 +321,12 @@ public class GraphqlTableFieldFactory {
     }
 
     for (Column column : table.getColumnsIncludingSubclasses()) {
-      if (column.isReference()
-          && (PermissionEvaluator.canView(schema, table) || column.isOntology())) {
+      if (column.isReference() && (hasViewPermission(table) || column.isOntology())) {
         groupByBuilder.field(
             GraphQLFieldDefinition.newFieldDefinition()
                 .name(column.getIdentifier())
                 .type(createTableObjectType(column.getRefTable())));
-      } else if (!column.isReference() && PermissionEvaluator.canView(schema, table)) {
+      } else if (!column.isReference() && hasViewPermission(table)) {
         createTableField(column, groupByBuilder);
       }
     }
@@ -354,7 +354,7 @@ public class GraphqlTableFieldFactory {
       builder.field(
           GraphQLFieldDefinition.newFieldDefinition().name("count").type(Scalars.GraphQLInt));
     }
-    if (PermissionEvaluator.canView(schema, table)) {
+    if (hasViewPermission(table)) {
       List<Column> aggCols =
           table.getColumnsIncludingSubclasses().stream()
               .filter(c -> c.getColumnType().isNumericType())
@@ -458,6 +458,9 @@ public class GraphqlTableFieldFactory {
               .type(GraphQLList.list(GraphQLTypeReference.typeRef(tableFilterInputType)))
               .build());
       for (Column col : table.getColumnsIncludingSubclasses()) {
+        if (col.isRefback() && !GroupByPermissions.canUse(col.getRefTable())) {
+          continue;
+        }
         if (col.isReference()) {
           filterBuilder.field(
               GraphQLInputObjectField.newInputObjectField()
