@@ -276,6 +276,9 @@ final class GroupBySqlBuilder {
   }
 
   private Table<?> joinedRows(GroupBySelectedTable table, GroupBySqlSelectPart selectPart) {
+    if (plan.countsOnlyPairs() && table.isBase()) {
+      return table(table.pathDimensions().getFirst().pairs());
+    }
     Table<?> rows =
         table.isBase() && selectPart.isOneSet()
             ? baseRowsOfOneSet()
@@ -392,15 +395,27 @@ final class GroupBySqlBuilder {
     for (GroupByColumn value : path.values()) {
       values.add(fieldSeenFrom(startsAtList ? first : table, value));
     }
+    boolean keepsAllRows = plan.countsOnlyPairs();
     if (path.countsParents()) {
       GroupByOntologyLevel parents = dimension.parents();
       // a term has a key of one column, so there is one value
       Field<Object> term = values.getFirst().coerce(Object.class);
-      rows = rows.join(table(parents.ancestorsAlias())).on(parents.sameTerm(term));
+      rows =
+          rows.join(table(parents.ancestorsAlias()), keepsAllRows ? LEFT_OUTER_JOIN : JOIN)
+              .on(parents.sameTerm(term));
       values = List.of(parents.ancestor());
     }
     fields.addAll(createGroupFields(dimension, values));
-    return select(fields).from(rows).where(values.getFirst().isNotNull()).getQuery();
+    Condition isRead = values.getFirst().isNotNull();
+    if (keepsAllRows) {
+      isRead = isRead.or(hasNoElement(path.arrayOf(table)));
+    }
+    return select(fields).from(rows).where(isRead).getQuery();
+  }
+
+  private static Condition hasNoElement(Field<Object> array) {
+    Field<Object> elements = function("array_remove", Object.class, array, inline((Object) null));
+    return coalesce(function("cardinality", Integer.class, elements), inline(0)).eq(inline(0));
   }
 
   private static List<Field<?>> createGroupFields(

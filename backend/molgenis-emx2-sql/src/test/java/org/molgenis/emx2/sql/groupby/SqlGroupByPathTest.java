@@ -622,6 +622,18 @@ class SqlGroupByPathTest {
   }
 
   @Test
+  void anArrayBesideAnotherDimensionAndASum_keepsBoth() {
+    assertPatients(
+        "{_count:1,_sum:{age:40},by:{name:D1,label:Cohort A},gender:female},"
+            + "{_count:2,_sum:{age:82},by:null,gender:male},"
+            + "{_count:1,_sum:{age:null},by:null,gender:null}",
+        s(COUNT),
+        s("_sum", s("age")),
+        by("datasets"),
+        s("gender"));
+  }
+
+  @Test
   void onALinkedTable_theFilterOfThatTableLimitsThePath() {
     Filter biobank = f("samples", f("source", EQUALS, "biobank"));
     assertEquals(

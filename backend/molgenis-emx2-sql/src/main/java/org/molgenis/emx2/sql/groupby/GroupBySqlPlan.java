@@ -124,6 +124,18 @@ class GroupBySqlPlan {
         selection.aliases().makeTableAlias("links"));
   }
 
+  /** True when the pairs of a row and a value of one array are all that the query counts. */
+  boolean countsOnlyPairs() {
+    List<GroupBySelectedPathDimension> dimensions = base.pathDimensions();
+    return dimensions.size() == 1
+        && dimensions.getFirst().paths().size() == 1
+        && dimensions.getFirst().paths().getFirst().arrayOf(base) != null
+        && base.fields().values().stream()
+            .allMatch(
+                field ->
+                    field == dimensions.getFirst() || field instanceof GroupBySelectedAggregate);
+  }
+
   GroupBySelection selection() {
     return selection;
   }

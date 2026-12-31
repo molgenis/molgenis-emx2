@@ -100,7 +100,10 @@ class SqlGroupByIncludingParentsTest {
             .add(column("study", REF).setRefTable(STUDY).setPkey())
             .add(column(NAME).setPkey())
             .add(column(TOPICS, ONTOLOGY_ARRAY).setRefTable("Topic"))
-            .add(column("age", ONTOLOGY).setRefTable("Age")));
+            .add(column("age", ONTOLOGY).setRefTable("Age")),
+        table("Survey")
+            .add(column("id").setPkey())
+            .add(column(TOPICS, ONTOLOGY_ARRAY).setRefTable("Topic")));
     schema
         .getTable(STUDY)
         .getMetadata()
@@ -141,6 +144,12 @@ class SqlGroupByIncludingParentsTest {
             row("study", "s1", NAME, "e2", TOPICS, HEART, "age", "child"),
             row("study", "s1", NAME, "e3", TOPICS, LUNG, "age", "adult"),
             row("study", "s3", NAME, "e1", TOPICS, ASTHMA, "age", "adult"));
+    schema
+        .getTable("Survey")
+        .insert(
+            row("id", "one empty element").setStringArray(TOPICS, HEART, null),
+            row("id", "only empty elements").setStringArray(TOPICS, null, null),
+            row("id", "nothing"));
   }
 
   @BeforeEach
@@ -302,6 +311,15 @@ class SqlGroupByIncludingParentsTest {
     Map<String, Integer> expected = Map.of(HEALTH, 3, HEART, 2, LUNG, 2, ASTHMA, 2);
     assertEquals(expected, counts(groupBy(byParents(TOPICS, LEAD_TOPIC))));
     assertEquals(expected, counts(groupBy(byParents(LEAD_TOPIC, TOPICS))));
+  }
+
+  @Test
+  void aRowHasNoValue_onlyWhenItsArrayHoldsNoTerm() {
+    Query surveys = schema.groupBy("Survey").select(s(COUNT), byParents(TOPICS));
+    assertEquals(Map.of(HEALTH, 1, HEART, 1), counts(surveys));
+    JsonNode withoutValue = groups(surveys).get(2);
+    assertTrue(withoutValue.get(OPTION).isNull());
+    assertEquals(2, withoutValue.get(COUNT).asInt());
   }
 
   @Test

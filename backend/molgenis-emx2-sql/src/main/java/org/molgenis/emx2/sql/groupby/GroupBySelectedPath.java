@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import java.util.List;
 import javax.annotation.Nullable;
+import org.jooq.Field;
 
 /**
  * One path of a {@code _by}. It has a first table when it goes through links, and that table leads
@@ -24,6 +25,17 @@ record GroupBySelectedPath(
     return ownDimension == null
         ? tables().stream().allMatch(GroupBySelectedTable::hasOneRowPerParent)
         : ownDimension.elements() == null;
+  }
+
+  /** The array of this table that holds all values of the path, or null when there is none. */
+  @Nullable
+  Field<Object> arrayOf(GroupBySelectedTable table) {
+    if (ownDimension != null) {
+      return ownDimension.elements() == null
+          ? null
+          : table.sourceField(ownDimension.sourceColumn());
+    }
+    return firstTable.unnestedArray() == null ? null : firstTable.unnestedArray().array();
   }
 
   /** From the first table to the last. */
