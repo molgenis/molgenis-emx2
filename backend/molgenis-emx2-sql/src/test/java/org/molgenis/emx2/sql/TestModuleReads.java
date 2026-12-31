@@ -225,4 +225,33 @@ class TestModuleReads {
     assertEquals(1, schema.getTable(SAMPLE).search("one").retrieveRows().size());
     assertEquals(0, schema.getTable(SAMPLE).search("north").retrieveRows().size());
   }
+
+  @Test
+  void aggregationInsideAColumnNameIsPartOfTheName() {
+    Schema schema = sampleSchema(MODULE);
+    schema.getTable(SAMPLE).getMetadata().add(column("lipid_aggregation"));
+    schema.getTable(BLOOD).getMetadata().add(column("platelet_aggregation"));
+    schema
+        .getTable(SAMPLE)
+        .update(row("id", "s1", "lipid_aggregation", "low", "platelet_aggregation", "high"));
+
+    Row row =
+        byId(
+            schema
+                .getTable(SAMPLE)
+                .select(s("id"), s("lipid_aggregation"), s("platelet_aggregation"))
+                .retrieveRows(),
+            "s1");
+    JsonNode tree =
+        json(schema
+                .query(SAMPLE, s("id"), s("lipid_aggregation"), s("platelet_aggregation"))
+                .orderBy("id")
+                .retrieveJSON())
+            .get(SAMPLE);
+
+    assertEquals("low", row.getString("lipid_aggregation"));
+    assertEquals("high", row.getString("platelet_aggregation"));
+    assertEquals("low", tree.get(1).get("lipid_aggregation").asText());
+    assertEquals("high", tree.get(1).get("platelet_aggregation").asText());
+  }
 }

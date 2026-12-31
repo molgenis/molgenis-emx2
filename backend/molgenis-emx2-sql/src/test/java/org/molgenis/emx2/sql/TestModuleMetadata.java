@@ -131,6 +131,38 @@ class TestModuleMetadata {
   }
 
   @Test
+  void columnIdentifiersAreUniqueWhereverAModuleIsInvolved() {
+    Schema schema = freshSchema();
+    schema.create(table("Root", column("id").setPkey(), column("root value")));
+    schema.create(table("Sub", column("sub value")).setInheritNames("Root"));
+    schema.create(module("Mod", "Root", column("body weight")));
+    schema.create(module("Other", "Root", column("otherValue")));
+
+    List<Consumer<Schema>> duplicates =
+        List.of(
+            s -> s.getTable("Root").getMetadata().add(column("bodyWeight")),
+            s -> s.getTable("Sub").getMetadata().add(column("bodyWeight")),
+            s -> s.getTable("Mod").getMetadata().add(column("rootValue")),
+            s -> s.getTable("Mod").getMetadata().add(column("subValue")),
+            s -> s.getTable("Other").getMetadata().add(column("bodyWeight")),
+            s -> s.create(module("Third", "Root", column("subValue"))),
+            s -> s.create(table("Sub2", column("bodyWeight")).setInheritNames("Root")),
+            s -> s.getTable("Other").getMetadata().alterColumn("otherValue", column("bodyWeight")),
+            s -> s.getTable("Root").getMetadata().alterColumn("root value", column("other value")));
+
+    for (int i = 0; i < duplicates.size(); i++) {
+      Consumer<Schema> duplicate = duplicates.get(i);
+      assertThrows(MolgenisException.class, () -> duplicate.accept(schema), "case " + i);
+      database.clearCache();
+    }
+
+    Schema reloaded = database.getSchema(SCHEMA_NAME);
+    reloaded.create(table("Sibling", column("subValue")).setInheritNames("Root"));
+    reloaded.getTable("Mod").getMetadata().alterColumn("body weight", column("body mass"));
+    assertNotNull(reloaded.getTable("Mod").getMetadata().getColumn("body mass"));
+  }
+
+  @Test
   void columnNamesAreUniqueAcrossRootSubclassesAndModules() {
     Schema schema = freshSchema();
     schema.create(table("Root", column("id").setPkey(), column("rootValue")));

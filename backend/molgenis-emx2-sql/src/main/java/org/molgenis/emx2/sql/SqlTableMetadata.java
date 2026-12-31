@@ -114,7 +114,7 @@ class SqlTableMetadata extends TableMetadata {
     }
   }
 
-  private static void validateColumnIdentifierIsFree(List<Column> existing, Column column) {
+  static void validateColumnIdentifierIsFree(List<Column> existing, Column column) {
     for (Column existingColumn : existing) {
       if (!MG_TABLECLASS.equals(column.getName())
           && !column.getName().equals(existingColumn.getName())

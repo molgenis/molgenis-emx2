@@ -972,7 +972,7 @@ public class SqlQuery extends QueryBean {
   }
 
   private static String withoutAggregateSuffix(String columnName) {
-    return columnName.replace("_agg", "").replace("_groupBy", "");
+    return columnName.replaceFirst("(_agg|_groupBy)$", "");
   }
 
   private static Column getSelectedColumn(TableMetadata table, String columnName) {

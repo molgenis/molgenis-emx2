@@ -407,6 +407,17 @@ public final class SqlColumnExecutor {
                         c.getTableName(), c.getName(), module.getTableName()));
               });
     }
+    SqlTableMetadata.validateColumnIdentifierIsFree(columnsBesideModules(table, root), c);
+  }
+
+  // the columns a column of this table can collide with because one of the two is in a module
+  private static List<Column> columnsBesideModules(TableMetadata table, TableMetadata root) {
+    if (table.getTableType() != TableType.MODULE) {
+      return root.getColumnsOfModules();
+    }
+    return root.getColumnsIncludingSubclassesAndModulesExcludingHeadings().stream()
+        .filter(column -> !column.getTableName().equals(table.getTableName()))
+        .toList();
   }
 
   private static void validateAllowedValues(Column c) {
