@@ -1,0 +1,4 @@
+experimentId,experimentType,runDate,rnaConcentration,readCount,sequencingPlatform,coverage
+EXP001,RNA,2025-01-15,120.5,45000000,,
+EXP002,DNA,2025-02-20,,,Illumina NovaSeq,30
+EXP003,,2025-03-10,,,,

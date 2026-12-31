@@ -118,6 +118,13 @@ NOTE: when using any of the above relationship types, the "refTable" must also b
 
 An enumeration needs no ontology or reference table. The list belongs to the column. See [allowedValues](#allowedvalues).
 
+#### Module selection (optional groups of columns)
+
+- module : a row selects one module
+- module_array : a row selects several modules
+
+See [Modules](#modules).
+
 #### Layout (static content, not an input)
 
 - heading: will show the 'name' of your column as header, and optionally description below. Can be used to partition your forms/reports.
@@ -516,6 +523,41 @@ rows are visible in every parent.
 - All parents must share one root table, in this example Animal.
 - Two parents cannot define a column with the same name.
 - A 'refSchema' applies to every parent in the list.
+
+### Modules
+
+A module is a group of columns that only some rows need. Each row selects its modules in a column of type `module` or `module_array`. In this example, each subject
+answers the questions of its own diagnoses.
+
+| tableName         | tableExtends | tableType | columnName | columnType   | key | allowedValues     |
+|-------------------|--------------|-----------|------------|--------------|-----|-------------------|
+| Subject           |              |           |            |              |     |                   |
+| Subject           |              |           | subjectId  | string       | 1   |                   |
+| Subject           |              |           | diagnoses  | module_array |     | Cockayne,Advanced |
+| Cockayne          | Subject      | MODULE    |            |              |     |                   |
+| Cockayne          |              |           | weight     | decimal      |     |                   |
+| Advanced          | Cockayne     | MODULE    |            |              |     |                   |
+| Advanced          |              |           | score      | int          |     |                   |
+
+A subject that selects `Cockayne` has a `weight`. A subject that selects `Advanced` has a `score` and a `weight`. You read and write these columns through `Subject`.
+MOLGENIS ignores a value for a module that the row does not select.
+
+If a row switches a module off, MOLGENIS deletes the data of that module for that row.
+
+The rules for a model are:
+
+- A module has tableType `MODULE`. It extends exactly one table in the same schema. That table is a root table or another module of the same root table. A module is not
+  a subclass.
+- You add a `module` or `module_array` column to a root table only. Its `allowedValues` are names of modules. Without `allowedValues` the row can select every module of
+  the table.
+- A row that selects a module also selects the module that it extends.
+- You cannot rename a module.
+- You cannot drop a module while `allowedValues` names it or a row selects it.
+- A `module` or `module_array` column keeps its type. No other column can become one. You cannot drop it while a row selects a module in it.
+- You can remove a name from `allowedValues`. Rows that selected the module keep their data.
+- You write a module through its root table or a subclass. MOLGENIS refuses a direct write to the module table.
+
+A download has no file for a module. The file of the root table and of each subclass holds the module columns. Put the module columns in these files when you upload.
 
 ## molgenis_ontologies
 
