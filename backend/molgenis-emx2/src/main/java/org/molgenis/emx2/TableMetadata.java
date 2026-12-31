@@ -862,6 +862,24 @@ public class TableMetadata extends HasLabelsDescriptionsAndSettings<TableMetadat
         .toList();
   }
 
+  /** The named modules and the modules they extend, a module always after the module it extends. */
+  public List<TableMetadata> getModuleTables(Collection<String> names) {
+    List<TableMetadata> modules = getModuleTables();
+    Set<String> active = new HashSet<>();
+    for (TableMetadata module : modules) {
+      if (names.contains(module.getTableName())) {
+        active.add(module.getTableName());
+        module.getAncestorsRootFirst().forEach(ancestor -> active.add(ancestor.getTableName()));
+      }
+    }
+    return modules.stream().filter(module -> active.contains(module.getTableName())).toList();
+  }
+
+  /** The columns of type MODULE or MODULE_ARRAY, in which a row selects its modules. */
+  public List<Column> getModuleColumns() {
+    return getColumns().stream().filter(column -> column.getColumnType().isModule()).toList();
+  }
+
   /**
    * Root of the inheritance graph. With multiple parents (diamond inheritance) all parents must
    * resolve to the same root; otherwise the inheritance graph is invalid.

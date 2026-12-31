@@ -19,11 +19,19 @@ public class SqlRowProcessor {
   private final Database database;
 
   public SqlRowProcessor(Database database, List<Column> columns) {
+    this(database, columns, columns);
+  }
+
+  /** Processes only {@code processed}, while expressions can use all {@code columns}. */
+  SqlRowProcessor(Database database, List<Column> columns, List<Column> processed) {
     this.columns = columns;
     this.database = database;
     this.columnsToProcess =
         ColumnDependencies.sortByDependencies(
-            columns.stream().filter(not(Column::isHeading)).filter(not(Column::isAutoId)).toList());
+            processed.stream()
+                .filter(not(Column::isHeading))
+                .filter(not(Column::isAutoId))
+                .toList());
   }
 
   public void validateAndCompute(List<Row> rows) {
