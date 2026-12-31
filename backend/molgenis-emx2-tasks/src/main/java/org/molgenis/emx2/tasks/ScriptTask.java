@@ -6,6 +6,7 @@ import static org.molgenis.emx2.Constants.FILE_EXTENSION;
 import static org.molgenis.emx2.Constants.FILE_FILENAME;
 import static org.molgenis.emx2.Constants.FILE_MIMETYPE;
 import static org.molgenis.emx2.Constants.FILE_SIZE;
+import static org.molgenis.emx2.Constants.MG_UPDATEDBY;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.io.*;
@@ -40,6 +41,8 @@ public class ScriptTask extends Task {
   private Process process;
   private byte[] output;
   private URL serverUrl;
+  private String lastEditor;
+  private boolean cronRun;
 
   private static final String EXTRA_FILE = "extraFile";
   private static final String EXTRA_FILE_FILENAME = EXTRA_FILE + FILE_FILENAME;
@@ -55,6 +58,7 @@ public class ScriptTask extends Task {
 
   public ScriptTask(Row scriptMetadata) {
     this(scriptMetadata.getString("name"));
+    this.lastEditor = scriptMetadata.getString(MG_UPDATEDBY);
     this.type(ScriptType.valueOf(scriptMetadata.getString("type").toUpperCase()))
         .script(scriptMetadata.getString("script"))
         .outputFileExtension(scriptMetadata.getString("outputFileExtension"))
@@ -66,6 +70,24 @@ public class ScriptTask extends Task {
         .disabled(
             !scriptMetadata.isNull("disabled", ColumnType.BOOL)
                 && scriptMetadata.getBoolean("disabled"));
+  }
+
+  /**
+   * Prepares a scheduled run as {@code cronUser}. The task service refuses the token unless an
+   * admin or the cron user changed the script last.
+   */
+  public ScriptTask asCronRun() {
+    submitUser(getCronUserName());
+    this.cronRun = true;
+    return this;
+  }
+
+  public boolean isCronRun() {
+    return cronRun;
+  }
+
+  public String getLastEditor() {
+    return lastEditor;
   }
 
   @Override
@@ -102,6 +124,9 @@ public class ScriptTask extends Task {
 
         if (token != null) {
           builder.environment().put("MOLGENIS_TOKEN", token); // token for security use
+        }
+        if (serverUrl != null) {
+          builder.environment().put("MOLGENIS_URL", serverUrl.toString());
         }
         builder
             .environment()

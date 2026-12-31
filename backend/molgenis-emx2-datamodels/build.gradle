@@ -20,3 +20,21 @@ sourceSets {
         }
     }
 }
+
+// the scripts that creating a schema from INTERCEPT_STAGING installs; the zip always matches tools/intercept/src
+tasks.register('zipInterceptScripts', Zip) {
+    from("$rootDir/tools/intercept/src") {
+        include 'intercept/**'
+        exclude '**/__pycache__/**', '**/*.pyc'
+    }
+    archiveFileName = 'intercept.zip'
+    destinationDirectory = layout.buildDirectory.dir('intercept-scripts')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+processResources {
+    from(tasks.named('zipInterceptScripts')) {
+        into '_scripts/intercept'
+    }
+}

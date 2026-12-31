@@ -2,9 +2,13 @@ package org.molgenis.emx2.web;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.molgenis.emx2.Constants.SYSTEM_SCHEMA;
 import static org.molgenis.emx2.sql.SqlDatabase.ADMIN_USER;
 
 import io.restassured.http.Method;
+import io.restassured.path.json.JsonPath;
+import java.net.URI;
+import java.net.URL;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
@@ -13,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Username;
 import org.molgenis.emx2.tasks.Task;
 
@@ -181,6 +186,55 @@ class TaskApiTest extends ApiTestBase {
             .extract()
             .asString();
     Assertions.assertEquals("cancelled task " + taskId, cancelMsg);
+  }
+
+  @Test
+  void givenScriptPostedThroughApi_thenScriptSeesHostUrlAtSubmitTime() throws Exception {
+    URL originalHostUrl = MolgenisWebservice.hostUrl;
+    MolgenisWebservice.hostUrl = URI.create("http://host-set-after-start.test:4321").toURL();
+    try {
+      assertScriptSeesUrl("URL_SEEN=http://host-set-after-start.test:4321");
+    } finally {
+      MolgenisWebservice.hostUrl = originalHostUrl;
+    }
+  }
+
+  private static void assertScriptSeesUrl(String expected) throws InterruptedException {
+    String scriptName = "TaskApiTest_prints_url";
+    database.becomeAdmin();
+    database
+        .getSchema(SYSTEM_SCHEMA)
+        .getTable("Scripts")
+        .save(
+            Row.row(
+                "name",
+                scriptName,
+                "type",
+                "python",
+                "script",
+                "import os\nprint('URL_SEEN=' + os.environ.get('MOLGENIS_URL', 'MISSING'))\n"));
+    login(ADMIN_USER, "admin");
+
+    String taskId =
+        given()
+            .sessionId(sessionId)
+            .body("")
+            .post("/api/scripts/" + scriptName)
+            .then()
+            .statusCode(200)
+            .extract()
+            .path("id");
+
+    String task = "";
+    for (int attempt = 0; attempt < 60; attempt++) {
+      task = given().sessionId(sessionId).get("/api/tasks/" + taskId).asString();
+      String status = JsonPath.from(task).getString("status");
+      if ("COMPLETED".equals(status) || "ERROR".equals(status)) {
+        break;
+      }
+      Thread.sleep(500);
+    }
+    assertTrue(task.contains(expected), task);
   }
 
   private static Stream<Arguments> cancelPaths() {
