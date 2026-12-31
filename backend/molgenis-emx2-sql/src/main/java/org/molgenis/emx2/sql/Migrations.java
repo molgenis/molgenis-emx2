@@ -262,7 +262,7 @@ public final class Migrations {
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION
-          // at 41, an interrupted start repeats every later migration file, so each must be repeatable
+          // at 41, an interrupted start repeats later migration files: keep them repeatable
           updateDatabaseVersion(
               (SqlDatabase) tdb, linksInSearchText ? 41 : SOFTWARE_DATABASE_VERSION);
         });
