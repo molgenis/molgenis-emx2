@@ -140,6 +140,24 @@ public class TestSettings {
   }
 
   @Test
+  public void testInvalidTimeZoneSettingIsNotSaved() {
+    // tx() wraps any exception into a SqlMolgenisException (only keeping its message)
+    MolgenisException exception =
+        assertThrows(
+            MolgenisException.class,
+            () ->
+                database.tx(
+                    db -> {
+                      db.setActiveUser(SqlDatabase.ADMIN_USER);
+                      db.setSetting(DatabaseSetting.TIMEZONE.getKey(), "Europe/Amsterdm");
+                    }));
+    assertTrue(exception.getMessage().contains("Invalid value for setting 'timezone'"));
+
+    database = TestDatabaseFactory.getTestDatabase();
+    assertNotEquals("Europe/Amsterdm", database.getSetting(DatabaseSetting.TIMEZONE.getKey()));
+  }
+
+  @Test
   public void testDeleteDatabaseSetting() {
     // setup
     database.tx(
