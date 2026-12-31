@@ -10,8 +10,11 @@ You can download data in the following formats:
 
 * Excel
 * CSV/ZIP (also includes file attachments)
+* JSON (first 1000 rows per table)
 * RDF
 * TTl
+
+Each table can also be downloaded separately as CSV, Excel, JSON or [Parquet](https://parquet.apache.org/).
 
 You can download a [schema](use_schema.md) in the following formats:
 
