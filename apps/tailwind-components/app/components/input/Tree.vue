@@ -52,6 +52,7 @@ function clone(node: ITreeNode): ITreeNodeState {
   const result = {
     name: node.name,
     description: node.description,
+    uri: node.uri,
     visible: true,
     children: [] as ITreeNodeState[],
     selection: "unselected",

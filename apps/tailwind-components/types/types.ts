@@ -30,6 +30,7 @@ export interface IValueLabel {
 
 export interface ITreeNode extends INode {
   parent?: string;
+  uri?: string;
   label?: string;
   children: ITreeNode[];
 }
@@ -95,6 +96,7 @@ export type ButtonType =
   | "secondary"
   | "tertiary"
   | "text"
+  | "link"
   | "outline"
   | "filterWell"
   | "inline";

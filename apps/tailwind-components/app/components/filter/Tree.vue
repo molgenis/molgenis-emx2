@@ -102,6 +102,7 @@ function cloneToState(node: ITreeNode): ITreeNodeState {
     name: node.name,
     label: node.label,
     description: node.description,
+    uri: node.uri,
     visible: true,
     children: [] as ITreeNodeState[],
     selected: "unselected" as SelectionState,

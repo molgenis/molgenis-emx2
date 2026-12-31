@@ -1,19 +1,26 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { UseFilters, NestedColumnMeta } from "../../../types/filters";
+import type {
+  FilterBarFilters,
+  NestedColumnMeta,
+} from "../../../types/filters";
 import BaseIcon from "../BaseIcon.vue";
 import Skeleton from "../Skeleton.vue";
 import Column from "./Column.vue";
 import Picker from "./Picker.vue";
 import ColumnLabel from "./ColumnLabel.vue";
 
-const props = defineProps<{
-  filters: UseFilters;
-  columns: IColumn[];
-  schemaId: string;
-  tableId: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    filters: FilterBarFilters;
+    columns: IColumn[];
+    schemaId?: string;
+    tableId?: string;
+    customizable?: boolean;
+  }>(),
+  { customizable: true }
+);
 
 const pickerOpen = ref(false);
 
@@ -26,7 +33,7 @@ function isNestedPending(id: string): boolean {
 }
 
 const visibleFilterIdsSet = computed(
-  () => new Set(props.filters.visibleFilterIds.value)
+  () => new Set(props.filters.visibleFilterIds?.value)
 );
 
 function getFilterSelectionCount(columnId: string): number {
@@ -50,14 +57,14 @@ function handlePickerApply(
   nestedMeta: Map<string, NestedColumnMeta>
 ) {
   for (const [id, meta] of nestedMeta) {
-    props.filters.registerNestedColumn(id, meta);
+    props.filters.registerNestedColumn?.(id, meta);
   }
-  const current = new Set(props.filters.visibleFilterIds.value);
+  const current = new Set(props.filters.visibleFilterIds?.value);
   for (const id of current) {
-    if (!selectedIds.has(id)) props.filters.toggleFilter(id);
+    if (!selectedIds.has(id)) props.filters.toggleFilter?.(id);
   }
   for (const id of selectedIds) {
-    if (!current.has(id)) props.filters.toggleFilter(id);
+    if (!current.has(id)) props.filters.toggleFilter?.(id);
   }
 }
 </script>
@@ -71,6 +78,7 @@ function handlePickerApply(
         Filters
       </h2>
       <button
+        v-if="customizable"
         type="button"
         class="flex items-center gap-1 text-body-sm text-search-filter-action hover:underline cursor-pointer"
         aria-label="Customize filters"
@@ -107,6 +115,7 @@ function handlePickerApply(
           "
         />
       </h3>
+      <slot name="column-title-suffix" :column="column" />
       <button
         v-if="filters.filterStates.value.has(column.id)"
         type="button"
@@ -142,17 +151,19 @@ function handlePickerApply(
         :model-value="filters.filterStates.value.get(column.id)"
         @update:model-value="filters.setFilter(column.id, $event ?? null)"
       />
+      <slot name="column-extra" :column="column" />
     </div>
   </template>
 
   <Picker
+    v-if="customizable"
     v-model="pickerOpen"
     :columns="columns"
     :visible-filter-ids="visibleFilterIdsSet"
-    :schema-id="schemaId"
-    :table-id="tableId"
+    :schema-id="schemaId ?? ''"
+    :table-id="tableId ?? ''"
     @apply="handlePickerApply"
     @cancel="pickerOpen = false"
-    @reset="filters.resetFilters()"
+    @reset="filters.resetFilters?.()"
   />
 </template>
