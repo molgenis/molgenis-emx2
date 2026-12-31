@@ -1,3 +1,4 @@
+import { withModuleColumns } from "../../../metadata-utils/src/moduleColumns";
 import type { IQueryMetaData } from "../../../metadata-utils/src/IQueryMetaData";
 import {
   isListDisplay,
@@ -81,9 +82,14 @@ export async function fetchNestedTableData(
 ): Promise<ITableDataResponse> {
   const { columnId } = through;
   const parentMetadata = await fetchMetadata(through.schemaId);
-  const column = parentMetadata.tables
-    .find((table) => table.id === through.tableId)
-    ?.columns.find((candidate) => candidate.id === columnId);
+  const parentTable = parentMetadata.tables.find(
+    (table) => table.id === through.tableId
+  );
+  const column =
+    parentTable &&
+    withModuleColumns(parentTable, parentMetadata).columns.find(
+      (candidate) => candidate.id === columnId
+    );
   const isList = !!column && LIST_COLUMN_TYPES.includes(column.columnType);
   const columnIds = await getColumnIds(
     schemaId,
