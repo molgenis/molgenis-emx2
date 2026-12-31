@@ -48,7 +48,7 @@ public final class Emx2Tables {
     }
     store.writeTableStreaming(
         table.getName(),
-        DownloadColumns.withoutHiddenLinks(table, downloadColumnNames),
+        DownloadColumns.headerWithoutHiddenLinks(table, downloadColumnNames),
         query::streamRows);
 
     // in case of zip file we include the attached files

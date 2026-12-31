@@ -286,7 +286,7 @@ public final class CsvApi {
   }
 
   public static List<String> getDownloadColumns(Context ctx, Table table) {
-    return DownloadColumns.withoutHiddenLinks(
+    return DownloadColumns.headerWithoutHiddenLinks(
         table,
         DownloadColumns.resolve(
             table.getMetadata(), requestedColumns(ctx), includeSystemColumns(ctx)));
