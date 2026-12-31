@@ -30,6 +30,14 @@ export type {
 } from "./types";
 
 export {
+  columnsOfSelectedModules,
+  hasModuleColumn,
+  isModuleSelector,
+  selectedModules,
+  withModuleColumns,
+} from "./moduleColumns";
+
+export {
   fieldTypes,
   isArrayLikeDetail,
   isEmpty,

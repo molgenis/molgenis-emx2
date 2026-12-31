@@ -52,7 +52,9 @@ export type CellValueType =
   | "CHECKBOX"
   | "MULTISELECT"
   | "ENUM"
-  | "ENUM_ARRAY";
+  | "ENUM_ARRAY"
+  | "MODULE"
+  | "MODULE_ARRAY";
 
 export type ColumnType = CellValueType | HeadingType;
 export const COLUMN_ROW_DISPLAYS = [
@@ -130,6 +132,7 @@ export interface ITableMetaData {
   rowLabelTemplate?: string;
   description?: string;
   tableType: TableType;
+  inheritNames?: string[];
   columns: IColumn[];
   semantics?: string[];
   settings?: ISetting[];
@@ -273,4 +276,4 @@ export type TruncateStatus =
   | "COMPLETED"
   | "FAILED";
 
-export type TableType = "ONTOLOGIES" | "DATA";
+export type TableType = "ONTOLOGIES" | "DATA" | "MODULE";
