@@ -2,6 +2,7 @@ import { defineNuxtConfig } from "nuxt/config";
 
 export default defineNuxtConfig({
   extends: ["../tailwind-components"],
+  ssr: false,
   devtools: { enabled: true },
   runtimeConfig: {
     public: {

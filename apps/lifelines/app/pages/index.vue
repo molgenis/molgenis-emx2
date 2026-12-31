@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { useFetch, useRuntimeConfig } from "#app";
+import { definePageMeta, useFetch, useRuntimeConfig } from "#imports";
 import Button from "../../../tailwind-components/app/components/Button.vue";
 import Container from "../../../tailwind-components/app/components/Container.vue";
 import Message from "../../../tailwind-components/app/components/Message.vue";
@@ -33,6 +33,10 @@ interface CatalogueResponse {
     Subsection?: Pick<ISubsection, "name" | "sections">[];
   };
 }
+
+definePageMeta({
+  layout: "wide",
+});
 
 const schema = useRuntimeConfig().public.schema;
 
@@ -77,93 +81,88 @@ function toOptions(terms: Pick<IGender, "name" | "label">[] = []) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-base-gradient">
-    <Container wide class="py-7.5">
-      <h1 class="mb-7.5 font-display text-heading-6xl text-title">
-        Hello Lifelines
-      </h1>
+  <Container wide class="py-7.5">
+    <h1 class="mb-7.5 font-display text-heading-6xl text-title">
+      Hello Lifelines
+    </h1>
 
-      <Message v-if="error" id="catalogue-error" invalid>
-        The sections and filters could not be loaded. Check that the database
-        "{{ schema }}" exists and that you have access to it.
-      </Message>
-      <main
-        v-else
-        class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[17rem_19rem_minmax(0,1fr)] items-start gap-7.5"
+    <Message v-if="error" id="catalogue-error" invalid>
+      The sections and filters could not be loaded. Check that the database "{{
+        schema
+      }}" exists and that you have access to it.
+    </Message>
+    <div
+      v-else
+      class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[17rem_19rem_minmax(0,1fr)] items-start gap-7.5"
+    >
+      <section
+        class="p-5 rounded-t-base rounded-b-alt bg-sidebar-gradient text-search-filter-title"
+        aria-labelledby="participants-title"
       >
-        <section
-          class="p-5 rounded-t-base rounded-b-alt bg-sidebar-gradient text-search-filter-title"
-          aria-labelledby="participants-title"
+        <h2
+          id="participants-title"
+          class="mb-5 uppercase font-display text-heading-3xl"
         >
-          <h2
-            id="participants-title"
-            class="mb-5 uppercase font-display text-heading-3xl"
-          >
-            Participants
-          </h2>
-          <ParticipantCount
+          Participants
+        </h2>
+        <ParticipantCount class="mb-7.5" :schema="schema" :filters="filters" />
+        <ParticipantFilterForm
+          v-model="filters"
+          :ageGroups="ageGroups"
+          :genders="genders"
+        />
+      </section>
+
+      <section
+        class="p-5 rounded-t-base rounded-b-alt bg-sidebar-gradient text-search-filter-title"
+        aria-labelledby="sections-title"
+      >
+        <h2
+          id="sections-title"
+          class="mb-5 uppercase font-display text-heading-3xl"
+        >
+          Sections
+        </h2>
+        <VariableSearch v-model="search" class="mb-5" />
+        <SectionList v-model="selectedSection" :sections="sections" />
+        <Button
+          v-if="selectedSection"
+          class="mt-5"
+          type="outline"
+          size="small"
+          label="Clear selected section"
+          @click="selectedSection = null"
+        />
+      </section>
+
+      <section
+        class="md:col-span-2 xl:col-span-1 min-w-0 p-5 rounded-t-base rounded-b-alt bg-content text-title-contrast shadow-primary"
+        aria-labelledby="data-title"
+      >
+        <h2
+          id="data-title"
+          class="mb-5 uppercase font-display text-heading-3xl"
+        >
+          Data
+        </h2>
+        <template v-if="selectedSection || search">
+          <AssessmentPicker
+            v-model:hiddenIds="hiddenAssessmentIds"
             class="mb-7.5"
+            :assessments="assessments"
+          />
+          <VariableGrid
             :schema="schema"
+            :section="selectedSection"
+            :search="search"
+            :assessments="shownAssessments"
             :filters="filters"
           />
-          <ParticipantFilterForm
-            v-model="filters"
-            :ageGroups="ageGroups"
-            :genders="genders"
-          />
-        </section>
-
-        <section
-          class="p-5 rounded-t-base rounded-b-alt bg-sidebar-gradient text-search-filter-title"
-          aria-labelledby="sections-title"
-        >
-          <h2
-            id="sections-title"
-            class="mb-5 uppercase font-display text-heading-3xl"
-          >
-            Sections
-          </h2>
-          <VariableSearch v-model="search" class="mb-5" />
-          <SectionList v-model="selectedSection" :sections="sections" />
-          <Button
-            v-if="selectedSection"
-            class="mt-5"
-            type="outline"
-            size="small"
-            label="Clear selected section"
-            @click="selectedSection = null"
-          />
-        </section>
-
-        <section
-          class="md:col-span-2 xl:col-span-1 min-w-0 p-5 rounded-t-base rounded-b-alt bg-content text-title-contrast shadow-primary"
-          aria-labelledby="data-title"
-        >
-          <h2
-            id="data-title"
-            class="mb-5 uppercase font-display text-heading-3xl"
-          >
-            Data
-          </h2>
-          <template v-if="selectedSection || search">
-            <AssessmentPicker
-              v-model:hiddenIds="hiddenAssessmentIds"
-              class="mb-7.5"
-              :assessments="assessments"
-            />
-            <VariableGrid
-              :schema="schema"
-              :section="selectedSection"
-              :search="search"
-              :assessments="shownAssessments"
-              :filters="filters"
-            />
-          </template>
-          <p v-else>
-            Select a section or subsection, or search, to see variables.
-          </p>
-        </section>
-      </main>
-    </Container>
-  </div>
+        </template>
+        <p v-else>
+          Select a section or subsection, or search, to see variables.
+        </p>
+      </section>
+    </div>
+  </Container>
 </template>
