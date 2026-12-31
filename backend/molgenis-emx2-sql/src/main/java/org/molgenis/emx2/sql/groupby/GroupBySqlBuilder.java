@@ -325,7 +325,10 @@ final class GroupBySqlBuilder {
       GroupBySelectedPathDimension dimension,
       GroupBySqlSelectPart selectPart) {
     if (dimension.pairs() != null) {
-      return rows.leftJoin(table(dimension.pairs())).on(sameRow(dimension.pairs(), table.rowKey()));
+      return rows.join(
+              table(dimension.pairs()),
+              dimension.leavesOutRowsWithoutValue() ? JOIN : LEFT_OUTER_JOIN)
+          .on(sameRow(dimension.pairs(), table.rowKey()));
     }
     GroupBySelectedTable first = dimension.paths().getFirst().firstTable();
     return first == null ? rows : joinLinkedTable(rows, first, selectPart);
@@ -395,7 +398,7 @@ final class GroupBySqlBuilder {
     for (GroupByColumn value : path.values()) {
       values.add(fieldSeenFrom(startsAtList ? first : table, value));
     }
-    boolean keepsAllRows = plan.countsOnlyPairs();
+    boolean keepsAllRows = plan.countsOnlyPairs() && !dimension.leavesOutRowsWithoutValue();
     if (path.countsParents()) {
       GroupByOntologyLevel parents = dimension.parents();
       // a term has a key of one column, so there is one value

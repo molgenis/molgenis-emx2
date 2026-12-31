@@ -354,6 +354,22 @@ class SqlGroupByPathTest {
   }
 
   @Test
+  void orderByCountWithLimitAndOffset_pagesTheValues_andTheGroupWithoutAValueIsOneOfThem() {
+    assertEquals("[{_count:2,by:{name:D2,label:D2}},{_count:2,by:null}]", pageOfDatasets(0));
+    assertEquals("[{_count:1,by:{name:D1,label:Cohort A}}]", pageOfDatasets(2));
+  }
+
+  private static String pageOfDatasets(int offset) {
+    return answer(
+        schema
+            .groupBy("Patients")
+            .select(s(COUNT), by(DIRECT, THROUGH_SAMPLES, THROUGH_COHORTS))
+            .orderBy(Map.of(COUNT, Order.DESC))
+            .limit(2)
+            .offset(offset));
+  }
+
+  @Test
   void aLevel_replacesTheTermsAtTheEndOfThePath() {
     assertPatients(
         "{_count:2,by:{name:blood,label:Blood}},"

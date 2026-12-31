@@ -59,7 +59,8 @@
  *       once. One path with one value per row needs no pairs: the query joins its tables.
  *   <li><b>Ancestors</b>: a CTE with each term of an ontology and the terms that it counts under.
  *       With a {@code level} that is its ancestor at the level. With {@code includingParents} it is
- *       the term and each of its parents, down to the level if there is one.
+ *       the term and each of its parents, down to the level if there is one. With {@code parent} it
+ *       is the child of that term that the term is, or is below.
  *   <li><b>Partial aggregate</b>: an aggregate of a linked table, worked out in the CTE of a list
  *       table and added up in the groups. It is possible when each row belongs to one base row.
  *   <li><b>Aggregated table</b>: a linked table whose rows can belong to several base rows. Its

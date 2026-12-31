@@ -17,6 +17,7 @@ public class SelectColumn {
   private Integer level;
   private List<String> paths = List.of();
   private boolean includingParents = false;
+  private String parent;
   private List<SelectGroup> groups = List.of();
   private String[] breaks;
   private Map<String, Order> orderBy = new LinkedHashMap<>();
@@ -99,6 +100,19 @@ public class SelectColumn {
 
   public boolean isIncludingParents() {
     return includingParents;
+  }
+
+  /**
+   * For {@code _by} in a grouped count: counts only the terms directly below this ontology term,
+   * each with the terms below it. Rows without such a term are not in the answer.
+   */
+  public SelectColumn parent(String parent) {
+    this.parent = parent;
+    return this;
+  }
+
+  public String getParent() {
+    return parent;
   }
 
   /** For {@code _by} in a grouped count: merges values into groups with a name. */

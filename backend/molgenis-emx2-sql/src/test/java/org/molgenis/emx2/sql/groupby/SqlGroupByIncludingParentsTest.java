@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.molgenis.emx2.Database;
 import org.molgenis.emx2.Filter;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.Order;
 import org.molgenis.emx2.PermissionDeniedException;
 import org.molgenis.emx2.Privileges;
 import org.molgenis.emx2.Query;
@@ -276,6 +279,73 @@ class SqlGroupByIncludingParentsTest {
     JsonNode groups = groups(groupBy(byParents(TOPICS).level(2)));
     assertTrue(groups.get(groups.size() - 1).path(OPTION).isNull());
     assertEquals(1, groups.get(groups.size() - 1).get(COUNT).asInt());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("ontologyPaths")
+  void aParent_countsOnlyItsChildren_eachWithTheTermsBelowIt(
+      String column, Function<String, Filter> filter) {
+    Map<String, List<String>> children =
+        Map.of(HEALTH, List.of(HEART, LUNG), LUNG, List.of(ASTHMA), ASTHMA, List.of());
+    children.forEach(
+        (parent, terms) -> {
+          Map<String, Integer> expected = new LinkedHashMap<>();
+          for (String term : terms) {
+            int count = aggregateCount(filter.apply(term));
+            if (count > 0) {
+              expected.put(term, count);
+            }
+          }
+          Query groupBy = groupBy(by(column).parent(parent));
+          assertEquals(expected, counts(groupBy), parent);
+          assertEquals(expected.size(), groups(groupBy).size(), parent);
+        });
+  }
+
+  @Test
+  void aParent_followsTheFilterAndThePageOfTheQuery() {
+    SelectColumn children = by(TOPICS).parent(HEALTH);
+    assertEquals(List.of(LUNG, HEART), names(groups(groupBy(children))));
+    assertEquals(
+        Map.of(HEART, 1, LUNG, 1), counts(groupBy(children).where(f("status", EQUALS, "open"))));
+    Map<String, Order> mostFirst = Map.of(COUNT, Order.DESC);
+    Query page = groupBy(by(TOPICS, EVENT_TOPICS).parent(HEALTH)).orderBy(mostFirst).limit(1);
+    assertEquals(Map.of(LUNG, 3), counts(page));
+    assertEquals(Map.of(HEART, 2), counts(page.offset(1)));
+  }
+
+  @Test
+  void aParentBesideAnotherDimension_leavesOutTheRowsWithoutAChildOfIt() {
+    Query groupBy = studies().select(s(COUNT), s("status"), by(TOPICS).parent(HEALTH));
+    Set<String> answer = new TreeSet<>();
+    groups(groupBy)
+        .forEach(
+            group ->
+                answer.add(
+                    group.path("status").asText("null")
+                        + " "
+                        + group.get(OPTION).get(NAME).asText()
+                        + " "
+                        + group.get(COUNT)));
+    assertEquals(Set.of("open heart 1", "open lung 1", "null heart 1", "null lung 1"), answer);
+  }
+
+  @Test
+  void aParentInALoop_countsItsChildWithTheWholeLoop() {
+    assertEquals(Map.of("b", 2), counts(groupBy(by("cycle").parent("a")).timeout(2)));
+  }
+
+  @Test
+  void aParentNeedsAnOntologyOnEachPath_andNoLevel() {
+    assertRefused("'parent' needs an ontology", by("status").parent(HEALTH));
+    assertRefused("'parent' needs an ontology", by(TOPICS, LEAD_TOPIC).parent(HEALTH));
+    assertRefused("'parent' or 'level', not both", by(TOPICS).parent(HEALTH).level(1));
+  }
+
+  private static void assertRefused(String message, SelectColumn by) {
+    Query groupBy = groupBy(by);
+    MolgenisException exception = assertThrows(MolgenisException.class, groupBy::retrieveJSON);
+    assertTrue(exception.getMessage().contains(message), exception.getMessage());
   }
 
   @Test

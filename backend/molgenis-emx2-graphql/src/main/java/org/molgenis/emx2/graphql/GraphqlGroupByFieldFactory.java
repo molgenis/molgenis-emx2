@@ -62,6 +62,7 @@ class GraphqlGroupByFieldFactory {
   private static final String PATH = "path";
   private static final String LEVEL = "level";
   private static final String INCLUDING_PARENTS = "includingParents";
+  private static final String PARENT = "parent";
   private static final String GROUPS = "groups";
   private static final String BREAKS = "breaks";
   private static final String NAME = "name";
@@ -80,9 +81,7 @@ class GraphqlGroupByFieldFactory {
       GraphQLObjectType.newObject(GROUP)
           .name("GroupByPathGroup")
           .field(
-              GraphQLFieldDefinition.newFieldDefinition()
-                  .name("parent")
-                  .type(Scalars.GraphQLString))
+              GraphQLFieldDefinition.newFieldDefinition().name(PARENT).type(Scalars.GraphQLString))
           .field(
               GraphQLFieldDefinition.newFieldDefinition()
                   .name("definition")
@@ -196,7 +195,7 @@ class GraphqlGroupByFieldFactory {
     GraphQLArgument filter =
         argument(FILTER_ARGUMENT, tableFields.getTableFilterInputType(linkedTable));
     GraphQLFieldDefinition field = field(link.getIdentifier(), groupByType(linkedTable, false));
-    boolean hasLevels = link.isOntology() && linkedTable.getColumn("parent") != null;
+    boolean hasLevels = link.isOntology() && linkedTable.getColumn(PARENT) != null;
     return field.transform(
         builder -> {
           builder.argument(filter);
@@ -217,7 +216,8 @@ class GraphqlGroupByFieldFactory {
                     .argument(argument(GROUPS, listOfNonNull(NAMED_GROUP)))
                     .argument(argument(BREAKS, listOfNonNull(Scalars.GraphQLString)))
                     .argument(argument(LEVEL, Scalars.GraphQLInt))
-                    .argument(argument(INCLUDING_PARENTS, Scalars.GraphQLBoolean)));
+                    .argument(argument(INCLUDING_PARENTS, Scalars.GraphQLBoolean))
+                    .argument(argument(PARENT, Scalars.GraphQLString)));
   }
 
   private static GraphQLList listOfNonNull(GraphQLInputType type) {
@@ -325,6 +325,7 @@ class GraphqlGroupByFieldFactory {
                 .map(SelectedField::getName)
                 .toList())
         .includingParents(Boolean.TRUE.equals(field.getArguments().get(INCLUDING_PARENTS)))
+        .parent((String) field.getArguments().get(PARENT))
         .paths(
             path.stream()
                 .map(text -> GroupByPath.toColumnNames(table, text))

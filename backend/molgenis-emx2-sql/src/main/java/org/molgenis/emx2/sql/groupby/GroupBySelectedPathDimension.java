@@ -41,6 +41,11 @@ record GroupBySelectedPathDimension(
     requireNonNull(termFields);
   }
 
+  /** True when only the children of one term count, so other rows have no group. */
+  boolean leavesOutRowsWithoutValue() {
+    return parents != null && parents.childrenOf() != null;
+  }
+
   /** The columns of the value, after the number of the named group. */
   List<GroupByColumn> valueColumns() {
     return namedGroups == null ? columns : columns.subList(1, columns.size());

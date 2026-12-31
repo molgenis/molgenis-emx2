@@ -29,9 +29,14 @@ import org.molgenis.emx2.TableMetadata;
 /**
  * The ancestors of the terms of an ontology, where level 1 holds the top terms. A level CTE gives
  * each term its ancestor at the level. A parents CTE gives each term itself and each of its
- * parents, and with a level only those down to that level.
+ * parents, and with a level only those down to that level. With {@code childrenOf} it gives each
+ * term below that term the child that it is, or that it is below.
  */
-record GroupByOntologyLevel(Name ancestorsAlias, TableMetadata ontology, @Nullable Integer level) {
+record GroupByOntologyLevel(
+    Name ancestorsAlias,
+    TableMetadata ontology,
+    @Nullable Integer level,
+    @Nullable String childrenOf) {
 
   static final String PARENT = "parent";
   static final String DEFINITION = "definition";
@@ -46,7 +51,26 @@ record GroupByOntologyLevel(Name ancestorsAlias, TableMetadata ontology, @Nullab
   private static final Name PATH = name("path");
 
   CommonTableExpression<?> createParentsCte() {
+    if (childrenOf != null) {
+      return createChildrenCte();
+    }
     return level == null ? createAllParentsCte() : createParentsDownToLevelCte();
+  }
+
+  /** The union drops pairs found before, so a loop of parents ends. */
+  private CommonTableExpression<?> createChildrenCte() {
+    Select<Record2<Object, Object>> children = createSelfSelect(parent().cast(CLOB).eq(childrenOf));
+    Select<Record2<Object, Object>> termsBelowFoundTerms =
+        select(term(), field(name(FOUND_TERMS, ANCESTOR)))
+            .from(terms())
+            .join(table(FOUND_TERMS))
+            .on(parent().eq(field(name(FOUND_TERMS, TERM))));
+    CommonTableExpression<?> foundTerms =
+        FOUND_TERMS.fields(TERM, ANCESTOR).as(children.union(termsBelowFoundTerms));
+    return ancestorsAlias.as(
+        withRecursive(foundTerms)
+            .select(field(name(FOUND_TERMS, TERM)), field(name(FOUND_TERMS, ANCESTOR)))
+            .from(foundTerms));
   }
 
   private CommonTableExpression<?> createAllParentsCte() {

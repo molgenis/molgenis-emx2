@@ -959,6 +959,7 @@ Most queries need only `path`. Each other argument is for one task:
 |---|---|
 | `path` | say which column forms the groups, such as `"samples.dataset"`. With a list of paths, a row counts under every value that any path reaches, see [one dimension along several paths](#one-dimension-along-several-paths) |
 | `includingParents` | count an ontology term also under each of its parents, see [counting the parents too](#counting-the-parents-too) |
+| `parent` | count only the terms directly below one ontology term, see [a large ontology](#a-large-ontology) |
 | `level` | count only the upper levels of an ontology, see [bins and ontology levels](#bins-and-ontology-levels) |
 | `breaks` | choose the bins of a number, a date or a period, see [bins and ontology levels](#bins-and-ontology-levels) |
 | `groups` | count several values under one name, see [several values as one group](#several-values-as-one-group) |
@@ -1192,7 +1193,7 @@ Each group is one option. The group without an `option` holds the rows without a
 
 | Kind of option | Filter |
 |---|---|
-| a term, with `includingParents` | `x: { _match_any_including_children: ["name"] }` |
+| a term, with `includingParents` or `parent` | `x: { _match_any_including_children: ["name"] }` |
 | a term, without `includingParents` and without `level` | `x: { equals: [{ name: "name" }] }` |
 | a ref, ref array or refback | `x: { equals: [{ id: "name" }] }`, with the key column of the linked table. A link with a key of several columns has no filter for its `name` |
 | an enum | `x: { equals: "name" }` |
@@ -1203,48 +1204,39 @@ A group at level N also holds the children of its term. So options with a `level
 
 For a path through links, nest the filter along the path: `samples: { type: { _match_any_including_children: ["tumour"] } }` for the path `samples.type`.
 
-##### All filters of a page
-
-Ask one `_groupBy` per filter, in one request. Give each the conditions of the *other* filters. When it leaves out its own condition, the user still sees what the other options would give. This example uses the pet store. Here the user selected the category "cat" and the tag "colors":
-
-```graphql
-{
-  category: Pet_groupBy(filter: { tags: { _match_any_including_children: ["colors"] } }) {
-    _count
-    option: _by(path: "category") { name label }
-  }
-  tags: Pet_groupBy(filter: { category: { name: { equals: "cat" } } }) {
-    _count
-    option: _by(path: "tags", includingParents: true) { name label parent }
-  }
-  weight: Pet_groupBy(filter: {
-    category: { name: { equals: "cat" } }
-    tags: { _match_any_including_children: ["colors"] }
-  }) {
-    _count
-    option: _by(path: "weight", breaks: ["1", "5"]) { name label }
-  }
-}
-```
-
-Do not put two `_by` in one `_groupBy` for this. That gives a count per combination, such as "cat and red", and not a list per filter.
-
-For a filter on a linked table, the condition of another filter on that same table must stand directly on the link: `samples: { source: { equals: "biobank" } }`. Then the options are the types of the biobank samples, and the count of an option is the number of patients that you get when you select it in the same `samples` block.
+For a page with several filters, see [a filter sidebar](#a-filter-sidebar).
 
 ##### A large ontology
 
-An ontology such as MedDRA has tens of thousands of terms. Ask for `level: 1` first. When the user opens a term, ask for one level more, with that term in the filter:
+An ontology such as MedDRA has tens of thousands of terms. Count only the terms that the user sees. Start with the top terms, the most frequent first:
 
 ```graphql
 {
-  Patients_groupBy(filter: { diagnosis: { _match_any_including_children: ["cardio"] } }) {
+  Patients_groupBy(orderby: [{ _count: DESC }], limit: 11) {
     _count
-    option: _by(path: "diagnosis", includingParents: true, level: 2) { name label parent }
+    option: _by(path: "diagnosis", includingParents: true, level: 1) { name label }
   }
 }
 ```
 
-A patient can have more than one diagnosis. Then the answer also holds terms outside `cardio`, so show only the options that have `cardio` as `parent`.
+When the user opens a term, ask for its children with `parent`:
+
+```graphql
+{
+  Patients_groupBy(orderby: [{ _count: DESC }], limit: 11) {
+    _count
+    option: _by(path: "diagnosis", parent: "cardio") { name label }
+  }
+}
+```
+
+- A row counts under a child when it has that child or a term below it. A row with no such term is not in the answer. So a row that has only `cardio` itself is not there either.
+- `parent` works only on an ontology, and not together with `level`. `includingParents` changes nothing beside it.
+- `limit` counts the groups of the whole `_groupBy`. So each opened term is a `_groupBy` of its own, with its own page.
+- Ask for one option more than you show, such as `limit: 11` for 10 options. Then you know whether there is a next page. At the top level, the group of rows without a term takes one place too.
+- An option without rows is not in the answer. When the user changes another filter, ask the same questions with the new `filter`: options with 0 rows go, and options that have rows again come back.
+
+A long list of refs works in the same way, with only `path` and `limit`.
 
 #### Order and paging
 
@@ -1268,6 +1260,49 @@ An ontology in a grouped count also has `order`, so you can sort its terms in on
 ```
 
 #### Use cases
+
+##### A filter sidebar
+
+A page shows a table with filters beside it, and each option of a filter shows its number of rows. As in a web shop, that number is what the user gets by selecting only that option in this filter, while the *other* filters stay as they are. So the count of each filter leaves out the condition of that filter itself, and has the conditions of all others.
+
+Ask one `_groupBy` per list. A list is a filter without a tree, the top terms of an ontology, or the children of one term that the user opened. This example uses the pet store. The user selected the category "cat" and the tag "colors", and opened "colors":
+
+```graphql
+{
+  category: Pet_groupBy(filter: { tags: { _match_any_including_children: ["colors"] } }, orderby: [{ _count: DESC }], limit: 11) {
+    _count
+    option: _by(path: "category") { name label }
+  }
+  tags: Pet_groupBy(filter: { category: { name: { equals: "cat" } } }, orderby: [{ _count: DESC }], limit: 11) {
+    _count
+    option: _by(path: "tags", includingParents: true, level: 1) { name label }
+  }
+  colors: Pet_groupBy(filter: { category: { name: { equals: "cat" } } }, orderby: [{ _count: DESC }], limit: 11) {
+    _count
+    option: _by(path: "tags", parent: "colors") { name label }
+  }
+  weight: Pet_groupBy(filter: {
+    category: { name: { equals: "cat" } }
+    tags: { _match_any_including_children: ["colors"] }
+  }) {
+    _count
+    option: _by(path: "weight", breaks: ["1", "5"]) { name label }
+  }
+}
+```
+
+The example is one request, so that you can try it. In a page, send each list in its own request. MOLGENIS runs the grouped counts of one request one after another, so a fast list would wait for a slow one.
+
+- **One `_by` per `_groupBy`.** Two of them give a count per combination, such as "cat and red", and not two lists.
+- **The user selects an option.** Add its [filter](#facets-the-options-of-a-filter-with-their-counts) to the rows of the table and to the lists of all other filters, and ask those lists again. The lists of the same filter keep their numbers.
+- **The user asks for more options.** Ask that list again with a higher `limit`. The rules for the extra option are under [a large ontology](#a-large-ontology).
+- **Rows without a value.** Leave out the group without an `option`, or show it as "no value".
+- **A selected option that is not in the answer.** It has no rows, or it is not on the page. Keep it visible, so that the user can clear it. Get its number from `Pet_agg`, with the conditions of the other filters and that one option.
+- **Which terms can open.** `Tag(filter: { name: { equals: ["colors", "species"] } }) { name children(limit: 1) { name } }` tells which terms have children. The answer does not depend on the filters, so ask it once per term.
+- **Search in a list of refs.** Put a filter on the nested link: `Pet_groupBy(limit: 11) { _count category(filter: { name: { like: "ca" } }) { name } }`.
+- **Search in an ontology.** Find the terms in the ontology table. Then count each term that you show with `Pet_agg`.
+
+Two filters can be on the same linked table, such as the type and the volume of the samples of `Patients`. Then put the condition of the other filter directly on the link: `samples: { volume: { between: [5, 10] } }`. The options for `samples.type` are then the types of the samples with that volume. The count of an option is the number of patients that you get when you add the type to the same `samples` block.
 
 ##### A dashboard
 

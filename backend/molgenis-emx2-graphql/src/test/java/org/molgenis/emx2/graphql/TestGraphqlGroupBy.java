@@ -961,6 +961,18 @@ class TestGraphqlGroupBy {
   }
 
   @Test
+  void by_takesAParent_andAnswersOnlyItsChildren() throws IOException {
+    JsonNode result =
+        execute(
+            filterGraphql,
+            "{Participants_groupBy{_count d:_by(path:\"diagnoses\",parent:\"cardio\"){name}}}");
+    assertEquals(
+        "[{\"_count\":1,\"d\":{\"name\":\"arrhythmia\"}},"
+            + "{\"_count\":2,\"d\":{\"name\":\"hypertension\"}}]",
+        result.get(PARTICIPANTS_GROUP_BY).toString());
+  }
+
+  @Test
   void by_takesPathsWithIdentifiers_andFollowsTheFilterOfTheQuery() throws IOException {
     JsonNode result =
         execute(

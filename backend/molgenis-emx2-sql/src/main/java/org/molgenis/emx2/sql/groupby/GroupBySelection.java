@@ -169,12 +169,13 @@ class GroupBySelection {
   }
 
   private void setLevel(GroupBySelectedTable table, int level) {
-    table.setLevel(createAncestors(table.name(), table.metadata(), level));
+    table.setLevel(createAncestors(table.name(), table.metadata(), level, null));
   }
 
   private GroupByOntologyLevel createAncestors(
-      String name, TableMetadata ontology, @Nullable Integer level) {
-    return new GroupByOntologyLevel(aliases.makeTableAlias(name + "_ancestors"), ontology, level);
+      String name, TableMetadata ontology, @Nullable Integer level, @Nullable String childrenOf) {
+    return new GroupByOntologyLevel(
+        aliases.makeTableAlias(name + "_ancestors"), ontology, level, childrenOf);
   }
 
   /**
@@ -351,7 +352,8 @@ class GroupBySelection {
     NamedGroups groups = createNamedGroups(select, end, breaks);
     GroupByOntologyLevel parents =
         countsParents
-            ? createAncestors(name + "_parents", end.getRefTable(), select.getLevel())
+            ? createAncestors(
+                name + "_parents", end.getRefTable(), select.getLevel(), select.getParent())
             : null;
     Name pairs = null;
     List<GroupByColumn> columns = selected.getFirst().values();
@@ -461,7 +463,11 @@ class GroupBySelection {
     if (level != null) {
       checkLevel(end, level);
     }
-    boolean countsParents = select.isIncludingParents() && hasParents(end);
+    if (select.getParent() != null) {
+      checkParent(end, level);
+    }
+    boolean countsParents =
+        (select.isIncludingParents() || select.getParent() != null) && hasParents(end);
     List<Column> links = path.links();
     Collection<Filter> conditions = table.filter().getSubfilters();
     GroupBySelectedTable first = null;
@@ -584,16 +590,29 @@ class GroupBySelection {
   }
 
   private static void checkLevel(Column column, int level) {
+    checkHasParents("level", column);
+    if (level < 1) {
+      throw new MolgenisException("'level' must be 1 or higher, not " + level);
+    }
+  }
+
+  private static void checkParent(Column column, @Nullable Integer level) {
+    checkHasParents("parent", column);
+    if (level != null) {
+      throw new MolgenisException(
+          "One '_by' takes 'parent' or 'level', not both: 'parent' counts one level below a term");
+    }
+  }
+
+  private static void checkHasParents(String argument, Column column) {
     if (!column.isOntology()) {
       throw new MolgenisException(
-          "'level' needs an ontology. %s is not one".formatted(describe(column)));
+          "'%s' needs an ontology. %s is not one".formatted(argument, describe(column)));
     }
     if (!hasParents(column)) {
       throw new MolgenisException(
-          "'level' needs table '%s' to have a parent column".formatted(column.getRefTableName()));
-    }
-    if (level < 1) {
-      throw new MolgenisException("'level' must be 1 or higher, not " + level);
+          "'%s' needs table '%s' to have a parent column"
+              .formatted(argument, column.getRefTableName()));
     }
   }
 
