@@ -24,21 +24,21 @@ BEGIN
         AND c."columnType" NOT IN ('REFBACK', 'FILE', 'HEADING', 'SECTION')
     ),
     keys AS (
-      SELECT table_schema, table_name, array_agg(column_name) AS parts, bool_or(is_link) AS has_link
+      SELECT table_schema, table_name, array_agg(column_name ORDER BY depth DESC, position, column_name COLLATE "C") AS parts, bool_or(is_link) AS has_link
       FROM stored_columns
       WHERE is_key
       GROUP BY table_schema, table_name
     ),
     text_columns AS (
-      SELECT table_schema, table_name, depth, position, column_name, column_name AS name
+      SELECT table_schema, table_name, depth, position, column_name, column_name AS name, 0::bigint AS part_nr
       FROM stored_columns
       WHERE NOT is_link
       UNION ALL
       SELECT c.table_schema, c.table_name, c.depth, c.position, c.column_name,
-        CASE WHEN cardinality(k.parts) = 1 THEN c.column_name ELSE c.column_name || '.' || part END
+        CASE WHEN cardinality(k.parts) = 1 THEN c.column_name ELSE c.column_name || '.' || part END, part_nr
       FROM stored_columns c
       JOIN keys k USING (table_schema, table_name)
-      CROSS JOIN unnest(k.parts) AS part
+      CROSS JOIN unnest(k.parts) WITH ORDINALITY AS p (part, part_nr)
       WHERE c.is_link AND c.is_to_own_table AND NOT k.has_link
     ),
     tables_with_removed_links AS (
@@ -63,7 +63,7 @@ BEGIN
     JOIN "MOLGENIS".table_metadata m ON m.table_schema = s.table_schema AND m.table_name = s.table_name
     LEFT JOIN LATERAL (
       SELECT string_agg(format(' || coalesce(new."%s"::text,'''') || '' ''', c.name), ''
-        ORDER BY c.depth DESC, c.position, c.column_name COLLATE "C") AS terms
+        ORDER BY c.depth DESC, c.position, c.column_name COLLATE "C", c.part_nr) AS terms
       FROM text_columns c
       JOIN pg_attribute a ON a.attrelid = s.table_id AND a.attname = c.name AND NOT a.attisdropped
       WHERE c.table_schema = s.table_schema AND c.table_name = s.table_name
