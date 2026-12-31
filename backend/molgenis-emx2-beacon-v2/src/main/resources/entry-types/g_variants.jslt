@@ -47,7 +47,7 @@ import "range.jslt" as range
                         "variantAlternativeIds": [ ]
                     },
                     "molecularAttributes": {
-                        "geneIds": if (.geneId) [.geneId ],
+                        "geneIds": [for (.geneIds) .name],
                         "aminoacidChanges": [ ]
                     },
                     "variantLevelData": if (.clinicalInterpretations) { // todo where to get this from
