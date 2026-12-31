@@ -3,13 +3,17 @@ package org.molgenis.emx2.io.emx2;
 import static org.molgenis.emx2.Constants.MG_DRAFT;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.molgenis.emx2.Column;
+import org.molgenis.emx2.Database;
 import org.molgenis.emx2.MolgenisException;
+import org.molgenis.emx2.PermissionEvaluator;
 import org.molgenis.emx2.Reference;
+import org.molgenis.emx2.Table;
 import org.molgenis.emx2.TableMetadata;
 
 public final class DownloadColumns {
@@ -19,6 +23,21 @@ public final class DownloadColumns {
 
   public static boolean isIncluded(String columnName, boolean includeSystemColumns) {
     return MG_DRAFT.equals(columnName) || !columnName.startsWith("mg_") || includeSystemColumns;
+  }
+
+  public static List<String> withoutHiddenLinks(Table table, List<String> columnNames) {
+    Database database = table.getSchema().getDatabase();
+    Set<String> hidden = new HashSet<>();
+    Set<String> visible = new HashSet<>();
+    for (Column column : table.getMetadata().getColumns()) {
+      if (column.isReference()) {
+        (PermissionEvaluator.canViewLink(database, column) ? visible : hidden)
+            .addAll(expand(column));
+      }
+    }
+    return columnNames.stream()
+        .filter(name -> visible.contains(name) || !hidden.contains(name))
+        .toList();
   }
 
   public static List<String> resolve(

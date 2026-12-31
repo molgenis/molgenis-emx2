@@ -110,6 +110,18 @@
                   description="When checked, deleting a row in the referenced table will also delete all rows in this table that refer to it. When unchecked, deleting a row in the referenced table will be blocked if there are rows in this table that refer to it."
                 />
               </div>
+              <div
+                class="col-4"
+                v-if="displayOptions(column.columnType).length"
+              >
+                <InputSelect
+                  id="column_display"
+                  v-model="column.display"
+                  :options="displayOptions(column.columnType)"
+                  label="display"
+                  description="What this column is when rows of its table are listed, or how the list of rows behind it is laid out"
+                />
+              </div>
               <div class="col-4" v-if="showValuesInput">
                 <ArrayInput
                   id="column_values"
@@ -343,7 +355,12 @@ import {
 } from "molgenis-components";
 import columnTypes from "../columnTypes.js";
 import { addTableIdsLabelsDescription } from "../utils";
-import { findRootTable, hasAllowedValues, hasGroupBreaks } from "../tableModel";
+import {
+  displayOptions,
+  findRootTable,
+  hasAllowedValues,
+  hasGroupBreaks,
+} from "../tableModel";
 
 const AUTO_ID = "AUTO_ID";
 
@@ -547,6 +564,7 @@ export default {
     setRequired() {
       this.column.required = this.requiredSelect;
     },
+    displayOptions,
     refLinkCandidates() {
       return this.table.columns
         .filter(

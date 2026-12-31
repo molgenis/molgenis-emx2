@@ -262,9 +262,8 @@ describe("DisplayRecord", () => {
     ).toContain("about");
   });
 
-  test("renders each field label and value", () => {
+  test("renders each field value", () => {
     const text = wrapper.get("#about").text();
-    expect(text).toContain("Name");
     expect(text).toContain("spike");
     expect(wrapper.get("#care").text()).toContain("insects");
   });
@@ -451,7 +450,7 @@ describe("DisplayRecord", () => {
     ).toBe("spike, a good dog");
   });
 
-  describe("falls back to the key values when the titleTemplate cannot give a short title", () => {
+  describe("falls back to the key values when the titleTemplate gives no title", () => {
     const columns: IColumn[] = [
       { ...column("name", "STRING", "Name"), key: 1 },
       column("status", "STRING", "Status"),
@@ -464,14 +463,6 @@ describe("DisplayRecord", () => {
         .get("nav")
         .get("h2")
         .text();
-
-    test("keeps a template title of 19 characters", () => {
-      expect(legendTitle("${name}, a good dog!!")).toBe("spike, a good dog!!");
-    });
-
-    test("uses the key values once the template title reaches 20 characters", () => {
-      expect(legendTitle("${name}, a good dog!!!")).toBe("spike");
-    });
 
     test("uses the key values when the template renders to nothing", () => {
       expect(legendTitle("${status_missing}")).toBe("spike");
@@ -546,6 +537,7 @@ describe("DisplayRecord", () => {
 
     expect(single.find("nav").exists()).toBe(false);
     expect(single.get("#about").text()).toContain("spike");
+    expect(single.get("#about").find("dl").exists()).toBe(false);
   });
 
   test("renders each box as a plain heading and list, with no card and no lg:gap-2.5, when the layout is PLAIN", () => {
@@ -586,6 +578,24 @@ describe("DisplayRecord", () => {
     });
 
     expect(withHeader.get("header").text()).toBe("Home / Pets");
+  });
+
+  test("keeps the labels when a section has two fields", () => {
+    const two = mount(DisplayRecord, {
+      props: {
+        columns: [
+          column("about", "SECTION", "About"),
+          column("name", "STRING", "Name"),
+          column("diet", "STRING", "Diet"),
+        ],
+        row: { name: "spike", diet: "insects" },
+      },
+    });
+
+    expect(two.findAll("dt").map((term) => term.text())).toEqual([
+      "Name",
+      "Diet",
+    ]);
   });
 
   test("renders no header element when the caller gives no header slot", () => {

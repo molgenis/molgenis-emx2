@@ -952,6 +952,89 @@ class TestGraphqlCube {
     assertEquals(count, result.get(AUTHORS).size());
   }
 
+  @Test
+  void by_takesPathsWithIdentifiers_andTheFilterOfEachPath() throws IOException {
+    JsonNode result =
+        execute(
+            patientsGraphql,
+            "{Patients_cube{_count"
+                + " types:_by(path:\"samples.type\"){name label}"
+                + " assays:_by(paths:[{path:\"samples.aliquots.assay\","
+                + " filter:{samples:{aliquots:{assay:{equals:\"a\"}}}}}]){name}}"
+                + " Samples_cube{sampleTypes:_by(path:[\"type\"]){name} patient{_count}}}");
+    assertEquals(
+        "[{\"_count\":1,\"types\":{\"name\":\"normal\",\"label\":\"normal\"},\"assays\":{\"name\":\"a\"}},"
+            + "{\"_count\":2,\"types\":{\"name\":\"tumour\",\"label\":\"tumour\"},\"assays\":{\"name\":\"a\"}},"
+            + "{\"_count\":1,\"types\":{\"name\":\"tumour\",\"label\":\"tumour\"}},"
+            + "{\"_count\":1}]",
+        result.get(CUBE_PATIENTS).toString());
+    assertEquals(3, result.at("/Samples_cube/1/patient/_count").asInt());
+
+    JsonNode shared =
+        execute(
+            filterGraphql,
+            "{Participants_cube{_count"
+                + " both:_by(path:[\"interests\",\"records.instrument\"],all:true){name}}"
+                + " top:Participants_cube{_count d:_by(path:\"diagnoses\",level:1){name}}}");
+    assertEquals(
+        "[{\"_count\":1,\"both\":{\"name\":\"BMI\"}},"
+            + "{\"_count\":2,\"both\":{\"name\":\"BP\"}},{\"_count\":2}]",
+        shared.get(PARTICIPANTS_CUBE).toString());
+    assertEquals(3, shared.at("/top/0/_count").asInt());
+    assertEquals("cardio", shared.at("/top/0/d/name").asText());
+  }
+
+  @Test
+  void by_takesNamedGroupsAndBreaks() throws IOException {
+    JsonNode result =
+        execute(
+            patientsGraphql,
+            "{Patients_cube{_count kind:_by(path:\"samples.type\", groups:["
+                + "{name:\"cancer\",label:\"Cancer\",values:[\"tumour\"]},"
+                + "{name:\"none\",values:[null]}], other:\"rest\"){name label}}}");
+    assertEquals(
+        "[{\"_count\":3,\"kind\":{\"name\":\"cancer\",\"label\":\"Cancer\"}},"
+            + "{\"_count\":1,\"kind\":{\"name\":\"none\",\"label\":\"none\"}},"
+            + "{\"_count\":1,\"kind\":{\"name\":\"rest\",\"label\":\"rest\"}}]",
+        result.get(CUBE_PATIENTS).toString());
+
+    JsonNode weights =
+        execute(
+            aggregatesGraphql,
+            "{Participants_cube{_count weight:_by(path:\"weight\", breaks:[\"75\"]){name}}}");
+    assertEquals(
+        "[{\"_count\":2,\"weight\":{\"name\":\",75\"}},"
+            + "{\"_count\":1,\"weight\":{\"name\":\"75,\"}},{\"_count\":1}]",
+        weights.get(PARTICIPANTS_CUBE).toString());
+  }
+
+  @Test
+  void by_refusesAWrongPathOrArgument_andNamesIt() {
+    Map<String, String> messages =
+        Map.of(
+            "path:\"samples.mutatons.gene\"",
+            "samples.mutatons.gene: Samples has no column mutatons",
+            "path:\"samples.sampleId\"",
+            "Use an ontology or an enum",
+            "paths:[{path:\"samples.type\",filter:{notes:{equals:\"x\"}}}]",
+            "cannot hold 'notes'",
+            "path:\"samples.type\",paths:[{path:\"samples.type\"}]",
+            "either 'path' or 'paths'",
+            "all:true",
+            "either 'path' or 'paths'");
+    messages.forEach(
+        (arguments, message) -> {
+          MolgenisException exception =
+              assertThrows(
+                  MolgenisException.class,
+                  () ->
+                      execute(
+                          patientsGraphql,
+                          "{Patients_cube{_count d:_by(" + arguments + "){name}}}"));
+          assertTrue(exception.getMessage().contains(message), exception.getMessage());
+        });
+  }
+
   private static String fieldType(JsonNode fields, String name) {
     for (JsonNode field : fields) {
       if (name.equals(field.get(NAME).asText())) {
@@ -1812,7 +1895,7 @@ class TestGraphqlCube {
   }
 
   @Test
-  void aFilterOnATableAtCount_takesItsEnum_andTheKeyThatTheViewedTableStores() throws IOException {
+  void aFilterOnATableAtCount_takesItsEnum_andNoTextOrKey() throws IOException {
     asUser(
         USER_COUNT_VISITS,
         graphql -> {
@@ -1820,12 +1903,8 @@ class TestGraphqlCube {
               graphql,
               "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){animal{id} _count}}",
               "{Visits_cube{animal(filter:{kind:{equals:\"cat\"}}){id} _count}}",
-              "{Visits_cube(filter:{animal:{name:{equals:\"name-cat1\"}}}){_count}}");
-          assertEquals(
-              2,
-              execute(graphql, "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}")
-                  .at("/Visits_cube/0/_count")
-                  .asInt());
+              "{Visits_cube(filter:{animal:{name:{equals:\"name-cat1\"}}}){_count}}",
+              "{Visits_cube(filter:{animal:{id:{equals:\"cat1\"}}}){_count}}");
           assertEquals(
               6,
               execute(graphql, "{Visits_cube(filter:{animal:{kind:{equals:\"cat\"}}}){_count}}")
@@ -1942,16 +2021,12 @@ class TestGraphqlCube {
     asUser(
         USER_COUNT_ANIMALS,
         graphql -> {
-          assertEquals(
-              18,
-              execute(graphql, "{Animals(filter:{visits:{_is_null:false}}){id}}")
-                  .get(ANIMALS)
-                  .size());
-          assertThrows(
-              PermissionDeniedException.class,
-              () ->
-                  execute(
-                      graphql, "{Animals(filter:{visits:{reason:{equals:\"reason-cat1\"}}}){id}}"));
+          for (String filter : List.of("{_is_null:false}", "{reason:{equals:\"reason-cat1\"}}")) {
+            String query = "{Animals(filter:{visits:" + filter + "}){id}}";
+            assertThrows(PermissionDeniedException.class, () -> execute(graphql, query), query);
+          }
+          String cube = "{Animals_cube(filter:{visits:{_is_null:false}}){_count}}";
+          assertEquals(18, execute(graphql, cube).at("/Animals_cube/0/_count").asInt());
         });
   }
 
@@ -2164,15 +2239,12 @@ class TestGraphqlCube {
   void aGroupByTheKeyOfALinkedTable_needsViewerOnThatTable() throws IOException {
     asOneUser(
         ONE_COUNT_VISITS,
-        graphql -> {
-          assertRefused(
-              graphql, "{Visits_cube{_count clinic{id}}}", "{Visits_cube{clinic{id region}}}");
-          assertEquals(
-              3,
-              execute(graphql, "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}")
-                  .at("/Visits_cube/0/_count")
-                  .asInt());
-        });
+        graphql ->
+            assertRefused(
+                graphql,
+                "{Visits_cube{_count clinic{id}}}",
+                "{Visits_cube{clinic{id region}}}",
+                "{Visits_cube(filter:{clinic:{id:{equals:\"c1\"}}}){_count}}"));
     asOneUser(
         ONE_VISITS_ANIMALS,
         graphql -> {

@@ -1,50 +1,54 @@
 <script setup lang="ts">
 import type { IColumn, IRow } from "../../../../../metadata-utils/src/types";
-import { columnValueToString } from "../../../utils/columnValueToString";
+import type { cellPayload } from "../../../../types/types";
+import { titleText } from "../../../utils/displayUtils";
 import ValueEMX2 from "../../value/EMX2.vue";
+import RowTitle from "./RowTitle.vue";
 import Table from "../../Table.vue";
 import TableRow from "../../TableRow.vue";
 import TableHeadRow from "../../TableHeadRow.vue";
 import TableCell from "../../TableCell.vue";
 import TableHead from "../../TableHead.vue";
 
-const props = defineProps<{
+defineProps<{
   rows: IRow[];
   titleTemplate: string;
+  titleHeader: string;
   columns: IColumn[];
   linkTo?: (row: IRow) => string;
+  rowClick?: (row: IRow) => void;
 }>();
 
-function titleText(row: IRow): string {
-  if (!props.titleTemplate) {
-    return "";
-  }
-  return columnValueToString(row, props.titleTemplate) ?? "";
-}
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
+}>();
 </script>
 
 <template>
-  <div class="overflow-x-auto">
+  <div
+    class="overflow-x-auto sm:[&_:is(th,td):first-child]:pl-0 [&_th]:pt-0 [&_th]:align-top"
+  >
     <Table>
       <template #head>
         <TableHeadRow stacked>
-          <TableHead class="text-table-column-header">Title</TableHead>
-          <TableHead
-            v-for="column in columns"
-            :key="column.id"
-            class="text-table-column-header"
-          >
+          <TableHead>
+            {{ titleHeader }}
+          </TableHead>
+          <TableHead v-for="column in columns" :key="column.id">
             {{ column.label || column.id }}
           </TableHead>
         </TableHeadRow>
       </template>
       <template #body>
         <TableRow v-for="(row, rowIndex) in rows" :key="rowIndex" stacked>
-          <TableCell stacked label="Title">
-            <a v-if="linkTo" :href="linkTo(row)" class="text-link underline">
-              {{ titleText(row) }}
-            </a>
-            <span v-else>{{ titleText(row) }}</span>
+          <TableCell stacked :label="titleHeader">
+            <RowTitle
+              :row="row"
+              :text="titleText(row, titleTemplate)"
+              :linkTo="linkTo"
+              :rowClick="rowClick"
+              linkClass="text-link underline"
+            />
           </TableCell>
           <TableCell
             v-for="column in columns"
@@ -52,7 +56,11 @@ function titleText(row: IRow): string {
             stacked
             :label="column.label || column.id"
           >
-            <ValueEMX2 :metadata="column" :data="row[column.id]" />
+            <ValueEMX2
+              :metadata="column"
+              :data="row[column.id]"
+              @valueClick="$emit('valueClick', $event)"
+            />
           </TableCell>
         </TableRow>
       </template>

@@ -36,6 +36,7 @@ public final class Emx2 {
   private static final String VISIBLE = "visible";
   private static final String COMPUTED = "computed";
   private static final String SEMANTICS = "semantics";
+  private static final String COLUMN_DISPLAY = "display";
   private static final String ALLOWED_VALUES = "allowedValues";
   private static final String COLUMN_POSITION = "position";
   private static final String TABLE_TYPE = "tableType";
@@ -70,6 +71,14 @@ public final class Emx2 {
 
       // load table metadata, this is when columnName is empty
       if (row.getString(COLUMN_NAME) == null) {
+        if (row.notEmpty(COLUMN_DISPLAY)) {
+          throw new MolgenisException(
+              "Error on line "
+                  + lineNo
+                  + ": table '"
+                  + tableName
+                  + "' sets 'display' on its table row; 'display' belongs on a column row");
+        }
         schema.getTableMetadata(tableName).setInheritName(row.getString(TABLE_EXTENDS));
         schema.getTableMetadata(tableName).setImportSchema(row.getString(REF_SCHEMA));
         schema.getTableMetadata(tableName).setSemantics(row.getStringArray(SEMANTICS, false));
@@ -174,6 +183,8 @@ public final class Emx2 {
           if (row.notEmpty(SEMANTICS)) {
             column.setSemantics(row.getStringArray(SEMANTICS));
           }
+          column.setDisplay(
+              ColumnDisplay.parse(row.getString(COLUMN_DISPLAY), tableName, column.getName()));
           if (row.notEmpty(ALLOWED_VALUES)) {
             column.setAllowedValues(row.getStringArray(ALLOWED_VALUES));
           }
@@ -262,6 +273,7 @@ public final class Emx2 {
                 VISIBLE,
                 COMPUTED,
                 SEMANTICS,
+                COLUMN_DISPLAY,
                 ALLOWED_VALUES,
                 PROFILES,
                 INDEXES,
@@ -417,6 +429,9 @@ public final class Emx2 {
         }
         if (column.getSemantics() != null) {
           row.set(SEMANTICS, column.getSemantics());
+        }
+        if (column.getDisplay() != null) {
+          row.setString(COLUMN_DISPLAY, column.getDisplay().toString().toLowerCase(Locale.ROOT));
         }
         if (column.getAllowedValues() != null) {
           row.set(ALLOWED_VALUES, column.getAllowedValues());

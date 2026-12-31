@@ -2,6 +2,7 @@ package org.molgenis.emx2.json;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.molgenis.emx2.Column.column;
 import static org.molgenis.emx2.TableMetadata.table;
@@ -12,8 +13,10 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.molgenis.emx2.Database;
+import org.molgenis.emx2.Row;
 import org.molgenis.emx2.Schema;
 import org.molgenis.emx2.SchemaMetadata;
+import org.molgenis.emx2.io.emx2.Emx2;
 import org.molgenis.emx2.sql.TestDatabaseFactory;
 
 class JsonUtilTest {
@@ -79,6 +82,26 @@ class JsonUtilTest {
 
     assertTrue(yaml.contains("inheritName: \"Shape\""), yaml);
     assertFalse(yaml.contains("inheritSchemaName"), yaml);
+  }
+
+  @Test
+  void labellessColumnIsNeverWrittenToSheetOrStoredFromYaml() throws IOException {
+    SchemaMetadata schema = new SchemaMetadata();
+    schema.create(table("Pet").add(column("name").setPkey()).add(column("int type")));
+
+    String yaml = JsonUtil.schemaToYaml(schema, false);
+    assertTrue(yaml.contains("\"Int type\""), yaml);
+
+    Row sheetRow =
+        Emx2.toRowList(schema).stream()
+            .filter(row -> "int type".equals(row.getString("columnName")))
+            .findFirst()
+            .orElseThrow();
+    assertNull(sheetRow.getString("label"));
+
+    SchemaMetadata reparsed = JsonUtil.yamlToSchema(yaml);
+    assertTrue(reparsed.getTableMetadata("Pet").getColumn("int type").getLabels().isEmpty());
+    assertTrue(reparsed.getTableMetadata("Pet").getLabels().isEmpty());
   }
 
   @Test

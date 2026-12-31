@@ -1,11 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useAsyncData } from "#app";
-import type { IRow } from "../../../../metadata-utils/src/types";
-import type { DisplayConfig } from "../../types/display";
-import { resolveDisplay, resolveLayout } from "../../utils/displayUtils";
-import fetchTableData from "../../composables/fetchTableData";
+import type {
+  IRow,
+  ITableMetaData,
+} from "../../../../metadata-utils/src/types";
+import type { ColumnListDisplay } from "../../../../metadata-utils/src/types";
+import {
+  resolveDisplay,
+  firstTemplate,
+  titleOfColumns,
+  type ITitle,
+} from "../../utils/displayUtils";
+import type { cellPayload } from "../../../types/types";
+import type { IRecordThrough } from "../../../types/recordConfig";
+import fetchTableData, {
+  fetchNestedTableData,
+} from "../../composables/fetchTableData";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
+import { keyColumns } from "../../utils/keyColumns";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
 import Pagination from "../Pagination.vue";
@@ -15,31 +28,35 @@ import RecordsList from "./records/List.vue";
 import RecordsLinks from "./records/Links.vue";
 import RecordsBullets from "./records/Bullets.vue";
 
-const props = withDefaults(
-  defineProps<{
-    schemaId: string;
-    tableId: string;
-    displayConfig?: DisplayConfig;
-    filter?: Record<string, unknown>;
-    pageSize?: number;
-    linkTo?: (row: IRow) => string;
-    showEmpty?: boolean;
-  }>(),
-  {
-    pageSize: 10,
-  }
-);
+interface IRecords extends Partial<ITitle> {
+  schemaId: string;
+  tableId: string;
+  display?: ColumnListDisplay;
+  filter?: Record<string, unknown>;
+  through?: IRecordThrough;
+  pageSize?: number;
+  linkTo?: (row: IRow, table: ITableMetaData) => string;
+  rowClick?: (row: IRow) => void;
+  showEmpty?: boolean;
+}
+
+const props = withDefaults(defineProps<IRecords>(), {
+  display: "TABLE",
+  pageSize: 10,
+});
+
+defineEmits<{
+  (e: "valueClick", payload: cellPayload): void;
+}>();
 
 const currentPage = ref(1);
 
-const layout = computed(() => resolveLayout(props.displayConfig));
-
 function assertNever(value: never): never {
-  throw new Error(`Records: unhandled layout "${value}"`);
+  throw new Error(`Records: unhandled display "${value}"`);
 }
 
-const layoutMeta = computed(() => {
-  switch (layout.value) {
+const displayMeta = computed(() => {
+  switch (props.display) {
     case "TABLE":
       return { paginated: true, batchSize: undefined };
     case "CARDS":
@@ -51,19 +68,21 @@ const layoutMeta = computed(() => {
     case "BULLETS":
       return { paginated: false, batchSize: 20 };
     default:
-      return assertNever(layout.value);
+      return assertNever(props.display);
   }
 });
 
-const filterKey = computed(() => JSON.stringify(props.filter ?? null));
+const queryKey = computed(() =>
+  JSON.stringify([props.filter ?? null, props.through ?? null])
+);
 
 watch(
   () => [
     props.schemaId,
     props.tableId,
-    filterKey.value,
+    queryKey.value,
     props.pageSize,
-    layout.value,
+    props.display,
   ],
   () => {
     currentPage.value = 1;
@@ -74,29 +93,53 @@ watch(
 
 let latestRequestId = 0;
 
+function keyOrder(table?: ITableMetaData): Record<string, string> | undefined {
+  const keys = table ? keyColumns(table) : [];
+  return keys.length
+    ? Object.fromEntries(keys.map((column) => [column.id, "ASC"]))
+    : undefined;
+}
+
+function fetchRows(
+  table: ITableMetaData,
+  limit: number | undefined,
+  offset: number
+) {
+  const options = {
+    limit,
+    offset,
+    filter: props.filter,
+    orderby: keyOrder(table),
+    expandLevel: 1,
+  };
+  return props.through
+    ? fetchNestedTableData(
+        props.schemaId,
+        props.tableId,
+        props.through,
+        options
+      )
+    : fetchTableData(props.schemaId, props.tableId, options);
+}
+
 // useId, not a random id: the key must match between server render and hydration.
 const instanceId = useId();
 const asyncDataKey = computed(
   () =>
-    `records-${instanceId}-${props.schemaId}-${props.tableId}-${filterKey.value}-${layout.value}-${currentPage.value}`
+    `records-${instanceId}-${props.schemaId}-${props.tableId}-${queryKey.value}-${props.display}-${currentPage.value}`
 );
 
 const { data, error } = useAsyncData(
   asyncDataKey,
   async () => {
     latestRequestId++;
-    const metadata = await fetchTableMetadata(props.schemaId, props.tableId);
-    const paginated = layoutMeta.value.paginated;
-    const limit = paginated ? props.pageSize : layoutMeta.value.batchSize;
+    const table = await fetchTableMetadata(props.schemaId, props.tableId);
+    const paginated = displayMeta.value.paginated;
+    const limit = paginated ? props.pageSize : displayMeta.value.batchSize;
     const offset = paginated ? (currentPage.value - 1) * props.pageSize : 0;
-    const response = await fetchTableData(props.schemaId, props.tableId, {
-      limit,
-      offset,
-      filter: props.filter,
-      expandLevel: 1,
-    });
+    const response = await fetchRows(table, limit, offset);
     return {
-      columns: metadata.columns,
+      table,
       rows: response.rows,
       count: response.count,
     };
@@ -105,30 +148,53 @@ const { data, error } = useAsyncData(
     watch: [
       () => props.schemaId,
       () => props.tableId,
-      filterKey,
+      queryKey,
       () => props.pageSize,
-      layout,
+      () => props.display,
       currentPage,
     ],
   }
 );
 
-const fetchedColumns = computed(() => data.value?.columns ?? []);
+const fetchedColumns = computed(() => data.value?.table.columns ?? []);
 
-const resolvedDisplay = computed(() =>
-  resolveDisplay(fetchedColumns.value, props.displayConfig)
-);
-
-const accumulatedRows = ref<IRow[]>(data.value?.rows ?? []);
-const accumulatedCount = ref(data.value?.count ?? 0);
-
-watch(data, (value) => {
-  accumulatedRows.value = value?.rows ?? [];
-  accumulatedCount.value = value?.count ?? 0;
+const title = computed<ITitle>(() => {
+  const column = titleOfColumns(fetchedColumns.value);
+  const table = data.value?.table;
+  return {
+    titleTemplate: firstTemplate([
+      column?.titleTemplate,
+      props.titleTemplate,
+      table?.rowLabelTemplate,
+    ]),
+    titleHeader: column?.titleHeader ?? props.titleHeader ?? table?.label ?? "",
+  };
 });
 
-const fetchedRows = computed(() => accumulatedRows.value);
-const fetchedCount = computed(() => accumulatedCount.value);
+const rowLink = computed(() => {
+  const { linkTo } = props;
+  const table = data.value?.table;
+  return linkTo && table ? (row: IRow) => linkTo(row, table) : undefined;
+});
+
+const resolvedDisplay = computed(() => resolveDisplay(fetchedColumns.value));
+
+const appendedRows = ref<IRow[]>([]);
+const appendedCount = ref<number>();
+
+watch(data, () => {
+  appendedRows.value = [];
+  appendedCount.value = undefined;
+});
+
+// Derived from data, not copied: the server renders after the fetch but runs no watchers.
+const fetchedRows = computed(() => [
+  ...(data.value?.rows ?? []),
+  ...appendedRows.value,
+]);
+const fetchedCount = computed(
+  () => appendedCount.value ?? data.value?.count ?? 0
+);
 
 const remaining = computed(() =>
   Math.max(fetchedCount.value - fetchedRows.value.length, 0)
@@ -136,23 +202,22 @@ const remaining = computed(() =>
 const hasMore = computed(() => remaining.value > 0);
 
 async function loadMore() {
-  const batchSize = layoutMeta.value.batchSize;
+  const batchSize = displayMeta.value.batchSize;
   if (batchSize === undefined) {
     return;
   }
   const requestId = ++latestRequestId;
   const offset = fetchedRows.value.length;
-  const response = await fetchTableData(props.schemaId, props.tableId, {
-    limit: batchSize,
-    offset,
-    filter: props.filter,
-    expandLevel: 1,
-  });
+  const table = data.value?.table;
+  if (!table) {
+    return;
+  }
+  const response = await fetchRows(table, batchSize, offset);
   if (requestId !== latestRequestId) {
     return;
   }
-  accumulatedRows.value = [...accumulatedRows.value, ...response.rows];
-  accumulatedCount.value = response.count;
+  appendedRows.value = [...appendedRows.value, ...response.rows];
+  appendedCount.value = response.count;
 }
 
 const totalPages = computed(() =>
@@ -179,50 +244,59 @@ function onPageUpdate(page: number) {
   </Message>
   <div v-else>
     <RecordsTable
-      v-if="resolvedDisplay.layout === 'TABLE'"
+      v-if="display === 'TABLE'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
+      :titleTemplate="title.titleTemplate"
+      :titleHeader="title.titleHeader"
       :columns="resolvedDisplay.detailColumns"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
     />
     <RecordsCards
-      v-else-if="resolvedDisplay.layout === 'CARDS'"
+      v-else-if="display === 'CARDS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
-      :subtitleTemplate="resolvedDisplay.subtitleTemplate"
+      :titleTemplate="title.titleTemplate"
+      :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
       :logoColumn="resolvedDisplay.logoColumn"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
     />
     <RecordsList
-      v-else-if="resolvedDisplay.layout === 'LIST'"
+      v-else-if="display === 'LIST'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
-      :subtitleTemplate="resolvedDisplay.subtitleTemplate"
+      :titleTemplate="title.titleTemplate"
+      :subtitleColumn="resolvedDisplay.subtitleColumn"
       :descriptionColumn="resolvedDisplay.descriptionColumn"
       :detailColumns="resolvedDisplay.detailColumns"
       :logoColumn="resolvedDisplay.logoColumn"
-      :linkTo="linkTo"
+      :linkTo="rowLink"
+      :rowClick="rowClick"
+      @valueClick="$emit('valueClick', $event)"
       :showEmpty="showEmpty"
     />
     <RecordsLinks
-      v-else-if="resolvedDisplay.layout === 'LINKS'"
+      v-else-if="display === 'LINKS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
-      :linkTo="linkTo"
+      :titleTemplate="title.titleTemplate"
+      :linkTo="rowLink"
+      :rowClick="rowClick"
       :navLabel="tableId"
     />
     <RecordsBullets
-      v-else-if="resolvedDisplay.layout === 'BULLETS'"
+      v-else-if="display === 'BULLETS'"
       :rows="fetchedRows"
-      :titleTemplate="resolvedDisplay.titleTemplate"
-      :linkTo="linkTo"
+      :titleTemplate="title.titleTemplate"
+      :linkTo="rowLink"
+      :rowClick="rowClick"
       :navLabel="tableId"
     />
 
     <Pagination
-      v-if="layoutMeta.paginated"
+      v-if="displayMeta.paginated && totalPages > 1"
       :currentPage="currentPage"
       :totalPages="totalPages"
       class="pt-5 pb-[30px]"
@@ -232,7 +306,10 @@ function onPageUpdate(page: number) {
       Load more ({{ remaining }})
     </Button>
 
-    <p v-if="layoutMeta.paginated" class="text-center text-pagination">
+    <p
+      v-if="displayMeta.paginated && totalPages > 1"
+      class="text-center text-pagination"
+    >
       {{ rangeText }} of {{ fetchedCount }}
     </p>
   </div>

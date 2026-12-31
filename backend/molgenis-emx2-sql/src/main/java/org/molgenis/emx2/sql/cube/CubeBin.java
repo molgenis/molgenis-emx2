@@ -3,7 +3,6 @@ package org.molgenis.emx2.sql.cube;
 import static org.jooq.impl.DSL.noCondition;
 import static org.jooq.impl.DSL.val;
 
-import java.time.DateTimeException;
 import javax.annotation.Nullable;
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -29,7 +28,7 @@ public record CubeBin(@Nullable Object lowerBound, @Nullable Object upperBound) 
         if (hasOneBound || (hasBothBounds && CubeGroupBreaks.isAscending(lower, upper))) {
           return new CubeBin(lower, upper);
         }
-      } catch (IllegalArgumentException | DateTimeException e) {
+      } catch (MolgenisException e) {
         throw createInvalidBinException(column, name);
       }
     }

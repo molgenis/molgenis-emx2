@@ -225,6 +225,53 @@ Text value that describes the column, or when columnName is empty, the table.
 ### form label
 
 Optional string value that defines a label to shown when the field is used within the context of a form.
+
+### display
+
+Optional. Says how a column shows when MOLGENIS displays a record. It does not change the
+edit form. The value is case-insensitive. The sheet export writes it in lowercase.
+
+A column takes one display value. The value is one of two kinds.
+
+**The part of a row.** These values apply when the rows of a table appear in a list, for
+example as cards on the page of another record.
+
+| display       | the column shows as                    |
+|---------------|----------------------------------------|
+| `title`       | the title of the row                   |
+| `subtitle`    | the line under the title               |
+| `description` | the description of the row             |
+| `logo`        | the logo or image of the row           |
+| `detail`      | a field in the detail of the row       |
+| `hidden`      | nothing, on the record page or in a list |
+
+When more than one column has the display `title`, the first by position is the title. A row
+whose `title` value is empty, or a row of a table with no `title` column, takes the reference
+label of the list it is in, or else its key. A column of many values, such as a `ref_array`, is
+not used as the title.
+
+When any column of a table has one of these values other than `hidden`, a row of that table in
+a list shows only those columns. A table that sets only `hidden` keeps the default columns, without
+the hidden ones. A table that sets only `title` loses the default description and detail
+columns, so set `description` and `detail` too.
+
+**The layout of a nested list.** These values apply to a `ref`, `ref_array`, `refback`,
+`select`, `radio`, `multiselect` or `checkbox` column. On the record page, the rows behind
+the column show in that layout. With `table`, `cards` or `list` they show in a block of their
+own, with the column label as its title. With `links` or `bullets` they show as the value of an
+ordinary field, under the heading the column is in. An `ontology` column takes none of them.
+
+| display   | layout                           |
+|-----------|----------------------------------|
+| `table`   | a table of the rows              |
+| `cards`   | a card for each row              |
+| `list`    | a list of the rows               |
+| `links`   | a link for each row              |
+| `bullets` | a bulleted list of the row names |
+
+An unknown value, a layout value on a column that is not a reference, or `title` on a `file`
+column is an error that names the table and the column.
+
 ## Cross-references
 
 You can define cross-references from one table to another by using the types listed in the [relationship types](#relationships) section. In postgresql, these cross-references translate, and array of foreign key with triggers protecting foreign key constraints respectively. When using cross-references, the name of the reference table (_refTable_) is required.
@@ -488,14 +535,14 @@ A [cube](dev_graphql.md#cube-count-rows-per-group) counts rows per group. Two se
 
 ### groupBreaks
 
-On a number, date, datetime or period column, 'groupBreaks' gives the values where a new group starts, so the cube groups by ranges. Without it, a cube makes one group per number, on the base table only, and one group per year for a date.
+On a number, date, datetime or period column, 'groupBreaks' gives the values where a new group starts, so the cube groups by ranges. Without it, a cube makes one group per number, on the base table only, and one group per year for a date. A query can also choose its own ranges, with [`breaks`](dev_graphql.md#bins-and-ontology-levels). With a role below **viewer**, each of those `breaks` must also be a break of 'groupBreaks'.
 
 - Breaks for a number: `18,65` gives the groups under 18, 18 to 65, and 65 and over.
 - Breaks for a date or datetime: `2000-01-01,2010-01-01`.
 - A period for a date or datetime: `5 years`.
-- Breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days. So 39 years, 11 months and 30 days is 39, 23 months is 1, and 7300 days is 0. A break with months or days gives an error. Without 'groupBreaks', a cube cannot group by a period.
+- Breaks for a period: `P0Y,P18Y,P65Y`. A period counts in the whole years of its years and months, without its days. So 39 years, 11 months and 30 days is 39, 23 months is 1, and 7300 days is 0. A break with months or days gives an error. Without 'groupBreaks', a cube groups by a period only when the query gives `breaks`.
 
-A cube never groups by the exact value. On an array of dates, each date falls in its own group, and a row counts once per group.
+With 'groupBreaks', a cube never groups by the exact value of the column, and the cube answers the range instead. On an array of dates, each date falls in its own group, and a row counts once per group.
 
 As with every column property, a save or an import that leaves out 'groupBreaks' clears it. When the breaks do not fit the type of the column, the save gives an error. In the API and the schema editor, 'groupBreaks' is a list: `["18", "65"]` or `["5 years"]`.
 

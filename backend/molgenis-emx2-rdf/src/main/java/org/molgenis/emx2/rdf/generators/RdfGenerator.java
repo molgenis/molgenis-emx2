@@ -45,6 +45,9 @@ public abstract class RdfGenerator {
 
   protected void processRows(
       final Consumer<Row> consumer, final Table table, @Nullable final PrimaryKey primaryKey) {
+    if (!canNameRows(table)) {
+      return;
+    }
     Query query = table.query();
 
     if (primaryKey != null) {
@@ -57,6 +60,14 @@ public abstract class RdfGenerator {
     }
 
     query.streamRows(consumer);
+  }
+
+  /** The address of a row is its key, which can hold a link that the user may not view. */
+  private static boolean canNameRows(Table table) {
+    Database database = table.getSchema().getDatabase();
+    return table.getMetadata().getPrimaryKeyColumns().stream()
+        .filter(Column::isReference)
+        .allMatch(link -> PermissionEvaluator.canViewLink(database, link));
   }
 
   protected Set<Table> ancestors(Table table) {

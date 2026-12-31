@@ -51,6 +51,7 @@ import org.molgenis.emx2.Column;
 import org.molgenis.emx2.MolgenisException;
 import org.molgenis.emx2.Order;
 import org.molgenis.emx2.Reference;
+import org.molgenis.emx2.TableMetadata;
 import org.molgenis.emx2.sql.SqlQuery;
 import org.molgenis.emx2.sql.SqlSchemaMetadata;
 import org.molgenis.emx2.sql.SqlTableMetadata;
@@ -158,13 +159,14 @@ final class CubeSqlBuilder {
   private List<CommonTableExpression<?>> createListTableCtes() {
     List<CommonTableExpression<?>> result = new ArrayList<>(createAncestorsCtes());
     result.addAll(filteredRows.ctes());
+    result.addAll(createPathDimensionCtes());
     result.addAll(createListTableCtes(CubeSqlSelectPart.GROUPS));
     return result;
   }
 
   private List<CommonTableExpression<?>> createAncestorsCtes() {
     List<CommonTableExpression<?>> result = new ArrayList<>();
-    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+    for (CubeSelectedTable table : base.withAllReadTables()) {
       if (table.level() != null) {
         result.add(table.level().createAncestorsCte());
       }
@@ -269,26 +271,155 @@ final class CubeSqlBuilder {
       rows = rows.leftJoin(table(level.ancestorsAlias())).on(level.sameTerm(term));
     }
     for (CubeSelectedTable linked : table.directLinkedTables()) {
-      if (!linked.hasDimensions() && !plan.isNeededForAggregates(linked, selectPart)) {
-        continue;
+      if (linked.hasDimensions() || plan.isNeededForAggregates(linked, selectPart)) {
+        rows = joinLinkedTable(rows, linked, selectPart);
       }
-      Table<?> linkedRows =
-          linked.isList() ? listTableRows(linked, selectPart) : joinedRows(linked, selectPart);
-      CubeSqlUnnestedArray array = linked.unnestedArray();
-      if (array != null) {
-        rows = rows.leftJoin(lateral(array.numberedElements())).on(array.isFirstPosition());
-      }
-      Condition isLinked = linked.isList() ? sameParent(linked) : refCondition(linked);
-      boolean isOnPathToSets = selectPart.isOneSet() && linked.isOnPathTo(linkSets.listTable());
-      boolean isInnerJoin = isOnPathToSets || (!linked.isList() && linked.isRequiredByItsParent());
-      rows = rows.join(linkedRows, isInnerJoin ? JOIN : LEFT_OUTER_JOIN).on(isLinked);
     }
     for (CubeSelected field : table.fields().values()) {
-      if (field instanceof CubeSelectedDimension dimension && dimension.elements() != null) {
-        rows = rows.leftJoin(lateral(dimension.elements())).on(trueCondition());
+      if (field instanceof CubeSelectedDimension dimension) {
+        rows = joinElements(rows, dimension);
+      } else if (field instanceof CubeSelectedPathDimension dimension) {
+        rows = joinPathDimension(rows, table, dimension, selectPart);
       }
     }
     return rows;
+  }
+
+  private Table<?> joinLinkedTable(
+      Table<?> rows, CubeSelectedTable linked, CubeSqlSelectPart selectPart) {
+    Table<?> linkedRows =
+        linked.isList() ? listTableRows(linked, selectPart) : joinedRows(linked, selectPart);
+    CubeSqlUnnestedArray array = linked.unnestedArray();
+    Table<?> parentRows =
+        array == null
+            ? rows
+            : rows.leftJoin(lateral(array.numberedElements())).on(array.isFirstPosition());
+    Condition isLinked =
+        linked.isList() ? sameRow(linked.alias(), linked.parent().rowKey()) : refCondition(linked);
+    boolean isOnPathToSets = selectPart.isOneSet() && linked.isOnPathTo(linkSets.listTable());
+    boolean isInnerJoin = isOnPathToSets || (!linked.isList() && linked.isRequiredByItsParent());
+    return parentRows.join(linkedRows, isInnerJoin ? JOIN : LEFT_OUTER_JOIN).on(isLinked);
+  }
+
+  private Table<?> joinPathDimension(
+      Table<?> rows,
+      CubeSelectedTable table,
+      CubeSelectedPathDimension dimension,
+      CubeSqlSelectPart selectPart) {
+    if (dimension.pairs() != null) {
+      return rows.leftJoin(table(dimension.pairs())).on(sameRow(dimension.pairs(), table.rowKey()));
+    }
+    CubeSelectedTable first = dimension.paths().getFirst().firstTable();
+    return first == null ? rows : joinLinkedTable(rows, first, selectPart);
+  }
+
+  private static Table<?> joinElements(Table<?> rows, CubeSelectedDimension dimension) {
+    return dimension.elements() == null
+        ? rows
+        : rows.leftJoin(lateral(dimension.elements())).on(trueCondition());
+  }
+
+  private List<CommonTableExpression<?>> createPathDimensionCtes() {
+    List<CommonTableExpression<?>> result = new ArrayList<>();
+    for (CubeSelectedTable table : base.withAllLinkedTables()) {
+      for (CubeSelectedPathDimension dimension : table.pathDimensions()) {
+        if (dimension.pairs() == null) {
+          continue;
+        }
+        for (CubeSelectedPath path : dimension.paths()) {
+          // the last list first, because the one before it reads it
+          for (CubeSelectedTable list : path.tables().reversed()) {
+            if (list.isList() && list != path.firstTable()) {
+              result.add(list.alias().as(createListTableSelect(list, CubeSqlSelectPart.GROUPS)));
+            }
+          }
+        }
+        result.add(dimension.pairs().as(createPairsSelect(table, dimension)));
+      }
+    }
+    return result;
+  }
+
+  /** Each row of the table with each value that any path reaches, or that every path reaches. */
+  private Select<Record> createPairsSelect(
+      CubeSelectedTable table, CubeSelectedPathDimension dimension) {
+    if (dimension.namedGroups() != null && dimension.namedGroups().collectsOtherValues()) {
+      return createPairsWithOtherSelect(table, dimension);
+    }
+    if (dimension.paths().size() == 1) {
+      SelectQuery<Record> pairs = createPathSelect(table, dimension, dimension.paths().getFirst());
+      pairs.addGroupBy(positionsOf(List.of(pairs.fields())));
+      return pairs;
+    }
+    return createMergedPathsSelect(table, dimension);
+  }
+
+  /** Collects the other values last, so that with every path a row still needs a shared value. */
+  private Select<Record> createPairsWithOtherSelect(
+      CubeSelectedTable table, CubeSelectedPathDimension dimension) {
+    Table<?> values = createMergedPathsSelect(table, dimension).asTable(countedRows);
+    List<Field<?>> fields = new ArrayList<>(qualifiedFields(countedRows, table.rowKey()));
+    Name alias = dimension.columns().getFirst().alias();
+    Field<Integer> number = field(name(countedRows, alias), Integer.class);
+    fields.add(coalesce(number, dimension.namedGroups().numberOfOther()).as(alias));
+    return select(fields).from(values).groupBy(positionsOf(fields));
+  }
+
+  private Select<Record> createMergedPathsSelect(
+      CubeSelectedTable table, CubeSelectedPathDimension dimension) {
+    Select<Record> result = null;
+    for (CubeSelectedPath path : dimension.paths()) {
+      Select<Record> pairs = createPathSelect(table, dimension, path);
+      if (result == null) {
+        result = pairs;
+      } else {
+        result = dimension.needsEveryPath() ? result.intersect(pairs) : result.union(pairs);
+      }
+    }
+    return result;
+  }
+
+  private SelectQuery<Record> createPathSelect(
+      CubeSelectedTable table, CubeSelectedPathDimension dimension, CubeSelectedPath path) {
+    CubeSelectedTable first = path.firstTable();
+    boolean startsAtList = first != null && first.isList();
+    List<Field<?>> fields = new ArrayList<>();
+    Table<?> rows;
+    if (startsAtList) {
+      rows = rowsOfList(first, CubeSqlSelectPart.GROUPS);
+      fields.addAll(parentKeyFields(first));
+    } else {
+      rows =
+          first == null
+              ? joinElements(filteredRows.tableToRead(table), path.ownDimension())
+              : joinLinkedTable(filteredRows.tableToRead(table), first, CubeSqlSelectPart.GROUPS);
+      fields.addAll(aliasedFields(table, table.rowKey()));
+    }
+    List<Field<?>> values = new ArrayList<>();
+    for (CubeColumn value : path.values()) {
+      values.add(fieldSeenFrom(startsAtList ? first : table, value));
+    }
+    fields.addAll(createGroupFields(dimension, values));
+    return select(fields).from(rows).where(values.getFirst().isNotNull()).getQuery();
+  }
+
+  private static List<Field<?>> createGroupFields(
+      CubeSelectedPathDimension dimension, List<Field<?>> value) {
+    List<Field<?>> fields = new ArrayList<>();
+    if (dimension.namedGroups() == null) {
+      fields.addAll(value);
+    } else {
+      fields.add(dimension.namedGroups().numberOf(value));
+      fields.addAll(dimension.namedGroups().partsOutsideGroups(value));
+    }
+    List<Field<?>> result = new ArrayList<>();
+    for (int i = 0; i < fields.size(); i++) {
+      List<CubeColumn> columns = dimension.columns();
+      // the values under other have no column in the pairs
+      Name alias = i < columns.size() ? columns.get(i).alias() : name("value " + i);
+      result.add(fields.get(i).as(alias));
+    }
+    return result;
   }
 
   private Table<?> baseRowsOfOneSet() {
@@ -329,10 +460,6 @@ final class CubeSqlBuilder {
     if (selectPart.aggregated() != null) {
       columns.addAll(selectPart.aggregated().aggregateColumns());
     }
-    Table<?> rows = joinedRows(list, selectPart);
-    if (list.parentLinkColumn().isRefArray()) {
-      rows = arrayElements(list).join(rows).on(elementCondition(list));
-    }
     List<Field<?>> fields = new ArrayList<>(parentKeyFields(list));
     fields.addAll(aliasedFields(list, columns));
     List<CubeSqlPartialAggregate> partials =
@@ -343,7 +470,14 @@ final class CubeSqlBuilder {
       fields.addAll(
           listBelow == null ? partial.fromRows() : partial.fromListBelow(listBelow.alias()));
     }
-    return select(fields).from(rows).groupBy(positions);
+    return select(fields).from(rowsOfList(list, selectPart)).groupBy(positions);
+  }
+
+  private Table<?> rowsOfList(CubeSelectedTable list, CubeSqlSelectPart selectPart) {
+    Table<?> rows = joinedRows(list, selectPart);
+    return list.parentLinkColumn().isRefArray()
+        ? arrayElements(list).join(rows).on(elementCondition(list))
+        : rows;
   }
 
   /** For "group by", because "select distinct" can be very slow with parallel workers. */
@@ -396,11 +530,9 @@ final class CubeSqlBuilder {
             .toList());
   }
 
-  private static Condition sameParent(CubeSelectedTable list) {
+  private static Condition sameRow(Name cte, List<CubeColumn> rowKey) {
     return and(
-        list.parent().rowKey().stream()
-            .map(key -> field(name(list.alias(), key.alias())).eq(key.sourceField()))
-            .toList());
+        rowKey.stream().map(key -> field(name(cte, key.alias())).eq(key.sourceField())).toList());
   }
 
   private static Condition refCondition(CubeSelectedTable linked) {
@@ -443,16 +575,28 @@ final class CubeSqlBuilder {
     Table<?> result = groupRows;
     for (CubeSelectedTable labelled : base.withAllLinkedTables()) {
       if (!labelled.labelKey().isEmpty()) {
-        List<Condition> sameKey = new ArrayList<>();
-        for (int i = 0; i < labelled.labelKey().size(); i++) {
-          Field<Object> key = labelled.rowKey().get(i).sourceField();
-          sameKey.add(key.eq(field(name(groups, labelled.labelKey().get(i).alias()))));
+        result = joinLabels(result, labelled.metadata(), labelled.alias(), labelled.labelKey());
+      }
+      for (CubeSelectedPathDimension dimension : labelled.pathDimensions()) {
+        CubeSelectedPathDimension.Label label = dimension.label();
+        if (label != null) {
+          result = joinLabels(result, label.metadata(), label.table(), dimension.valueColumns());
         }
-        Table<?> labels = tableWithInheritanceJoin(labelled.metadata()).as(labelled.alias());
-        result = result.leftJoin(labels).on(and(sameKey));
       }
     }
     return result;
+  }
+
+  private Table<?> joinLabels(
+      Table<?> groupRows, TableMetadata labelled, Name alias, List<CubeColumn> keyOfGroup) {
+    List<Field<?>> keys = labelled.getPrimaryKeyFields();
+    List<Condition> sameKey = new ArrayList<>();
+    for (int i = 0; i < keys.size(); i++) {
+      Field<Object> key = field(alias.append(keys.get(i).getName()));
+      sameKey.add(key.eq(field(name(groups, keyOfGroup.get(i).alias()))));
+    }
+    Table<?> labels = tableWithInheritanceJoin(labelled).as(alias);
+    return groupRows.leftJoin(labels).on(and(sameKey));
   }
 
   private List<Field<?>> resultFields() {
@@ -478,6 +622,10 @@ final class CubeSqlBuilder {
         if (selected instanceof CubeSelectedLabel label) {
           result.add(
               function("to_jsonb", JSONB, label.column().sourceField()).as(label.column().alias()));
+        } else if (selected instanceof CubeSelectedPathDimension dimension
+            && dimension.label() != null) {
+          CubeSelectedPathDimension.Label label = dimension.label();
+          result.add(field(label.table().append(label.column())).as(label.alias()));
         }
       }
     }
