@@ -350,6 +350,11 @@ public class SqlTableMetadata extends TableMetadata {
     }
     saveColumnMetadata(tm.getJooq(), newColumn);
 
+    updateSearchIndexTriggerFunction(tm.getJooq(), tm, tableName);
+    if (oldColumn.isReference() != newColumn.isReference()) {
+      rewriteSearchText(tm.getJooq(), tm);
+    }
+
     return tm;
   }
 

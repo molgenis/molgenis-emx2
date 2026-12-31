@@ -710,7 +710,13 @@ A simple query combining a row selection and `_agg`:
 }
 ```
 
-Query including search
+Query including search. A search finds a row when the text is in one of these places:
+
+* a column of the table itself, or of a table that it inherits from
+* the key of a row that a ref or ref_array points to
+* any column of an ontology term that the row points to
+
+A search does not look at files, at a refback, or at a link that your role hides.
 
 ```graphql
 {
