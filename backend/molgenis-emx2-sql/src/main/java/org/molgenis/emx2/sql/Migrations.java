@@ -6,6 +6,8 @@ import static org.molgenis.emx2.Constants.MG_TABLECLASS;
 import static org.molgenis.emx2.sql.MetadataUtils.*;
 import static org.molgenis.emx2.sql.SqlDatabase.MAX_EXECUTION_TIME_IN_SECONDS;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.MG_TABLECLASS_UPDATE;
+import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.isInSearchText;
+import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.rewriteSearchText;
 import static org.molgenis.emx2.sql.SqlTableMetadataExecutor.updateSearchIndexTriggerFunction;
 
 import java.io.IOException;
@@ -22,7 +24,7 @@ import org.slf4j.LoggerFactory;
 
 public final class Migrations {
   // version the current software needs to work
-  private static final int SOFTWARE_DATABASE_VERSION = 42;
+  private static final int SOFTWARE_DATABASE_VERSION = 43;
   public static final int MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS = 180;
   private static Logger logger = LoggerFactory.getLogger(Migrations.class);
 
@@ -31,6 +33,7 @@ public final class Migrations {
   }
 
   public static synchronized void initOrMigrate(SqlDatabase db) {
+    boolean linksInSearchText = getVersion(db.getJooq()) < 42;
     db.tx(
         // transaction ensures migration succeeds completely or is rolled back completely
         tdb -> {
@@ -258,16 +261,35 @@ public final class Migrations {
             executeMigrationFile(tdb, "migration40.sql", "add column_metadata.display");
           }
 
-          if (version < 42) {
+          if (version < 43) {
             executeMigrationFile(
                 tdb,
-                "migration41.sql",
+                "migration42.sql",
                 "add table_metadata.table_indexes and column_metadata.groupBreaks for grouped counts, and let PostgreSQL run the ontology functions once per query");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION
-          updateDatabaseVersion((SqlDatabase) tdb, SOFTWARE_DATABASE_VERSION);
+          updateDatabaseVersion(
+              (SqlDatabase) tdb, linksInSearchText ? 41 : SOFTWARE_DATABASE_VERSION);
         });
+
+    // one transaction for all tables can need more locks than PostgreSQL has
+    if (linksInSearchText) {
+      for (String schemaName : db.getSchemaNames()) {
+        db.tx(tdb -> migration42takeLinksOutOfSearchText((SqlDatabase) tdb, schemaName));
+      }
+      updateDatabaseVersion(db, SOFTWARE_DATABASE_VERSION);
+    }
+  }
+
+  private static void migration42takeLinksOutOfSearchText(SqlDatabase db, String schemaName) {
+    for (TableMetadata table : db.getSchema(schemaName).getMetadata().getTables()) {
+      if (table.getStoredColumns().stream()
+          .anyMatch(column -> column.isReference() && !isInSearchText(column))) {
+        updateSearchIndexTriggerFunction(db.getJooq(), table, table.getTableName());
+        rewriteSearchText(db.getJooq(), table);
+      }
+    }
   }
 
   private static void executeMigration7(SqlDatabase tdb, String message) {
