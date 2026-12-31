@@ -1,6 +1,7 @@
 package org.molgenis.emx2.rdf.generators;
 
 import java.lang.reflect.InvocationTargetException;
+import org.molgenis.emx2.rdf.config.RdfConfig;
 import org.molgenis.emx2.rdf.writers.RdfWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,11 +18,11 @@ public enum RdfApiGeneratorFactory {
     this.rdfGenerator = rdfGenerator;
   }
 
-  public RdfApiGenerator create(RdfWriter writer, String baseUrl) {
+  public RdfApiGenerator create(RdfConfig config, RdfWriter writer, String baseUrl) {
     try {
       return rdfGenerator
-          .getConstructor(RdfWriter.class, String.class)
-          .newInstance(writer, baseUrl);
+          .getConstructor(RdfConfig.class, RdfWriter.class, String.class)
+          .newInstance(config, writer, baseUrl);
     } catch (InstantiationException
         | IllegalAccessException
         | InvocationTargetException

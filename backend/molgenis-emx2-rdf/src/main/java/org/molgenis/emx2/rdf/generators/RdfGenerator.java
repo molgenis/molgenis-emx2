@@ -22,15 +22,18 @@ import org.molgenis.emx2.rdf.BasicIRI;
 import org.molgenis.emx2.rdf.ColumnTypeRdfMapper;
 import org.molgenis.emx2.rdf.PrimaryKey;
 import org.molgenis.emx2.rdf.RdfMapData;
+import org.molgenis.emx2.rdf.config.RdfConfig;
+import org.molgenis.emx2.rdf.mappers.OntologyIriMapper;
 import org.molgenis.emx2.rdf.writers.RdfWriter;
 
 /** A superclass for any class that contains logic of representing data in RDF. */
 public abstract class RdfGenerator {
-
+  private final RdfConfig config;
   private final RdfWriter writer;
   private final String baseURL;
 
-  public RdfGenerator(RdfWriter writer, String baseURL) {
+  public RdfGenerator(RdfConfig config, RdfWriter writer, String baseURL) {
+    this.config = Objects.requireNonNull(config);
     this.writer = writer;
     this.baseURL = formatBaseURL(baseURL);
   }
@@ -41,6 +44,10 @@ public abstract class RdfGenerator {
 
   protected String getBaseURL() {
     return baseURL;
+  }
+
+  protected RdfMapData createRdfMapData(Collection<Table> tables) {
+    return new RdfMapData(config, baseURL, new OntologyIriMapper(tables));
   }
 
   protected void processRows(
