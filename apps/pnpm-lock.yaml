@@ -640,6 +640,9 @@ importers:
       '@vue/test-utils':
         specifier: 2.4.6
         version: 2.4.6
+      cross-env:
+        specifier: 7.0.3
+        version: 7.0.3
       floating-vue:
         specifier: 5.2.2
         version: 5.2.2(@nuxt/kit@3.21.11(magicast@0.5.5))(vue@3.5.22(typescript@5.9.2))

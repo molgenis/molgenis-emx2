@@ -18,8 +18,8 @@ describe("Shop", () => {
     }));
 
     expect(tabs).toEqual([
-      { label: "Catalogue", href: "/shop/catalogue", current: undefined },
-      { label: "Selection (0)", href: "/shop/selection", current: "page" },
+      { label: "Catalogue", href: "#/shop/catalogue", current: undefined },
+      { label: "Selection (0)", href: "#/shop/selection", current: "page" },
     ]);
   });
 

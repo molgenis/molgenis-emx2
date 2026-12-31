@@ -3,6 +3,11 @@ import { defineNuxtConfig } from "nuxt/config";
 export default defineNuxtConfig({
   extends: ["../tailwind-components"],
   ssr: false,
+  router: {
+    options: {
+      hashMode: true,
+    },
+  },
   devtools: { enabled: true },
   runtimeConfig: {
     public: {
