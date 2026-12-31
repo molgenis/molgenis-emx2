@@ -60,12 +60,12 @@ class TestDownloadColumns {
   void withoutViewerOnTheLinkedTable_theLinkIsLeftOut() {
     List<String> names = List.of("weight", "category", "owner.firstName", "owner.lastName");
     Table asAdmin = database.getSchema(SCHEMA_NAME).getTable("Pet");
-    assertEquals(names, DownloadColumns.withoutHiddenLinks(asAdmin, names));
+    assertEquals(names, DownloadColumns.headerWithoutHiddenLinks(asAdmin, names));
     try {
       database.setActiveUser(READER);
       Table asReader = database.getSchema(SCHEMA_NAME).getTable("Pet");
       assertEquals(
-          List.of("weight", "category"), DownloadColumns.withoutHiddenLinks(asReader, names));
+          List.of("weight", "category"), DownloadColumns.headerWithoutHiddenLinks(asReader, names));
     } finally {
       database.becomeAdmin();
     }
