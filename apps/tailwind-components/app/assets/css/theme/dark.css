@@ -60,6 +60,9 @@
   --background-color-hover: var(--color-gray-900);
   --background-color-search-filter-group-toggle: var(--color-gray-900);
   --background-color-input: var(--color-gray-600);
+  --background-color-tab: var(--color-gray-600);
+  --background-color-tab-hover: var(--color-green-900);
+  --background-color-tab-active: var(--color-green-900);
   --background-color-table: var(--color-gray-700);
   --background-color-ref-dropdown-toolbar: var(--color-gray-900);
   --background-color-code-output: var(--color-gray-600);
@@ -75,6 +78,7 @@
   --text-color-button-secondary: var(--color-green-500);
   --text-color-button-secondary-hover: var(--color-green-200);
   --text-color-button-outline: var(--color-green-500);
+  --text-color-tab: var(--text-color-button-outline);
   --text-color-button-outline-hover: var(--color-green-200);
   --text-color-button-text: var(--color-green-500);
   --text-color-button-inline: var(--text-color-button-outline);

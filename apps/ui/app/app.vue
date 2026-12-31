@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { useHead } from "#app";
+
 useHead({
   htmlAttrs: {
     lang: "en-GB",

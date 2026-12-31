@@ -97,7 +97,15 @@ export type ButtonType =
   | "text"
   | "outline"
   | "filterWell"
+  | "tab"
   | "inline";
+
+export interface TabItem {
+  id: string;
+  label: string;
+  /** Makes the tab a link to this page. */
+  to?: string;
+}
 
 export type ButtonSize = "tiny" | "small" | "medium" | "large";
 

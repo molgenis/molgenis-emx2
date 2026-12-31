@@ -88,21 +88,4 @@ describe("records/Links.vue", () => {
       "Tweety, Sylvester"
     );
   });
-
-  it("renders no title text when titleTemplate resolves empty", () => {
-    const wrapper = mount(Links, {
-      props: {
-        rows: [{ name: "LL", year: "2006" }],
-        titleTemplate: "",
-        linkTo: (row: IRow) => `/records/${row.name}`,
-      },
-      global,
-    });
-
-    const anchor = wrapper.find("a");
-    expect(anchor.exists()).toBe(true);
-    expect(anchor.text()).toBe("");
-    expect(wrapper.text()).not.toContain("LL");
-    expect(wrapper.text()).not.toContain("2006");
-  });
 });

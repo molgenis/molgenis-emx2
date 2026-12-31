@@ -18,6 +18,8 @@ import { getSettingKeyError, saveSetting } from "../util/settingsUtils";
 const props = defineProps<{
   mode: SettingModalMode;
   existingKeys: string[];
+  /** leave out for a system setting */
+  schemaId?: string;
   /** the setting to view or edit, leave out to create a new setting */
   setting?: SettingsRow;
 }>();
@@ -84,7 +86,10 @@ async function save() {
   saving.value = true;
   errorMessage.value = "";
   try {
-    await saveSetting({ key: keyToSave.value, value: settingValue.value });
+    await saveSetting(
+      { key: keyToSave.value, value: settingValue.value },
+      props.schemaId
+    );
     visible.value = false;
     emit("saved");
   } catch (error) {

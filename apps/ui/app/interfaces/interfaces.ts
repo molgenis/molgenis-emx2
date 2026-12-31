@@ -69,3 +69,11 @@ export interface CreatedDatabase {
 export type SettingsRow = ISetting & TableRow;
 
 export type SettingModalMode = "create" | "edit" | "view";
+
+export interface MemberRole {
+  email: string;
+  role: string;
+}
+
+/** One role of a user in a schema. A user has at most one system and one custom role per schema. */
+export type MemberRow = MemberRole & TableRow;

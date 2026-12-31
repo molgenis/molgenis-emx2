@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { assertString } from "../../../../tailwind-components/app/utils/typeUtils";
 import { useFetch } from "#app";
-import { definePageMeta } from "#imports";
 import { computed, ref, toRaw } from "vue";
 import { useRoute } from "vue-router";
 import ContentBlock from "../../../../tailwind-components/app/components/content/ContentBlock.vue";
@@ -15,13 +14,16 @@ import SideModal from "../../../../tailwind-components/app/components/SideModal.
 import ContentBlockModal from "../../../../tailwind-components/app/components/content/ContentBlockModal.vue";
 import CardList from "../../../../tailwind-components/app/components/CardList.vue";
 import CardListItem from "../../../../tailwind-components/app/components/CardListItem.vue";
+import { useSession } from "../../../../tailwind-components/app/composables/useSession";
+import { usePageAccess } from "../../composables/usePageAccess";
 
-definePageMeta({
-  middleware: "admin-only",
-});
 const route = useRoute();
 const schema = route.params.schema;
 assertString(schema, "schema route parameter");
+
+const { isAdmin } = await useSession();
+usePageAccess(isAdmin);
+
 interface Trigger {
   name: string;
   cssSelector: string;
