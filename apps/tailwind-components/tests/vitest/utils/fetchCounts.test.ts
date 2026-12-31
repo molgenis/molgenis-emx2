@@ -1294,6 +1294,32 @@ describe("fetchCounts - the query of a grouped count", () => {
     log.mockRestore();
   });
 
+  it.each(["UUID", "JSON", "INT", "DATE", "FILE", "STRING_ARRAY"] as const)(
+    "shows the name of a linked row when its label names a column of type %s",
+    async (columnType) => {
+      refTableHas("Pet", key("name"), { id: "extra", columnType });
+      const fetcher = makeFetcher(
+        [{ _count: 2, pet: { name: "spike" } }],
+        "Order"
+      );
+
+      const result = await fetchCounts(
+        "s",
+        "Order",
+        "pet",
+        "REF",
+        {},
+        fetcher,
+        "Pet",
+        null,
+        "${name} ${extra}"
+      );
+
+      expect(fetcher.mock.calls[0][1]).toContain("pet { name }");
+      expect(result.options.map((option) => option.name)).toEqual(["spike"]);
+    }
+  );
+
   it("selects the key of a link that is part of the key", async () => {
     vi.mocked(fetchMetadata).mockResolvedValue({
       tables: [

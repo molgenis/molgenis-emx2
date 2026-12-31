@@ -28,6 +28,7 @@ export interface FetchCountsResult {
 
 interface KeyFieldExpansion {
   fields: string;
+  label?: string | null;
   tableId: string;
   schemaId: string;
 }
@@ -80,7 +81,6 @@ export async function fetchCounts(
     columnType === "MULTISELECT"
   ) {
     let keyExpansion: KeyFieldExpansion | undefined;
-    let optionLabel = refLabel;
     if (refTableId) {
       const keySchemaId = refSchemaId ?? schemaId;
       const { fields, isLabelRefused } = await selectOptionFields(
@@ -89,9 +89,14 @@ export async function fetchCounts(
         refLabel
       );
       // An empty template falls back to name or key, without an error in the console.
-      if (isLabelRefused) optionLabel = "";
+      const label = isLabelRefused ? "" : refLabel;
       if (fields) {
-        keyExpansion = { fields, tableId: refTableId, schemaId: keySchemaId };
+        keyExpansion = {
+          fields,
+          label,
+          tableId: refTableId,
+          schemaId: keySchemaId,
+        };
       }
     }
     const { options, saturated } = await fetchFlatGroupBy(
@@ -100,8 +105,7 @@ export async function fetchCounts(
       columnId,
       crossFilter,
       fetcher,
-      keyExpansion,
-      optionLabel
+      keyExpansion
     );
     return { options, saturated };
   }
@@ -109,21 +113,19 @@ export async function fetchCounts(
   return { options: [], saturated: false };
 }
 
-// `_groupBy` refuses a number or a date of a linked row, and a list splits its groups.
-const NOT_A_LABEL_OF_A_LINKED_ROW = [
-  "INT",
-  "LONG",
-  "DECIMAL",
-  "NON_NEGATIVE_INT",
-  "DATE",
-  "DATETIME",
-  "PERIOD",
-  "FILE",
-  "HEADING",
-  "SECTION",
-  "REFBACK",
-  "MULTISELECT",
-  "CHECKBOX",
+// GroupByFieldType.java decides what `_groupBy` gives of a linked row, and a list splits its groups.
+const LABEL_TYPES_OF_A_LINKED_ROW = [
+  "STRING",
+  "TEXT",
+  "ENUM",
+  "BOOL",
+  "AUTO_ID",
+  "EMAIL",
+  "HYPERLINK",
+  "REF",
+  "SELECT",
+  "RADIO",
+  "ONTOLOGY",
 ];
 
 async function selectOptionFields(
@@ -139,8 +141,7 @@ async function selectOptionFields(
   const isNamedByLabel = (column: IColumn) =>
     new RegExp(`\\b${column.id}\\b`).test(labelExpressions);
   const isSelectable = (column: IColumn) =>
-    !column.columnType.endsWith("_ARRAY") &&
-    !NOT_A_LABEL_OF_A_LINKED_ROW.includes(column.columnType) &&
+    LABEL_TYPES_OF_A_LINKED_ROW.includes(column.columnType) &&
     (isTopLevel || !column.refTableId);
 
   const fields = await Promise.all(
@@ -170,6 +171,7 @@ async function selectOptionFields(
 }
 
 const GROUP_BY_SATURATION_THRESHOLD = 500;
+const LABEL_ORDER = new Intl.Collator(undefined, { numeric: true });
 
 // === STRATEGIES ===
 
@@ -215,8 +217,7 @@ async function fetchFlatGroupBy(
   columnId: string,
   crossFilter: IGraphQLFilter,
   fetcher: (schemaId: string, query: string, variables: any) => Promise<any>,
-  keyFieldExpansion?: KeyFieldExpansion,
-  refLabel?: string | null
+  keyFieldExpansion?: KeyFieldExpansion
 ): Promise<FetchCountsResult> {
   const filterArg = buildFilterArg(crossFilter);
   const segments = columnId.split(".");
@@ -259,8 +260,8 @@ async function fetchFlatGroupBy(
           keyFieldExpansion.schemaId
         );
         const name =
-          typeof refLabel === "string"
-            ? columnValueToString(val as any, refLabel) ?? ""
+          typeof keyFieldExpansion.label === "string"
+            ? columnValueToString(val as any, keyFieldExpansion.label) ?? ""
             : entries.length === 1
             ? String(entries[0]![1])
             : entries.map(([, v]) => String(v)).join(", ");
@@ -272,9 +273,7 @@ async function fetchFlatGroupBy(
   );
   const options = mappedOptions
     .filter((option): option is CountedOption => option !== null)
-    .sort((left, right) =>
-      left.name.localeCompare(right.name, undefined, { numeric: true })
-    );
+    .sort((left, right) => LABEL_ORDER.compare(left.name, right.name));
   return { options, saturated };
 }
 
