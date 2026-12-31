@@ -1,0 +1,4 @@
+name,parent,profiles
+keep,,
+dropped,,"-ProfileA,-ProfileC"
+child,dropped,

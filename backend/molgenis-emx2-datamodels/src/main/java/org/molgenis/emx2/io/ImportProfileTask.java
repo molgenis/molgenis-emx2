@@ -6,12 +6,16 @@ import org.molgenis.emx2.*;
 import org.molgenis.emx2.datamodels.profiles.CreateSchemas;
 import org.molgenis.emx2.datamodels.profiles.Profiles;
 import org.molgenis.emx2.datamodels.profiles.SchemaFromProfile;
+import org.molgenis.emx2.io.emx2.Emx2;
+import org.molgenis.emx2.io.tablestore.InMemoryTableStore;
 import org.molgenis.emx2.io.tablestore.TableStore;
 import org.molgenis.emx2.io.tablestore.TableStoreForCsvFilesClasspath;
 import org.molgenis.emx2.tasks.Task;
 
 public class ImportProfileTask extends Task {
 
+  private static final String CATALOGUE_ONTOLOGIES = "CatalogueOntologies";
+  private static final String REF_SCHEMA = "refSchema";
   private static final String ONTOLOGY_LOCATION = "/_ontologies";
   private static final String ONTOLOGY_SEMANTICS_LOCATION = ONTOLOGY_LOCATION + "/_semantics.csv";
 
@@ -112,7 +116,7 @@ public class ImportProfileTask extends Task {
     // create the schema using the selected profile tags within the big model
     SchemaMetadata schemaMetadata;
     try {
-      schemaMetadata = schemaFromProfile.create();
+      schemaMetadata = Emx2.fromRowList(pointToOntologySchema(schemaFromProfile.createRows(true)));
     } catch (Exception e) {
       throw new MolgenisException("Failed to create schema from profile: " + e.getMessage(), e);
     }
@@ -135,7 +139,8 @@ public class ImportProfileTask extends Task {
 
     if (profiles.getAdditionalFixedSchemaModel() != null) {
       String fixedModelPath = profiles.getAdditionalFixedSchemaModel();
-      TableStore fixedModelStore = new TableStoreForCsvFilesClasspath(fixedModelPath);
+      TableStore fixedModelStore =
+          pointToOntologySchema(new TableStoreForCsvFilesClasspath(fixedModelPath));
       Task importSchemaTask = new ImportSchemaTask(fixedModelStore, ontologySchema, false);
       importSchemaTask.setDescription("Import additional EMX into the ontology schema");
       parentTask.addSubTask(importSchemaTask);
@@ -175,7 +180,11 @@ public class ImportProfileTask extends Task {
     TableStore store = new TableStoreForCsvFilesClasspath(ONTOLOGY_LOCATION);
     Task ontologyTask =
         new ImportOntologiesTask(
-            ontologySchema, store, ONTOLOGY_LOCATION, ONTOLOGY_SEMANTICS_LOCATION);
+            ontologySchema,
+            store,
+            ONTOLOGY_LOCATION,
+            ONTOLOGY_SEMANTICS_LOCATION,
+            profiles.getProfileTagsList());
     parentTask.addSubTask(ontologyTask);
     ontologyTask.run();
   }
@@ -218,6 +227,36 @@ public class ImportProfileTask extends Task {
     String[] tablesToUpdateArr = new String[tablesToUpdate.size()];
     tablesToUpdate.toArray(tablesToUpdateArr);
     return tablesToUpdateArr;
+  }
+
+  private boolean hasOwnOntologySchema() {
+    String name = profiles.getOntologiesToFixedSchema();
+    return name != null && !CATALOGUE_ONTOLOGIES.equals(name);
+  }
+
+  private List<Row> pointToOntologySchema(List<Row> modelRows) {
+    if (hasOwnOntologySchema()) {
+      for (Row row : modelRows) {
+        if (CATALOGUE_ONTOLOGIES.equals(row.getString(REF_SCHEMA))) {
+          row.setString(REF_SCHEMA, profiles.getOntologiesToFixedSchema());
+        }
+      }
+    }
+    return modelRows;
+  }
+
+  private TableStore pointToOntologySchema(TableStore modelStore) {
+    if (!hasOwnOntologySchema() || !modelStore.containsTable(Emx2.MOLGENIS_TABLE)) {
+      return modelStore;
+    }
+    List<Row> rows = new ArrayList<>();
+    modelStore.readTable(Emx2.MOLGENIS_TABLE).forEach(rows::add);
+    TableStore copy = new InMemoryTableStore();
+    copy.writeTable(
+        Emx2.MOLGENIS_TABLE,
+        rows.isEmpty() ? List.of() : List.copyOf(rows.get(0).getColumnNames()),
+        pointToOntologySchema(rows));
+    return copy;
   }
 
   private Schema createSchema(String schema, Database db) {
