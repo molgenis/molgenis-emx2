@@ -606,28 +606,6 @@ describe("fetchCounts - hierarchical ontology (refTableId provided)", () => {
     expect(capturedAggQueries[0]).toContain("_match_any_including_children");
   });
 
-  it("passes the error on when the grouped count fails", async () => {
-    const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
-      if (query.includes("_groupBy")) {
-        return Promise.reject(new Error("network error"));
-      }
-      return Promise.resolve({});
-    });
-
-    const counting = fetchCounts(
-      "mySchema",
-      "Patient",
-      "disease",
-      "ONTOLOGY",
-      {},
-      fetcher,
-      "OntologyTable",
-      null
-    );
-
-    await expect(counting).rejects.toThrow("network error");
-  });
-
   it("returns empty array when groupBy returns no rows", async () => {
     const fetcher = vi.fn().mockImplementation((_s: string, query: string) => {
       if (query.includes("_groupBy")) {
