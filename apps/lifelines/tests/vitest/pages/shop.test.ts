@@ -1,5 +1,7 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
+import { useSelection } from "../../../app/composables/useSelection";
 import Shop from "../../../app/pages/shop.vue";
 
 describe("Shop", () => {
@@ -17,7 +19,19 @@ describe("Shop", () => {
 
     expect(tabs).toEqual([
       { label: "Catalogue", href: "/shop/catalogue", current: undefined },
-      { label: "Selection", href: "/shop/selection", current: "page" },
+      { label: "Selection (0)", href: "/shop/selection", current: "page" },
     ]);
+  });
+
+  it("shows the number of selected variables, not of selected cells", async () => {
+    const wrapper = await mountSuspended(Shop, {
+      route: "/shop/catalogue",
+      global: { stubs: { NuxtPage: true } },
+    });
+
+    useSelection().value = { 7: [1, 2], 8: [1] };
+    await nextTick();
+
+    expect(wrapper.findAll("nav a")[1]?.text()).toBe("Selection (2)");
   });
 });

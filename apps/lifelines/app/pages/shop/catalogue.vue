@@ -16,6 +16,7 @@ import ParticipantFilterForm from "../../components/ParticipantFilterForm.vue";
 import SectionList from "../../components/SectionList.vue";
 import VariableGrid from "../../components/VariableGrid.vue";
 import VariableSearch from "../../components/VariableSearch.vue";
+import { useSelection } from "../../composables/useSelection";
 import { groupBySection } from "../../utils/groupBySection";
 import {
   emptyParticipantFilters,
@@ -63,6 +64,7 @@ const ageGroups = computed(() => toOptions(data.value?.data.AgeGroup));
 const genders = computed(() => toOptions(data.value?.data.Gender));
 
 const selectedSection = ref<SectionSelection | null>(null);
+const selection = useSelection();
 const search = ref<string>("");
 const hiddenAssessmentIds = ref<number[]>([]);
 const shownAssessments = computed(() =>
@@ -143,6 +145,7 @@ function toOptions(terms: Pick<IGender, "name" | "label">[] = []) {
             :assessments="assessments"
           />
           <VariableGrid
+            v-model:selection="selection"
             :schema="schema"
             :section="selectedSection"
             :search="search"
