@@ -153,8 +153,8 @@ public class TestMigration {
     jooq.execute("ALTER TABLE \"MOLGENIS\".column_metadata DROP COLUMN \"groupBreaks\"");
     assertEquals(List.of(), groupByColumns(jooq));
 
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add the grouped count columns");
-    executeMigrationFile(sqlDatabase, "migration41.sql", "add the grouped count columns");
+    executeMigrationFile(sqlDatabase, "migration42.sql", "add the grouped count columns");
+    executeMigrationFile(sqlDatabase, "migration42.sql", "add the grouped count columns");
 
     assertEquals(
         List.of("column_metadata.groupBreaks", "table_metadata.table_indexes"),
