@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 
 public final class Migrations {
   // version the current software needs to work
-  private static final int SOFTWARE_DATABASE_VERSION = 42;
+  private static final int SOFTWARE_DATABASE_VERSION = 43;
   public static final int MAX_EXECUTION_TIME_FOR_LONG_JOBS_IN_SECONDS = 180;
   private static Logger logger = LoggerFactory.getLogger(Migrations.class);
 
@@ -261,6 +261,11 @@ public final class Migrations {
           if (version < 42) {
             executeMigrationFile(
                 tdb, "migration41.sql", "convert table_metadata.table_inherits to VARCHAR[]");
+          }
+
+          if (version < 43) {
+            executeMigrationFile(
+                tdb, "migration42.sql", "match row policies of subclasses on the key of the row");
           }
 
           // if success, update version to SOFTWARE_DATABASE_VERSION
