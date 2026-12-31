@@ -11,6 +11,7 @@ export default gql`
         label
         rowLabelTemplate
         tableType
+        inheritNames
         description
         semantics
         columns {
@@ -39,6 +40,8 @@ export default gql`
           visible
           validation
           allowedValues
+          table
+          inherited
         }
       }
     }

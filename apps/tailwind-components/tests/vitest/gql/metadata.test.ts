@@ -6,4 +6,11 @@ describe("shared metadata query", () => {
     const fields = metadataGql.loc?.source.body.split(/\s+/) ?? [];
     expect(fields).toContain("display");
   });
+
+  it("fetches what says which columns belong to a module", () => {
+    const fields = metadataGql.loc?.source.body.split(/\s+/) ?? [];
+    expect(fields).toEqual(
+      expect.arrayContaining(["inheritNames", "inherited", "table"])
+    );
+  });
 });

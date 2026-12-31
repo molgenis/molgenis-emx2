@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { type Ref, ref } from "vue";
+import { type Ref, ref, unref } from "vue";
 import type { ITableMetaData } from "../../../../metadata-utils/src";
-import type { columnValue } from "../../../../metadata-utils/src/types";
+import type {
+  columnValue,
+  IColumn,
+} from "../../../../metadata-utils/src/types";
 import useForm from "../../../app/composables/useForm";
+import {
+  demoTable,
+  inheritanceDemoSchema,
+} from "../../../../metadata-utils/test/test-resources/inheritanceDemoSchema";
 
 describe("useForm", () => {
   const tableMetadata = ref<ITableMetaData>({
@@ -1222,5 +1229,151 @@ describe("useForm", () => {
         filter: { id: { equals: "source1" } },
       });
     });
+  });
+});
+
+describe("useForm with modules", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function moduleForm(
+    values: Record<string, columnValue> = {},
+    table: ITableMetaData = demoTable("Subject"),
+    schema = inheritanceDemoSchema
+  ) {
+    const formValues = ref<Record<string, columnValue>>(values);
+    const form = useForm(table, formValues, undefined, schema);
+    const shown = () => form.visibleColumns.value.map((column) => column.id);
+    const sectionLabels = () =>
+      form.sections.value
+        .filter((section) => unref(section.isVisible))
+        .map((section) => section.label);
+    return { form, formValues, shown, sectionLabels };
+  }
+
+  function schemaWithWeight(extra: Partial<IColumn>) {
+    const schema = structuredClone(inheritanceDemoSchema);
+    const weight = schema.tables
+      .find((table) => table.id === "CockayneSyndrome")!
+      .columns.find((column) => column.id === "weight")!;
+    Object.assign(weight, extra);
+    return schema;
+  }
+
+  test("shows the section of a module only while the row selects it", () => {
+    const { formValues, shown, sectionLabels } = moduleForm();
+
+    expect(shown()).not.toContain("skinSeverity");
+    expect(sectionLabels()).toEqual(["Subject"]);
+
+    formValues.value.diagnoses = ["XerodermaPigmentosum"];
+
+    expect(shown()).toContain("skinSeverity");
+    expect(sectionLabels()).toEqual(["Subject", "XerodermaPigmentosum"]);
+
+    formValues.value.diagnoses = [];
+
+    expect(shown()).not.toContain("skinSeverity");
+    expect(sectionLabels()).toEqual(["Subject"]);
+  });
+
+  test("shows the columns of the module that a selected module extends", () => {
+    const { shown, sectionLabels } = moduleForm({
+      diagnoses: ["AdvancedCockayne"],
+    });
+
+    expect(shown()).toContain("neuroDegradationScore");
+    expect(shown()).toContain("weight");
+    expect(sectionLabels()).toEqual([
+      "Subject",
+      "CockayneSyndrome",
+      "AdvancedCockayne",
+    ]);
+  });
+
+  test("requires a module column only while its module is selected", () => {
+    const { form, formValues } = moduleForm(
+      { subjectId: "s1" },
+      demoTable("Subject"),
+      schemaWithWeight({ required: "true" })
+    );
+    const required = () => form.requiredFields.value.map((column) => column.id);
+
+    expect(required()).toEqual(["subjectId"]);
+    expect(form.isValid()).toBe(true);
+
+    formValues.value.diagnoses = ["CockayneSyndrome"];
+
+    expect(required()).toEqual(["subjectId", "weight"]);
+    expect(form.isValid()).toBe(false);
+  });
+
+  test.each([
+    ["validation", { validation: "weight > 100" }],
+    ["computed", { computed: "notAColumn.value" }],
+  ])("reports a failing %s only while the module is selected", (_, extra) => {
+    const { form, formValues } = moduleForm(
+      { subjectId: "s1", weight: 1 },
+      demoTable("Subject"),
+      schemaWithWeight(extra)
+    );
+
+    expect(form.isValid()).toBe(true);
+
+    formValues.value.diagnoses = ["CockayneSyndrome"];
+
+    expect(form.isValid()).toBe(false);
+    expect(Object.keys(form.visibleColumnErrors.value)).toEqual(["weight"]);
+  });
+
+  test("keeps the visible expression of a column of a selected module", () => {
+    const { shown } = moduleForm(
+      { diagnoses: ["CockayneSyndrome"] },
+      demoTable("Subject"),
+      schemaWithWeight({ visible: "false" })
+    );
+
+    expect(shown()).toContain("ageOfDiagnosis");
+    expect(shown()).not.toContain("weight");
+  });
+
+  test("computes a module column only while its module is selected", () => {
+    const { form, formValues } = moduleForm(
+      {},
+      demoTable("Subject"),
+      schemaWithWeight({ computed: "1 + 1" })
+    );
+
+    expect(form.getValue("weight")).toBeNull();
+
+    formValues.value.diagnoses = ["CockayneSyndrome"];
+
+    expect(form.getValue("weight")).toBe(2);
+  });
+
+  test("saves the stored values of selected modules and no other module values", async () => {
+    let sent: Record<string, columnValue> = {};
+    vi.stubGlobal("$fetch", async (_: string, options: { body: FormData }) => {
+      sent = JSON.parse(options.body.get("variables") as string).value[0];
+      return {};
+    });
+    const { form, formValues } = moduleForm({
+      subjectId: "s1",
+      diagnoses: ["AdvancedCockayne"],
+      weight: 12.5,
+      neuroDegradationScore: 3,
+      skinSeverity: 4,
+    });
+
+    formValues.value.name = "changed";
+    await form.updateInto();
+
+    expect(sent).toMatchObject({
+      name: "changed",
+      weight: 12.5,
+      neuroDegradationScore: 3,
+    });
+    expect(sent).not.toHaveProperty("skinSeverity");
   });
 });

@@ -10,6 +10,11 @@ import {
   type MaybeRefOrGetter,
   type Ref,
 } from "vue";
+import {
+  columnsOfSelectedModules,
+  isModuleSelector,
+  withModuleColumns,
+} from "../../../metadata-utils/src/moduleColumns";
 import { toFormData } from "../../../metadata-utils/src/toFormData";
 import { simplePostClient } from "../../../metadata-utils/src/simplePostClient";
 import type {
@@ -17,6 +22,7 @@ import type {
   columnValue,
   IColumn,
   IRow,
+  ISchemaMetaData,
   ITableMetaData,
   LegendSection,
 } from "../../../metadata-utils/src/types";
@@ -29,11 +35,15 @@ export default function useForm(
   tableMetadata: MaybeRef<ITableMetaData>,
   formValuesRef: MaybeRef<Record<columnId, columnValue>>,
   // values set by the caller; their columns are not rendered (see Fields.vue)
-  constantValues?: MaybeRefOrGetter<IRow | undefined>
+  constantValues?: MaybeRefOrGetter<IRow | undefined>,
+  // needed to add the columns of modules to the form
+  schema?: ISchemaMetaData
 ): UseForm {
-  const metadata: Ref<ITableMetaData> = ref(unref(tableMetadata));
+  const withModules = (table: ITableMetaData) =>
+    schema ? withModuleColumns(table, schema) : table;
+  const metadata: Ref<ITableMetaData> = ref(withModules(unref(tableMetadata)));
   if (isRef(tableMetadata)) {
-    watch(tableMetadata, (val) => (metadata.value = val), {
+    watch(tableMetadata, (val) => (metadata.value = withModules(val)), {
       immediate: true,
       deep: true,
     });
@@ -88,6 +98,32 @@ export default function useForm(
     return params;
   };
 
+  function columnIdsForRow(row: IRow): Set<columnId> {
+    const columns = schema
+      ? columnsOfSelectedModules(metadata.value.columns, schema, row)
+      : metadata.value.columns;
+    return new Set(columns.map((column) => column.id));
+  }
+
+  const tableColumnIds = columnIdsForRow({});
+  const moduleColumnIds = new Set(
+    formValueKeys.filter((id) => !tableColumnIds.has(id))
+  );
+  const selectedColumnIds = computed(() =>
+    columnIdsForRow(
+      Object.fromEntries(
+        metadata.value.columns
+          .filter(isModuleSelector)
+          .map((column) => [column.id, getRawValue(column.id)])
+      )
+    )
+  );
+
+  // a column of no module never reads the selection, so a computed module column cannot cycle
+  function isSelected(id: columnId): boolean {
+    return !moduleColumnIds.has(id) || selectedColumnIds.value.has(id);
+  }
+
   // setup computed value signals, only re-evaluated when a referenced field changes
   const computedValueMap = metadata.value.columns.reduce((acc, column) => {
     if (!column.computed?.trim() || column.columnType === "AUTO_ID") {
@@ -109,6 +145,9 @@ export default function useForm(
       return acc;
     }
     acc[column.id] = computed(() => {
+      if (!isSelected(column.id)) {
+        return { value: null };
+      }
       try {
         return {
           value: computedFunction.apply(null, [
@@ -124,12 +163,16 @@ export default function useForm(
   }, {} as Record<columnId, ComputedRef<{ value: columnValue; error?: string }>>);
 
   function getValue(id: columnId): columnValue {
+    return isSelected(id) ? getRawValue(id) : null;
+  }
+
+  function getRawValue(id: columnId): columnValue {
     const computedValue = computedValueMap[id];
     return computedValue ? computedValue.value.value : formValues.value[id];
   }
 
   function getValuesWithComputed(): IRow {
-    return {
+    const values = {
       ...formValues.value,
       ...Object.fromEntries(
         Object.entries(computedValueMap).map(([id, result]) => [
@@ -138,6 +181,9 @@ export default function useForm(
         ])
       ),
     };
+    return Object.fromEntries(
+      Object.entries(values).filter(([id]) => isSelected(id))
+    );
   }
 
   // setup visibility signals
@@ -155,7 +201,9 @@ export default function useForm(
 
     // use function with apply to pass parameters dynamically while keeping reactivity
     acc[column.id] = computed(
-      () => !!visibilityFunction.apply(null, params.map(getValue))
+      () =>
+        isSelected(column.id) &&
+        !!visibilityFunction.apply(null, params.map(getValue))
     );
 
     return acc;
