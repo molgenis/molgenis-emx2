@@ -69,6 +69,7 @@ final class SqlTableMetadataExecutor {
     // then create columns
     for (Column column : table.getNonInheritedColumns()) {
       validateDisplay(column);
+      validateModuleFamily(column);
       if (!column.isHeading()) {
         validateColumn(column);
         if (!column.isInherited()) {
@@ -194,7 +195,7 @@ final class SqlTableMetadataExecutor {
     // the discriminator column lives only on the single shared root, never on an intermediate or
     // leaf table — otherwise a diamond would end up with a discriminator on each branch
     TableMetadata root = other.getRootTable();
-    if (root.getLocalColumn(MG_TABLECLASS) == null) {
+    if (table.getTableType() != TableType.MODULE && root.getLocalColumn(MG_TABLECLASS) == null) {
       root.add(column(MG_TABLECLASS).setReadonly(true).setPosition(10005));
 
       // should not be user editable, we add trigger
@@ -474,6 +475,14 @@ final class SqlTableMetadataExecutor {
 
   static void checkNoColumnWithSameNameExistsInSubclass(
       String columnName, TableMetadata tm, DSLContext jooq) {
+    checkNoColumnWithSameNameExistsInSubclass(columnName, tm, tm, jooq);
+  }
+
+  /**
+   * Searches the family of {@code tm}, without the column the table {@code own} itself declares.
+   */
+  static void checkNoColumnWithSameNameExistsInSubclass(
+      String columnName, TableMetadata tm, TableMetadata own, DSLContext jooq) {
     // nb: key=1 columns are copied between subclasses so excluded from the collision check.
     String recursiveQuerySql =
 """
@@ -495,18 +504,24 @@ SELECT COALESCE(b.import_schema, b.table_schema), parent.table_name
 SELECT a.table_schema, a.table_name
   FROM "MOLGENIS".column_metadata a
   JOIN descendants_and_their_ancestors c ON a.table_schema = c.table_schema AND a.table_name = c.table_name
-  WHERE a.key IS DISTINCT FROM 1 AND a.column_name = {2} AND (a.table_name <> {0} OR a.table_schema <> {1});
+  WHERE a.key IS DISTINCT FROM 1 AND a.column_name = {2} AND (a.table_name <> {3} OR a.table_schema <> {4});
 """;
 
     Result<Record> result =
-        jooq.fetch(recursiveQuerySql, tm.getTableName(), tm.getSchemaName(), columnName);
+        jooq.fetch(
+            recursiveQuerySql,
+            tm.getTableName(),
+            tm.getSchemaName(),
+            columnName,
+            own.getTableName(),
+            own.getSchemaName());
     if (!result.isEmpty()) {
       String schemaName = result.get(0).get(0, String.class);
       String tableName = result.get(0).get(1, String.class);
       throw new MolgenisException(
           String.format(
               "Cannot create column '%s.%s' because this column name already exists in table '%s'.'%s', which is a subclass or shares a subclass with '%s'",
-              tm.getTableName(), columnName, schemaName, tableName, tm.getTableName()));
+              own.getTableName(), columnName, schemaName, tableName, own.getTableName()));
     }
   }
 }

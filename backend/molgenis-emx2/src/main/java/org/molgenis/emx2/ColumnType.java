@@ -25,6 +25,8 @@ public enum ColumnType {
   STRING_ARRAY(String[].class, STRING_ARRAY_OPERATORS),
   ENUM(STRING),
   ENUM_ARRAY(STRING_ARRAY),
+  MODULE(STRING),
+  MODULE_ARRAY(STRING_ARRAY),
   TEXT(String.class, STRING_OPERATORS),
   TEXT_ARRAY(String[].class, STRING_ARRAY_OPERATORS),
   JSON(org.jooq.JSONB.class, STRING_OPERATORS),
@@ -201,5 +203,9 @@ public enum ColumnType {
 
   public boolean isEnum() {
     return this == ENUM || this == ENUM_ARRAY;
+  }
+
+  public boolean isModule() {
+    return this == MODULE || this == MODULE_ARRAY;
   }
 }

@@ -35,6 +35,7 @@ public abstract class RdfRowsGenerator extends RdfGenerator implements RdfApiGen
     switch (table.getMetadata().getTableType()) {
       case ONTOLOGIES -> processRows(ontologyRowConsumer(rdfMapData, table), table, primaryKey);
       case DATA -> processRows(dataRowConsumer(rdfMapData, table), table, primaryKey);
+      case MODULE -> {}
       default -> throw new MolgenisException("Cannot convert unsupported TableType to RDF");
     }
   }

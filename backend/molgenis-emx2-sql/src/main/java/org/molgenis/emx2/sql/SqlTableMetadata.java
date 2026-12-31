@@ -60,6 +60,7 @@ class SqlTableMetadata extends TableMetadata {
         checkNoColumnWithSameNameExistsInSubclass(c.getName(), tm, tm.getJooq());
 
         validateDisplay(newColumn);
+        validateModuleFamily(newColumn);
         if (!newColumn.isHeading()) {
           validateColumn(newColumn);
           if (newColumn.getPosition() == null) {
@@ -298,6 +299,7 @@ class SqlTableMetadata extends TableMetadata {
     }
 
     validateDisplay(newColumn);
+    validateModuleFamily(newColumn);
     validateColumn(newColumn);
     if (!columnName.equals(column.getName())) {
       checkNoColumnWithSameNameExistsInSubclass(column.getName(), tm, tm.getJooq());

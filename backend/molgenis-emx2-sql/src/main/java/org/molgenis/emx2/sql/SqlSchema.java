@@ -280,7 +280,13 @@ public class SqlSchema implements Schema {
           oldTable.setSemantics(mergeTable.getSemantics());
         }
         // TableType is DATA by default and therefore never null
-        oldTable.setTableType(mergeTable.getTableType());
+        if (oldTable.getTableType() != TableType.MODULE) {
+          if (mergeTable.getTableType() == TableType.MODULE) {
+            throw new MolgenisException(
+                "Table '" + oldTable.getTableName() + "' cannot be changed into a module");
+          }
+          oldTable.setTableType(mergeTable.getTableType());
+        }
         MetadataUtils.saveTableMetadata(targetSchema.getJooq(), oldTable);
 
         // add missing (except refback),

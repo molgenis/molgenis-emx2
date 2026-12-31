@@ -128,7 +128,8 @@ public class Generator {
     return switch (columnType) {
       case BOOL -> "boolean";
       case BOOL_ARRAY -> "boolean[]";
-      case EMAIL, STRING, TEXT, DATE, DATETIME, UUID, AUTO_ID, HYPERLINK, LONG, ENUM -> "string";
+      case EMAIL, STRING, TEXT, DATE, DATETIME, UUID, AUTO_ID, HYPERLINK, LONG, ENUM, MODULE ->
+          "string";
       case EMAIL_ARRAY,
           STRING_ARRAY,
           TEXT_ARRAY,
@@ -137,7 +138,8 @@ public class Generator {
           UUID_ARRAY,
           HYPERLINK_ARRAY,
           LONG_ARRAY,
-          ENUM_ARRAY ->
+          ENUM_ARRAY,
+          MODULE_ARRAY ->
           "string[]";
       case INT, DECIMAL, NON_NEGATIVE_INT -> "number";
       case INT_ARRAY, DECIMAL_ARRAY, NON_NEGATIVE_INT_ARRAY -> "number[]";
