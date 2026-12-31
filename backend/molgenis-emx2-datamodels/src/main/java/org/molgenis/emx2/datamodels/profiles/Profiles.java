@@ -15,6 +15,7 @@ public class Profiles {
   private String profileTags;
   private String demoData;
   private String settings;
+  private String scripts;
   private List<String> profileTagsList;
   private List<String> demoDataList;
   private List<String> settingsList;
@@ -27,6 +28,14 @@ public class Profiles {
   private String setFixedSchemaEditPermission;
   private List<CreateSchemas> firstCreateSchemasIfMissing;
   private String additionalFixedSchemaModel;
+
+  public String getScripts() {
+    return scripts;
+  }
+
+  public void setScripts(String scripts) {
+    this.scripts = scripts;
+  }
 
   public String getSetFixedSchemaViewPermission() {
     return setFixedSchemaViewPermission;
