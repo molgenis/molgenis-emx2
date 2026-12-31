@@ -217,9 +217,10 @@ test("a job can be viewed and deleted, and nothing else", async ({ page }) => {
 async function startSlowJob(page: Page, parameters: string) {
   await signinAdmin(page.request, route);
   const response = await page.request.post(
-    `${route}api/scripts/${encodeURIComponent(SLOW_SCRIPT)}`,
+    `/api/scripts/${encodeURIComponent(SLOW_SCRIPT)}`,
     { data: parameters }
   );
+  await expect(response).toBeOK();
   const { id } = await response.json();
   await expect
     .poll(async () => {
@@ -258,7 +259,8 @@ test("the jobs are reloaded when a job ends while its details are open", async (
 
   await clickRowMenuAction(page, job, "View details");
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.request.post(`${route}api/tasks/${id}/cancel`);
+  const response = await page.request.post(`/api/tasks/${id}/cancel`);
+  await expect(response).toBeOK();
   await expect(running).toHaveCount(0);
 });
 
