@@ -24,7 +24,7 @@ import {
 } from "../../utils/dashboard/filter";
 import {
   describeError,
-  type CubeQuery,
+  type GroupByQuery,
 } from "../../composables/useDashboardLoad";
 import { movePanel } from "../../utils/dashboard/layout";
 import { dropTarget, type IDropTarget } from "../../utils/dashboard/drag";
@@ -48,7 +48,7 @@ type Part = "chart" | "rows" | "columns";
 type Selected = (string | null)[];
 
 interface IDashboardPage {
-  query: CubeQuery;
+  query: GroupByQuery;
   rootTables: { id: string; label: string }[];
   loadPaths: (rootTableId: string) => Promise<IDimensionPath[]>;
   tableLink: (tableId: string, schemaId?: string) => string;

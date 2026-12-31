@@ -4,11 +4,14 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import type {
   IDashboardDimension,
   IDashboardPanel,
-  ICubeRow,
+  IGroupByRow,
 } from "../../../types/dashboard";
 import DashboardChartPanel from "../../components/dashboard/DashboardChartPanel.vue";
 import DashboardPivotPanel from "../../components/dashboard/DashboardPivotPanel.vue";
-import { loadSamplePaths, sampleQuery } from "../../utils/dashboard/sampleCube";
+import {
+  loadSamplePaths,
+  sampleQuery,
+} from "../../utils/dashboard/sampleGroupBy";
 
 type ChartPanel = Extract<IDashboardPanel, { kind: "chart" }>;
 
@@ -68,7 +71,7 @@ const windowOf = (text: string) => ({
   limit: Number(/limit:(\d+)/.exec(text)?.[1] ?? 10),
 });
 
-function pageRows(field: string, text: string): ICubeRow[] {
+function pageRows(field: string, text: string): IGroupByRow[] {
   const { offset, limit } = windowOf(text);
   const all = groups[field] ?? [];
   const ordered = text.includes("_count:DESC")
@@ -82,10 +85,10 @@ function pageRows(field: string, text: string): ICubeRow[] {
 async function cannedQuery(text: string): Promise<unknown> {
   const field = text.includes("countries") ? "countries" : "status";
   if (text.includes("orderby")) {
-    return { Collections_cube: pageRows(field, text) };
+    return { Collections_groupBy: pageRows(field, text) };
   }
   const count = text.includes("_is_null:false") ? withValueCount[field] : 1000;
-  return { Collections_cube: [{ _count: count }] };
+  return { Collections_groupBy: [{ _count: count }] };
 }
 
 async function failingQuery(): Promise<unknown> {
@@ -143,7 +146,7 @@ const broken = ref<ChartPanel>(chart("broken", status));
 
 const spec = `
 ## Features
-- A chart panel for one dimension, with canned answers shaped like Collections_cube.
+- A chart panel for one dimension, with canned answers shaped like Collections_groupBy.
 - A dimension that splits the roots is a pie with a rest and none. One that overlaps is horizontal bars.
 - Order comes from the panel: count order, or label order with every group in label order, 10 at a time. A pie shows only in count order.
 - Table view, and an error that stays in its own panel. The panel hands its queries and raw responses to the page in a log event.

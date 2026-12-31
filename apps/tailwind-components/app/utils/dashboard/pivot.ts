@@ -1,5 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { DashboardOrder, ICubeRow } from "../../../types/dashboard";
+import type { DashboardOrder, IGroupByRow } from "../../../types/dashboard";
 import { isReal, sum, type IAxisGroup, type IRealGroup } from "./axis";
 import { groupId, readDimensionValue } from "./dimension";
 import {
@@ -8,7 +8,7 @@ import {
   hasListNode,
   hasValueFilter,
   orFilters,
-  type CubeFilter,
+  type GroupByFilter,
 } from "./filter";
 import { leafKind, leafTail, splitLeaf } from "./leaf";
 import {
@@ -25,7 +25,7 @@ export type IPivotAxis = { columns: IColumn[] } & (
 );
 
 export interface ICellQueryOptions {
-  filter?: CubeFilter;
+  filter?: GroupByFilter;
   order?: DashboardOrder;
 }
 
@@ -126,7 +126,7 @@ export function buildCellQuery(
     filter ? `filter:${toGraphqlLiteral(filter)}` : "",
     sorted ? `orderby:[${orderBy(sorted.columns, options.order)}]` : "",
   ].filter(Boolean);
-  return `{${rootTableId}_cube${
+  return `{${rootTableId}_groupBy${
     args.length ? `(${args.join(",")})` : ""
   }{_count ${renderSelection(top)}}}`;
 }
@@ -138,14 +138,14 @@ export const formatCount = (count: number | undefined): string | null =>
   count ? String(count) : null;
 
 export function readCells(
-  cubeRowList: ICubeRow[],
+  groupByRowList: IGroupByRow[],
   levels: IColumn[][],
   columns: IColumn[] | undefined
 ): Map<string, Map<string, number>> {
   const rowPaths = levels.map((level) => level.map((column) => column.id));
   const columnPath = columns?.map((column) => column.id);
   const parents = new Map<string, Map<string, number>>();
-  for (const row of cubeRowList) {
+  for (const row of groupByRowList) {
     const ids = rowPaths.map((path) => groupId(row, path));
     const columnId = columnPath ? groupId(row, columnPath) : ALL_COLUMN.id;
     const unreadable =

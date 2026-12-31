@@ -1,5 +1,5 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
-import type { DashboardOrder, ICubeRow } from "../../../types/dashboard";
+import type { DashboardOrder, IGroupByRow } from "../../../types/dashboard";
 import {
   chooseChart,
   classifyPath,
@@ -8,15 +8,19 @@ import {
   NONE_LABEL,
   readDimensionValue,
   uniqueKey,
-  type ICubeGroup,
+  type IGroupByGroup,
 } from "./dimension";
 import {
   andFilters,
   hasListNode,
   hasValueFilter,
-  type CubeFilter,
+  type GroupByFilter,
 } from "./filter";
-import { buildCubeQuery, buildTotalQuery, CUBE_PAGE_SIZE } from "./query";
+import {
+  buildGroupByQuery,
+  buildTotalQuery,
+  GROUP_BY_PAGE_SIZE,
+} from "./query";
 
 export const REST_LABEL = "Other groups";
 interface IGroupShape {
@@ -43,7 +47,7 @@ export interface IAxis {
 export interface IAxisSpec {
   root: string;
   columns: IColumn[];
-  filter?: CubeFilter;
+  filter?: GroupByFilter;
   order?: DashboardOrder;
 }
 
@@ -53,7 +57,7 @@ export interface IAxisPlan {
 }
 
 interface IPage {
-  rows: ICubeRow[];
+  rows: IGroupByRow[];
   more: boolean;
 }
 
@@ -75,21 +79,21 @@ export const labelsOf = (groups: IAxisGroup[]): Record<string, string> =>
     )
   );
 
-export function cubeRows(response: unknown, root: string): ICubeRow[] {
+export function groupByRows(response: unknown, root: string): IGroupByRow[] {
   const rows =
     typeof response === "object" && response !== null
-      ? Reflect.get(response, `${root}_cube`)
+      ? Reflect.get(response, `${root}_groupBy`)
       : undefined;
   if (!Array.isArray(rows)) {
     throw new Error(
-      `The response holds no ${root}_cube list. Open the panel settings and Show query to see it.`
+      `The response holds no ${root}_groupBy list. Open the panel settings and Show query to see it.`
     );
   }
   return rows;
 }
 
-export const cubeCount = (response: unknown, root: string): number =>
-  cubeRows(response, root)[0]?._count ?? 0;
+export const groupByCount = (response: unknown, root: string): number =>
+  groupByRows(response, root)[0]?._count ?? 0;
 
 export const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
 
@@ -107,13 +111,13 @@ export function planAxis(
   const pageOffsets = years
     ? [0]
     : Array.from(
-        { length: Math.floor(offset / CUBE_PAGE_SIZE) + 1 },
-        (_, i) => i * CUBE_PAGE_SIZE
+        { length: Math.floor(offset / GROUP_BY_PAGE_SIZE) + 1 },
+        (_, i) => i * GROUP_BY_PAGE_SIZE
       );
   const pages = pageOffsets.map((pageOffset) => ({
     pageOffset,
     name: `page${pageOffset}`,
-    text: buildCubeQuery(root, columns, {
+    text: buildGroupByQuery(root, columns, {
       filter,
       order,
       offset: pageOffset,
@@ -133,7 +137,7 @@ export function planAxis(
     if (!cache.has(page.text)) queries[page.name] = page.text;
   }
 
-  const toPage = (rows: ICubeRow[], pageOffset: number): IPage => {
+  const toPage = (rows: IGroupByRow[], pageOffset: number): IPage => {
     if (years) return { rows, more: false };
     const real = listed
       ? rows
@@ -141,8 +145,8 @@ export function planAxis(
           .slice(pageOffset)
       : rows;
     return {
-      rows: real.slice(0, CUBE_PAGE_SIZE),
-      more: real.length > CUBE_PAGE_SIZE,
+      rows: real.slice(0, GROUP_BY_PAGE_SIZE),
+      more: real.length > GROUP_BY_PAGE_SIZE,
     };
   };
 
@@ -150,15 +154,15 @@ export function planAxis(
     const found = pages.map(({ pageOffset, name, text }) => {
       const fetched = responses[name];
       if (fetched !== undefined) {
-        cache.set(text, toPage(cubeRows(fetched, root), pageOffset));
+        cache.set(text, toPage(groupByRows(fetched, root), pageOffset));
       }
       const page = cache.get(text);
       if (!page) throw new Error(`The response for page ${pageOffset} is gone`);
       return page;
     });
     const last = found[found.length - 1] ?? { rows: [], more: false };
-    const total = years ? 0 : cubeCount(responses.total, root);
-    const none = years ? 0 : total - cubeCount(responses.withValue, root);
+    const total = years ? 0 : groupByCount(responses.total, root);
+    const none = years ? 0 : total - groupByCount(responses.withValue, root);
     const counts = found.map((page) =>
       sum(page.rows.map((r) => r._count ?? 0))
     );
@@ -193,7 +197,7 @@ interface IAssembly {
   none: number;
 }
 
-function assemble(shown: ICubeGroup[], o: IAssembly): IAxisGroup[] {
+function assemble(shown: IGroupByGroup[], o: IAssembly): IAxisGroup[] {
   const taken = new Set(shown.map((group) => group.key));
   const noneGroup = (
     key: string,
@@ -245,18 +249,18 @@ export interface ILevelParent {
 export function readLevel(
   spec: ILevelSpec,
   parents: ILevelParent[],
-  pairs: ICubeRow[],
-  valued: ICubeRow[]
+  pairs: IGroupByRow[],
+  valued: IGroupByRow[]
 ): Map<string, IAxis> {
   const { columns, order } = spec;
   const path = columns.map((column) => column.id);
   const abovePaths = spec.above.map((level) => level.map((c) => c.id));
-  const parentOf = (row: ICubeRow) =>
+  const parentOf = (row: IGroupByRow) =>
     JSON.stringify(abovePaths.map((above) => groupId(row, above)));
   const years = chooseChart(columns, order) === "valueBars";
   const split = chooseChart(columns, order) === "pie";
   const listed = hasListNode(columns);
-  const byParent = new Map<string, ICubeRow[]>();
+  const byParent = new Map<string, IGroupByRow[]>();
   for (const row of pairs) {
     byParent.set(parentOf(row), [...(byParent.get(parentOf(row)) ?? []), row]);
   }
@@ -273,7 +277,7 @@ export function readLevel(
       const known =
         classifyPath(columns) === "split" ? counts : withValue.get(key) ?? 0;
       const offset = spec.offsets[key] ?? 0;
-      const end = offset + CUBE_PAGE_SIZE;
+      const end = offset + GROUP_BY_PAGE_SIZE;
       const more = !years && rows.length > end;
       const shown = mapGroups(years ? rows : rows.slice(0, end), path);
       const zoomed = split && offset > 0;

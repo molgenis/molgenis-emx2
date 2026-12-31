@@ -13,12 +13,12 @@ import type { IDashboardPanel } from "../../../types/dashboard";
 import {
   useDashboardLoad,
   watchDashboardLoad,
-  type CubeQuery,
-  type ICubeLogEntry,
+  type GroupByQuery,
+  type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
 import {
   canSelect,
-  cubeCount,
+  groupByCount,
   isPicked,
   labelsOf,
   planAxis,
@@ -27,7 +27,10 @@ import {
   type PageCache,
 } from "../../utils/dashboard/axis";
 import { chooseChart } from "../../utils/dashboard/dimension";
-import { buildTotalQuery, CUBE_PAGE_SIZE } from "../../utils/dashboard/query";
+import {
+  buildTotalQuery,
+  GROUP_BY_PAGE_SIZE,
+} from "../../utils/dashboard/query";
 import { countTitle } from "../../utils/dashboard/pivot";
 import { categoricalColors, mutedColor } from "../../utils/viz";
 import Button from "../Button.vue";
@@ -50,7 +53,7 @@ interface IDashboardChartPanelProps {
   rootLabel?: string;
   panel: ChartPanel;
   filter?: Record<string, unknown>;
-  query: CubeQuery;
+  query: GroupByQuery;
   columns: IColumn[];
 }
 
@@ -68,7 +71,7 @@ const props = defineProps<IDashboardChartPanelProps>();
 const emit = defineEmits<{
   "update:panel": [panel: ChartPanel];
   labels: [labels: Record<string, string>];
-  log: [entries: ICubeLogEntry[]];
+  log: [entries: IGroupByLogEntry[]];
 }>();
 
 const cache: PageCache = new Map();
@@ -119,7 +122,7 @@ const pieHeight = computed(() => {
 const barRow = computed(() =>
   barData.value.some((bar) => bar.xValue.length > 28) ? 48 : 36
 );
-const moreLabel = `Show next ${CUBE_PAGE_SIZE}`;
+const moreLabel = `Show next ${GROUP_BY_PAGE_SIZE}`;
 const barsHeight = computed(() =>
   Math.max(
     160,
@@ -156,7 +159,7 @@ function load() {
       ...plan.queries,
     });
     return {
-      total: cubeCount(responses.root, root),
+      total: groupByCount(responses.root, root),
       axis: plan.read(responses),
     };
   });
@@ -204,7 +207,7 @@ function pick(key: string) {
   const group = groups.value.find((entry) => entry.key === key);
   if (!group) return;
   if (group.kind === "rest") {
-    page(CUBE_PAGE_SIZE);
+    page(GROUP_BY_PAGE_SIZE);
     return;
   }
   if (!canSelect(group)) return;
@@ -338,7 +341,7 @@ const barData = computed(() =>
                     size="tiny"
                     :label="moreLabel"
                     :disabled="loading"
-                    @click="page(CUBE_PAGE_SIZE)"
+                    @click="page(GROUP_BY_PAGE_SIZE)"
                   />
                 </TableCell>
               </TableRow>
@@ -403,7 +406,7 @@ const barData = computed(() =>
                   :horizontal="true"
                   :fullLabels="true"
                   :moreLabel="data.axis.hasMore ? moreLabel : undefined"
-                  @more-clicked="page(CUBE_PAGE_SIZE)"
+                  @more-clicked="page(GROUP_BY_PAGE_SIZE)"
                   :topMargin="8"
                   :chartHeight="barsHeight"
                 />
@@ -424,7 +427,7 @@ const barData = computed(() =>
               size="tiny"
               label="Back"
               :disabled="loading"
-              @click="page(-CUBE_PAGE_SIZE)"
+              @click="page(-GROUP_BY_PAGE_SIZE)"
             />
           </div>
         </template>

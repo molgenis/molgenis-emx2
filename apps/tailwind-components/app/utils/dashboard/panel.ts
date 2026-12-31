@@ -8,7 +8,7 @@ import type { IColumn } from "../../../../metadata-utils/src/types";
 import { chooseChart } from "./dimension";
 import type { ResolveDimension } from "./filter";
 import { isLayout, parseLayout } from "./layout";
-import type { ICubeColumn } from "./leaf";
+import type { IGroupByColumn } from "./leaf";
 
 export function panelDimensions(panel: IDashboardPanel): IDashboardDimension[] {
   if (panel.kind === "count") return [];

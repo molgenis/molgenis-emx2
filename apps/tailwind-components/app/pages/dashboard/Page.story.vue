@@ -7,7 +7,7 @@ import {
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
-} from "../../utils/dashboard/sampleCube";
+} from "../../utils/dashboard/sampleGroupBy";
 
 const state = ref<DashboardState>({
   root: null,

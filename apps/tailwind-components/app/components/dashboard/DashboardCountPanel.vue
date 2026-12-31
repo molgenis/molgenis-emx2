@@ -3,12 +3,12 @@ import { computed, watch } from "vue";
 import type { IDashboardPanel } from "../../../types/dashboard";
 import {
   useDashboardLoad,
-  type CubeQuery,
-  type ICubeLogEntry,
+  type GroupByQuery,
+  type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
 import { readCount } from "../../utils/dashboard/count";
 import type { ExplorerLink } from "../../utils/dashboard/explorer";
-import type { CubeFilter } from "../../utils/dashboard/filter";
+import type { GroupByFilter } from "../../utils/dashboard/filter";
 import { buildCountQuery } from "../../utils/dashboard/query";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
@@ -18,8 +18,8 @@ type CountPanel = Extract<IDashboardPanel, { kind: "count" }>;
 interface IDashboardCountPanel {
   root: string;
   panel: CountPanel;
-  filter?: CubeFilter;
-  query: CubeQuery;
+  filter?: GroupByFilter;
+  query: GroupByQuery;
   label: string;
   href: string;
   explorer?: ExplorerLink;
@@ -28,7 +28,7 @@ interface IDashboardCountPanel {
 const props = defineProps<IDashboardCountPanel>();
 
 const emit = defineEmits<{
-  log: [entries: ICubeLogEntry[]];
+  log: [entries: IGroupByLogEntry[]];
 }>();
 
 const { data, error, loading, log, run } = useDashboardLoad<{

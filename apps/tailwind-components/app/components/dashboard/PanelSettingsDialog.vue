@@ -7,8 +7,8 @@ import type {
   IDashboardPanel,
 } from "../../../types/dashboard";
 import type {
-  CubeQuery,
-  ICubeLogEntry,
+  GroupByQuery,
+  IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
 import { countTable, countTargets } from "../../utils/dashboard/count";
 import {
@@ -16,7 +16,7 @@ import {
   type IDimensionPath,
 } from "../../utils/dashboard/dimensionNodes";
 import type {
-  CubeFilter,
+  GroupByFilter,
   ResolveDimension,
 } from "../../utils/dashboard/filter";
 import { defaultLayout } from "../../utils/dashboard/layout";
@@ -57,8 +57,8 @@ interface IPanelSettingsDialog {
   paths: IDimensionPath[] | null;
   rootLabel?: string;
   error?: string;
-  query: CubeQuery;
-  cohort: (draft: IDashboardPanel) => CubeFilter | undefined;
+  query: GroupByQuery;
+  cohort: (draft: IDashboardPanel) => GroupByFilter | undefined;
   panel?: IDashboardPanel;
   panelId: string;
   total: number;
@@ -383,7 +383,7 @@ const settings = computed<ISetting[]>(() => {
   return list;
 });
 
-const queryLog = ref<ICubeLogEntry[]>([]);
+const queryLog = ref<IGroupByLogEntry[]>([]);
 
 const previewPanel = computed<IDashboardPanel | null>(() =>
   draft.value ? { ...draft.value, id: `${draft.value.id}-preview` } : null

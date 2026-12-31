@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import {
   useDashboardLoad,
-  type CubeQuery,
+  type GroupByQuery,
 } from "../../../app/composables/useDashboardLoad";
 
-function host(query: CubeQuery) {
+function host(query: GroupByQuery) {
   let loaded!: ReturnType<typeof useDashboardLoad<string>>;
   const wrapper = mount(
     defineComponent({

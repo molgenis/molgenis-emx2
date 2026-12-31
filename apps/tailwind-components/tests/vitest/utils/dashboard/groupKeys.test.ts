@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import type { ICubeColumn } from "../../../../app/utils/dashboard/leaf";
+import type { IGroupByColumn } from "../../../../app/utils/dashboard/leaf";
 import { mapGroups } from "../../../../app/utils/dashboard/dimension";
 import { groupFilter } from "../../../../app/utils/dashboard/filter";
-import { buildCubeQuery } from "../../../../app/utils/dashboard/query";
+import { buildGroupByQuery } from "../../../../app/utils/dashboard/query";
 
-const radio = (keyIds?: string[], hasName = true): ICubeColumn => ({
+const radio = (keyIds?: string[], hasName = true): IGroupByColumn => ({
   id: "site",
   label: "site",
   columnType: "RADIO",
@@ -15,7 +15,7 @@ const radio = (keyIds?: string[], hasName = true): ICubeColumn => ({
 describe("group id from the key of the row, label from its name else its key", () => {
   const table: [
     string,
-    ICubeColumn,
+    IGroupByColumn,
     string,
     Record<string, string>,
     { id: string; label: string },
@@ -65,25 +65,25 @@ describe("group id from the key of the row, label from its name else its key", (
 
   it("label order sorts a keyed term by its name before its keys, when it has a name", () => {
     expect(
-      buildCubeQuery("Collections", [radio(["code"])], { order: "label" })
+      buildGroupByQuery("Collections", [radio(["code"])], { order: "label" })
     ).toContain("orderby:[{site:{name:ASC,code:ASC}}]");
     expect(
-      buildCubeQuery("Collections", [radio(["code"], false)], {
+      buildGroupByQuery("Collections", [radio(["code"], false)], {
         order: "label",
       })
     ).toContain("orderby:[{site:{code:ASC}}]");
   });
 
   it.each(table)("%s", (_, leaf, tail, row, group, filter) => {
-    expect(buildCubeQuery("Collections", [leaf])).toContain(`site${tail}`);
+    expect(buildGroupByQuery("Collections", [leaf])).toContain(`site${tail}`);
     const [mapped] = mapGroups([{ _count: 3, site: row }], ["site"]);
     expect(mapped).toMatchObject({ ...group, count: 3 });
     expect(groupFilter([leaf], group.id)).toEqual(filter);
   });
 
   it("orders the top 10 ties by every key", () => {
-    expect(buildCubeQuery("Collections", [radio(["org", "code"])])).toContain(
-      "{site:{org:ASC,code:ASC}}"
-    );
+    expect(
+      buildGroupByQuery("Collections", [radio(["org", "code"])])
+    ).toContain("{site:{org:ASC,code:ASC}}");
   });
 });

@@ -1,10 +1,10 @@
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import type { DashboardOrder } from "../../../types/dashboard";
-import type { AskCube } from "../../composables/useDashboardLoad";
+import type { AskGroupBy } from "../../composables/useDashboardLoad";
 import {
   canSelect,
-  cubeCount,
-  cubeRows,
+  groupByCount,
+  groupByRows,
   isReal,
   planAxis,
   readLevel,
@@ -15,7 +15,7 @@ import {
   type PageCache,
 } from "./axis";
 import { chooseChart, classifyPath } from "./dimension";
-import type { CubeFilter } from "./filter";
+import type { GroupByFilter } from "./filter";
 import {
   ALL_COLUMN,
   buildCellQuery,
@@ -46,7 +46,7 @@ export interface IPivotSpec {
   root: string;
   levels: IColumn[][];
   columns?: IColumn[];
-  filter?: CubeFilter;
+  filter?: GroupByFilter;
   order: DashboardOrder;
   offsets: Record<string, number>;
   columnOffset: number;
@@ -60,7 +60,7 @@ interface IParent extends ILevelParent {
 export const atKey = (at: At) => JSON.stringify(at);
 
 export async function loadPivot(
-  ask: AskCube,
+  ask: AskGroupBy,
   spec: IPivotSpec,
   cache: PageCache
 ): Promise<IPivotData> {
@@ -114,14 +114,14 @@ export async function loadPivot(
         offsets: spec.offsets,
       },
       parents,
-      cubeRows(answer.pairs, root),
-      needsValued ? cubeRows(answer.valued, root) : []
+      groupByRows(answer.pairs, root),
+      needsValued ? groupByRows(answer.valued, root) : []
     );
   }
 
   const [total, columnAxis] = await Promise.all([
     ask({ total: buildTotalQuery(root, filter) }).then((answer) =>
-      cubeCount(answer.total, root)
+      groupByCount(answer.total, root)
     ),
     columns ? readAxis(columns, spec.columnOffset) : null,
   ]);
@@ -150,7 +150,7 @@ export async function loadPivot(
       shownRows.length === 0 || shownColumns.length === 0
         ? new Map<string, Map<string, number>>()
         : readCells(
-            cubeRows(
+            groupByRows(
               (
                 await ask({
                   cells: buildCellQuery(

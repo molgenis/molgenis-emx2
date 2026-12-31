@@ -2,7 +2,7 @@ import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import type { DashboardOrder } from "../../../types/dashboard";
 import { setNestedValue } from "../buildGqlFilter";
 
-export type ICubeColumn = IColumn & {
+export type IGroupByColumn = IColumn & {
   keyIds?: string[];
   hasName?: boolean;
   hasOrder?: boolean;
@@ -81,7 +81,7 @@ function keyTail(keyIds: string[], hasName: boolean | undefined): string {
 const isOntology = (leaf: IColumn) =>
   leaf.columnType === "ONTOLOGY" || leaf.columnType === "ONTOLOGY_ARRAY";
 
-export function termOrder(leaf: ICubeColumn, order: DashboardOrder): string {
+export function termOrder(leaf: IGroupByColumn, order: DashboardOrder): string {
   const ids = leaf.keyIds ?? ["name"];
   const byLabel = order !== "count";
   const lead = !byLabel
@@ -99,7 +99,7 @@ export function keyValues(keyIds: string[], id: string): unknown[] {
   return keyIds.length > 1 ? JSON.parse(id) : [id];
 }
 
-export function leafTail(leaf: ICubeColumn, order?: DashboardOrder): string {
+export function leafTail(leaf: IGroupByColumn, order?: DashboardOrder): string {
   switch (leafKind(leaf.columnType)) {
     case "term":
       if (leaf.keyIds) return keyTail(leaf.keyIds, leaf.hasName);

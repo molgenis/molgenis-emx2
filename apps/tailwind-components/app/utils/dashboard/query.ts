@@ -4,15 +4,15 @@ import {
   andFilters,
   hasValueFilter,
   hasListNode,
-  type CubeFilter,
+  type GroupByFilter,
 } from "./filter";
 import { isListColumn } from "./dimension";
 import { leafKind, leafTail, splitLeaf, termOrder } from "./leaf";
 
-export const CUBE_PAGE_SIZE = 10;
+export const GROUP_BY_PAGE_SIZE = 10;
 
-export interface ICubeQueryOptions {
-  filter?: CubeFilter;
+export interface IGroupByQueryOptions {
+  filter?: GroupByFilter;
   offset?: number;
   order?: DashboardOrder;
 }
@@ -28,10 +28,10 @@ export function toGraphqlLiteral(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function buildCubeQuery(
+export function buildGroupByQuery(
   rootTableId: string,
   columns: IColumn[],
-  options: ICubeQueryOptions = {}
+  options: IGroupByQueryOptions = {}
 ): string {
   const { leaf } = splitLeaf(columns);
   const tail = leafTail(leaf, options.order);
@@ -41,7 +41,7 @@ export function buildCubeQuery(
     years ? undefined : hasValueFilter(columns.slice(depth + 1)),
   ]);
   const body = `_count ${renderSelection(selection)}`;
-  if (years) return cube(rootTableId, options.filter, "", body);
+  if (years) return groupBy(rootTableId, options.filter, "", body);
   const listed = hasListNode(columns);
   const filter = andFilters(
     options.filter,
@@ -49,9 +49,9 @@ export function buildCubeQuery(
   );
   const offset = options.offset ?? 0;
   const window = listed
-    ? `limit:${offset + CUBE_PAGE_SIZE + 2},offset:0`
-    : `limit:${CUBE_PAGE_SIZE + 1},offset:${offset}`;
-  return cube(
+    ? `limit:${offset + GROUP_BY_PAGE_SIZE + 2},offset:0`
+    : `limit:${GROUP_BY_PAGE_SIZE + 1},offset:${offset}`;
+  return groupBy(
     rootTableId,
     filter,
     `orderby:[${orderBy(columns, options.order)}],${window}`,
@@ -79,12 +79,12 @@ export function buildCountQuery(
   filter?: Record<string, unknown>
 ): string {
   const node = path.reduceRight((inner, id) => `${id}{${inner}}`, "_count");
-  return cube(rootTableId, filter, "", node);
+  return groupBy(rootTableId, filter, "", node);
 }
 
 interface ISelectionNode {
   children: Map<string, ISelectionNode>;
-  filters: Map<string, CubeFilter>;
+  filters: Map<string, GroupByFilter>;
   tail: string | null;
 }
 
@@ -98,7 +98,7 @@ export function addPath(
   top: ISelectionNode,
   columns: IColumn[],
   tail: string | null,
-  listFilters: (depth: number) => (CubeFilter | undefined)[]
+  listFilters: (depth: number) => (GroupByFilter | undefined)[]
 ) {
   let node = top;
   for (const [depth, column] of columns.entries()) {
@@ -135,7 +135,7 @@ function nested(ids: string[], leafOrder: string): string {
   return `{${head}:${rest.length === 0 ? leafOrder : nested(rest, leafOrder)}}`;
 }
 
-function cube(
+function groupBy(
   rootTableId: string,
   filter: Record<string, unknown> | undefined,
   paging: string,
@@ -144,5 +144,5 @@ function cube(
   const args = [filter ? `filter:${toGraphqlLiteral(filter)}` : "", paging]
     .filter(Boolean)
     .join(",");
-  return `{${rootTableId}_cube${args ? `(${args})` : ""}{${selection}}}`;
+  return `{${rootTableId}_groupBy${args ? `(${args})` : ""}{${selection}}}`;
 }

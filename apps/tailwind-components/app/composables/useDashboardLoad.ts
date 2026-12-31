@@ -1,14 +1,14 @@
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
-export type CubeQuery = (
+export type GroupByQuery = (
   query: string,
   signal: AbortSignal
 ) => Promise<unknown>;
-export type AskCube = (
+export type AskGroupBy = (
   queries: Record<string, string>
 ) => Promise<Record<string, unknown>>;
 
-export interface ICubeLogEntry {
+export interface IGroupByLogEntry {
   query: string;
   response: string;
 }
@@ -17,21 +17,21 @@ export function describeError(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-export function useDashboardLoad<T>(query: () => CubeQuery) {
+export function useDashboardLoad<T>(query: () => GroupByQuery) {
   const data = shallowRef<T | null>(null);
   const error = ref<string | null>(null);
   const loading = ref(false);
-  const log = ref<ICubeLogEntry[]>([]);
+  const log = ref<IGroupByLogEntry[]>([]);
   let controller: AbortController | null = null;
 
   onBeforeUnmount(() => controller?.abort());
 
-  async function run(work: (ask: AskCube) => Promise<T>) {
+  async function run(work: (ask: AskGroupBy) => Promise<T>) {
     controller?.abort();
     const own = new AbortController();
     controller = own;
     loading.value = true;
-    const entries: ICubeLogEntry[] = [];
+    const entries: IGroupByLogEntry[] = [];
     const sent = new Map<string, Promise<unknown>>();
 
     const askOne = (text: string) => {
@@ -54,7 +54,7 @@ export function useDashboardLoad<T>(query: () => CubeQuery) {
       return known;
     };
 
-    const ask: AskCube = async (queries) => {
+    const ask: AskGroupBy = async (queries) => {
       const results = await Promise.allSettled(
         Object.values(queries).map(askOne)
       );

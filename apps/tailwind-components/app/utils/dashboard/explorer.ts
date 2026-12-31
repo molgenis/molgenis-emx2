@@ -1,4 +1,8 @@
-import { andFilters, type CubeFilter, type ResolveDimension } from "./filter";
+import {
+  andFilters,
+  type GroupByFilter,
+  type ResolveDimension,
+} from "./filter";
 import type { IColumn } from "../../../../metadata-utils/src/types";
 import { parseFiltersFromUrl } from "../filterUrlParams";
 import type { IDashboardPanel } from "../../../types/dashboard";
@@ -8,7 +12,7 @@ export type ExplorerLink =
   | {
       kind: "filtered";
       params: Record<string, string>;
-      withChildren: CubeFilter;
+      withChildren: GroupByFilter;
     }
   | { kind: "inexpressible" };
 
@@ -19,7 +23,7 @@ export function explorerLink(
   resolve: ResolveDimension
 ): ExplorerLink {
   const params: Record<string, string> = {};
-  const filters: CubeFilter[] = [];
+  const filters: GroupByFilter[] = [];
   for (const panel of panels) {
     if (panel.kind === "count") continue;
     if (panel.kind === "pivot") {

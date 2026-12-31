@@ -3,14 +3,14 @@ import { BOOL_LABELS } from "../filterUtils";
 import { KEY_PREFIX, leafKind } from "./leaf";
 import type {
   DashboardOrder,
-  CubeValue,
-  ICubeRow,
+  GroupByValue,
+  IGroupByRow,
 } from "../../../types/dashboard";
 
 export type PathKind = "split" | "overlap";
 export type ChartKind = "pie" | "bars" | "valueBars";
 
-export interface ICubeGroup {
+export interface IGroupByGroup {
   key: string;
   label: string;
   id: string | null;
@@ -30,14 +30,17 @@ const LIST_TYPES = new Set<string>([
 ]);
 export const NONE_LABEL = "none";
 
-function isCubeRow(value: CubeValue | undefined): value is ICubeRow {
+function isGroupByRow(value: GroupByValue | undefined): value is IGroupByRow {
   return typeof value === "object" && value !== null;
 }
 
-export function readDimensionValue(row: ICubeRow, path: string[]): CubeValue {
-  let value: CubeValue | undefined = row;
+export function readDimensionValue(
+  row: IGroupByRow,
+  path: string[]
+): GroupByValue {
+  let value: GroupByValue | undefined = row;
   for (const step of path) {
-    if (!isCubeRow(value)) return null;
+    if (!isGroupByRow(value)) return null;
     value = value[step];
   }
   return value ?? null;
@@ -62,14 +65,14 @@ export function chooseChart(
     : "bars";
 }
 
-function firstScalar(row: ICubeRow): CubeValue | undefined {
+function firstScalar(row: IGroupByRow): GroupByValue | undefined {
   const key = Object.keys(row).find(
     (field) => !field.startsWith("_") && typeof row[field] === "string"
   );
   return key === undefined ? undefined : row[key];
 }
 
-function groupOf(value: CubeValue): { id: string | null; label: string } {
+function groupOf(value: GroupByValue): { id: string | null; label: string } {
   if (value === null) return { id: null, label: NONE_LABEL };
   if (typeof value === "boolean") {
     return {
@@ -93,7 +96,7 @@ function groupOf(value: CubeValue): { id: string | null; label: string } {
   }
   const name = value.name ?? firstScalar(value);
   if (typeof name !== "string") {
-    throw new Error("A cube group has no name or key to use as its label");
+    throw new Error("A group has no name or key to use as its label");
   }
   return {
     id: name,
@@ -108,11 +111,14 @@ export function uniqueKey(taken: Set<string>, label: string): string {
   return key;
 }
 
-export function groupId(row: ICubeRow, path: string[]): string | null {
+export function groupId(row: IGroupByRow, path: string[]): string | null {
   return groupOf(readDimensionValue(row, path)).id;
 }
 
-export function mapGroups(rows: ICubeRow[], path: string[]): ICubeGroup[] {
+export function mapGroups(
+  rows: IGroupByRow[],
+  path: string[]
+): IGroupByGroup[] {
   const taken = new Set<string>();
   return rows.map((row) => {
     const { id, label } = groupOf(readDimensionValue(row, path));

@@ -39,13 +39,13 @@ const paths: IDimensionPath[] = [
 describe("readCount", () => {
   it("reads the count of the root", () => {
     expect(
-      readCount({ Collections_cube: [{ _count: 102 }] }, "Collections", [])
+      readCount({ Collections_groupBy: [{ _count: 102 }] }, "Collections", [])
     ).toBe(102);
   });
 
   it("follows the path to the count of a reached table", () => {
     const response = {
-      Collections_cube: [
+      Collections_groupBy: [
         { collectionEvents: { subpopulations: { _count: 26 } } },
       ],
     };
@@ -56,20 +56,20 @@ describe("readCount", () => {
 
   it("is 0 when no row or no node comes back", () => {
     expect(
-      readCount({ Collections_cube: [] }, "Collections", ["subpopulations"])
+      readCount({ Collections_groupBy: [] }, "Collections", ["subpopulations"])
     ).toBe(0);
     expect(
       readCount(
-        { Collections_cube: [{ subpopulations: null }] },
+        { Collections_groupBy: [{ subpopulations: null }] },
         "Collections",
         ["subpopulations"]
       )
     ).toBe(0);
   });
 
-  it("fails loudly on an answer that holds no cube list", () => {
+  it("fails loudly on an answer that holds no groupBy list", () => {
     expect(() => readCount({ errors: [] }, "Collections", [])).toThrow(
-      /Collections_cube/
+      /Collections_groupBy/
     );
   });
 });

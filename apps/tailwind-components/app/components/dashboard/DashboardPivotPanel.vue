@@ -8,8 +8,8 @@ import type {
 import {
   useDashboardLoad,
   watchDashboardLoad,
-  type CubeQuery,
-  type ICubeLogEntry,
+  type GroupByQuery,
+  type IGroupByLogEntry,
 } from "../../composables/useDashboardLoad";
 import {
   canSelect,
@@ -19,7 +19,7 @@ import {
   type PageCache,
 } from "../../utils/dashboard/axis";
 import type {
-  CubeFilter,
+  GroupByFilter,
   ResolveDimension,
 } from "../../utils/dashboard/filter";
 import {
@@ -36,7 +36,7 @@ import {
   loadPivot,
   type IPivotData,
 } from "../../utils/dashboard/pivotLoad";
-import { CUBE_PAGE_SIZE } from "../../utils/dashboard/query";
+import { GROUP_BY_PAGE_SIZE } from "../../utils/dashboard/query";
 import Button from "../Button.vue";
 import Message from "../Message.vue";
 import DashboardWatermark from "./DashboardWatermark.vue";
@@ -48,8 +48,8 @@ interface IDashboardPivotPanel {
   root: string;
   rootLabel?: string;
   panel: PivotPanel;
-  filter?: CubeFilter;
-  query: CubeQuery;
+  filter?: GroupByFilter;
+  query: GroupByQuery;
   resolve: ResolveDimension;
 }
 
@@ -58,7 +58,7 @@ const props = defineProps<IDashboardPivotPanel>();
 const emit = defineEmits<{
   "update:panel": [panel: PivotPanel];
   labels: [part: "rows" | "columns", labels: Record<string, string>];
-  log: [entries: ICubeLogEntry[]];
+  log: [entries: IGroupByLogEntry[]];
 }>();
 
 const cache: PageCache = new Map();
@@ -365,7 +365,7 @@ watch(
               size="small"
               :label="`Back to previous ${noun.toLowerCase()}`"
               :disabled="loading"
-              @click="step(-CUBE_PAGE_SIZE, at)"
+              @click="step(-GROUP_BY_PAGE_SIZE, at)"
             />
           </div>
           <PivotTable
@@ -382,9 +382,9 @@ watch(
             @selectRow="selectRow"
             @selectColumn="selectColumn"
             @toggleRow="toggleRow"
-            @zoomRow="pageRow($event, CUBE_PAGE_SIZE)"
-            @backRow="pageRow($event, -CUBE_PAGE_SIZE)"
-            @zoomColumn="step(CUBE_PAGE_SIZE)"
+            @zoomRow="pageRow($event, GROUP_BY_PAGE_SIZE)"
+            @backRow="pageRow($event, -GROUP_BY_PAGE_SIZE)"
+            @zoomColumn="step(GROUP_BY_PAGE_SIZE)"
           />
           <div class="flex gap-4 mt-2">
             <template v-for="(axis, i) in axes" :key="i">
@@ -394,7 +394,7 @@ watch(
                 size="small"
                 :label="`Show more ${axis.noun.toLowerCase()}`"
                 :disabled="loading"
-                @click="step(CUBE_PAGE_SIZE, axis.at)"
+                @click="step(GROUP_BY_PAGE_SIZE, axis.at)"
               />
             </template>
           </div>

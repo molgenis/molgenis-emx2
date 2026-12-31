@@ -5,11 +5,11 @@ import {
   chooseChart,
   mapGroups,
 } from "../../../../app/utils/dashboard/dimension";
-import type { ICubeRow } from "../../../../types/dashboard";
+import type { IGroupByRow } from "../../../../types/dashboard";
 import * as c from "./fixtures";
 
 describe("readDimensionValue", () => {
-  const table: [string, ICubeRow, string[], unknown][] = [
+  const table: [string, IGroupByRow, string[], unknown][] = [
     [
       "ontology",
       { _count: 7, status: { name: "Active" } },
@@ -102,7 +102,7 @@ describe("chooseChart", () => {
 });
 
 describe("mapGroups", () => {
-  const table: [string, ICubeRow[], string[], unknown][] = [
+  const table: [string, IGroupByRow[], string[], unknown][] = [
     [
       "bool groups are Yes and No, with true and false as ids",
       [

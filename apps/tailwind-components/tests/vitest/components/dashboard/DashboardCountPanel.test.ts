@@ -48,13 +48,13 @@ afterEach(() => {
 describe("DashboardCountPanel", () => {
   it("asks for the count along its path and shows it as a link that opens the table", async () => {
     const query = vi.fn<QueryFn>(async () => ({
-      Collections_cube: [{ subpopulations: { _count: 64 } }],
+      Collections_groupBy: [{ subpopulations: { _count: 64 } }],
     }));
     const wrapper = mountTile(query);
     await settle();
     expect(query).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0]![0]).toBe(
-      "{Collections_cube{subpopulations{_count}}}"
+      "{Collections_groupBy{subpopulations{_count}}}"
     );
     const link = wrapper.get("a");
     expect(link.attributes("href")).toBe("/catalogue-demo/Subpopulations");
@@ -68,7 +68,7 @@ describe("DashboardCountPanel", () => {
   it("has no logo in the background", async () => {
     const wrapper = mountTile(
       vi.fn<QueryFn>(async () => ({
-        Collections_cube: [{ subpopulations: { _count: 64 } }],
+        Collections_groupBy: [{ subpopulations: { _count: 64 } }],
       }))
     );
     await settle();
@@ -77,7 +77,7 @@ describe("DashboardCountPanel", () => {
 
   it("lets a long title wrap onto more lines instead of cutting it", async () => {
     const wrapper = mountTile(async () => ({
-      Collections_cube: [{ subpopulations: { _count: 64 } }],
+      Collections_groupBy: [{ subpopulations: { _count: 64 } }],
     }));
     await settle();
     expect(wrapper.get("h3").classes()).not.toContain("truncate");
@@ -85,7 +85,7 @@ describe("DashboardCountPanel", () => {
 
   it("counts the roots on the root, within the cohort filter", async () => {
     const query = vi.fn<QueryFn>(async () => ({
-      Collections_cube: [{ _count: 12 }],
+      Collections_groupBy: [{ _count: 12 }],
     }));
     const wrapper = mountTile(query, {
       panel: panel([]),
@@ -94,14 +94,14 @@ describe("DashboardCountPanel", () => {
     });
     await settle();
     expect(query.mock.calls[0]![0]).toBe(
-      '{Collections_cube(filter:{status:{name:{equals:"Active"}}}){_count}}'
+      '{Collections_groupBy(filter:{status:{name:{equals:"Active"}}}){_count}}'
     );
     expect(wrapper.get("a").text()).toContain("12");
   });
 
   it("asks again when the cohort filter changes, and keeps the actions slot in the header, outside the link", async () => {
     const query = vi.fn<QueryFn>(async (text) => ({
-      Collections_cube: [
+      Collections_groupBy: [
         { subpopulations: { _count: text.includes("Active") ? 7 : 64 } },
       ],
     }));
@@ -123,7 +123,7 @@ describe("DashboardCountPanel", () => {
       .fn<QueryFn>()
       .mockRejectedValueOnce(new Error("The server said no"))
       .mockResolvedValueOnce({
-        Collections_cube: [{ subpopulations: { _count: 3 } }],
+        Collections_groupBy: [{ subpopulations: { _count: 3 } }],
       });
     const wrapper = mountTile(query);
     await settle();
@@ -148,7 +148,7 @@ describe("DashboardCountPanel link to the explorer", () => {
   };
   const counts = (exact: number, withChildren: number): QueryFn =>
     vi.fn<QueryFn>(async (text) => ({
-      Collections_cube: [
+      Collections_groupBy: [
         {
           _count: text.includes("_match_any_including_children")
             ? withChildren
@@ -221,7 +221,7 @@ describe("DashboardCountPanel link to the explorer", () => {
     const query: QueryFn = async (text) => {
       if (hold) await new Promise<void>((done) => releases.push(done));
       return {
-        Collections_cube: [
+        Collections_groupBy: [
           {
             _count: text.includes("_match_any_including_children") ? 39 : 39,
           },

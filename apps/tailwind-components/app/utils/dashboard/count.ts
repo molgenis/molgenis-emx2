@@ -1,4 +1,4 @@
-import { cubeRows } from "./axis";
+import { groupByRows } from "./axis";
 import { readDimensionValue } from "./dimension";
 import {
   sortPaths,
@@ -16,7 +16,7 @@ export function readCount(
   root: string,
   path: string[]
 ): number {
-  const row = cubeRows(response, root)[0];
+  const row = groupByRows(response, root)[0];
   const node = row ? readDimensionValue(row, path) : null;
   return typeof node === "object" && node !== null ? node._count ?? 0 : 0;
 }

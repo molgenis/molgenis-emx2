@@ -4,7 +4,7 @@ import DashboardPivotPanel from "../../../../app/components/dashboard/DashboardP
 import {
   loadSamplePaths,
   sampleQuery,
-} from "../../../../app/utils/dashboard/sampleCube";
+} from "../../../../app/utils/dashboard/sampleGroupBy";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 import { dimension, resolve } from "../../utils/dashboard/fixtures";
 
@@ -59,38 +59,38 @@ interface IFake {
   withValueCountry?: number;
 }
 
-function fakeCube(over: IFake = {}) {
+function fakeGroupBy(over: IFake = {}) {
   const sent: string[] = [];
   const designList = over.designs ?? designs;
   const countryList = over.countries ?? countries;
   const query: QueryFn = async (asked) => {
     sent.push(asked);
     const text = asked.replaceAll("label:ASC,", "");
-    const cube = (rows: unknown[]) => ({ Collections_cube: rows });
+    const groupBy = (rows: unknown[]) => ({ Collections_groupBy: rows });
     const named = (field: string, [name, count]: [string, number]) => ({
       _count: count,
       [field]: { name },
     });
     if (text.includes("orderby")) {
       if (text.includes("{status:{name:ASC}}")) {
-        return cube(window(statuses, text).map((g) => named("status", g)));
+        return groupBy(window(statuses, text).map((g) => named("status", g)));
       }
       if (text.includes("{countries:{name:ASC}}")) {
-        return cube(
+        return groupBy(
           window(countryList, text).map((g) => named("countries", g))
         );
       }
-      return cube(window(designList, text).map((g) => named("design", g)));
+      return groupBy(window(designList, text).map((g) => named("design", g)));
     }
     if (text.endsWith("{_count}}")) {
       const total = over.total ?? 100;
-      if (!text.includes("_is_null:false")) return cube([{ _count: total }]);
+      if (!text.includes("_is_null:false")) return groupBy([{ _count: total }]);
       if (text.includes("status:{_is_null:false}"))
-        return cube([{ _count: 28 }]);
+        return groupBy([{ _count: 28 }]);
       if (text.includes("design:{_is_null:false}")) {
-        return cube([{ _count: over.withValueDesign ?? 90 }]);
+        return groupBy([{ _count: over.withValueDesign ?? 90 }]);
       }
-      return cube([{ _count: over.withValueCountry ?? 80 }]);
+      return groupBy([{ _count: over.withValueCountry ?? 80 }]);
     }
     if (text.includes("_count design{name label}")) {
       const cell = (
@@ -103,7 +103,7 @@ function fakeCube(over: IFake = {}) {
         countries: country === null ? null : { name: country },
       });
       if (over.designs) {
-        return cube([
+        return groupBy([
           ...over.designs.flatMap(([name, count]) => [
             cell(name, "NL", Math.ceil(count / 2)),
             cell(name, "DE", Math.floor(count / 2)),
@@ -112,7 +112,7 @@ function fakeCube(over: IFake = {}) {
           cell(null, "DE", 2),
         ]);
       }
-      return cube([
+      return groupBy([
         cell("A", "NL", 25),
         cell("A", "DE", 5),
         cell("A", null, 10),
@@ -131,9 +131,9 @@ function fakeCube(over: IFake = {}) {
         status: { name: status },
         countries: { name: "NL" },
       });
-      return cube([cell("S1", 6), cell("S2", 2)]);
+      return groupBy([cell("S1", 6), cell("S2", 2)]);
     }
-    return cube([{ _count: 10, countries: { name: "NL" } }]);
+    return groupBy([{ _count: 10, countries: { name: "NL" } }]);
   };
   return { sent, query };
 }
@@ -194,7 +194,7 @@ const pagedTo = (sent: string[], field: string, offset: number) =>
 
 describe("top level", () => {
   it("scrolls inside a focusable region named after the panel, so a keyboard user can reach it", async () => {
-    const wrapper = mountPanel(fakeCube().query);
+    const wrapper = mountPanel(fakeGroupBy().query);
     await flushPromises();
     const region = wrapper.find('[role="region"]');
     expect(region.attributes("tabindex")).toBe("0");
@@ -203,13 +203,13 @@ describe("top level", () => {
   });
 
   it("lets a long title wrap onto more lines instead of cutting it", async () => {
-    const wrapper = mountPanel(fakeCube().query);
+    const wrapper = mountPanel(fakeGroupBy().query);
     await flushPromises();
     expect(wrapper.get("h3").classes()).not.toContain("truncate");
   });
 
   it("shows the top 10 of the rows and columns, none on both axes, and the totals", async () => {
-    const wrapper = mountPanel(fakeCube().query);
+    const wrapper = mountPanel(fakeGroupBy().query);
     await flushPromises();
     expect(wrapper.findAll("thead tr:last-child th").map(headName)).toEqual([
       "design",
@@ -229,11 +229,11 @@ describe("top level", () => {
   });
 
   it("loads again from Try again in the error", async () => {
-    const cube = fakeCube().query;
+    const groupBy = fakeGroupBy().query;
     let failing = true;
     const query: QueryFn = async (text, signal) => {
       if (failing) throw new Error("Query timed out after 10 s");
-      return cube(text, signal);
+      return groupBy(text, signal);
     };
     const wrapper = mountPanel(query);
     await flushPromises();
@@ -246,24 +246,24 @@ describe("top level", () => {
   });
 
   it("loads again when the root changes", async () => {
-    const cube = fakeCube().query;
+    const groupBy = fakeGroupBy().query;
     const asked: string[] = [];
     const wrapper = mountPanel(async (text, signal) => {
       asked.push(text);
-      return cube(text, signal);
+      return groupBy(text, signal);
     });
     await flushPromises();
     asked.length = 0;
     await wrapper.setProps({ root: "Subpopulations" });
     await flushPromises();
     expect(asked.length).toBeGreaterThan(0);
-    expect(asked.every((text) => text.includes("Subpopulations_cube"))).toBe(
+    expect(asked.every((text) => text.includes("Subpopulations_groupBy"))).toBe(
       true
     );
   });
 
   it("selects a row and a column from the label at once, and clears a selected one with a second click", async () => {
-    const wrapper = mountPanel(fakeCube().query);
+    const wrapper = mountPanel(fakeGroupBy().query);
     await flushPromises();
     await wrapper.find("tbody th button[aria-pressed]").trigger("click");
     await wrapper
@@ -283,7 +283,7 @@ describe("top level", () => {
   });
 
   it("marks the selected rows and columns, and none only when none is selected", async () => {
-    const wrapper = mountPanel(fakeCube().query, {
+    const wrapper = mountPanel(fakeGroupBy().query, {
       panel: pivotPanel({ selected: { rows: ["B", null], columns: ["DE"] } }),
     });
     await flushPromises();
@@ -306,8 +306,8 @@ describe("top level", () => {
 });
 
 describe("label order", () => {
-  const labelCube = () =>
-    fakeCube({
+  const labelGroupBy = () =>
+    fakeGroupBy({
       designs: manyDesigns,
       total: 105,
       withValueDesign: 100,
@@ -316,7 +316,7 @@ describe("label order", () => {
   const labelPanel = () => pivotPanel({ order: "label" });
 
   it("lists every group in label order with show more, no rest, none last", async () => {
-    const { sent, query } = labelCube();
+    const { sent, query } = labelGroupBy();
     const wrapper = mountPanel(query, { panel: labelPanel() });
     await flushPromises();
     const names = () => grid(wrapper).map((row) => row[0]);
@@ -338,7 +338,7 @@ describe("label order", () => {
   });
 
   it("has no order control in its header: the order comes from the panel and is set in the panel settings", async () => {
-    const wrapper = mountPanel(labelCube().query);
+    const wrapper = mountPanel(labelGroupBy().query);
     await flushPromises();
     expect(wrapper.find("[role=combobox], [role=option]").exists()).toBe(false);
     expect(
@@ -348,8 +348,8 @@ describe("label order", () => {
 });
 
 describe("paging into the rest", () => {
-  const zoomCube = () =>
-    fakeCube({
+  const zoomGroupBy = () =>
+    fakeGroupBy({
       designs: manyDesigns,
       total: 105,
       withValueDesign: 100,
@@ -357,7 +357,7 @@ describe("paging into the rest", () => {
     });
 
   it("shows the rest and none after the top 10, and asks for the next 10 from the rest row", async () => {
-    const { sent, query } = zoomCube();
+    const { sent, query } = zoomGroupBy();
     const wrapper = mountPanel(query);
     await flushPromises();
     const rows = grid(wrapper);
@@ -371,7 +371,7 @@ describe("paging into the rest", () => {
   });
 
   it("zooms in: the next 10 rows without the earlier groups and none, a caption, totals that sum what is shown, and the singular for 1", async () => {
-    const { sent, query } = zoomCube();
+    const { sent, query } = zoomGroupBy();
     const wrapper = mountPanel(query);
     await flushPromises();
     await zoomRows(wrapper);
@@ -390,7 +390,7 @@ describe("paging into the rest", () => {
   });
 
   it("ignores a second click on the rest while the next page loads", async () => {
-    const base = zoomCube().query;
+    const base = zoomGroupBy().query;
     const sent: string[] = [];
     const query: QueryFn = (text, signal) => {
       sent.push(text);
@@ -411,7 +411,7 @@ describe("paging into the rest", () => {
       { length: 11 },
       (_, i) => [`C${i + 1}`, 20 - i] as [string, number]
     );
-    const { sent, query } = fakeCube({
+    const { sent, query } = fakeGroupBy({
       designs: manyDesigns,
       countries: eleven,
       total: 105,
@@ -448,7 +448,7 @@ describe("paging into the rest", () => {
   });
 
   it("does not highlight the rest when none is selected", async () => {
-    const wrapper = mountPanel(zoomCube().query, {
+    const wrapper = mountPanel(zoomGroupBy().query, {
       panel: pivotPanel({ selected: { rows: [null], columns: [] } }),
     });
     await flushPromises();
@@ -467,7 +467,7 @@ describe("the overlap hint", () => {
     wrapper.findAll("tbody tr").at(-1)!.find("th");
 
   it("sits in the Total row when the groups overlap, replaces the separate note, and stays with the Total cell for a screen reader", async () => {
-    const { query } = fakeCube({ countries });
+    const { query } = fakeGroupBy({ countries });
     const wrapper = mountPanel(query, {
       panel: pivotPanel({
         rows: [dimension("countries")],
@@ -503,7 +503,7 @@ describe("show more on an axis whose groups overlap", () => {
     ],
   ];
   it.each(table)("%s", async (_name, panel, label) => {
-    const { sent, query } = fakeCube({ countries: eleven });
+    const { sent, query } = fakeGroupBy({ countries: eleven });
     const wrapper = mountPanel(query, { panel: pivotPanel(panel) });
     await flushPromises();
     await button(wrapper, label).trigger("click");
@@ -535,10 +535,12 @@ describe("row levels", () => {
 
   const countOf = async (filter: string) =>
     (
-      (await sampleQuery(`{Collections_cube(filter:${filter}){_count}}`)) as {
-        Collections_cube: { _count: number }[];
+      (await sampleQuery(
+        `{Collections_groupBy(filter:${filter}){_count}}`
+      )) as {
+        Collections_groupBy: { _count: number }[];
       }
-    ).Collections_cube[0]?._count ?? 0;
+    ).Collections_groupBy[0]?._count ?? 0;
 
   const subRow = (wrapper: VueWrapper, parent: string, label: string) => {
     const rows = wrapper.findAll("tbody tr");
@@ -570,7 +572,7 @@ describe("row levels", () => {
     expect(levelQueries[0]).toContain("design{name label}");
   });
 
-  it("hides and shows the sub-rows of one row without asking the cube again", async () => {
+  it("hides and shows the sub-rows of one row without asking the groupBy again", async () => {
     const { sent, wrapper } = await mountSample();
     const before = sent.length;
     const toggle = () =>
@@ -740,9 +742,9 @@ describe("row levels", () => {
     });
     const groups = (
       (await sampleQuery(
-        '{Collections_cube(filter:{design:{name:{equals:"Cohort"}}}){_count status{name}}}'
-      )) as { Collections_cube: { _count: number; status: unknown }[] }
-    ).Collections_cube.filter((row) => row.status !== null)
+        '{Collections_groupBy(filter:{design:{name:{equals:"Cohort"}}}){_count status{name}}}'
+      )) as { Collections_groupBy: { _count: number; status: unknown }[] }
+    ).Collections_groupBy.filter((row) => row.status !== null)
       .map((row) => row._count)
       .sort((a, b) => b - a);
     const rest = groups.slice(10).reduce((a, b) => a + b, 0);

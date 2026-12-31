@@ -6,23 +6,26 @@ import {
   nestedFilter,
   nullOperator,
   splitLeaf,
-  type ICubeColumn,
+  type IGroupByColumn,
 } from "./leaf";
 import type {
   IDashboardDimension,
   IDashboardPanel,
 } from "../../../types/dashboard";
 
-export type CubeFilter = Record<string, unknown>;
+export type GroupByFilter = Record<string, unknown>;
 export type ResolveDimension = (dimension: IDashboardDimension) => IColumn[];
 
-export function groupFilter(columns: IColumn[], id: string | null): CubeFilter {
+export function groupFilter(
+  columns: IColumn[],
+  id: string | null
+): GroupByFilter {
   if (id === null) return noneFilter(columns);
   const { leaf, above } = splitLeaf(columns);
   return nestedFilter([...above, leaf.id], leafFilter(leaf, id));
 }
 
-function noneFilter(columns: IColumn[]): CubeFilter {
+function noneFilter(columns: IColumn[]): GroupByFilter {
   const steps = columns.map((column, depth) =>
     nestedFilter(
       columns.slice(0, depth + 1).map((step) => step.id),
@@ -36,21 +39,21 @@ function noneFilter(columns: IColumn[]): CubeFilter {
   return steps.length === 1 && only ? only : { _or: steps };
 }
 
-export function hasValueFilter(columns: IColumn[]): CubeFilter {
+export function hasValueFilter(columns: IColumn[]): GroupByFilter {
   const { leaf, above } = splitLeaf(columns);
   return nestedFilter([...above, leaf.id], { [nullOperator(leaf)]: false });
 }
 
 export function andFilters(
-  ...filters: (CubeFilter | undefined)[]
-): CubeFilter | undefined {
+  ...filters: (GroupByFilter | undefined)[]
+): GroupByFilter | undefined {
   return combine(
     "_and",
     filters.filter((filter) => filter !== undefined)
   );
 }
 
-export function orFilters(filters: CubeFilter[]): CubeFilter | undefined {
+export function orFilters(filters: GroupByFilter[]): GroupByFilter | undefined {
   return combine("_or", filters);
 }
 
@@ -62,7 +65,7 @@ export function buildRootFilter(
   panels: IDashboardPanel[],
   forPanelId: string,
   resolve: ResolveDimension
-): CubeFilter | undefined {
+): GroupByFilter | undefined {
   if (!panels.some((panel) => panel.id === forPanelId)) {
     throw new Error(`No panel ${forPanelId}`);
   }
@@ -73,7 +76,7 @@ export function buildRootFilter(
   );
 }
 
-function leafFilter(leaf: ICubeColumn, id: string) {
+function leafFilter(leaf: IGroupByColumn, id: string) {
   switch (leafKind(leaf.columnType)) {
     case "term":
       return termFilter(leaf, id);
@@ -85,12 +88,12 @@ function leafFilter(leaf: ICubeColumn, id: string) {
       return { in_bin: [id] };
     case "other":
       throw new Error(
-        `Column ${leaf.id} of type ${leaf.columnType} cannot be selected as a cube group`
+        `Column ${leaf.id} of type ${leaf.columnType} cannot be selected as a group`
       );
   }
 }
 
-function termFilter(leaf: ICubeColumn, id: string) {
+function termFilter(leaf: IGroupByColumn, id: string) {
   if (!leaf.keyIds) return { name: { equals: id } };
   const values = keyValues(leaf.keyIds, id);
   return Object.fromEntries(
@@ -101,7 +104,7 @@ function termFilter(leaf: ICubeColumn, id: string) {
 function selectionFilter(
   panel: IDashboardPanel,
   resolve: ResolveDimension
-): CubeFilter | undefined {
+): GroupByFilter | undefined {
   if (panel.kind === "count") return undefined;
   if (panel.kind === "chart") {
     const columns = resolve(panel.dimension);
@@ -129,8 +132,8 @@ function selectionFilter(
 
 function combine(
   operator: "_or" | "_and",
-  filters: CubeFilter[]
-): CubeFilter | undefined {
+  filters: GroupByFilter[]
+): GroupByFilter | undefined {
   if (filters.length === 0) return undefined;
   const [only] = filters;
   return filters.length === 1 && only ? only : { [operator]: filters };

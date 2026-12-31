@@ -34,7 +34,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
       "a parent on a root column goes in the top-level filter only, and the level asks for a value",
       [axis(["design"], ["Parallel"]), axis(["status"])],
       { order: "count" },
-      '{Collections_cube(filter:{_and:[{design:{name:{equals:"Parallel"}}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}]){_count design{name label} status{name label}}}',
+      '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"Parallel"}}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}]){_count design{name label} status{name label}}}',
     ],
     [
       "a parent below the same list goes in that node's filter only, ANDed with the level's value test",
@@ -43,7 +43,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "status"]),
       ],
       { order: "count" },
-      `{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){countries{name label} status{name label}}}}`,
+      `{Collections_groupBy(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){countries{name label} status{name label}}}}`,
     ],
     [
       "a parent on a list the level does not use is held by its own node, not at the top",
@@ -52,19 +52,19 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "status"]),
       ],
       { order: "count" },
-      '{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count collectionEvents(filter:{status:{name:{equals:"Open"}}}){status{name label}} subpopulations(filter:{status:{_is_null:false}}){status{name label}}}}',
+      '{Collections_groupBy(filter:{subpopulations:{status:{_is_null:false}}},orderby:[{_count:DESC},{subpopulations:{status:{name:ASC}}}]){_count collectionEvents(filter:{status:{name:{equals:"Open"}}}){status{name label}} subpopulations(filter:{status:{_is_null:false}}){status{name label}}}}',
     ],
     [
       "a none parent filters on null",
       [axis(["design"], [null]), axis(["status"])],
       { order: "count" },
-      "{Collections_cube(filter:{_and:[{design:{_is_null:true}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}]){_count design{name label} status{name label}}}",
+      "{Collections_groupBy(filter:{_and:[{design:{_is_null:true}},{status:{_is_null:false}}]},orderby:[{_count:DESC},{status:{name:ASC}}]){_count design{name label} status{name label}}}",
     ],
     [
       "label order sorts by the level alone",
       [axis(["design"], ["A"]), axis(["status"])],
       { order: "label" },
-      '{Collections_cube(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{label:ASC,name:ASC}}]){_count design{name label} status{name label}}}',
+      '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{label:ASC,name:ASC}}]){_count design{name label} status{name label}}}',
     ],
     [
       "ontology order sorts the level that carries order by it, and selects it",
@@ -76,13 +76,13 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         },
       ],
       { order: "ontology" },
-      '{Collections_cube(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{order:ASC,label:ASC,name:ASC}}]){_count design{name label} status{name label order}}}',
+      '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"A"}}},{status:{_is_null:false}}]},orderby:[{status:{order:ASC,label:ASC,name:ASC}}]){_count design{name label} status{name label order}}}',
     ],
     [
       "a year level asks for no value test and no order",
       [axis(["design"], ["A"]), axis(["startDate"])],
       { order: "count" },
-      '{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count design{name label} startDate{name label}}}',
+      '{Collections_groupBy(filter:{design:{name:{equals:"A"}}}){_count design{name label} startDate{name label}}}',
     ],
     [
       "an ungrouped level counts the roots with a value under each parent, with no node of its own",
@@ -91,7 +91,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "status"], undefined, true),
       ],
       {},
-      '{Collections_cube(filter:{_and:[{design:{name:{equals:"A"}}},{subpopulations:{status:{_is_null:false}}}]}){_count design{name label}}}',
+      '{Collections_groupBy(filter:{_and:[{design:{name:{equals:"A"}}},{subpopulations:{status:{_is_null:false}}}]}){_count design{name label}}}',
     ],
     [
       "an ungrouped level below a list a parent holds asks for the value in the same member",
@@ -100,7 +100,7 @@ describe("buildCellQuery for a level: one query groups by the level and every le
         axis(["subpopulations", "status"], undefined, true),
       ],
       {},
-      `{Collections_cube(filter:{subpopulations:{status:{_is_null:false}}}){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){countries{name label}}}}`,
+      `{Collections_groupBy(filter:{subpopulations:{status:{_is_null:false}}}){_count subpopulations(filter:{_and:[${NL},{status:{_is_null:false}}]}){countries{name label}}}}`,
     ],
   ];
   it.each(table)("%s", (_name, axes, options, expected) => {
@@ -122,13 +122,13 @@ describe("buildCellQuery", () => {
         axis(["countries"], ["Netherlands", null]),
       ],
       {},
-      '{Collections_cube(filter:{_and:[{_or:[{design:{name:{equals:"A"}}},{design:{name:{equals:"B"}}}]},{_or:[{countries:{name:{equals:"Netherlands"}}},{countries:{_is_null:true}}]}]}){_count design{name label} countries{name label}}}',
+      '{Collections_groupBy(filter:{_and:[{_or:[{design:{name:{equals:"A"}}},{design:{name:{equals:"B"}}}]},{_or:[{countries:{name:{equals:"Netherlands"}}},{countries:{_is_null:true}}]}]}){_count design{name label} countries{name label}}}',
     ],
     [
       "no column dimension: rows only",
       [axis(["design"], ["A"])],
       { filter: { status: { _is_null: false } } },
-      '{Collections_cube(filter:{_and:[{status:{_is_null:false}},{design:{name:{equals:"A"}}}]}){_count design{name label}}}',
+      '{Collections_groupBy(filter:{_and:[{status:{_is_null:false}},{design:{name:{equals:"A"}}}]}){_count design{name label}}}',
     ],
     [
       "a list node holds its shown members as node filter only, not at the top",
@@ -137,7 +137,7 @@ describe("buildCellQuery", () => {
         axis(["design"], ["A"]),
       ],
       {},
-      `{Collections_cube(filter:{design:{name:{equals:"A"}}}){_count subpopulations(filter:${NL}){countries{name label}} design{name label}}}`,
+      `{Collections_groupBy(filter:{design:{name:{equals:"A"}}}){_count subpopulations(filter:${NL}){countries{name label}} design{name label}}}`,
     ],
     [
       "two dimensions through one list share the node and AND their members",
@@ -146,25 +146,25 @@ describe("buildCellQuery", () => {
         axis(["subpopulations", "status"], ["Open"]),
       ],
       {},
-      `{Collections_cube{_count subpopulations(filter:{_and:[${NL},{status:{name:{equals:"Open"}}}]}){countries{name label} status{name label}}}}`,
+      `{Collections_groupBy{_count subpopulations(filter:{_and:[${NL},{status:{name:{equals:"Open"}}}]}){countries{name label} status{name label}}}}`,
     ],
     [
       "none on a list-node axis is left out of the node filter, which can only keep members",
       [axis(["subpopulations", "countries"], ["Netherlands", null])],
       {},
-      `{Collections_cube{_count subpopulations(filter:${NL}){countries{name label}}}}`,
+      `{Collections_groupBy{_count subpopulations(filter:${NL}){countries{name label}}}}`,
     ],
     [
       "none on an axis with no list node is an OR over every step of the path",
       [axis(["organisation", "status"], ["A", null])],
       {},
-      '{Collections_cube(filter:{_or:[{organisation:{status:{name:{equals:"A"}}}},{_or:[{organisation:{_is_null:true}},{organisation:{status:{_is_null:true}}}]}]}){_count organisation{status{name label}}}}',
+      '{Collections_groupBy(filter:{_or:[{organisation:{status:{name:{equals:"A"}}}},{_or:[{organisation:{_is_null:true}},{organisation:{status:{_is_null:true}}}]}]}){_count organisation{status{name label}}}}',
     ],
     [
       "a year leaf selects its bin by name",
       [axis(["startDate"], ["2001-01-01,2002-01-01"])],
       {},
-      '{Collections_cube(filter:{startDate:{in_bin:["2001-01-01,2002-01-01"]}}){_count startDate{name label}}}',
+      '{Collections_groupBy(filter:{startDate:{in_bin:["2001-01-01,2002-01-01"]}}){_count startDate{name label}}}',
     ],
   ];
   it.each(table)("%s", (_name, axes, options, expected) => {

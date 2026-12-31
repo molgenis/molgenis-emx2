@@ -2,16 +2,16 @@ import type { ColumnType, IColumn } from "../../../../metadata-utils/src/types";
 import type { IListboxOption } from "../../../types/listbox";
 import fetchGraphql from "../../composables/fetchGraphql";
 import fetchTableMetadata from "../../composables/fetchTableMetadata";
-import { leafKind, type ICubeColumn } from "./leaf";
+import { leafKind, type IGroupByColumn } from "./leaf";
 
 export interface IDimensionPath extends IListboxOption {
   value: string;
   label: string;
   path: string[];
-  columns: ICubeColumn[];
+  columns: IGroupByColumn[];
 }
 
-type CubeTypes = Record<string, Record<string, string>>;
+type GroupByTypes = Record<string, Record<string, string>>;
 
 interface IIntrospection {
   __schema: {
@@ -40,14 +40,14 @@ const STRING_KEY_TYPES = new Set<ColumnType>([
 ]);
 
 // The backend refuses a second __Type.fields in one query, so one request takes every type.
-const CUBE_TYPES_QUERY = "{__schema{types{name fields{name type{name}}}}}";
+const GROUP_BY_TYPES_QUERY = "{__schema{types{name fields{name type{name}}}}}";
 
-const cubeTypesBySchema = new Map<string, Promise<CubeTypes>>();
+const groupByTypesBySchema = new Map<string, Promise<GroupByTypes>>();
 
 const termOrderByTable = new Map<string, Promise<boolean>>();
 
-export function resetCubeTypes() {
-  cubeTypesBySchema.clear();
+export function resetGroupByTypes() {
+  groupByTypesBySchema.clear();
   termOrderByTable.clear();
 }
 
@@ -71,26 +71,27 @@ function termsCarryOrder(schemaId: string, tableId: string): Promise<boolean> {
   return asking;
 }
 
-function fetchCubeTypes(schemaId: string): Promise<CubeTypes> {
-  const known = cubeTypesBySchema.get(schemaId);
+function fetchGroupByTypes(schemaId: string): Promise<GroupByTypes> {
+  const known = groupByTypesBySchema.get(schemaId);
   if (known) return known;
-  const loading = readCubeTypes(schemaId);
-  cubeTypesBySchema.set(schemaId, loading);
-  loading.catch(() => cubeTypesBySchema.delete(schemaId));
+  const loading = readGroupByTypes(schemaId);
+  groupByTypesBySchema.set(schemaId, loading);
+  loading.catch(() => groupByTypesBySchema.delete(schemaId));
   return loading;
 }
 
-async function readCubeTypes(schemaId: string): Promise<CubeTypes> {
+async function readGroupByTypes(schemaId: string): Promise<GroupByTypes> {
   const data: IIntrospection = await fetchGraphql(
     schemaId,
-    CUBE_TYPES_QUERY,
+    GROUP_BY_TYPES_QUERY,
     {}
   );
   return Object.fromEntries(
     data.__schema.types
       .filter(
         (type) =>
-          (type.name.endsWith("_cube") || type.name.endsWith("_cube_linked")) &&
+          (type.name.endsWith("_groupBy") ||
+            type.name.endsWith("_groupBy_linked")) &&
           type.fields
       )
       .map((type) => [
@@ -120,12 +121,12 @@ export async function loadDimensionPaths(
   schemaId: string,
   rootTableId: string
 ): Promise<IDimensionPath[]> {
-  const cubeTypes = await fetchCubeTypes(schemaId);
-  const rootType = cubeTypes[`${rootTableId}_cube`];
+  const groupByTypes = await fetchGroupByTypes(schemaId);
+  const rootType = groupByTypes[`${rootTableId}_groupBy`];
   if (!rootType) return [];
   const root = await fetchTableMetadata(schemaId, rootTableId);
   const found = await pathsIn(
-    cubeTypes,
+    groupByTypes,
     root.columns,
     rootType,
     [],
@@ -135,9 +136,9 @@ export async function loadDimensionPaths(
 }
 
 async function pathsIn(
-  cubeTypes: CubeTypes,
+  groupByTypes: GroupByTypes,
   columns: IColumn[],
-  cubeType: Record<string, string>,
+  groupByType: Record<string, string>,
   trail: IColumn[],
   seen: string[]
 ): Promise<IDimensionPath[]> {
@@ -145,15 +146,15 @@ async function pathsIn(
   const before = trail.at(-1);
   for (const column of columns) {
     if (before && mirrors(before, column)) continue;
-    const fieldType = cubeType[column.id];
+    const fieldType = groupByType[column.id];
     if (!fieldType) continue;
     if (leafKind(column.columnType) !== "other") {
-      const exposed = cubeTypes[fieldType] ?? {};
+      const exposed = groupByTypes[fieldType] ?? {};
       found.push(toDimensionPath(trail, await withKeys(column, exposed)));
       continue;
     }
     const { refSchemaId, refTableId } = column;
-    const refType = cubeTypes[fieldType];
+    const refType = groupByTypes[fieldType];
     const target = `${refSchemaId}/${refTableId}`;
     if (
       REF_TYPES.has(column.columnType) &&
@@ -166,7 +167,7 @@ async function pathsIn(
       const table = await fetchTableMetadata(refSchemaId, refTableId);
       found.push(
         ...(await pathsIn(
-          cubeTypes,
+          groupByTypes,
           table.columns,
           refType,
           [...trail, column],
@@ -188,7 +189,7 @@ function mirrors(before: IColumn, next: IColumn): boolean {
 async function withKeys(
   column: IColumn,
   exposed: Record<string, string>
-): Promise<ICubeColumn> {
+): Promise<IGroupByColumn> {
   if (
     leafKind(column.columnType) === "term" &&
     !KEYED_TYPES.has(column.columnType)
@@ -229,7 +230,7 @@ async function withKeys(
 
 export function toDimensionPath(
   trail: IColumn[],
-  leaf: ICubeColumn
+  leaf: IGroupByColumn
 ): IDimensionPath {
   const columns = [...trail, leaf];
   return {

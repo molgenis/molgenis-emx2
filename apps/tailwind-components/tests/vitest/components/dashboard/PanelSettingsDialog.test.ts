@@ -5,7 +5,7 @@ import type { IDimensionPath } from "../../../../app/utils/dashboard/dimensionNo
 import {
   loadSamplePaths,
   sampleQuery,
-} from "../../../../app/utils/dashboard/sampleCube";
+} from "../../../../app/utils/dashboard/sampleGroupBy";
 import type { IDashboardPanel } from "../../../../types/dashboard";
 
 type ChartPanel = Extract<IDashboardPanel, { kind: "chart" }>;
@@ -563,7 +563,7 @@ describe("PanelSettingsDialog in edit mode", () => {
     ).click();
     await flushPromises();
     expect(query.querySelector("[data-query]")?.textContent).toContain(
-      "Collections_cube"
+      "Collections_groupBy"
     );
   });
 

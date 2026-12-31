@@ -1,6 +1,6 @@
 import type { IColumn } from "../../../../../metadata-utils/src/types";
 import type { IDashboardDimension } from "../../../../types/dashboard";
-import type { ICubeColumn } from "../../../../app/utils/dashboard/leaf";
+import type { IGroupByColumn } from "../../../../app/utils/dashboard/leaf";
 
 const column = (id: string, columnType: IColumn["columnType"]): IColumn => ({
   id,
@@ -39,7 +39,7 @@ export const resolve = (d: IDashboardDimension): IColumn[] =>
     return found;
   });
 
-export const withOrder = (column: IColumn): ICubeColumn => ({
+export const withOrder = (column: IColumn): IGroupByColumn => ({
   ...column,
   hasOrder: true,
 });

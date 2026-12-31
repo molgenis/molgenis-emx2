@@ -5,7 +5,7 @@ import type {
 } from "../../../../../metadata-utils/src/types";
 import {
   loadDimensionPaths,
-  resetCubeTypes,
+  resetGroupByTypes,
 } from "../../../../app/utils/dashboard/dimensionNodes";
 
 const table = (
@@ -115,75 +115,79 @@ const schemas: Record<string, ITableMetaData[]> = {
   ],
 };
 
-const cubeTypes: Record<string, Record<string, string>> = {
-  Collections_cube: {
+const groupByTypes: Record<string, Record<string, string>> = {
+  Collections_groupBy: {
     _count: "Int",
     name: "String",
-    status: "Status_cube_linked",
-    start: "CubeDateRange",
-    subpopulations: "Subpopulations_cube_linked",
-    publisher: "otherschema_Organisations_cube_linked",
-    secrets: "Secrets_cube_linked",
+    status: "Status_groupBy_linked",
+    start: "GroupByDateRange",
+    subpopulations: "Subpopulations_groupBy_linked",
+    publisher: "otherschema_Organisations_groupBy_linked",
+    secrets: "Secrets_groupBy_linked",
   },
-  Subpopulations_cube: {
+  Subpopulations_groupBy: {
     _count: "Int",
-    countries: "Countries_cube_linked",
-    design: "Design_cube_linked",
-    collections: "Collections_cube_linked",
-    events: "Events_cube_linked",
+    countries: "Countries_groupBy_linked",
+    design: "Design_groupBy_linked",
+    collections: "Collections_groupBy_linked",
+    events: "Events_groupBy_linked",
   },
-  Events_cube: { _count: "Int", kind: "String", visits: "Visits_cube_linked" },
-  Visits_cube: {
-    _count: "Int",
-    site: "Sites_cube_linked",
-    lab: "Labs_cube_linked",
-    room: "Rooms_cube_linked",
-    shelf: "Shelves_cube_linked",
-    part: "Parts_cube_linked",
-  },
-  Sites_cube: { _count: "Int", code: "String", name: "String" },
-  Rooms_cube: { _count: "Int", id: "Int" },
-  Shelves_cube: { _count: "Int" },
-  Parts_cube: { _count: "Int", name: "String" },
-  otherschema_Organisations_cube: {
-    _count: "Int",
-    country: "Countries_cube_linked",
-  },
-  Cohorts_cube: {
-    _count: "Int",
-    name: "String",
-    design: "CatalogueOntologies_CohortDesigns_cube_linked",
-    status: "CatalogueOntologies_StudyStatus_cube_linked",
-    meetings: "Meetings_cube_linked",
-    funder: "Funders_cube_linked",
-    sources: "Resources_cube_linked",
-  },
-  Resources_cube: {
-    _count: "Int",
-    design: "CatalogueOntologies_CohortDesigns_cube_linked",
-    meetings: "Meetings_cube_linked",
-    funder: "Funders_cube_linked",
-    sources: "Resources_cube_linked",
-  },
-  Meetings_cube: {
+  Events_groupBy: {
     _count: "Int",
     kind: "String",
-    resource: "Resources_cube_linked",
+    visits: "Visits_groupBy_linked",
   },
-  Funders_cube: {
+  Visits_groupBy: {
     _count: "Int",
-    country: "CatalogueOntologies_Countries_cube_linked",
-    resources: "Resources_cube_linked",
+    site: "Sites_groupBy_linked",
+    lab: "Labs_groupBy_linked",
+    room: "Rooms_groupBy_linked",
+    shelf: "Shelves_groupBy_linked",
+    part: "Parts_groupBy_linked",
+  },
+  Sites_groupBy: { _count: "Int", code: "String", name: "String" },
+  Rooms_groupBy: { _count: "Int", id: "Int" },
+  Shelves_groupBy: { _count: "Int" },
+  Parts_groupBy: { _count: "Int", name: "String" },
+  otherschema_Organisations_groupBy: {
+    _count: "Int",
+    country: "Countries_groupBy_linked",
+  },
+  Cohorts_groupBy: {
+    _count: "Int",
+    name: "String",
+    design: "CatalogueOntologies_CohortDesigns_groupBy_linked",
+    status: "CatalogueOntologies_StudyStatus_groupBy_linked",
+    meetings: "Meetings_groupBy_linked",
+    funder: "Funders_groupBy_linked",
+    sources: "Resources_groupBy_linked",
+  },
+  Resources_groupBy: {
+    _count: "Int",
+    design: "CatalogueOntologies_CohortDesigns_groupBy_linked",
+    meetings: "Meetings_groupBy_linked",
+    funder: "Funders_groupBy_linked",
+    sources: "Resources_groupBy_linked",
+  },
+  Meetings_groupBy: {
+    _count: "Int",
+    kind: "String",
+    resource: "Resources_groupBy_linked",
+  },
+  Funders_groupBy: {
+    _count: "Int",
+    country: "CatalogueOntologies_Countries_groupBy_linked",
+    resources: "Resources_groupBy_linked",
   },
 };
 
-cubeTypes.Status_cube_linked = {
+groupByTypes.Status_groupBy_linked = {
   _count: "Int",
   name: "String",
   label: "String",
   order: "Int",
 };
-cubeTypes.Countries_cube_linked = {
+groupByTypes.Countries_groupBy_linked = {
   _count: "Int",
   name: "String",
   label: "String",
@@ -193,7 +197,7 @@ const introspection = {
   __schema: {
     types: [
       { name: "Int", fields: null },
-      ...Object.entries(cubeTypes).flatMap(([name, fields]) =>
+      ...Object.entries(groupByTypes).flatMap(([name, fields]) =>
         [name, `${name}_linked`].map((typeName) => ({
           name: typeName,
           fields: Object.entries(fields).map(([field, type]) => ({
@@ -217,7 +221,7 @@ const answer: Answer = async (url, options) => {
   requests.push({ schemaId, query });
   if (query.includes("__schema")) {
     if (schemaId !== "catalogue-demo") {
-      throw new Error(`cube types asked of ${url}`);
+      throw new Error(`groupBy types asked of ${url}`);
     }
     return { data: introspection };
   }
@@ -233,7 +237,7 @@ const answer: Answer = async (url, options) => {
 beforeEach(() => {
   requests.length = 0;
   maxOrder = 1;
-  resetCubeTypes();
+  resetGroupByTypes();
   vi.stubGlobal("$fetch", answer);
 });
 
@@ -282,7 +286,7 @@ describe("loadDimensionPaths", () => {
     }
   });
 
-  it("hides a field the cube type does not hold", async () => {
+  it("hides a field the groupBy type does not hold", async () => {
     const paths = await load("Collections");
     expect(paths.some((entry) => entry.path.includes("hidden"))).toBe(false);
   });
@@ -321,7 +325,7 @@ describe("loadDimensionPaths", () => {
     });
   });
 
-  it("asks for all the cube types in one introspection request", async () => {
+  it("asks for all the groupBy types in one introspection request", async () => {
     await load("Collections");
     expect(
       requests.filter(({ query }) => query.includes("__schema"))
@@ -343,7 +347,7 @@ describe("loadDimensionPaths", () => {
     }
   });
 
-  it("gives no paths for a table without a cube type", async () => {
+  it("gives no paths for a table without a groupBy type", async () => {
     expect(await load("Secrets")).toEqual([]);
   });
 
@@ -360,7 +364,7 @@ describe("loadDimensionPaths", () => {
     ]);
   });
 
-  it("asks for the cube types once per schema, however many roots it loads", async () => {
+  it("asks for the groupBy types once per schema, however many roots it loads", async () => {
     await load("Collections");
     await load("Visits");
     expect(
@@ -402,7 +406,7 @@ describe("loadDimensionPaths", () => {
     ).not.toHaveProperty("hasOrder");
   });
 
-  it("marks an ontology leaf whose linked cube type exposes order, and no other leaf", async () => {
+  it("marks an ontology leaf whose linked groupBy type exposes order, and no other leaf", async () => {
     const collections = await load("Collections");
     const subpopulations = await load("Subpopulations");
     expect(

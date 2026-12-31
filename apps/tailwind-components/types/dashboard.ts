@@ -2,13 +2,13 @@ export interface IDashboardDimension {
   path: string[];
 }
 
-export type CubeValue = string | number | boolean | null | ICubeRow;
+export type GroupByValue = string | number | boolean | null | IGroupByRow;
 
-export interface ICubeRow {
+export interface IGroupByRow {
   _count?: number | null;
   _range?: { from: number; to: number };
   _exists?: boolean;
-  [field: string]: CubeValue | undefined;
+  [field: string]: GroupByValue | undefined;
 }
 
 export interface GridSpec {

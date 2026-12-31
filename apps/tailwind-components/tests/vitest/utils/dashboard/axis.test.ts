@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canSelect,
-  cubeRows,
+  groupByRows,
   isPicked,
   planAxis,
   readLevel,
@@ -10,8 +10,8 @@ import {
   type IAxisGroup,
   type PageCache,
 } from "../../../../app/utils/dashboard/axis";
-import { buildCubeQuery } from "../../../../app/utils/dashboard/query";
-import type { ICubeRow } from "../../../../types/dashboard";
+import { buildGroupByQuery } from "../../../../app/utils/dashboard/query";
+import type { IGroupByRow } from "../../../../types/dashboard";
 import * as c from "./fixtures";
 
 const cols = (...path: string[]) => c.resolve(c.dimension(...path));
@@ -20,13 +20,13 @@ const spec = (path: string[]) => ({
   columns: cols(...path),
 });
 
-const rows = (field: string, prefix: string, counts: number[]): ICubeRow[] =>
+const rows = (field: string, prefix: string, counts: number[]): IGroupByRow[] =>
   counts.map((count, i) => ({
     _count: count,
     [field]: { name: `${prefix}${i + 1}` },
   }));
-const cube = (list: ICubeRow[]) => ({ Collections_cube: list });
-const count = (n: number) => cube([{ _count: n }]);
+const groupBy = (list: IGroupByRow[]) => ({ Collections_groupBy: list });
+const count = (n: number) => groupBy([{ _count: n }]);
 
 const pageA = rows("status", "A", [30, 25, 20, 15, 10, 8, 6, 4, 2, 1]);
 const pageB = rows("status", "B", [9, 8, 7, 6, 5, 4, 3, 2, 1, 1]);
@@ -78,7 +78,7 @@ describe("which queries an axis needs", () => {
   it.each(table)("%s", (_name, path, offset, cached, expected) => {
     const cache: PageCache = new Map();
     for (const pageOffset of cached) {
-      const text = buildCubeQuery("Collections", cols(...path), {
+      const text = buildGroupByQuery("Collections", cols(...path), {
         offset: pageOffset,
       });
       cache.set(text, { rows: [], more: false });
@@ -95,23 +95,23 @@ describe("which queries an axis needs", () => {
       new Map()
     );
     expect(queries.withValue).toBe(
-      "{Collections_cube(filter:{collectionEvents:{multipleEntries:{is_null:false}}}){_count}}"
+      "{Collections_groupBy(filter:{collectionEvents:{multipleEntries:{is_null:false}}}){_count}}"
     );
   });
 });
 
 describe("a dimension that splits the roots", () => {
   const first = { total: 200, withValue: 180 };
-  const respond = (pages: ICubeRow[][], totals = first) => ({
+  const respond = (pages: IGroupByRow[][], totals = first) => ({
     total: count(totals.total),
     withValue: count(totals.withValue),
-    ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, cube(p)])),
+    ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, groupBy(p)])),
   });
 
   const table: [
     string,
     number,
-    ICubeRow[][],
+    IGroupByRow[][],
     { total: number; withValue: number },
     unknown[][],
     number | null
@@ -204,7 +204,7 @@ describe("a dimension that splits the roots", () => {
       null,
     ],
     [
-      "an empty cube has no groups",
+      "an empty groupBy has no groups",
       0,
       [[]],
       { total: 0, withValue: 0 },
@@ -244,7 +244,7 @@ describe("a dimension that splits the roots", () => {
     const axis = plan.read({
       total: count(200),
       withValue: count(180),
-      page10: cube(pageB),
+      page10: groupBy(pageB),
     });
     expect(
       axis.groups.filter((g) => !g.hidden && g.kind === "group")
@@ -255,13 +255,13 @@ describe("a dimension that splits the roots", () => {
 describe("a dimension whose groups overlap", () => {
   const countries = (counts: number[]) => rows("countries", "Land ", counts);
   const ten = countries([40, 30, 20, 15, 12, 10, 8, 6, 4, 3]);
-  const respond = (pages: ICubeRow[][], withValue = 80) => ({
+  const respond = (pages: IGroupByRow[][], withValue = 80) => ({
     total: count(100),
     withValue: count(withValue),
-    ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, cube(p)])),
+    ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, groupBy(p)])),
   });
 
-  const table: [string, number, ICubeRow[][], number, number, boolean][] = [
+  const table: [string, number, IGroupByRow[][], number, number, boolean][] = [
     [
       "a look-ahead row offers show more",
       0,
@@ -308,8 +308,8 @@ describe("a list above the leaf", () => {
     _count: 100 - i,
     subpopulations: { countries: { name: `Land ${i + 1}` } },
   }));
-  const withNull = (n: number): ICubeRow[] => {
-    const list: ICubeRow[] = [...real];
+  const withNull = (n: number): IGroupByRow[] => {
+    const list: IGroupByRow[] = [...real];
     list.splice(3, 0, { _count: 99, subpopulations: null });
     return list.slice(0, n);
   };
@@ -317,8 +317,8 @@ describe("a list above the leaf", () => {
   const respond = (offset: number) => ({
     total: count(100),
     withValue: count(70),
-    page0: cube(withNull(12)),
-    ...(offset > 0 ? { page10: cube(withNull(22)) } : {}),
+    page0: groupBy(withNull(12)),
+    ...(offset > 0 ? { page10: groupBy(withNull(22)) } : {}),
   });
 
   it("drops the null group and reads exactly 10 real groups per page", () => {
@@ -348,10 +348,10 @@ describe("label order", () => {
     ...spec(path),
     order: "label" as const,
   });
-  const respond = (pages: ICubeRow[][], withValue: number) => ({
+  const respond = (pages: IGroupByRow[][], withValue: number) => ({
     total: count(100),
     withValue: count(withValue),
-    ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, cube(p)])),
+    ...Object.fromEntries(pages.map((p, i) => [`page${i * 10}`, groupBy(p)])),
   });
 
   it("asks for each page ordered by label, never by count", () => {
@@ -363,7 +363,7 @@ describe("label order", () => {
       "page10",
     ]);
     expect(queries.page10).toBe(
-      buildCubeQuery("Collections", cols("status"), {
+      buildGroupByQuery("Collections", cols("status"), {
         offset: 10,
         order: "label",
       })
@@ -395,13 +395,13 @@ describe("label order", () => {
 });
 
 describe("years", () => {
-  const year = (y: number, n: number): ICubeRow => ({
+  const year = (y: number, n: number): IGroupByRow => ({
     _count: n,
     startDate: { name: `${y}-01-01,${y + 1}-01-01`, label: `${y}` },
   });
   it("lists every year in the response, the null group as none, with no totals read", () => {
     const axis = read(["startDate"], 0, {
-      page0: cube([
+      page0: groupBy([
         year(2001, 5),
         year(2002, 7),
         { _count: 2, startDate: null },
@@ -418,9 +418,9 @@ describe("years", () => {
 });
 
 describe("reading a response", () => {
-  it("refuses a response with no cube list and says where to look", () => {
-    expect(() => cubeRows({ data: 1 }, "Collections")).toThrow(
-      /holds no Collections_cube list.*panel settings.*Show query/
+  it("refuses a response with no groupBy list and says where to look", () => {
+    expect(() => groupByRows({ data: 1 }, "Collections")).toThrow(
+      /holds no Collections_groupBy list.*panel settings.*Show query/
     );
   });
 });
@@ -484,7 +484,7 @@ describe("the groups of a level under each parent", () => {
     order,
     offsets,
   });
-  const pair = (parent: string, name: string, count: number): ICubeRow => ({
+  const pair = (parent: string, name: string, count: number): IGroupByRow => ({
     _count: count,
     design: { name: parent },
     status: { name },
@@ -497,7 +497,7 @@ describe("the groups of a level under each parent", () => {
     axis?.groups
       .filter((g) => !g.hidden)
       .map((g) => [g.kind, g.label, g.count]);
-  const named = (rows: ICubeRow[]) =>
+  const named = (rows: IGroupByRow[]) =>
     rows.map((r) => (r.status as { name: string }).name);
 
   it("takes the top 10 per parent, with the rest and none from the parent's own count", () => {

@@ -6,7 +6,7 @@ import {
   loadSamplePaths,
   sampleQuery,
   SAMPLE_ROOTS,
-} from "../../../../app/utils/dashboard/sampleCube";
+} from "../../../../app/utils/dashboard/sampleGroupBy";
 import type {
   DashboardState,
   IDashboardPanel,
@@ -424,7 +424,7 @@ describe("active filters", () => {
     const keyed = async (text: string) =>
       text.includes("{status:{name:ASC}}")
         ? {
-            Collections_cube: [
+            Collections_groupBy: [
               {
                 _count: 5,
                 status: { _key_code: "NL", name: "Netherlands" },
@@ -441,7 +441,7 @@ describe("active filters", () => {
     const keyed = async (text: string) =>
       text.includes("{design:{name:ASC}}")
         ? {
-            Collections_cube: [
+            Collections_groupBy: [
               { _count: 5, design: { _key_code: "LG", name: "Longitudinal" } },
             ],
           }
@@ -715,9 +715,10 @@ describe("the root table", () => {
 
   it("forgets the group labels of the old root", async () => {
     const keyed = async (text: string) =>
-      text.includes("Collections_cube") && text.includes("{status:{name:ASC}}")
+      text.includes("Collections_groupBy") &&
+      text.includes("{status:{name:ASC}}")
         ? {
-            Collections_cube: [
+            Collections_groupBy: [
               { _count: 5, status: { _key_code: "NL", name: "Netherlands" } },
             ],
           }
